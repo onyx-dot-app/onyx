@@ -307,6 +307,12 @@ class TestSlackBotFederatedSearch:
             patch("onyx.context.search.federated.slack_search.query_slack"),
             patch("onyx.onyxbot.slack.listener.get_channel_type_from_id"),
             patch("onyx.context.search.utils.get_query_embeddings"),
+            # Isolate from Connector rows left in the shared DB by earlier tests
+            # so auto-detected source scope cannot exclude federated Slack search.
+            patch(
+                "onyx.tools.tool_implementations.search.search_tool.fetch_unique_document_sources",
+                return_value=[],
+            ),
         ]
 
         started_patches = [p.start() for p in patches]

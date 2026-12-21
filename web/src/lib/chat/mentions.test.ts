@@ -2,6 +2,7 @@ import {
   filterMentionEntries,
   placeMentions,
   requestMentions,
+  trimComposedMessage,
 } from "@/lib/chat/mentions";
 import type { Mention } from "@/lib/chat/types";
 import type { PickerSections } from "@/lib/skills/picker";
@@ -217,5 +218,40 @@ describe("requestMentions", () => {
     expect(
       requestMentions([at("b", 0), skill("a"), at("b", 9), at("a", 4)])
     ).toEqual([skill("b"), skill("a")]);
+  });
+});
+
+describe("trimComposedMessage", () => {
+  test("returns the same object when there is nothing to trim", () => {
+    const composed = { message: "use /a", mentions: [at("a", 4)] };
+    expect(trimComposedMessage(composed)).toBe(composed);
+  });
+
+  test("keeps each index when only the end is trimmed", () => {
+    expect(
+      trimComposedMessage({ message: "use /a \n", mentions: [at("a", 4)] })
+    ).toEqual({ message: "use /a", mentions: [at("a", 4)] });
+  });
+
+  test("moves each picked mention by the whitespace removed at the start", () => {
+    expect(
+      trimComposedMessage({
+        message: "  /a and /b ",
+        mentions: [at("a", 2), at("b", 9)],
+      })
+    ).toEqual({ message: "/a and /b", mentions: [at("a", 0), at("b", 7)] });
+  });
+
+  test("moves a pick that comes after typed text of the same name", () => {
+    // `/a` at 1 is typed text; the pick is the second one.
+    expect(
+      trimComposedMessage({ message: " /a /a", mentions: [at("a", 4)] })
+    ).toEqual({ message: "/a /a", mentions: [at("a", 3)] });
+  });
+
+  test("leaves a mention without an index as it is", () => {
+    expect(
+      trimComposedMessage({ message: " hello", mentions: [skill("a")] })
+    ).toEqual({ message: "hello", mentions: [skill("a")] });
   });
 });

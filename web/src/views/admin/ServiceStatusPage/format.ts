@@ -1,5 +1,4 @@
-import type { ClusterNodeStatus } from "@/lib/service-status/types";
-
+import type { ClusterNodeStatus } from "@onyx-ai/shared/api";
 const MB = 1024 ** 2;
 const GB = 1024 ** 3;
 
@@ -94,4 +93,23 @@ export function compactParts(value: number, locale: string): [string, string] {
     .map((part) => part.value)
     .join("");
   return [number, suffix];
+}
+
+/** A duration in its largest whole unit, such as "5m" or "17h". */
+export function formatAge(seconds: number, locale: string): string {
+  const s = Math.max(0, seconds);
+  const [value, unit] =
+    s < 60
+      ? [s, "second"]
+      : s < 3600
+        ? [s / 60, "minute"]
+        : s < 48 * 3600
+          ? [s / 3600, "hour"]
+          : [s / 86400, "day"];
+  return new Intl.NumberFormat(locale, {
+    style: "unit",
+    unit,
+    unitDisplay: "narrow",
+    maximumFractionDigits: 0,
+  }).format(Math.floor(value));
 }

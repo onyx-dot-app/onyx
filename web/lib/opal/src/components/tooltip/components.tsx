@@ -107,6 +107,15 @@ function physicalSide(side: TooltipSide): "top" | "bottom" | "left" | "right" {
   return (side === "start") !== isRtl() ? "left" : "right";
 }
 
+// Whether the last input was a pointer's. Focus that comes after it is not
+// the keyboard's: a menu that closes on a click gives focus back to its
+// trigger. `:focus-visible` is not used, because jsdom never matches it.
+let pointerInput = false;
+if (typeof document !== "undefined") {
+  document.addEventListener("pointerdown", () => (pointerInput = true), true);
+  document.addEventListener("keydown", () => (pointerInput = false), true);
+}
+
 /**
  * A minimal tooltip wrapper that shows content on hover.
  *
@@ -200,7 +209,14 @@ function Tooltip({
               ? trackPointer
               : undefined
         }
-        onFocus={suppressed ? (event) => event.preventDefault() : undefined}
+        // Focus opens the tooltip only for the keyboard. Focus that code
+        // gives back after a pointer action, such as a closed menu to its
+        // trigger, must not open it.
+        onFocus={(event) => {
+          if (suppressed || pointerInput) {
+            event.preventDefault();
+          }
+        }}
         onPointerDown={keepOpenOnDisabledPress}
         onClick={keepOpenOnDisabledPress}
       >

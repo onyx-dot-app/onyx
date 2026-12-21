@@ -1,5 +1,6 @@
 """Exercise the migration hook with historical DDL shapes and new revisions."""
 
+import ast
 from pathlib import Path
 from textwrap import indent
 
@@ -139,6 +140,46 @@ def _revision(directory: Path, revision: str, parent: str | None, body: str) -> 
         encoding="utf-8",
     )
     return path
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        'op.drop_column("token_rate_limit", "model_configuration_id")',
+        'op.drop_table("events")',
+        'op.rename_table("events", "log")',
+        'batch_op.alter_column("name", new_column_name="title")',
+        'batch_op.drop_column("name")',
+        'op.execute("DROP TABLE IF EXISTS events")',
+        'op.execute(sa.text("ALTER TABLE t DROP COLUMN IF EXISTS value"))',
+        'conn.exec_driver_sql(f"alter table {name} drop old")',
+        'op.execute(f"ALTER TABLE {name} RENAME TO log")',
+        'op.execute("ALTER TABLE t RENAME COLUMN value TO amount")',
+        'op.execute("ALTER TABLE t RENAME value TO amount")',
+    ],
+)
+def test_destructive_upgrade_in_lock_helper(statement: str) -> None:
+    tree = ast.parse(f"def upgrade():\n    def change():\n        {statement}")
+    assert check_migration_design.destructive_lines(tree) == [3]
+
+
+def test_safe_upgrade_and_destructive_downgrade() -> None:
+    tree = ast.parse(
+        '''"""DROP TABLE events"""
+def upgrade():
+    op.drop_index("ix_old")
+    op.alter_column("events", "name", nullable=True)
+    op.execute("ALTER INDEX ix_old RENAME TO ix_new")
+    op.execute("ALTER TABLE t RENAME CONSTRAINT old TO new")
+    op.execute("ALTER TABLE t DROP CONSTRAINT old")
+    op.execute("ALTER TABLE t ALTER COLUMN value DROP DEFAULT")
+    op.execute("ALTER TABLE t ALTER COLUMN value DROP NOT NULL")
+def downgrade():
+    op.drop_table("events")
+    op.execute("ALTER TABLE t DROP COLUMN value")
+'''
+    )
+    assert check_migration_design.destructive_lines(tree) == []
 
 
 @pytest.mark.parametrize(("rule", "bad", "clean"), _CASES)
@@ -366,3 +407,99 @@ def test_table_replacement_respects_schema(
     if blocked:
         assert len(failures) == 1
         assert "blocking-index:" in failures[0]
+
+
+def test_drops_only_in_helpers_reachable_from_upgrade() -> None:
+    tree = ast.parse("""
+def upgrade():
+    with_bounded_lock_wait(bind, change, "cleanup")
+def change():
+    op.drop_column("items", "old")
+def downgrade():
+    restore()
+def restore():
+    op.drop_column("items", "new")
+""")
+    assert check_migration_design.destructive_lines(tree) == [5]
+
+
+def test_upgrade_can_remove_its_temporary_table_only() -> None:
+    # 4ea2c93919c1
+    tree = ast.parse("""
+def upgrade():
+    op.execute("CREATE TEMPORARY TABLE tmp AS SELECT 1")
+    op.execute("DROP TABLE IF EXISTS tmp")
+    op.execute("DROP TABLE public.tmp")
+    op.execute("DROP TABLE tmp")
+""")
+    assert check_migration_design.destructive_lines(tree) == [5, 6]
+
+
+@pytest.mark.parametrize("duplicate", ["base", "cleanup"])
+def test_pending_ids_must_be_unique_within_chain(
+    tmp_path: Path, duplicate: str
+) -> None:
+    versions = tmp_path / "versions"
+    pending = tmp_path / "pending"
+    versions.mkdir()
+    pending.mkdir()
+    _revision(versions, "base", None, "pass")
+    _revision(pending, "cleanup", None, "pass")
+    (pending / "other.py").write_text(f"revision = {duplicate!r}\ndown_revision = None")
+    failures = list(check_migration_design.check_chain(versions, "base"))
+    assert len(failures) == 1
+    assert "unique" in failures[0]
+
+
+def test_pending_parent_must_be_unset(tmp_path: Path) -> None:
+    versions = tmp_path / "versions"
+    pending = tmp_path / "pending"
+    versions.mkdir()
+    pending.mkdir()
+    _revision(versions, "base", None, "pass")
+    _revision(pending, "cleanup", "base", "pass")
+    assert "down_revision = None" in next(
+        check_migration_design.check_chain(versions, "base")
+    )
+
+
+@pytest.mark.parametrize(
+    "boundary",
+    [
+        "op.get_bind().commit()",
+        "if ready: bind.commit()",
+        'op.execute("COMMIT")',
+        'bind.exec_driver_sql("COMMIT;")',
+        "bind.rollback()",
+    ],
+)
+def test_temporary_table_cannot_hide_a_permanent_drop_after_transaction(
+    boundary: str,
+) -> None:
+    tree = ast.parse(f"""
+def upgrade():
+    op.execute("CREATE TEMP TABLE items (id int) ON COMMIT DROP")
+    {boundary}
+    op.execute("DROP TABLE IF EXISTS items")
+""")
+    assert check_migration_design.destructive_lines(tree) == [5]
+
+
+def test_explicit_temp_cleanup_before_commit_is_safe() -> None:
+    tree = ast.parse("""
+def upgrade():
+    op.execute("CREATE TEMP TABLE items (id int) ON COMMIT DROP")
+    op.execute("INSERT INTO items VALUES (1)")
+    op.execute("DROP TABLE IF EXISTS items")
+    op.get_bind().commit()
+""")
+    assert check_migration_design.destructive_lines(tree) == []
+
+
+def test_commit_in_create_batch_ends_temporary_table_lifetime() -> None:
+    tree = ast.parse("""
+def upgrade():
+    op.execute("CREATE TEMP TABLE items (id int) ON COMMIT DROP; COMMIT")
+    op.execute("DROP TABLE items")
+""")
+    assert check_migration_design.destructive_lines(tree) == [4]

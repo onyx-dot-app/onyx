@@ -10,6 +10,7 @@ from typing import Any
 from more_itertools import chunked
 from typing_extensions import override
 
+from onyx.access.models import ExternalAccess
 from onyx.configs.app_configs import (
     INDEX_BATCH_SIZE,
     JIRA_CONNECTOR_LABELS_TO_SKIP,
@@ -37,8 +38,11 @@ from onyx.connectors.interfaces import (
     SlimConnector,
     SlimConnectorWithPermSync,
 )
-from onyx.connectors.jira.access import get_project_permissions
-from onyx.connectors.jira.models import JiraIssueIdPage
+from onyx.connectors.jira.access import (
+    get_issue_permissions,
+    get_project_permissions,
+)
+from onyx.connectors.jira.models import JiraIssueIdPage, JiraProjectAccess
 from onyx.connectors.jira.source_operations import (
     JiraApiError,
     JiraSourceOperations,
@@ -500,7 +504,9 @@ class JiraConnector(
         self.scoped_token = scoped_token
         self._source_operations: JiraSourceOperations | None = None
         # Cache project permissions to avoid fetching them repeatedly across runs
-        self._project_permissions_cache: dict[str, Any] = {}
+        self._project_permissions_cache: dict[str, JiraProjectAccess | None] = {}
+        # User id -> email, for the users in issue fields that grant access.
+        self._issue_user_email_cache: dict[str, str | None] = {}
 
     @property
     def document_source(self) -> DocumentSource:
@@ -522,21 +528,25 @@ class JiraConnector(
             raise ConnectorMissingCredentialError("Jira")
         return self._source_operations
 
-    def _get_project_permissions(self, project_key: str) -> Any:
-        """Get project permissions with caching.
-
-        Args:
-            project_key: The Jira project key
-
-        Returns:
-            The external access permissions for the project
-        """
+    def _get_issue_permissions(
+        self, issue: JiraIssue, project_key: str
+    ) -> ExternalAccess | None:
+        """The issue's access: its project's access, fetched once per project,
+        plus the users and groups in the issue's grant fields."""
         if project_key not in self._project_permissions_cache:
             self._project_permissions_cache[project_key] = get_project_permissions(
                 source_operations=self.source_operations,
                 jira_project=project_key,
             )
-        return self._project_permissions_cache[project_key]
+        project_access = self._project_permissions_cache[project_key]
+        if project_access is None:
+            return None
+        return get_issue_permissions(
+            source_operations=self.source_operations,
+            project_access=project_access,
+            issue=issue,
+            user_email_cache=self._issue_user_email_cache,
+        )
 
     def _is_epic(self, issue: JiraIssue) -> bool:
         """Check if issue is an Epic. A parent reference has the same shape
@@ -802,7 +812,8 @@ class JiraConnector(
             source=self.document_source,
         ):
             if include_permissions:
-                document.external_access = self._get_project_permissions(
+                document.external_access = self._get_issue_permissions(
+                    issue,
                     project_key,  # ty: ignore[invalid-argument-type]
                 )
             yield document
@@ -1062,7 +1073,7 @@ class JiraConnector(
                     SlimDocument(
                         id=doc_id,
                         external_access=(
-                            self._get_project_permissions(project_key)
+                            self._get_issue_permissions(issue, project_key)
                             if include_permissions
                             else None
                         ),

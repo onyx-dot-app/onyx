@@ -2,7 +2,8 @@
 
 import { useCallback, useMemo } from "react";
 import { useTranslations } from "next-intl";
-import type { AdminRouteEntry } from "@/lib/admin-routes";
+import { ADMIN_ROUTES, type AdminRouteEntry } from "@/lib/admin-routes";
+import { useSettings } from "@/lib/settings/hooks";
 import {
   getAdminHiddenRouteId,
   getAdminNavId,
@@ -82,5 +83,141 @@ export function useAdminRouteTitle(): (route: AdminRouteEntry) => string {
       return hiddenId ? hiddenTitles[hiddenId] : route.title;
     },
     [labels, hiddenTitles]
+  );
+}
+
+/**
+ * The frame of an admin page's header, for the loader that shows while the
+ * page's route loads (`AdminChromeLoader`). Each value is the one that the
+ * page gives its own `SettingsLayouts` header, so the header does not change
+ * when the page comes. A page not listed has no description, a divider and
+ * the default width.
+ */
+export interface AdminRouteFrame {
+  /** The page's own title, where it is not the sidebar's label. */
+  title?: string;
+  description?: string;
+  divider: boolean;
+  width?: "sm" | "lg" | "xl";
+  headerWidth?: "sm";
+}
+
+export function useAdminRouteFrame(): (
+  route: AdminRouteEntry
+) => AdminRouteFrame {
+  const t = useTranslations("admin");
+  const tCustomize = useTranslations("customize");
+  const { appName } = useSettings();
+  return useCallback(
+    (route: AdminRouteEntry): AdminRouteFrame => {
+      switch (route.path) {
+        case ADMIN_ROUTES.AI_PROVIDERS.path:
+          return {
+            description: t("languageModels.pages.aiProviders.description"),
+            divider: false,
+          };
+        case ADMIN_ROUTES.LLM_MODELS.path:
+          return {
+            description: t("languageModels.pages.defaultModels.description", {
+              appName,
+            }),
+            divider: true,
+          };
+        case ADMIN_ROUTES.WEB_SEARCH.path:
+          return {
+            description: t("webSearch.header.description"),
+            divider: true,
+          };
+        case ADMIN_ROUTES.CHAT_PREFERENCES.path:
+          return {
+            description: t("chatPreferences.header.description"),
+            divider: true,
+          };
+        case ADMIN_ROUTES.LLM_GATEWAY.path:
+          return {
+            description: t("llmGateway.header.description"),
+            divider: true,
+          };
+        case ADMIN_ROUTES.AGENTS.path:
+          return {
+            description: t("agents.header.description"),
+            divider: false,
+          };
+        case ADMIN_ROUTES.CONNECTORS.path:
+          return { divider: false, width: "lg" };
+        case ADMIN_ROUTES.INDEX_SETTINGS.path:
+          return {
+            description: t("indexSettings.header.description"),
+            divider: false,
+          };
+        case ADMIN_ROUTES.INDEXING_STATUS.path:
+          return {
+            title: t("indexing.title"),
+            divider: true,
+            width: "xl",
+            headerWidth: "sm",
+          };
+        case ADMIN_ROUTES.SKILLS.path:
+          return {
+            description: tCustomize("skills.description"),
+            divider: false,
+            width: "lg",
+          };
+        case ADMIN_ROUTES.INTEGRATIONS.path:
+          return {
+            description: tCustomize("integrations.description"),
+            divider: false,
+            width: "lg",
+          };
+        case ADMIN_ROUTES.PLUGINS.path:
+          return {
+            description: tCustomize("plugins.description"),
+            divider: false,
+            width: "lg",
+          };
+        case ADMIN_ROUTES.DISCORD_BOTS.path:
+          return {
+            description: t("discordBot.page.header.description", { appName }),
+            divider: false,
+          };
+        case ADMIN_ROUTES.USERS.path:
+          return { title: t("users.page.title"), divider: false, width: "lg" };
+        case ADMIN_ROUTES.SCIM.path:
+          return { description: t("scim.header.description"), divider: true };
+        case ADMIN_ROUTES.API_KEYS.path:
+          return {
+            description: t("serviceAccounts.page.description", { appName }),
+            divider: true,
+          };
+        case ADMIN_ROUTES.SECURITY_HARDENING.path:
+          return { description: t("security.page.description"), divider: true };
+        case ADMIN_ROUTES.SSO_PROVIDERS.path:
+          return {
+            description: t("ssoProviders.page.description"),
+            divider: true,
+          };
+        case ADMIN_ROUTES.HOOKS.path:
+          return {
+            description: t("hooks.page.description", { appName }),
+            divider: true,
+          };
+        case ADMIN_ROUTES.SPENDING_LIMITS.path:
+          return {
+            description: t("spendingLimits.page.description"),
+            divider: true,
+            width: "sm",
+          };
+        case ADMIN_ROUTES.TRACING.path:
+          return { description: t("tracing.page.description"), divider: true };
+        case ADMIN_ROUTES.SANDBOX_STATUS.path:
+          return {
+            description: t("sandboxStatus.page.description"),
+            divider: true,
+          };
+        default:
+          return { divider: true };
+      }
+    },
+    [t, tCustomize, appName]
   );
 }

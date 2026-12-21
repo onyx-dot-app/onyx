@@ -5,6 +5,7 @@ family. A family can leave out an operation: the user edits, runs and deletes
 a task on its page too."""
 
 from collections.abc import Mapping
+from datetime import date
 from typing import Annotated, Literal, NamedTuple
 from uuid import UUID
 
@@ -31,11 +32,13 @@ from onyx.prompts.scheduled_task_tools import (
     AUTOMATIONS_UPDATE_PROMPT_DESCRIPTION,
     AUTOMATIONS_UPDATE_SCHEDULE_DESCRIPTION,
     AUTOMATIONS_UPDATE_TIMEZONE_DESCRIPTION,
+    CRON_CREATE_COUNT_DESCRIPTION,
     CRON_CREATE_CRON_DESCRIPTION,
     CRON_CREATE_DESCRIPTION,
     CRON_CREATE_DURABLE_DESCRIPTION,
     CRON_CREATE_PROMPT_DESCRIPTION,
     CRON_CREATE_RECURRING_DESCRIPTION,
+    CRON_CREATE_UNTIL_DESCRIPTION,
     CRON_DELETE_DESCRIPTION,
     CRON_DELETE_ID_DESCRIPTION,
     CRON_LIST_DESCRIPTION,
@@ -46,7 +49,11 @@ from onyx.scheduled_tasks.models import (
     TaskName,
     TaskPrompt,
 )
-from onyx.scheduled_tasks.schedule import CALENDAR_SCHEDULE_MAX_CHARS, CRON_MAX_CHARS
+from onyx.scheduled_tasks.schedule import (
+    CALENDAR_SCHEDULE_MAX_CHARS,
+    CRON_MAX_CHARS,
+    MAX_COUNT,
+)
 from onyx.tools.constants import (
     AUTOMATIONS_CREATE_TOOL_NAME,
     AUTOMATIONS_PEEK_TOOL_NAME,
@@ -109,13 +116,30 @@ class CronCreateArguments(ToolArguments[CreateRequest]):
     prompt: TaskPrompt = Field(description=CRON_CREATE_PROMPT_DESCRIPTION)
     recurring: bool = Field(default=True, description=CRON_CREATE_RECURRING_DESCRIPTION)
     durable: bool = Field(default=False, description=CRON_CREATE_DURABLE_DESCRIPTION)
+    until: date | None = Field(default=None, description=CRON_CREATE_UNTIL_DESCRIPTION)
+    count: int | None = Field(
+        default=None, ge=1, le=MAX_COUNT, description=CRON_CREATE_COUNT_DESCRIPTION
+    )
+
+    @model_validator(mode="after")
+    def _one_end(self) -> "CronCreateArguments":
+        if self.until is not None and self.count is not None:
+            raise ValueError("Set until or count, not both.")
+        if not self.recurring and (self.until is not None or self.count is not None):
+            raise ValueError("Set until or count only with recurring: true.")
+        return self
 
     def request(self) -> CreateRequest:
         # The task name is the prompt's first line, shortened.
         return CreateRequest(
             name=clip_summary(self.prompt.splitlines()[0].strip()),
             prompt=self.prompt,
-            schedule=CronSchedule(cron=self.cron, recurring=self.recurring),
+            schedule=CronSchedule(
+                cron=self.cron,
+                recurring=self.recurring,
+                until=self.until,
+                count=self.count,
+            ),
             timezone=None,
         )
 

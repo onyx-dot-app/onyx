@@ -16,6 +16,12 @@
   transcribed message is an ordinary chat message.
 - **A user** can have a reply read aloud while it streams. The text appears in
   step with the audio. They can set auto-playback and playback speed.
+  With no text-to-speech model set, a reply's toolbar has no read-aloud
+  button. With no speech-to-text model, the composer has no mic. With one, and
+  the site's microphone blocked in the browser (`useMicBlocked` in
+  `web/src/lib/voice/hooks.ts`), the mic is off and its tooltip says to allow
+  it. The voice status (`useVoiceStatus`) is read again after a change
+  to the providers or the defaults (`refreshLlmProviderCaches`).
 - **An admin** connects a voice provider from the Voice group on AI Providers
   (`/admin/ai-providers`): OpenAI, Azure Speech, ElevenLabs or Zoom. Each card
   opens the provider's voice modal, which tests the credentials and lists
@@ -192,6 +198,14 @@ and refuses an API base or custom config. Zoom Decisions is a separate
     (`azure-speech-stt`, `elevenlabs-tts`, `whisper`, ...) to the ids in
     `llm/model_catalog.py:VOICE_MODEL_CATALOG`. A new model name must match
     the client's `get_available_*_models`.
+12. `waveform-tap-needs-running-context` **The live read-aloud waveform taps
+    audio only while its context runs.** An `<audio>` element routed through
+    an `AudioContext` plays only while that context runs, and a browser starts
+    one only after a click or a key press. `web/src/lib/voice/levelMeter.ts:meterAudio`
+    therefore taps an element only when the shared context already runs
+    (started by `primeLevelMeter` on the first click or key); an untapped
+    element plays as before and the waveform animates instead. Tapping
+    without that check can make read-aloud silent.
 
 ---
 

@@ -38,13 +38,17 @@ def test_one_bad_message_yields_failure_and_run_continues(
     real_convert = imap_connector._convert_email_headers_and_body_into_document
 
     def convert(
-        email_msg: Message, email_headers: EmailHeaders, include_perm_sync: bool
+        email_msg: Message,
+        email_headers: EmailHeaders,
+        document_id: str,
+        include_perm_sync: bool,
     ) -> Document:
         if email_headers.id == "<bad@example.com>":
             raise ValueError("boom")
         return real_convert(
             email_msg=email_msg,
             email_headers=email_headers,
+            document_id=document_id,
             include_perm_sync=include_perm_sync,
         )
 
@@ -52,6 +56,7 @@ def test_one_bad_message_yields_failure_and_run_continues(
         imap_connector, "_convert_email_headers_and_body_into_document", convert
     )
     connector = ImapConnector(host="imap.example.com")
+    connector._credentials = {"imap_username": "user", "imap_password": "pw"}
     checkpoint = ImapCheckpoint(
         has_more=True,
         todo_mailboxes=[],
@@ -75,9 +80,19 @@ def test_one_bad_message_yields_failure_and_run_continues(
     failure, document = outputs
     assert isinstance(failure, ConnectorFailure)
     assert failure.failed_document is not None
-    assert failure.failed_document.document_id == "<bad@example.com>"
+    assert failure.failed_document.document_id == imap_connector._build_document_id(
+        host="imap.example.com",
+        port=connector._port,
+        username="user",
+        message_id="<bad@example.com>",
+    )
     assert isinstance(document, Document)
-    assert document.id == "<good@example.com>"
+    assert document.id == imap_connector._build_document_id(
+        host="imap.example.com",
+        port=connector._port,
+        username="user",
+        message_id="<good@example.com>",
+    )
 
 
 def test_undecodable_message_id_does_not_raise() -> None:

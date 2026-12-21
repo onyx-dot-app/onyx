@@ -14,7 +14,6 @@ import { SvgArrowUpRight, SvgTrash } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import type { LinkValue } from "@/lib/integrations/types";
 import {
-  canSetAuto,
   effectiveSetting,
   lockReason,
   type AgentIntegrationDraft,
@@ -37,7 +36,6 @@ interface SettingSelectProps {
   label: string;
   value: SettingChoice;
   offerAllow: boolean;
-  offerAuto: boolean;
   /** Whether "Use the agent default" is a choice: true for an action. */
   offerAgentDefault: boolean;
   onChange: (value: SettingChoice) => void;
@@ -47,7 +45,6 @@ function SettingSelect({
   label,
   value,
   offerAllow,
-  offerAuto,
   offerAgentDefault,
   onChange,
 }: SettingSelectProps) {
@@ -62,11 +59,7 @@ function SettingSelect({
       .filter(
         (option) =>
           value === option.value ||
-          (option.value === "allow"
-            ? offerAllow
-            : option.value === "auto"
-              ? offerAuto
-              : true)
+          (option.value === "allow" ? offerAllow : true)
       )
       .map((option) => ({ value: option.value, title: option.label })),
   ];
@@ -129,7 +122,6 @@ function ActionRow({
             label={t("actionSetting.label", { action: action.display_name })}
             value={value}
             offerAllow={lock === null}
-            offerAuto={canSetAuto(integration, action)}
             offerAgentDefault
             onChange={onChange}
           />
@@ -245,8 +237,6 @@ function IntegrationCard({
                     label={t("defaultSetting.label", { integration: name })}
                     value={draft.default}
                     offerAllow={integration.users_can_save_always_allow}
-                    // Under a lock, Auto only tightens Allow actions.
-                    offerAuto
                     offerAgentDefault={false}
                     onChange={(value) => {
                       if (value !== AGENT_DEFAULT)

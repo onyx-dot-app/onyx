@@ -27,9 +27,26 @@ const DEFAULT_MASK_SELECTORS: string[] = [];
  */
 const DEFAULT_HIDE_SELECTORS: string[] = [
   '[data-testid="toast-container"]',
-  '[data-testid="onyx-logo"] p',
+  '[data-testid="onyx-logo"] [data-opal-content-title]',
   '[data-testid="actions-container"]',
 ];
+
+function applyScreenshotStyles(page: Page, hide: string[]) {
+  const selectors = [...DEFAULT_HIDE_SELECTORS, ...hide];
+
+  // A hidden timestamp still changes width and moves adjacent footer actions.
+  return page.addStyleTag({
+    content: `
+      ${selectors.join(", ")} {
+        visibility: hidden !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+      }
+      [data-testid="message-time"] time { display: none; }
+      [data-testid="message-time"]::after { content: "10:30 AM"; }
+    `,
+  });
+}
 
 interface ScreenshotOptions {
   /**
@@ -214,19 +231,7 @@ export async function expectScreenshot(
     threshold,
   } = options;
 
-  const allHideSelectors = [...DEFAULT_HIDE_SELECTORS, ...hide];
-
-  let styleHandle;
-  if (allHideSelectors.length > 0) {
-    styleHandle = await page.addStyleTag({
-      content: allHideSelectors
-        .map(
-          (selector) =>
-            `${selector} { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }`
-        )
-        .join("\n"),
-    });
-  }
+  const styleHandle = await applyScreenshotStyles(page, hide);
 
   try {
     const allMaskSelectors = [...DEFAULT_MASK_SELECTORS, ...mask];
@@ -276,9 +281,7 @@ export async function expectScreenshot(
     }
   } finally {
     // Remove the injected style tag to avoid affecting subsequent screenshots/assertions
-    if (styleHandle) {
-      await styleHandle.evaluate((el: HTMLStyleElement) => el.remove());
-    }
+    await styleHandle.evaluate((el: HTMLStyleElement) => el.remove());
   }
 }
 
@@ -308,19 +311,7 @@ export async function expectElementScreenshot(
 
   const page = locator.page();
 
-  const allHideSelectors = [...DEFAULT_HIDE_SELECTORS, ...hide];
-
-  let styleHandle;
-  if (allHideSelectors.length > 0) {
-    styleHandle = await page.addStyleTag({
-      content: allHideSelectors
-        .map(
-          (selector) =>
-            `${selector} { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }`
-        )
-        .join("\n"),
-    });
-  }
+  const styleHandle = await applyScreenshotStyles(page, hide);
 
   try {
     const allMaskSelectors = [...DEFAULT_MASK_SELECTORS, ...mask];
@@ -363,8 +354,6 @@ export async function expectElementScreenshot(
     }
   } finally {
     // Remove the injected style tag to avoid affecting subsequent screenshots/assertions
-    if (styleHandle) {
-      await styleHandle.evaluate((el: HTMLStyleElement) => el.remove());
-    }
+    await styleHandle.evaluate((el: HTMLStyleElement) => el.remove());
   }
 }

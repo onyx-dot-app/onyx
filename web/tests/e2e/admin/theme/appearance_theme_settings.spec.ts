@@ -263,10 +263,10 @@ test.describe("Appearance Theme Settings @exclusive", () => {
       TEST_VALUES.customHelpLinkLabel
     );
 
-    await themePage.clickSave();
     await themePage.expectValidationMessage(
       "URL is required when a label is set"
     );
+    await themePage.expectSaveDisabled();
 
     // Clean up: clear the orphan label before afterEach runs
     await themePage.clearCustomHelpLinkLabel();

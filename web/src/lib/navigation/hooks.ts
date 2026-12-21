@@ -12,6 +12,7 @@ import {
 } from "@opal/navigation";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { routeWithQuery } from "@/lib/routes";
+import { sidebarWindow } from "@/lib/sidebar/utils";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 
 let newSessionNavigation = 0;
@@ -39,14 +40,14 @@ type AppPositionType =
   | { location: "agent" | "project"; id: number }
   // A prompt fills the new session's input without sending it.
   | { location: "new-session"; userPrompt?: string }
+  // A chat someone shared, opened read-only.
+  | { location: "shared-chat"; id: string }
   | {
-      location:
-        | "more-agents"
-        | "user-settings"
-        | "shared-chat"
-        | "customize"
-        | "automations";
-    };
+      location: "more-agents" | "user-settings" | "customize" | "automations";
+    }
+  // The admin panel, which is not a page of the app. The URL names it from
+  // the click, while the app's chrome is still mounted.
+  | { location: "admin" };
 
 /** A row id, or null for a parameter that is absent or is not one. */
 function rowId(raw: string | null): number | null {
@@ -85,6 +86,10 @@ function hrefFor(value: AppPositionType): Route {
       return "/app/automations";
     case "user-settings":
       return "/app/settings";
+    case "admin":
+      // The panel's first page. The rail's link gives the first page that
+      // the user may open (`useWindowHomes`).
+      return "/admin/ai-providers";
     case "new-session":
       return value.userPrompt === undefined
         ? "/app"
@@ -92,7 +97,9 @@ function hrefFor(value: AppPositionType): Route {
             [SEARCH_PARAM_NAMES.USER_PROMPT]: value.userPrompt,
           });
     case "shared-chat":
-      return "/app";
+      return routeWithQuery("/app", {
+        [SEARCH_PARAM_NAMES.SHARED_CHAT_ID]: value.id,
+      });
   }
 }
 
@@ -158,6 +165,10 @@ class AppPosition {
     return this.linkTo({ location: "chat", id: chatSessionId });
   }
 
+  linkToSharedChat(chatSessionId: string): AppLinkProps {
+    return this.linkTo({ location: "shared-chat", id: chatSessionId });
+  }
+
   linkToAgent(agentId: number): AppLinkProps {
     return this.linkTo({ location: "agent", id: agentId });
   }
@@ -220,6 +231,11 @@ class AppPosition {
     return this.value.location === "chat" ? this.value.id : null;
   }
 
+  /** The shared chat that shows, or null. */
+  sharedChat(): string | null {
+    return this.value.location === "shared-chat" ? this.value.id : null;
+  }
+
   /** The scheduled task whose run the open chat is, or null. */
   scheduledRunTask(): string | null {
     return this.value.location === "chat"
@@ -272,7 +288,7 @@ class AppPosition {
    * `useAppDocumentTitle` uses this to decide when the chat name belongs in
    * the document title. `AppPage` uses it to decide when the sources panel may
    * stay open — there the shared arm changes nothing, because shared chats
-   * render through `SharedChatDisplay`, which has no sources panel.
+   * render through `SharedAppPage`, which has no sources panel.
    */
   isChattable(): boolean {
     return this.isChat() || this.isSharedChat();
@@ -318,7 +334,7 @@ export function appPositionOf(
   pathname: string,
   searchParams: URLSearchParams
 ): AppPositionType {
-  if (pathname.startsWith("/app/shared/")) return { location: "shared-chat" };
+  if (sidebarWindow(pathname) === "admin") return { location: "admin" };
   if (pathname.startsWith("/app/settings")) {
     return { location: "user-settings" };
   }
@@ -332,6 +348,8 @@ export function appPositionOf(
     return { location: "automations" };
   }
   if (pathname.startsWith("/app/agents")) return { location: "more-agents" };
+  const sharedChatId = searchParams.get(SEARCH_PARAM_NAMES.SHARED_CHAT_ID);
+  if (sharedChatId) return { location: "shared-chat", id: sharedChatId };
   const chatId = searchParams.get(SEARCH_PARAM_NAMES.CHAT_ID);
   const scheduledTaskId =
     searchParams.get(SEARCH_PARAM_NAMES.SCHEDULED_TASK_ID) ?? undefined;
@@ -345,9 +363,10 @@ export function appPositionOf(
   return { location: "new-session" };
 }
 
-export function useAppPosition(): AppPosition {
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+function usePositionAt(
+  pathname: string,
+  searchParams: URLSearchParams
+): AppPosition {
   const navigation = useNavigation();
   // AppPosition is immutable, so the same URL gives the same instance.
   const key = JSON.stringify(appPositionOf(pathname, searchParams));
@@ -355,4 +374,9 @@ export function useAppPosition(): AppPosition {
     () => new AppPosition(JSON.parse(key), navigation),
     [key, navigation]
   );
+}
+
+/** The position that the URL names, in the frame of the click that wrote it. */
+export function useAppPosition(): AppPosition {
+  return usePositionAt(usePathname(), useSearchParams());
 }

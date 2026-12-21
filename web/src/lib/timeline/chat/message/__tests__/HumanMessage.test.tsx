@@ -150,7 +150,7 @@ test("copying a selection that holds one whole mention and ends inside another r
   expect(setData).toHaveBeenCalledWith("text/plain", "use @alice and bo");
 });
 
-test("renders a user fence and copies selected source with blank lines while surrounding markup stays literal", () => {
+test("renders a user fence and copies selected source with blank lines while surrounding HTML stays literal", () => {
   const source = "  a < b\n\n  c";
   const content = [
     "# Ask /review",
@@ -176,7 +176,8 @@ test("renders a user fence and copies selected source with blank lines while sur
   const code = bubble.querySelector("pre code");
   expect(code?.textContent).toBe(source);
   const panel = code?.closest(".opal-code-panel");
-  expect(panel?.previousElementSibling?.textContent).toBe("# Ask review");
+  // The heading shows without its `# `, as the input bar's Markdown.
+  expect(panel?.previousElementSibling?.textContent).toBe("Ask review");
   expect(panel?.nextElementSibling?.textContent).toBe("  <img src=x>");
   const range = document.createRange();
   range.selectNodeContents(code!);

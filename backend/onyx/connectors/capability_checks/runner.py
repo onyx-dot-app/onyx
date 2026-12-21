@@ -33,6 +33,7 @@ from onyx.connectors.capability_checks.models import (
 from onyx.connectors.capability_checks.registry import (
     get_applicable_capabilities,
     get_capability_checks,
+    validate_repeated_check_ids,
 )
 from onyx.connectors.credential_families import to_source_credential_json
 from onyx.connectors.credentials_provider import build_db_credentials_provider
@@ -683,25 +684,7 @@ def run_capability_checks(
     start after every required validation check has a result: only a required
     failure skips them, so an optional check does not hold them back.
     """
-    # A check_id may repeat only as one check mirrored across capabilities;
-    # anything else is a registration bug, caught before it silently collapses
-    # distinct checks into one execution.
-    check_class_by_id: dict[str, type[CapabilityCheck]] = {}
-    seen_capability_ids: set[tuple[str, CredentialCapability]] = set()
-    for check in checks:
-        capability_id = (check.check_id, check.capability)
-        if capability_id in seen_capability_ids:
-            raise RuntimeError(
-                f"Duplicate check_id {check.check_id!r} within capability "
-                f"{check.capability.value}."
-            )
-        seen_capability_ids.add(capability_id)
-        check_class = check_class_by_id.setdefault(check.check_id, type(check))
-        if check_class is not type(check):
-            raise RuntimeError(
-                f"check_id {check.check_id!r} is shared by {check_class.__name__} "
-                f"and {type(check).__name__}; mirrored checks must be one class."
-            )
+    validate_repeated_check_ids(checks)
     return _CheckRun(
         checks,
         context,

@@ -7,14 +7,12 @@ icon: "webhook"
 <Info>
   **Enterprise Plan Feature**
 
-  Hook Extensions require an Enterprise plan and a **self-hosted** deployment. They are not available on Onyx Cloud.
-  [View plans](/admins/billing/overview).
+  Hook Extensions require an Enterprise plan and a **self-hosted** deployment. They are not available on Onyx Cloud. [View plans](/admins/billing/overview).
 </Info>
 
 ## Overview
 
-You provide an HTTP endpoint; Onyx calls it at the right moment, sends a JSON payload,
-and uses your response to influence what happens next.
+You provide an HTTP endpoint; Onyx calls it at the right moment, sends a JSON payload, and uses your response to influence what happens next.
 
 ## Concepts
 
@@ -27,18 +25,15 @@ A hook point is a defined stage in Onyx's pipeline where custom logic can be inj
 - **What** response it expects back
 - A default timeout and fail strategy
 
-Hook points are intentional — once a hook point is added, Onyx commits to maintaining its payload structure,
-response format, and behavior — meaning it won't change in a breaking way without a proper deprecation process.
+Hook points are intentional — once a hook point is added, Onyx commits to maintaining its payload structure, response format, and behavior — meaning it won't change in a breaking way without a proper deprecation process.
 
 ### Hooks
 
-A hook connects a hook point to your HTTPS endpoint. When the hook point is triggered,
-Onyx POSTs a request to your endpoint and uses your response to continue, modify, or abort the pipeline.
+A hook connects a hook point to your HTTPS endpoint. When the hook point is triggered, Onyx POSTs a request to your endpoint and uses your response to continue, modify, or abort the pipeline.
 
 Only one hook per hook point is allowed at a time.
 
-If your endpoint is unreachable, times out, or returns an invalid response,
-Onyx follows the **fail strategy** you configured.
+If your endpoint is unreachable, times out, or returns an invalid response, Onyx follows the **fail strategy** you configured.
 
 ## Adding a Hook
 
@@ -46,12 +41,15 @@ Onyx follows the **fail strategy** you configured.
   <Step title="Connect a hook point">
     Open **Admin Panel → Integrations → Hook Extensions**, find the hook point you want to use, and click **Connect**.
   </Step>
-
   <Step title="Fill in the hook details">
-    <img className="rounded-image" src="/assets/admins/advanced_configs/add_hook.webp" alt="Add Hook Form"/>
+    <img
+      className="rounded-image"
+      src="/assets/admins/advanced_configs/add_hook.webp"
+      alt="Add Hook Form"
+    />
 
     | Field | Required | Description |
-    |---|---|---|
+    | --- | --- | --- |
     | Display Name | Yes | A label for this hook |
     | External API Endpoint URL | Yes | The HTTPS URL Onyx POSTs to when the hook point fires. Only connect to servers you trust. |
     | API Key | No | If set, Onyx sends it as `Authorization: Bearer <api_key>` on every request |
@@ -74,45 +72,57 @@ Once connected, you can:
 Onyx monitors your endpoint after the hook is registered and connected, displays its current health status.
 
 | Status | Meaning |
-|---|---|
+| --- | --- |
 | <img src="/assets/icons/check_circle.svg" width="16" style={{display:"inline", marginRight:"6px"}} />Connected | Reachable, no failures in the last hour |
 | <img src="/assets/icons/alert_triangle.svg" width="16" style={{display:"inline", marginRight:"6px"}} />Errors in the past hour | Reachable, but some calls failed in the last hour. The card shows the error count |
 | <img src="/assets/icons/x_octagon.svg" width="16" style={{display:"inline", marginRight:"6px"}} />Connection Lost | Onyx cannot reach your endpoint |
 
-<img className="rounded-image" src="/assets/admins/advanced_configs/hook_card_connected.webp" alt="Connected Hook Card"/>
+<img
+  className="rounded-image"
+  src="/assets/admins/advanced_configs/hook_card_connected.webp"
+  alt="Connected Hook Card"
+/>
 
-<img className="rounded-image" src="/assets/admins/advanced_configs/hook_one_hour_errors.webp" alt="Hook Errors in the Last Hour"/>
+<img
+  className="rounded-image"
+  src="/assets/admins/advanced_configs/hook_one_hour_errors.webp"
+  alt="Hook Errors in the Last Hour"
+/>
 
-<img className="rounded-image" src="/assets/admins/advanced_configs/hook_card_connection_lost.webp" alt="Hook Connection Lost"/>
+<img
+  className="rounded-image"
+  src="/assets/admins/advanced_configs/hook_card_connection_lost.webp"
+  alt="Hook Connection Lost"
+/>
 
 Click the status to open **Most Recent Errors** and the full error log for the past 30 days.
 
-<img className="rounded-image" src="/assets/admins/advanced_configs/hook_thirty_days_errors.webp" alt="Hook Errors in the Last 30 Days"/>
+<img
+  className="rounded-image"
+  src="/assets/admins/advanced_configs/hook_thirty_days_errors.webp"
+  alt="Hook Errors in the Last 30 Days"
+/>
 
 ## Authentication
 
 If you configured an API key when registering the hook, Onyx includes it in every request to every hook point:
 
-```
+```text
 Authorization: Bearer <your-api-key>
 ```
 
-Each Lambda example below checks this header only when you set the same key in the `HOOK_API_KEY` environment variable
-of the Lambda function. If `HOOK_API_KEY` is not set, the example accepts every request.
+Each Lambda example below checks this header only when you set the same key in the `HOOK_API_KEY` environment variable of the Lambda function. If `HOOK_API_KEY` is not set, the example accepts every request.
 
 ---
 
 ## Document Ingestion
 
-The Document Ingestion hook point lets you intercept every document before it enters the Onyx indexing pipeline.
-Your endpoint receives the fully-formed document and can filter it out, rewrite its content,
-or pass it through unchanged.
+The Document Ingestion hook point lets you intercept every document before it enters the Onyx indexing pipeline. Your endpoint receives the fully-formed document and can filter it out, rewrite its content, or pass it through unchanged.
 
-It runs immediately after Onyx's internal validation and before the indexing pipeline begins — no partial writes have
-occurred yet.
+It runs immediately after Onyx's internal validation and before the indexing pipeline begins — no partial writes have occurred yet.
 
 | Setting | Value |
-|---|---|
+| --- | --- |
 | Default Timeout | 30 seconds (configurable) |
 | Default Fail Strategy | Hard (configurable) |
 | On Hard Fail | The document will not be indexed |
@@ -146,12 +156,11 @@ Onyx sends a `POST` request to your endpoint once per document with the followin
 ```
 
 <Note>
-  All input fields are provided for context only.
-  Your endpoint can only influence the pipeline through the output schema — specifically the `sections` field.
+  All input fields are provided for context only. Your endpoint can only influence the pipeline through the output schema — specifically the `sections` field.
 </Note>
 
 | Field | Type | Required | Description |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `document_id` | string | Yes | Unique identifier for the document. |
 | `title` | string \| null | Yes | Title of the document. |
 | `semantic_identifier` | string | Yes | Human-readable identifier used for display (e.g. file name, page title). |
@@ -174,7 +183,7 @@ Onyx sends a `POST` request to your endpoint once per document with the followin
 The keys present in `metadata` depend on the connector source. Below are a few examples:
 
 | Connector | Keys |
-|---|---|
+| --- | --- |
 | Confluence | `space`, `labels` |
 | Jira | `key`, `project`, `project_name`, `issuetype`, `status`, `priority`, `assignee`, `assignee_email`, `reporter`, `reporter_email`, `labels`, `created`, `updated`, `duedate`, `resolution`, `resolution_date`, `parent` |
 | File | Arbitrary user-defined tags. You can embed custom key-value pairs directly in the file using an `ONYX_METADATA` block — see the [File connector docs](/admins/connectors/official/file) for details. |
@@ -216,7 +225,7 @@ The keys present in `metadata` depend on the connector source. Below are a few e
 A successful response from your endpoint must return HTTP `200` and a JSON body:
 
 | Field | Type | Required | Description |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `sections` | object[] \| null | Yes | The sections to index, using the same schema as the input `sections`. The hook controls final ordering. `null` or empty list drops the document. |
 | `rejection_reason` | string \| null | No | Logged when `sections` is `null` or empty. Falls back to a generic message if omitted. |
 
@@ -264,13 +273,9 @@ A successful response from your endpoint must return HTTP `200` and a JSON body:
 
 ### Lambda Example
 
-You can use an [AWS Lambda function](https://docs.aws.amazon.com/lambda/latest/dg/getting-started.html)
-as your hook endpoint by exposing it over HTTPS via a [Lambda Function
-URL](https://docs.aws.amazon.com/lambda/latest/dg/lambda-urls.html).
+You can use an [AWS Lambda function](https://docs.aws.amazon.com/lambda/latest/dg/getting-started.html) as your hook endpoint by exposing it over HTTPS via a [Lambda Function URL](https://docs.aws.amazon.com/lambda/latest/dg/lambda-urls.html).
 
-When Onyx calls your endpoint, the request arrives as an API Gateway-style event.
-Your handler reads the JSON body from `event["body"]`, processes the document,
-and returns a response with a `statusCode` and a JSON-encoded `body`.
+When Onyx calls your endpoint, the request arrives as an API Gateway-style event. Your handler reads the JSON body from `event["body"]`, processes the document, and returns a response with a `statusCode` and a JSON-encoded `body`.
 
 If you configured an API key on the hook, validate it against the `Authorization` header in the event before processing.
 
@@ -279,14 +284,14 @@ If you configured an API key on the hook, validate it against the `Authorization
   import json
   import logging
   import os
-
+  
   logger = logging.getLogger()
   logger.setLevel(logging.INFO)
-
+  
   # Set the HOOK_API_KEY environment variable in your Lambda configuration.
   # If not set, API key validation is skipped.
   API_KEY = os.environ.get("HOOK_API_KEY")
-
+  
   def lambda_handler(event, context):
       # Validate API key if configured
       if API_KEY:
@@ -294,14 +299,14 @@ If you configured an API key on the hook, validate it against the `Authorization
           if auth != f"Bearer {API_KEY}":
               logger.warning("Unauthorized request — invalid or missing API key")
               return {"statusCode": 401, "body": json.dumps({"error": "Unauthorized"})}
-
+  
       body = json.loads(event.get("body", "{}"))
       source = body.get("source", "")
       document_id = body.get("document_id", "")
       sections = body.get("sections", [])
-
+  
       logger.info("Received document: id=%s source=%s sections=%d", document_id, source, len(sections))
-
+  
       # Reject documents from the file connector
       if source == "file":
           logger.info("Rejecting document %s — file connector documents are not allowed", document_id)
@@ -312,7 +317,7 @@ If you configured an API key on the hook, validate it against the `Authorization
                   "rejection_reason": "File connector documents are not allowed.",
               }),
           }
-
+  
       logger.info("Passing through document %s", document_id)
       return {
           "statusCode": 200,
@@ -363,34 +368,40 @@ curl -X POST https://<your-function-url> \
   }'
 ```
 
-Once the hook is connected, you can validate end-to-end by adding a File connector and uploading a document.
-After the connector syncs, search for content from that document in the chat window — if the hook is working correctly,
-the material should not appear in results since file connector documents are being rejected.
+Once the hook is connected, you can validate end-to-end by adding a File connector and uploading a document. After the connector syncs, search for content from that document in the chat window — if the hook is working correctly, the material should not appear in results since file connector documents are being rejected.
 
-<img className="rounded-image" src="/assets/admins/advanced_configs/document_ingestion_file_connector.webp" alt="File Connector"/>
+<img
+  className="rounded-image"
+  src="/assets/admins/advanced_configs/document_ingestion_file_connector.webp"
+  alt="File Connector"
+/>
 
-<img className="rounded-image" src="/assets/admins/advanced_configs/document_ingestion_add_file.webp" alt="Add File"/>
+<img
+  className="rounded-image"
+  src="/assets/admins/advanced_configs/document_ingestion_add_file.webp"
+  alt="Add File"
+/>
 
-<img className="rounded-image" src="/assets/admins/advanced_configs/document_ingestion_test.webp" alt="Document Ingestion Test — File Content Not Found"/>
+<img
+  className="rounded-image"
+  src="/assets/admins/advanced_configs/document_ingestion_test.webp"
+  alt="Document Ingestion Test — File Content Not Found"
+/>
 
 ---
 
 ## Document Push
 
-The Document Push hook point fires after each document is successfully indexed.
-Use it to push indexed content to an external destination such as a wiki, data warehouse, or audit log.
+The Document Push hook point fires after each document is successfully indexed. Use it to push indexed content to an external destination such as a wiki, data warehouse, or audit log.
 
-Unlike Document Ingestion (which runs before indexing and can modify or drop documents),
-this hook fires **after** the document has been written to the index.
+Unlike Document Ingestion (which runs before indexing and can modify or drop documents), this hook fires **after** the document has been written to the index.
 
 <Note>
-  Document Push only fires for **public connectors** in **single-tenant** deployments,
-  and only during **incremental syncs** — it does not fire during an initial index or a full re-index from the
-  beginning.
+  Document Push only fires for **public connectors** in **single-tenant** deployments, and only during **incremental syncs** — it does not fire during an initial index or a full re-index from the beginning.
 </Note>
 
 | Setting | Value |
-|---|---|
+| --- | --- |
 | Default Timeout | 30 seconds (configurable) |
 | Default Fail Strategy | Soft (configurable) |
 | On Soft Fail | The push is skipped; indexing continues |
@@ -413,7 +424,7 @@ Onyx sends a `POST` request to your endpoint once per successfully indexed docum
 ```
 
 | Field | Type | Description |
-|---|---|---|
+| --- | --- | --- |
 | `document_id` | string | Unique identifier for the document. |
 | `title` | string \| null | Title of the document. |
 | `content` | string | Full text content (all text sections joined with a space). |
@@ -441,37 +452,34 @@ Onyx sends a `POST` request to your endpoint once per successfully indexed docum
 
 ### Output Schema
 
-The response body is **not used** — any `2xx` status code is treated as success.
-Your endpoint can return an empty body or any JSON object.
+The response body is **not used** — any `2xx` status code is treated as success. Your endpoint can return an empty body or any JSON object.
 
 ### Lambda Example
 
-You can use an [AWS Lambda function](https://docs.aws.amazon.com/lambda/latest/dg/getting-started.html)
-as your hook endpoint by exposing it over HTTPS via a [Lambda Function
-URL](https://docs.aws.amazon.com/lambda/latest/dg/lambda-urls.html).
+You can use an [AWS Lambda function](https://docs.aws.amazon.com/lambda/latest/dg/getting-started.html) as your hook endpoint by exposing it over HTTPS via a [Lambda Function URL](https://docs.aws.amazon.com/lambda/latest/dg/lambda-urls.html).
 
 <Accordion title="Lambda Example (Python)">
   ```python
   import json
   import logging
   import os
-
+  
   logger = logging.getLogger()
   logger.setLevel(logging.INFO)
-
+  
   # Set the HOOK_API_KEY environment variable in your Lambda configuration.
   # If not set, API key validation is skipped.
   API_KEY = os.environ.get("HOOK_API_KEY")
-
+  
   def lambda_handler(event, context):
       if API_KEY:
           auth = (event.get("headers") or {}).get("authorization", "")
           if auth != f"Bearer {API_KEY}":
               return {"statusCode": 401, "body": json.dumps({"error": "Unauthorized"})}
-
+  
       body = json.loads(event.get("body", "{}"))
       logger.info("Received document: id=%s title=%s", body.get("document_id"), body.get("title"))
-
+  
       return {"statusCode": 200, "body": "{}"}
   ```
 </Accordion>
@@ -499,14 +507,12 @@ curl -X POST https://<your-function-url> \
 
 ## Query Processing
 
-The Query Processing hook point lets you intercept every user query before it enters the Onyx pipeline.
-Your endpoint receives the raw query and the user's identity, and can rewrite the query, reject it entirely,
-or pass it through unchanged.
+The Query Processing hook point lets you intercept every user query before it enters the Onyx pipeline. Your endpoint receives the raw query and the user's identity, and can rewrite the query, reject it entirely, or pass it through unchanged.
 
 It runs immediately after the user submits a message, before anything is saved to the database or sent to the LLM.
 
 | Setting | Value |
-|---|---|
+| --- | --- |
 | Default Timeout | 5 seconds (configurable) |
 | Default Fail Strategy | Hard (configurable) |
 | On Hard Fail | The query will be blocked and the user will see an error message |
@@ -524,7 +530,7 @@ Onyx sends a `POST` request to your endpoint with the following JSON body:
 ```
 
 | Field | Type | Required | Description |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `query` | string | Yes | The raw query exactly as the user typed it. |
 | `user_email` | string \| null | Yes | Email of the user submitting the query, or `null` if unauthenticated. |
 | `chat_session_id` | string | Yes | UUID of the chat session. |
@@ -534,7 +540,7 @@ Onyx sends a `POST` request to your endpoint with the following JSON body:
 A successful response from your endpoint must return HTTP `200` and a JSON body:
 
 | Field | Type | Required | Description |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `query` | string \| null | Yes | The query to use downstream. Set to `null` or empty string to reject the query. |
 | `rejection_message` | string \| null | No | Message shown to the user when `query` is `null`. Falls back to a generic message if omitted. |
 
@@ -569,13 +575,9 @@ A successful response from your endpoint must return HTTP `200` and a JSON body:
 
 ### Lambda Example
 
-You can use an [AWS Lambda function](https://docs.aws.amazon.com/lambda/latest/dg/getting-started.html)
-as your hook endpoint by exposing it over HTTPS via a [Lambda Function
-URL](https://docs.aws.amazon.com/lambda/latest/dg/lambda-urls.html).
+You can use an [AWS Lambda function](https://docs.aws.amazon.com/lambda/latest/dg/getting-started.html) as your hook endpoint by exposing it over HTTPS via a [Lambda Function URL](https://docs.aws.amazon.com/lambda/latest/dg/lambda-urls.html).
 
-When Onyx calls your endpoint, the request arrives as an API Gateway-style event.
-Your handler reads the JSON body from `event["body"]`, processes the query,
-and returns a response with a `statusCode` and a JSON-encoded `body`.
+When Onyx calls your endpoint, the request arrives as an API Gateway-style event. Your handler reads the JSON body from `event["body"]`, processes the query, and returns a response with a `statusCode` and a JSON-encoded `body`.
 
 If you configured an API key on the hook, validate it against the `Authorization` header in the event before processing.
 
@@ -583,23 +585,23 @@ If you configured an API key on the hook, validate it against the `Authorization
   ```python
   import json
   import os
-
+  
   BLOCKED_KEYWORDS = ["ssn", "phone number"]
-
+  
   # Set the HOOK_API_KEY environment variable in your Lambda configuration.
   # If not set, API key validation is skipped.
   API_KEY = os.environ.get("HOOK_API_KEY")
-
+  
   def lambda_handler(event, context):
       # Validate API key if configured
       if API_KEY:
           auth = (event.get("headers") or {}).get("authorization", "")
           if auth != f"Bearer {API_KEY}":
               return {"statusCode": 401, "body": json.dumps({"error": "Unauthorized"})}
-
+  
       body = json.loads(event.get("body", "{}"))
       query = body.get("query", "")
-
+  
       # Reject queries containing blocked keywords
       for keyword in BLOCKED_KEYWORDS:
           if keyword.lower() in query.lower():
@@ -610,7 +612,7 @@ If you configured an API key on the hook, validate it against the `Authorization
                       "rejection_message": "Your query contains restricted terms. Please contact your administrator.",
                   }),
               }
-
+  
       return {
           "statusCode": 200,
           "body": json.dumps({"query": query}),
@@ -648,12 +650,13 @@ curl -X POST https://<your-function-url> \
   }'
 ```
 
-Once the hook is connected, you can also validate the logic directly in the Onyx chat window.
-Try sending a query that contains a blocked keyword (e.g. "ssn" or "phone number")
-— you should see the rejection message instead of a response.
-Queries without blocked keywords should pass through normally.
+Once the hook is connected, you can also validate the logic directly in the Onyx chat window. Try sending a query that contains a blocked keyword (e.g. "ssn" or "phone number") — you should see the rejection message instead of a response. Queries without blocked keywords should pass through normally.
 
-<img className="rounded-image" src="/assets/admins/advanced_configs/query_processing_test.webp" alt="Query Processing Hook Test"/>
+<img
+  className="rounded-image"
+  src="/assets/admins/advanced_configs/query_processing_test.webp"
+  alt="Query Processing Hook Test"
+/>
 
 ---
 
@@ -666,7 +669,4 @@ If your use case requires a pipeline injection point that doesn't exist yet, ope
 - **What your endpoint would return** — how should Onyx change its behavior based on your response?
 - **Use cases** — what problem does this solve? Are other customers likely to need the same point?
 
-The Onyx team reviews proposals and implements hook points that have broad applicability. Once a hook point is added,
-Onyx commits to maintaining its payload structure, response format,
-and behavior — meaning it won't change in a breaking way without a proper deprecation process.
-Because of this long-term commitment, each proposal is evaluated carefully before being added.
+The Onyx team reviews proposals and implements hook points that have broad applicability. Once a hook point is added, Onyx commits to maintaining its payload structure, response format, and behavior — meaning it won't change in a breaking way without a proper deprecation process. Because of this long-term commitment, each proposal is evaluated carefully before being added.

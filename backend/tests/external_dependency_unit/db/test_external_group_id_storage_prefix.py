@@ -44,6 +44,9 @@ from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair,
     make_cc_pair,
 )
+from tests.external_dependency_unit.permission_sync.conftest import (
+    running_group_sync_attempt,
+)
 
 BARE_SOURCE = DocumentSource.BOX
 
@@ -319,12 +322,14 @@ def test_every_writer_stores_the_id_group_sync_gives_a_member(
     with contextmanager(_seed)(db_session, source, AccessType.SYNC) as seed:
         email = f"prefix-member-{uuid4().hex}@example.com"
         seed.user_emails.append(email)
-        upsert_external_groups(
-            db_session,
-            seed.cc_pair.id,
-            [ExternalUserGroup(id="Eng-Team", user_emails=[email])],
-            source,
-        )
+        with running_group_sync_attempt(db_session, seed.cc_pair.id) as attempt_id:
+            upsert_external_groups(
+                db_session,
+                seed.cc_pair.id,
+                [ExternalUserGroup(id="Eng-Team", user_emails=[email])],
+                source,
+                attempt_id,
+            )
         member = get_user_by_email(email, db_session)
         assert member is not None
         member_groups = {

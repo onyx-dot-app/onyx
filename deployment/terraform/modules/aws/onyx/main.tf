@@ -289,6 +289,7 @@ module "eks" {
   main_node_max_size = local.main_node_max_size
   # Optional dedicated GPU node group (opt-in per customer; default off)
   enable_gpu_node         = var.enable_gpu_node
+  node_imds_hop_limit     = var.node_imds_hop_limit
   gpu_node_instance_types = var.gpu_node_instance_types
 
   enable_craft                       = var.enable_craft
@@ -325,6 +326,7 @@ module "waf" {
 
   # WAF configuration with sensible defaults
   allowed_ip_cidrs                      = local.waf_allowed_ip_cidrs
+  blocked_ip_cidrs                      = var.waf_blocked_ip_cidrs
   rate_limit_exempt_ip_cidrs            = local.waf_rate_limit_exempt_ip_cidrs
   anonymous_ip_list_count_only          = var.waf_anonymous_ip_list_count_only
   common_rule_set_count_rules           = var.waf_common_rule_set_count_rules

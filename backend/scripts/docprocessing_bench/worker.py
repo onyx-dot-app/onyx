@@ -42,6 +42,7 @@ from onyx.configs.app_configs import (
     OPENSEARCH_ADMIN_USERNAME,
     OPENSEARCH_CA_CERTS,
     OPENSEARCH_HOST,
+    OPENSEARCH_INDEX_PREFIX,
     OPENSEARCH_REST_API_PORT,
     OPENSEARCH_USE_SSL,
     OPENSEARCH_VERIFY_CERTS,
@@ -315,7 +316,9 @@ def setup(index_name: str) -> SetupResult:
     _init(pool_size=4)
 
     client = _opensearch()
-    client.indices.delete(index=index_name, ignore_unavailable=True)
+    client.indices.delete(
+        index=OPENSEARCH_INDEX_PREFIX + index_name, ignore_unavailable=True
+    )
     client.close()
 
     with get_session_with_current_tenant() as db_session:
@@ -622,12 +625,12 @@ def verify(spec: CorpusSpec, index_name: str, cc_pair_id: int) -> VerifyResult:
     _require_bench_name("index", index_name)
 
     client = _opensearch()
-    client.indices.refresh(index=index_name)
+    client.indices.refresh(index=OPENSEARCH_INDEX_PREFIX + index_name)
     chunk_hashes: list[bytes] = []
     chunk_indexes: dict[str, list[int]] = {}
     for hit in scan(
         client,
-        index=index_name,
+        index=OPENSEARCH_INDEX_PREFIX + index_name,
         query={"query": {"match_all": {}}, "_source": list(_DIGEST_FIELDS)},
         size=500,
         scroll="5m",

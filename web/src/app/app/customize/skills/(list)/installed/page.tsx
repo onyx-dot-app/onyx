@@ -1,6 +1,6 @@
 import { redirect } from "@opal/navigation";
 
-// The sidebar lists what the user has; this path opens the tab.
+// What the user has is the Your skills page.
 export default function Page() {
-  redirect("/app/customize/skills");
+  redirect("/app/customize/skills?section=yours");
 }

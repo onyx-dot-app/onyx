@@ -8,10 +8,12 @@ from onyx.llm.model_capabilities import (
     anthropic_thinking_is_always_on,
     anthropic_turns_thinking_off_between_tools,
     gemini_lowest_thinking_level_is_low,
+    glm_lowest_reasoning_level_is_low,
     is_openai_registry_model_name,
     openai_chat_tools_require_reasoning_none,
     parse_anthropic_model_version,
     parse_gemini_version,
+    parse_glm_version,
     parse_openai_gpt_version,
     resolve_reasoning_param_style,
     supported_reasoning_efforts,
@@ -91,8 +93,7 @@ def test_is_openai_registry_model_name(model_name: str, expected: bool) -> None:
         ("gpt-5.6-sol", (5, 6)),
         ("gpt-5.4-mini", (5, 4)),
         ("gpt-5", (5, 0)),
-        ("gpt-4o", (4, 0)),
-        ("gpt-4.1-mini", (4, 1)),
+        ("gpt-6-luna", (6, 0)),
         # Gateway vendor prefixes and Azure deployment aliases
         ("azure/gpt-5.6-sol", (5, 6)),
         ("bedrock_mantle/openai.gpt-5.6-luna", (5, 6)),
@@ -101,7 +102,7 @@ def test_is_openai_registry_model_name(model_name: str, expected: bool) -> None:
         ("gpt-35-turbo", (3, 5)),
         ("gpt-35-turbo-16k", (3, 5)),
         # "gpt-" glued to another word, or with no version after it, is not GPT
-        ("chatgpt-4o-latest", None),
+        ("chatgpt-6-luna", None),
         ("gpt-oss-120b", None),
         ("claude-sonnet-5", None),
         ("o3", None),
@@ -125,7 +126,7 @@ def test_parse_openai_gpt_version(
         ("gpt-5.6-sol", True),
         ("gpt-5.2", False),
         ("gpt-5", False),
-        ("gpt-4.1", False),
+        ("gpt-6-luna", True),
         ("gpt-35-turbo", False),
         ("claude-sonnet-5", False),
     ],
@@ -430,6 +431,55 @@ def test_gemini_flash_without_off_level_hides_off(
     assert (ReasoningEffort.OFF in efforts) is offers_off
     assert ReasoningEffort.XHIGH not in efforts
     assert efforts[-1] is ReasoningEffort.HIGH
+
+
+@pytest.mark.parametrize(
+    "model_name, expected",
+    [
+        ("z-ai/glm-5.3-flash", (5, 3)),
+        ("z-ai/glm-5.4", (5, 4)),
+        ("zai-glm-5-3", (5, 3)),
+        ("glm-5v-turbo", (5, 0)),
+        ("glm-5-20260101", (5, 0)),
+        ("glm-4.5v", (4, 5)),
+        ("gemini-3.8-flash", None),
+    ],
+)
+def test_parse_glm_version(model_name: str, expected: tuple[int, int] | None) -> None:
+    assert parse_glm_version(model_name) == expected
+
+
+@pytest.mark.parametrize(
+    "model_name, expected",
+    [
+        ("z-ai/glm-5.3-flash", True),
+        ("z-ai/glm-5.4", True),
+        ("glm-5.3", True),
+        ("z-ai/glm-5.2", False),
+        ("z-ai/glm-5-turbo", False),
+        ("qwen/qwen4-35b-a3b", False),
+    ],
+)
+def test_glm_lowest_reasoning_level_is_low(model_name: str, expected: bool) -> None:
+    assert glm_lowest_reasoning_level_is_low(model_name) is expected
+
+
+@pytest.mark.parametrize(
+    "model_name, offers_off",
+    [
+        ("z-ai/glm-5.3-flash", False),
+        ("z-ai/glm-5.4", False),
+        ("z-ai/glm-5.2", True),
+        ("qwen/qwen4-35b-a3b", True),
+    ],
+)
+def test_openrouter_glm_with_mandatory_reasoning_hides_off(
+    model_name: str, offers_off: bool
+) -> None:
+    efforts = supported_reasoning_efforts(
+        LlmProviderNames.OPENROUTER, [model_name], None
+    )
+    assert (ReasoningEffort.OFF in efforts) is offers_off
 
 
 def test_model_identity_taken_from_any_name() -> None:

@@ -5,6 +5,7 @@ import {
   screen,
   setupUser,
   within,
+  waitFor,
 } from "@tests/setup/test-utils";
 import ToolRequestsDock from "@/sections/chat/ToolRequestsDock";
 import {
@@ -47,6 +48,41 @@ function askQuestion(id: string): Packet {
           question: "Which files?",
           options: [{ label: "Docs", description: "Only the docs." }],
           multi_select: false,
+        },
+      ],
+    },
+  };
+}
+
+function connectOffer(id: string, browser = false): Packet {
+  return {
+    placement: { turn_index: 2, tab_index: 0 },
+    obj: {
+      type: PacketType.TOOL_QUESTION_REQUEST,
+      agent_name: null,
+      question_request_id: id,
+      tool_call_id: `call-${id}`,
+      questions: [
+        {
+          id: browser ? "browser_switch" : "connect",
+          header: browser ? "Browser" : "Connect",
+          question: browser ? "Check the order." : "Connect Linear?",
+          options: [
+            { label: browser ? "Switch" : "Connect", description: "" },
+            { label: "Not now", description: "" },
+          ],
+          multi_select: false,
+          ...(browser
+            ? { browser_switch: "chrome" as const }
+            : {
+                connect: {
+                  integration_id: 4,
+                  proactive: false,
+                  name: "Linear",
+                  needs_admin: false,
+                  scopes: [],
+                },
+              }),
         },
       ],
     },
@@ -140,10 +176,10 @@ function showChat(messages: Message[], sessionId = "s") {
 
 /** The tool of the card that the dock shows. */
 function shownTool(): string {
-  return (
-    screen.getByRole("button", { name: /^Approval requested: / }).textContent ??
+  return (screen.getByText(/ wants to run /).textContent ?? "").replace(
+    /^.+ wants to run /,
     ""
-  ).replace(/^.+ wants to run /, "");
+  );
 }
 
 function renderDock() {
@@ -302,9 +338,10 @@ test("after a decision the focus moves to the next card's title, or to the input
   );
   expect(shownTool()).toBe("first_tool");
   const focused = document.activeElement;
+  // The card's announcement is its title (`data-request-title`).
   expect(focused).toHaveAttribute("data-request-title");
-  expect(focused).toHaveTextContent("Onyx wants to run first_tool");
-  // Enter on the title decides nothing.
+  expect(focused).toHaveTextContent("first_tool");
+  // Enter on the card decides nothing.
   await user.keyboard("{Enter}");
   expect(fetchSpy).not.toHaveBeenCalled();
   expect(shownTool()).toBe("first_tool");
@@ -365,8 +402,154 @@ test("shows a waiting question with its answers", () => {
   renderDock();
 
   expect(screen.getByTestId("tool-question-card")).toBeVisible();
-  expect(screen.getByText("Which files?")).toBeVisible();
+  // The card's screen-reader announcement repeats its title.
+  expect(
+    screen.getByText("Which files?", {
+      ignore: '[role="status"] *, script, style',
+    })
+  ).toBeVisible();
   expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
+});
+
+test("an offer to connect an app waits in the dock until its saved answer arrives", async () => {
+  jest
+    .spyOn(global, "fetch")
+    .mockImplementation(
+      async () => new Response(JSON.stringify([]), { status: 200 })
+    );
+  const offered = [connectOffer("c"), serverStop];
+  showChat([question(1, null, [2]), answer(2, 1, offered)]);
+  renderDock();
+  expect(await screen.findByTestId("tool-connect-card")).toBeVisible();
+  expect(
+    screen.getByText("Onyx suggests connecting Linear", {
+      ignore: '[role="status"] *, script, style',
+    })
+  ).toBeVisible();
+
+  act(() =>
+    showChat([
+      question(1, null, [2]),
+      answer(2, 1, [
+        ...offered,
+        {
+          placement: { turn_index: 2, tab_index: 0 },
+          obj: {
+            type: PacketType.TOOL_QUESTION_RESOLVED,
+            question_request_id: "c",
+            outcome: "answered",
+            answered_via: "card",
+            answers: [{ question_id: "connect", option_labels: ["Not now"] }],
+          },
+        },
+      ]),
+    ])
+  );
+  expect(screen.queryByTestId("tool-requests-dock")).not.toBeInTheDocument();
+  jest.restoreAllMocks();
+});
+
+test.each(["connect", "browser-switch"])(
+  "approvals take priority over a %s offer",
+  async (kind) => {
+    jest
+      .spyOn(global, "fetch")
+      .mockImplementation(async () => new Response("[]"));
+    const messages = [
+      question(1, null, [2]),
+      answer(2, 1, [
+        request("create_issue"),
+        connectOffer("c", kind === "browser-switch"),
+      ]),
+    ];
+    showChat(messages);
+    renderDock();
+    expect(shownTool()).toBe("create_issue");
+    expect(
+      screen.queryByRole("button", { name: /Next/ })
+    ).not.toBeInTheDocument();
+    act(() =>
+      useToolRequestUi.getState().recordStatus("create_issue", "approved")
+    );
+    const card = await screen.findByTestId(`tool-${kind}-card`);
+    expect(card).toBeVisible();
+    act(() => showChat([...messages, question(3, 2, [4]), answer(4, 3, [])]));
+    // Only app offers survive the next turn.
+    await waitFor(() => expect(card.isConnected).toBe(kind === "connect"));
+    jest.restoreAllMocks();
+  }
+);
+
+test("a connect card that arrives keeps the request that pauses the turn on screen", async () => {
+  jest
+    .spyOn(global, "fetch")
+    .mockImplementation(
+      async () => new Response(JSON.stringify([]), { status: 200 })
+    );
+  showChat([question(1, null, [2]), answer(2, 1, [request("send_message")])]);
+  renderDock();
+  expect(shownTool()).toBe("send_message");
+
+  act(() =>
+    showChat([
+      question(1, null, [2]),
+      answer(2, 1, [request("send_message"), connectOffer("c")]),
+    ])
+  );
+  expect(screen.getByTestId("tool-approval-card")).toBeVisible();
+  expect(shownTool()).toBe("send_message");
+  jest.restoreAllMocks();
+});
+
+test("a request that pauses the turn replaces a connect card on screen", async () => {
+  jest
+    .spyOn(global, "fetch")
+    .mockImplementation(
+      async () => new Response(JSON.stringify([]), { status: 200 })
+    );
+  showChat([question(1, null, [2]), answer(2, 1, [connectOffer("c")])]);
+  renderDock();
+  expect(await screen.findByTestId("tool-connect-card")).toBeVisible();
+
+  act(() =>
+    showChat([
+      question(1, null, [2]),
+      answer(2, 1, [connectOffer("c"), request("send_message")]),
+    ])
+  );
+  expect(screen.getByTestId("tool-approval-card")).toBeVisible();
+  expect(shownTool()).toBe("send_message");
+  jest.restoreAllMocks();
+});
+
+test("a card that a new offer of its app supersedes leaves the dock", async () => {
+  jest
+    .spyOn(global, "fetch")
+    .mockImplementation(
+      async () => new Response(JSON.stringify([]), { status: 200 })
+    );
+  showChat([
+    question(1, null, [2]),
+    answer(2, 1, [
+      connectOffer("older"),
+      {
+        placement: { turn_index: 2, tab_index: 0 },
+        obj: {
+          type: PacketType.TOOL_QUESTION_RESOLVED,
+          question_request_id: "older",
+          outcome: "cancelled",
+        },
+      },
+      connectOffer("newer"),
+    ]),
+  ]);
+  renderDock();
+
+  expect(await screen.findByTestId("tool-connect-card")).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: /Next/ })
+  ).not.toBeInTheDocument();
+  jest.restoreAllMocks();
 });
 
 test("names the model of each answer in a multi-model turn", () => {
@@ -473,7 +656,9 @@ test.each([
 ])(
   "the requests that an uncached chat's load brings %s are not announced",
   (_, together) => {
-    useChatSessionStore.getState().setIsFetchingChatMessages("s", true);
+    useChatSessionStore
+      .getState()
+      .updateSessionData("s", { historyLoad: new AbortController() });
     renderDock();
     const live = () =>
       screen
@@ -486,11 +671,15 @@ test.each([
     act(() => {
       showChat(loaded);
       if (together)
-        useChatSessionStore.getState().setIsFetchingChatMessages("s", false);
+        useChatSessionStore
+          .getState()
+          .updateSessionData("s", { historyLoad: null });
     });
     if (!together)
       act(() =>
-        useChatSessionStore.getState().setIsFetchingChatMessages("s", false)
+        useChatSessionStore
+          .getState()
+          .updateSessionData("s", { historyLoad: null })
       );
     expect(live()).toHaveTextContent("");
 
@@ -508,3 +697,50 @@ test.each([
     expect(live()).toHaveTextContent("New request: third_tool");
   }
 );
+
+test("previews a seeded approval without posting a decision", async () => {
+  showChat([question(1, null, [2]), answer(2, 1, [request("dev-review")])]);
+  renderDock();
+  const card = screen.getByTestId("tool-approval-card");
+  expect(card).toBeVisible();
+  expect(card.closest("[data-dock-card]")).toHaveAttribute("inert");
+  const fetchSpy = jest.spyOn(global, "fetch");
+  try {
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Approve this action once" })
+      );
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  } finally {
+    fetchSpy.mockRestore();
+  }
+});
+
+test("previews seeded questions without posting and yields to real requests", async () => {
+  showChat([question(1, null, [2]), answer(2, 1, [askQuestion("dev-study")])]);
+  renderDock();
+  const card = screen.getByTestId("tool-question-card");
+  expect(card).toBeVisible();
+  expect(card.closest("[data-dock-card]")).toHaveAttribute("inert");
+  const fetchSpy = jest.spyOn(global, "fetch");
+  try {
+    fireEvent.click(screen.getByRole("radio", { name: /^Docs/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  } finally {
+    fetchSpy.mockRestore();
+  }
+  act(() =>
+    showChat([
+      question(1, null, [2]),
+      answer(2, 1, [request("live"), askQuestion("dev-study")]),
+    ])
+  );
+  expect(shownTool()).toBe("live");
+  expect(
+    screen.getByTestId("tool-approval-card").closest("[data-dock-card]")
+  ).not.toHaveAttribute("inert");
+});

@@ -18,18 +18,14 @@ import {
   PacketType,
   StopReason,
   type UserMessage,
-  type GeneratedImage,
 } from "@/app/app/services/streamingModels";
 import CustomToolAuthCard from "@/lib/timeline/chat/message/messageComponents/CustomToolAuthCard";
 import { FullChatState } from "@/lib/timeline/chat/message/messageComponents/types";
 import { FeedbackType } from "@/app/app/types";
 import { Section } from "@opal/layouts";
 import MessageNavigation from "@/lib/timeline/chat/message/MessageNavigation";
-import MessageTime from "@/lib/timeline/chat/message/MessageTime";
-import {
-  MESSAGE_ACTION_SIZING,
-  MESSAGE_FOOTER_REVEAL,
-} from "@/lib/chat/layout";
+import MessageFooter from "@/lib/timeline/chat/message/MessageFooter";
+import { MESSAGE_TOOLBAR_SLOT } from "@/lib/chat/layout";
 import { HumanMessageBubble } from "@/lib/timeline/chat/message/HumanMessage";
 import { chatFindInlineKey } from "@/lib/chatFind/match";
 import {
@@ -39,7 +35,7 @@ import {
 } from "@/lib/timeline/chat/transformers";
 import type {
   GroupedPacket,
-  PlacedImage,
+  PlacedOutput,
   PlacedPublishedFile,
 } from "@/lib/timeline/chat/hooks/packetProcessor";
 import { createCitationResolver } from "@/lib/timeline/chat/message/tableCopyUtils";
@@ -51,13 +47,14 @@ import {
   type AuthError,
   useAuthErrors,
 } from "@/lib/timeline/chat/message/messageComponents/hooks/useAuthErrors";
-import { useAwaitingUser } from "@/lib/chat/hooks";
+import { useAwaitingUser, useIsSharedChat } from "@/lib/chat/hooks";
 import { readToolQuestions } from "@/lib/chat/toolQuestions";
 import { useRunStepOpenState } from "@/lib/timeline/components/RunStep";
 import type { ToolCallPlacement } from "@/lib/chat/toolApprovals";
 import { getMessageSwitching } from "@/lib/timeline/chat/message/messageComponents/messageSwitching";
 import { RendererComponent } from "@/lib/timeline/chat/message/messageComponents/renderMessageComponent";
 import { GeneratedImageGrid } from "@/lib/timeline/chat/message/messageComponents/renderers/ImageToolRenderer";
+import { WidgetCard } from "@/sections/chat/WidgetCard";
 import { PublishedFileCards } from "@/sections/chat/PublishedFileCards";
 import { usePacketProcessor } from "@/lib/timeline/chat/hooks/usePacketProcessor";
 import { useRefreshSavedSkills } from "@/lib/skills/hooks";
@@ -66,15 +63,17 @@ import MessageToolbar from "@/lib/timeline/chat/message/messageComponents/Messag
 import SourcesButton from "@/lib/timeline/chat/message/messageComponents/SourcesButton";
 import { LlmManager } from "@/lib/hooks";
 import { Message } from "@/app/app/types";
-import { Text } from "@opal/components";
+import { Hoverable } from "@opal/core";
+import { MessageCard, Text } from "@opal/components";
+import { SvgClock, SvgHourglass } from "@opal/icons";
 import { AgentTimeline } from "@/lib/timeline/chat/AgentTimeline";
 import { responseCursorItem } from "@/lib/timeline/components/ResponseCursor";
 import {
   Response,
+  RESPONSE_CURSOR_KEY,
   ResponseCursorScope,
   type ResponseItem,
 } from "@/lib/timeline/components/Response";
-import { ResponseInset } from "@/lib/timeline/components/ResponseInset";
 import { useVoiceMode } from "@/providers/VoiceModeProvider";
 import { getTextContent } from "@/app/app/services/packetUtils";
 import { removeThinkingTokens } from "@/app/app/services/thinkingTokens";
@@ -87,6 +86,8 @@ export type RegenerationFactory = (regenerationRequest: {
 }) => () => Promise<void>;
 
 export interface AgentMessageProps {
+  /** The wait call has ended, but its agents are still running. */
+  activeWait?: Packet;
   rawPackets: Packet[];
   restoredPacketCount?: number;
   packetCount?: number; // Tracked separately for React memo comparison (avoids reading from mutated array)
@@ -106,6 +107,9 @@ export interface AgentMessageProps {
   hideFooter?: boolean;
   /** Show the footer at all times, not only on hover (the latest answer). */
   alwaysShowFooter?: boolean;
+  /** Followed by a notice, such as an error, that brings its own toolbar:
+   *  no empty toolbar band is kept under this message. */
+  followedByNotice?: boolean;
   /** Disable autoplay for non-primary or failed responses. */
   disableTTS?: boolean;
 }
@@ -117,7 +121,7 @@ interface ResponseSection {
   /** Text that a later step of this section follows. */
   interimGroups: GroupedPacket[];
   displayGroups: GroupedPacket[];
-  images: PlacedImage[];
+  outputs: PlacedOutput[];
   publishedFiles: PlacedPublishedFile[];
   authErrors: AuthError[];
 }
@@ -138,7 +142,9 @@ function arePropsEqual(
     // The array is mutated in place, so reading .length from prev and next would return same value
     prev.packetCount === next.packetCount &&
     prev.rawPackets === next.rawPackets &&
+    prev.activeWait === next.activeWait &&
     prev.restoredPacketCount === next.restoredPacketCount &&
+    prev.chatState.isReplay === next.chatState.isReplay &&
     prev.chatState.agent?.id === next.chatState.agent?.id &&
     prev.chatState.docs === next.chatState.docs &&
     prev.chatState.citations === next.chatState.citations &&
@@ -152,12 +158,14 @@ function arePropsEqual(
     prev.processingDurationSeconds === next.processingDurationSeconds &&
     prev.timeSent === next.timeSent &&
     prev.hideFooter === next.hideFooter &&
+    prev.followedByNotice === next.followedByNotice &&
     prev.alwaysShowFooter === next.alwaysShowFooter &&
     prev.disableTTS === next.disableTTS
   );
 }
 
 const AgentMessage = React.memo(function AgentMessage({
+  activeWait,
   rawPackets,
   packetCount,
   restoredPacketCount: replayPacketCount = 0,
@@ -173,9 +181,11 @@ const AgentMessage = React.memo(function AgentMessage({
   processingDurationSeconds,
   timeSent,
   hideFooter,
+  followedByNotice = false,
   alwaysShowFooter,
   disableTTS,
 }: AgentMessageProps) {
+  const { isReplay } = chatState;
   const [mountedPrefix, setMountedPrefix] = useState(() => ({
     nodeId,
     count: rawPackets.length,
@@ -200,7 +210,7 @@ const AgentMessage = React.memo(function AgentMessage({
     interimDisplayGroups,
     stopPacketSeen,
     stopReason,
-    generatedImages,
+    placedOutputs,
     publishedFiles,
     savedSkillIds,
     isComplete,
@@ -210,7 +220,7 @@ const AgentMessage = React.memo(function AgentMessage({
     acceptedPacketCount,
   } = usePacketProcessor(rawPackets, nodeId);
   // A saved skill shows in the skill lists, the `@` menu and its page.
-  useRefreshSavedSkills(savedSkillIds);
+  useRefreshSavedSkills(isReplay ? [] : savedSkillIds);
 
   // Show preceding output in full before revealing an accepted user message.
   const visiblePacketCount = Math.max(restoredPacketCount, acceptedPacketCount);
@@ -249,7 +259,10 @@ const AgentMessage = React.memo(function AgentMessage({
       visibleGroups
     );
 
-  const authErrors = useAuthErrors(rawPackets);
+  const authErrors = useAuthErrors(isReplay ? [] : rawPackets);
+  const [connectedAuthErrors, setConnectedAuthErrors] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
   const awaitingUser = useAwaitingUser(rawPackets);
   const questions = readToolQuestions(rawPackets).entries;
   const stepOpenState = useRunStepOpenState();
@@ -262,7 +275,7 @@ const AgentMessage = React.memo(function AgentMessage({
         toolGroups: [],
         interimGroups: [],
         displayGroups: [],
-        images: [],
+        outputs: [],
         publishedFiles: [],
         authErrors: [],
       },
@@ -277,7 +290,7 @@ const AgentMessage = React.memo(function AgentMessage({
           toolGroups: [],
           interimGroups: [],
           displayGroups: [],
-          images: [],
+          outputs: [],
           publishedFiles: [],
           authErrors: [],
         };
@@ -314,7 +327,7 @@ const AgentMessage = React.memo(function AgentMessage({
         displayGroups: before.displayGroups.filter(
           (group) => group.turn_index > turnIndex
         ),
-        images: [],
+        outputs: [],
         publishedFiles: [],
         authErrors: [],
       });
@@ -339,10 +352,10 @@ const AgentMessage = React.memo(function AgentMessage({
         .findLast((section) => section.turnIndex < group.turn_index)!
         .interimGroups.push(group);
     }
-    for (const image of generatedImages) {
+    for (const output of placedOutputs) {
       sections
-        .findLast((section) => section.turnIndex < image.turnIndex)!
-        .images.push(image);
+        .findLast((section) => section.turnIndex < output.turnIndex)!
+        .outputs.push(output);
     }
     for (const file of publishedFiles) {
       sections
@@ -359,7 +372,7 @@ const AgentMessage = React.memo(function AgentMessage({
     pacedDisplayGroups,
     pacedTurnGroups,
     interimDisplayGroups,
-    generatedImages,
+    placedOutputs,
     publishedFiles,
     authErrors,
     questions,
@@ -401,6 +414,7 @@ const AgentMessage = React.memo(function AgentMessage({
       docs: mergedDocs,
     }),
     [
+      chatState.isReplay,
       chatState.agent,
       chatState.setPresentingDocument,
       chatState.overriddenModel,
@@ -410,6 +424,8 @@ const AgentMessage = React.memo(function AgentMessage({
     ]
   );
 
+  // Only the owner switches an answer's versions.
+  const shared = useIsSharedChat();
   const {
     currentMessageInd,
     includeMessageSwitcher,
@@ -418,7 +434,7 @@ const AgentMessage = React.memo(function AgentMessage({
   } = getMessageSwitching({
     nodeId,
     otherMessagesCanSwitchTo,
-    onMessageSelection,
+    onMessageSelection: shared ? undefined : onMessageSelection,
   });
 
   const {
@@ -455,6 +471,7 @@ const AgentMessage = React.memo(function AgentMessage({
   // Uses ref for streamTTS to avoid re-triggering when its identity changes
   // Note: packetCount is used instead of rawPackets because the array is mutated in place
   useLayoutEffect(() => {
+    if (isReplay) return;
     const effectivePacketCount = packetCount ?? rawPackets.length;
     if (effectivePacketCount > lastSeenPacketCountRef.current) {
       hasObservedPacketGrowthRef.current = true;
@@ -498,6 +515,7 @@ const AgentMessage = React.memo(function AgentMessage({
       ttsCompletedRef.current = true;
     }
   }, [
+    isReplay,
     disableTTS,
     stopTTS,
     packetCount,
@@ -510,10 +528,14 @@ const AgentMessage = React.memo(function AgentMessage({
   ]); // packetCount triggers on new packets since rawPackets is mutated in place
 
   useEffect(() => {
-    if (stopPacketSeen && stopReason === StopReason.USER_CANCELLED) {
+    if (
+      !isReplay &&
+      stopPacketSeen &&
+      stopReason === StopReason.USER_CANCELLED
+    ) {
       stopTTS({ manual: true });
     }
-  }, [stopPacketSeen, stopReason, stopTTS]);
+  }, [isReplay, stopPacketSeen, stopReason, stopTTS]);
 
   useEffect(() => {
     ttsCompletedRef.current = false;
@@ -527,46 +549,55 @@ const AgentMessage = React.memo(function AgentMessage({
   // not stop another message's audio.
   useEffect(() => {
     return () => {
-      if (activeTTSNodeIdRef.current === nodeId) resetTTS();
+      if (!isReplay && activeTTSNodeIdRef.current === nodeId) resetTTS();
     };
-  }, [nodeId, resetTTS]);
+  }, [isReplay, nodeId, resetTTS]);
 
   const statusLines = (isLastSection: boolean): ResponseItem[] => {
     if (!isLastSection) return [];
     const lines: ResponseItem[] = [];
-    if (
-      sections.at(-1)!.displayGroups.length === 0 &&
-      stopReason === StopReason.USER_CANCELLED
-    ) {
+    // A stopped response says so, after any part of it that streamed.
+    if (stopReason === StopReason.USER_CANCELLED) {
       lines.push({
-        kind: "text",
+        kind: "notice",
         key: "stopped",
         node: (
-          <Text as="p" font="secondary-body" color="text-04">
-            {t("agentMessage.stoppedGeneration.text")}
-          </Text>
+          // The line starts on the answer text rail.
+          <div className="ps-3">
+            <Text as="p" font="secondary-body" color="text-03">
+              {t("agentMessage.stoppedGeneration.text")}
+            </Text>
+          </div>
         ),
       });
     }
     if (stopPacketSeen && stopReason === StopReason.TIMED_OUT) {
       lines.push({
-        kind: "text",
+        kind: "notice",
         key: "timed-out",
         node: (
-          <Text as="p" font="secondary-body" color="text-04">
-            {t("agentMessage.timedOut.text")}
-          </Text>
+          <MessageCard
+            variant="warning"
+            outerPadding={1}
+            innerPadding={1}
+            icon={SvgClock}
+            title={t("agentMessage.timedOut.text")}
+          />
         ),
       });
     }
     if (stopPacketSeen && stopReason === StopReason.APPROVAL_EXPIRED) {
       lines.push({
-        kind: "text",
+        kind: "notice",
         key: "approval-expired",
         node: (
-          <Text as="p" font="secondary-body" color="text-04">
-            {t("agentMessage.approvalExpired.text")}
-          </Text>
+          <MessageCard
+            variant="warning"
+            outerPadding={1}
+            innerPadding={1}
+            icon={SvgHourglass}
+            title={t("agentMessage.approvalExpired.text")}
+          />
         ),
       });
     }
@@ -613,53 +644,139 @@ const AgentMessage = React.memo(function AgentMessage({
       )
     );
 
-  return (
-    <div
-      className="group/message relative w-full"
-      {...{ [GALLERY_ROOT_ATTR]: "" }}
+  // A response stopped before anything showed has nothing to copy, rate or
+  // read aloud: its toolbar shows only the time, and the switch to other
+  // versions when there are some.
+  // Text between steps counts too: it renders like the answer.
+  const stoppedEmpty =
+    stopReason === StopReason.USER_CANCELLED &&
+    sections.every(
+      (section) =>
+        section.displayGroups.length === 0 && section.interimGroups.length === 0
+    );
+  const showToolbar = hasActions && (!stoppedEmpty || includeMessageSwitcher);
+
+  // The toolbar band, right under the answer's items.
+  const footer = isComplete && (!hideFooter || timeSent) && (
+    <MessageFooter
+      data-testid="AgentMessage/footer"
+      id={actionsId}
+      timeSent={timeSent}
+      alwaysShow={alwaysShowFooter}
+      trailing={
+        !hideFooter &&
+        !stoppedEmpty && (
+          <SourcesButton
+            nodeId={nodeId}
+            citations={citations}
+            documentMap={documentMap}
+          />
+        )
+      }
     >
-      <MessageNavigation
-        speaker="assistant"
-        actionsId={hasActions ? actionsId : undefined}
-      />
-      {/* One cursor for the whole turn, across its sections. It stays until
+      {showToolbar && (
+        <MessageToolbar
+          nodeId={nodeId}
+          messageId={messageId}
+          includeMessageSwitcher={includeMessageSwitcher}
+          currentMessageInd={currentMessageInd}
+          otherMessagesCanSwitchTo={otherMessagesCanSwitchTo}
+          getPreviousMessage={getPreviousMessage}
+          getNextMessage={getNextMessage}
+          onMessageSelection={onMessageSelection}
+          getCopyContent={() =>
+            answerToClipboard(
+              getAnswerBlocks(),
+              createCitationResolver(mergedDocs, mergedCitations)
+            )
+          }
+          getSpokenText={() => getAnswerBlocks().join("\n\n")}
+          navigationOnly={stoppedEmpty}
+          currentFeedback={currentFeedback}
+          onRegenerate={onRegenerate}
+          parentMessage={parentMessage}
+          llmManager={llmManager}
+          currentModelName={chatState.overriddenModel}
+          currentModelProvider={chatState.overriddenModelProvider}
+        />
+      )}
+    </MessageFooter>
+  );
+
+  return (
+    <Hoverable.Root group="message">
+      <div className="relative w-full" {...{ [GALLERY_ROOT_ATTR]: "" }}>
+        <MessageNavigation
+          speaker="assistant"
+          actionsId={showToolbar ? actionsId : undefined}
+        />
+        {/* One cursor for the whole turn, across its sections. It stays until
           the answer has finished. It hides while a step runs, whose own row
           shows the work, and while the turn waits for the user. */}
-      <ResponseCursorScope
-        working={!isComplete}
-        hidden={awaitingUser !== null || stepRunning}
-      >
-        <div
-          className="flex flex-col gap-3"
-          data-testid={isComplete ? "onyx-ai-message" : undefined}
+        <ResponseCursorScope
+          working={!isComplete}
+          hidden={awaitingUser !== null || stepRunning}
         >
-          {renderedSections.map((entry, sectionIndex) => {
-            const { section, segments: sectionSegments } = entry;
-            const isLastSection = sectionIndex === sections.length - 1;
-            const ended = !isLastSection || isComplete;
-            return (
-              <React.Fragment key={section.userMessage?.id ?? "initial"}>
-                {section.userMessage && (
-                  <Section height="fit" alignItems="end" gap={0}>
-                    <MessageNavigation speaker="user" />
-                    <HumanMessageBubble
-                      content={section.userMessage.message}
-                      mentions={section.userMessage.mentions}
-                      findKey={chatFindInlineKey(
-                        nodeId,
-                        section.userMessage.id
-                      )}
-                    />
-                  </Section>
-                )}
-                {section.userMessage && (
-                  <MessageNavigation speaker="assistant" />
-                )}
-
-                <Response
-                  items={[
-                    ...sectionSegments
-                      .map((segment, index, segments): ResponseItem | null => {
+          {/* One flat list for the whole turn: each section's follow-up
+            question, then its text, run cards and cards. */}
+          <Section
+            alignItems="stretch"
+            gap={0}
+            height="auto"
+            data-chat-answer
+            data-testid={isComplete ? "onyx-ai-message" : undefined}
+          >
+            <Response
+              items={renderedSections.flatMap((entry, sectionIndex) => {
+                const { section, segments: sectionSegments } = entry;
+                const isLastSection = sectionIndex === sections.length - 1;
+                const sectionKey = section.userMessage?.id ?? "initial";
+                // A visual that draws in last is the turn's progress: the
+                // cursor hides until text streams again.
+                const lastSegment = sectionSegments.findLast(
+                  (s) =>
+                    s.kind !== "extras" &&
+                    s.kind !== "files" &&
+                    !(s.kind === "run" && s.turnGroups.length === 0)
+                );
+                const lastOutput =
+                  lastSegment?.kind === "outputs"
+                    ? lastSegment.outputs.at(-1)
+                    : undefined;
+                const visualDraws =
+                  lastOutput?.kind === "widget" &&
+                  lastOutput.state === "streaming";
+                const question: ResponseItem[] = section.userMessage
+                  ? [
+                      {
+                        kind: "question",
+                        key: "question",
+                        node: (
+                          <Section height="fit" alignItems="end" gap={0}>
+                            <MessageNavigation speaker="user" />
+                            <HumanMessageBubble
+                              content={section.userMessage.message}
+                              mentions={section.userMessage.mentions}
+                              findKey={chatFindInlineKey(
+                                nodeId,
+                                section.userMessage.id
+                              )}
+                            />
+                            <MessageNavigation speaker="assistant" />
+                          </Section>
+                        ),
+                      },
+                    ]
+                  : [];
+                const items: ResponseItem[] = [
+                  ...question,
+                  ...sectionSegments
+                    .flatMap(
+                      (
+                        segment,
+                        index,
+                        segments
+                      ): ResponseItem | ResponseItem[] | null => {
                         switch (segment.kind) {
                           case "text": {
                             const { group } = segment;
@@ -702,31 +819,69 @@ const AgentMessage = React.memo(function AgentMessage({
                               ),
                             };
                           }
-                          case "images":
-                            return {
-                              kind: "card",
-                              key: segment.key,
-                              node: (
-                                <GeneratedImageGrid images={segment.images} />
+                          case "outputs": {
+                            const images = segment.outputs.filter(
+                              (output) => output.kind === "image"
+                            );
+                            return [
+                              ...(images.length > 0
+                                ? [
+                                    {
+                                      kind: "card" as const,
+                                      key: segment.key,
+                                      node: (
+                                        <GeneratedImageGrid images={images} />
+                                      ),
+                                    },
+                                  ]
+                                : []),
+                              ...segment.outputs.flatMap((output) =>
+                                output.kind === "widget"
+                                  ? [
+                                      {
+                                        kind: "card" as const,
+                                        key: `widget-${callStepKey(output)}`,
+                                        node: (
+                                          <WidgetCard
+                                            title={output.title}
+                                            code={output.code}
+                                            state={output.state}
+                                          />
+                                        ),
+                                      },
+                                    ]
+                                  : []
                               ),
-                            };
+                            ];
+                          }
                           case "extras":
-                            return {
-                              kind: "card",
-                              key: "extras",
-                              node: (
-                                <div className="flex flex-col gap-3">
-                                  {section.authErrors.map((authError, i) => (
-                                    <CustomToolAuthCard
-                                      key={`auth-error-${i}`}
-                                      toolName={authError.toolName}
-                                      toolId={authError.toolId}
-                                      integrationId={authError.integrationId}
-                                    />
-                                  ))}
-                                </div>
-                              ),
-                            };
+                            return section.authErrors.flatMap(
+                              (authError, i): ResponseItem[] => {
+                                const key = `auth-error-${i}`;
+                                const connectedKey = `${sectionKey}:${key}`;
+                                if (connectedAuthErrors.has(connectedKey))
+                                  return [];
+                                return [
+                                  {
+                                    kind: "card",
+                                    key,
+                                    node: (
+                                      <CustomToolAuthCard
+                                        toolName={authError.toolName}
+                                        toolId={authError.toolId}
+                                        integrationId={authError.integrationId}
+                                        onConnected={() =>
+                                          setConnectedAuthErrors(
+                                            (prev) =>
+                                              new Set([...prev, connectedKey])
+                                          )
+                                        }
+                                      />
+                                    ),
+                                  },
+                                ];
+                              }
+                            );
                           case "files":
                             return {
                               kind: "card",
@@ -749,7 +904,7 @@ const AgentMessage = React.memo(function AgentMessage({
                               runAwaitingUser === null &&
                               !(isLastSection && codeModeWorking)
                             ) {
-                              // After images, the trailing cursor is the one.
+                              // After outputs, the trailing cursor is the one.
                               const working =
                                 isLastSection &&
                                 !stopPacketSeen &&
@@ -763,7 +918,7 @@ const AgentMessage = React.memo(function AgentMessage({
                               ) === index;
                             if (!isLiveRun) {
                               // A run that text follows has settled. A run that
-                              // an image split off can still have a
+                              // an output split off can still have a
                               // running parallel step, which keeps its own
                               // status. Only the live run's header works.
                               const settled =
@@ -776,6 +931,7 @@ const AgentMessage = React.memo(function AgentMessage({
                                 key: `run-${segment.key}`,
                                 node: (
                                   <AgentTimeline
+                                    activeWait={activeWait}
                                     turnGroups={segment.turnGroups}
                                     chatState={effectiveChatState}
                                     stopPacketSeen={stopPacketSeen || settled}
@@ -794,6 +950,7 @@ const AgentMessage = React.memo(function AgentMessage({
                               key: `run-${segment.key}`,
                               node: (
                                 <AgentTimeline
+                                  activeWait={activeWait}
                                   turnGroups={segment.turnGroups}
                                   chatState={effectiveChatState}
                                   stopPacketSeen={
@@ -838,82 +995,34 @@ const AgentMessage = React.memo(function AgentMessage({
                             };
                           }
                         }
-                      })
-                      .filter((item): item is ResponseItem => item !== null),
-                    ...(isLastSection &&
-                    !stopPacketSeen &&
-                    awaitingUser === null &&
-                    endsWithRun(sectionSegments)
-                      ? [responseCursorItem()]
-                      : []),
-                    ...statusLines(isLastSection),
-                  ]}
-                />
-              </React.Fragment>
-            );
-          })}
-
-          {isComplete && (!hideFooter || timeSent) && (
-            <ResponseInset>
-              <Section
-                data-testid="AgentMessage/footer"
-                flexDirection="row"
-                id={actionsId}
-                justifyContent="start"
-                alignItems="center"
-                height="fit"
-                width="fit"
-                gap={0.5}
-                wrap
-                className={cn(
-                  "-ms-1",
-                  MESSAGE_ACTION_SIZING,
-                  !alwaysShowFooter && MESSAGE_FOOTER_REVEAL
-                )}
-              >
-                {hasActions && (
-                  <MessageToolbar
-                    nodeId={nodeId}
-                    messageId={messageId}
-                    includeMessageSwitcher={includeMessageSwitcher}
-                    currentMessageInd={currentMessageInd}
-                    otherMessagesCanSwitchTo={otherMessagesCanSwitchTo}
-                    getPreviousMessage={getPreviousMessage}
-                    getNextMessage={getNextMessage}
-                    onMessageSelection={onMessageSelection}
-                    getCopyContent={() =>
-                      answerToClipboard(
-                        getAnswerBlocks(),
-                        createCitationResolver(mergedDocs, mergedCitations)
-                      )
-                    }
-                    getSpokenText={() => getAnswerBlocks().join("\n\n")}
-                    currentFeedback={currentFeedback}
-                    onRegenerate={onRegenerate}
-                    parentMessage={parentMessage}
-                    llmManager={llmManager}
-                    currentModelName={chatState.overriddenModel}
-                    currentModelProvider={chatState.overriddenModelProvider}
-                  />
-                )}
-                {timeSent && (
-                  <div className="shrink-0 px-1">
-                    <MessageTime timeSent={timeSent} size="sm" />
-                  </div>
-                )}
-                {!hideFooter && (
-                  <SourcesButton
-                    nodeId={nodeId}
-                    citations={citations}
-                    documentMap={documentMap}
-                  />
-                )}
-              </Section>
-            </ResponseInset>
-          )}
-        </div>
-      </ResponseCursorScope>
-    </div>
+                      }
+                    )
+                    .filter((item): item is ResponseItem => item !== null),
+                  ...(isLastSection &&
+                  !stopPacketSeen &&
+                  awaitingUser === null &&
+                  endsWithRun(sectionSegments)
+                    ? [responseCursorItem({ hidden: visualDraws })]
+                    : []),
+                  ...statusLines(isLastSection),
+                ];
+                // Keys are unique across sections; the turn's one cursor keeps
+                // its own key, which `Response` looks for.
+                return items.map((item) =>
+                  item.key === RESPONSE_CURSOR_KEY
+                    ? item
+                    : { ...item, key: `${sectionKey}:${String(item.key)}` }
+                );
+              })}
+            />
+            {footer ||
+              (!followedByNotice && (!hideFooter || timeSent) && (
+                <div aria-hidden className={MESSAGE_TOOLBAR_SLOT} />
+              ))}
+          </Section>
+        </ResponseCursorScope>
+      </div>
+    </Hoverable.Root>
   );
 }, arePropsEqual);
 
@@ -941,21 +1050,21 @@ function countVisibleText(
 }
 
 /**
- * The section ends with a run, or with the images a run's last step made:
+ * The section ends with a run, or with the outputs a run's last step made:
  * the turn's cursor waits under them, while the steps run and until what
- * comes next. Its slot stays as an image arrives, so it moves down with the
- * image instead of fading out over it.
+ * comes next. Its slot stays as an output arrives, so it moves down with the
+ * output instead of fading out over it.
  */
 function endsWithRun(segments: SectionSegment[]): boolean {
   // Auth cards that arrive before the answer sit after the run; the run
   // still ends the section, so the cursor keeps its slot under them.
-  // An empty run renders nothing once text or images precede it.
+  // An empty run renders nothing once text or outputs precede it.
   const last = segments.findLast(
     (s) =>
       s.kind !== "extras" && !(s.kind === "run" && s.turnGroups.length === 0)
   );
   return (
-    last?.kind === "images" ||
+    last?.kind === "outputs" ||
     (last?.kind === "run" && last.turnGroups.length > 0)
   );
 }
@@ -963,8 +1072,8 @@ function endsWithRun(segments: SectionSegment[]): boolean {
 type SectionSegment =
   | { kind: "run"; key: string; turnGroups: TurnGroup[] }
   | { kind: "text"; key: string; group: GroupedPacket }
-  /** The images that one turn's image step generated, right after it. */
-  | { kind: "images"; key: string; images: GeneratedImage[] }
+  /** The images and visuals that one step made, right after it. */
+  | { kind: "outputs"; key: string; outputs: PlacedOutput[] }
   /** Auth cards, which lead the section's answer. */
   | { kind: "extras" }
   /** Files from every publishing call, after the ended section's answer. */
@@ -988,9 +1097,9 @@ function callStepKey(call: ToolCallPlacement): string {
 }
 
 /**
- * Lays out one response section in turn order: steps, generated images and
- * text. Consecutive steps form one run; an image ends the run of its step to
- * show right after it.
+ * Lays out one response section in turn order: steps, their outputs (images
+ * and visuals) and text. Consecutive steps form one run; an output ends the
+ * run of its step to show right after it.
  */
 function buildSectionSegments(
   section: ResponseSection,
@@ -1011,29 +1120,32 @@ function buildSectionSegments(
     )
   );
 
-  // Each image follows the step that made it: a direct call's step is keyed
+  // Each output follows the step that made it: a direct call's step is keyed
   // by its turn and tab, a code mode program's call by the program's key and
-  // the call's sub-turn. An image whose step is not shown yet follows its
+  // the call's sub-turn. An output whose step is not shown yet follows its
   // turn instead.
-  const imagesByStep = new Map<string, GeneratedImage[]>();
-  const imagesByTurn = new Map<number, GeneratedImage[]>();
-  for (const image of section.images) {
-    const stepKey = callStepKey(image);
+  const outputsByStep = new Map<string, PlacedOutput[]>();
+  const outputsByTurn = new Map<number, PlacedOutput[]>();
+  for (const output of section.outputs) {
+    const stepKey = callStepKey(output);
     if (revealed.has(stepKey)) {
-      imagesByStep.set(stepKey, [...(imagesByStep.get(stepKey) ?? []), image]);
+      outputsByStep.set(stepKey, [
+        ...(outputsByStep.get(stepKey) ?? []),
+        output,
+      ]);
     } else {
-      imagesByTurn.set(image.turnIndex, [
-        ...(imagesByTurn.get(image.turnIndex) ?? []),
-        image,
+      outputsByTurn.set(output.turnIndex, [
+        ...(outputsByTurn.get(output.turnIndex) ?? []),
+        output,
       ]);
     }
   }
 
-  // At one turn, the steps come first, each before its images, then the
-  // turn's other images and its text.
+  // At one turn, the steps come first, each before its outputs, then the
+  // turn's other outputs and its text.
   type Item =
     | { turn: number; rank: 0; group: TurnGroup }
-    | { turn: number; rank: 1; images: GeneratedImage[] }
+    | { turn: number; rank: 1; outputs: PlacedOutput[] }
     | { turn: number; rank: 2; text: GroupedPacket };
   const items: Item[] = [
     ...section.toolGroups.map((group) => ({
@@ -1041,10 +1153,10 @@ function buildSectionSegments(
       rank: 0 as const,
       group,
     })),
-    ...Array.from(imagesByTurn, ([turn, images]) => ({
+    ...Array.from(outputsByTurn, ([turn, outputs]) => ({
       turn,
       rank: 1 as const,
-      images,
+      outputs,
     })),
     ...[...interim, ...section.displayGroups].map((text) => ({
       turn: text.turn_index,
@@ -1061,11 +1173,11 @@ function buildSectionSegments(
         key: getToolKey(item.text.turn_index, item.text.tab_index),
         group: item.text,
       });
-    } else if ("images" in item) {
+    } else if ("outputs" in item) {
       segments.push({
-        kind: "images",
-        key: `images-${item.turn}`,
-        images: item.images,
+        kind: "outputs",
+        key: `outputs-${item.turn}`,
+        outputs: item.outputs,
       });
     } else {
       const pushRun = (group: TurnGroup) => {
@@ -1086,10 +1198,10 @@ function buildSectionSegments(
       let steps: TransformedStep[] = [];
       for (const step of item.group.steps) {
         steps.push(step);
-        const images = imagesByStep.get(step.key);
-        if (images === undefined) continue;
+        const outputs = outputsByStep.get(step.key);
+        if (outputs === undefined) continue;
         pushRun({ ...item.group, steps });
-        segments.push({ kind: "images", key: `images-${step.key}`, images });
+        segments.push({ kind: "outputs", key: `outputs-${step.key}`, outputs });
         steps = [];
       }
       if (steps.length > 0) pushRun({ ...item.group, steps });

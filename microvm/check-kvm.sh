@@ -3,11 +3,14 @@
 #
 # Usage (Linux x86-64, as root, with Docker and Go):
 #   check-kvm.sh smoke|full ARTIFACTS_DIR SOURCE_IMAGE
+#   check-kvm.sh delivery ARTIFACTS_DIR ROOTFS_IMAGE
 #
 #   ARTIFACTS_DIR  firecracker, jailer and vmlinux (the /craft-fc tree of
 #                  onyxdotapp/craft-fc-artifacts).
-#   SOURCE_IMAGE   onyxdotapp/sandbox:<tag>, the source of the root drives.
+#   SOURCE_IMAGE   onyxdotapp/craft-runtime:<tag>, the source of the root drives.
+#   ROOTFS_IMAGE   A pulled root drive image pinned by digest.
 #
+# delivery: Install and boot the exact root drive image with TestRootfsDeliveryKVM.
 # smoke: TestCoreKVM, TestDialKVM, TestRestartKVM, TestLoopStoreKVM (kit root
 #        drive only).
 # full:  smoke, then the egress, pass-through, template, managed drive,
@@ -16,22 +19,49 @@
 #
 # Optional env: KVM_VMS (default 4), BASE_IMAGE_REGISTRY (a Docker Hub
 # pull-through cache), KVM_ONLY (a test name regex, to run fewer tests),
+# KVM_SHARD (kit, proxy, template or admission for a subset of full),
 # KVM_S3_BUCKET (TestSavesKVM; without it the test skips), KVM_KEEP_WORK=1,
 # KVM_AGENT_IMAGE (a local image the agent containers run, e.g. a build of
-# microvm/Dockerfile; default: Debian with the agent's tool packages).
+# microvm/Dockerfile; default: Debian with the agent's tool packages),
+# KVM_RD_TEMPLATE_TAG (delivery: the SANDBOX_FC_TEMPLATE that must select the
+# drive's template).
 set -euo pipefail
 
 if [ "$#" -ne 3 ] || [ "$(uname -s)" != Linux ] || [ "$(uname -m)" != x86_64 ] || [ "$(id -u)" -ne 0 ]; then
-  echo "Usage: sudo bash microvm/check-kvm.sh smoke|full ARTIFACTS_DIR SOURCE_IMAGE (Linux x86-64, root)" >&2
+  echo "Usage: sudo bash microvm/check-kvm.sh smoke|full|delivery ARTIFACTS_DIR IMAGE (Linux x86-64, root)" >&2
   exit 2
 fi
 lane=$1
-source_image=$3
-case "${lane}" in smoke | full) ;; *)
-  echo "lane must be smoke or full" >&2
-  exit 2
-  ;;
+# Keep admission alone. It fills host memory until the agent refuses a VM.
+smoke="TestCoreKVM TestDialKVM TestRestartKVM TestLoopStoreKVM"
+kit="${smoke} TestMaxVMsKVM"
+delivery="TestRootfsDeliveryKVM"
+proxy="TestEgressKVM TestPassthroughKVM TestSavesKVM ${delivery}"
+template="TestTemplateBuildKVM TestManagedSwapKVM TestMemOOMKVM"
+admission="TestMemAdmissionKVM"
+full="${kit} ${proxy} ${template} ${admission}"
+shard=${KVM_SHARD:-${lane}}
+case "${lane}:${shard}" in
+  delivery:delivery)
+    if ! [[ "$3" =~ ^[^[:space:]@]+@sha256:[a-f0-9]{64}$ ]]; then
+      echo "delivery requires a root drive image pinned by digest" >&2
+      exit 2
+    fi
+    export KVM_RD_IMAGE="$3"
+    tests=${delivery}
+    ;;
+  smoke:smoke) tests=${smoke} ;;
+  full:full) tests=${full} ;;
+  full:kit) tests=${kit} ;;
+  full:proxy) tests=${proxy} ;;
+  full:template) tests=${template} ;;
+  full:admission) tests=${admission} ;;
+  *)
+    echo "Invalid KVM lane and shard: ${lane}:${shard}" >&2
+    exit 2
+    ;;
 esac
+builds_rootfs() { [[ "${lane}" = full && "${shard}" != kit ]]; }
 [ -c /dev/kvm ] || {
   echo "KVM is required; /dev/kvm is absent" >&2
   exit 1
@@ -44,7 +74,7 @@ for tool in docker go mkfs.xfs mkfs.ext4 e2fsck debugfs openssl python3 file set
 done
 artifacts="$(cd "$2" && pwd)"
 for item in firecracker jailer vmlinux; do test -f "${artifacts}/${item}"; done
-if [ "${lane}" = full ]; then
+if builds_rootfs; then
   [ -x "${KVM_PYTHON:-}" ] || {
     echo "the full lane needs KVM_PYTHON (a Python with backend/requirements/default.txt)" >&2
     exit 1
@@ -52,18 +82,13 @@ if [ "${lane}" = full ]; then
   KVM_PYTHON="$(cd "$(dirname "${KVM_PYTHON}")" && pwd)/$(basename "${KVM_PYTHON}")"
   export KVM_PYTHON
 fi
-tests="TestCoreKVM TestDialKVM TestRestartKVM TestLoopStoreKVM"
-if [ "${lane}" = full ]; then
-  tests="${tests} TestEgressKVM TestPassthroughKVM TestSavesKVM TestTemplateBuildKVM TestManagedSwapKVM"
-  tests="${tests} TestMemAdmissionKVM TestMemOOMKVM TestRootfsDeliveryKVM TestMaxVMsKVM"
-fi
 if [ -n "${KVM_ONLY:-}" ]; then
   selected=""
   for test in ${tests}; do
     if [[ "${test}" =~ ${KVM_ONLY} ]]; then selected="${selected} ${test}"; fi
   done
   [ -n "${selected}" ] || {
-    echo "KVM_ONLY=${KVM_ONLY} selects no test of the ${lane} lane" >&2
+    echo "KVM_ONLY=${KVM_ONLY} selects no test in ${shard}" >&2
     exit 2
   }
   tests="${selected}"
@@ -138,10 +163,25 @@ step "Go binaries"
   cd "${here}"
   export CGO_ENABLED=0 GOOS=linux GOARCH=amd64
   go build -buildvcs=false -trimpath -o "${work}/bin/host-agent" ./cmd/host-agent
-  go build -buildvcs=false -trimpath -o "${work}/bin/guest-daemon" ./cmd/guest-daemon
-  go build -buildvcs=false -trimpath -o "${work}/bin/egress-relay" ./cmd/egress-relay
+  if builds_rootfs; then
+    go build -buildvcs=false -trimpath -o "${work}/bin/guest-daemon" ./cmd/guest-daemon
+    go build -buildvcs=false -trimpath -o "${work}/bin/egress-relay" ./cmd/egress-relay
+  fi
   go test -c -buildvcs=false -tags kvm -o "${work}/bin/hostagent-kvm.test" ./internal/kvmtest
 )
+
+# A stale test name would make -test.run exit successfully without running it.
+inventory=$("${work}/bin/hostagent-kvm.test" -test.list '^Test' | sort)
+if [ "${lane}" = full ]; then
+  diff -u <(tr ' ' '\n' <<<"${full}" | sort) - <<<"${inventory}"
+else
+  for test in ${tests}; do
+    grep -Fx "${test}" <<<"${inventory}" >/dev/null || {
+      echo "Missing KVM test: ${test}" >&2
+      exit 1
+    }
+  done
+fi
 
 # Images the tests run, pulled through the cache and tagged with the names
 # the tests use.
@@ -150,7 +190,6 @@ pull_as() {
   docker pull -q "${registry}/$1" >/dev/null
   [ "${registry}/$1" = "$2" ] || docker tag "${registry}/$1" "$2"
 }
-pull_as "${source_image}" "${source_image}"
 mkdir -p "${work}/agent-image"
 if [ -n "${KVM_AGENT_IMAGE:-}" ]; then
   printf 'FROM %s\nENTRYPOINT []\n' "${KVM_AGENT_IMAGE}" >"${work}/agent-image/Dockerfile"
@@ -163,32 +202,43 @@ EOF
 fi
 docker build -q -t craft-fc-kvm-agent:local "${work}/agent-image" >/dev/null
 
-step "kit root drive"
 img="${work}/img"
-tree="${work}/kit-tree"
-mkdir -p "${img}" "${tree}"
-cid=$(docker create "${source_image}")
-docker export "${cid}" | tar -C "${tree}" -xf -
-docker rm "${cid}" >/dev/null
-install -m 0755 "${testdata}/kit/fc-init" "${tree}/sbin/fc-init"
-install -m 0644 "${testdata}/kit/fc-agent.py" "${tree}/opt/fc-agent.py"
-mkdir -p "${tree}/mnt/scratch"
-size=$(($(du -sm "${tree}" | cut -f1) + 1024))
-truncate -s "${size}M" "${img}/rootfs.ext4"
-mkfs.ext4 -q -F -d "${tree}" -L root "${img}/rootfs.ext4"
-rm -rf "${tree}"
-cp "${artifacts}/vmlinux" "${img}/vmlinux"
-truncate -s 1G "${img}/scratch-empty.ext4"
-mkfs.ext4 -q -F -L scratch "${img}/scratch-empty.ext4"
+if [ "${lane}" = delivery ]; then
+  docker image inspect "${KVM_RD_IMAGE}" >/dev/null
+  export KVM_RD_DIR="${work}/rd"
+else
+  source_image=$3
+  pull_as "${source_image}" "${source_image}"
+fi
+if [[ "${shard}" = full || "${shard}" = smoke || "${shard}" = kit || "${shard}" = proxy ]]; then
+  step "kit root drive"
+  tree="${work}/kit-tree"
+  mkdir -p "${img}" "${tree}"
+  cid=$(docker create "${source_image}")
+  docker export "${cid}" | tar -C "${tree}" -xf -
+  docker rm "${cid}" >/dev/null
+  install -m 0755 "${testdata}/kit/fc-init" "${tree}/sbin/fc-init"
+  install -m 0644 "${testdata}/kit/fc-agent.py" "${tree}/opt/fc-agent.py"
+  mkdir -p "${tree}/mnt/scratch"
+  size=$(($(du -sm "${tree}" | cut -f1) + 1024))
+  truncate -s "${size}M" "${img}/rootfs.ext4"
+  mkfs.ext4 -q -F -d "${tree}" -L root "${img}/rootfs.ext4"
+  rm -rf "${tree}"
+  cp "${artifacts}/vmlinux" "${img}/vmlinux"
+  truncate -s 1G "${img}/scratch-empty.ext4"
+  mkfs.ext4 -q -F -L scratch "${img}/scratch-empty.ext4"
+fi
 
 export KVM_ARTIFACTS_DIR="${artifacts}" KVM_IMG_DIR="${img}" KVM_VMS="${vms}" \
   KVM_LOG_DIR="${work}/logs" KVM_AGENT_BIN="${work}/bin/host-agent" KVM_AGENT_IMAGE=craft-fc-kvm-agent:local \
   KVM_PR_BACKEND="${repo}/backend" KVM_HARNESS_DIR="${testdata}/harness"
 
-if [ "${lane}" = full ]; then
-  pull_as library/redis:7-alpine redis:7-alpine
-  (cd "${repo}/backend" && SANDBOX_RUNTIME=firecracker CACHE_BACKEND=redis MULTI_TENANT=false "${KVM_PYTHON}" -c \
-    'import onyx.sandbox_proxy.addons.gate, onyx.server.features.microvm.api, onyx.microvm.registry')
+if builds_rootfs; then
+  if [[ "${shard}" = full || "${shard}" = proxy ]]; then
+    pull_as library/redis:7-alpine redis:7-alpine
+    (cd "${repo}/backend" && SANDBOX_RUNTIME=firecracker CACHE_BACKEND=redis MULTI_TENANT=false "${KVM_PYTHON}" -c \
+      'import onyx.sandbox_proxy.addons.gate, onyx.server.features.microvm.api, onyx.microvm.registry')
+  fi
 
   # The pass-through proxy CA. mitmproxy writes it at its first start.
   step "proxy CA"
@@ -223,17 +273,24 @@ if [ "${lane}" = full ]; then
       --out "${work}/rootfs-$1" "${@:2}" | tail -3
   }
   ca="${confdir}/mitmproxy-ca-cert.pem"
-  rootfs ca --ca "${ca}" --daemon-cmd "/craft-fc/bin/guest-daemon --command-user="
-  rootfs reclaim --ca "${ca}" --daemon-cmd "/craft-fc/bin/guest-daemon --reclaim-idle=1m --command-user="
-  rootfs noca
-  pt_img="${work}/img-pt"
-  mkdir -p "${pt_img}"
-  cp --sparse=always "${work}/rootfs-ca/rootfs.ext4" "${pt_img}/rootfs.ext4"
-  cp "${artifacts}/vmlinux" "${pt_img}/vmlinux"
-  cp "${img}/scratch-empty.ext4" "${pt_img}/scratch-empty.ext4"
-  bash "${repo}/deployment/craft-fc/rootfs/check-image.sh" --context-from "${work}/rootfs-noca" "${work}/rd-context"
-  docker build -q -t craft-fc-rootfs:kvm -f "${work}/rd-context/Dockerfile.image" "${work}/rd-context" >/dev/null
-  export KVM_PROXY_CONFDIR="${confdir}" KVM_TB_CA="${ca}" KVM_RD_IMAGE=craft-fc-rootfs:kvm KVM_RD_DIR="${work}/rd"
+  export KVM_PROXY_CONFDIR="${confdir}" KVM_TB_CA="${ca}"
+  if [[ "${shard}" != admission ]]; then
+    rootfs ca --ca "${ca}" --daemon-cmd "/craft-fc/bin/guest-daemon --command-user="
+  fi
+  if [[ "${shard}" != proxy ]]; then
+    rootfs reclaim --ca "${ca}" --daemon-cmd "/craft-fc/bin/guest-daemon --reclaim-idle=1m --command-user="
+  fi
+  if [[ "${shard}" = full || "${shard}" = proxy ]]; then
+    rootfs noca
+    pt_img="${work}/img-pt"
+    mkdir -p "${pt_img}"
+    cp --sparse=always "${work}/rootfs-ca/rootfs.ext4" "${pt_img}/rootfs.ext4"
+    cp "${artifacts}/vmlinux" "${pt_img}/vmlinux"
+    cp "${img}/scratch-empty.ext4" "${pt_img}/scratch-empty.ext4"
+    bash "${repo}/deployment/craft-fc/rootfs/check-image.sh" --context-from "${work}/rootfs-noca" "${work}/rd-context"
+    docker build -q -t craft-fc-rootfs:kvm -f "${work}/rd-context/Dockerfile.image" "${work}/rd-context" >/dev/null
+    export KVM_RD_IMAGE=craft-fc-rootfs:kvm KVM_RD_DIR="${work}/rd"
+  fi
 fi
 
 failed=""
@@ -272,4 +329,4 @@ if [ -n "${failed}" ]; then
   echo "FAILED:${failed}" >&2
   exit 1
 fi
-echo "PASS ${lane}"
+echo "PASS ${shard}"

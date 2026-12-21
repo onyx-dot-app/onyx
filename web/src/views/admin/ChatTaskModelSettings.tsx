@@ -1,5 +1,7 @@
 "use client";
 
+import type { DefaultModel } from "@onyx-ai/shared/api";
+import { useNoModelsTooltip } from "@/lib/common/hooks";
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { SvgSlash } from "@opal/icons";
@@ -11,7 +13,7 @@ import { DefaultModelRow } from "@/lib/languageModels/components";
 import { filterModelConfigurations } from "@/lib/languageModels/options";
 import { findProviderOwningModelConfig } from "@/lib/languageModels/utils";
 import { useSettings } from "@/lib/settings/hooks";
-import type { DefaultModel } from "@/lib/languageModels/types";
+
 import type { ModelCapability } from "@/lib/languageModels/capabilities";
 import {
   deleteDefaultAutoApprovalModel,
@@ -82,7 +84,7 @@ interface TaskModelSettingProps {
 
 function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
   const t = useTranslations("admin.chatPreferences");
-  const tModels = useTranslations("admin.languageModels");
+  const noModelsTooltip = useNoModelsTooltip();
   const settings = useSettings();
   const {
     llmProviders,
@@ -151,14 +153,7 @@ function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
     llmProviders !== undefined &&
     providers.length === 0 &&
     !modelPaging?.hasMore
-      ? markdown(
-          tModels(
-            capabilities.includes("chat")
-              ? "sections.chat.empty"
-              : "sections.decisions.empty",
-            { url: ADMIN_ROUTES.AI_PROVIDERS.path }
-          )
-        )
+      ? noModelsTooltip(capabilities.includes("chat") ? "chat" : "decision")
       : undefined;
 
   return (

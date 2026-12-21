@@ -25,12 +25,35 @@ def test_persona_knowledge_without_request_filters() -> None:
     assert not scope.matches_no_documents
 
 
-def test_request_document_sets_replace_the_personas() -> None:
+def test_request_document_sets_narrow_the_personas_knowledge() -> None:
     scope = build_document_scope(
         _PERSONA, BaseFilters(document_set=["Sales"]), None, None
     )
-    assert scope.document_set_names == ["Sales"]
+    assert scope.document_set_names == ["Eng"]
     assert scope.attached_document_ids == ["doc-1"]
+    assert scope.required_document_set_names == ["Sales"]
+
+
+def test_empty_request_document_sets_keep_the_personas_knowledge() -> None:
+    scope = build_document_scope(_PERSONA, BaseFilters(document_set=[]), None, None)
+    assert scope.document_set_names == ["Eng"]
+    assert scope.required_document_set_names == []
+
+
+def test_request_document_sets_scope_an_agent_without_knowledge() -> None:
+    scope = build_document_scope(
+        PersonaSearchInfo(
+            document_set_names=[],
+            search_start_date=None,
+            attached_document_ids=[],
+            hierarchy_node_ids=[],
+        ),
+        BaseFilters(document_set=["Sales"]),
+        None,
+        None,
+    )
+    assert scope.document_set_names == ["Sales"]
+    assert scope.required_document_set_names == []
 
 
 def test_request_cannot_loosen_the_start_floor() -> None:

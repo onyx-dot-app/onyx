@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from onyx.auth.permissions import SCOPED_MANAGER_PERMISSIONS_EXPANDED
 from onyx.configs.constants import FASTAPI_USERS_AUTH_COOKIE_NAME
-from onyx.context.search.models import CCPairAccessMode, SavedSearchSettings
+from onyx.context.search.models import SavedSearchSettings
 from onyx.db.enums import (
     AccountType,
     DefaultAppMode,
@@ -153,6 +153,9 @@ class UserPreferences(BaseModel):
     theme_preference: ThemePreference | None = None
     language: str | None = None
     chat_background: str | None = None
+    theme_base_color: str | None = None
+    theme_accent_color: str | None = None
+    theme_contrast: int | None = None
     default_app_mode: DefaultAppMode
     default_browser: DefaultBrowser
     interface_font: InterfaceFont
@@ -193,6 +196,9 @@ class UserPreferences(BaseModel):
             theme_preference=preferences.theme_preference,
             language=preferences.language,
             chat_background=preferences.chat_background,
+            theme_base_color=preferences.theme_base_color,
+            theme_accent_color=preferences.theme_accent_color,
+            theme_contrast=preferences.theme_contrast,
             default_app_mode=preferences.default_app_mode,
             default_browser=preferences.default_browser,
             interface_font=preferences.interface_font,
@@ -712,32 +718,6 @@ class ReindexProgress(ReindexProgressCounts):
     stored vectors."""
 
     reembeds: bool
-
-
-class CCPairIdsBackfillStatus(BaseModel):
-    """Progress of the backfill that sets cc_pair_ids on the chunks of the
-    current index, and the search access mode that the backfill gates.
-    Document counts are current counts, so they can move while the backfill
-    runs. They are None when the backfill has not started or is complete."""
-
-    index_name: str
-    started: bool
-    completed: bool
-    # None when the stored progress has no snapshot (stored before it existed).
-    total_cc_pairs: int | None
-    pending_cc_pairs: int | None
-    total_documents: int | None
-    completed_documents: int | None
-    remaining_documents: int | None
-    current_cc_pair_name: str | None
-    access_mode: CCPairAccessMode
-    filter_enabled: bool
-    enforce_requested: bool
-    mode_editable: bool
-
-
-class CCPairAccessModeUpdateRequest(BaseModel):
-    mode: CCPairAccessMode
 
 
 class VectorQuantizationLevelSupport(BaseModel):

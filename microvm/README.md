@@ -491,9 +491,15 @@ Every file is root-owned, mode 0644, with one link.
 The agent takes the build output as files: `--rootfs-dir` is a directory with `rootfs.ext4` and
 `manifest.json`. Put it on the data dir file system, so the copy into the template is a reflink.
 
+CI checks the Firecracker and kernel version pins and runs `govulncheck` for Linux x86-64.
+The host agent build checks the pins and stages an untagged image.
+The release audit pulls it by digest, checks for reachable Go vulnerabilities and scans the image and the pins.
+The publisher pulls that digest, checks the agent and disk tools, then tags the checked image.
+Manual runs of `.github/workflows/sandbox-host-agent.yml` use the same audit.
+
 Delivery (`deployment/craft-fc/rootfs/README.md`):
 
-- CI converts `onyxdotapp/craft-runtime:<tag>` with no egress CA and publishes the output as
+- CI converts the runtime by digest without an egress CA and publishes the output as
   `onyxdotapp/craft-fc-artifacts:rootfs-<version>` (files only). An init container of the agent DaemonSet
   copies the two files into `<data-dir>/rootfs/` (Helm `craft.hostAgent.rootfs`). An air-gapped install
   mirrors the image like every other image. The nodes need no Docker and no network.
@@ -818,14 +824,27 @@ go mod tidy
 ## Tests
 
 - Unit tests: `go test -race ./...`. They use a fake VMM and run in CI.
-- KVM tests: build tag `kvm`, on a KVM host. The older tests use the kit rootfs (`onyxdotapp/sandbox`
+- KVM tests: build tag `kvm`, on a KVM host. The older tests use the kit rootfs (`onyxdotapp/craft-runtime`
   + `internal/kvmtest/testdata/kit`: `fc-init` and the prototype guest agent `fc-agent.py`) and the
   pinned guest kernel. The egress and pass-through tests use the proxy harness in
   `internal/kvmtest/testdata/harness`.
 - `check-kvm.sh smoke|full ARTIFACTS_DIR SOURCE_IMAGE` (as root) prepares a host and runs them: the data
-  dir, the root drives, the agent image, then one test at a time. CI
-  (`.github/workflows/craft-fc-host-agent-kvm.yml`, nested KVM `m8i.2xlarge`) runs the smoke lane on pull
-  requests and the full lane nightly and on release tags. `TestSavesKVM` skips there (no S3 bucket).
+  dir, the root drives, the agent image, then one test at a time.
+- [Sandbox Host Agent KVM Tests](../.github/workflows/pr-sandbox-host-agent-kvm-tests.yml) runs on
+  a nested KVM host (`m8i.2xlarge`). Pull requests that change the KVM tests, the workflow,
+  Firecracker artifacts, root drive, egress, managed drives, templates, or the Python
+  registry, API or proxy run the full suite alongside the smoke tests.
+  Only the smoke tests count toward `sandbox-required`. Other changes under `microvm/`
+  run the smoke tests. Documentation-only changes skip both.
+  The full suite also runs nightly and on `v*.*.*` tags. Manual runs can select either suite.
+  Smoke tests use one host. The full suite runs four groups on separate hosts.
+  `kit` runs the VM count limit test. Outside pull requests it also runs the smoke tests.
+  `proxy` covers network access,
+  saves and root drive delivery. `template` covers template builds, managed drives
+  and out-of-memory handling. `admission` fills host memory to test VM admission.
+  Set `KVM_SHARD` to a group name to run it locally with the full lane.
+  Without this variable, the script runs the selected lane on one host.
+  `TestSavesKVM` skips in CI because it needs an S3 bucket.
 
 ```bash
 GOOS=linux GOARCH=amd64 go test -c -tags kvm -o hostagent-kvm.test ./internal/kvmtest

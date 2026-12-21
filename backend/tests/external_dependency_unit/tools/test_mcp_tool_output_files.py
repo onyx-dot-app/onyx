@@ -4,13 +4,15 @@ reads a tool file in the same turn, after an approval wait and in a later
 turn, and only a file stamped with the chat's session, or published by the
 chat, counts as the chat's.
 Each request gives a model that takes images the images that tools returned,
-and gives any other model a marker in their place. At the end of the turn the
+and gives any other model a marker in their place; a code mode program gives
+only the images that it shows with image(). At the end of the turn the
 files become files of the answer, also the files of subagent calls, so later
 turns find them; an incognito turn keeps none, and a chat delete deletes them
 but not a file that another chat lists."""
 
 import base64
 import json
+import re
 from collections.abc import Callable, Generator, Sequence
 from io import BytesIO
 from typing import Any
@@ -56,7 +58,11 @@ from onyx.db.models import (
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.models import ChatFileType, FileDescriptor
-from onyx.file_store.utils import load_chat_file_by_id, save_chat_output_file
+from onyx.file_store.utils import (
+    load_chat_file_by_id,
+    save_chat_output_file,
+    save_files,
+)
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_request import ChatCompletionMessage, ToolMessage, UserMessage
@@ -856,7 +862,7 @@ def test_a_request_leaves_out_the_oldest_images_in_groups_on_any_provider(
     assert _colors(_in_result(prompt, "c3")) == ["red"]
 
 
-def test_a_program_gives_the_images_of_the_tools_it_called(
+def test_a_program_gives_the_model_only_the_images_that_it_shows(
     make_test_user: MakeTestUser, make_chat: Callable[..., ToolChat]
 ) -> None:
     user = make_test_user("tool-images-code-mode")
@@ -867,20 +873,55 @@ def test_a_program_gives_the_images_of_the_tools_it_called(
                 OPENAI_CODE_MODE,
                 "c1",
                 f"await tools.{chat.tool('red')}()\n"
-                f"await tools.{chat.tool('blue')}()\n"
-                "print('ok')\n",
+                f"blue = await tools.{chat.tool('blue')}()\n"
+                "print('shown', await image(blue['content'][1]['fileId']))\n",
             ),
-            Delta(content="Red and blue."),
+            Delta(content="Blue."),
         ],
         images=True,
     )
 
     send(chat.chat_session_id, user, llm, "Get both.", code_mode=True)
 
-    assert _colors(_after_results(llm.requests[1]["prompt"], "c1")) == [
-        "red",
-        "blue",
-    ]
+    prompt = llm.requests[1]["prompt"]
+    parts = _after_results(prompt, "c1")
+    assert _colors(parts) == ["blue"]
+    [label] = _texts(parts)
+    [shown] = re.findall(r"shown (\S+)", tool_text(prompt, "c1"))
+    assert shown in label
+
+
+def test_a_program_shows_a_generated_image_and_not_another_chats_image(
+    make_test_user: MakeTestUser, make_chat: Callable[..., ToolChat]
+) -> None:
+    user = make_test_user("tool-images-generated")
+    chat = make_chat(user)
+    other = make_chat(make_test_user("tool-images-other-user"))
+    # Saved as image generation saves its images.
+    [generated] = save_files([_b64(RED)], chat.chat_session_id)
+    [elsewhere] = save_files([_b64(BLUE)], other.chat_session_id)
+    llm = ImageLLM(
+        [
+            code_step(
+                OPENAI_CODE_MODE,
+                "c1",
+                f"await image({generated!r})\n"
+                f"try:\n    await image({elsewhere!r})\n"
+                "except ValueError as error:\n    print(error)\n",
+            ),
+            Delta(content="Red."),
+        ],
+        images=False,
+    )
+
+    send(chat.chat_session_id, user, llm, "Check the image.", code_mode=True)
+
+    prompt = llm.requests[1]["prompt"]
+    assert f"No file of this chat has the reference {elsewhere!r}" in tool_text(
+        prompt, "c1"
+    )
+    [marker] = _texts(_after_results(prompt, "c1"))
+    assert generated in marker and NOT_SUPPORTED in marker
 
 
 def test_the_images_stay_after_an_approval_wait(

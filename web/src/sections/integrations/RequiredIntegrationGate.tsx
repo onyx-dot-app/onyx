@@ -30,12 +30,16 @@ const LOGO_SIZE_PX = 44;
 interface RequiredIntegrationGateProps {
   /** The app. It is not rendered while the gate shows. */
   children: React.ReactNode;
+  /** Off for pages that the gate does not cover, such as the admin panel.
+   *  @default true */
+  enabled?: boolean;
 }
 
 /** Shows the Required integrations page in place of the app until the user
  * connects each one. */
 export default function RequiredIntegrationGate({
   children,
+  enabled = true,
 }: RequiredIntegrationGateProps) {
   const { user } = useUser();
   const pathname = usePathname();
@@ -45,7 +49,7 @@ export default function RequiredIntegrationGate({
       ? null
       : user.id;
   // The OAuth callback must finish while the gate waits for it.
-  const active = userId !== null && !isOAuthCallbackPath(pathname);
+  const active = enabled && userId !== null && !isOAuthCallbackPath(pathname);
   // The app stays the second child, so the user that loads after the first
   // render does not mount it again.
   return (

@@ -1,3 +1,7 @@
+import type {
+  IntermediateReportDelta,
+  ResearchAgentStart,
+} from "@onyx-ai/shared/api";
 import React, { useMemo, useCallback } from "react";
 import { useStepPresentations } from "@/lib/chat/hooks";
 import { useTranslations } from "next-intl";
@@ -6,8 +10,6 @@ import { STEP_ICONS } from "@/lib/timeline/icons";
 import {
   PacketType,
   ResearchAgentPacket,
-  ResearchAgentStart,
-  IntermediateReportDelta,
   StopReason,
 } from "@/app/app/services/streamingModels";
 import {

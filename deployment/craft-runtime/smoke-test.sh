@@ -5,10 +5,13 @@ work_dir="$(mktemp -d)"
 trap 'rm -rf "$work_dir"' EXIT
 export CRAFT_SMOKE_DIR="$work_dir"
 
-for tool in python pip node npm npx uv uvx gh git curl rg jq zip unzip zstd \
+for tool in sh awk grep cp stat mktemp python pip node npm npx uv uvx gh git curl rg jq zip unzip zstd \
     agent-browser Xvfb xvfb-run certutil soffice pdftoppm pdfinfo fc-match; do
     command -v "$tool" >/dev/null
 done
+# The Helm preflight script checks for reflink support on the node.
+cp --reflink=auto /etc/hosts "$work_dir/hosts"
+stat -f "$work_dir" >/dev/null
 for removed in onyx-cli opencode bun iptables gosu corepack; do
     if command -v "$removed" >/dev/null; then
         echo "Unexpected legacy tool: $removed" >&2
@@ -29,8 +32,10 @@ uv --version
 gh --version
 fc-match Carlito
 python - <<'PY'
+import json
 import os
 from pathlib import Path
+from urllib.parse import quote
 
 import cryptography
 import defusedxml
@@ -44,6 +49,20 @@ import requests
 from docx import Document
 from PIL import Image
 from pptx import Presentation
+
+# Compare the npm query result with the manifests that made it into the image.
+installed = set()
+for root in (Path("/usr/local/lib/node_modules"), Path("/opt/onyx/browser-service/node_modules")):
+    for manifest in root.rglob("package.json"):
+        parent = manifest.parent.parent
+        if parent.name.startswith("@"):
+            parent = parent.parent
+        if parent.name == "node_modules":
+            package = json.loads(manifest.read_text())
+            installed.add(f"pkg:npm/{quote(package['name'])}@{quote(package['version'])}")
+inventory = json.loads(Path("/opt/onyx/npm.cdx.json").read_text())
+purls = [item["purl"] for item in inventory["components"]]
+assert len(purls) == len(installed) and set(purls) == installed, installed ^ set(purls)
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt

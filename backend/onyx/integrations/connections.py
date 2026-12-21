@@ -13,7 +13,10 @@ from onyx.auth.oauth_refresher import (
     onyx_login_refresh_lock_name,
     refresh_oauth_account_sync,
 )
-from onyx.auth.oauth_token_manager import validate_oauth_endpoint_url
+from onyx.auth.oauth_token_manager import (
+    MAX_TOKEN_RESPONSE_BYTES,
+    validate_oauth_endpoint_url,
+)
 from onyx.cache.interface import CacheLockAcquisitionError
 from onyx.cache.locks import cache_shared_lock
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -76,11 +79,13 @@ from onyx.integrations.connection_models import (
 )
 from onyx.integrations.integration_catalog import (
     catalog_entry_of,
+    catalog_product_of,
     load_mcp_server_config,
     uses_onyx_client,
 )
 from onyx.integrations.models import CatalogIntegration, McpServerConfig
 from onyx.oauth.authorization_attempt import canonical_json_fingerprint
+from onyx.oauth.protocol import authenticate_token_request
 from onyx.server.features.integrations.models import CredentialField
 from onyx.server.features.mcp.models import (
     DENYLISTED_MCP_HEADERS,
@@ -95,7 +100,10 @@ from onyx.server.features.mcp.oauth import (
     oauth_token_from_secret,
 )
 from onyx.server.features.mcp.oauth_discovery import discover_servers_scopes
-from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
+from onyx.server.features.mcp.ssrf import (
+    ResponseBudget,
+    mcp_ssrf_httpx_client_factory,
+)
 from onyx.server.security.models import outbound_ssrf_params
 from onyx.server.security.store import get_security_settings
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
@@ -105,7 +113,7 @@ from onyx.tools.tool_implementations.api_app.openapi_parsing import (
 from onyx.utils.encryption import reject_masked_credentials
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import run_async_sync_no_cancel
-from onyx.utils.url import SSRFGuardClient
+from onyx.utils.url_httpx2 import SSRFGuardAsyncClient
 
 logger = setup_logger()
 
@@ -735,40 +743,42 @@ def _client_credentials(
 
 def _send_token_request(
     request: httpx.Request | httpx2.Request, *, mcp: bool
-) -> httpx.Response | httpx2.Response:
-    """POST to a token endpoint through the SSRF guard of its kind. An MCP
-    token endpoint goes through the client of the MCP SDK, so a refresh trusts
-    the same certificates and follows the same redirects as the sign-in."""
-    if mcp:
-        mcp_request = (
-            request
-            if isinstance(request, httpx2.Request)
-            else httpx2.Request(
-                request.method,
-                str(request.url),
-                headers=list(request.headers.multi_items()),
-                content=request.content,
-            )
+) -> httpx2.Response:
+    """POST to a token endpoint through the SSRF guard, and read at most
+    ``MAX_TOKEN_RESPONSE_BYTES`` of the answer: a member can set the token
+    URL. An MCP token endpoint goes through the client of the MCP SDK, so a
+    refresh trusts the same certificates and follows the same redirects as
+    the sign-in. Another token endpoint must be https and gets no redirects."""
+    if not mcp:
+        validate_oauth_endpoint_url(str(request.url), resolve_dns=False)
+    sent = (
+        request
+        if isinstance(request, httpx2.Request)
+        else httpx2.Request(
+            request.method,
+            str(request.url),
+            headers=list(request.headers.multi_items()),
+            content=request.content,
         )
+    )
+    timeout = httpx2.Timeout(_TOKEN_REQUEST_TIMEOUT_S)
+    client = (
+        mcp_ssrf_httpx_client_factory(timeout=timeout)
+        if mcp
+        else SSRFGuardAsyncClient(
+            outbound_ssrf_params(get_security_settings().ssrf_protection_level),
+            timeout=timeout,
+            follow_redirects=False,
+        )
+    )
 
-        async def _send() -> httpx2.Response:
-            async with mcp_ssrf_httpx_client_factory(
-                timeout=httpx2.Timeout(_TOKEN_REQUEST_TIMEOUT_S)
-            ) as client:
-                response = await client.send(mcp_request)
-                await response.aread()
-                return response
+    async def _send() -> httpx2.Response:
+        async with ResponseBudget(MAX_TOKEN_RESPONSE_BYTES).attach(client) as bounded:
+            response = await bounded.send(sent)
+            await response.aread()
+            return response
 
-        return run_async_sync_no_cancel(_send())
-    if isinstance(request, httpx2.Request):
-        raise RuntimeError("Bug: a token request outside MCP is an httpx request")
-    validate_oauth_endpoint_url(str(request.url), resolve_dns=False)
-    with SSRFGuardClient(
-        outbound_ssrf_params(get_security_settings().ssrf_protection_level),
-        timeout=_TOKEN_REQUEST_TIMEOUT_S,
-        follow_redirects=False,
-    ) as client:
-        return client.send(request)
+    return run_async_sync_no_cancel(_send())
 
 
 def _expires_in(value: object) -> float | None:
@@ -860,37 +870,42 @@ def _refresh_with_token_url(
     }
     if client_id:
         data["client_id"] = client_id
-    if client_secret:
-        data["client_secret"] = client_secret
+    data, headers = authenticate_token_request(
+        data,
+        configured=oauth_client.token_endpoint_auth_method,
+        client_id=client_id,
+        client_secret=client_secret,
+    )
     request = httpx.Request(
         "POST",
         oauth_client.token_url,
         data=data,
-        headers={"Accept": "application/json"},
+        headers={**headers, "Accept": "application/json"},
     )
     return _grant_from_token_response(request, mcp=False)
 
 
 def _client_credentials_grant(oauth_client: IntegrationOAuthClient) -> RefreshedGrant:
-    """A new token from the client credentials grant (RFC 6749 4.4), with
-    the client ID and secret in the form body."""
+    """A new token from the client credentials grant (RFC 6749 4.4)."""
     client_id, client_secret = _client_credentials(oauth_client)
     if not oauth_client.token_url or not client_id or not client_secret:
         raise _RefreshPermanentError(
             "Add the token URL, the client ID and the client secret."
         )
-    data = {
-        "grant_type": "client_credentials",
-        "client_id": client_id,
-        "client_secret": client_secret,
-    }
+    data = {"grant_type": "client_credentials", "client_id": client_id}
     if oauth_client.scopes:
         data["scope"] = " ".join(oauth_client.scopes)
+    data, headers = authenticate_token_request(
+        data,
+        configured=oauth_client.token_endpoint_auth_method,
+        client_id=client_id,
+        client_secret=client_secret,
+    )
     request = httpx.Request(
         "POST",
         oauth_client.token_url,
         data=data,
-        headers={"Accept": "application/json"},
+        headers={**headers, "Accept": "application/json"},
     )
     return _grant_from_token_response(request, mcp=True, client_credentials=True)
 
@@ -1024,16 +1039,27 @@ def onyx_client_entry_of(
 
 
 def mcp_sign_in_scopes(
-    server_urls: Sequence[str], onyx_entry: CatalogIntegration | None
-) -> list[str]:
+    server_urls: Sequence[str], *, strict: bool = False
+) -> tuple[list[str], bool]:
     """The scopes that a discovery sign-in of an MCP integration asks for:
-    the scopes that each server that is on asks for. With Onyx's own client
-    (``onyx_entry``), only the ones that it is approved for. Calls each
-    server, so the caller holds no database transaction."""
-    scopes = run_async_sync_no_cancel(discover_servers_scopes(server_urls))
-    if onyx_entry is None:
-        return scopes
-    return [scope for scope in scopes if scope in (onyx_entry.onyx_client_scopes or ())]
+    for each server that is on, the scopes that its catalog product declares,
+    else the ones that the server asks for. And whether each server declares
+    its scopes: only then is the list complete, because discovery is best
+    effort. ``strict``: fail when a server cannot be read
+    (``discover_servers_scopes``). Calls each server with no declared scopes,
+    so the caller holds no database transaction."""
+    declared: list[str] = []
+    undeclared: list[str] = []
+    for url in server_urls:
+        match = catalog_product_of(url)
+        if match is not None and match.product.scopes is not None:
+            declared.extend(match.product.scopes)
+        else:
+            undeclared.append(url)
+    discovered = run_async_sync_no_cancel(
+        discover_servers_scopes(undeclared, strict=strict)
+    )
+    return list(dict.fromkeys([*declared, *discovered])), not undeclared
 
 
 def sign_in_host(integration: Integration, db_session: Session) -> str | None:
@@ -1285,6 +1311,19 @@ def header_field_keys(header_template: Mapping[str, str]) -> list[str]:
     return keys
 
 
+_LABEL_ACRONYMS = {"api": "API", "id": "ID", "url": "URL", "oauth": "OAuth"}
+
+
+def default_credential_label(key: str) -> str:
+    """A field name as a title-case field label: ``api_key`` reads "API Key"."""
+    words = [
+        _LABEL_ACRONYMS.get(word.lower(), word.capitalize())
+        for word in key.replace("-", "_").split("_")
+        if word
+    ]
+    return " ".join(words) if words else key
+
+
 def credential_fields_json(
     fields: list[CredentialField] | None,
     header_template: Mapping[str, str] | None,
@@ -1298,7 +1337,8 @@ def credential_fields_json(
         return stored if fields is not None else None
     kept = {field.get("key"): field for field in stored or []}
     template_fields = [
-        kept.get(key) or {"key": key, "label": key.replace("_", " "), "secret": True}
+        kept.get(key)
+        or {"key": key, "label": default_credential_label(key), "secret": True}
         for key in header_field_keys(header_template)
     ]
     if fields is not None:

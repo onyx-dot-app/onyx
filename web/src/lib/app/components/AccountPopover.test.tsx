@@ -18,9 +18,10 @@ jest.mock("@/lib/app/components/NotificationsPopover", () => ({
   __esModule: true,
   default: () => null,
 }));
-jest.mock("@/lib/navigation/hooks", () => ({
+jest.mock("@/lib/sidebar/hooks", () => ({
   __esModule: true,
-  useAppPosition: () => ({ isUserSettings: () => false }),
+  useSidebarWindow: () => "chat",
+  useRailLink: () => () => ({ href: "/app/settings/account" }),
 }));
 jest.mock("@/hooks/useScreenSize", () => ({
   __esModule: true,

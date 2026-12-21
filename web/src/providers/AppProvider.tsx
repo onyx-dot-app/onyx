@@ -25,6 +25,7 @@
 
 "use client";
 
+import { DevMode } from "@/sections/dev/DevMode";
 import { useState } from "react";
 import Cookies from "js-cookie";
 import { SalesPanelProvider } from "@/lib/playground-sales/providers";
@@ -36,7 +37,10 @@ import { SidebarStateProvider, ToastProvider } from "@opal/layouts";
 import { AppBackgroundProvider } from "@/providers/AppBackgroundProvider";
 import { AppearancePreferencesProvider } from "@/providers/AppearancePreferencesProvider";
 import { QueryControllerProvider } from "@/providers/QueryControllerProvider";
-import { NEXT_PUBLIC_INCLUDE_ERROR_POPUP_SUPPORT_LINK } from "@/lib/constants";
+import {
+  MEDIUM_BREAKPOINT_PX,
+  NEXT_PUBLIC_INCLUDE_ERROR_POPUP_SUPPORT_LINK,
+} from "@/lib/constants";
 import { WideChatProvider } from "@/providers/WideChatProvider";
 import { IncognitoProvider } from "@/providers/IncognitoProvider";
 import { UnsavedChangesNavigationProvider } from "@/providers/UnsavedChangesNavigationProvider";
@@ -57,6 +61,9 @@ function SidebarPersistenceProvider({
   });
 
   function handleFoldedChange(folded: boolean) {
+    // An overlay sidebar folds and opens on its own; only the fold state
+    // set at full width is the user's choice.
+    if (window.innerWidth < MEDIUM_BREAKPOINT_PX) return;
     const value = folded.toString();
     Cookies.set("sidebarIsToggled", value, { expires: 365 });
     localStorage.setItem("sidebarIsToggled", value);
@@ -96,7 +103,13 @@ export default function AppProvider({ children }: AppProviderProps) {
                                 : undefined
                             }
                           >
-                            <SalesPanelProvider>{children}</SalesPanelProvider>
+                            <SalesPanelProvider>
+                              {process.env.NODE_ENV === "development" ? (
+                                <DevMode>{children}</DevMode>
+                              ) : (
+                                children
+                              )}
+                            </SalesPanelProvider>
                           </ToastProvider>
                         </UnsavedChangesNavigationProvider>
                       </IncognitoProvider>

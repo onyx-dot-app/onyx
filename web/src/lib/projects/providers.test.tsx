@@ -1,13 +1,10 @@
+import type { UserFileDeleteResult } from "@onyx-ai/shared/api";
 import React, { PropsWithChildren } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import englishMessages from "@/i18n/messages/en.json";
 import { ProjectsProvider, useProjectsContext } from "@/lib/projects/providers";
-import {
-  type ProjectFile,
-  type UserFileDeleteResult,
-  UserFileStatus,
-} from "@/lib/projects/types";
+import { type ProjectFile, UserFileStatus } from "@/lib/projects/types";
 import { ChatFileType } from "@/app/app/types";
 import type { UploadFilesOptions } from "@/lib/projects/svc";
 import { cancelUpload } from "@/lib/projects/uploadProgress";
@@ -36,7 +33,7 @@ jest.mock("@/lib/navigation/hooks", () => ({
 
 jest.mock("@/lib/projects/hooks", () => ({
   useProjects: () => ({
-    projects: [],
+    accountProjects: [],
     refreshProjects: jest.fn().mockResolvedValue([]),
   }),
 }));

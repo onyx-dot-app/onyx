@@ -1,16 +1,21 @@
 "use client";
 
+import { handedOffChatPrompt } from "@/lib/chat/promptHandoff";
+import { chatMode, chatModels } from "@/lib/dev/chatPolicy";
 import {
   redirect,
   useNavigation,
   usePathname,
   useSearchParams,
   ShownOnly,
+  useKeptPageShown,
 } from "@opal/navigation";
+import { DevChatTools } from "@/sections/dev/DevChatTools";
 import { SourceMetadata, ValidSources } from "@/lib/connectors/types/source";
 import { loginPath } from "@/lib/auth/paths";
 import { endIncognitoSession } from "@/app/app/services/lib";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useHeldValue } from "@opal/hooks";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { MENTION_TRIGGER } from "@/lib/chat/mentions";
 import { useLlmManager } from "@/lib/hooks";
@@ -26,6 +31,7 @@ import { useSettings } from "@/lib/settings/hooks";
 import Dropzone from "react-dropzone";
 import { useAppBackground } from "@/providers/AppBackgroundProvider";
 import ToolRequestsDock from "@/sections/chat/ToolRequestsDock";
+import ReadAloudCard from "@/sections/input/ReadAloudCard";
 import { buildModelProviderLookup } from "@/lib/languageModels/options";
 import AppInputBar, {
   type AppInputBarHandle,
@@ -49,6 +55,8 @@ import {
   CurrentChatRightPanel,
 } from "@/sections/chat/ChatRightPanel";
 import { PublishedFilesPanelContext } from "@/sections/chat/PublishedFileCards";
+import { WidgetSendContext } from "@/sections/chat/WidgetCard";
+import { useWidgetSend } from "@/lib/chat/submitUserText";
 import useChatController from "@/hooks/useChatController";
 import { useDropNewChatChromeOnOpen } from "@/lib/chat/browser/hooks";
 import useMultiModelChat from "@/hooks/useMultiModelChat";
@@ -84,7 +92,7 @@ import {
   ProjectContextPanel,
   ProjectChatSessionList,
 } from "@/lib/projects/components";
-import { useProjectsContext } from "@/lib/projects/providers";
+import { LastProject, useProjectsContext } from "@/lib/projects/providers";
 import type {
   ComposedMessage,
   MessageEdit,
@@ -97,13 +105,9 @@ import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import { useSuggestedQuestions } from "@/lib/suggestedQuestions/hooks";
 import { isFilePending, resendFiles } from "@/lib/projects/utils";
 import { OnboardingFlow } from "@/lib/onboarding/components";
-import {
-  useOnboardingInputLock,
-  useOnboardingLayout,
-  useShowOnboarding,
-} from "@/lib/onboarding/hooks";
+import { useOnboardingLayout, useShowOnboarding } from "@/lib/onboarding/hooks";
 import { SvgChevronDown } from "@opal/icons";
-import { Button, Presence, ShadowDiv, Spacer } from "@opal/components";
+import { Badge, Button, Presence, ShadowDiv, Spacer } from "@opal/components";
 import { ChatInputLoader, PageLoader } from "@opal/loaders";
 import ChatHistoryLoader from "@/sections/chat/ChatHistoryLoader";
 import {
@@ -118,10 +122,10 @@ import { useChatSessionSupportsRetrieval } from "@/lib/app/hooks";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import useScreenSize from "@/hooks/useScreenSize";
 import { useSidebarState } from "@opal/layouts";
-import { usePublishedHeight } from "@opal/hooks";
 import { useQueryController } from "@/providers/QueryControllerProvider";
 import WelcomeMessage from "@/app/app/components/WelcomeMessage";
 import ChatUI from "@/sections/chat/ChatUI";
+import ChatShell, { ChatComposerSpacer } from "@/sections/chat/ChatShell";
 import ScheduledRunBanner from "@/sections/scheduledTasks/ScheduledRunBanner";
 import { CHAT_COLUMN_WIDTH } from "@/lib/chat/layout";
 import { useWideChat } from "@/providers/WideChatProvider";
@@ -131,7 +135,9 @@ const SearchUI = paidTierGated(EESearchUI);
 import { motion, AnimatePresence } from "motion/react";
 import { useTranslations } from "next-intl";
 import {
+  TYPE_TO_FOCUS_PAGE_PROPS,
   typeToFocusHandlers,
+  useTypeToFocusOutsidePage,
   type TypeToFocusHandlers,
 } from "@/lib/chat/typeToFocus";
 import { usePlaygroundReadOnly } from "@/lib/playground-trial/hooks";
@@ -182,6 +188,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   //   }
   // });
   const t = useTranslations("chat.app");
+  const tDev = useTranslations("devMode");
   const navigation = useNavigation();
   const appPosition = useAppPosition();
   const { isMobile } = useScreenSize();
@@ -268,9 +275,20 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const [presentingDocument, setPresentingDocument] =
     useState<MinimalOnyxDocument | null>(null);
 
-  const llmManager = useLlmManager(
+  const mode = chatMode(
+    currentChatSessionId,
+    currentProjectId,
+    activeAgent?.id
+  );
+  const configuredManager = useLlmManager(
     currentChatSession ?? undefined,
     activeAgent
+  );
+
+  const { llmManager, multiModel } = chatModels(
+    mode,
+    configuredManager,
+    useMultiModelChat(configuredManager)
   );
 
   const {
@@ -304,6 +322,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     onKeyDown: (event) => typeToFocusHandlers(chatInputBarRef).onKeyDown(event),
     onPaste: (event) => typeToFocusHandlers(chatInputBarRef).onPaste(event),
   };
+  const pageShown = useKeptPageShown();
 
   // An unresolved agent reads as plain chat, so a named-agent layout never
   // flashes for an agent that is not there yet.
@@ -312,6 +331,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const scrollContainerRef = useRef<ChatScrollContainerHandle>(null);
   const { hasBackground } = useAppBackground();
   const [showScrollButton, setShowScrollButton] = useState(false);
+  const [describedAgent, setDescribedAgent] = useState(activeAgent);
   const jumpToLatestReason = useJumpToLatestReason(showScrollButton);
 
   useEffect(() => {
@@ -446,8 +466,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     autoScrollPreference || currentChatState === "input";
   const isStreaming = currentChatState === "streaming";
 
-  const multiModel = useMultiModelChat(llmManager);
-
   const { wideChat } = useWideChat();
 
   // The wide width applies only in a conversation. The new-session view keeps
@@ -516,20 +534,33 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       restoreInputBar,
     });
 
-  const { onMessageSelection, sessionFetchError, queue } =
-    useChatSessionController({
-      existingChatSessionId: currentChatSessionId,
-      searchParams,
-      firstMessage,
-      setCurrentMessageFiles,
-      chatSessionIdRef,
-      loadedIdSessionRef,
-      chatInputBarRef,
-      isInitialLoad,
-      submitOnLoadPerformed,
-      refreshChatSessions,
-      onSubmit,
-    });
+  const {
+    onMessageSelection,
+    sessionFetchError,
+    queue: sessionQueue,
+  } = useChatSessionController({
+    existingChatSessionId: currentChatSessionId,
+    searchParams,
+    firstMessage,
+    setCurrentMessageFiles,
+    chatSessionIdRef,
+    loadedIdSessionRef,
+    chatInputBarRef,
+    isInitialLoad,
+    submitOnLoadPerformed,
+    refreshChatSessions,
+    onSubmit,
+  });
+
+  const queue =
+    mode !== "live" ? { ...sessionQueue, enabled: false } : sessionQueue;
+
+  // Not while another window shows over this page, which is kept hidden, and
+  // not while a chat that failed to load hides the input.
+  useTypeToFocusOutsidePage(
+    chatInputBarRef,
+    pageShown && sessionFetchError === null
+  );
 
   // A link can arrive carrying both a prompt and a search scope. Declared here
   // because it submits, so it needs `onSubmit` above it.
@@ -609,15 +640,18 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       if (multiModel.isMultiModelActive) {
         foldSidebarForMultiModel();
       }
-      resetInputBar();
       onSubmit({
         ...composed,
+        onAccepted: resetInputBar,
         currentMessageFiles,
         selectedModels: multiModel.isMultiModelActive
           ? multiModel.selectedModels
           : undefined,
       });
-      if (showOnboarding || !onboardingDismissed) {
+      // A message must not end onboarding that is still in progress: the
+      // chat hides its steps, and they show again on the next new session.
+      // Only the user ends it. A user who never got onboarding is done.
+      if (!showOnboarding && !onboardingDismissed) {
         finishOnboarding();
       }
     },
@@ -654,7 +688,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     isSearch ||
     (isNewSession && state.phase === "idle" && state.appMode === "search");
 
-  // What a link puts in a new chat's composer: a message (`?user-prompt=`),
+  // What a link puts in a new chat's composer: a message (`?user-prompt=`,
+  // or `?prompt-handoff=` from session storage),
   // or a skill picked as from the `/` menu (`?skill=`, `skillChatHref`).
   const linkContent = useMemo((): ComposedMessage | null => {
     const skill = searchParams?.get(SEARCH_PARAM_NAMES.SKILL);
@@ -663,7 +698,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
         message: `${MENTION_TRIGGER}${skill} `,
         mentions: [{ type: "skill", name: skill, index: 0 }],
       };
-    const prompt = searchParams?.get(SEARCH_PARAM_NAMES.USER_PROMPT);
+    const prompt =
+      searchParams?.get(SEARCH_PARAM_NAMES.USER_PROMPT) ??
+      handedOffChatPrompt(searchParams?.get(SEARCH_PARAM_NAMES.PROMPT_HANDOFF));
     return prompt ? { message: prompt, mentions: [] } : null;
   }, [searchParams]);
 
@@ -717,9 +754,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       // If we're in an existing chat session, always use chat mode
       // (appMode only applies to new sessions)
       if (currentChatSessionId) {
-        resetInputBar();
         onSubmit({
           ...composed,
+          onAccepted: resetInputBar,
           currentMessageFiles,
           selectedModels: multiModel.isMultiModelActive
             ? multiModel.selectedModels
@@ -748,6 +785,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
         chatOnly:
           incognitoEnabledRef.current ||
           composed.mentions.length > 0 ||
+          // Files with no text: there is no query to search for.
+          !composed.message ||
           (composed.message === prefilledPrompt &&
             !("appMode" in state && state.appMode === "search")),
       });
@@ -769,6 +808,17 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       multiModel.selectedModels,
     ]
   );
+
+  const sendWidgetPrompt = useWidgetSend({
+    chatState: currentChatState,
+    queue,
+    isMultiModelActive: multiModel.isMultiModelActive,
+    llmManager,
+    onSubmit,
+    selectedModels: multiModel.isMultiModelActive
+      ? multiModel.selectedModels
+      : undefined,
+  });
 
   // A stable element, so the panel's memo holds while messages stream
   const sourcesView = useMemo(
@@ -839,23 +889,23 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     !onboardingDismissed;
   const { laidOut: onboardingLaidOut, onExited: handleOnboardingExited } =
     useOnboardingLayout(onboardingVisible, isReady);
-  const noProvider =
-    !llmManager.isLoadingProviders && llmManager.hasAnyProvider === false;
-  const onboardingLocksInput = useOnboardingInputLock({
-    visible: onboardingVisible,
-    noProvider,
-    userId: user?.id,
-    stepIndex: onboardingState.stepIndex,
-  });
+  // The input bar's lock is not known until the providers load one time:
+  // a placeholder holds the bar's place until then, so the bar never shows
+  // without the mask it is about to get. After that, a reload of the
+  // providers keeps the last answer. The agent decides whose providers
+  // count, so the agents load first.
+  const [providersLoaded, setProvidersLoaded] = useState(false);
+  if (!isLoadingAgents && !llmManager.isLoadingProviders && !providersLoaded)
+    setProvidersLoaded(true);
+  const noProvider = useHeldValue(
+    !llmManager.isLoadingProviders && llmManager.hasAnyProvider === false,
+    llmManager.isLoadingProviders
+  );
 
-  // In a chat, the messages scroll under the composer row, so the scrollbar
-  // spans the page. The row's height keeps the last message clear of it.
-  const [composerRow, setComposerRow] = useState<HTMLDivElement | null>(null);
   const modelProviderLookup = useMemo(
     () => buildModelProviderLookup(llmManager.llmProviders),
     [llmManager.llmProviders]
   );
-  usePublishedHeight(composerRow, "--app-composer-height");
 
   // Handle error case where no agents are available.
   // Only show this after agents have loaded to prevent flash during initial load.
@@ -872,37 +922,12 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // The input bar's disabled rule; suggestion clicks send like it, so they
   // share it.
   const composerDisabled =
-    noProvider || onboardingLocksInput || playgroundReadOnly;
+    noProvider ||
+    playgroundReadOnly ||
+    (mode === "mock" && loadedChatId !== currentChatSessionId);
   const hasSuggestedQuestions =
     activeAgent?.id === DEFAULT_AGENT_ID &&
     (suggestions?.questions.length ?? 0) > 0;
-
-  const onboardingBottomBasis = `calc(50% - ${isSearchMode ? "1.375rem" : "2.75rem"})`;
-
-  const gridStyle = {
-    // The chat column's width, set once here: the messages, the first-open
-    // skeleton, the greeting row and the composer all read it. Both widths
-    // are lengths, so the switch animates instead of jumping. The wide token
-    // includes the side gutter (1rem each side at md and up); the reading
-    // width does not.
-    "--app-chat-column-width": wideChatActive
-      ? "calc(var(--width-chat-wide-max) - 2rem)"
-      : "var(--chat-reading-width)",
-    // minmax(0, 1fr) (instead of "1fr") lets the single column shrink to the
-    // grid's width. A bare "1fr" is minmax(auto, 1fr), whose auto minimum is
-    // the content's min-content — wide content (e.g. the onboarding cards) would
-    // otherwise blow the column past the viewport and clip the right edge.
-    ...(!onboardingLaidOut && {
-      gridTemplateColumns: "minmax(0, 1fr)",
-      gridTemplateRows: isSearch
-        ? "0fr auto 1fr"
-        : appPosition.isChat()
-          ? "1fr auto 0fr"
-          : appPosition.isProject()
-            ? "auto auto 1fr"
-            : "1fr auto 1fr",
-    }),
-  };
 
   // The welcome screen waits for the onboarding decision, so it mounts once in
   // its final layout instead of showing the plain input and then sliding it
@@ -912,7 +937,39 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     isWelcomeFocus &&
     (userResolution === "loading" || (!!user && !isOnboardingResolved));
 
+  // The row over the input bar. One selector serves the greeting's page, a
+  // project's page and the chat, so it stays in place when the first message
+  // starts the chat.
+  const showGreeting = isWelcomeFocus && !onboardingPending;
+  // The description leaves with the agent it described: the next page's
+  // agent can have none.
+  const showAgentDescription =
+    (appPosition.isNewSession() || appPosition.isAgent()) &&
+    !isPlainChat &&
+    !onboardingPending;
+  if (showAgentDescription && describedAgent !== activeAgent)
+    setDescribedAgent(activeAgent);
+  const showModelSelector =
+    !!activeAgent &&
+    (appPosition.isChat()
+      ? !onboardingPending && !shownSubagentId
+      : ((showGreeting && !isSearchMode) || appPosition.isProject()) &&
+        llmManager.hasAnyProvider === true);
+
   if (!isReady) return <PageLoader />;
+
+  const example = mode === "example";
+  const transcriptProps = {
+    activeAgent: activeAgent!,
+    llmManager,
+    setPresentingDocument: presentInPanel,
+    onSubmit,
+    onMessageSelection,
+    stopGenerating,
+    onResubmit: handleResubmitLastMessage,
+    anchorNodeId,
+    onEditMessage: editMessage,
+  };
 
   return (
     <PublishedFilesPanelContext.Provider value={filesPanel}>
@@ -920,7 +977,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
           window shows. */}
       <ShownOnly>
         <AppPopup />
-
         {presentingDocument && (
           <PreviewModal
             presentingDocument={presentingDocument}
@@ -935,8 +991,15 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
         </RootLayout.RightPanel>
       </ShownOnly>
 
-      <div className="w-full h-full overflow-hidden">
+      {/* The input bar can sit at the very end of the page. The extra
+          1.25rem is the main area's bleed under the footer, so the bar's
+          shadow is not cut there; the page's content keeps its height. */}
+      <div
+        data-bleed-bottom
+        className="w-full h-full box-content pb-5 -mb-5 overflow-hidden"
+      >
         <Dropzone
+          disabled={example}
           onDrop={(acceptedFiles) =>
             handleMessageSpecificFileUpload(acceptedFiles)
           }
@@ -948,303 +1011,283 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
             <div
               className="h-full w-full flex flex-col items-center outline-hidden relative"
               {...getRootProps({ tabIndex: -1 })}
-              {...typeToFocus}
+              {...(example ? {} : typeToFocus)}
+              {...TYPE_TO_FOCUS_PAGE_PROPS}
             >
-              <div
-                className={cn(
-                  "flex-1 w-full min-h-0",
-                  // Onboarding uses a flex column so the bottom spacer yields
-                  // to tall steps before the step card shrinks and scrolls.
+              <ChatShell
+                // This page is kept, hidden, while a shared chat shows: it
+                // keeps the chat's layout then, so the composer does not
+                // glide down again on the way back to a chat.
+                inChat={appPosition.isChattable()}
+                wide={wideChatActive}
+                rows={
+                  isSearch
+                    ? "search"
+                    : appPosition.isChattable()
+                      ? "chat"
+                      : appPosition.isProject()
+                        ? "project"
+                        : "welcome"
+                }
+                onboarding={
                   onboardingLaidOut
-                    ? "flex flex-col"
-                    : "grid transition-[grid-template-rows] duration-150 ease-in-out"
-                )}
-                style={gridStyle}
-              >
-                <div
-                  className={cn(
-                    "row-start-1 col-start-1 min-h-0 overflow-hidden flex flex-col items-center relative *:data-[presence-phase=leaving]:absolute *:data-[presence-phase=leaving]:inset-0",
-                    appPosition.isChat() && "row-end-3",
-                    onboardingLaidOut && "grow shrink-0 basis-auto"
-                  )}
-                >
-                  <Presence
-                    show={
-                      appPosition.isChat() &&
-                      !!currentChatSessionId &&
-                      !!activeAgent &&
-                      !sessionFetchError &&
-                      !showFirstOpenLoader
-                    }
-                    from="none"
-                    width="full"
-                    height="full"
-                  >
-                    <Section justifyContent="start" gap={0}>
-                      {currentChatSessionId && (
-                        <div
-                          data-activity-room
-                          // The composer row's inline padding, so the room
-                          // for a docked card matches
-                          className="w-full sm:px-4 [&>*]:mx-auto"
-                        >
-                          <ScheduledRunBanner
-                            chatSessionId={currentChatSessionId}
-                          />
-                        </div>
-                      )}
-                      {currentChatSessionId && shownSubagentId ? (
-                        <SubagentView
-                          key={shownSubagentId}
-                          sessionId={currentChatSessionId}
-                          agentId={shownSubagentId}
-                          parentTitle={currentChatSession?.name || null}
-                          setPresentingDocument={presentInPanel}
-                        />
-                      ) : (
-                        // The store's session, not the URL's: the store takes
-                        // the URL's chat one effect late, and the scroll reset
-                        // must see the messages of the chat it opens.
-                        <ChatScrollContainer
-                          ref={scrollContainerRef}
-                          sessionId={storeSessionId ?? undefined}
-                          anchorSelector={anchorSelector}
-                          autoScroll={autoScrollEnabled}
-                          pauseFollowing={isStreamDraining}
-                          isStreaming={isStreaming}
-                          onScrollButtonVisibilityChange={setShowScrollButton}
-                          wide={wideChatActive}
-                          overlay={
-                            <ShownOnly>
-                              <ChatFind />
-                            </ShownOnly>
-                          }
-                          footer={
-                            <div
-                              aria-hidden
-                              className="shrink-0 h-(--app-composer-height)"
-                            />
-                          }
-                        >
-                          <ChatUI
-                            activeAgent={activeAgent!}
-                            llmManager={llmManager}
-                            setPresentingDocument={presentInPanel}
-                            onSubmit={onSubmit}
-                            onMessageSelection={onMessageSelection}
-                            stopGenerating={stopGenerating}
-                            onResubmit={handleResubmitLastMessage}
-                            anchorNodeId={anchorNodeId}
-                            wideChat={wideChatActive}
-                            onEditMessage={editMessage}
-                          />
-                        </ChatScrollContainer>
-                      )}
-                    </Section>
-                  </Presence>
-
-                  {/* First open: the chat is loading and nothing is cached yet */}
-                  <Presence
-                    show={
-                      appPosition.isChat() &&
-                      !!currentChatSessionId &&
-                      !sessionFetchError &&
-                      showFirstOpenLoader
-                    }
-                    from="none"
-                    width="full"
-                    height="full"
-                  >
-                    <div className="h-full w-full px-2 sm:px-4 pt-6 pb-[calc(3rem+var(--app-composer-height,0px))]">
-                      {/* The bottom padding keeps clear of the input bar */}
-                      <Section justifyContent="start" gap={0}>
-                        <ChatHistoryLoader className={CHAT_COLUMN_WIDTH} />
-                      </Section>
-                    </div>
-                  </Presence>
-
-                  <Presence
-                    show={appPosition.isChat() && sessionFetchError !== null}
-                    from="none"
-                    width="full"
-                    height="full"
-                  >
-                    <div className="h-full w-full px-2 sm:px-4">
-                      <Section>
-                        {sessionFetchError && (
-                          <Section
-                            flexDirection="column"
-                            alignItems="center"
-                            gap={4}
-                          >
-                            <IllustrationContent
-                              illustration={
-                                sessionFetchError.type === "access_denied"
-                                  ? SvgNoAccess
-                                  : SvgNotFound
-                              }
-                              title={
-                                sessionFetchError.type === "not_found"
-                                  ? t("sessionNotFound.title")
-                                  : sessionFetchError.type === "access_denied"
-                                    ? t("sessionAccessDenied.title")
-                                    : t("sessionGenericError.title")
-                              }
-                              description={
-                                sessionFetchError.type === "not_found"
-                                  ? t("sessionNotFound.description")
-                                  : sessionFetchError.type === "access_denied"
-                                    ? t("sessionAccessDenied.description")
-                                    : sessionFetchError.detail
-                              }
-                            />
-                            <Button
-                              {...appPosition.linkToNewSession()}
-                              prominence="secondary"
-                            >
-                              {t("newChatButton.label")}
-                            </Button>
-                          </Section>
-                        )}
-                      </Section>
-                    </div>
-                  </Presence>
-
-                  {appPosition.isProject() && (
-                    <div className="w-full max-h-[50vh] overflow-y-auto overscroll-y-none px-2 sm:px-4">
-                      <ProjectContextPanel
-                        projectTokenCount={projectContextTokenCount}
-                        agentId={activeAgent?.id}
-                        hasAnyProvider={llmManager.hasAnyProvider}
-                        setPresentingDocument={setPresentingDocument}
-                      />
-                    </div>
-                  )}
-
-                  <Fade
-                    show={isWelcomeFocus && !onboardingPending}
-                    className="w-full flex-1 flex flex-col items-center justify-end px-2 sm:px-4"
-                  >
-                    <Section
-                      flexDirection="row"
-                      justifyContent="between"
-                      alignItems="end"
-                      className={CHAT_COLUMN_WIDTH}
+                    ? isSearchMode
+                      ? "search"
+                      : "chat"
+                    : undefined
+                }
+                composerHidden={sessionFetchError !== null || example}
+                composerTopSpace={isSearch}
+                jumpToLatest={{
+                  show:
+                    appPosition.isChat() &&
+                    showScrollButton &&
+                    !shownSubagentId,
+                  onClick: handleScrollToBottom,
+                  reason: jumpToLatestReason
+                    ? t(`scrollToBottomButton.reason.${jumpToLatestReason}`)
+                    : undefined,
+                }}
+                transcript={
+                  <>
+                    <Presence
+                      show={
+                        appPosition.isChat() &&
+                        !!currentChatSessionId &&
+                        !!activeAgent &&
+                        !sessionFetchError &&
+                        !showFirstOpenLoader
+                      }
+                      from="none"
+                      width="full"
+                      height="full"
                     >
-                      <WelcomeMessage
-                        agent={activeAgent}
-                        isDefaultAgent={isPlainChat}
-                      />
-                      {!isSearch &&
-                        !(
-                          state.phase === "idle" && state.appMode === "search"
-                        ) &&
-                        activeAgent &&
-                        llmManager.hasAnyProvider && (
-                          <MultiModelSelector
-                            selectedModels={multiModel.selectedModels}
-                            onAdd={multiModel.addModel}
-                            onRemove={multiModel.removeModel}
-                            onReplace={multiModel.replaceModel}
-                            temperatureManager={llmManager}
-                            reasoningManager={llmManager}
-                          />
-                        )}
-                    </Section>
-                    <Spacer rem={1.5} />
-                  </Fade>
-                </div>
-
-                <div
-                  ref={setComposerRow}
-                  data-testid="app-composer-row"
-                  data-activity-room
-                  className={cn(
-                    "row-start-2 col-start-1 flex flex-col items-center px-2 sm:px-4",
-                    // Over the chat's scroll area, which keeps its scrollbar
-                    appPosition.isChat() && "relative z-10 pointer-events-none",
-                    onboardingLaidOut && "grow-0 shrink basis-auto min-h-0",
-                    sessionFetchError && "hidden"
-                  )}
-                >
-                  <div
-                    className={cn(
-                      "relative w-full flex flex-col pointer-events-auto",
-                      appPosition.isChat() &&
-                        (hasBackground ? "backdrop-blur-md" : "bg-background"),
-                      onboardingLaidOut && "min-h-0",
-                      CHAT_COLUMN_WIDTH
-                    )}
-                  >
-                    {appPosition.isChat() && !hasBackground && (
-                      <div className="absolute bottom-full inset-x-0 h-6 bg-linear-to-t from-background to-transparent pointer-events-none" />
-                    )}
-                    {appPosition.isChat() &&
-                      showScrollButton &&
-                      !shownSubagentId && (
-                        <div className="absolute -top-11 self-center">
-                          <Button
-                            icon={SvgChevronDown}
-                            onClick={handleScrollToBottom}
-                            aria-label={
-                              jumpToLatestReason
-                                ? undefined
-                                : t("scrollToBottomButton.label")
-                            }
-                            prominence="secondary"
-                            size="sm"
-                            rounding="full"
+                      <Section justifyContent="start" gap={0}>
+                        {currentChatSessionId && (
+                          <div
+                            // The composer row's inline padding
+                            className="w-full sm:px-4 [&>*]:mx-auto"
                           >
-                            {jumpToLatestReason
-                              ? t(
-                                  `scrollToBottomButton.reason.${jumpToLatestReason}`
-                                )
-                              : undefined}
-                          </Button>
-                        </div>
-                      )}
-
-                    {onboardingLaidOut && (
-                      // The scroll container stays the column's flex child, so
-                      // a short screen scrolls the steps instead of overflowing.
-                      <ShadowDiv
-                        variant="mask"
-                        // 8px of side room: onboarding steps slide in from the
-                        // end side without being clipped or scrolling sideways.
-                        className="overscroll-contain -mx-2 px-2 overflow-x-hidden"
-                      >
-                        <Presence
-                          show={onboardingVisible}
-                          // The height opens before the fade-in and closes
-                          // after the fade-out, so the greeting moves smoothly.
-                          grow
-                          onExited={handleOnboardingExited}
-                        >
-                          <OnboardingFlow
-                            handleHideOnboarding={hideOnboarding}
-                            handleFinishOnboarding={finishOnboarding}
-                            state={onboardingState}
-                            actions={onboardingActions}
-                          />
-                          <Spacer rem={1.5} />
-                        </Presence>
-                      </ShadowDiv>
-                    )}
-
-                    <div className={cn(onboardingLaidOut && "shrink-0")}>
-                      <div
-                        className={cn(
-                          "transition-all duration-150 ease-in-out overflow-hidden",
-                          isSearch ? "h-[14px]" : "h-0"
+                            <ScheduledRunBanner
+                              chatSessionId={currentChatSessionId}
+                            />
+                          </div>
                         )}
-                      />
-                      {appPosition.isChat() && !onboardingPending && (
-                        <ToolRequestsDock
-                          modelProviderLookup={modelProviderLookup}
-                          onEmptied={() => chatInputBarRef.current?.focus()}
+                        {currentChatSessionId && shownSubagentId ? (
+                          <SubagentView
+                            key={shownSubagentId}
+                            sessionId={currentChatSessionId}
+                            agentId={shownSubagentId}
+                            parentTitle={currentChatSession?.name || null}
+                            setPresentingDocument={presentInPanel}
+                          />
+                        ) : (
+                          // The store's session, not the URL's: the store takes
+                          // the URL's chat one effect late, and the scroll reset
+                          // must see the messages of the chat it opens.
+                          <ChatScrollContainer
+                            ref={scrollContainerRef}
+                            sessionId={storeSessionId ?? undefined}
+                            anchorSelector={anchorSelector}
+                            autoScroll={autoScrollEnabled}
+                            pauseFollowing={isStreamDraining}
+                            isStreaming={isStreaming}
+                            onScrollButtonVisibilityChange={setShowScrollButton}
+                            wide={wideChatActive}
+                            overlay={
+                              <ShownOnly>
+                                <ChatFind />
+                              </ShownOnly>
+                            }
+                            footer={<ChatComposerSpacer />}
+                          >
+                            <WidgetSendContext.Provider
+                              value={sendWidgetPrompt}
+                            >
+                              {process.env.NODE_ENV === "development" ? (
+                                <DevChatTools
+                                  key={storeSessionId}
+                                  example={example}
+                                  previewDocument={setPresentingDocument}
+                                  scrollToTurn={() =>
+                                    scrollContainerRef.current?.scrollToNewTurn()
+                                  }
+                                  {...transcriptProps}
+                                />
+                              ) : (
+                                <ChatUI {...transcriptProps} />
+                              )}
+                            </WidgetSendContext.Provider>
+                          </ChatScrollContainer>
+                        )}
+                      </Section>
+                    </Presence>
+
+                    {/* First open: the chat is loading and nothing is cached yet */}
+                    <Presence
+                      show={
+                        appPosition.isChat() &&
+                        !!currentChatSessionId &&
+                        !sessionFetchError &&
+                        showFirstOpenLoader
+                      }
+                      from="none"
+                      width="full"
+                      height="full"
+                    >
+                      <div className="h-full w-full px-2 sm:px-4 pt-6 pb-[calc(3rem+var(--app-composer-height,0px))]">
+                        {/* The bottom padding keeps clear of the input bar */}
+                        <Section justifyContent="start" gap={0}>
+                          <ChatHistoryLoader className={CHAT_COLUMN_WIDTH} />
+                        </Section>
+                      </div>
+                    </Presence>
+
+                    <Presence
+                      show={appPosition.isChat() && sessionFetchError !== null}
+                      from="none"
+                      width="full"
+                      height="full"
+                    >
+                      <div className="h-full w-full px-2 sm:px-4">
+                        <Section>
+                          {sessionFetchError && (
+                            <Section
+                              flexDirection="column"
+                              alignItems="center"
+                              gap={4}
+                            >
+                              <IllustrationContent
+                                illustration={
+                                  sessionFetchError.type === "access_denied"
+                                    ? SvgNoAccess
+                                    : SvgNotFound
+                                }
+                                title={
+                                  sessionFetchError.type === "not_found"
+                                    ? t("sessionNotFound.title")
+                                    : sessionFetchError.type === "access_denied"
+                                      ? t("sessionAccessDenied.title")
+                                      : t("sessionGenericError.title")
+                                }
+                                description={
+                                  sessionFetchError.type === "not_found"
+                                    ? t("sessionNotFound.description")
+                                    : sessionFetchError.type === "access_denied"
+                                      ? t("sessionAccessDenied.description")
+                                      : sessionFetchError.detail
+                                }
+                              />
+                              <Button
+                                {...appPosition.linkToNewSession()}
+                                prominence="secondary"
+                              >
+                                {t("newChatButton.label")}
+                              </Button>
+                            </Section>
+                          )}
+                        </Section>
+                      </div>
+                    </Presence>
+                  </>
+                }
+                top={
+                  <Presence show={appPosition.isProject()} from="none">
+                    <div className="w-full max-h-[50vh] overflow-y-auto overscroll-y-none px-2 sm:px-4">
+                      <LastProject current={appPosition.isProject()}>
+                        <ProjectContextPanel
+                          projectTokenCount={projectContextTokenCount}
+                          agentId={activeAgent?.id}
+                          hasAnyProvider={llmManager.hasAnyProvider}
+                          setPresentingDocument={setPresentingDocument}
                         />
-                      )}
-                      {onboardingPending ? (
+                      </LastProject>
+                    </div>
+                  </Presence>
+                }
+                ingress={
+                  appPosition.isChat() &&
+                  !onboardingPending && (
+                    <>
+                      <ToolRequestsDock
+                        modelProviderLookup={modelProviderLookup}
+                        onEmptied={() => chatInputBarRef.current?.focus()}
+                      />
+                      {!shownSubagentId && <ReadAloudCard />}
+                    </>
+                  )
+                }
+                greeting={
+                  <Fade show={showGreeting}>
+                    <WelcomeMessage
+                      agent={activeAgent}
+                      isDefaultAgent={isPlainChat}
+                    />
+                  </Fade>
+                }
+                composerTop={
+                  mode === "mock" ? (
+                    <Badge
+                      size={6}
+                      title={tDev("mock")}
+                      tooltip={tDev("safe")}
+                    />
+                  ) : (
+                    showModelSelector && (
+                      <MultiModelSelector
+                        selectedModels={multiModel.selectedModels}
+                        onAdd={multiModel.addModel}
+                        onRemove={multiModel.removeModel}
+                        onReplace={multiModel.replaceModel}
+                        temperatureManager={llmManager}
+                        reasoningManager={llmManager}
+                      />
+                    )
+                  )
+                }
+                composerHeader={
+                  onboardingLaidOut && (
+                    // The scroll container stays the column's flex child, so
+                    // a short screen scrolls the steps instead of overflowing.
+                    <ShadowDiv
+                      variant="mask"
+                      // The fade is as tall as the room above the header.
+                      shadowHeight={5}
+                      // 1.25rem of room at the top and the sides: the pinned
+                      // header card casts its shadow there, and onboarding
+                      // steps slide in from the end side, without being
+                      // clipped or scrolling sideways. A sticky box pins inside
+                      // the padding, so the header stays below the top room,
+                      // and steps that pass it fade out there.
+                      // Contained only with steps to scroll: a contained
+                      // area that fits still bounces under a trackpad.
+                      className="data-[overflowing]:overscroll-contain -mx-5 px-5 -mt-5 pt-5 overflow-x-hidden"
+                    >
+                      <Presence
+                        show={onboardingVisible}
+                        // The height opens before the fade-in and closes
+                        // after the fade-out, so the greeting moves smoothly.
+                        grow
+                        onExited={handleOnboardingExited}
+                      >
+                        <OnboardingFlow
+                          handleHideOnboarding={hideOnboarding}
+                          handleFinishOnboarding={finishOnboarding}
+                          state={onboardingState}
+                          actions={onboardingActions}
+                        />
+                        <Spacer rem={1.5} />
+                      </Presence>
+                    </ShadowDiv>
+                  )
+                }
+                composer={
+                  example ? null : (
+                    <>
+                      {onboardingPending ||
+                      // Only a new session waits: an open chat keeps its
+                      // bar, which holds Stop for a running answer.
+                      (!providersLoaded && !currentChatSessionId) ? (
                         <ChatInputLoader controls={!isSearchMode} />
                       ) : currentChatSessionId && shownSubagentId ? (
                         <SubagentBar
@@ -1253,18 +1296,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                         />
                       ) : (
                         <>
-                          {appPosition.isChat() && activeAgent && (
-                            <div className="pb-1">
-                              <MultiModelSelector
-                                selectedModels={multiModel.selectedModels}
-                                onAdd={multiModel.addModel}
-                                onRemove={multiModel.removeModel}
-                                onReplace={multiModel.replaceModel}
-                                temperatureManager={llmManager}
-                                reasoningManager={llmManager}
-                              />
-                            </div>
-                          )}
                           <AppInputBar
                             queue={queue}
                             toolConfiguration={toolConfiguration}
@@ -1279,80 +1310,70 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                             handleFileUpload={handleMessageSpecificFileUpload}
                             setPresentingDocument={setPresentingDocument}
                             disabled={composerDisabled}
+                            onboarding={onboardingVisible}
                           />
                         </>
                       )}
-                      <div
-                        className={cn(
-                          "transition-all duration-150 ease-in-out overflow-hidden",
-                          appPosition.isChat() ? "h-[14px]" : "h-0"
-                        )}
+                    </>
+                  )
+                }
+                bottom={
+                  <>
+                    <Presence show={showAgentDescription} from="none">
+                      <Spacer rem={1} />
+                      <AgentDescription
+                        agent={
+                          showAgentDescription ? activeAgent : describedAgent
+                        }
                       />
-                    </div>
-                  </div>
-                </div>
+                      <Spacer rem={1.5} />
+                    </Presence>
+                    <Presence
+                      show={appPosition.isProject()}
+                      from="none"
+                      height="full"
+                    >
+                      {/* Over the row's side gutter, so the list's scrollbar
+                          is at the edge of the page. */}
+                      <div className="h-full min-h-0 -mx-2 sm:-mx-4">
+                        <LastProject current={appPosition.isProject()}>
+                          <ProjectChatSessionList />
+                        </LastProject>
+                      </div>
+                    </Presence>
 
-                <div
-                  className={cn(
-                    "row-start-3 min-h-0 flex flex-col items-center w-full px-2 sm:px-4",
-                    // The bottom row prefers half the page less half the input
-                    // bar's resting height so short steps keep the bar centered
-                    // as on the plain welcome screen, and shrinks to 0 before
-                    // tall steps scroll.
-                    onboardingLaidOut ? "overflow-y-auto" : "overflow-hidden"
-                  )}
-                  style={
-                    onboardingLaidOut
-                      ? { flex: `0 10000 ${onboardingBottomBasis}` }
-                      : undefined
-                  }
-                >
-                  {(appPosition.isNewSession() || appPosition.isAgent()) &&
-                    !isPlainChat &&
-                    !onboardingPending && (
-                      <>
-                        <Spacer rem={1} />
-                        <AgentDescription agent={activeAgent} />
-                        <Spacer rem={1.5} />
-                      </>
-                    )}
-                  {appPosition.isProject() && (
-                    <div className="w-full max-w-(--app-page-main-content-width) h-full overflow-y-auto overscroll-y-none mx-auto">
-                      <ProjectChatSessionList />
-                    </div>
-                  )}
-
-                  <Fade
-                    show={
-                      (appPosition.isNewSession() || appPosition.isAgent()) &&
-                      !onboardingPending &&
-                      !isSearchMode &&
-                      (hasAgentStarterMessages || hasSuggestedQuestions)
-                    }
-                    className="h-full flex-1 w-full max-w-(--app-page-main-content-width)"
-                  >
-                    <Spacer rem={0.5} />
-                    <Suggestions
-                      onChat={onChat}
-                      disabled={
-                        composerDisabled ||
-                        currentChatState !== "input" ||
-                        currentMessageFiles.some((file) =>
-                          isFilePending(file.status)
-                        )
+                    <Fade
+                      show={
+                        (appPosition.isNewSession() || appPosition.isAgent()) &&
+                        !onboardingPending &&
+                        !isSearchMode &&
+                        (hasAgentStarterMessages || hasSuggestedQuestions)
                       }
-                    />
-                  </Fade>
+                      className="h-full flex-1 w-full max-w-(--app-page-main-content-width)"
+                    >
+                      <Spacer rem={0.5} />
+                      <Suggestions
+                        onChat={onChat}
+                        disabled={
+                          composerDisabled ||
+                          currentChatState !== "input" ||
+                          currentMessageFiles.some((file) =>
+                            isFilePending(file.status)
+                          )
+                        }
+                      />
+                    </Fade>
 
-                  <Fade
-                    show={isSearch}
-                    className="h-full flex-1 w-full max-w-(--app-page-main-content-width) px-1 flex flex-col"
-                  >
-                    <Spacer rem={0.75} />
-                    <SearchUI onDocumentClick={handleSearchDocumentClick} />
-                  </Fade>
-                </div>
-              </div>
+                    <Fade
+                      show={isSearch}
+                      className="h-full flex-1 w-full max-w-(--app-page-main-content-width) px-1 flex flex-col"
+                    >
+                      <Spacer rem={0.75} />
+                      <SearchUI onDocumentClick={handleSearchDocumentClick} />
+                    </Fade>
+                  </>
+                }
+              />
               {isDragActive && <FileDropOverlay />}
             </div>
           )}

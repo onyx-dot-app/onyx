@@ -51,9 +51,9 @@ from onyx.tools.models import (
     IntegrationLinkConfiguration,
     ToolContext,
 )
-from onyx.tools.tool_name import model_tool_name
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integrations.conftest import add_connection
+from tests.external_dependency_unit.permission_grants import manage_default_groups
 
 _SEND = "onyx.tools.tool_implementations.http_request.ssrf_safe_request"
 _SPEC_GET = "onyx.integrations.service.ssrf_safe_get"
@@ -139,7 +139,7 @@ def member(make_test_user: MakeTestUser) -> User:
 @pytest.fixture
 def scoped(make_test_user: MakeTestUser, db_session: Session) -> User:
     user = make_test_user("paths-scoped")
-    user.is_group_manager = True
+    manage_default_groups(db_session, user)
     db_session.commit()
     return user
 
@@ -188,10 +188,11 @@ def _policies(db_session: Session, integration_id: int) -> dict[str, Any]:
     }
 
 
-def _fake_spec_get(document: bytes) -> MagicMock:
+def _fake_spec_get(document: bytes, url: str) -> MagicMock:
     response = MagicMock()
     response.status_code = 200
     response.headers = {}
+    response.url = url
     response.raw.read1.side_effect = [document, b""]
     get = MagicMock()
     get.return_value.__enter__.return_value = response
@@ -204,12 +205,15 @@ def _rest_config(source: str) -> OpenApiConfigInput:
         return OpenApiConfigInput(
             base_url="https://pets.example.com/v1", endpoints=PETS_LINES
         )
-    with patch(_SPEC_GET, _fake_spec_get(json.dumps(PETS_SPEC).encode())) as get:
+    spec_url = "https://pets.example.com/spec.json"
+    with patch(
+        _SPEC_GET, _fake_spec_get(json.dumps(PETS_SPEC).encode(), spec_url)
+    ) as get:
         view = admin_api.import_openapi_spec(
-            OpenApiEndpointsRequest(spec_url="https://pets.example.com/spec.json"),
+            OpenApiEndpointsRequest(spec_url=spec_url),
             MagicMock(),
         )
-    assert get.call_args.args == ("https://pets.example.com/spec.json",)
+    assert get.call_args.args == (spec_url,)
     assert view.base_url == "https://pets.example.com/v1"
     return OpenApiConfigInput(
         openapi_document=view.openapi_document,
@@ -243,10 +247,8 @@ def test_a_rest_app_from_each_source_calls_its_url_with_the_key(
     ]
     assert (policies[get_key], policies[post_key]) == (ALLOW, ASK)
 
-    # A member sees only the connect tool until the admin saves the key.
-    assert list(_tools(db_session, member, detail.id)) == [
-        model_tool_name(detail.name, "connect")
-    ]
+    # A member gets no tool until the admin saves the key.
+    assert list(_tools(db_session, member, detail.id)) == []
     admin_api.save_organization_connection(
         detail.id,
         ConnectionFieldsRequest(fields={"api_key": "org-key-1"}),
@@ -284,9 +286,7 @@ def test_a_rest_app_from_each_source_calls_its_url_with_the_key(
     (delete_key,) = [key for key in policies if "delete" in key.lower()]
     assert policies[delete_key] is ASK and policies[get_key] is ALLOW
     # The key was for the old host: it must not go to the new one.
-    assert list(_tools(db_session, member, detail.id)) == [
-        model_tool_name(detail.name, "connect")
-    ]
+    assert list(_tools(db_session, member, detail.id)) == []
     admin_api.save_organization_connection(
         detail.id,
         ConnectionFieldsRequest(fields={"api_key": "org-key-2"}),
@@ -357,11 +357,9 @@ def test_each_sign_in_sends_the_credential_of_the_member(
     assert sent.headers.get("Authorization") == expected[sign_in]
 
     if sign_in != "none":
-        # The member disconnects: only the connect tool stays.
+        # The member disconnects: no tool stays.
         api.delete_member_connection(detail.id, member, db_session)
-        assert list(_tools(db_session, member, detail.id)) == [
-            model_tool_name(detail.name, "connect")
-        ]
+        assert list(_tools(db_session, member, detail.id)) == []
 
 
 def test_a_graphql_app_from_introspection_sends_the_document_with_the_key(

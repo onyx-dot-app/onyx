@@ -1,4 +1,6 @@
+import type { GroupSettingRow } from "@/lib/skills/sharing";
 import type {
+  MinimalUserSnapshot,
   EffectivePolicy,
   IntegrationAuthMethod,
   IntegrationAuthMode,
@@ -10,6 +12,8 @@ import type {
   CatalogProductInput,
   CatalogProductView,
   CatalogSetupStep,
+  ConnectionTestResult,
+  DetectedSignIn,
   IntegrationAccessScope,
   IntegrationActionView,
   IntegrationAvailability,
@@ -37,6 +41,7 @@ import type {
   IntegrationCreate,
   IntegrationUpdate,
   OAuthClientInput,
+  OAuthTokenEndpointAuthMethod,
   OpenApiConfigInput,
   OpenApiConfigView,
 } from "@onyx-ai/shared/api";
@@ -55,6 +60,8 @@ export type {
   CatalogProductInput,
   CatalogProductView,
   CatalogSetupStep,
+  ConnectionTestResult,
+  DetectedSignIn,
   IntegrationAccess,
   IntegrationAccessScope,
   IntegrationAvailability,
@@ -80,12 +87,13 @@ export type {
   IntegrationCreate,
   IntegrationUpdate,
   OAuthClientInput,
+  OAuthTokenEndpointAuthMethod,
   OpenApiConfigInput,
   OpenApiConfigView,
 };
 /** An integration server is remote, so it never uses the local STDIO transport. */
 export type McpTransport = "STREAMABLE_HTTP" | "SSE";
-export type LinkValue = "inherit" | EffectivePolicy;
+export type LinkValue = "inherit" | PolicyValue;
 /** Why a member state, an admin state or a product is not fully usable. The
  * server computes it; the client only shows copy for it. */
 export const INTEGRATION_STATE_REASONS = [
@@ -111,6 +119,15 @@ export const INTEGRATION_STATE_REASONS = [
   "not_supported",
   "product_off",
 ] as const satisfies readonly IntegrationStateReason[];
+
+/** The groups of the catalog page, in order. */
+export const CATALOG_CATEGORIES = [
+  "productivity",
+  "development",
+  "communication",
+  "sales",
+] as const;
+export type CatalogCategory = (typeof CATALOG_CATEGORIES)[number];
 
 /** One integration in `GET /integrations/agent-catalog`. */
 export interface AgentCatalogIntegration {
@@ -151,4 +168,20 @@ export interface MemberActionPolicies {
 export interface IntegrationOAuthCallbackResult {
   integration_id: number;
   return_path: string | null;
+}
+
+/** A policy that a person saves: Allow, Ask or Blocked, from the least
+ *  strict to the most strict. Auto is a chat's approval mode, never saved;
+ *  the chat's mode decides what Ask does. */
+export type PolicyValue = Exclude<EffectivePolicy, "auto">;
+
+/** The admin's edits of who gets an integration, over its stored access. */
+export interface IntegrationAccessDraft {
+  /** Null keeps the stored organization setting. */
+  policy: IntegrationAvailability | null;
+  /** By group ID; null removes the group's setting. */
+  groupEdits: ReadonlyMap<number, GroupSettingRow | null>;
+  removedUserIds: ReadonlySet<string>;
+  /** The users that the picker added. */
+  stagedUsers: MinimalUserSnapshot[];
 }

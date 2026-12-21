@@ -22,7 +22,11 @@ import {
   SvgGong,
   SvgGoogle,
   SvgGoogleCalendar,
+  SvgGoogleDocs,
   SvgGoogleDrive,
+  SvgGoogleSheets,
+  SvgGoogleSlides,
+  SvgGoogleTasks,
   SvgHubSpot,
   SvgJira,
   SvgLinear,
@@ -46,6 +50,7 @@ import type { IconFunctionComponent } from "@opal/types";
 import type {
   IntegrationShape,
   CatalogIntegrationView,
+  CatalogEntryProduct,
 } from "@/lib/integrations/types";
 import { stableTint } from "@/sections/customize/skillIcon";
 import { INTEGRATION_SHAPE_ICONS } from "@/sections/integrations/integrationLabels";
@@ -118,6 +123,10 @@ const BRANDS: readonly Brand[] = [
   { icon: SvgGmail, hosts: ["gmail.googleapis.com"], names: ["gmail"] },
   { icon: SvgGoogleCalendar, hosts: [], names: ["google calendar"] },
   { icon: SvgGoogleDrive, hosts: [], names: ["google drive"] },
+  { icon: SvgGoogleDocs, hosts: [], names: ["google docs"] },
+  { icon: SvgGoogleSheets, hosts: [], names: ["google sheets"] },
+  { icon: SvgGoogleSlides, hosts: [], names: ["google slides"] },
+  { icon: SvgGoogleTasks, hosts: [], names: ["google tasks"] },
   {
     icon: SvgGoogle,
     hosts: ["googleapis.com", "google.com"],
@@ -184,6 +193,21 @@ export function catalogLogo(
   return (
     brandIcon(entry.name, [entry.products[0]?.url]) ??
     tintedIcon(INTEGRATION_SHAPE_ICONS.mcp_server, stableTint(entry.name))
+  );
+}
+
+/** The logo of a product of a catalog entry. A short product name takes the
+ * first word of the entry's name, so Drive of Google Workspace is Google
+ * Drive. The product URLs share the vendor's host, so they give no brand. */
+export function catalogProductLogo(
+  entry: Pick<CatalogIntegrationView, "name" | "products">,
+  product: Pick<CatalogEntryProduct, "name">
+): IconFunctionComponent {
+  const vendor = entry.name.split(" ")[0] ?? "";
+  return (
+    brandIcon(product.name, []) ??
+    brandIcon(`${vendor} ${product.name}`, []) ??
+    catalogLogo(entry)
   );
 }
 

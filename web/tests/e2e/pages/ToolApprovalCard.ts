@@ -32,11 +32,12 @@ export class ToolApprovalCard {
    * command's request adds its deadline. The transcript shows no card. */
   async expectPending(headline: string): Promise<void> {
     const name = headline.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    await expect(
-      this.card.getByRole("button", {
-        name: new RegExp(`^Approval requested: ${name}(\\.? ?Approve by .+)?$`),
-      })
-    ).toBeVisible({ timeout: 30_000 });
+    // The card's screen-reader announcement (its running icon is a status
+    // region too, so the locator names the announcement).
+    await expect(this.card.locator("[data-request-title]")).toHaveText(
+      new RegExp(`^Approval requested: ${name}(\\.? ?Approve by .+)?$`),
+      { timeout: 30_000 }
+    );
     await expect(this.transcript.getByTestId("tool-approval-card")).toHaveCount(
       0
     );
@@ -77,7 +78,7 @@ export class ToolApprovalCard {
   /** The steps of `count` calls in the transcript wait for approval. */
   async expectWaitingSteps(count: number): Promise<void> {
     await expect(
-      this.transcript.getByText("Waiting for your approval", { exact: true })
+      this.transcript.getByText("Waiting for your approval...", { exact: true })
     ).toHaveCount(count, { timeout: 30_000 });
   }
 
@@ -133,7 +134,7 @@ export class ToolApprovalCard {
    *  the agent's request. */
   async expectNoStepWaits(): Promise<void> {
     await expect(
-      this.transcript.getByText("Waiting for your approval", { exact: true })
+      this.transcript.getByText("Waiting for your approval...", { exact: true })
     ).toHaveCount(0);
   }
 
@@ -142,7 +143,7 @@ export class ToolApprovalCard {
   async expectApproved(timeout = 30_000): Promise<void> {
     await expect(this.dock).toHaveCount(0, { timeout });
     await expect(
-      this.transcript.getByText("Waiting for your approval", { exact: true })
+      this.transcript.getByText("Waiting for your approval...", { exact: true })
     ).toHaveCount(0);
     await expect(this.transcript.getByText(/^Not run: /)).toHaveCount(0);
     await expect(this.transcript.getByTestId("tool-approval-card")).toHaveCount(

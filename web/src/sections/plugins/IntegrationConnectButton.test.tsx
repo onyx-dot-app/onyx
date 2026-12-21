@@ -250,76 +250,8 @@ test("a turn-on that leaves the integration not connected fails with its reason"
   expect(onConnected).not.toHaveBeenCalled();
 });
 
-test("Disconnect sends one request that turns the integration off and deletes the user's sign-in", async () => {
-  const fetchMock = mockFetch({
-    "DELETE /api/integrations/1/connection": makeMemberIntegration(),
-  });
+test("iconOnly shows Connect as an icon named in a tooltip", async () => {
   render(
-    <IntegrationConnectButton
-      integration={makeMemberIntegration({
-        status: {
-          state: "connected",
-          reason: null,
-          uses_organization_connection: false,
-        },
-        access: makeAccess({ state: "connected", reason: null }),
-      })}
-      returnPath="/app/customize/integrations/1"
-      allowDisconnect
-    />
-  );
-
-  await user().click(screen.getByRole("button", { name: "Disconnect Linear" }));
-
-  await waitFor(() =>
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/integrations/1/connection",
-      expect.objectContaining({ method: "DELETE" })
-    )
-  );
-  expect(fetchMock).not.toHaveBeenCalledWith(
-    "/api/integrations/1/enabled",
-    expect.anything()
-  );
-  await waitFor(() =>
-    expect(
-      screen.getByRole("button", { name: "Disconnect Linear" })
-    ).toBeEnabled()
-  );
-});
-
-test("a refused Disconnect shows the server's reason", async () => {
-  const reason = "Your admin made Linear Required. You cannot disconnect it.";
-  const error = jest.spyOn(toast, "error");
-  mockFetch({
-    "DELETE /api/integrations/1/connection": new Response(
-      JSON.stringify({ error_code: "INVALID_INPUT", detail: reason }),
-      { status: 400 }
-    ),
-    "/api/integrations": [],
-  });
-  render(
-    <IntegrationConnectButton
-      integration={makeMemberIntegration({
-        status: {
-          state: "connected",
-          reason: null,
-          uses_organization_connection: false,
-        },
-        access: makeAccess({ state: "connected", reason: null }),
-      })}
-      returnPath="/app/customize/integrations/1"
-      allowDisconnect
-    />
-  );
-
-  await user().click(screen.getByRole("button", { name: "Disconnect Linear" }));
-
-  await waitFor(() => expect(error).toHaveBeenCalledWith(reason));
-});
-
-test("iconOnly shows Connect and Disconnect as icons named in a tooltip", async () => {
-  const { unmount } = render(
     <IntegrationConnectButton
       integration={makeMemberIntegration({
         access: makeAccess({ reason: "never_connected" }),
@@ -334,8 +266,9 @@ test("iconOnly shows Connect and Disconnect as icons named in a tooltip", async 
   expect(await screen.findByRole("tooltip")).toHaveTextContent(
     "Connect Linear"
   );
-  unmount();
+});
 
+test("a connected integration has no control: Disconnect is on its page", () => {
   render(
     <IntegrationConnectButton
       integration={makeMemberIntegration({
@@ -347,32 +280,6 @@ test("iconOnly shows Connect and Disconnect as icons named in a tooltip", async 
         access: makeAccess({ state: "connected", reason: null }),
       })}
       returnPath="/app/customize/integrations/1"
-      allowDisconnect
-      iconOnly
-    />
-  );
-  expect(
-    screen.getByRole("button", { name: "Disconnect Linear" })
-  ).not.toHaveTextContent("Disconnect");
-});
-
-test("a Required integration that is connected has no Disconnect", () => {
-  render(
-    <IntegrationConnectButton
-      integration={makeMemberIntegration({
-        status: {
-          state: "connected",
-          reason: null,
-          uses_organization_connection: false,
-        },
-        access: makeAccess({
-          state: "connected",
-          reason: null,
-          required: true,
-        }),
-      })}
-      returnPath="/app/customize/integrations/1"
-      allowDisconnect
     />
   );
   expect(screen.queryByRole("button")).not.toBeInTheDocument();

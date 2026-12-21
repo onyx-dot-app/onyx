@@ -45,6 +45,7 @@ export default function PluginTurnOnModal({
             <PluginNeedList
               needs={needs}
               interactive
+              embedded
               onChanged={() => {
                 void detail.refresh();
                 refreshLists();

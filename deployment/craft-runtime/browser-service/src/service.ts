@@ -19,7 +19,7 @@ import { encodeFrame, encodeJson, KIND_JPEG, KIND_JSON, MAX_FRAME_LENGTH, readMe
 import type { Message } from "./framing.ts";
 import * as BrowserPage from "./page.ts";
 import type { Point, Target } from "./page.ts";
-import { CHAT_ID_PATTERN, chatDir, normalizeUrl, reserveUniqueFile, resolveInChat } from "./paths.ts";
+import { CHAT_ID_PATTERN, chatDir, normalizeUrl, readStagedFiles, resolveInChat, saveDownloadFile } from "./paths.ts";
 import { BrowserControlInterrupted, SessionControl } from "./SessionControl.ts";
 
 const noop = () => {};
@@ -81,8 +81,18 @@ const MAX_TAB_URL_CHARS = 2048;
 const MAX_DIALOG_MESSAGE_CHARS = 4000;
 const MAX_INSERT_TEXT_CHARS = 10_000;
 const MAX_ECHO_CHARS = 40;
+// A blank page answers at once; a busy opener can hold its inherited blank popup.
+const ORIGIN_READ_MS = 2_000;
+const documentRequests = () => ({ patterns: [{ resourceType: "Document" as const, requestStage: "Request" as const }] });
 
 export type Log = (event: string, fields?: Record<string, unknown>) => void;
+
+/**
+ * The version of the call and view protocol that this service speaks. The guest daemon reads it with a
+ * `protocol` hello and reports it in BrowserStart (Go `browser.ServiceProtocol`, Python
+ * `BROWSER_SERVICE_PROTOCOL`), so a daemon in an image with an older service never reports this one.
+ */
+export const SERVICE_PROTOCOL = 3;
 
 type MouseButton = "left" | "middle" | "right";
 
@@ -127,6 +137,8 @@ type Tab = {
   readonly chat: ChatState;
   readonly page: Page;
   readonly cdp: CDPSession;
+  /** Also the ID of its main frame. */
+  targetId: string;
   readonly control: SessionControl;
   readonly viewers: Set<Viewer>;
   dialog: Dialog | null;
@@ -135,9 +147,20 @@ type Tab = {
   fileChooser: OpenChooser | null;
   loading: boolean;
   title: string;
+  /** Counts the main frame's documents, so a title read of an earlier document is dropped. */
+  document: number;
+  /**
+   * The origin that Chrome gives the main frame's page context, so no page script runs to read it
+   * (a script cannot run while a dialog is open). undefined while it is not known.
+   */
+  contextOrigin: { readonly contextId: number; readonly origin: string | null } | undefined;
   titleWatch: { readonly contextId: number; readonly title: string } | null;
   agentUsed: boolean;
   closing: boolean;
+  /** Set when a viewer's control starts to count: a guarded write no longer checks this tab's documents. */
+  viewerFree: boolean;
+  /** Set from a takeover until the viewer's input can run: it waits for the agent work that runs then. */
+  takeover: object | null;
   captureLock: Promise<void>;
   capturing: number;
   readonly frames: Set<string>;
@@ -168,7 +191,8 @@ type ViewerControl = "none" | "you" | "another-viewer" | "agent";
 type ViewerEvent =
   | { readonly type: "tabs"; readonly tabs: Array<TabJson>; readonly selected: string | null }
   | { readonly type: "viewport"; readonly width: number; readonly height: number }
-  | { readonly type: "control"; readonly controller: ViewerControl }
+  // `waiting`: the viewer controls the tab, but its input waits for the agent work that runs.
+  | { readonly type: "control"; readonly controller: ViewerControl; readonly waiting?: true }
   | {
       readonly type: "pointer";
       readonly phase: "move" | "click";
@@ -178,6 +202,7 @@ type ViewerEvent =
     }
   | { readonly type: "fileChooser"; readonly id: string; readonly multiple: boolean; readonly origin: string | null }
   | { readonly type: "fileChooserClosed"; readonly id: string }
+  | { readonly type: "fileChooserFailed"; readonly id: string; readonly message: string }
   | { readonly type: "download"; readonly fileName: string }
   | { readonly type: "error"; readonly message: string };
 
@@ -188,6 +213,9 @@ export type TabJson = {
   readonly loading: boolean;
   readonly controller: "agent" | "human" | "none";
   readonly dialog: { readonly type: string; readonly message: string; readonly origin: string | null } | null;
+  /** Agent results only: the URL, title and dialog text are hidden, so the model does not take the tab for one that loads. */
+  readonly redacted?: true;
+  readonly redactedReason?: string;
 };
 
 /** The frame's origin, or null for an opaque origin such as about:blank or data:. */
@@ -271,6 +299,12 @@ const optStrings = (params: Record<string, unknown>, key: string): Array<string>
 
 const remainingMs = (deadlineMs: number) => Math.max(1, Math.floor(deadlineMs - performance.now()));
 
+/** A positive remainingMs does not say that the call has time left; this does. */
+const assertTimeLeft = (deadlineMs: number) => {
+  if (performance.now() >= deadlineMs)
+    throw new DOMException("This browser request expired before it could start.", "TimeoutError");
+};
+
 const timeoutOf = (params: Record<string, unknown>) => {
   const value = optNumber(params, "timeoutMs");
   if (value === undefined) return BrowserPage.DEFAULT_TIMEOUT_MS;
@@ -292,9 +326,44 @@ const dialogPending = () =>
 
 class DownloadStarted extends OperationError {}
 
+/**
+ * The sites that one call may use. A takeover can come while the call waits in a tab's queue, so
+ * each check reads the takeover flag again.
+ */
+type SiteGate = {
+  readonly origins: ReadonlyArray<string> | undefined;
+  /** Refuses the call when the profile can hold a sign-in and the backend checked no site for it. */
+  readonly checked: () => void;
+};
+
+/** `origin` must be one of the gate's origins when the call passes them. null is a page of no site. */
+const checkOrigin = (gate: SiteGate, origin: string | null) => {
+  gate.checked();
+  if (gate.origins === undefined || origin === null || gate.origins.includes(origin)) return;
+  throw new OperationError(
+    "site_not_allowed",
+    `The page is on ${new URL(origin).host}, a site that this chat may not use yet. ` +
+      "Call again, so Onyx asks the user about that site.",
+  );
+};
+
+/**
+ * An agent write with origins that runs on `tab`; `blocked` is the first site that it stopped. `ended`
+ * resolves when the write ends.
+ */
+type SiteGuard = {
+  readonly tab: Tab;
+  readonly origins: ReadonlyArray<string>;
+  blocked: string | null;
+  /** Resolves when the write stops its first request. */
+  readonly refused: PromiseWithResolvers<void>;
+  readonly ended: PromiseWithResolvers<void>;
+};
+
 export class BrowserService {
   private readonly context: BrowserContext;
   private readonly sessionsRoot: string;
+  private readonly uploadsRoot: string;
   private readonly log: Log;
   private readonly chats = new Map<string, ChatState>();
   private readonly pageTabs = new WeakMap<Page, Tab>();
@@ -302,38 +371,143 @@ export class BrowserService {
   private readonly frameChats = new Map<string, ChatState>();
   private readonly activeDownloads = new Map<string, ActiveDownload>();
   private browserSession: CDPSession | null = null;
+  private readonly siteGuards = new Set<SiteGuard>();
+  // Target IDs of all pages, also popups that are not tabs yet. A page's main frame ID is its target ID.
+  private readonly pageTargets = new Set<string>();
+  /**
+   * Pages that a guarded write opened, or that a page with a record here or in `answeredPages` opened,
+   * with those sites, until their first document commits. The request of a popup can leave after the
+   * write that opened it ends.
+   */
+  private readonly openingPopups = new Map<string, ReadonlyArray<string>>();
+  /**
+   * Pages of a chat whose dialog a guarded write answered, with that write's sites, until their next
+   * document commits. The answer resumes page script, which can start a navigation after the answer ends.
+   */
+  private readonly answeredPages = new Map<string, ReadonlyArray<string>>();
+  private browserFetchOn = false;
+  private browserFetchSync: Promise<void> = Promise.resolve();
   private readonly downloadDir: string;
+  private readonly signInMarker: string | null;
+  private signedIn = false;
   private tabCounter = 0;
   private pointerSequence = 0;
 
-  constructor(options: { context: BrowserContext; sessionsRoot: string; downloadDir: string; log: Log }) {
+  /**
+   * `signInMarker` is a file in the profile. A takeover makes it, since the user signs in to sites
+   * that way, and "clear browser data" deletes it with the profile.
+   */
+  constructor(options: {
+    context: BrowserContext;
+    sessionsRoot: string;
+    uploadsRoot: string;
+    downloadDir: string;
+    log: Log;
+    signInMarker?: string;
+  }) {
     this.context = options.context;
     this.sessionsRoot = options.sessionsRoot;
+    this.uploadsRoot = options.uploadsRoot;
     this.downloadDir = options.downloadDir;
     this.log = options.log;
+    this.signInMarker = options.signInMarker ?? null;
+  }
+
+  /** The flag holds only after the marker is on disk, so a failed write fails the takeover and the next one tries again. */
+  private async markSignedIn() {
+    if (this.signedIn) return;
+    if (this.signInMarker !== null) {
+      try {
+        await NodeFSP.writeFile(this.signInMarker, "");
+      } catch (error) {
+        this.log("sign_in_marker_failed", { error: String(error) });
+        throw new OperationError("failed", "The browser could not give you control. Try again.");
+      }
+    }
+    this.signedIn = true;
+  }
+
+  /**
+   * Gives the viewer control of its selected tab. The marker comes first, since from then on the profile
+   * can hold the user's sign-ins. The control change runs in the viewer's tab selection queue: a viewer
+   * that selects another tab while the marker is written does not get the tab that it left.
+   */
+  private async takeSelectedControl(viewer: Viewer, tab: Tab) {
+    await this.markSignedIn();
+    const run = viewer.selecting.then(() => {
+      if (viewer.closed || tab.closing || viewer.selected !== tab) return null;
+      // Only a change of owner resets the flag: a takeover that fails, or the owner's own repeat, keeps it.
+      if (tab.control.controller === null) tab.viewerFree = false;
+      const taking = tab.control.take(viewer.id);
+      // A guarded write that runs now can still move this tab (also a popup, from its opener), so the
+      // tab keeps the site check until those writes end, and the user's input waits behind them.
+      const running = [...this.siteGuards].filter((guard) => guard.tab.chat === tab.chat).map((guard) => guard.ended.promise);
+      const free = tab.control.human(viewer.id, async () => {
+        await Promise.all(running);
+        tab.viewerFree = true;
+      });
+      const handoff = Promise.all([taking, free]);
+      const takeover = {};
+      tab.takeover = takeover;
+      this.broadcastControl(tab);
+      void handoff
+        .finally(() => {
+          if (tab.takeover !== takeover) return;
+          tab.takeover = null;
+          if (!tab.closing) this.broadcastControl(tab);
+        })
+        .catch(noop);
+      return { taking: handoff };
+    });
+    viewer.selecting = run.then(noop, noop);
+    const taken = await run;
+    await taken?.taking;
   }
 
   async start() {
+    if (this.signInMarker !== null) this.signedIn = NodeFS.existsSync(this.signInMarker);
     const browser = this.context.browser();
     if (!browser) throw new Error("The browser context has no browser.");
     // A restarted service cannot know who owned the earlier pages or downloads, so it drops them.
     const leftover = this.context.pages();
     await Promise.all(leftover.map((page) => page.close()));
     if (leftover.length > 0) this.log("leftover_tabs_closed", { count: leftover.length });
-    await NodeFSP.rm(this.downloadDir, { recursive: true, force: true });
-    await NodeFSP.mkdir(this.downloadDir, { recursive: true, mode: 0o700 });
+    for (const name of await NodeFSP.readdir(this.downloadDir))
+      await NodeFSP.rm(NodePath.join(this.downloadDir, name), { recursive: true, force: true });
     const session = await browser.newBrowserCDPSession();
     this.browserSession = session;
     session.on("Target.targetCreated", ({ targetInfo }) => {
-      const { openerId, openerFrameId, parentId, parentFrameId } = targetInfo;
+      const { targetId, openerId, openerFrameId, parentId, parentFrameId } = targetInfo;
       for (const owner of [openerFrameId, openerId, parentFrameId, parentId]) {
         const chat = owner === undefined ? undefined : this.frameChats.get(owner);
         if (!chat) continue;
-        this.frameChats.set(targetInfo.targetId, chat);
-        return;
+        this.frameChats.set(targetId, chat);
+        break;
+      }
+      if (targetInfo.type !== "page") return;
+      this.pageTargets.add(targetId);
+      const chat = this.frameChats.get(targetId);
+      if (chat === undefined) return;
+      // An empty list allows no site, so a write or opener with no sites still makes a record. An opener
+      // keeps its record after the write or answer that gave it ends, so its later popups inherit it.
+      const sources = [
+        ...[...this.siteGuards].filter((guard) => guard.tab.chat === chat).map((guard) => guard.origins),
+        ...[openerId, openerFrameId].flatMap((opener) => (opener === undefined ? [] : this.siteRecords(opener))),
+      ];
+      if (sources.length > 0) {
+        this.openingPopups.set(targetId, sources.flat());
+        void this.syncBrowserFetch();
       }
     });
-    session.on("Target.targetDestroyed", ({ targetId }) => this.frameChats.delete(targetId));
+    session.on("Target.targetInfoChanged", ({ targetInfo }) => {
+      if (targetInfo.url !== "" && targetInfo.url !== "about:blank") this.endOpening(targetInfo.targetId);
+    });
+    session.on("Target.targetDestroyed", ({ targetId }) => {
+      this.frameChats.delete(targetId);
+      this.pageTargets.delete(targetId);
+      this.endOpening(targetId);
+    });
+    session.on("Fetch.requestPaused", (event) => this.checkDocumentRequest(event));
     session.on("Browser.downloadWillBegin", (event) => this.beginDownload(event));
     session.on("Browser.downloadProgress", (event) => void this.trackDownload(event));
     await session.send("Target.setDiscoverTargets", { discover: true });
@@ -388,8 +562,10 @@ export class BrowserService {
           void this.answerCall(socket, value);
         } else if (value.op === "view") {
           viewer = this.attachViewer(socket, value);
+        } else if (value.op === "protocol") {
+          socket.end(encodeJson({ protocol: SERVICE_PROTOCOL }));
         } else {
-          throw new Error("The hello must have op call or view.");
+          throw new Error("The hello must have op call, view or protocol.");
         }
       },
       (error) => this.log("connection_closed", { reason: error.message }),
@@ -463,14 +639,100 @@ export class BrowserService {
     };
   }
 
-  private async freshTabJson(tab: Tab) {
+  /** With `origins`, a tab on another site shows its origin only, marked as redacted: no URL, title or dialog text. */
+  private async freshTabJson(tab: Tab, origins?: ReadonlyArray<string>): Promise<TabJson> {
     await this.refreshTitle(tab);
     if (tab.dialog) await Promise.race([tab.dialogOpened.promise, sleepUntil(Date.now() + STATUS_READ_MS)]);
-    return this.tabJson(tab);
+    if (origins === undefined) return this.tabJson(tab);
+    const document = tab.document;
+    // A page whose site the browser cannot read shows no content.
+    const origin = await this.siteOf(tab).catch(() => undefined);
+    // Read after the site, so a document that commits during the lookup shows no content.
+    const json = this.tabJson(tab);
+    let redactedReason: string;
+    if (origin === undefined) redactedReason = "The browser could not read the site of this page. Call again.";
+    else if (origin !== null && !origins.includes(origin))
+      redactedReason =
+        `This chat may not read ${new URL(origin).host} yet. A call that acts on this site asks the user first.`;
+    else if (tab.document !== document)
+      redactedReason = "The page loaded another document while the browser read it. Call again.";
+    else return json;
+    return {
+      ...json,
+      url: origin ?? "about:blank",
+      title: "",
+      dialog: json.dialog && { ...json.dialog, message: "" },
+      redacted: true,
+      redactedReason,
+    };
+  }
+
+  /**
+   * The site that the tab's main frame acts as. A URL with an origin gives it, also for a sandboxed
+   * page (opaque origin, but the content of its site). A URL with no origin (about:blank, data:) gives
+   * the document's own origin, which an about:blank popup inherits from its opener; CDP's frame
+   * securityOrigin comes from the URL too, but the page context's origin does not. null is a page of
+   * no site, such as a new blank tab.
+   */
+  private async siteOf(tab: Tab, budgetMs = ORIGIN_READ_MS): Promise<string | null> {
+    const fromUrl = originOf(tab.page.url());
+    if (fromUrl !== null) return fromUrl;
+    if (tab.contextOrigin !== undefined) return tab.contextOrigin.origin;
+    if (tab.dialog)
+      throw new OperationError(
+        "failed",
+        "The browser cannot read the site of the page while its dialog is open. Ask the user to answer the dialog in the live view.",
+      );
+    return this.documentOrigin(tab, budgetMs);
+  }
+
+  /** `self.origin` in a world of its own, so the page cannot change what it reads. */
+  private async documentOrigin(tab: Tab, budgetMs: number): Promise<string | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = async () => {
+      // A main frame's ID is its target's ID.
+      const { executionContextId } = await tab.cdp.send("Page.createIsolatedWorld", {
+        frameId: tab.targetId,
+        worldName: "onyx-site-check",
+      });
+      const { result } = await tab.cdp.send("Runtime.evaluate", {
+        contextId: executionContextId,
+        expression: "self.origin",
+        returnByValue: true,
+      });
+      return typeof result.value === "string" ? result.value : undefined;
+    };
+    let callTimeOver = false;
+    const value = await Promise.race([
+      read().catch(() => undefined),
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => {
+          callTimeOver = budgetMs < ORIGIN_READ_MS;
+          resolve(undefined);
+        }, Math.min(ORIGIN_READ_MS, budgetMs));
+      }),
+    ]).finally(() => clearTimeout(timer));
+    if (callTimeOver) throw new DOMException("This browser request expired before it could start.", "TimeoutError");
+    if (value === undefined)
+      throw new OperationError("failed", "The browser could not read the site of the page. Call again.");
+    return originOf(value);
+  }
+
+  /**
+   * The tab's main frame must be on one of the gate's origins. With `deadlineMs`, the lookup uses only
+   * the rest of the call's time, and the call stops with a timeout when that time is over: the reply of
+   * a timed-out call does not stop browser work, and an action such as press has no timeout of its own.
+   */
+  private async checkSite(gate: SiteGate, tab: Tab, deadlineMs?: number) {
+    if (gate.origins === undefined) return checkOrigin(gate, null);
+    const budgetMs = deadlineMs === undefined ? ORIGIN_READ_MS : deadlineMs - performance.now();
+    checkOrigin(gate, await this.siteOf(tab, budgetMs));
+    if (deadlineMs !== undefined) assertTimeLeft(deadlineMs);
   }
 
   private async refreshTitle(tab: Tab) {
     if (tab.dialog || tab.closing) return;
+    const document = tab.document;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const state = await Promise.race([
       BrowserPage.readPageState(tab.cdp).catch(() => null),
@@ -478,7 +740,7 @@ export class BrowserService {
         timer = setTimeout(() => resolve(null), STATUS_READ_MS);
       }),
     ]).finally(() => clearTimeout(timer));
-    if (state === null) return;
+    if (state === null || tab.document !== document) return;
     if (state.title !== tab.title) {
       tab.title = state.title;
       this.scheduleTabs(tab.chat);
@@ -564,6 +826,7 @@ export class BrowserService {
       chat,
       page,
       cdp,
+      targetId: "",
       control: new SessionControl(() => BrowserPage.invalidateRefs(page)),
       viewers: new Set(),
       dialog: null,
@@ -572,9 +835,13 @@ export class BrowserService {
       fileChooser: null,
       loading: false,
       title: "",
+      document: 0,
+      contextOrigin: undefined,
       titleWatch: null,
       agentUsed,
       closing: false,
+      viewerFree: false,
+      takeover: null,
       captureLock: Promise.resolve(),
       capturing: 0,
       frames: new Set(),
@@ -585,6 +852,11 @@ export class BrowserService {
       if (frame.parentId) return;
       BrowserPage.invalidateRefs(page);
       this.closeFileChooser(tab);
+      // The title of the old document must not show with the new URL, also when the next read fails.
+      tab.document += 1;
+      tab.title = "";
+      tab.titleWatch = null;
+      if (this.answeredPages.delete(tab.targetId)) void this.syncBrowserFetch();
     });
     cdp.on("Page.frameAttached", ({ frameId }) => {
       tab.frames.add(frameId);
@@ -596,8 +868,24 @@ export class BrowserService {
       this.frameChats.delete(frameId);
     });
     const { targetInfo } = await cdp.send("Target.getTargetInfo");
+    tab.targetId = targetInfo.targetId;
     this.frameChats.set(targetInfo.targetId, chat);
     await cdp.send("Page.enable");
+    cdp.on("Runtime.executionContextCreated", ({ context }) => {
+      const aux = asRecord(context.auxData);
+      if (aux?.isDefault === true && aux.frameId === tab.targetId)
+        tab.contextOrigin = { contextId: context.id, origin: originOf(context.origin) };
+    });
+    cdp.on("Runtime.executionContextDestroyed", ({ executionContextId }) => {
+      if (tab.contextOrigin?.contextId === executionContextId) tab.contextOrigin = undefined;
+    });
+    cdp.on("Runtime.executionContextsCleared", () => {
+      tab.contextOrigin = undefined;
+    });
+    // Without it, the site check reads the origin with a page script.
+    await cdp
+      .send("Runtime.enable")
+      .catch((error: unknown) => this.log("runtime_enable_failed", { chat: chat.id, tab: tab.id, error: String(error) }));
     page.setDefaultTimeout(BrowserPage.DEFAULT_TIMEOUT_MS);
     page.setDefaultNavigationTimeout(BrowserPage.DEFAULT_TIMEOUT_MS);
     await page
@@ -632,8 +920,8 @@ export class BrowserService {
       this.scheduleTabs(chat);
     });
     // Playwright's dialog event has no frame, and it can arrive before or after this one.
-    cdp.on("Page.javascriptDialogOpening", ({ url }) => {
-      tab.dialogOrigin = originOf(url);
+    cdp.on("Page.javascriptDialogOpening", ({ url, frameId }) => {
+      tab.dialogOrigin = originOf(url) ?? (frameId === tab.targetId ? (tab.contextOrigin?.origin ?? null) : null);
       tab.dialogOpened.resolve();
       if (tab.dialog) this.scheduleTabs(chat);
     });
@@ -723,15 +1011,73 @@ export class BrowserService {
     params: Record<string, unknown>,
     timeoutMs: number,
   ): Promise<unknown> {
+    if (method === "site") return this.site(chat, params);
+    const origins = optStrings(params, "origins");
+    const anySite = optBoolean(params, "anySite") === true;
+    const gate: SiteGate = {
+      origins,
+      // The backend checked the call before a takeover, or sends anySite only for a turn that does not ask.
+      checked: () => {
+        if (origins === undefined && !anySite && this.signedIn)
+          throw new OperationError(
+            "site_not_allowed",
+            "The user took control of the browser after Onyx checked this call. Call again, so Onyx asks the user about the site.",
+          );
+      },
+    };
+    gate.checked();
+    const result = await this.dispatch(chat, method, params, gate, timeoutMs);
+    gate.checked();
+    return result;
+  }
+
+  /** The backend asks about a site only after a sign-in, and names it as the browser does. */
+  private async site(chat: ChatState, params: Record<string, unknown>) {
+    const url = optString(params, "url");
+    const history = optString(params, "history");
+    const id = optString(params, "tab") ?? chat.current;
+    const tab = id === null ? undefined : chat.tabs.get(id);
+    let origin: string | null = null;
+    try {
+      if (url !== undefined) origin = originOf(normalizeUrl(url));
+      else if (tab && (history === "back" || history === "forward"))
+        origin = await this.destinationOrigin(tab, { history });
+      else if (tab) origin = await this.siteOf(tab);
+    } catch {
+      // The call that follows reports the bad URL or the closed tab.
+    }
+    return { signedIn: this.signedIn, origin };
+  }
+
+  /** The origin of the page that a navigation goes to, before it starts; null when there is none. */
+  private async destinationOrigin(
+    tab: Tab,
+    target: { readonly url: string } | { readonly history: HistoryStep },
+  ): Promise<string | null> {
+    if ("url" in target) return originOf(target.url);
+    if (target.history === "reload") return originOf(tab.page.url());
+    const { currentIndex, entries } = await tab.cdp.send("Page.getNavigationHistory");
+    const entry = entries[currentIndex + (target.history === "back" ? -1 : 1)];
+    return entry === undefined ? null : originOf(entry.url);
+  }
+
+  private async dispatch(
+    chat: ChatState,
+    method: string,
+    params: Record<string, unknown>,
+    gate: SiteGate,
+    timeoutMs: number,
+  ): Promise<unknown> {
     const deadlineMs = performance.now() + timeoutMs;
+    const { origins } = gate;
     switch (method) {
       case "status": {
         const current = chat.current;
-        const tabs = await Promise.all([...chat.tabs.values()].map((tab) => this.freshTabJson(tab)));
+        const tabs = await Promise.all([...chat.tabs.values()].map((tab) => this.freshTabJson(tab, origins)));
         return { tabs, current };
       }
       case "open":
-        return this.open(chat, params, deadlineMs);
+        return this.open(chat, params, gate, deadlineMs);
       case "navigate": {
         const tab = this.resolveTab(chat, params);
         const url = optString(params, "url");
@@ -742,37 +1088,46 @@ export class BrowserService {
           throw invalid("history must be back, forward or reload.");
         const target =
           url === undefined ? { history: history as HistoryStep } : { url: normalizeUrl(url) };
-        await this.agentWrite(tab, deadlineMs, () => this.navigate(tab, target, "load", remainingMs(deadlineMs)));
-        return { tab: await this.freshTabJson(tab) };
+        await this.agentWrite(tab, gate, deadlineMs, async () => {
+          // Before the tab moves; the check after it catches a redirect.
+          checkOrigin(gate, await this.destinationOrigin(tab, target));
+          await this.navigate(tab, target, "load", remainingMs(deadlineMs));
+          await this.checkSite(gate, tab);
+        });
+        return { tab: await this.freshTabJson(tab, origins) };
       }
       case "snapshot": {
         const tab = this.resolveTab(chat, params);
-        const screenshotPath = optString(params, "screenshotPath");
-        const file =
-          screenshotPath === undefined ? undefined : await resolveInChat(this.sessionsRoot, chat.id, screenshotPath);
-        const text = await this.agentRead(tab, deadlineMs, async () => {
+        const wantScreenshot = optBoolean(params, "screenshot") === true;
+        const { text, screenshot } = await this.agentRead(tab, deadlineMs, async () => {
+          const document = tab.document;
+          await this.checkSite(gate, tab);
           const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp);
-          if (file !== undefined) {
-            const png = await this.withScreencastsPaused(tab, () =>
-              BrowserPage.captureViewport(tab.cdp, { format: "png" }),
-            );
-            await NodeFSP.mkdir(NodePath.dirname(file), { recursive: true });
-            await NodeFSP.writeFile(file, Buffer.from(png, "base64"));
-          }
-          return `Title: ${snapshot.title}\nURL: ${snapshot.url}\n\n${snapshot.tree}`.slice(
-            0,
-            BrowserPage.MAX_SNAPSHOT_CHARS,
-          );
+          const png = wantScreenshot
+            ? await this.withScreencastsPaused(tab, () => BrowserPage.captureViewport(tab.cdp, { format: "png" }))
+            : undefined;
+          await this.checkSite(gate, tab);
+          // The check covers one document: a page that leaves and comes back to the site can show another site meanwhile.
+          if (origins !== undefined && tab.document !== document)
+            throw new OperationError("failed", "The page loaded another document while the browser read it. Call again.");
+          return {
+            text: `Title: ${snapshot.title}\nURL: ${snapshot.url}\n\n${snapshot.tree}`.slice(
+              0,
+              BrowserPage.MAX_SNAPSHOT_CHARS,
+            ),
+            screenshot: png,
+          };
         });
-        return { tab: await this.freshTabJson(tab), text };
+        return { tab: await this.freshTabJson(tab, origins), text, ...(screenshot === undefined ? {} : { screenshot }) };
       }
       case "act": {
         const tab = this.resolveTab(chat, params);
-        const message = await this.agentWrite(tab, deadlineMs, () =>
-          this.act(tab, params, deadlineMs),
-        );
+        const message = await this.agentWrite(tab, gate, deadlineMs, async () => {
+          await this.checkSite(gate, tab, deadlineMs);
+          return this.act(tab, params, deadlineMs);
+        });
         return {
-          tab: await this.freshTabJson(tab),
+          tab: await this.freshTabJson(tab, origins),
           ...(message === undefined ? {} : { message }),
         };
       }
@@ -780,9 +1135,10 @@ export class BrowserService {
         const tab = this.resolveTab(chat, params);
         const expression = optString(params, "expression");
         if (expression === undefined || expression.trim() === "") throw invalid("expression is required.");
-        const value = await this.agentWrite(tab, deadlineMs, () =>
-          BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs)),
-        );
+        const value = await this.agentWrite(tab, gate, deadlineMs, async () => {
+          await this.checkSite(gate, tab, deadlineMs);
+          return BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs));
+        });
         return { value };
       }
       case "waitFor": {
@@ -794,10 +1150,23 @@ export class BrowserService {
         };
         if (!hasTarget(input) && input.text === undefined && input.urlIncludes === undefined)
           throw invalid("Pass ref, selector, text or urlIncludes.");
-        await this.agentRead(tab, deadlineMs, () =>
-          BrowserPage.waitFor(tab.page, { ...input, timeoutMs: remainingMs(deadlineMs) }),
-        );
-        return { tab: await this.freshTabJson(tab) };
+        // A condition counts only when it holds on one document of an allowed site: the tab can load
+        // another site while the call waits.
+        const startCheck =
+          origins === undefined
+            ? undefined
+            : () => {
+                const document = tab.document;
+                return async () => {
+                  await this.checkSite(gate, tab);
+                  return tab.document === document;
+                };
+              };
+        await this.agentRead(tab, deadlineMs, async () => {
+          await this.checkSite(gate, tab);
+          return BrowserPage.waitFor(tab.page, { ...input, startCheck, timeoutMs: remainingMs(deadlineMs) });
+        });
+        return { tab: await this.freshTabJson(tab, origins) };
       }
       case "dialog": {
         const tab = this.resolveTab(chat, params);
@@ -806,34 +1175,49 @@ export class BrowserService {
         // Resolved outside the queue so it can unblock an action waiting on the dialog.
         if (tab.control.controller !== null)
           throw new OperationError("human_control", HUMAN_CONTROL_MESSAGE);
+        await this.checkSite(gate, tab);
         this.setCurrent(chat, tab);
-        await this.resolveDialog(tab, accept, optString(params, "promptText"));
-        return { tab: await this.freshTabJson(tab) };
+        // The answer resumes page script, so it is a guarded write.
+        await this.withSiteGuard(tab, gate, deadlineMs, (guard) =>
+          this.answerDialog(tab, guard, accept, optString(params, "promptText"), deadlineMs),
+        );
+        return { tab: await this.freshTabJson(tab, origins) };
       }
       default:
         throw invalid(`Unknown method ${method.slice(0, MAX_ECHO_CHARS)}.`);
     }
   }
 
-  private async open(chat: ChatState, params: Record<string, unknown>, deadlineMs: number) {
+  private async open(
+    chat: ChatState,
+    params: Record<string, unknown>,
+    gate: SiteGate,
+    deadlineMs: number,
+  ) {
+    const { origins } = gate;
     const rawUrl = optString(params, "url");
     const url = rawUrl === undefined ? undefined : normalizeUrl(rawUrl);
     const newTab = optBoolean(params, "newTab") ?? false;
     const existing = newTab || chat.current === null ? undefined : chat.tabs.get(chat.current);
     if (existing) {
-      await this.agentWrite(existing, deadlineMs, async () => {
-        if (url !== undefined)
-          await this.navigate(existing, { url }, "domcontentloaded", remainingMs(deadlineMs));
+      await this.agentWrite(existing, gate, deadlineMs, async () => {
+        if (url === undefined) return;
+        checkOrigin(gate, originOf(url));
+        await this.navigate(existing, { url }, "domcontentloaded", remainingMs(deadlineMs));
+        await this.checkSite(gate, existing);
       });
-      return { tab: await this.freshTabJson(existing) };
+      return { tab: await this.freshTabJson(existing, origins) };
     }
     const tab = await this.createTab(chat, true);
     this.setCurrent(chat, tab);
     if (url !== undefined && url !== "about:blank") {
       try {
-        await this.agentWrite(tab, deadlineMs, () =>
-          this.navigate(tab, { url }, "domcontentloaded", remainingMs(deadlineMs)),
-        );
+        await this.agentWrite(tab, gate, deadlineMs, async () => {
+          // A takeover can come while the tab opens: check again before the request leaves.
+          checkOrigin(gate, originOf(url));
+          await this.navigate(tab, { url }, "domcontentloaded", remainingMs(deadlineMs));
+          await this.checkSite(gate, tab);
+        });
       } catch (cause) {
         // A failed open returns no tab; the download case keeps it so the file saves.
         if (!(cause instanceof DownloadStarted))
@@ -841,11 +1225,11 @@ export class BrowserService {
         throw cause;
       }
     }
-    return { tab: await this.freshTabJson(tab) };
+    return { tab: await this.freshTabJson(tab, origins) };
   }
 
   /** Agent writes need the tab free of human control and dialogs. */
-  private agentWrite<A>(tab: Tab, deadlineMs: number, run: () => Promise<A>): Promise<A> {
+  private agentWrite<A>(tab: Tab, gate: SiteGate, deadlineMs: number, run: () => Promise<A>): Promise<A> {
     if (tab.dialog) return Promise.reject(dialogPending());
     return tab.control.agent(async () => {
       if (tab.dialog) throw dialogPending();
@@ -854,8 +1238,121 @@ export class BrowserService {
         tab.agentUsed = true;
         this.broadcastControl(tab);
       }
-      return run();
+      return this.withSiteGuard(tab, gate, deadlineMs, run);
     }, deadlineMs);
+  }
+
+  /**
+   * With `origins`, the write is a guarded write while `run` runs. While a chat has guarded writes, no
+   * page of that chat requests a main-frame document of a site that none of them allows: not the
+   * write's own tab, not a popup, not a tab that an earlier write opened. So a redirect, or a script
+   * that moves another window, stops before the request leaves. A tab that a viewer controls goes to
+   * any site, but a takeover frees the tab only after the guarded writes that ran at that time end.
+   * With no guarded write, nothing is blocked: the next agent call checks the site of its own page.
+   * The other checks are for a page that a guarded write opened (see `openingPopups`) and for the pages
+   * of a chat whose dialog a guarded write answered (see `answeredPages`). Playwright routes do not see
+   * redirects, so this uses the Fetch domain.
+   */
+  private async withSiteGuard<A>(
+    tab: Tab,
+    gate: SiteGate,
+    deadlineMs: number,
+    run: (guard: SiteGuard | null) => Promise<A>,
+  ): Promise<A> {
+    const { origins } = gate;
+    if (origins === undefined) {
+      this.endOpening(tab.targetId);
+      return run(null);
+    }
+    const guard: SiteGuard = {
+      tab,
+      origins,
+      blocked: null,
+      refused: Promise.withResolvers(),
+      ended: Promise.withResolvers(),
+    };
+    this.siteGuards.add(guard);
+    let result: A;
+    try {
+      await this.syncBrowserFetch();
+      if (!this.browserFetchOn)
+        throw new OperationError("failed", "The browser could not start its site check. Call again.");
+      // This write's own sites apply to the page from now on.
+      this.endOpening(tab.targetId);
+      // The setup can use the rest of the call's time, and an action such as press has no timeout of its own.
+      assertTimeLeft(deadlineMs);
+      result = await run(guard);
+    } catch (cause) {
+      if (guard.blocked !== null) checkOrigin(gate, guard.blocked);
+      throw cause;
+    } finally {
+      this.siteGuards.delete(guard);
+      void this.syncBrowserFetch();
+      guard.ended.resolve();
+    }
+    if (guard.blocked !== null) checkOrigin(gate, guard.blocked);
+    return result;
+  }
+
+  /** The site lists of the guarded writes or answers that `targetId` keeps after they end. */
+  private siteRecords(targetId: string): Array<ReadonlyArray<string>> {
+    return [this.openingPopups.get(targetId), this.answeredPages.get(targetId)].filter((sites) => sites !== undefined);
+  }
+
+  private endOpening(targetId: string) {
+    const opening = this.openingPopups.delete(targetId);
+    if (this.answeredPages.delete(targetId) || opening) void this.syncBrowserFetch();
+  }
+
+  /**
+   * The browser-wide Fetch check is on while a guarded write runs, a page that one opened has not
+   * loaded, or a page whose dialog one answered has not loaded its next document.
+   */
+  private syncBrowserFetch(): Promise<void> {
+    this.browserFetchSync = this.browserFetchSync.then(async () => {
+      const want = this.siteGuards.size > 0 || this.openingPopups.size > 0 || this.answeredPages.size > 0;
+      if (want === this.browserFetchOn || !this.browserSession) return;
+      // The flag changes only after Chrome agrees, so the next sync tries again after a failure.
+      await (want
+        ? this.browserSession.send("Fetch.enable", documentRequests())
+        : this.browserSession.send("Fetch.disable")
+      ).then(
+        () => {
+          this.browserFetchOn = want;
+        },
+        (error: unknown) => this.log("browser_fetch_failed", { want, error: String(error) }),
+      );
+    });
+    return this.browserFetchSync;
+  }
+
+  private checkDocumentRequest(event: { requestId: string; frameId: string; request: { url: string } }) {
+    const session = this.browserSession;
+    if (!session) return;
+    const origin = originOf(event.request.url);
+    const chat = this.frameChats.get(event.frameId);
+    // A page of no known chat is checked against every guarded write.
+    const guards = [...this.siteGuards].filter((guard) => chat === undefined || guard.tab.chat === chat);
+    const openings = this.siteRecords(event.frameId);
+    const tab = chat === undefined ? undefined : [...chat.tabs.values()].find((each) => each.targetId === event.frameId);
+    const free =
+      origin === null ||
+      !this.pageTargets.has(event.frameId) ||
+      (guards.length === 0 && openings.length === 0) ||
+      (tab !== undefined && tab.control.controller !== null && tab.viewerFree) ||
+      guards.some((guard) => guard.origins.includes(origin)) ||
+      openings.some((sites) => sites.includes(origin));
+    if (free) {
+      void session.send("Fetch.continueRequest", { requestId: event.requestId }).catch(noop);
+      return;
+    }
+    if (chat !== undefined)
+      for (const guard of guards) {
+        guard.blocked ??= origin;
+        guard.refused.resolve();
+      }
+    this.log("document_request_blocked", { chat: chat?.id, tab: tab?.id });
+    void session.send("Fetch.failRequest", { requestId: event.requestId, errorReason: "BlockedByClient" }).catch(noop);
   }
 
   /** Reads queue behind agent work, but run at once while a human controls the tab. */
@@ -1013,9 +1510,18 @@ export class BrowserService {
       case "upload": {
         const paths = optStrings(params, "paths");
         if (paths === undefined) throw invalid("upload needs paths.");
-        const absolute = await Promise.all(paths.map((path) => resolveInChat(this.sessionsRoot, tab.chat.id, path)));
-        await this.uploadFiles(tab, { ...target, paths: absolute, timeoutMs });
-        return `Uploaded ${absolute.length} file${absolute.length === 1 ? "" : "s"}.`;
+        const { files, remove } = await readStagedFiles(this.uploadsRoot, tab.chat.id, paths);
+        try {
+          // The read can use up the call's time. The reply of a timed-out call does not stop it, so
+          // it must not start the upload then.
+          if (performance.now() >= deadlineMs)
+            throw new OperationError("timeout", `Reading the staged files took the ${timeoutMs}ms of the call.`);
+          await this.uploadFiles(tab, { ...target, files, timeoutMs: remainingMs(deadlineMs) });
+        } finally {
+          // The API server stages the files again for each upload call.
+          await remove();
+        }
+        return `Uploaded ${files.length} file${files.length === 1 ? "" : "s"}.`;
       }
       default:
         throw invalid("action must be click, type, hover, select, drag, press, scroll or upload.");
@@ -1048,6 +1554,66 @@ export class BrowserService {
     this.broadcastControl(tab);
   }
 
+  /**
+   * Answers the dialog of `tab`. With a guard, the resumed script can start a navigation after the answer
+   * ends, so each page of the chat that a viewer does not hold keeps the answer's sites until its next
+   * document commits, like a page that a guarded write opens. When the script asks this page at once to
+   * go to another site, the call waits for the refusal, so it fails with site_not_allowed.
+   */
+  private async answerDialog(
+    tab: Tab,
+    guard: SiteGuard | null,
+    accept: boolean,
+    promptText: string | undefined,
+    deadlineMs: number,
+  ) {
+    if (guard === null) return this.resolveDialog(tab, accept, promptText);
+    for (const each of tab.chat.tabs.values())
+      if (each.control.controller === null || !each.viewerFree) this.answeredPages.set(each.targetId, guard.origins);
+    // A popup that is not a tab yet has no viewer.
+    const tabTargets = new Set([...tab.chat.tabs.values()].map((each) => each.targetId));
+    for (const targetId of this.pageTargets)
+      if (this.frameChats.get(targetId) === tab.chat && !tabTargets.has(targetId))
+        this.answeredPages.set(targetId, guard.origins);
+    const { cdp, page } = tab;
+    let refused = false;
+    const onRequested = ({ frameId, url }: { frameId: string; url: string }) => {
+      const origin = originOf(url);
+      if (frameId === tab.targetId && origin !== null && !guard.origins.includes(origin)) refused = true;
+    };
+    const ended = Promise.withResolvers<void>();
+    const end = () => ended.resolve();
+    const onNavigated = ({ frame }: { frame: { parentId?: string } }) => {
+      if (frame.parentId === undefined) end();
+    };
+    const onStopped = ({ frameId }: { frameId: string }) => {
+      if (frameId === tab.targetId) end();
+    };
+    // A new dialog stops page script, so the waits below also end then.
+    const timer = setTimeout(end, remainingMs(deadlineMs));
+    cdp.on("Page.frameRequestedNavigation", onRequested);
+    page.on("dialog", end);
+    page.on("close", end);
+    try {
+      await this.resolveDialog(tab, accept, promptText);
+      // The resumed script runs to its end before this round trip ends, so a navigation that it asks for
+      // at once is known by then.
+      await Promise.race([cdp.send("Runtime.evaluate", { expression: "0" }).catch(noop), ended.promise]);
+      if (!refused) return;
+      // The navigation ends with its refusal, with another document or with a stop.
+      cdp.on("Page.frameNavigated", onNavigated);
+      cdp.on("Page.frameStoppedLoading", onStopped);
+      await Promise.race([ended.promise, guard.refused.promise]);
+    } finally {
+      clearTimeout(timer);
+      cdp.off("Page.frameRequestedNavigation", onRequested);
+      cdp.off("Page.frameNavigated", onNavigated);
+      cdp.off("Page.frameStoppedLoading", onStopped);
+      page.off("dialog", end);
+      page.off("close", end);
+    }
+  }
+
   private withCaptureLock<A>(tab: Tab, operation: () => Promise<A>): Promise<A> {
     const run = tab.captureLock.then(() => {
       if (tab.closing) throw new Error("The tab closed.");
@@ -1077,6 +1643,7 @@ export class BrowserService {
     try {
       names = NodeFS.readdirSync(dir);
     } catch {}
+    // A failed save removes its file, so each file is a saved download, also an empty one.
     const sizes = names.map((name) => NodeFS.lstatSync(NodePath.join(dir, name), { throwIfNoEntry: false })?.size ?? 0);
     return { downloads: sizes.length, downloadBytes: sizes.reduce((total, size) => total + size, 0) };
   }
@@ -1134,18 +1701,19 @@ export class BrowserService {
       return false;
     }
     chat.downloadBytes += size;
-    let path: string | null = null;
     try {
       const dir = await resolveInChat(this.sessionsRoot, chat.id, "downloads");
-      const fileName = await reserveUniqueFile(dir, download.fileName);
-      path = NodePath.join(dir, fileName);
-      await NodeFSP.copyFile(temporary, path);
+      // The daemon makes the folder in a VM, where the browser cannot write in the chat's directory.
+      await NodeFSP.mkdir(dir, { recursive: true });
+      const expected = NodePath.join(await NodeFSP.realpath(chatDir(this.sessionsRoot, chat.id)), "downloads");
+      const fileName = await saveDownloadFile(dir, expected, download.fileName, () =>
+        NodeFS.createReadStream(temporary),
+      );
       this.log("download_saved", { chat: chat.id, fileName, size });
       for (const viewer of chat.viewers) this.send(viewer, { type: "download", fileName });
       return true;
     } catch (error) {
       chat.downloadBytes -= size;
-      if (path !== null) await NodeFSP.rm(path, { force: true }).catch(noop);
       this.log("download_failed", { chat: chat.id, error: String(error) });
       return false;
     }
@@ -1218,10 +1786,10 @@ export class BrowserService {
         "failed",
         "No file picker is open. Click the page's upload control first, or pass the file input's ref.",
       );
-    if (input.paths.length > 1 && !open.chooser.isMultiple())
+    if (input.files.length > 1 && !open.chooser.isMultiple())
       throw new OperationError("invalid_argument", "This file picker accepts one file.");
-    if (input.paths.length > 0)
-      await open.chooser.setFiles([...input.paths], { timeout: input.timeoutMs });
+    if (input.files.length > 0)
+      await open.chooser.setFiles([...input.files], { timeout: input.timeoutMs });
     if (tab.fileChooser === open) this.closeFileChooser(tab);
   }
 
@@ -1251,7 +1819,9 @@ export class BrowserService {
   }
 
   private sendControl(viewer: Viewer) {
-    this.send(viewer, { type: "control", controller: this.controllerFor(viewer) });
+    const controller = this.controllerFor(viewer);
+    const waiting = controller === "you" && viewer.selected?.takeover != null;
+    this.send(viewer, { type: "control", controller, ...(waiting ? { waiting: true as const } : {}) });
   }
 
   private broadcastControl(tab: Tab) {
@@ -1492,7 +2062,10 @@ export class BrowserService {
     }
     void this.handleViewerInput(viewer, message).catch((cause: unknown) => {
       const error = toOperationError(cause);
-      this.send(viewer, { type: "error", message: error.message });
+      // The viewer keeps its file picker prompt until it gets the result of its answer.
+      if (message.type === "fileChooser" && typeof message.id === "string")
+        this.send(viewer, { type: "fileChooserFailed", id: message.id, message: error.message });
+      else this.send(viewer, { type: "error", message: error.message });
       if (viewer.selected) this.sendControl(viewer);
     });
   }
@@ -1510,10 +2083,14 @@ export class BrowserService {
       case "newTab": {
         const raw = optString(message, "url");
         const url = raw !== undefined && raw.trim() !== "" ? normalizeUrl(raw) : undefined;
+        // Before the tab exists, so a failed write leaves no tab behind.
+        await this.markSignedIn();
         const tab = await this.createTab(chat, false);
         // A viewer that left meanwhile was already released; it must not take the new tab.
         if (viewer.closed) return;
         await tab.control.take(viewer.id);
+        // No write ran in a new tab, and no page script holds it.
+        tab.viewerFree = true;
         await this.selectTab(viewer, tab);
         this.broadcastControl(tab);
         if (url !== undefined && url !== "about:blank")
@@ -1537,12 +2114,9 @@ export class BrowserService {
     if (!tab || !cast || cast.tab !== tab)
       throw new OperationError("tab_required", "No tab is selected.");
     switch (message.type) {
-      case "takeControl": {
-        const taking = tab.control.take(viewer.id);
-        this.broadcastControl(tab);
-        await taking;
+      case "takeControl":
+        await this.takeSelectedControl(viewer, tab);
         return;
-      }
       case "releaseControl": {
         const releasing = tab.control.release(viewer.id, () =>
           this.releaseViewerInput(viewer, cast.session),
@@ -1571,12 +2145,12 @@ export class BrowserService {
           open.offeredTo === viewer.id &&
           tab.control.controller === viewer.id;
         if (!offered()) throw new OperationError("failed", "That file picker is no longer open.");
-        const files = await Promise.all(
-          paths.map((path) => resolveInChat(this.sessionsRoot, chat.id, path)),
-        );
+        const { files, remove } = await readStagedFiles(this.uploadsRoot, chat.id, paths);
+        // A refused answer keeps the stage, so the viewer can send the same paths again.
         if (!open || !offered()) throw new OperationError("failed", "That file picker is no longer open.");
         if (files.length > 0)
           await open.chooser.setFiles(open.chooser.isMultiple() ? files : files.slice(0, 1));
+        await remove();
         if (tab.fileChooser === open) this.closeFileChooser(tab);
         return;
       }

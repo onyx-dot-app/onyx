@@ -2,10 +2,15 @@ import logging
 from typing import Any
 from unittest.mock import MagicMock, create_autospec
 
+import pytest
 from pytest import LogCaptureFixture
 
-from ee.onyx.external_permissions.jira.page_access import get_project_permissions
-from onyx.connectors.jira.source_operations import JiraSourceOperations
+from ee.onyx.external_permissions.jira.page_access import (
+    get_issue_permissions,
+    get_project_permissions,
+)
+from onyx.access.models import ExternalAccess
+from onyx.connectors.jira.source_operations import JiraApiError, JiraSourceOperations
 
 PROJECT_KEY = "PROJ"
 
@@ -22,6 +27,12 @@ def _gateway(*, is_cloud: bool) -> MagicMock:
     gateway = create_autospec(JiraSourceOperations, instance=True)
     gateway._is_cloud.return_value = is_cloud
     return gateway
+
+
+def _project_access(gateway: MagicMock) -> ExternalAccess:
+    result = get_project_permissions(gateway, PROJECT_KEY)
+    assert result is not None
+    return result.project_access
 
 
 def test_cloud_direct_user_holder_still_uses_account_id_shape() -> None:
@@ -41,7 +52,7 @@ def test_cloud_direct_user_holder_still_uses_account_id_shape() -> None:
         )
     )
 
-    external_access = get_project_permissions(gateway, PROJECT_KEY)
+    external_access = _project_access(gateway)
 
     assert external_access is not None
     assert external_access.external_user_emails == {"cloud@example.com"}
@@ -67,7 +78,7 @@ def test_dc_direct_user_holder_accepts_email_without_account_id() -> None:
         )
     )
 
-    external_access = get_project_permissions(gateway, PROJECT_KEY)
+    external_access = _project_access(gateway)
 
     assert external_access is not None
     assert external_access.external_user_emails == {"dc-user@example.com"}
@@ -98,7 +109,7 @@ def test_direct_group_holders_use_the_group_name() -> None:
         ),
     )
 
-    external_access = get_project_permissions(gateway, PROJECT_KEY)
+    external_access = _project_access(gateway)
 
     assert external_access is not None
     assert external_access.external_user_emails == set()
@@ -128,7 +139,7 @@ def test_project_role_preserves_cloud_account_id_and_group_name_paths() -> None:
         "emailAddress": "cloud-role-user@example.com",
     }
 
-    external_access = get_project_permissions(gateway, PROJECT_KEY)
+    external_access = _project_access(gateway)
 
     assert external_access is not None
     assert external_access.external_user_emails == {"cloud-role-user@example.com"}
@@ -152,7 +163,7 @@ def test_project_role_dc_user_actor_uses_name_for_lookup() -> None:
         "emailAddress": "dc-role-user@example.com",
     }
 
-    external_access = get_project_permissions(gateway, PROJECT_KEY)
+    external_access = _project_access(gateway)
 
     assert external_access is not None
     assert external_access.external_user_emails == {"dc-role-user@example.com"}
@@ -171,7 +182,7 @@ def test_project_role_group_actor_uses_raw_actor_group_fallback() -> None:
         ]
     }
 
-    external_access = get_project_permissions(gateway, PROJECT_KEY)
+    external_access = _project_access(gateway)
 
     assert external_access is not None
     assert external_access.external_user_emails == set()
@@ -189,7 +200,7 @@ def test_dynamic_only_holders_remain_empty_private_access(
     )
 
     with caplog.at_level(logging.WARNING):
-        external_access = get_project_permissions(gateway, PROJECT_KEY)
+        external_access = _project_access(gateway)
 
     assert external_access is not None
     assert external_access.external_user_emails == set()
@@ -217,7 +228,7 @@ def test_project_role_dc_flat_group_actor_resolves_via_type_discriminator() -> N
         ]
     }
 
-    external_access = get_project_permissions(gateway, PROJECT_KEY)
+    external_access = _project_access(gateway)
 
     assert external_access is not None
     assert external_access.external_user_emails == set()
@@ -247,7 +258,7 @@ def test_project_role_dc_flat_user_actor_resolves_via_type_discriminator() -> No
         "emailAddress": "dc-flat-user@example.com",
     }
 
-    external_access = get_project_permissions(gateway, PROJECT_KEY)
+    external_access = _project_access(gateway)
 
     assert external_access is not None
     assert external_access.external_user_emails == {"dc-flat-user@example.com"}
@@ -289,7 +300,7 @@ def test_project_role_dc_flat_mixed_actors_resolve_groups_and_users() -> None:
         "emailAddress": "dc-user-1@example.com",
     }
 
-    external_access = get_project_permissions(gateway, PROJECT_KEY)
+    external_access = _project_access(gateway)
 
     assert external_access is not None
     assert external_access.external_user_emails == {"dc-user-1@example.com"}
@@ -323,7 +334,7 @@ def test_project_role_unknown_actor_type_is_still_unsupported(
     }
 
     with caplog.at_level(logging.WARNING):
-        external_access = get_project_permissions(gateway, PROJECT_KEY)
+        external_access = _project_access(gateway)
 
     assert external_access is not None
     assert external_access.external_user_emails == set()
@@ -331,3 +342,129 @@ def test_project_role_unknown_actor_type_is_still_unsupported(
     assert any(
         "unsupported actor shape" in record.getMessage() for record in caplog.records
     )
+
+
+def _issue(**fields: Any) -> dict[str, Any]:
+    return {"id": "1", "key": f"{PROJECT_KEY}-1", "fields": fields}
+
+
+def test_issue_field_grants_add_the_issue_users_and_groups() -> None:
+    gateway = _gateway(is_cloud=True)
+    gateway.get_project_permission_scheme.return_value = _project_permissions(
+        _permission({"type": "group", "parameter": "devs", "value": "g-1"}),
+        _permission(
+            {
+                "type": "userCustomField",
+                "parameter": "customfield_1",
+                "value": "customfield_1",
+            }
+        ),
+        _permission({"type": "groupCustomField", "parameter": "customfield_2"}),
+        _permission({"type": "reporter"}),
+    )
+    project_access = get_project_permissions(gateway, PROJECT_KEY)
+    assert project_access is not None
+    assert project_access.user_field_ids == ["customfield_1", "reporter"]
+    assert project_access.group_field_ids == ["customfield_2"]
+
+    issue = _issue(
+        customfield_1=[
+            {"accountId": "a-1", "emailAddress": "picked@example.com"},
+            {"accountId": "app-1", "accountType": "app"},
+        ],
+        customfield_2={"name": "auditors", "groupId": "g-2"},
+        reporter={"accountId": "a-2", "accountType": "atlassian"},
+        assignee={"accountId": "a-3", "emailAddress": "assignee@example.com"},
+    )
+    gateway.get_user.return_value = {
+        "accountId": "a-2",
+        "accountType": "atlassian",
+        "emailAddress": "reporter@example.com",
+    }
+    cache: dict[str, str | None] = {}
+
+    access = get_issue_permissions(gateway, project_access, issue, cache)
+    get_issue_permissions(gateway, project_access, issue, cache)
+
+    # The assignee holder is not in the scheme, so the assignee gets nothing.
+    assert access.external_user_emails == {
+        "picked@example.com",
+        "reporter@example.com",
+    }
+    assert access.external_user_group_ids == {"devs", "auditors"}
+    assert access.is_public is False
+    # One lookup for the reporter across both issues; none for the app user.
+    gateway.get_user.assert_called_once_with(user_id="a-2")
+
+
+def test_issue_without_field_values_keeps_the_project_access() -> None:
+    gateway = _gateway(is_cloud=True)
+    gateway.get_project_permission_scheme.return_value = _project_permissions(
+        _permission({"type": "userCustomField", "parameter": "customfield_1"}),
+    )
+    project_access = get_project_permissions(gateway, PROJECT_KEY)
+    assert project_access is not None
+
+    access = get_issue_permissions(
+        gateway, project_access, _issue(customfield_1=None), {}
+    )
+
+    assert access == ExternalAccess(
+        external_user_emails=set(), external_user_group_ids=set(), is_public=False
+    )
+
+
+def test_public_project_ignores_issue_field_grants() -> None:
+    gateway = _gateway(is_cloud=True)
+    gateway.get_project_permission_scheme.return_value = _project_permissions(
+        _permission({"type": "applicationRole"}),
+        _permission({"type": "userCustomField", "parameter": "customfield_1"}),
+    )
+    project_access = get_project_permissions(gateway, PROJECT_KEY)
+    assert project_access is not None
+    assert project_access.user_field_ids == []
+
+    access = get_issue_permissions(
+        gateway,
+        project_access,
+        _issue(customfield_1={"emailAddress": "picked@example.com"}),
+        {},
+    )
+
+    assert access.is_public is True
+    assert access.external_user_emails == set()
+
+
+def _reporter_grant(gateway: MagicMock) -> Any:
+    gateway.get_project_permission_scheme.return_value = _project_permissions(
+        _permission({"type": "user", "user": {"emailAddress": "lead@example.com"}}),
+        _permission({"type": "reporter"}),
+    )
+    project_access = get_project_permissions(gateway, PROJECT_KEY)
+    assert project_access is not None
+    return project_access
+
+
+def test_issue_user_jira_cannot_find_gets_no_access() -> None:
+    gateway = _gateway(is_cloud=True)
+    project_access = _reporter_grant(gateway)
+    gateway.get_user.side_effect = JiraApiError("gone", status_code=404)
+    issue = _issue(reporter={"accountId": "deleted-1"})
+    cache: dict[str, str | None] = {}
+
+    access = get_issue_permissions(gateway, project_access, issue, cache)
+    get_issue_permissions(gateway, project_access, issue, cache)
+
+    assert access.external_user_emails == {"lead@example.com"}
+    gateway.get_user.assert_called_once_with(user_id="deleted-1")
+
+
+def test_issue_user_lookup_errors_other_than_not_found_propagate() -> None:
+    gateway = _gateway(is_cloud=True)
+    project_access = _reporter_grant(gateway)
+    gateway.get_user.side_effect = JiraApiError("busy", status_code=503)
+
+    with pytest.raises(JiraApiError):
+        get_issue_permissions(
+            gateway, project_access, _issue(reporter={"accountId": "a-1"}), {}
+        )

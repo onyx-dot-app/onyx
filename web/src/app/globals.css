@@ -2,7 +2,6 @@
 @import "./css/content-editable.css" layer(base);
 @import "./css/card.css" layer(base);
 @import "./css/chat-find.css" layer(base);
-@import "./css/comet.css" layer(base);
 @import "./css/divider.css" layer(base);
 @import "./css/general-layouts.css" layer(base);
 @import "./css/inputs.css" layer(base);
@@ -21,15 +20,13 @@
   If we ever want to remove these styles, we need to add an explicit border
   color utility to any element that depends on these defaults.
 */
-/* The page content's room for the chat's right panel toggle: its 12px inset
-   and its 36px button, which abuts the next button as the header's buttons
-   abut each other. The panel's size button sits beside it at the same 48px
-   (`end-12` in sections/chat/ChatRightPanel.tsx). Registered for its
-   48px default where no open panel sets it. */
+/* The page content's room for the closed chat panel's toggle: its 28px md
+   button and the 2px gap between md buttons, beyond the header's end inset.
+   Registered for its 30px default where no open panel sets it. */
 @property --panel-toggle-reserve {
   syntax: "<length>";
   inherits: true;
-  initial-value: 48px;
+  initial-value: 30px;
 }
 
 @layer base {
@@ -183,30 +180,79 @@
 
   .prose ul,
   .prose ol {
-    margin-top: 0.5em;
-    margin-bottom: 0.5em;
+    margin-top: 0.5rem;
+    margin-bottom: 0.5rem;
   }
 
   .prose ol {
     list-style-type: decimal;
-    padding-inline-start: 1.5rem;
+    padding-inline-start: var(--chat-indent);
     margin-inline-start: 0;
   }
 
+  /* The number starts on the content rail, left-aligned in the list's
+     gutter, as the text's own 2px padding does. A marker can only align to
+     the item's end, so the number is drawn from the list-item counter. */
+  .prose ol > li:not(.list-none) {
+    position: relative;
+    list-style-type: none;
+  }
+  .prose ol > li:not(.list-none)::before {
+    content: counter(list-item) ".";
+    position: absolute;
+    inset-inline-start: calc(-1 * var(--chat-indent));
+    padding-inline-start: var(--padding-text-2);
+    color: var(--tw-prose-counters);
+  }
+
+  /* Arabic reads Eastern Arabic-Indic digits, list markers included. */
   :lang(ar) .prose ol {
     list-style-type: arabic-indic;
+  }
+  :lang(ar) .prose ol > li:not(.list-none)::before {
+    content: counter(list-item, arabic-indic) ".";
   }
 
   .prose ul {
     list-style-type: disc;
-    padding-inline-start: 1.5rem;
+    padding-inline-start: var(--chat-indent);
     margin-inline-start: 0;
   }
 
+  /* The bullet starts on the content rail too, as the numbers do. */
+  .prose ul > li:not(.list-none) {
+    position: relative;
+    list-style-type: none;
+  }
+  .prose ul > li:not(.list-none)::before {
+    content: "\2022";
+    position: absolute;
+    inset-inline-start: calc(-1 * var(--chat-indent));
+    padding-inline-start: var(--padding-text-2);
+    color: var(--tw-prose-bullets);
+  }
+
+  /* Item text keeps the text's 2px setback past the indent, the same
+     as quote text. A paragraph inside an item takes it from the item. */
   .prose li {
     margin-top: 0.25em;
     margin-bottom: 0.25em;
+    padding-inline-start: var(--padding-text-2);
     display: list-item;
+  }
+  .prose li > p {
+    padding-inline: 0;
+  }
+  /* A nested list starts on its item's text box, not past its setback, so
+     each level is one indent in from the last. */
+  .prose li > :is(ul, ol) {
+    margin-inline-start: calc(-1 * var(--padding-text-2));
+  }
+
+  /* Inside a list the list's own margin covers it; at the answer's end it
+     would add to the gap below. */
+  .prose li:last-child {
+    margin-bottom: 0;
   }
 
   .prose hr {
@@ -215,8 +261,8 @@
   }
 
   .prose p {
-    margin-top: 0.5em;
-    margin-bottom: 0.5em;
+    margin-top: 0.5rem;
+    margin-bottom: 0.5rem;
   }
 
   .prose > :first-child {
@@ -375,4 +421,27 @@
     inset: -5px;
     content: "";
   }
+}
+
+/* A centred chat column starts and ends on even whole pixels: centring in an
+   odd-width area would put every rail on a half pixel. Unlayered, so it
+   wins over the self-center / mx-auto centring utilities. */
+.chat-column-snap {
+  align-self: flex-start;
+  margin-inline-start: max(
+    0px,
+    round(
+      down,
+      (100% - var(--app-chat-column-width, var(--width-chat-message-max))) / 2,
+      2px
+    )
+  );
+  margin-inline-end: auto;
+  /* Even when it fills a narrow area, so its end edge stays even too. */
+  width: round(down, 100%, 2px);
+}
+
+/* One indent level: a step's text past its icon, and list and quote text. */
+:root {
+  --chat-indent: 1.875rem;
 }

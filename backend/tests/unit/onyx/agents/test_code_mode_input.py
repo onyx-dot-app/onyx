@@ -46,6 +46,7 @@ from onyx.agents.tools import (
     NestedInputAnswer,
     NestedInputWait,
     PendingToolInput,
+    ToolExecutionMode,
     ToolInvocation,
     ToolOutcome,
     ToolProgress,
@@ -102,8 +103,10 @@ from onyx.tools.tool_implementations.code_mode.models import (
     CellClosing,
     CodeModeExecutionResult,
     SavedCodeCell,
+    ShownImage,
 )
 from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
+from onyx.tools.tool_implementations.mcp.file_references import ImageResolver
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.question.models import (
     ElicitationReply,
@@ -112,7 +115,12 @@ from onyx.tools.tool_implementations.question.models import (
 )
 from onyx.tracing.flows import LLMFlow
 from tests.unit.onyx.agents.fakes import FakeModelClient
-from tests.unit.onyx.tools.code_mode.fakes import LIMITS, FakeTool, until
+from tests.unit.onyx.tools.code_mode.fakes import (
+    LIMITS,
+    FakeTool,
+    fake_image_resolver,
+    until,
+)
 
 # The default memory limit: a dump fits within its share of it.
 PARKING_LIMITS = LIMITS.model_copy(update={"max_memory_bytes": 128 * 1024 * 1024})
@@ -224,6 +232,8 @@ class Agents:
         self.steps = steps
         self.reply = reply
         self.sent: list[JsonValue] = []
+        # The approved request of each `send` call.
+        self.approval_ids: list[str | None] = []
         self.sent_once = threading.Event()
         self.parameters = parameters
         # Builds agents without the `send` tool, as after its server is removed.
@@ -239,9 +249,20 @@ class Agents:
         self.overrides: ResolvedArgumentOverrides | None = None
         # The integration action that `send` runs.
         self.send_action: IntegrationActionRef | None = None
+        # Reads the images that programs show; None for a chat without files.
+        self.image_resolver: ImageResolver | None = None
+        # `send` and `peek` are sequential tools of one sequence group, as
+        # the memory functions are.
+        self.sequential = False
+        self.peeked: list[JsonValue] = []
+
+    def peek(self, invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
+        self.peeked.append(invocation.arguments["value"])
+        return ToolResult(content=json.dumps({"peeked": invocation.arguments["value"]}))
 
     def send(self, invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
         self.sent.append(invocation.arguments["value"])
+        self.approval_ids.append(invocation.approval_id)
         self.sent_once.set()
         return ToolResult(content=json.dumps({"sent": invocation.arguments["value"]}))
 
@@ -262,14 +283,25 @@ class Agents:
         return ToolResult(content=json.dumps({"stuck": invocation.arguments["value"]}))
 
     def agent(self, state: AgentState | None = None) -> Agent:
-        cells = CodeCells(OPENAI_CODE_MODE)
-        send = FakeTool("send", self.send, parameters=self.parameters)
+        cells = CodeCells(OPENAI_CODE_MODE, self.image_resolver)
+        mode = (
+            ToolExecutionMode.SEQUENTIAL
+            if self.sequential
+            else ToolExecutionMode.PARALLEL
+        )
+        send = FakeTool(
+            "send", self.send, parameters=self.parameters, execution_mode=mode
+        )
         send.argument_overrides = self.overrides
         send.integration_action = self.send_action
+        peek = FakeTool("peek", self.peek, execution_mode=mode)
+        if self.sequential:
+            send.sequence_group = peek.sequence_group = "memory"
         tools: list[Tool] = [
             *([] if self.send_removed else [send]),
             FakeTool("wait", self.wait),
             FakeTool("stuck", self.stuck),
+            peek,
         ]
         execute = CodeModeTool(tools, cells=cells, limits=self.limits)
         return Agent(
@@ -347,10 +379,111 @@ def test_a_program_parks_and_another_agent_continues_it(approved: bool) -> None:
     assert "before" in output
     if approved:
         assert agents.sent == ["x"]
+        # A hook's request is no approval, so the call has no approved card.
+        assert agents.approval_ids == [None]
         assert "sent {'sent': 'x'}" in output
     else:
         assert agents.sent == []
         assert "rejected" in output
+
+
+def _resumed_program(agents: Agents) -> CodeModeExecutionResult:
+    """Run the program to its approval, continue it in another process with
+    the approval, and return its observation."""
+    run = agents.agent().start(max_steps=3, messages=[UserMessage(content="Go")])
+    _suspended(run)
+    checkpoint = _transferred(run)
+    agent = agents.agent(checkpoint.agent_state)
+    resumed = agent.resume(
+        checkpoint.run_state, answers=[_answer(InputDecision.APPROVE)]
+    )
+    resumed.result(timeout=20)
+    assert resumed.wait_for_idle(10)
+    [details] = [
+        message.details
+        for message in agent.state.messages
+        if isinstance(message, ToolResultMessage) and message.tool_call_id == "program"
+    ]
+    assert isinstance(details, CodeModeExecutionResult)
+    return details
+
+
+def test_an_image_shown_before_a_park_stays_with_its_observation() -> None:
+    agents = Agents(
+        _execute(
+            "program",
+            "await image('img-red')\nr = await tools.send(value='x')\nprint(r)",
+        )
+    )
+    agents.image_resolver, _ = fake_image_resolver()
+
+    details = _resumed_program(agents)
+
+    assert details.images == [ShownImage(file_id="img-red-file")]
+
+
+def test_the_image_limit_holds_across_a_park(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cells_module, "MAX_SHOWN_IMAGES", 1)
+    agents = Agents(
+        _execute(
+            "program",
+            "await image('img-red')\nawait tools.send(value='x')\n"
+            "try:\n    await image('img-blue')\n"
+            "except ValueError as error:\n    print(error)\n",
+        )
+    )
+    agents.image_resolver, _ = fake_image_resolver()
+
+    details = _resumed_program(agents)
+
+    assert "A program can show at most 1 images." in details.stdout
+    assert details.images == [ShownImage(file_id="img-red-file")]
+
+
+def test_a_call_that_asks_while_an_image_is_read_gets_its_approval() -> None:
+    gate = threading.Event()
+    agents = Agents(
+        _execute(
+            "program",
+            "a, b = await asyncio.gather(image('img-red'), tools.send(value='x'))\n"
+            "print(a, b)",
+        )
+    )
+    agents.image_resolver, looked_up = fake_image_resolver(gate)
+    events: list[AgentEvent] = []
+    run = agents.agent().start(
+        max_steps=3, messages=[UserMessage(content="Go")], on_event=events.append
+    )
+    until(lambda: looked_up == ["img-red"])
+    # The request opens while the image is still read.
+    until(lambda: any(isinstance(event, InputRequiredEvent) for event in events))
+    gate.set()
+
+    saved = _suspended(run)
+
+    assert saved.progress is not None
+    assert isinstance(saved.progress.pending_tool_calls["program"], NestedInputWait)
+    run.cancel()
+    assert run.wait_for_idle(10)
+
+
+def test_an_approved_program_call_gets_the_id_of_its_approval() -> None:
+    """The tool reads the card that the user approved by the request's ID."""
+    agents = Agents(_execute("program", 'r = await tools.send(value="bg2")\nprint(r)'))
+    run = agents.agent().start(max_steps=3, messages=[UserMessage(content="Send")])
+    saved = _suspended(run)
+    checkpoint = _transferred(run)
+
+    resumed = agents.agent(checkpoint.agent_state).resume(
+        checkpoint.run_state,
+        answers=[_answer(InputDecision.APPROVE, SECOND_BACKGROUND_REQUEST_ID)],
+    )
+    resumed.result(timeout=20)
+    assert resumed.wait_for_idle(10)
+
+    assert saved.status == RunStatus.SUSPENDED
+    assert agents.sent == ["bg2"]
+    assert agents.approval_ids == [SECOND_BACKGROUND_REQUEST_ID]
 
 
 def test_parking_waits_for_a_running_call_of_the_program() -> None:
@@ -1265,6 +1398,27 @@ def test_a_restored_run_that_ends_before_its_answer_closes_the_saved_cell() -> N
     assert agents.sent == []
 
 
+def test_a_restored_run_that_ends_before_its_answer_keeps_the_shown_images() -> None:
+    agents = Agents(
+        _execute("program", "await image('img-red')\nr = await tools.send(value='x')")
+    )
+    agents.image_resolver, _ = fake_image_resolver()
+    run = agents.agent().start(max_steps=3, messages=[UserMessage(content="Go")])
+    _suspended(run)
+    checkpoint = _transferred(run)
+    resumed = agents.agent(checkpoint.agent_state).resume(
+        checkpoint.run_state, answers=[]
+    )
+    _suspended(resumed)
+
+    resumed.cancel()
+    assert resumed.wait_for_idle(10)
+
+    result = resumed.snapshot().steps[0].tools["program"].result
+    assert result is not None and isinstance(result.details, CodeModeExecutionResult)
+    assert result.details.images == [ShownImage(file_id="img-red-file")]
+
+
 def test_a_restored_cell_gives_the_hook_the_output_that_its_cut_leaves_out() -> None:
     # Within the cell's collector (LIMITS), over the observation's cut.
     program = 'print("x" * 1_500)\nr = await tools.send(value="x")\nprint("sent", r)'
@@ -1763,6 +1917,7 @@ class _FormApprovals(ToolApprovals):
         run: Run,  # noqa: ARG002
         tool_call: ToolCall,  # noqa: ARG002
         nested_call: ToolCall | None,  # noqa: ARG002
+        tool: object,  # noqa: ARG002
     ) -> PendingToolInput | ToolResult | ToolProgress | None:
         raise NotImplementedError("No call of these tests asks for approval")
 
@@ -2177,3 +2332,33 @@ def test_a_restored_program_form_continues_only_the_mcp_tool_that_asked(
         assert [url for url, _ in calls] == ["https://a.example.com/mcp"] * 2
         assert calls[1][1]
         assert "sent" in output
+
+
+def test_a_call_of_another_program_behind_a_waiting_call_fails_at_once() -> None:
+    """A background cell's sequential call waits for approval; another cell's
+    call of the same sequence group fails at once with a clear error instead
+    of waiting without a request of its own."""
+    agents = Agents(
+        reply=_one_call_per_step(
+            _execute("background", BACKGROUND_SEND),
+            _execute(
+                "program",
+                "try:\n"
+                '    await tools.peek(value="p")\n'
+                "except Exception as e:\n"
+                '    print("failed:", e)',
+            ),
+        )
+    )
+    agents.sequential = True
+    run = agents.agent().start(max_steps=5, messages=[UserMessage(content="Peek")])
+    run.wait_until_settled(timeout=20)
+    try:
+        result = _result(run, 1, "program")
+        assert result is not None
+        assert "failed:" in result.text
+        assert "another program" in result.text
+        assert agents.peeked == []
+    finally:
+        run.cancel()
+        assert run.wait_for_idle(10)

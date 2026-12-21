@@ -1,4 +1,5 @@
 import * as yup from "yup";
+import { fetchErrorDetail } from "@/lib/fetcher";
 import { DESKTOP_STATE_SUFFIX } from "@/lib/oauth/desktopCallback";
 
 export type OAuthLaunchFailure =
@@ -28,6 +29,9 @@ export interface OAuthLaunchOptions {
   signal?: AbortSignal;
   /** Runs once the provider page is open, before the flow completes. */
   onOpened?: () => void;
+  /** A blank tab that the click opened before an await, used in place of a
+   * new one. */
+  popup?: Window | null;
 }
 
 export { DESKTOP_STATE_SUFFIX };
@@ -61,6 +65,8 @@ export interface OAuthCompletion {
 }
 
 interface DesktopBridge {
+  /** The desktop app's token for opening another origin's page; see `loadPage`. */
+  handoffToken?: string;
   oauthInBrowser?: boolean;
   oauthCallbackWindow?: boolean;
   /** Called by the shell with a deep-linked callback URL; true when this page completes it. */
@@ -234,14 +240,20 @@ function parseAuthorizationUrl(raw: string): URL | null {
  */
 export function launchOAuth(
   start: () => Promise<string | null>,
-  { signal, onOpened }: OAuthLaunchOptions = {}
+  { signal, onOpened, popup: opened }: OAuthLaunchOptions = {}
 ): Promise<OAuthCompletion> {
   if (signal?.aborted) {
+    opened?.close();
     return Promise.reject(new OAuthLaunchError("cancelled"));
   }
   const inBrowser = opensOAuthInSystemBrowser();
+  if (inBrowser) opened?.close();
   // Open the tab inside the click so popup blockers allow it.
-  const popup = inBrowser ? null : window.open("about:blank", "_blank");
+  const popup = inBrowser
+    ? null
+    : opened && !opened.closed
+      ? opened
+      : window.open("about:blank", "_blank");
   if (!inBrowser && !popup) {
     return Promise.reject(new OAuthLaunchError("popup_blocked"));
   }
@@ -418,4 +430,18 @@ export function isSilentOAuthOutcome(error: unknown): boolean {
 /** The callback page's own explanation of a failed attempt, when it sent one. */
 export function oauthFailureDetail(error: unknown): OAuthFailureDetail | null {
   return error instanceof OAuthLaunchError ? (error.detail ?? null) : null;
+}
+
+/** What a failed sign-in shows: the callback page's explanation, else the
+ * server's, else `fallback`. Null for an outcome the user chose. */
+export function oauthFailureMessage(
+  error: unknown,
+  fallback: string
+): string | null {
+  if (isSilentOAuthOutcome(error)) return null;
+  return (
+    oauthFailureDetail(error)?.description ??
+    fetchErrorDetail(error) ??
+    fallback
+  );
 }

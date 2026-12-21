@@ -39,3 +39,7 @@ paths:
       - "shellcheck reported issue in this script: SC2193:.+"
       # actionlint predates the GITHUB_TOKEN permission for Dependabot alerts.
       - 'unknown permission scope "vulnerability-alerts".+'
+  .github/workflows/{deployment,docker-tag-latest,docker-tag-beta,helm-chart-releases}.yml:
+    ignore:
+      # The pinned parser predates GitHub Actions concurrency.queue.
+      - '^unexpected key "queue" for "concurrency" section\.'

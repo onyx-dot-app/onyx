@@ -3,11 +3,12 @@
 import React, { createContext, useContext, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Line, Presence, Text } from "@opal/components";
-import { LineLoader } from "@opal/loaders";
+import ApprovalStatus from "@/sections/approvals/ApprovalStatus";
+import { LineLoader, TextLoader } from "@opal/loaders";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 import { STEP_ICONS } from "@/lib/timeline/icons";
 import { useRevealOnOpen } from "@/lib/chatScroll/hooks";
-import type { TimelineEntryStatus } from "@/lib/timeline/types";
+import type { TimelineEntryStatus, StepNote } from "@/lib/timeline/types";
 
 /** The open steps of a run card, kept while the card folds and reopens. */
 export interface RunStepOpenState {
@@ -66,7 +67,7 @@ export interface RunStepProps {
   headerAccessory?: React.ReactNode;
   /** A short status at the end of the header, such as what the step waits
    *  for. */
-  note?: string;
+  note?: StepNote;
   /** The step's body; `null` for a step with nothing to show. */
   body?: React.ReactNode;
   /** Start open. */
@@ -149,13 +150,19 @@ export function RunStep({
       }
     : { expandable: false as const };
 
+  // A rejected approval shows as the step's red warning icon, with no text.
+  const rejected = typeof note === "object" && note.state === "rejected";
   return (
     <div ref={rowRef} data-run-step-id={id}>
       <Line
-        icon={statusIcon(status) ?? icon ?? STEP_ICONS.thinking}
+        icon={
+          rejected
+            ? STEP_ICONS.rejected
+            : (statusIcon(status) ?? icon ?? STEP_ICONS.thinking)
+        }
         title={shownTitle ?? ""}
         titleKey={titleKey}
-        shimmer={status === "streaming"}
+        shimmer={status === "streaming" || (status === "waiting" && !note)}
         // A failed step says so in one red word. The row is not tinted. A
         // step without an accessory or a note keeps the whole width for its
         // title.
@@ -163,10 +170,26 @@ export function RunStep({
           status === "error" || note ? (
             <>
               {headerAccessory}
-              {note && (
-                <Text font="secondary-body" color="text-03" maxLines={1}>
-                  {note}
-                </Text>
+              {/* A step's approval request shows its state. Another step
+                  that waits on the user shimmers its note, as running work
+                  shimmers its title. */}
+              {typeof note === "object" ? (
+                <ApprovalStatus
+                  requestIds={note.requestIds}
+                  state={note.state}
+                  owner={note.owner}
+                />
+              ) : (
+                note &&
+                (status === "waiting" ? (
+                  <TextLoader font="figure-small-label" truncate>
+                    {note}
+                  </TextLoader>
+                ) : (
+                  <Text font="secondary-body" color="text-03" maxLines={1}>
+                    {note}
+                  </Text>
+                ))
               )}
               {status === "error" && (
                 <Text

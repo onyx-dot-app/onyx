@@ -1,11 +1,16 @@
 import type { FC } from "react";
 import { DOCS_ADMINS_PATH, DOCS_BASE_URL } from "@/lib/constants";
 import { SourceCategory, ValidSources } from "@/lib/connectors/types/source";
-import { SvgFileText, SvgGlobe, SvgUploadCloud, SvgMail } from "@opal/icons";
+import {
+  SvgFileText,
+  SvgGlobe,
+  SvgUploadCloud,
+  SvgMail,
+  SvgServer,
+} from "@opal/icons";
 import {
   SvgAirtable,
   SvgAsana,
-  SvgAWS,
   SvgAxero,
   SvgAzure,
   SvgBitbucket,
@@ -326,9 +331,19 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     docs: `${DOCS_ADMINS_PATH}/connectors/official/dropbox`,
   },
   s3: {
-    icon: SvgAWS,
-    displayName: "Amazon S3",
-    searchAliases: ["AWS"],
+    icon: SvgServer,
+    displayName: "S3 Object Storage",
+    searchAliases: [
+      "AWS",
+      "Amazon S3",
+      "S3-compatible",
+      "MinIO",
+      "Ceph",
+      "Wasabi",
+      "Backblaze",
+      "Spaces",
+      "FlashBlade",
+    ],
     category: SourceCategory.Storage,
     docs: `${DOCS_ADMINS_PATH}/connectors/official/s3`,
   },

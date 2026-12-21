@@ -5,7 +5,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from onyx.auth.permissions import has_permission
+from onyx.auth.permissions import has_global_permission, has_permission
 from onyx.db.enums import Permission, PermissionAuthority
 from onyx.db.integration_access import (
     load_user_integration_states,
@@ -24,7 +24,10 @@ from onyx.integrations.models import (
     RequestedPlugin,
     RequestedServer,
 )
-from onyx.integrations.service import list_member_integrations
+from onyx.integrations.service import (
+    catalog_product_works_personally,
+    list_member_integrations,
+)
 from onyx.server.features.integrations.models import (
     MemberIntegration,
     MemberIntegrationState,
@@ -150,6 +153,7 @@ def member_need_views(
     needs: Iterable[PluginNeed],
     integrations: Sequence[MemberIntegration],
     can_set_up: bool,
+    can_add_own: bool = False,
 ) -> list[PluginNeedView]:
     """The need views that a user sees, each with the user's member state and
     its reason: one for each integration, which signs in once for all of its
@@ -164,7 +168,8 @@ def member_need_views(
     available. A need on an integration that the user cannot see
     (``MemberIntegration.listed``) keeps the need's own name and no
     integration ID: it is Not available (no_access). `can_set_up`: the user
-    can add integrations."""
+    can add integrations for the organization. `can_add_own`: the user can add
+    their own, so a catalog entry that works personally can be set up too."""
     by_id = {integration.id: integration for integration in integrations}
     off_keys = {
         integration.id: {server_identity(url) for url in integration.off_server_urls}
@@ -206,6 +211,12 @@ def member_need_views(
             else None
         )
         entry = match.entry if match is not None else None
+        # A product that needs an organization client keeps the entry admin-only.
+        personal = (
+            match is not None
+            and can_add_own
+            and catalog_product_works_personally(match.entry, match.product)
+        )
         integration = off_match if off_match is not None else on_match
         if integration is not None and not integration.listed:
             views.append(
@@ -234,7 +245,8 @@ def member_need_views(
                 "catalog_key": entry.key,
                 "state": PluginNeedState.NOT_AVAILABLE,
                 "reason": IntegrationStateReason.NOT_SET_UP,
-                "can_set_up": can_set_up,
+                "can_set_up": can_set_up or personal,
+                "can_set_up_personally": personal,
             }
         else:
             views.append(
@@ -251,6 +263,14 @@ def member_need_views(
             )
             continue
         if group in groups:
+            if entry is not None and not (can_set_up or personal):
+                index = groups[group]
+                views[index] = views[index].model_copy(update={"can_set_up": False})
+            if entry is not None and not personal:
+                index = groups[group]
+                views[index] = views[index].model_copy(
+                    update={"can_set_up_personally": False}
+                )
             if product_off:
                 index = groups[group]
                 views[index] = views[index].model_copy(
@@ -268,6 +288,10 @@ def can_set_up_integrations(user: User) -> bool:
     return (
         has_permission(user, Permission.MANAGE_ACTIONS) is not PermissionAuthority.NONE
     )
+
+
+def can_add_own_integrations(user: User) -> bool:
+    return has_global_permission(user, Permission.CREATE_INTEGRATIONS)
 
 
 def requested_servers(user: User, db_session: Session) -> list[RequestedServer]:
@@ -341,7 +365,10 @@ def needs_of_versions(
     integrations = list_member_integrations(user, db_session, each_integration=True)
     return {
         version_id: member_need_views(
-            version_needs, integrations, can_set_up_integrations(user)
+            version_needs,
+            integrations,
+            can_set_up_integrations(user),
+            can_add_own_integrations(user),
         )
         for version_id, version_needs in needs.items()
     }

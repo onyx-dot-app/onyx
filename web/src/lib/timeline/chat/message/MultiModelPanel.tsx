@@ -9,7 +9,7 @@ import { getModelIcon } from "@/lib/languageModels/utils";
 import AgentMessage, {
   AgentMessageProps,
 } from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
-import { ErrorBanner } from "@/lib/timeline/chat/message/Resubmit";
+import { ErrorBanner } from "@/lib/timeline/chat/message/ErrorBanner";
 import { cn, clickOnKeyDown } from "@opal/utils";
 import { markdown } from "@opal/utils";
 import { useTranslations } from "next-intl";
@@ -37,6 +37,7 @@ export interface MultiModelPanelProps {
   onToggleVisibility: () => void;
   /** Props to pass through to AgentMessage */
   agentMessageProps: AgentMessageProps;
+  replayRun?: number;
   /** Error message when this model failed */
   errorMessage?: string | null;
   /** Error code for display */
@@ -87,6 +88,7 @@ export default function MultiModelPanel({
   onDeselect,
   onToggleVisibility,
   agentMessageProps,
+  replayRun,
   errorMessage,
   errorCode,
   isRetryable,
@@ -286,14 +288,19 @@ export default function MultiModelPanel({
       {(!errorMessage || agentMessageProps.rawPackets.length > 0) && (
         <div className={cn(isNonPreferredInSelection && "pointer-events-none")}>
           <AgentMessage
+            key={replayRun}
             {...agentMessageProps}
-            hideFooter={isNonPreferredInSelection || Boolean(errorMessage)}
+            hideFooter={
+              Boolean(agentMessageProps.hideFooter) ||
+              isNonPreferredInSelection ||
+              Boolean(errorMessage)
+            }
             disableTTS
           />
         </div>
       )}
       {errorMessage && (
-        <div className="p-4">
+        <div className="py-4">
           <ErrorBanner
             error={errorMessage}
             errorCode={errorCode || undefined}

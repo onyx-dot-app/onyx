@@ -14,6 +14,16 @@
   @apply text-text-02 cursor-not-allowed;
 }
 
+/* A read-only value reads as text to copy, not as text to edit, and a value
+   that is too long for its line ends with an ellipsis. */
+.opal-input[data-variant="readOnly"] .opal-input-field {
+  @apply truncate text-text-03;
+}
+
+.opal-input-field[data-font="mono"] {
+  @apply font-secondary-mono;
+}
+
 .opal-input-field::-webkit-search-cancel-button {
   @apply appearance-none;
 }
@@ -25,6 +35,13 @@
 .opal-input[data-size="md"] .opal-input-field,
 .opal-input[data-size="md"] .opal-input-field::placeholder {
   @apply font-secondary-body;
+}
+
+/* After the size rules: monospace keeps its font at every size, and its
+   placeholder has it too. */
+.opal-input .opal-input-field[data-font="mono"],
+.opal-input .opal-input-field[data-font="mono"]::placeholder {
+  @apply font-secondary-mono;
 }
 
 .opal-input-field[dir="auto"]:placeholder-shown {

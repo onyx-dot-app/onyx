@@ -1,11 +1,11 @@
 "use client";
 
+import type { SearchFlowClassificationResponse } from "@onyx-ai/shared/api";
 import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import {
   BaseFilters,
   SearchDocWithContent,
-  SearchFlowClassificationResponse,
   SearchFullResponse,
 } from "@/lib/search/types";
 import { classifyQuery, searchDocuments } from "@/ee/lib/search/svc";

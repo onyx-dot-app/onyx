@@ -80,6 +80,7 @@ from onyx.connectors.slack.source_operations import (
     SlackAuthTestResponse,
     SlackChannelMembersPage,
     SlackChannelsPage,
+    SlackOrgChannelsPage,
     SlackTeamsPage,
     SlackUsersPage,
 )
@@ -153,8 +154,22 @@ def _configure_confluence_rest_spy(spy: MagicMock) -> None:
 def _configure_slack_spy(spy: MagicMock) -> None:
     """A Grid org with one workspace, where the bot sees one channel with one
     member and one user, so the checks that read an item after they find one
-    run."""
+    run. The account has an Org Admin token for the same org that can search
+    its one private channel."""
     spy.check_auth.return_value = SlackAuthTestResponse(ok=True, enterprise_id="E1")
+    spy.check_org_admin_auth.return_value = SlackAuthTestResponse(
+        ok=True,
+        enterprise_id="E1",
+        is_enterprise_install=True,
+        granted_scopes=["admin.conversations:read", "admin.conversations:write"],
+    )
+    spy.search_org_private_channels.side_effect = lambda **_kwargs: iter(
+        [
+            SlackOrgChannelsPage(
+                conversations=[{"id": "G1", "name": "secret"}], total_count=1
+            )
+        ]
+    )
     spy.list_teams.side_effect = lambda **_kwargs: iter(
         [SlackTeamsPage(teams=[{"id": "T1", "name": "Acme"}])]
     )
@@ -406,7 +421,8 @@ def _configure_zendesk_spy(spy: MagicMock) -> None:
     spy.iterate_organizations.side_effect = lambda: iter([[ZendeskOrganization(id=1)]])
     spy.iterate_organization_users.side_effect = lambda **_kwargs: iter([[]])
     spy.list_user_segments.return_value = []
-    spy.count_brands.return_value = 1
+    spy.list_brand_ids.return_value = [1]
+    spy.iterate_brand_memberships.side_effect = lambda: iter([[]])
 
 
 def _configure_azure_datalake_spy(spy: MagicMock) -> None:

@@ -1,5 +1,6 @@
 "use client";
 
+import type { DefaultModel } from "@onyx-ai/shared/api";
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Text } from "@opal/components";
@@ -12,7 +13,6 @@ import {
   useAdminLanguageModelsWithImageModels,
 } from "@/lib/languageModels/hooks";
 import type {
-  DefaultModel,
   LLMProviderView,
   ModelConfiguration,
 } from "@/lib/languageModels/types";

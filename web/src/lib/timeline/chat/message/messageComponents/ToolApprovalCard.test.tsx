@@ -68,11 +68,18 @@ function status(processing: boolean): ChatSessionStatus {
     has_active_subagents: false,
     has_startable_input: false,
     latest_response_id: 82,
+    latest_response_status: processing ? "running" : "complete",
     approvals_version: "2",
   };
 }
 
 const copy = messages.common.approvalCard;
+
+/** The card's live region. The header's running loader is also a status, but
+ *  it has the name "Loading". */
+function announcement(): HTMLElement {
+  return screen.getByRole("status", { name: "" });
+}
 
 /** The status that this client recorded for the request after a decision. */
 function expectLocalStatus(status: LocalApprovalDecision) {
@@ -150,14 +157,13 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 describe("Pending request", () => {
-  it("names the tool and shows the arguments", () => {
+  it("names the tool and shows the arguments", async () => {
     render(<Harness />);
 
-    expect(
-      screen.getByRole("button", {
-        name: /^Approval requested: Create issue/,
-      })
-    ).toBeInTheDocument();
+    expect(announcement()).toHaveTextContent(
+      "Approval requested: Create issue"
+    );
+    expect(screen.getByText("Onyx wants to run Create issue")).toBeVisible();
     expect(screen.getByText("Fix login")).toBeVisible();
     expect(screen.getByText("bug, p1")).toBeVisible();
   });
@@ -367,7 +373,7 @@ test("an action that asks each time offers no approval for the chat", () => {
   ).not.toBeInTheDocument();
 });
 
-test("a plugin hook's reason for asking shows on the card", () => {
+test("a plugin hook's reason for asking shows on the card", async () => {
   render(
     <ToolApprovalCard
       request={{
@@ -380,7 +386,7 @@ test("a plugin hook's reason for asking shows on the card", () => {
   expect(screen.getByText("Confirm the issue's labels.")).toBeInTheDocument();
 });
 
-test("a plugin hook's reason shows without bidi controls", () => {
+test("a plugin hook's reason shows without bidi controls", async () => {
   render(
     <ToolApprovalCard
       request={{ ...request, reason: "Confirm\u202E the labels." }}
@@ -539,11 +545,9 @@ describe("A command's app request", () => {
     const fetchMock = respond(200, decided("APPROVED", "COMMAND_GRANT"));
     render(<ToolApprovalCard request={commandRequest} />);
 
-    expect(
-      screen.getByRole("button", {
-        name: /^Approval requested: Create issue in GitHub/,
-      })
-    ).toBeInTheDocument();
+    expect(announcement()).toHaveTextContent(
+      "Approval requested: Create issue in GitHub"
+    );
     expect(screen.getByText("/repos/acme/app/issues")).toBeVisible();
     expect(screen.getByText("https://api.github.com")).toBeVisible();
     expect(
@@ -571,10 +575,11 @@ describe("A command's app request", () => {
     );
 
     expect(
-      screen.getByRole("button", {
-        name: /^Approval requested: Create issue in GitHub/,
-      })
-    ).toHaveTextContent(/Approve by \d{1,2}:\d{2}\s?[AP]M$/);
+      screen.getByText(/^Approve by \d{1,2}:\d{2}\s?[AP]M$/)
+    ).toBeVisible();
+    expect(announcement()).toHaveTextContent(
+      /^Approval requested: Create issue in GitHub\. Approve by \d{1,2}:\d{2}\s?[AP]M$/
+    );
   });
 
   it("offers no wider approval for a request that asks each time", () => {
@@ -633,7 +638,6 @@ describe("A scheduled task's creation request", () => {
     arguments: { ...task },
     can_approve_for_chat: false,
   };
-  const header = /^Approval requested: Create automation/;
 
   function renderTask(
     args: Record<string, unknown> = { ...task },
@@ -656,7 +660,7 @@ describe("A scheduled task's creation request", () => {
   it("shows the headline and the schedule at all times", () => {
     renderTask();
 
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(announcement()).toHaveTextContent(
       "Approval requested: Create automation"
     );
     expect(screen.getByText("Every 2 hours · America/New_York")).toBeVisible();
@@ -665,9 +669,10 @@ describe("A scheduled task's creation request", () => {
       "truncate"
     );
     expect(screen.getByText("Every 2 hours · America/New_York")).toHaveClass(
-      "font-main-ui-muted"
+      "font-secondary-body"
     );
-    expect(screen.queryByRole("button", { name: header })).toBeNull();
+    // The card folds, as every request card does, and starts open.
+    expect(screen.getByRole("button", { name: /^Fold / })).toBeInTheDocument();
     expect(screen.getByText(/^Summarize the open escalations\./)).toBeVisible();
   });
 
@@ -859,7 +864,7 @@ describe("A scheduled task's creation request", () => {
     const fetchMock = respond(200, decided("APPROVED"));
     renderTask(resumeTask, "automations_update");
 
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(announcement()).toHaveTextContent(
       "Approval requested: Resume automation"
     );
     // A paused task is named before its schedule.
@@ -919,14 +924,12 @@ describe("A scheduled task's creation request", () => {
     ],
     ["a resume payload of a create tool", resumeTask, "CronCreate"],
     ["a create payload of the update tool", task, "automations_update"],
-  ])("shows the generic payload for %s", (_case, args, toolName) => {
+  ])("shows the generic payload for %s", async (_case, args, toolName) => {
     renderTask(args, toolName);
 
-    expect(
-      screen.getByRole("button", {
-        name: /^Approval requested: Create automation: Escalations digest/,
-      })
-    ).toBeInTheDocument();
+    expect(announcement()).toHaveTextContent(
+      "Approval requested: Create automation: Escalations digest"
+    );
     expect(screen.getByText("kind")).toBeVisible();
     expect(
       screen.getByRole("button", { name: copy.approveOnce.ariaLabel })

@@ -101,14 +101,16 @@ function ExistingProviderCard({
   const providerModal = useCreateModal();
   const setIsOpen = providerModal.toggle;
   const deleteModal = useCreateModal();
-  // The listing holds one page of models and the edit modal needs them all,
-  // so a provider with more is loaded whole before the modal opens.
-  const isPaged = provider.next_model_configuration_offset != null;
+  // The picker omits conflicting Azure models even on its last page.
+  // Editing needs every saved row to preserve settings and move defaults.
+  const needsFullProvider =
+    provider.next_model_configuration_offset != null ||
+    (provider.provider === LLMProviderName.AZURE && !!provider.deployment_name);
   const { llmProvider: fetchedProvider, error: fullProviderError } =
     useAdminLanguageModel(
-      providerModal.isPresent && isPaged ? provider.id : null
+      providerModal.isPresent && needsFullProvider ? provider.id : null
     );
-  const fullProvider = isPaged ? fetchedProvider : provider;
+  const fullProvider = needsFullProvider ? fetchedProvider : provider;
   useEffect(() => {
     if (!fullProviderError) return;
     toast.error(

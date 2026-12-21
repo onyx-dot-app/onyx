@@ -7,10 +7,10 @@ from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import INSTANCE_TYPE
 from onyx.configs.constants import (
-    DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN,
     ONYX_UTM_SOURCE,
     NotificationType,
 )
+from onyx.db.api_key_email import api_key_email_clause
 from onyx.db.enums import AccountType
 from onyx.db.models import User
 from onyx.db.notification import batch_create_notifications
@@ -51,9 +51,7 @@ def create_release_notifications_for_versions(
             select(User.id).where(  # ty: ignore[no-matching-overload]
                 User.is_active == True,  # noqa: E712
                 User.account_type.notin_([AccountType.BOT, AccountType.EXT_PERM_USER]),
-                User.email.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN).is_(  # ty: ignore[unresolved-attribute]
-                    False
-                ),
+                ~api_key_email_clause(User.__table__.c.email),
             )
         ).all()
     )

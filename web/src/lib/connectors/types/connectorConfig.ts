@@ -223,6 +223,8 @@ export interface S3Config {
   bucket_type: "s3";
   bucket_name: string;
   prefix: string;
+  endpoint_url?: string;
+  virtual_hosted_style?: boolean;
 }
 
 export interface R2Config {

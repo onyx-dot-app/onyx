@@ -59,6 +59,8 @@ export type OnyxToolType =
   | "image_generation"
   | "custom"
   | "file_reader"
+  | "widget_guide"
+  | "show_widget"
   | "memory"
   | "deep_research_plan"
   | "research_agent";

@@ -426,3 +426,14 @@ variable "cluster_admin_principal_arn" {
   description = "IAM principal that gets cluster-admin (EKS access entry) and administers the cluster's KMS key. Null keeps the upstream default: whoever runs Terraform, which changes both when a different principal applies. For an SSO role, use the full path ARN (arn:aws:iam::<account>:role/aws-reserved/sso.amazonaws.com/<region>/AWSReservedSSO_...)."
   default     = null
 }
+
+variable "node_imds_hop_limit" {
+  type        = number
+  description = "IMDSv2 PUT response hop limit on the main, document-index and GPU node groups, and on any node group in eks_managed_node_groups that does not set its own metadata_options. 1 stops pods on the pod network from reaching the node IAM role; 2 lets them. Node groups that use the module metadata_options also require IMDSv2 tokens. A change replaces the nodes of each group, as the group's update policy allows."
+  default     = 1
+
+  validation {
+    condition     = contains([1, 2], var.node_imds_hop_limit)
+    error_message = "node_imds_hop_limit must be 1 or 2."
+  }
+}

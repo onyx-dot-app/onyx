@@ -51,7 +51,7 @@ import {
   usePlaygroundCaps,
 } from "@/lib/playground/hooks";
 import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
-import { SvgAlertCircle, SvgArrowExchange } from "@opal/icons";
+import { SvgAlertCircle, SvgArrowExchange, SvgPlay } from "@opal/icons";
 import { Disabled } from "@opal/core";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
@@ -118,7 +118,10 @@ import {
 import { FederatedConnectorForm } from "@/components/admin/federated/FederatedConnectorForm";
 import AuthenticationAccountSection from "@/views/admin/connectors/AddConnectorPage/sections/AuthenticationAccountSection";
 import ConnectorContentSection from "@/views/admin/connectors/AddConnectorPage/sections/ConnectorContentSection";
-import { visibleConnectorFields } from "@/views/admin/connectors/AddConnectorPage/form/ConnectorConfigFields";
+import {
+  isFieldVisible,
+  visibleConnectorFields,
+} from "@/views/admin/connectors/AddConnectorPage/form/ConnectorConfigFields";
 import ConnectorSettingsSection from "@/views/admin/connectors/AddConnectorPage/sections/ConnectorSettingsSection";
 import ScheduleSection from "@/views/admin/connectors/AddConnectorPage/sections/ScheduleSection";
 import EditFileLocations from "@/views/admin/connectors/AddConnectorPage/form/EditFileLocations";
@@ -133,6 +136,7 @@ import {
   useConnectorChecks,
   useResetConnectorChecks,
 } from "@/lib/connectors/checks/hooks";
+import { CHECKS_HEADER_START_ID } from "@/lib/connectors/checks/constants";
 import type {
   ConnectorEditPlanResponse,
   ConnectorEditProposal,
@@ -166,6 +170,12 @@ interface ConnectorChecksGates {
   optionalFailedCount: number;
   /** The source has checks of its own, so they can run on a schedule. */
   hasNamedChecks: boolean;
+  /** No run of the checks yet: the Start Checks prompt shows. */
+  notStarted: boolean;
+  /** A run of the checks is starting or in flight. */
+  running: boolean;
+  /** Starts the first run, as the Start Checks prompt does. */
+  begin: () => void;
 }
 
 interface ConnectorChecksGateProps {
@@ -190,11 +200,12 @@ function ConnectorChecksGate({
   onNamedChecksChange,
   children,
 }: ConnectorChecksGateProps) {
-  const { createReady, results, plan, runCheck } = useConnectorChecks({
-    source,
-    credential,
-    ccPairId,
-  });
+  const { createReady, results, plan, runCheck, status, begin } =
+    useConnectorChecks({
+      source,
+      credential,
+      ccPairId,
+    });
   const optionalFailedCount: number = results.filter(
     (result) => result.status === "failed" && !result.required
   ).length;
@@ -209,7 +220,14 @@ function ConnectorChecksGate({
   );
   return (
     <ConnectorCheckActionsProvider value={actions}>
-      {children({ createReady, optionalFailedCount, hasNamedChecks })}
+      {children({
+        createReady,
+        optionalFailedCount,
+        hasNamedChecks,
+        notStarted: status === "notStarted",
+        running: status === "running",
+        begin,
+      })}
     </ConnectorCheckActionsProvider>
   );
 }
@@ -411,6 +429,7 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
   useResetSavedDraftCredential(connector);
   const { savedDraft } = useSavedDraftCredential(connector);
   const checksT = useTranslations("admin.connectorChecks");
+  const checksPromptT = useTranslations("admin.connectorChecks.prompt");
 
   const indexingStartIso = (indexingStart: string | null) => {
     return indexingStart ? new Date(indexingStart).toISOString() : null;
@@ -794,7 +813,9 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
           ...(showAdvancedBoundFields
             ? credentialBoundFields.advancedValues
             : []),
-        ].filter((field) => !field.hidden);
+        ].filter((field) =>
+          isFieldVisible(field, formikProps.values, formCredential)
+        );
         const hasVisibleBoundFields = visibleBoundFields.length > 0;
         const checkedCredential = canCreate ? formCredential : null;
         // Another account than the pair's is a credential swap; the plan
@@ -844,6 +865,21 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
               // Only the server checks and a running submit or upload add to it.
               const createDisabled: boolean =
                 !formikProps.isValid || !createReady || busy || capReached;
+              // A typed account's binding waits for a run, so the checks
+              // stay open for it.
+              const checksLocked: boolean =
+                !configUnlocked && gate?.reason?.kind !== "runChecks";
+              // The checks never ran and hold back Create, so starting them
+              // is the next step. The header offers it, because the prompt
+              // card can sit far above the field that was changed.
+              const startChecksNext: boolean =
+                !noCredentials &&
+                checkedCredential !== null &&
+                !checksLocked &&
+                checks.notStarted &&
+                !createReady;
+              // A run that holds back Create shows on the header button.
+              const checksBlocking: boolean = checks.running && !createReady;
               return (
                 <SettingsLayouts.Root
                   loading={credentialsLoading || capsLoading}
@@ -888,38 +924,54 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
                       >
                         {t("header.cancelButton.label")}
                       </Button>,
-                      <Button
-                        key="connect"
-                        disabled={createDisabled}
-                        tooltip={
-                          capReached
-                            ? capTooltips.connectors
-                            : createDisabled
-                              ? createLockReason
-                              : undefined
-                        }
-                        icon={busy ? IconLoader : undefined}
-                        onClick={async () => {
-                          const errors = await formikProps.validateForm();
-                          if (Object.keys(errors).length === 0) {
-                            if (!edit && checks.optionalFailedCount > 0) {
-                              advisoryModal.toggle(true);
-                              return;
-                            }
-                            await formikProps.submitForm();
-                          } else {
-                            // The failing field can sit in a folded section, so name it.
-                            const message = firstFormikError(errors);
-                            if (message !== null) toast.error(message);
-                            // Marks every field touched, so its error shows.
-                            formikProps.handleSubmit();
+                      startChecksNext ? (
+                        <Button
+                          key="startChecks"
+                          data-testid={CHECKS_HEADER_START_ID}
+                          icon={SvgPlay}
+                          disabled={busy}
+                          onClick={() => {
+                            checks.begin();
+                            // Opens the checks card and scrolls it into view.
+                            setExpandChecksRequest((count) => count + 1);
+                          }}
+                        >
+                          {checksPromptT("startButton.label")}
+                        </Button>
+                      ) : (
+                        <Button
+                          key="connect"
+                          disabled={createDisabled}
+                          tooltip={
+                            capReached
+                              ? capTooltips.connectors
+                              : createDisabled
+                                ? createLockReason
+                                : undefined
                           }
-                        }}
-                      >
-                        {edit
-                          ? editT("header.reviewButton.label")
-                          : t("header.connectButton.label")}
-                      </Button>,
+                          icon={busy || checksBlocking ? IconLoader : undefined}
+                          onClick={async () => {
+                            const errors = await formikProps.validateForm();
+                            if (Object.keys(errors).length === 0) {
+                              if (!edit && checks.optionalFailedCount > 0) {
+                                advisoryModal.toggle(true);
+                                return;
+                              }
+                              await formikProps.submitForm();
+                            } else {
+                              // The failing field can sit in a folded section, so name it.
+                              const message = firstFormikError(errors);
+                              if (message !== null) toast.error(message);
+                              // Marks every field touched, so its error shows.
+                              formikProps.handleSubmit();
+                            }
+                          }}
+                        >
+                          {edit
+                            ? editT("header.reviewButton.label")
+                            : t("header.connectButton.label")}
+                        </Button>
+                      ),
                     ]}
                   >
                     <PlaygroundCapsNotice
@@ -1027,12 +1079,7 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
                                 }
                                 newAccountReady={newAccountReady}
                                 checkedCredential={checkedCredential}
-                                // A typed account's binding waits for a run,
-                                // so the checks stay open for it.
-                                checksLocked={
-                                  !configUnlocked &&
-                                  gate?.reason?.kind !== "runChecks"
-                                }
+                                checksLocked={checksLocked}
                                 editCCPairId={edit?.ccPair.id ?? null}
                                 expandChecksRequest={expandChecksRequest}
                               />
@@ -1233,13 +1280,7 @@ export default function AddConnectorWrapper({
   const showFederatedForm = mode === "federated" && supportsFederated;
 
   if (showFederatedForm) {
-    return (
-      <div className="flex justify-center w-full h-full">
-        <div className="mt-12 w-full max-w-4xl mx-auto">
-          <FederatedConnectorForm connector={connector} />
-        </div>
-      </div>
-    );
+    return <FederatedConnectorForm connector={connector} />;
   }
 
   return <AddConnectorForm connector={connector} />;

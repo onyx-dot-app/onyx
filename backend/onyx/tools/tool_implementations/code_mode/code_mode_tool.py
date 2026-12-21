@@ -2,8 +2,10 @@
 other tools, run as cells of the response (code_mode/cells.py). Each tool
 family gets its own shape of them (code_mode/shapes.py)."""
 
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Sequence
 from functools import partial
+from typing import NamedTuple
 
 from onyx.agents.tools import (
     NestedInputAnswer,
@@ -42,7 +44,8 @@ from onyx.tools.tool_implementations.code_mode.sandbox import TOOLS_NAMESPACE
 from onyx.tools.tool_implementations.code_mode.shapes import (
     CodeModeShape,
 )
-from onyx.tools.tool_implementations.code_mode.stubs import build_tool_stubs
+from onyx.tools.tool_implementations.code_mode.stubs import ToolStubs, build_tool_stubs
+from onyx.tools.tool_implementations.mcp.file_references import ImageResolver
 
 RESTORED_RUNNING_MESSAGE = (
     "Execution was interrupted before it finished and was not run again. Its tool "
@@ -60,8 +63,26 @@ RESTORED_WAIT_MESSAGE = (
 INTERRUPTED_PROGRAM_RESULT = ToolResult(content=RESTORED_RUNNING_MESSAGE, is_error=True)
 
 
+class CodeModeFunctions(NamedTuple):
+    """The functions of a run tool's programs: their tools, by name, stubs
+    and the order of sequential calls, replaced together."""
+
+    tools: dict[str, Tool]
+    stubs: ToolStubs
+    sequential_calls: dict[str, SequentialCalls]
+
+
+def require_deferred(tools: Sequence[Tool]) -> None:
+    """Raises ValueError for a tool of `tools` that is not DEFERRED: only
+    deferred functions can join a run."""
+    for tool in tools:
+        if tool.code_mode_exposure is not CodeModeExposure.DEFERRED:
+            raise ValueError(f"{tool.name} is not a deferred code mode tool.")
+
+
 class CodeModeTool(Tool):
     rank = ToolRank.CODE_MODE_RUN
+    code_mode_exposure = CodeModeExposure.DIRECT
     DISPLAY_NAME = "Code"
     DESCRIPTION = "Run a Python program that calls tools."
     interrupted_result = INTERRUPTED_PROGRAM_RESULT
@@ -74,46 +95,95 @@ class CodeModeTool(Tool):
         limits: SandboxLimits,
     ) -> None:
         self.shape = cells.shape
-        self._inner_tools = list(inner_tools)
         self._cells = cells
         self._limits = limits
-        self._stubs = build_tool_stubs(self.shape, self._inner_tools)
-        sequences: dict[str, SequentialCalls] = {}
-        self._sequential_calls = {
-            tool.name: sequences.setdefault(
-                tool.sequence_group or tool.name, SequentialCalls()
-            )
-            for tool in self._inner_tools
-            if tool.execution_mode == ToolExecutionMode.SEQUENTIAL
-        }
+        # Each sequence group's order, which the functions added later share.
+        self._sequences: dict[str, SequentialCalls] = {}
+        self.functions = CodeModeFunctions(
+            tools={tool.name: tool for tool in inner_tools},
+            stubs=build_tool_stubs(self.shape, inner_tools),
+            sequential_calls=self._sequential(inner_tools),
+        )
+        self._adding = threading.Lock()
         self.resume_with_input = self._resume_with_input
         self.continue_open_input = partial(cells.continue_open, programs=self.program)
 
+    def _sequential(self, tools: Sequence[Tool]) -> dict[str, SequentialCalls]:
+        return {
+            tool.name: self._sequences.setdefault(
+                tool.sequence_group or tool.name, SequentialCalls()
+            )
+            for tool in tools
+            if tool.execution_mode == ToolExecutionMode.SEQUENTIAL
+        }
+
+    def add_deferred_tools(self, tools: Sequence[Tool]) -> None:
+        """Make `tools` DEFERRED functions of this tool's programs, for
+        example the tools of an integration that the user connects while the
+        run goes on. Programs that start after this call can call them, and
+        the program search finds them. The tool's definition does not change;
+        the next step's prompt tells the model of the new functions
+        (`ToolStubs.deferred_namespaces`).
+
+        A tool whose name is already the name of a function's tool is
+        skipped, so a repeated call adds nothing. Raises ValueError for a tool
+        that is not DEFERRED, or whose function name would rename an existing
+        function. Safe to call from another thread while the run goes on."""
+        require_deferred(tools)
+        with self._adding:
+            current = self.functions
+            added = [tool for tool in tools if tool.name not in current.tools]
+            if not added:
+                return
+            inner_tools = [*current.tools.values(), *added]
+            stubs = build_tool_stubs(self.shape, inner_tools)
+            renamed = sorted(
+                name
+                for name, called in current.stubs.called_names.items()
+                if stubs.called_names.get(name) != called
+            )
+            if renamed:
+                raise ValueError(
+                    f"Added tools change the function names of {renamed}; give "
+                    "them names that no function of this run has."
+                )
+            # One assignment, so a program that starts reads the stubs and
+            # the call order of the same functions, and keeps them.
+            self.functions = CodeModeFunctions(
+                tools={tool.name: tool for tool in inner_tools},
+                stubs=stubs,
+                sequential_calls={
+                    **current.sequential_calls,
+                    **self._sequential(added),
+                },
+            )
+
     def program(self, code: str, limits: SandboxLimits) -> Program:
         """A program that calls this tool's functions."""
+        functions = self.functions
         return Program(
             code=code,
-            stubs=self._stubs,
+            stubs=functions.stubs,
             limits=limits,
-            sequential_calls=self._sequential_calls,
+            sequential_calls=functions.sequential_calls,
         )
 
     @property
     def inner_tools(self) -> list[Tool]:
-        return self._inner_tools
+        return list(self.functions.tools.values())
 
-    @property
-    def has_search(self) -> bool:
-        """Programs have the shape's search function: some functions are
-        deferred."""
-        return self._stubs.tool_index is not None
+    def approval_tool(self, name: str) -> Tool | None:
+        function = self.functions.tools.get(name)
+        if function is None:
+            return super().approval_tool(name)
+        return function.approval_tool(name)
 
     def operation_names(self, preference: ToolPreference) -> list[str]:
         return [
             program_function_operation(
                 function.called_name, self.shape, deferred=function.deferred
             )
-            for function in self._stubs.functions.values()
+            for function in self.functions.stubs.functions.values()
             if function.tool.matches(preference)
         ]
 
@@ -121,7 +191,7 @@ class CodeModeTool(Tool):
         """The name that the model calls the tool named `tool_name` by:
         `tools.<function>` for a function of this tool's programs, else the
         tool's own name."""
-        return self._stubs.called_names.get(tool_name, tool_name)
+        return self.functions.stubs.called_names.get(tool_name, tool_name)
 
     def inner_call_hint(self, name: str, tool_name: str | None = None) -> str | None:
         """For a call of `name` as a tool of its own: how to call it from a
@@ -142,7 +212,7 @@ class CodeModeTool(Tool):
             (
                 function
                 for candidate in candidates
-                for function in self._stubs.functions.values()
+                for function in self.functions.stubs.functions.values()
                 if candidate in (function.function_name, function.tool.name)
             ),
             None,
@@ -181,10 +251,6 @@ class CodeModeTool(Tool):
         return None
 
     @property
-    def code_mode_exposure(self) -> CodeModeExposure:
-        return CodeModeExposure.DIRECT
-
-    @property
     def name(self) -> str:
         return self.shape.run_name
 
@@ -203,7 +269,7 @@ class CodeModeTool(Tool):
     def tool_definition(self) -> ToolDefinition:
         return tool_definition_from_arguments(
             self.name,
-            code_mode_description(self._stubs, self._limits),
+            code_mode_description(self.functions.stubs, self._limits),
             self.shape.run_arguments,
         )
 
@@ -244,6 +310,7 @@ class CodeModeTool(Tool):
 
 class WaitCodeTool(Tool):
     rank = ToolRank.CODE_MODE_WAIT
+    code_mode_exposure = CodeModeExposure.DIRECT
     DISPLAY_NAME = "Code"
     DESCRIPTION = "Wait for a running code cell."
 
@@ -266,10 +333,6 @@ class WaitCodeTool(Tool):
     @property
     def id(self) -> None:
         return None
-
-    @property
-    def code_mode_exposure(self) -> CodeModeExposure:
-        return CodeModeExposure.DIRECT
 
     @property
     def name(self) -> str:
@@ -327,11 +390,14 @@ class WaitCodeTool(Tool):
 
 
 def with_code_mode(
-    tools: list[Tool], shape: CodeModeShape
+    tools: list[Tool],
+    shape: CodeModeShape,
+    image_resolver: ImageResolver | None = None,
 ) -> tuple[list[Tool], CodeCells | None]:
     """Offer each tool as its `code_mode_exposure` declares: DIRECT tools stay
     direct, the others become Python functions inside programs of the shape's
-    run tool.
+    run tool. Programs show the images that `image_resolver` reads with
+    image().
 
     The run and wait tools share the returned cells of each run; None when no
     tool is a function. Raises ValueError for a tool that waits for child runs
@@ -351,7 +417,7 @@ def with_code_mode(
     ]
     if not inner:
         return tools, None
-    cells = CodeCells(shape)
+    cells = CodeCells(shape, image_resolver)
     code_tool = CodeModeTool(inner, cells=cells, limits=SandboxLimits())
     return [
         *(tool for tool in tools if tool.code_mode_exposure is CodeModeExposure.DIRECT),

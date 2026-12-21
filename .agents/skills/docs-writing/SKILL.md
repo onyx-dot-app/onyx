@@ -142,8 +142,7 @@ Every page must be in `docs.json` or reachable by a `redirects` entry. Removed p
 
 ### Structure
 
-- Use `<Steps>` / `<Step title="...">` for procedures. Numbered Markdown lists fail the
-  `format-docs` pre-commit hook.
+- Use `<Steps>` / `<Step title="...">` for procedures, not numbered Markdown lists.
 - Use shared snippets from `snippets/` instead of repeating a block:
   `navigate-to-ai-models.mdx`, `standard-ai-model-configs.mdx`, `enterprise-edition-info.mdx`,
   `business-edition-info.mdx`, `contact-us.mdx`.
@@ -196,9 +195,9 @@ Every page must be in `docs.json` or reachable by a `redirects` entry. Removed p
 Run from `documentation/`:
 
 ```bash
-scripts/generate.sh                      # builds the opal SVGs and openapi.json (not committed)
-python3 scripts/format_docs.py --write   # formats MDX and runs mintlify broken-links
-python3 scripts/format_docs.py --check   # what the pre-commit hook runs
+uv run --frozen ods docs generate        # builds the opal SVGs and openapi.json (not committed)
+bunx mint@4.2.1159 format                # formats every MDX file; the format-docs hook runs it
+mint broken-links
 prek run --files <changed files>
 ```
 

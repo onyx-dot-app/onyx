@@ -4,9 +4,8 @@ The suite asserted that permissions arrive, never that they leave, so membership
 removal, group deletion, grant revocation and manager-flag depopulation were all
 uncovered.
 
-Assertions use ``/me/permissions`` plus a real gated route rather than the
-``effective_permissions`` column: that column is read with a raw JSONB
-``contains`` in a few places, so a stale value there bypasses every gate.
+Assertions use ``/me/permissions`` plus a real gated route, which prove the
+whole chain from membership to gate.
 """
 
 import os
@@ -201,10 +200,8 @@ def test_manager_of_two_groups_survives_losing_one(
     reset: None,  # noqa: ARG001
     admin_user: DATestUser,
 ) -> None:
-    """is_group_manager is an ANY rollup. Recomputing it against only the changed
-    group — the obvious optimisation, since every call site knows which one changed
-    — would strand this user at False and lock them out at GATE 1, where the live
-    scope lookup never runs to correct it."""
+    """is_group_manager is true while the user manages any group, so losing one
+    managed group keeps GATE 1 open for the other."""
     manager = UserManager.create(name="two_group_manager")
     first = _grant_group(
         admin_user, "two-group-a", [manager.id], Permission.MANAGE_LLMS

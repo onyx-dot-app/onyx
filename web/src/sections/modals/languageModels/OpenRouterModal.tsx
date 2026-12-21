@@ -36,12 +36,10 @@ interface OpenRouterModalValues extends BaseLLMFormValues {
 
 interface OpenRouterModalInternalsProps {
   existingLlmProvider: LLMProviderView | undefined;
-  isOnboarding: boolean;
 }
 
 function OpenRouterModalInternals({
   existingLlmProvider,
-  isOnboarding,
 }: OpenRouterModalInternalsProps) {
   const t = useTranslations("admin.languageModels.modals");
   const formikProps = useFormikContext<OpenRouterModalValues>();
@@ -71,12 +69,8 @@ function OpenRouterModalInternals({
 
       <APIKeyField providerName="OpenRouter" />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField />
 
       <InputDivider />
       <ModelSelectionField
@@ -84,12 +78,8 @@ function OpenRouterModalInternals({
         onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </>
   );
 }
@@ -109,11 +99,7 @@ export default function OpenRouterModal({
   const onClose = () => onOpenChange?.(false);
 
   const initialValues: OpenRouterModalValues = {
-    ...useInitialValues(
-      isOnboarding,
-      LLMProviderName.OPENROUTER,
-      existingLlmProvider
-    ),
+    ...useInitialValues(LLMProviderName.OPENROUTER, existingLlmProvider),
     api_base: existingLlmProvider?.api_base ?? DEFAULT_API_BASE,
   } as OpenRouterModalValues;
 
@@ -155,10 +141,7 @@ export default function OpenRouterModal({
         });
       }}
     >
-      <OpenRouterModalInternals
-        existingLlmProvider={existingLlmProvider}
-        isOnboarding={isOnboarding}
-      />
+      <OpenRouterModalInternals existingLlmProvider={existingLlmProvider} />
     </ModalWrapper>
   );
 }

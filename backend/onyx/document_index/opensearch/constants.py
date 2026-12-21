@@ -114,7 +114,6 @@ class OpenSearchSearchType(str, Enum):
     SEMANTIC = "semantic"
     RANDOM = "random"
     DOC_ID_RETRIEVAL = "doc_id_retrieval"
-    CC_PAIR_ACCESS_SHADOW = "cc_pair_access_shadow"
     CONTENT_MATCH = "content_match"
     CONTENT_COUNT = "content_count"
     # Vector queries that load the new index into memory before the swap.

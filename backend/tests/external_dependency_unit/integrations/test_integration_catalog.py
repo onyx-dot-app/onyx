@@ -25,6 +25,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from onyx.agents.tools import ToolInvocation
+from onyx.auth.permissions import has_global_permission
 from onyx.configs.constants import FileOrigin, MessageType
 from onyx.db.access import is_chat_output_file_of_session
 from onyx.db.chat import (
@@ -42,6 +43,8 @@ from onyx.db.enums import (
     IntegrationConnectionStatus,
     IntegrationOAuthProviderMode,
     MCPTransport,
+    Permission,
+    PluginInstallationPolicy,
 )
 from onyx.db.file_record import get_filerecord_by_file_id
 from onyx.db.integration import (
@@ -51,6 +54,7 @@ from onyx.db.integration import (
     replace_integration_actions__no_commit,
     set_policy_rows__no_commit,
 )
+from onyx.db.integration_access import is_member_private
 from onyx.db.integration_connection import get_connection, get_oauth_client
 from onyx.db.integration_policy import get_policy_rows
 from onyx.db.models import (
@@ -86,8 +90,10 @@ from onyx.integrations.policy import resolve_action_policies
 from onyx.integrations.service import (
     admin_actions,
     admin_detail,
+    catalog_sign_in_scopes,
     catalog_views,
     create_integration__no_commit,
+    get_member_integration,
     list_admin_integrations,
     load_unloaded_mcp_actions,
     member_actions,
@@ -99,6 +105,7 @@ from onyx.integrations.service import (
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
+from onyx.server.features.integrations import api as member_api
 from onyx.server.features.integrations.models import (
     CatalogIntegrationView,
     CatalogProductInput,
@@ -144,6 +151,7 @@ MOCK_VENDOR_SCRIPT = (
     / "mcp_test_server"
     / "run_mock_mcp_vendor.py"
 )
+SEND_SCOPE = "mock.mail.send"
 CLIENT_ID = "mock-vendor-client"
 CLIENT_SECRET = "mock-vendor-secret"
 GOOGLE = "google_workspace"
@@ -221,7 +229,9 @@ def _google_at_the_vendor(
             update={
                 "products": tuple(
                     product.model_copy(
-                        update={"url": urls.get(product.key, product.url)}
+                        update={"url": urls[product.key], "scopes": None}
+                        if product.key in urls
+                        else {}
                     )
                     for product in google.products
                 )
@@ -359,13 +369,17 @@ def _onyx_google(monkeypatch: pytest.MonkeyPatch, vendor: str) -> None:
         google.model_copy(
             update={
                 "authorization_server": vendor,
-                "onyx_client_scopes": ("mock.mail.read",),
                 "products": tuple(
                     product.model_copy(
                         update={
                             "url": urls.get(product.key, product.url),
                             "default_on": product.key in urls,
                             "onyx_client": product.key == "gmail",
+                            "scopes": (
+                                ("mock.mail.read",)
+                                if product.key == "gmail"
+                                else product.scopes
+                            ),
                         }
                     )
                     for product in google.products
@@ -458,7 +472,6 @@ def test_catalog_marks_what_onyx_client_cannot_serve(
         "slides",
         "calendar",
         "tasks",
-        "chat",
     ]
     assert all(p.allowed for p in own.products) and not own.onyx_client_available
     assert own.redirect_uri.endswith("/mcp/oauth/callback")
@@ -474,7 +487,6 @@ def test_catalog_marks_what_onyx_client_cannot_serve(
         "docs",
         "sheets",
         "slides",
-        "tasks",
     }
     assert {p.reason for p in cloud.products if not p.allowed} == {
         IntegrationStateReason.NEEDS_OWN_CLIENT
@@ -647,26 +659,26 @@ def test_a_catalog_product_has_no_server_until_it_comes_on(
     db_session: Session, admin: User
 ) -> None:
     integration = _create(db_session, admin, None)
-    chat = _server_id(db_session, integration, "chat")
+    tasks = _server_id(db_session, integration, "tasks")
     db_session.delete(
-        next(s for s in list_mcp_servers(integration.id, db_session) if s.id == chat)
+        next(s for s in list_mcp_servers(integration.id, db_session) if s.id == tasks)
     )
     db_session.commit()
 
     _set_products(db_session, admin, integration, CatalogProductInput(key="gmail"))
 
-    assert "chat" not in _product_keys(list_mcp_servers(integration.id, db_session))
+    assert "tasks" not in _product_keys(list_mcp_servers(integration.id, db_session))
     config = admin_detail(admin, integration, db_session).config
     assert isinstance(config, McpServerConfigView)
-    assert {p.key: p.enabled for p in config.products}["chat"] is False
+    assert {p.key: p.enabled for p in config.products}["tasks"] is False
 
-    _set_products(db_session, admin, integration, CatalogProductInput(key="chat"))
-    chat = next(
+    _set_products(db_session, admin, integration, CatalogProductInput(key="tasks"))
+    tasks_server = next(
         s
         for s in list_mcp_servers(integration.id, db_session)
-        if s.id == _server_id(db_session, integration, "chat")
+        if s.id == _server_id(db_session, integration, "tasks")
     )
-    assert (chat.enabled, chat.name) == (True, "Chat")
+    assert (tasks_server.enabled, tasks_server.name) == (True, "Tasks")
 
 
 def test_a_catalog_integration_that_needs_a_client_and_has_none_needs_setup(
@@ -720,6 +732,22 @@ def test_one_sign_in_serves_two_servers_with_the_union_of_their_scopes(
         ("mail", "whoami"),
         ("files", "whoami"),
     ]
+
+
+def test_a_failed_scope_read_keeps_the_scopes_that_the_sign_in_server_asks_for(
+    db_session: Session, admin: User, vendor: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def no_scopes(*_args: object, **_kwargs: object) -> list[str]:
+        return []
+
+    monkeypatch.setattr(
+        "onyx.integrations.connections.discover_servers_scopes", no_scopes
+    )
+    integration = _create(db_session, admin, _products())
+
+    params = _sign_in(db_session, vendor, integration, admin)
+
+    assert params["scope"].split() == ["mock.mail.read"]
 
 
 def test_a_401_from_a_product_that_is_not_the_sign_in_server_asks_to_reconnect(
@@ -832,6 +860,72 @@ def test_a_scope_that_no_sign_in_asks_for_gives_an_error_and_no_reconnect(
         _connection_status(db_session, integration, admin)
         is IntegrationConnectionStatus.CONNECTED
     )
+
+
+def _declare_scopes(monkeypatch: pytest.MonkeyPatch, **scopes: tuple[str, ...]) -> None:
+    """Give these products of the Google entry the scopes that their tools
+    need."""
+    google = integration_catalog.CATALOG[GOOGLE]
+    _use_google(
+        monkeypatch,
+        google.model_copy(
+            update={
+                "products": tuple(
+                    product.model_copy(
+                        update={"scopes": scopes.get(product.key, product.scopes)}
+                    )
+                    for product in google.products
+                )
+            }
+        ),
+    )
+
+
+def test_an_own_client_asks_for_exactly_the_declared_scopes_that_setup_shows(
+    db_session: Session, admin: User, vendor: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Gmail, the sign-in server, publishes mock.mail.read, which it does not
+    # declare.
+    _declare_scopes(monkeypatch, gmail=("mock.mail.send",), drive=("mock.files.read",))
+    integration = _create(db_session, admin, _products())
+
+    params = _sign_in(db_session, vendor, integration, admin)
+
+    assert params["scope"].split() == ["mock.mail.send", "mock.files.read"]
+    assert catalog_sign_in_scopes(admin, GOOGLE, ["gmail", "drive"]) == [
+        "mock.mail.send",
+        "mock.files.read",
+    ]
+
+
+def test_a_declared_scope_that_the_grant_lacks_asks_for_one_reconnect(
+    db_session: Session, admin: User, vendor: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _declare_scopes(monkeypatch, gmail=("mock.mail.read",), drive=("mock.files.read",))
+    integration = _create(db_session, admin, _products())
+    params = _sign_in(db_session, vendor, integration, admin)
+    assert params["scope"].split() == ["mock.mail.read", "mock.files.read"]
+    _declare_scopes(monkeypatch, gmail=("mock.mail.read", SEND_SCOPE))
+
+    result = _run(
+        _tools(db_session, integration, admin)["Gmail__send_message"],
+        to="a@example.com",
+        body="hi",
+    )
+
+    assert result.is_error
+    assert (
+        _connection_status(db_session, integration, admin)
+        is IntegrationConnectionStatus.NEEDS_RECONNECT
+    )
+    params = _sign_in(db_session, vendor, integration, admin)
+    assert params["scope"].split() == ["mock.mail.read", SEND_SCOPE, "mock.files.read"]
+    result = _run(
+        _tools(db_session, integration, admin)["Gmail__send_message"],
+        to="a@example.com",
+        body="hi",
+    )
+    assert not result.is_error
 
 
 def test_a_product_that_comes_on_loads_the_tools_it_can_with_no_sign_in(
@@ -954,7 +1048,9 @@ def test_each_manager_can_set_up_each_catalog_entry(
     db_session: Session, admin: User, make_test_user: MakeTestUser
 ) -> None:
     member = make_test_user("catalog-member")
+    member.effective_permissions = [Permission.BASIC_ACCESS.value]
     scoped = make_test_user("catalog-scoped")
+    scoped.effective_permissions = [Permission.BASIC_ACCESS.value]
     scoped.is_group_manager = True
     db_session.commit()
     key = "linear"
@@ -962,6 +1058,7 @@ def test_each_manager_can_set_up_each_catalog_entry(
     assert not _catalog_view(member, key).can_set_up
     assert _catalog_view(scoped, key).can_set_up
     assert _catalog_view(admin, key).can_set_up
+    assert _catalog_view(scoped, GOOGLE).can_set_up
     added = _add_from_catalog(db_session, admin, key, IntegrationAvailability.OFF)
     try:
         # A setup does not use up the entry.
@@ -970,6 +1067,108 @@ def test_each_manager_can_set_up_each_catalog_entry(
     finally:
         db_session.rollback()
         delete_integrations(db_session, [added.id])
+
+
+def test_a_creator_sets_up_only_entries_that_need_no_organization_client(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    vendor: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    creator = make_test_user("catalog-creator")
+    assert has_global_permission(creator, Permission.CREATE_INTEGRATIONS)
+    assert not has_global_permission(creator, Permission.MANAGE_ACTIONS)
+
+    assert _catalog_view(creator, "linear").can_set_up
+    assert _catalog_view(creator, "linear").can_set_up_personally
+    # Self-hosted Google needs an OAuth app that an admin registers.
+    assert not _catalog_view(creator, GOOGLE).can_set_up
+    with pytest.raises(OnyxError) as error:
+        member_api.create_own_integration(
+            _own_catalog_create(GOOGLE), creator, db_session
+        )
+    assert error.value.error_code is OnyxErrorCode.INSUFFICIENT_PERMISSIONS
+
+    # Onyx's own client signs in with no app of the organization.
+    _onyx_google(monkeypatch, vendor)
+    assert _catalog_view(creator, GOOGLE).can_set_up
+    assert _catalog_view(creator, GOOGLE).can_set_up_personally
+
+
+def test_a_manager_sets_up_personally_only_what_a_creator_can(
+    db_session: Session, admin: User
+) -> None:
+    # The admin sets up self-hosted Google for the organization only.
+    google = _catalog_view(admin, GOOGLE)
+    assert google.can_set_up
+    assert not google.can_set_up_personally
+    with pytest.raises(OnyxError) as error:
+        member_api.create_own_integration(
+            _own_catalog_create(GOOGLE), admin, db_session
+        )
+    assert error.value.error_code is OnyxErrorCode.INSUFFICIENT_PERMISSIONS
+
+    assert _catalog_view(admin, "linear").can_set_up_personally
+    with patch.object(member_api.admin_api, "load_unloaded_mcp_actions"):
+        detail = member_api.create_own_integration(
+            _own_catalog_create("linear"), admin, db_session
+        )
+    try:
+        integration = db_session.get(Integration, detail.id)
+        assert integration is not None
+        assert integration.owner_user_id == admin.id
+        # Private to its creator; a manager keeps the private-network
+        # allowance, so it is not member-private.
+        assert integration.installation_policy is PluginInstallationPolicy.NOT_AVAILABLE
+        assert not is_member_private(integration, db_session)
+    finally:
+        delete_integrations(db_session, [detail.id])
+
+
+def _own_catalog_create(
+    key: str, auth_mode: IntegrationAuthMode = IntegrationAuthMode.INDIVIDUAL
+) -> IntegrationCreate:
+    return IntegrationCreate(
+        name=f"own-{uuid4().hex[:6]}",
+        auth_mode=auth_mode,
+        auth_method=IntegrationAuthMethod.OAUTH2,
+        config=McpServerConfigInput(catalog_key=key),
+    )
+
+
+def test_a_creator_sets_up_a_catalog_entry_private_to_them(
+    db_session: Session, make_test_user: MakeTestUser
+) -> None:
+    creator = make_test_user("catalog-own-creator")
+    other = make_test_user("catalog-own-other")
+
+    with pytest.raises(OnyxError) as error:
+        member_api.create_own_integration(
+            _own_catalog_create("linear", IntegrationAuthMode.SHARED),
+            creator,
+            db_session,
+        )
+    assert error.value.error_code is OnyxErrorCode.INVALID_INPUT
+
+    # No sign-in yet, so nothing to load from the vendor.
+    with patch.object(member_api.admin_api, "load_unloaded_mcp_actions"):
+        detail = member_api.create_own_integration(
+            _own_catalog_create("linear"), creator, db_session
+        )
+    try:
+        integration = db_session.get(Integration, detail.id)
+        assert integration is not None
+        assert detail.catalog_key == "linear"
+        assert integration.owner_user_id == creator.id
+        assert integration.installation_policy is (
+            PluginInstallationPolicy.NOT_AVAILABLE
+        )
+        assert is_member_private(integration, db_session)
+        assert member_view(creator, integration, db_session).catalog_key == "linear"
+        with pytest.raises(OnyxError):
+            get_member_integration(other, integration.id, db_session)
+    finally:
+        delete_integrations(db_session, [detail.id])
 
 
 def test_a_catalog_entry_can_be_set_up_many_times(
@@ -1058,15 +1257,16 @@ def test_admin_states_and_the_required_flag(
     assert states()[off_one.id] == (IntegrationAvailability.OFF, None)
     assert member_view(admin, required, db_session).access.required
 
-    # A product that the catalog later takes off Onyx's own client.
+    # A product that the catalog later takes off Onyx's own client, which
+    # still serves another product.
     google = integration_catalog.CATALOG[GOOGLE]
     _use_google(
         monkeypatch,
         google.model_copy(
             update={
                 "products": tuple(
-                    product.model_copy(update={"onyx_client": False})
-                    if product.key == "gmail"
+                    product.model_copy(update={"onyx_client": product.key == "docs"})
+                    if product.key in ("gmail", "docs")
                     else product
                     for product in google.products
                 )
@@ -1569,7 +1769,11 @@ def test_actions_and_products_name_their_mcp_server(
     config = admin_detail(admin, integration, db_session).config
     assert isinstance(config, McpServerConfigView)
     servers = {product.key: product.mcp_server_id for product in config.products}
-    assert (servers["gmail"], servers["drive"], servers["chat"]) == (gmail, drive, None)
+    assert (servers["gmail"], servers["drive"], servers["tasks"]) == (
+        gmail,
+        drive,
+        None,
+    )
 
 
 def test_a_server_rename_changes_its_tool_names_and_no_reference(

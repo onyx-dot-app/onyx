@@ -31,7 +31,7 @@
 }
 
 .opal-tabs-trigger[data-variant="contained"] {
-  @apply min-h-9 px-2 py-2 border border-transparent;
+  @apply min-h-9 min-w-0 whitespace-normal px-2 py-2 border border-transparent;
 }
 
 .opal-tabs-trigger[data-variant="pill"] {
@@ -92,8 +92,8 @@
   @apply bg-background-tint-inverted-03;
 }
 
-.opal-tabs-surface[data-measured],
-.opal-tabs-pill-indicator[data-measured] {
+.opal-tabs-surface[data-animate],
+.opal-tabs-pill-indicator[data-animate] {
   transition:
     transform 200ms ease-out,
     width 200ms ease-out,

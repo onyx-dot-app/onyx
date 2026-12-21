@@ -171,7 +171,9 @@ function computeColumnWidths(
     if (i === unclampedCols.length - 1) {
       result[col.id] = remainingSpace - assigned;
     } else {
-      const w = Math.round(remainingSpace * (col.weight / unclampedWeight));
+      // Rounding down keeps the last column, which takes the remainder, at
+      // or above its share and so at or above its minimum.
+      const w = Math.floor(remainingSpace * (col.weight / unclampedWeight));
       result[col.id] = w;
       assigned += w;
     }

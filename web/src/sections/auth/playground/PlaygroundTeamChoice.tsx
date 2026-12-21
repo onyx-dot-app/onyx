@@ -10,14 +10,11 @@ import AuthNotice from "@/sections/auth/AuthNotice";
 interface PlaygroundTeamChoiceProps {
   /** Where "Start a new team" goes: a link, or a click handler. */
   startNewTeam: LinkProps | { onClick: () => void };
-  /** Holds both buttons while a new team is being started. */
-  disabled?: boolean;
 }
 
 /** A team from the domain has a running trial: start a new team, or join it by asking its admin for an invite. */
 export default function PlaygroundTeamChoice({
   startNewTeam,
-  disabled = false,
 }: PlaygroundTeamChoiceProps) {
   const t = useTranslations("auth.error");
   const navigation = useNavigation();
@@ -45,13 +42,12 @@ export default function PlaygroundTeamChoice({
       title={t("playgroundHeading.title")}
       description={t("code.playgroundActiveTenant")}
     >
-      <Button width="full" disabled={disabled} {...startNewTeam}>
+      <Button width="full" {...startNewTeam}>
         {t("startNewTeamButton.label")}
       </Button>
       <Button
         prominence="secondary"
         width="full"
-        disabled={disabled}
         onClick={() => setJoinChosen(true)}
       >
         {t("joinTeamButton.label")}

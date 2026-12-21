@@ -179,7 +179,13 @@ that lands after a swap wrote into a retired index and leaves the row alone.
 
 **The write.** The enricher bakes access, document sets, boost, cc-pair IDs and
 hierarchy ancestors into each chunk. A later permission change reaches the index
-through the metadata sync ([[document-index]]), not through re-indexing. When
+through the metadata sync ([[document-index]]), not through re-indexing. The
+pipeline skips a document that did not change, so the start of a full re-index
+marks the pair's documents for that sync, and so does a credential swap to
+another owner (`backend/onyx/db/document.py:mark_cc_pair_documents_for_sync__no_commit`).
+The swap leaves perm-synced pairs out (their access does not hold the owner's
+email). The full re-index marks them too: prepare commits a new external ACL
+before the index write, so a failed write is repaired only by that sync. When
 OpenSearch has a write block (`OpenSearchIndexWriteBlockedError`), every
 document fails alike, so `indexing/vector_db_insertion.py:write_chunks_to_vector_db_with_backoff`
 skips the per-document retry and records one failure per document.
@@ -439,6 +445,15 @@ the error type on purpose in auth code.
     again for each step ([[file-store-and-user-files]]). The published-file
     adapter keeps one transaction with a row lock across the write, because
     its delete waits on that lock.
+17. `no-cross-source-claim` **A connector cannot claim another source's
+    document id.** Document ids share one namespace, and the prepare upsert
+    rewrites a shared row and adds the pair's readers to its ACL.
+    `background/celery/tasks/docprocessing/tasks.py:_docprocessing_task` drops
+    each id that `backend/onyx/db/document.py:get_document_ids_claimed_by_other_sources`
+    returns and records a failure for it.
+    `background/indexing/run_targeted_reindex.py:_flush_batch` applies the same
+    gate. Same-source pairs, OneDrive with SharePoint, and links that already
+    exist stay allowed. The ingestion API has its own permission gate.
 
 ## Decisions
 

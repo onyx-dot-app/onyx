@@ -1,0 +1,48 @@
+<svg viewBox="0 0 760 330" role="img" font-family="var(--font-sans)" xmlns="http://www.w3.org/2000/svg">
+  <title>Request flow from CDN through load balancer to two app servers and a shared database</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="var(--color-text-muted)"/>
+    </marker>
+  </defs>
+
+  <rect x="1" y="1" width="758" height="328" rx="12" fill="var(--color-background)" stroke="var(--color-border)"/>
+
+  <g text-anchor="middle" dominant-baseline="central">
+    <rect x="40" y="122" width="140" height="64" rx="10" fill="var(--color-series-1)" fill-opacity="0.12" stroke="var(--color-series-1)"/>
+    <text x="110" y="145" font-size="14" font-weight="500" fill="var(--color-text)">CDN</text>
+    <text x="110" y="165" font-size="12" fill="var(--color-text-muted)">Edge cache</text>
+
+    <rect x="230" y="122" width="160" height="64" rx="10" fill="var(--color-series-2)" fill-opacity="0.12" stroke="var(--color-series-2)"/>
+    <text x="310" y="145" font-size="14" font-weight="500" fill="var(--color-text)">Load balancer</text>
+    <text x="310" y="165" font-size="12" fill="var(--color-text-muted)">Routes traffic</text>
+
+    <rect x="460" y="62" width="160" height="64" rx="10" fill="var(--color-series-3)" fill-opacity="0.12" stroke="var(--color-series-3)"/>
+    <text x="540" y="85" font-size="14" font-weight="500" fill="var(--color-text)">App server A</text>
+    <text x="540" y="105" font-size="12" fill="var(--color-text-muted)">Handles request</text>
+
+    <rect x="460" y="182" width="160" height="64" rx="10" fill="var(--color-series-3)" fill-opacity="0.12" stroke="var(--color-series-3)"/>
+    <text x="540" y="205" font-size="14" font-weight="500" fill="var(--color-text)">App server B</text>
+    <text x="540" y="225" font-size="12" fill="var(--color-text-muted)">Handles request</text>
+
+    <rect x="650" y="122" width="80" height="64" rx="10" fill="var(--color-series-4)" fill-opacity="0.12" stroke="var(--color-series-4)"/>
+    <text x="690" y="145" font-size="14" font-weight="500" fill="var(--color-text)">DB</text>
+    <text x="690" y="165" font-size="12" fill="var(--color-text-muted)">Shared</text>
+  </g>
+
+  <g stroke="var(--color-text-muted)" stroke-width="1.7" fill="none" marker-end="url(#arrow)">
+    <path d="M180 154 H230"/>
+    <path d="M390 154 C420 154 420 94 460 94"/>
+    <path d="M390 154 C420 154 420 214 460 214"/>
+    <path d="M620 94 C642 94 642 154 650 154"/>
+    <path d="M620 214 C642 214 642 154 650 154"/>
+  </g>
+
+  <g fill="var(--color-text-muted)" font-size="12">
+    <text x="203" y="142">HTTPS</text>
+    <text x="418" y="78">balanced</text>
+    <text x="418" y="238">balanced</text>
+    <text x="632" y="82">queries</text>
+    <text x="632" y="238">queries</text>
+  </g>
+</svg>

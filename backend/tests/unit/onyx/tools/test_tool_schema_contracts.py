@@ -17,8 +17,7 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
 from onyx.tools.tool_implementations.knowledge_graph.knowledge_graph_tool import (
     KnowledgeGraphTool,
 )
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
-from onyx.tools.tool_implementations.memory.shapes import MEMORY_SHAPES
+from onyx.tools.tool_implementations.memory.bio_tool import BioTool
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OpenURLTool,
@@ -34,8 +33,6 @@ def _builtin_definition(tool_class: type[Tool]) -> ToolDefinition:
     if isinstance(tool, OpenURLTool):
         tool._web_fetch_disabled = False
         tool.shape = OPEN_URL_SHAPES[ToolFamily.OPENAI]
-    if isinstance(tool, MemoryTool):
-        tool.shape = MEMORY_SHAPES[ToolFamily.OPENAI]
     if isinstance(tool, WebSearchTool):
         tool._provider = MagicMock(spec=WebSearchProvider, supports_site_filter=True)
     return tool.tool_definition()
@@ -70,7 +67,7 @@ def _check_closed_objects(schema: JsonValue) -> None:
                 FileReaderTool,
                 ImageGenerationTool,
                 KnowledgeGraphTool,
-                MemoryTool,
+                BioTool,
                 OpenURLTool,
                 SearchTool,
                 WebSearchTool,
@@ -129,26 +126,13 @@ _STRINGS: dict[str, JsonValue] = {"type": "array", "items": _STRING}
             _strict_parameters(query={**_STRING, "description": "What to search for"}),
         ),
         (
-            MemoryTool,
+            BioTool,
             _strict_parameters(
-                command={
+                new_information={
                     **_STRING,
-                    "enum": ["view", "create", "str_replace", "append", "delete"],
-                    "description": "view: read a file, or list all files when path "
-                    "is null. create: make a new file with `content`. str_replace: "
-                    "replace `old_str`, which must appear exactly once, with "
-                    "`new_str`; an empty `new_str` deletes the text. append: add "
-                    "`content` as new lines at the end of a file, creating it if "
-                    "needed. delete: remove a file.",
-                },
-                path=_nullable(
-                    _STRING,
-                    "File path relative to the memory folder, such as MEMORY.md "
-                    "or projects/onyx.md. Null only for view, to list files.",
-                ),
-                content=_nullable(_STRING, "Text for create and append."),
-                old_str=_nullable(_STRING, "Exact text to replace, for str_replace."),
-                new_str=_nullable(_STRING, "Replacement text, for str_replace."),
+                    "description": "The information to save, correct or forget, "
+                    'in plain words, such as "The user is vegetarian".',
+                }
             ),
         ),
         (

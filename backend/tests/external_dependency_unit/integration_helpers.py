@@ -41,7 +41,6 @@ from onyx.db.models import (
     MCPServer,
     Tool,
 )
-from onyx.integrations.integration_catalog import confirms_actions
 from onyx.integrations.kinds.api import sync_integration_actions__no_commit
 from onyx.integrations.models import (
     ActionSettings,
@@ -167,9 +166,7 @@ def make_mcp_integration(
                 display_name=tool.title(),
                 description=description or f"The {tool} tool.",
                 read_only=(read_only or {}).get(tool),
-                default_policy=default_action_policy(
-                    (read_only or {}).get(tool), confirms_actions(server_url)
-                ),
+                default_policy=default_action_policy((read_only or {}).get(tool)),
                 input_schema=(
                     input_schema if input_schema is not None else DEFAULT_INPUT_SCHEMA
                 ),

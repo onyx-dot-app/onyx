@@ -1,5 +1,7 @@
 import { act, deferred, renderHook } from "@tests/setup/test-utils";
-import { usePinnedAgents } from "@/lib/agents/hooks";
+import { SeedContext } from "@/lib/dev/hooks";
+import { agents as examples } from "@/lib/dev/catalogExamples";
+import { useActiveAgent, useAgents, usePinnedAgents } from "@/lib/agents/hooks";
 import { pinAgents } from "@/lib/agents/svc";
 import { useUser } from "@/providers/UserProvider";
 import type { UserResolution } from "@/providers/UserProvider";
@@ -163,4 +165,56 @@ describe("usePinnedAgents", () => {
     await act(() => result.current.togglePinnedAgent(agents[1]!, true));
     expect(pinAgents).toHaveBeenCalledWith([1, 2]);
   });
+});
+
+it("limits example agents to preview lists and never saves example pins", async () => {
+  signedIn("resolved", []);
+  const { result } = renderHook(
+    () => ({
+      config: useAgents().agents,
+      catalog: useAgents({ includeExamples: true }).agents,
+      pins: usePinnedAgents(),
+    }),
+    {
+      wrapper: ({ children }) => (
+        <SeedContext.Provider value={{ agents: examples }}>
+          {children}
+        </SeedContext.Provider>
+      ),
+    }
+  );
+  expect(result.current.config).toEqual(agents);
+  expect(result.current.catalog).toEqual([...examples, ...agents]);
+  expect(result.current.pins.canWritePins).toBe(true);
+  await act(async () => {
+    await result.current.pins.togglePinnedAgent(examples[0]!, true);
+  });
+  expect(pinAgents).not.toHaveBeenCalled();
+});
+
+let mockAgentPath = "/app";
+jest.mock("@opal/navigation", () => ({
+  ...jest.requireActual("@opal/navigation"),
+  useSearchParams: () =>
+    new URLSearchParams({ agentId: String(examples[1]!.id) }),
+  usePathname: () => mockAgentPath,
+}));
+jest.mock("@/lib/settings/hooks", () => ({ useSettings: () => ({}) }));
+jest.mock("@/hooks/useChatSessions", () => () => ({
+  currentChatSession: null,
+}));
+
+it("resolves a preview URL only in the app chat", () => {
+  signedIn("resolved", []);
+  const { result, rerender } = renderHook(() => useActiveAgent(), {
+    wrapper: ({ children }) => (
+      <SeedContext.Provider value={{ agents: examples }}>
+        {children}
+      </SeedContext.Provider>
+    ),
+  });
+  expect(result.current).toBe(examples[1]);
+  mockAgentPath = "/nrf";
+  rerender();
+  expect(result.current).toBe(agents[0]);
 });

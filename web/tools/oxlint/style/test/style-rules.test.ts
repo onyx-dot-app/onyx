@@ -9,6 +9,7 @@ const RULES = {
   opal: ["no-theme-bypass-classes", "no-template-class-name"],
   style: [
     "component-function-declaration",
+    "no-duplicate-api-type",
     "no-hardcoded-locale",
     "no-parent-import",
   ],
@@ -227,5 +228,29 @@ const Options = (rows: { id: number }[]) =>
     "8 opal/no-theme-bypass-classes",
     "11 opal/no-template-class-name",
     "16 style/component-function-declaration",
+  ]);
+});
+
+test("uses generated API models for duplicate declarations and renamed packets", () => {
+  expect(
+    lint(
+      "src/models.ts",
+      `interface CapUsage { limit: number; used: number }
+type ExecOutputDelta = { type: "exec_output_delta"; text: string };
+interface MessageDelta extends BaseObj { content: string; type: 'message_delta' }
+interface SSOProviderHandoffResponse { linked_users: number; renamed_users: number }
+interface LocalUsage { used: number; limit: number }
+interface AdminBanner { title: string }
+interface Extended extends CapUsage { limit: number; used: number }
+type Snapshot = Pick<CapUsage, "used">;
+type WithSelection = CapUsage & { selected: boolean };
+interface ExecOutputDeltaWithSelection { text?: string; type: "exec_output_delta" }
+interface LocalDelta { type: "exec_output_delta"; text: string; synthetic: boolean }`
+    )
+  ).toEqual([
+    "1 style/no-duplicate-api-type",
+    "2 style/no-duplicate-api-type",
+    "3 style/no-duplicate-api-type",
+    "4 style/no-duplicate-api-type",
   ]);
 });

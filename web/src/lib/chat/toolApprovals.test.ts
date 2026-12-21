@@ -76,6 +76,37 @@ function question(questionRequestId: string, turnIndex = 1): Packet {
   };
 }
 
+function connectOffer(questionRequestId: string): Packet {
+  return {
+    placement: { turn_index: 1, tab_index: 0 },
+    obj: {
+      type: PacketType.TOOL_QUESTION_REQUEST,
+      agent_name: null,
+      question_request_id: questionRequestId,
+      tool_call_id: `call-${questionRequestId}`,
+      questions: [
+        {
+          id: "connect",
+          header: "Connect",
+          question: "Connect Linear?",
+          options: [
+            { label: "Connect", description: "" },
+            { label: "Not now", description: "" },
+          ],
+          multi_select: false,
+          connect: {
+            integration_id: 4,
+            proactive: false,
+            name: "Linear",
+            needs_admin: false,
+            scopes: [],
+          },
+        },
+      ],
+    },
+  };
+}
+
 function answered(questionRequestId: string): Packet {
   return {
     placement: { turn_index: 1, tab_index: 0 },
@@ -208,6 +239,22 @@ describe("readWaitingToolRequests", () => {
     };
   }
 
+  it("keeps demo cards in the transcript without posting synthetic decisions", () => {
+    const packets = [
+      request("dev-review"),
+      question("dev-study"),
+      request("live"),
+    ];
+    const tree = new Map([
+      [1, message(1, "user", [], null)],
+      [2, message(2, "assistant", packets, 1, null)],
+    ]);
+    expect(readToolRequests(packets)).toHaveLength(3);
+    expect(
+      readWaitingToolRequests(tree, NO_LOCAL_DECISIONS).map((r) => r.id)
+    ).toEqual(["live"]);
+  });
+
   it("lists both kinds, oldest response first and by turn", () => {
     const tree = new Map(
       [
@@ -227,6 +274,59 @@ describe("readWaitingToolRequests", () => {
     expect(
       readWaitingToolRequests(tree, NO_LOCAL_DECISIONS).map((item) => item.id)
     ).toEqual(["first", "later"]);
+  });
+
+  it("drops a card that a later response's offer of its app ended", () => {
+    const tree = new Map(
+      [
+        message(1, "user", [], null),
+        message(2, "assistant", [connectOffer("older")], 1),
+        message(3, "user", [], 2),
+        message(
+          4,
+          "assistant",
+          [
+            {
+              placement: { turn_index: 1, tab_index: 0 },
+              obj: {
+                type: PacketType.TOOL_QUESTION_RESOLVED,
+                question_request_id: "older",
+                outcome: "cancelled",
+              },
+            },
+            connectOffer("newer"),
+          ],
+          3,
+          null
+        ),
+      ].map((item) => [item.nodeId, item])
+    );
+    expect(
+      readWaitingToolRequests(tree, NO_LOCAL_DECISIONS).map((item) => item.id)
+    ).toEqual(["newer"]);
+  });
+
+  it("lists an open offer to connect an app as an offer", () => {
+    const tree = new Map(
+      [
+        message(1, "user", [], null),
+        message(2, "assistant", [connectOffer("c")], 1, null),
+      ].map((item) => [item.nodeId, item])
+    );
+    expect(
+      readWaitingToolRequests(tree, NO_LOCAL_DECISIONS).map((item) => [
+        item.id,
+        item.kind,
+      ])
+    ).toEqual([["c", "offer"]]);
+    expect(
+      readWaitingToolRequests(tree, {
+        localStatuses: new Map(),
+        localAnswers: new Map([
+          ["c", { kind: "answered", answers: null, message: null }],
+        ]),
+      })
+    ).toEqual([]);
   });
 
   it("leaves out the requests that this client decided or answered", () => {
@@ -342,26 +442,52 @@ describe("stepRequestState", () => {
     );
   }
 
-  it("says what the call waits for, then why it did not run", () => {
+  it("says what the call waits for, then how the user decided", () => {
     expect(stepState([request("a")])).toEqual({
-      kind: "waiting",
-      awaits: "approval",
+      kind: "approval",
+      requestIds: ["a"],
+      state: "waiting",
     });
     expect(stepState([question("q")])).toEqual({
       kind: "waiting",
       awaits: "answer",
     });
     expect(stepState([request("a"), resolved("a", "rejected")])).toEqual({
-      kind: "notRun",
-      reason: "rejected",
+      kind: "approval",
+      requestIds: ["a"],
+      state: "rejected",
     });
-    expect(stepState([request("a"), resolved("a", "approved")])).toBeNull();
+    expect(stepState([request("a"), resolved("a", "approved")])).toEqual({
+      kind: "approval",
+      requestIds: ["a"],
+      state: "approved",
+    });
     expect(
       stepState([request("a")], {
         localStatuses: new Map([["a", "approved"]]),
         localAnswers: new Map(),
       })
-    ).toBeNull();
+    ).toEqual({ kind: "approval", requestIds: ["a"], state: "approved" });
+    expect(stepState([request("a"), resolved("a", "disabled")])).toEqual({
+      kind: "notRun",
+      reason: "disabled",
+    });
+  });
+
+  it("lets an offer to connect an app wait only in the dock", () => {
+    expect(stepState([connectOffer("c")])).toBeNull();
+    expect(stepState([connectOffer("c"), question("q")])).toEqual({
+      kind: "waiting",
+      awaits: "answer",
+    });
+  });
+
+  it("names every waiting approval request of the step", () => {
+    expect(stepState([request("a"), request("b")])).toEqual({
+      kind: "approval",
+      requestIds: ["a", "b"],
+      state: "waiting",
+    });
   });
 
   it("keeps a command running when one of its app requests does not pass", () => {
@@ -373,11 +499,19 @@ describe("stepRequestState", () => {
       } as Packet;
     };
     expect(stepState([appRequest("a")])).toEqual({
-      kind: "waiting",
-      awaits: "approval",
+      kind: "approval",
+      requestIds: ["a"],
+      state: "waiting",
     });
     expect(stepState([appRequest("a"), resolved("a", "rejected")])).toBeNull();
     expect(stepState([appRequest("a"), resolved("a", "disabled")])).toBeNull();
+    expect(stepState([appRequest("a"), resolved("a", "approved")])).toBeNull();
+    expect(
+      stepState([appRequest("a")], {
+        localStatuses: new Map([["a", "rejected"]]),
+        localAnswers: new Map(),
+      })
+    ).toBeNull();
   });
 
   it("leaves a background agent's request off the call that started the agent", () => {

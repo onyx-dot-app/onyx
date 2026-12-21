@@ -8,21 +8,20 @@ import NavigateToAiModels from "/snippets/navigate-to-ai-models.mdx";
 
 ## Guide
 
-One **Azure** provider serves the GPT and Claude deployments of an Azure OpenAI or Azure AI Foundry resource.
-The deployments share the resource's endpoint and API key.
+One **Azure** provider serves the GPT and Claude deployments of an Azure OpenAI or Azure AI Foundry resource. The deployments share the resource's endpoint and API key.
 
 <Steps>
   <Step title="Create a Resource">
     Create the resource type that serves your models:
 
-    - For Claude models, or for GPT and Claude models, create an Azure AI Foundry resource in the
-    [Azure AI Foundry portal](https://ai.azure.com).
-    - For GPT models only, you can also create an Azure OpenAI resource. In the [Azure Portal](https://portal.azure.com/),
-    open the Azure OpenAI Service and click **Create**.
+    * For Claude models, or for GPT and Claude models, create an Azure AI Foundry resource in the
+      [Azure AI Foundry portal](https://ai.azure.com).
+    * For GPT models only, you can also create an Azure OpenAI resource. In the [Azure Portal](https://portal.azure.com/),
+      open the Azure OpenAI Service and click **Create**.
 
     The resource can take a few minutes to deploy.
 
-    <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_deployment.webp" alt="Azure OpenAI Deployment"/>
+    <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_deployment.webp" alt="Azure OpenAI Deployment" />
   </Step>
 
   <Step title="Deploy a Model">
@@ -35,21 +34,21 @@ The deployments share the resource's endpoint and API key.
     **Fetch models** finds Claude deployments by their model, whatever their name.
     If you add a Claude deployment by name, keep `claude` in the name, for example `claude-sonnet-4-5`.
 
-    <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_deployed_home.webp" alt="Azure OpenAI Service Landing Page"/>
+    <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_deployed_home.webp" alt="Azure OpenAI Service Landing Page" />
 
-    <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_deploy_model.webp" alt="Azure OpenAI Model Deployment"/>
+    <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_deploy_model.webp" alt="Azure OpenAI Model Deployment" />
   </Step>
 
   <Step title="Copy the Endpoint and API Key">
     On the resource's **Overview** page, copy any endpoint, or a deployment's **Target URI**, and the **API Key**.
 
-    <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_deployed_model_details.webp" alt="Azure OpenAI Deployed Model Details"/>
+    <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_deployed_model_details.webp" alt="Azure OpenAI Deployed Model Details" />
 
     <Warning>
       If Onyx chat responses say `I'm sorry, but I cannot assist with that request`,
       change the deployment's **Content filter** to **Default** instead of **DefaultV2**.
 
-      <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_content_filter.webp" alt="Azure OpenAI content filter configuration"/>
+      <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_content_filter.webp" alt="Azure OpenAI content filter configuration" />
     </Warning>
   </Step>
 
@@ -60,8 +59,8 @@ The deployments share the resource's endpoint and API key.
 
     Paste the endpoint or Target URI into **Endpoint**, for example `https://onyxazureai.services.ai.azure.com`.
 
-    A deployment's Target URI sends every model to that deployment. To use several deployments,
-    paste the resource endpoint.
+    To use one chat model, paste its deployment Target URI. Onyx selects the model for you.
+    To use several chat models, paste the resource endpoint.
 
     Paste your **API Key**.
 
@@ -69,15 +68,21 @@ The deployments share the resource's endpoint and API key.
     such as an `images/generations` URL, select **Image Deployment**.
     Image models on this provider then use that deployment.
 
-    <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_provider_config.webp" alt="Azure provider setup dialog"/>
+    <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_provider_config.webp" alt="Azure provider setup dialog" />
   </Step>
 
   <Step title="Add Your Models">
-    In the **Models** section, click **Fetch models** to list the resource's ready deployments by deployment name.
+    For a chat deployment Target URI, check the model under **Models**. If the provider had several chat models,
+    saving disables the other chat models. To keep them, switch to the resource endpoint and check your selections before you save.
+
+    If a saved chat uses a model that is no longer available on this deployment, select another model in the chat.
+    If the deployment has no available chat model, check the selection under **Models** and save the provider.
+
+    For a resource endpoint, click **Fetch models** to list the ready deployments by name.
     Image generation deployments show as **Image** models that you can turn on.
 
     If the list fails, for example behind an API gateway, type the deployment name (for example,
-    `gpt-4.1` or `claude-sonnet-4-5`) and click **Add Model**. A typed image model name (for example, `gpt-image-1`)
+    `gpt-6-luna` or `claude-sonnet-4-5`) and click **Add Model**. A typed image model name (for example, `gpt-image-1`)
     becomes an **Image** model that you can turn on.
   </Step>
 

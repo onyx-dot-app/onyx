@@ -1,9 +1,10 @@
+import type { FileUploadResponse } from "@onyx-ai/shared/api";
 import {
   fetchErrorWithDetail,
   type ErrorResponseBody,
   type FetchError,
 } from "@/lib/fetcher";
-import type { FileUploadResponse } from "@/lib/fileConnector";
+
 import type {
   ConnectorEditApplyRequest,
   ConnectorEditApplyResponse,

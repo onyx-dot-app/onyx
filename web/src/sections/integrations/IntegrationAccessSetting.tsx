@@ -14,6 +14,7 @@ import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { useRefreshIntegration } from "@/lib/integrations/hooks";
 import { Permission } from "@/lib/types";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
+import { fetchErrorDetail } from "@/lib/fetcher";
 
 /** The access choices of an integration: Off, Available and Required. */
 export const AVAILABILITIES = [
@@ -76,11 +77,8 @@ export default function IntegrationAccessSetting({
         added_user_ids: [],
         removed_user_ids: [],
       });
-      toast.success(t("saved", { name: integration.name }));
     } catch (saveError) {
-      toast.error(
-        saveError instanceof Error ? saveError.message : t("saveFailed")
-      );
+      toast.error(fetchErrorDetail(saveError) ?? t("saveFailed"));
     }
     try {
       await refreshIntegration();

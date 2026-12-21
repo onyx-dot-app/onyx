@@ -9,6 +9,7 @@ def test_model_is_reasoning_model() -> None:
     """Test that reasoning models are correctly identified and non-reasoning models are not"""
 
     reasoning_models = [
+        ("gpt-6-luna", "openai"),
         ("o3", "openai"),
         ("o3-mini", "openai"),
         ("o4-mini", "openai"),
@@ -18,7 +19,7 @@ def test_model_is_reasoning_model() -> None:
     ]
 
     non_reasoning_models = [
-        ("gpt-4o", "openai"),
+        ("gpt-4-turbo", "openai"),
         ("claude-3-5-sonnet-20240620", "anthropic"),
     ]
 

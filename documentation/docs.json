@@ -292,7 +292,8 @@
                       "admins/connectors/official/s3/overview",
                       "admins/connectors/official/s3/access-keys",
                       "admins/connectors/official/s3/assume-role",
-                      "admins/connectors/official/s3/iam-role"
+                      "admins/connectors/official/s3/iam-role",
+                      "admins/connectors/official/s3/s3-compatible"
                     ]
                   },
                   {
@@ -548,6 +549,7 @@
                   "developers/api_reference/projects/create_project",
                   "developers/api_reference/projects/get_project",
                   "developers/api_reference/projects/update_project",
+                  "developers/api_reference/projects/set_project_order",
                   "developers/api_reference/projects/delete_project",
                   "developers/api_reference/projects/get_project_details",
                   "developers/api_reference/projects/get_project_instructions",
@@ -1188,6 +1190,18 @@
     {
       "source": "/agents/overview",
       "destination": "/admins/agents/overview"
+    },
+    {
+      "source": "/deployment/getting_started/overview",
+      "destination": "/deployment/overview"
+    },
+    {
+      "source": "/configuration/environment-variables",
+      "destination": "/deployment/configuration/configuration"
+    },
+    {
+      "source": "/archive/actions/overview",
+      "destination": "/admins/plugins/overview"
     }
   ],
   "logo": {

@@ -1,5 +1,12 @@
 # Values for chart-testing (ct lint/install)
 # This file is automatically used by ct when running lint and install commands
+
+# "latest" is the newest stable release, but this chart is the one on main. The
+# chart reads the in-repo appVersion "latest" as a v6 release and renders
+# settings that an older release rejects. "edge" is the nightly build of main.
+global:
+  version: edge
+
 auth:
   opensearch:
     values:

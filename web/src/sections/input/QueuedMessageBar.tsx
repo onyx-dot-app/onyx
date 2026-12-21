@@ -1,12 +1,32 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useRef } from "react";
-import { Text, Button } from "@opal/components";
+import { useEffect, useRef, useState } from "react";
+import { Text, Button, Presence } from "@opal/components";
 import { SvgTrash, SvgEdit, SvgArrowUp } from "@opal/icons";
 import { cn } from "@opal/utils";
 import { QueuedMessage } from "@/app/app/types";
 import type { PendingChatMessage } from "@/lib/chat/types";
+
+type QueueItem = QueuedMessage | PendingChatMessage;
+
+/** A row on screen: a queued message, or one that left and plays its exit. */
+interface QueueRow {
+  item: QueueItem;
+  leaving: boolean;
+}
+
+/** The new messages in their order, with each message that left kept at its
+ *  old position until its exit ends. */
+function mergeRows(rows: QueueRow[], messages: readonly QueueItem[]) {
+  const ids = new Set(messages.map((item) => item.id));
+  const next: QueueRow[] = messages.map((item) => ({ item, leaving: false }));
+  rows.forEach((row, index) => {
+    if (ids.has(row.item.id)) return;
+    next.splice(Math.min(index, next.length), 0, { ...row, leaving: true });
+  });
+  return next;
+}
 
 interface QueuedMessageBarProps {
   /** A local queue or the chat's server-owned pending messages. */
@@ -29,8 +49,15 @@ function QueuedMessageBar({
   canEdit = true,
 }: QueuedMessageBarProps) {
   const t = useTranslations("chat.input");
-  const isEmpty = messages.length === 0;
   const highlightedItemRef = useRef<HTMLDivElement>(null);
+  const [rows, setRows] = useState<QueueRow[]>(() =>
+    messages.map((item) => ({ item, leaving: false }))
+  );
+  const [shownMessages, setShownMessages] = useState(messages);
+  if (shownMessages !== messages) {
+    setShownMessages(messages);
+    setRows(mergeRows(rows, messages));
+  }
 
   useEffect(() => {
     highlightedItemRef.current?.scrollIntoView({
@@ -39,112 +66,99 @@ function QueuedMessageBar({
     });
   }, [highlightedId]);
 
+  // Each row opens and closes with Presence, so the bar does too.
   return (
-    <div
-      className={cn(
-        "transition-all duration-150",
-        isEmpty
-          ? "opacity-0 h-0 overflow-hidden"
-          : "opacity-100 max-h-[min(16rem,30dvh)] overflow-y-auto overscroll-contain"
-      )}
-    >
-      {!isEmpty && (
-        <div role="list" className="flex flex-col gap-1 pb-1.5">
-          {messages.map((item, index) => {
-            const isHighlighted = highlightedId === item.id;
-            const text = "text" in item ? item.text : item.message;
+    <div className="max-h-[min(16rem,30dvh)] overflow-y-auto overscroll-contain">
+      <div role="list">
+        {rows.map(({ item, leaving }) => {
+          const index = messages.indexOf(item);
+          const isHighlighted = !leaving && highlightedId === item.id;
+          const text = "text" in item ? item.text : item.message;
 
-            return (
-              <div
-                key={item.id}
-                ref={isHighlighted ? highlightedItemRef : undefined}
-                data-testid="queued-message-bar"
-                className={cn(
-                  "bg-background-neutral-02 rounded-12 border px-3 py-1.5 flex items-center gap-2",
-                  isHighlighted ? "border-border-03" : "border-border-01"
-                )}
-                role="listitem"
-                aria-current={isHighlighted || undefined}
-              >
+          return (
+            <Presence
+              key={item.id}
+              show={!leaving}
+              grow
+              onExited={() =>
+                setRows((current) =>
+                  current.filter(
+                    (row) => !(row.leaving && row.item.id === item.id)
+                  )
+                )
+              }
+            >
+              <div className="pb-1.5">
                 <div
-                  className="flex-1 min-w-0 overflow-hidden whitespace-nowrap"
-                  style={{
-                    maskImage:
-                      "linear-gradient(to right, black 80%, transparent 100%)",
-                    WebkitMaskImage:
-                      "linear-gradient(to right, black 80%, transparent 100%)",
-                  }}
+                  ref={isHighlighted ? highlightedItemRef : undefined}
+                  data-testid="queued-message-bar"
+                  className={cn(
+                    "bg-background-neutral-02 rounded-12 border px-3 py-1.5 flex items-center gap-2",
+                    isHighlighted ? "border-border-03" : "border-border-01"
+                  )}
+                  role="listitem"
+                  aria-current={isHighlighted || undefined}
                 >
-                  <Text font="secondary-body" color="text-03">
-                    {text}
-                  </Text>
-                </div>
-                {isHighlighted && (
-                  <div className="shrink-0 whitespace-nowrap flex items-center gap-0.5">
-                    <span className="translate-y-[1.5px] text-text-02 text-[0.7rem]">
-                      ↵
-                    </span>
-                    <Text font="secondary-body" color="text-02">
-                      {t(
-                        onSendNow
-                          ? "queuedMessageBar.sendHint.label"
-                          : "queuedMessageBar.editHint.label"
-                      )}
-                    </Text>
-                    <span className="translate-y-[1.5px] text-text-02 text-[0.7rem]">
-                      ⌫
-                    </span>
-                    <Text font="secondary-body" color="text-02">
-                      {t("queuedMessageBar.removeHint.label")}
+                  <div
+                    className="flex-1 min-w-0 overflow-hidden whitespace-nowrap"
+                    style={{
+                      maskImage:
+                        "linear-gradient(to right, black 80%, transparent 100%)",
+                      WebkitMaskImage:
+                        "linear-gradient(to right, black 80%, transparent 100%)",
+                    }}
+                  >
+                    <Text font="secondary-body" color="text-03">
+                      {text}
                     </Text>
                   </div>
-                )}
-                {onSendNow && (
+                  {onSendNow && (
+                    <Button
+                      icon={SvgArrowUp}
+                      prominence="tertiary"
+                      size="xs"
+                      disabled={disabled || leaving}
+                      aria-label={t("queuedMessageBar.sendButton.ariaLabel", {
+                        message: text,
+                      })}
+                      tooltip={t("queuedMessageBar.sendButton.tooltip")}
+                      onClick={() => onSendNow(index)}
+                    />
+                  )}
+                  {onEdit && (
+                    <Button
+                      icon={SvgEdit}
+                      aria-label={t("queuedMessageBar.editButton.ariaLabel", {
+                        message: text,
+                      })}
+                      prominence="tertiary"
+                      size="xs"
+                      disabled={disabled || leaving || !canEdit}
+                      tooltip={t(
+                        canEdit
+                          ? "queuedMessageBar.editButton.tooltip"
+                          : "queuedMessageBar.editButton.clearDraftTooltip"
+                      )}
+                      onClick={() => onEdit(index)}
+                    />
+                  )}
                   <Button
-                    icon={SvgArrowUp}
-                    prominence="tertiary"
-                    size="xs"
-                    disabled={disabled}
-                    aria-label={t("queuedMessageBar.sendButton.ariaLabel", {
+                    disabled={disabled || leaving}
+                    icon={SvgTrash}
+                    aria-label={t("queuedMessageBar.discardButton.ariaLabel", {
                       message: text,
                     })}
-                    tooltip={t("queuedMessageBar.sendButton.tooltip")}
-                    onClick={() => onSendNow(index)}
-                  />
-                )}
-                {onEdit && (
-                  <Button
-                    icon={SvgEdit}
-                    aria-label={t("queuedMessageBar.editButton.ariaLabel", {
-                      message: text,
-                    })}
                     prominence="tertiary"
                     size="xs"
-                    disabled={disabled || !canEdit}
-                    tooltip={t(
-                      canEdit
-                        ? "queuedMessageBar.editButton.tooltip"
-                        : "queuedMessageBar.editButton.clearDraftTooltip"
-                    )}
-                    onClick={() => onEdit(index)}
+                    tooltip={t("queuedMessageBar.discardButton.tooltip")}
+                    onClick={() => onDiscard(index)}
                   />
-                )}
-                <Button
-                  disabled={disabled}
-                  icon={SvgTrash}
-                  aria-label={t("queuedMessageBar.discardButton.ariaLabel", {
-                    message: text,
-                  })}
-                  prominence="tertiary"
-                  size="xs"
-                  tooltip={t("queuedMessageBar.discardButton.tooltip")}
-                  onClick={() => onDiscard(index)}
-                />
+                </div>
               </div>
-            );
-          })}
-        </div>
-      )}
+            </Presence>
+          );
+        })}
+      </div>
     </div>
   );
 }

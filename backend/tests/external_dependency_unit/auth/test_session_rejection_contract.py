@@ -11,23 +11,37 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import cast
+from unittest.mock import patch
+from uuid import uuid4
 
 import httpx
 import pytest
 from fastapi import Depends, FastAPI
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import Connection, text
+from sqlalchemy.exc import ProgrammingError
 
 import onyx.auth.users as auth_users
 import onyx.server.manage.users as manage_users
-from onyx.auth.session_tokens import cookie_transport
+from ee.onyx.auth.workspace_tokens import require_live_workspace
+from ee.onyx.db import workspace_tokens
+from ee.onyx.server.middleware import tenant_tracking
+from onyx.auth.session_tokens import build_session_token_value, cookie_transport
 from onyx.auth.users import TenantAwareRedisStrategy, current_chat_accessible_user
 from onyx.configs.app_configs import REDIS_AUTH_KEY_PREFIX
 from onyx.configs.constants import FASTAPI_USERS_AUTH_COOKIE_NAME
+from onyx.db.engine import tenant_utils
+from onyx.db.engine.sql_engine import SqlEngine
 from onyx.db.models import User
 from onyx.error_handling.exceptions import register_onyx_exception_handlers
 from onyx.redis.redis_pool import get_raw_redis_client
 from onyx.server.manage.users import router as user_router
+from onyx.utils.logger import setup_logger
 from tests.external_dependency_unit.conftest import MakeTestUser
+from tests.external_dependency_unit.db.shard_test_utils import (
+    create_schema,
+    drop_schema,
+)
 
 
 @pytest.fixture
@@ -169,3 +183,79 @@ async def test_anonymous_fallback_keeps_expired_cookie(
 
     assert response.status_code == 200
     assert _session_set_cookies(response) == []
+
+
+@pytest.mark.asyncio
+async def test_session_outlives_workspace(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tenant_tracking, "MULTI_TENANT", True)
+    monkeypatch.setattr(tenant_tracking, "is_tenant_gated", lambda _: False)
+    app.add_middleware(tenant_tracking.tenant_id_middleware, logger=setup_logger())
+    tenant_id = f"tenant_{uuid4()}"
+    token = secrets.token_urlsafe()
+    key = REDIS_AUTH_KEY_PREFIX + token
+    redis = get_raw_redis_client()
+    redis.set(
+        key,
+        build_session_token_value(
+            user_id=str(uuid4()),
+            tenant_id=tenant_id,
+            issued_at=datetime.now(timezone.utc),
+            expires_at=None,
+        ),
+        ex=300,
+    )
+    engine = SqlEngine.get_engine()
+    try:
+        async with _client(app, token) as client:
+            create_schema(engine, tenant_id)
+            try:
+                # A missing table in a live workspace is a database error.
+                with pytest.raises(ProgrammingError):
+                    await client.get("/me")
+                with (
+                    patch.object(
+                        tenant_tracking,
+                        "require_live_workspace",
+                        side_effect=TimeoutError,
+                    ) as lookup,
+                    pytest.raises(ProgrammingError),
+                ):
+                    await client.get("/me")
+                lookup.assert_awaited_once_with(tenant_id)
+            finally:
+                drop_schema(engine, tenant_id)
+            response = await client.get("/me")
+            assert response.status_code == 401
+            assert response.json()["error_code"] == "UNAUTHENTICATED"
+    finally:
+        redis.delete(key)
+
+
+@pytest.mark.asyncio
+async def test_only_authentication_limits_the_schema_query(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    observed: list[str] = []
+    exists = tenant_utils.schema_exists_on_connection
+
+    def record_timeout(connection: Connection, tenant_id: str) -> bool:
+        observed.append(connection.execute(text("SHOW statement_timeout")).scalar_one())
+        return exists(connection, tenant_id)
+
+    monkeypatch.setattr(workspace_tokens, "schema_exists_on_connection", record_timeout)
+    monkeypatch.setattr(tenant_utils, "schema_exists_on_connection", record_timeout)
+    with SqlEngine.get_engine().connect() as connection:
+        default = connection.execute(text("SHOW statement_timeout")).scalar_one()
+
+    tenant = f"tenant_{uuid4()}"
+    engine = SqlEngine.get_engine()
+    create_schema(engine, tenant)
+    try:
+        assert tenant_utils.tenant_schema_exists(tenant)
+        await require_live_workspace(tenant)
+        assert tenant_utils.tenant_schema_exists(tenant)
+    finally:
+        drop_schema(engine, tenant)
+    assert observed == [default, "2s", default]

@@ -1,11 +1,10 @@
+import type { PythonToolDelta, PythonToolStart } from "@onyx-ai/shared/api";
 import { useEffect } from "react";
 import { CommandBody } from "@/lib/timeline/components/bodies/CommandBody";
 import { useTranslations } from "next-intl";
 import {
   PacketType,
   PythonToolPacket,
-  PythonToolStart,
-  PythonToolDelta,
   ToolCallArgumentDelta,
   SectionEnd,
   isCodeInterpreterToolType,

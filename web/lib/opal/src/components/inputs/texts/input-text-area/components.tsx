@@ -109,6 +109,21 @@ function InputTextArea({
     adjustHeight();
   }, [adjustHeight, props.value, loading]);
 
+  // A new width rewraps the text. The height it sets is not a new width, so
+  // this does not loop.
+  React.useEffect(() => {
+    const textarea = internalRef.current;
+    if (!textarea || !autoResize) return;
+    let width = textarea.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (textarea.clientWidth === width) return;
+      width = textarea.clientWidth;
+      adjustHeight();
+    });
+    observer.observe(textarea);
+    return () => observer.disconnect();
+  }, [adjustHeight, autoResize]);
+
   return (
     <InputTooltip tooltip={tooltip}>
       <InputContainer

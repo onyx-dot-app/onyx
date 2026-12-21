@@ -301,7 +301,6 @@ export default function ScheduledTaskApprovalCard({
         button: t(`approve.${action}.button`),
         ariaLabel: t(`approve.${action}.ariaLabel`),
       }}
-      collapsible={false}
       footerSummary={
         metaParts && (
           <Section

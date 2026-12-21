@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@opal/components";
 import {
@@ -9,13 +8,9 @@ import {
   SvgMonitor,
   SvgStopCircle,
 } from "@opal/icons";
-import { ContentAction, Section, toast } from "@opal/layouts";
+import { ContentAction, Section } from "@opal/layouts";
 import type { IconProps } from "@opal/types";
-import {
-  setChromeSwitch,
-  showChromeTab,
-  stopChromeShare,
-} from "@/lib/chat/browser/api";
+import type { ChromeActivityActions } from "@/lib/chat/browser/hooks";
 import type { ChromeBrowserState } from "@/lib/chat/browser/types";
 
 type ChromeGrant = NonNullable<ChromeBrowserState["grant"]>;
@@ -42,46 +37,20 @@ function hostOf(url: string): string {
 }
 
 interface ChromeActivityRowProps {
-  sessionId: string;
   grant: ChromeGrant;
-  // Reads the chat's Chrome state again
-  onChange: () => Promise<void>;
+  /** The chat's Chrome actions (`useChromeActivityActions`). */
+  actions: ChromeActivityActions;
 }
 
 /**
- * The chat's use of the user's own Chrome in the activity card: the agent's
+ * The chat's use of the user's own Chrome in the activity menu: the agent's
  * tab, a button that brings it to the front in Chrome, and Stop. A tab on a
  * site that the chat may not use reports no page details.
  */
-export function ChromeActivityRow({
-  sessionId,
-  grant,
-  onChange,
-}: ChromeActivityRowProps) {
+export function ChromeActivityRow({ grant, actions }: ChromeActivityRowProps) {
   const t = useTranslations("chat.activity.chrome");
-  const [stopping, setStopping] = useState(false);
   const tab = grant.tabs.find((candidate) => candidate.id === grant.current);
   const host = tab ? hostOf(tab.url) : "";
-
-  async function show() {
-    try {
-      await showChromeTab(sessionId);
-    } catch {
-      toast.error(t("showError"));
-    }
-  }
-
-  async function stop() {
-    setStopping(true);
-    try {
-      await stopChromeShare(sessionId);
-      await onChange();
-    } catch {
-      toast.error(t("stopError"));
-    } finally {
-      setStopping(false);
-    }
-  }
 
   return (
     <ContentAction
@@ -105,17 +74,23 @@ export function ChromeActivityRow({
               size="sm"
               tooltip={t("show")}
               aria-label={t("show")}
-              onClick={() => void show()}
+              onClick={(event) => {
+                event.stopPropagation();
+                actions.show();
+              }}
             />
           )}
           <Button
             icon={SvgStopCircle}
             prominence="tertiary"
             size="sm"
-            disabled={stopping}
+            disabled={actions.busy}
             tooltip={t("stop")}
             aria-label={t("stop")}
-            onClick={() => void stop()}
+            onClick={(event) => {
+              event.stopPropagation();
+              actions.stop();
+            }}
           />
         </Section>
       }
@@ -124,9 +99,8 @@ export function ChromeActivityRow({
 }
 
 interface ChromeMissingRowProps {
-  sessionId: string;
-  // Reads the chat's Chrome state again
-  onChange: () => Promise<void>;
+  /** The chat's Chrome actions (`useChromeActivityActions`). */
+  actions: ChromeActivityActions;
 }
 
 /**
@@ -134,24 +108,8 @@ interface ChromeMissingRowProps {
  * extension is not installed, is off, or is not signed in. The row says how
  * to connect, and turns the switch off for the sandbox's browser.
  */
-export function ChromeMissingRow({
-  sessionId,
-  onChange,
-}: ChromeMissingRowProps) {
+export function ChromeMissingRow({ actions }: ChromeMissingRowProps) {
   const t = useTranslations("chat.activity.chrome.missing");
-  const [busy, setBusy] = useState(false);
-
-  async function turnOff() {
-    setBusy(true);
-    try {
-      await setChromeSwitch(sessionId, false);
-      await onChange();
-    } catch {
-      toast.error(t("error"));
-    } finally {
-      setBusy(false);
-    }
-  }
 
   return (
     <ContentAction
@@ -164,8 +122,11 @@ export function ChromeMissingRow({
         <Button
           prominence="secondary"
           size="sm"
-          disabled={busy}
-          onClick={() => void turnOff()}
+          disabled={actions.busy}
+          onClick={(event) => {
+            event.stopPropagation();
+            actions.turnOff();
+          }}
         >
           {t("turnOff")}
         </Button>

@@ -19,6 +19,16 @@ type Target struct {
 	Mode      Mode
 	Ports     map[string]int
 	Managed   bool
+	// Servers is the Compose project whose containers hold the data of an
+	// own-data stack, and Data names that data on them.
+	Servers string
+	Data    map[string]string
+}
+
+// ContainerProject is the Compose project whose containers serve the
+// target.
+func (t Target) ContainerProject() string {
+	return (&State{Project: t.Project, Servers: t.Servers}).infraProject()
 }
 
 func ResolveTarget(dir, project string, mode Mode) (Target, error) {
@@ -92,6 +102,8 @@ func resolveOpenedTarget(stack *Stack, explicit bool) (Target, error) {
 func (t Target) withState(st *State) Target {
 	t.Managed = true
 	t.OwnerRoot = st.Root
+	t.Servers = st.Servers
+	t.Data = st.dataEnv()
 	for name, port := range st.Ports {
 		t.Ports[name] = port
 	}
@@ -99,6 +111,12 @@ func (t Target) withState(st *State) Target {
 }
 
 func ResolveManagedDatabaseTarget(dir string, port int, registry *Registry) (Target, bool, error) {
+	return ResolveNamedDatabaseTarget(dir, port, "", registry)
+}
+
+// ResolveNamedDatabaseTarget matches an own-data stack only when both the
+// shared server port and its database name are known.
+func ResolveNamedDatabaseTarget(dir string, port int, database string, registry *Registry) (Target, bool, error) {
 	if port <= 0 || port > 65535 {
 		return Target{}, false, fmt.Errorf("invalid database port %d", port)
 	}
@@ -169,8 +187,14 @@ func ResolveManagedDatabaseTarget(dir string, port int, registry *Registry) (Tar
 				continue
 			}
 			mode := Isolated
-			if filepath.Base(owner.StateDir) == "ods-stack-shared" {
+			switch filepath.Base(owner.StateDir) {
+			case sharedStateDirName:
 				mode = Shared
+			case ownDataStateDirName:
+				if database == "" || ownDataDatabase(state.Project) != database {
+					continue
+				}
+				mode = OwnData
 			}
 			candidates = append(candidates, candidate{dir: owner.StateDir, mode: mode, state: state})
 			seen[owner.StateDir] = true
@@ -180,8 +204,17 @@ func ResolveManagedDatabaseTarget(dir string, port int, registry *Registry) (Tar
 	found := false
 	for _, candidate := range candidates {
 		knownPort := candidate.state.Ports["POSTGRES_HOST_PORT"]
-		actual, err := docker.GetHostPort(docker.ContainerName(candidate.state.Project, "relational_db"), 5432)
-		if err == nil {
+		if candidate.mode == OwnData {
+			// Down clears this checkout's ports, but another checkout
+			// can still be running the shared Postgres server.
+			actual, err := registry.SharedDatabasePort()
+			if err != nil {
+				return Target{}, false, err
+			}
+			if actual != 0 {
+				knownPort = actual
+			}
+		} else if actual, err := docker.GetHostPort(docker.ContainerName(candidate.state.infraProject(), "relational_db"), 5432); err == nil {
 			knownPort = actual
 		}
 		if knownPort != port {
@@ -191,7 +224,9 @@ func ResolveManagedDatabaseTarget(dir string, port int, registry *Registry) (Tar
 			return Target{}, false, fmt.Errorf("database port %d has several managed owners; resolve their infrastructure before migrating", port)
 		}
 		target = (Target{Root: shared.Root, Project: candidate.state.Project, StateDir: candidate.dir, Mode: candidate.mode, Ports: map[string]int{}}).withState(candidate.state)
-		target.Ports["POSTGRES_HOST_PORT"] = knownPort
+		if target.Mode != OwnData || target.Data != nil {
+			target.Ports["POSTGRES_HOST_PORT"] = knownPort
+		}
 		found = true
 	}
 	return target, found, nil
@@ -219,12 +254,14 @@ func (t Target) ServiceEnv() (Env, error) {
 			if ports[spec.ComposeVar] > 0 {
 				continue
 			}
-			if port, err := docker.GetHostPort(docker.ContainerName(t.Project, service.Name), spec.ContainerPort); err == nil {
+			if port, err := docker.GetHostPort(docker.ContainerName(t.ContainerProject(), service.Name), spec.ContainerPort); err == nil {
 				ports[spec.ComposeVar] = port
 			}
 		}
 	}
-	return HostServiceEnv(t.Project, ports), nil
+	env := HostServiceEnv(t.Project, ports)
+	env.Overrides = MergeEnv(env.Overrides, mapToEnv(t.Data))
+	return env, nil
 }
 
 // HostServiceEnv builds the environment of a stack's services. A project also

@@ -78,6 +78,31 @@ describe("CreateCredential", () => {
     });
   });
 
+  it("says that the Slack Org Admin method is for Enterprise Grid only", async () => {
+    const user = setupUser();
+    render(
+      <CreateCredential
+        sourceType={ValidSources.Slack}
+        accessType="sync"
+        refresh={jest.fn()}
+        onSwitch={jest.fn().mockResolvedValue(undefined)}
+      />
+    );
+
+    expect(
+      screen.queryByText(/Slack Enterprise Grid only/)
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("tab", { name: "Bot and Org Admin Tokens" })
+    );
+
+    expect(screen.getByText(/Slack Enterprise Grid only/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/installed on the whole Enterprise Grid org/)
+    ).toBeInTheDocument();
+  });
+
   it("leaves a blank name out", async () => {
     const user = setupUser();
     renderNotion();

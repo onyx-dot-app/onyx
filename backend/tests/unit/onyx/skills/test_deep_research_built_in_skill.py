@@ -17,22 +17,31 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.skill.response_helpers import skill_preview_response
 from onyx.server.settings.models import Settings
-from onyx.skills.built_in import BUILT_IN_SKILLS, iter_builtin_skill_files
+from onyx.skills.built_in import (
+    BUILT_IN_SKILLS,
+    PLUGIN_MANAGEMENT_SKILL_ID,
+    builtin_skill_files,
+    skills_for_tools,
+)
 from onyx.skills.bundle import SKILL_MD_NAME
 from onyx.skills.chat import (
     DEEP_RESEARCH_SKILL_NAME,
     MAX_SKILL_PROMPT_BYTES,
     accept_picks,
-    require_deep_research_pick,
+    require_skill_picks,
 )
 from onyx.skills.content import read_builtin_skill_instructions
 from onyx.skills.metadata import parse_skill_document
 from onyx.tools.constants import (
     INTERNAL_SEARCH_TOOL_NAME,
     OPEN_URL_TOOL_NAME,
+    SEARCH_PLUGINS_TOOL_NAME,
     SKILLS_READ_TOOL_NAME,
     SPAWN_AGENT_TOOL_NAME,
     WEB_SEARCH_TOOL_NAME,
+)
+from onyx.tools.tool_implementations.connectors.connector_tools import (
+    SEARCH_MCP_REGISTRY_TOOL_NAME,
 )
 
 _SKILL_ID = "deep-research"
@@ -79,6 +88,7 @@ def _accept_pick(db_session: Session, user: User) -> AcceptedPicks:
             {},
             user.id,
             db_session,
+            tenant_id="public",
             with_sandbox=False,
         )[0]
 
@@ -93,10 +103,10 @@ def test_skill_md_parses_and_fits_a_pick() -> None:
     assert document.metadata.description
     assert len(content) < MAX_SKILL_PROMPT_BYTES
     assert not _DEFINITION.needs_sandbox
-    assert [
-        path.relative_to(_DEFINITION.source_dir).as_posix()
-        for path in iter_builtin_skill_files(_DEFINITION.source_dir)
-    ] == ["agents/researcher.md", f"{_SKILL_PATH}/{SKILL_MD_NAME}"]
+    assert list(builtin_skill_files(_DEFINITION.source_dir)) == [
+        "agents/researcher.md",
+        f"{_SKILL_PATH}/{SKILL_MD_NAME}",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -162,7 +172,7 @@ def test_a_question_keeps_its_accepted_pick(db_session: Session) -> None:
     assert DEEP_RESEARCH_SKILL_NAME == _SKILL_NAME
     user = User(id=uuid4())
 
-    require_deep_research_pick(_PICK, _accept_pick(db_session, user), db_session)
+    require_skill_picks(_PICK, _accept_pick(db_session, user), db_session)
 
 
 @pytest.mark.parametrize(
@@ -181,18 +191,19 @@ def test_a_question_with_a_dropped_pick_is_refused(
     load_settings.return_value = Settings(deep_research_enabled=enabled)
 
     with pytest.raises(OnyxError) as raised:
-        require_deep_research_pick(_PICK, AcceptedPicks(), db_session)
+        require_skill_picks(_PICK, AcceptedPicks(), db_session)
 
     assert raised.value.error_code == error_code
 
 
-def test_a_question_with_another_dropped_pick_is_not_refused(
+def test_a_question_with_another_dropped_pick_is_refused(
     db_session: Session, load_settings: Mock
 ) -> None:
-    require_deep_research_pick(
-        [SkillMention(name="review")], AcceptedPicks(), db_session
-    )
+    with pytest.raises(OnyxError) as raised:
+        require_skill_picks([SkillMention(name="review")], AcceptedPicks(), db_session)
 
+    assert raised.value.error_code == OnyxErrorCode.BAD_REQUEST
+    assert raised.value.detail == "Skill 'review' cannot run for this message."
     load_settings.assert_not_called()
 
 
@@ -231,3 +242,40 @@ def test_it_ships_a_researcher_that_only_searches_and_reads() -> None:
     assert f"`{_RESEARCHER}`" in read_builtin_skill_instructions(
         _DEFINITION, _SKILL_PATH
     )
+
+
+@pytest.mark.usefixtures("load_settings")
+@pytest.mark.parametrize(
+    ("tool_names", "kept"),
+    [
+        ((), False),
+        ((SEARCH_MCP_REGISTRY_TOOL_NAME,), False),
+        ((SEARCH_MCP_REGISTRY_TOOL_NAME, SEARCH_PLUGINS_TOOL_NAME), True),
+    ],
+)
+def test_one_listing_gives_each_agent_the_built_ins_its_tools_can_use(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    tool_names: tuple[str, ...],
+    kept: bool,
+) -> None:
+    """A turn lists its skills once, with each built-in; an agent keeps a
+    built-in that requires a tool only when it has that tool."""
+    monkeypatch.setattr(
+        "onyx.db.skill.BUILT_IN_SKILLS",
+        {
+            name: BUILT_IN_SKILLS[name]
+            for name in (_SKILL_ID, PLUGIN_MANAGEMENT_SKILL_ID)
+        },
+    )
+
+    skills = list_chat_skills(db_session, User(id=uuid4()), with_sandbox=False)
+
+    assert {skill.built_in_skill_id for skill in skills} == {
+        _SKILL_ID,
+        PLUGIN_MANAGEMENT_SKILL_ID,
+    }
+    assert [skill.name for skill in skills] == sorted(skill.name for skill in skills)
+    assert {
+        skill.built_in_skill_id for skill in skills_for_tools(skills, tool_names)
+    } == {_SKILL_ID, *([PLUGIN_MANAGEMENT_SKILL_ID] if kept else [])}

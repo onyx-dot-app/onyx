@@ -19,6 +19,7 @@ from mcp.shared.auth_utils import check_resource_allowed, resource_url_from_serv
 
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.oauth.protocol import token_endpoint_auth_method_for
 from onyx.server.features.mcp.client_metadata import (
     CODE_RESPONSE_TYPE,
     mcp_oauth_redirect_uri,
@@ -28,52 +29,80 @@ from onyx.server.features.mcp.models import (
     MCPOAuthDiscoveryResponse,
     OAuthServerMetadata,
 )
-from onyx.server.features.mcp.ssrf import mcp_ssrf_httpx_client_factory
+from onyx.server.features.mcp.ssrf import ResponseBudget, mcp_ssrf_httpx_client_factory
 from onyx.utils.logger import setup_logger
 from onyx.utils.url import SSRFException
 
 logger = setup_logger()
 
 AUTHORIZATION_CHECK_TIMEOUT_SECONDS = 5.0
+# A member can start discovery for any URL, so a server must not make Onyx
+# read an unbounded body into memory.
+_MAX_DISCOVERY_BYTES = 5 * 1024 * 1024
+
+
+def _discovery_client() -> httpx2.AsyncClient:
+    return ResponseBudget(_MAX_DISCOVERY_BYTES).attach(
+        mcp_ssrf_httpx_client_factory(timeout=httpx2.Timeout(5))
+    )
 
 
 async def discover_oauth_capabilities(
     server_url: str, *, challenge_url: str | None = None
-) -> MCPOAuthDiscoveryResponse:
+) -> tuple[MCPOAuthDiscoveryResponse, str | None]:
+    """The OAuth capabilities, and the RFC 9728 ``resource_name`` of the
+    protected resource metadata."""
     try:
         async with asyncio.timeout(15):
             return await _discover_oauth_capabilities(server_url, challenge_url)
     except (httpx2.HTTPError, TimeoutError, ValueError, SSRFException):
-        return MCPOAuthDiscoveryResponse(status="unreachable")
+        return MCPOAuthDiscoveryResponse(status="unreachable"), None
 
 
-async def discover_servers_scopes(server_urls: Sequence[str]) -> list[str]:
+async def discover_servers_scopes(
+    server_urls: Sequence[str], *, strict: bool = False
+) -> list[str]:
     """The scopes that one sign-in asks for to use all of ``server_urls``,
     discovered in parallel. For each server, the SDK's scope selection of the
     MCP spec: the scope of its WWW-Authenticate challenge, else the
     scopes_supported of its protected resource metadata, else those of its
-    authorization server. A server that cannot be reached adds none."""
+    authorization server. A server that cannot be reached adds none, or,
+    with ``strict``, fails the read: a list to show must be complete."""
     discovered = await asyncio.gather(
         *(_discover_server_scopes(server_url) for server_url in server_urls)
     )
-    return list(dict.fromkeys(scope for scopes in discovered for scope in scopes))
+    if strict and any(scopes is None for scopes in discovered):
+        raise OnyxError(
+            OnyxErrorCode.BAD_GATEWAY,
+            "Could not read the scopes of each server. Try again.",
+        )
+    return list(dict.fromkeys(scope for scopes in discovered for scope in scopes or ()))
 
 
-async def _discover_server_scopes(server_url: str) -> list[str]:
+async def _discover_server_scopes(server_url: str) -> list[str] | None:
+    """None: the server could not be reached, or it answered with a server
+    error and no scope source could be read."""
     try:
         async with (
             asyncio.timeout(15),
-            mcp_ssrf_httpx_client_factory(timeout=httpx2.Timeout(5)) as client,
+            _discovery_client() as client,
         ):
             metadata = await _discover_metadata(client, server_url, None)
     except (httpx2.HTTPError, TimeoutError, ValueError, SSRFException):
         logger.warning("Could not discover the scopes of an MCP server")
-        return []
+        return None
     scope = get_client_metadata_scopes(
         metadata.challenge_scope,
         metadata.resource_metadata,
         metadata.authorization_server,
     )
+    if metadata.saw_server_error and not (
+        metadata.challenge_scope
+        or metadata.resource_metadata
+        or metadata.authorization_server
+    ):
+        logger.warning("An MCP server answered its scope metadata with an error")
+        return None
     return scope.split() if scope else []
 
 
@@ -160,13 +189,21 @@ async def _discover_metadata(
 
 async def _discover_oauth_capabilities(
     server_url: str, challenge_url: str | None
-) -> MCPOAuthDiscoveryResponse:
-    async with mcp_ssrf_httpx_client_factory(timeout=httpx2.Timeout(5)) as client:
+) -> tuple[MCPOAuthDiscoveryResponse, str | None]:
+    async with _discovery_client() as client:
         found = await _discover_metadata(client, server_url, challenge_url)
     metadata = found.authorization_server
+    resource_name = (
+        found.resource_metadata.resource_name
+        if found.resource_metadata is not None
+        else None
+    )
     if metadata is None:
-        return MCPOAuthDiscoveryResponse(
-            status="unreachable" if found.saw_server_error else "metadata_missing"
+        return (
+            MCPOAuthDiscoveryResponse(
+                status="unreachable" if found.saw_server_error else "metadata_missing"
+            ),
+            resource_name,
         )
     supports_client_metadata = (
         await _client_metadata_accepted(
@@ -175,14 +212,20 @@ async def _discover_oauth_capabilities(
         if metadata.client_id_metadata_document_supported
         else False
     )
-    return MCPOAuthDiscoveryResponse(
-        status="metadata_found",
-        supports_automatic_registration=bool(
-            metadata.registration_endpoint or supports_client_metadata is not False
+    return (
+        MCPOAuthDiscoveryResponse(
+            status="metadata_found",
+            supports_automatic_registration=bool(
+                metadata.registration_endpoint or supports_client_metadata is not False
+            ),
+            supports_client_metadata=supports_client_metadata,
+            authorization_endpoint=str(metadata.authorization_endpoint),
+            token_endpoint=str(metadata.token_endpoint),
+            token_endpoint_auth_method=token_endpoint_auth_method_for(
+                metadata.token_endpoint_auth_methods_supported
+            ),
         ),
-        supports_client_metadata=supports_client_metadata,
-        authorization_endpoint=str(metadata.authorization_endpoint),
-        token_endpoint=str(metadata.token_endpoint),
+        resource_name,
     )
 
 

@@ -1,4 +1,10 @@
-import { fireEvent, render, renderHook, screen } from "@tests/setup/test-utils";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+} from "@tests/setup/test-utils";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 
@@ -51,6 +57,14 @@ test("keeps conversation routing separate from Customize", () => {
   expect(result.current.href()).toBe("/app?chatId=existing-chat");
 });
 
+test("a shared chat is its own position, not the user's chat", () => {
+  mockParams = new URLSearchParams("sharedChatId=someone-elses");
+  const { result } = renderHook(() => useAppPosition());
+  expect(result.current.isSharedChat()).toBe(true);
+  expect(result.current.chat()).toBeNull();
+  expect(result.current.href()).toBe("/app?sharedChatId=someone-elses");
+});
+
 describe("going to a new session while a sent chat's URL is not rendered yet", () => {
   // A send from a new session makes its chat current and writes its URL; the
   // page still renders the new session until that URL lands.
@@ -93,7 +107,7 @@ describe("going to a new session while a sent chat's URL is not rendered yet", (
   test("leaves a rendered chat to the page", () => {
     mockParams = new URLSearchParams("chatId=sent-chat");
     const { result } = renderHook(() => useAppPosition());
-    result.current.openNewSession();
+    act(() => result.current.openNewSession());
     expect(useChatSessionStore.getState().currentSessionId).toBe("sent-chat");
   });
 });

@@ -77,9 +77,13 @@ function sanitizeFilename(name: string): string {
 export async function exportChatSession(
   chatSessionId: string,
   chatName: string,
-  format: ChatExportFormat
+  format: ChatExportFormat,
+  // A reader of a shared chat reads its shared copy.
+  shared = false
 ): Promise<void> {
-  const response = await fetch(`/api/chat/get-chat-session/${chatSessionId}`);
+  const response = await fetch(
+    `/api/chat/get-chat-session/${chatSessionId}${shared ? "?is_shared=True" : ""}`
+  );
   if (!response.ok) {
     throw new Error(`Failed to fetch chat session: ${response.status}`);
   }

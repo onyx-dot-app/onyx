@@ -1,4 +1,10 @@
-import { act, render, screen, within } from "@tests/setup/test-utils";
+import {
+  act,
+  render,
+  screen,
+  setupUser,
+  within,
+} from "@tests/setup/test-utils";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import type { Message } from "@/app/app/types";
 import type { LlmManager } from "@/lib/hooks";
@@ -142,9 +148,28 @@ test("the read-only model label is the toolbar's last control", () => {
   expect(toolbarButtons().at(-1)).toHaveTextContent("GPT-5");
 });
 
+test("with no text-to-speech model, the toolbar has no read-aloud button", () => {
+  renderToolbar({ messageId: 2 });
+
+  expect(screen.queryByTestId("AgentMessage/tts-button")).toBeNull();
+});
+
+test("a read-only toolbar offers no feedback", () => {
+  renderToolbar({ messageId: 2, currentModelName: "GPT-5" });
+
+  expect(
+    screen.queryByRole("button", { name: "Good Response" })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Bad Response" })
+  ).not.toBeInTheDocument();
+  expect(screen.getByTestId("AgentMessage/copy-button")).toBeInTheDocument();
+});
+
 test("feedback exposes the saved vote and the branch endpoints disable only the unavailable direction", () => {
   renderToolbar({
     currentFeedback: "like",
+    llmManager: createLlmManager(),
     includeMessageSwitcher: true,
     currentMessageInd: 0,
     otherMessagesCanSwitchTo: [2, 3],

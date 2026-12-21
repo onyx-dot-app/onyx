@@ -19,11 +19,6 @@ Firecracker micro-VM on a KVM node, or a configured container backend
 user never manages the sandbox. Sessions save to object storage and restore on
 the next use.
 
-Craft's OpenCode pod and Docker managers were removed. The old
-`onyxdotapp/sandbox` image (`backend/onyx/server/features/sandbox/image/`)
-and its Python sidecar daemon stay in the repository and CI still builds the
-image, but no backend code starts it.
-
 The agent can reach the public internet through the egress proxy. It cannot
 reach cluster or host services other than the Onyx API and the MCP servers
 that the proxy allows.
@@ -62,13 +57,114 @@ This component owns:
   agent forwards each `Sandboxd` call, routed by the `x-sandbox-id` metadata,
   over mTLS and then vsock, without decoding it. The guest daemon runs as
   root, but it runs each command as the sandbox user (uid 1000,
-  `--command-user`). `BrowserStart` and `BrowserStop` run one headless
-  Chrome per VM, owned by the daemon outside the command cgroups, so it
-  outlives each command; clients attach to its DevTools (CDP) port. With
-  Chrome it starts the browser service, which owns the tabs of each chat,
-  and relays vsock port 3011 to it. The API server reaches the service
+  `--command-user`). `BrowserStart` and `BrowserStop` run the browser
+  service, which owns the tabs of each chat, and the one headless Chrome per
+  VM that the service launches over a pipe (no DevTools port). The daemon
+  owns both outside the command cgroups, so they outlive each command. They
+  run as the `onyx-browser` user (uid 900), and the profile session
+  directory belongs to that user (mode 0700), so no command of the sandbox
+  user can drive Chrome or read the cookies (root commands, with
+  `--command-user=`, are trusted). Chrome runs with its sandbox in a VM. The browser
+  writes nothing in a chat's directory except `downloads/`, which
+  `BrowserStart(chat_session_id)` makes with the browser user's group: a
+  snapshot returns its screenshot as data and the API server writes it
+  (`SandboxBrowser.call`). The browser never opens a chat file: for an
+  upload the API server calls `BrowserStageUpload`, and the daemon (root)
+  copies the chat files that the command user can read into a folder of
+  that chat that only the browser user can open (at most 50 MiB and 20
+  files in all, the same caps in the daemon, the service and the file
+  chooser route; the waiting copies share 200 MiB and 1024 files and
+  folders). The file chooser route writes the viewer's files to
+  `browser-uploads/<8 hex>/` of the chat first, one new folder per file;
+  when a write or the stage fails, it deletes those folders with their
+  files (a recursive `delete_file`). An agent upload stages its files in the
+  same `browser_call` (`upload_paths`), on the VM instance that it dials,
+  in the call's time budget, and a stop of the turn ends the staging. The
+  service takes a staged file only for the chat of its folder. The profile session is private to the browser user
+  from the time it appears, also on a restore (`browser_profile`, or the
+  session named by the `Init` sandbox ID when a node agent drops the flag). A profile
+  that an older daemon left open to commands is replaced by a private copy at
+  the next launch; when a process can still write one of its files, the launch
+  fails and the profile stays as it was. Before
+  the profile restore and `BrowserStart`, the API server checks the daemon's
+  `Health.browser_service_protocol` and restores the profile on that same
+  VM instance, so an older image does not get the saved sign-ins from this
+  API server. Exception: the check runs once per instance, and a
+  browser-started marker that an older API server wrote for a running VM
+  skips it, so that VM keeps the profile that it already has until
+  `BrowserStart` refuses its protocol. When the protocol changes, stop or
+  drain the VMs of the older image during the rollout. The daemon
+  relays vsock port 3011 to the service. The daemon accepts vsock
+  connections (its API port and 3011) only from the host (CID 2), so no
+  process in the guest reaches the service through vsock loopback. The API server reaches the service
   through the node agent's `Dial`, in the service's length-prefixed frames:
-  one exchange per agent browser call (`HarnessSandbox.browser_call`), and
+  one exchange per agent browser call (`HarnessSandbox.browser_call`; a
+  call with `origins` acts only on a tab whose main frame is on one of
+  those sites, see code-execution.md. This is a site approval, not a network
+  allowlist: `navigate` and `open` in the current tab check the URL or
+  history destination before the tab moves; `open` with a new tab checks
+  it after the tab exists and before its request, since a takeover can come
+  while the tab opens. One rule covers redirects, popups and scripts that
+  move other windows (`withSiteGuard` and `checkDocumentRequest`): while
+  a chat has agent writes with `origins` (guarded
+  writes) running, no page of that chat (tab or popup) requests a
+  main-frame document of a site that none of those writes allows. The
+  check is a browser-wide CDP `Fetch` on the browser session, since
+  Playwright routes do not see redirects. A blocked request fails the
+  chat's running guarded writes with `site_not_allowed`, and the page shows
+  Chrome's error page. Iframes and subresources are not checked, and pages
+  of other chats are not checked. A tab that a viewer controls goes to any
+  site, but a takeover frees the tab only after the guarded writes of its
+  chat that ran at that time end, and the viewer's input waits behind
+  them. Until the agent work that runs at the takeover ends, the `control`
+  message to the new owner has `waiting: true`, and the panel says
+  "Taking control after Onyx's current action ends…". Only a change of owner resets this: a takeover that another
+  viewer's control refuses leaves the owner free. With no guarded write,
+  nothing is blocked: the next agent call checks the site of its own page.
+  One case needs more: a popup's first
+  request can leave after the write that opened it ends, so a page that a
+  guarded write opens keeps that write's sites until it commits a document
+  with a URL other than about:blank (`openingPopups`), or until an agent
+  write uses it. An empty `origins` list allows no site, also in this
+  record. A dialog answer (`dialog` with `origins`) is a guarded write too,
+  but it does not wait in the tab's queue: the action that opened the
+  dialog can still hold it. The answer resumes page script, so each page of
+  the chat that a viewer does not hold (also a popup that is not a tab yet)
+  keeps the answer's sites until its next document commits or an agent
+  write uses it (`answeredPages`). A page that a page with either record
+  opens gets that record in `openingPopups`, also after the write or answer
+  ends, so nested popups keep it too. When
+  the script asks the dialog's page at once to go to another site, the call
+  waits for the refusal and fails with `site_not_allowed`.
+  The site of a main frame is its URL's origin; a URL with no origin
+  (about:blank, data:) uses the origin that Chrome gives the main frame's
+  page context (`Runtime.executionContextCreated`), so a blank popup counts
+  as its opener's site and a new blank tab as no site, and a dialog in a
+  blank popup can be answered (no page script runs while a dialog is
+  open). Without that event the service reads `self.origin` in an isolated
+  world, within the call's time. A snapshot with `origins` is refused
+  when the main frame loads another document while it reads, a wait holds
+  only when its condition holds on one document of an approved site, and
+  status reads the tab's URL, title and dialog after the site lookup and
+  shows no content when the document changed meanwhile. Each tab result
+  that hides content (`freshTabJson`) has `redacted: true` and a
+  `redactedReason`, so the model does not take the empty title for a page
+  that still loads. A
+  new main-frame document clears the tab's title, so a tab on an approved
+  site never shows the title of the site before it. Subresources, frames and the live view
+  between agent calls are not blocked. A takeover (Take control or New tab) writes `<profile>/onyx-signed-in`
+  before the user gets control and fails if the write fails; "clear browser
+  data" deletes it with the profile. After the service closes Chrome
+  cleanly, it writes `onyx-profile-version`: a hash of `Local State`,
+  `Preferences` and the cookies. Before Chrome starts, a profile with data
+  gets the marker unless the stamp matches, so a profile that an older
+  service used (a release before the marker, or a rollback) asks from the
+  first call; the stamp is then removed, so a kill leaves none. The daemon
+  reads `service_protocol` from the running service (a `protocol` hello;
+  a service without it gives 0), so a root drive with a new daemon and an
+  older service does not report 3, and `BrowserStart` refuses an older
+  protocol. Without session saves no idle stop restarts the sandbox, so the
+  refusal tells the user to ask an admin (`DaemonHarnessSandbox._older_image`)), and
   one long stream per live view (`open_browser_stream`), which the chat's
   browser websocket route pumps to the owner's browser. The view re-reads the
   session cookie and the user at each lease renewal and closes on a logout,
@@ -94,12 +190,8 @@ Neighbours:
 
 ## Architecture
 
-The userspace image in `deployment/craft-runtime/` is the harness image. The
-old `onyxdotapp/sandbox` image (`backend/onyx/server/features/sandbox/image/`)
-is not used to start a sandbox; the harness image copies
-`backend/onyx/server/features/sandbox/image/firewall-init.sh`,
-`backend/onyx/server/features/sandbox/image/install-browser.sh` and the
-pptx templates from it. The harness image is
+`deployment/craft-runtime/` owns both image targets, the firewall script,
+browser installer and presentation templates. The runtime target is
 an input to `deployment/craft-fc/rootfs/build-rootfs.sh`. It includes execution tools and
 assets, without OpenCode or the Python sidecar. The existing converter
 adds init, the static Go daemon and relay, overlays, and the rootfs manifest.
@@ -125,13 +217,16 @@ of it in memory admission (`--starting-mem-divisor`) and owns admission;
 placement only ranks nodes by free memory. Every VM has a Firecracker balloon
 with free page reporting.
 
-Rootfs delivery (Firecracker only): `.github/workflows/craft-fc-rootfs.yml` converts a
+Rootfs delivery (Firecracker only): `.github/workflows/sandbox-rootfs.yml` converts a
 `craft-runtime` tag with no egress CA and publishes
-`onyxdotapp/craft-fc-artifacts:rootfs-<version>`. The host agent DaemonSet copies
+`onyxdotapp/craft-fc-artifacts:rootfs-<version>`. The build source must be
+`craft-runtime:<tag>@<digest>`: the template name comes from that tag, and a
+digest alone gives `img-<hash>`, which no `SANDBOX_FC_TEMPLATE` selects. The publish boot check
+(`TestRootfsDeliveryKVM`, `KVM_RD_TEMPLATE_TAG`) fails on that. The host agent DaemonSet copies
 it into `<dataDir>/rootfs` with an init container (`craft.hostAgent.rootfs`).
 The chart takes `<version>` from `craft.hostAgent.rootfs.version` (default: the
-pinned `global.version`, else, with `global.version` latest, the chart `appVersion` from v6.0.0 on; `.github/workflows/helm-chart-releases.yml` stamps the newest stable
-Onyx tag there with `.github/scripts/chart-app-version.sh`) and sets `SANDBOX_FC_TEMPLATE` to it, so the drive
+pinned `global.version`, else, with `global.version` empty (the default) or latest, the chart `appVersion` from v6.0.0 on; `.github/workflows/helm-chart-releases.yml` stamps the newest stable
+Onyx tag there with `.github/scripts/chart-app-version.sh`, or the tag itself for a chart published from a release tag) and sets `SANDBOX_FC_TEMPLATE` to it, so the drive
 and the template tag move together (`onyx.craftFcRootfsVersion`). An explicit
 `craft.hostAgent.rootfs.image.tag` needs an explicit `configMap.SANDBOX_FC_TEMPLATE`
 (without it, `firecracker` fails the render and `auto` renders no Firecracker parts); the operator keeps those two aligned. Without
@@ -161,7 +256,7 @@ IPv6, image notes), `backend/onyx/server/features/sandbox/docker/README.md`
 (Docker backend), `deployment/helm/dev/README.md` (local kind cluster), and
 `microvm/RUNBOOKS.md` (Firecracker host agent alerts and node procedures).
 
-**Network lockdown.** `backend/onyx/server/features/sandbox/image/firewall-init.sh` sets IPv4 and IPv6
+**Network lockdown.** `deployment/craft-runtime/firewall-init.sh` sets IPv4 and IPv6
 OUTPUT policy to DROP and allows only loopback, established connections, TCP
 to the proxy, and the ICMPv6 types that IPv6 neighbour discovery needs. The
 craft-runtime `container` target installs it as `firewall-init`, and the
@@ -170,11 +265,9 @@ Docker runtime runs it as the container entrypoint. Network policies in
 enforces them. A change to these settings reaches new containers only;
 running ones keep their lockdown.
 
-**Skill size caps.** `backend/onyx/server/features/sandbox/image/sandbox_daemon/extract.py`
-holds `MAX_BUNDLE_BYTES` (900 MiB), which sets the run-time skill limit
-(`backend/onyx/skills/limits.py:SKILL_RUNTIME_MAX_BYTES`), and `MAX_FILE_BYTES`
-(25 MiB per file), which `backend/onyx/skills/skill_files.py` uses. Chat
-imports them, so the caps cannot drift.
+**Skill size caps.** `backend/onyx/skills/limits.py` sets the 900 MiB runtime
+limit. `backend/onyx/skills/skill_files.py` uses the same 25 MiB per-file limit
+as `backend/onyx/skills/bundle.py`.
 
 **Firecracker runtime (in progress, `SANDBOX_RUNTIME=firecracker` or `auto` only).**
 `backend/onyx/microvm/` is the api_server side of the micro-VM runtime:
@@ -559,7 +652,7 @@ Harness sandboxes (the agent harness runs outside the sandbox):
 ## Decisions
 
 - **Browser security updates do not wait for Debian.**
-  `backend/onyx/server/features/sandbox/image/install-browser.sh` pins
+  `deployment/craft-runtime/install-browser.sh` pins
   Chrome for Testing and verifies the selected archive with its architecture's
   checksum. `ods audit image --sbom /opt/chrome/browser.cdx.json` scans the
   explicit browser inventory with Grype alongside the OSV image scan. Findings
@@ -570,15 +663,17 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   not reset existing deadlines. PR audits scan vulnerabilities without update-policy access.
   Deployment audits enforce freshness and fail if policy is missing. Missing inventory fails every audit.
   Stale observations warn while recorded deadlines remain enforced.
-  Deployment records sandbox audit status separately and requires success before
-  sandbox publication, including reuse of an existing context image.
+  The release workflow scans both final images by digest. The `audit-gate` job requires
+  every selected audit to pass before any release tag is applied. The container
+  audit checks the shared Chrome and npm inventories and supplies the sandbox SARIF report.
+  `deployment/craft-runtime/npm-inventory.sh` records installed global and browser service dependencies.
+  OSV must return every installed npm version in the inventory.
+  CVE Alerts and local ODS scan the runtime, container and converted guest filesystem.
   `.github/workflows/cve-tracking.yml` observes releases independently of pin PRs.
   `.github/workflows/update-browsers.yml` uses the shared task-PR workflow
-  to update main and the four newest release lines every four hours. Release
-  lines cut before the sandbox rename keep the image under the old `build/`
-  path, so the browser scripts and the CVE
-  digest check try that path too. Remove the fallback once no supported
-  release line has it.
+  to update main and the four newest release lines every four hours. Older
+  branches use one of two earlier sandbox image directories
+  for the installer. Keep those paths while those lines receive updates.
 
 - **One sandbox per user, not per session.** A user's chat sessions share one
   VM or container, in separate session directories.
@@ -589,16 +684,13 @@ Harness sandboxes (the agent harness runs outside the sandbox):
 
 - Docker mode mounts the host Docker socket in the API server and background
   worker. Only enable it on hosts you control (see the sandbox `README.md`).
-- The old `onyxdotapp/sandbox` image, its Python sidecar daemon
-  (`backend/onyx/server/features/sandbox/image/sandbox_daemon/`) and its
-  OpenCode files are still built by CI with no backend caller.
 
 ---
 
 ## Dependencies
 
 - [[sandbox-egress-proxy]]: the proxy all sandbox traffic goes through; its CA
-  is installed by `backend/onyx/server/features/sandbox/image/firewall-init.sh`.
+  is installed by `deployment/craft-runtime/firewall-init.sh`.
 - [[file-store-and-user-files]]: snapshot archives under
   `FileOrigin.SANDBOX_SNAPSHOT`.
 - [[background-jobs]]: the harness session purge task on the `sandbox` queue.
@@ -628,7 +720,16 @@ Harness sandboxes (the agent harness runs outside the sandbox):
 
 ## Verification
 
-- Integrated harness image: `deployment/craft-runtime/check-kvm.sh` converts
+- `.github/workflows/pr-sandbox-tests.yml` selects Compose, root drive, host agent,
+  container backend and KVM smoke tests on each ready PR. The `sandbox-required`
+  check waits for the selected suites. The merge queue selects and runs the fast suites again
+  against the queued changes.
+  Full KVM reports separately on the ready stack tip.
+- Host agent: `.github/workflows/pr-sandbox-host-agent-kvm-tests.yml` runs smoke tests
+  on microVM changes and the full suite for changes to the KVM harness and its integrations.
+  Nightly and version-tag runs use the full suite. Manual runs can select either suite.
+- Integrated harness image: `.github/workflows/pr-sandbox-runtime-tests.yml` runs on relevant
+  pull requests, pushes to main and manual requests. `deployment/craft-runtime/check-kvm.sh` converts
   the image and runs the daemon, init, restore, and tool smoke tests on x86
   KVM with the pinned guest kernel. Container smoke and rootfs conversion
   alone do not establish VM tool coverage.
@@ -636,12 +737,10 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   daemon in the `container` target (as uid 1000, and through `firewall-init`)
   and calls it over TLS (`microvm/internal/guestd/containertest`).
   `CHECK_CONTAINER_RUNTIME` runs it on another OCI runtime, such as `runsc`.
-- Container harness backend: `.github/workflows/pr-craft-container-backend-tests.yml`
+- Container harness backend: `.github/workflows/pr-sandbox-container-backend-tests.yml`
   builds that image and runs `backend/tests/external_dependency_unit/sandbox_container`
-  against Docker and kind. Its `gvisor` job does not block; the results are in
+  against Docker and kind. Nightly and manual runs also probe gVisor. See
   `deployment/craft-runtime/README.md`.
-- Unit: `backend/tests/unit/onyx/server/features/sandbox/` and
-  `backend/tests/unit/onyx/server/features/craft/sandbox/` (the image's
-  firewall, guest-side sidecar daemon and Compose overlay).
+- Unit: `backend/tests/unit/onyx/server/features/sandbox/`, including firewall and Compose tests.
 - Helm callbacks and pod specs: `backend/tests/external_dependency_unit/craft_helm/`.
 - No test catches [[#pods-watch-rbac]] against a real cluster.

@@ -12,7 +12,7 @@ import { Presence } from "@opal/components";
 import { SvgListTree } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { prefersReducedMotion } from "@opal/utils";
-import { StopReason } from "@/app/app/services/streamingModels";
+import { type Packet, StopReason } from "@/app/app/services/streamingModels";
 import { FullChatState } from "@/lib/timeline/chat/message/messageComponents/types";
 import {
   TurnGroup,
@@ -35,7 +35,7 @@ import {
 } from "@/lib/timeline/components/RunStep";
 import { TimelineRoot } from "@/lib/timeline/components/primitives/TimelineRoot";
 import { ChatStep } from "@/lib/timeline/chat/ChatStep";
-import type { TimelineEntryStatus } from "@/lib/timeline/types";
+import type { TimelineEntryStatus, StepNote } from "@/lib/timeline/types";
 import type { AwaitingUser } from "@/lib/chat/toolApprovals";
 import { useStepPresentations } from "@/lib/chat/hooks";
 
@@ -52,6 +52,7 @@ const HANDOVER_MS = 300;
 type RunLayout = "hoisted" | "handover" | "collapsed";
 
 export interface AgentTimelineProps {
+  activeWait?: Packet;
   /** Turn groups from usePacketProcessor */
   turnGroups: TurnGroup[];
   /** Chat state for rendering content */
@@ -90,6 +91,7 @@ function areAgentTimelinePropsEqual(
   next: AgentTimelineProps
 ): boolean {
   return (
+    prev.activeWait === next.activeWait &&
     prev.turnGroups === next.turnGroups &&
     prev.stopPacketSeen === next.stopPacketSeen &&
     prev.stopReason === next.stopReason &&
@@ -110,7 +112,7 @@ interface ChatRunStep {
   status: TimelineEntryStatus;
   step: TransformedStep;
   /** What the step's request waits for, or why its call did not run. */
-  note?: string;
+  note?: StepNote;
   /** The call's name while it waits or after it did not run, from its
    *  request. */
   neutralTitle?: string;
@@ -118,6 +120,7 @@ interface ChatRunStep {
 
 /** One run of a chat response's steps, on the shared run card. */
 export const AgentTimeline = React.memo(function AgentTimeline({
+  activeWait,
   turnGroups,
   chatState,
   stopPacketSeen = false,
@@ -130,7 +133,7 @@ export const AgentTimeline = React.memo(function AgentTimeline({
   isFirstRun = true,
   stepOpenState: sharedOpenState,
 }: AgentTimelineProps) {
-  const { headerText, userStopped } = useTimelineHeader(
+  const { headerText: stepHeader, userStopped } = useTimelineHeader(
     turnGroups,
     stopReason,
     codeModeWorking,
@@ -146,13 +149,31 @@ export const AgentTimeline = React.memo(function AgentTimeline({
     runSteps,
     stopPacketSeen,
     userStopped
-  ).map((presentation) => ({ id: presentation.step.key, ...presentation }));
+  ).map((presentation) => ({
+    id: presentation.step.key,
+    ...presentation,
+    status:
+      activeWait && presentation.step.packets.includes(activeWait)
+        ? "waiting"
+        : presentation.status,
+  }));
   // A request whose call shows no step keeps the run's waiting card.
-  const waitShownByStep = steps.some((step) => step.status === "waiting");
+  const waitShownByStep = steps.some(
+    (step) => step.status === "waiting" && step.note
+  );
+  // The root stream ends at a wait for subagents, but the answer is not done.
+  const waitingForAgents =
+    activeWait !== undefined &&
+    steps.some(({ step }) => step.packets.includes(activeWait));
+  const tTimeline = useTranslations("chat.messages.timeline");
+  const headerText = waitingForAgents
+    ? tTimeline("agentTool.wait.running")
+    : stepHeader;
   // The run works until the stream ends or text follows it. A wait for an
   // approval or an answer keeps it working after text.
   const isActive =
-    !stopPacketSeen && (!hasDisplayContent || awaitingUser !== null);
+    waitingForAgents ||
+    (!stopPacketSeen && (!hasDisplayContent || awaitingUser !== null));
   // A finished run says what it did by kind, in the order it first did each:
   // "Searched the web, ran 2 commands".
   const tSummary = useTranslations("chat.messages.timeline.runSummary");
@@ -167,6 +188,8 @@ export const AgentTimeline = React.memo(function AgentTimeline({
       if (kind) counts.set(kind, (counts.get(kind) ?? 0) + 1);
     }
     if (counts.size === 0) return undefined;
+    // A run that changed memory says so, whatever it also read.
+    if (counts.has("memory")) counts.delete("memoryRead");
     // A run of only knowledge-base queries says so. Among other kinds, the
     // queries count as commands, as they always have.
     if (counts.size > 1 && counts.has("query")) {
@@ -300,7 +323,7 @@ export const AgentTimeline = React.memo(function AgentTimeline({
   const stepCards = (
     <RunStepOpenContext.Provider value={stepOpenState}>
       <TimelineRoot>
-        <Section alignItems="stretch" gap={2} height="auto">
+        <Section alignItems="stretch" gap={1} height="auto">
           {steps.slice(0, MAX_HOISTED_STEPS).map((runStep) => (
             // A step that arrives while the run works rises in; a saved run's
             // steps appear at once.

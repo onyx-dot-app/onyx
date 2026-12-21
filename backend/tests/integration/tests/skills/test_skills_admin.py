@@ -181,7 +181,7 @@ def test_create_skill_201_persists_row_group_shares_bundle(
 def test_create_skill_rejects_the_onyx_name(admin_user: DATestUser) -> None:
     reserved = "onyx"
     with pytest.raises(httpx2.HTTPStatusError) as exc_info:
-        SkillManager.create_custom(admin_user, name=reserved)
+        SkillManager.create_custom(admin_user, name=reserved, filename="unrelated.zip")
     response = exc_info.value.response
     assert response.status_code == 400
     body = response.json()

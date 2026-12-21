@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
+  Badge,
   Button,
   Collapsible,
   InputSingleSelect,
@@ -21,9 +22,11 @@ import type {
 import {
   SPEC_MAX_SIZE_KB,
   restBaseUrl,
+  serverVariable,
   specTextTooLarge,
   specBaseUrl,
 } from "@/sections/integrations/detectApi";
+import { fetchErrorDetail } from "@/lib/fetcher";
 
 /** The REST endpoint form: a base URL and one endpoint per line. */
 export interface RestDraft {
@@ -54,30 +57,70 @@ interface RestEndpointFieldsProps {
   /** A refused or failed import; the parent blocks Save while it is set. */
   importError: string | null;
   onImportErrorChange: (importError: string | null) => void;
+  /** Shown under the Base URL, such as a URL that Onyx guessed. */
+  baseUrlWarning?: string;
+  /** Replaces the endpoint lines, such as the operation picker of a large
+   * spec. */
+  endpoints?: ReactNode;
+  /** The operations that a detected spec could not turn into endpoints. */
+  initialSkipped?: string[];
+  /** Where the spec came from, such as its URL or file name, when the URL
+   * check already imported it: it shows read-only, and Replace shows the
+   * import. */
+  spec?: string;
 }
 
 export default function RestEndpointFields({
   draft,
-  onChange,
+  onChange: changeDraft,
   lineErrors,
   showErrors,
   endpointsRequired,
   disabled,
-  onImportingChange,
+  onImportingChange: reportBusy,
   importError,
-  onImportErrorChange,
+  onImportErrorChange: reportImportError,
+  baseUrlWarning,
+  endpoints,
+  initialSkipped = [],
+  spec,
 }: RestEndpointFieldsProps) {
   const t = useTranslations("admin.integrations.add.rest");
   const tAdd = useTranslations("admin.integrations.add");
   const [specUrl, setSpecUrl] = useState("");
+  const [replacing, setReplacing] = useState(false);
   // Save drops the actions of these operations, so show them before Save.
-  const [skipped, setSkipped] = useState<string[]>([]);
+  const [skipped, setSkipped] = useState(initialSkipped);
   const [rejected, setRejected] = useState(false);
   // The control whose failure `importError` shows; each control clears only its own.
   const [errorSource, setErrorSource] = useState<"file" | "url" | null>(null);
   // True from a file pick until its text arrives, so an empty or unreadable
   // file is told apart from the clear button, which also reports "".
   const readingFileRef = useRef(false);
+  // A Cancel mounts the fields again. The old fields then stop reporting to
+  // the page, and end the busy state that they reported.
+  const mounted = useRef(true);
+  const busy = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (busy.current) reportBusy(false);
+    };
+  }, []);
+  const onChange = (next: RestDraft) => {
+    if (mounted.current) changeDraft(next);
+  };
+  const onImportingChange = (next: boolean) => {
+    busy.current = next;
+    if (mounted.current) reportBusy(next);
+  };
+  const onImportErrorChange = (next: string | null) => {
+    if (mounted.current) reportImportError(next);
+  };
+  const variable = serverVariable(draft.baseUrl);
+  const variableHint =
+    variable !== null ? t("baseUrl.variable", { variable }) : undefined;
 
   async function runImport(
     body: { openapi_document: string } | { spec_url: string }
@@ -85,6 +128,7 @@ export default function RestEndpointFields({
     onImportingChange(true);
     try {
       const view = await importOpenApiSpec(body);
+      if (!mounted.current) return;
       setSkipped(view.skipped);
       // Saving a spec with no endpoints would drop every current action.
       if (view.endpoints.length === 0) {
@@ -92,7 +136,9 @@ export default function RestEndpointFields({
         onImportErrorChange(t("import.noActions"));
         return;
       }
-      const specUrl = "spec_url" in body ? body.spec_url : null;
+      // Onyx can find the spec under the URL or after a redirect.
+      const specUrl =
+        "spec_url" in body ? (view.spec_url ?? body.spec_url) : null;
       // A file gives no URL to resolve a relative server against, and a spec
       // with no single server gives no URL, so the Base URL stays.
       onChange({
@@ -106,9 +152,7 @@ export default function RestEndpointFields({
       toast.success(t("import.done", { count: view.endpoints.length }));
     } catch (error) {
       setErrorSource("spec_url" in body ? "url" : "file");
-      onImportErrorChange(
-        error instanceof Error ? error.message : t("import.failed")
-      );
+      onImportErrorChange(fetchErrorDetail(error) ?? t("import.failed"));
     } finally {
       onImportingChange(false);
     }
@@ -116,98 +160,125 @@ export default function RestEndpointFields({
 
   return (
     <>
-      <InputVertical
-        title={t("import.title")}
-        description={t("import.description")}
-        suffix="optional"
-        error={importError ?? undefined}
-      >
-        <Section gap={2} alignItems="stretch" height="auto">
-          <Section flexDirection="row" gap={1} height="auto">
-            <InputSingleUpload
-              accept=".json,.yaml,.yml,application/json,application/yaml,text/yaml"
-              placeholder={t("import.upload")}
-              variant={disabled ? "disabled" : "primary"}
-              maxSizeKb={SPEC_MAX_SIZE_KB}
-              onFileSizeExceeded={() => {
-                setRejected(true);
-                setErrorSource("file");
-                onImportErrorChange(tAdd("api.tooLarge"));
-              }}
-              // Called before setValue, which may start an import.
-              onReadingChange={(reading) => {
-                if (reading) readingFileRef.current = true;
-                onImportingChange(reading);
-              }}
-              setValue={(text) => {
-                const fromFile = readingFileRef.current;
-                readingFileRef.current = false;
-                // A blank or unreadable file is a failed import; a clear
-                // keeps the current spec.
-                const failed = !text.trim() && (fromFile || text !== "");
-                setRejected(failed);
-                const over = specTextTooLarge(text);
-                if (over || failed) {
-                  setErrorSource("file");
-                  onImportErrorChange(
-                    over ? tAdd("api.tooLarge") : t("import.failed")
-                  );
-                } else if (errorSource === "file") {
-                  setErrorSource(null);
-                  onImportErrorChange(null);
-                }
-                if (!over && text.trim())
-                  void runImport({ openapi_document: text });
-              }}
-            />
-            {rejected && errorSource === "file" && importError !== null && (
+      {spec !== undefined && !replacing ? (
+        <InputVertical mutedTitle title={t("import.chosenTitle")}>
+          <Section gap={2} alignItems="stretch" height="auto">
+            <Section flexDirection="row" gap={2} height="auto">
+              <InputTypeIn
+                aria-label={t("import.chosenTitle")}
+                value={spec}
+                variant="readOnly"
+              />
               <Button
                 type="button"
-                size="sm"
-                prominence="tertiary"
-                icon={SvgX}
-                aria-label={tAdd("api.upload.remove")}
-                onClick={() => {
-                  setRejected(false);
-                  setErrorSource(null);
-                  onImportErrorChange(null);
+                prominence="secondary"
+                disabled={disabled}
+                onClick={() => setReplacing(true)}
+              >
+                {t("import.replace")}
+              </Button>
+            </Section>
+            <SkippedOperations lines={skipped} />
+          </Section>
+        </InputVertical>
+      ) : (
+        <InputVertical
+          mutedTitle
+          title={t("import.title")}
+          description={t("import.description")}
+          suffix="optional"
+          error={importError ?? undefined}
+        >
+          <Section gap={2} alignItems="stretch" height="auto">
+            <Section flexDirection="row" gap={1} height="auto">
+              <InputSingleUpload
+                accept=".json,.yaml,.yml,application/json,application/yaml,text/yaml"
+                placeholder={t("import.upload")}
+                variant={disabled ? "disabled" : "primary"}
+                maxSizeKb={SPEC_MAX_SIZE_KB}
+                onFileSizeExceeded={() => {
+                  setRejected(true);
+                  setErrorSource("file");
+                  onImportErrorChange(tAdd("api.tooLarge"));
+                }}
+                // Called before setValue, which may start an import.
+                onReadingChange={(reading) => {
+                  if (reading) readingFileRef.current = true;
+                  onImportingChange(reading);
+                }}
+                setValue={(text) => {
+                  if (!mounted.current) return;
+                  const fromFile = readingFileRef.current;
+                  readingFileRef.current = false;
+                  // A blank or unreadable file is a failed import; a clear
+                  // keeps the current spec.
+                  const failed = !text.trim() && (fromFile || text !== "");
+                  setRejected(failed);
+                  const over = specTextTooLarge(text);
+                  if (over || failed) {
+                    setErrorSource("file");
+                    onImportErrorChange(
+                      over ? tAdd("api.tooLarge") : t("import.failed")
+                    );
+                  } else if (errorSource === "file") {
+                    setErrorSource(null);
+                    onImportErrorChange(null);
+                  }
+                  if (!over && text.trim())
+                    void runImport({ openapi_document: text });
                 }}
               />
-            )}
+              {rejected && errorSource === "file" && importError !== null && (
+                <Button
+                  type="button"
+                  size="sm"
+                  prominence="tertiary"
+                  icon={SvgX}
+                  aria-label={tAdd("api.upload.remove")}
+                  onClick={() => {
+                    setRejected(false);
+                    setErrorSource(null);
+                    onImportErrorChange(null);
+                  }}
+                />
+              )}
+            </Section>
+            <Section flexDirection="row" gap={2} height="auto">
+              <InputTypeIn
+                aria-label={t("import.url")}
+                placeholder={t("import.urlPlaceholder")}
+                value={specUrl}
+                variant={disabled ? "disabled" : "primary"}
+                onChange={(event) => {
+                  setSpecUrl(event.target.value);
+                  if (!event.target.value.trim() && errorSource === "url") {
+                    setErrorSource(null);
+                    onImportErrorChange(null);
+                  }
+                }}
+              />
+              <Button
+                type="button"
+                prominence="secondary"
+                disabled={disabled || !specUrl.trim()}
+                onClick={() => void runImport({ spec_url: specUrl.trim() })}
+              >
+                {t("import.submit")}
+              </Button>
+            </Section>
+            <SkippedOperations lines={skipped} />
           </Section>
-          <Section flexDirection="row" gap={2} height="auto">
-            <InputTypeIn
-              aria-label={t("import.url")}
-              placeholder={t("import.urlPlaceholder")}
-              value={specUrl}
-              variant={disabled ? "disabled" : "primary"}
-              onChange={(event) => {
-                setSpecUrl(event.target.value);
-                if (!event.target.value.trim() && errorSource === "url") {
-                  setErrorSource(null);
-                  onImportErrorChange(null);
-                }
-              }}
-            />
-            <Button
-              type="button"
-              prominence="secondary"
-              disabled={disabled || !specUrl.trim()}
-              onClick={() => void runImport({ spec_url: specUrl.trim() })}
-            >
-              {t("import.submit")}
-            </Button>
-          </Section>
-          <SkippedOperations lines={skipped} />
-        </Section>
-      </InputVertical>
+        </InputVertical>
+      )}
       <InputVertical
+        mutedTitle
         title={t("baseUrl.title")}
         error={
           showErrors && !restBaseUrl(draft.baseUrl)
-            ? t("baseUrl.required")
+            ? (variableHint ?? t("baseUrl.required"))
             : undefined
         }
+        warning={variableHint ?? baseUrlWarning}
       >
         <InputTypeIn
           aria-label={t("baseUrl.title")}
@@ -219,31 +290,16 @@ export default function RestEndpointFields({
           }
         />
       </InputVertical>
-      <EndpointLinesField
-        value={draft.endpoints}
-        onChange={(endpoints) => onChange({ ...draft, endpoints })}
-        lineErrors={lineErrors}
-        showErrors={showErrors && endpointsRequired}
-        disabled={disabled}
-      />
+      {endpoints ?? (
+        <EndpointLinesField
+          value={draft.endpoints}
+          onChange={(lines) => onChange({ ...draft, endpoints: lines })}
+          lineErrors={lineErrors}
+          showErrors={showErrors && endpointsRequired}
+          disabled={disabled}
+        />
+      )}
     </>
-  );
-}
-
-/** The spec operations that an import could not turn into endpoints. */
-export function SkippedOperations({ lines }: { lines: string[] }) {
-  const t = useTranslations("admin.integrations.add");
-  if (lines.length === 0) return null;
-  return (
-    <Collapsible title={t("detected.skippedTitle")} defaultOpen={false}>
-      <Section gap={1} alignItems="stretch" height="auto">
-        {lines.map((line) => (
-          <Text key={line} as="p" font="secondary-body" color="text-03">
-            {line}
-          </Text>
-        ))}
-      </Section>
-    </Collapsible>
   );
 }
 
@@ -317,6 +373,94 @@ export function serializeEndpointRow(row: EndpointRow): string {
   // being empty, because the server skips an empty line.
   const words = path ? [row.method, path, name] : [row.method ?? "?"];
   return words.filter(Boolean).join(" ");
+}
+
+export interface ParsedEndpointLine {
+  method: string;
+  /** The path without its query parameter names. */
+  path: string;
+  /** Empty when the operation has no summary. */
+  summary: string;
+}
+
+/** Reads an endpoint line, `METHOD /path?query1&query2 Summary`, as the
+ * server writes it. Null for a line in another shape. */
+export function readEndpointLine(line: string): ParsedEndpointLine | null {
+  const { method, path, name } = parseEndpointLine(line);
+  if (method === null || !path.startsWith("/")) return null;
+  return {
+    method,
+    path: path.split("?")[0] ?? path,
+    summary: name.trim(),
+  };
+}
+
+/** The method tag and the path of an endpoint line, on one line. A line in
+ * another shape shows as it is. */
+export function EndpointMethodPath({ line }: { line: string }) {
+  const parsed = readEndpointLine(line);
+  if (!parsed) {
+    return (
+      <Text
+        as="p"
+        font="secondary-mono"
+        color="text-03"
+        maxLines={1}
+        overflowTooltip
+      >
+        {line}
+      </Text>
+    );
+  }
+  return (
+    <Section flexDirection="row" justifyContent="start" gap={2} height="auto">
+      {/* A fixed width, so that the paths of a list align. */}
+      <Section width={3.5} shrink={false} alignItems="start" height="auto">
+        <Badge title={parsed.method} />
+      </Section>
+      <Text font="secondary-mono" color="text-03" maxLines={1} overflowTooltip>
+        {parsed.path}
+      </Text>
+    </Section>
+  );
+}
+
+/** The spec operations that an import could not turn into endpoints: one
+ * folded section, so a large spec does not fill the page with warnings. */
+export function SkippedOperations({ lines }: { lines: string[] }) {
+  const t = useTranslations("admin.integrations.add");
+  if (lines.length === 0) return null;
+  return (
+    <Collapsible
+      title={t("detected.skippedTitle")}
+      font="main-ui-action"
+      defaultOpen={false}
+      rightChildren={
+        <Text font="secondary-body" color="status-warning-05">
+          {t("detected.skipped", { count: lines.length })}
+        </Text>
+      }
+    >
+      <Section gap={0.5} alignItems="stretch" height="auto">
+        {lines.map((line) => {
+          // An import line reads "METHOD /path: reason".
+          const split = line.indexOf(": ");
+          const operation = split < 0 ? line : line.slice(0, split);
+          const reason = split < 0 ? "" : line.slice(split + 2);
+          return (
+            <Section key={line} gap={0.5} alignItems="stretch" height="auto">
+              <EndpointMethodPath line={operation} />
+              {reason && (
+                <Text as="p" font="secondary-body" color="text-03">
+                  {reason}
+                </Text>
+              )}
+            </Section>
+          );
+        })}
+      </Section>
+    </Collapsible>
+  );
 }
 
 export function parseEndpointLines(value: string): EndpointRow[] {
@@ -420,6 +564,7 @@ export function EndpointLinesField({
 
   return (
     <InputVertical
+      mutedTitle
       title={t("endpoints.title")}
       description={t("endpoints.description")}
       rightChildren={

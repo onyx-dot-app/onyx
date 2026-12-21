@@ -78,10 +78,6 @@ export class AppShellPage {
     await this.page.getByRole("searchbox", { name: searchboxName }).hover();
   }
 
-  async hoverExploreAgents(): Promise<void> {
-    await this.exploreAgentsLink.hover();
-  }
-
   async foldSidebar(): Promise<void> {
     await this.closeSidebarButton.click();
   }

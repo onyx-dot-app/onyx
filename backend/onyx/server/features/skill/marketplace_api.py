@@ -24,13 +24,17 @@ from onyx.db.marketplace import (
     source_added_for,
 )
 from onyx.db.models import Marketplace, User
-from onyx.db.plugin import set_marketplace_default__no_commit
+from onyx.db.plugin import assert_can_create_plugins, set_marketplace_default__no_commit
 from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.staging import delete_files_best_effort
 from onyx.integrations.github_auth import github_authorization_for
-from onyx.integrations.plugin_needs import can_set_up_integrations, member_need_views
+from onyx.integrations.plugin_needs import (
+    can_add_own_integrations,
+    can_set_up_integrations,
+    member_need_views,
+)
 from onyx.integrations.service import list_member_integrations
 from onyx.server.features.skill.marketplace_models import (
     MarketplaceCreateRequest,
@@ -305,7 +309,10 @@ def preview_marketplace(
     integrations = list_member_integrations(user, db_session, each_integration=True)
     for key, needs in needs_by_key.items():
         previews[key].needs = member_need_views(
-            needs, integrations, can_set_up_integrations(user)
+            needs,
+            integrations,
+            can_set_up_integrations(user),
+            can_add_own_integrations(user),
         )
     added_personal, added_company = source_added_for(
         config, user.id, db_session, default_branch
@@ -334,6 +341,7 @@ def create_marketplace(
 ) -> MarketplaceDetail:
     manager = _is_manager(user, http_request)
     _authorize_scope(request.scope, manager)
+    assert_can_create_plugins(user)
     config, default_branch = _source_config(
         request, github_authorization_for(user.id, db_session)
     )
@@ -405,6 +413,7 @@ def sync_marketplace_now(
 ) -> MarketplaceDetail:
     manager = _is_manager(user, http_request)
     _authorized_marketplace(marketplace_id, user, manager, db_session)
+    assert_can_create_plugins(user)
     _request_sync(marketplace_id, background_tasks, db_session)
     return _detail(
         _authorized_marketplace(marketplace_id, user, manager, db_session),
@@ -449,6 +458,8 @@ def replace_marketplace_login(
 ) -> MarketplaceDetail:
     manager = _is_manager(user, http_request)
     _authorized_marketplace(marketplace_id, user, manager, db_session)
+    # Replace login starts a sync, and a sync can add plugins.
+    assert_can_create_plugins(user)
     replace_marketplace_login__no_commit(marketplace_id, user.id, db_session)
     _request_sync(marketplace_id, background_tasks, db_session)
     return _detail(

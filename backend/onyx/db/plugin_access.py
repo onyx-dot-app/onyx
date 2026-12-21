@@ -51,7 +51,7 @@ from sqlalchemy.orm import InstrumentedAttribute, Session, aliased
 from sqlalchemy.sql.elements import KeyedColumnElement
 from sqlalchemy.sql.selectable import LateralFromClause, Select, Subquery
 
-from onyx.auth.permissions import has_permission
+from onyx.auth.permissions import has_global_permission, has_permission
 from onyx.db.enums import (
     AccountType,
     MarketplaceKind,
@@ -213,6 +213,15 @@ def not_others_personal_marketplace(user: User) -> ColumnElement[bool]:
             Marketplace.owner_user_id != user.id,
         )
     )
+
+
+def plugin_listed_for_user(user: User) -> ColumnElement[bool]:
+    """The plugins of the user's plugin list. An organization-wide
+    MANAGE_PLUGINS holder gets every plugin but those of another user's
+    personal GitHub marketplace. Others get the plugins that they can see."""
+    if has_global_permission(user, Permission.MANAGE_PLUGINS):
+        return not_others_personal_marketplace(user)
+    return Plugin.id.in_(visible_plugin_ids(user.id))
 
 
 def plugin_editable_by_user(user: User) -> ColumnElement[bool]:

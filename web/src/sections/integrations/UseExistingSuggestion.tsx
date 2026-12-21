@@ -13,6 +13,7 @@ import {
   integrationLogo,
   serverBrandLogo,
 } from "@/sections/integrations/integrationLogo";
+import { fetchErrorDetail } from "@/lib/fetcher";
 
 interface UseExistingSuggestionProps {
   serverName: string;
@@ -48,9 +49,7 @@ export default function UseExistingSuggestion({
       onLinked();
     } catch (failure) {
       toast.error(
-        failure instanceof Error && failure.message
-          ? failure.message
-          : t("failed", { name: match.name })
+        fetchErrorDetail(failure) ?? t("failed", { name: match.name })
       );
       setBusy(false);
     }

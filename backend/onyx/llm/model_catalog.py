@@ -480,7 +480,7 @@ def _model_in_section(
 # per-token API bill, so catalog pricing (and the cross-provider fallback scan,
 # which could match identically-named hosted models) must not apply. Admins
 # can still assign a rate via ModelCostOverride.
-_LOCAL_PROVIDERS = frozenset({"ollama_chat", "lm_studio"})
+_LOCAL_PROVIDERS = frozenset({"ollama_chat", "lm_studio", "mock"})
 
 
 # ---------------------------------------------------------------------------

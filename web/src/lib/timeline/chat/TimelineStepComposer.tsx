@@ -1,7 +1,7 @@
 import React from "react";
 import type { IconFunctionComponent } from "@opal/types";
 import { RunStep } from "@/lib/timeline/components/RunStep";
-import type { TimelineEntryStatus } from "@/lib/timeline/types";
+import type { TimelineEntryStatus, StepNote } from "@/lib/timeline/types";
 import { TimelineRendererOutput } from "./TimelineRendererComponent";
 
 export interface TimelineStepComposerProps {
@@ -12,7 +12,7 @@ export interface TimelineStepComposerProps {
   /** The step's key: its rows keep their open state in the run card. */
   stepId?: string;
   /** A short status on the first row, such as what the step waits for. */
-  note?: string;
+  note?: StepNote;
   /** The first row's title while the step waits or stopped: the call's name
    *  as its request names it. */
   neutralTitle?: string;

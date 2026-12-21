@@ -1,4 +1,98 @@
 {
+  "devMode": {
+    "guides": {
+      "edgeRails": "Kantenlinien",
+      "contentRails": "Inhaltslinien",
+      "textLinesAndPadding": "Textlinien und Innenabstand",
+      "title": "Visuelle Hilfslinien",
+      "configure": "Visuelle Hilfslinien konfigurieren",
+      "radius": "Radius",
+      "spacing": "Abstände",
+      "radiusValue": "R{value, number}",
+      "spacingValue": "{value, number} px",
+      "edge": "Kartenlinie",
+      "flow": "Chatblasenlinie",
+      "content": "Inhaltslinie",
+      "indent": "Einzugsebenen",
+      "action": "Aktionslinie",
+      "header": "Kopfzeilenlinie",
+      "textLines": "Textlinien",
+      "textPadding": "Textinnenabstand",
+      "iconBoxes": "Symbolrahmen",
+      "allOn": "Alle einschalten",
+      "allOff": "Alle ausschalten",
+      "indentLevel": "Einzug {level}"
+    },
+    "viewAs": "Anzeigen als",
+    "demoData": "Demodaten",
+    "workspaceFailed": "Der Demo-Arbeitsbereich konnte nicht geladen werden.",
+    "workspace": "Lokaler Arbeitsbereich",
+    "newMockChat": "Neuer Mock-Chat",
+    "mock": "Mock-LLM",
+    "textOnly": "Testchats unterstützen nur Text. Entferne Dateien und Erwähnungen vor dem Senden.",
+    "liveModel": "Live-LLM",
+    "live": "Wenn du hier eine Nachricht sendest, wird das konfigurierte Modell verwendet. Dabei können Kosten entstehen.",
+    "replayHelp": "Spielt die gespeicherte Antwort ohne Modellaufruf ab.",
+    "safe": "Lokales Testmodell ohne Anfragen an Modellanbieter oder geplante Aufgaben.",
+    "simulation": "Simulation",
+    "populated": "Standard",
+    "large": "Groß",
+    "degraded": "Gestört",
+    "restricted": "Eingeschränkt",
+    "empty": "Leer",
+    "adminData": "Admin-Daten",
+    "populate": "{name} hinzufügen",
+    "connectorSync": "Die Synchronisierung liest Beispieldokumente lokal und startet keine Indexierung.",
+    "actions": {
+      "retry": "Wiederholen",
+      "cancel": "Abbrechen",
+      "sync": "Synchronisieren"
+    },
+    "local": {
+      "title": "Lokale Integrationen",
+      "description": "Die schreibgeschützten Dienste laufen lokal ohne Anmeldedaten oder externe Anfragen. Beende sie separat vom Löschen der Demodaten.",
+      "blocked": "Die lokalen Dienste laufen. Die Arbeitsbereichsrichtlinie verhindert die automatische Registrierung.",
+      "launch": "Lokale Integrationen starten",
+      "teardown": "Lokale Integrationen beenden",
+      "endpoints": "Anbieter-URLs ({count})",
+      "copy": "URL für {name} kopieren",
+      "retry": "Status erneut prüfen",
+      "failed": "Lokale Integrationen konnten nicht aktualisiert werden."
+    },
+    "title": "Entwicklermodus",
+    "close": "Schließen",
+    "actual": "Original",
+    "basic": "Basis",
+    "curator": "Kurator",
+    "admin": "Admin",
+    "notice": "Nur UI-Vorschau. Anfragen verwenden weiterhin {email}.",
+    "replay": "Stream-Wiedergabe",
+    "restart": "Neu starten",
+    "play": "Abspielen",
+    "pause": "Pause",
+    "step": "Nächstes Paket",
+    "latest": "Letzte Antwort abspielen",
+    "clear": "Demo-Daten löschen ({name})",
+    "stop": "Wiedergabe beenden",
+    "chats": "Chats",
+    "projects": "Projekte",
+    "agents": "Agenten",
+    "automations": "Automatisierungen",
+    "skills": "Skills",
+    "integrations": "Integrationen",
+    "plugins": "Plugins und Marketplaces",
+    "all": "Alle hinzufügen",
+    "kept": "{count} bearbeitete Chats wurden behalten.",
+    "seedFailed": "Demo-Chats konnten nicht aktualisiert werden.",
+    "resetAll": "Alle Beispiele zurücksetzen",
+    "resetScope": "Beispiele für {name} zurücksetzen",
+    "clearHelp": "Diese Beispiele entfernen und bearbeitete Einträge behalten.",
+    "resetHelp": "Diese Beispiele mit der Vorlage „{preset}“ neu erstellen und bearbeitete Einträge behalten.",
+    "includeRenamed": "Umbenannte Beispielchats einbeziehen",
+    "renameHelp": "Gilt nur für private Chats ohne weitere Änderungen.",
+    "confirm": "Bestätigen",
+    "reset": "Alle Demos löschen"
+  },
   "mcpOAuth": {
     "consent": {
       "title": "Mit Onyx verbinden",
@@ -6,7 +100,7 @@
       "account": "Angemeldet als {email}",
       "workspace": "Arbeitsbereich: {workspaceName}",
       "appAddress": "App-Adresse: {origin}",
-      "access": "Suchergebnisse aus Dokumenten lesen, auf die Sie Zugriff haben. Die Websuche nutzen und Webseiten öffnen. Ihren Chatverlauf lesen.",
+      "access": "Suchergebnisse aus Dokumenten lesen, auf die Sie Zugriff haben. Die Websuche nutzen und Webseiten öffnen. Ihren Chatverlauf lesen. Ihre Skills in neuen Chats ausführen.",
       "allow": "Zugriff erlauben",
       "deny": "Ablehnen",
       "pending": "Auswahl wird gespeichert...",
@@ -179,24 +273,16 @@
     },
     "policyToggle": {
       "always": {
-        "label": "Erlauben"
-      },
-      "auto": {
-        "label": "Automatisch"
+        "label": "Erlauben",
+        "description": "Erlauben: Onyx führt die Aktion aus, ohne Sie zu fragen."
       },
       "ask": {
-        "label": "Nachfragen"
+        "label": "Nachfragen",
+        "description": "Nachfragen: Onyx fragt Sie vor jedem Aufruf."
       },
       "deny": {
-        "label": "Blockiert"
-      }
-    },
-    "switchList": {
-      "back": {
-        "ariaLabel": "Zurück"
-      },
-      "toggle": {
-        "ariaLabel": "{name} umschalten"
+        "label": "Blockiert",
+        "description": "Blockiert: Onyx führt die Aktion nie aus."
       }
     },
     "toolItem": {
@@ -319,9 +405,6 @@
       "serverDetails": "Serverdetails",
       "authentication": "Authentifizierung",
       "back": "Zurück"
-    },
-    "policyEditor": {
-      "toolCount": "{count, plural, one {# Aktion} other {# Aktionen}}"
     }
   },
   "admin": {
@@ -500,7 +583,7 @@
           "description": "Arbeitsmanagement"
         },
         "s3": {
-          "description": "AWS-Storage-Buckets"
+          "description": "S3-Storage-Buckets"
         },
         "azureDatalake": {
           "description": "Dateien in Azure Data Lake Storage-Containern"
@@ -1652,6 +1735,13 @@
           "tooltip": {
             "syncing": "Eine Berechtigungssynchronisierung ist bereits geplant oder läuft"
           }
+        },
+        "prune": {
+          "label": "Dokumente jetzt bereinigen",
+          "description": "{state, select, running {Indexierte Dokumente entfernen, die in der Quelle fehlen oder nicht mehr im Umfang des Connectors sind (läuft bereits).} scheduled {Indexierte Dokumente entfernen, die in der Quelle fehlen oder nicht mehr im Umfang des Connectors sind. Dies läuft auch automatisch nach dem Bereinigungsplan des Connectors.} other {Indexierte Dokumente entfernen, die in der Quelle fehlen oder nicht mehr im Umfang des Connectors sind.}}",
+          "tooltip": {
+            "pruning": "Eine Bereinigung läuft bereits"
+          }
         }
       },
       "reEnableModal": {
@@ -1852,7 +1942,9 @@
         "runResolveFailed": "Konnte nicht als behoben markiert werden: {message}",
         "runsResolved": "{count, plural, one {# Lauf} other {# Läufe}} als behoben markiert.",
         "permissionSyncStarted": "Berechtigungssynchronisierung gestartet",
-        "permissionSyncFailed": "Die Berechtigungssynchronisierung konnte nicht gestartet werden"
+        "permissionSyncFailed": "Die Berechtigungssynchronisierung konnte nicht gestartet werden",
+        "pruneQueued": "Bereinigung eingereiht. Sie startet, sobald ein Hintergrund-Worker frei ist.",
+        "pruneFailed": "Die Bereinigung konnte nicht gestartet werden"
       },
       "backButton": {
         "label": "Alle Konnektoren"
@@ -3649,9 +3741,17 @@
             "prefix": {
               "label": "Präfix"
             },
+            "endpoint_url": {
+              "label": "Endpunkt-URL",
+              "description": "Für Amazon S3 leer lassen. Für einen S3-kompatiblen Speicher geben Sie die URL seiner S3-API ein, z. B. https://s3.example.com. Onyx liest den Bucket als Pfad dieser URL."
+            },
+            "virtual_hosted_style": {
+              "label": "Virtual-Hosted-Style",
+              "description": "Den Bucket als Subdomain des Endpunkts ansprechen (https://bucket.s3.example.com). Nur aktivieren, wenn der Speicher Anfragen im Pfadstil ablehnt."
+            },
             "region_name": {
-              "label": "AWS-Region",
-              "description": "Die AWS-Region des Buckets (z. B. us-east-1). Erforderlich für Buckets in nicht standardmäßigen Partitionen wie GovCloud (us-gov-west-1); andernfalls wird die Standard-Regionsauflösung verwendet."
+              "label": "Region",
+              "description": "Die AWS-Region des Buckets (z. B. us-east-1). Erforderlich für Buckets in nicht standardmäßigen Partitionen wie GovCloud (us-gov-west-1); andernfalls wird die Standard-Regionsauflösung verwendet. Mit einer Endpunkt-URL: die Region, mit der Onyx Anfragen signiert. Leer lassen, sofern der Speicher keine bestimmte Region erwartet. Standard ist us-east-1."
             },
             "bucket_type": {
               "label": "Bucket-Typ"
@@ -4041,7 +4141,6 @@
       },
       "panel": {
         "addButton": {
-          "disabledTooltip": "Keine Sprach-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
           "label": "Überschreibung hinzufügen"
         },
         "description": "Legen Sie ausgehandelte Preise pro Modell in **USD pro 1 Mio. Token** fest. Diese überschreiben die integrierte Preisliste bei der Berechnung der Nutzungskosten.",
@@ -4186,7 +4285,8 @@
         "authenticationMethod": "Authentifizierungsmethode",
         "primaryAdminEmail": "E-Mail des primären Administrators",
         "serviceAccountKey": "Dienstkontoschlüssel",
-        "personalAccessToken": "Persönliches Zugriffstoken"
+        "personalAccessToken": "Persönliches Zugriffstoken",
+        "orgAdminToken": "{source}-Org-Admin-Token"
       },
       "hints": {
         "boxUserEmail": "Optional. Der Box-Benutzer, dessen Identität übernommen wird.",
@@ -4207,7 +4307,8 @@
         "pfxFile": "Laden Sie die `.pfx`-Datei mit dem privaten Schlüssel der App-Registrierung hoch. Muss kleiner als 10 KB sein.",
         "testrailBaseUrl": "Zum Beispiel https://yourcompany.testrail.io.",
         "googleServiceAccountKey": "Laden Sie den `.json`-Schlüssel eines Google-Dienstkontos mit domainweiter Delegierung hoch oder fügen Sie ihn ein.",
-        "confluencePersonalAccessToken": "Fügen Sie das [persönliche Zugriffstoken](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) Ihres Confluence-Administratorkontos ein."
+        "confluencePersonalAccessToken": "Fügen Sie das [persönliche Zugriffstoken](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) Ihres Confluence-Administratorkontos ein.",
+        "slackOrgAdminToken": "Das User OAuth Token (`xoxp-`) derselben App, die ein Org Admin oder Owner mit der Berechtigung zum Verwalten privater Channels in der gesamten Enterprise-Grid-Organisation installiert hat. Fügen Sie die User-Scopes `admin.conversations:read` und `admin.conversations:write` hinzu."
       },
       "options": {
         "ldaps": "LDAPS",
@@ -4227,7 +4328,9 @@
           "ntlm": "NTLM",
           "kerberos": "Kerberos",
           "oauthClient": "OAuth-Client",
-          "apiToken": "API-Token"
+          "apiToken": "API-Token",
+          "botToken": "Bot-Token",
+          "botAndOrgAdminTokens": "Bot- und Org-Admin-Token"
         },
         "descriptions": {
           "sharepointClientSecret": "In diesem Modus authentifiziert sich der SharePoint-Konnektor mit einem Client-Secret. Geben Sie die Client-ID und das Client-Secret an.",
@@ -4241,7 +4344,9 @@
           "azureDatalakeAccountKey": "Der Connector signiert jede Anfrage mit einem Schlüssel des Speicherkontos. Geben Sie den Kontonamen und einen seiner Zugriffsschlüssel an.",
           "s3AssumeRole": "In diesem Modus übernimmt die Amazon-EC2-Instanz ihre vorhandene Rolle, um auf S3 zuzugreifen. Es sind keine weiteren Anmeldedaten erforderlich.",
           "zendeskOAuthClient": "Der Connector meldet sich mit einem OAuth-Client aus dem Zendesk Admin Center an. Legen Sie als Client-Art „Vertraulich“ fest. Geben Sie die Client-ID und das Client-Secret an.",
-          "zendeskApiToken": "Der Connector meldet sich mit der E-Mail-Adresse und dem API-Token eines Agenten an. Zendesk akzeptiert ab dem 30. April 2027 keine API-Tokens mehr. Verwenden Sie für neue Connectoren einen OAuth-Client."
+          "zendeskApiToken": "Der Connector meldet sich mit der E-Mail-Adresse und dem API-Token eines Agenten an. Zendesk akzeptiert ab dem 30. April 2027 keine API-Tokens mehr. Verwenden Sie für neue Connectoren einen OAuth-Client.",
+          "slackBotToken": "Der Connector meldet sich mit dem Bot-Token einer Slack-App an. Der Bot tritt öffentlichen Channels selbst bei. Um einen privaten Channel zu indexieren, laden Sie den Bot in den Channel ein.",
+          "slackOrgAdmin": "Nur für Slack Enterprise Grid. Der Connector liest Channels mit dem Bot-Token. Mit dem Org-Admin-Token findet er jeden privaten Channel in seinem Umfang und fügt den Bot hinzu, sodass niemand den Bot einladen muss. Channel-Mitglieder sehen, dass der Bot beitritt. Setzen Sie Dokumentzugriff auf „Mit Slack synchronisieren“, damit nur Channel-Mitglieder private Nachrichten durchsuchen können. Änderungen der Mitgliedschaft gelten ab der nächsten Berechtigungssynchronisierung."
         }
       },
       "oauth": {
@@ -4851,8 +4956,7 @@
     },
     "federated": {
       "error": {
-        "loadFailed": "Der Konnektor konnte nicht geladen werden: {details}",
-        "title": "Fehler"
+        "loadFailed": "Der Konnektor konnte nicht geladen werden: {details}"
       },
       "form": {
         "channelInput": {
@@ -4863,9 +4967,6 @@
         },
         "configSchemaLoadError": {
           "message": "Konfigurationsschema konnte nicht geladen werden: {error}"
-        },
-        "configTitle": {
-          "text": "Konfiguration des föderierten Konnektors"
         },
         "configuration": {
           "heading": "Konfiguration"
@@ -4911,10 +5012,6 @@
         "listInput": {
           "placeholder": "Tippen und Enter drücken, um einen Eintrag hinzuzufügen"
         },
-        "loadingSchema": {
-          "description": "Erforderliche Felder für diesen Konnektortyp werden abgerufen",
-          "title": "Zugangsdaten-Schema wird geladen..."
-        },
         "manageButton": {
           "label": "Verwalten"
         },
@@ -4957,10 +5054,6 @@
           "invalid": "Zugangsdaten sind ungültig",
           "valid": "Zugangsdaten sind gültig"
         }
-      },
-      "loading": {
-        "description": "Konnektordetails und Schema der Anmeldedaten werden abgerufen",
-        "title": "Konnektorkonfiguration wird geladen..."
       }
     },
     "federatedCallback": {
@@ -5511,10 +5604,6 @@
       }
     },
     "indexSettings": {
-      "advanced": {
-        "title": "Erweiterte Optionen",
-        "description": "Diese Einstellungen bestimmen, wie effizient {appName} Dokumentberechtigungen bei der Suche anwendet. Sie ändern nicht, welche Dokumente jeder Benutzer sehen kann. Ändern Sie sie nicht ohne ausdrückliche Anweisung des Onyx-Teams."
-      },
       "actions": {
         "applyForward": {
           "label": "Auf neue und aktualisierte Dokumente anwenden"
@@ -6028,61 +6117,6 @@
         "multilingualE5Base": "Für Korpora in anderen Sprachen als Englisch ist dies die richtige Wahl.",
         "multilingualE5Small": "Für Korpora in anderen Sprachen als Englisch auf einem System mit begrenzten Ressourcen ist dies die richtige Wahl."
       },
-      "ccPairIdsBackfill": {
-        "complete": {
-          "description": {
-            "enforce": "Jeder Chunk im Suchindex hat seine Konnektor-IDs. Die Suche verwendet den Zugriff auf Konnektorebene.",
-            "off": "Jeder Chunk im Suchindex hat seine Konnektor-IDs. Die Suche verwendet die Zugriffslisten der Dokumente. Der Zugriff auf Konnektorebene ist ausgeschaltet.",
-            "shadow": "Jeder Chunk im Suchindex hat seine Konnektor-IDs. Die Suche verwendet die Zugriffslisten der Dokumente und vergleicht sie mit dem Zugriff auf Konnektorebene."
-          },
-          "title": "Aktualisierung des Konnektorzugriffs abgeschlossen."
-        },
-        "notStarted": {
-          "description": "Ein Hintergrundjob fügt den vorhandenen Chunks im Suchindex Konnektor-IDs hinzu. Er startet in wenigen Minuten.",
-          "title": "Aktualisierung des Konnektorzugriffs noch nicht gestartet."
-        },
-        "progress": {
-          "ariaLabel": "Fortschritt der Aktualisierung des Konnektorzugriffs"
-        },
-        "running": {
-          "description": "Ein Hintergrundjob fügt den vorhandenen Chunks im Suchindex Konnektor-IDs hinzu. Der Suchzugriff auf Konnektorebene kann erst danach erzwungen werden.",
-          "title": "Suchindex wird für den Konnektorzugriff aktualisiert…"
-        },
-        "status": {
-          "connectors": "{done, number} von {total, number} Konnektoren fertig",
-          "connectorsLeft": "{count, plural, one {# Konnektor übrig} other {# Konnektoren übrig}}",
-          "current": "Aktueller Konnektor: {name}",
-          "documentsLeft": "{count, plural, one {# Dokument übrig} other {# Dokumente übrig}}"
-        },
-        "mode": {
-          "description": "Wie die Suche entscheidet, welche Dokumente ein Benutzer sehen kann.",
-          "enforcePending": "Erzwingen ist eingestellt und beginnt, wenn die Aktualisierung abgeschlossen ist.",
-          "enforceUnavailable": "Verfügbar, nachdem die Aktualisierung des Suchindex abgeschlossen ist.",
-          "label": "Suchzugriffsmodus",
-          "options": {
-            "enforce": {
-              "description": "Die Suche verwendet den Zugriff auf Konnektorebene.",
-              "title": "Erzwingen"
-            },
-            "off": {
-              "description": "Die Suche verwendet die Zugriffslisten der Dokumente.",
-              "title": "Aus"
-            },
-            "shadow": {
-              "description": "Die Suche verwendet die Zugriffslisten der Dokumente und protokolliert, wo der Zugriff auf Konnektorebene ein anderes Ergebnis liefert.",
-              "title": "Schatten"
-            }
-          },
-          "placeholder": "Modus auswählen",
-          "toasts": {
-            "error": "Der Suchzugriffsmodus konnte nicht aktualisiert werden."
-          }
-        },
-        "loadError": {
-          "description": "Laden Sie die Seite neu, um es erneut zu versuchen.",
-          "title": "Die Aktualisierung des Konnektorzugriffs konnte nicht geladen werden."
-        }
-      },
       "embeddingRateLimit": {
         "title": "Embedding-Ratenlimit",
         "description": "Begrenzt, wie viele Embedding-Anfragen die Indexierung in einem Zeitfenster sendet, über alle Indexierungs-Worker hinweg. Beim Erreichen des Limits wartet die Indexierung und versucht es erneut, statt fehlzuschlagen, sodass Worker weniger neue Arbeit annehmen. Ein Batch schlägt nur fehl, wenn er zu lange wartet. Suchanfragen sind nicht begrenzt.",
@@ -6289,7 +6323,7 @@
             "speechEndpoint": "Dies ist ein Azure Speech-Endpunkt. Fügen Sie ihn unter Sprache mit dem Anbieter Azure Speech hinzu."
           },
           "models": {
-            "singleDeployment": "Diese Ziel-URI nennt eine Bereitstellung, daher verwendet jedes Modell sie. Fügen Sie den Ressourcenendpunkt ein, um mehr Bereitstellungen zu verwenden.",
+            "singleDeployment": "Diese Ziel-URI unterstützt ein Chatmodell. Für mehrere Bereitstellungen fügen Sie den Ressourcenendpunkt ein.",
             "emptyNeedsCredentials": "Geben Sie den Endpunkt und den API-Schlüssel ein, um Ihre Bereitstellungen aufzulisten, oder fügen Sie unten eine Bereitstellung nach Namen hinzu."
           },
           "imageDeployment": {
@@ -6739,7 +6773,6 @@
       },
       "modelRouting": {
         "autoMode": {
-          "noRoutersTooltip": "Keine Router-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
           "noRoutersError": "Keine Router-Modelle gefunden, daher können Nutzer Auto nicht auswählen. Aktivieren Sie ein Router-Modell bei einem Gateway-Anbieter.",
           "disable": {
             "label": "Automatikmodus deaktivieren"
@@ -6813,19 +6846,15 @@
       },
       "sections": {
         "chat": {
-          "empty": "Keine Chat-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
           "title": "Chat"
         },
         "decisions": {
-          "title": "Entscheidungen",
-          "empty": "Keine Entscheidungsmodelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren."
+          "title": "Entscheidungen"
         },
         "imageGeneration": {
-          "empty": "Keine Bild-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
           "title": "Bildgenerierung"
         },
         "voice": {
-          "empty": "Keine Sprach-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
           "title": "Sprache"
         }
       }
@@ -7083,9 +7112,6 @@
       "detail": {
         "ai": {
           "label": "KI"
-        },
-        "errorTitle": {
-          "title": "Etwas ist schiefgelaufen :("
         },
         "feedback": {
           "title": "Feedback"
@@ -7711,6 +7737,25 @@
           "unexpectedError": "Ein unerwarteter Fehler ist aufgetreten.",
           "updateFailed": "Fehler beim Aktualisieren des Dienstkontos - {detail}",
           "updated": "Dienstkonto erfolgreich aktualisiert!"
+        },
+        "publicKeyHint": "Ein Schlüssel in öffentlichem HTML, zum Beispiel in einem Website-Widget, sollte nur den Agenten des Widgets erlauben und den Chatverlauf ausschalten.",
+        "agents": {
+          "restrict": {
+            "title": "Auf bestimmte Agenten beschränken",
+            "description": "Der Schlüssel kann nur mit den ausgewählten Agenten chatten. Seine Chats verwenden nur das Suchwerkzeug des Agenten."
+          },
+          "select": {
+            "title": "Erlaubte Agenten",
+            "placeholder": "Agenten auswählen",
+            "loading": "Agenten werden geladen…",
+            "loadError": "Die Agenten wurden nicht geladen.",
+            "retry": "Erneut versuchen"
+          },
+          "required": "Wählen Sie mindestens einen Agenten aus"
+        },
+        "chatHistory": {
+          "title": "Darf Chatverlauf lesen",
+          "description": "Wenn dies aus ist, kann der Schlüssel seine Chats nicht auflisten oder durchsuchen. Er kann einen Chat weiterhin über seine ID öffnen."
         }
       },
       "keyModal": {
@@ -7779,7 +7824,11 @@
           "tooltip": "Mehr"
         },
         "name": {
-          "unnamed": "Ohne Namen"
+          "unnamed": "Ohne Namen",
+          "restrictedBadge": {
+            "label": "Beschränkt",
+            "tooltip": "Dieser Schlüssel kann nur mit bestimmten Agenten chatten."
+          }
         },
         "regenerateButton": {
           "tooltip": "Neu erzeugen"
@@ -8652,6 +8701,31 @@
       "chatHeader": {
         "label": "Text der Chat-Kopfzeile"
       },
+      "colors": {
+        "accent": {
+          "description": "Füllt Schaltflächen und das Logo und färbt Links und ausgewählte Elemente. Onyx macht die Farbe bei Bedarf heller oder dunkler, damit sie lesbar bleibt.",
+          "label": "Akzentfarbe"
+        },
+        "base": {
+          "description": "Der Seitenhintergrund. Alle Flächen, Rahmen und Textfarben werden daraus erzeugt. Der helle Modus zeigt eine helle Basisfarbe wie gewählt, der dunkle Modus eine dunkle. Der andere Modus behält den Farbton.",
+          "label": "Basisfarbe"
+        },
+        "contrast": {
+          "description": "Wie stark sich der Text vom Hintergrund abhebt. Auch die niedrigste Stufe hält den Text lesbar.",
+          "label": "Kontrast"
+        },
+        "enterpriseTooltip": "Designfarben sind eine Funktion des Enterprise-Plans.",
+        "previewMode": {
+          "dark": "Dunkel",
+          "description": "Zeigt diese Seite im hellen oder dunklen Modus. Ihre eigene Moduseinstellung ändert sich nicht.",
+          "label": "Vorschaumodus",
+          "light": "Hell"
+        },
+        "userColors": {
+          "description": "Jeder Benutzer kann in seinen Einstellungen eine eigene Grundfarbe, Akzentfarbe und einen eigenen Kontrast festlegen. Wenn deaktiviert, folgen alle Benutzer diesem Design.",
+          "label": "Persönliche Designfarben"
+        }
+      },
       "consent": {
         "description": "Verlangt, dass der Benutzer den Hinweis liest und ihm zustimmt, bevor er auf die Anwendung zugreift.",
         "label": "Zustimmung zum Hinweis verlangen"
@@ -8738,6 +8812,7 @@
         },
         "validation": {
           "consentPromptRequired": "Zustimmungsaufforderung zum Hinweis ist erforderlich",
+          "invalidHexColor": "Geben Sie eine Hex-Farbe wie #990000 ein",
           "invalidUrl": "Muss eine gültige URL sein",
           "maxChars": "Maximal {count} Zeichen",
           "noticeContentRequired": "Hinweis-Inhalt ist erforderlich",
@@ -9809,13 +9884,14 @@
       },
       "pendingBackfills": {
         "title": "Ausstehende Nachindexierungen",
-        "description": "Eine Bearbeitung hat diese Läufe angefordert. Jeder bleibt hier, bis ein Lauf erfolgreich ist.",
+        "description": "Eine Bearbeitung oder ein Element, das Onyx später in der Quelle gefunden hat, hat diese Läufe angefordert. Jeder bleibt hier, bis ein Lauf erfolgreich ist.",
         "window": "{start} bis {end}",
         "windowFromStart": "Alles bis {end}",
         "waiting": "Wartet auf den Lauf.",
         "runningNow": "Ein Indexierungsversuch führt ihn jetzt aus.",
         "retry": "{count, plural, one {Einmal fehlgeschlagen. Nächster Versuch: {time}.} other {# Mal fehlgeschlagen. Nächster Versuch: {time}.}}",
         "scoped": "Nur hinzugefügte oder geänderte Elemente",
+        "newParents": "{count, plural, one {# später gefundenes Element} other {# später gefundene Elemente}}",
         "failures": "{count, plural, one {# Fehler} other {# Fehler}}"
       }
     },
@@ -9826,63 +9902,49 @@
       },
       "workspace": {
         "title": "Arbeitsbereichslimits",
-        "description": "Gelten für alle Benutzer und Konten in dieser Organisation.",
+        "shortTitle": "Arbeitsbereich",
         "pool": {
           "title": "Gemeinsames Budget",
           "description": "Gemeinsames Limit für alle pro Zurücksetzungszeitraum. Legen Sie ein Kosten- oder Tokenlimit fest, oder beides.",
-          "empty": "Kein globales Workspace-Limit",
-          "target": "Globales Workspace-Limit",
           "emptyDescription": "Gemeinsames Limit für alle pro Zurücksetzungszeitraum."
         },
         "perUser": {
           "title": "Limit pro Benutzer",
           "description": "Eigenes Limit für jeden Benutzer der Organisation. Legen Sie ein Kosten- oder Tokenlimit fest, oder beides.",
-          "empty": "Kein Limit pro Benutzer",
-          "target": "Globales Limit pro Benutzer",
           "emptyDescription": "Eigenes Limit für jeden Benutzer der Organisation."
-        }
+        },
+        "empty": "Kein Arbeitsbereichslimit",
+        "emptyDescription": "Klicken Sie auf Limit hinzufügen, um ein gemeinsames Budget oder ein Limit pro Benutzer für den Arbeitsbereich festzulegen."
       },
       "groups": {
         "title": "Gruppenlimits",
-        "description": "Gelten für bestimmte Gruppen in dieser Organisation.",
-        "add": {
-          "label": "Gruppenlimit hinzufügen"
-        },
+        "shortTitle": "Gruppen",
         "picker": {
-          "placeholder": "Gruppe auswählen",
-          "limitSet": "Limit festgelegt:"
+          "placeholder": "Gruppe auswählen"
         },
         "members": "{count, plural, one {# Mitglied} other {# Mitglieder}}",
-        "empty": "Legen Sie Kosten-/Tokenlimits für die Nutzung von Arbeitsbereich, Benutzern und Gruppen fest.",
+        "empty": "Keine Gruppenlimits",
         "pool": {
           "title": "Gemeinsames Gruppenbudget",
-          "description": "Gemeinsames Limit für alle in dieser Gruppe. Legen Sie ein Kosten- oder Tokenlimit fest, oder beides.",
-          "empty": "Kein gemeinsames Gruppenbudget",
-          "target": "Gruppenlimit",
-          "emptyDescription": "Gemeinsames Limit für alle in dieser Gruppe.",
-          "members": "{count, plural, one {# Mitglied} other {# Mitglieder}}"
+          "description": "Gemeinsames Limit für alle in dieser Gruppe. Legen Sie ein Kosten- oder Tokenlimit fest, oder beides."
         },
         "perMember": {
           "title": "Limit pro Mitglied",
           "description": "Eigenes Limit für jedes Mitglied dieser Gruppe. Legen Sie ein Kosten- oder Tokenlimit fest, oder beides.",
-          "adminOnly": "Nur ein Administrator kann Limits pro Mitglied ändern, da sie ein Mitglied über das Arbeitsbereichslimit heben können.",
-          "empty": "Kein Limit pro Mitglied",
-          "target": "Gruppenlimit pro Mitglied",
-          "emptyDescription": "Eigenes Limit für jedes Mitglied dieser Gruppe.",
-          "members": "Limit pro Mitglied • {count, plural, one {# Mitglied} other {# Mitglieder}}"
+          "adminOnly": "Nur ein Administrator kann Limits pro Mitglied ändern, da sie ein Mitglied über das Arbeitsbereichslimit heben können."
         },
         "kind": {
           "placeholder": "Limittyp auswählen"
         },
         "new": {
-          "title": "Neues Gruppenlimit",
           "pool": {
             "description": "Gemeinsames Limit für alle in einer bestimmten Gruppe. Legen Sie ein Kosten- oder Tokenlimit fest, oder beides."
           },
           "perMember": {
             "description": "Eigenes Limit für jedes Mitglied einer bestimmten Gruppe. Legen Sie ein Kosten- oder Tokenlimit fest, oder beides."
           }
-        }
+        },
+        "emptyDescription": "Klicken Sie auf Limit hinzufügen, um ein Limit für eine Gruppe festzulegen."
       },
       "groupPage": {
         "title": "Ausgabenlimits",
@@ -9890,26 +9952,11 @@
       },
       "card": {
         "addLimit": "Limit hinzufügen",
-        "addModelBudget": "Modellbudget hinzufügen",
-        "modelBudget": {
-          "title": "Modellbudget",
-          "description": "Begrenzen Sie die Ausgaben für bestimmte Modelle. Diese zählen auch zum gemeinsamen Budget."
-        },
         "cancel": "Abbrechen",
-        "save": "Änderungen speichern",
         "saved": "Ausgabenlimits gespeichert",
         "saveFailed": "Ausgabenlimits konnten nicht gespeichert werden: {error}",
         "create": "Limit erstellen",
         "reenable": "Wieder aktivieren",
-        "disable": {
-          "tooltip": "Alle Limits deaktivieren"
-        },
-        "expand": {
-          "tooltip": "Verwalten"
-        },
-        "collapse": {
-          "tooltip": "Einklappen"
-        },
         "summary": {
           "both": "<b>{cost}</b> oder <b>{tokens}</b> Tokens / {period}",
           "cost": "<b>{cost}</b> / {period}",
@@ -9919,29 +9966,40 @@
             "WEEKLY": "Woche",
             "MONTHLY": "Monat"
           },
-          "separator": " • ",
-          "target": "{target} • {count, plural, one {# Modellbudget} other {# Modellbudgets}}",
-          "nextReset": "Nächste Zurücksetzung: {at}",
-          "inactive": "Inaktives Limit",
-          "used": "<b>{percent} %</b> verbraucht",
-          "prefix": "{name} - "
-        }
+          "used": "{percent} % verbraucht"
+        },
+        "rowDescription": "{part, select, none {} other {{part} • }}{off, select, true {Aus • } other {}}<summary></summary>",
+        "allModels": "Alle Modelle",
+        "someModels": "{models} und {count, plural, one {# weiteres Modell} other {# weitere Modelle}}",
+        "menu": "Weitere Aktionen",
+        "turnOff": {
+          "title": "{name} ausschalten",
+          "description": "Die Limits bleiben erhalten, werden aber nicht mehr angewendet."
+        },
+        "turnOn": {
+          "title": "{name} einschalten"
+        },
+        "inactive": "Aus. Diese Limits blockieren keine Nutzung.",
+        "editLimit": "Limit bearbeiten: {models}{part, select, none {} other {, {part}}}, {period}",
+        "allLimits": "Limits"
       },
       "alerts": {
-        "title": "Warnungen",
-        "description": "Reine Warnlimits, die über die API festgelegt wurden. Sie blockieren die Nutzung nicht und bleiben beim Speichern hier unverändert.",
-        "row": "{model}, {period}: {target}",
-        "allModels": "Alle Modelle",
+        "description": "Über die API als Anteil eines Limits festgelegte Warnung. Ändern Sie sie über die API.",
         "percent": "{percent} % des Limits",
-        "tokens": "{tokens} Token"
+        "rowDescription": "Warnung bei {target} / {period}",
+        "badge": "Warnung"
       },
       "row": {
         "model": {
-          "title": "Modell",
-          "placeholder": "Modelle suchen…"
+          "title": "Modelle",
+          "placeholder": "Modelle suchen…",
+          "description": "Leer lassen, um alle Modelle zu begrenzen.",
+          "allModels": "Alle Modelle",
+          "placeholderMore": "Modell hinzufügen…"
         },
         "period": {
           "title": "Zurücksetzungszeitraum",
+          "placeholder": "Zurücksetzungszeitraum auswählen",
           "options": {
             "DAILY": {
               "title": "Tageslimit",
@@ -9966,9 +10024,6 @@
           "done": "Nutzung zurückgesetzt. Dieses Limit zählt ab jetzt bis zur nächsten Zurücksetzung.",
           "failed": "Nutzung konnte nicht zurückgesetzt werden: {error}"
         },
-        "remove": {
-          "tooltip": "Limit entfernen"
-        },
         "cost": {
           "title": "Kostenlimit",
           "placeholder": "Kein Kostenlimit",
@@ -9980,45 +10035,73 @@
           "suffix": "Tsd.",
           "unit": "Tokens"
         },
-        "usage": {
-          "spent": "<mono>{amount}</mono> ausgegeben",
-          "tokens": "<mono>{tokens}</mono> Tokens verbraucht",
-          "percent": "{percent} %",
-          "blocked": {
-            "all": "Die Nutzung wird bis zum nächsten Zurücksetzen gesperrt.",
-            "model": "Die Modellnutzung wird bis zum nächsten Zurücksetzen gesperrt."
-          }
-        },
         "whenReached": {
-          "title": "Wenn dieses Limit erreicht ist",
           "blockAll": {
-            "title": "Alle Nutzung beim Limit blockieren",
             "description": "Die Nutzung aller Modelle, einschließlich Chat, Suche, Bot und API-Aufrufen, stoppt bis zum nächsten Zurücksetzen."
           },
           "blockModel": {
-            "title": "Modellnutzung beim Limit blockieren",
-            "description": "Die Nutzung dieses Modells, einschließlich Chat, Bot und API-Aufrufen, stoppt bis zum nächsten Zurücksetzen.",
-            "summary": "Modellnutzung beim Limit blockieren"
+            "description": "Die Nutzung der ausgewählten Modelle, einschließlich Chat, Bot und API-Aufrufen, stoppt bis zum nächsten Zurücksetzen."
+          },
+          "groupPool": {
+            "description": "Die Nutzung der Mitglieder stoppt bis zum nächsten Zurücksetzen. Ein Mitglied mehrerer Gruppen kann weiter nutzen, solange das gemeinsame Budget einer anderen Gruppe noch Spielraum hat."
+          },
+          "title": "Bei Erreichen",
+          "placeholder": "Auswählen, was passiert",
+          "options": {
+            "BLOCK": {
+              "title": "Nutzung Blockieren",
+              "description": "Die Nutzung stoppt bis zum nächsten Zurücksetzen."
+            },
+            "ALERT_ONLY": {
+              "title": "Nur Benachrichtigen",
+              "description": "Admins erhalten eine Benachrichtigung. Die Nutzung geht weiter."
+            }
+          },
+          "alert": {
+            "description": "Onyx benachrichtigt Admins einmal pro Zeitraum, bei einem Gruppenlimit auch die Manager der Gruppe. Die Nutzung stoppt nicht."
           }
         },
         "errors": {
-          "budgetOutOfRange": "Legen Sie Kosten von mindestens 0,01 $ und höchstens 1 Billion Tokens fest.",
           "budgetRequired": "Legen Sie ein Kosten- oder Tokenlimit fest, oder beides.",
-          "duplicate": "Ein anderes Limit verwendet diesen Zeitraum bereits.",
-          "modelRequired": "Wählen Sie ein Modell."
-        },
-        "edit": {
-          "tooltip": "Bearbeiten"
+          "duplicate": "Für diese Modelle und diesen Rücksetzzeitraum gibt es bereits ein Limit.",
+          "costOutOfRange": "Legen Sie Kosten über 0 $ fest.",
+          "tokensOutOfRange": "Legen Sie ein Tokenlimit von 1K bis 1 Billion Tokens fest.",
+          "unpriced": "Onyx kennt keinen Preis für {models}, daher erreicht die Nutzung nie ein Kostenlimit. Legen Sie unter [Standardmodelle](/admin/default-models) einen Preis fest oder verwenden Sie ein Token-Limit."
         }
+      },
+      "addMenu": {
+        "pool": {
+          "title": "Gemeinsames Budget",
+          "description": "Ein gemeinsames Budget für alle im Workspace."
+        },
+        "groups": {
+          "title": "Gruppenlimit",
+          "description": "Ein gemeinsames Budget oder ein Budget pro Mitglied für eine Gruppe.",
+          "noGroups": "Erstellen Sie zuerst eine Gruppe, um ein Gruppenlimit hinzuzufügen."
+        },
+        "perUser": {
+          "title": "Limit pro Benutzer",
+          "description": "Ein Budget, das für jeden Benutzer einzeln gilt."
+        }
+      },
+      "modal": {
+        "editTitle": "Limit bearbeiten",
+        "delete": "Limit löschen",
+        "deleted": "Limit gelöscht",
+        "save": "Speichern",
+        "spent": "Ausgegeben",
+        "tokensUsed": "Verbrauchte Tokens",
+        "usage": "Nutzung in diesem Zeitraum"
       }
     },
     "integrations": {
       "title": "Integrationen",
-      "description": "Richten Sie MCP-Server und Apps ein.",
       "search": "Integrationen suchen",
       "open": "{name} öffnen",
       "loadFailed": "Die Integrationen konnten nicht geladen werden.",
       "add": {
+        "personal": "{share, select, yes {Nur Sie können es verwenden. Sie können es später freigeben.} other {Nur Sie können es verwenden.}}",
+        "personalDescription": "{flow, select, mcp_server {Verbinden Sie einen entfernten MCP-Server über seine URL.} other {Verbinden Sie eine REST- oder GraphQL-API. Onyx findet die Endpunkte über die URL oder eine Spezifikation.}} {share, select, yes {Nur Sie können es verwenden. Sie können es später freigeben.} other {Nur Sie können es verwenden.}}",
         "label": "Hinzufügen",
         "created": "{name} wurde hinzugefügt.",
         "createFailed": "Die Integration konnte nicht hinzugefügt werden.",
@@ -10038,14 +10121,13 @@
             "error": "Geben Sie eine gültige Server-URL ein."
           },
           "probe": {
-            "public": "{count, plural, one {# Tool gefunden} other {# Tools gefunden}}. Der Server benötigt keine Anmeldung.",
-            "oauth": "Der Server verwendet die OAuth-Anmeldung.",
             "authUnknown": "Der Server benötigt eine Anmeldung. Fügen Sie einen API-Schlüssel-Header oder OAuth hinzu.",
             "unreachable": "Onyx kann diesen Server nicht erreichen. Prüfen Sie die URL.",
-            "forbidden": "Nur ein Admin kann diesen Server vor dem Hinzufügen prüfen. Sie können ihn trotzdem hinzufügen."
+            "forbidden": "Nur ein Admin kann diesen Server vor dem Hinzufügen prüfen. Sie können ihn trotzdem hinzufügen.",
+            "forbiddenCannotAdd": "Nur ein Admin kann diesen Server prüfen. Sie können keine Integrationen hinzufügen. Fragen Sie Ihren Admin."
           },
           "transport": {
-            "title": "Transport",
+            "title": "MCP-Transport",
             "streamableHttp": "Streamable HTTP",
             "sse": "Server-sent Events (SSE)"
           }
@@ -10063,12 +10145,16 @@
             "submit": "Importieren",
             "done": "{count, plural, one {# Endpunkt importiert.} other {# Endpunkte importiert.}}",
             "failed": "Die Spezifikation konnte nicht importiert werden.",
-            "noActions": "Onyx hat jede Operation der Spezifikation übersprungen, daher bleiben die aktuellen Endpunkte. Verwenden Sie eine andere Spezifikation."
+            "noActions": "Onyx hat jede Operation der Spezifikation übersprungen, daher bleiben die aktuellen Endpunkte. Verwenden Sie eine andere Spezifikation.",
+            "chosenTitle": "OpenAPI-Spezifikation",
+            "replace": "Ersetzen"
           },
           "baseUrl": {
             "title": "Basis-URL",
             "placeholder": "https://api.example.com",
-            "required": "Fügen Sie eine Basis-URL hinzu."
+            "required": "Fügen Sie eine Basis-URL hinzu.",
+            "guessed": "Onyx hat diese URL geschätzt. Prüfen Sie sie.",
+            "variable": "Ersetzen Sie {variable} durch einen echten Wert."
           },
           "endpoints": {
             "title": "Endpunkte",
@@ -10076,6 +10162,7 @@
             "placeholder": "GET /tickets?status&limit Tickets auflisten",
             "required": "Fügen Sie mindestens einen Endpunkt hinzu.",
             "lineError": "Zeile {line} ({text}): {message}",
+            "selectRequired": "Wählen Sie mindestens einen Endpunkt aus.",
             "methodLabel": "Methode",
             "pathLabel": "Pfad",
             "nameLabel": "Aktionsname",
@@ -10100,7 +10187,10 @@
             "title": "Schema",
             "description": "Fügen Sie das Schema als GraphQL-SDL ein, laden Sie eine .graphql-Datei hoch oder laden Sie es vom Endpunkt. Jede Query und Mutation wird zu einer Aktion.",
             "upload": "Eine .graphql-Datei hochladen",
-            "required": "Fügen Sie ein Schema hinzu."
+            "required": "Fügen Sie ein Schema hinzu.",
+            "needsKey": "Onyx braucht einen Schlüssel, um das Schema zu lesen. Laden Sie das Schema hoch oder fügen Sie jetzt einen Schlüssel hinzu, um es zu lesen.",
+            "needsSharedKey": "Onyx braucht einen Schlüssel, um das Schema zu lesen. Laden Sie das Schema hoch oder wählen Sie „{option}“, um es zu lesen.",
+            "needsOwnKey": "Onyx braucht einen Schlüssel, um das Schema zu lesen. Laden Sie das Schema hoch oder fügen Sie Ihren API-Schlüssel hinzu, um es zu lesen."
           },
           "introspect": {
             "submit": "Vom Endpunkt laden",
@@ -10110,7 +10200,9 @@
         },
         "menu": {
           "mcpServer": "MCP-Server",
-          "customApi": "Eigene API"
+          "customApi": "Eigene API",
+          "browse": "Verzeichnis durchsuchen",
+          "browseDescription": "Richten Sie eine App ein, die Onyx kennt, etwa GitHub oder Slack."
         },
         "modal": {
           "mcp_server": {
@@ -10120,8 +10212,7 @@
           "api": {
             "title": "Eigene API hinzufügen",
             "description": "Verbinden Sie eine REST- oder GraphQL-API. Onyx findet die Endpunkte über die URL oder eine Spezifikation."
-          },
-          "namedTitle": "{name} hinzufügen"
+          }
         },
         "api": {
           "url": {
@@ -10143,17 +10234,22 @@
           "noActions": "Onyx hat jede Operation der Spezifikation übersprungen, daher liefert sie keine Aktionen. Verwenden Sie eine andere Spezifikation, oder entfernen Sie sie und geben Sie die Basis-URL der API ein, um die Endpunkte manuell hinzuzufügen."
         },
         "detected": {
-          "openapi": "REST-API, {count, plural, one {# Endpunkt} other {# Endpunkte}}",
-          "openapiSkipped": "REST-API, {count, plural, one {# Endpunkt} other {# Endpunkte}}. {skipped} übersprungen.",
           "skippedTitle": "Übersprungene Endpunkte",
           "rest": "REST-API ohne Spezifikation. Fügen Sie unten die Endpunkte hinzu.",
-          "restUnreachable": "Onyx kann die URL nicht erreichen: {detail} Sie können sie trotzdem als REST-API ohne Spezifikation hinzufügen. Fügen Sie unten die Endpunkte hinzu.",
+          "restUnreachable": "Onyx kann diese URL nicht erreichen. Fügen Sie unten die Endpunkte hinzu.",
+          "restBlocked": "{detail} Fügen Sie unten die Endpunkte hinzu.",
           "restTooLarge": "Onyx kann die URL nicht auf eine Spezifikation prüfen: {detail} Sie können sie trotzdem als REST-API ohne Spezifikation hinzufügen oder eine kleinere Spezifikationsdatei hochladen. Fügen Sie unten die Endpunkte hinzu.",
-          "graphql": "GraphQL-API, {queries, plural, one {# Query} other {# Queries}} und {mutations, plural, one {# Mutation} other {# Mutationen}}"
+          "notFound": "Onyx hat unter dieser URL keine API gefunden. Prüfen Sie sie.",
+          "addByHand": "Endpunkte manuell hinzufügen",
+          "unreachable": "Onyx kann diese URL nicht erreichen. Prüfen Sie sie.",
+          "restNotFound": "Onyx hat unter dieser URL keine API-Spezifikation gefunden. Fügen Sie unten die Endpunkte hinzu.",
+          "tryAgain": "Erneut versuchen",
+          "graphqlNeedsKey": "Dies scheint eine GraphQL-API zu sein, die einen Schlüssel braucht. Fügen Sie den Schlüssel hinzu oder laden Sie das Schema hoch.",
+          "skipped": "{count} übersprungen"
         },
         "continue": "Weiter",
-        "back": "Zurück",
         "detecting": "URL wird geprüft…",
+        "locked": "Wählen Sie zuerst Erneut prüfen.",
         "advanced": "Erweitert",
         "useExisting": {
           "title": "Sie haben bereits {name}",
@@ -10161,7 +10257,14 @@
           "action": "{name} verwenden",
           "done": "Plugins verwenden jetzt {name} für diesen Server.",
           "failed": "{name} konnte nicht verknüpft werden."
-        }
+        },
+        "useCatalogTitle": "{name} ist im Verzeichnis",
+        "useCatalogDescription": "Richten Sie es auf seiner App-Seite ein. Diese Seite zeigt die Schritte beim Anbieter, die Weiterleitungs-URI und die richtige Anmeldung.",
+        "details": {
+          "title": "Details"
+        },
+        "checkAgain": "Erneut Prüfen",
+        "editUrl": "URL bearbeiten"
       },
       "filters": {
         "mcp": "MCP-Server",
@@ -10171,6 +10274,7 @@
       },
       "columns": {
         "name": "Name",
+        "access": "Zugriff",
         "state": "Status"
       },
       "empty": {
@@ -10181,25 +10285,23 @@
       },
       "shape": {
         "mcp_server": "MCP-Server",
-        "openapi": "REST-App",
-        "graphql": "GraphQL-App"
+        "openapi": "Eigene API (REST)",
+        "graphql": "Eigene API (GraphQL)"
       },
-      "signInSummary": "{mode, select, none {Keine Anmeldung} shared {{method, select, oauth2 {Organisationskonto (OAuth)} api_key {API-Schlüssel der Organisation} onyx_login {Onyx-Anmeldung} managed {Von Onyx verwaltet} other {Organisationskonto}}} individual {{method, select, oauth2 {Jeder Nutzer (OAuth)} api_key {Jeder Nutzer (API-Schlüssel)} onyx_login {Onyx-Anmeldung} managed {Von Onyx verwaltet} other {Jeder Nutzer}}} other {Unbekannt}}",
+      "signInSummary": "{mode, select, none {Keine Anmeldung} shared {{method, select, oauth2 {OAuth · ein Konto für die Organisation} client_credentials {OAuth · Maschine zu Maschine} api_key {API-Schlüssel · ein Schlüssel für alle} onyx_login {Durchreichen (Onyx-Anmeldung)} managed {Von Onyx verwaltet} other {Ein Konto für die Organisation}}} individual {{method, select, oauth2 {OAuth · jeder Nutzer meldet sich an} api_key {API-Schlüssel · jeder Nutzer gibt seinen eigenen an} onyx_login {Durchreichen (Onyx-Anmeldung)} managed {Von Onyx verwaltet} other {Jeder Nutzer}}} other {Unbekannt}}",
       "signIn": {
-        "mode": {
-          "title": "Anmeldemodus",
-          "description": "Wählen Sie, wer sich beim Dienst anmeldet.",
-          "none": "Keine Anmeldung",
-          "shared": "Ein Konto für die Organisation",
-          "individual": "Jeder Nutzer meldet sich an"
-        },
+        "title": "Anmeldung",
         "method": {
           "title": "Anmeldemethode",
-          "oauth2": "OAuth",
-          "apiKey": "API-Schlüssel",
-          "onyxLogin": "Onyx-Anmeldung",
-          "managed": "Von Onyx verwaltet",
-          "clientCredentials": "Client-Anmeldedaten (Maschine zu Maschine)"
+          "option": "{method, select, none {Keine Anmeldung} api_key {API-Schlüssel} oauth {OAuth} onyx_login {Durchreichen (Onyx-Anmeldung)} other {}}",
+          "description": "{method, select, none {Onyx ruft den Dienst ohne Anmeldedaten auf.} api_key {Onyx sendet einen API-Schlüssel in einem Anfrage-Header.} oauth {Onyx holt ein Zugriffstoken vom Anmeldeserver des Dienstes.} onyx_login {Onyx leitet das Onyx-Anmeldetoken jedes Nutzers weiter. Dafür ist eine Google- oder OIDC-Anmeldung nötig.} other {}}",
+          "personalDescription": "{method, select, none {Onyx ruft den Dienst ohne Zugangsdaten auf.} api_key {Du fügst jetzt deinen eigenen Schlüssel ein. Onyx verwendet ihn nur für dich.} oauth {Du meldest dich nach dem Hinzufügen mit deinem eigenen Konto an.} other {}}",
+          "personalSavedDescription": "{method, select, none {Onyx ruft den Dienst ohne Anmeldedaten auf.} api_key {Speichern Sie, dann verbinden Sie sich mit Ihrem Schlüssel.} oauth {Speichern Sie, dann melden Sie sich mit Ihrem Konto an.} other {}}"
+        },
+        "account": {
+          "title": "Verbinden als",
+          "option": "{account, select, api_shared {Organisation} api_individual {Jeder Benutzer} individual {Jeder Benutzer} shared {Organisation} machine {Maschine zu Maschine} other {}}",
+          "description": "{account, select, api_shared {Sie fügen jetzt einen Schlüssel ein. Alle nutzen ihn.} api_individual {Jeder Nutzer gibt beim Verbinden einen Schlüssel ein.} individual {Jeder Nutzer verbindet sein eigenes Konto.} shared {Sie melden sich einmal an. Alle nutzen dieses Konto.} machine {Onyx holt sich mit Client-ID und Secret ein eigenes Token.} other {}}"
         },
         "header": {
           "name": {
@@ -10220,33 +10322,46 @@
         "oauth": {
           "providerMode": {
             "title": "OAuth-Client",
-            "manual": "Client-Daten eingeben",
-            "discovery": "Client automatisch registrieren"
+            "option": "{mode, select, discovery {Automatisch registrieren} own {Client-ID und Secret eingeben} manual {Alle Details eingeben} onyx {Client von Onyx} other {}}",
+            "optionDescription": "{mode, select, discovery {Onyx registriert sich selbst beim Server. Sie geben nichts ein.} own {Nutzen Sie einen Client, den Sie in der Konsole des Anbieters erstellt haben. Onyx liest die Endpunkte vom Server.} manual {Geben Sie den Client und die Endpunkte selbst ein, für Server, die keine OAuth-Einstellungen veröffentlichen.} onyx {Onyx meldet sich mit seiner eigenen OAuth-App an.} other {}}",
+            "unsupported": "Dieser Server unterstützt keine automatische Client-Registrierung.",
+            "noAnswer": "Der Anmeldeserver antwortet nicht, daher kann Onyx seine OAuth-Einstellungen nicht lesen. Geben Sie alle Details ein."
           },
           "authorizationUrl": "Autorisierungs-URL",
           "tokenUrl": "Token-URL",
           "urlPlaceholder": "https://",
           "urlError": "Geben Sie eine gültige URL ein.",
+          "httpsError": "Verwenden Sie eine https-URL.",
           "clientId": "Client-ID",
           "clientIdPlaceholder": "Client-ID eingeben",
           "clientIdError": "Geben Sie eine Client-ID ein.",
           "clientSecret": "Client-Secret",
           "clientSecretPlaceholder": "Client-Secret eingeben",
-          "clientSecretSaved": "Gespeichert. Geben Sie ein neues Secret ein, um es zu ersetzen.",
           "clientSecretError": "Geben Sie das Client-Secret ein.",
+          "clientAuthentication": {
+            "title": "Client-Authentifizierung",
+            "description": "Wählen Sie HTTP Basic, wenn der Server die Client-ID und das Secret im Authorization-Header verlangt.",
+            "basic": "HTTP Basic",
+            "body": "Anfragetext",
+            "fromServer": "{method, select, client_secret_basic {HTTP Basic (vom Server)} client_secret_post {Anfragetext (vom Server)} other {Vom Server}}"
+          },
           "scopes": {
             "title": "Scopes",
             "description": "Trennen Sie Scopes durch Leerzeichen.",
             "placeholder": "Zum Beispiel: read write"
           }
         },
-        "clientCredentials": {
-          "description": "Onyx holt sich mit Client-ID und Secret selbst ein Zugriffstoken von der Token-URL und erneuert es vor Ablauf. Niemand meldet sich an."
-        }
+        "sendAsTitle": "Senden als",
+        "sendAsOption": "{as, select, bearer {Authorization: Bearer} plain {Authorization (ohne Präfix)} header {Eigener Header} other {Eigene Header-Vorlage}}",
+        "keyTitle": "API-Schlüssel",
+        "keyRequired": "Fügen Sie den Schlüssel hinzu.",
+        "recommended": "Empfohlen",
+        "keyRefused": "Der Dienst hat diesen Schlüssel abgelehnt. Prüfen Sie ihn und versuchen Sie es erneut.",
+        "personalKeyTitle": "API-Schlüssel",
+        "afterAdd": "Sie melden sich nach dem Hinzufügen an."
       },
       "detail": {
         "title": "Integration",
-        "notFound": "Diese Integration existiert nicht, oder Sie können sie nicht sehen.",
         "loadFailed": "Diese Integration konnte nicht geladen werden.",
         "tabs": {
           "overview": "Übersicht",
@@ -10257,7 +10372,6 @@
           "readOnly": "Sie können diese Integration sehen, aber nicht ändern.",
           "signIn": "Anmeldung",
           "createdBy": "Hinzugefügt von",
-          "needsSetup": "Einrichtung nötig",
           "delete": {
             "label": "Löschen",
             "confirmTitle": "{name} löschen?",
@@ -10266,59 +10380,74 @@
           },
           "deleted": "{name} gelöscht.",
           "deleteFailed": "Die Integration konnte nicht gelöscht werden.",
-          "saveFailed": "Die Änderung konnte nicht gespeichert werden.",
-          "menu": "Weitere Aktionen",
           "linkedUrls": {
             "title": "Verknüpfte Plugin-Server",
             "remove": "{url} entfernen",
             "removeFailed": "Die Verknüpfung konnte nicht entfernt werden."
           },
           "menuFor": "Weitere Aktionen für {name}",
-          "descriptionPlaceholder": "Beschreiben Sie, was diese Integration tut und wann sie verwendet wird",
-          "descriptionSaved": "Beschreibung gespeichert."
+          "type": "Typ",
+          "url": "{shape, select, mcp_server {Server-URL} graphql {Endpunkt-URL} other {Basis-URL}}",
+          "openConfiguration": "Konfiguration Öffnen",
+          "facts": "Übersicht",
+          "editSignIn": "Anmeldung bearbeiten",
+          "editDescription": "Beschreibung bearbeiten",
+          "endpoints": "{shape, select, graphql {Schema} other {Endpunkte}}",
+          "urlSaved": "Server-URL gespeichert.",
+          "addDescription": "Beschreibung hinzufügen",
+          "urlConfirm": {
+            "title": "{shape, select, mcp_server {Server-URL} graphql {Endpunkt-URL} other {Basis-URL}} ändern?",
+            "description": "{who, select, organization {Sie müssen das Organisationskonto von {name} erneut verbinden.} other {Jeder Benutzer muss {name} erneut verbinden, bevor er es verwenden kann.}}",
+            "submit": "{shape, select, mcp_server {Server-URL ändern} graphql {Endpunkt-URL ändern} other {Basis-URL ändern}}"
+          }
         },
         "configuration": {
           "readOnly": "Sie können diese Integration sehen, aber nicht ändern.",
           "connection": {
-            "title": "Verbindung",
-            "serverUrl": "Server-URL",
-            "serverUrlError": "Geben Sie eine gültige Server-URL ein."
+            "transportNote": "Onyx lädt die Tools nach einer Änderung neu."
           },
           "signIn": {
-            "title": "Anmeldung",
             "description": "Wenn Sie die Anmeldemethode, den Client, die URLs oder die Scopes ändern, muss sich jeder Nutzer neu verbinden.",
-            "clientCredentialsDescription": "Wenn Sie eine Änderung an den Anmeldeeinstellungen speichern, holt Onyx ein neues Token. Nutzer müssen sich nicht verbinden."
-          },
-          "alwaysAllow": {
-            "title": "Nutzer dürfen „Immer erlauben“ speichern",
-            "description": "Jeder Nutzer kann die Genehmigungsabfrage für eine Aktion mit „Nachfragen“ überspringen."
+            "clientCredentialsDescription": "Wenn Sie eine Änderung an den Anmeldeeinstellungen speichern, holt Onyx ein neues Token. Nutzer müssen sich nicht verbinden.",
+            "ownDescription": "Wenn du die Anmeldemethode, den Client, die URLs oder die Scopes änderst, musst du dich erneut verbinden.",
+            "ownSavedConnect": "{method, select, api_key {Gespeichert. Verbinden Sie sich jetzt mit Ihrem Schlüssel.} other {Gespeichert. Melden Sie sich jetzt mit Ihrem Konto an.}}",
+            "confirm": {
+              "title": "Anmeldung ändern?",
+              "description": "{target, select, shared {Alle Benutzer handeln dann mit einem Organisationskonto. Verbinden Sie es nach dem Speichern; bis dahin kann niemand {name} verwenden.} api_shared {Alle Benutzer handeln dann mit einem Organisationsschlüssel. Onyx verbindet den Schlüssel beim Speichern.} machine {Onyx meldet sich dann selbst bei {name} an. Niemand muss sich verbinden.} none {Onyx ruft {name} dann ohne Anmeldung auf. Niemand muss sich verbinden.} onyx_login {Jeder Benutzer handelt dann mit seiner Onyx-Anmeldung. Niemand muss sich verbinden.} other {Jeder Benutzer muss {name} erneut verbinden, bevor er es verwenden kann.}}",
+              "submit": "Anmeldung ändern",
+              "ownDescription": "Onyx trennt Ihr {name}-Konto. Verbinden Sie es nach dem Speichern erneut.",
+              "ownNoSignIn": "Onyx löscht Ihren gespeicherten Schlüssel oder Ihre Anmeldung. Danach ruft Onyx {name} ohne Anmeldung auf."
+            }
           },
           "save": "Speichern",
           "saving": "Wird gespeichert …",
-          "saved": "Die Konfiguration wurde gespeichert.",
+          "saved": "{part, select, details {Die Details wurden gespeichert.} other {Die Konfiguration wurde gespeichert.}}",
           "saveFailed": "Die Konfiguration konnte nicht gespeichert werden.",
           "organization": {
             "title": "Organisationsverbindung",
-            "description": "Jeder Nutzer handelt mit diesem Konto.",
+            "description": "Alle verwenden dieses Konto.",
             "connect": "Verbinden",
             "disconnect": "Trennen",
             "connected": "Das Organisationskonto wurde verbunden.",
             "disconnected": "Das Organisationskonto wurde getrennt.",
             "failed": "Die Organisationsverbindung konnte nicht geändert werden.",
             "newToken": "Neues Token abrufen",
-            "requiredNoDisconnect": "Sie können das Organisationskonto einer erforderlichen Integration nicht trennen. Ändern Sie zuerst ihren Zugriff."
-          }
+            "requiredNoDisconnect": "Sie können das Organisationskonto einer erforderlichen Integration nicht trennen. Ändern Sie zuerst ihren Zugriff.",
+            "confirmDisconnect": {
+              "title": "Organisationskonto trennen?",
+              "description": "Jedes Mitglied verliert den Zugriff auf {name}, bis Sie das Konto wieder verbinden."
+            },
+            "reconnect": "Neu verbinden"
+          },
+          "saveLabel": "{card, select, description {Beschreibung speichern} endpoints {Endpunkte speichern} signIn {Anmeldung speichern} apps {Apps speichern} advanced {Erweiterte Einstellungen speichern} access {Zugriff speichern} other {Speichern}}"
         },
         "actions": {
           "loadFailed": "Die Aktionen konnten nicht geladen werden.",
           "retry": "Erneut versuchen",
-          "search": "Aktionen suchen",
-          "refresh": "Aktualisieren",
-          "refreshed": "Die Aktionen wurden aktualisiert.",
+          "search": "{count, plural, one {# Aktion durchsuchen} other {# Aktionen durchsuchen}}",
+          "refresh": "Aktionen erneut vom Server laden",
+          "refreshed": "{count, plural, one {# Aktion} other {# Aktionen}} gefunden.",
           "refreshFailed": "Die Aktionen konnten nicht aktualisiert werden.",
-          "save": "Speichern",
-          "saving": "Wird gespeichert …",
-          "saved": "Die Aktionseinstellungen wurden gespeichert.",
           "saveFailed": "Die Aktionseinstellungen konnten nicht gespeichert werden.",
           "default": {
             "title": "Standard für neue Aktionen",
@@ -10326,22 +10455,55 @@
             "unset": "Nicht festgelegt. Jede Aktion verwendet ihren eigenen Standard.",
             "clear": "Zurücksetzen"
           },
-          "usesDefault": "Verwendet Standard",
-          "setByAdmin": "Vom Admin festgelegt",
           "alwaysAsks": "Onyx fragt vor jeder Anfrage nach, die zu keiner anderen Aktion passt. Sie können Erlauben nicht festlegen.",
           "useDefaults": "Standards verwenden",
-          "readOnly": "Lesende Aktionen",
-          "write": "Schreibende Aktionen",
-          "other": "Weitere Aktionen",
           "empty": "Diese Integration hat keine Aktionen.",
           "connectFirst": {
             "title": "Verbinden Sie zuerst den Server",
             "description": "Onyx lädt die Aktionen eines MCP-Servers, nachdem der Server verbunden ist.",
             "open": "Konfiguration öffnen",
-            "individualDescription": "Jeder Benutzer meldet sich bei diesem Server an. Verbinden Sie Ihr eigenes Konto auf der Integrationsseite und klicken Sie dann auf Aktualisieren.",
-            "openIntegration": "Integration Öffnen"
+            "individualTitle": "Verbinden Sie Ihr Konto, um seine Aktionen zu sehen."
+          },
+          "alwaysAllow": {
+            "title": "Nutzer dürfen „Immer erlauben“ speichern",
+            "description": "Jeder Nutzer kann die Genehmigungsabfrage für eine Aktion mit „Nachfragen“ überspringen.",
+            "saveFailed": "Die Einstellung konnte nicht gespeichert werden."
+          },
+          "settings": "Aktionseinstellungen",
+          "title": "Aktionen",
+          "select": "{name} auswählen",
+          "columns": {
+            "action": "Aktion",
+            "permission": "Berechtigung"
+          },
+          "badge": {
+            "readOnly": "Nur Lesen",
+            "write": "Schreiben"
+          },
+          "bulk": {
+            "set": "Berechtigung für {count, plural, one {# ausgewählte Aktion} other {# ausgewählte Aktionen}} festlegen",
+            "placeholder": "Berechtigung festlegen",
+            "clear": "Auswahl aufheben"
+          },
+          "filter": {
+            "label": "Nach Typ filtern",
+            "all": "Alle Typen",
+            "unknown": "Unbekannt"
           }
-        }
+        },
+        "testActionPassed": "Der Testaufruf war erfolgreich.",
+        "testResult": "{outcome, select, passed {Verbunden. {count, plural, one {# Aktion} other {# Aktionen}} bereit.} failed {{status, select, none {Der Testaufruf ist fehlgeschlagen.} other {Der Testaufruf ist mit HTTP {status} fehlgeschlagen.}}} not_connected {Verbinden Sie Ihr Konto, um diese Integration zu testen.} other {Onyx hat keine Aktion zum Testen gefunden. Onyx kann nur schreibgeschützte Aktionen testen, die keine Eingabe brauchen.}}",
+        "testRun": "Testen",
+        "testConnection": "Verbindung Testen",
+        "myAccount": {
+          "connect": "Mein Konto verbinden",
+          "disconnect": "Mein Konto trennen"
+        },
+        "testRefused": "{method, select, api_key {{name} hat den Schlüssel abgelehnt. Verbinden Sie ihn erneut.} other {{name} hat die Anmeldung abgelehnt. Verbinden Sie sie erneut.}}",
+        "testForbidden": "{method, select, api_key {{name} hat diese Anfrage abgelehnt. Der Schlüssel hat möglicherweise keine Berechtigung dafür.} other {{name} hat diese Anfrage abgelehnt. Die Anmeldung hat möglicherweise keine Berechtigung dafür.}}",
+        "testOrganizationFirst": "Verbinden Sie zuerst das Konto der Organisation.",
+        "testRunLabel": "Verbindung von {name} testen",
+        "testActionLabel": "{action} testen"
       },
       "groupAccess": {
         "saved": "Gruppeneinstellungen für {name} gespeichert.",
@@ -10373,22 +10535,28 @@
         "select": "Zugriff von {name}",
         "saved": "Zugriff von {name} gespeichert.",
         "saveFailed": "Der Zugriff konnte nicht gespeichert werden.",
-        "off": "Mitglieder können sie nicht verbinden. Nur die Gruppen und Benutzer, denen sie gegeben wurde, nutzen sie.",
+        "off": "Nur die Gruppen und Benutzer, die Sie hinzufügen, können es verbinden.",
         "available": "Mitglieder können sie verbinden.",
         "required": "Jedes Mitglied muss sie verbinden, bevor es den Chat verwenden kann.",
-        "needsSetup": "Mehr Zugriff können Sie geben, wenn die Einrichtung abgeschlossen ist.",
-        "inherit": "Wie für alle",
-        "inheritDescription": "Die Gruppe erhält den Zugriff für alle.",
-        "everyone": "Alle",
+        "needsSetup": "Schließen Sie zuerst die Einrichtung ab.",
+        "everyone": "Zugriff",
+        "groups": {
+          "title": "Gruppen",
+          "description": "Jede Gruppe folgt der Zugriffseinstellung oben. Geben Sie einer Gruppe eine eigene Einstellung, um die Integration für ihre Mitglieder mehr oder weniger verfügbar zu machen.",
+          "empty": "Keine Gruppeneinstellungen.",
+          "add": "Gruppen hinzufügen",
+          "item": "{name} · {setting}",
+          "select": "Einstellung für {name}"
+        },
         "users": {
           "title": "Benutzer",
-          "description": "Diese Benutzer können die Integration verbinden, unabhängig vom Zugriff für alle.",
+          "description": "Benutzer, die Sie hier hinzufügen, können sie immer verbinden.",
           "empty": "Keine Benutzer.",
-          "remove": "{name} entfernen",
           "add": "Benutzer hinzufügen"
         },
-        "save": "Speichern",
-        "saving": "Wird gespeichert..."
+        "summary": "{state}{groups, plural, =0 {} one { · # Gruppeneinstellung} other { · # Gruppeneinstellungen}}{users, plural, =0 {} one { · # Benutzer} other { · # Benutzer}}",
+        "edit": "Zugriff bearbeiten",
+        "requiredAfterSetup": "Sie können es auf Erforderlich setzen, wenn die Einrichtung abgeschlossen ist."
       },
       "catalog": {
         "setUp": "Einrichten",
@@ -10398,11 +10566,8 @@
         "retry": "Erneut versuchen",
         "notFound": "Der Onyx-Katalog enthält diesen Eintrag nicht.",
         "cannotSetUp": "Sie können keine Integrationen aus dem Onyx-Katalog einrichten.",
-        "products": {
-          "title": "Produkte",
-          "description": "Der Chat kann die Tools jedes Produkts verwenden, das Sie aktivieren.",
-          "required": "Aktivieren Sie mindestens ein Produkt."
-        },
+        "askAdmin": "{name} benötigt eine OAuth-App, die ein Administrator registriert. Bitten Sie einen Administrator, es einzurichten.",
+        "ownSignIn": "Onyx öffnet {name} in einem neuen Tab. Sie melden sich mit Ihrem eigenen {name}-Konto an und erlauben den Zugriff.",
         "steps": {
           "title": "OAuth-App erstellen",
           "description": "Führen Sie diese Schritte in der Konsole des Anbieters aus und geben Sie dann den Client ein.",
@@ -10410,32 +10575,39 @@
           "redirectUri": "Weiterleitungs-URI",
           "copyRedirectUri": "Weiterleitungs-URI kopieren",
           "enableCommand": "Befehl zum Aktivieren der APIs",
-          "copyEnableCommand": "Befehl kopieren"
+          "copyEnableCommand": "Befehl kopieren",
+          "beforeConnectTitle": "Bevor Benutzer sich verbinden",
+          "beforeConnectDescription": "Wenn Ihr {name}-Workspace nur genehmigte Apps zulässt, genehmigt ein Workspace-Admin oder -Inhaber Onyx.",
+          "scopes": "Scopes, die Onyx anfordert",
+          "copyScopes": "Scopes kopieren",
+          "scopesLoading": "Scopes werden vom Anbieter gelesen...",
+          "scopesFailed": "Die Scopes konnten nicht vom Anbieter gelesen werden. Laden Sie die Seite neu, um es erneut zu versuchen.",
+          "redirectUriDescription": "Fügen Sie diese Weiterleitungs-URI zu Ihrer OAuth-App hinzu."
         },
-        "client": {
-          "id": "Client-ID",
-          "secret": "Client-Secret",
-          "required": "Geben Sie die Client-ID ein."
-        },
-        "access": {
-          "title": "Zugriff",
-          "description": "Wer in der Organisation diese Integration verbinden kann."
-        },
-        "advanced": "Erweitert",
-        "ownClient": {
-          "title": "Eigene OAuth-App verwenden",
-          "description": "Melden Sie sich mit einer OAuth-App Ihrer Organisation an. Produkte, die mehr Zugriff brauchen, werden dann verfügbar."
-        },
-        "cancel": "Abbrechen",
         "submit": "Einrichten",
         "submitting": "Wird eingerichtet...",
-        "created": "{name} ist eingerichtet.",
-        "createFailed": "{name} konnte nicht eingerichtet werden."
+        "createFailed": "{name} konnte nicht eingerichtet werden.",
+        "category": "{category, select, all {Alle} productivity {Produktivität} development {Entwicklung} communication {Kommunikation} sales {Vertrieb} other {Sonstige}}",
+        "added": "Hinzugefügt",
+        "refused": {
+          "title": "{name} braucht einen Admin",
+          "inAdminTitle": "{name} im Admin-Bereich einrichten",
+          "inAdmin": "Du kannst {name} im Admin-Bereich für die Organisation einrichten. Verbinde es dann hier.",
+          "back": "Zurück",
+          "openAdmin": "Admin-Bereich öffnen"
+        },
+        "products": {
+          "title": "Apps",
+          "description": "Wählen Sie die Apps aus, die hinzugefügt werden sollen.",
+          "summary": "{count, plural, one {# App} other {# Apps}}",
+          "required": "Wählen Sie mindestens eine App aus.",
+          "needsAdminClient": "Benötigt eine OAuth-App, die ein Administrator registriert."
+        }
       }
     },
     "plugins": {
       "title": "Plugins",
-      "description": "Lade Plugins für Claude Code und Codex hoch und synchronisiere Marketplaces von GitHub. Ein Plugin ist eine Gruppe von Skills und nennt die Integrationen, die diese Skills brauchen."
+      "usersLoadFailed": "Die Anzahl der Nutzer je Plugin konnte nicht geladen werden."
     },
     "serviceStatus": {
       "page": {
@@ -10542,6 +10714,43 @@
           "description": "Der Status lässt aus, was diese Knoten nicht gemeldet haben, etwa ihren Speicherplatz und Arbeitsspeicher. Prüfen Sie, ob alle Datenknoten laufen, und aktualisieren Sie dann."
         },
         "dismiss": "Ausblenden"
+      },
+      "workers": {
+        "title": "Hintergrund-Worker",
+        "summary": "{workers, plural, one {# Worker hat geantwortet} other {# Worker haben geantwortet}} · {queues, plural, =0 {keine wartenden Aufgaben} one {Aufgaben warten in # Warteschlange} other {Aufgaben warten in # Warteschlangen}}",
+        "loadFailed": "Die Hintergrund-Worker konnten nicht gelesen werden. Prüfen Sie, ob Redis erreichbar ist.",
+        "stale": {
+          "title": "Letzter erfolgreicher Stand",
+          "description": "Das letzte Lesen der Worker ist fehlgeschlagen. Diese Zahlen stammen von {time}."
+        },
+        "noWorkers": {
+          "title": "Kein Worker hat geantwortet",
+          "description": "Aufgaben warten in ihren Warteschlangen, bis ein Worker startet. Prüfen Sie, ob die Container der Hintergrund-Worker laufen."
+        },
+        "unread": {
+          "title": "Kein Worker liest einige Warteschlangen",
+          "description": "Aufgaben in {queues} warten, bis Sie einen Worker starten, der diese Warteschlangen liest."
+        },
+        "late": {
+          "title": "Einige Worker haben ihre Queues nicht gemeldet",
+          "description": "{workers} hat die Queues nicht rechtzeitig gemeldet, daher kann eine Queue fälschlich ohne Worker erscheinen. Das nächste Lesen prüft erneut."
+        },
+        "waitingTitle": "Wartende Aufgaben",
+        "waiting": "Wartend",
+        "oldest": "Älteste",
+        "noReader": "Kein Worker",
+        "noneWaiting": "In keiner Warteschlange warten Aufgaben.",
+        "taskCount": "{task} · {count}",
+        "taskCountExpired": "{task} · {count} ({expired} abgelaufen)",
+        "readNote": "Gezählt aus {count} Tasks, höchste Priorität zuerst",
+        "workersTitle": "Worker",
+        "running": "Laufend",
+        "queues": "Warteschlangen",
+        "queuesUnknown": "Queues unbekannt",
+        "concurrency": "Führt bis zu {count, plural, one {# Aufgabe} other {# Aufgaben}} gleichzeitig aus",
+        "runningCount": "{running} von {concurrency}",
+        "runningTask": "{task} · {age}",
+        "reserved": "{count} übernommen, nicht gestartet"
       }
     },
     "sandboxStatus": {
@@ -10875,7 +11084,7 @@
           "title": "Standard für andere Aktionen"
         },
         "description": "Geben Sie dem Agenten Integrationen. Jede Aktion verwendet die Integrationseinstellung, sofern Sie keine andere wählen.",
-        "effective": "{policy, select, allow {Erlaubt} auto {Gibt sichere Aufrufe automatisch frei} ask {Fragt} other {Blockiert}} ({source, select, integration {Integrationseinstellung} agentDefault {Agentenstandard} other {Agenteneinstellung}})",
+        "effective": "{policy, select, allow {Erlaubt} ask {Fragt} other {Blockiert}} ({source, select, integration {Integrationseinstellung} agentDefault {Agentenstandard} other {Agenteneinstellung}})",
         "empty": "Für Sie sind keine Integrationen verfügbar.",
         "loadFailed": "Die Integrationen konnten nicht geladen werden.",
         "lock": {
@@ -11101,7 +11310,7 @@
         "title": "Agenten"
       },
       "newAgent": {
-        "label": "Neuer Agent",
+        "label": "Neu",
         "noPermission": {
           "tooltip": "Sie haben keine Berechtigung, Agenten zu erstellen. Wenden Sie sich an Ihren Administrator, um Zugriff anzufordern."
         }
@@ -11256,6 +11465,8 @@
         "playgroundEmailUsed": "Sie haben Ihren Playground-Zugang bereits genutzt.",
         "playgroundFreeMail": "Verwenden Sie Ihre geschäftliche E-Mail-Adresse.",
         "playgroundLimitReached": "Ihr Unternehmen hat seinen Playground-Zugang bereits genutzt.",
+        "playgroundSignupFull": "Die Registrierungen für heute sind ausgeschöpft. Wir haben Ihnen eine E-Mail gesendet. Kommen Sie morgen wieder.",
+        "playgroundStillBuilding": "Das dauert länger als üblich. Wir senden Ihnen eine E-Mail, sobald Ihr Arbeitsbereich bereit ist. Sie können diese Seite schließen.",
         "serverError": "Bei Ihrem Identitätsanbieter ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut.",
         "staleSignIn": "Dieser Anmeldelink ist abgelaufen oder nicht mehr gültig. Bitte melden Sie sich erneut an.",
         "temporarilyUnavailable": "Ihr Identitätsanbieter ist vorübergehend nicht verfügbar. Bitte versuchen Sie es später erneut."
@@ -11437,9 +11648,6 @@
       "differentEmailButton": {
         "label": "Andere E-Mail-Adresse verwenden"
       },
-      "redeeming": {
-        "text": "Sie werden angemeldet…"
-      },
       "requestButton": {
         "label": "Link per E-Mail erhalten"
       },
@@ -11595,6 +11803,16 @@
       },
       "google": {
         "label": "Mit Google fortfahren"
+      }
+    },
+    "signInProgress": {
+      "settingUp": {
+        "description": "Das dauert meist nur wenige Sekunden. Ein neuer Arbeitsbereich kann bis zu drei Minuten dauern.",
+        "hint": "Sie können diese Seite schließen. Wenn es länger dauert, senden wir Ihnen eine E-Mail, sobald Ihr Arbeitsbereich bereit ist.",
+        "title": "Ihr Arbeitsbereich wird eingerichtet"
+      },
+      "signingIn": {
+        "text": "Sie werden angemeldet…"
       }
     },
     "signup": {
@@ -11781,10 +11999,18 @@
         "ariaLabel": "Seitenleiste öffnen"
       },
       "share": {
-        "label": "Teilen…"
+        "label": "Teilen"
       },
       "shareMenu": {
         "label": "Teilen oder exportieren"
+      },
+      "sharedChat": {
+        "copyLink": {
+          "label": "Link kopieren",
+          "failed": {
+            "message": "Der Link konnte nicht kopiert werden."
+          }
+        }
       }
     },
     "banners": {
@@ -11926,31 +12152,22 @@
           "readLabel": "Diesen Tab lesen",
           "readingLabel": "Tab wird gelesen..."
         },
-        "voiceSetupButton": {
-          "ariaLabel": "Sprachfunktion einrichten",
-          "tooltip": "Sprachfunktion nicht konfiguriert. Richten Sie sie in den Administrator-Einstellungen ein."
-        },
         "pendingMessages": {
-          "keyboardHint": "Enter zum Senden · Strg oder Command + Enter zum Einreihen",
           "multiModelHint": "Beim Vergleichen von Modellen ist das Einreihen nicht verfügbar. Wählen Sie ein Modell, um Nachrichten einzureihen.",
           "attachmentsHint": "Senden Sie angehängte Dateien nach dieser Antwort.",
           "chooseResponseHint": "Wählen Sie eine Antwort aus, bevor Sie eine Nachricht einreihen.",
           "incognitoHint": "Warten Sie im Inkognito-Chat, bis die Antwort fertig ist.",
           "sendHint": "Im nächsten Schritt dieser Antwort senden",
           "interruptHint": "Aktuelle Arbeit unterbrechen und diese Nachricht senden",
-          "sendLabel": "Senden",
-          "queueLabel": "Einreihen",
-          "interruptKeyboardHint": "Enter zum Unterbrechen · Strg oder Command + Enter zum Einreihen",
           "interruptLabel": "Unterbrechen",
-          "waitHint": "Warten Sie, bis die Antwort fertig ist.",
-          "ctrlKey": "Strg"
+          "waitHint": "Warten Sie, bis die Antwort fertig ist."
         },
         "questionAttachmentsHint": "Antworten auf die Fragen des Agenten können keine Dateien enthalten. Entfernen Sie die Dateien, um zu antworten.",
-        "noModels": {
-          "askAdminTooltip": "Der Chat ist noch nicht bereit. Bitte deinen Admin, ein KI-Modell zu verbinden, dann kann es losgehen."
-        },
         "readOnly": {
           "tooltip": "Der Playground ist schreibgeschützt: Die Testphase ist beendet."
+        },
+        "setUpProvider": {
+          "label": "KI-Anbieter einrichten"
         }
       },
       "baseInputBar": {
@@ -11960,9 +12177,6 @@
         },
         "pasteExpandHint": {
           "text": "Erneut einfügen zum Erweitern"
-        },
-        "queuedMessagesHint": {
-          "text": "zum Bearbeiten der Nachrichten in der Warteschlange"
         },
         "sendButton": {
           "initializingTooltip": "Sandbox wird initialisiert...",
@@ -12003,15 +12217,22 @@
         },
         "stopRecording": {
           "ariaLabel": "Aufnahme stoppen"
+        },
+        "blocked": {
+          "tooltip": "Der Mikrofonzugriff ist blockiert. Erlauben Sie ihn zuerst in den Website-Einstellungen Ihres Browsers."
         }
       },
       "pasteTilePopover": {
+        "size": {
+          "lines": "{count, plural, one {# Zeile} other {# Zeilen}}",
+          "characters": "{count, plural, one {# Zeichen} other {# Zeichen}}"
+        },
         "dialog": {
           "ariaLabel": "Eingefügten Text bearbeiten"
         },
         "expandButton": {
-          "label": "In die Eingabeleiste erweitern",
-          "tooltip": "Diese Kachel durch ihren vollständigen Text ersetzen"
+          "label": "Ersetzen",
+          "tooltip": "Diese Kachel durch ihren vollständigen Text ersetzen."
         }
       },
       "richTile": {
@@ -12025,18 +12246,15 @@
           "removeButton": {
             "ariaLabel": "Eingefügten Text entfernen"
           }
+        },
+        "taskBox": {
+          "ariaLabel": "Aufgabe: {text}"
         }
       },
       "queuedMessageBar": {
         "discardButton": {
           "tooltip": "Nachricht aus der Warteschlange entfernen",
           "ariaLabel": "Nachricht aus der Warteschlange entfernen: {message}"
-        },
-        "editHint": {
-          "label": "bearbeiten ·"
-        },
-        "removeHint": {
-          "label": "entfernen"
         },
         "editButton": {
           "tooltip": "Eingereihte Nachricht bearbeiten",
@@ -12046,17 +12264,6 @@
         "sendButton": {
           "tooltip": "Aktuelle Arbeit unterbrechen und diese Nachricht senden",
           "ariaLabel": "Jetzt senden: {message}"
-        },
-        "sendHint": {
-          "label": "jetzt senden ·"
-        }
-      },
-      "sharedAppInputBar": {
-        "input": {
-          "placeholder": "Wie kann {appName} Ihnen heute helfen?"
-        },
-        "startSessionButton": {
-          "label": "Neue Sitzung starten"
         }
       },
       "pendingMessages": {
@@ -12090,13 +12297,11 @@
         "modes": {
           "auto": {
             "title": "Auto",
-            "description": "Ein Modell genehmigt sichere Aktionen. Die anderen genehmigen Sie.",
-            "noModel": "Ein Admin muss zuerst ein Auto-Genehmigungsmodell festlegen.",
-            "noModelLink": "Kein Auto-Genehmigungsmodell gefunden. Richten Sie zuerst eines auf der Seite [Standardmodelle]({url}) ein, bevor Sie fortfahren."
+            "description": "Ein Modell genehmigt sichere Aktionen. Die anderen genehmigen Sie."
           },
           "default": {
-            "title": "Standard",
-            "description": "Jede Aktion folgt ihrer Richtlinie."
+            "title": "Manuell",
+            "description": "Sie genehmigen jede Aktion, die nachfragt."
           }
         }
       }
@@ -12104,7 +12309,7 @@
     "messages": {
       "agentMessage": {
         "stoppedGeneration": {
-          "text": "Der Benutzer hat die Generierung gestoppt"
+          "text": "Generierung vom Benutzer gestoppt"
         },
         "timedOut": {
           "text": "Die Antwort wurde gestoppt, weil sie ihr Zeitlimit erreicht hat."
@@ -12258,6 +12463,18 @@
         },
         "validationError": {
           "title": "Validierungsfehler"
+        },
+        "saveError": {
+          "title": "Speicherfehler"
+        },
+        "streamInterrupted": {
+          "title": "Stream unterbrochen"
+        },
+        "startupError": {
+          "title": "Startfehler"
+        },
+        "agentError": {
+          "title": "Agent-Fehler"
         }
       },
       "navigation": {
@@ -12270,8 +12487,8 @@
           "tooltip": "Bearbeiten"
         },
         "foldButton": {
-          "collapseLabel": "Weniger anzeigen",
-          "expandLabel": "Ganze Nachricht anzeigen"
+          "collapseLabel": "Einklappen",
+          "expandLabel": "Erweitern"
         }
       },
       "imageTool": {
@@ -12322,6 +12539,59 @@
           "message": "Diese Datei ist nicht verfügbar."
         }
       },
+      "mermaidDiagram": {
+        "label": "Diagramm",
+        "viewToggle": {
+          "showCode": "Code anzeigen",
+          "showDiagram": "Diagramm anzeigen"
+        },
+        "expandButton": {
+          "label": "Diagramm vergrößern"
+        },
+        "renderError": {
+          "title": "Dieses Diagramm kann nicht angezeigt werden"
+        },
+        "loading": "Diagramm wird geladen…",
+        "viewer": {
+          "canvas": {
+            "label": "Diagrammbereich"
+          },
+          "zoomIn": {
+            "label": "Vergrößern",
+            "tooltip": "Vergrößern (+)"
+          },
+          "zoomOut": {
+            "label": "Verkleinern",
+            "tooltip": "Verkleinern (-)"
+          },
+          "zoomLevel": "{scale, number, percent}",
+          "fit": {
+            "label": "An Ansicht anpassen",
+            "tooltip": "An Ansicht anpassen (0)"
+          },
+          "download": "SVG herunterladen"
+        },
+        "scrollArea": {
+          "label": "Scrollbares Diagramm"
+        }
+      },
+      "widget": {
+        "label": "Visualisierung",
+        "drawing": "Wird gezeichnet",
+        "notice": {
+          "stopped": "Gestoppt",
+          "failed": "Diese Visualisierung konnte nicht gezeichnet werden",
+          "unavailable": "Diese Visualisierung konnte nicht angezeigt werden",
+          "runtimeError": "Diese Visualisierung hat einen Fehler"
+        },
+        "sendFailed": "Die Nachricht der Visualisierung konnte nicht gesendet werden",
+        "retry": "Erneut versuchen",
+        "link": {
+          "title": "Diesen Link öffnen?",
+          "open": "Link öffnen",
+          "cancel": "Abbrechen"
+        }
+      },
       "messageSwitcher": {
         "disabledWhileStreaming": {
           "tooltip": "Warten Sie, bis die Agentennachricht abgeschlossen ist"
@@ -12334,7 +12604,7 @@
         }
       },
       "messageTime": {
-        "yesterdayLabel": "Gestern um {time}"
+        "label": "{time}, {date}"
       },
       "multiModelPanel": {
         "deselectButton": {
@@ -12384,10 +12654,7 @@
       },
       "resubmit": {
         "regenerateButton": {
-          "label": "Neu generieren"
-        },
-        "responseError": {
-          "text": "Bei der Antwort ist ein Fehler aufgetreten."
+          "label": "Erneut versuchen"
         }
       },
       "text": {
@@ -12398,11 +12665,6 @@
       "timeline": {
         "collapseButton": {
           "ariaLabel": "Zeitleiste einklappen"
-        },
-        "codeMode": {
-          "failed": {
-            "status": "Das Programm ist fehlgeschlagen"
-          }
         },
         "deepResearchPlan": {
           "expandable": {
@@ -12515,6 +12777,15 @@
           },
           "searchingChats": {
             "label": "Durchsucht frühere Chats..."
+          },
+          "searchingContext": {
+            "label": "Durchsucht Erinnerungen und frühere Chats..."
+          },
+          "listingChats": {
+            "label": "Letzte Chats werden geprüft..."
+          },
+          "readingChat": {
+            "label": "Liest einen früheren Chat..."
           }
         },
         "internalSearch": {
@@ -12573,6 +12844,33 @@
           },
           "searchFailed": {
             "status": "Frühere Chats konnten nicht durchsucht werden"
+          },
+          "searchingContext": {
+            "status": "Durchsucht Erinnerungen und frühere Chats nach „{query}“"
+          },
+          "searchedContext": {
+            "status": "Erinnerungen und frühere Chats nach „{query}“ durchsucht"
+          },
+          "searchContextFailed": {
+            "status": "Erinnerungen und frühere Chats konnten nicht durchsucht werden"
+          },
+          "listingChats": {
+            "status": "Letzte Chats werden geprüft"
+          },
+          "listedChats": {
+            "status": "Letzte Chats geprüft"
+          },
+          "listChatsFailed": {
+            "status": "Letzte Chats konnten nicht geprüft werden"
+          },
+          "readingChat": {
+            "status": "Liest einen früheren Chat"
+          },
+          "readChat": {
+            "status": "Früheren Chat gelesen"
+          },
+          "readChatFailed": {
+            "status": "Der frühere Chat konnte nicht gelesen werden"
           },
           "view": {
             "tooltip": "Erinnerungen ansehen"
@@ -12712,7 +13010,9 @@
           "skill": "{count, plural, one {einen Skill verwendet} other {# Skills verwendet}}",
           "tool": "{count, plural, one {ein Tool verwendet} other {# Tools verwendet}}",
           "image": "Bilder erstellt",
-          "memory": "Erinnerung aktualisiert"
+          "memory": "Erinnerung aktualisiert",
+          "memoryRead": "Erinnerungen geprüft",
+          "pastChats": "frühere Chats durchsucht"
         },
         "stepFailed": {
           "label": "Fehlgeschlagen"
@@ -12980,7 +13280,7 @@
           }
         },
         "request": {
-          "waitingForApproval": "Wartet auf deine Genehmigung",
+          "waitingForApproval": "Wartet auf deine Genehmigung...",
           "waitingForAnswer": "Wartet auf deine Antwort",
           "waitingForOwnerApproval": "Wartet auf die Genehmigung des Eigentümers",
           "waitingForOwnerAnswer": "Wartet auf die Antwort des Eigentümers",
@@ -12989,20 +13289,25 @@
             "disabled": "Nicht ausgeführt: durch Richtlinie blockiert",
             "cancelled": "Nicht ausgeführt: abgebrochen"
           }
+        },
+        "connectors": {
+          "search": {
+            "running": "Apps werden gesucht",
+            "doneUnnamed": "Apps gesucht",
+            "failed": "Apps konnten nicht gesucht werden"
+          },
+          "noApps": "Keine passenden Apps.",
+          "state": {
+            "connected": "Verbunden",
+            "not_connected": "Nicht verbunden",
+            "not_available": "Nicht verfügbar"
+          }
         }
       },
       "toolConnect": {
         "refresh": {
           "error": "Die Verbindung konnte nicht geprüft werden.",
           "retry": "Erneut versuchen"
-        },
-        "continue": {
-          "label": "Weiter"
-        },
-        "card": {
-          "title": "{requester} möchte {name} verbinden",
-          "description": "Die Antwort wird fortgesetzt, sobald Sie verbunden sind.",
-          "adminDescription": "Ein Administrator muss die Integration einrichten, einschalten oder Ihnen Zugriff geben. Fahren Sie dann hier fort, oder wählen Sie Nicht jetzt."
         },
         "notNow": {
           "label": "Nicht jetzt"
@@ -13012,7 +13317,19 @@
           "connected": "{name} verbunden",
           "notConnected": "{name} wurde nicht verbunden",
           "adminWaiting": "Warten, bis ein Administrator {name} behebt",
-          "adminConnected": "{name} funktioniert jetzt"
+          "adminConnected": "{name} funktioniert jetzt",
+          "dismissed": "{name} nicht verbunden"
+        },
+        "offer": {
+          "title": "{requester} schlägt vor, {name} zu verbinden",
+          "description": "Verbinde {name}, um es in diesem Chat zu nutzen. Die Antwort läuft weiter, während du entscheidest.",
+          "reconnectDescription": "Verbinde {name} erneut, um es in diesem Chat zu verwenden. Die Antwort läuft weiter, während du entscheidest.",
+          "adminDescription": "Bitte deinen Admin, {name} für dich verfügbar zu machen.",
+          "manageDescription": "Du verwaltest {name}. Mache es in seinen Einstellungen verfügbar.",
+          "manage": {
+            "label": "Verwalten"
+          },
+          "scopesDescription": "Verbinde {name} erneut, damit es auch Folgendes nutzen kann: {scopes}. Die Antwort läuft weiter, während du entscheidest."
         }
       },
       "toolQuestion": {
@@ -13144,9 +13461,6 @@
         "cancelButton": {
           "label": "Abbrechen"
         },
-        "copyLinkButton": {
-          "label": "Link kopieren"
-        },
         "createLinkButton": {
           "label": "Freigabelink erstellen"
         },
@@ -13157,12 +13471,9 @@
           "message": "Ein Fehler ist aufgetreten"
         },
         "header": {
-          "description": "Alle bestehenden und zukünftigen Nachrichten in diesem Chat werden geteilt.",
-          "sharedTitle": "Chat geteilt",
-          "title": "Diesen Chat teilen"
-        },
-        "linkCopiedToast": {
-          "message": "Freigabelink in die Zwischenablage kopiert!"
+          "description": "Ein privater Chat gehört nur Ihnen. Wenn Sie ihn teilen, kann ihn jede Person in Ihrer Organisation mit dem Link lesen, auch jede spätere Nachricht. Antworten kann sie nicht.",
+          "title": "Chat teilen",
+          "descriptionAnonymous": "Ein privater Chat gehört nur Ihnen. Wenn Sie ihn teilen, kann ihn jede Person mit dem Link lesen, ob angemeldet oder nicht, auch jede spätere Nachricht. Antworten kann sie nicht."
         },
         "linkInput": {
           "copyTooltip": "Link kopieren"
@@ -13175,9 +13486,6 @@
         },
         "manualCopyToast": {
           "message": "Chat freigegeben. Wähle den Link aus und kopiere ihn manuell."
-        },
-        "nowPrivateToast": {
-          "message": "Der Chat ist jetzt privat"
         },
         "organizationOption": {
           "description": "Jeder in Ihrer Organisation kann diesen Chat sehen.",
@@ -13666,14 +13974,25 @@
         "description": "Keine Nachrichten im geteilten Chat gefunden."
       },
       "header": {
-        "owner": {
-          "text": "von {name}"
+        "shared": {
+          "label": "Geteilt"
         },
         "sharedOn": {
           "text": "Geteilt am {date}"
         },
         "untitledChat": {
           "title": "Neuer Chat"
+        },
+        "sharedOnBy": {
+          "text": "Geteilt am {date} von {name}"
+        }
+      },
+      "inputBar": {
+        "startSessionButton": {
+          "label": "Neue Sitzung starten"
+        },
+        "locked": {
+          "tooltip": "Nur der Inhaber dieses Chats kann Nachrichten senden."
         }
       },
       "newChatButton": {
@@ -13682,6 +14001,14 @@
       "notFound": {
         "description": "Kein geteilter Chat mit der angegebenen ID gefunden.",
         "title": "Geteilter Chat nicht gefunden"
+      },
+      "modelSelector": {
+        "locked": {
+          "tooltip": "Nur der Inhaber dieses Chats kann Modelle ändern."
+        }
+      },
+      "documentTitle": {
+        "text": "{name} (geteilt)"
       }
     },
     "welcome": {
@@ -13849,6 +14176,7 @@
         "completed": "Abgeschlossen in {elapsed}"
       },
       "view": {
+        "tag": "Subagent",
         "parent": "Subagent von",
         "parentOf": "Subagent von · {title}",
         "openParentChat": "Übergeordneten Chat öffnen",
@@ -13895,6 +14223,7 @@
       },
       "control": {
         "you": "Sie steuern diesen Tab",
+        "waiting": "Sie übernehmen die Steuerung, sobald die aktuelle Aktion von Onyx endet…",
         "agent": "Der Agent steuert diesen Tab",
         "anotherViewer": "Ein anderes Fenster steuert diesen Tab",
         "none": "Niemand steuert diesen Tab",
@@ -13953,6 +14282,13 @@
       },
       "answerError": "Die Antwort an die Seite ist fehlgeschlagen. Versuchen Sie es erneut."
     },
+    "browserSwitch": {
+      "chromeTitle": "{requester} möchte dein Chrome verwenden",
+      "sandboxTitle": "{requester} möchte den Sandbox-Browser verwenden",
+      "chromeDescription": "Nutzt deine Anmeldungen nur auf genehmigten Websites.",
+      "sandboxDescription": "Der Chrome-Zugriff endet. Tabs und Anmeldungen bleiben in Chrome.",
+      "switchButton": "Wechseln und fortfahren"
+    },
     "chromeBrowser": {
       "switch": {
         "title": "Ihr Chrome",
@@ -13992,7 +14328,7 @@
       "title": "Quellen",
       "cited": "Zitiert",
       "alsoFound": "Ebenfalls gefunden",
-      "found": "Gefunden",
+      "found": "In der Suche gefunden",
       "attachedFiles": "Angehängte Dateien",
       "closeButton": {
         "tooltip": "Seitenleiste schließen"
@@ -14016,7 +14352,9 @@
         "toast": "Diese Anfrage wurde bereits an anderer Stelle beantwortet."
       },
       "announce": "Neue Anfrage: {name}",
-      "questionName": "Eine Frage"
+      "questionName": "Eine Frage",
+      "previous": "Vorherige Anfrage ({position} von {count})",
+      "next": "Nächste Anfrage ({position} von {count})"
     }
   },
   "common": {
@@ -14786,6 +15124,10 @@
       "actionWithDescription": "{action}: {description}",
       "title": "{requester} möchte {headline} ausführen",
       "defaultRequester": "Onyx"
+    },
+    "noModels": {
+      "admin": "{kind, select, language {Keine Sprach-Modelle gefunden.} router {Keine Router-Modelle gefunden.} chat {Keine Chat-Modelle gefunden.} decision {Keine Entscheidungsmodelle gefunden.} image {Keine Bild-Modelle gefunden.} voice {Keine Sprach-Modelle gefunden.} other {Keine Sprach-Modelle gefunden.}} Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
+      "member": "{kind, select, language {Keine Sprach-Modelle gefunden.} router {Keine Router-Modelle gefunden.} chat {Keine Chat-Modelle gefunden.} decision {Keine Entscheidungsmodelle gefunden.} image {Keine Bild-Modelle gefunden.} voice {Keine Sprach-Modelle gefunden.} other {Keine Sprach-Modelle gefunden.}} Bitten Sie Ihren Admin, zuerst eines einzurichten."
     }
   },
   "outputPanel": {
@@ -15321,6 +15663,10 @@
       "showFullMessage": "Vollständige Nachricht anzeigen",
       "time": "Uhrzeit"
     },
+    "content": {
+      "save": "Speichern",
+      "cancel": "Abbrechen"
+    },
     "dateRange": {
       "chooseCustom": "Benutzerdefinierten Zeitraum wählen",
       "custom": "Benutzerdefiniert",
@@ -15428,6 +15774,7 @@
       "shownColumns": "Angezeigte Spalten",
       "singleItemSelected": "Element ausgewählt",
       "sort": "Sortieren",
+      "sortColumn": "Nach {title} sortieren",
       "sortBy": "Sortieren nach",
       "sortingOrder": "Sortierrichtung",
       "viewSelected": "Auswahl anzeigen",
@@ -15450,6 +15797,9 @@
       "outOfRange": "Geben Sie eine Zahl von {min, number} bis {max, number} ein",
       "belowMin": "Geben Sie eine Zahl von mindestens {min, number} ein",
       "aboveMax": "Geben Sie eine Zahl von höchstens {max, number} ein"
+    },
+    "inputColor": {
+      "pick": "Farbe auswählen"
     }
   },
   "settings": {
@@ -15627,6 +15977,23 @@
       "dynamicConversations": {
         "title": "Dynamische Unterhaltungen",
         "description": "Nachrichten werden beim Scrollen durch lange Unterhaltungen geladen und entladen. Das verbessert die Leistung, aber Screenreader können entladene Nachrichten nicht erreichen. Deaktivieren Sie diese Option, damit alle Nachrichten geladen bleiben."
+      },
+      "colors": {
+        "accent": {
+          "description": "Füllt Schaltflächen und das Logo und färbt Links und ausgewählte Elemente. Onyx macht die Farbe bei Bedarf heller oder dunkler, damit sie lesbar bleibt.",
+          "title": "Akzentfarbe"
+        },
+        "base": {
+          "description": "Der Seitenhintergrund. Alle Flächen, Rahmen und Textfarben werden daraus erzeugt. Der helle Modus zeigt eine helle Basisfarbe wie gewählt, der dunkle Modus eine dunkle. Der andere Modus behält den Farbton.",
+          "title": "Basisfarbe"
+        },
+        "contrast": {
+          "description": "Wie stark sich der Text vom Hintergrund abhebt. Auch die niedrigste Stufe hält den Text lesbar.",
+          "title": "Kontrast"
+        },
+        "description": "Ihre eigenen Farben. Ein leeres Feld übernimmt die Farben des Workspace.",
+        "reset": "Zurücksetzen",
+        "title": "Farben"
       }
     },
     "chats": {
@@ -15795,11 +16162,12 @@
           "description": "Eine spätere Änderung hat sie gelöscht.",
           "title": "{path} existiert nicht mehr"
         },
-        "resize": "Dateiliste in der Größe ändern",
+        "resize": "Größe der Dateistruktur ändern",
         "loadFailed": {
           "title": "Ihr Gedächtnis konnte nicht geladen werden",
           "description": "Schließen Sie dieses Fenster und versuchen Sie es erneut."
-        }
+        },
+        "files": "Erinnerungsdateien"
       },
       "referenceStoredMemories": {
         "description": "Lassen Sie {appName} gespeicherte Erinnerungen in Chats verwenden.",
@@ -16199,11 +16567,17 @@
         },
         "title": "Zuletzt verwendet"
       },
+      "reorderProjectsError": {
+        "message": "Projekte konnten nicht neu angeordnet werden. Bitte versuchen Sie es erneut."
+      },
       "searchChats": {
         "label": "Chats durchsuchen"
       },
       "customize": {
         "label": "Anpassen"
+      },
+      "shared": {
+        "title": "Geteilt"
       }
     },
     "chatButton": {
@@ -16502,7 +16876,9 @@
         },
         "header": {
           "transferTitle": "*{name}* übertragen",
-          "title": "{name} teilen"
+          "title": "{name} teilen",
+          "moveTitle": "{name} in Ihre Organisation verschieben",
+          "requestTitle": "{name} für Ihre Organisation anfragen"
         },
         "loading": {
           "message": "Freigabedetails werden geladen..."
@@ -16511,6 +16887,12 @@
         "ownerLabel": "Eigentümer",
         "permissionMenu": {
           "ariaLabel": "Zugriff für {name} aktualisieren"
+        },
+        "moveButton": {
+          "label": "In die Organisation verschieben"
+        },
+        "requestButton": {
+          "label": "Für die Organisation anfragen"
         },
         "saveButton": {
           "label": "Speichern"
@@ -16569,12 +16951,8 @@
           "description": "Ein Admin hat das Teilen mit Personen und Gruppen deaktiviert. Bitte einen Skill-Manager, diesen Skill zu teilen."
         },
         "groupAccess": {
-          "title": "Gruppenzugriff",
-          "description": "Standardmäßig verwendet jede Gruppe die Einstellung der Organisation. Eine Gruppeneinstellung ersetzt sie für die Mitglieder der Gruppe, auch wenn sie strenger ist.",
-          "add": "Gruppe hinzufügen",
           "select": "Einstellung für {name}",
           "remove": "{name} entfernen",
-          "shared": "Mit dieser Gruppe geteilt",
           "settingOnly": "Nur Gruppeneinstellung",
           "section": "Installation für {name}",
           "sameAsEveryone": "Wie für alle"
@@ -16619,6 +16997,7 @@
       "versions": {
         "versionLabel": "v{number}",
         "currentBadge": "Aktuell",
+        "yoursBadge": "Deine",
         "unknownAuthor": "Unbekannt",
         "restore": {
           "label": "Wiederherstellen",
@@ -16642,7 +17021,8 @@
           "failedToast": "Dieses Update konnte nicht veröffentlicht werden.",
           "sentForReviewToast": "Version {number} wurde einem Admin zur Prüfung gesendet.",
           "offNotice": "Die Veröffentlichung ist deaktiviert. Bitten Sie einen Admin, dieses Update zu veröffentlichen.",
-          "ownerOnly": "Nur der Eigentümer oder ein Admin kann Updates veröffentlichen."
+          "ownerOnly": "Nur der Eigentümer oder ein Admin kann Updates veröffentlichen.",
+          "notPublishedToast": "Version {number} wurde nicht veröffentlicht. Prüfen Sie den Status der Version."
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "Dieses Plugin wird aus GitHub synchronisiert. Änderungen nehmen Sie daher in GitHub vor.",
@@ -16655,6 +17035,16 @@
         "denied": {
           "notice": "Version {number} wurde nicht genehmigt.",
           "noticeWithReason": "Version {number} wurde nicht genehmigt: {reason}"
+        },
+        "menu": {
+          "label": "Mehr für Version {number}",
+          "viewFiles": "Dateien anzeigen",
+          "compare": "Mit aktueller vergleichen"
+        },
+        "files": {
+          "title": "{name} v{number}",
+          "compareTitle": "v{number} im Vergleich zu v{current} (aktuell)",
+          "compareDescription": "Was v{number} gegenüber v{current}, der aktuellen Version, hinzufügt, ändert und entfernt."
         }
       }
     },
@@ -16698,7 +17088,7 @@
         "enableFailed": "{name} konnte nicht aktiviert werden",
         "refreshFailed": "{name} wurde aktualisiert, aber die Skill-Liste konnte nicht aktualisiert werden.",
         "listRefreshFailed": "Die Skill-Liste konnte nicht aktualisiert werden. Laden Sie die Seite neu, um die Änderung zu sehen.",
-        "pluginInstalled": "Plugin {name} installiert"
+        "pluginEnabled": "Das Plugin {name} wurde aktiviert"
       }
     },
     "sections": {
@@ -16752,18 +17142,17 @@
       "private": "{count, plural, one {Nur Sie können auf diesen Skill zugreifen.} other {Nur Sie können auf diese Skills zugreifen.}}"
     },
     "bulk": {
-      "adminDescription": "Skills und Zugriff in Ihrer Organisation verwalten.",
       "selected": "{count, plural, one {# ausgewählt} other {# ausgewählt}}",
       "share": "Teilen",
-      "delete": "Deinstallieren",
+      "delete": "Löschen",
       "updated": "{count, plural, one {# Skill aktualisiert} other {# Skills aktualisiert}}",
       "failed": "Skills konnten nicht aktualisiert werden. Versuchen Sie es erneut.",
       "partialFailure": "{count, plural, one {# Skill konnte nicht aktualisiert werden} other {# Skills konnten nicht aktualisiert werden}}",
-      "deleted": "{count, plural, one {# Skill deinstalliert} other {# Skills deinstalliert}}",
-      "deleteFailure": "{count, plural, one {# Skill konnte nicht deinstalliert werden} other {# Skills konnten nicht deinstalliert werden}}",
-      "deleteTitle": "{count, plural, one {# Skill deinstallieren?} other {# Skills deinstallieren?}}",
+      "deleted": "{count, plural, one {# Skill gelöscht} other {# Skills gelöscht}}",
+      "deleteFailure": "{count, plural, one {# Skill konnte nicht gelöscht werden} other {# Skills konnten nicht gelöscht werden}}",
+      "deleteTitle": "{count, plural, one {# Skill löschen?} other {# Skills löschen?}}",
       "deleteDescription": "{count, plural, one {Dadurch wird der ausgewählte Skill für alle mit Zugriff entfernt. Dies kann nicht rückgängig gemacht werden.} other {Dadurch werden alle # ausgewählten Skills für alle mit Zugriff entfernt. Dies kann nicht rückgängig gemacht werden.}}",
-      "deleteOneTitle": "{name} deinstallieren?",
+      "deleteOneTitle": "{name} löschen?",
       "deleteOneDescription": "Dadurch wird der Skill für alle mit Zugriff entfernt. Dies kann nicht rückgängig gemacht werden.",
       "shareTitle": "{count, plural, one {Zugriff für # Skill aktualisieren} other {Zugriff für # Skills aktualisieren}}",
       "shareDescription": "Diese Änderungen auf jeden ausgewählten Skill anwenden. Nicht geänderte Einstellungen behalten ihre aktuellen Werte.",
@@ -16788,12 +17177,13 @@
       "title": "Veröffentlichungsanfragen",
       "description": "Genehmigen oder ablehnen Sie Anfragen, Skills für die Organisation zu veröffentlichen.",
       "columns": {
-        "skill": "Skill",
         "version": "Version",
         "author": "Autor",
         "saved": "Gespeichert"
       },
       "unnamedSkill": "Unbenannter Skill",
+      "search": "Anfragen durchsuchen",
+      "noMatches": "Keine passenden Anfragen",
       "review": {
         "label": "Prüfen",
         "ariaLabel": "{name} prüfen"
@@ -16825,7 +17215,8 @@
       "files": {
         "loadError": "Diese Datei konnte nicht geladen werden.",
         "notText": "Diese Datei ist kein Text oder größer als 1 MB. Laden Sie das ZIP herunter, um sie anzusehen.",
-        "removedNote": "Diese Version entfernt diese Datei.",
+        "removedNote": "Diese Datei ist in dieser Version nicht enthalten.",
+        "ariaLabel": "Dateien",
         "truncated": "Die ersten {count, number} Zeilen werden angezeigt. Laden Sie das ZIP herunter, um die ganze Datei zu sehen."
       },
       "changes": {
@@ -16840,11 +17231,11 @@
     "installationPolicy": {
       "REQUIRED": {
         "label": "Erforderlich",
-        "description": "Installiert und immer aktiv. Mitglieder können es nicht deaktivieren."
+        "description": "Für alle Mitglieder an. Mitglieder können es nicht ausschalten."
       },
       "DEFAULT": {
-        "label": "Installiert",
-        "description": "Für jedes Mitglied installiert. Mitglieder können es deaktivieren."
+        "label": "Standardmäßig an",
+        "description": "Für alle Mitglieder an. Mitglieder können es ausschalten."
       },
       "AVAILABLE": {
         "label": "Verfügbar",
@@ -16878,26 +17269,55 @@
       }
     },
     "adminTable": {
-      "label": "Benutzerdefinierte Skills",
+      "label": "Skills",
       "columns": {
         "name": "Name",
         "source": "Quelle",
         "version": "Version",
-        "audience": "Zielgruppe"
+        "audience": "Zielgruppe",
+        "marketplace": "Marketplace",
+        "capabilities": "Funktionen",
+        "updated": "Aktualisiert",
+        "users": "Nutzer (30 T.)"
       },
-      "version": "v{current}{published, select, none {} other { · v{published} live}}",
+      "version": "v{number}",
       "private": "Nur der Eigentümer",
       "shared": "Mit Personen oder Gruppen geteilt",
       "open": "{name} öffnen",
-      "menu": "Mehr zu {name}",
+      "menu": "Weitere Aktionen für {name}",
       "share": "Teilen",
       "delete": "Löschen",
       "select": "{name} auswählen",
       "selectReason": {
+        "builtIn": "Onyx stellt dies bereit, daher können Sie es nicht ändern.",
         "pluginSkill": "Teil des Plugins {plugin}. Wählen Sie das Plugin auf der Seite „Plugins“ aus.",
         "noEditAccess": "{kind, select, plugin {Sie können nur Plugins ändern, die Ihnen gehören oder die Sie bearbeiten dürfen.} other {Sie können nur Skills ändern, die Ihnen gehören oder die Sie bearbeiten dürfen.}}"
       },
-      "viewDetails": "Details anzeigen"
+      "viewDetails": "Details anzeigen",
+      "capabilities": {
+        "skills": "{count, plural, one {# Skill} other {# Skills}}",
+        "integrations": "{count, plural, one {# Integration} other {# Integrationen}}",
+        "hooks": "{count, plural, one {# Hook} other {# Hooks}}"
+      },
+      "uploadVersion": "Neue Version hochladen",
+      "versionHistory": "Versionsverlauf",
+      "copyLink": {
+        "label": "Link für Mitglieder kopieren",
+        "copied": "Link kopiert.",
+        "failed": "Der Link konnte nicht kopiert werden."
+      },
+      "audienceFilter": {
+        "label": "Nach Zielgruppe filtern",
+        "all": "Alle Zielgruppen",
+        "everyone": "Alle",
+        "specific": "Personen oder Gruppen",
+        "creator": "Nur der Eigentümer",
+        "none": "Nicht verfügbar"
+      },
+      "installation": {
+        "saved": "Die Installationseinstellung von {name} wurde geändert.",
+        "failed": "Die Installationseinstellung von {name} konnte nicht geändert werden."
+      }
     },
     "takenName": {
       "title": "Name",
@@ -16914,7 +17334,9 @@
         "tabs": {
           "overview": "Übersicht",
           "skills": "Skills",
-          "versions": "Versionen"
+          "versions": "Versionen",
+          "files": "Dateien",
+          "activity": "Aktivität"
         },
         "overview": {
           "owner": "Eigentümer",
@@ -16927,25 +17349,23 @@
           "remoteServers": "Remote-MCP-Server, die Onyx nicht verwenden kann ({count})",
           "skippedHooks": "Von Onyx übersprungene Hooks ({count})",
           "inChat": "Im Chat verwenden",
-          "copyChatName": "{name} kopieren"
+          "copyChatName": "{name} kopieren",
+          "showAll": "Alle {count} anzeigen"
         },
         "skills": {
           "readAriaLabel": "Den Skill {name} lesen",
           "readFailed": "Dieser Skill konnte nicht gelesen werden.",
-          "sourceUploaded": "Teil von {plugin} · Hochgeladenes Plugin",
-          "sourceSynced": "Teil von {plugin} · Von GitHub synchronisiert",
-          "editUploaded": "Teil von {plugin}. Laden Sie zum Ändern eine neue Version von {plugin} hoch.",
+          "editUploaded": "Laden Sie zum Ändern eine neue Version von {plugin} hoch.",
           "editSynced": "Von {repository} auf GitHub synchronisiert. Ändern Sie es dort.",
-          "installNotice": "Dieser Skill wird mit dem ganzen Plugin {plugin} installiert und deinstalliert.",
-          "sourceBuiltIn": "Teil von {plugin} · In Onyx integriert",
-          "editBuiltIn": "Teil von {plugin}, das in Onyx integriert ist. Sie können es nicht ändern.",
-          "inChat": "Im Chat: {name}"
+          "installNotice": "Dieser Skill wird mit dem ganzen Plugin {plugin} aktiviert und deaktiviert.",
+          "editBuiltIn": "{plugin} ist in Onyx integriert. Sie können es nicht ändern.",
+          "inChat": "Im Chat: {name}",
+          "partOf": "Teil von {plugin}",
+          "downloadPlugin": "{plugin} herunterladen"
         },
         "actions": {
           "share": "Teilen",
-          "menu": "Weitere Aktionen",
-          "uploadVersion": "Neue Version hochladen",
-          "remove": "Plugin löschen"
+          "uploadVersion": "Neue Version hochladen"
         },
         "remove": {
           "entityType": "Plugin",
@@ -16965,22 +17385,28 @@
           "label": "Verbinden",
           "ariaLabel": "{name} verbinden"
         },
+        "reconnect": {
+          "label": "Erneut verbinden",
+          "ariaLabel": "{name} erneut verbinden"
+        },
         "disconnect": {
           "label": "Trennen",
           "ariaLabel": "{name} trennen"
         },
-        "menuLabel": "Mehr für {name}",
+        "menuLabel": "Weitere Aktionen für {name}",
         "redirectRefused": "Ihr Browser hat den Anmelde-Tab für {name} blockiert. Erlauben Sie Pop-ups für diese Website und versuchen Sie es erneut.",
-        "usedBy": "Verwendet von {plugins}",
-        "usedByTooltip": "Deinstallieren Sie {plugins}, um diese Integration zu trennen."
+        "disconnectConfirm": {
+          "title": "{name} trennen?",
+          "description": "{count, plural, =1 {{plugins} nutzt {name}. Es funktioniert möglicherweise nicht wie erwartet, bis Sie es wieder verbinden.} other {{plugins} nutzen {name}. Sie funktionieren möglicherweise nicht wie erwartet, bis Sie es wieder verbinden.}}"
+        }
       },
       "credentials": {
-        "title": "{name} verbinden",
-        "description": "Geben Sie Ihre Anmeldedaten ein. Nur Sie nutzen sie.",
+        "title": "{verb, select, reconnect {{name} erneut verbinden} finishSetup {Einrichtung von {name} abschließen} other {{name} verbinden}}",
+        "description": "{fields, select, api_key {Geben Sie Ihren API-Schlüssel ein. Nur Sie nutzen ihn.} other {Geben Sie Ihre Anmeldedaten ein. Nur Sie nutzen sie.}}",
         "required": "Fügen Sie diesen Wert hinzu.",
         "failed": "Ihre Anmeldedaten konnten nicht gespeichert werden. Versuchen Sie es erneut.",
         "submit": {
-          "label": "Verbinden",
+          "label": "{verb, select, reconnect {Erneut verbinden} finishSetup {Einrichtung abschließen} other {Verbinden}}",
           "pendingLabel": "Verbinden…"
         },
         "cancel": {
@@ -16990,20 +17416,18 @@
       "alwaysAllow": {
         "loadFailed": "Die Aktionen konnten nicht geladen werden.",
         "saveFailed": "Speichern fehlgeschlagen. Versuchen Sie es erneut.",
-        "alwaysAsks": "Onyx fragt bei jeder dieser Anfragen nach einer Freigabe.",
         "retry": {
           "label": "Erneut versuchen"
-        },
-        "title": "Aktionen",
-        "groups": {
-          "read": "Lesen",
-          "write": "Schreiben"
         },
         "setAll": {
           "label": "Alle festlegen"
         },
         "choice": "Wie {name} läuft",
-        "blocked": "{count, plural, one {# Aktion ist von Ihrem Admin gesperrt.} other {# Aktionen sind von Ihrem Admin gesperrt.}}"
+        "blocked": "{count, plural, one {# Aktion ist von Ihrem Admin gesperrt.} other {# Aktionen sind von Ihrem Admin gesperrt.}}",
+        "columns": {
+          "admin": "Admin-Einstellung",
+          "yours": "Ihre Einstellung"
+        }
       },
       "oauthCallback": {
         "processing": "Ihr Konto wird verbunden…",
@@ -17147,10 +17571,19 @@
         "failedTitle": "Onyx kann dieses Marketplace nicht lesen",
         "version": "v{version}",
         "willInstall": "Wird installiert",
-        "skills": "{count, plural, one {Skill} other {Skills}}: {names}",
-        "showUnusable": "{count, plural, one {# Eintrag anzeigen, den Onyx nicht verwenden kann} other {# Einträge anzeigen, die Onyx nicht verwenden kann}}",
-        "hideUnusable": "Einträge ausblenden, die Onyx nicht verwenden kann",
-        "remoteSource": "Aus {repository}"
+        "remoteSource": "Aus {repository}",
+        "tableLabel": "Plugins",
+        "search": "Plugins durchsuchen",
+        "noMatches": "Keine Plugins passen zu Ihrer Suche.",
+        "pluginColumn": "Plugin",
+        "installsColumn": "Installiert",
+        "installs": "{skills, plural, =0 {} one {# Skill} other {# Skills}}{integrations, plural, =0 {} other {{skills, plural, =0 {} other { · }}}}{integrations, plural, =0 {} one {# Integration} other {# Integrationen}}",
+        "withSkippedParts": "Mit übersprungenen Teilen",
+        "cannotUse": "Nicht verwendbar",
+        "checkedDuringSync": "Prüfung bei der Synchronisierung",
+        "openDetails": "Details zu {name} anzeigen",
+        "skippedByOnyx": "Von Onyx übersprungen",
+        "close": "Schließen"
       },
       "add": {
         "menuItem": "Marketplace hinzufügen",
@@ -17201,7 +17634,7 @@
       },
       "sync": {
         "now": "Jetzt synchronisieren",
-        "requested": "Synchronisierung von {name} gestartet.",
+        "requested": "{name} wird synchronisiert.",
         "failed": "Die Synchronisierung konnte nicht gestartet werden.",
         "lastSync": "Zuletzt synchronisiert {date}",
         "never": "Noch nicht synchronisiert",
@@ -17224,7 +17657,8 @@
       "loadFailed": "Die Marketplaces konnten nicht geladen werden.",
       "page": {
         "title": "Marketplaces",
-        "description": "GitHub-Repositorys, die Plugins veröffentlichen. Synchronisieren Sie eines, um seine neuesten Plugins zu erhalten."
+        "description": "GitHub-Repositorys, die Plugins veröffentlichen. Synchronisieren Sie eines, um seine neuesten Plugins zu erhalten.",
+        "descriptionWithLibraries": "Woher Plugins kommen: aus der Bibliothek der Organisation, von ihren Mitgliedern, aus GitHub-Marketplaces und von Onyx."
       },
       "attention": {
         "failedTitle": "Die letzte Synchronisierung von {name} ist fehlgeschlagen"
@@ -17235,27 +17669,31 @@
         "save": "Speichern",
         "cancel": "Abbrechen",
         "saved": "Der Standardzugriff wurde gespeichert.",
-        "failed": "Der Standardzugriff konnte nicht gespeichert werden."
+        "failed": "Der Standardzugriff konnte nicht gespeichert werden.",
+        "libraryDescription": "Die Installationseinstellung jedes veröffentlichten Skills und Plugins ohne eigene Einstellung."
       },
       "replaceLogin": {
         "label": "Anmeldung ersetzen",
         "description": "Das Repository als Sie synchronisieren. Onyx nutzt Ihre GitHub-Verbindung, falls vorhanden.",
         "done": "Onyx synchronisiert {name} jetzt als Sie.",
         "doneWithoutGithub": "Onyx synchronisiert {name} jetzt als Sie, aber Sie haben GitHub nicht verbunden. Onyx kann nur ein öffentliches Repository lesen. Verbinden Sie GitHub unter Integrationen.",
-        "failed": "Die Anmeldung konnte nicht ersetzt werden."
+        "failed": "Die Anmeldung konnte nicht ersetzt werden.",
+        "confirmTitle": "Anmeldung von {name} ersetzen?",
+        "confirmDescription": "Onyx synchronisiert diesen Marketplace als {email}. Wenn Sie fortfahren, synchronisiert Onyx ihn als Sie. Onyx verwendet Ihre GitHub-Verbindung, falls Sie eine haben.",
+        "confirmDescriptionNoLogin": "Wenn Sie fortfahren, synchronisiert Onyx diesen Marketplace als Sie. Onyx verwendet Ihre GitHub-Verbindung, falls Sie eine haben."
       },
       "remove": {
-        "label": "Deinstallieren",
-        "title": "{name} deinstallieren?",
-        "description": "Dadurch werden das Marketplace und {count, plural, one {sein Plugin} other {seine # Plugins}} deinstalliert. Mitglieder verlieren diese Plugins.",
-        "listLabel": "Zu deinstallierende Plugins",
+        "label": "Löschen",
+        "title": "{name} löschen?",
+        "description": "Dadurch werden das Marketplace und {count, plural, one {sein Plugin} other {seine # Plugins}} gelöscht. Mitglieder verlieren diese Plugins.",
+        "listLabel": "Zu löschende Plugins",
         "noPlugins": "Dieses Marketplace hat keine Plugins.",
-        "confirm": "Deinstallieren",
-        "done": "{name} wurde deinstalliert.",
-        "failed": "Das Marketplace konnte nicht deinstalliert werden.",
+        "confirm": "Löschen",
+        "done": "{name} wurde gelöscht.",
+        "failed": "Das Marketplace konnte nicht gelöscht werden.",
         "loadFailed": "Die Plugins dieses Marketplace konnten nicht geladen werden.",
         "retry": "Erneut versuchen",
-        "personalDescription": "Dadurch werden das Marketplace und {count, plural, one {sein Plugin} other {seine # Plugins}} deinstalliert. Sie verlieren diese Plugins."
+        "personalDescription": "Dadurch werden das Marketplace und {count, plural, one {sein Plugin} other {seine # Plugins}} gelöscht. Sie verlieren diese Plugins."
       },
       "detail": {
         "title": "Marketplace",
@@ -17265,7 +17703,7 @@
         "login": "Synchronisiert als",
         "noLogin": "Keine. Ersetzen Sie die Anmeldung, um erneut zu synchronisieren.",
         "lastSync": "Letzte Synchronisierung",
-        "entries": "Einträge ({count})",
+        "entries": "Einträge · {count}",
         "noEntries": "Die letzte Synchronisierung hat keine Einträge gefunden.",
         "close": "Schließen"
       },
@@ -17291,17 +17729,30 @@
         "notAvailable": "Für Sie nicht verfügbar"
       },
       "search": "Marktplätze durchsuchen",
-      "copyLink": "GitHub-Link kopieren"
+      "copyLink": "GitHub-Link kopieren",
+      "library": {
+        "uploadOnly": "Nur Uploads",
+        "managedByOnyx": "Von Onyx verwaltet"
+      },
+      "viewPlugins": {
+        "label": "In Plugins anzeigen",
+        "row": "Plugins von {name} anzeigen"
+      },
+      "empty": {
+        "title": "Noch keine Marktplätze",
+        "description": "Fügen Sie ein GitHub-Repository hinzu, das Plugins veröffentlicht.",
+        "readOnly": "Es wurde noch kein Marktplatz hinzugefügt."
+      }
     },
     "bulk": {
       "updated": "{count, plural, one {# Plugin aktualisiert} other {# Plugins aktualisiert}}",
       "failed": "Plugins konnten nicht aktualisiert werden. Versuchen Sie es erneut.",
       "partialFailure": "{count, plural, one {# Plugin konnte nicht aktualisiert werden} other {# Plugins konnten nicht aktualisiert werden}}",
-      "deleted": "{count, plural, one {# Plugin deinstalliert} other {# Plugins deinstalliert}}",
-      "deleteFailure": "{count, plural, one {# Plugin konnte nicht deinstalliert werden} other {# Plugins konnten nicht deinstalliert werden}}",
-      "deleteTitle": "{count, plural, one {# Plugin deinstallieren?} other {# Plugins deinstallieren?}}",
+      "deleted": "{count, plural, one {# Plugin gelöscht} other {# Plugins gelöscht}}",
+      "deleteFailure": "{count, plural, one {# Plugin konnte nicht gelöscht werden} other {# Plugins konnten nicht gelöscht werden}}",
+      "deleteTitle": "{count, plural, one {# Plugin löschen?} other {# Plugins löschen?}}",
       "deleteDescription": "{count, plural, one {Dadurch wird das ausgewählte Plugin für alle mit Zugriff entfernt. Dies kann nicht rückgängig gemacht werden.} other {Dadurch werden alle # ausgewählten Plugins für alle mit Zugriff entfernt. Dies kann nicht rückgängig gemacht werden.}}",
-      "deleteOneTitle": "{name} deinstallieren?",
+      "deleteOneTitle": "{name} löschen?",
       "deleteOneDescription": "Dadurch wird das Plugin für alle mit Zugriff entfernt. Dies kann nicht rückgängig gemacht werden.",
       "shareTitle": "{count, plural, one {Zugriff für # Plugin aktualisieren} other {Zugriff für # Plugins aktualisieren}}",
       "shareDescription": "Diese Änderungen auf jedes ausgewählte Plugin anwenden. Nicht geänderte Einstellungen behalten ihre aktuellen Werte.",
@@ -17332,6 +17783,36 @@
         "runs": "Läuft",
         "skipped": "Übersprungen"
       }
+    },
+    "requests": {
+      "button": "{count, plural, =0 {Anfragen} other {Anfragen (#)}}",
+      "description": "Genehmigen oder ablehnen Sie Anfragen, Skills und Plugins für die Organisation zu veröffentlichen.",
+      "loadFailed": "Die Veröffentlichungsanfragen konnten nicht geladen werden.",
+      "empty": {
+        "title": "Keine Veröffentlichungsanfragen",
+        "description": "Eine Anfrage erscheint hier, wenn die Veröffentlichung eines Skills oder Plugins durch ein Mitglied eine Prüfung braucht."
+      }
+    },
+    "policy": {
+      "button": "Richtlinie",
+      "title": "Richtlinie",
+      "description": "Diese Einstellungen gelten für Skills und Plugins: wer sie veröffentlicht und teilt, ihren Standardzugriff und welche Plugin-Hooks laufen."
+    },
+    "activity": {
+      "tableLabel": "Aktivität",
+      "loadFailed": "Die Aktivität dieses Plugins konnte nicht geladen werden.",
+      "anAdmin": "Ein Admin",
+      "columns": {
+        "date": "Datum",
+        "event": "Ereignis",
+        "by": "Von"
+      },
+      "events": {
+        "version_saved": "Version {number} hinzugefügt",
+        "review_requested": "Veröffentlichung von Version {number} beantragt",
+        "approved": "Version {number} genehmigt",
+        "denied": "Version {number} abgelehnt"
+      }
     }
   },
   "integrations": {
@@ -17350,17 +17831,22 @@
         "label": "Gemeinsames Konto",
         "tooltip": "Nutzt ein gemeinsames Konto und hat dessen Berechtigungen"
       },
-      "individual": {
-        "label": "Dein eigenes Konto",
-        "tooltip": "Jedes Mitglied meldet sich mit seinem eigenen Konto an und behält seine eigenen Berechtigungen"
+      "none": "Keine Anmeldung nötig",
+      "yourKey": {
+        "label": "Dein Schlüssel",
+        "tooltip": "Onyx ruft den Dienst mit deinem eigenen Schlüssel auf und kann nur tun, was dein Schlüssel erlaubt"
       },
-      "none": "Keine Anmeldung nötig"
+      "yourAccount": {
+        "label": "Dein Konto",
+        "tooltip": "Onyx ruft den Dienst mit deinem eigenen Konto auf und kann nur tun, was du tun kannst"
+      }
     },
     "state": {
       "member": "{state, select, not_available {Nicht verfügbar} not_connected {Nicht verbunden} connected {Verbunden} other {Unbekannt}}",
-      "admin": "{state, select, needs_setup {Einrichtung nötig} off {Aus} available {Verfügbar} required {Erforderlich} other {Unbekannt}}",
+      "admin": "{state, select, needs_setup {Einrichtung nötig} needs_reconnect {Neu verbinden nötig} off {Eingeschränkt} available {Verfügbar} required {Erforderlich} other {Unbekannt}}",
       "memberReason": "{reason, select, not_set_up {Bitten Sie Ihren Admin, dies einzurichten.} no_access {Bitten Sie Ihren Admin um Zugriff.} organization_not_connected {Bitten Sie Ihren Admin, dies zu beheben.} sign_in_expired {Ihre Anmeldung ist abgelaufen.} sign_in_revoked {Ihre Anmeldung wurde widerrufen.} sign_in_settings_changed {Die Anmeldeeinstellungen haben sich geändert.} needs_more_access {Verbinden Sie erneut, um mehr Zugriff zu geben.} onyx_login_unavailable {Diese Integration verwendet Ihr Single Sign-On. Melden Sie sich von Onyx ab und mit SSO erneut an, um sie zu verwenden.} not_supported {Onyx kann diesen Server nicht verwenden.} product_off {Ein Produkt, das dieses Plugin verwendet, ist aus.} other {}}",
-      "adminReason": "{reason, select, not_set_up {Schließen Sie die Einrichtung ab.} missing_client {Fügen Sie die OAuth-Client-ID und das Secret hinzu.} missing_header_template {Fügen Sie die Header-Vorlage hinzu.} organization_not_connected {Verbinden Sie das Konto der Organisation.} needs_own_client {Benötigt Ihre eigene OAuth-App.} tools_not_loaded {Tools laden nach der ersten Anmeldung.} other {}}"
+      "adminReason": "{reason, select, not_set_up {Schließen Sie die Einrichtung ab.} missing_client {Fügen Sie die OAuth-Client-ID und das Secret hinzu.} missing_header_template {Fügen Sie die Header-Vorlage hinzu.} organization_not_connected {Verbinden Sie das Konto der Organisation.} needs_own_client {Benötigt Ihre eigene OAuth-App.} tools_not_loaded {Tools laden nach der ersten Anmeldung.} other {}}",
+      "reconnectReason": "{method, select, api_key {Der Dienst hat den Schlüssel abgelehnt. Verbinden Sie ihn erneut.} other {Der Dienst hat die Anmeldung abgelehnt. Verbinden Sie sie erneut.}}"
     }
   },
   "customize": {
@@ -17384,16 +17870,7 @@
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "pending": "Prüfung ausstehend",
-        "invalid": "Ungültig"
-      },
-      "menu": {
-        "label": "Mehr zu {name}",
-        "install": "Installieren",
-        "uninstall": "Deinstallieren",
-        "share": "Teilen",
-        "installPlugin": "Plugin installieren",
-        "uninstallPlugin": "Plugin deinstallieren"
+        "pending": "Prüfung ausstehend"
       },
       "empty": {
         "title": "Noch keine Skills",
@@ -17401,17 +17878,20 @@
       },
       "noMatches": {
         "title": "Keine passenden Skills",
-        "description": "Versuchen Sie eine andere Suche oder einen anderen Filter.",
+        "description": "Versuchen Sie eine andere Suche.",
         "clear": "Suche löschen"
       },
       "adminSettings": "Skills für Ihre Organisation verwalten",
       "description": "Anweisungen, die dem Assistenten zeigen, wie er eine bestimmte Aufgabe erledigt.",
       "search": "Skills durchsuchen",
-      "partlySupported": "Teilweise unterstützt"
+      "partlySupported": "Teilweise unterstützt",
+      "partlySupportedTooltip": "Nicht in Onyx verwendet: {parts}. Seine Skills funktionieren.",
+      "item": "Skills"
     },
     "integrations": {
       "title": "Integrationen",
       "loadFailed": "Ihre Integrationen konnten nicht geladen werden.",
+      "cannotAdd": "Sie können keine Integrationen hinzufügen. Fragen Sie Ihren Administrator.",
       "empty": {
         "title": "Noch keine Integrationen",
         "description": "Bitten Sie Ihren Administrator, eine Integration hinzuzufügen.",
@@ -17423,8 +17903,6 @@
         "clear": "Suche löschen"
       },
       "adminSettings": "Integrationen Ihrer Organisation verwalten",
-      "showAll": "Alle anzeigen ({count})",
-      "showLess": "Weniger anzeigen",
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
@@ -17432,7 +17910,7 @@
       },
       "description": "Verbindungen zu MCP-Servern und APIs, mit denen der Assistent Ihre anderen Tools nutzen kann.",
       "search": "Integrationen durchsuchen",
-      "kindAt": "{kind} · {host}"
+      "item": "Integrationen"
     },
     "plugins": {
       "loadFailed": "Ihre Plugins konnten nicht geladen werden.",
@@ -17444,13 +17922,21 @@
       "noMatches": {
         "title": "Keine passenden Plugins",
         "description": "Versuchen Sie eine andere Suche.",
-        "clear": "Suche löschen"
+        "clear": "Suche löschen",
+        "clearAll": "Suche und Filter zurücksetzen"
       },
       "integrations": "{available} von {needed} Integrationen verfügbar",
       "manageMarketplaces": "Marktplätze verwalten",
+      "viewMarketplaces": "Marktplätze ansehen",
+      "contents": {
+        "skills": "{count, plural, one {# Skill} other {# Skills}}",
+        "integrations": "{count, plural, one {# Integration} other {# Integrationen}}",
+        "hooks": "{count, plural, one {# Hook} other {# Hooks}}"
+      },
       "adminSettings": "Plugins für Ihre Organisation verwalten",
-      "description": "Pakete aus Skills und Integrationen, die zusammen installiert werden.",
-      "search": "Plugins durchsuchen"
+      "description": "Pakete aus Skills und Integrationen, die zusammen hinzugefügt werden.",
+      "search": "Plugins durchsuchen",
+      "item": "Plugins"
     },
     "detail": {
       "description": "Beschreibung",
@@ -17461,15 +17947,20 @@
         "label": "Quelle",
         "status": "Status"
       },
-      "problem": {
-        "title": "Problem",
-        "unavailable": "{kind, select, plugin {Sie können dieses Plugin nicht aktivieren oder deaktivieren.} other {Sie können diesen Skill nicht aktivieren oder deaktivieren.}}",
-        "invalid": "{kind, select, plugin {Die aktuelle Version dieses Plugins hat Fehler. Es läuft nicht, und Sie können es erst aktivieren oder deaktivieren, wenn der Eigentümer es korrigiert.} other {Die aktuelle Version dieses Skills hat Fehler. Er läuft nicht, und Sie können ihn erst aktivieren oder deaktivieren, wenn der Eigentümer ihn korrigiert.}}"
+      "header": {
+        "edit": "{kind, select, skill {Skill} integration {Integration} automation {Automatisierung} other {Element}} bearbeiten",
+        "delete": "{kind, select, skill {Skill} plugin {Plugin} integration {Integration} marketplace {Marketplace} automation {Automatisierung} other {Element}} löschen",
+        "manageInAdmin": "In der Verwaltung öffnen",
+        "tryInChat": "Im Chat ausprobieren",
+        "moreActions": "Weitere Aktionen"
       },
-      "editDescription": "Bearbeiten",
-      "addDescription": "Beschreibung hinzufügen",
+      "status": {
+        "invalid": "Hat Fehler",
+        "invalidTooltip": "{kind, select, plugin {Die aktuelle Version dieses Plugins hat Fehler. Es läuft nicht, und Sie können es erst aktivieren oder deaktivieren, wenn der Eigentümer es korrigiert.} other {Die aktuelle Version dieses Skills hat Fehler. Er läuft nicht, und Sie können ihn erst aktivieren oder deaktivieren, wenn der Eigentümer ihn korrigiert.}}"
+      },
+      "facts": "Übersicht",
       "save": "Speichern",
-      "saving": "Wird gespeichert…",
+      "saving": "Wird gespeichert …",
       "cancel": "Abbrechen"
     },
     "skillPage": {
@@ -17479,8 +17970,6 @@
       "ownerEmail": "von {email}",
       "ownerOrganization": "von Ihrer Organisation",
       "share": "Teilen",
-      "menu": "Mehr",
-      "edit": "Bearbeiten",
       "loadFailed": "Dieser Skill ist für Sie nicht verfügbar.",
       "tabs": {
         "overview": "Übersicht",
@@ -17495,7 +17984,6 @@
         "addFile": "Datei hinzufügen",
         "removeFile": "{name} entfernen",
         "editorLabel": "SKILL.md",
-        "noPreview": "Onyx zeigt nur den Text von SKILL.md. Diese Datei gehört zum Skill.",
         "addedFile": "„Version speichern“ fügt diese Datei dem Skill hinzu.",
         "notText": "Onyx zeigt nur Textdateien bis 1 MB. Diese Datei gehört zum Skill.",
         "fileLoadFailed": "Diese Datei konnte nicht geladen werden.",
@@ -17511,78 +17999,106 @@
         "reloadFailed": "Die neueste Version konnte nicht geladen werden. Ihre Änderungen bleiben erhalten. Versuchen Sie erneut „Neu laden“.",
         "versionPicker": "Version",
         "currentVersion": "v{number} · aktuell",
+        "yoursVersion": "v{number} · deine",
         "download": "ZIP herunterladen",
         "olderVersion": "Version {number} wird angezeigt",
-        "backToCurrent": "Zurück zur aktuellen Version"
+        "backToCurrent": "Zurück zur aktuellen Version",
+        "files": "Dateien des Skills",
+        "resize": "Größe der Dateistruktur ändern"
       }
     },
     "integrationPage": {
       "title": "Integration",
       "loadFailed": "Diese Integration ist für Sie nicht verfügbar.",
-      "overview": {
-        "type": "Typ",
-        "signIn": "Anmeldung",
-        "url": "Server-URL",
-        "products": "Produkte"
-      },
       "usedBy": {
         "title": "Verwendet von {count, plural, one {# Plugin} other {# Plugins}}",
         "open": "{name} öffnen"
       },
       "tabs": {
         "overview": "Übersicht",
-        "actions": "Aktionen"
-      }
+        "actions": "Aktionen",
+        "configuration": "Konfiguration"
+      },
+      "configurationLoadFailed": "Die Konfiguration konnte nicht geladen werden.",
+      "lockedNote": "{reason, select, permission {Sie können jetzt keine Integrationen hinzufügen. Daher kann nur ein Admin diese Integration ändern.} other {Ein Admin hat diese Integration freigegeben. Daher kann nur ein Admin sie ändern.}}"
     },
     "pluginPage": {
       "tabs": {
-        "skills": "Skills · {count}",
         "integrations": "Integrationen · {count}",
         "hooks": "Hooks · {count}"
-      }
+      },
+      "enablePlugin": "Plugin aktivieren",
+      "disablePlugin": "Plugin deaktivieren"
     },
     "search": "Suchen",
-    "installed": {
-      "title": "Installiert",
-      "search": "Installierte durchsuchen",
-      "skillCount": "{count, plural, one {# Skill} other {# Skills}}",
-      "connectedTitle": "Verbunden",
-      "connectedSearch": "Verbundene durchsuchen"
-    },
+    "manage": "Verwalten",
     "catalog": {
       "marketplace": "{scope, select, personal {{name} (persönlich)} other {{name}}}",
-      "sections": {
-        "mine": "Von Ihnen erstellt",
-        "organization": "Von Ihrer Organisation",
-        "plugins": "Aus Ihren Plugins",
-        "builtin": "Von Onyx"
-      },
-      "filters": {
-        "discover": "Entdecken",
-        "mine": "Von Ihnen erstellt"
-      },
-      "showAll": "Alle anzeigen ({count})",
-      "showLess": "Weniger anzeigen",
       "viewPlugins": "Plugins anzeigen",
       "pluginMatches": "{count, plural, one {# Plugin hat} other {# Plugins haben}} passende Skills.",
-      "mineEmpty": "Sie haben noch keine {tab, select, skills {Skills} plugins {Plugins} other {Integrationen}} erstellt.",
       "state": {
-        "installLabel": "{name} installieren",
         "required": "Erforderlich",
-        "menuLabel": "Mehr zu {name}",
-        "tryInChat": "Im Chat ausprobieren",
-        "uninstall": "Deinstallieren",
+        "menuLabel": "Weitere Aktionen für {name}",
         "alwaysOn": "Immer aktiv"
       },
-      "discoverEmpty": "Noch nichts von Ihrer Organisation.",
-      "marketplaceFrom": "Marktplatz · {repository}",
-      "marketplaceHint": "Marktplatz"
+      "placement": {
+        "sections": {
+          "yours": "{tab, select, skills {Ihre Skills} integrations {Ihre Integrationen} other {Ihre Plugins}}",
+          "organization": "Von Ihrer Organisation",
+          "marketplaces": "Aus Ihren Marktplätzen",
+          "onyx": "Von Onyx"
+        },
+        "active": "Aktiv",
+        "notActive": "Nicht aktiv",
+        "showAll": "Alle anzeigen",
+        "sectionEmpty": "Hier ist noch nichts.",
+        "join": "{start} · {end}",
+        "source": {
+          "you": "Von Ihnen",
+          "organization": "Von Ihrer Organisation",
+          "marketplace": "Von {name}",
+          "sharedBy": "Geteilt von {name}",
+          "onyx": "Von Onyx"
+        },
+        "notes": {
+          "off": "Aus",
+          "shared": "Geteilt",
+          "waitingForReview": "Wartet auf Prüfung",
+          "signInExpired": "Anmeldung abgelaufen",
+          "notSignedIn": "Nicht angemeldet",
+          "adminMustFinishSetup": "Ihr Admin muss die Einrichtung abschließen",
+          "needs": "{count, plural, =1 {Benötigt {name}} other {Benötigt # Integrationen}}",
+          "personal": "Persönlich"
+        },
+        "actions": {
+          "enableName": "{name} aktivieren",
+          "enable": "Aktivieren",
+          "connect": "{name} verbinden",
+          "reconnect": "Erneut verbinden",
+          "finishSetup": "Einrichtung abschließen",
+          "share": "Teilen",
+          "disable": "Deaktivieren",
+          "delete": "Löschen"
+        },
+        "links": {
+          "manageMarketplace": "Marketplace verwalten",
+          "viewMarketplace": "Marketplace ansehen",
+          "managePlugin": "Plugin verwalten",
+          "viewPlugin": "Plugin ansehen"
+        },
+        "requiredByOrganization": "{kind, select, skill {Dieser Skill ist für Ihre Organisation erforderlich.} plugin {Dieses Plugin ist für Ihre Organisation erforderlich.} other {Diese Integration ist für Ihre Organisation erforderlich.}}"
+      }
     },
     "adminSource": {
-      "all": "Alle Quellen",
+      "all": "Alle Marktplätze",
       "library": "Organisationsbibliothek",
-      "upload": "Uploads von Benutzern",
-      "label": "Nach Quelle filtern"
+      "upload": "Von Mitgliedern erstellt",
+      "label": "Nach Marktplatz filtern",
+      "organizationAll": "Alle",
+      "builtin": "Onyx-Bibliothek",
+      "libraryDescription": "Skills und Plugins, die für die Organisation veröffentlicht wurden.",
+      "uploadDescription": "Private Skills und Plugins, die Mitglieder erstellt oder hochgeladen haben.",
+      "builtinDescription": "Skills und Plugins, die Onyx bereitstellt."
     },
     "builtinNames": {
       "pptx": "Präsentationen"
@@ -17591,9 +18107,12 @@
   "scheduledTasks": {
     "unviewedResults": "Neue Ergebnisse",
     "runStatus": "{status, select, QUEUED {In Warteschlange} RUNNING {Läuft} AWAITING_APPROVAL {Wartet auf Genehmigung} SUCCEEDED {Erfolgreich} FAILED {Fehlgeschlagen} CANCELLED {Abgebrochen} SKIPPED {Übersprungen} other {Unbekannt}}",
+    "runStoppedEarly": "Vorzeitig beendet",
+    "runStoppedEarlyTooltip": "Die Ausführung hat alle Schritte verbraucht, bevor sie fertig war. Öffnen Sie den Chat, um das Ergebnis zu sehen und fortzufahren.",
+    "runDropped": "Verworfen",
+    "runDroppedTooltip": "Ein Worker-Problem hat diese Ausführung gestoppt. Eine verworfene Ausführung zählt nicht als Fehler der Automatisierung.",
     "taskStatus": "{status, select, ACTIVE {Aktiv} COMPLETED {Abgeschlossen} other {Pausiert}}",
     "schedule": {
-      "cron": "Cron: {cron}",
       "everyMinutes": "{count, plural, one {Jede Minute} other {Alle # Minuten}}",
       "everyHours": "{count, plural, one {Jede Stunde} other {Alle # Stunden}}",
       "everyDays": "{count, plural, one {Jeden Tag um {time}} other {Alle # Tage um {time}}}",
@@ -17601,18 +18120,37 @@
       "weekly": "{days} um {time}"
     },
     "list": {
-      "new": "Neue Automatisierung"
+      "new": "Neue Automatisierung",
+      "newShort": "Neu",
+      "fromScratch": {
+        "title": "Neu beginnen",
+        "description": "Schreibe den Prompt und wähle einen Zeitplan."
+      }
+    },
+    "buildWithChat": {
+      "button": "Mit {appName} erstellen",
+      "prompt": "Erstelle eine Automatisierung, die ",
+      "promptWithDraft": "Erstelle eine Automatisierung, die diesen Prompt ausführt:\n\n{prompt}",
+      "description": "Beschreibe, was du möchtest. {appName} fragt nach, was fehlt.",
+      "footer": "Nicht sicher, was du schreiben sollst?",
+      "handoffFailed": "Der Chat konnte nicht geöffnet werden. Versuchen Sie es erneut."
     },
     "actions": {
       "runNow": "Einmal ausführen",
       "pause": "Pausieren",
       "resume": "Fortsetzen",
       "edit": "Bearbeiten",
+      "duplicate": "Duplizieren",
       "delete": "Löschen",
       "menu": "Aktionen für {name}",
       "toasts": {
         "runQueued": "Eine Ausführung von „{name}“ wurde gestartet.",
         "runFailed": "Die Ausführung konnte nicht gestartet werden.",
+        "runInProgress": "„{name}“ hat bereits einen laufenden Lauf. Warten Sie, bis er endet, und starten Sie ihn dann erneut.",
+        "runInProgressTitle": "Ein Lauf ist bereits aktiv",
+        "runUnconfirmed": "Onyx konnte nicht bestätigen, dass der Lauf von \"{name}\" gestartet wurde. Prüfen Sie den Verlauf der Läufe, bevor Sie ihn erneut ausführen.",
+        "runUnconfirmedTitle": "Lauf nicht bestätigt",
+        "viewRun": "Lauf anzeigen",
         "resumed": "Automatisierung fortgesetzt.",
         "paused": "Automatisierung pausiert.",
         "completed": "Diese Automatisierung hat keine weiteren Ausführungen und ist daher abgeschlossen.",
@@ -17621,8 +18159,8 @@
         "deleteFailed": "Die Automatisierung konnte nicht gelöscht werden."
       },
       "confirmDelete": {
-        "title": "„{name}“ löschen?",
-        "description": "Die Automatisierung wird nicht mehr ausgeführt. Chats früherer Ausführungen bleiben erhalten.",
+        "title": "*{name}* löschen",
+        "description": "Diese Automatisierung wird nicht mehr ausgeführt. Chats früherer Ausführungen bleiben erhalten.",
         "submit": "Löschen"
       }
     },
@@ -17634,11 +18172,11 @@
       "loadMore": "Mehr laden",
       "markAllViewed": "Alle als gesehen markieren",
       "markAllViewedFailed": "Die Ausführungen konnten nicht als gesehen markiert werden. Versuchen Sie es erneut.",
-      "trigger": "{source, select, MANUAL_RUN_NOW {Einmal ausführen} other {Zeitplan}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Abgebrochen: Die nächste geplante Ausführung hat diese ersetzt.} approval_timeout {Abgebrochen: Niemand hat die Genehmigung innerhalb von 24 Stunden beantwortet.} user_cancelled {Von Ihnen gestoppt.} agent_permission_required {Eine Aktion benötigte eine Genehmigung.} agent_exception {Fehlgeschlagen: Bei der Ausführung ist ein Fehler aufgetreten.} stuck {Fehlgeschlagen: Die Ausführung hat nicht rechtzeitig begonnen.} timeout {Fehlgeschlagen: Die Ausführung hat das Limit von einer Stunde erreicht.} chat_deleted {Abgebrochen: Der Chat dieser Ausführung wurde gelöscht.} owner_cannot_chat {Fehlgeschlagen: Sie können nicht mehr chatten, daher ist die Automatisierung pausiert.} rate_limited {Fehlgeschlagen: Das Nutzungslimit wurde erreicht.} integration_wait_timeout {Abgebrochen: Eine Integration hat 7 Tage lang nicht funktioniert, daher wurde die Automatisierung pausiert.} needs_integration {Fehlgeschlagen: Eine Integration erfordert eine Anmeldung.} other {Fehlgeschlagen: {errorClass}}}",
-      "skipReason": "{reason, select, needs_sign_in {Übersprungen: Eine frühere Ausführung wartet auf eine Integration.} prior_in_flight {Übersprungen: Die vorherige Ausführung lief noch.} other {Übersprungen.}}",
-      "retiredDetail": "Nicht mehr verfügbar",
-      "errorDetail": "Fehlgeschlagen: {detail}",
+      "trigger": "{source, select, MANUAL_RUN_NOW {Manuell} other {Geplant}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Abgebrochen: Die nächste geplante Ausführung hat diese ersetzt, während sie auf eine Genehmigung wartete.} approval_timeout {Abgebrochen: Niemand hat die Genehmigung innerhalb von 24 Stunden beantwortet. Um die Genehmigung zu überspringen, setzen Sie die Aktion in Genehmigungseinstellungen auf Erlauben. Wenn Erlauben nicht verfügbar ist, beantworten Sie die nächste Genehmigung innerhalb von 24 Stunden.} user_cancelled {Von Ihnen gestoppt.} agent_permission_required {Eine Aktion benötigte eine Genehmigung. Prüfen Sie die Genehmigungseinstellungen und führen Sie die Automatisierung dann erneut aus.} agent_exception {{hasChat, select, true {Fehlgeschlagen: Bei der Ausführung ist ein Fehler aufgetreten. Öffnen Sie den Chat, um zu sehen, was passiert ist, oder verwenden Sie Einmal ausführen, um es erneut zu versuchen.} other {Fehlgeschlagen: Bei der Ausführung ist ein Fehler aufgetreten. Verwenden Sie Einmal ausführen, um es erneut zu versuchen.}}} stuck {Verworfen: Ein Worker-Problem hat diese Ausführung gestoppt. Verwenden Sie „Einmal ausführen“, um es erneut zu versuchen.} no_worker {Verworfen: Kein Worker hat diese Ausführung gestartet. Bitten Sie Ihren Admin, die Automatisierungs-Worker zu prüfen.} worker_stopped {Verworfen: Die Ausführung hat in 15 Minuten keine Antwort erhalten. Verwenden Sie „Einmal ausführen“, um es erneut zu versuchen.} timeout {Fehlgeschlagen: Die Ausführung hat das Zeitlimit eines Chat-Durchgangs erreicht. Teilen Sie den Prompt auf kleinere Automatisierungen auf.} chat_deleted {Abgebrochen: Der Chat dieser Ausführung wurde gelöscht.} owner_cannot_chat {Fehlgeschlagen: Sie können nicht mehr chatten. Bitten Sie einen Admin um Chat-Zugriff und setzen Sie die Automatisierung dann fort, wenn sie pausiert ist.} rate_limited {Fehlgeschlagen: Das Nutzungslimit wurde erreicht. Verwenden Sie Einmal ausführen, nachdem das Limit zurückgesetzt wurde.} provider_unavailable {Fehlgeschlagen: Der KI-Modellanbieter war nicht verfügbar. Verwenden Sie später Einmal ausführen, um es erneut zu versuchen.} integration_wait_timeout {Abgebrochen: Eine Integration hat 7 Tage lang nicht funktioniert, daher wurde die Automatisierung pausiert. Beheben Sie die Integration in Anpassen und setzen Sie die Automatisierung dann fort.} needs_integration {{hasChat, select, true {Fehlgeschlagen: Eine Integration erfordert eine Anmeldung. Öffnen Sie den Chat, um sie zu verbinden.} other {Fehlgeschlagen: Eine Integration erfordert eine Anmeldung. Verbinden Sie sie in Anpassen und verwenden Sie dann Einmal ausführen.}}} step_limit {Vorzeitig beendet: Die Ausführung hat alle Schritte verbraucht, bevor sie fertig war.} other {{hasChat, select, true {Die Ausführung wurde nicht abgeschlossen. Öffnen Sie den Chat, um zu sehen, was passiert ist.} other {Die Ausführung wurde nicht abgeschlossen. Verwenden Sie Einmal ausführen, um es erneut zu versuchen.}}}}",
+      "skipReason": "{reason, select, needs_sign_in {Übersprungen: Eine frühere Ausführung wartete auf die Anmeldung bei einer Integration.} prior_in_flight {Übersprungen: Die vorherige Ausführung lief noch. Um diese Ausführung nachzuholen, verwenden Sie „Einmal ausführen“, nachdem die vorherige Ausführung beendet ist.} other {Übersprungen: Die Ausführung hat nicht begonnen. Verwenden Sie „Einmal ausführen“, um es erneut zu versuchen.}}",
+      "retiredDetail": "Diese Ausführung stammt aus der Zeit, bevor Automatisierungen in den Chat umgezogen sind, und kann daher nicht geöffnet werden.",
+      "errorDetail": "{hasChat, select, true {Fehlgeschlagen: {detail}. Öffnen Sie den Chat, um zu sehen, was passiert ist, oder verwenden Sie Einmal ausführen, um es erneut zu versuchen.} other {Fehlgeschlagen: {detail}. Verwenden Sie Einmal ausführen, um es erneut zu versuchen.}}",
       "needsIntegration": "Fehlgeschlagen: Verbinden Sie {names} im Chat der Ausführung, um diese Ausführung abzuschließen.",
       "columns": {
         "started": "Gestartet",
@@ -17688,6 +18226,7 @@
       "loadFailed": "Diese Automatisierung konnte nicht geladen werden.",
       "save": "Speichern",
       "saveAndRun": "Speichern und jetzt ausführen",
+      "copyName": "Kopie von {name}",
       "errors": {
         "nameRequired": "Geben Sie einen Namen ein.",
         "promptRequired": "Geben Sie einen Prompt ein.",
@@ -17697,6 +18236,10 @@
         "created": "Automatisierung erstellt.",
         "createdAndRun": "Automatisierung erstellt. Die erste Ausführung wurde gestartet.",
         "updated": "Automatisierung aktualisiert.",
+        "updatedAndRun": "Automatisierung aktualisiert. Ein Lauf wurde gestartet.",
+        "updatedRunInProgress": "Ein Lauf ist bereits aktiv, daher wurde kein neuer Lauf gestartet.",
+        "updatedRunFailed": "Automatisierung aktualisiert, aber der Lauf wurde nicht gestartet.",
+        "updatedRunUnconfirmed": "Onyx konnte nicht bestätigen, dass ein Lauf gestartet wurde. Prüfen Sie den Verlauf der Läufe, bevor Sie ihn erneut ausführen.",
         "saveFailed": "Die Automatisierung konnte nicht gespeichert werden."
       },
       "fields": {
@@ -17707,7 +18250,8 @@
         "prompt": {
           "label": "Prompt",
           "description": "Jede Ausführung sendet diese Nachricht an einen neuen Chat.",
-          "placeholder": "Beschreiben Sie, was bei jeder Ausführung passieren soll"
+          "placeholder": "Beschreiben Sie, was bei jeder Ausführung passieren soll",
+          "placeholders": "Ersetze {placeholders} durch deine eigenen Angaben."
         },
         "schedule": {
           "label": "Zeitplan",
@@ -17717,31 +18261,41 @@
           "completed": "Diese Automatisierung ist abgeschlossen. Ihr Zeitplan hat keine weiteren Ausführungen.",
           "nextRuns": "Nächste Ausführungen in {timeZone}: {runs}"
         }
-      }
+      },
+      "detailsTitle": "Details"
     },
     "banner": {
-      "title": "Geplante Ausführung von {task}",
+      "title": "{source, select, MANUAL_RUN_NOW {Manuelle Ausführung von {task}} other {Geplante Ausführung von {task}}}",
       "inFlight": "{status, select, AWAITING_APPROVAL {Diese Ausführung wartet unten auf Sie.} other {Diese Ausführung läuft.}}",
       "startedAt": "Gestartet {time}",
       "viewTask": "Automatisierung anzeigen"
     },
     "home": {
       "title": "Automatisierungen",
+      "description": "Aufgaben, die der Agent nach einem Zeitplan für dich ausführt.",
       "explore": "Automatisierungen entdecken",
       "search": "Automatisierungen suchen",
       "empty": "Automatisierungen",
       "sections": {
         "mine": "Deine Automatisierungen",
-        "suggested": "Vorschläge"
+        "suggested": "Vorgeschlagene Automatisierungen",
+        "suggestedDescription": "Beginne mit einer Vorlage und ändere dann Zeitplan und Prompt."
       },
       "row": {
         "nextRun": "{schedule} · Nächste Ausführung {time}",
-        "suggestion": "{schedule} · {description}"
+        "add": "Hinzufügen",
+        "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "Automatisierungen",
       "noTasks": "Keine Automatisierungen",
       "loadFailed": "Deine Automatisierungen konnten nicht geladen werden.",
-      "retry": "Erneut versuchen"
+      "retry": "Erneut versuchen",
+      "categories": {
+        "briefings": "Tägliche Briefings",
+        "engineering": "Entwicklung",
+        "customers": "Kunden und Vertrieb",
+        "research": "Recherche und Berichte"
+      }
     },
     "templates": {
       "industryNews": {
@@ -17773,6 +18327,46 @@
         "title": "Kundenfeedback",
         "description": "Finde Themen in dem, was Kunden diese Woche gesagt haben.",
         "prompt": "Durchsuche unsere Unternehmensdokumente nach Kundenfeedback der letzten Woche, etwa Support-Tickets, Gesprächsnotizen und Umfrageantworten. Gruppiere es nach Themen, zähle, wie oft jedes vorkommt, und zitiere jeweils ein Beispiel."
+      },
+      "inboxSummary": {
+        "title": "Posteingang-Zusammenfassung",
+        "description": "Die E-Mails, die eine Antwort brauchen, und was warten kann.",
+        "prompt": "Lies die E-Mails in meinem Gmail-Posteingang seit dieser Uhrzeit am letzten Arbeitstag. Liste zuerst die E-Mails auf, die eine Antwort oder Aktion von mir brauchen: Absender, eine Zusammenfassung in einer Zeile, was ich tun muss und die Frist, falls es eine gibt. Liste danach die E-Mails, die nur zur Information sind, je eine Zeile. Überspringe Newsletter, Werbung und automatische Benachrichtigungen. Wenn keine E-Mail eine Antwort oder Aktion braucht, sag das in einem Satz und liste die anderen nicht auf."
+      },
+      "meetingPrep": {
+        "title": "Meeting-Vorbereitung",
+        "description": "Eine kurze Vorbereitung für jedes Meeting heute.",
+        "prompt": "Sieh dir meinen Google Calendar für heute an. Gib für jedes Meeting mit anderen Personen die Uhrzeit, den Titel, die Teilnehmenden und den Zweck des Meetings an. Durchsuche unsere Unternehmensdokumente nach passendem Kontext, etwa früheren Meeting-Notizen und offenen Themen, und liste bis zu drei Punkte auf, die ich vorbereiten sollte. Überspringe ganztägige Termine, Fokuszeit und abgelehnte Meetings. Wenn ich heute keine Meetings mit anderen Personen habe, antworte nur: Heute gibt es keine Meetings vorzubereiten."
+      },
+      "slackDigest": {
+        "title": "Slack-Kanal-Digest",
+        "description": "Entscheidungen, offene Fragen und Erwähnungen aus deinen Kanälen.",
+        "prompt": "Lies die Nachrichten seit dieser Uhrzeit am letzten Arbeitstag in diesen Slack-Kanälen: [#kanal-1, #kanal-2]. Liste für jeden Kanal die getroffenen Entscheidungen, die noch offenen Fragen und die Nachrichten auf, die mich erwähnen oder meine Meinung erfragen, jeweils mit einem Link zur Nachricht. Überspringe Smalltalk und Bot-Nachrichten. Lass einen Kanal weg, in dem nichts davon vorkommt. Wenn in keinem Kanal etwas davon vorkommt, antworte nur: In Slack braucht heute nichts deine Aufmerksamkeit."
+      },
+      "prReviewQueue": {
+        "title": "Pull-Request-Review-Warteschlange",
+        "description": "Die Pull Requests, die auf dein Review warten.",
+        "prompt": "Finde auf GitHub die offenen Pull Requests in [Owner/Repository], die ein Review von mir oder meinem Team anfordern. Sortiere sie danach, wie lange sie schon warten, die ältesten zuerst. Gib für jeden den Titel und Link, den Autor, die Wartezeit, die Größe in geänderten Dateien und Zeilen und ob die Checks erfolgreich sind an. Markiere die, die länger als zwei Arbeitstage warten. Lass Entwurfs-Pull-Requests weg. Wenn kein Pull Request auf mein Review wartet, antworte nur: Kein Pull Request wartet auf dein Review."
+      },
+      "weeklyShipped": {
+        "title": "Wöchentlich ausgeliefert",
+        "description": "Was diese Woche in deinem Repository gemergt wurde.",
+        "prompt": "Liste auf GitHub die Pull Requests auf, die in den letzten 7 Tagen in den Standard-Branch von [Owner/Repository] gemergt wurden. Beginne mit einer Zusammenfassung der Änderungen, die für Nutzer am wichtigsten sind, in höchstens drei Sätzen. Gruppiere die Pull Requests danach in Features, Fixes und interne Änderungen, je eine Zeile mit Link und Autor. Lass Abhängigkeits-Updates und andere automatische Pull Requests weg. Wenn nichts gemergt wurde, antworte nur: Diese Woche wurde nichts gemergt."
+      },
+      "linearTriage": {
+        "title": "Linear-Triage",
+        "description": "Neue Issues ohne Zuständigen oder Priorität.",
+        "prompt": "Finde in Linear die Issues des Teams [Teamname], die in Triage sind oder seit dieser Uhrzeit am letzten Arbeitstag erstellt wurden und keinen Zuständigen oder keine Priorität haben. Gib für jedes die Kennung und den Link, den Titel, eine Zusammenfassung in einem Satz sowie eine vorgeschlagene Priorität und einen vorgeschlagenen Zuständigen mit Begründung an. Markiere Issues, die mögliche Duplikate offener Issues sind. Ändere kein Issue. Wenn kein Issue eine Triage braucht, antworte nur: Heute brauchen keine Issues eine Triage."
+      },
+      "cycleStatus": {
+        "title": "Zyklus-Status",
+        "description": "Fortschritt und Risiken im aktuellen Linear-Zyklus.",
+        "prompt": "Sieh dir in Linear den aktuellen Zyklus des Teams [Teamname] an. Gib die Anzahl der erledigten, laufenden und nicht begonnenen Issues an und vergleiche den Fortschritt mit der verbleibenden Zeit im Zyklus. Liste die Issues auf, die blockiert sind, sich seit 3 Tagen oder länger nicht geändert haben oder keinen Zuständigen haben, jeweils mit Link und Grund. Schließe mit den Issues, die den Zyklus am wahrscheinlichsten verfehlen. Wenn kein Issue blockiert, ins Stocken geraten oder gefährdet ist, sag in einem Satz, dass der Zyklus im Plan ist."
+      },
+      "dealPipeline": {
+        "title": "Deal-Pipeline-Review",
+        "description": "Deine Deals, die sich bewegt haben, bald schließen oder stocken.",
+        "prompt": "Prüfe in HubSpot die offenen Deals, die mir gehören. Liste die Deals auf, deren Phase sich in den letzten 7 Tagen geändert hat, die Deals mit einem Abschlussdatum in den nächsten 14 Tagen und die Deals ohne Aktivität seit 14 Tagen oder länger. Gib für jeden Deal den Namen, den Betrag, die Phase, das Abschlussdatum und meinen nächsten Schritt an. Wenn kein Deal die Phase gewechselt hat, bald schließt oder stockt, antworte nur: Deine Pipeline hat diese Woche keine Änderungen oder Risiken."
       }
     },
     "scheduleEditor": {
@@ -17782,7 +18376,8 @@
       },
       "interval": {
         "everyLabel": "Wiederholen alle",
-        "unitLabel": "Einheit"
+        "unitLabel": "Einheit",
+        "minimum": "Automatisierungen laufen höchstens einmal {unit, select, hours {{count, plural, one {pro Stunde} other {alle # Stunden}}} other {{count, plural, one {pro Minute} other {alle # Minuten}}}}."
       },
       "intervalUnits": {
         "days": "Tage",
@@ -17804,9 +18399,10 @@
       },
       "errors": {
         "intervalNotPositiveInteger": "Das Intervall muss eine ganze Zahl von mindestens 1 sein.",
-        "dayIntervalTimeRequired": "Wählen Sie eine Uhrzeit für Intervalle in Tagen.",
+        "intervalBelowMinimum": "Wählen Sie ein Intervall von mindestens {unit, select, hours {{count, plural, one {# Stunde} other {# Stunden}}} other {{count, plural, one {# Minute} other {# Minuten}}}}.",
+        "dayIntervalTimeRequired": "Wählen Sie die Uhrzeit, zu der die Ausführung beginnt.",
         "timeRequired": "Wählen Sie eine Uhrzeit.",
-        "weekdayOutOfRange": "Wochentagswerte müssen zwischen 0 und 6 liegen (So..Sa).",
+        "weekdayOutOfRange": "Wählen Sie Tage von Sonntag bis Samstag.",
         "cronRequired": "Geben Sie einen Cron-Ausdruck ein.",
         "cronFieldCount": "Cron muss genau 5 Felder haben (Minute Stunde Tag Monat Wochentag)."
       },
@@ -17821,7 +18417,9 @@
           "cron": "Cron-Ausdruck"
         }
       },
-      "summary": "{schedule} ({timeZone})"
+      "nextRuns": "Nächste Läufe: {runs}",
+      "nextRunsIfSavedNow": "Nächste Läufe, wenn Sie jetzt speichern: {runs}",
+      "timeZoneNote": "Zeiten in {timeZone}."
     },
     "approval": {
       "headline": {
@@ -17878,6 +18476,10 @@
         "off": "In Anpassen ausgeschaltet",
         "signIn": "Anmeldung erforderlich"
       }
+    },
+    "suggestedIntegration": {
+      "connect": "Diese Automatisierung nutzt {name}. Verbinde es, damit die Ausführungen darauf zugreifen können.",
+      "unavailable": "Diese Automatisierung nutzt {name}, aber {name} ist für dich nicht verfügbar. Bitte einen Admin, es einzurichten."
     }
   },
   "profile": {
@@ -17944,16 +18546,14 @@
     "actionPolicies": "Genehmigungseinstellungen",
     "taskModalDescription": "Änderungen gelten, wenn Sie die Automatisierung speichern. Workspace-Einschränkungen gelten immer.",
     "searchActions": "Aktionen suchen",
-    "setPermissions": "Berechtigungen festlegen",
     "applyMatching": "{count} passende bearbeitbare Aktionen",
     "close": "Schließen",
     "saveChanges": "Änderungen speichern",
     "resetDefaults": "Auf Integrationseinstellungen zurücksetzen",
     "needsSignIn": "{name} erfordert eine Anmeldung.",
-    "taskPolicyCounts": "{allow} erlauben · {auto} automatisch · {ask} fragen · {blocked} blockiert",
+    "taskPolicyCounts": "{allow} erlauben · {ask} fragen · {blocked} blockiert",
     "actionSetting": "Einstellung für {action}",
     "lockedAllow": "Für diese Aktion gelten die Arbeitsbereichseinstellungen, daher hat Erlauben keine Wirkung.",
-    "lockedAuto": "Für diese Aktion gelten die Arbeitsbereichseinstellungen, daher hat Automatisch keine Wirkung.",
     "newTaskIntegrationsDescription": "Wählen Sie die verbundenen Integrationen, die diese Automatisierung verwenden kann. Jede Aktion verwendet Ihre Integrationseinstellung, bis Sie sie ändern.",
     "emptyIntegrations": "Sie haben keine verbundenen Integrationen.",
     "notRunnable": "{name} kann gerade nicht ausgeführt werden. Eine Ausführung, die es verwendet, wartet, bis es funktioniert.",
@@ -17967,6 +18567,6 @@
       "write": "Schreiben"
     },
     "adminBlocked": "{count, plural, one {# Aktion ist von Ihrem Administrator blockiert.} other {# Aktionen sind von Ihrem Administrator blockiert.}}",
-    "taskPolicyCountsOffInChats": "{allow} erlauben · {auto} automatisch · {ask} fragen · {blocked} blockiert · in Ihren Chats aus"
+    "taskPolicyCountsOffInChats": "{allow} erlauben · {ask} fragen · {blocked} blockiert · in Ihren Chats aus"
   }
 }

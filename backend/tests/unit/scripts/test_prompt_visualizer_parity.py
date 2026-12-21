@@ -57,7 +57,7 @@ def test_final_preview_matches_chat_agent_request(code_mode: bool) -> None:
     )
     config = LLMConfig(
         model_provider="anthropic" if code_mode else "openai",
-        model_name="claude-haiku-4-5" if code_mode else "gpt-4.1",
+        model_name="claude-haiku-4-5" if code_mode else "gpt-6-luna",
         supports_images=True,
         max_input_tokens=128000,
         temperature=0,
@@ -137,3 +137,14 @@ def test_final_preview_matches_chat_agent_request(code_mode: bool) -> None:
     assert {tool.name for tool in release_desk.tools} <= names
     sandbox = SANDBOX_TOOLS[config.tool_family]
     assert {tool.tool_name(sandbox.shell) for tool in sandbox.tools} <= names
+
+
+@pytest.mark.parametrize("code_mode", ["Off", "On"])
+def test_catalog_selection_lists_the_sample_skill(code_mode: str) -> None:
+    choices = {
+        key: values[0] for _, _, group in STAGES for key, values in group.items()
+    }
+    choices.update({"Skills": "Catalog", "Code mode": code_mode})
+    with patch("onyx.prompts.prompt_utils.load_settings", return_value=Settings()):
+        messages, _, _, _ = preview(4, choices)
+    assert "release-review" in "".join(m.model_dump_json() for m in messages)

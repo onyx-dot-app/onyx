@@ -3,7 +3,11 @@ import {
   INTEGRATION_STATE_REASONS,
   type IntegrationStateReason,
 } from "@/lib/integrations/types";
-import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
+import type { AdminIntegration } from "@/lib/integrations/types";
+import {
+  useIntegrationLabels,
+  useIntegrationStateCopy,
+} from "@/sections/integrations/integrationLabels";
 
 function stateCopy() {
   return renderHook(() => useIntegrationStateCopy()).result.current;
@@ -97,6 +101,37 @@ describe("useIntegrationStateCopy", () => {
     expect(copy.adminReason({ setup_reason: null, message: null })).toBeNull();
   });
 
+  it("tells an admin to reconnect an organization account that the service refused", () => {
+    const copy = stateCopy();
+    const refused = {
+      setup_reason: "organization_not_connected" as const,
+      message: "The service refused the sign-in. Connect it again.",
+      organization_status: {
+        state: "needs_reconnect" as const,
+        reason: "The service refused the sign-in. Connect it again.",
+        uses_organization_connection: true,
+      },
+    };
+    expect(copy.adminSetupState(refused)).toBe("needs_reconnect");
+    expect(copy.adminLabel(copy.adminSetupState(refused))).toBe(
+      "Needs reconnect"
+    );
+    expect(copy.adminReason({ ...refused, auth_method: "api_key" })).toBe(
+      "The service refused the key. Connect it again."
+    );
+    expect(copy.adminReason({ ...refused, auth_method: "oauth2" })).toBe(
+      "The service refused the sign-in. Connect it again."
+    );
+    expect(
+      copy.adminSetupState({
+        organization_status: {
+          ...refused.organization_status,
+          state: "not_set_up",
+        },
+      })
+    ).toBe("needs_setup");
+  });
+
   it("shows the service's words only where the copy is generic", () => {
     const copy = stateCopy();
     expect(
@@ -132,7 +167,7 @@ describe("useIntegrationStateCopy", () => {
       (["needs_setup", "off", "available", "required"] as const).map(
         copy.adminLabel
       )
-    ).toEqual(["Needs setup", "Off", "Available", "Required"]);
+    ).toEqual(["Needs setup", "Restricted", "Available", "Required"]);
   });
 
   it("has copy or a deliberate blank for every reason code", () => {
@@ -147,4 +182,26 @@ describe("useIntegrationStateCopy", () => {
     );
     expect(blank).toEqual(["turned_off", "never_connected"]);
   });
+});
+
+describe("useIntegrationLabels", () => {
+  it.each([
+    ["none", null, "No sign-in"],
+    ["shared", "api_key", "API key · one key for everyone"],
+    ["individual", "api_key", "API key · each user adds their own"],
+    ["individual", "oauth2", "OAuth · each user signs in"],
+    ["shared", "oauth2", "OAuth · one account for the organization"],
+    ["shared", "client_credentials", "OAuth · machine to machine"],
+    ["individual", "onyx_login", "Pass-through (Onyx login)"],
+  ] as const)(
+    "names a %s %s sign-in by its intent",
+    (authMode, authMethod, label) => {
+      const labels = renderHook(() => useIntegrationLabels()).result.current;
+      const integration: Pick<AdminIntegration, "auth_mode" | "auth_method"> = {
+        auth_mode: authMode,
+        auth_method: authMethod,
+      };
+      expect(labels.signIn(integration)).toBe(label);
+    }
+  );
 });

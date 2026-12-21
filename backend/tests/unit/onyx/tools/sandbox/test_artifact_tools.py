@@ -20,7 +20,11 @@ from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
 from onyx.tools.interface import Tool, parse_tool_arguments
 from onyx.tools.models import CodeModeExposure, ToolCallException, ToolContext
-from onyx.tools.tool_implementations.code_mode.code_mode_tool import with_code_mode
+from onyx.tools.tool_implementations.code_mode.code_mode_tool import (
+    CodeModeTool,
+    with_code_mode,
+)
+from onyx.tools.tool_implementations.code_mode.prompt import deferred_namespaces_text
 from onyx.tools.tool_implementations.code_mode.shapes import (
     CODE_MODE_SHAPES,
     OPENAI_CODE_MODE,
@@ -133,10 +137,12 @@ def test_code_mode_defers_the_artifact_tools_in_their_group() -> None:
         [tool(turn) for tool in SANDBOX_TOOLS[ToolFamily.OPENAI].tools],
     )
 
-    assert stubs.deferred_namespaces == {
-        "library": LibraryListTool.CODE_MODE_NAMESPACE_DESCRIPTION
+    [library] = stubs.deferred_namespaces
+    assert library.name == "library"
+    assert library.description == LibraryListTool.code_mode_namespace_description
+    assert set(library.functions) == {
+        name for name, function in stubs.functions.items() if function.deferred
     }
-    assert not stubs.has_deferred_functions_without_namespace
     assert {
         name for name, function in stubs.functions.items() if function.deferred
     } == {
@@ -151,7 +157,6 @@ def test_code_mode_defers_the_artifact_tools_in_their_group() -> None:
     }
     assert "library__" not in stubs.listed_text
     assert "create_library_file" not in stubs.listed_text
-    assert stubs.tool_index is not None
     materialize = stubs.functions["library__prepare_materialize"]
     assert "-> MaterializedItems" in materialize.stub
     assert any(
@@ -167,8 +172,8 @@ def test_code_mode_defers_the_artifact_tools_in_their_group() -> None:
 def test_no_immediate_text_names_an_artifact_function_in_code_mode(
     family: ToolFamily, group: str
 ) -> None:
-    """Every artifact function is deferred in its family's group: only the
-    deferred-groups note names the group, and no listed function, tool
+    """Every artifact function is deferred in its family's group: the
+    deferred namespace message names the group, and no listed function, tool
     description or system prompt names a function of it."""
     turn = _mock_turn(family)
     tools: list[Tool] = [tool(turn) for tool in SANDBOX_TOOLS[family].tools]
@@ -184,7 +189,12 @@ def test_no_immediate_text_names_an_artifact_function_in_code_mode(
     with patch("onyx.chat.prompt_utils.get_company_context", return_value=None):
         prompt = build_system_prompt("base", tools=offered, include_user_info=False)
     immediate = [prompt, *(tool.tool_definition().description for tool in offered)]
-    assert any(f"\n  - {group}: " in text for text in immediate)
+    [code_tool] = [tool for tool in offered if isinstance(tool, CodeModeTool)]
+    listing = deferred_namespaces_text(
+        code_tool.functions.stubs.deferred_namespaces, CODE_MODE_SHAPES[family]
+    )
+    assert listing is not None
+    assert f"\n- {group}: " in listing
     for tool in artifact_functions:
         function = tool.code_mode_function_name
         for name in {
@@ -197,21 +207,18 @@ def test_no_immediate_text_names_an_artifact_function_in_code_mode(
             ), name
 
 
-def test_the_deferred_note_says_what_the_library_group_is_for() -> None:
+def test_the_namespace_message_says_what_the_library_group_is_for() -> None:
     turn = _mock_turn(ToolFamily.OPENAI)
     offered, _ = with_code_mode(
         [tool(turn) for tool in SANDBOX_TOOLS[ToolFamily.OPENAI].tools],
         OPENAI_CODE_MODE,
     )
-    [description] = [
-        tool.tool_definition().description
-        for tool in offered
-        if tool.name == OPENAI_CODE_MODE.run_name
-    ]
-    assert (
-        f"\n  - library: {LibraryListTool.CODE_MODE_NAMESPACE_DESCRIPTION}\n"
-        in description
+    [code_tool] = [tool for tool in offered if isinstance(tool, CodeModeTool)]
+    listing = deferred_namespaces_text(
+        code_tool.functions.stubs.deferred_namespaces, OPENAI_CODE_MODE
     )
+    assert listing is not None
+    assert f"\n- library: {LibraryListTool.code_mode_namespace_description}" in listing
 
 
 class _Listed(BaseModel):
@@ -778,7 +785,12 @@ def test_a_call_that_does_not_delete_asks_nothing_and_reads_no_database(
     monkeypatch.setattr(
         artifact_operations, "get_session_with_current_tenant", no_lookup
     )
-    assert tool(_mock_turn(ToolFamily.CLAUDE)).approval_details(arguments) is None
+    assert (
+        tool(_mock_turn(ToolFamily.CLAUDE)).approval_details(
+            arguments, run_id="run", call_id="call"
+        )
+        is None
+    )
 
 
 @pytest.mark.parametrize(
@@ -1416,4 +1428,9 @@ def test_the_approval_hook_asks_nothing_for_a_read_without_files() -> None:
     """The hook runs before every call of the gated tool; arguments that the
     call refuses never fail it."""
     tool = ArtifactTool(_mock_turn(ToolFamily.CLAUDE))
-    assert tool.approval_details({"action": "read", "paths": []}) is None
+    assert (
+        tool.approval_details(
+            {"action": "read", "paths": []}, run_id="run", call_id="call"
+        )
+        is None
+    )

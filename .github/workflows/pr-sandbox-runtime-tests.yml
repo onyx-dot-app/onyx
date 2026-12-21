@@ -1,0 +1,126 @@
+name: Sandbox Runtime Tests
+
+on:
+  pull_request:
+    paths:
+      - "deployment/craft-runtime/**"
+      - "deployment/craft-fc/**"
+      - "microvm/**"
+      - "tools/ods/internal/audit/**"
+      - "tools/ods/internal/auditcmd/**"
+      - ".github/workflows/pr-sandbox-runtime-tests.yml"
+      - ".github/workflows/deployment.yml"
+      - "!**/*.md"
+  push:
+    branches: [main]
+    paths:
+      - "deployment/craft-runtime/**"
+      - "deployment/craft-fc/**"
+      - "microvm/**"
+      - "tools/ods/internal/audit/**"
+      - "tools/ods/internal/auditcmd/**"
+      - ".github/workflows/pr-sandbox-runtime-tests.yml"
+      - ".github/workflows/deployment.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: Sandbox-Runtime-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  cancel-superseded:
+    # Keeps only the newest run for a same-repo PR (see the called workflow).
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      actions: write
+      contents: read
+    uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
+
+  sandbox-runtime-tests:
+    name: Sandbox Runtime Tests
+    runs-on:
+      - runs-on
+      - runner=8cpu-linux-x64
+      - family=m8i.2xlarge
+      - ram=32
+      - nested-virt=true
+      - spot=false
+      - volume=80gb
+      - run-id=${{ github.run_id }}-sandbox-runtime
+      - extras=ecr-cache
+    timeout-minutes: 45
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/login-ecr-pullthrough-cache
+        with:
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+      - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
+      - name: Build runtime, container and Firecracker test artifacts
+        uses: docker/bake-action@d3418bd7d0e9324001bca92fa8ba175ea7e6dc9b
+        env:
+          IMAGE_VERSION: ${{ github.sha }}
+          TAG: ci
+        with:
+          source: .
+          files: deployment/craft-runtime/docker-bake.hcl
+          targets: runtime,container,firecracker
+          allow: fs.write=${{ runner.temp }}/sandbox-runtime-artifacts
+          set: |
+            runtime.output=type=docker
+            container.output=type=docker
+            firecracker.output=type=local,dest=${{ runner.temp }}/sandbox-runtime-artifacts
+            firecracker.cache-from=type=gha,scope=sandbox-artifacts
+            runtime.cache-from=type=gha,scope=sandbox-runtime
+            ${{ github.event_name != 'pull_request' && 'runtime.cache-to=type=gha,scope=sandbox-runtime,mode=max' || '' }}
+            container.cache-from=type=gha,scope=sandbox-runtime
+            container.cache-from+=type=gha,scope=sandbox-runtime-container
+            ${{ github.event_name != 'pull_request' && 'container.cache-to=type=gha,scope=sandbox-runtime-container,mode=max' || '' }}
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: tools/ods/go.mod
+          cache-dependency-path: tools/ods/go.sum
+      - name: Audit the Chrome and npm inventories
+        working-directory: tools/ods
+        run: go run ./odsaudit image onyxdotapp/craft-runtime:ci --sandbox-npm --sbom /opt/chrome/browser.cdx.json --sbom-only --strict
+      - name: Check runtime offline
+        run: |
+          docker run --rm --network none --shm-size=256m \
+            --security-opt seccomp=unconfined \
+            onyxdotapp/craft-runtime:ci /opt/onyx/check-runtime
+      - name: Test browser service against the runtime Chrome
+        run: |
+          docker run --rm --shm-size=256m --security-opt seccomp=unconfined \
+            -v "$PWD/deployment/craft-runtime/browser-service:/src:ro" \
+            onyxdotapp/craft-runtime:ci bash -euc '
+              cp -r /src /tmp/browser-service
+              cd /tmp/browser-service
+              npm ci --ignore-scripts
+              npx tsc --noEmit
+              ONYX_TEST_CHROME=/opt/chrome/chrome npm test
+            '
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
+        with:
+          go-version-file: microvm/go.mod
+          cache: false
+      - name: Check interrupted command diagnostics
+        working-directory: microvm
+        run: go test -tags kvm -run '^TestCollectKeepsPartialOutput$' ./internal/guestd/kvmtest
+      - name: Check the container image
+        run: bash deployment/craft-runtime/check-container.sh onyxdotapp/craft-runtime:ci-container
+      - name: Install rootfs build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends e2fsprogs file openssl python3
+      - name: Check runtime in Firecracker KVM
+        run: |
+          sudo modprobe kvm_intel
+          sudo env "PATH=$PATH" "BASE_IMAGE_REGISTRY=${BASE_IMAGE_REGISTRY}" \
+            "DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}" \
+            bash deployment/craft-runtime/check-kvm.sh onyxdotapp/craft-runtime:ci \
+              "${RUNNER_TEMP}/sandbox-runtime-artifacts/craft-fc"

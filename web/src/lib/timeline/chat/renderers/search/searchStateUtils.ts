@@ -1,11 +1,13 @@
+import type {
+  SearchToolFilterDelta,
+  SearchToolQueriesDelta,
+} from "@onyx-ai/shared/api";
 import type { TimelineTranslate } from "@/lib/timeline/chat/message/messageComponents/toolDisplayHelpers";
 import { getSourceDisplayName, isValidSource } from "@/lib/connectors/utils";
 import {
   PacketType,
   SearchToolPacket,
   SearchToolStart,
-  SearchToolQueriesDelta,
-  SearchToolFilterDelta,
   SearchToolDocumentsDelta,
   SectionEnd,
 } from "@/app/app/services/streamingModels";

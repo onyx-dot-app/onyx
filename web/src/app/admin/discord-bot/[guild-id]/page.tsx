@@ -4,7 +4,6 @@ import { IconLoader } from "@opal/loaders";
 import { use, useState, useEffect, useCallback, useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { cn } from "@opal/utils";
-import { PageLoader } from "@opal/loaders";
 import { ErrorCallout } from "@/components/ErrorCallout";
 import { ContentAction, toast, Section } from "@opal/layouts";
 import { SettingsLayouts } from "@opal/layouts";
@@ -55,17 +54,9 @@ function GuildDetailContent({
   disabled: boolean;
 }) {
   const t = useTranslations("admin.discordBot");
-  const {
-    data: guild,
-    isLoading: guildLoading,
-    error: guildError,
-  } = useDiscordGuild(guildId);
+  const { data: guild, error: guildError } = useDiscordGuild(guildId);
   const { isLoading: channelsLoading, error: channelsError } =
     useDiscordChannels(guildId);
-
-  if (guildLoading) {
-    return <PageLoader />;
-  }
 
   if (guildError || !guild) {
     return (
@@ -154,7 +145,11 @@ export default function Page({ params }: Props) {
   const locale = useLocale();
   const unwrappedParams = use(params);
   const guildId = Number(unwrappedParams["guild-id"]);
-  const { data: guild, refreshGuild } = useDiscordGuild(guildId);
+  const {
+    data: guild,
+    isLoading: guildLoading,
+    refreshGuild,
+  } = useDiscordGuild(guildId);
   const {
     data: channels,
     isLoading: channelsLoading,
@@ -326,7 +321,7 @@ export default function Page({ params }: Props) {
     isUpdating;
 
   return (
-    <SettingsLayouts.Root>
+    <SettingsLayouts.Root loading={guildLoading}>
       <SettingsLayouts.Header
         icon={SvgServer}
         title={guild?.guild_name || t("guilds.fallbackName", { id: guildId })}

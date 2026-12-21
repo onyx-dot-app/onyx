@@ -10,6 +10,7 @@ import { ChatSessionSharedStatus, type ChatSession } from "@/app/app/types";
 import { useUnseenRuns } from "@/lib/chat/runStatus";
 import ChatButton from "@/sections/sidebar/ChatButton";
 import { takeRecentChatShortcutTarget } from "@/lib/shortcuts/utils";
+import { ChatDragProvider } from "@/lib/sidebar/chatDrag";
 
 const mockRename = jest.fn();
 const mockRefresh = jest.fn();
@@ -104,9 +105,9 @@ function openContextMenu() {
   });
 }
 
-test("the row shows the relative time of its last update", () => {
+test("the row shows no time", () => {
   render(<ChatButton chatSession={chatSession} />);
-  expect(screen.getByText("2h")).toBeInTheDocument();
+  expect(screen.queryByText("2h")).toBeNull();
 });
 
 test("right-click opens the row menu", async () => {
@@ -115,28 +116,28 @@ test("right-click opens the row menu", async () => {
     await screen.findByRole("menuitem", { name: "Rename" })
   ).toBeInTheDocument();
   expect(
-    screen.getByRole("menuitem", { name: "Regenerate title" })
+    screen.getByRole("menuitem", { name: "Regenerate Title" })
   ).toBeInTheDocument();
 });
 
-test("Mark as unread marks the session, then reads Mark as read", async () => {
+test("Mark as Unread marks the session, then reads Mark as Read", async () => {
   openContextMenu();
   fireEvent.click(
-    await screen.findByRole("menuitem", { name: "Mark as unread" })
+    await screen.findByRole("menuitem", { name: "Mark as Unread" })
   );
   expect(useUnseenRuns.getState().unseen.get("chat-1")).toBe("done");
 
   fireEvent.contextMenu(screen.getByTestId("ChatButton"));
   fireEvent.click(
-    await screen.findByRole("menuitem", { name: "Mark as read" })
+    await screen.findByRole("menuitem", { name: "Mark as Read" })
   );
   expect(useUnseenRuns.getState().unseen.has("chat-1")).toBe(false);
 });
 
-test("Regenerate title asks the server for a new name", async () => {
+test("Regenerate Title asks the server for a new name", async () => {
   openContextMenu();
   fireEvent.click(
-    await screen.findByRole("menuitem", { name: "Regenerate title" })
+    await screen.findByRole("menuitem", { name: "Regenerate Title" })
   );
   await waitFor(() =>
     expect(mockRename).toHaveBeenCalledWith("chat-1", null, true)
@@ -166,6 +167,39 @@ test("the row menu shows every item without a scroll cap", async () => {
   openContextMenu();
   await screen.findByRole("menuitem", { name: "Delete" });
   expect(screen.getByRole("menu")).not.toHaveClass("max-h-60");
+});
+
+test("a row whose move is pending disables its membership actions", async () => {
+  render(
+    <ChatDragProvider
+      overId={null}
+      value={{
+        drag: null,
+        moves: [
+          {
+            id: 1,
+            chat: chatSession,
+            from: "recents",
+            to: "project-1",
+            until: Date.now() + 3000,
+          },
+        ],
+      }}
+    >
+      <ChatButton chatSession={chatSession} />
+    </ChatDragProvider>
+  );
+  fireEvent.contextMenu(screen.getByTestId("ChatButton"));
+  expect(
+    await screen.findByRole("menuitem", { name: "Delete" })
+  ).toHaveAttribute("aria-disabled", "true");
+  expect(
+    screen.getByRole("menuitem", { name: "Move to Project" })
+  ).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByRole("menuitem", { name: "Rename" })).not.toHaveAttribute(
+    "aria-disabled",
+    "true"
+  );
 });
 
 test("hovering a row shows no tooltip", async () => {
@@ -225,7 +259,7 @@ test("a press on a row requests its chat at once", async () => {
   expect(mockPrefetchChatPage).toHaveBeenCalledWith("chat-1");
 });
 
-test("Regenerate title in a project also refreshes the projects", async () => {
+test("Regenerate Title in a project also refreshes the projects", async () => {
   mockFetchProjects.mockResolvedValue(undefined);
   render(
     <ChatButton
@@ -243,7 +277,24 @@ test("Regenerate title in a project also refreshes the projects", async () => {
   );
   fireEvent.contextMenu(screen.getByTestId("ChatButton"));
   fireEvent.click(
-    await screen.findByRole("menuitem", { name: "Regenerate title" })
+    await screen.findByRole("menuitem", { name: "Regenerate Title" })
   );
   await waitFor(() => expect(mockFetchProjects).toHaveBeenCalled());
+});
+
+test("a demo chat has no rename or menu actions", () => {
+  render(<ChatButton chatSession={{ ...chatSession, id: "dev-chat-1" }} />);
+  fireEvent.doubleClick(screen.getByTestId("ChatButton"));
+  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  expect(screen.queryByTestId("ChatButton/options")).not.toBeInTheDocument();
+});
+
+test("a demo chat shows its shortcut", () => {
+  render(
+    <ChatButton
+      chatSession={{ ...chatSession, id: "dev-chat-1" }}
+      jumpShortcut={{ label: "⌘1", width: "2rem" }}
+    />
+  );
+  expect(screen.getByText("⌘1")).toBeInTheDocument();
 });

@@ -35,8 +35,10 @@ from onyx.connectors.zendesk.access import (
     get_ticket_access,
     grants_end_users,
     has_internal_note,
+    read_brand_members,
 )
 from onyx.connectors.zendesk.models import (
+    ZendeskBrandMembers,
     ZendeskGroup,
     ZendeskOrganization,
     ZendeskTicketPage,
@@ -317,6 +319,7 @@ class ZendeskConnector(
         self.calls_per_minute = calls_per_minute
         self._ops: ZendeskSourceOperations | None = None
         self._help_center_public: bool | None = None
+        self._brand_members_cache: ZendeskBrandMembers | None = None
 
     @property
     def ops(self) -> ZendeskSourceOperations:
@@ -354,6 +357,14 @@ class ZendeskConnector(
         )
         return get_article_access(self.subdomain, article, help_center_public)
 
+    def _brand_members(
+        self, on_page: Callable[[], None] | None = None
+    ) -> ZendeskBrandMembers:
+        """Read once per run."""
+        if self._brand_members_cache is None:
+            self._brand_members_cache = read_brand_members(self.ops, on_page)
+        return self._brand_members_cache
+
     def _ticket_access(
         self,
         ticket: dict[str, Any],
@@ -378,7 +389,13 @@ class ZendeskConnector(
                     comments = None
             internal_note = comments is None or has_internal_note(comments)
         return get_ticket_access(
-            self.subdomain, ticket, users, groups, organizations, internal_note
+            self.subdomain,
+            ticket,
+            users,
+            groups,
+            organizations,
+            self._brand_members(),
+            internal_note,
         )
 
     @override
@@ -516,6 +533,10 @@ class ZendeskConnector(
 
         author_map: dict[str, BasicExpertInfo] = checkpoint.cached_author_map or {}
 
+        if include_permissions and access_enabled():
+            # Read here, so a failure fails the run and not each ticket.
+            self._brand_members()
+
         doc_batch: list[Document] = []
         next_start_time = int(checkpoint.next_start_time_tickets or start or 0)
         ticket_response = self.ops.get_ticket_page(
@@ -633,6 +654,14 @@ class ZendeskConnector(
                     yield slim_doc_batch
                     slim_doc_batch = []
         elif self.content_type == "tickets":
+            if include_permissions:
+                # Many pages at a low rate limit would look stalled.
+                def report_membership_page() -> None:
+                    stop_if_requested()
+                    if callback is not None:
+                        callback.progress("zendesk_brand_memberships", 1)
+
+                self._brand_members(on_page=report_membership_page)
             for page in _iterate_ticket_pages(
                 self.ops, start_time=start_time, include_access=include_permissions
             ):

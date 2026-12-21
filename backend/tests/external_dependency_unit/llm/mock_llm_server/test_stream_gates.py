@@ -13,7 +13,11 @@ import httpx
 import pytest
 from starlette.requests import Request
 
-from tests.integration.mock_services.mock_llm_server.models import Reply, Script
+from tests.integration.mock_services.mock_llm_server.models import (
+    Reply,
+    Script,
+    ToolCall,
+)
 
 
 @pytest.mark.parametrize("release_method", ["release", "delete", "replace"])
@@ -63,6 +67,52 @@ def test_stream_waits_after_first_chunk_and_cleanup_releases_it(
             assert result.result(timeout=5) == "first secondthird "
         finally:
             # Release even on failed assertions so the test cannot strand a worker.
+            httpx.delete(script_url).raise_for_status()
+
+
+def test_reply_without_text_waits_after_its_first_arguments(
+    mock_llm_server: str,
+) -> None:
+    script_url = f"{mock_llm_server}/scripts/{uuid4().hex}"
+    arguments = {"title": "chart", "widget_code": "<svg>" + "x" * 300 + "</svg>"}
+    script = Script(
+        default_reply=Reply(
+            tool_calls=[ToolCall(id="call-1", name="show_widget", arguments=arguments)],
+            pause_after_first_chunk="paused",
+        )
+    )
+    httpx.put(script_url, json=script.model_dump(mode="json")).raise_for_status()
+    chunks: Queue[str] = Queue()
+
+    def consume() -> str:
+        written = ""
+        with httpx.stream(
+            "POST",
+            f"{script_url}/v1/chat/completions",
+            json={"model": "mock", "messages": [], "stream": True},
+            timeout=10,
+        ) as response:
+            response.raise_for_status()
+            for line in response.iter_lines():
+                if not line.startswith("data: ") or line == "data: [DONE]":
+                    continue
+                delta = json.loads(line[6:])["choices"][0]["delta"]
+                for call in delta.get("tool_calls") or []:
+                    if piece := call["function"].get("arguments"):
+                        chunks.put(piece)
+                        written += piece
+        return written
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        result = executor.submit(consume)
+        try:
+            first = chunks.get(timeout=5)
+            assert json.dumps(arguments).startswith(first)
+            with pytest.raises(Empty):
+                chunks.get(timeout=0.1)
+            httpx.post(f"{script_url}/gates/paused/release").raise_for_status()
+            assert json.loads(result.result(timeout=5)) == arguments
+        finally:
             httpx.delete(script_url).raise_for_status()
 
 
