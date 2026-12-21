@@ -9,11 +9,15 @@ rss: true
 <Update label="v6.0.0" tags={["New Features","Deployment Changes","Bug Fixes"]} description="December 2026">
   ## v6.0.0
 
-  Onyx 6.0 is the biggest release of Onyx so far. Everything that used to live in Onyx Craft now lives in Chat: Onyx can run code in a private sandbox and hand you real files, work in a browser for you, follow reusable Skills, act in your other tools through Integrations, and run prompts on a schedule with Automations. Onyx also remembers what matters about you across chats, draws charts and diagrams inside answers, and asks before it takes an action you care about. Admins get a rebuilt AI Providers page, audit logs for a SIEM, and new connectors, and deployers get one sandbox runtime for Docker Compose and Kubernetes. Read the Deployment Changes before upgrading: Craft and the Code Interpreter service are removed. Thank you to our contributors for helping make this release possible!
+  In Onyx 6.0, Chat can run code in a private sandbox and create files, use a web browser, follow reusable Skills, and act in your other tools through Integrations. Automations run a prompt on a schedule. Onyx can also remember facts about you across chats, draw charts and diagrams in answers, and ask for your approval before it runs an action.
+
+  For admins, this release adds a new AI Providers page, an audit-event stream for a SIEM, and new connectors. For deployers, chat sandboxes run on both Docker Compose and Kubernetes.
+
+  Read the Deployment Changes before you upgrade. This release removes Onyx Craft, the separate coding-agent app of earlier versions, and the Code Interpreter service. Thank you to our contributors for helping make this release possible!
 
   ## [Update] Deployment Changes
 
-  - **Onyx Craft is removed as a separate product.** Its features are now part of Chat: [Skills](/overview/core_features/skills), [Integrations](/overview/core_features/integrations), [Plugins](/overview/core_features/plugins), [Automations](/overview/core_features/automations), and [chat sandboxes](/overview/core_features/code_and_files). Helm, Docker Compose and the Onyx CLI no longer ship Craft. `ENABLE_CRAFT` is removed.
+  - **Onyx Craft is removed.** Craft was a separate coding-agent app in earlier versions of Onyx. Its features are now part of Chat: [Skills](/overview/core_features/skills), [Integrations](/overview/core_features/integrations), [Plugins](/overview/core_features/plugins), [Automations](/overview/core_features/automations), and [chat sandboxes](/overview/core_features/code_and_files). Helm, Docker Compose and the Onyx CLI no longer ship Craft. `ENABLE_CRAFT` is removed.
     - **Docker Compose:** Onyx no longer ships `docker-compose.craft.yml` or the `onyxdotapp/sandbox` image. Use `docker-compose.sandbox.yml` to keep chat sandboxes, and remove the old Craft sandbox containers. See [Remove retired Craft sandbox containers](/deployment/local/docker#remove-retired-craft-sandbox-containers).
     - **Onyx CLI:** `--include-craft` is retired. Run `onyx-cli deploy install --include-sandbox` to keep chat sandboxes. Install and upgrade remove the old Craft overlay for you. See [Deploy with the Onyx CLI](/deployment/local/onyx_cli).
     - **Kubernetes:** the old Craft sandbox pods stay after the upgrade, and no Onyx service removes them. See [Kubernetes](/deployment/local/kubernetes) for how to remove them.
@@ -40,9 +44,9 @@ rss: true
 
   ## Key Improvements
 
-  ### Artifacts: Real Files from a Private Sandbox
+  ### Artifacts
 
-  Ask Onyx for a spreadsheet, a slide deck, a Word document, a PDF report, a chart, or a web page, and it writes and runs code in your private chat sandbox to make the file. The file opens in the Output Panel beside the chat, and every published file lands in your File Library with its earlier versions.
+  An artifact is a file that Onyx creates for you in a chat, such as a spreadsheet, a slide deck, a Word document, a PDF report, a chart, or a web page. To make the file, Onyx writes and runs code in a chat sandbox, a private environment for each user. The file opens in the Output Panel beside the chat. Onyx also saves each file, with its earlier versions, in your File Library.
 
   <img
     className="rounded-image"
@@ -57,7 +61,7 @@ rss: true
 
   ### Skills, Integrations, and Plugins
 
-  A new **Customize** page in the left rail brings together everything that teaches Onyx how to work and what it can reach.
+  The new **Customize** page has three tabs. Skills tell Onyx how to do a task. Integrations connect Onyx to your other tools. Plugins add skills and integrations together.
 
   <img
     className="rounded-image"
@@ -66,14 +70,14 @@ rss: true
   />
 
   - **Skills:** Reusable instructions, templates and files for a task, such as a weekly customer update. Create them in an editor, upload a `SKILL.md` or ZIP, or ask Onyx to write one in chat. Onyx picks a skill when a request matches it, or you choose one from the input bar. Skills have versions, sharing and admin review. See [Skills](/overview/core_features/skills).
-  - **Integrations:** Connect MCP servers, custom APIs and built-in apps such as Google Workspace, GitHub, Slack, Linear and Notion, so Onyx can read live data and take actions as you. See [Integrations](/overview/core_features/integrations).
+  - **Integrations:** Connect Model Context Protocol (MCP) servers, custom APIs and built-in apps such as Google Workspace, GitHub, Slack, Linear and Notion, so Onyx can read live data and take actions as you. See [Integrations](/overview/core_features/integrations).
   - **Plugins:** Upload Claude Code and Codex plugins, or sync them from GitHub marketplaces, to add skills, commands and [hooks](/overview/core_features/plugin_hooks) together. See [Plugins](/overview/core_features/plugins).
 
   Admins publish organization skills, set install defaults (Required, On by default, Available), and review submissions in **Admin Panel → Skills**, and manage integrations and plugins in [Integrations and Plugins](/admins/plugins/overview).
 
   ### Automations
 
-  Run a prompt on a schedule. Each run is a new chat with the default Agent, saved in the automation's run history, and it runs even when Onyx is closed.
+  An automation sends a prompt to Onyx on a schedule, such as every weekday at 9:00. Each run is a new chat, saved in the automation's run history. Runs happen even when Onyx is not open.
 
   <img
     className="rounded-image"
@@ -87,9 +91,9 @@ rss: true
 
   See [Automations](/overview/core_features/automations).
 
-  ### Browser Agent: Sandbox Browser and Your Chrome
+  ### Browser Agent
 
-  Onyx can open pages, click, fill forms and read live sites during a chat.
+  The Browser Agent lets Onyx open web pages, click, fill in forms and read live sites during a chat. It has two modes:
 
   <img
     className="rounded-image"
@@ -103,9 +107,9 @@ rss: true
 
   See [Browser Agent](/overview/core_features/browser_agent).
 
-  ### Deep Research as a Built-in Skill
+  ### Deep Research
 
-  Deep Research is now the built-in `onyx:deep-research:run` skill. Onyx clarifies the request, writes a research plan, runs parallel researcher agents across your connected sources and the web, and writes a long report with inline citations. Watch each researcher's progress in the **Activity** menu. See [Deep Research](/overview/core_features/deep_research).
+  Deep Research writes a long, cited report on a complex question. It is now a built-in skill, `onyx:deep-research:run`. Onyx clarifies the request, writes a research plan, runs parallel researcher agents across your connected sources and the web, and writes a long report with inline citations. Watch each researcher's progress in the **Activity** menu. See [Deep Research](/overview/core_features/deep_research).
 
   ### Memory and Past Chats
 
@@ -119,9 +123,9 @@ rss: true
 
   See [Memory and Past Chats](/overview/core_features/memory).
 
-  ### Charts, Diagrams, and Interactive Visuals in Answers
+  ### Charts and Diagrams in Answers
 
-  Ask Onyx to chart a table or build a calculator, and it draws the visual inside the answer. Charts have a chart and table switch, visuals follow your theme, and Mermaid diagrams render for flowcharts and timelines. Visuals run in an isolated frame and work in air-gapped deployments, on the web, desktop, mobile, and in the Chrome extension.
+  Onyx can draw charts, diagrams and small interactive tools, such as a calculator, inside an answer. Charts have a chart and table switch, visuals follow your theme, and Mermaid diagrams render for flowcharts and timelines. Visuals run in an isolated frame and work in air-gapped deployments, on the web, desktop, mobile, and in the Chrome extension.
 
   <img
     className="rounded-image"
@@ -131,9 +135,9 @@ rss: true
 
   See [Inline visuals](/overview/core_features/chat#inline-visuals).
 
-  ### Approvals You Control
+  ### Action Approvals
 
-  Onyx asks before it runs an action that needs your approval. Requests wait in an approvals dock above the input bar, with **Approve once**, **Approve for this chat** and **Reject**, and they wait through a reload.
+  An action is something Onyx does in another tool through an integration, such as creating a ticket. Onyx asks before it runs an action that needs your approval. Requests wait above the input bar, with **Approve once**, **Approve for this chat** and **Reject**, and they wait through a reload.
 
   - **Action policies:** Admins and users set each action of an integration to Allow, Ask or Blocked.
   - **Auto approval mode:** With an Auto Approval Model set in **Default Models**, a chat in Auto mode approves safe calls by itself and leaves the rest to you.
@@ -141,7 +145,7 @@ rss: true
 
   See [Integrations](/overview/core_features/integrations#action-policies-and-approvals).
 
-  ### A Workspace That Looks Like Yours
+  ### Themes and Fonts
 
   Admins set a workspace theme from a base color, an accent color and a contrast level. Users pick interface and response fonts, accessibility options, and, when an admin allows it, their own theme colors.
 
@@ -157,7 +161,7 @@ rss: true
 
   Model setup is now two pages. **AI Providers** connects a provider once for all of its models, including chat, image, decision and voice models. **Default Models** picks the model for each job: chat, chat naming, memory, image generation, search decisions, auto approval and voice. TrueFoundry joins the built-in gateways, and one Azure provider serves both GPT and Claude deployments. See [AI Providers](/admins/ai_models/overview).
 
-  ### New and Improved Connectors
+  ### Connectors
 
   - **Windows file shares (SMB):** Index file shares, with Kerberos sign-in, NTFS permission sync and Active Directory groups. See [Windows File Share](/admins/connectors/official/smb).
   - **S3-compatible stores:** The S3 connector reads S3-compatible object stores.
