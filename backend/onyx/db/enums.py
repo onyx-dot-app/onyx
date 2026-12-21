@@ -385,6 +385,26 @@ class AccessType(str, PyEnum):
         return [cls.PRIVATE, cls.SYNC_RESTRICTED]
 
 
+class PairingMode(str, PyEnum):
+    """How many cc-pairs a connector has (personal index)."""
+
+    # One pair per connector. Every connector before the personal index.
+    SINGLE = "SINGLE"
+    # A template: one user pair for each connected user.
+    PER_USER = "PER_USER"
+
+
+class CCPairRole(str, PyEnum):
+    """What a cc-pair is to its connector (personal index)."""
+
+    # Every pair before the personal index.
+    STANDARD = "STANDARD"
+    # The pair of one connected user on a template.
+    USER = "USER"
+    # The pair of a template that holds the admin credential. It grants no one.
+    CONTENT = "CONTENT"
+
+
 class EmbeddingPrecision(str, PyEnum):
     """Unused. Kept only because old Alembic migrations import it."""
 

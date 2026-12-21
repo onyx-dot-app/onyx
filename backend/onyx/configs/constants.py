@@ -60,6 +60,7 @@ NO_AUTH_PLACEHOLDER_USER_EMAIL = "no-auth-placeholder@onyx.app"
 ANONYMOUS_USER_UUID = "00000000-0000-0000-0000-000000000002"
 ANONYMOUS_USER_EMAIL = "anonymous@onyx.app"
 
+
 # For chunking/processing chunks
 RETURN_SEPARATOR = "\n\r\n"
 SECTION_SEPARATOR = "\n\n"
