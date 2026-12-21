@@ -21,6 +21,47 @@ def job(name: str) -> str:
     )[0]
 
 
+def jobs() -> list[str]:
+    return re.findall(r"^  ([\w-]+):$", WORKFLOW.split("\njobs:\n")[1], re.MULTILINE)
+
+
+def needs(name: str) -> list[str]:
+    block = job(name)
+    if inline := re.search(r"^    needs: \[(.+)\]$", block, re.MULTILINE):
+        return inline[1].split(", ")
+    if single := re.search(r"^    needs: ([\w-]+)$", block, re.MULTILINE):
+        return [single[1]]
+    if listed := re.search(r"^    needs:\n((?:      - .+\n)+)", block, re.MULTILINE):
+        return re.findall(r"- ([\w-]+)", listed[1])
+    return []
+
+
+def depends_on_gate(name: str) -> bool:
+    return any(need == "audit-gate" or depends_on_gate(need) for need in needs(name))
+
+
+def runs(name: str, results: dict[str, str], outputs: dict[str, str]) -> bool:
+    """Evaluate the `if` of a job. It must have a status function, because GitHub
+    otherwise adds a check that fails when any ancestor was skipped."""
+    condition = re.search(
+        r"^    if: (?:>-\n((?:      .+\n)+)|(.+))", job(name), re.MULTILINE
+    )
+    assert condition, f"{name} has no condition"
+    expression = " ".join((condition[1] or condition[2]).split())
+    assert "cancelled()" in expression or "always()" in expression, name
+    for pattern, value in (
+        (r"!cancelled\(\)|always\(\)", "True"),
+        (r"needs\.([\w-]+)\.result", r"results['\1']"),
+        (r"needs\.determine-builds\.outputs\.([\w-]+)", r"outputs.get('\1', '')"),
+        (r"inputs\.desktop", "False"),
+        (r"&&", "and"),
+        (r"\|\|", "or"),
+    ):
+        expression = re.sub(pattern, value, expression)
+    # The expression comes from our own workflow file.
+    return bool(eval(expression, {}, {"results": results, "outputs": outputs}))  # noqa: S307
+
+
 class ReleaseGateTests(unittest.TestCase):
     def test_only_selected_audits_may_run(self) -> None:
         gate = job("audit-gate")
@@ -102,6 +143,34 @@ class ReleaseGateTests(unittest.TestCase):
             self.assertNotIn("ods-audit", publish)
         for name in ("create-release", "publish-docs"):
             self.assertIn("audit-gate", job(name))
+
+    def test_publishers_need_the_gate_and_their_builds(self) -> None:
+        # These two report a failure, so they run after a failed gate.
+        reporters = {"notify-slack-on-failure", "dispatch-cve-alerts"}
+        publishers = {name for name in jobs() if depends_on_gate(name)} - reporters
+        self.assertLessEqual(
+            {f"merge-{c}" for c in ("web", "web-cloud", "backend", "model-server")}
+            | {f"publish-sandbox-{c}" for c in ("runtime", "host-agent", "rootfs")}
+            | {"create-release", "build-desktop", "publish-docs", "promote-edge"},
+            publishers,
+        )
+        outputs = {
+            "build-desktop": "true",
+            "edge-candidate": "true",
+            "is-cloud-tag": "true",
+            "is-latest": "true",
+        }
+        for name in sorted(publishers):
+            passed = dict.fromkeys(needs(name), "success")
+            with self.subTest(job=name):
+                # The gate accepts audits that the plan skipped, so a passed gate
+                # and passed builds are enough.
+                self.assertTrue(runs(name, passed, outputs))
+            # A failed determine-builds also fails the gate, so it needs no case.
+            for need in passed.keys() - {"determine-builds"}:
+                for result in ("failure", "cancelled", "skipped"):
+                    with self.subTest(job=name, need=need, result=result):
+                        self.assertFalse(runs(name, {**passed, need: result}, outputs))
 
     def test_runtime_stages_both_variants_without_tags(self) -> None:
         build = job("build-sandbox-runtime")

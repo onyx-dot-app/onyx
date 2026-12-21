@@ -520,6 +520,9 @@ jobs:
 
   # A skipped audit is valid only when classification explicitly excluded it.
   # In particular a failed build skips its audit and must block every tag.
+  # GitHub skips a job without a status function in `if` when any ancestor was
+  # skipped, also when this gate passed. So each job that depends on this gate
+  # uses !cancelled() and names each result that it needs.
   audit-gate:
     needs:
       - determine-builds
@@ -622,7 +625,11 @@ jobs:
     needs:
       - determine-builds
       - audit-gate
-    if: needs.determine-builds.outputs.build-desktop == 'true' || (inputs.desktop && needs.determine-builds.outputs.is-test-run == 'true')
+    if: >-
+      !cancelled() &&
+      needs.determine-builds.result == 'success' &&
+      needs.audit-gate.result == 'success' &&
+      (needs.determine-builds.outputs.build-desktop == 'true' || (inputs.desktop && needs.determine-builds.outputs.is-test-run == 'true'))
     runs-on: ubuntu-slim
     timeout-minutes: 10
     permissions:
@@ -692,7 +699,11 @@ jobs:
     needs:
       - determine-builds
       - create-release
-    if: needs.determine-builds.outputs.build-desktop == 'true' || (inputs.desktop && needs.determine-builds.outputs.is-test-run == 'true')
+    if: >-
+      !cancelled() &&
+      needs.determine-builds.result == 'success' &&
+      needs.create-release.result == 'success' &&
+      (needs.determine-builds.outputs.build-desktop == 'true' || (inputs.desktop && needs.determine-builds.outputs.is-test-run == 'true'))
     permissions:
       id-token: write
       contents: write
@@ -995,7 +1006,13 @@ jobs:
       - create-release
       - build-desktop
     # A test run builds no signed update archives, so it gets no feed.
-    if: needs.determine-builds.outputs.build-desktop == 'true' && needs.determine-builds.outputs.is-test-run != 'true'
+    if: >-
+      !cancelled() &&
+      needs.determine-builds.result == 'success' &&
+      needs.create-release.result == 'success' &&
+      needs.build-desktop.result == 'success' &&
+      needs.determine-builds.outputs.build-desktop == 'true' &&
+      needs.determine-builds.outputs.is-test-run != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -1225,6 +1242,12 @@ jobs:
       - audit-gate
       - build-web-amd64
       - build-web-arm64
+    if: >-
+      !cancelled() &&
+      needs.determine-builds.result == 'success' &&
+      needs.audit-gate.result == 'success' &&
+      needs.build-web-amd64.result == 'success' &&
+      needs.build-web-arm64.result == 'success'
     runs-on:
       - runs-on
       - runner=2cpu-linux-x64
@@ -1496,6 +1519,12 @@ jobs:
       - audit-gate
       - build-web-cloud-amd64
       - build-web-cloud-arm64
+    if: >-
+      !cancelled() &&
+      needs.determine-builds.result == 'success' &&
+      needs.audit-gate.result == 'success' &&
+      needs.build-web-cloud-amd64.result == 'success' &&
+      needs.build-web-cloud-arm64.result == 'success'
     runs-on:
       - runs-on
       - runner=2cpu-linux-x64
@@ -1775,6 +1804,12 @@ jobs:
       - audit-gate
       - build-backend-amd64
       - build-backend-arm64
+    if: >-
+      !cancelled() &&
+      needs.determine-builds.result == 'success' &&
+      needs.audit-gate.result == 'success' &&
+      needs.build-backend-amd64.result == 'success' &&
+      needs.build-backend-arm64.result == 'success'
     runs-on:
       - runs-on
       - runner=2cpu-linux-x64
@@ -2045,6 +2080,12 @@ jobs:
       - audit-gate
       - build-model-server-amd64
       - build-model-server-arm64
+    if: >-
+      !cancelled() &&
+      needs.determine-builds.result == 'success' &&
+      needs.audit-gate.result == 'success' &&
+      needs.build-model-server-amd64.result == 'success' &&
+      needs.build-model-server-arm64.result == 'success'
     runs-on:
       - runs-on
       - runner=2cpu-linux-x64
@@ -2265,7 +2306,11 @@ jobs:
 
   publish-sandbox-runtime:
     needs: [determine-builds, audit-gate, build-sandbox-runtime]
-    if: needs.determine-builds.outputs.build-sandbox == 'true'
+    if: >-
+      !cancelled() &&
+      needs.determine-builds.result == 'success' &&
+      needs.audit-gate.result == 'success' &&
+      needs.build-sandbox-runtime.result == 'success'
     runs-on:
       - runs-on
       - runner=8cpu-linux-x64
@@ -2351,7 +2396,11 @@ jobs:
 
   publish-sandbox-host-agent:
     needs: [determine-builds, audit-gate, build-sandbox-host-agent]
-    if: needs.determine-builds.outputs.publish-sandbox-firecracker == 'true'
+    if: >-
+      !cancelled() &&
+      needs.determine-builds.result == 'success' &&
+      needs.audit-gate.result == 'success' &&
+      needs.build-sandbox-host-agent.result == 'success'
     permissions:
       contents: read
       id-token: write
@@ -2364,7 +2413,12 @@ jobs:
 
   publish-sandbox-rootfs:
     needs: [determine-builds, audit-gate, build-sandbox-rootfs, publish-sandbox-runtime]
-    if: needs.determine-builds.outputs.publish-sandbox-firecracker == 'true'
+    if: >-
+      !cancelled() &&
+      needs.determine-builds.result == 'success' &&
+      needs.audit-gate.result == 'success' &&
+      needs.build-sandbox-rootfs.result == 'success' &&
+      needs.publish-sandbox-runtime.result == 'success'
     permissions:
       contents: read
       id-token: write
@@ -2436,8 +2490,11 @@ jobs:
   publish-docs:
     needs: [determine-builds, audit-gate]
     if: >-
-      needs.determine-builds.outputs.is-latest == 'true'
-      && needs.determine-builds.outputs.is-test-run != 'true'
+      !cancelled() &&
+      needs.determine-builds.result == 'success' &&
+      needs.audit-gate.result == 'success' &&
+      needs.determine-builds.outputs.is-latest == 'true' &&
+      needs.determine-builds.outputs.is-test-run != 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/docs-publish.yml
