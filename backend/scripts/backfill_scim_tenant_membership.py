@@ -161,7 +161,12 @@ def _apply_batch(
             if moved:
                 result.moved += 1
 
-        missing_emails = sorted(plan.missing_emails)[:_BATCH_SIZE]
+        # A user whose row waits for a later batch under its former address
+        # gets no second row now. The two would hold two seats until the move.
+        waiting_for_a_move = {
+            stale_row.current_email for stale_row in movable_rows[_BATCH_SIZE:]
+        }
+        missing_emails = sorted(plan.missing_emails - waiting_for_a_move)[:_BATCH_SIZE]
         # A user that left or was renamed since the read gets no row.
         for email in sorted(dal.lock_active_provisioned_emails(missing_emails)):
             is_member = membership.join(email)

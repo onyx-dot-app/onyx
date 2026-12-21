@@ -439,3 +439,23 @@ def test_reconcile_plans_again_under_the_seat_lock(
     row = _row(former)
     assert row is not None and row.active
     billing.bill_seats.assert_not_called()
+
+
+def test_reconcile_in_small_batches_gives_no_user_a_second_seat(
+    db_session: Session, billing: _Billing
+) -> None:
+    """Each batch moves one row. A user whose move waits for a later batch
+    must not get a new row first: the two rows would hold two seats, and the
+    quantity never comes back down."""
+    for _ in range(3):
+        former = _email()
+        _scim_user(db_session, prior_emails=[former])
+        _add_row(former, TENANT_ID, active=True)
+    seats_before = get_seat_count(TENANT_ID)
+
+    with patch.object(backfill, "_BATCH_SIZE", 1):
+        result = backfill.backfill_tenant(TENANT_ID, dry_run=False, reconcile=True)
+
+    assert (result.moved, result.members) == (3, 0)
+    billing.bill_seats.assert_not_called()
+    assert get_seat_count(TENANT_ID) == seats_before
