@@ -45,6 +45,7 @@ from onyx.db.oauth_provider import (
     get_oauth_provider_owner,
     get_oauth_provider_token_owner,
     load_oauth_provider_refresh__no_commit,
+    mark_oauth_provider_client_granted,
     oauth_provider_owner_is_member,
     oauth_provider_owner_snapshot,
     record_oauth_provider_client_use,
@@ -204,6 +205,15 @@ def _create_grant(
             scopes=record.authorization.params.scopes or [],
             issue_refresh=issue_refresh,
         )
+        # Commit the catalog mark first. A storage error aborts the exchange,
+        # and a deleted registration gets no grant.
+        if (
+            pair is not None
+            and oauth_client_registration(record.authorization.client_id)
+            == OAuthClientRegistration.DYNAMIC_REGISTRATION
+            and not mark_oauth_provider_client_granted(record.authorization.client_id)
+        ):
+            return None
         session.commit()
     if pair is not None:
         emit_audit_event(
@@ -454,7 +464,6 @@ class OnyxOAuthProvider(OAuthProvider):
             raise TokenError("invalid_grant", CLIENT_LIMIT_MESSAGE) from error
         if pair is None:
             raise TokenError("invalid_grant", "Authorization is no longer available")
-        await run_in_threadpool(_record_client_use, client.client_id)
         return _token_response(pair)
 
     async def load_refresh_token(
