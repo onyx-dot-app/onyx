@@ -106,6 +106,28 @@ Kubernetes API, so no other Onyx pod gets that access.
 {{- end }}
 
 {{/*
+Pod-spec line that turns off the service account token for a component that
+makes no Kubernetes API call. Pass (list $ "<values key>" <its values>).
+"<values key>.automountServiceAccountToken" (true or false) overrides it.
+Without an override, no line renders, so the service account decides, when
+the values show a possible user of the token: pod annotations (a secret
+injector such as the Vault agent refuses a pod without it), or the token path.
+Cloud workload identities use a separate token volume or a metadata server.
+*/}}
+{{- define "onyx.automountServiceAccountToken" -}}
+{{- $ctx := index . 0 -}}
+{{- $values := index . 2 | default dict -}}
+{{- $override := toString $values.automountServiceAccountToken | replace "<nil>" "" -}}
+{{- if has $override (list "true" "false") -}}
+automountServiceAccountToken: {{ $override }}
+{{- else if $override -}}
+{{- fail (printf "%s.automountServiceAccountToken must be true, false or empty, not %q" (index . 1) $override) -}}
+{{- else if not (or $values.podAnnotations (contains "kubernetes.io/serviceaccount" (toJson (list $values $ctx.Values.configMap)))) -}}
+automountServiceAccountToken: false
+{{- end -}}
+{{- end }}
+
+{{/*
 Render a container securityContext. Kubernetes rejects
 allowPrivilegeEscalation=false alongside privileged or CAP_SYS_ADMIN, so the
 default is dropped when an override asks for either.

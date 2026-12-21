@@ -42,6 +42,9 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "onyx.serviceAccountName" . }}
+      {{- with include "onyx.automountServiceAccountToken" (list . "discordbot" .Values.discordbot) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       securityContext:
         {{- toYaml .Values.discordbot.podSecurityContext | nindent 8 }}
       {{- with .Values.discordbot.nodeSelector }}

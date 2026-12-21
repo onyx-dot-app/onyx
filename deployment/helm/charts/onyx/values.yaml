@@ -211,6 +211,8 @@ autoscaling:
 
 inferenceCapability:
   extraEnv: []
+  # See webserver.automountServiceAccountToken.
+  automountServiceAccountToken: ""
   # Optional Hugging Face cache volume. Without one, a model that the image
   # does not bundle (only the default model is bundled; nomic is not) downloads
   # again on every pod start. At startup, the model server copies the bundled
@@ -306,6 +308,8 @@ inferenceCapability:
 
 indexCapability:
   extraEnv: []
+  # See webserver.automountServiceAccountToken.
+  automountServiceAccountToken: ""
   # Optional Hugging Face cache volume: see inferenceCapability.volumes.
   volumes: []
   volumeMounts: []
@@ -512,6 +516,11 @@ nginx:
 
 webserver:
   extraEnv: []
+  # These pods make no Kubernetes API call, so the chart gives them no service
+  # account token. Set true if a sidecar needs it, false to refuse it always.
+  # Empty: no token, but the service account decides when podAnnotations is set
+  # (a secret injector can need the token) or the values name the token path.
+  automountServiceAccountToken: ""
   replicaCount: 1
   image:
     repository: onyxdotapp/onyx-web-server
@@ -819,6 +828,8 @@ celery_shared:
 
 celery_beat:
   extraEnv: []
+  # See webserver.automountServiceAccountToken.
+  automountServiceAccountToken: ""
   replicaCount: 1
   # Per-worker log level override. Empty (default) means use the global
   # LOG_LEVEL env var. Set to INFO/DEBUG/WARNING/etc. to override LOG_LEVEL for
@@ -1208,6 +1219,8 @@ celery_worker_scheduled_tasks:
 # The bot offloads message processing to scalable API pods via HTTP requests.
 discordbot:
   extraEnv: []
+  # See webserver.automountServiceAccountToken.
+  automountServiceAccountToken: ""
   enabled: false  # Disabled by default - requires bot token configuration
   # Bot token can be provided directly or via a Kubernetes secret
   # Option 1: Direct token (not recommended for production)
@@ -1275,6 +1288,8 @@ slackbot:
 # Allows LLMs to use Onyx like invoking tools or accessing resources
 mcpServer:
   extraEnv: []
+  # See webserver.automountServiceAccountToken.
+  automountServiceAccountToken: ""
   enabled: true  # Set to false to disable the MCP server and its routes
   replicaCount: 1
   image:
@@ -1325,6 +1340,8 @@ mcpServer:
 
 webhookServer:
   extraEnv: []
+  # See webserver.automountServiceAccountToken.
+  automountServiceAccountToken: ""
   # Runs the webhook server. It serves health and metrics only; the route that
   # receives connector events comes later. Creates the deployment; the service
   # always exists so nginx can name it. The ingress and servicemonitor also
@@ -1497,6 +1514,8 @@ objectStore:
     # size: 30Gi
     # storageClass: ""
     annotations: {}
+  # See webserver.automountServiceAccountToken.
+  automountServiceAccountToken: ""
   podAnnotations: {}
   podLabels: {}
   nodeSelector: {}

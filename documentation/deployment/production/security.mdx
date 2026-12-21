@@ -124,6 +124,21 @@ auth:
 
 The upstream secret must contain every key that the `auth.*.secretKeys` maps expect.
 
+## Service account tokens
+
+From chart 0.18.0, these pods get no Kubernetes service account token, because they do not call the Kubernetes API: web server, model servers, Celery beat, MCP server, webhook server, Discord bot and the bundled object store.
+
+Workload identity on AWS, Google Cloud and Azure continues to work. It does not use this token.
+
+If you set `podAnnotations` on one of these components, the chart leaves the token setting to the service account, because a secret injector such as the Vault agent can need the token. To control the token yourself, set `automountServiceAccountToken` on the component:
+
+```yaml values.yaml
+webserver:
+  automountServiceAccountToken: true  # A sidecar on this pod uses the token
+```
+
+The keys are `webserver`, `inferenceCapability`, `indexCapability`, `celery_beat`, `mcpServer`, `webhookServer`, `discordbot` and `objectStore`.
+
 ## Security contexts
 
 | Component | Pod key | Container key | Default user |
