@@ -56,6 +56,11 @@ export { default as useElementWidth } from "@opal/hooks/useElementWidth";
 export { default as useOnMount } from "@opal/hooks/useOnMount";
 export { default as useOverflow } from "@opal/hooks/useOverflow";
 export {
+  default as useRovingTabKeys,
+  type UseRovingTabKeysOptions,
+  type UseRovingTabKeysReturn,
+} from "@opal/hooks/useRovingTabKeys";
+export {
   default as useScrollEdges,
   scrollEdgeFadeClass,
 } from "@opal/hooks/useScrollEdges";

@@ -1,12 +1,6 @@
-import React, {
-  memo,
-  JSX,
-  useMemo,
-  useCallback,
-  useContext,
-  type MouseEvent,
-} from "react";
+import React, { memo, JSX, useMemo, useCallback, type MouseEvent } from "react";
 import type { ExtraProps } from "react-markdown";
+import { useTranslations } from "next-intl";
 import { SourceIcon } from "@/components/SourceIcon";
 import { WebResultIcon } from "@/refresh-components/WebResultIcon";
 import { MinimalOnyxDocument, OnyxDocument } from "@/lib/search/types";
@@ -29,20 +23,10 @@ import {
 import { openDocument } from "@/lib/search/utils";
 import { ensureHrefProtocol, isBareRelativeHref } from "@/lib/utils";
 import { extractTextFromReactNode } from "@/lib/timeline/chat/message/codeUtils";
-import { useTranslations } from "next-intl";
-import { toast } from "@opal/layouts";
-import { errorHandlingFetcher } from "@/lib/fetcher";
-import { SWR_KEYS } from "@/lib/swr-keys";
-import {
-  type ChatArtifactFile,
-  parseArtifactLink,
-} from "@/lib/chat/publishedFiles";
-import { PublishedFilesPanelContext } from "@/sections/chat/PublishedFileCards";
-import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
+import { parseArtifactLink } from "@/lib/chat/artifactLink";
+import { useOpenLibraryItem } from "@/lib/library/hooks";
 
 const CITATION_LABEL_PATTERN: RegExp = /^\[(D|Q)?\d+\]$/;
-
-let latestArtifactClick = 0;
 
 // Returns the label only when it has no nested elements (e.g. bold).
 function getPlainLabel(children: React.ReactNode): string | null {
@@ -177,7 +161,7 @@ export const MemoizedLink = memo(
     }) => {
     const t = useTranslations("chat.messages");
     const value = rest.children;
-    const panel = useContext(PublishedFilesPanelContext);
+    const openLibraryItem = useOpenLibraryItem();
     const closeModal = useModalClose();
     const presentDocument = useCallback(
       (doc: MinimalOnyxDocument) => {
@@ -274,13 +258,14 @@ export const MemoizedLink = memo(
     }
 
     // An artifact link opens its file in this chat's panel, pinned to the
-    // version it names; a modified or middle click keeps the new tab, whose
-    // page opens the owning chat.
+    // version it names. With no panel, a Library file that this page read
+    // (its card did) goes to its Library page in the app. A modified or
+    // middle click keeps the new tab, whose request the proxy sends to the
+    // Library page or the owning chat.
     const artifactLink = url ? parseArtifactLink(url) : null;
     function openArtifact(event: MouseEvent<HTMLAnchorElement>) {
       if (
         !artifactLink ||
-        !panel ||
         event.button !== 0 ||
         event.metaKey ||
         event.ctrlKey ||
@@ -288,29 +273,14 @@ export const MemoizedLink = memo(
         event.altKey
       )
         return;
-      event.preventDefault();
-      const { version } = artifactLink;
-      // Only the latest artifact click opens its file, and only while the
-      // user stays in the chat it was made in
-      const click = ++latestArtifactClick;
-      const sessionId = useChatSessionStore.getState().currentSessionId;
-      const stillLatest = () =>
-        click === latestArtifactClick &&
-        useChatSessionStore.getState().currentSessionId === sessionId;
-      errorHandlingFetcher<ChatArtifactFile>(
-        SWR_KEYS.chatArtifact(artifactLink.artifactId, version)
-      ).then(
-        (file) => {
-          if (stillLatest()) {
-            closeModal?.();
-            panel.openFile(file, version !== null);
-          }
-        },
-        () => {
-          if (stillLatest())
-            toast.error(t("memoizedLink.artifactError.message"));
-        }
-      );
+      const { artifactId, version } = artifactLink;
+      if (
+        openLibraryItem(
+          { fileId: artifactId, version },
+          { knownOnly: true, beforeOpen: () => closeModal?.() }
+        )
+      )
+        event.preventDefault();
     }
 
     return (

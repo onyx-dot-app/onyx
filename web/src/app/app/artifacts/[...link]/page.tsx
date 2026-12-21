@@ -1,4 +1,4 @@
-import { parseArtifactLink } from "@/lib/chat/publishedFiles";
+import { parseArtifactLink } from "@/lib/chat/artifactLink";
 import ArtifactLinkPage, {
   ArtifactUnavailable,
 } from "@/sections/chat/ArtifactLinkPage";
