@@ -7790,10 +7790,6 @@
         "deleteFailedWithDetail": "API キーの削除に失敗しました: {detail}",
         "regenerateFailed": "API キーの再生成に失敗しました。",
         "regenerateFailedWithDetail": "API キーの再生成に失敗しました: {detail}"
-      },
-      "trialNotice": {
-        "description": "トライアルアカウントには API キーへのアクセスが含まれません。この機能を利用するには有料プランをご購入ください。",
-        "title": "API キーを作成するには有料プランにアップグレードしてください。"
       }
     },
     "shared": {
@@ -15864,10 +15860,6 @@
         "copyButton": "トークンをコピー",
         "description": "続行する前にこのトークンを保存してください。再度表示することはできません。",
         "title": "アクセストークン"
-      },
-      "upsell": {
-        "description": "アクセストークンの利用には有効な有料プランが必要です。",
-        "upgradeButton": "プランをアップグレード"
       }
     },
     "appearance": {

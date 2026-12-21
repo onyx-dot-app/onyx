@@ -7790,10 +7790,6 @@
         "deleteFailedWithDetail": "Der API-Schlüssel konnte nicht gelöscht werden: {detail}",
         "regenerateFailed": "Der API-Schlüssel konnte nicht neu erzeugt werden.",
         "regenerateFailedWithDetail": "Der API-Schlüssel konnte nicht neu erzeugt werden: {detail}"
-      },
-      "trialNotice": {
-        "description": "Testkonten enthalten keinen Zugriff über API-Schlüssel — kaufen Sie ein kostenpflichtiges Abonnement, um diese Funktion freizuschalten.",
-        "title": "Führen Sie ein Upgrade auf einen kostenpflichtigen Tarif durch, um API-Schlüssel zu erstellen."
       }
     },
     "shared": {
@@ -15864,10 +15860,6 @@
         "copyButton": "Token kopieren",
         "description": "Speichern Sie dieses Token, bevor Sie fortfahren. Es wird nicht erneut angezeigt.",
         "title": "Zugriffstoken"
-      },
-      "upsell": {
-        "description": "Zugriffstoken erfordern ein aktives kostenpflichtiges Abonnement.",
-        "upgradeButton": "Tarif upgraden"
       }
     },
     "appearance": {

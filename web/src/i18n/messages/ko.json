@@ -7790,10 +7790,6 @@
         "deleteFailedWithDetail": "API 키를 삭제하지 못했습니다: {detail}",
         "regenerateFailed": "API 키를 재생성하지 못했습니다.",
         "regenerateFailedWithDetail": "API 키를 재생성하지 못했습니다: {detail}"
-      },
-      "trialNotice": {
-        "description": "체험판 계정에는 API 키 접근 권한이 포함되지 않습니다. 이 기능을 사용하려면 유료 구독을 구매하세요.",
-        "title": "API 키를 생성하려면 유료 요금제로 업그레이드하세요."
       }
     },
     "shared": {
@@ -15864,10 +15860,6 @@
         "copyButton": "token 복사",
         "description": "계속하기 전에 이 token을 저장하세요. 다시 표시되지 않습니다.",
         "title": "액세스 token"
-      },
-      "upsell": {
-        "description": "액세스 token을 사용하려면 유료 구독이 활성 상태여야 합니다.",
-        "upgradeButton": "요금제 업그레이드"
       }
     },
     "appearance": {

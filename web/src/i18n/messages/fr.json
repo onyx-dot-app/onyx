@@ -7790,10 +7790,6 @@
         "deleteFailedWithDetail": "Échec de la suppression de la clé d'API : {detail}",
         "regenerateFailed": "Échec de la régénération de la clé d'API.",
         "regenerateFailedWithDetail": "Échec de la régénération de la clé d'API : {detail}"
-      },
-      "trialNotice": {
-        "description": "Les comptes d'essai ne comprennent pas l'accès par clé d'API. Achetez un abonnement payant pour débloquer cette fonctionnalité.",
-        "title": "Passez à un forfait payant pour créer des clés d'API."
       }
     },
     "shared": {
@@ -15864,10 +15860,6 @@
         "copyButton": "Copier le jeton",
         "description": "Enregistrez ce jeton avant de continuer. Il ne sera plus affiché.",
         "title": "Jeton d'accès"
-      },
-      "upsell": {
-        "description": "Les jetons d'accès nécessitent un abonnement payant actif.",
-        "upgradeButton": "Mettre à niveau le forfait"
       }
     },
     "appearance": {

@@ -113,19 +113,6 @@ export function hasActiveSubscription(
   return data.status !== null;
 }
 
-/**
- * Check if the response indicates an active *paid* subscription.
- * Returns true only for status === "active" (excludes trialing, past_due, etc.).
- */
-export function hasPaidSubscription(
-  data: BillingInformation | SubscriptionStatus
-): data is BillingInformation {
-  if ("subscribed" in data) {
-    return false;
-  }
-  return data.status === BillingStatus.ACTIVE;
-}
-
 /** True when the subscription ran past its trial, so the tenant has paid. */
 export function hadPaidSubscription(
   data: BillingInformation | SubscriptionStatus

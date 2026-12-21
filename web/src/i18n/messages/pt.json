@@ -7790,10 +7790,6 @@
         "deleteFailedWithDetail": "Falha ao excluir a chave de API: {detail}",
         "regenerateFailed": "Falha ao regenerar a chave de API.",
         "regenerateFailedWithDetail": "Falha ao regenerar a chave de API: {detail}"
-      },
-      "trialNotice": {
-        "description": "As contas de avaliação não incluem acesso a chaves de API — assine um plano pago para desbloquear este recurso.",
-        "title": "Faça upgrade para um plano pago para criar chaves de API."
       }
     },
     "shared": {
@@ -15864,10 +15860,6 @@
         "copyButton": "Copiar token",
         "description": "Salve este token antes de continuar. Ele não será exibido novamente.",
         "title": "Token de acesso"
-      },
-      "upsell": {
-        "description": "Tokens de acesso exigem uma assinatura paga ativa.",
-        "upgradeButton": "Fazer upgrade do plano"
       }
     },
     "appearance": {

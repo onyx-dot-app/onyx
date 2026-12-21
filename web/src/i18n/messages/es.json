@@ -7790,10 +7790,6 @@
         "deleteFailedWithDetail": "No se pudo eliminar la clave de API: {detail}",
         "regenerateFailed": "No se pudo regenerar la clave de API.",
         "regenerateFailedWithDetail": "No se pudo regenerar la clave de API: {detail}"
-      },
-      "trialNotice": {
-        "description": "Las cuentas de prueba no incluyen acceso mediante clave de API: compra una suscripción de pago para desbloquear esta función.",
-        "title": "Cambia a un plan de pago para crear claves de API."
       }
     },
     "shared": {
@@ -15864,10 +15860,6 @@
         "copyButton": "Copiar token",
         "description": "Guarda este token antes de continuar. No volverá a mostrarse.",
         "title": "Token de acceso"
-      },
-      "upsell": {
-        "description": "Los tokens de acceso requieren una suscripción paga activa.",
-        "upgradeButton": "Mejorar plan"
       }
     },
     "appearance": {

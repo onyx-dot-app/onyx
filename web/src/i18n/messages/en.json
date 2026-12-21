@@ -7790,10 +7790,6 @@
         "deleteFailedWithDetail": "Failed to delete API Key: {detail}",
         "regenerateFailed": "Failed to regenerate API Key.",
         "regenerateFailedWithDetail": "Failed to regenerate API Key: {detail}"
-      },
-      "trialNotice": {
-        "description": "Trial accounts do not include API key access — purchase a paid subscription to unlock this feature.",
-        "title": "Upgrade to a paid plan to create API keys."
       }
     },
     "shared": {
@@ -15864,10 +15860,6 @@
         "copyButton": "Copy Token",
         "description": "Save this token before continuing. It won't be shown again.",
         "title": "Access Token"
-      },
-      "upsell": {
-        "description": "Access tokens require an active paid subscription.",
-        "upgradeButton": "Upgrade Plan"
       }
     },
     "appearance": {

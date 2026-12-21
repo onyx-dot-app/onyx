@@ -7790,10 +7790,6 @@
         "deleteFailedWithDetail": "删除 API 密钥失败：{detail}",
         "regenerateFailed": "重新生成 API 密钥失败。",
         "regenerateFailedWithDetail": "重新生成 API 密钥失败：{detail}"
-      },
-      "trialNotice": {
-        "description": "试用账号不包含 API 密钥访问权限，请购买付费订阅以解锁此功能。",
-        "title": "升级到付费方案即可创建 API 密钥。"
       }
     },
     "shared": {
@@ -15864,10 +15860,6 @@
         "copyButton": "复制 token",
         "description": "请在继续之前保存此 token。它不会再次显示。",
         "title": "访问 token"
-      },
-      "upsell": {
-        "description": "访问 token 需要有效的付费订阅。",
-        "upgradeButton": "升级套餐"
       }
     },
     "appearance": {

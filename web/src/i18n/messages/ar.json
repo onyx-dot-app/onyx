@@ -7790,10 +7790,6 @@
         "deleteFailedWithDetail": "فشل حذف مفتاح API: {detail}",
         "regenerateFailed": "فشلت إعادة توليد مفتاح API.",
         "regenerateFailedWithDetail": "فشلت إعادة توليد مفتاح API: {detail}"
-      },
-      "trialNotice": {
-        "description": "الحسابات التجريبية لا تشمل الوصول عبر مفاتيح API. اشترِ اشتراكًا مدفوعًا لفتح هذه الميزة.",
-        "title": "قم بالترقية إلى خطة مدفوعة لإنشاء مفاتيح API."
       }
     },
     "shared": {
@@ -15864,10 +15860,6 @@
         "copyButton": "نسخ الرمز",
         "description": "احفظ هذا الرمز قبل المتابعة. لن يُعرض مرة أخرى.",
         "title": "رمز الوصول"
-      },
-      "upsell": {
-        "description": "تتطلب رموز الوصول اشتراكًا مدفوعًا نشطًا.",
-        "upgradeButton": "ترقية الخطة"
       }
     },
     "appearance": {
