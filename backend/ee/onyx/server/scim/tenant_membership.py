@@ -1,4 +1,5 @@
-"""The catalog side of a SCIM user write on cloud."""
+"""The catalog side of a seat write on cloud: the tenant's rows, its seat
+lock, and the Stripe quantity that follows them."""
 
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -8,12 +9,12 @@ from sqlalchemy.orm import Session
 from ee.onyx.db.license import acquire_seat_lock
 from ee.onyx.db.user_tenant_mapping import (
     count_tenant_seats,
-    get_tenant_count,
+    get_seat_count,
     join_tenant__no_commit,
 )
-from ee.onyx.server.tenants.billing import bill_seats
+from ee.onyx.server.tenants.billing import bill_seats, release_seats
 from ee.onyx.server.usage_limits import is_tenant_on_trial_strict
-from onyx.db.engine.sql_engine import get_catalog_session
+from onyx.db.engine.sql_engine import get_catalog_session, get_session_with_tenant
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import MULTI_TENANT
 from shared_configs.contextvars import (
@@ -22,6 +23,44 @@ from shared_configs.contextvars import (
 )
 
 logger = setup_logger()
+
+
+def _bill_seats_added(
+    catalog_session: Session, tenant_session: Session, tenant_id: str
+) -> None:
+    """Bill the seats that the two transactions add to what is committed. The
+    caller holds the tenant's seat lock on ``catalog_session``."""
+    seats_before = get_seat_count(tenant_id)
+    seats_after = count_tenant_seats(catalog_session, tenant_session, tenant_id)
+    if seats_after <= seats_before:
+        return
+    if is_tenant_on_trial_strict(tenant_id):
+        return
+    bill_seats(tenant_id, seats_after)
+
+
+def bill_seats_added_by_rows(catalog_session: Session, tenant_id: str) -> None:
+    """Bill the seats that ``catalog_session``'s row changes add, for a request
+    that writes nothing in the tenant. The caller holds the tenant's seat lock
+    on that session and commits after this returns.
+
+    Raises ``OnyxError`` when the seats cannot be billed. A trial is billed
+    nothing."""
+    catalog_session.flush()
+    with get_session_with_tenant(tenant_id=tenant_id) as tenant_session:
+        _bill_seats_added(catalog_session, tenant_session, tenant_id)
+
+
+def release_seats_freed_by_rows(catalog_session: Session, tenant_id: str) -> None:
+    """Give back the seats that ``catalog_session``'s row changes free. The
+    caller holds the tenant's seat lock on that session and commits after this
+    returns. Raises when Stripe cannot be reached."""
+    catalog_session.flush()
+    seats_before = get_seat_count(tenant_id)
+    with get_session_with_tenant(tenant_id=tenant_id) as tenant_session:
+        seats_after = count_tenant_seats(catalog_session, tenant_session, tenant_id)
+    if seats_after < seats_before:
+        release_seats(tenant_id, seats_before, seats_after)
 
 
 class TenantMembership:
@@ -66,15 +105,7 @@ class TenantMembership:
         if not (user_activated or self._rows_changed):
             return
         tenant_session.flush()
-        seats_before = get_tenant_count(self._tenant_id)
-        seats_after = count_tenant_seats(
-            self._catalog_session, tenant_session, self._tenant_id
-        )
-        if seats_after <= seats_before:
-            return
-        if is_tenant_on_trial_strict(self._tenant_id):
-            return
-        bill_seats(self._tenant_id, seats_after)
+        _bill_seats_added(self._catalog_session, tenant_session, self._tenant_id)
 
     def commit(self) -> None:
         """Call it after the tenant commit."""

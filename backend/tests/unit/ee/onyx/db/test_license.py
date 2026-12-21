@@ -161,12 +161,12 @@ class TestCheckSeatAvailabilityMultiTenant:
     """Seat checks for multi-tenant cloud (MULTI_TENANT=True).
 
     Verifies that get_used_seats takes the MULTI_TENANT branch
-    and delegates to get_tenant_count.
+    and delegates to get_seat_count.
     """
 
     @patch("ee.onyx.db.license.MULTI_TENANT", True)
     @patch(
-        "ee.onyx.db.user_tenant_mapping.get_tenant_count",
+        "ee.onyx.db.user_tenant_mapping.get_seat_count",
         return_value=5,
     )
     @patch("ee.onyx.db.license.get_license_metadata")
@@ -184,7 +184,7 @@ class TestCheckSeatAvailabilityMultiTenant:
 
     @patch("ee.onyx.db.license.MULTI_TENANT", True)
     @patch(
-        "ee.onyx.db.user_tenant_mapping.get_tenant_count",
+        "ee.onyx.db.user_tenant_mapping.get_seat_count",
         return_value=10,
     )
     @patch("ee.onyx.db.license.get_license_metadata")

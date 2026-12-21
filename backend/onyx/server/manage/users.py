@@ -44,7 +44,6 @@ from onyx.auth.users import (
 from onyx.cache.factory import get_cache_backend
 from onyx.configs.app_configs import (
     AUTH_BACKEND,
-    DEV_MODE,
     EMAIL_CONFIGURED,
     ENABLE_EMAIL_INVITES,
     INTEGRATION_TESTS_MODE,
@@ -64,7 +63,6 @@ from onyx.configs.constants import (
 )
 from onyx.db.api_key import fetch_api_key_chat_scope
 from onyx.db.api_key_email import is_api_key_email_address
-from onyx.db.auth import get_live_users_count
 from onyx.db.engine.sql_engine import get_session, get_session_with_shared_schema
 from onyx.db.enums import AccountType, Permission, PermissionAuthority
 from onyx.db.file_record import get_filerecord_by_file_id_optional
@@ -648,6 +646,11 @@ def bulk_invite_users(
                 raise
             except Exception as e:
                 logger.error("Failed to add users to tenant %s: %s", tenant_id, str(e))
+            # A paying tenant was billed above. A trial is charged nothing, and
+            # its Stripe quantity follows its seats for its first invoice.
+            fetch_ee_implementation_or_noop(
+                "onyx.server.tenants.billing", "sync_trial_seat_quantity", None
+            )(tenant_id)
 
         initial_invited_users = get_invited_users()
 
@@ -690,44 +693,6 @@ def bulk_invite_users(
             logger.error("Error sending email invite to invited users: %s", e)
             email_invite_status = EmailInviteStatus.SEND_FAILED
 
-    if MULTI_TENANT and not DEV_MODE:
-        try:
-            logger.info("Registering tenant users")
-            fetch_ee_implementation_or_noop(
-                "onyx.server.tenants.billing", "register_tenant_users", None
-            )(tenant_id, get_live_users_count(db_session))
-        except Exception as e:
-            logger.error("Failed to register tenant users: %s", str(e))
-            logger.info(
-                "Reverting changes: removing users from tenant and resetting invited users"
-            )
-            try:
-                write_invited_users(initial_invited_users)  # Reset to original state
-                fetch_ee_implementation_or_noop(
-                    "onyx.db.user_tenant_mapping", "remove_users_from_tenant", None
-                )(new_invited_emails, tenant_id)
-            finally:
-                # Release the counter reservation regardless of whether the KV /
-                # user-mapping reverts above succeeded — otherwise a double-fault
-                # (billing failure + revert failure) permanently inflates the
-                # counter for an invite batch the system considers rolled back.
-                if trial_invite_reservation > 0:
-                    try:
-                        with get_session_with_shared_schema() as comp_session:
-                            release_trial_invites(
-                                comp_session, tenant_id, trial_invite_reservation
-                            )
-                            comp_session.commit()
-                    except Exception as comp_err:
-                        logger.error(
-                            "tenant_invite_counter release failed for tenant=%s, "
-                            "slots burned=%d: %s",
-                            tenant_id,
-                            trial_invite_reservation,
-                            comp_err,
-                        )
-            raise e
-
     # Genuinely-new invites (not existing or already-invited) are the accounts
     # an admin is provisioning access for; re-invites of known emails are no-ops.
     if emails_needing_seats:
@@ -751,7 +716,6 @@ def remove_invited_user(
     current_user: User = Depends(
         require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)
     ),
-    db_session: Session = Depends(get_session),
 ) -> int:
     tenant_id = get_current_tenant_id()
     if MULTI_TENANT and is_tenant_on_trial_fn(tenant_id):
@@ -762,22 +726,12 @@ def remove_invited_user(
     # One change to the team at a time on the playground.
     with team_admission(tenant_id):
         if MULTI_TENANT:
+            # Gives back the seat that the invitation held. A failure there
+            # removes nothing, so the admin can try again.
             fetch_ee_implementation_or_noop(
-                "onyx.db.user_tenant_mapping", "remove_users_from_tenant", None
-            )([user_email.user_email], tenant_id)
+                "onyx.db.user_tenant_mapping", "remove_invited_user_from_tenant", None
+            )(user_email.user_email, tenant_id)
         number_of_invited_users = remove_user_from_invited_users(user_email.user_email)
-
-    try:
-        if MULTI_TENANT and not DEV_MODE:
-            fetch_ee_implementation_or_noop(
-                "onyx.server.tenants.billing", "register_tenant_users", None
-            )(tenant_id, get_live_users_count(db_session))
-    except Exception:
-        logger.error(
-            "Request to update number of seats taken in control plane failed. "
-            "This may cause synchronization issues/out of date enforcement of seat limits."
-        )
-        raise
 
     return number_of_invited_users
 
@@ -919,7 +873,7 @@ def activate_user_api(
         logger.warning("%s is already activated", user_to_activate.email)
         return
 
-    enforce_seat_limit_locked(db_session)
+    enforce_seat_limit_locked(db_session, reactivated_email=user_to_activate.email)
 
     activate_user(user_to_activate, db_session)
 

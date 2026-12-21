@@ -1,8 +1,9 @@
 """Unit tests for cloud (multi-tenant) auto-bill seat enforcement.
 
 Covers ``attempt_seat_billing_increase`` (Stripe error mapping +
-idempotency) and ``enforce_cloud_seat_limit`` (trial bypass + decline
-surfacing as ``OnyxError(SEAT_LIMIT_EXCEEDED)``).
+idempotency), ``enforce_cloud_seat_limit`` (trial bypass + decline
+surfacing as ``OnyxError(SEAT_LIMIT_EXCEEDED)``), the invite billing and
+the seats that a removed invitation gives back.
 """
 
 from __future__ import annotations
@@ -16,12 +17,16 @@ from ee.onyx.server.tenants.billing import (
     SeatBillingDeclineReason,
     _seat_billing_idempotency_key,
     attempt_seat_billing_increase,
+    bill_invited_seats,
     enforce_cloud_seat_limit,
+    release_seats,
+    sync_trial_seat_quantity,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 
 _BILLING = "ee.onyx.server.tenants.billing"
+_MAPPING = "ee.onyx.db.user_tenant_mapping"
 
 
 def _stripe_subscription(quantity: int) -> dict:
@@ -152,39 +157,63 @@ class TestAttemptSeatBillingIncrease:
 
 
 class TestEnforceCloudSeatLimit:
-    @patch(f"{_BILLING}.is_tenant_on_trial_fn")
+    """The enforcer for a user write in the tenant's own database."""
+
+    @patch(f"{_BILLING}.hold_seat_lock")
+    @patch(f"{_BILLING}.attempt_seat_billing_increase")
+    @patch(f"{_BILLING}.is_tenant_on_trial_fn", return_value=True)
     def test_trial_tenant_short_circuits(
         self,
-        mock_trial: MagicMock,
-    ) -> None:
-        mock_trial.return_value = True
-        with patch(f"{_BILLING}.get_current_tenant_id", return_value="t1"):
-            # Must not raise, must not call Stripe.
-            enforce_cloud_seat_limit(seats_needed=1)
-
-    @patch(f"{_BILLING}.acquire_seat_lock")
-    @patch("ee.onyx.db.user_tenant_mapping.get_tenant_count")
-    @patch(f"{_BILLING}.attempt_seat_billing_increase")
-    @patch(f"{_BILLING}.is_tenant_on_trial_fn")
-    @patch(f"{_BILLING}.get_current_tenant_id")
-    def test_success_returns_silently(
-        self,
-        mock_tenant_id: MagicMock,
-        mock_trial: MagicMock,
+        _mock_trial: MagicMock,
         mock_attempt: MagicMock,
-        mock_count: MagicMock,
-        mock_acquire_lock: MagicMock,
+        mock_hold_lock: MagicMock,
     ) -> None:
-        mock_tenant_id.return_value = "t1"
-        mock_trial.return_value = False
-        mock_count.return_value = 4
-        mock_attempt.return_value = (True, None)
+        enforce_cloud_seat_limit(MagicMock(), "t1")
+
+        mock_attempt.assert_not_called()
+        mock_hold_lock.assert_not_called()
+
+    @patch(f"{_BILLING}.hold_seat_lock")
+    @patch(f"{_MAPPING}.get_seat_count", return_value=4)
+    @patch(f"{_BILLING}.attempt_seat_billing_increase", return_value=(True, None))
+    @patch(f"{_BILLING}.is_tenant_on_trial_fn", return_value=False)
+    def test_a_new_user_row_takes_no_seat(
+        self,
+        _mock_trial: MagicMock,
+        mock_attempt: MagicMock,
+        _mock_count: MagicMock,
+        mock_hold_lock: MagicMock,
+    ) -> None:
+        """An invited address holds its seat already, so the sign-up only
+        makes sure that Stripe has what the tenant holds."""
         db_session = MagicMock()
 
-        enforce_cloud_seat_limit(seats_needed=2, db_session=db_session)
+        enforce_cloud_seat_limit(db_session, "t1")
 
-        mock_attempt.assert_called_once_with("t1", 6)
-        mock_acquire_lock.assert_called_once_with(db_session, "t1")
+        mock_attempt.assert_called_once_with("t1", 4)
+        mock_hold_lock.assert_called_once_with(db_session, "t1")
+
+    @pytest.mark.parametrize("has_active_mapping,target", [(True, 5), (False, 4)])
+    @patch(f"{_BILLING}.hold_seat_lock")
+    @patch(f"{_MAPPING}.get_seat_count", return_value=4)
+    @patch(f"{_BILLING}.attempt_seat_billing_increase", return_value=(True, None))
+    @patch(f"{_BILLING}.is_tenant_on_trial_fn", return_value=False)
+    def test_a_reactivated_member_takes_a_seat(
+        self,
+        _mock_trial: MagicMock,
+        mock_attempt: MagicMock,
+        _mock_count: MagicMock,
+        _mock_hold_lock: MagicMock,
+        has_active_mapping: bool,
+        target: int,
+    ) -> None:
+        with patch(
+            f"{_MAPPING}.is_active_member", return_value=has_active_mapping
+        ) as is_active_member:
+            enforce_cloud_seat_limit(MagicMock(), "t1", "back@example.com")
+
+        is_active_member.assert_called_once_with("t1", "back@example.com")
+        mock_attempt.assert_called_once_with("t1", target)
 
     @pytest.mark.parametrize(
         "reason,expected_in_message",
@@ -193,57 +222,161 @@ class TestEnforceCloudSeatLimit:
             (SeatBillingDeclineReason.SUBSCRIPTION_INVALID, "active subscription"),
         ],
     )
-    @patch(f"{_BILLING}.acquire_seat_lock")
-    @patch("ee.onyx.db.user_tenant_mapping.get_tenant_count")
+    @patch(f"{_BILLING}.hold_seat_lock")
+    @patch(f"{_MAPPING}.get_seat_count", return_value=4)
     @patch(f"{_BILLING}.attempt_seat_billing_increase")
-    @patch(f"{_BILLING}.is_tenant_on_trial_fn")
-    @patch(f"{_BILLING}.get_current_tenant_id")
+    @patch(f"{_BILLING}.is_tenant_on_trial_fn", return_value=False)
     def test_decline_raises_seat_limit_exceeded(
         self,
-        mock_tenant_id: MagicMock,
-        mock_trial: MagicMock,
+        _mock_trial: MagicMock,
         mock_attempt: MagicMock,
-        mock_count: MagicMock,
-        mock_acquire_lock: MagicMock,
+        _mock_count: MagicMock,
+        _mock_hold_lock: MagicMock,
         reason: str,
         expected_in_message: str,
     ) -> None:
-        del mock_acquire_lock  # injected by @patch but not asserted on
-        mock_tenant_id.return_value = "t1"
-        mock_trial.return_value = False
-        mock_count.return_value = 4
         mock_attempt.return_value = (False, reason)
 
         with pytest.raises(OnyxError) as exc:
-            enforce_cloud_seat_limit(seats_needed=1, db_session=MagicMock())
+            enforce_cloud_seat_limit(MagicMock(), "t1")
 
         assert exc.value.error_code == OnyxErrorCode.SEAT_LIMIT_EXCEEDED
         assert expected_in_message in exc.value.detail
 
-    @patch(f"{_BILLING}.acquire_seat_lock")
-    @patch("ee.onyx.db.user_tenant_mapping.get_tenant_count")
+
+class TestBillInvitedSeats:
+    @patch(f"{_MAPPING}.count_seats_in_transaction", return_value=7)
     @patch(f"{_BILLING}.attempt_seat_billing_increase")
-    @patch(f"{_BILLING}.is_tenant_on_trial_fn")
-    @patch(f"{_BILLING}.get_current_tenant_id", return_value="ctx_var_tenant")
-    def test_explicit_tenant_id_overrides_context_var(
-        self,
-        _mock_tenant_id: MagicMock,
-        mock_trial: MagicMock,
-        mock_attempt: MagicMock,
-        mock_count: MagicMock,
-        mock_acquire_lock: MagicMock,
+    @patch(f"{_BILLING}.is_tenant_on_trial_fn", return_value=False)
+    def test_a_paying_tenant_fails_closed_on_decline(
+        self, _mock_trial: MagicMock, mock_attempt: MagicMock, mock_count: MagicMock
     ) -> None:
-        """Caller-supplied tenant_id must be billed, not the context var."""
-        mock_trial.return_value = False
-        mock_count.return_value = 0
-        mock_attempt.return_value = (True, None)
-        db_session = MagicMock()
+        mock_attempt.return_value = (False, SeatBillingDeclineReason.CARD_DECLINED)
+        catalog_session = MagicMock()
 
-        enforce_cloud_seat_limit(
-            seats_needed=1, tenant_id="explicit_tenant", db_session=db_session
+        with pytest.raises(OnyxError) as exc:
+            bill_invited_seats(catalog_session, "t1")
+
+        mock_count.assert_called_once_with(catalog_session, "t1")
+        mock_attempt.assert_called_once_with("t1", 7)
+        assert exc.value.error_code == OnyxErrorCode.SEAT_LIMIT_EXCEEDED
+
+    @patch(f"{_MAPPING}.count_seats_in_transaction")
+    @patch(f"{_BILLING}.attempt_seat_billing_increase")
+    @patch(f"{_BILLING}.is_tenant_on_trial_fn", return_value=True)
+    def test_a_trial_counts_and_bills_nothing(
+        self, _mock_trial: MagicMock, mock_attempt: MagicMock, mock_count: MagicMock
+    ) -> None:
+        """A tenant being provisioned reads as a trial, and has no schema to
+        count in and no control-plane row to bill yet."""
+        bill_invited_seats(MagicMock(), "t1")
+
+        mock_count.assert_not_called()
+        mock_attempt.assert_not_called()
+
+
+class TestSyncTrialSeatQuantity:
+    @patch(f"{_BILLING}.DEV_MODE", False)
+    @patch(f"{_BILLING}.get_catalog_session")
+    @patch(f"{_BILLING}.acquire_seat_lock")
+    @patch(f"{_MAPPING}.get_seat_count", return_value=7)
+    @patch(f"{_BILLING}.attempt_seat_billing_increase")
+    @patch(f"{_BILLING}.is_tenant_on_trial_fn", return_value=True)
+    def test_a_trial_follows_its_seats_and_never_fails(
+        self,
+        _mock_trial: MagicMock,
+        mock_attempt: MagicMock,
+        _mock_count: MagicMock,
+        mock_acquire_lock: MagicMock,
+        mock_catalog: MagicMock,
+    ) -> None:
+        mock_attempt.side_effect = stripe.APIConnectionError("stripe is down")
+
+        sync_trial_seat_quantity("t1")
+
+        mock_acquire_lock.assert_called_once_with(
+            mock_catalog.return_value.__enter__.return_value, "t1"
         )
+        mock_attempt.assert_called_once_with("t1", 7)
 
-        mock_trial.assert_called_once_with("explicit_tenant")
-        mock_count.assert_called_once_with("explicit_tenant")
-        mock_attempt.assert_called_once_with("explicit_tenant", 1)
-        mock_acquire_lock.assert_called_once_with(db_session, "explicit_tenant")
+    @pytest.mark.parametrize("dev_mode,is_trial", [(True, True), (False, False)])
+    @patch(f"{_BILLING}.get_catalog_session")
+    @patch(f"{_BILLING}.attempt_seat_billing_increase")
+    def test_development_and_paying_tenants_are_left_alone(
+        self,
+        mock_attempt: MagicMock,
+        mock_catalog: MagicMock,
+        dev_mode: bool,
+        is_trial: bool,
+    ) -> None:
+        with (
+            patch(f"{_BILLING}.DEV_MODE", dev_mode),
+            patch(f"{_BILLING}.is_tenant_on_trial_fn", return_value=is_trial),
+        ):
+            sync_trial_seat_quantity("t1")
+
+        mock_catalog.assert_not_called()
+        mock_attempt.assert_not_called()
+
+
+class TestReleaseSeats:
+    """Removing an invitation gives its seat back, and no other."""
+
+    @pytest.mark.parametrize(
+        "current_quantity,seats_before,seats_after,written",
+        [
+            # Billed seat by seat: the quantity follows the seats down.
+            (12, 12, 11, 11),
+            # Spare seats were bought on the billing page, and stay.
+            (20, 12, 11, None),
+            # Already at or under what is left: nothing to give back.
+            (11, 12, 11, None),
+            (9, 12, 11, None),
+            # Under-billed before: go down to what is left, never up.
+            (12, 14, 11, 11),
+            # Stripe refuses a quantity of zero.
+            (1, 1, 0, None),
+            (2, 2, 0, 1),
+        ],
+    )
+    @patch(f"{_BILLING}.DEV_MODE", False)
+    @patch(f"{_BILLING}.register_tenant_users")
+    @patch(f"{_BILLING}.stripe.Subscription.retrieve")
+    @patch(f"{_BILLING}.fetch_tenant_stripe_information")
+    def test_the_quantity_written(
+        self,
+        mock_fetch: MagicMock,
+        mock_retrieve: MagicMock,
+        mock_register: MagicMock,
+        current_quantity: int,
+        seats_before: int,
+        seats_after: int,
+        written: int | None,
+    ) -> None:
+        mock_fetch.return_value = {"stripe_subscription_id": "sub_123"}
+        mock_retrieve.return_value = _stripe_subscription(current_quantity)
+
+        release_seats("t1", seats_before, seats_after)
+
+        if written is None:
+            mock_register.assert_not_called()
+        else:
+            mock_register.assert_called_once_with("t1", written)
+
+    @patch(f"{_BILLING}.DEV_MODE", False)
+    @patch(f"{_BILLING}.register_tenant_users")
+    @patch(f"{_BILLING}.stripe.Subscription.retrieve")
+    @patch(f"{_BILLING}.fetch_tenant_stripe_information")
+    def test_a_stripe_failure_reaches_the_caller(
+        self,
+        mock_fetch: MagicMock,
+        mock_retrieve: MagicMock,
+        mock_register: MagicMock,
+    ) -> None:
+        """The caller has not committed yet, and keeps the invitation."""
+        mock_fetch.return_value = {"stripe_subscription_id": "sub_123"}
+        mock_retrieve.return_value = _stripe_subscription(12)
+        mock_register.side_effect = stripe.APIConnectionError("stripe is down")
+
+        with pytest.raises(stripe.APIConnectionError):
+            release_seats("t1", 12, 11)

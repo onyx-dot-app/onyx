@@ -112,9 +112,7 @@ def harness() -> Generator[_SignupHarness, None, None]:
             stack.enter_context(patch(target, value))
         stack.enter_context(patch(f"{_MODULE}.run_alembic_migrations", MagicMock()))
         # Stripe seat billing is not under test.
-        stack.enter_context(
-            patch("ee.onyx.server.tenants.billing.enforce_cloud_seat_limit")
-        )
+        stack.enter_context(patch("ee.onyx.server.tenants.billing.bill_invited_seats"))
         try:
             yield harness
         finally:

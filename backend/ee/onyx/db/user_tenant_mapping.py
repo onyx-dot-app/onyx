@@ -53,6 +53,13 @@ def _oauth_identity_matches_mapping(
 
 
 def get_tenant_id_for_email(email: str) -> str:
+    """Workspace of the address: its active membership, or else its only
+    pending invitation.
+
+    Writes nothing. Callers resolve a workspace before they know who is
+    asking, so the invitation is accepted by ``accept_sole_invitation``, once
+    the sign-in has succeeded.
+    """
     if not MULTI_TENANT:
         return POSTGRES_DEFAULT_SCHEMA
 
@@ -66,7 +73,7 @@ def get_tenant_id_for_email(email: str) -> str:
         )
         tenant_id = result.scalar_one_or_none()
 
-        # Only auto-join a single pending invitation. Choosing among several
+        # Only a single pending invitation resolves. Choosing among several
         # would enroll the user in a workspace they never accepted.
         if tenant_id is None:
             inactive_tenant_ids = (
@@ -81,11 +88,6 @@ def get_tenant_id_for_email(email: str) -> str:
             )
             if len(inactive_tenant_ids) == 1:
                 tenant_id = inactive_tenant_ids[0]
-                db_session.query(UserTenantMapping).filter(
-                    UserTenantMapping.email == email,
-                    UserTenantMapping.tenant_id == tenant_id,
-                ).update({"active": True}, synchronize_session=False)
-                db_session.commit()
             elif inactive_tenant_ids:
                 logger.warning(
                     "Multiple pending invitations for one address require selection"
@@ -526,8 +528,9 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
     Add users to a tenant. If a user has an active mapping elsewhere,
     they get an inactive (invitation) mapping until they accept.
 
-    Calls ``enforce_cloud_seat_limit`` before inserting any new active
-    mapping so Stripe auto-billing fails the request closed on decline.
+    A new active mapping holds a seat from now on. It is billed before the
+    commit, from the count that includes it, so Stripe auto-billing fails the
+    request closed on decline.
     """
     unique_emails = {email.lower() for email in emails}
     if not unique_emails:
@@ -537,8 +540,7 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
         try:
             db_session.begin()
 
-            # Before the row locks, as SCIM takes the two. The seat check
-            # below takes it again, which is a no-op in one transaction.
+            # Before the row locks, as SCIM takes the two.
             acquire_seat_lock(db_session, tenant_id)
 
             # Batch query 1: Get all existing mappings for these emails to this tenant
@@ -564,38 +566,26 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
             )
             emails_with_active_mapping = {m.email for m in active_mappings}
 
-            # Emails that will produce a NEW active mapping (consume a
-            # seat). Invitations to other tenants don't count.
-            new_active_seat_emails = [
-                email
-                for email in unique_emails
-                if email not in emails_with_mapping
-                and email not in emails_with_active_mapping
-            ]
-
-            if new_active_seat_emails:
-                from ee.onyx.server.tenants.billing import enforce_cloud_seat_limit
-
-                enforce_cloud_seat_limit(
-                    seats_needed=len(new_active_seat_emails),
-                    tenant_id=tenant_id,
-                    db_session=db_session,
-                )
-
             # Add mappings for emails that don't already have one to this tenant
+            seat_taken = False
             for email in unique_emails:
                 if email in emails_with_mapping:
                     continue
 
                 # Create mapping: inactive if user belongs to another tenant (invitation),
                 # active otherwise
+                active = email not in emails_with_active_mapping
+                seat_taken = seat_taken or active
                 db_session.add(
-                    UserTenantMapping(
-                        email=email,
-                        tenant_id=tenant_id,
-                        active=email not in emails_with_active_mapping,
-                    )
+                    UserTenantMapping(email=email, tenant_id=tenant_id, active=active)
                 )
+
+            # Invitations of people in other tenants hold no seat yet.
+            if seat_taken:
+                from ee.onyx.server.tenants.billing import bill_invited_seats
+
+                db_session.flush()
+                bill_invited_seats(db_session, tenant_id)
 
             db_session.commit()
             logger.info("Successfully added users %s to tenant %s", emails, tenant_id)
@@ -679,13 +669,38 @@ def remove_all_users_from_tenant(tenant_id: str) -> None:
         db_session.commit()
 
 
+def remove_invited_user_from_tenant(email: str, tenant_id: str) -> None:
+    """Delete the address's row in the tenant and give back the seat it held.
+
+    Raises when the seat cannot be given back, and then deletes nothing."""
+    from ee.onyx.server.scim.tenant_membership import release_seats_freed_by_rows
+
+    with get_catalog_session() as db_session:
+        acquire_seat_lock(db_session, tenant_id)
+        db_session.execute(
+            delete(UserTenantMapping).where(
+                UserTenantMapping.email == email.lower(),
+                UserTenantMapping.tenant_id == tenant_id,
+            )
+        )
+        release_seats_freed_by_rows(db_session, tenant_id)
+        db_session.commit()
+
+
 def approve_user_invite(email: str, tenant_id: str) -> None:
     """
     Approve a user invite to a tenant.
     This makes the user active in this tenant and inactive everywhere else.
+
+    Bills the seat that the member holds from now on, and raises ``OnyxError``
+    when it cannot be billed.
     """
+    from ee.onyx.server.scim.tenant_membership import bill_seats_added_by_rows
+
     email = email.lower()
     with get_catalog_session() as db_session:
+        # Before the row locks, as in every seat write.
+        acquire_seat_lock(db_session, tenant_id)
         existing_mappings = (
             db_session.query(UserTenantMapping)
             .filter(UserTenantMapping.email == email)
@@ -719,6 +734,7 @@ def approve_user_invite(email: str, tenant_id: str) -> None:
             db_session.add(destination)
         else:
             destination.active = True
+        bill_seats_added_by_rows(db_session, tenant_id)
         db_session.commit()
 
     # Consume the pending request. It is stored as the requester typed it, so an
@@ -746,7 +762,12 @@ def accept_user_invite(
     ``oauth_identities`` are the ``(oauth_name, account_id)`` subjects the caller
     authenticated as. Only rows those already link to are provably this
     identity's, since an address may have been reassigned.
+
+    Bills the seat that the member holds from now on. When it cannot be
+    billed this raises ``OnyxError`` and the invitation stays pending.
     """
+    from ee.onyx.server.scim.tenant_membership import bill_seats_added_by_rows
+
     email = email.lower()
     identities = list(dict.fromkeys(oauth_identities))
     ownership_filter = UserTenantMapping.email == email
@@ -758,6 +779,9 @@ def accept_user_invite(
 
     with get_catalog_session() as db_session:
         try:
+            # Before the row locks, as in every seat write. A second acceptance
+            # of the same invitation waits here and then finds it accepted.
+            acquire_seat_lock(db_session, tenant_id)
             mappings = (
                 db_session.query(UserTenantMapping)
                 .filter(ownership_filter)
@@ -852,6 +876,7 @@ def accept_user_invite(
                 # address before the destination becomes active.
                 db_session.flush()
                 mapping.active = True
+                bill_seats_added_by_rows(db_session, tenant_id)
                 db_session.commit()
                 logger.info(
                     "User %s accepted invitation to tenant %s", email, tenant_id
@@ -861,6 +886,10 @@ def accept_user_invite(
                     "No invitation found for user %s in tenant %s", email, tenant_id
                 )
 
+        except OnyxError:
+            # The seat was refused. The caller reports it as it is.
+            db_session.rollback()
+            raise
         except Exception as e:
             db_session.rollback()
             logger.exception(
@@ -881,6 +910,41 @@ def accept_user_invite(
             logger.info("Removed %s from invited users list after acceptance", email)
     finally:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
+
+
+def accept_sole_invitation(email: str, tenant_id: str) -> bool:
+    """Accept the address's only pending invitation, for a sign-in that
+    ``get_tenant_id_for_email`` resolved to it. Returns whether the address is
+    a member of the tenant afterwards.
+
+    Bills the seat that the member holds from now on, so it runs after the
+    credentials were checked. When the seat cannot be billed this raises
+    ``OnyxError`` and the invitation stays pending.
+    """
+    if not MULTI_TENANT:
+        return False
+
+    from ee.onyx.server.scim.tenant_membership import bill_seats_added_by_rows
+
+    with get_catalog_session() as db_session:
+        # Before the row lock, as in every seat write. A second sign-in waits
+        # here and then finds the invitation accepted.
+        acquire_seat_lock(db_session, tenant_id)
+        mappings = (
+            db_session.query(UserTenantMapping)
+            .filter(UserTenantMapping.email == email.lower())
+            .with_for_update()
+            .all()
+        )
+        # An address with a membership, or with a choice of invitations, has
+        # nothing that a sign-in alone accepts.
+        if len(mappings) != 1 or mappings[0].tenant_id != tenant_id:
+            return False
+        if not mappings[0].active:
+            mappings[0].active = True
+            bill_seats_added_by_rows(db_session, tenant_id)
+            db_session.commit()
+    return True
 
 
 def deny_user_invite(email: str, tenant_id: str) -> None:
@@ -970,14 +1034,34 @@ def get_tenant_count(tenant_id: str) -> int:
         return _count_active_users(tenant_session, emails)
 
 
+def get_seat_count(tenant_id: str) -> int:
+    """The seats that the tenant holds, which is what it is billed for.
+
+    An address holds a seat while it has an active mapping to the tenant,
+    unless its user there is deactivated. An invited address holds its seat
+    before it signs up, so the sign-up takes no second one.
+    """
+    with get_catalog_session() as catalog_session:
+        emails = _active_member_emails(catalog_session, tenant_id)
+
+    with get_session_with_tenant(tenant_id=tenant_id) as tenant_session:
+        return _count_held_seats(tenant_session, emails)
+
+
 def count_tenant_seats(
     catalog_session: Session, tenant_session: Session, tenant_id: str
 ) -> int:
-    """``get_tenant_count`` as the two transactions see it, so it includes
+    """``get_seat_count`` as the two transactions see it, so it includes
     what they have written and not yet committed."""
-    return _count_active_users(
+    return _count_held_seats(
         tenant_session, _active_member_emails(catalog_session, tenant_id)
     )
+
+
+def count_seats_in_transaction(catalog_session: Session, tenant_id: str) -> int:
+    """``get_seat_count`` with the rows that ``catalog_session`` has written."""
+    with get_session_with_tenant(tenant_id=tenant_id) as tenant_session:
+        return count_tenant_seats(catalog_session, tenant_session, tenant_id)
 
 
 def _active_member_emails(catalog_session: Session, tenant_id: str) -> list[str]:
@@ -1008,6 +1092,23 @@ def _count_active_users(tenant_session: Session, emails: list[str]) -> int:
         )
         or 0
     )
+
+
+def _count_held_seats(tenant_session: Session, emails: list[str]) -> int:
+    if not emails:
+        return 0
+    deactivated = (
+        tenant_session.scalar(
+            select(func.count())
+            .select_from(User)
+            .where(
+                User.email.in_(emails),  # ty: ignore[unresolved-attribute]
+                User.is_active.is_(False),  # ty: ignore[unresolved-attribute]
+            )
+        )
+        or 0
+    )
+    return len(emails) - deactivated
 
 
 def get_tenant_invitation(email: str) -> TenantSnapshot | None:

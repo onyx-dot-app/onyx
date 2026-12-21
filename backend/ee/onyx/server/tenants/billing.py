@@ -6,20 +6,19 @@ import stripe
 from sqlalchemy.orm import Session
 
 from ee.onyx.configs.app_configs import STRIPE_SECRET_KEY
-from ee.onyx.db.license import acquire_seat_lock
+from ee.onyx.db.license import acquire_seat_lock, hold_seat_lock
 from ee.onyx.server.tenants.access import generate_data_plane_token
 from ee.onyx.server.tenants.models import (
     BillingInformation,
     StripeCheckoutSessionResult,
     SubscriptionStatusResponse,
 )
-from onyx.configs.app_configs import CONTROL_PLANE_API_BASE_URL
-from onyx.db.engine.sql_engine import get_session_with_shared_schema
+from onyx.configs.app_configs import CONTROL_PLANE_API_BASE_URL, DEV_MODE
+from onyx.db.engine.sql_engine import get_catalog_session
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.usage_limits import is_tenant_on_trial_fn
 from onyx.utils.logger import setup_logger
-from shared_configs.contextvars import get_current_tenant_id
 
 stripe.api_key = STRIPE_SECRET_KEY
 
@@ -202,9 +201,8 @@ def attempt_seat_billing_increase(
     is already ``>= target_quantity``.
 
     NOT a concurrency serializer — the idempotency key only dedupes
-    HTTP retries. For cap enforcement under concurrency call
-    ``enforce_cloud_seat_limit(db_session=...)``, which holds the
-    per-tenant advisory lock across {count, bill, insert}.
+    HTTP retries. Under concurrency the caller holds the tenant's seat
+    lock across {count, bill, write}.
     """
     try:
         response = fetch_tenant_stripe_information(tenant_id)
@@ -241,40 +239,71 @@ def attempt_seat_billing_increase(
 
 
 def enforce_cloud_seat_limit(
-    seats_needed: int = 1,
-    tenant_id: str | None = None,
-    db_session: Session | None = None,
+    db_session: Session, tenant_id: str, reactivated_email: str | None = None
 ) -> None:
-    """Cloud signup-time seat enforcer. Auto-bills via Stripe; raises
-    ``OnyxError(SEAT_LIMIT_EXCEEDED)`` on decline.
+    """Cloud seat enforcer for a user write in the tenant's own database. Bills
+    through Stripe and raises ``OnyxError(SEAT_LIMIT_EXCEEDED)`` on decline.
 
-    Pass ``db_session`` (shared-schema) to hold the advisory lock across
-    {count, bill, caller's insert} — the only mode that closes the
-    cloud TOCTOU. Without it, lock is held only across {count, bill}.
+    Holds the tenant's seat lock until ``db_session``'s transaction ends, so
+    the write that follows is counted by the next seat write.
+
+    A new user row takes no seat: the address's mapping holds it, from the
+    invitation on. ``reactivated_email`` names a deactivated user that the
+    write makes active, who takes one.
 
     Trial tenants short-circuit; ``NUM_FREE_TRIAL_USER_INVITES`` is the
     only trial backstop.
     """
-    tenant = tenant_id or get_current_tenant_id()
-    if is_tenant_on_trial_fn(tenant):
+    if is_tenant_on_trial_fn(tenant_id):
         return
 
-    from ee.onyx.db.user_tenant_mapping import get_tenant_count
+    from ee.onyx.db.user_tenant_mapping import get_seat_count, is_active_member
 
-    if db_session is not None:
-        acquire_seat_lock(db_session, tenant)
-        current_count = get_tenant_count(tenant)
-        target_quantity = current_count + seats_needed
-        success, reason = attempt_seat_billing_increase(tenant, target_quantity)
-    else:
-        with get_session_with_shared_schema() as locked_session:
-            acquire_seat_lock(locked_session, tenant)
-            current_count = get_tenant_count(tenant)
-            target_quantity = current_count + seats_needed
-            success, reason = attempt_seat_billing_increase(tenant, target_quantity)
-            locked_session.commit()
+    hold_seat_lock(db_session, tenant_id)
+    target_quantity = get_seat_count(tenant_id)
+    if reactivated_email is not None and is_active_member(tenant_id, reactivated_email):
+        target_quantity += 1
+    bill_seats(tenant_id, target_quantity)
 
-    _raise_on_decline(success, reason)
+
+def bill_invited_seats(catalog_session: Session, tenant_id: str) -> None:
+    """Bill the seats that an invite took, counted with the rows that
+    ``catalog_session`` has written. Raises ``OnyxError(SEAT_LIMIT_EXCEEDED)``
+    on decline. The caller holds the tenant's seat lock on that session.
+
+    Trial tenants short-circuit; ``NUM_FREE_TRIAL_USER_INVITES`` is the
+    only trial backstop.
+    """
+    if is_tenant_on_trial_fn(tenant_id):
+        return
+
+    from ee.onyx.db.user_tenant_mapping import count_seats_in_transaction
+
+    bill_seats(tenant_id, count_seats_in_transaction(catalog_session, tenant_id))
+
+
+def sync_trial_seat_quantity(tenant_id: str) -> None:
+    """Raise a trial's Stripe seat quantity to the seats it holds, so that its
+    first invoice bills them. A trial is charged nothing, so a failure here
+    fails nothing. Does nothing for a paying tenant, whose seats are billed
+    where they are taken.
+    """
+    # No control plane to ask in development, where every tenant reads as a trial.
+    if DEV_MODE or not is_tenant_on_trial_fn(tenant_id):
+        return
+
+    from ee.onyx.db.user_tenant_mapping import get_seat_count
+
+    try:
+        with get_catalog_session() as catalog_session:
+            acquire_seat_lock(catalog_session, tenant_id)
+            attempt_seat_billing_increase(tenant_id, get_seat_count(tenant_id))
+    except Exception:
+        logger.warning(
+            "Could not move the seat quantity of trial tenant %s",
+            tenant_id,
+            exc_info=True,
+        )
 
 
 def bill_seats(tenant_id: str, target_quantity: int) -> None:
@@ -283,6 +312,31 @@ def bill_seats(tenant_id: str, target_quantity: int) -> None:
     tenant's seat lock and has ruled out a trial."""
     success, reason = attempt_seat_billing_increase(tenant_id, target_quantity)
     _raise_on_decline(success, reason)
+
+
+def release_seats(tenant_id: str, seats_before: int, seats_after: int) -> None:
+    """Lower the Stripe seat quantity to ``seats_after`` when the tenant gave
+    up seats and held ``seats_before`` until then. The caller holds the
+    tenant's seat lock. Stripe errors propagate.
+
+    A quantity above ``seats_before`` stays as it is: the spare seats were set
+    on purpose, through the billing page.
+    """
+    # No control plane to ask in development.
+    if DEV_MODE:
+        return
+    response = fetch_tenant_stripe_information(tenant_id)
+    stripe_subscription_id = cast(str, response.get("stripe_subscription_id"))
+    if not stripe_subscription_id:
+        return
+
+    subscription = stripe.Subscription.retrieve(stripe_subscription_id)
+    current_quantity = int(subscription["items"]["data"][0].get("quantity", 0))
+    # Stripe refuses a quantity of zero, and a workspace always has an admin.
+    target_quantity = max(seats_after, 1)
+    if current_quantity > seats_before or current_quantity <= target_quantity:
+        return
+    register_tenant_users(tenant_id, target_quantity)
 
 
 def _raise_on_decline(success: bool, reason: SeatBillingDeclineReason | None) -> None:

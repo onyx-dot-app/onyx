@@ -647,14 +647,18 @@ def verify_email_domain(
 def enforce_seat_limit(
     db_session: Session,
     seats_needed: int = 1,
-    lock_session: Session | None = None,
+    reactivated_email: str | None = None,
 ) -> None:
     """Raise ``OnyxError(SEAT_LIMIT_EXCEEDED)`` if seats would be exceeded.
 
-    Self-hosted runs ``check_seat_availability``; cloud delegates to
-    ``enforce_cloud_seat_limit`` which auto-bills via Stripe. Use
+    Self-hosted runs ``check_seat_availability``. Use
     ``enforce_seat_limit_locked`` when followed by a write in the same
     transaction.
+
+    Cloud delegates to ``enforce_cloud_seat_limit``, which auto-bills via
+    Stripe and takes the seat lock itself. A new user row takes no seat
+    there, so ``seats_needed`` is not used. ``reactivated_email`` names a
+    deactivated user that the write makes active, who takes one.
     """
     if MULTI_TENANT:
         fetch_ee_implementation_or_noop(
@@ -662,9 +666,9 @@ def enforce_seat_limit(
             "enforce_cloud_seat_limit",
             lambda **_kw: None,
         )(
-            seats_needed=seats_needed,
+            db_session=db_session,
             tenant_id=get_current_tenant_id(),
-            db_session=lock_session,
+            reactivated_email=reactivated_email,
         )
         return
 
@@ -676,21 +680,29 @@ def enforce_seat_limit(
         raise OnyxError(OnyxErrorCode.SEAT_LIMIT_EXCEEDED, result.error_message)
 
 
-def enforce_seat_limit_locked(db_session: Session, seats_needed: int = 1) -> None:
-    """Acquire the tenant advisory lock on ``db_session``, then enforce.
+def enforce_seat_limit_locked(
+    db_session: Session,
+    seats_needed: int = 1,
+    reactivated_email: str | None = None,
+) -> None:
+    """Take the tenant's seat lock, then enforce. The lock is held until
+    ``db_session``'s transaction ends, so the seat-consuming write that
+    follows (e.g. ``activate_user``) is covered.
 
-    Self-hosted: lock + ``check_seat_availability`` on the caller's
-    session — held until caller commits.
+    Self-hosted: the lock is on ``db_session``.
 
-    Cloud: lock + ``get_tenant_count`` + Stripe modify also held on the
-    caller's session — released on caller commit so the seat-consuming
-    write (e.g. ``activate_user``) is covered.
+    Cloud: ``enforce_cloud_seat_limit`` takes it on the catalog database,
+    where invites and SCIM take it. The tenant's own database can be another
+    one, and a lock there would not exclude them.
     """
-    fetch_ee_implementation_or_noop("onyx.db.license", "acquire_seat_lock", None)(
-        db_session, get_current_tenant_id()
-    )
+    if not MULTI_TENANT:
+        fetch_ee_implementation_or_noop("onyx.db.license", "acquire_seat_lock", None)(
+            db_session, get_current_tenant_id()
+        )
 
-    enforce_seat_limit(db_session, seats_needed=seats_needed, lock_session=db_session)
+    enforce_seat_limit(
+        db_session, seats_needed=seats_needed, reactivated_email=reactivated_email
+    )
 
 
 def _user_currently_counts_toward_seats(user: User) -> bool:
@@ -832,9 +844,21 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             check = fetch_ee_implementation_or_noop(
                 "onyx.db.user_tenant_mapping", "is_active_member", False
             )
-            if not await asyncio.to_thread(
+            is_member = await asyncio.to_thread(
                 check, login.tenant_id, user.email, login.oauth_subject
-            ):
+            )
+            if not is_member:
+                # The sign-in is the acceptance of a sole pending invitation.
+                # It can bill a seat, so it waits for the credential check
+                # that every caller has passed by now.
+                is_member = await asyncio.to_thread(
+                    fetch_ee_implementation_or_noop(
+                        "onyx.db.user_tenant_mapping", "accept_sole_invitation", False
+                    ),
+                    user.email,
+                    login.tenant_id,
+                )
+            if not is_member:
                 raise OnyxError(
                     OnyxErrorCode.UNAUTHENTICATED, "Workspace membership changed."
                 )
