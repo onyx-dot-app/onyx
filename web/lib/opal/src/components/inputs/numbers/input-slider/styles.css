@@ -15,7 +15,7 @@
 }
 
 .opal-slider__track {
-  @apply relative h-2 grow overflow-hidden rounded-full bg-background-tint-02;
+  @apply relative h-1.5 grow overflow-hidden rounded-full bg-background-tint-02;
 }
 
 .opal-slider__range {
@@ -23,7 +23,7 @@
 }
 
 .opal-slider__thumb {
-  @apply block size-4 rounded-full bg-background-neutral-light-00 outline-none;
+  @apply block size-3 rounded-full bg-background-neutral-light-00 outline-none;
   box-shadow: 0 0 2px 1px rgb(0 0 0 / 0.15);
 }
 .opal-slider__thumb:focus-visible {
