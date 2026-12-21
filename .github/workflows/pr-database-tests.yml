@@ -51,7 +51,7 @@ jobs:
               - '.github/actions/setup-python-and-install-dependencies/**'
               - '.github/actions/login-ecr-pullthrough-cache/**'
 
-  database-tests:
+  migration-tests:
     needs: changes
     if: needs.changes.outputs.db == 'true'
     runs-on:
@@ -104,13 +104,44 @@ jobs:
           --ignore=tests/integration/tests/migrations/test_alembic_tenants.py
           tests/integration/tests/migrations/
 
-  # Keeps the pull request in the merge queue while RunsOn reruns database-tests
-  # after an EC2 Spot interruption. The gate fails when database-tests fails for
+  database-tests:
+    # Branch protection requires this check name. It always runs, and it passes
+    # without tests only when `changes` reports no relevant paths.
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    needs: [changes, migration-tests]
+    if: ${{ always() }}
+    permissions: {}
+    steps:
+      - name: Check job status
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          RUN_TESTS: ${{ needs.changes.outputs.db }}
+          TESTS_RESULT: ${{ needs.migration-tests.result }}
+        run: |
+          # Fail closed if `changes` didn't succeed. Otherwise an empty RUN_TESTS
+          # would be indistinguishable from "no relevant paths changed".
+          if [ "${CHANGES_RESULT}" != "success" ]; then
+            echo "changes job did not succeed (result: ${CHANGES_RESULT})"
+            exit 1
+          fi
+          if [ "${RUN_TESTS}" = "false" ]; then
+            echo "No relevant paths changed — required check passes."
+            exit 0
+          fi
+          if [ "${TESTS_RESULT}" != "success" ]; then
+            echo "migration-tests result: ${TESTS_RESULT}"
+            exit 1
+          fi
+          echo "migration-tests passed."
+
+  # Keeps the pull request in the merge queue while RunsOn reruns migration-tests
+  # after an EC2 Spot interruption. The gate fails when migration-tests fails for
   # any other reason. Require "database-tests-gate / pass" in the main ruleset,
   # not "database-tests".
   database-tests-gate:
     if: ${{ always() && needs.changes.outputs.db == 'true' }}
-    needs: [changes, database-tests]
+    needs: [changes, migration-tests]
     permissions:
       actions: read
       checks: read
