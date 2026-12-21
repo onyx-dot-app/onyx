@@ -95,18 +95,29 @@ function decimalPlaces(step: number): number {
   return decimals.length;
 }
 
-/** The enabled option nearest to `index`; the lower one on a tie. */
-function nearestEnabled(
+/**
+ * The enabled option that a move from `from` to `to` lands on, or -1 for
+ * none. A disabled `to` is passed in the direction of the move, so an arrow
+ * key steps over it. With no enabled option past it, the move stops at the
+ * enabled option nearest to `to` on the way back to `from`.
+ */
+function enabledStop(
   options: InputSliderOption<string | number>[],
-  index: number
+  from: number,
+  to: number
 ): number {
-  for (let distance = 0; distance < options.length; distance += 1) {
-    for (const candidate of [index - distance, index + distance]) {
-      const option = options[candidate];
-      if (option && !option.disabled) return candidate;
-    }
+  const step = to >= from ? 1 : -1;
+  const enabled = (at: number) => {
+    const option = options[at];
+    return option !== undefined && !option.disabled;
+  };
+  for (let at = to; at >= 0 && at < options.length; at += step) {
+    if (enabled(at)) return at;
   }
-  return index;
+  for (let at = to - step; at !== from - step; at -= step) {
+    if (enabled(at)) return at;
+  }
+  return -1;
 }
 
 /**
@@ -155,7 +166,7 @@ function InputSlider<T extends string | number = number>(
         tooltip: option.tooltip,
       }));
     }
-    const pick = (next: number) => options[nearestEnabled(options, next)];
+    const pick = (next: number) => options[enabledStop(options, index, next)];
     change = (next) => {
       const option = pick(next);
       if (option && option.value !== props.value) onValueChange(option.value);
@@ -213,6 +224,8 @@ function InputSlider<T extends string | number = number>(
           <SliderPrimitive.Thumb
             className="opal-slider__thumb"
             aria-label={props["aria-label"]}
+            // Radix marks only the root disabled, not the slider role.
+            aria-disabled={disabled || undefined}
             aria-valuetext={valueText}
           />
         </SliderPrimitive.Root>

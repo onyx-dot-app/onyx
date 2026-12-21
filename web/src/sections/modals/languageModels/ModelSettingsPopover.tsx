@@ -149,6 +149,7 @@ function PolicySlider({
       <Section alignItems="stretch" height="auto" padding={0.5}>
         {discrete ? (
           <InputSlider
+            aria-label={label}
             options={marks.map((mark, index) => ({
               value: min + index,
               label: mark,
@@ -159,6 +160,7 @@ function PolicySlider({
           />
         ) : (
           <InputSlider
+            aria-label={label}
             value={value}
             min={min}
             max={max}

@@ -87,3 +87,67 @@ it("shows a continuous value, and no ends of its range", () => {
   expect(screen.queryByText("0.00")).toBeNull();
   expect(screen.queryByText("10.00")).toBeNull();
 });
+
+it("steps over a disabled option on an arrow key", async () => {
+  const user = userEvent.setup();
+  const onValueChange = jest.fn();
+  render(
+    <InputSlider
+      aria-label="size"
+      options={[
+        { value: "small", label: "Small" },
+        { value: "medium", label: "Medium", disabled: true },
+        { value: "large", label: "Large" },
+      ]}
+      value="small"
+      onValueChange={onValueChange}
+    />
+  );
+
+  await user.tab();
+  await user.keyboard("{ArrowRight}");
+
+  expect(onValueChange).toHaveBeenCalledWith("large");
+});
+
+it("chooses nothing when every option is disabled", async () => {
+  const user = userEvent.setup();
+  const onValueChange = jest.fn();
+  const onValueCommit = jest.fn();
+  render(
+    <InputSlider
+      aria-label="size"
+      options={[
+        { value: "small", label: "Small", disabled: true },
+        { value: "large", label: "Large", disabled: true },
+      ]}
+      value="small"
+      onValueChange={onValueChange}
+      onValueCommit={onValueCommit}
+    />
+  );
+
+  await user.tab();
+  await user.keyboard("{End}");
+
+  expect(onValueChange).not.toHaveBeenCalled();
+  expect(onValueCommit).not.toHaveBeenCalled();
+});
+
+it("marks the thumb of a disabled slider as disabled", () => {
+  render(
+    <InputSlider
+      aria-label="zoom"
+      value={1}
+      min={0}
+      max={2}
+      disabled
+      onValueChange={jest.fn()}
+    />
+  );
+
+  expect(screen.getByRole("slider", { name: "zoom" })).toHaveAttribute(
+    "aria-disabled",
+    "true"
+  );
+});

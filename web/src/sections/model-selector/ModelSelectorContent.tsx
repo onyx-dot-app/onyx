@@ -285,6 +285,7 @@ function ModelDetailPane({ option, managers }: ModelDetailPaneProps) {
           disabledTooltip={t("unsupportedSetting.tooltip")}
         >
           <InputSlider
+            aria-label={t("temperature.row.title")}
             value={displayTemperature}
             min={0}
             max={maxTemperature}
@@ -313,6 +314,7 @@ function ModelDetailPane({ option, managers }: ModelDetailPaneProps) {
           disabledTooltip={t("unsupportedSetting.tooltip")}
         >
           <InputSlider
+            aria-label={t("reasoningLevel.row.title")}
             options={ALL_REASONING_STOPS.map((stop, index) => {
               const unavailable =
                 index < minSupportedStop || index > maxSupportedStop;

@@ -19,6 +19,7 @@ import { InputSlider } from "@opal/components";
 
 // Continuous: the value shows under the thumb. Save when the drag ends
 <InputSlider
+  aria-label="Amount"
   value={amount}
   min={0}
   max={10}
@@ -29,6 +30,7 @@ import { InputSlider } from "@opal/components";
 
 // Continuous, with names for places on the range
 <InputSlider
+  aria-label="Temperature"
   value={temperature}
   min={0}
   max={2}
@@ -39,6 +41,7 @@ import { InputSlider } from "@opal/components";
 
 // Discrete: one label under each stop
 <InputSlider
+  aria-label="Level"
   options={[
     { value: "start", label: "Start" },
     { value: "middle", label: "Middle" },
@@ -60,7 +63,7 @@ Both variants:
 | `onValueCommit` | `(value) => void`   | `undefined` | Called when a drag ends or a key changes the value. Save the value here, not in `onValueChange`          |
 | `disabled`      | `boolean`           | `false`     | Blocks changes and applies muted styles. A disabled row (`InputHorizontal`/`InputVertical`) sets it too  |
 | `tooltip`       | `string \| RichStr` | `undefined` | Shown on hover, in any state. A disabled row's `disabledTooltip` replaces it                             |
-| `aria-label`    | `string`            | `undefined` | The thumb's accessible name, for a slider with no visible label                                          |
+| `aria-label`    | `string`            | `undefined` | The thumb's accessible name. Give it in every case: the title of an input row does not name the thumb     |
 | `hideLabels`    | `boolean`           | `false`     | No labels under the track, for a slider between two buttons or beside its own readout                    |
 
 Continuous:
@@ -93,8 +96,8 @@ A discrete slider shows one label under each stop. The first label starts at
 the start of the track, the last label ends at its end, and the others are
 centred on their stops. The label of the chosen option is darker, and the
 colour change is animated. The labels do not wrap: give a slider with many
-options enough width. In right-to-left text the slider and
-its labels follow the direction of the page.
+options enough width. The slider follows the direction of the nearest Radix
+`DirectionProvider` (the app root has one), and is left-to-right without one.
 
 ## Visual States
 

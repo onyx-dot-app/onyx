@@ -195,6 +195,7 @@ export default function ChatPreferencesSettings() {
           >
             <Section width={14} height="auto">
               <InputSlider
+                aria-label={t("chats.defaultTemperature.title")}
                 value={draftTemperature}
                 min={0}
                 max={2}
@@ -220,6 +221,7 @@ export default function ChatPreferencesSettings() {
             >
               <Section width={14} height="auto">
                 <InputSlider
+                  aria-label={t("chats.defaultReasoningLevel.title")}
                   options={ALL_REASONING_STOPS.map((stop) => ({
                     value: stop,
                     label: tModelSelector(REASONING_STOP_LABEL_KEYS[stop]),
@@ -474,6 +476,7 @@ export default function ChatPreferencesSettings() {
         >
           <Section width={14} height="auto">
             <InputSlider
+              aria-label={t("voice.playbackSpeed.title")}
               value={draftVoicePlaybackSpeed}
               min={0.5}
               max={2}
