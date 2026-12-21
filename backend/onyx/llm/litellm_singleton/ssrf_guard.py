@@ -88,7 +88,9 @@ class _GuardSwitchTransport(httpx.BaseTransport):
             **_client_kwargs(_SHARED_TIMEOUT),
             "limits": _SHARED_LIMITS,
         }
-        key = (guarded, kwargs["verify"], kwargs["cert"])
+        # The policy is in the key so a test that patches ``_POLICY`` in a
+        # running process gets new clients.
+        key = (guarded, _POLICY, kwargs["verify"], kwargs["cert"])
         with self._lock:
             client = self._clients.get(key)
             if client is None:

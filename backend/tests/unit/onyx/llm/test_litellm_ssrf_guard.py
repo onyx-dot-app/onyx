@@ -23,6 +23,7 @@ from onyx.llm.exceptions import ClassifiedLLMError
 from onyx.llm.models import GenerationRequest, UserMessage
 from onyx.llm.multi_llm import LitellmLLM
 from onyx.server.security.models import validate_provider_base_url
+from onyx.utils.url import OutboundSSRFParams
 
 _PUBLIC_IP = "93.184.215.14"
 _METADATA_IP = "169.254.169.254"
@@ -237,3 +238,29 @@ def test_a_provider_cookie_is_not_sent_with_another_callers_request(
 
     assert server.cookies == [None, None]
     assert set(connected) == {_PUBLIC_IP}
+
+
+def test_a_patched_policy_applies_to_clients_made_before_the_patch(
+    server: _Server,
+) -> None:
+    """The multi-tenant integration tests patch the policy in the running
+    process so the chat model can reach the mock LLM on loopback."""
+    api_base = f"http://127.0.0.1:{server.port}"
+    blocks_loopback = OutboundSSRFParams(
+        allow_private_network=False,
+        block_loopback_and_link_local=True,
+        block_link_local_only=False,
+    )
+    allows_loopback = OutboundSSRFParams(
+        allow_private_network=True,
+        block_loopback_and_link_local=False,
+        block_link_local_only=True,
+    )
+    policy = "onyx.llm.litellm_singleton.ssrf_guard._POLICY"
+
+    with patch(policy, blocks_loopback), pytest.raises(ClassifiedLLMError):
+        _invoke("openai_compatible", "test-model", api_base)
+    with patch(policy, allows_loopback):
+        assert _invoke("openai_compatible", "test-model", api_base) == "ok"
+
+    assert server.paths == ["/v1/chat/completions"]
