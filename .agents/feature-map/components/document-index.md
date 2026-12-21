@@ -53,6 +53,9 @@ different shard settings on AWS-managed OpenSearch.
   p90 band, and the p90 line, green until both ends of a segment pass the
   threshold; hovering a minute shows its p90 and p10),
   each data node's disk and vector memory, the indexes, and an issues panel.
+  Below them it shows the workers and the chat sandbox status
+  ([[craft-sandboxes]]). When the first cluster read fails, an error card
+  replaces the cluster part, and the workers and the sandbox stay.
   An admin can dismiss a warning in their browser until it changes; critical
   issues stay. Every 5 minutes the OpenSearch monitoring task also sends each
   critical issue to every active full admin as an ERROR notification (bell and

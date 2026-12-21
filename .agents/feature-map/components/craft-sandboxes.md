@@ -39,8 +39,9 @@ below), and for Firecracker with `auto` only while a live registered node
 reports the template. Admins see the runtime, the nodes, the backend of new
 sandboxes and why tools are off at `GET /admin/sandbox/status`
 (`backend/onyx/server/features/microvm/admin_api.py`, single tenant only) and
-on the admin page `/admin/sandbox` (`web/src/views/admin/SandboxStatusPage/`,
-hidden on cloud).
+in the sandbox section of the EE Service Status page `/admin/service-status`
+(`web/src/views/admin/ServiceStatusPage/SandboxSection.tsx`, Business tier,
+hidden on cloud). The old `/admin/sandbox` path redirects there.
 
 ---
 
