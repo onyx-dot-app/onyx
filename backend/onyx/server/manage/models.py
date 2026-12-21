@@ -93,6 +93,8 @@ class AuthConfigResponse(BaseModel):
     # "Get a link by email" is on, an email sender is configured, and the
     # admin has not made SSO the only way in, so the sign-in page can offer it.
     magic_link_enabled: bool = False
+    # An email sender is configured, so the sign-in page can offer a password reset.
+    email_configured: bool = False
     # The playground deployment: the sign-in page shows the trial card.
     is_playground: bool = False
     # Multi-tenant: a new workspace needs the code from a sign-up link. UI hint
