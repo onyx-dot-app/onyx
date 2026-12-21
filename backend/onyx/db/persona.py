@@ -603,43 +603,108 @@ def stamp_persona_permissions(
 
 
 def _readable_hierarchy_node_ids(
-    db_session: Session, user: User, node_ids: Iterable[int]
+    db_session: Session,
+    user: User,
+    node_ids: Iterable[int],
+    external_group_ids: list[str] | None = None,
 ) -> set[int]:
     return filter_accessible_hierarchy_node_ids(
         db_session,
         list(set(node_ids)),
         user.email,
-        get_user_external_group_ids(db_session, user),
+        (
+            external_group_ids
+            if external_group_ids is not None
+            else get_user_external_group_ids(db_session, user)
+        ),
         user_id=user.id,
     )
 
 
-def filter_snapshot_hierarchy_nodes_for_user(
+def _readable_documents(
+    db_session: Session,
+    user: User | None,
+    document_ids: Iterable[str],
+    external_group_ids: list[str] | None = None,
+) -> list[Document]:
+    if user is None:
+        return get_accessible_documents_by_ids(
+            db_session=db_session,
+            document_ids=list(set(document_ids)),
+            user_email=None,
+            external_group_ids=[],
+        )
+    return get_accessible_documents_by_ids(
+        db_session=db_session,
+        document_ids=list(set(document_ids)),
+        user_email=user.email,
+        external_group_ids=(
+            external_group_ids
+            if external_group_ids is not None
+            else get_user_external_group_ids(db_session, user)
+        ),
+        user_id=user.id,
+        prior_emails=user.prior_emails,
+    )
+
+
+def filter_snapshot_knowledge_for_user(
     snapshots: Sequence[PersonaSnapshot], user: User, db_session: Session
 ) -> None:
-    """Keep in each snapshot only the hierarchy nodes the user can read.
+    """Keep in each snapshot only the hierarchy nodes and attached documents the user
+    can read.
 
-    A node in an agent's knowledge only narrows search, so it gives a viewer no access.
-    Its name, raw id and link are still data of the source, and a viewer who cannot
-    read the node must not get them."""
+    Knowledge on an agent only narrows search, so it gives a viewer no access. The
+    names, ids and links of folders and documents are still data of the source, and a
+    viewer who cannot read them must not get them. A readable document keeps its
+    parent folder id only when the viewer can read that folder."""
     node_ids = {node.id for snapshot in snapshots for node in snapshot.hierarchy_nodes}
-    if not node_ids:
+    document_ids = {
+        doc.id for snapshot in snapshots for doc in snapshot.attached_documents
+    }
+    if not node_ids and not document_ids:
         return
-    readable_ids = _readable_hierarchy_node_ids(db_session, user, node_ids)
+    parent_ids = {
+        doc.parent_id
+        for snapshot in snapshots
+        for doc in snapshot.attached_documents
+        if doc.parent_id is not None
+    }
+    external_group_ids = get_user_external_group_ids(db_session, user)
+    readable_node_ids = (
+        _readable_hierarchy_node_ids(
+            db_session, user, node_ids | parent_ids, external_group_ids
+        )
+        if node_ids or parent_ids
+        else set()
+    )
+    readable_document_ids = {
+        doc.id
+        for doc in _readable_documents(
+            db_session, user, document_ids, external_group_ids
+        )
+    }
     for snapshot in snapshots:
         snapshot.hierarchy_nodes = [
-            node for node in snapshot.hierarchy_nodes if node.id in readable_ids
+            node for node in snapshot.hierarchy_nodes if node.id in readable_node_ids
+        ]
+        snapshot.attached_documents = [
+            doc
+            if doc.parent_id is None or doc.parent_id in readable_node_ids
+            else doc.model_copy(update={"parent_id": None})
+            for doc in snapshot.attached_documents
+            if doc.id in readable_document_ids
         ]
 
 
-def merge_hidden_hierarchy_node_ids(
-    requested_ids: Iterable[int],
-    attached_ids: Iterable[int],
-    readable_attached_ids: Iterable[int],
-) -> set[int]:
-    """The node ids an agent keeps after an edit.
+def merge_hidden_knowledge_ids[KnowledgeId: (int, str)](
+    requested_ids: Iterable[KnowledgeId],
+    attached_ids: Iterable[KnowledgeId],
+    readable_attached_ids: Iterable[KnowledgeId],
+) -> set[KnowledgeId]:
+    """The knowledge ids (folders or documents) an agent keeps after an edit.
 
-    The editor sees only the attached nodes they can read, so the request cannot
+    The editor sees only the attached items they can read, so the request cannot
     name the others. Those stay attached."""
     hidden_ids = set(attached_ids) - set(readable_attached_ids)
     return set(requested_ids) | hidden_ids
@@ -1160,7 +1225,7 @@ def get_persona_snapshots_for_user(
 
     results = db_session.scalars(stmt).all()
     snapshots = [PersonaSnapshot.from_model(persona) for persona in results]
-    filter_snapshot_hierarchy_nodes_for_user(snapshots, user, db_session)
+    filter_snapshot_knowledge_for_user(snapshots, user, db_session)
     user_group_ids = get_user_group_ids_for_user(db_session, user.id)
     stamp_persona_permissions(snapshots, results, user, db_session, user_group_ids)
     return snapshots
@@ -1341,7 +1406,7 @@ def get_persona_snapshots_paginated(
 
     results = db_session.scalars(stmt).all()
     snapshots = [PersonaSnapshot.from_model(persona) for persona in results]
-    filter_snapshot_hierarchy_nodes_for_user(snapshots, user, db_session)
+    filter_snapshot_knowledge_for_user(snapshots, user, db_session)
     user_group_ids = get_user_group_ids_for_user(db_session, user.id)
     stamp_persona_permissions(snapshots, results, user, db_session, user_group_ids)
     return snapshots
@@ -1723,7 +1788,7 @@ def upsert_persona(
     )
     if hierarchy_node_ids is not None and attached_node_ids and user is not None:
         hierarchy_node_ids = list(
-            merge_hidden_hierarchy_node_ids(
+            merge_hidden_knowledge_ids(
                 hierarchy_node_ids,
                 attached_node_ids,
                 _readable_hierarchy_node_ids(db_session, user, attached_node_ids),
@@ -1760,20 +1825,32 @@ def upsert_persona(
     # Fetch and attach documents by IDs, filtering for access permissions
     attached_documents = None
     if document_ids is not None:
-        user_email = user.email if user else None
-        external_group_ids = (
-            get_user_external_group_ids(db_session, user) if user else []
+        current_documents = (
+            list(existing_persona.attached_documents)
+            if existing_persona and not recycling_deleted and user is not None
+            else []
         )
-        attached_documents = get_accessible_documents_by_ids(
-            db_session=db_session,
-            document_ids=document_ids,
-            user_email=user_email,
-            external_group_ids=external_group_ids,
-            user_id=user.id if user else None,
-            prior_emails=user.prior_emails if user else None,
-        )
-        if not attached_documents and document_ids:
+        current_ids = [doc.id for doc in current_documents]
+        readable_by_id = {
+            doc.id: doc
+            for doc in _readable_documents(
+                db_session, user, [*document_ids, *current_ids]
+            )
+        }
+        requested_ids = [
+            doc_id
+            for doc_id in document_ids
+            if doc_id in readable_by_id or doc_id in current_ids
+        ]
+        if document_ids and not requested_ids:
             raise ValueError("documents not found or not accessible")
+        kept_ids = merge_hidden_knowledge_ids(
+            [doc_id for doc_id in requested_ids if doc_id in readable_by_id],
+            current_ids,
+            [doc_id for doc_id in current_ids if doc_id in readable_by_id],
+        )
+        documents_by_id = {doc.id: doc for doc in current_documents} | readable_by_id
+        attached_documents = [documents_by_id[doc_id] for doc_id in sorted(kept_ids)]
 
     # ensure all specified tools are valid
     if tools:

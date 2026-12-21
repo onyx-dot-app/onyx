@@ -44,7 +44,7 @@ from onyx.db.persona import (
     create_assistant_label,
     create_update_persona,
     delete_persona_label,
-    filter_snapshot_hierarchy_nodes_for_user,
+    filter_snapshot_knowledge_for_user,
     get_assistant_labels,
     get_minimal_persona_snapshots_for_user,
     get_minimal_persona_snapshots_paginated,
@@ -850,7 +850,7 @@ def get_persona(
         ) from e
 
     snapshot = FullPersonaSnapshot.from_model(persona)
-    filter_snapshot_hierarchy_nodes_for_user([snapshot], user, db_session)
+    filter_snapshot_knowledge_for_user([snapshot], user, db_session)
     snapshot.integrations = list_persona_integration_snapshots(persona.id, db_session)
     # Old custom and MCP tool ids come from the integration links, so they
     # round-trip through tool_ids. A tool of an integration that the viewer
