@@ -12,7 +12,7 @@ from ee.onyx.db.user_tenant_mapping import (
     get_seat_count,
     join_tenant__no_commit,
 )
-from ee.onyx.server.tenants.billing import bill_seats, release_seats
+from ee.onyx.server.tenants.billing import bill_seats
 from ee.onyx.server.usage_limits import is_tenant_on_trial_strict
 from onyx.db.engine.sql_engine import get_catalog_session, get_session_with_tenant
 from onyx.utils.logger import setup_logger
@@ -49,18 +49,6 @@ def bill_seats_added_by_rows(catalog_session: Session, tenant_id: str) -> None:
     catalog_session.flush()
     with get_session_with_tenant(tenant_id=tenant_id) as tenant_session:
         _bill_seats_added(catalog_session, tenant_session, tenant_id)
-
-
-def release_seats_freed_by_rows(catalog_session: Session, tenant_id: str) -> None:
-    """Give back the seats that ``catalog_session``'s row changes free. The
-    caller holds the tenant's seat lock on that session and commits after this
-    returns. Raises when Stripe cannot be reached."""
-    catalog_session.flush()
-    seats_before = get_seat_count(tenant_id)
-    with get_session_with_tenant(tenant_id=tenant_id) as tenant_session:
-        seats_after = count_tenant_seats(catalog_session, tenant_session, tenant_id)
-    if seats_after < seats_before:
-        release_seats(tenant_id, seats_before, seats_after)
 
 
 class TenantMembership:

@@ -19,6 +19,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.usage_limits import is_tenant_on_trial_fn
 from onyx.utils.logger import setup_logger
+from shared_configs.configs import IS_PLAYGROUND
 
 stripe.api_key = STRIPE_SECRET_KEY
 
@@ -145,11 +146,7 @@ def fetch_customer_portal_session(tenant_id: str, return_url: str | None = None)
     return response.json()["url"]
 
 
-def register_tenant_users(
-    tenant_id: str,
-    number_of_users: int,
-    idempotency_key: str | None = None,
-) -> stripe.Subscription:
+def register_tenant_users(tenant_id: str, number_of_users: int) -> stripe.Subscription:
     """
     Update the number of seats for a tenant's subscription.
     Preserves the existing price (monthly, annual, or grandfathered).
@@ -169,25 +166,13 @@ def register_tenant_users(
             "quantity": number_of_users,
         }
     ]
-    metadata = {"tenant_id": str(tenant_id)}
-
-    if idempotency_key is None:
-        return stripe.Subscription.modify(
-            stripe_subscription_id,
-            items=items,  # ty: ignore[invalid-argument-type]
-            metadata=metadata,
-        )
+    # No idempotency key of our own. The quantity goes up and down, and a key
+    # made from it would replay an earlier answer and skip a later write.
     return stripe.Subscription.modify(
         stripe_subscription_id,
         items=items,  # ty: ignore[invalid-argument-type]
-        metadata=metadata,
-        idempotency_key=idempotency_key,
+        metadata={"tenant_id": str(tenant_id)},
     )
-
-
-def _seat_billing_idempotency_key(tenant_id: str, target_quantity: int) -> str:
-    """Stable per-(tenant, target) key so HTTP retries don't double-bill."""
-    return f"seat-bill-{tenant_id}-{target_quantity}"
 
 
 def attempt_seat_billing_increase(
@@ -200,9 +185,8 @@ def attempt_seat_billing_increase(
     Stripe errors propagate (fail closed). No-op when current quantity
     is already ``>= target_quantity``.
 
-    NOT a concurrency serializer — the idempotency key only dedupes
-    HTTP retries. Under concurrency the caller holds the tenant's seat
-    lock across {count, bill, write}.
+    NOT a concurrency serializer. Under concurrency the caller holds the
+    tenant's seat lock across {count, bill, write}.
     """
     try:
         response = fetch_tenant_stripe_information(tenant_id)
@@ -216,11 +200,7 @@ def attempt_seat_billing_increase(
         if current_quantity >= target_quantity:
             return True, None
 
-        register_tenant_users(
-            tenant_id,
-            target_quantity,
-            idempotency_key=_seat_billing_idempotency_key(tenant_id, target_quantity),
-        )
+        register_tenant_users(tenant_id, target_quantity)
         return True, None
     except stripe.CardError as e:
         logger.warning(
@@ -238,43 +218,47 @@ def attempt_seat_billing_increase(
         return False, SeatBillingDeclineReason.SUBSCRIPTION_INVALID
 
 
-def enforce_cloud_seat_limit(
-    db_session: Session, tenant_id: str, reactivated_email: str | None = None
-) -> None:
-    """Cloud seat enforcer for a user write in the tenant's own database. Bills
-    through Stripe and raises ``OnyxError(SEAT_LIMIT_EXCEEDED)`` on decline.
+def _is_on_trial(tenant_id: str) -> bool:
+    """Whether the tenant is on a trial, which is billed no seat. Raises
+    ``OnyxError`` when billing cannot be read or the tenant has no
+    subscription, so that neither reads as a trial and hands out a seat."""
+    # The playground has no Stripe, and development has no control plane.
+    if DEV_MODE or IS_PLAYGROUND:
+        return is_tenant_on_trial_fn(tenant_id)
+
+    from ee.onyx.server.usage_limits import is_tenant_on_trial_strict
+
+    return is_tenant_on_trial_strict(tenant_id)
+
+
+def bill_reactivated_seat(db_session: Session, tenant_id: str, email: str) -> None:
+    """Bill the seat that a deactivated user takes when ``db_session`` makes
+    it active. Raises ``OnyxError`` when the seat cannot be billed. A trial
+    is billed nothing.
 
     Holds the tenant's seat lock until ``db_session``'s transaction ends, so
-    the write that follows is counted by the next seat write.
-
-    A new user row takes no seat: the address's mapping holds it, from the
-    invitation on. ``reactivated_email`` names a deactivated user that the
-    write makes active, who takes one.
-
-    Trial tenants short-circuit; ``NUM_FREE_TRIAL_USER_INVITES`` is the
-    only trial backstop.
+    the next seat write counts the user. Bills nothing when the user is
+    active by now, or has no membership row to hold a seat with.
     """
-    if is_tenant_on_trial_fn(tenant_id):
+    if _is_on_trial(tenant_id):
         return
 
-    from ee.onyx.db.user_tenant_mapping import get_seat_count, is_active_member
+    from ee.onyx.db.user_tenant_mapping import get_seat_count, reactivation_takes_seat
 
     hold_seat_lock(db_session, tenant_id)
-    target_quantity = get_seat_count(tenant_id)
-    if reactivated_email is not None and is_active_member(tenant_id, reactivated_email):
-        target_quantity += 1
-    bill_seats(tenant_id, target_quantity)
+    if reactivation_takes_seat(db_session, tenant_id, email):
+        bill_seats(tenant_id, get_seat_count(tenant_id) + 1)
 
 
 def bill_invited_seats(catalog_session: Session, tenant_id: str) -> None:
     """Bill the seats that an invite took, counted with the rows that
-    ``catalog_session`` has written. Raises ``OnyxError(SEAT_LIMIT_EXCEEDED)``
-    on decline. The caller holds the tenant's seat lock on that session.
+    ``catalog_session`` has written. Raises ``OnyxError`` when they cannot be
+    billed. The caller holds the tenant's seat lock on that session.
 
-    Trial tenants short-circuit; ``NUM_FREE_TRIAL_USER_INVITES`` is the
-    only trial backstop.
+    A trial is billed nothing; ``NUM_FREE_TRIAL_USER_INVITES`` is its only
+    backstop.
     """
-    if is_tenant_on_trial_fn(tenant_id):
+    if _is_on_trial(tenant_id):
         return
 
     from ee.onyx.db.user_tenant_mapping import count_seats_in_transaction

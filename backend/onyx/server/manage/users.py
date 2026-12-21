@@ -553,6 +553,34 @@ def download_users_csv(
     )
 
 
+def _undo_failed_invite(
+    tenant_id: str, added_emails: list[str], trial_invite_reservation: int
+) -> None:
+    """Take back what a failed invite request made: the membership rows it
+    added, with their seats, and its reserved trial invites. A failure here
+    is logged and not raised, because the caller needs the first error."""
+    for email in added_emails:
+        try:
+            fetch_ee_implementation_or_noop(
+                "onyx.db.user_tenant_mapping", "remove_invited_user_from_tenant", None
+            )(email, tenant_id)
+        except Exception:
+            logger.exception(
+                "Could not remove the mapping of a failed invite: tenant=%s", tenant_id
+            )
+    if trial_invite_reservation > 0:
+        try:
+            with get_session_with_shared_schema() as comp_session:
+                release_trial_invites(comp_session, tenant_id, trial_invite_reservation)
+                comp_session.commit()
+        except Exception:
+            logger.exception(
+                "tenant_invite_counter release failed for tenant=%s, slots burned=%d",
+                tenant_id,
+                trial_invite_reservation,
+            )
+
+
 @router.put("/manage/admin/users", tags=PUBLIC_API_TAGS)
 def bulk_invite_users(
     emails: list[str] = Body(..., embed=True),
@@ -635,48 +663,28 @@ def bulk_invite_users(
                 tenant_id=tenant_id,
             )
 
-        if MULTI_TENANT:
-            try:
-                fetch_ee_implementation_or_noop(
-                    "onyx.db.user_tenant_mapping", "add_users_to_tenant", None
-                )(new_invited_emails, tenant_id)
-            except OnyxError:
-                # Seat-limit / billing declines from the cloud check must reach
-                # the caller now that this is the only enforcement point.
-                raise
-            except Exception as e:
-                logger.error("Failed to add users to tenant %s: %s", tenant_id, str(e))
-            # A paying tenant was billed above. A trial is charged nothing, and
-            # its Stripe quantity follows its seats for its first invoice.
-            fetch_ee_implementation_or_noop(
-                "onyx.server.tenants.billing", "sync_trial_seat_quantity", None
-            )(tenant_id)
-
-        initial_invited_users = get_invited_users()
-
-        all_emails = list(set(new_invited_emails) | set(initial_invited_users))
+        added_emails: list[str] = []
         try:
+            if MULTI_TENANT:
+                # Bills a paying tenant, and raises when it cannot. This is
+                # the only seat enforcement point on cloud.
+                added_emails = (
+                    fetch_ee_implementation_or_noop(
+                        "onyx.db.user_tenant_mapping", "add_users_to_tenant", None
+                    )(new_invited_emails, tenant_id)
+                    or []
+                )
+                # A trial is charged nothing, and its Stripe quantity follows
+                # its seats for its first invoice.
+                fetch_ee_implementation_or_noop(
+                    "onyx.server.tenants.billing", "sync_trial_seat_quantity", None
+                )(tenant_id)
+
+            initial_invited_users = get_invited_users()
+            all_emails = list(set(new_invited_emails) | set(initial_invited_users))
             number_of_invited_users = write_invited_users(all_emails)
         except Exception:
-            # KV write failed after the counter already reserved slots. Release
-            # the reservation so the counter tracks invites that actually reached
-            # the store. Compensation failures are logged and never re-raised —
-            # the original KV error is what the caller needs to see.
-            if trial_invite_reservation > 0:
-                try:
-                    with get_session_with_shared_schema() as comp_session:
-                        release_trial_invites(
-                            comp_session, tenant_id, trial_invite_reservation
-                        )
-                        comp_session.commit()
-                except Exception as comp_err:
-                    logger.error(
-                        "tenant_invite_counter release failed for tenant=%s, "
-                        "slots burned=%d: %s",
-                        tenant_id,
-                        trial_invite_reservation,
-                        comp_err,
-                    )
+            _undo_failed_invite(tenant_id, added_emails, trial_invite_reservation)
             raise
 
     # send out email invitations only to new users (not already invited or existing)
@@ -874,6 +882,11 @@ def activate_user_api(
         return
 
     enforce_seat_limit_locked(db_session, reactivated_email=user_to_activate.email)
+    # Another request can have activated the user while this one waited for
+    # the seat lock.
+    db_session.refresh(user_to_activate)
+    if user_to_activate.is_active:
+        return
 
     activate_user(user_to_activate, db_session)
 

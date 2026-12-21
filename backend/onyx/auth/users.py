@@ -655,20 +655,23 @@ def enforce_seat_limit(
     ``enforce_seat_limit_locked`` when followed by a write in the same
     transaction.
 
-    Cloud delegates to ``enforce_cloud_seat_limit``, which auto-bills via
-    Stripe and takes the seat lock itself. A new user row takes no seat
-    there, so ``seats_needed`` is not used. ``reactivated_email`` names a
-    deactivated user that the write makes active, who takes one.
+    On cloud the address's membership row holds the seat, from the invitation
+    on, so a new user row takes none and nothing is checked. A deactivated
+    user that the write makes active takes one: name it with
+    ``reactivated_email``, and ``bill_reactivated_seat`` bills it through
+    Stripe and takes the seat lock itself.
     """
     if MULTI_TENANT:
+        if reactivated_email is None:
+            return
         fetch_ee_implementation_or_noop(
             "onyx.server.tenants.billing",
-            "enforce_cloud_seat_limit",
+            "bill_reactivated_seat",
             lambda **_kw: None,
         )(
             db_session=db_session,
             tenant_id=get_current_tenant_id(),
-            reactivated_email=reactivated_email,
+            email=reactivated_email,
         )
         return
 
@@ -691,7 +694,7 @@ def enforce_seat_limit_locked(
 
     Self-hosted: the lock is on ``db_session``.
 
-    Cloud: ``enforce_cloud_seat_limit`` takes it on the catalog database,
+    Cloud: ``bill_reactivated_seat`` takes it on the catalog database,
     where invites and SCIM take it. The tenant's own database can be another
     one, and a lock there would not exclude them.
     """
@@ -717,12 +720,12 @@ def _user_currently_counts_toward_seats(user: User) -> bool:
 def _upgrade_will_add_seat(user_before: User, will_become_active: bool) -> bool:
     """Whether promoting to STANDARD will consume a seat.
 
-    Cloud counts ``UserTenantMapping`` rows, not user attributes — an
-    upgrade leaves the mapping count unchanged, so always seat-neutral
-    in MT. Self-hosted compares the per-user predicate before vs after.
+    Cloud: the address's membership row holds the seat unless its user is
+    deactivated, so only a promotion that reactivates the user can add one.
+    Self-hosted compares the per-user predicate before vs after.
     """
     if MULTI_TENANT:
-        return False
+        return will_become_active and not user_before.is_active
     will_be_counted = will_become_active and user_before.email != ANONYMOUS_USER_EMAIL
     return will_be_counted and not _user_currently_counts_toward_seats(user_before)
 
@@ -766,7 +769,9 @@ def _upgrade_placeholder_to_web_login__no_commit(
     # below reactivates it.
     seat_added = False
     if _upgrade_will_add_seat(user, will_become_active=True):
-        enforce_seat_limit_locked(db_session, seats_needed=1)
+        enforce_seat_limit_locked(
+            db_session, seats_needed=1, reactivated_email=user.email
+        )
         seat_added = True
 
     promote_placeholder_to_web_login__no_commit(
@@ -1232,7 +1237,9 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 if _upgrade_will_add_seat(
                     sync_user, will_become_active=bool(sync_user.is_active)
                 ):
-                    enforce_seat_limit_locked(sync_db, seats_needed=1)
+                    enforce_seat_limit_locked(
+                        sync_db, seats_needed=1, reactivated_email=sync_user.email
+                    )
                     seat_added = True
                 sync_user.hashed_password = self.password_helper.hash(
                     user_create.password

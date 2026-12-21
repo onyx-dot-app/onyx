@@ -433,3 +433,72 @@ def test_cloud_remove_invited_keeps_the_invitation_when_the_seat_stays(
         )
 
     mock_remove_from_invited.assert_not_called()
+
+
+@patch("onyx.server.manage.users.ENABLE_EMAIL_INVITES", False)
+@patch("onyx.server.manage.users.MULTI_TENANT", True)
+@patch("onyx.server.manage.users.is_tenant_on_trial_fn", return_value=False)
+@patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
+@patch("onyx.server.manage.users.get_invited_users", return_value=[])
+@patch("onyx.server.manage.users.get_all_user_emails", return_value=[])
+@patch("onyx.server.manage.users.write_invited_users")
+def test_cloud_invite_fails_when_the_membership_write_fails(
+    mock_write_invited: MagicMock, *_mocks: MagicMock
+) -> None:
+    """A Stripe or database error rolls the membership back. Writing the
+    invitation anyway would invite someone who has no row and no seat."""
+
+    def fail(*_args: object) -> None:
+        raise RuntimeError("stripe is down")
+
+    with (
+        patch(
+            "onyx.server.manage.users.fetch_ee_implementation_or_noop",
+            return_value=fail,
+        ),
+        pytest.raises(RuntimeError),
+    ):
+        bulk_invite_users(emails=["new@example.com"], current_user=MagicMock())
+
+    mock_write_invited.assert_not_called()
+
+
+@patch("onyx.server.manage.users.ENABLE_EMAIL_INVITES", False)
+@patch("onyx.server.manage.users.MULTI_TENANT", True)
+@patch("onyx.server.manage.users.is_tenant_on_trial_fn", return_value=False)
+@patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
+@patch("onyx.server.manage.users.get_invited_users", return_value=[])
+@patch("onyx.server.manage.users.get_all_user_emails", return_value=[])
+@patch(
+    "onyx.server.manage.users.write_invited_users",
+    side_effect=RuntimeError("store is down"),
+)
+def test_cloud_invite_takes_back_only_the_rows_it_added(*_mocks: MagicMock) -> None:
+    """The invitation store fails after the membership commit. The request
+    removes the rows that it added, and not the ones that were there."""
+    calls: list[tuple[str, tuple[object, ...]]] = []
+
+    def fetch(_module: str, name: str, _default: object) -> object:
+        def call(*args: object) -> list[str] | None:
+            calls.append((name, args))
+            return ["new@example.com"] if name == "add_users_to_tenant" else None
+
+        return call
+
+    with (
+        patch(
+            "onyx.server.manage.users.fetch_ee_implementation_or_noop",
+            side_effect=fetch,
+        ),
+        pytest.raises(RuntimeError),
+    ):
+        bulk_invite_users(
+            emails=["new@example.com", "member@example.com"],
+            current_user=MagicMock(),
+        )
+
+    assert calls[-1] == (
+        "remove_invited_user_from_tenant",
+        ("new@example.com", "test_tenant"),
+    )
+    assert [name for name, _ in calls].count("remove_invited_user_from_tenant") == 1

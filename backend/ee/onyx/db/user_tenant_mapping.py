@@ -106,10 +106,10 @@ def get_tenant_id_for_email(email: str) -> str:
 def lookup_tenant_id_for_login(email: str) -> str | None:
     """Workspace this address may sign in to, resolved without side effects.
 
-    SSO discovery runs before the user has authenticated, so unlike
-    ``get_tenant_id_for_email`` it must not accept a pending invitation on the
-    caller's behalf. An address that names no single workspace resolves to
-    None, which the caller surfaces as "no SSO here" rather than an error.
+    SSO discovery runs before the user has authenticated. An address that
+    names no single workspace resolves to None, where
+    ``get_tenant_id_for_email`` raises, and the caller surfaces that as "no
+    SSO here" rather than an error.
     """
     if not MULTI_TENANT:
         return POSTGRES_DEFAULT_SCHEMA
@@ -523,18 +523,25 @@ def rekey_user_mapping_email(
         db_session.commit()
 
 
-def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
+def add_users_to_tenant(
+    emails: list[str], tenant_id: str, is_new_tenant: bool = False
+) -> list[str]:
     """
     Add users to a tenant. If a user has an active mapping elsewhere,
     they get an inactive (invitation) mapping until they accept.
+    Returns the addresses that got a mapping.
 
     A new active mapping holds a seat from now on. It is billed before the
     commit, from the count that includes it, so Stripe auto-billing fails the
     request closed on decline.
+
+    ``is_new_tenant`` says that the tenant is being provisioned. Its first
+    member is billed nothing: the tenant starts as a trial, and the control
+    plane does not know it yet.
     """
     unique_emails = {email.lower() for email in emails}
     if not unique_emails:
-        return
+        return []
 
     with get_catalog_session() as db_session:
         try:
@@ -567,11 +574,9 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
             emails_with_active_mapping = {m.email for m in active_mappings}
 
             # Add mappings for emails that don't already have one to this tenant
+            added_emails = sorted(unique_emails - emails_with_mapping)
             seat_taken = False
-            for email in unique_emails:
-                if email in emails_with_mapping:
-                    continue
-
+            for email in added_emails:
                 # Create mapping: inactive if user belongs to another tenant (invitation),
                 # active otherwise
                 active = email not in emails_with_active_mapping
@@ -581,7 +586,7 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
                 )
 
             # Invitations of people in other tenants hold no seat yet.
-            if seat_taken:
+            if seat_taken and not is_new_tenant:
                 from ee.onyx.server.tenants.billing import bill_invited_seats
 
                 db_session.flush()
@@ -589,6 +594,7 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
 
             db_session.commit()
             logger.info("Successfully added users %s to tenant %s", emails, tenant_id)
+            return added_emails
 
         except Exception:
             logger.exception("Failed to add users to tenant %s", tenant_id)
@@ -670,20 +676,43 @@ def remove_all_users_from_tenant(tenant_id: str) -> None:
 
 
 def remove_invited_user_from_tenant(email: str, tenant_id: str) -> None:
-    """Delete the address's row in the tenant and give back the seat it held.
+    """Delete the address's invitation to the tenant and give back the seat
+    that it held. A member who has signed up keeps the row.
 
     Raises when the seat cannot be given back, and then deletes nothing."""
-    from ee.onyx.server.scim.tenant_membership import release_seats_freed_by_rows
+    from ee.onyx.server.tenants.billing import release_seats
 
-    with get_catalog_session() as db_session:
+    normalized_email = email.lower()
+    with (
+        get_catalog_session() as db_session,
+        get_session_with_tenant(tenant_id=tenant_id) as tenant_session,
+    ):
         acquire_seat_lock(db_session, tenant_id)
-        db_session.execute(
-            delete(UserTenantMapping).where(
-                UserTenantMapping.email == email.lower(),
-                UserTenantMapping.tenant_id == tenant_id,
+        row = db_session.get(
+            UserTenantMapping, (normalized_email, tenant_id), with_for_update=True
+        )
+        if row is None:
+            return
+        held_seat = row.active
+        has_signed_up = tenant_session.scalar(
+            # User.id is mistyped by ty, breaking the select() overload match.
+            select(User.id).where(  # ty: ignore[no-matching-overload]
+                User.email == normalized_email
             )
         )
-        release_seats_freed_by_rows(db_session, tenant_id)
+        # The admin's list of invitations can be older than the sign-up.
+        if held_seat and has_signed_up is not None:
+            logger.warning(
+                "Not removing a member as an invitation: tenant=%s", tenant_id
+            )
+            return
+        db_session.delete(row)
+        db_session.flush()
+        if held_seat:
+            # From the row itself, not from two counts: another workspace's
+            # write can change this tenant's count in between.
+            seats_after = count_tenant_seats(db_session, tenant_session, tenant_id)
+            release_seats(tenant_id, seats_after + 1, seats_after)
         db_session.commit()
 
 
@@ -1016,9 +1045,10 @@ def get_tenant_mapping_emails(tenant_id: str) -> set[str]:
 
 def get_tenant_count(tenant_id: str) -> int:
     """
-    Get the number of active users for this tenant.
+    Get the number of active users for this tenant, for display. Billing
+    counts the seats that the tenant holds, with ``get_seat_count``.
 
-    A user counts toward the seat count if:
+    A user is counted if:
     1. They have an active mapping to this tenant (UserTenantMapping.active == True)
     2. AND the User is active (User.is_active == True)
     3. AND the User is not the anonymous system user
@@ -1056,6 +1086,21 @@ def count_tenant_seats(
     return _count_held_seats(
         tenant_session, _active_member_emails(catalog_session, tenant_id)
     )
+
+
+def reactivation_takes_seat(
+    tenant_session: Session, tenant_id: str, email: str
+) -> bool:
+    """Whether making the address's user active adds a seat: the user is
+    deactivated, and its membership row is what holds the seat. Locks the
+    user row, so the answer stands until ``tenant_session`` commits."""
+    is_active = tenant_session.scalar(
+        # User.is_active is mistyped by ty, breaking the select() overload match.
+        select(User.is_active)  # ty: ignore[no-matching-overload]
+        .where(User.email == email.lower())
+        .with_for_update()
+    )
+    return is_active is False and is_active_member(tenant_id, email)
 
 
 def count_seats_in_transaction(catalog_session: Session, tenant_id: str) -> int:

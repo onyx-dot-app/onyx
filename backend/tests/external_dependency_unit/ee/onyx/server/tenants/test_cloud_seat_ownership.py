@@ -5,6 +5,7 @@ removal of an invitation. One count, and one seat lock on the catalog."""
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
+from time import monotonic, sleep
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
@@ -25,7 +26,7 @@ from ee.onyx.db.user_tenant_mapping import (
     remove_invited_user_from_tenant,
 )
 from ee.onyx.server.scim.tenant_membership import TenantMembership
-from ee.onyx.server.tenants.billing import enforce_cloud_seat_limit
+from ee.onyx.server.tenants.billing import bill_reactivated_seat
 from onyx.db.engine.shard_registry import get_catalog_engine
 from onyx.db.engine.sql_engine import get_catalog_session, get_session_with_tenant
 from onyx.db.enums import AccountType
@@ -85,7 +86,7 @@ def billing() -> Generator[MagicMock, None, None]:
     bill_seats = MagicMock()
     with (
         patch(f"{_MEMBERSHIP}.is_tenant_on_trial_strict", return_value=False),
-        patch(f"{_BILLING}.is_tenant_on_trial_fn", return_value=False),
+        patch(f"{_BILLING}._is_on_trial", return_value=False),
         patch(f"{_MEMBERSHIP}.bill_seats", bill_seats),
         patch(f"{_BILLING}.bill_seats", bill_seats),
     ):
@@ -152,6 +153,24 @@ def _seat_lock_is_free() -> bool:
     return True
 
 
+def _wait_for_a_seat_lock_waiter() -> None:
+    """Return once another connection waits for an advisory lock, so a test
+    of two writers knows that the second one met the first one's lock."""
+    deadline = monotonic() + 10
+    while monotonic() < deadline:
+        with get_catalog_session() as session:
+            waiting = session.scalar(
+                text(
+                    "SELECT count(*) FROM pg_locks "
+                    "WHERE locktype = 'advisory' AND NOT granted"
+                )
+            )
+        if waiting:
+            return
+        sleep(0.02)  # test-flakes: allow pg_locks has no event to wait on
+    raise AssertionError("No writer waited for the seat lock.")
+
+
 # --- accepting an invitation ---
 
 
@@ -177,7 +196,6 @@ def test_an_acceptance_before_the_sign_up_holds_the_seat_and_bills_it_once(
 
     accept_user_invite(email, TENANT_ID)
     # The sign-up inserts the user on the request's own session.
-    enforce_cloud_seat_limit(db_session, TENANT_ID)
     db_session.add(
         User(
             email=email,
@@ -188,11 +206,7 @@ def test_an_acceptance_before_the_sign_up_holds_the_seat_and_bills_it_once(
     )
     db_session.commit()
 
-    # The second call asks Stripe for the quantity it already has.
-    assert [call.args for call in billing.call_args_list] == [
-        (TENANT_ID, seats_before + 1),
-        (TENANT_ID, seats_before + 1),
-    ]
+    billing.assert_called_once_with(TENANT_ID, seats_before + 1)
     assert get_seat_count(TENANT_ID) == seats_before + 1
 
 
@@ -235,14 +249,13 @@ def test_two_acceptances_at_once_bill_one_seat(
 ) -> None:
     email = _invited_from_another_workspace(emails, with_user=True)
     seats_before = get_seat_count(TENANT_ID)
-    first_is_billing = Event()
+    first_is_billing, second_is_waiting = Event(), Event()
 
-    def slow_stripe(*_args: object) -> None:
-        # Long enough for the second acceptance to reach the seat lock.
+    def stripe_until_the_second_waits(*_args: object) -> None:
         first_is_billing.set()
-        Event().wait(0.5)
+        assert second_is_waiting.wait(timeout=10)
 
-    billing.side_effect = slow_stripe
+    billing.side_effect = stripe_until_the_second_waits
 
     def accept() -> None:
         with patch(f"{_CATALOG}.MULTI_TENANT", True):
@@ -252,6 +265,8 @@ def test_two_acceptances_at_once_bill_one_seat(
         first = pool.submit(accept)
         assert first_is_billing.wait(timeout=10)
         second = pool.submit(accept)
+        _wait_for_a_seat_lock_waiter()
+        second_is_waiting.set()
         first.result(timeout=30)
         second.result(timeout=30)
 
@@ -379,7 +394,6 @@ def test_an_invite_then_the_sign_up_bills_one_seat(
     seats_before = get_seat_count(TENANT_ID)
 
     add_users_to_tenant([email], TENANT_ID)
-    enforce_cloud_seat_limit(db_session, TENANT_ID)
     db_session.add(
         User(
             email=email,
@@ -390,11 +404,7 @@ def test_an_invite_then_the_sign_up_bills_one_seat(
     )
     db_session.commit()
 
-    # The sign-up asks Stripe for the quantity that the invite set.
-    assert [call.args for call in billing.call_args_list] == [
-        (TENANT_ID, seats_before + 1),
-        (TENANT_ID, seats_before + 1),
-    ]
+    billing.assert_called_once_with(TENANT_ID, seats_before + 1)
     assert get_seat_count(TENANT_ID) == seats_before + 1
 
 
@@ -430,7 +440,7 @@ def test_removing_an_invited_user_gives_its_seat_back(emails: list[str]) -> None
     _add_row(email, TENANT_ID, active=True)
     seats_before = get_seat_count(TENANT_ID)
 
-    with patch(f"{_MEMBERSHIP}.release_seats") as release_seats:
+    with patch(f"{_BILLING}.release_seats") as release_seats:
         remove_invited_user_from_tenant(email, TENANT_ID)
 
     release_seats.assert_called_once_with(TENANT_ID, seats_before, seats_before - 1)
@@ -442,7 +452,7 @@ def test_removing_a_pending_invitation_gives_nothing_back(emails: list[str]) -> 
     _add_row(email, OTHER_TENANT_ID, active=True)
     _add_row(email, TENANT_ID, active=False)
 
-    with patch(f"{_MEMBERSHIP}.release_seats") as release_seats:
+    with patch(f"{_BILLING}.release_seats") as release_seats:
         remove_invited_user_from_tenant(email, TENANT_ID)
 
     release_seats.assert_not_called()
@@ -456,7 +466,7 @@ def test_a_seat_that_cannot_be_given_back_keeps_the_invitation(
     _add_row(email, TENANT_ID, active=True)
 
     with (
-        patch(f"{_MEMBERSHIP}.release_seats", side_effect=ConnectionError("stripe")),
+        patch(f"{_BILLING}.release_seats", side_effect=ConnectionError("stripe")),
         pytest.raises(ConnectionError),
     ):
         remove_invited_user_from_tenant(email, TENANT_ID)
@@ -464,7 +474,79 @@ def test_a_seat_that_cannot_be_given_back_keeps_the_invitation(
     assert _is_active(email)
 
 
+def test_removing_an_invitation_keeps_a_member_who_signed_up(
+    emails: list[str],
+) -> None:
+    """The admin's list of invitations can be older than the sign-up."""
+    email = _new_email(emails)
+    _add_row(email, TENANT_ID, active=True)
+    _add_user(email)
+
+    with patch(f"{_BILLING}.release_seats") as release_seats:
+        remove_invited_user_from_tenant(email, TENANT_ID)
+
+    release_seats.assert_not_called()
+    assert _is_active(email)
+
+
+def test_an_invite_returns_the_addresses_it_added(
+    emails: list[str], billing: MagicMock
+) -> None:
+    del billing
+    known, new = _new_email(emails), _new_email(emails)
+    _add_row(known, TENANT_ID, active=True)
+
+    assert add_users_to_tenant([known, new.upper()], TENANT_ID) == [new]
+
+
+def test_the_first_member_of_a_new_tenant_is_billed_nothing(
+    emails: list[str],
+) -> None:
+    """The control plane does not know the tenant yet, so its billing cannot
+    be read."""
+    email = _new_email(emails)
+    with patch(f"{_BILLING}._is_on_trial") as is_on_trial:
+        add_users_to_tenant([email], TENANT_ID, is_new_tenant=True)
+
+    is_on_trial.assert_not_called()
+    assert _is_active(email)
+
+
 # --- one seat lock, on the catalog ---
+
+
+def test_a_second_reactivation_of_one_user_bills_nothing(
+    db_session: Session, emails: list[str], billing: MagicMock
+) -> None:
+    """Two admins reactivate one user. The second one gets the seat lock
+    after the first one committed."""
+    email = _new_email(emails)
+    _add_row(email, TENANT_ID, active=True)
+    _add_user(email, is_active=False)
+    seats_before = get_seat_count(TENANT_ID)
+
+    bill_reactivated_seat(db_session, TENANT_ID, email)
+    db_session.execute(
+        text('UPDATE "user" SET is_active = true WHERE email = :email'),
+        {"email": email},
+    )
+    db_session.commit()
+    bill_reactivated_seat(db_session, TENANT_ID, email)
+    db_session.rollback()
+
+    billing.assert_called_once_with(TENANT_ID, seats_before + 1)
+
+
+def test_reactivating_a_user_with_no_membership_row_bills_nothing(
+    db_session: Session, emails: list[str], billing: MagicMock
+) -> None:
+    email = _new_email(emails)
+    _add_user(email, is_active=False)
+
+    bill_reactivated_seat(db_session, TENANT_ID, email)
+    db_session.rollback()
+
+    billing.assert_not_called()
 
 
 def test_a_reactivation_holds_the_catalog_seat_lock_until_its_commit(
@@ -479,7 +561,7 @@ def test_a_reactivation_holds_the_catalog_seat_lock_until_its_commit(
     seats_before = get_seat_count(TENANT_ID)
 
     with patch(f"{_LICENSE}.get_catalog_engine", wraps=get_catalog_engine) as engine:
-        enforce_cloud_seat_limit(db_session, TENANT_ID, email)
+        bill_reactivated_seat(db_session, TENANT_ID, email)
 
     engine.assert_called_once_with()
     billing.assert_called_once_with(TENANT_ID, seats_before + 1)
@@ -509,8 +591,8 @@ def test_a_rolled_back_user_write_releases_the_seat_lock(
     _add_row(email, TENANT_ID, active=True)
     _add_user(email, is_active=False)
 
-    enforce_cloud_seat_limit(db_session, TENANT_ID, email)
-    enforce_cloud_seat_limit(db_session, TENANT_ID, email)
+    bill_reactivated_seat(db_session, TENANT_ID, email)
+    bill_reactivated_seat(db_session, TENANT_ID, email)
     assert not _seat_lock_is_free()
 
     db_session.rollback()
@@ -526,17 +608,16 @@ def test_a_reactivation_and_a_scim_create_at_once_bill_both_seats(
     _add_row(returning, TENANT_ID, active=True)
     _add_user(returning, is_active=False)
     seats_before = get_seat_count(TENANT_ID)
-    reactivation_holds_the_lock = Event()
+    reactivation_holds_the_lock, scim_is_waiting = Event(), Event()
 
     def reactivate() -> None:
         with (
             patch(f"{_CATALOG}.MULTI_TENANT", True),
             get_session_with_tenant(tenant_id=TENANT_ID) as session,
         ):
-            enforce_cloud_seat_limit(session, TENANT_ID, returning)
+            bill_reactivated_seat(session, TENANT_ID, returning)
             reactivation_holds_the_lock.set()
-            # Long enough for the SCIM create to reach the seat lock.
-            Event().wait(0.5)
+            assert scim_is_waiting.wait(timeout=10)
             session.execute(
                 text('UPDATE "user" SET is_active = true WHERE email = :email'),
                 {"email": returning},
@@ -566,6 +647,8 @@ def test_a_reactivation_and_a_scim_create_at_once_bill_both_seats(
         first = pool.submit(reactivate)
         assert reactivation_holds_the_lock.wait(timeout=10)
         second = pool.submit(scim_create)
+        _wait_for_a_seat_lock_waiter()
+        scim_is_waiting.set()
         first.result(timeout=30)
         second.result(timeout=30)
 

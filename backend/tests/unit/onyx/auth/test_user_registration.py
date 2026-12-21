@@ -412,22 +412,24 @@ class TestSeatLimitEnforcement:
         ):
             enforce_seat_limit(MagicMock())  # should not raise
 
-    def test_cloud_locked_variant_leaves_the_lock_to_billing(self) -> None:
-        """The cloud enforcer takes the seat lock on the catalog database. A
-        lock on the request's own session could be in another database."""
+    @pytest.mark.parametrize("reactivated_email", ["back@example.com", None])
+    def test_cloud_locked_variant_bills_only_a_reactivation(
+        self, reactivated_email: str | None
+    ) -> None:
+        """A new user row takes no seat on cloud, so only a reactivation
+        reaches billing. Billing takes the seat lock on the catalog database:
+        a lock on the request's own session could be in another database."""
         from onyx.auth.users import enforce_seat_limit_locked
 
         captured: dict = {}
         fetched: list[str] = []
 
-        def fake_cloud_enforce(**kwargs: object) -> None:
+        def fake_bill(**kwargs: object) -> None:
             captured.update(kwargs)
 
         def fake_fetch(_module: str, name: str, _default: object) -> object:
             fetched.append(name)
-            if name == "enforce_cloud_seat_limit":
-                return fake_cloud_enforce
-            return _default
+            return fake_bill
 
         db_session = MagicMock()
         with (
@@ -442,15 +444,18 @@ class TestSeatLimitEnforcement:
             ),
         ):
             enforce_seat_limit_locked(
-                db_session, seats_needed=2, reactivated_email="back@example.com"
+                db_session, seats_needed=2, reactivated_email=reactivated_email
             )
 
+        if reactivated_email is None:
+            assert fetched == []
+            return
         assert captured == {
             "db_session": db_session,
             "tenant_id": "tenant_xyz",
-            "reactivated_email": "back@example.com",
+            "email": "back@example.com",
         }
-        assert fetched == ["enforce_cloud_seat_limit"]
+        assert fetched == ["bill_reactivated_seat"]
 
 
 class TestCaseInsensitiveEmailMatching:
