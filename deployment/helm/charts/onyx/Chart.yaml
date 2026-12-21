@@ -5,7 +5,7 @@ home: https://www.onyx.app/
 sources:
   - "https://github.com/onyx-dot-app/onyx"
 type: application
-version: 0.18.0
+version: 0.18.1
 appVersion: latest
 annotations:
   category: Productivity
@@ -21,16 +21,9 @@ annotations:
       image: docker.io/onyxdotapp/onyx-backend:latest
   artifacthub.io/changes: |
     - kind: security
-      description: The web server, model servers, Celery beat, MCP server,
-        webhook server, Discord bot and object store pods no longer mount a
-        service account token, because they do not call the Kubernetes API.
-        IRSA, EKS Pod Identity, GKE and Azure Workload Identity are not
-        affected. The chart keeps the setting of the service account for a
-        component that sets podAnnotations, or when the values name the token
-        path.
-    - kind: added
-      description: automountServiceAccountToken on these components sets the
-        token mount, for example for a sidecar that needs the token.
+      description: The chart stores discordbot.botToken in a Secret
+        (<release>-discordbot-token) instead of the Deployment. The value and
+        discordbot.botTokenSecretName work as before.
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it

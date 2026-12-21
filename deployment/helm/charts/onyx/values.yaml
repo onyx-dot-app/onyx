@@ -1223,7 +1223,8 @@ discordbot:
   automountServiceAccountToken: ""
   enabled: false  # Disabled by default - requires bot token configuration
   # Bot token can be provided directly or via a Kubernetes secret
-  # Option 1: Direct token (not recommended for production)
+  # Option 1: Direct token (not recommended for production). The chart stores
+  # it in the Secret <release>-discordbot-token. Option 2 wins if both are set.
   botToken: ""
   # Option 2: Reference a Kubernetes secret (recommended)
   botTokenSecretName: ""  # Name of the secret containing the bot token
