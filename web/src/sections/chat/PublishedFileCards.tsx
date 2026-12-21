@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   AttachmentItemButton,
@@ -26,18 +26,9 @@ import { DownloadButton } from "@/sections/file-preview/DownloadButton";
 import { useFormatBytes } from "@/hooks/useFormatBytes";
 import { getFileIcon } from "@/lib/utils";
 
-export interface PublishedFilesPanel {
-  chatId: string | null;
-  openFile: (file: PublishedFile, pinVersion?: boolean) => void;
-  showFiles: () => void;
-}
-
-/**
- * The chat's Files panel. The chat page and the shared view provide it; a
- * page without the panel (NRF) does not, and its cards preview in a modal.
- */
-export const PublishedFilesPanelContext =
-  createContext<PublishedFilesPanel | null>(null);
+import { PublishedFilesPanelContext } from "@/lib/chat/filesPanel";
+export type { PublishedFilesPanel } from "@/lib/chat/filesPanel";
+export { PublishedFilesPanelContext };
 
 const MAX_CARDS = 5;
 

@@ -7,6 +7,7 @@ import {
 import { fetchChatFile } from "@/lib/chat/svc";
 import { FetchError } from "@/lib/fetcher";
 import { parseSpreadsheetPreview } from "@/lib/csv";
+import { loadDeck, type PptxDeck } from "@/lib/filePreview/slides";
 import type { SpreadsheetSheet } from "@/lib/types";
 import {
   resolveFilePreviewFormat,
@@ -32,13 +33,15 @@ const PREVIEW_NOT_READY_ERROR_CODE = "PREVIEW_NOT_READY";
 // A larger Word file previews from its PDF, not in the browser
 const MAX_BROWSER_DOCX_BYTES = 20 * MB;
 const BROWSER_DOCX_NAME = /\.docx$/i;
+const BROWSER_DECK_NAME = /\.pptx$/i;
 
 /** How a Word or PowerPoint file loads for its preview. */
 export interface ChatFilePreviewOptions {
   /**
    * `pdf` (default): the server's PDF of the file. `browser`: a Word file
-   * loads its own bytes (`docx`), for a host that renders it in the
-   * browser; a file that cannot render there loads its PDF.
+   * loads its own bytes (`docx`) and a .pptx deck its slides (`deck`), for
+   * a host that renders them in the browser; a file that cannot render
+   * there loads its PDF.
    */
   office?: "pdf" | "browser";
   /**
@@ -70,6 +73,7 @@ export type ChatFilePreviewData = ChatFileIdentity &
     | { kind: "pdf"; blob: Blob }
     | { kind: "spreadsheet"; sheets: SpreadsheetSheet[] }
     | { kind: "docx"; buffer: ArrayBuffer }
+    | { kind: "deck"; deck: PptxDeck }
     | { kind: "image" | "unsupported" | "unavailable" | "notReady" }
     | { kind: "tooLarge"; limitMB: number }
   );
@@ -121,17 +125,22 @@ async function loadOfficePdf(
 }
 
 /**
- * An Office file's own bytes, for a host that renders it in the browser, or
- * null when the file loads as a PDF instead. Only Word files render in the
- * browser here; another in-browser format, such as a deck, adds its branch.
+ * An Office file in a form the browser renders: a Word file's own bytes or a
+ * .pptx deck's slides. Null when the file loads as a PDF instead.
  */
 async function loadOfficeInBrowser(
   fileId: string,
   identity: ChatFileIdentity,
   signal?: AbortSignal
 ): Promise<ChatFilePreviewData | null> {
-  if (!BROWSER_DOCX_NAME.test(identity.name)) return null;
   try {
+    if (BROWSER_DECK_NAME.test(identity.name)) {
+      const deck = await loadDeck(fileId, signal);
+      return deck.slides.length > 0
+        ? { ...identity, kind: "deck", deck }
+        : null;
+    }
+    if (!BROWSER_DOCX_NAME.test(identity.name)) return null;
     const response = await fetchChatFile(fileId, "original", signal);
     const bytes = await readBoundedBytes(response, MAX_BROWSER_DOCX_BYTES);
     if (!bytes) return null;
@@ -145,8 +154,8 @@ async function loadOfficeInBrowser(
 
 /**
  * Loads the preview that the server makes of a file: a spreadsheet's parsed
- * sheets, or a Word or PowerPoint file as a PDF (or its own bytes, with
- * `office: "browser"`).
+ * sheets, or a Word or PowerPoint file as a PDF (or in a form the browser
+ * renders, with `office: "browser"`).
  */
 async function loadServerPreview(
   fileId: string,

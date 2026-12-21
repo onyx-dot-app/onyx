@@ -6,6 +6,7 @@ import {
 import { Packet, type PublishedFile } from "./services/streamingModels";
 import { ReasoningEffortOverride } from "@/lib/languageModels/types";
 import type { ChatToolOptions } from "@/lib/tools/types";
+import type { ChatArtifactFile } from "@/lib/chat/publishedFiles";
 import type {
   ComposedMention,
   RecordedMention,
@@ -239,6 +240,9 @@ export interface BackendChatSession {
   // version of each artifact, by the artifact's first publish. Set on a
   // latest-page load and on a shared chat's load.
   published_files?: PublishedFile[] | null;
+  // With `published_files`, for the owner: each file as the artifact route
+  // gives its newest version.
+  artifact_files?: ChatArtifactFile[] | null;
   // The owner's saved tools and search filters; null means the agent's tools.
   tool_options?: ChatToolOptions | null;
   approvals_version?: string;

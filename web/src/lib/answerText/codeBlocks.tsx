@@ -5,6 +5,7 @@ import type { ExtraProps } from "react-markdown";
 import type { Element, ElementContent } from "hast";
 import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
 import { parseCodeFence } from "@onyx-ai/shared/utils";
+import { cn } from "@opal/utils";
 import { MermaidBlock } from "@/lib/answerText/mermaidBlock";
 import { readMermaidFenceState } from "@/lib/answerText/remarkMermaidFences";
 
@@ -23,18 +24,28 @@ export function textOf(nodes: ElementContent[]): string {
     .join("");
 }
 
-/** A fenced code block: the `pre` around one `code`. */
+interface AnswerCodeBlockProps extends React.ComponentProps<"pre">, ExtraProps {
+  /** Set by a rehype plug-in on `pre`, such as the change marks. */
+  "data-library-change"?: string;
+}
+
+/**
+ * A fenced code block: the `pre` around one `code`. It keeps the classes
+ * and the change mark that a plug-in put on `pre`.
+ */
 export function AnswerCodeBlock({
   node,
-}: React.ComponentProps<"pre"> & ExtraProps) {
+  className,
+  "data-library-change": change,
+}: AnswerCodeBlockProps) {
   const streaming = useContext(StreamingCodeContext);
   const code = node?.children.find(
     (child): child is Element =>
       child.type === "element" && child.tagName === "code"
   );
-  const className = code?.properties.className;
-  const languageClass = Array.isArray(className)
-    ? className.find(
+  const codeClasses = code?.properties.className;
+  const languageClass = Array.isArray(codeClasses)
+    ? codeClasses.find(
         (name): name is string =>
           typeof name === "string" && name.startsWith("language-")
       )
@@ -46,12 +57,12 @@ export function AnswerCodeBlock({
   const source = code ? textOf(code.children).replace(/\n$/, "") : "";
   const mermaid = readMermaidFenceState(code?.properties.dataMermaid);
   return (
-    // not-prose: the answer's typography styles tables, so without it every
-    // code line gets a row border, cell padding and the answer's font size.
-    // -mx-2: the panel steps out to the chat flow rail on both sides, as the
-    // run cards do, so its code stays on the content rail and its buttons on
-    // the action rail.
-    <div data-testid="answer-code-block" className="not-prose -mx-2">
+    // -mx-2 steps the panel out to the chat flow rail, as the run cards do.
+    <div
+      data-testid="answer-code-block"
+      data-library-change={change}
+      className={cn("not-prose -mx-2", className)}
+    >
       {mermaid ? (
         <MermaidBlock
           source={source}

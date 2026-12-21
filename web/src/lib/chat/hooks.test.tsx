@@ -1058,6 +1058,7 @@ describe("useOpenArtifactFromUrl", () => {
     thumbnail_file_id: null,
     chat_id: "chat",
     access: "owner",
+    library: null,
   };
 
   beforeEach(() => {
@@ -1384,6 +1385,7 @@ describe("useNewChatRightPanelReset", () => {
     thumbnail_file_id: null,
     chat_id: "other-chat",
     access: "owner",
+    library: null,
   };
   const newChatPanelMode = () =>
     useChatSessionStore.getState().newChatRightPanel.mode;

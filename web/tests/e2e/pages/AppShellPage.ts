@@ -5,7 +5,12 @@
 
 import { expect, type Locator, type Page } from "@playwright/test";
 
-export type RailWindow = "chat" | "agents" | "scheduled" | "customize";
+export type RailWindow =
+  | "chat"
+  | "agents"
+  | "scheduled"
+  | "library"
+  | "customize";
 
 export class AppShellPage {
   readonly page: Page;
@@ -18,6 +23,7 @@ export class AppShellPage {
   private readonly openSidebarButton: Locator;
   private readonly closeSidebarButton: Locator;
   private readonly sidebarColumn: Locator;
+  private readonly sidebarPanel: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -41,6 +47,10 @@ export class AppShellPage {
     });
     // Holds the fold state; under a rail the panel itself never folds.
     this.sidebarColumn = page.locator(".opal-sidebar-root__column");
+    // The window's sidebar beside the rail.
+    this.sidebarPanel = page.locator(
+      ".opal-sidebar-root__inner:not(.opal-sidebar-root__rail)"
+    );
   }
 
   async goto(path: string): Promise<void> {
@@ -58,6 +68,11 @@ export class AppShellPage {
     await expect(
       this.railTab(window).locator('[aria-current="true"]')
     ).toBeVisible();
+  }
+
+  /** Clicks a link in the shown window's sidebar, such as "My files". */
+  async clickSidebarLink(name: string): Promise<void> {
+    await this.sidebarPanel.getByRole("link", { name, exact: true }).click();
   }
 
   /** Clicks the logo in the sidebar header. It goes to the shown window's
