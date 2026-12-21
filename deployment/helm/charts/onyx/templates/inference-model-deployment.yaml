@@ -30,6 +30,9 @@ spec:
         {{ .key }}: {{ .value }}
         {{- end }}
     spec:
+      {{- with include "onyx.automountServiceAccountToken" (list . "inferenceCapability" .Values.inferenceCapability) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       {{- if .Values.inferenceCapability.podSecurityContext }}
       securityContext:
         {{- toYaml .Values.inferenceCapability.podSecurityContext | nindent 8 }}
