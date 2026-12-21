@@ -128,7 +128,7 @@ def format_document_soup(
     - Table columns/rows are separated by newline
     - List elements are separated by newline and start with a hyphen
     """
-    segments: list[tuple[bool, str]] = []
+    segments: list[tuple[bool, list[str]]] = []
     list_element_start = False
     last_added_newline = False
 
@@ -136,9 +136,9 @@ def format_document_soup(
         if not content:
             return
         if segments and segments[-1][0] == is_pre:
-            segments[-1] = (is_pre, segments[-1][1] + content)
+            segments[-1][1].append(content)
         else:
-            segments.append((is_pre, content))
+            segments.append((is_pre, [content]))
 
     for e in document.descendants:
         if isinstance(e, bs4.element.NavigableString):
@@ -171,7 +171,7 @@ def format_document_soup(
                 if (
                     not preserve_pre
                     and segments
-                    and not segments[-1][1][-1].isspace()
+                    and not segments[-1][1][-1][-1].isspace()
                     and content_to_add
                     and not content_to_add[0].isspace()
                 ):
@@ -197,14 +197,14 @@ def format_document_soup(
                 list_element_start = False
                 last_added_newline = True
             elif e.name == "br":
-                _append_segment("\n")
+                _append_segment("\n", is_pre=e.find_parent(_PRE_ELEMENT) is not None)
                 list_element_start = False
                 last_added_newline = True
             elif e.name == "li":
                 _append_segment("\n- ")
                 list_element_start = True
 
-    return _normalize_segments(segments)
+    return _normalize_segments([(is_pre, "".join(parts)) for is_pre, parts in segments])
 
 
 def parse_html_page_basic(text: str | BytesIO | IO[bytes]) -> str:
