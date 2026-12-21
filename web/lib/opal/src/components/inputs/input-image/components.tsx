@@ -9,7 +9,7 @@ import type { DropdownMenuItem } from "@opal/components/dropdown/types";
 import { toast } from "@opal/layouts/toast/store";
 import { useOpalStrings } from "@opal/strings";
 import { useImageDropzone } from "@opal/hooks/useImageDropzone";
-import type { RichStr } from "@opal/types";
+import type { RichStr, SizeVariants } from "@opal/types";
 import {
   InputTooltip,
   useInputDisabled,
@@ -25,6 +25,19 @@ const ACCEPTED_TYPES = {
   "image/jpeg": [".jpg", ".jpeg"],
   "image/webp": [".webp"],
 };
+/** The smallest image whose button says "Edit". Below it, the pencil only. */
+const LABELLED_BUTTON_MIN_PX = 96;
+/** The smallest image whose pencil-only button is `sm`. Below it, `xs`. */
+const SMALL_BUTTON_MIN_PX = 56;
+
+function buttonSizeFor(
+  imagePx: number
+): Extract<SizeVariants, "md" | "sm" | "xs"> {
+  if (imagePx >= LABELLED_BUTTON_MIN_PX) return "md";
+  if (imagePx >= SMALL_BUTTON_MIN_PX) return "sm";
+  return "xs";
+}
+
 /** The largest file that the crop dialog opens. */
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
@@ -85,6 +98,11 @@ export default function InputImage({
   const [busy, setBusy] = useState(false);
   const [toCrop, setToCrop] = useState<File | null>(null);
   const blocked = disabled || busy;
+  // The button fits inside the image: "Edit" on a large image, the pencil
+  // alone on a small one.
+  const buttonSize = buttonSizeFor(size);
+  const label =
+    size >= LABELLED_BUTTON_MIN_PX ? strings.imageEditButton : undefined;
 
   async function whileBusy(work: () => void | Promise<void>) {
     setBusy(true);
@@ -227,13 +245,13 @@ export default function InputImage({
                   <Button
                     icon={SvgEdit}
                     prominence="secondary"
-                    size="md"
+                    size={buttonSize}
                     // Not the outline of an open secondary trigger.
                     interaction={engaged ? "hover" : undefined}
                     disabled={blocked}
                     aria-label={ariaLabel ?? strings.imageEdit}
                   >
-                    {strings.imageEditButton}
+                    {label}
                   </Button>
                 </Dropdown.Trigger>
                 <Dropdown.Data label={strings.imageOptions} items={items} />
@@ -242,13 +260,13 @@ export default function InputImage({
               <Button
                 icon={SvgEdit}
                 prominence="secondary"
-                size="md"
+                size={buttonSize}
                 interaction={engaged ? "hover" : undefined}
                 disabled={blocked}
                 aria-label={ariaLabel ?? strings.imageUpload}
                 onClick={openFilePicker}
               >
-                {strings.imageEditButton}
+                {label}
               </Button>
             )}
           </div>

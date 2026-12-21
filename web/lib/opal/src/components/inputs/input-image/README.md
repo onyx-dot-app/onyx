@@ -7,8 +7,9 @@ It is the only image picker of the app, and it owns the whole flow. The caller
 gives the current image and saves the result.
 
 - **The button:** a secondary `md` Opal `Button` in the middle of the image.
-  It says "Edit" in every state, and it has the same size on an image of any
-  size. It shows on hover, on keyboard
+  It does not scale with the image, but it always fits inside it: on an
+  image of 96px or more it says "Edit" (`md`); below that it shows the pencil
+  only (`sm` from 56px, `xs` below 56px). It shows on hover, on keyboard
   focus, while its menu, the file picker or the crop dialog is open, and always
   on a touch screen. While one of those three is open, it holds its hover look.
 - **The blur:** while the button shows on hover, on focus or with one of those
