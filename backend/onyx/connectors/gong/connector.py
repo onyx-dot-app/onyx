@@ -93,6 +93,8 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
     CALL_DETAILS_DELAY = 30
     # Gong API limit is 3 calls/sec — stay safely under it
     MIN_REQUEST_INTERVAL = 0.5  # seconds between requests
+    # (connect, read) seconds. A page of transcripts can take a while to arrive.
+    REQUEST_TIMEOUT = (10, 120)
 
     def __init__(
         self,
@@ -121,7 +123,9 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
         if elapsed < self.MIN_REQUEST_INTERVAL:
             time.sleep(self.MIN_REQUEST_INTERVAL - elapsed)
 
-        response = self._session.request(method, url, **kwargs)
+        response = self._session.request(
+            method, url, timeout=self.REQUEST_TIMEOUT, **kwargs
+        )
         self._last_request_time = time.monotonic()
         return response
 

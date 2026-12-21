@@ -1,5 +1,5 @@
-"""Gong's list endpoints are POST. A dropped connection or a transient error
-status on one of them is retried, and does not fail the index attempt."""
+"""Gong's list endpoints are POST. A dropped or stalled connection or a transient
+error status on one of them is retried, and does not fail the index attempt."""
 
 import json
 import socket
@@ -18,6 +18,7 @@ from onyx.connectors.gong.connector import GongConnector
 from onyx.server.security.models import SSRFProtectionLevel
 
 _RESET = -1
+_STALL = -2
 _CALL: dict[str, Any] = {"metaData": {"id": "call1"}}
 
 
@@ -28,6 +29,7 @@ class _GongServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), _GongHandler)
         self.outcomes: list[int] = []
         self.requests: list[tuple[str, Any]] = []
+        self.stopping = threading.Event()
 
 
 class _GongHandler(BaseHTTPRequestHandler):
@@ -43,6 +45,9 @@ class _GongHandler(BaseHTTPRequestHandler):
                 socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0)
             )
             self.connection.close()
+            return
+        if outcome == _STALL:
+            self.server.stopping.wait(timeout=30)
             return
         payload = json.dumps(
             {"calls": [_CALL]} if outcome == 200 else {"errors": ["try later"]}
@@ -63,6 +68,7 @@ def server() -> Generator[_GongServer, None, None]:
     try:
         yield gong
     finally:
+        gong.stopping.set()
         gong.shutdown()
         gong.server_close()
 
@@ -71,6 +77,7 @@ def server() -> Generator[_GongServer, None, None]:
 def connector(server: _GongServer, monkeypatch: pytest.MonkeyPatch) -> GongConnector:
     monkeypatch.setattr(Retry, "sleep", lambda *_, **__: None)
     monkeypatch.setattr(GongConnector, "MIN_REQUEST_INTERVAL", 0)
+    monkeypatch.setattr(GongConnector, "REQUEST_TIMEOUT", (5, 0.5))
     # Lets the connector reach the loopback server.
     monkeypatch.setattr(
         "onyx.connectors.outbound_http.get_security_settings",
@@ -84,7 +91,7 @@ def connector(server: _GongServer, monkeypatch: pytest.MonkeyPatch) -> GongConne
     return gong
 
 
-@pytest.mark.parametrize("outcome", [_RESET, 429, 503])
+@pytest.mark.parametrize("outcome", [_RESET, _STALL, 429, 503])
 def test_transient_failure_of_a_post_is_retried(
     server: _GongServer, connector: GongConnector, outcome: int
 ) -> None:
