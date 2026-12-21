@@ -433,6 +433,8 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
         # urllib3 Retry already respects the Retry-After header by default
         # (respect_retry_after_header=True), so on 429 it will sleep for the
         # duration Gong specifies before retrying.
+        # Gong's list endpoints are POST but only read data, so a repeat is
+        # safe. urllib3 does not retry POST by default.
         session.mount(
             self.base_url,
             HTTPAdapter(
@@ -440,6 +442,9 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
                     total=10,
                     backoff_factor=2,
                     status_forcelist=[429, 500, 502, 503, 504],
+                    allowed_methods=Retry.DEFAULT_ALLOWED_METHODS | {"POST"},
+                    # Return the last response, so callers log Gong's error body.
+                    raise_on_status=False,
                 )
             ),
         )
