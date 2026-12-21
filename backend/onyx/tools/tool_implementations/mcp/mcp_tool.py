@@ -704,7 +704,7 @@ class MCPTool(Tool):
                     call_result=view.call_result,
                     files=view.files or None,
                 ),
-                content=json.dumps(view.payload),
+                content=json.dumps(view.payload, ensure_ascii=False),
             )
             outcome = MCPToolCallStatus.SUCCESS
             return response
