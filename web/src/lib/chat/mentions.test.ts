@@ -164,6 +164,14 @@ describe("placeMentions", () => {
     ).toEqual([at("triage", 4), at("code", 16)]);
   });
 
+  it("gives an attached Library file no tile, even with its `/name` in the text", () => {
+    expect(
+      placeMentions("read /duck.md", [
+        { type: "library_file", artifact_id: "f-1", name: "duck.md" },
+      ])
+    ).toEqual([]);
+  });
+
   it("drops a mention whose `/name` is gone", () => {
     expect(placeMentions("/b and /a", [skill("a"), skill("gone")])).toEqual([
       at("a", 7),
@@ -218,6 +226,18 @@ describe("requestMentions", () => {
     expect(
       requestMentions([at("b", 0), skill("a"), at("b", 9), at("a", 4)])
     ).toEqual([skill("b"), skill("a")]);
+  });
+
+  it("sends an attached Library file once, beside the tiles", () => {
+    const file: Mention = {
+      type: "library_file",
+      artifact_id: "f-1",
+      name: "duck.md",
+    };
+    expect(requestMentions([at("a", 0), file, file])).toEqual([
+      skill("a"),
+      file,
+    ]);
   });
 });
 

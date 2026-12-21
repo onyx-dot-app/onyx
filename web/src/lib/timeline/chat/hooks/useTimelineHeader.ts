@@ -5,6 +5,7 @@ import { isGroupEndPacket } from "@/lib/timeline/chat/packetHelpers";
 import type { AwaitingUser } from "@/lib/chat/toolApprovals";
 import {
   IMAGE_GENERATION_TOOL_TYPE,
+  LIBRARY_WRITE_TOOL_TYPE,
   isCodeInterpreterToolType,
   Packet,
   PacketType,
@@ -72,6 +73,8 @@ function stepHeaderText(
       if (isCodeInterpreterToolType(obj.tool_type)) {
         return t("header.executingCode.label");
       }
+      if (obj.tool_type === LIBRARY_WRITE_TOOL_TYPE)
+        return t("header.publishingFiles.label");
       return obj.tool_type === IMAGE_GENERATION_TOOL_TYPE
         ? t("header.generatingImages.label")
         : null;

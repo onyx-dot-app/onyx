@@ -131,7 +131,7 @@ function decided(
 
 async function clickApprove() {
   await setupUser().click(
-    screen.getByRole("button", { name: copy.approveOnce.ariaLabel })
+    screen.getByRole("button", { name: copy.approveOnce.button })
   );
 }
 
@@ -369,7 +369,7 @@ test("an action that asks each time offers no approval for the chat", () => {
     <ToolApprovalCard request={{ ...request, can_approve_for_chat: false }} />
   );
   expect(
-    screen.queryByRole("button", { name: copy.approveChat.tooltip })
+    screen.queryByRole("button", { name: copy.approveChat.button })
   ).not.toBeInTheDocument();
 });
 
@@ -401,7 +401,7 @@ describe("Decision outcomes", () => {
     render(<Harness />);
 
     await setupUser().click(
-      screen.getByRole("button", { name: copy.approveChat.tooltip })
+      screen.getByRole("button", { name: copy.approveChat.button })
     );
 
     await waitFor(() => expectLocalStatus("approved"));
@@ -460,7 +460,7 @@ describe("Decision outcomes", () => {
       copy.submitError
     );
     expect(
-      screen.getByRole("button", { name: copy.approveOnce.ariaLabel })
+      screen.getByRole("button", { name: copy.approveOnce.button })
     ).toBeEnabled();
   });
 });
@@ -551,11 +551,11 @@ describe("A command's app request", () => {
     expect(screen.getByText("/repos/acme/app/issues")).toBeVisible();
     expect(screen.getByText("https://api.github.com")).toBeVisible();
     expect(
-      screen.queryByRole("button", { name: copy.approveChat.tooltip })
+      screen.queryByRole("button", { name: copy.approveChat.button })
     ).not.toBeInTheDocument();
 
     await setupUser().click(
-      screen.getByRole("button", { name: copy.approveCommand.tooltip })
+      screen.getByRole("button", { name: copy.approveCommand.button })
     );
 
     await waitFor(() => expectLocalStatus("approved"));
@@ -590,10 +590,10 @@ describe("A command's app request", () => {
     );
 
     expect(
-      screen.queryByRole("button", { name: copy.approveCommand.tooltip })
+      screen.queryByRole("button", { name: copy.approveCommand.button })
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: copy.approveChat.tooltip })
+      screen.queryByRole("button", { name: copy.approveChat.button })
     ).not.toBeInTheDocument();
   });
 });
@@ -874,7 +874,7 @@ describe("A scheduled task's creation request", () => {
     const taskLink = screen.getByRole("link", { name: taskCopy.openTask });
     expect(taskLink).toHaveAttribute("href", `/app/automations/${taskId}`);
     expect(
-      screen.queryByRole("button", { name: copy.approveChat.tooltip })
+      screen.queryByRole("button", { name: copy.approveChat.button })
     ).not.toBeInTheDocument();
 
     const resume = screen.getByRole("button", {
@@ -932,7 +932,7 @@ describe("A scheduled task's creation request", () => {
     );
     expect(screen.getByText("kind")).toBeVisible();
     expect(
-      screen.getByRole("button", { name: copy.approveOnce.ariaLabel })
+      screen.getByRole("button", { name: copy.approveOnce.button })
     ).toBeVisible();
   });
 
@@ -941,7 +941,7 @@ describe("A scheduled task's creation request", () => {
     renderTask();
 
     expect(
-      screen.queryByRole("button", { name: copy.approveChat.tooltip })
+      screen.queryByRole("button", { name: copy.approveChat.button })
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: taskCopy.openTask })).toBeNull();
     const create = screen.getByRole("button", {

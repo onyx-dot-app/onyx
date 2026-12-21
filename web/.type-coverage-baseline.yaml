@@ -10,6 +10,7 @@
 # Generated file: do not edit by hand.
 total: 99.2
 packages:
+  .: 100
   src: 99.5
   src/app: 99.6
   src/app/admin: 97.2
@@ -86,6 +87,7 @@ packages:
   src/lib/library: 99.3
   src/lib/marketplaces: 100
   src/lib/mcp: 100
+  src/lib/multiModel: 100
   src/lib/navigation: 100
   src/lib/notifications: 100
   src/lib/oauth: 99.4
@@ -141,6 +143,7 @@ packages:
   src/sections/cards: 100
   src/sections/chat: 100
   src/sections/customize: 99.9
+  src/sections/document-sidebar: 99.5
   src/sections/file-preview: 100
   src/sections/input: 99.9
   src/sections/integrations: 100

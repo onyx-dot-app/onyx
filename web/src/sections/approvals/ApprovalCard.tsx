@@ -7,9 +7,12 @@ import { Button, Text, Tooltip } from "@opal/components";
 import RequestCard from "@/sections/approvals/RequestCard";
 import { Section } from "@opal/layouts";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
+import { SvgShield } from "@opal/icons";
 import type { RichStr } from "@opal/types";
 import type { ApprovalSubmitDecision } from "@/lib/approvals/types";
 import { STEP_ICONS } from "@/lib/timeline/icons";
+
+const RunningIcon = STEP_ICONS.running;
 
 export interface ApprovalCardAction {
   id: string;
@@ -37,8 +40,11 @@ interface ApprovalCardContentProps {
   subtitle?: string | RichStr;
   /** A summary in the footer, above the decisions. */
   footerSummary?: React.ReactNode;
-  /** Replaces "Approve once" for an action with its own verb. */
-  approveLabel?: { button: string | RichStr; ariaLabel: string };
+  /**
+   * Replaces "Approve once" for an action with its own verb. An `ariaLabel`
+   * must hold the button's text (WCAG 2.5.3, label in name).
+   */
+  approveLabel?: { button: string | RichStr; ariaLabel?: string };
   /** ISO 8601 deadline shown while the request waits. */
   expiresAt?: string | null;
   /**
@@ -223,6 +229,9 @@ export default function ApprovalCard({
   return (
     <RequestCard
       title={title}
+      // The icon spins only while a decision is sent: the card waits for a
+      // person, not Onyx.
+      icon={submitting ? RunningIcon : SvgShield}
       announcement={
         deadlineTime
           ? t("header.requiredBy", { headline, time: deadlineTime })
@@ -270,9 +279,7 @@ export default function ApprovalCard({
                   size="sm"
                   disabled={submitting}
                   onClick={() => void decide("approve_once")}
-                  aria-label={
-                    approveLabel?.ariaLabel ?? t("approveOnce.ariaLabel")
-                  }
+                  aria-label={approveLabel?.ariaLabel}
                 >
                   {approveLabel?.button ?? t("approveOnce.button")}
                 </Button>
@@ -286,7 +293,6 @@ export default function ApprovalCard({
                       size="sm"
                       disabled={submitting}
                       onClick={() => void decide(scope.decision)}
-                      aria-label={t(`${sessionCopy}.tooltip`)}
                     >
                       {t(`${sessionCopy}.button`)}
                     </Button>

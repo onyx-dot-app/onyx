@@ -138,6 +138,64 @@ function stepIcon(): unknown {
 
 describe("CustomToolRenderer", () => {
   test.each([
+    ["library_manage_library", "Manage Published Files"],
+    ["artifact", "Published Files"],
+  ])(
+    "a %s call that saved a chat file says it saved the file to the Library",
+    (toolName, displayName) => {
+      const result = JSON.stringify({
+        results: [
+          {
+            operation: "save_to_library",
+            ok: true,
+            library_file_id: "7a3c9e1b-4d2f-4b8a-9c6e-2f1a0b9c8d7e",
+            file_name: "count_to_10 (2).py",
+          },
+        ],
+      });
+      renderPackets(
+        packets(null, toolName, displayName).map((packet) =>
+          packet.obj.type === PacketType.CUSTOM_TOOL_DELTA
+            ? ({
+                ...packet,
+                obj: { ...packet.obj, data: result },
+              } as CustomToolPacket)
+            : packet
+        )
+      );
+
+      expect(
+        screen.getByText("Saved count_to_10 (2).py to the Library")
+      ).toBeInTheDocument();
+    }
+  );
+
+  test("a call whose save failed says only that the tool ran", () => {
+    const result = JSON.stringify({
+      results: [
+        { operation: "rename", ok: true, file_name: "notes.md" },
+        { operation: "save_to_library", ok: false, error: "Not found" },
+      ],
+    });
+    renderPackets(
+      packets(null, "library_manage_library", "Manage Published Files").map(
+        (packet) =>
+          packet.obj.type === PacketType.CUSTOM_TOOL_DELTA
+            ? ({
+                ...packet,
+                obj: { ...packet.obj, data: result },
+              } as CustomToolPacket)
+            : packet
+      )
+    );
+
+    expect(screen.queryByText(/to the Library/)).toBeNull();
+    expect(
+      screen.getByText("Executed Manage Published Files")
+    ).toBeInTheDocument();
+  });
+
+  test.each([
     [null, "null"],
     ["", '""'],
   ])("shows a structured %p result as %s", (value, shown) => {

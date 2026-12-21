@@ -12186,6 +12186,9 @@
         "integrationsGroup": {
           "label": "Intégrations"
         },
+        "libraryGroup": {
+          "label": "Bibliothèque"
+        },
         "manageSkills": {
           "label": "Gérer les compétences"
         }
@@ -13130,6 +13133,14 @@
               }
             }
           },
+          "document": {
+            "named": {
+              "status": "{action, select, edit {{phase, select, running {Modification de **{name}**...} failed {Impossible de modifier **{name}**} other {**{name}** modifié}}} other {{phase, select, running {Rédaction de **{name}**...} failed {Impossible d’enregistrer **{name}**} other {**{name}** rédigé}}}}"
+            },
+            "unnamed": {
+              "status": "{action, select, edit {{phase, select, running {Modification du document...} failed {Impossible de modifier le document} other {Document modifié}}} other {{phase, select, running {Rédaction du document...} failed {Impossible d’enregistrer le document} other {Document rédigé}}}}"
+            }
+          },
           "browser": {
             "open": {
               "status": "{phase, select, running {Ouverture de **{target}**} failed {Impossible d’ouvrir **{target}**} canceled {Annulé} other {**{target}** ouvert}}"
@@ -14033,6 +14044,14 @@
       "card": {
         "preview": {
           "ariaLabel": "Aperçu de {name}"
+        },
+        "openInLibrary": {
+          "tooltip": "Ouvrir dans la bibliothèque"
+        },
+        "saveToLibrary": {
+          "tooltip": "Enregistrer dans la bibliothèque",
+          "saved": "{name} enregistré dans la bibliothèque",
+          "error": "Impossible d'enregistrer le fichier dans la bibliothèque."
         }
       },
       "panel": {
@@ -15105,7 +15124,6 @@
         "tooltip": "Approuver maintenant et autoriser cette action sans redemander jusqu'à la fin de la commande"
       },
       "approveOnce": {
-        "ariaLabel": "Approuver cette action une fois",
         "button": "Approuver une fois"
       },
       "approveSession": {

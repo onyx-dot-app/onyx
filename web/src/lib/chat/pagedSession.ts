@@ -5,6 +5,7 @@ import { CHAT_PAGE_SIZE, chatPageUrl } from "@/lib/chat/pageUrl";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import {
   addLoadedPublishedFiles,
+  cacheLoadedArtifactFiles,
   startChatLoad,
 } from "@/lib/chat/publishedFiles";
 import { fetchSettledChatSession } from "@/lib/chat/sessionReadiness";
@@ -180,6 +181,7 @@ export async function reloadChatPublishedFiles(
     useChatSessionStore.getState().sessions.get(sessionId)?.messageTree
   );
   const page = await fetchSettledChatSession(sessionId);
+  cacheLoadedArtifactFiles(page);
   const store = useChatSessionStore.getState();
   const session = store.sessions.get(sessionId);
   if (!session) return;

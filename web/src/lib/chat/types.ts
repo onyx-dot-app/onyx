@@ -1,4 +1,10 @@
-import type { SkillMention } from "@onyx-ai/shared/api";
+import type {
+  LibraryFileMention,
+  LibraryFolderMention,
+  RecordedLibraryFileMention,
+  RecordedLibraryFolderMention,
+  SkillMention,
+} from "@onyx-ai/shared/api";
 import type { ChatStream, FileDescriptor, Message } from "@/app/app/types";
 import type { LLMOverride } from "@/app/app/services/lib";
 import type { ProjectFile } from "@/lib/projects/types";
@@ -12,10 +18,17 @@ export interface IntegrationMention {
   name: string;
 }
 
-/** What the user tagged in a message with `/`. Mirrors `Mention` in
+/** What the user tagged in a message with `/`, or a Library file or folder
+ * attached to it, which has no `/name` in the text. Mirrors `Mention` in
  * `backend/onyx/chat/mention_models.py`: each kind is one member of the union
  * on `type`. */
-export type Mention = SkillMention | IntegrationMention;
+export type Mention = TileMention | LibraryMention;
+
+/** A Library file or folder attached to a message. It shows as a card. */
+export type LibraryMention = LibraryFileMention | LibraryFolderMention;
+
+/** A mention that shows as a `/name` tile in its message's text. */
+export type TileMention = SkillMention | IntegrationMention;
 
 /** The most distinct mentions one message can send. Mirrors
  * `MAX_MENTIONS_PER_MESSAGE` in `backend/onyx/chat/mention_models.py`. */
@@ -39,7 +52,11 @@ export interface RecordedIntegrationMention extends IntegrationMention {
 
 /** A mention as its question's turn resolved it. Mirrors `RecordedMention`
  * in `backend/onyx/chat/mention_models.py`. */
-export type RecordedMention = RecordedSkillMention | RecordedIntegrationMention;
+export type RecordedMention =
+  | RecordedSkillMention
+  | RecordedIntegrationMention
+  | RecordedLibraryFileMention
+  | RecordedLibraryFolderMention;
 
 /** A mention as a question holds it: one per picked tile, with `index`, where
  * its `/name` starts in the message. A mention known only from the server,
@@ -48,7 +65,7 @@ export type RecordedMention = RecordedSkillMention | RecordedIntegrationMention;
 export type ComposedMention = Mention & { index?: number };
 
 /** A mention at a known place in its message. */
-export type PlacedMention = Mention & { index: number };
+export type PlacedMention = TileMention & { index: number };
 
 /** A question as the user wrote it: its text and what the user tagged in it.
  * Mentions come only from the `/` menu; the text holds an `/name` for each,

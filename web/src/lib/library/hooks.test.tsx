@@ -1,12 +1,14 @@
 import { act, renderHook, waitFor } from "@tests/setup/test-utils";
 import type { ChatArtifactFile } from "@/lib/chat/publishedFiles";
 import {
+  filterLibraryPickerEntries,
   useLibraryDrives,
   useLibrarySearch,
   useNewSessionLibraryFile,
 } from "@/lib/library/hooks";
 import { LIVE_FILE } from "@/lib/library/live/testUtils";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import type { LibraryChild } from "@/lib/library/types";
 
 const ROOT = { id: "root-1", name: "My files" };
 
@@ -160,5 +162,40 @@ describe("useNewSessionLibraryFile", () => {
     rerender({ onNewSession: false });
 
     expect(result.current.mention).toBeNull();
+  });
+});
+
+describe("filterLibraryPickerEntries", () => {
+  function names(query: string, ...found: string[]): string[] {
+    const library = found.map((name, index) => ({
+      kind: "library" as const,
+      item: { kind: "file", id: `f-${index}`, name } as LibraryChild,
+    }));
+    return (
+      filterLibraryPickerEntries(
+        { skills: [], integrations: [], library },
+        query
+      ).library ?? []
+    ).map((entry) => entry.item.name);
+  }
+
+  test("splits the query and drops stopwords as the server's search does", () => {
+    expect(names("budget,2026", "budget-2026.md")).toEqual(["budget-2026.md"]);
+    expect(names("the plan for 2026", "plan 2026.md")).toEqual([
+      "plan 2026.md",
+    ]);
+    expect(names("what's new", "new hires.md")).toEqual(["new hires.md"]);
+  });
+
+  test("keeps the stopwords of a query that has only stopwords", () => {
+    expect(names("the", "the end.md", "plan.md")).toEqual(["the end.md"]);
+  });
+
+  test("ranks a name with a word that starts with the first term after a name that starts with the query", () => {
+    expect(names("plan", "my plan.md", "airplane.md", "plans.md")).toEqual([
+      "plans.md",
+      "my plan.md",
+      "airplane.md",
+    ]);
   });
 });

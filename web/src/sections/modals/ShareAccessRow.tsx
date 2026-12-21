@@ -123,8 +123,18 @@ export function ShareAccessRow({
           className="min-w-0"
         >
           <IconContainer icon={LeadingIcon} />
-          <Section alignItems="start" height="auto" gap={0} className="min-w-0">
-            {titleSlot ?? (
+          <Section
+            alignItems="stretch"
+            height="auto"
+            gap={0}
+            className="min-w-0"
+          >
+            {titleSlot ? (
+              // A dropdown trigger keeps its own width.
+              <Section alignItems="start" height="auto">
+                {titleSlot}
+              </Section>
+            ) : (
               <Text
                 font="main-ui-action"
                 color="text-04"
@@ -136,7 +146,12 @@ export function ShareAccessRow({
             )}
             {description && (
               <div className={titleSlot ? "ps-2" : undefined}>
-                <Text as="p" font="secondary-body" color="text-03">
+                <Text
+                  as="p"
+                  font="secondary-body"
+                  color="text-03"
+                  wordWrap="wrap-anywhere"
+                >
                   {description}
                 </Text>
               </div>
