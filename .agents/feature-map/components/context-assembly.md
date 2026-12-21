@@ -541,10 +541,8 @@ request again with those markers, and the rest of the run does the same.
 
 ## Known issues
 
-- **`COMPRESSION_TRIGGER_RATIO` is a false lead.** `configs/chat_configs.py`
-  still reads it, but nothing uses it. The trigger is a constant in
-  `agents/compaction.py`. `LOG_ONYX_MODEL_INTERACTIONS` in
-  `configs/app_configs.py` is also read but unused, and logs nothing.
+- **`LOG_ONYX_MODEL_INTERACTIONS` does nothing.** `configs/app_configs.py`
+  still reads it, but nothing uses it, and it logs nothing.
 - **A context-limit failure looks like an unknown error.** The user sees a
   retryable "unexpected error" when the fixed parts do not fit
   ([[#fixed-parts-must-fit]]).
@@ -602,8 +600,7 @@ request again with those markers, and the rest of the run does the same.
   `backend/tests/external_dependency_unit/answer/test_chat_compaction.py`: it
   patches `get_llm_for_persona` with a scripted model, sends a long turn, then
   lowers the model's `max_input_tokens` so the next turn compacts. A `SUMMARY`
-  row appears in `chat_message` with its parent on the response. Setting
-  `COMPRESSION_TRIGGER_RATIO` does nothing.
+  row appears in `chat_message` with its parent on the response.
 
 ---
 

@@ -492,7 +492,6 @@ TRACK_EXTERNAL_IDP_EXPIRY = (
 #####
 # DB Configs
 #####
-DOCUMENT_INDEX_NAME = "danswer_index"
 
 OPENSEARCH_HOST = os.environ.get("OPENSEARCH_HOST") or "localhost"
 OPENSEARCH_REST_API_PORT = int(os.environ.get("OPENSEARCH_REST_API_PORT") or 9200)
@@ -1898,9 +1897,6 @@ USER_USAGE_TRACKING_ENABLED = (
     os.environ.get("USER_USAGE_TRACKING_ENABLED", "true").lower() != "false"
 )
 
-CUSTOM_ANSWER_VALIDITY_CONDITIONS = json.loads(
-    os.environ.get("CUSTOM_ANSWER_VALIDITY_CONDITIONS", "[]")
-)
 
 SYSTEM_RECURSION_LIMIT = int(os.environ.get("SYSTEM_RECURSION_LIMIT") or "1000")
 
@@ -1936,11 +1932,6 @@ AUTO_LLM_CONFIG_URL = os.environ.get(
 # These environment variables will be deprecated soon.
 # To configure image generation, please visit the Image Generation page in the Admin Panel.
 #####
-# Azure Image Configurations
-AZURE_IMAGE_API_VERSION = os.environ.get("AZURE_IMAGE_API_VERSION")
-AZURE_IMAGE_API_KEY = os.environ.get("AZURE_IMAGE_API_KEY")
-AZURE_IMAGE_API_BASE = os.environ.get("AZURE_IMAGE_API_BASE")
-AZURE_IMAGE_DEPLOYMENT_NAME = os.environ.get("AZURE_IMAGE_DEPLOYMENT_NAME")
 
 IMAGE_MODEL_NAME = os.environ.get("IMAGE_MODEL_NAME", "gpt-image-2.5-flare")
 IMAGE_MODEL_PROVIDER = os.environ.get("IMAGE_MODEL_PROVIDER", "openai")
