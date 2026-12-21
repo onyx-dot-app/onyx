@@ -25,6 +25,7 @@ from onyx.db.oauth_provider import (
     list_oauth_provider_grants,
     oauth_provider_owner_is_member,
     oauth_provider_owner_snapshot,
+    oauth_provider_user_at_client_limit,
     revoke_oauth_provider_grant__no_commit,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -53,7 +54,10 @@ from onyx.server.oauth_provider.models import (
     OAuthConsentInfo,
     OAuthConsentResult,
 )
-from onyx.server.oauth_provider.provider import OnyxOAuthProvider
+from onyx.server.oauth_provider.provider import (
+    CLIENT_LIMIT_MESSAGE,
+    OnyxOAuthProvider,
+)
 from onyx.server.settings.store import load_settings
 from onyx.utils.audit import (
     AuditAction,
@@ -207,6 +211,13 @@ async def consent_details(
     )
 
 
+def _at_client_limit(user_id: UUID, client_id: str) -> bool:
+    with get_session_with_current_tenant() as session:
+        return oauth_provider_user_at_client_limit(
+            session, user_id=user_id, client_id=client_id
+        )
+
+
 @router.post("/consent")
 async def decide_consent(
     payload: OAuthConsentDecision,
@@ -252,6 +263,10 @@ async def decide_consent(
             OnyxErrorCode.INVALID_INPUT,
             "Client redirect changed; restart authorization",
         ) from error
+    # The token exchange checks again under a lock. This check shows the user
+    # the error before the client gets a code that it cannot redeem.
+    if await run_in_threadpool(_at_client_limit, user.id, pending.client_id):
+        raise OnyxError(OnyxErrorCode.RATE_LIMITED, CLIENT_LIMIT_MESSAGE)
     code = await run_in_threadpool(
         store_authorization_code,
         StoredOAuthProviderCode(

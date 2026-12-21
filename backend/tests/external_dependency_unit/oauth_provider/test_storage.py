@@ -720,7 +720,7 @@ def test_catalog_client_roundtrip_uses_catalog_and_restores_tenant_context() -> 
     token = CURRENT_TENANT_ID_CONTEXTVAR.set("nondefault_storage_tenant")
     try:
         try:
-            register_oauth_provider_client(_client_information(client_id))
+            register_oauth_provider_client(_client_information(client_id), source=None)
             stored = get_oauth_provider_client(client_id)
         finally:
             _delete_catalog_client(client_id)
@@ -737,7 +737,8 @@ def test_register_client_rejects_client_secret() -> None:
 
     with pytest.raises(ValueError, match="Only public OAuth provider clients"):
         register_oauth_provider_client(
-            _client_information(client_id, client_secret="not-supported")
+            _client_information(client_id, client_secret="not-supported"),
+            source=None,
         )
 
 
@@ -749,7 +750,8 @@ def test_register_client_rejects_non_none_auth_method() -> None:
             _client_information(
                 client_id,
                 token_endpoint_auth_method="client_secret_post",
-            )
+            ),
+            source=None,
         )
 
 
@@ -758,7 +760,7 @@ def test_register_client_rejects_overlong_name() -> None:
 
     with pytest.raises(ValueError, match="client name exceeds"):
         register_oauth_provider_client(
-            _client_information(client_id, client_name="x" * 257)
+            _client_information(client_id, client_name="x" * 257), source=None
         )
 
 
