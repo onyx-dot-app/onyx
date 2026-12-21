@@ -46,11 +46,20 @@ type AppPositionType =
   | { location: "agent" | "project"; id: number }
   // A prompt fills the new session's input without sending it, and
   // `artifactId` opens a file in its right panel.
-  | { location: "new-session"; userPrompt?: string; artifactId?: string }
+  | {
+      location: "new-session";
+      userPrompt?: string;
+      artifactId?: string;
+    }
   // A chat someone shared, opened read-only.
   | { location: "shared-chat"; id: string }
   | {
-      location: "more-agents" | "user-settings" | "customize" | "automations";
+      location:
+        | "more-agents"
+        | "user-settings"
+        | "customize"
+        | "automations"
+        | "library";
     }
   // The admin panel, which is not a page of the app. The URL names it from
   // the click, while the app's chrome is still mounted.
@@ -92,6 +101,8 @@ function hrefFor(value: AppPositionType): Route {
       return "/app/customize";
     case "automations":
       return "/app/automations";
+    case "library":
+      return "/app/library";
     case "user-settings":
       return "/app/settings";
     case "admin":

@@ -10,6 +10,7 @@ import type {
   ChatArtifactAccess,
   ChatArtifactFile,
 } from "@/lib/chat/publishedFiles";
+import type { LibraryFileView } from "@/lib/library/types";
 import {
   buildMockPublishFilesStream,
   MockPublishedFile,
@@ -225,6 +226,67 @@ test.describe("Published files", () => {
     const cardBox = await chatPage.publishedFileCard("Q3 report").boundingBox();
     expect(cardBox!.y).toBeGreaterThan(answerBox!.y);
     await chatPage.expectPublishedFilePreview("Q3 report", REPORT_TEXT);
+  });
+
+  test("a published file stays in its chat until the user saves it to the Library", async ({
+    page,
+    chatPage,
+  }) => {
+    const artifactId = "3e7a1c5b-9d2f-4a6e-8b0c-7f1e2d3c4b5a";
+    const file: MockPublishedFile = {
+      ...report("published-file-save", "Q3 report"),
+      artifactId,
+    };
+    const libraryFile: LibraryFileView = {
+      id: artifactId,
+      name: file.name,
+      folder_id: "root-1",
+      newest_version: 1,
+      file_id: file.fileId,
+      size: file.size,
+      mime_type: file.mimeType,
+      updated_at: new Date().toISOString(),
+      searchable: true,
+      breadcrumb: [{ id: "root-1", name: "root" }],
+      origin_chat_id: null,
+      origin_chat_owned: true,
+    };
+    let saved = false;
+    // A chat file has no Library file until the save. The routes stand in
+    // for a chat that the mock stream did not save.
+    await page.route(`**/api/chat/artifacts/${artifactId}*`, (route) => {
+      const body: ChatArtifactFile = {
+        file_id: file.fileId,
+        name: file.name,
+        title: file.title,
+        path: file.path,
+        display_path: file.displayPath,
+        size: file.size,
+        mime_type: file.mimeType,
+        artifact_id: artifactId,
+        version: file.version,
+        thumbnail_file_id: null,
+        chat_id: "chat-1",
+        access: "owner",
+        library: saved ? libraryFile : null,
+      };
+      return route.fulfill({ status: 200, json: body });
+    });
+    await page.route(`**/api/library/files/${artifactId}/save`, (route) => {
+      saved = true;
+      return route.fulfill({ status: 200, json: libraryFile });
+    });
+    await chatPage.goto();
+    await mockFile(page, file);
+    await mockChatEndpoint(page, buildMockPublishFilesStream([file], MESSAGE));
+
+    await sendMessage(page, "Write the quarterly report");
+    await chatPage.expectChatOnlyFileCard("Q3 report");
+
+    await chatPage.saveFileToLibrary("Q3 report", artifactId);
+    await expect(
+      page.getByText(`Saved ${file.name} to the Library`)
+    ).toBeVisible();
   });
 
   test("a reply shows five cards, and a button shows all its files in the panel", async ({
@@ -780,6 +842,7 @@ test.describe("Artifact links", () => {
       thumbnail_file_id: null,
       chat_id: chatId,
       access,
+      library: null,
     };
     await page.route(`**/api/chat/artifacts/${ARTIFACT_ID}*`, (route) =>
       route.fulfill({ status: 200, json: body })

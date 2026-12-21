@@ -7,6 +7,9 @@ import type { BackendChatSession } from "@/app/app/types";
 import type { MessageTreeState } from "@/app/app/services/messageTree";
 import { type CachedRead, readOnce } from "@/lib/chat/packetReads";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
+import type { LibraryFileView } from "@/lib/library/types";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import { mutate } from "swr";
 
 const publishedFileReads = new WeakMap<Packet[], CachedRead<PublishedFile[]>>();
 const PUBLISH_END_PACKETS: ReadonlySet<string> = new Set([
@@ -91,6 +94,21 @@ export function addLoadedPublishedFiles(
       ),
     ]),
   };
+}
+
+/**
+ * Puts the artifact reads that a load of the chat gives into the cache of
+ * `useChatArtifact`, so the chat's file cards make no request of their own.
+ */
+export function cacheLoadedArtifactFiles(
+  page: Pick<BackendChatSession, "artifact_files">
+): void {
+  for (const file of page.artifact_files ?? []) {
+    if (!file.artifact_id) continue;
+    void mutate(SWR_KEYS.chatArtifact(file.artifact_id, null), file, {
+      revalidate: false,
+    });
+  }
 }
 
 /**
@@ -220,37 +238,14 @@ export function filesSharingALabel(
  */
 export type ChatArtifactAccess = "owner" | "chat_reader" | "file_only";
 
-/** A version of a published file, with the chat that owns it. */
-export interface ChatArtifactFile extends PublishedFile {
-  chat_id: string;
-  access: ChatArtifactAccess;
-}
-
-/** An artifact link's artifact and version (null: the newest). */
-export interface ArtifactLink {
-  artifactId: string;
-  version: number | null;
-}
-
-const ARTIFACT_LINK_PATH =
-  /^\/app\/artifacts\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/v(\d+))?\/?$/i;
-
 /**
- * The artifact that `href` links to, on any origin, or null for any other
- * link. The backend's WEB_DOMAIN can differ from the page's origin, and the
- * metadata request checks access either way.
+ * A version of a published file, with the chat that owns it. A file opened
+ * alone can have no chat: its chat was deleted. `library` is the Library file
+ * when the user can read it there.
  */
-export function parseArtifactLink(href: string): ArtifactLink | null {
-  let pathname: string;
-  try {
-    pathname = new URL(href, "http://localhost").pathname;
-  } catch {
-    return null;
-  }
-  const match = ARTIFACT_LINK_PATH.exec(pathname);
-  if (!match?.[1]) return null;
-  return {
-    artifactId: match[1],
-    version: match[2] === undefined ? null : Number(match[2]),
-  };
-}
+export type ChatArtifactFile = PublishedFile & {
+  library: LibraryFileView | null;
+} & (
+    | { access: Exclude<ChatArtifactAccess, "file_only">; chat_id: string }
+    | { access: "file_only"; chat_id: string | null }
+  );

@@ -5,9 +5,12 @@ import { MemoizedAnchor } from "@/lib/timeline/chat/message/MemoizedTextComponen
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import type { ChatArtifactFile } from "@/lib/chat/publishedFiles";
 import { CHAT_FILES_PANEL } from "@/sections/chat/ChatRightPanel";
-import { PublishedFilesPanelContext } from "@/sections/chat/PublishedFileCards";
+import { PublishedFilesPanelContext } from "@/lib/chat/filesPanel";
 import { OnyxDocument } from "@/lib/search/types";
 import { ValidSources } from "@/lib/connectors/types/source";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import { DEFAULT_SETTINGS } from "@/lib/settings/hooks";
+import type { LibraryFileView } from "@/lib/library/types";
 
 const FILE_ID = "3f2a9c1e-0000-4000-8000-000000000000";
 const FILE_URL = `https://onyx.example.com/api/chat/file/${FILE_ID}`;
@@ -168,6 +171,7 @@ const ARTIFACT_V1: ChatArtifactFile = {
   thumbnail_file_id: null,
   chat_id: "a",
   access: "owner",
+  library: null,
 };
 
 const ARTIFACT_V2: ChatArtifactFile = {
@@ -268,4 +272,132 @@ describe("artifact link", () => {
     await act(async () => answerV1?.(ARTIFACT_V1));
     expect(fileTabs("a")).toEqual([{ file: ARTIFACT_V2, pinned: true }]);
   });
+});
+
+describe("artifact link to a Library file", () => {
+  const LIBRARY_ID = "7c3e5a1b-0000-4000-8000-000000000000";
+  const LIBRARY_FILE: LibraryFileView = {
+    id: LIBRARY_ID,
+    name: "report.md",
+    folder_id: "root-1",
+    newest_version: 2,
+    file_id: "blob-2",
+    size: 10,
+    mime_type: "text/markdown",
+    updated_at: "2026-11-01T12:00:00Z",
+    searchable: true,
+    breadcrumb: [{ id: "root-1", name: "My files" }],
+    origin_chat_id: null,
+    origin_chat_owned: false,
+  };
+  const LINK = `https://onyx.example.com/app/artifacts/${LIBRARY_ID}/v1`;
+  let fetchSpy: jest.SpyInstance;
+
+  /** The app URL that a click went to, in the history. */
+  const here = () => window.location.pathname + window.location.search;
+
+  beforeEach(() => {
+    window.history.replaceState(null, "", "/app");
+    fetchSpy = jest
+      .spyOn(global, "fetch")
+      .mockRejectedValue(new Error("no request expected"));
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  /** The link in a chat whose card read `file`. */
+  function renderLink(file: LibraryFileView | undefined, withPanel = true) {
+    render(
+      <PublishedFilesPanelContext.Provider
+        value={withPanel ? { ...CHAT_FILES_PANEL, chatId: "a" } : null}
+      >
+        <MemoizedAnchor href={LINK} updatePresentingDocument={jest.fn()}>
+          the report
+        </MemoizedAnchor>
+      </PublishedFilesPanelContext.Provider>,
+      {
+        swrConfig: {
+          fallback: {
+            [SWR_KEYS.settings]: {
+              ...DEFAULT_SETTINGS,
+              ee_features_enabled: false,
+            },
+          },
+          provider: () =>
+            new Map(
+              file
+                ? [
+                    [
+                      SWR_KEYS.chatArtifact(LIBRARY_ID, null),
+                      { data: { library: file } },
+                    ],
+                  ]
+                : []
+            ),
+        },
+      }
+    );
+    return screen.getByRole("link", { name: "the report" });
+  }
+
+  test("with no panel, a plain click goes to the Library page, at the version", async () => {
+    const link = renderLink(LIBRARY_FILE, false);
+    await userEvent.click(link);
+
+    expect(here()).toBe(`/app/library/files/${LIBRARY_ID}?version=1`);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["Meta", { metaKey: true }],
+    ["Control", { ctrlKey: true }],
+    ["Shift", { shiftKey: true }],
+    ["Alt", { altKey: true }],
+  ])("a %s click keeps the link's new tab", (_key, modifier) => {
+    const link = renderLink(LIBRARY_FILE);
+    const click = new MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      ...modifier,
+    });
+    act(() => {
+      link.dispatchEvent(click);
+    });
+
+    expect(click.defaultPrevented).toBe(false);
+    expect(here()).toBe("/app");
+  });
+
+  test("a middle click keeps the link's new tab", () => {
+    const link = renderLink(LIBRARY_FILE);
+    const click = new MouseEvent("auxclick", {
+      bubbles: true,
+      cancelable: true,
+      button: 1,
+    });
+    act(() => {
+      link.dispatchEvent(click);
+    });
+
+    expect(click.defaultPrevented).toBe(false);
+    expect(here()).toBe("/app");
+  });
+
+  test.each([
+    ["the page read the file", LIBRARY_FILE],
+    ["the page did not read the file", undefined],
+  ])(
+    "a plain click stays in the chat and opens the panel when %s",
+    async (_case, file) => {
+      const link = renderLink(file);
+      await userEvent.click(link);
+
+      expect(here()).toBe("/app");
+      // The panel reads the artifact's metadata.
+      expect(fetchSpy).toHaveBeenCalledWith(
+        SWR_KEYS.chatArtifact(LIBRARY_ID, 1)
+      );
+    }
+  );
 });

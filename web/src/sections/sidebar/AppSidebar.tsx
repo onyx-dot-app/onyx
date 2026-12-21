@@ -105,6 +105,7 @@ import { useSidebarWindow, useWindowHomes } from "@/lib/sidebar/hooks";
 import AdminSidebarContent from "@/sections/sidebar/AdminSidebarContent";
 import AppRail from "@/sections/sidebar/AppRail";
 import AgentsSidebarContent from "@/sections/sidebar/AgentsSidebarContent";
+import LibrarySidebarContent from "@/sections/library/LibrarySidebarContent";
 import CustomizeSidebarContent from "@/sections/customize/CustomizeSidebarContent";
 import SettingsSidebarContent from "@/sections/settings/SettingsSidebarContent";
 import ReadOnlyCard from "@/sections/playground-trial/ReadOnlyCard";
@@ -460,6 +461,7 @@ export default function AppSidebar() {
     "scheduled",
     "customize",
     "settings",
+    "library",
     "admin",
   ].includes(shownWindow);
   const activeSidebarTab = useAppPosition();
@@ -531,6 +533,11 @@ export default function AppSidebar() {
             <>
               <BrandedSidebarHeader railWindow="scheduled" />
               <ScheduledTasksSidebarContent />
+            </>
+          ) : shownWindow === "library" ? (
+            <>
+              <BrandedSidebarHeader railWindow="library" />
+              <LibrarySidebarContent />
             </>
           ) : shownWindow === "customize" ? (
             <>

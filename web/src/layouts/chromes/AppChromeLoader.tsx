@@ -1,6 +1,8 @@
 "use client";
 
 import { PageLoader } from "@opal/loaders";
+import { LIBRARY_PATH } from "@/lib/library/paths";
+import { LibraryRouteLoading } from "@/sections/library/LibraryShell";
 import { usePathname } from "@opal/navigation";
 import { AdminChromeLoader } from "@/layouts/chromes/AdminChromeLoader";
 import {
@@ -42,6 +44,8 @@ export function AppChromeLoader({ chatFrame = false }: AppChromeLoaderProps) {
   if (pathname === "/app/settings" || pathname.startsWith("/app/settings/"))
     return <SettingsPagesLoading />;
   if (pathname === "/app/automations") return <AutomationsLoading />;
+  if (pathname === LIBRARY_PATH || pathname.startsWith(`${LIBRARY_PATH}/`))
+    return <LibraryRouteLoading />;
   const customizeTab = customizeListTab(pathname);
   if (customizeTab) return <CustomizeListLoading tab={customizeTab} />;
   if (
