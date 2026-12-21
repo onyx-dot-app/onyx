@@ -6,6 +6,7 @@ import hashlib
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
+from enum import Enum
 from urllib.parse import quote
 
 from pydantic import BaseModel, ConfigDict
@@ -205,6 +206,15 @@ class EmailSequence(BaseModel):
         ]
         digest = hashlib.sha256(",".join(parts).encode()).hexdigest()[:8]
         return f"{self.name}:{digest}"
+
+
+class ClaimResult(str, Enum):
+    """What a claim on an email for a person found."""
+
+    CLAIMED = "claimed"
+    SENT_ALREADY = "sent_already"
+    OPTED_OUT = "opted_out"
+    TOO_SOON = "too_soon"
 
 
 class OptOut(BaseModel):

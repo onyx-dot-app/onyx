@@ -1,7 +1,8 @@
 """Routes the control plane calls on the data plane: product gating, tier
-updates, tenant decommission, playground usage limits and the playground tenant
-delete. Mounted on every multi-tenant deployment, the playground included. The
-billing routes in billing_api.py are not."""
+updates, the emails it asks the data plane to send, tenant decommission,
+playground usage limits and the playground tenant delete. Mounted on every
+multi-tenant deployment, the playground included. The billing routes in
+billing_api.py are not."""
 
 from typing import Literal
 
@@ -16,12 +17,15 @@ from ee.onyx.server.tenants.access import (
     control_plane_decommission_dep,
     control_plane_dep,
 )
+from ee.onyx.server.tenants.control_plane_emails import send_control_plane_email
 from ee.onyx.server.tenants.decommission import (
     check_decommission_eligibility,
     send_decommission_tenant_task,
 )
 from ee.onyx.server.tenants.deleting_tenants import unmark_tenant_deleting
 from ee.onyx.server.tenants.models import (
+    ControlPlaneEmailRequest,
+    ControlPlaneEmailResponse,
     ProductGatingFullSyncRequest,
     ProductGatingRequest,
     ProductGatingResponse,
@@ -111,6 +115,16 @@ def gate_product_full_sync(
     except Exception as e:
         logger.exception("Failed to gate products during full sync")
         return ProductGatingResponse(updated=False, error=str(e))
+
+
+@router.post("/emails")
+def send_email_for_control_plane(
+    email_request: ControlPlaneEmailRequest,
+    _: None = Depends(control_plane_dep),
+) -> ControlPlaneEmailResponse:
+    """Sends an email the control plane names. The response says whether the
+    control plane should ask again later."""
+    return send_control_plane_email(email_request)
 
 
 @router.post("/tier-update")

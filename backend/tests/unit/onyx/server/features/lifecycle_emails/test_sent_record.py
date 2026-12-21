@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 
 from onyx.configs.constants import KV_LIFECYCLE_EMAILS_KEY
-from onyx.server.features.lifecycle_emails.models import SentRecord
+from onyx.server.features.lifecycle_emails.models import ClaimResult, SentRecord
 from onyx.server.features.lifecycle_emails.sent_record import (
     claim,
     load_opt_out,
@@ -27,17 +27,17 @@ pytestmark = pytest.mark.usefixtures("kv")
 
 
 def test_an_email_is_claimed_once() -> None:
-    assert claim(USER_ID, "day1", NOW, GAP)
-    assert not claim(USER_ID, "day1", NOW + 2 * GAP, GAP)
+    assert claim(USER_ID, "day1", NOW, GAP) is ClaimResult.CLAIMED
+    assert claim(USER_ID, "day1", NOW + 2 * GAP, GAP) is ClaimResult.SENT_ALREADY
 
     assert load_sent_record(USER_ID).sent == {"day1": [NOW]}
 
 
 def test_no_claim_within_the_gap_after_another_email() -> None:
-    assert claim(USER_ID, "day1", NOW, GAP)
+    assert claim(USER_ID, "day1", NOW, GAP) is ClaimResult.CLAIMED
 
-    assert not claim(USER_ID, "day3", NOW + GAP / 2, GAP)
-    assert claim(USER_ID, "day3", NOW + GAP, GAP)
+    assert claim(USER_ID, "day3", NOW + GAP / 2, GAP) is ClaimResult.TOO_SOON
+    assert claim(USER_ID, "day3", NOW + GAP, GAP) is ClaimResult.CLAIMED
 
 
 def test_release_lets_the_email_be_claimed_again() -> None:
@@ -45,7 +45,7 @@ def test_release_lets_the_email_be_claimed_again() -> None:
 
     release(USER_ID, "day1")
 
-    assert claim(USER_ID, "day1", NOW, GAP)
+    assert claim(USER_ID, "day1", NOW, GAP) is ClaimResult.CLAIMED
 
 
 def test_release_makes_the_sequences_due_again() -> None:
@@ -117,5 +117,5 @@ def test_an_opt_out_survives_a_rewrite_of_the_sent_record(kv: FakeKvStore) -> No
 def test_an_optional_email_is_not_claimed_after_an_opt_out() -> None:
     opt_out(USER_ID, NOW)
 
-    assert not claim(USER_ID, "nudge", NOW, GAP, optional=True)
-    assert claim(USER_ID, "notice", NOW, GAP)
+    assert claim(USER_ID, "nudge", NOW, GAP, optional=True) is ClaimResult.OPTED_OUT
+    assert claim(USER_ID, "notice", NOW, GAP) is ClaimResult.CLAIMED

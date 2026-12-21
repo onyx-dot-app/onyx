@@ -29,12 +29,26 @@ from onyx.db.notification import batch_create_notifications
 from onyx.db.users import get_active_admin_users
 from onyx.server.features.email_layout.blocks import Paragraph
 from onyx.server.features.email_layout.branding import onyx_branding
-from onyx.server.features.email_layout.layout import render_email
-from onyx.server.features.email_layout.models import Footer
+from onyx.server.features.lifecycle_emails.models import EmailDefinition
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
+
+LICENSE_EXPIRY_EMAIL = EmailDefinition(
+    key="license_expiry",
+    subject="{subject}",
+    heading="{heading}",
+    body=(Paragraph(text="{message}"),),
+    reason="Sent to {recipient} because you are an admin of this Onyx deployment.",
+)
+# Goes to the person who registered a self-hosted license, when the control
+# plane asks.
+LICENSE_EXPIRY_REGISTRANT_EMAIL = LICENSE_EXPIRY_EMAIL.model_copy(
+    update={
+        "reason": "Sent to {recipient} because this address registered an Onyx license."
+    }
+)
 
 
 def _build_trial_copy(
@@ -61,7 +75,7 @@ def _build_trial_copy(
     )
 
 
-def _build_copy(
+def build_license_copy(
     stage: ExpiryWarningStage,
     expires_at: datetime,
     grace_days_remaining: int,
@@ -122,6 +136,20 @@ def _build_copy(
     raise ValueError(f"Unsupported stage for notification copy: {stage}")
 
 
+def send_license_expiry_email(
+    email: EmailDefinition, recipient: str, heading: str, message: str, subject: str
+) -> None:
+    """Sends ``email`` with the copy from ``build_license_copy``, in its order.
+    The license is Onyx's, so the email carries the Onyx wordmark. Raises when
+    the send fails."""
+    rendered = email.render(
+        {"subject": subject, "heading": heading, "message": message},
+        onyx_branding(),
+        recipient,
+    )
+    send_rendered_email(recipient, rendered)
+
+
 def _send_email_for_stage(
     user_email: str, subject: str, heading: str, message: str
 ) -> None:
@@ -130,21 +158,10 @@ def _send_email_for_stage(
             "Email not configured, skipping license expiry email to %s", user_email
         )
         return
-    # The email is about the Onyx license, so it carries the Onyx wordmark.
-    rendered = render_email(
-        onyx_branding(),
-        subject="{subject}",
-        heading="{heading}",
-        blocks=[Paragraph(text="{message}")],
-        fields={"subject": subject, "heading": heading, "message": message},
-        footer=Footer(
-            recipient=user_email,
-            reason="Sent to {recipient} because you are an admin of this Onyx "
-            "deployment.",
-        ),
-    )
     try:
-        send_rendered_email(user_email, rendered)
+        send_license_expiry_email(
+            LICENSE_EXPIRY_EMAIL, user_email, heading, message, subject
+        )
     except Exception:
         logger.exception("Failed to send license expiry email to %s", user_email)
 
@@ -239,7 +256,7 @@ def notify_admins_for_stage(
         stage, expires_at, today, renewal_failed=bool(renewal_error)
     )
     grace_days = get_grace_days_remaining(expires_at)
-    title, description, email_subject = _build_copy(
+    title, description, email_subject = build_license_copy(
         stage, expires_at, grace_days, renewal_error, is_trial
     )
 
@@ -307,7 +324,7 @@ def ensure_license_expiry_notification_for_user(
     today = datetime.now(timezone.utc).date()
     additional_data = _build_additional_data(stage, payload.expires_at, today)
     grace_days = get_grace_days_remaining(payload.expires_at)
-    title, description, _ = _build_copy(
+    title, description, _ = build_license_copy(
         stage, payload.expires_at, grace_days, is_trial=payload.ends_with_trial
     )
 

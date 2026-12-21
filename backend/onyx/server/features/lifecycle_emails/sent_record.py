@@ -13,7 +13,11 @@ from onyx.configs.constants import (
 )
 from onyx.key_value_store.factory import get_kv_store
 from onyx.key_value_store.interface import KvKeyNotFoundError
-from onyx.server.features.lifecycle_emails.models import OptOut, SentRecord
+from onyx.server.features.lifecycle_emails.models import (
+    ClaimResult,
+    OptOut,
+    SentRecord,
+)
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_tenant_id
 
@@ -77,29 +81,29 @@ def claim(
     min_gap: timedelta,
     *,
     optional: bool = False,
-) -> bool:
+) -> ClaimResult:
     """Records ``key`` as sent at ``now`` before the send, so it goes once.
-    Refuses when it was sent already, when any email went out less than
-    ``min_gap`` ago, or when ``optional`` and the person has unsubscribed,
-    all read under the person's lock."""
+    Refuses, and says why, when it was sent already, when ``optional`` and the
+    person has unsubscribed, or when any email went out less than ``min_gap``
+    ago, all read under the person's lock."""
 
-    claimed = False
+    result = ClaimResult.CLAIMED
 
     def take(record: SentRecord) -> SentRecord:
-        nonlocal claimed
+        nonlocal result
         last = record.last_sent_at()
-        opted_out = optional and load_opt_out(user_id, refresh_cache=True) is not None
-        if (
-            key in record.sent
-            or opted_out
-            or (last is not None and now - last < min_gap)
-        ):
-            return record
-        claimed = True
-        return record.model_copy(update={"sent": {**record.sent, key: [now]}})
+        if key in record.sent:
+            result = ClaimResult.SENT_ALREADY
+        elif optional and load_opt_out(user_id, refresh_cache=True) is not None:
+            result = ClaimResult.OPTED_OUT
+        elif last is not None and now - last < min_gap:
+            result = ClaimResult.TOO_SOON
+        else:
+            return record.model_copy(update={"sent": {**record.sent, key: [now]}})
+        return record
 
     _change(user_id, take)
-    return claimed
+    return result
 
 
 def release(user_id: UUID, key: str) -> None:

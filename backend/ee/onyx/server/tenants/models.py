@@ -1,10 +1,20 @@
 from datetime import datetime
 from enum import Enum
-from typing import Literal
+from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    computed_field,
+    field_validator,
+)
 
 from ee.onyx.server.license.models import CustomerTier
+from ee.onyx.utils.license_expiry import ExpiryWarningStage
+from onyx.db.engine.tenant_utils import is_workspace_id
 from onyx.db.usage import UsageType
 from onyx.server.settings.models import ApplicationStatus
 from onyx.utils.logger import setup_logger
@@ -251,3 +261,85 @@ class ApproveUserRequest(BaseModel):
 
 class StripePublishableKeyResponse(BaseModel):
     publishable_key: str
+
+
+class ControlPlaneEmailOutcome(str, Enum):
+    """What happened to an email the control plane asked the data plane to send."""
+
+    SENT = "sent"
+    ALREADY_SENT = "already_sent"
+    OPTED_OUT = "opted_out"
+    TOO_SOON = "too_soon"
+    NO_USER = "no_user"
+    TENANT_NOT_FOUND = "tenant_not_found"
+    NOT_CONFIGURED = "not_configured"
+    SEND_FAILED = "send_failed"
+
+
+_RETRYABLE_EMAIL_OUTCOMES = frozenset(
+    {
+        ControlPlaneEmailOutcome.TOO_SOON,
+        ControlPlaneEmailOutcome.NOT_CONFIGURED,
+        ControlPlaneEmailOutcome.SEND_FAILED,
+    }
+)
+
+
+class ControlPlaneEmailResponse(BaseModel):
+    outcome: ControlPlaneEmailOutcome
+
+    @computed_field
+    @property
+    def retry(self) -> bool:
+        """Whether asking again later can change the outcome."""
+        return self.outcome in _RETRYABLE_EMAIL_OUTCOMES
+
+
+class FounderFeedbackEmailRequest(BaseModel):
+    """The founder's request for a short call, to the person who created a
+    workspace."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: Literal["founder_feedback"]
+    recipient: EmailStr
+    tenant_id: str
+    calendar_link: str
+
+    @field_validator("tenant_id")
+    @classmethod
+    def _is_workspace(cls, tenant_id: str) -> str:
+        if not is_workspace_id(tenant_id):
+            raise ValueError("tenant_id does not name a workspace")
+        return tenant_id
+
+    @field_validator("calendar_link")
+    @classmethod
+    def _is_web_link(cls, link: str) -> str:
+        parts = urlsplit(link)
+        if parts.scheme not in ("http", "https") or not parts.netloc:
+            raise ValueError("calendar_link must be an http or https link")
+        return link
+
+
+class LicenseExpiryEmailRequest(BaseModel):
+    """A license expiry warning to the person who registered a self-hosted
+    license. It names no workspace."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: Literal["license_expiry"]
+    recipient: EmailStr
+    stage: Literal[
+        ExpiryWarningStage.T_30D,
+        ExpiryWarningStage.T_14D,
+        ExpiryWarningStage.T_1D,
+        ExpiryWarningStage.GRACE,
+    ]
+    expires_at: datetime
+
+
+ControlPlaneEmailRequest = Annotated[
+    FounderFeedbackEmailRequest | LicenseExpiryEmailRequest,
+    Field(discriminator="key"),
+]

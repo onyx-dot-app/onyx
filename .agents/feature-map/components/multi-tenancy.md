@@ -231,6 +231,22 @@ trial-ended email reaches a tenant in its read-only week.
 `LIFECYCLE_EMAIL_DAY_SECONDS` sets the length of a day, so a test of a
 shortened trial gets every email.
 
+**Control plane emails.** The control plane names an email and gives its facts
+in `POST /tenants/emails` (`ee/onyx/server/tenants/control_plane_api.py`,
+`control_plane_dep`); the data plane writes, lays out and sends it
+(`ee/onyx/server/tenants/control_plane_emails.py:send_control_plane_email`). The
+request is one of two models in `ee/onyx/server/tenants/models.py`, told apart
+by `key`. `founder_feedback` goes to the person who created a workspace: an
+optional lifecycle email with the calendar link as its button, sent once per
+person through `onyx/server/features/lifecycle_emails/engine.py:send_once`, so it shares the one
+email a day with the trial nudges and stops after an unsubscribe.
+`license_expiry` goes to the person who registered a self-hosted license, who
+has no workspace: the admins' license email with another footer reason, the
+same stage copy (`ee/onyx/utils/license_notifications.py:build_license_copy`)
+and the Onyx wordmark. The reply's `outcome` says what happened and `retry`
+whether asking again can change it; the control plane keeps its own record of
+what it asked for.
+
 **Sign-up codes.** When `CLOUD_SIGNUP_CODES` holds codes, a new tenant needs
 one. `ee/onyx/server/tenants/provisioning.py:check_cloud_signup_code` refuses
 with `CLOUD_SIGNUP_CODE_REQUIRED`, which has a page on `/auth/error`. It runs in

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from onyx.configs.app_configs import LIFECYCLE_EMAIL_DAY_SECONDS
 from onyx.db.models import User
 from onyx.server.features.lifecycle_emails.models import (
+    ClaimResult,
     ConditionedEmail,
     EmailDefinition,
     EmailSequence,
@@ -95,6 +96,26 @@ def lifecycle_emails_due(
     return load_sent_record(user_id).due(sequence.check_key(period), now)
 
 
+def send_once(
+    user_id: UUID,
+    user_email: str,
+    email: EmailDefinition,
+    fields: Mapping[str, str],
+    now: datetime,
+) -> ClaimResult:
+    """Claims ``email`` for the person, at most one email a day, then sends it.
+    Returns what the claim found. A failed send is released and raised."""
+    result = claim(user_id, email.key, now, DAY, optional=email.optional)
+    if result is not ClaimResult.CLAIMED:
+        return result
+    try:
+        send_lifecycle_email(user_email, email, fields, user_id)
+    except Exception:
+        release(user_id, email.key)
+        raise
+    return result
+
+
 def run_lifecycle_emails(
     db_session: Session,
     user: User,
@@ -117,16 +138,13 @@ def run_lifecycle_emails(
     sent_key: str | None = None
     if candidates and (last is None or now - last >= DAY):
         email = due_by_condition(db_session, user, candidates)
-        if email is not None and claim(
-            user.id, email.key, now, DAY, optional=email.optional
+        if (
+            email is not None
+            and send_once(
+                user.id, user.email, email.resolve(db_session, user), fields, now
+            )
+            is ClaimResult.CLAIMED
         ):
-            try:
-                send_lifecycle_email(
-                    user.email, email.resolve(db_session, user), fields, user.id
-                )
-            except Exception:
-                release(user.id, email.key)
-                raise
             sent_key = email.key
     store_next_check(
         user.id,

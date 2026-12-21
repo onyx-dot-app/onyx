@@ -11974,6 +11974,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tenants/emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Email For Control Plane
+         * @description Sends an email the control plane names. The response says whether the
+         *     control plane should ask again later.
+         */
+        post: operations["send_email_for_control_plane"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tenants/tier-update": {
         parameters: {
             query?: never;
@@ -16008,6 +16029,21 @@ export interface components {
             /** Contextual Rag Model Configuration Id */
             contextual_rag_model_configuration_id: number | null;
         };
+        /**
+         * ControlPlaneEmailOutcome
+         * @description What happened to an email the control plane asked the data plane to send.
+         * @enum {string}
+         */
+        ControlPlaneEmailOutcome: "sent" | "already_sent" | "opted_out" | "too_soon" | "no_user" | "tenant_not_found" | "not_configured" | "send_failed";
+        /** ControlPlaneEmailResponse */
+        ControlPlaneEmailResponse: {
+            outcome: components["schemas"]["ControlPlaneEmailOutcome"];
+            /**
+             * Retry
+             * @description Whether asking again later can change the outcome.
+             */
+            readonly retry: boolean;
+        };
         /** CostOverride */
         CostOverride: {
             /** Model Configuration Id */
@@ -17952,6 +17988,27 @@ export interface components {
          * @enum {string}
          */
         FolderPosition: "on_top" | "mixed";
+        /**
+         * FounderFeedbackEmailRequest
+         * @description The founder's request for a short call, to the person who created a
+         *     workspace.
+         */
+        FounderFeedbackEmailRequest: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            key: "founder_feedback";
+            /**
+             * Recipient
+             * Format: email
+             */
+            recipient: string;
+            /** Tenant Id */
+            tenant_id: string;
+            /** Calendar Link */
+            calendar_link: string;
+        };
         /** FullModelVersionResponse */
         FullModelVersionResponse: {
             current_settings: components["schemas"]["SavedSearchSettings"];
@@ -19782,6 +19839,33 @@ export interface components {
         /** LanguageRequest */
         LanguageRequest: {
             language: components["schemas"]["SupportedLanguage"] | null;
+        };
+        /**
+         * LicenseExpiryEmailRequest
+         * @description A license expiry warning to the person who registered a self-hosted
+         *     license. It names no workspace.
+         */
+        LicenseExpiryEmailRequest: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            key: "license_expiry";
+            /**
+             * Recipient
+             * Format: email
+             */
+            recipient: string;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "t_30d" | "t_14d" | "t_1d" | "grace";
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
         };
         /** LicenseFetchResponse */
         LicenseFetchResponse: {
@@ -29095,6 +29179,8 @@ export type ConnectorUpdateRequest = components['schemas']['ConnectorUpdateReque
 export type ConnectorWithCredentialCreateRequest = components['schemas']['ConnectorWithCredentialCreateRequest'];
 export type ContainerVersions = components['schemas']['ContainerVersions'];
 export type ContextualRagModelUpdateResponse = components['schemas']['ContextualRagModelUpdateResponse'];
+export type ControlPlaneEmailOutcome = components['schemas']['ControlPlaneEmailOutcome'];
+export type ControlPlaneEmailResponse = components['schemas']['ControlPlaneEmailResponse'];
 export type CostOverride = components['schemas']['CostOverride'];
 export type CostOverrideCreateRequest = components['schemas']['CostOverrideCreateRequest'];
 export type CostOverrideUpdateRequest = components['schemas']['CostOverrideUpdateRequest'];
@@ -29235,6 +29321,7 @@ export type FileToolProgress = components['schemas']['FileToolProgress'];
 export type FileUploadResponse = components['schemas']['FileUploadResponse'];
 export type FindingOption = components['schemas']['FindingOption'];
 export type FolderPosition = components['schemas']['FolderPosition'];
+export type FounderFeedbackEmailRequest = components['schemas']['FounderFeedbackEmailRequest'];
 export type FullModelVersionResponse = components['schemas']['FullModelVersionResponse'];
 export type FullPersonaSnapshot = components['schemas']['FullPersonaSnapshot'];
 export type FullUserSnapshot = components['schemas']['FullUserSnapshot'];
@@ -29369,6 +29456,7 @@ export type LlmProviderView = components['schemas']['LLMProviderView'];
 export type LmStudioFinalModelResponse = components['schemas']['LMStudioFinalModelResponse'];
 export type LmStudioModelsRequest = components['schemas']['LMStudioModelsRequest'];
 export type LanguageRequest = components['schemas']['LanguageRequest'];
+export type LicenseExpiryEmailRequest = components['schemas']['LicenseExpiryEmailRequest'];
 export type LicenseFetchResponse = components['schemas']['LicenseFetchResponse'];
 export type LicensePayload = components['schemas']['LicensePayload'];
 export type LicenseResponse = components['schemas']['LicenseResponse'];
@@ -51936,6 +52024,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductGatingResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_email_for_control_plane: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FounderFeedbackEmailRequest"] | components["schemas"]["LicenseExpiryEmailRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlPlaneEmailResponse"];
                 };
             };
             /** @description Validation Error */
