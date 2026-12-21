@@ -73,6 +73,36 @@
       "temperature": true,
       "tool_call": true
     },
+    "accounts/fireworks/models/deepseek-v4p1-flash-1214": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.003,
+        "input": 0.15,
+        "output": 0.6
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 384000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-14",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "accounts/fireworks/models/ember-1": {
       "attachment": true,
       "cost": {
@@ -219,7 +249,8 @@
       "modalities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video"
         ],
         "output": [
           "text"
@@ -397,7 +428,7 @@
       "tool_call": true
     },
     "accounts/fireworks/models/minimax-m3": {
-      "attachment": false,
+      "attachment": true,
       "cost": {
         "cache_read": 0.06,
         "input": 0.3,
@@ -410,7 +441,9 @@
       },
       "modalities": {
         "input": [
-          "text"
+          "text",
+          "image",
+          "video"
         ],
         "output": [
           "text"
@@ -440,7 +473,8 @@
       "modalities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video"
         ],
         "output": [
           "text"
@@ -453,6 +487,36 @@
       "release_date": "2026-10-19",
       "structured_output": true,
       "temperature": true,
+      "tool_call": true
+    },
+    "accounts/fireworks/models/minimax-m4": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.05,
+        "input": 0.8,
+        "output": 3.1
+      },
+      "family": "minimax-m",
+      "limit": {
+        "context": 1048576,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "MiniMax-M4",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-03",
+      "structured_output": true,
+      "temperature": false,
       "tool_call": true
     },
     "accounts/fireworks/models/muse-spark-open": {
@@ -510,7 +574,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-06-04",
-      "status": "deprecated",
+      "status": "beta",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -540,7 +604,6 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-08-11",
-      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -753,6 +816,34 @@
       "mode": "image_generation",
       "name": "accounts/fireworks/models/stable-diffusion-xl-1024-v1-0"
     },
+    "accounts/fireworks/models/ultramarine-1-flash": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.03,
+        "input": 0.15,
+        "output": 0.5
+      },
+      "family": "ultramarine",
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Ultramarine 1 Flash",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-12",
+      "temperature": true,
+      "tool_call": true
+    },
     "accounts/fireworks/models/ultramarine-1-flash-us": {
       "attachment": true,
       "cost": {
@@ -775,7 +866,7 @@
         ]
       },
       "mode": "chat",
-      "name": "Ultramarine 1 Flash",
+      "name": "Ultramarine 1 Flash (legacy -us ID)",
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-11-12",
@@ -992,6 +1083,187 @@
       "temperature": true,
       "tool_call": true
     },
+    "accounts/fireworks/routers/deepseek-v4p1-flash-1214-flex": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0,
+        "input": 0.075,
+        "output": 0.6
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 384000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "DeepSeek V4.1 Flash 1214 Flex",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-14",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "accounts/fireworks/routers/deepseek-v4p1-flash-1214-flex-spot": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0,
+        "input": 0.0375,
+        "output": 0.3
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 384000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "DeepSeek V4.1 Flash 1214 Flex Spot",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-14",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "accounts/fireworks/routers/deepseek-v4p1-flash-1214-spot": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.0015,
+        "input": 0.075,
+        "output": 0.3
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 384000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "DeepSeek V4.1 Flash 1214 Spot",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-14",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.0075,
+        "input": 0.375,
+        "output": 1.5
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 384000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "DeepSeek V4.1 Flash 1214 Ultra-fast",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-14",
+      "status": "beta",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "accounts/fireworks/routers/deepseek-v4p1-flash-1214-us": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.00375,
+        "input": 0.1875,
+        "output": 0.75
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 384000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "DeepSeek V4.1 Flash 1214 (US)",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-14",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "accounts/fireworks/routers/deepseek-v4p1-flash-1214-us-spot": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.001875,
+        "input": 0.09375,
+        "output": 0.375
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 384000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "DeepSeek V4.1 Flash 1214 Spot (US)",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-14",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "accounts/fireworks/routers/deepseek-v4p1-flash-spot": {
       "attachment": true,
       "cost": {
@@ -1156,7 +1428,8 @@
       "modalities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video"
         ],
         "output": [
           "text"
@@ -1186,7 +1459,8 @@
       "modalities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video"
         ],
         "output": [
           "text"
@@ -1216,7 +1490,8 @@
       "modalities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video"
         ],
         "output": [
           "text"
@@ -1224,6 +1499,37 @@
       },
       "mode": "chat",
       "name": "GLM 5.3 Flash Spot",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-08-26",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "accounts/fireworks/routers/glm-5p3-flash-ultrafast": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.03,
+        "input": 0.15,
+        "output": 0.5
+      },
+      "family": "glm-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "GLM 5.3 Flash Ultra-fast",
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-08-26",
@@ -1246,7 +1552,8 @@
       "modalities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video"
         ],
         "output": [
           "text"
@@ -1276,7 +1583,8 @@
       "modalities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video"
         ],
         "output": [
           "text"
@@ -1480,7 +1788,8 @@
       "modalities": {
         "input": [
           "text",
-          "image"
+          "image",
+          "video"
         ],
         "output": [
           "text"
@@ -1790,6 +2099,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-10-23",
+      "status": "beta",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -1885,7 +2195,7 @@
       "tool_call": true
     },
     "accounts/fireworks/routers/minimax-latest": {
-      "attachment": false,
+      "attachment": true,
       "cost": {
         "cache_read": 0.06,
         "input": 0.3,
@@ -1898,7 +2208,9 @@
       },
       "modalities": {
         "input": [
-          "text"
+          "text",
+          "image",
+          "video"
         ],
         "output": [
           "text"
@@ -1909,6 +2221,36 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-06-01",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "accounts/fireworks/routers/minimax-m3p1-flash-spot": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.0075,
+        "input": 0.075,
+        "output": 0.3
+      },
+      "family": "minimax-m-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 524288
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "MiniMax-M3.1-Flash Spot",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-10-19",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -1968,7 +2310,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-06-04",
-      "status": "deprecated",
+      "status": "beta",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -1998,7 +2340,6 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-08-11",
-      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -2072,7 +2413,7 @@
       "limit": {
         "context": 262144
       },
-      "mode": "evaluation",
+      "mode": "decisions",
       "name": "accounts/fireworks/routers/rune"
     }
   },

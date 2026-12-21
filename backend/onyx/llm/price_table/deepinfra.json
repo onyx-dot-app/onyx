@@ -193,7 +193,7 @@
       "family": "minimax-m",
       "limit": {
         "context": 524288,
-        "output": 524288
+        "output": 131072
       },
       "modalities": {
         "input": [
@@ -364,7 +364,7 @@
       "family": "qwen-coder",
       "limit": {
         "context": 262144,
-        "output": 66536
+        "output": 65536
       },
       "modalities": {
         "input": [
@@ -713,7 +713,7 @@
       "family": "qwen",
       "limit": {
         "context": 262144,
-        "output": 81920
+        "output": 65536
       },
       "modalities": {
         "input": [
@@ -969,9 +969,9 @@
     "RadixArk/DaisyRose-27B": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.0375,
-        "input": 0.15,
-        "output": 1.875
+        "cache_read": 0.05,
+        "input": 0.2,
+        "output": 2.5
       },
       "family": "daisyrose",
       "limit": {
@@ -1220,7 +1220,7 @@
       "family": "deepseek-r",
       "limit": {
         "context": 163840,
-        "output": 64000
+        "output": 32768
       },
       "modalities": {
         "input": [
@@ -1366,7 +1366,7 @@
       "family": "deepseek-flash",
       "limit": {
         "context": 1048576,
-        "output": 16384
+        "output": 384000
       },
       "modalities": {
         "input": [
@@ -1424,7 +1424,7 @@
       "family": "deepseek-flash",
       "limit": {
         "context": 1048576,
-        "output": 384000
+        "output": 262144
       },
       "modalities": {
         "input": [
@@ -1453,7 +1453,7 @@
       "family": "deepseek-pro",
       "limit": {
         "context": 1048576,
-        "output": 16384
+        "output": 384000
       },
       "modalities": {
         "input": [
@@ -1557,6 +1557,35 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-10-17",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "deepseek-ai/DeepSeek-V4.1-Flash-1214": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.00294,
+        "input": 0.098,
+        "output": 0.294
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 384000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "DeepSeek V4.1 Flash 1214",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-14",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -1943,7 +1972,6 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-11-19",
-      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -2090,6 +2118,36 @@
       "temperature": true,
       "tool_call": true
     },
+    "meta-models/Muse-Glimmer-1.5-30B": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.04,
+        "input": 0.3,
+        "output": 1.2
+      },
+      "family": "muse-glimmer",
+      "limit": {
+        "context": 1048576,
+        "output": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Muse Glimmer 1.5",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-18",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "meta-models/Muse-Glimmer-30B": {
       "attachment": true,
       "cost": {
@@ -2144,7 +2202,6 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2024-12-12",
-      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": false
@@ -2458,7 +2515,7 @@
       "family": "nemotron-ultra",
       "limit": {
         "context": 262144,
-        "output": 128000
+        "output": 16384
       },
       "modalities": {
         "input": [
@@ -2487,7 +2544,7 @@
       "family": "nemotron-lightning",
       "limit": {
         "context": 262144,
-        "output": 262144
+        "output": 32768
       },
       "modalities": {
         "input": [
@@ -2663,7 +2720,7 @@
       "family": "gpt-oss",
       "limit": {
         "context": 131072,
-        "output": 16384
+        "output": 131072
       },
       "modalities": {
         "input": [
@@ -2928,9 +2985,9 @@
     "thinkingmachines/Inkling-2-Small": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.024,
-        "input": 0.24,
-        "output": 0.8
+        "cache_read": 0.03,
+        "input": 0.3,
+        "output": 1
       },
       "family": "inkling-small",
       "limit": {
@@ -3024,7 +3081,7 @@
       "family": "glm",
       "limit": {
         "context": 202752,
-        "output": 16384
+        "output": 131072
       },
       "modalities": {
         "input": [
@@ -3144,7 +3201,7 @@
       "family": "glm",
       "limit": {
         "context": 1048576,
-        "output": 32768
+        "output": 131072
       },
       "modalities": {
         "input": [
