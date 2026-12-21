@@ -52,6 +52,9 @@ class ReleaseGateTests(unittest.TestCase):
                 "audit-sandbox-rootfs": {
                     "result": "success" if firecracker == "true" else "skipped"
                 },
+                "verify-sandbox-rootfs": {
+                    "result": "success" if firecracker == "true" else "skipped"
+                },
             }
             self.assertCountEqual(
                 re.findall(r"^      - ([\w-]+)$", gate, re.MULTILINE), results
@@ -100,6 +103,45 @@ class ReleaseGateTests(unittest.TestCase):
             self.assertIn("audit-gate", publish)
             self.assertIn(f"needs.build-{name}.outputs.", publish)
             self.assertNotIn("ods-audit", publish)
+        verify_rootfs = job("verify-sandbox-rootfs")
+        self.assertNotIn("audit-gate", verify_rootfs)
+        self.assertIn("build-sandbox-rootfs", verify_rootfs)
+        self.assertIn("audit-sandbox-rootfs", verify_rootfs)
+        self.assertIn("verify-sandbox-rootfs", job("audit-gate"))
+        self.assertIn("verified: true", job("publish-sandbox-rootfs"))
+        for name in (
+            "build-sandbox-host-agent",
+            "build-sandbox-rootfs",
+            "audit-sandbox-host-agent",
+            "audit-sandbox-rootfs",
+            "verify-sandbox-rootfs",
+            "publish-sandbox-host-agent",
+            "publish-sandbox-rootfs",
+        ):
+            self.assertIn(
+                "test-run: ${{ needs.determine-builds.outputs.is-test-run == 'true' }}",
+                job(name),
+            )
+        self.assertIn(
+            "inputs.firecracker",
+            job("determine-builds"),
+        )
+        self.assertIn(
+            "firecracker-test-tag",
+            job("determine-builds"),
+        )
+        for name in (
+            "build-sandbox-host-agent",
+            "build-sandbox-rootfs",
+            "verify-sandbox-rootfs",
+            "publish-sandbox-runtime",
+            "publish-sandbox-host-agent",
+            "publish-sandbox-rootfs",
+        ):
+            self.assertIn(
+                "needs.determine-builds.outputs.firecracker-test-tag",
+                job(name),
+            )
         for name in ("create-release", "publish-docs"):
             self.assertIn("audit-gate", job(name))
 
