@@ -3,7 +3,10 @@ from urllib.parse import SplitResult, urlsplit
 
 from pydantic import AnyUrl
 
-from onyx.auth.constants import OAUTH_PROVIDER_MAX_URL_LENGTH
+from onyx.auth.constants import (
+    OAUTH_PROVIDER_MAX_HOST_LENGTH,
+    OAUTH_PROVIDER_MAX_URL_LENGTH,
+)
 from onyx.configs import app_configs
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -47,15 +50,17 @@ def validate_oauth_url(value: str, *, allow_query: bool) -> str:
                 or (split.scheme == "http" and is_loopback_host(hostname))
             )
         ):
-            return str(AnyUrl(value))
+            canonical = str(AnyUrl(value))
+            if len(oauth_url_host(canonical)) <= OAUTH_PROVIDER_MAX_HOST_LENGTH:
+                return canonical
     except ValueError:
         pass
     raise ValueError("Invalid OAuth provider URL")
 
 
 def oauth_url_host(url: str) -> str:
-    """The hostname of a URL that `validate_oauth_url` accepted."""
-    hostname = urlsplit(url).hostname
+    """The lowercase hostname of a validated OAuth URL, without a trailing dot."""
+    hostname = (urlsplit(url).hostname or "").removesuffix(".")
     if not hostname:
         raise RuntimeError("Bug: a validated OAuth URL has no hostname")
     return hostname

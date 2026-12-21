@@ -67,15 +67,15 @@ export default function OAuthProviderConnections() {
       <Card border="solid" rounding={4}>
         <Section height="fit" alignItems="stretch">
           {error ? (
-            <Text font="main-ui-body" color="text-04" role="alert">
+            <Text as="p" font="main-ui-body" color="text-04" role="alert">
               {t("connections.loadFailed")}
             </Text>
           ) : isLoading ? (
-            <Text font="main-ui-body" color="text-04" role="status">
+            <Text as="p" font="main-ui-body" color="text-04" role="status">
               {t("connections.loading")}
             </Text>
           ) : !data?.length ? (
-            <Text font="main-ui-body" color="text-03">
+            <Text as="p" font="main-ui-body" color="text-03">
               {t("connections.empty")}
             </Text>
           ) : (
@@ -90,6 +90,7 @@ export default function OAuthProviderConnections() {
               >
                 <Section width="auto" height="fit" alignItems="start" gap={1}>
                   <Text
+                    as="p"
                     font="main-content-emphasis"
                     color="text-05"
                     wordWrap="wrap-anywhere"
@@ -98,6 +99,7 @@ export default function OAuthProviderConnections() {
                   </Text>
                   {grant.redirect_host && (
                     <Text
+                      as="p"
                       font="secondary-body"
                       color="text-04"
                       wordWrap="wrap-anywhere"
@@ -107,7 +109,7 @@ export default function OAuthProviderConnections() {
                       })}
                     </Text>
                   )}
-                  <Text font="secondary-body" color="text-03">
+                  <Text as="p" font="secondary-body" color="text-03">
                     {t("connections.expires", {
                       date: format.dateTime(new Date(grant.expires_at), {
                         dateStyle: "medium",
@@ -165,7 +167,7 @@ export default function OAuthProviderConnections() {
               </>
             }
           >
-            <Text font="main-ui-body" color="text-04">
+            <Text as="p" font="main-ui-body" color="text-04">
               {t("connections.confirmDescription")}
             </Text>
           </ConfirmationModalLayout>

@@ -1,12 +1,17 @@
 import pytest
 
+from onyx.auth.constants import OAUTH_PROVIDER_MAX_HOST_LENGTH
 from onyx.configs import app_configs
 from onyx.oauth_provider.config import (
     canonical_mcp_resource,
     load_oauth_provider_settings,
+    oauth_url_host,
     validate_oauth_url,
 )
 from onyx.oauth_provider.models import OAuthProviderSettings
+
+# 63 + 63 + 63 + 61 characters and three dots: the 253-character DNS maximum.
+_MAX_LENGTH_HOST = ".".join(["a" * 63, "b" * 63, "c" * 63, "d" * 61])
 
 
 def _patch_oauth_config(
@@ -183,6 +188,7 @@ def test_validate_oauth_url_accepts_strict_public_redirects(
         "https://client.example/callback ",
         "https://client.example/callback\nnext",
         "https://client.example/" + ("a" * 2048),
+        f"https://{_MAX_LENGTH_HOST}a/callback",
     ],
 )
 def test_validate_oauth_url_rejects_unsafe_redirects(
@@ -190,3 +196,19 @@ def test_validate_oauth_url_rejects_unsafe_redirects(
 ) -> None:
     with pytest.raises(ValueError, match="Invalid OAuth provider URL"):
         validate_oauth_url(redirect_uri, allow_query=True)
+
+
+@pytest.mark.parametrize(
+    ("redirect_uri", "host"),
+    [
+        (f"https://{_MAX_LENGTH_HOST}./callback", _MAX_LENGTH_HOST),
+        ("https://Client.EXAMPLE./callback", "client.example"),
+        ("http://[::1]:3000/callback", "::1"),
+    ],
+)
+def test_oauth_url_host_fits_the_stored_host_length(
+    redirect_uri: str, host: str
+) -> None:
+    stored = oauth_url_host(validate_oauth_url(redirect_uri, allow_query=True))
+    assert stored == host
+    assert len(stored) <= OAUTH_PROVIDER_MAX_HOST_LENGTH

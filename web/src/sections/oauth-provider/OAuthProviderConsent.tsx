@@ -73,12 +73,12 @@ export default function OAuthProviderConsent({
     <AuthLayouts.Root>
       <AuthLayouts.Card icon={SvgPlug} title={t("consent.title")}>
         {isLoading ? (
-          <Text font="main-ui-body" color="text-04" role="status">
+          <Text as="p" font="main-ui-body" color="text-04" role="status">
             {t("consent.loading")}
           </Text>
         ) : error || !data ? (
           <Section height="fit" alignItems="stretch">
-            <Text font="main-ui-body" color="text-04" role="alert">
+            <Text as="p" font="main-ui-body" color="text-04" role="alert">
               {errorText}
             </Text>
             {error?.status === 401 && (
@@ -95,6 +95,7 @@ export default function OAuthProviderConsent({
         ) : (
           <Section height="fit" alignItems="stretch" gap={4}>
             <Text
+              as="p"
               font="main-content-emphasis"
               color="text-05"
               wordWrap="wrap-anywhere"
@@ -130,6 +131,7 @@ export default function OAuthProviderConsent({
             </Section>
             <Section height="fit" alignItems="start" gap={1}>
               <Text
+                as="p"
                 font="main-ui-body"
                 color="text-04"
                 wordWrap="wrap-anywhere"
@@ -137,6 +139,7 @@ export default function OAuthProviderConsent({
                 {t("consent.account", { email: data.account_email })}
               </Text>
               <Text
+                as="p"
                 font="main-ui-body"
                 color="text-04"
                 wordWrap="wrap-anywhere"
@@ -144,11 +147,16 @@ export default function OAuthProviderConsent({
                 {t("consent.workspace", { workspaceName: data.workspace_name })}
               </Text>
             </Section>
-            <Text font="main-ui-body" color="text-04">
+            <Text as="p" font="main-ui-body" color="text-04">
               {t("consent.access")}
             </Text>
             {failed && (
-              <Text font="main-ui-body" role="alert" color="status-error-05">
+              <Text
+                as="p"
+                font="main-ui-body"
+                role="alert"
+                color="status-error-05"
+              >
                 {t("consent.failed")}
               </Text>
             )}
