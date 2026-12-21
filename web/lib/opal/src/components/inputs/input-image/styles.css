@@ -42,8 +42,8 @@
 }
 
 /* The button, in the middle of the image. It shows on hover, on keyboard
-   focus, while its menu or the file picker is open, and always where there
-   is no hover. */
+   focus, while its menu, the file picker or the crop dialog is open, and
+   always where there is no hover. */
 .opal-input-image-action {
   @apply absolute inset-0 m-auto flex size-fit opacity-0 transition-opacity duration-150 no-hover:opacity-100;
 }

@@ -9,8 +9,8 @@ gives the current image and saves the result.
 - **The button:** a secondary `md` Opal `Button` in the middle of the image.
   It says "Edit" in every state, and it has the same size on an image of any
   size. It shows on hover, on keyboard
-  focus, while its menu or the file picker is open, and always on a touch
-  screen. While one of those two is open, it holds its hover look.
+  focus, while its menu, the file picker or the crop dialog is open, and always
+  on a touch screen. While one of those three is open, it holds its hover look.
 - **No image:** the button opens the file picker. The default placeholder is
   a dashed circle with a `text-02` plus; the plus gives its place to the
   button on hover and focus.
