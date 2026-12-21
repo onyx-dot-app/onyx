@@ -214,6 +214,15 @@ class ReleaseGateTests(unittest.TestCase):
                     with self.subTest(job=name, need=need, result=result):
                         self.assertFalse(runs(name, {**passed, need: result}, outputs))
 
+    def test_failure_notifier_covers_every_job(self) -> None:
+        # check-version-tag has its own notifier.
+        excluded = {
+            "check-version-tag",
+            "notify-slack-on-tag-check-failure",
+            "notify-slack-on-failure",
+        }
+        self.assertCountEqual(needs("notify-slack-on-failure"), set(jobs()) - excluded)
+
     def test_runtime_stages_both_variants_without_tags(self) -> None:
         build = job("build-sandbox-runtime")
         stage = textwrap.dedent(build.split("        run: |\n", 1)[1])
