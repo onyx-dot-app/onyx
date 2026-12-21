@@ -4,6 +4,10 @@ inputs:
   version:
     description: Onyx release tag or manual version.
     required: true
+  test-run:
+    description: Stage the digest in the ephemeral ECR cache instead of Docker Hub.
+    required: false
+    default: "false"
 outputs:
   digest:
     description: Digest of the image to audit.
@@ -30,6 +34,19 @@ runs:
           exit 1
         fi
 
+    - name: Resolve staging repository
+      id: target
+      env:
+        TEST_RUN: ${{ inputs.test-run }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ "${TEST_RUN}" = "true" ]; then
+          echo "repository=${RUNS_ON_ECR_CACHE:?Missing test registry}" >> "$GITHUB_OUTPUT"
+        else
+          echo "repository=onyxdotapp/craft-fc-host-agent" >> "$GITHUB_OUTPUT"
+        fi
+
     - name: Push host agent by digest
       id: push
       uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
@@ -45,5 +62,5 @@ runs:
           org.opencontainers.image.revision=${{ github.sha }}
           org.opencontainers.image.version=${{ inputs.version }}
           app.onyx.craft-fc-artifacts=${{ steps.versions.outputs.artifacts-tag }}
-        outputs: type=image,name=onyxdotapp/craft-fc-host-agent,push-by-digest=true,name-canonical=true,push=true
+        outputs: type=image,name=${{ steps.target.outputs.repository }},push-by-digest=true,name-canonical=true,push=true
         cache-from: type=gha,scope=sandbox-host-agent
