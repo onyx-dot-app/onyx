@@ -1,26 +1,28 @@
 """Regenerate recommended-models.json with the OpenAI Responses API.
 
-Companion to update_recommended_models.py. That script applies hardcoded
-family regexes and keeps the newest match — so it happily recommends models a
-vendor has superseded (the regex still matches) and can't notice age or lineup
-changes. This script instead hands a compact digest of the OpenRouter catalog
-to an OpenAI Responses API call with the built-in web_search tool, and lets the
-model decide what each vendor actually recommends today.
+Hands a compact digest of the OpenRouter catalog to an OpenAI Responses API
+call with the built-in web_search tool, and lets the model decide what each
+vendor recommends today. Model names change with every vendor release, so no
+hardcoded family list picks models: update_recommended_models_rules.json only
+names each section's vendors and the balanced family its default must come
+from.
 
 The agent returns strict JSON (per-provider default + visible models + a
-rationale). The script validates every pick against the catalog, reuses the
-deterministic script's serialization and semantic-diff so version/updated_at
-only move on real changes, and writes the file. Like the deterministic script
-it never pushes — the workflow opens a reviewed PR and PR CI (provider chat
-tests against every recommended model) is the gate.
+rationale). The script validates every pick against the catalog, rejects
+picks older than the models they would replace, and bumps version/updated_at
+only on real changes. It never pushes: the workflow opens a reviewed PR and
+PR CI (provider chat tests against every recommended model) is the gate.
+When the agent output does not validate, the run fails; nothing else writes
+the file.
 
-Still standard-library-only on purpose (the Responses plumbing lives in the
-shared openai_agent.py helper), so any python3 with OPENAI_API_KEY can run
-it. Set OPENAI_MODEL (or --model) to change the reasoning model.
+Standard-library-only on purpose (the Responses plumbing lives in the shared
+openai_agent.py helper), so any python3 with OPENAI_API_KEY can run it. Set
+OPENAI_MODEL (or --model) to change the reasoning model.
 
 Usage:
     python backend/scripts/update_recommended_models_agent.py            # dry-run
     python backend/scripts/update_recommended_models_agent.py --write
+    python backend/scripts/update_recommended_models_agent.py --classify-failure LOG
 """
 
 import argparse
@@ -28,10 +30,12 @@ import json
 import os
 import re
 import sys
+import urllib.request
 from collections import deque
+from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
@@ -40,24 +44,6 @@ from openai_agent import (  # ty: ignore[unresolved-import]  # noqa: E402
     call_responses_api,
     extract_output_text,
 )
-from update_recommended_models import (  # ty: ignore[unresolved-import]  # noqa: E402
-    OPENROUTER_MODELS_URL,
-    CatalogModel,
-    ProviderSection,
-    RecommendedModel,
-    RecommendedModelsFile,
-    SectionRules,
-    bump_version,
-    derive_native_name,
-    fetch_catalog,
-    load_catalog_file,
-    load_previous,
-    load_rules,
-    matches_rule,
-    sections_equal,
-    serialize,
-    visible_models,
-)
 
 BACKEND_DIR = SCRIPT_DIR.parent
 DEFAULT_OUTPUT = (
@@ -65,47 +51,285 @@ DEFAULT_OUTPUT = (
 )
 DEFAULT_RULES = SCRIPT_DIR / "update_recommended_models_rules.json"
 
-DEFAULT_AGENT_MODEL = "gpt-6-luna"
+OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
+
+IdTransform = Literal["strip_prefix", "strip_prefix_dots_to_dashes", "keep_full_id"]
+ID_TRANSFORMS = ("strip_prefix", "strip_prefix_dots_to_dashes", "keep_full_id")
+
+
+@dataclass
+class RecommendedModel:
+    name: str
+    display_name: str | None = None
+
+
+@dataclass
+class ProviderSection:
+    """One provider section, in the on-disk shape of recommended-models.json.
+
+    A local mirror rather than the runtime schema (LLMRecommendations): CI
+    validates the generated file against the real schema, and staying
+    import-free keeps this script runnable with a bare python3.
+    """
+
+    default_model: str
+    additional_visible_models: list[RecommendedModel]
+
+
+@dataclass
+class RecommendedModelsFile:
+    version: str
+    updated_at: str
+    providers: dict[str, ProviderSection]
+
+
+@dataclass
+class CatalogModel:
+    """One entry of the OpenRouter /api/v1/models catalog (fields we use)."""
+
+    id: str
+    name: str
+    created: int
+    pricing: dict[str, Any]
+    architecture: dict[str, Any]
+    expiration_date: str | None
+
+    @classmethod
+    def from_json(cls, entry: dict[str, Any]) -> "CatalogModel":
+        return cls(
+            id=entry["id"],
+            name=entry["name"],
+            created=entry.get("created") or 0,
+            pricing=entry.get("pricing") or {},
+            architecture=entry.get("architecture") or {},
+            expiration_date=entry.get("expiration_date"),
+        )
+
+    @property
+    def vendor(self) -> str:
+        return self.id.split("/", 1)[0]
+
+    @property
+    def output_modalities(self) -> list[str]:
+        value = self.architecture.get("output_modalities")
+        return value if isinstance(value, list) else []
+
+    @property
+    def is_free(self) -> bool:
+        if self.id.endswith(":free"):
+            return True
+        return (
+            self.pricing.get("prompt") == "0" and self.pricing.get("completion") == "0"
+        )
+
+    def is_expired(self, now: date) -> bool:
+        if not self.expiration_date:
+            return False
+        try:
+            return date.fromisoformat(self.expiration_date) <= now
+        except ValueError:
+            return False
+
+
+@dataclass
+class DefaultFamily:
+    """The balanced family a section's default_model must come from."""
+
+    label: str
+    include_regex: str
+    exclude_regex: str | None
+
+    def matches(self, model: CatalogModel) -> bool:
+        return re.search(self.include_regex, model.id) is not None and not (
+            self.exclude_regex and re.search(self.exclude_regex, model.id)
+        )
+
+
+@dataclass
+class SectionRules:
+    id_transform: IdTransform
+    emit_display_name: bool
+    vendors: list[str]
+    default_family: DefaultFamily
+
+
+def load_rules(path: Path) -> dict[str, SectionRules]:
+    sections: dict[str, SectionRules] = {}
+    for section_name, payload in json.loads(path.read_text())["sections"].items():
+        id_transform = payload["id_transform"]
+        if id_transform not in ID_TRANSFORMS:
+            raise ValueError(
+                f"Section '{section_name}' has unknown id_transform {id_transform!r}"
+            )
+        family = payload["default_family"]
+        sections[section_name] = SectionRules(
+            id_transform=id_transform,
+            emit_display_name=payload["emit_display_name"],
+            vendors=payload["vendors"],
+            default_family=DefaultFamily(
+                label=family["label"],
+                include_regex=family["include_regex"],
+                exclude_regex=family.get("exclude_regex"),
+            ),
+        )
+    return sections
+
+
+def load_previous(path: Path) -> RecommendedModelsFile:
+    payload = json.loads(path.read_text())
+    return RecommendedModelsFile(
+        version=payload["version"],
+        updated_at=payload["updated_at"],
+        providers={
+            section_name: ProviderSection(
+                default_model=section["default_model"],
+                additional_visible_models=[
+                    RecommendedModel(
+                        name=model["name"], display_name=model.get("display_name")
+                    )
+                    for model in section.get("additional_visible_models", [])
+                ],
+            )
+            for section_name, section in payload["providers"].items()
+        },
+    )
+
+
+def fetch_catalog(url: str, timeout: float) -> list[CatalogModel]:
+    if not url.startswith(("http://", "https://")):
+        raise ValueError(f"Refusing non-HTTP catalog URL: {url!r}")
+    request = urllib.request.Request(  # noqa: S310
+        url, headers={"Accept": "application/json"}
+    )
+    with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+        payload = json.loads(response.read())
+    return _parse_catalog(payload)
+
+
+def load_catalog_file(path: Path) -> list[CatalogModel]:
+    return _parse_catalog(json.loads(path.read_text()))
+
+
+def _parse_catalog(payload: Any) -> list[CatalogModel]:
+    entries = payload.get("data") if isinstance(payload, dict) else payload
+    if not isinstance(entries, list):
+        raise ValueError("Catalog payload is not a model list")
+    return [CatalogModel.from_json(entry) for entry in entries]
+
+
+def derive_native_name(model: CatalogModel, section: SectionRules) -> str:
+    if section.id_transform == "keep_full_id":
+        return model.id
+    bare = model.id.split("/", 1)[1] if "/" in model.id else model.id
+    if section.id_transform == "strip_prefix_dots_to_dashes":
+        return bare.replace(".", "-")
+    return bare
+
+
+def section_catalog(
+    section: SectionRules, catalog: list[CatalogModel]
+) -> list[CatalogModel]:
+    """Catalog models a section may name. OpenRouter ids work for any vendor."""
+    if section.id_transform == "keep_full_id":
+        return catalog
+    return [model for model in catalog if model.vendor in section.vendors]
+
+
+def visible_models(section: ProviderSection | None) -> list[RecommendedModel]:
+    if section is None:
+        return []
+    by_name: dict[str, RecommendedModel] = {}
+    for model in [
+        RecommendedModel(name=section.default_model),
+        *section.additional_visible_models,
+    ]:
+        existing = by_name.get(model.name)
+        if existing is None or (model.display_name and not existing.display_name):
+            by_name[model.name] = model
+    return list(by_name.values())
+
+
+def sections_equal(a: ProviderSection, b: ProviderSection) -> bool:
+    # Compare the runtime-visible view (the runtime normalizes to default-first
+    # and dedupes), not raw file order.
+    def key(section: ProviderSection) -> tuple[Any, ...]:
+        return (
+            section.default_model,
+            tuple(
+                (model.name, model.display_name) for model in visible_models(section)
+            ),
+        )
+
+    return key(a) == key(b)
+
+
+def bump_version(version: str) -> str:
+    parts = version.split(".")
+    if not parts[-1].isdigit():
+        raise ValueError(f"Cannot bump non-numeric version {version!r}")
+    parts[-1] = str(int(parts[-1]) + 1)
+    return ".".join(parts)
+
+
+def serialize(recommendations: RecommendedModelsFile) -> str:
+    providers: dict[str, Any] = {}
+    for section_name, section in recommendations.providers.items():
+        models: list[dict[str, str]] = []
+        for model in section.additional_visible_models:
+            entry = {"name": model.name}
+            if model.display_name:
+                entry["display_name"] = model.display_name
+            models.append(entry)
+        providers[section_name] = {
+            "default_model": section.default_model,
+            "additional_visible_models": models,
+        }
+    data = {
+        "version": recommendations.version,
+        "updated_at": recommendations.updated_at,
+        "providers": providers,
+    }
+    return json.dumps(data, indent=2) + "\n"
+
+
+DEFAULT_AGENT_MODEL = "gpt-6.2-sol"
 # Cap per vendor section so the prompt stays small enough to leave room for
 # web search results; catalogs list every variant ever released.
 MAX_MODELS_PER_VENDOR = 50
 
 
 def _output_schema(section_names: list[str]) -> dict[str, Any]:
-    """Strict-mode JSON schema: dynamic keys aren't allowed, so providers is a
-    list of fixed-section objects instead of an object keyed by section."""
-    return {
+    """Strict-mode JSON schema. Each section is a fixed property, so the agent
+    cannot put one vendor's models under another section's label."""
+    section_schema: dict[str, Any] = {
         "type": "object",
         "properties": {
-            "providers": {
+            "default_model": {"type": "string"},
+            "additional_visible_models": {
                 "type": "array",
                 "items": {
                     "type": "object",
                     "properties": {
-                        "section": {"type": "string", "enum": section_names},
-                        "default_model": {"type": "string"},
-                        "additional_visible_models": {
-                            "type": "array",
-                            "items": {
-                                "type": "object",
-                                "properties": {
-                                    "name": {"type": "string"},
-                                    "display_name": {"type": ["string", "null"]},
-                                },
-                                "required": ["name", "display_name"],
-                                "additionalProperties": False,
-                            },
-                        },
-                        "rationale": {"type": "string"},
+                        "name": {"type": "string"},
+                        "display_name": {"type": ["string", "null"]},
                     },
-                    "required": [
-                        "section",
-                        "default_model",
-                        "additional_visible_models",
-                        "rationale",
-                    ],
+                    "required": ["name", "display_name"],
                     "additionalProperties": False,
                 },
+            },
+            "rationale": {"type": "string"},
+        },
+        "required": ["default_model", "additional_visible_models", "rationale"],
+        "additionalProperties": False,
+    }
+    return {
+        "type": "object",
+        "properties": {
+            "providers": {
+                "type": "object",
+                "properties": dict.fromkeys(section_names, section_schema),
+                "required": section_names,
+                "additionalProperties": False,
             },
             "summary": {"type": "string"},
         },
@@ -138,12 +362,16 @@ Selection rules:
 - A model is a good pick only if the vendor currently positions it as part of
   its recommended lineup for a general-purpose enterprise assistant. If the
   vendor replaced a family with a newer line, the old line is NOT a good pick
-  even if it is still sold.
-- Do not recommend models released more than ~12 months ago unless the vendor
-  still sells them as the current model for that tier.
+  even if it is still sold. Model names change with each release (new tier
+  names, new generations); follow the vendor's current names, not the names
+  in the current file.
+- Never go back a generation. Do not add a model that is older than the
+  current file's models from the same vendor (for example, never add a
+  gpt-5.x model while gpt-6.x models are current). The validator rejects such
+  picks.
 - default_model is the vendor's balanced general-purpose tier: strong, current,
   and mid-priced (e.g. OpenAI Sol, Anthropic Opus, Gemini Pro/Argon, GLM). It MUST
-  fall in the family the curation rules below mark `is_default_source`. Never
+  match the section's `default_family` regex in the section rules below. Never
   make a premium tier (OpenAI Astra, Anthropic Fable, "-pro" variants, anything
   priced several times the balanced tier) the default: it becomes the default
   for every Auto-mode deployment, so cost matters more than peak capability.
@@ -155,20 +383,18 @@ Selection rules:
   models, models without text output, and expired models.
 - display_name: emit for anthropic, vertex_ai, and openrouter sections only —
   human-friendly name without the vendor prefix (e.g. "Claude Opus 5",
-  "Gemini 3.1 Pro"). Omit display_name entirely for the openai section.
+  "Gemini 3.1 Pro"). Use null for the openai section.
 - Every name MUST be a native name derivable from the catalog digest below
   (exact string after the section's transform). Do not invent model names.
 
-Output: one entry per section (section = openai | anthropic | vertex_ai |
-openrouter) with default_model, additional_visible_models (include the
-default), a one-paragraph rationale naming what you checked, plus a top-level
-summary for the PR body.
+Output: one object per section under `providers` with default_model,
+additional_visible_models (include the default), a one-paragraph rationale
+naming what you checked, plus a top-level summary for the PR body.
 
 == CURRENT recommended-models.json ==
 {current_file}
 
-== Curation rules used by the previous deterministic updater (intent reference
-only — you may pick outside these families when the vendor lineup changed) ==
+== Section rules (each section's vendors and the regex its default must match) ==
 {rules_file}
 
 == OpenRouter catalog digest (newest first per vendor) ==
@@ -178,12 +404,15 @@ only — you may pick outside these families when the vendor lineup changed) ==
 FAILURE_CONTEXT_TEMPLATE = """\
 == PREVIOUS ATTEMPT FAILED CI ==
 The last generated PR failed the provider chat tests — real API calls against
-each recommended model. Read the error for each failing model:
+each recommended model. Timeouts and other transient errors were already
+retried before this run. Read the error for each failing model:
 - The provider rejected the model (unknown model, not found, deprecated, no
-  access): drop or replace that model.
+  access): drop or replace that model with a CURRENT model. Never replace it
+  with an older generation.
 - Onyx failed while handling a model the vendor still recommends (for example
   a 400 VALIDATION_ERROR with "An unexpected error occurred", or a 5xx): that
   is an Onyx bug, not a bad pick. Keep the model; do not swap in an older one.
+- Leave every model that did not fail unchanged.
 
 {failure_context}
 """
@@ -194,6 +423,25 @@ Fix these problems and try again:
 
 {errors}
 """
+
+# Error text that means the provider refused the model itself. Any other
+# failure (timeouts, rate limits, 5xx, "could not complete") is transient: the
+# workflow reruns the chat tests instead of changing the picks.
+_MODEL_REJECTED_RE = re.compile(
+    r"not[ _]found|does not exist|unknown model|invalid model|no access|"
+    r"access denied|permission denied|deprecated|decommissioned|retired|"
+    r"not supported|unsupported model|\b404\b",
+    re.IGNORECASE,
+)
+
+
+def classify_failure(log: str) -> Literal["rerun", "repair"]:
+    """'repair' when a provider rejected a recommended model, else 'rerun'."""
+    for line in log.splitlines():
+        if "provider=" in line and "model=" in line and _MODEL_REJECTED_RE.search(line):
+            return "repair"
+    return "rerun"
+
 
 FAILURE_CONTEXT_CHARS = 60_000
 FAILURE_JOB_TAIL_LINES = 50
@@ -301,10 +549,6 @@ def build_catalog_digest(
     return "\n\n".join(sections)
 
 
-def _section_vendors(section_rules: SectionRules) -> set[str]:
-    return {rule.vendor_prefix.rstrip("/") for rule in section_rules.rules}
-
-
 def _alias_to_native(
     section_rules: SectionRules,
     catalog: list[CatalogModel],
@@ -321,9 +565,9 @@ def _alias_to_native(
     aliases: dict[str, str] = {}
     foreign: dict[str, str] = {}
     keep_full: bool = section_rules.id_transform == "keep_full_id"
-    vendors: set[str] = _section_vendors(section_rules)
+    vendors: set[str] = set(section_rules.vendors)
     for model in catalog:
-        vendor: str = model.id.split("/", 1)[0]
+        vendor: str = model.vendor
         native: str = derive_native_name(model, section_rules)
         names: list[str] = [model.id, native]
         if "/" in model.id:
@@ -438,27 +682,32 @@ def _build_provider_section(
     deduped.sort(key=lambda m: m.name != default_name)
 
     catalog_by_native: dict[str, CatalogModel] = {
-        derive_native_name(m, section_rules): m for m in catalog
+        derive_native_name(m, section_rules): m
+        for m in section_catalog(section_rules, catalog)
     }
 
     # The default ships to every Auto-mode deployment: premium tiers (Astra,
-    # Fable) cost too much, so it must sit in the is_default_source family.
-    default_rule = next((r for r in section_rules.rules if r.is_default_source), None)
+    # Fable) cost too much, so it must sit in the balanced default family.
+    family = section_rules.default_family
     default_entry = catalog_by_native.get(default_name)
-    if default_rule is not None and default_name:
+    if default_name:
         if default_entry is None:
             errors.append(
                 f"{section_name}: default_model '{default_name}' is not in the "
                 f"catalog, so it cannot be verified against the default family "
-                f"'{default_rule.label}'; pick a listed model"
+                f"'{family.label}'; pick a listed model"
             )
-        elif not matches_rule(default_rule, default_entry):
+        elif not family.matches(default_entry):
             errors.append(
                 f"{section_name}: default_model '{default_name}' is outside the "
-                f"default family '{default_rule.label}' "
-                f"({default_rule.include_regex}, excluding {default_rule.exclude_regex}); "
+                f"default family '{family.label}' "
+                f"({family.include_regex}, excluding {family.exclude_regex}); "
                 "premium tiers may only be additional visible models"
             )
+
+    _reject_older_additions(
+        section_name, deduped, previous_names, catalog_by_native, errors
+    )
 
     # Soft checks: recommend, don't reject
     for model in deduped:
@@ -476,6 +725,44 @@ def _build_provider_section(
         default_model=default_name,
         additional_visible_models=deduped,
     )
+
+
+def _reject_older_additions(
+    section_name: str,
+    models: list[RecommendedModel],
+    previous_names: set[str],
+    catalog_by_native: dict[str, CatalogModel],
+    errors: list[str],
+) -> None:
+    """Reject a new model that is older than every current model of its vendor.
+
+    A vendor's older line stays in the catalog after a new generation ships,
+    so an otherwise valid name can still take users back a generation (for
+    example gpt-5.5 next to gpt-6.x).
+    """
+    oldest_current: dict[str, CatalogModel] = {}
+    for name in previous_names:
+        entry = catalog_by_native.get(name)
+        if entry is None or not entry.created:
+            continue
+        oldest = oldest_current.get(entry.vendor)
+        if oldest is None or entry.created < oldest.created:
+            oldest_current[entry.vendor] = entry
+
+    for model in models:
+        if model.name in previous_names:
+            continue
+        entry = catalog_by_native.get(model.name)
+        if entry is None or not entry.created:
+            continue
+        oldest = oldest_current.get(entry.vendor)
+        if oldest is not None and entry.created < oldest.created:
+            errors.append(
+                f"{section_name}: '{model.name}' (released {_created_date(entry)}) "
+                f"is older than every current {entry.vendor} model (oldest: "
+                f"'{oldest.id}', released {_created_date(oldest)}); pick a model "
+                "from the current generation"
+            )
 
 
 def validate_and_build(
@@ -497,10 +784,12 @@ def validate_and_build(
     rationales: dict[str, str] = {}
     providers: dict[str, ProviderSection] = {}
 
-    raw_providers = agent_output.get("providers") or []
-    agent_providers: dict[str | None, dict[str, Any]] = {
-        entry.get("section"): entry
-        for entry in raw_providers
+    raw_providers = agent_output.get("providers")
+    agent_providers: dict[str, dict[str, Any]] = {
+        name: entry
+        for name, entry in (
+            raw_providers.items() if isinstance(raw_providers, dict) else []
+        )
         if isinstance(entry, dict)
     }
     missing = set(previous.providers) - set(agent_providers)
@@ -515,7 +804,7 @@ def validate_and_build(
         providers[section_name] = _build_provider_section(
             section_name,
             pick,
-            rules.sections[section_name],
+            rules[section_name],
             previous.providers[section_name],
             catalog,
             today,
@@ -614,7 +903,19 @@ def main(argv: list[str] | None = None) -> int:
         default=MAX_MODELS_PER_VENDOR,
         help="Catalog rows per vendor in the prompt digest",
     )
+    parser.add_argument(
+        "--classify-failure",
+        type=Path,
+        default=None,
+        metavar="LOG",
+        help="Print 'repair' if the chat test log shows a provider rejected a "
+        "model, else 'rerun', and exit",
+    )
     args = parser.parse_args(argv)
+
+    if args.classify_failure:
+        print(classify_failure(args.classify_failure.read_text()))
+        return 0
 
     api_key: str | None = os.environ.get("OPENAI_API_KEY")
     if not api_key:
@@ -631,11 +932,7 @@ def main(argv: list[str] | None = None) -> int:
 
     today: date = datetime.now(tz=timezone.utc).date()
     vendors: list[str] = sorted(
-        {
-            rule.vendor_prefix.rstrip("/")
-            for s in rules.sections.values()
-            for rule in s.rules
-        }
+        {vendor for section in rules.values() for vendor in section.vendors}
     )
 
     prompt: str = PROMPT_TEMPLATE.format(
