@@ -1,16 +1,13 @@
 @reference "#reference.css";
 
-/* 28px high: the control alone, or a 16px control over a 12px row of labels. */
+/* 28px high: a 16px control over a 12px row of labels. */
 .opal-slider {
   @apply flex w-full flex-col;
-  height: 1.75rem;
 }
 
+/* 16px: the 12px thumb with 2px above and below it. */
 .opal-slider__control {
-  @apply relative flex w-full flex-1 cursor-pointer touch-none select-none items-center;
-}
-.opal-slider[data-labelled] > .opal-slider__control {
-  @apply flex-none;
+  @apply relative flex w-full flex-none cursor-pointer touch-none select-none items-center;
   height: 1rem;
 }
 

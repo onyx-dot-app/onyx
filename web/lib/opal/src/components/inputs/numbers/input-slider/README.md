@@ -81,8 +81,8 @@ Discrete:
 ## Layout
 
 The slider is 28px high and fills the width of its container: a 16px control
-(a 6px track and a round 12px thumb) over a 12px row of labels. With `hideLabels`,
-the track sits in the middle of the 28px.
+(a 6px track and a round 12px thumb, with 2px above and below the thumb) over
+a 12px row of labels. With `hideLabels`, it is the 16px control alone.
 
 A continuous slider shows its value alone, under the thumb. The ends of the
 range have no labels, because the value would run into them.

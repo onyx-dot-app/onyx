@@ -28,7 +28,7 @@ interface InputSliderBaseProps {
   "aria-label"?: string;
   /**
    * No row of labels under the track, for a slider between two buttons or
-   * beside its own readout. The track then sits in the middle of the 28px.
+   * beside its own readout. The slider is then the 16px control alone.
    */
   hideLabels?: boolean;
 }
@@ -108,7 +108,7 @@ function nearestEnabled(
 }
 
 /**
- * A slider, 28px high, with the chosen value under its track. Controlled:
+ * A slider: a 16px control over a 12px row with the chosen value, 28px in all. Controlled:
  * pass `value` and `onValueChange`.
  *
  * - **Continuous**: `min`, `max` and `step` give a number in a range, e.g.
@@ -192,11 +192,7 @@ function InputSlider<T extends string | number = number>(
 
   return (
     <InputTooltip tooltip={props.tooltip}>
-      <div
-        className="opal-slider"
-        data-labelled={labels ? "" : undefined}
-        data-disabled={disabled ? "" : undefined}
-      >
+      <div className="opal-slider" data-disabled={disabled ? "" : undefined}>
         <SliderPrimitive.Root
           className="opal-slider__control"
           value={[range.value]}
