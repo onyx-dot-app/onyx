@@ -17,7 +17,7 @@ jobs:
       - runs-on
       - runner=2cpu-linux-x64
       - run-id=${{ github.run_id }}-devcontainer-amd64
-    environment: deploy
+    environment: release
     permissions:
       contents: read # needed to checkout the repo on private repos (no-op on public)
       id-token: write
@@ -78,7 +78,7 @@ jobs:
       - runs-on
       - runner=2cpu-linux-arm64
       - run-id=${{ github.run_id }}-devcontainer-arm64
-    environment: deploy
+    environment: release
     permissions:
       contents: read # needed to checkout the repo on private repos (no-op on public)
       id-token: write
@@ -142,7 +142,7 @@ jobs:
       - runs-on
       - runner=2cpu-linux-x64
       - run-id=${{ github.run_id }}-devcontainer-merge
-    environment: deploy
+    environment: release
     permissions:
       id-token: write
     timeout-minutes: 10
