@@ -4,18 +4,17 @@ lock, and the Stripe quantity that follows them."""
 from collections.abc import Generator
 from contextlib import contextmanager
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.license import acquire_seat_lock
 from ee.onyx.db.user_tenant_mapping import (
     count_tenant_seats,
     get_tenant_count,
+    has_deactivated_user,
     join_tenant__no_commit,
 )
 from ee.onyx.server.tenants.billing import bill_seats, release_seats
 from onyx.db.engine.sql_engine import get_catalog_session, get_session_with_tenant
-from onyx.db.models import User
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import MULTI_TENANT
 from shared_configs.contextvars import (
@@ -58,15 +57,8 @@ def bill_accepted_seat(tenant_id: str, email: str) -> None:
     yet, so that a declined card leaves the invitation pending. Their first
     sign-in then finds the seat paid. Raises ``OnyxError`` when the seat
     cannot be billed."""
-    with get_session_with_tenant(tenant_id=tenant_id) as tenant_session:
-        is_active = tenant_session.scalar(
-            # User.is_active is mistyped by ty, breaking the select() overload match.
-            select(User.is_active).where(  # ty: ignore[no-matching-overload]
-                User.email == email.lower()
-            )
-        )
     # A deactivated user holds no seat until an admin reactivates it.
-    if is_active is False:
+    if has_deactivated_user(tenant_id, email):
         return
     bill_seats(tenant_id, get_tenant_count(tenant_id) + 1)
 

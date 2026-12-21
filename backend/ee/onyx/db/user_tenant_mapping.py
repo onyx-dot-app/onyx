@@ -1096,6 +1096,18 @@ def member_user_is_active(
     return is_active
 
 
+def has_deactivated_user(tenant_id: str, email: str) -> bool:
+    """Whether the address has a user in the tenant that is deactivated."""
+    with get_session_with_tenant(tenant_id=tenant_id) as tenant_session:
+        is_active = tenant_session.scalar(
+            # User.is_active is mistyped by ty, breaking the select() overload match.
+            select(User.is_active).where(  # ty: ignore[no-matching-overload]
+                User.email == email.lower()
+            )
+        )
+    return is_active is False
+
+
 def _active_member_emails(catalog_session: Session, tenant_id: str) -> list[str]:
     from onyx.configs.constants import ANONYMOUS_USER_EMAIL
 
