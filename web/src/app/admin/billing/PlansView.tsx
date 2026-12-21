@@ -47,7 +47,7 @@ function FeatureColumn({ features }: { features: PlanFeature[] }) {
           <div className="plan-card-feature-icon">
             <feature.icon size={16} className="stroke-text-03" />
           </div>
-          <Text font="main-ui-body" color="text-03">
+          <Text as="p" font="main-ui-body" color="text-03">
             {feature.text}
           </Text>
         </Section>
@@ -120,13 +120,13 @@ export default function PlansView({
       >
         <Section flexDirection="column" alignItems="start" gap={1} width="full">
           <SvgOrganization size={24} />
-          <Text font="heading-section" color="text-04">
+          <Text as="p" font="heading-section" color="text-04">
             {title}
           </Text>
         </Section>
 
         <div className="whitespace-pre-line min-h-9">
-          <Text font="secondary-body" color="text-03">
+          <Text as="p" font="secondary-body" color="text-03">
             {t("plans.enterprise.description")}
           </Text>
         </div>
@@ -135,7 +135,7 @@ export default function PlansView({
           {isCurrentPlan ? (
             // Not a button: it states which plan you are on.
             <div className="w-full flex items-center justify-center rounded-12 p-2 bg-background-tint-00">
-              <Text font="main-ui-action" color="text-03">
+              <Text as="p" font="main-ui-action" color="text-03">
                 {t("plans.currentPlan.label")}
               </Text>
             </div>
@@ -162,7 +162,7 @@ export default function PlansView({
           gap={4}
           padding={4}
         >
-          <Text font="main-ui-body" color="text-03">
+          <Text as="p" font="main-ui-body" color="text-03">
             {t("plans.enterprise.featuresPrefix")}
           </Text>
           <Section
