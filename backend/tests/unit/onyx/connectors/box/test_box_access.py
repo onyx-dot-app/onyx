@@ -13,7 +13,6 @@ from box_sdk_gen.schemas.folder_full import FolderFull
 from box_sdk_gen.schemas.folder_mini import FolderMini
 from box_sdk_gen.schemas.group_mini import GroupMini
 from box_sdk_gen.schemas.items import Items
-from box_sdk_gen.schemas.user_collaborations import UserCollaborations
 from box_sdk_gen.schemas.user_mini import UserMini
 from box_sdk_gen.schemas.web_link import (
     WebLinkSharedLinkEffectiveAccessField,
@@ -50,11 +49,16 @@ def _user_collab(
     role: CollaborationRoleField,
     status: CollaborationStatusField = CollaborationStatusField.ACCEPTED,
 ) -> Collaboration:
-    return Collaboration(
-        id=f"collab-{email}-{role.value}",
-        accessible_by=UserCollaborations(id="u1", login=email),
-        role=role,
-        status=status,
+    # Deserialize API JSON like the SDK client does: some roles, such as
+    # "co-owner", stay plain strings instead of enum members.
+    return Collaboration.from_dict(
+        {
+            "id": f"collab-{email}-{role.value}",
+            "type": "collaboration",
+            "accessible_by": {"id": "u1", "type": "user", "login": email},
+            "role": role.value,
+            "status": status.value,
+        }
     )
 
 
@@ -100,6 +104,20 @@ def test_uploader_role_grants_nothing() -> None:
         BoxAccessContext(),
         [_user_collab("uploader@example.com", CollaborationRoleField.UPLOADER)],
     )
+    assert access.user_emails == set()
+
+
+def test_unknown_role_grants_nothing() -> None:
+    collaboration = Collaboration.from_dict(
+        {
+            "id": "collab-future",
+            "type": "collaboration",
+            "accessible_by": {"id": "u1", "type": "user", "login": "a@example.com"},
+            "role": "future-role",
+            "status": "accepted",
+        }
+    )
+    access = apply_collaborations_to_access(BoxAccessContext(), [collaboration])
     assert access.user_emails == set()
 
 
