@@ -8,7 +8,7 @@ at that provider. It is the `(oauth_name, account_id)` pair.
 from collections.abc import Sequence
 
 from fastapi_users import exceptions
-from sqlalchemy import delete, func, or_, select, tuple_
+from sqlalchemy import delete, func, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -645,6 +645,136 @@ def join_tenant__no_commit(
         insert(active=False)
         return False
     return True
+
+
+def _links_another_identity(
+    db_session: Session,
+    emails: Sequence[str],
+    tenant_id: str,
+    oauth_identities: Sequence[tuple[str, str]],
+) -> bool:
+    """Whether a row of the tenant under one of ``emails`` links a subject
+    that is not in ``oauth_identities``. Such a row had another holder."""
+    foreign_subject = select(UserTenantMappingOAuthAccount.account_id).where(
+        UserTenantMappingOAuthAccount.tenant_id == tenant_id,
+        UserTenantMappingOAuthAccount.email.in_(emails),
+    )
+    identities = list(dict.fromkeys(oauth_identities))
+    if identities:
+        foreign_subject = foreign_subject.where(
+            ~tuple_(
+                UserTenantMappingOAuthAccount.oauth_name,
+                UserTenantMappingOAuthAccount.account_id,
+            ).in_(identities)
+        )
+    return db_session.scalar(foreign_subject.limit(1)) is not None
+
+
+def move_tenant_row__no_commit(
+    db_session: Session,
+    previous_email: str,
+    new_email: str,
+    tenant_id: str,
+    oauth_identities: Sequence[tuple[str, str]],
+) -> bool:
+    """Move the tenant's membership row to the address its user was renamed
+    to. A row under the new address takes over the membership. An address that
+    is active in another workspace gets the row as a pending invitation.
+    Returns whether a row moved.
+
+    ``oauth_identities`` are the renamed user's subjects. Raises
+    ``OnyxError(CONFLICT)`` when either row links any other subject: the
+    address had another holder, and the move would hand that person's login to
+    this user."""
+    normalized_previous = previous_email.lower()
+    normalized_new = new_email.lower()
+    if normalized_previous == normalized_new:
+        return False
+
+    source = db_session.get(
+        UserTenantMapping, (normalized_previous, tenant_id), with_for_update=True
+    )
+    if source is None:
+        logger.info("No mapping row to move in tenant %s", tenant_id)
+        return False
+    destination = db_session.get(
+        UserTenantMapping, (normalized_new, tenant_id), with_for_update=True
+    )
+
+    if _links_another_identity(
+        db_session, [normalized_previous, normalized_new], tenant_id, oauth_identities
+    ):
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT,
+            "The address is linked to another identity in this workspace.",
+        )
+
+    def move(can_be_active: bool) -> None:
+        with db_session.begin_nested():
+            if destination is None:
+                source.active = source.active and can_be_active
+                source.email = normalized_new
+                return
+            # Move the links before the source row is deleted, or ON DELETE
+            # CASCADE takes them with it.
+            db_session.execute(
+                update(UserTenantMappingOAuthAccount)
+                .where(
+                    UserTenantMappingOAuthAccount.email == normalized_previous,
+                    UserTenantMappingOAuthAccount.tenant_id == tenant_id,
+                )
+                .values(email=normalized_new)
+            )
+            destination.active = can_be_active and (destination.active or source.active)
+            db_session.delete(source)
+
+    can_be_active = not _is_address_active_elsewhere(
+        db_session, normalized_new, tenant_id
+    )
+    if can_be_active:
+        try:
+            move(can_be_active=True)
+            return True
+        except IntegrityError as e:
+            # Another workspace took the address between the check and the move.
+            if not is_unique_violation(e, "uq_user_active_email_idx"):
+                raise
+    logger.warning(
+        "Renamed address is active in another workspace, moving the "
+        "tenant %s mapping as a pending invitation",
+        tenant_id,
+    )
+    move(can_be_active=False)
+    return True
+
+
+def leave_tenant__no_commit(
+    db_session: Session,
+    email: str,
+    tenant_id: str,
+    oauth_identities: Sequence[tuple[str, str]],
+) -> None:
+    """Delete the address's row in the tenant, and its subject links with it.
+
+    ``oauth_identities`` are the leaving user's subjects. A row that links any
+    other subject stays: the address had another holder, and the delete would
+    take that person's login with it."""
+    normalized_email = email.lower()
+    row = db_session.get(
+        UserTenantMapping, (normalized_email, tenant_id), with_for_update=True
+    )
+    if row is None:
+        logger.warning("No tenant mapping to remove: tenant=%s", tenant_id)
+        return
+    if _links_another_identity(
+        db_session, [normalized_email], tenant_id, oauth_identities
+    ):
+        logger.warning(
+            "Tenant mapping links another identity, leaving it: tenant=%s", tenant_id
+        )
+        return
+    db_session.delete(row)
+    db_session.flush()
 
 
 def remove_users_from_tenant(emails: list[str], tenant_id: str) -> None:

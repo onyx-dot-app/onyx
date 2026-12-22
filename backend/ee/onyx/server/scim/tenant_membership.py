@@ -1,7 +1,7 @@
 """The catalog side of a seat write on cloud: the tenant's rows, its seat
 lock, and the Stripe quantity that follows them."""
 
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 
 from sqlalchemy.orm import Session
@@ -12,6 +12,8 @@ from ee.onyx.db.user_tenant_mapping import (
     get_tenant_count,
     has_deactivated_user,
     join_tenant__no_commit,
+    leave_tenant__no_commit,
+    move_tenant_row__no_commit,
 )
 from ee.onyx.server.tenants.billing import bill_seats, release_seats
 from onyx.db.engine.sql_engine import get_catalog_session, get_session_with_tenant
@@ -89,6 +91,34 @@ class TenantMembership:
         if active is not None:
             self._rows_changed = True
         return active
+
+    def move(
+        self,
+        previous_email: str,
+        new_email: str,
+        oauth_identities: Sequence[tuple[str, str]],
+    ) -> bool:
+        """Returns whether a row moved. Raises ``OnyxError`` when the move
+        would merge another identity."""
+        if self._catalog_session is None:
+            return False
+        moved = move_tenant_row__no_commit(
+            self._catalog_session,
+            previous_email,
+            new_email,
+            self._tenant_id,
+            oauth_identities,
+        )
+        if moved:
+            self._rows_changed = True
+        return moved
+
+    def leave(self, email: str, oauth_identities: Sequence[tuple[str, str]]) -> None:
+        if self._catalog_session is None:
+            return
+        leave_tenant__no_commit(
+            self._catalog_session, email, self._tenant_id, oauth_identities
+        )
 
     def bill_added_seats(self, tenant_session: Session, user_activated: bool) -> None:
         """Bill the seats that the request adds, counted from what both
