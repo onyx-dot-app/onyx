@@ -1,0 +1,251 @@
+---
+title: "Integrations and Plugins"
+sidebarTitle: "Overview"
+description: "Add MCP servers, OpenAPI integrations, and apps from one Admin Panel page"
+icon: "plug"
+---
+
+Integrations give Onyx agents live access to external tools and services. An agent can use an integration to read current data or to take an action, such as post a Slack reply or create a ticket. A plugin bundles skills, hooks, and references to integrations that users turn on together.
+
+Admins manage integrations and plugins in the **Agents & Plugins** section of the Admin Panel:
+
+<video className="rounded-image" src="/assets/admins/plugins/admin_plugins_walkthrough.mp4" controls autoPlay muted loop playsInline aria-label="Walkthrough of Admin Panel Integrations and Plugins" />
+
+- **Admin Panel → Integrations** (`/admin/integrations`) lists each MCP server and app. Add, configure and approve actions, and set who can use each integration here.
+- **Admin Panel → Plugins** (`/admin/plugins`) lists each uploaded or synced plugin, along with **Requests**, **Policy**, and **Marketplaces** subpages. It does not list the plugins of another user's personal GitHub marketplace. Only that user sees them. Upload plugins and add marketplaces with **Add**. See [Uploaded plugins](/admins/managing_features/skills#uploaded-plugins).
+
+Each integration has its own access: the organization access, the access of each group, and the users that get it. A plugin packages skills, commands, hooks, and MCP server references. It does not hold an integration and gives no access to one.
+
+Users turn integrations on, connect their accounts, and set personal defaults in **Customize → Integrations** in the main sidebar (`/app/customize/integrations`). The [release notes](/changelog) list the old admin pages and where they are now.
+
+## Integration types
+
+Onyx has three integration types. Each type connects to a different kind of external system.
+
+| Type | What it connects | Where agents can use it | Use it when |
+| --- | --- | --- | --- |
+| [MCP](/admins/plugins/mcp) | A server that uses the [Model Context Protocol](https://modelcontextprotocol.io/) | Chat, custom agents and Automations | The vendor publishes an MCP server, or you run your own. |
+| [OpenAPI](/admins/plugins/openapi) | A REST API that you describe with an OpenAPI schema | Chat, custom agents and Automations | You have an internal or third-party REST API and no MCP server. |
+| [App](/admins/plugins/apps) | The MCP servers of one vendor from the Onyx catalog, such as Google Workspace or Slack | Chat, custom agents and Automations | The catalog has the application. The setup page gives the vendor console steps, and each user signs in one time for each vendor account. |
+
+### Integrations compared to Connectors
+
+[Connectors](/admins/connectors/overview) and integrations solve different problems.
+
+|  | Connectors | Integrations |
+| --- | --- | --- |
+| Data | Index a copy of documents into the Onyx knowledge index | Call the external service live, at the time of the request |
+| Permissions | Onyx applies the permissions it syncs from the source, so each user finds only documents they can access | The external service applies its own permissions to the account that the integration uses |
+| Actions | Read only | Read and write, if the service and the integration allow it |
+
+## Add an integration
+
+<Steps>
+  <Step title="Select what to add">
+    Go to **Admin Panel → Integrations** and click **Add**. Select one of these:
+
+    - **Browse the directory**: an app of the Onyx catalog, such as GitHub. See [Apps](/admins/plugins/apps).
+    - **MCP server**: a remote MCP server.
+    - **Custom API**: any REST or GraphQL API. See [OpenAPI](/admins/plugins/openapi).
+  </Step>
+  <Step title="Enter the URL">
+    Enter the URL, then click **Continue**. Onyx checks the URL and finds the type of server or API. For an MCP server, it also finds how users sign in.
+  </Step>
+  <Step title="Set the sign-in and add">
+    Onyx shows one page of cards. The first card holds the URL, the **Name**, and an optional **Description**. Check the name, then click **Continue** again to show the other cards. The other cards are:
+
+    - **Endpoints** or **Schema**: the endpoints or schema of an API.
+    - **Sign-in**: all of the sign-in fields, such as the API key or the redirect URI of your OAuth app.
+    - **Access**: the organization access, the groups, and the users.
+    - **Advanced**: the transport of an MCP server, and the scopes and client authentication of an OAuth client.
+
+    For an MCP server, the **Sign-in** section marks what the check found as **Recommended**. A custom API starts at the API key or OAuth method that its schema declares, and a GraphQL API that needs a key starts at one key for everyone. Other APIs start at **No sign-in**. Select **API key** and **Organization** to enter a shared key.
+  </Step>
+  <Step title="Save and test">
+    Click **Add**. Onyx saves the integration, the key, and the access together, runs a test call, and opens the integration with the result. When each user signs in with their own account, Onyx opens the integration with no test.
+  </Step>
+</Steps>
+
+**Test Connection** in the page header runs the test again:
+
+- For an API, the test calls the first read-only action that needs no input. A row's **Test** shows only on such an action.
+- For an MCP server, the test lists the tools of each server that is on, and calls no action.
+- When each user signs in with their own account, the test uses your account. Click **Connect my account** in the page header to connect it. **Disconnect my account** removes it.
+- If the server refuses the account (HTTP 401), the account shows **Needs reconnect**. If the server refuses only the test request (HTTP 403), the result says that the key may not have permission for it, and the account stays connected.
+
+Follow the guide for the type: [MCP](/admins/plugins/mcp), [OpenAPI](/admins/plugins/openapi), or [Apps](/admins/plugins/apps).
+
+Users with the **Manage Actions** permission can add integrations. When a user with **Manage Actions** for some groups adds an integration, its access is **Restricted** and the user gets it. Under **Access**, that user can give it to the groups that they manage and their members. That user manages the integration while its access is **Restricted** and only the groups that the user manages, their members, and the user get it.
+
+## The integrations page
+
+The list shows each integration with its type next to the name. The **Access** column holds one control:
+
+- The **Access** menu, with **Restricted**, **Available**, and **Required**. Only users with the organization-wide **Manage Actions** permission can change it.
+- A **Needs setup** button, when the integration is not set up and you can set it up. It opens the setup.
+- A **Needs setup** badge, when the integration is not set up and you cannot set it up.
+- **Needs reconnect**, when the service refused the organization key or account. Connect it again on the **Configuration** tab.
+
+Under the name, the row shows what the setup needs, for example a missing organization connection or OAuth client. Otherwise, it shows the description. An integration that needs setup comes first. After the integrations, the list shows each catalog entry that you can set up, with **Needs setup**. An entry that the organization already has a shared integration of does not show. A user's private integration does not count. The sign-in shows on the integration's page.
+
+To find an integration, use the search field and the type filter in the table bar: **All types**, **MCP servers**, or **Apps**. Click **...** on an integration row to view its details or to delete it.
+
+To sort the list, click the arrow in the **Name** or **Access** header. Click again for the reverse order, and a third time for the default order. To make the **Name** column wider or narrower, drag the edge of its header.
+
+The list shows ten integrations to a page. Use the arrows below it to see the next page.
+
+The **Requested** button, next to **Add** at the top of the page, shows each MCP server that a plugin in the Organization library or a company marketplace needs, when no integration has its URL. The list replaces the integrations until you click **Requested** again. The button shows only when at least one such server exists, with the number of servers in its title.
+
+Each row shows the URL and the plugins that use it. Click a row, or click **...** and then **Add integration**, to open the add integration page. The page fills in the name, the URL, and the transport of the server. If you already have an integration for the same service, for example the GitHub app for GitHub's MCP server, the page offers it. The integration must be one that you manage and that is available to members. Click **Use GitHub** to link the URL to it instead of adding a second integration.
+
+Only admins with the organization-wide **Manage Actions** permission see **Requested**.
+
+Deleting an integration removes it from each agent and automation, and deletes its connections and action settings.
+
+## Access
+
+Each integration has an access for the organization. Set it in the **Access** column of **Admin Panel → Integrations**, or in **Access** on the **Configuration** tab of the integration. The **Overview** tab shows a summary of the access, such as **Available · 2 group settings**, and **Edit Access** opens the **Configuration** tab.
+
+A user who can see an integration but cannot manage it sees its access, group settings and users there, read-only.
+
+While an integration shows **Needs setup**, you can only keep or take away access. A choice that gives more access is off. Point to it to see why. When you add an integration with one organization account that signs in after **Add**, **Required** is off for the organization and for each group. Finish the setup, then make it **Required**. When you finish the setup, the access that you chose when you added it applies.
+
+| Access | Effect |
+| --- | --- |
+| **Required** | On for each user. Users cannot turn it off or disconnect it. |
+| **Available** | Off for each user. Each user can turn it on in **Customize → Integrations**. In default Chat, the agent can also ask a user to connect one that uses the user's own account. When the user connects and the chat continues, the integration turns on for that user. |
+| **Restricted** | Only the user who added it, and the groups and the users that get it, can use it. |
+
+Only users with the organization-wide **Manage Actions** permission can change the organization access. You cannot disconnect the organization account of a **Required** integration, because users who must have the integration would lose it. Lower the access first. For other integrations, Onyx asks you to confirm before it disconnects the organization account, because each user loses the integration. When a user signs in to an integration with their own account, it turns on for that user, and it stays on when you later change it to **Available**.
+
+When an integration is **Required** and each user signs in with their own account, each user must connect it before they can use chat or the Chrome extension. Onyx shows a **Connect your work tools** page on the next page load, with a **Connect** button for each Required integration. **Continue** stays off until the user connects each one. If a connection fails or the user cancels it, the page stays, and the user can try again.
+
+Admins must connect too. For an admin, the page has an **Open Admin Panel** button, and the page does not cover the Admin Panel, so an admin can always change the **Access**.
+
+These Required integrations do not block users:
+
+- An integration that only an admin can connect, such as one with an organization account.
+- An integration with **Onyx login**, for a user whose Onyx sign-in expired. That user signs in to Onyx again with single sign-on.
+
+The page is a prompt in the Onyx web and desktop apps. The Onyx API and the mobile app do not check for Required integrations. If Onyx cannot read the list of integrations when a page loads, it does not show the page.
+
+On the Enterprise plan, a group can have its own access. By default, each group follows the **Access** setting. To make the integration more or less available to the members of a group, add the group under **Groups** in **Access**. You can do this when you add the integration, or later on its **Configuration** tab, where you then click **Save**. A group that you add starts as **Available**. While an integration shows **Needs setup**, a group that you add starts as **Restricted** if **Available** gives more access. To change its setting, click the group. To make a group follow the **Access** setting again, remove it.
+
+A user in more than one group gets the most open setting of those groups. A user outside the groups gets the organization access.
+
+Under **Users**, add the users that get the integration. The users that you add can always connect it, also when the organization access or a group setting does not allow it. To give the integration to some users only, set the organization access to **Restricted**, then add them. The user who added an integration always gets it, also when its access is **Restricted**, but cannot change it without the **Manage Actions** permission. If a user does not get the integration, **Customize → Integrations** does not show it to the user.
+
+A user with **Manage Actions** for some groups changes only the groups that they manage, and adds only the members of those groups.
+
+Each user has one on/off choice for each integration. When an integration is on, the user can use it in Chat. The default agent uses only the integrations that a user has on. A custom agent uses each integration that it links to, if the user has access to the integration and is signed in. An agent gives no access: a person who can use an agent but not one of its integrations chats without that integration.
+
+<Note>
+  **Upgrade note.** Before this release, a person who could use an agent could also use each tool of that agent. The upgrade keeps the access that each user had:
+
+  - A custom tool that an admin made, or that default Chat or a public agent has, becomes **Available**.
+  - A private integration becomes **Restricted**. Its owner and the people and groups that it was shared with get it.
+  - An integration that an admin turned off becomes **Restricted**. The user who added it, and the people and groups that it was shared with, still get it.
+  - A private MCP server whose owner was deleted becomes **Restricted**, and each admin gets it.
+
+  A person who used a private MCP server, or another person's custom tool, only through an agent shared with some people loses those tools. To give the access back, add the person or the group in **Access**, or change the organization access.
+</Note>
+
+## Integration settings
+
+Click an integration to open its detail page.
+
+| Tab | Settings |
+| --- | --- |
+| **Overview** | What the integration still needs to be set up, with **Open Configuration**; the server URL and the description; for an API, its endpoints or schema; and the facts: the type, the sign-in, the state of the **Organization Connection** for one organization account, a summary of the **Access**, and **Added by**. The pencil beside the sign-in or the access opens its section on **Configuration**. The trash icon in the page header deletes the integration |
+| **Configuration** | The apps of a directory app, **Access** (the organization access, the group settings, and the users), the **Sign-in** section (the sign-in method, **Connect As**, the OAuth client, the header template, and the organization connection), and **Advanced** (the scopes and client authentication of the OAuth client, and the **MCP Transport** of a custom MCP server). When you change a section, its **Save** and **Cancel** show at the bottom of that section. **Cancel** puts back the saved values |
+| **Actions** | **Default for New Actions** and **Users Can Save Always Allow**, then a table of the actions, 10 on each page, each with **Allow**, **Ask**, or **Blocked**. Search the actions, or filter them by type: **Read-Only** or **Write**. Select actions to set their permission together |
+
+To rename an integration, point to its name at the top of the page and click the pencil. Type the new name, then press Enter or click **Save**. Esc, **Cancel**, or a click outside the name keeps the old name. Users see the new name. The name cannot be empty.
+
+To change the description, point to it on the **Overview** tab, click the pencil, and click **Save**. An empty description removes it.
+
+To change the server URL of an MCP server, click the URL or its pencil, enter the new URL, and press Enter or click outside the field. Onyx checks the server, then saves the URL. If Onyx cannot reach the server, Onyx does not save the URL. Press Esc to put back the saved URL.
+
+In **Customize → Integrations**, a user can change these only for a private integration that they added.
+
+If you change the sign-in method, the OAuth client, the URLs, or the scopes, each user must connect again. When each user signs in with their own account, Onyx asks you to confirm the change before it saves it. The confirmation says what happens next. For example, when you switch to one OAuth account for the organization, connect that account after you save. When you switch to one API key for the organization, enter the key before you save. Onyx connects the key when you save.
+
+A new address on the **Overview** tab (the MCP server URL, the REST base URL, or the GraphQL endpoint) also makes each connection connect again. Onyx asks you to confirm it when each user signs in, or when the organization account is connected with OAuth or an API key.
+
+When Onyx uses one key or one account for the organization, connect the organization account in the **Sign-in** section of the **Configuration** tab. For an API key, type the key in the key field and click **Save**. If the service refuses the key, the error shows under the key field. If the service later refuses a saved key, the page shows **Needs reconnect** and the key field shows why. Enter a new key and click **Save**.
+
+If the service later refuses a saved account, the page shows **Needs reconnect**. Click **Reconnect** in the **Sign-in** section.
+
+The actions of an MCP server load after the server is connected. When each user signs in with their own account, click **Connect my account** on the **Actions** tab to load them. Click the reload icon on the **Actions** tab to load them again.
+
+Point to **Allow**, **Auto**, **Ask**, or **Blocked** to see what each policy does.
+
+## Approvals
+
+Onyx can ask a user to approve an action before it runs. Admins set the policy for each action on the **Actions** tab of an integration. MCP tool policies apply in Chat and in custom agents. Custom API policies apply in Chat and in custom agents, also to the requests of commands that the agent runs.
+
+In Chat, while the answer waits on a command, a command request with the **Ask** policy shows an approval card for the command. The card shows the method, origin, path, and body of the request, or only the size of a large body or a body that is not JSON. The user can approve once, approve for the rest of the command, or reject.
+
+A command that runs in the background, or a chat without a live answer, gets no card. Onyx refuses the request, and the agent calls the tool of the action instead. The tool shows the approval card. If the user approved the action for the rest of the command, the request runs without a card. A request of a custom API that matches no endpoint (**Any other request**) has no tool and asks for each request, so it needs a command that runs in the foreground of a live answer.
+
+In an [automation](/overview/core_features/automations) run, an action with the **Ask** policy stops the run with the **Awaiting approval** status until the automation owner approves the action in the run's chat.
+
+| Policy | Effect |
+| --- | --- |
+| **Allow** | The action runs without a prompt. |
+| **Ask** | Onyx shows an approval card. The user can approve once, select **Approve for this chat** (for a command, **Approve for this command**), or reject. An action that always asks, such as **Any other request** of a custom API, offers only approve once or reject. In a chat in the **Auto** approval mode, the Auto Approval Model decides the call first. See [Approval mode of a chat](#approval-mode-of-a-chat). |
+| **Blocked** | The action never runs. Users and automations cannot override it. |
+
+The first row, **Default for New Actions**, applies to each action with no setting of its own, and to actions that the integration adds later. Each action shows the policy that it runs with. Onyx saves each change on the **Actions** tab at once.
+
+Turn on **Users Can Save Always Allow** on the **Actions** tab to let each user save **Always allow** for an action with the **Ask** policy. Users can always change an action to a stricter policy for themselves. The policies go from the least strict to the most strict: **Allow**, **Ask**, **Blocked**. Users cannot run an action with the **Blocked** policy.
+
+<Note>
+  Earlier versions of Onyx had an **Auto** policy. When you upgrade, Onyx changes each saved **Auto** value to **Ask**: the admin policies, the users' own choices, and the settings of each Agent and Automation. In a chat, users can select **Auto** in the approvals menu to let the Auto Approval Model decide these actions. An Automation has no approval mode: set an action to **Allow** where your admin permits it.
+</Note>
+
+An Agent can also set each action of its integrations. See [Action Settings](/admins/agents/overview#action-settings).
+
+The Slack and Discord bots cannot show approval requests, so a tool with the **Ask** policy is not available to them. Each tool that the agent of a bot had before integrations were added keeps running without approval. In some other chats, a tool call cannot wait for approval, and a tool with the **Ask** policy does not run. See [Approvals in Chat](/admins/plugins/mcp#approvals-in-chat).
+
+<Warning>
+  OpenAPI integrations follow the same policies. A `GET` operation runs without a prompt, and each other operation asks. The OpenAPI integrations made before integrations were added keep running without a prompt.
+</Warning>
+
+### Approval mode of a chat
+
+Each chat has an approval mode. The approval mode sets what an action with the **Ask** policy does in that chat. The user selects the mode in the approvals menu of the message box. A new chat starts in **Manual**. The approvals menu shows only when an admin set an Auto Approval Model. If no Auto Approval Model is set, each chat uses **Manual**.
+
+| Mode | Effect |
+| --- | --- |
+| **Manual** | Each action follows its policy. Each call of an action with the **Ask** policy shows an approval card. |
+| **Auto** | The Auto Approval Model reads each call of an action with the **Ask** policy and decides if it is safe. A safe call runs without a prompt. Each other call, or a call that the model cannot decide in time, shows an approval card as in **Manual**. Actions with the **Allow** or **Blocked** policy do not change. |
+
+In **Auto**, these calls always show an approval card:
+
+- A call of an action that always asks, such as **Any other request**.
+- A call of an action with the **Ask** policy from the admin or from the Agent, when **Users Can Save Always Allow** is off. A user's own **Ask** on an action that the admin and the Agent leave at **Allow** still goes to the Auto Approval Model.
+
+The approval mode also applies to the requests of the commands that the agent runs in the chat. A safe request runs without a card. [Automation](/overview/core_features/automations) runs and the Slack and Discord bots do not use the approval mode.
+
+The Auto Approval Model is a decision model that an admin selects in the **Decisions** section of [Default Models](/admins/ai_models/overview). The picker lists each model that can make decisions: the models of a decision provider, and chat models that can also make decisions. The model reads the tool name, the description, and the arguments of the call. Onyx tells the model that these values can be false. The model gives no reason, and a call runs only when the model is very sure that it is safe. Onyx saves each approval of the model.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="MCP servers" icon="server" href="/admins/plugins/mcp">
+    Connect an MCP server and choose its tools.
+  </Card>
+
+  <Card title="OpenAPI integrations" icon="code" href="/admins/plugins/openapi">
+    Turn a REST API schema into agent tools.
+  </Card>
+
+  <Card title="Apps" icon="hammer" href="/admins/plugins/apps">
+    Set up Google Workspace, Slack, GitHub, and other apps from the catalog.
+  </Card>
+
+  <Card title="Plugins for users" icon="user" href="/overview/core_features/plugins">
+    Connect accounts and set personal defaults.
+  </Card>
+</CardGroup>
