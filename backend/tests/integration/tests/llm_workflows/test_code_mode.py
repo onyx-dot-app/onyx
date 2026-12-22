@@ -214,7 +214,7 @@ def test_a_claude_model_runs_programs_with_execute_code_and_poll(
 
         @cleanup.callback
         def _delete_persona() -> None:
-            assert PersonaManager.delete(persona, user_performing_action=admin_user)
+            PersonaManager.delete(persona, user_performing_action=admin_user)
 
         link_persona(persona.id, integration_id, ActionSettings())
         mock_llm.conversation(

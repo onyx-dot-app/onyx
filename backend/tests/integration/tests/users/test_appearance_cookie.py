@@ -224,8 +224,7 @@ def test_theme_colors_reach_me_and_cookie(
 
 
 def test_anonymous_me_returns_default_appearance(admin_user: DATestUser) -> None:
-    settings, settings_error = SettingsManager.get_settings(admin_user)
-    assert not settings_error, settings_error
+    settings = SettingsManager.get_settings(admin_user)
     was_enabled = bool(settings.get("anonymous_user_enabled"))
     _set_anonymous_access(admin_user, True)
     try:
