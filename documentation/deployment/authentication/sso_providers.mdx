@@ -22,6 +22,8 @@ For the setup steps for each type, see [Google OAuth](/deployment/authentication
 
 ## Managing providers
 
+Each provider is a card. Use the search field to find a provider by its name, type, redirect URI, or email domain.
+
 ### Add a provider
 
 <Steps>
@@ -34,10 +36,9 @@ For the setup steps for each type, see [Google OAuth](/deployment/authentication
     | **Name** | A unique lowercase slug: letters, numbers, and hyphens. It is part of the sign-in URL and cannot change later. |
     | **Display Name** | The label on the sign-in button. |
     | **Allowed Email Domains** | Only emails on these domains can sign in through this provider. Recommended on self-hosted. Required on Onyx Cloud. |
-    | **Enabled** | Turn the provider off to hide it from the login page without deleting it. |
   </Step>
   <Step title="Fill in the provider-specific fields">
-    Complete the fields for your provider type. The modal shows the **Redirect URI** (Google and OIDC) or **ACS (Reply) URL** (SAML) to register in your identity provider.
+    Complete the fields for your provider type. Register the **Redirect URI** (Google and OIDC) or **ACS (Reply) URL** (SAML) in your identity provider. The modal shows it below **Name** after you enter a name, so you can copy it before you create the provider.
   </Step>
 </Steps>
 
@@ -61,7 +62,11 @@ https://<your-onyx-domain>/auth/saml/callback
 
 ### Edit a provider
 
-You can change every field except **Name**. Secret fields show as empty. Leave them empty to keep the stored secret, or enter a new value to replace it.
+Click a provider to open its settings. You can change every field except **Name**. Secret fields show as empty. Leave them empty to keep the stored secret, or enter a new value to replace it.
+
+### Turn a provider off
+
+Use the switch on a provider to turn it off. The provider does not show on the login page, and you do not lose its settings.
 
 ### Delete a provider
 
