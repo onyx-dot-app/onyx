@@ -24,7 +24,9 @@ from onyx.skills.bundle import (
 )
 
 GITHUB_ARCHIVE_MAX_BYTES: Final[int] = 25 * 1024 * 1024
-_ARCHIVE_MAX_MEMBERS: Final[int] = 10_000
+# Counts files and links, not folders. Git keeps no empty folders, so the
+# files bound the folders, and folder paths count toward the unpacked limit.
+_ARCHIVE_MAX_FILES: Final[int] = 10_000
 # Each file is read up to the bundle file limit plus one byte, so a plugin
 # with a larger file is refused by the bundle limits, not by this read. The
 # limit counts each file's full size, since the stream decompresses all of
@@ -67,12 +69,8 @@ def read_repository_archive(archive_bytes: bytes) -> RepositoryArchive:
             mode="r:gz",
             stream=True,
         ) as archive:
-            for member_index, member in enumerate(archive, start=1):
-                if member_index > _ARCHIVE_MAX_MEMBERS:
-                    raise OnyxError(
-                        OnyxErrorCode.PAYLOAD_TOO_LARGE,
-                        f"Repository archive contains more than {_ARCHIVE_MAX_MEMBERS:,} entries. Use a smaller repository.",
-                    )
+            file_count = 0
+            for member in archive:
                 # tarfile decodes each byte that is not UTF-8 as a surrogate.
                 # The escaped text names it in paths and reasons instead. A
                 # literal backslash is doubled, so no two texts escape alike.
@@ -104,6 +102,12 @@ def read_repository_archive(archive_bytes: bytes) -> RepositoryArchive:
                     )
                 if member.isdir():
                     continue
+                file_count += 1
+                if file_count > _ARCHIVE_MAX_FILES:
+                    raise OnyxError(
+                        OnyxErrorCode.PAYLOAD_TOO_LARGE,
+                        f"Repository archive contains more than {_ARCHIVE_MAX_FILES:,} files. Use a smaller repository.",
+                    )
                 if not member.isfile() and not member.issym():
                     raise OnyxError(
                         OnyxErrorCode.INVALID_INPUT,
@@ -371,10 +375,10 @@ def copy_repository_paths(
                 continue
             if is_dropped_bundle_path(entry_copy_path):
                 dropped_entries += 1
-                if dropped_entries > _ARCHIVE_MAX_MEMBERS:
+                if dropped_entries > _ARCHIVE_MAX_FILES:
                     raise ValueError(
                         "The symbolic links copy the files that a bundle leaves "
-                        f"out more than {_ARCHIVE_MAX_MEMBERS:,} times. Remove "
+                        f"out more than {_ARCHIVE_MAX_FILES:,} times. Remove "
                         "links that copy the same folder again."
                     )
                 continue
@@ -496,7 +500,7 @@ def listed_skill_paths(
     and a folder link in a listed folder that cannot be followed holds no
     skill. Raises ValueError for a link on a listed folder that cannot be
     followed, and when the listed folders and the names in them pass
-    ``_ARCHIVE_MAX_MEMBERS``, so links to large folders cannot grow the
+    ``_ARCHIVE_MAX_FILES``, so links to large folders cannot grow the
     work."""
     files = repository.files
     sorted_paths = repository.sorted_paths
@@ -514,7 +518,7 @@ def listed_skill_paths(
     scanned = 0
     for folder in dict.fromkeys(folders):
         scanned += 1
-        if scanned > _ARCHIVE_MAX_MEMBERS:
+        if scanned > _ARCHIVE_MAX_FILES:
             raise _listed_too_large_error()
         resolved = real_path("/".join(part for part in (root, folder) if part), "")
         if resolved is None or resolved[0] in files:
@@ -537,7 +541,7 @@ def listed_skill_paths(
                 else bisect.bisect_left(sorted_paths, f"{child}0")
             )
             scanned += 1
-            if scanned > _ARCHIVE_MAX_MEMBERS:
+            if scanned > _ARCHIVE_MAX_FILES:
                 raise _listed_too_large_error()
             try:
                 resolved_child = real_path(name, real)
@@ -554,7 +558,7 @@ def listed_skill_paths(
 
 def _listed_too_large_error() -> ValueError:
     return ValueError(
-        f"The listed skill folders hold more than {_ARCHIVE_MAX_MEMBERS:,} "
+        f"The listed skill folders hold more than {_ARCHIVE_MAX_FILES:,} "
         "entries. List fewer folders, or remove links that list the same "
         "folder again."
     )

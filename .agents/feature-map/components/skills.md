@@ -1469,7 +1469,7 @@ publishes.
     which `listed_skill_paths` finds without reading other files, where a
     SKILL.md that resolves to a folder holds no skill; each listed folder
     counts once, and the listed folders and the names in them stop at
-    `_ARCHIVE_MAX_MEMBERS`, so links
+    `_ARCHIVE_MAX_FILES`, so links
     that list one large folder again cannot grow the work), so a link
     elsewhere in the repository never blocks an entry, but a link on the way
     to a kept path does. `first_repository_file` reads the first manifest
@@ -1498,7 +1498,7 @@ publishes.
     `ZIP_FILE_RECORD_BYTES` record plus its path, and each followed folder
     link is that record, its path and one more byte; `_PATH_MAX_BYTES` per
     path), and at more skipped dropped
-    entries than `_ARCHIVE_MAX_MEMBERS`, so link fan-out and long link
+    entries than `_ARCHIVE_MAX_FILES`, so link fan-out and long link
     chains cannot grow the work. An `mcpServers` path that leaves the plugin
     is skipped with a warning. `read_plugin_bundle` raises `NoSkillOrMcpServerError` for a
     bundle with no skill, command, supported hook or MCP server, which `build_entry_bundle` reports
@@ -1687,7 +1687,7 @@ publishes.
 ## Known issues
 
 - **A marketplace sync checks a plugin's shape, not its content.** The sync
-  enforces archive size and member limits, path safety, the bundle limits
+  enforces archive size and file limits (folders do not count), path safety, the bundle limits
   and frontmatter rules. Nothing
   inspects the instructions or bundled scripts. A harmful skill is contained
   only by the sandbox and its egress proxy ([[craft-sandboxes]],

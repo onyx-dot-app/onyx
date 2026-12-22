@@ -36,9 +36,35 @@ def test_repository_archive_records_links_and_refuses_too_many_entries(
     assert read.files == {"a.txt": b"a"}
     assert read.links == {"docs/link": "/etc/passwd"}
 
-    monkeypatch.setattr(ingest_from_github, "_ARCHIVE_MAX_MEMBERS", 1)
-    with pytest.raises(OnyxError, match="more than 1 entries"):
+    monkeypatch.setattr(ingest_from_github, "_ARCHIVE_MAX_FILES", 1)
+    with pytest.raises(OnyxError, match="more than 1 files"):
         read_repository_archive(tar_archive({"a": b"a", "b": b"b"}))
+
+
+def test_repository_archive_counts_files_and_links_not_folders(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz") as archive:
+        for folder in ("root/", "root/a/", "root/a/b/", "root/a/b/c/"):
+            info = tarfile.TarInfo(folder)
+            info.type = tarfile.DIRTYPE
+            archive.addfile(info)
+        info = tarfile.TarInfo("root/a/b/c/one.txt")
+        info.size = 1
+        archive.addfile(info, io.BytesIO(b"1"))
+        link = tarfile.TarInfo("root/a/link")
+        link.type = tarfile.SYMTYPE
+        link.linkname = "b/c/one.txt"
+        archive.addfile(link)
+    monkeypatch.setattr(ingest_from_github, "_ARCHIVE_MAX_FILES", 2)
+    read = read_repository_archive(out.getvalue())
+    assert read.files == {"a/b/c/one.txt": b"1"}
+    assert read.links == {"a/link": "b/c/one.txt"}
+
+    monkeypatch.setattr(ingest_from_github, "_ARCHIVE_MAX_FILES", 1)
+    with pytest.raises(OnyxError, match="more than 1 files"):
+        read_repository_archive(out.getvalue())
 
 
 def test_repository_archive_keeps_large_files_for_the_bundle_limits() -> None:
