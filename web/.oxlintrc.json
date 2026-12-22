@@ -643,7 +643,6 @@
         "tests/e2e/chat/input_bar_behaviors.spec.ts",
         "tests/e2e/chat/input_focus_retention.spec.ts",
         "tests/e2e/chat/live_agent.spec.ts",
-        "tests/e2e/chat/llm_runtime_selection.spec.ts",
         "tests/e2e/chat/message_edit_regenerate.spec.ts",
         "tests/e2e/chat/message_feedback.spec.ts",
         "tests/e2e/chat/project_files_visual_regression.spec.ts",
@@ -683,7 +682,6 @@
         "tests/e2e/admin/usage_report_status.spec.ts",
         "tests/e2e/agents/create_and_edit_agent.spec.ts",
         "tests/e2e/agents/user_file_attachment.spec.ts",
-        "tests/e2e/auth/password_managements.spec.ts",
         "tests/e2e/chat/ChatPage.ts",
         "tests/e2e/chat/chat_message_rendering.spec.ts",
         "tests/e2e/chat/current_agent.spec.ts",
@@ -719,8 +717,6 @@
       "files": [
         "tests/e2e/auth/password_managements.spec.ts",
         "tests/e2e/chat/current_agent.spec.ts",
-        "tests/e2e/chat/scroll_behavior.spec.ts",
-        "tests/e2e/chat/welcome_page.spec.ts",
         "tests/e2e/connectors/federated_slack.spec.ts"
       ],
       "rules": {

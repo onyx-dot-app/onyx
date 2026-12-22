@@ -53,11 +53,6 @@ export async function openActionManagement(page: Page): Promise<void> {
   await page.locator(TOOL_IDS.options).waitFor();
 }
 
-export async function isActionTogglePresent(page: Page): Promise<boolean> {
-  const el = await page.$(TOOL_IDS.actionToggle);
-  return !!el;
-}
-
 /**
  * Click the disable/enable (slash) button on a tool line item.
  * The button is hidden until hover; we hover first, then force-click

@@ -1,5 +1,4 @@
 import type { Page } from "@playwright/test";
-import { logPageState } from "@tests/e2e/utils/pageStateLogger";
 import type { IntegrationConnectPrompt } from "@tests/e2e/pages/IntegrationConnectPrompt";
 
 const REQUIRED_ENV_VARS = [
@@ -16,7 +15,6 @@ export interface McpOAuthConfig {
   clientSecret: string;
   idpUsername: string;
   idpPassword: string;
-  appBaseUrl: string;
   appHost: string;
   idpHost: string;
 }
@@ -40,7 +38,6 @@ export function getMcpOAuthConfig(): McpOAuthConfig {
     clientSecret: process.env.MCP_OAUTH_CLIENT_SECRET!,
     idpUsername: process.env.MCP_OAUTH_USERNAME!,
     idpPassword: process.env.MCP_OAUTH_PASSWORD!,
-    appBaseUrl,
     appHost: new URL(appBaseUrl).host,
     idpHost: new URL(process.env.MCP_OAUTH_ISSUER!).host,
   };
@@ -100,8 +97,6 @@ function parseSelectorList(
     .filter(Boolean);
 }
 
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 // Cap every IdP form interaction. Playwright's default action timeout is
 // unbounded, so a field/button that never becomes actionable — e.g. a real Okta
 // org re-rendering its "Sign in" button mid-submit — makes `click()`/`fill()`
@@ -113,22 +108,9 @@ const IDP_ACTION_TIMEOUT_MS = Number(
   process.env.MCP_OAUTH_IDP_ACTION_TIMEOUT_MS || 15_000
 );
 
-export interface CompleteFlowOptions {
-  expectReturnPathContains: string;
-  confirmConnected?: () => Promise<void>;
-  scrollToBottomOnReturn?: boolean;
-}
-
 export class McpOAuthFlow {
   readonly page: Page;
   readonly config: McpOAuthConfig;
-
-  private readonly quickConfirmTimeoutMs = Number(
-    process.env.MCP_OAUTH_QUICK_CONFIRM_TIMEOUT_MS || 2000
-  );
-  private readonly postClickUrlChangeWaitMs = Number(
-    process.env.MCP_OAUTH_POST_CLICK_URL_CHANGE_WAIT_MS || 5000
-  );
 
   constructor(page: Page, config: McpOAuthConfig = getMcpOAuthConfig()) {
     this.page = page;
@@ -226,38 +208,6 @@ export class McpOAuthFlow {
       await this.page.waitForTimeout(50);
     }
     return false;
-  }
-
-  private async scrollToBottom(): Promise<void> {
-    await this.page
-      .evaluate(() => {
-        const section = document.querySelector(
-          '[data-testid="available-tools-section"]'
-        );
-        if (section && "scrollIntoView" in section) {
-          section.scrollIntoView({ behavior: "instant", block: "end" });
-        } else {
-          window.scrollTo(0, document.body.scrollHeight);
-        }
-      })
-      .catch(() => {});
-  }
-
-  /** Click `action`, then briefly wait to log whether the URL changed. */
-  async clickAndWaitForPossibleUrlChange(
-    action: () => Promise<void>,
-    context: string
-  ): Promise<void> {
-    const startingUrl = this.page.url();
-    const urlChange = this.page
-      .waitForURL((url) => url.toString() !== startingUrl, {
-        timeout: this.postClickUrlChangeWaitMs,
-      })
-      .then(() => true)
-      .catch(() => false);
-    await action();
-    const changed = await urlChange;
-    this.log(`${context}: url changed=${changed}`);
   }
 
   async performIdpLogin(): Promise<void> {
@@ -372,138 +322,6 @@ export class McpOAuthFlow {
     await this.page
       .waitForLoadState("networkidle", { timeout: 10000 })
       .catch(() => {});
-  }
-
-  async completeFlow(options: CompleteFlowOptions): Promise<void> {
-    const returnSubstring = options.expectReturnPathContains;
-    const matchesReturnPath = (url: string): boolean => {
-      if (!this.isOnAppHost(url)) return false;
-      if (url.includes(returnSubstring)) return true;
-      // Re-auth flows can land on a chat-session URL instead of agentId URL.
-      return (
-        returnSubstring.includes("/app?agentId=") &&
-        url.includes("/app?chatId=")
-      );
-    };
-
-    const waitForUrlOrRedirect = async (
-      description: string,
-      timeout: number,
-      predicate: (url: string) => boolean
-    ): Promise<void> => {
-      if (predicate(this.page.url())) return;
-      try {
-        await this.page.waitForURL(
-          (url) => {
-            try {
-              return predicate(url.toString());
-            } catch {
-              return false;
-            }
-          },
-          { timeout }
-        );
-      } catch (error) {
-        if (predicate(this.page.url())) return;
-        await logPageState(
-          this.page,
-          `Timeout waiting for ${description}`,
-          "[mcp-oauth]"
-        );
-        throw error;
-      }
-    };
-
-    const tryConfirmConnected = async (
-      suppressErrors: boolean
-    ): Promise<boolean> => {
-      if (!options.confirmConnected) return false;
-      if (this.page.isClosed() || !this.isOnAppHost(this.page.url())) {
-        if (suppressErrors) return false;
-        throw new Error("confirmConnected requested while not on app host");
-      }
-      const confirmPromise = options
-        .confirmConnected()
-        .then(() => ({ status: "success" as const }))
-        .catch((error) => ({ status: "error" as const, error }));
-      if (suppressErrors) {
-        const result = await Promise.race([
-          confirmPromise,
-          delay(this.quickConfirmTimeoutMs).then(() => ({
-            status: "timeout" as const,
-          })),
-        ]);
-        return result.status === "success";
-      }
-      const finalResult = await confirmPromise;
-      if (finalResult.status === "success") return true;
-      throw finalResult.error;
-    };
-
-    if (matchesReturnPath(this.page.url())) {
-      // Already on the return path. With no confirmConnected check there is
-      // nothing left to wait for, so a finished round-trip can exit here
-      // instead of waiting out the (now-impossible) IdP redirect.
-      if (!options.confirmConnected) {
-        return;
-      }
-      if (await tryConfirmConnected(true)) {
-        return;
-      }
-    }
-
-    if (
-      this.isOnAppHost(this.page.url()) &&
-      !this.page.url().includes("/mcp/oauth/callback")
-    ) {
-      await waitForUrlOrRedirect("IdP redirect", 10000, (url) => {
-        const parsed = new URL(url);
-        return (
-          parsed.host !== this.config.appHost ||
-          parsed.pathname.includes("/mcp/oauth/callback")
-        );
-      });
-    }
-
-    if (!this.isOnAppHost(this.page.url())) {
-      await this.performIdpLogin();
-    } else if (!this.page.url().includes("/mcp/oauth/callback")) {
-      await waitForUrlOrRedirect(
-        "OAuth callback",
-        60000,
-        (url) => url.includes("/mcp/oauth/callback") || matchesReturnPath(url)
-      );
-    }
-
-    if (!this.page.url().includes("/mcp/oauth/callback")) {
-      await waitForUrlOrRedirect(
-        "OAuth callback",
-        60000,
-        (url) => url.includes("/mcp/oauth/callback") || matchesReturnPath(url)
-      );
-    }
-
-    await this.page
-      .waitForLoadState("domcontentloaded", { timeout: 5000 })
-      .catch(() => {});
-    await waitForUrlOrRedirect(`return path ${returnSubstring}`, 60000, (url) =>
-      matchesReturnPath(url)
-    );
-    await this.page
-      .waitForLoadState("domcontentloaded", { timeout: 5000 })
-      .catch(() => {});
-
-    if (!matchesReturnPath(this.page.url())) {
-      throw new Error(
-        `Redirected but final URL (${this.page.url()}) does not contain expected substring ${returnSubstring}`
-      );
-    }
-
-    if (options.scrollToBottomOnReturn) {
-      await this.scrollToBottom();
-    }
-
-    await tryConfirmConnected(false);
   }
 
   /** Runs an action that opens OAuth in a new tab, signs in there, and waits for the tab to close. */
