@@ -72,6 +72,7 @@ def _template(source: DocumentSource = DocumentSource.MOCK_CONNECTOR) -> Connect
 
 def test_defaults() -> None:
     assert not PermissionRecheckConnector.same_content_for_every_reader
+    assert PermissionRecheckConnector.recheck_batch_size == 100
     connector = MockConnector(mock_server_host=MOCK_HOST, mock_server_port=MOCK_PORT)
     assert connector.source_api_budget_key(StaticTokenSource(7, "t")) == "integration:7"
 

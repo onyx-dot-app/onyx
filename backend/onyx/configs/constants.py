@@ -952,6 +952,10 @@ class OnyxCeleryTask:
     DOCUMENT_BATCH_BY_CC_PAIR_CLEANUP_TASK = "document_batch_by_cc_pair_cleanup_task"
     DOCUMENT_INDEX_METADATA_SYNC_TASK = "document_index_metadata_sync_task"
 
+    # Personal index: a re-check found REVOKED; check again, then clean up
+    PERSONAL_INDEX_REVOKE_DOCUMENTS = "personal_index_revoke_documents"
+    PERSONAL_INDEX_REVOKE_NODES = "personal_index_revoke_nodes"
+
     # Credential capability checks (granular runs of the registered checks)
     RUN_CAPABILITY_CHECKS = "run_capability_checks"
     RUN_DRAFT_CAPABILITY_CHECKS = "run_draft_capability_checks"

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import builtins
+import time
 from collections.abc import Collection, Iterator
 from contextlib import contextmanager
 
@@ -43,6 +44,7 @@ class FakeCache(CacheBackend):
     def __init__(self) -> None:
         self.store: dict[str, bytes] = {}
         self.sets: dict[str, set[bytes]] = {}
+        self.expiring_sets: dict[str, dict[str, float]] = {}
         self.expiries: dict[str, int] = {}
         self.locks: dict[str, FakeLock] = {}
 
@@ -150,6 +152,29 @@ class FakeCache(CacheBackend):
         if limit < 1:
             raise ValueError("Cache set member limit must be positive")
         return list(self.sets.get(key, set()))[:limit]
+
+    def expiring_set_add(self, key: str, member: str, ttl_s: int, cap: int) -> None:
+        now = time.monotonic()
+        members = {
+            name: expiry
+            for name, expiry in self.expiring_sets.get(key, {}).items()
+            if expiry > now and name != member
+        }
+        members[member] = now + ttl_s
+        newest = sorted(members.items(), key=lambda item: item[1], reverse=True)
+        self.expiring_sets[key] = dict(newest[:cap])
+
+    def expiring_set_members(self, key: str, *, limit: int) -> list[str]:
+        if limit < 1:
+            raise ValueError("Expiring set member limit must be positive")
+        now = time.monotonic()
+        members = self.expiring_sets.get(key, {})
+        newest = sorted(members.items(), key=lambda item: item[1], reverse=True)
+        return [name for name, expiry in newest if expiry > now][:limit]
+
+    def expiring_set_remove(self, key: str, members: Collection[str]) -> None:
+        for member in members:
+            self.expiring_sets.get(key, {}).pop(member, None)
 
     def exists(self, key: str) -> bool:
         return key in self.store

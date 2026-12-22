@@ -1,5 +1,6 @@
 import builtins
 import math
+import time
 from collections.abc import Collection
 from itertools import batched, islice
 
@@ -15,6 +16,21 @@ _SCAN_BATCH_SIZE = 100
 _COUNT_SCAN_BATCH_SIZE = 4096
 _EXISTS_BATCH_SIZE = 1000
 _SET_REPLACE_BATCH_SIZE = 1000
+
+# KEYS[1] = the set; ARGV = now, member expiry, cap, member. One script, so the
+# sweep of expired members, the add, the cap and the key's expiry are atomic.
+_EXPIRING_SET_ADD_SCRIPT = """
+local key = KEYS[1]
+redis.call('ZREMRANGEBYSCORE', key, '-inf', ARGV[1])
+redis.call('ZADD', key, ARGV[2], ARGV[4])
+local extra = redis.call('ZCARD', key) - tonumber(ARGV[3])
+if extra > 0 then
+    redis.call('ZREMRANGEBYRANK', key, 0, extra - 1)
+end
+local newest = redis.call('ZRANGE', key, -1, -1, 'WITHSCORES')
+redis.call('PEXPIREAT', key, math.ceil(tonumber(newest[2]) * 1000))
+return 1
+"""
 
 
 class RedisCacheLock(CacheLock):
@@ -170,6 +186,35 @@ class RedisCacheBackend(CacheBackend):
         if limit < 1:
             raise ValueError("Cache set member limit must be positive")
         return list(islice(self._r.sscan_iter(key, count=_SCAN_BATCH_SIZE), limit))
+
+    # -- expiring sets -----------------------------------------------------
+    # A sorted set; the score of each member is its expiry in epoch seconds.
+
+    def expiring_set_add(self, key: str, member: str, ttl_s: int, cap: int) -> None:
+        if ttl_s < 1 or cap < 1:
+            raise ValueError("Expiring set TTL and cap must be positive")
+        now = time.time()
+        self._r.eval(
+            _EXPIRING_SET_ADD_SCRIPT,
+            [key],
+            [repr(now), repr(now + ttl_s), str(cap), member],
+        )
+
+    def expiring_set_members(self, key: str, *, limit: int) -> list[str]:
+        if limit < 1:
+            raise ValueError("Expiring set member limit must be positive")
+        now = time.time()
+        # Expired members have the lowest scores, so they sort last.
+        newest = self._r.zrange(key, 0, limit - 1, desc=True, withscores=True)
+        return [
+            member.decode() if isinstance(member, bytes) else str(member)
+            for member, score in newest
+            if score > now
+        ]
+
+    def expiring_set_remove(self, key: str, members: Collection[str]) -> None:
+        if members:
+            self._r.zrem(key, *members)
 
     # -- TTL ---------------------------------------------------------------
 

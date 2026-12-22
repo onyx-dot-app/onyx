@@ -115,6 +115,15 @@ class _MemoryCache(CacheBackend):
             raise ValueError("Cache set member limit must be positive")
         return list(self.sets.get(key, set()))[:limit]
 
+    def expiring_set_add(self, key: str, member: str, ttl_s: int, cap: int) -> None:
+        raise NotImplementedError
+
+    def expiring_set_members(self, key: str, *, limit: int) -> list[str]:
+        raise NotImplementedError
+
+    def expiring_set_remove(self, key: str, members: Collection[str]) -> None:
+        raise NotImplementedError
+
     def exists(self, key: str) -> bool:
         return key in self.values
 
