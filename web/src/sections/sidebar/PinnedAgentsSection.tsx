@@ -25,8 +25,10 @@ import useOnMount from "@/hooks/useOnMount";
 import {
   resetNewChatChip,
   useActiveAgent,
+  useAgentStates,
   usePinnedAgents,
 } from "@/lib/agents/hooks";
+import { setAgentEnabled } from "@/lib/agents/svc";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useAppPosition } from "@/lib/navigation/hooks";
@@ -125,9 +127,21 @@ export default function PinnedAgentsSection({
   const dragged = useRef(false);
   const pinFailed = () => toast.error(t("agents.card.pinFailed.message"));
 
+  const { stateOf, refresh: refreshStates } = useAgentStates();
+  // The pin list does not turn on an agent the user disabled, so a pin made
+  // here adds it first, as the agent's own Pin does. A reorder of agents that
+  // are pinned already never turns one on.
+  async function addIfOff(agent: MinimalAgent) {
+    if (stateOf(agent.id)?.active !== false) return;
+    await setAgentEnabled(agent.id, true);
+    await refreshStates();
+  }
+
   // The hook queues the writes of every caller in order.
   function togglePin(agent: MinimalAgent, pin: boolean) {
-    togglePinnedAgent(agent, pin).catch(pinFailed);
+    (pin ? addIfOff(agent) : Promise.resolve())
+      .then(() => togglePinnedAgent(agent, pin))
+      .catch(pinFailed);
   }
 
   const isPinned = (id: number) => pinnedAgents.some((a) => a.id === id);
@@ -153,7 +167,11 @@ export default function PinnedAgentsSection({
     const newPins = arrayMove(visibleAgents, from, to).filter(
       (agent) => agent !== unpinnedCurrent || agent.id === active.id
     );
-    updatePinnedAgents(newPins).catch(pinFailed);
+    const pinsCurrent =
+      unpinnedCurrent !== undefined && unpinnedCurrent.id === active.id;
+    (pinsCurrent ? addIfOff(unpinnedCurrent) : Promise.resolve())
+      .then(() => updatePinnedAgents(newPins))
+      .catch(pinFailed);
   }
 
   if (!isLoading && visibleAgents.length === 0) return null;

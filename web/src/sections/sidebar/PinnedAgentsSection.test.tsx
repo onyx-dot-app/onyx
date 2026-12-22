@@ -27,15 +27,28 @@ let mockActive: MinimalAgent | undefined;
 const mockUpdatePins = jest.fn();
 const mockTogglePin = jest.fn();
 const mockLinkClick = jest.fn();
+const mockOff = new Set<number>();
+const mockSetEnabled = jest.fn(
+  async (_id: number, _enabled: boolean) => undefined
+);
 
 jest.mock("@opal/layouts", () => ({
   ...jest.requireActual("@opal/layouts"),
   toast: { error: jest.fn() },
 }));
 
+jest.mock("@/lib/agents/svc", () => ({
+  setAgentEnabled: (id: number, enabled: boolean) =>
+    mockSetEnabled(id, enabled),
+}));
+
 jest.mock("@/lib/agents/hooks", () => ({
   resetNewChatChip: jest.fn(),
   useActiveAgent: () => mockActive,
+  useAgentStates: () => ({
+    stateOf: (id: number) => ({ persona_id: id, active: !mockOff.has(id) }),
+    refresh: jest.fn(async () => undefined),
+  }),
   usePinnedAgents: () => ({
     pinnedAgents: mockPinned,
     updatePinnedAgents: mockUpdatePins,
@@ -135,4 +148,29 @@ test("a failed unpin shows an error", async () => {
   fireEvent.click(unpin);
   await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
   expect(mockTogglePin).toHaveBeenCalledWith(first, false);
+});
+
+test("pinning the current agent from the sidebar adds it first when it is off", async () => {
+  mockOff.clear();
+  mockOff.add(current.id);
+  mockSetEnabled.mockClear();
+  mockTogglePin.mockReset().mockResolvedValue(undefined);
+  mockPinned = [first];
+  mockActive = current;
+  render(
+    <SidebarStateProvider>
+      <PinnedAgentsSection sensors={[]} />
+    </SidebarStateProvider>
+  );
+
+  fireEvent.click(screen.getByRole("link", { name: "Current" }));
+
+  await waitFor(() =>
+    expect(mockTogglePin).toHaveBeenCalledWith(current, true)
+  );
+  expect(mockSetEnabled).toHaveBeenCalledWith(current.id, true);
+  expect(mockSetEnabled.mock.invocationCallOrder[0]).toBeLessThan(
+    mockTogglePin.mock.invocationCallOrder[0]!
+  );
+  mockOff.clear();
 });
