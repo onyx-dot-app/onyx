@@ -51,10 +51,21 @@
   The tabs and their most-recent-first history live in localStorage per user
   (`lib/library/tabs.ts`, on `lib/outputPanel/tabs.ts`, at most 20),
   and their names come from the file read, which records no Recent view.
-- **A chat or scheduled-run publish** makes a chat file (`root_id` NULL),
-  not a Library file: only its chat shows, opens and changes it, search does
-  not index it, and a hard chat delete deletes it. Only a save puts it in
-  the Library: `POST /library/files/{file_id}/save` (optional `folder_id`;
+- **Two states: scratch and artifact.** Only a tool call keeps a file. A
+  publish (`artifact_operations.publish`, also of a path whose file has no new
+  version) and every new `library_write` document put the file at the top of
+  My files (`_keep_in_library`), for a chat and a scheduled run alike, except
+  for a user with no Library or with the Library off. Any other VM file is
+  scratch: an answer can link it (a relative path, a bare file name such as
+  `counts.csv`, or a path in the chat's workspace;
+  `lib/chat/artifactLink.ts:parseVmLink`, `MemoizedLink`), and the link opens
+  `GET /chat/sessions/{id}/vm-file` in a new tab, which reads the file from the
+  owner's VM (`chat_backend.get_chat_vm_file`: the chat's owner only; text
+  as `text/plain`, a type that a browser runs as an attachment, CSP sandbox).
+  Nothing stores it. A chat file (`root_id` NULL) comes only from a publish
+  with the Library off, or from before the Library: only its chat shows,
+  opens and changes it, search does not index it, and a hard chat delete
+  deletes it. Only a save or a publish of its path puts it in the Library: `POST /library/files/{file_id}/save` (optional `folder_id`;
   the owner of the file's chat only; a file in the Library already is a
   no-op) or the agent's `save_to_library` operation, which the model calls
   only when the user asks. Both run
@@ -512,13 +523,12 @@ changes ([[#change-marks-layout]]).
     `library_placement` and `library_roots` at the top, so those modules
     must not import `onyx.db.chat`; the version SQL builders they share are in the leaf
     module `db/chat_artifact_sql.py`.
-11. `only-a-save-places` **A save or a new document puts a file in the
-    Library.** A new `library_write` document of a prose type (Markdown or
-    plain text, `_KEPT_DOCUMENT_TYPES`) is kept: the tool saves it to
-    the top of My files (`artifact_operations.write_file`,
-    `save_chat_file_to_library`), except for a user with no Library
-    (`has_no_library_access`). A publish and a scheduled run make chat
-    files; files from
+11. `only-a-save-places` **A tool call or a save puts a file in the
+    Library.** A publish and a new `library_write` document of any type are
+    kept: the tool saves the file to the top of My files
+    (`artifact_operations._keep_in_library`, `save_chat_file_to_library`),
+    except for a user with no Library (`has_no_library_access`). A VM file
+    that an answer only links stays scratch in the VM; files from
     before the Library stay chat files (migration `1bb6db1c0cfa` places
     none). A chat file has no search document: every change sets it REMOVED
     (`db/chat.py:_INDEX_AFTER_CHANGE`). The migration makes the old chat files

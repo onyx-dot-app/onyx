@@ -40,6 +40,8 @@ import {
   type GalleryState,
 } from "@/app/app/components/files/images/gallery";
 import { extractChatImageFileId } from "@/app/app/components/files/images/utils";
+import { answerVmFileUrl } from "@/lib/chat/answerVmFile";
+import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { useTranslations } from "next-intl";
 import { createCitationResolver } from "@/lib/timeline/chat/message/tableCopyUtils";
 import {
@@ -69,7 +71,19 @@ export function MarkdownImage(props: MarkdownImageProps) {
   return <MarkdownImageContent key={String(props.src ?? "")} {...props} />;
 }
 
-function MarkdownImageContent({ src, alt, title }: MarkdownImageProps) {
+function MarkdownImageContent({
+  src: markdownSrc,
+  alt,
+  title,
+}: MarkdownImageProps) {
+  // An image of the chat's VM, such as `chart.png`, loads from the VM.
+  const currentSessionId = useChatSessionStore(
+    (state) => state.currentSessionId
+  );
+  const src =
+    typeof markdownSrc === "string"
+      ? (answerVmFileUrl(markdownSrc, currentSessionId) ?? markdownSrc)
+      : markdownSrc;
   const linked = useContext(LinkedMarkdownImage);
   const t = useTranslations("chat.messages");
   const tFiles = useTranslations("chat.files");

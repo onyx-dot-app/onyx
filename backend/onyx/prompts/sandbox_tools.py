@@ -67,13 +67,14 @@ CODE_FILE_GUIDANCE = (
     "config file, make the file: write it in the VM, run it with {shell} if it "
     "can run, and publish it with {publish} in the same turn. Do not only show the "
     "code in your reply: a file that is only in your reply or in the VM does "
-    "not reach the user."
+    "not reach the user. To let the user open a VM file that they do not need "
+    "to keep, link its path in your reply, such as [report.pdf](out/report.pdf): "
+    "the link opens the file in the VM, and the chat keeps no copy."
 )
 # Follows CODE_FILE_GUIDANCE when the Library is on.
 CODE_FILE_LIBRARY_GUIDANCE = (
-    " A published file stays in this chat. It is not in the user's Library "
-    "until you save it there with the save_to_library operation, which you do "
-    "only when the user asks."
+    " A published file goes to the user's Library, so publish only files that "
+    "the user should keep."
 )
 # Follows CODE_MODE_GUIDANCE when the turn offers the command tool `{shell}`:
 # the Environment section describes the VM, which a `{name}` program cannot reach.
@@ -192,12 +193,12 @@ Usage:
 # library_write takes a text document that the model writes, and the chat
 # shows it while the model writes it. The publish tools of both families give it.
 _WRITTEN_TEXT_RULE = "- A document that you write yourself, such as a report, notes, a plan, a CSV or a markdown page, is never published here: write it with {library_write}, outside code, so the user sees it while you write it. Publish here only the files that a command or program made, such as a Word, PowerPoint, Excel or PDF file, a chart or an image."
-# Where a file is: the VM, this chat, or the user's Library. The publish and
+# Where a file is: the VM (scratch) or the user's Library. Only a tool call
+# keeps a file. The publish and document tools of both families give it.
+_FILE_STATES = "- A file that you publish, or a document that you write with {library_write}, goes to the top of the user's My files in the Library, with its versions: the user sees and downloads it in this chat, other chats and search find it, and it stays when the chat is deleted. Any other file of yours is scratch in the VM: the user can open it from a link in your reply, such as [chart.png](outputs/chart.png), but the chat does not keep it."
+# A tool call keeps a file, so a new document goes to the Library. The
 # document tools of both families give it.
-_FILE_STATES = "- A file that you publish belongs to this chat: the user sees and downloads it in this chat, and you can change it in this chat. It is not in the user's Library: other chats and search do not find it, and it goes when the chat is deleted. Save a published file to the user's Library only when the user asks you to save or keep it there. A new Markdown or text document that you write with {library_write} goes to the user's Library by itself."
-# A document is written to be kept, so a new one goes to the Library. The
-# document tools of both families give it.
-_DOCUMENT_STATE = "- A new Markdown or text document goes to the top of the user's My files in the Library, with its versions, and shows in this chat. Other chats and search find it, and it stays when the chat is deleted. A new CSV, HTML, SVG or JSON document stays in this chat, as a published file does. A rewrite keeps the document where it is."
+_DOCUMENT_STATE = "- A new document goes to the top of the user's My files in the Library, with its versions, and shows in this chat. Other chats and search find it, and it stays when the chat is deleted. A rewrite keeps the document where it is."
 # The urls that a tool takes as a file's ID.
 _FILE_URLS = "(an artifact url or the url of its Library page)"
 _URL_AS_FILE_ID = (
@@ -205,7 +206,7 @@ _URL_AS_FILE_ID = (
 )
 
 
-LIBRARY_CREATE_LIBRARY_FILE_DESCRIPTION = f"""Publishes files from the VM to this chat for the user: this is how a file you made reaches the user. Each file shows as a download card in your reply.
+LIBRARY_CREATE_LIBRARY_FILE_DESCRIPTION = f"""Publishes files from the VM to the user's Library: this is how a file you made reaches the user. Each file shows as a download card in your reply.
 
 Usage:
 - Write the file in the VM first, for example with {{shell}}. Memory notes are not files in the VM.
@@ -328,7 +329,7 @@ LIBRARY_DESCRIPTION_PARTS: dict[str, tuple[str, str]] = {
     "written_text_rule": (_WRITTEN_TEXT_RULE + "\n", ""),
     "file_states": (_FILE_STATES + "\n", ""),
     "publish_save_rule": (
-        _FILE_STATES + " To save one, use the save_to_library operation of {manage}.\n",
+        _FILE_STATES + "\n",
         "",
     ),
     "edit_without_copy": (

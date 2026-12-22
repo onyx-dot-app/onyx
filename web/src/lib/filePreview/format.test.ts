@@ -1,4 +1,7 @@
-import { resolveFilePreviewFormat } from "@/lib/filePreview/format";
+import {
+  isBareFileName,
+  resolveFilePreviewFormat,
+} from "@/lib/filePreview/format";
 
 test.each([
   ["script.py", "text/x-python", { kind: "code", language: "python" }],
@@ -61,4 +64,16 @@ test.each([
   ["archive.zip", "application/zip", { kind: "unsupported" }],
 ])("%s (%s) previews as %j", (name, mimeType, expected) => {
   expect(resolveFilePreviewFormat(name, mimeType)).toEqual(expected);
+});
+
+describe("isBareFileName", () => {
+  test.each(["dice_counts.csv", "chart.png", "notes.md", "report.pdf"])(
+    "%s is a file",
+    (href) => expect(isBareFileName(href)).toBe(true)
+  );
+
+  test.each(["example.com", "docs.onyx.app", "out/chart.png", "https://a.csv"])(
+    "%s is not a bare file name",
+    (href) => expect(isBareFileName(href)).toBe(false)
+  );
 });

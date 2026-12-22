@@ -351,6 +351,20 @@ def _account(db_session: Session, user_id: UUID) -> User:
     return user
 
 
+def _keep_in_library(user_id: UUID, artifact_ids: Sequence[UUID]) -> None:
+    """Put each file that the model published or wrote into the user's
+    Library: a tool call keeps a file. A file in the Library stays where it
+    is. A user with no Library keeps chat files."""
+    if not app_configs.LIBRARY_ENABLED or not artifact_ids:
+        return
+    with get_session_with_current_tenant() as db_session:
+        account = _account(db_session, user_id)
+        if has_no_library_access(account):
+            return
+        for artifact_id in artifact_ids:
+            save_chat_file_to_library(db_session, account, artifact_id, None)
+
+
 def _library_item_for_change(
     db_session: Session, user_id: UUID, file: ListedArtifact, in_chat: UUID
 ) -> LibraryItemRef | None:
@@ -457,10 +471,10 @@ def _publish_existing(
     path: str,
     title: str | None,
     version_reason: str | None,
-) -> library_coedit.CopySaved | None:
+) -> tuple[UUID, library_coedit.CopySaved] | None:
     """A publish of `requested` (at the absolute `path`) to a file that
-    exists, through the submit from the sandbox copy. None: the publish
-    makes a new file."""
+    exists, through the submit from the sandbox copy: the file and what the
+    submit left. None: the publish makes a new file."""
     name = posixpath.basename(path)
     with get_session_with_current_tenant() as db_session:
         file_id = chat_file_at_path(
@@ -487,7 +501,7 @@ def _publish_existing(
     )
     if saved.note is not None:
         saved.note = f"{name}: {saved.note}"
-    return saved
+    return file_id, saved
 
 
 def _raise_partial_publish(
@@ -551,9 +565,9 @@ def publish(
     version_reason: str | None = None,
 ) -> Published:
     """Copy files from the VM to the file store, each as the next version
-    of the root chat's artifact at the file's path. A new file is a chat
-    file: only this chat reaches it, and only a save puts it in the Library
-    (`save_to_library`). A file with `content` is written to its
+    of the root chat's artifact at the file's path. Each file goes to the
+    user's Library (`_keep_in_library`), also one with no new version. A
+    file with `content` is written to its
     path first, so it stays in the VM as a file from a command does. A PDF,
     PowerPoint or Word file also gets a thumbnail (and a preview PDF) drawn in
     the VM; the renders of a call share RENDER_PREVIEW_BUDGET_SECONDS, and a
@@ -574,6 +588,7 @@ def publish(
     notes: list[str] = []
     line_counts: dict[str, int] = {}
     submitted: list[PublishedFile] = []
+    existing_ids: list[UUID] = []
     # A new file, its stored sandbox path, the checkout generation read
     # before its bytes, and the hash of the bytes that it saved.
     to_record: list[tuple[PublishedFile, str, int | None, str]] = []
@@ -591,7 +606,7 @@ def publish(
                 fill_formula_values(sandbox, ref, path)
                 name = posixpath.basename(path)
                 title = _short_text(requested.title, PUBLISH_FILES_MAX_TITLE_CHARS)
-                saved = _publish_existing(
+                existing = _publish_existing(
                     turn,
                     cancellation,
                     ref,
@@ -600,7 +615,9 @@ def publish(
                     title=title,
                     version_reason=version_reason,
                 )
-                if saved is not None:
+                if existing is not None:
+                    file_id, saved = existing
+                    existing_ids.append(file_id)
                     versions = [] if saved.file is None else [saved.file]
                     shown.extend(versions)
                     submitted.extend(versions)
@@ -677,18 +694,9 @@ def publish(
                 f"{stored_path} is not recorded as a copy of {new.name}: copy "
                 "the file before you replace from it."
             )
-    if to_record and app_configs.LIBRARY_ENABLED:
-        # GPT-5.1 published a file that the user asked to save to the Library
-        # and said that it was there.
-        names = ", ".join(new.name for new, _, _, _ in to_record)
-        notes.append(
-            f"{names}: a file of this chat, not of the user's Library. If the "
-            "user asked to save it to the Library, do that with the "
-            "save_to_library operation now."
-        )
-    send_chat_artifact_index_tasks(
-        [file.artifact_id for file in published if file.artifact_id is not None]
-    )
+    new_ids = [file.artifact_id for file in published if file.artifact_id is not None]
+    _keep_in_library(turn.user_id, [*new_ids, *existing_ids])
+    send_chat_artifact_index_tasks(new_ids)
     return Published(files=shown, notes=notes, line_counts=line_counts)
 
 
@@ -2116,9 +2124,6 @@ def edit_file(turn: SandboxTurn, arguments: LibraryEditArguments) -> ToolResult:
     )
 
 
-_KEPT_DOCUMENT_TYPES = frozenset({"text/markdown", "text/plain"})
-
-
 def write_file(turn: SandboxTurn, arguments: LibraryWriteArguments) -> ToolResult:
     """`library_write`: a text document that the model wrote, saved with no
     VM. A new file is the chat's file at `<workspace>/<name>`, as a publish
@@ -2165,16 +2170,7 @@ def write_file(turn: SandboxTurn, arguments: LibraryWriteArguments) -> ToolResul
                 "another title."
             ) from None
     if new.artifact_id is not None:
-        # A prose document is written to be kept, so it goes to the Library.
-        # Code and data that the model writes stay in the chat, as a
-        # published file does, because the model also writes those here.
-        if new.mime_type in _KEPT_DOCUMENT_TYPES:
-            with get_session_with_current_tenant() as db_session:
-                account = _account(db_session, turn.user_id)
-                if not has_no_library_access(account):
-                    save_chat_file_to_library(
-                        db_session, account, new.artifact_id, None
-                    )
+        _keep_in_library(turn.user_id, [new.artifact_id])
         library_coedit.note_chat_files(
             turn.chat_session_id, [(new.artifact_id, new.version)]
         )

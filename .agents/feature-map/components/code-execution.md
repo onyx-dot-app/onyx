@@ -72,10 +72,11 @@
   `library_create_library_file` the model gives files from the VM to the user
   as download cards; with `content` it gives text that it wrote in the same
   call, which the publish writes to the path in the VM first; owners and viewers of a shared chat can download them.
-  A publish makes a chat file: only that chat reaches it, search does not
-  find it, and it goes with the chat. A new Markdown or text `library_write`
-  document goes to the top of My files by itself; code and data stay in the
-  chat. A published file gets in only by a save: the
+  A publish and a new `library_write` document go to the top of My files.
+  A VM file that an answer only links stays scratch: the link reads it from
+  the owner's VM (`GET /chat/sessions/{id}/vm-file`) and nothing stores it. A
+  chat file from a publish with the Library off gets in by a publish of its
+  path or by a save: the
   user's Save to Library, or `library_manage_library`'s `save_to_library`
   operation (the `artifact` tool's `save_to_library` action), which the model
   calls only when the user asks
