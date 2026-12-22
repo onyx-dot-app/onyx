@@ -47,6 +47,7 @@ import {
 import {
   ErrorCountTag,
   RunWarningsTag,
+  runWarnings,
   useLiveRunDetail,
 } from "@/views/admin/connectors/ConnectorDetailPage/RunRow";
 import StatusTagPill from "@/views/admin/connectors/ConnectorDetailPage/StatusTagPill";
@@ -961,9 +962,9 @@ function PermissionsSyncCard({
     return t("statusCard.sync.never");
   }
   const warningRun =
-    docSyncRun !== undefined && docSyncRun.attempt.status === "failed"
+    docSyncRun !== undefined && runWarnings(docSyncRun) > 0
       ? docSyncRun
-      : groupSyncRun !== undefined && groupSyncRun.attempt.status === "failed"
+      : groupSyncRun !== undefined && runWarnings(groupSyncRun) > 0
         ? groupSyncRun
         : (docSyncRun ?? groupSyncRun);
 
