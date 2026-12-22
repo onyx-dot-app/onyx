@@ -1565,14 +1565,22 @@ publishes.
     encrypted `webhook_secret`. A refusal stores nothing (`sync_on_push`
     false), and the timed sync goes on. The public route
     `POST /marketplaces/github-push/{tenant_id}/{marketplace_id}` checks the
-    tenant, then `X-Hub-Signature-256` with the secret
+    tenant, refuses a gated or read-only workspace (the API gate cannot see
+    the workspace of this route), then `X-Hub-Signature-256` with the secret
     (`backend/onyx/skills/marketplace/push_webhook.py`), and syncs only for a `push` to the
-    marketplace's ref (no ref: the payload's default branch). The body is
-    capped at 25 MB. A push calls `backend/onyx/skills/marketplace/sync.py:request_marketplace_sync_after_push`,
-    which also sets `marketplace_sync_rerun:{id}`: a running sync that ends
-    with the key set queues one more `full` run, because it can have read the
-    repository before the push. Delete calls
-    `delete_github_hook` after the commit, best effort. Only budget continuations are not
+    marketplace's ref (no ref or `HEAD`: the payload's default branch, never a
+    tag). The body is capped at 25 MB. A push calls
+    `backend/onyx/skills/marketplace/sync.py:request_marketplace_sync_after_push`,
+    which also sets `marketplace_sync_rerun:{id}`. A run reads that key after
+    it deletes its running key and releases the lock, so a push either left
+    the key for this run or sees no sync and queues one; the run queues one
+    more `full` run only if no run is queued. A run that raises runs no push
+    rerun. Before a delete,
+    `backend/onyx/skills/marketplace/push_webhook.py:push_hook_cleanup` reads the hook
+    and the login's GitHub authorization, because a user delete can remove
+    that connection; the marketplace delete route and
+    `backend/onyx/db/users.py:delete_user_from_db__no_commit` (personal
+    marketplaces) delete the hook after the commit, best effort. Only budget continuations are not
     `full`. A `full` run makes every entry eligible for the read within
     `SYNC_BUDGET`, because a remote that tracks a branch can change at the
     same commit. `db/marketplace.py:apply_marketplace_sync__no_commit` then

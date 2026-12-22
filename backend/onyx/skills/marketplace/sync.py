@@ -373,7 +373,8 @@ def run_marketplace_sync(marketplace_id: UUID, full: bool) -> None:
     ``full``; the other runs keep the results that the earlier runs stored.
     Each further run is queued before this one releases the lock, so
     the marketplace reads as syncing throughout. Onyx Lite has no worker to
-    queue to, so the API server's background task runs the next one itself."""
+    queue to, so the API server's background task runs the next one itself.
+    A run that raises runs no push rerun; the next request syncs."""
     cache = get_cache_backend()
     while True:
         lock = cache.lock(_lock_name(marketplace_id), timeout=SYNC_LOCK_TIMEOUT_SECONDS)
@@ -390,10 +391,7 @@ def run_marketplace_sync(marketplace_id: UUID, full: bool) -> None:
             # Only the lock owner queues the next run and clears the flag; a
             # newer run may own the marketplace now.
             owned = lock.owned()
-            rerun = False
             if owned:
-                rerun = cache.getdel(_rerun_key(marketplace_id)) is not None
-                more = more or rerun
                 if more:
                     cache.set(
                         _queued_key(marketplace_id),
@@ -402,7 +400,18 @@ def run_marketplace_sync(marketplace_id: UUID, full: bool) -> None:
                     )
                 cache.delete(_running_key(marketplace_id))
                 lock.release()
-        if not (more and owned):
+        # Read after the running key is gone: a push before this read left the
+        # flag for this run, and a push after it sees no sync and queues one.
+        rerun = (
+            owned
+            and not more
+            and cache.getdel(_rerun_key(marketplace_id)) is not None
+            and not cache.exists(_running_key(marketplace_id))
+            and cache.set_if_absent(
+                _queued_key(marketplace_id), b"1", ex=SYNC_QUEUED_SECONDS
+            )
+        )
+        if not (owned and (more or rerun)):
             return
         full = rerun
         if not DISABLE_VECTOR_DB:
