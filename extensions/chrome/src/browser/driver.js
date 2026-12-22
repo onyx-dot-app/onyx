@@ -7,6 +7,8 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 const MAX_SNAPSHOT_CHARS = 20_000;
 const MAX_TABS = 8;
 const POLL_MS = 100;
+// Time that a child frame has to answer one text check
+const FRAME_ANSWER_MS = 1_000;
 // User input in a tab holds it this long after the last input.
 const HUMAN_HOLD_MS = 3_000;
 // Input events up to this long after an agent dispatch are the agent's.
@@ -1252,6 +1254,8 @@ async function startOutcome(tabId, deadline) {
     async settled() {
       if (closed || !networkReady) return false;
       if (generation !== state.pageCommits) {
+        // A same-document move keeps the old watch's listeners.
+        if (objectId) release(objectId);
         objectId = undefined;
         await install();
       }
@@ -1267,7 +1271,9 @@ async function startOutcome(tabId, deadline) {
       if (closed) return;
       closed = true;
       state.requestWatches.delete(pending);
-      if (state.requestWatches.size === 0) void send(tabId, "Network.disable").catch(() => null);
+      // After a detach, the tab can have a new attachment with its own watches.
+      if (state.requestWatches.size === 0 && tabStates.get(tabId) === state)
+        void send(tabId, "Network.disable").catch(() => null);
       if (objectId) release(objectId);
     },
   };
@@ -1539,8 +1545,7 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
       // The snapshot shows shared child frames, so the text can appear there.
       const childFrameHasText = async () => {
         const frames = await frameUrls(tabId).catch(() => new Map());
-        for (const frameId of frames.keys()) {
-          if (frameId === stateOf(tabId).mainFrameId || !frameShared(grant, frames, frameId)) continue;
+        const probe = async (frameId) => {
           const world = await send(tabId, "Page.createIsolatedWorld", { frameId, worldName: WORLD }).catch(() => null);
           const answer =
             world &&
@@ -1549,9 +1554,22 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
               contextId: world.executionContextId,
               returnByValue: true,
             }).catch(() => null));
-          if (answer?.result?.value === true) return true;
-        }
-        return false;
+          return answer?.result?.value === true;
+        };
+        const children = [...frames.keys()].filter(
+          (frameId) => frameId !== stateOf(tabId).mainFrameId && frameShared(grant, frames, frameId)
+        );
+        // A frame that does not answer counts as no match for this attempt; the next one asks again.
+        const hits = children.map((frameId) => Promise.race([probe(frameId), sleep(FRAME_ANSWER_MS).then(() => false)]));
+        return new Promise((resolve) => {
+          let left = hits.length;
+          if (left === 0) resolve(false);
+          for (const hit of hits)
+            void hit.then((yes) => {
+              if (yes) resolve(true);
+              else if (--left === 0) resolve(false);
+            });
+        });
       };
       const tabClosed = async () => !(await chrome.tabs.get(tabId).catch(() => null));
       const found = async () => {
@@ -1613,9 +1631,12 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
           if (!(await found())) {
             // A settled outcome of the action ends an observed wait.
             if (!(await hooks.outcome?.settled())) return undefined;
-            await sharedTab(grant, tabId);
-            hooks.outcome.changed = true;
-            return result(tabId);
+            // The text can appear while the outcome settles.
+            if (!(await found())) {
+              await sharedTab(grant, tabId);
+              hooks.outcome.changed = true;
+              return result(tabId);
+            }
           }
           await sharedTab(grant, tabId);
           const reply = await result(tabId);

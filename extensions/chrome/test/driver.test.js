@@ -413,3 +413,90 @@ for (const pendingRequest of [false, true]) {
     assert.ok(sent.includes("Network.disable"));
   });
 }
+
+// A tab whose outcome watch settles at once. `options` changes the page.
+function settledOutcomeTab(t, tabId, options = {}) {
+  const url = "https://example.com";
+  const sent = [];
+  let textReads = 0;
+  let installs = 0;
+  globalThis.chrome = {
+    tabs: { get: async () => ({ id: tabId, url, status: "complete" }) },
+    debugger: {
+      attach: async () => {},
+      async sendCommand(_, method, params) {
+        sent.push([method, params]);
+        if (method === "Runtime.evaluate" && params.expression.includes('"Receipt"')) {
+          if (params.contextId === 2) return options.hungChild ? new Promise(() => {}) : { result: { value: false } };
+          textReads += 1;
+          return { result: { value: textReads > (options.textAfterReads ?? Infinity) } };
+        }
+        if (method === "Runtime.evaluate" && params.expression.startsWith("(navigated =>")) {
+          installs += 1;
+          return { result: { objectId: `outcome${installs}` } };
+        }
+        if (method === "Runtime.callFunctionOn" && params.objectId?.startsWith("outcome"))
+          return { result: { value: params.functionDeclaration.includes("this(false)") } };
+        if (method === "Page.getFrameTree")
+          return {
+            frameTree: {
+              frame: { id: "main", url },
+              childFrames: options.hungChild ? [{ frame: { id: "child", parentId: "main", url: "about:srcdoc" } }] : [],
+            },
+          };
+        if (method === "Page.createIsolatedWorld") return { executionContextId: params.frameId === "child" ? 2 : 1 };
+        if (method === "Accessibility.getFullAXTree")
+          return { nodes: [{ nodeId: "1", role: { value: "alert" }, name: { value: "Card declined" }, backendDOMNodeId: 1 }] };
+        if (method === "Input.dispatchKeyEvent" && params.type === "keyDown") options.onKey?.();
+        return { result: { value: true } };
+      },
+    },
+  };
+  t.after(() => {
+    forgetTab(tabId);
+    delete globalThis.chrome;
+  });
+  const grant = { current: tabId, tabs: [tabId], origins: [url], expires_at: Date.now() / 1000 + 60 };
+  const act = () =>
+    call(
+      grant,
+      "act",
+      { action: "press", key: "Enter", waitForText: "Receipt", timeoutMs: 4000 },
+      { setCurrent: async () => {} }
+    );
+  return { act, sent };
+}
+
+test("a child frame that does not answer does not hide a settled outcome", async (t) => {
+  const { act } = settledOutcomeTab(t, 10, { hungChild: true });
+  const acted = await act();
+  assert.equal(acted.observationStatus, "page_changed");
+  assert.match(acted.text, /Card declined/);
+});
+
+test("text that appears while the outcome settles is found", async (t) => {
+  const { act } = settledOutcomeTab(t, 11, { textAfterReads: 1 });
+  const acted = await act();
+  assert.equal(acted.observationStatus, undefined);
+  assert.equal(acted.observationError, undefined);
+});
+
+test("a same-document move releases the replaced outcome watch", async (t) => {
+  const tabId = 12;
+  const { act, sent } = settledOutcomeTab(t, tabId, {
+    onKey: () => handleEvent({ tabId }, "Page.navigatedWithinDocument", { frameId: "main" }),
+  });
+  await act();
+  // A release runs after the reply.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const released = sent.filter(([method]) => method === "Runtime.releaseObject").map(([, params]) => params.objectId);
+  assert.ok(released.includes("outcome1"));
+  assert.ok(released.includes("outcome2"));
+});
+
+test("a watch of a detached tab leaves network events of a new attachment on", async (t) => {
+  const tabId = 13;
+  const { act, sent } = settledOutcomeTab(t, tabId, { onKey: () => forgetTab(tabId) });
+  await act();
+  assert.ok(!sent.some(([method]) => method === "Network.disable"));
+});
