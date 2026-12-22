@@ -1005,17 +1005,10 @@
         }
       },
       "checkout": {
-        "adjustPlan": {
-          "label": "Ajustar el plan"
-        },
         "annual": {
           "label": "Anual"
         },
-        "annualBadge": {
-          "label": "Ahorra un 20%"
-        },
         "billingCycle": {
-          "description": "tras tu prueba gratuita de 1 mes",
           "title": "Ciclo de facturación"
         },
         "continueToPayment": {
@@ -1030,21 +1023,15 @@
         "monthly": {
           "label": "Mensual"
         },
-        "perSeatMonth": {
-          "label": "por puesto/mes"
-        },
         "plan": {
-          "title": "Business"
-        },
-        "price": {
-          "label": "${price}"
+          "title": "Renovar el plan Enterprise"
         },
         "seats": {
           "description": "{count, plural, one {Se requiere un mínimo de # puesto para tus usuarios y cuentas de Slack actuales.} other {Se requiere un mínimo de # puestos para tus usuarios y cuentas de Slack actuales.}}",
           "title": "Puestos"
         },
-        "trialBilling": {
-          "text": "Se te facturará el <value>{date}</value>, cuando termine tu prueba gratuita de 1 mes."
+        "cancel": {
+          "label": "Cancelar"
         }
       },
       "downgrade": {
@@ -1107,6 +1094,9 @@
         },
         "viewPlans": {
           "title": "Ver los planes"
+        },
+        "renewPlan": {
+          "title": "Renovar el plan"
         }
       },
       "info": {
@@ -1221,24 +1211,6 @@
         }
       },
       "plans": {
-        "business": {
-          "button": {
-            "label": "Obtener el plan Business"
-          },
-          "description": "por puesto/mes con facturación anual\no $25 por puesto con facturación mensual",
-          "features": {
-            "apiKeys": "Claves de API para cuentas de servicio",
-            "documentPermissions": "Herencia de los permisos de los documentos",
-            "encryption": "Cifrado de los secretos",
-            "queryHistory": "Historial de consultas y panel de uso",
-            "rbac": "Control de acceso basado en roles (RBAC)",
-            "selfHosting": "Autoalojamiento (opcional)",
-            "theming": "Temas personalizados"
-          },
-          "featuresPrefix": "Trabaja mejor con la IA para tu equipo.",
-          "pricing": "$20",
-          "title": "Business"
-        },
         "card": {
           "ariaLabel": "Tarjeta del plan {plan}"
         },
@@ -1258,13 +1230,17 @@
             "scim": "SCIM / sincronización de grupos",
             "support": "SLA empresariales y soporte prioritario",
             "usageLimits": "Límites de uso configurables",
-            "whiteLabeling": "Marca blanca completa"
+            "whiteLabeling": "Marca blanca completa",
+            "apiKeys": "Claves de API para cuentas de servicio",
+            "documentPermissions": "Herencia de los permisos de los documentos",
+            "encryption": "Cifrado de los secretos",
+            "queryHistory": "Historial de consultas y panel de uso",
+            "rbac": "Control de acceso basado en roles (RBAC)",
+            "selfHosting": "Autoalojamiento (opcional)",
+            "theming": "Temas personalizados"
           },
-          "featuresPrefix": "Todo lo del plan Business, y además:",
+          "featuresPrefix": "Trabaja mejor con la IA para tu equipo.",
           "title": "Enterprise"
-        },
-        "includedInPlan": {
-          "label": "Incluido en tu plan"
         }
       },
       "seats": {
@@ -1311,9 +1287,6 @@
         }
       },
       "subscription": {
-        "businessPlan": {
-          "name": "Plan Business"
-        },
         "connectToStripe": {
           "label": "Conectar con Stripe"
         },
@@ -1341,6 +1314,9 @@
         "syncing": {
           "label": "Sincronizando..."
         },
+        "trial": {
+          "subtitle": "Prueba gratuita"
+        },
         "trialDays": {
           "subtitle": "La prueba termina en {days} días. El pago se requiere el {date}"
         },
@@ -1350,23 +1326,22 @@
         "trialTomorrow": {
           "subtitle": "La prueba termina mañana. El pago se requiere el {date}"
         },
-        "upgradeNow": {
-          "label": "Mejorar ahora"
-        },
-        "upgrading": {
-          "label": "Mejorando..."
-        },
         "validUntil": {
           "subtitle": "Válida hasta el {date}"
         },
         "viewPlanDetails": {
           "label": "Ver los detalles del plan"
+        },
+        "renewPlan": {
+          "label": "Renovar el plan"
+        },
+        "trialEnds": {
+          "subtitle": "La prueba termina el {date}"
         }
       },
       "toasts": {
-        "endTrialFailed": "No se pudo terminar la prueba",
         "licenseSyncFailed": "Falló la sincronización de la licencia",
-        "paymentMethodRequired": "Añade primero un método de pago y luego vuelve a intentar la mejora.",
+        "portalFailed": "No se pudo abrir el portal de facturación",
         "syncLicenseFailed": "No se pudo sincronizar la licencia"
       }
     },
@@ -7846,10 +7821,6 @@
         "deleteFailedWithDetail": "No se pudo eliminar la clave de API: {detail}",
         "regenerateFailed": "No se pudo regenerar la clave de API.",
         "regenerateFailedWithDetail": "No se pudo regenerar la clave de API: {detail}"
-      },
-      "trialNotice": {
-        "description": "Las cuentas de prueba no incluyen acceso mediante clave de API: compra una suscripción de pago para desbloquear esta función.",
-        "title": "Cambia a un plan de pago para crear claves de API."
       }
     },
     "shared": {
@@ -14383,9 +14354,9 @@
       },
       "paymentReminder": {
         "billingButton": {
-          "label": "Actualizar información de facturación"
+          "label": "Ver planes y facturación"
         },
-        "text": "**Advertencia:** Tu período de prueba termina en menos de 5 días y no se ha agregado ningún método de pago."
+        "text": "**Advertencia:** Tu período de prueba termina en menos de 5 días. Contacta con ventas para conservar tu espacio de trabajo."
       }
     },
     "agentAvatar": {
@@ -14534,7 +14505,7 @@
     "errorPages": {
       "accessRestricted": {
         "billingAdminHint": {
-          "text": "Si eres el administrador, visita la página de <billingLink>Facturación de administración</billingLink> para {hadLicense, select, true {renovar} other {activar}} tu licencia, regístrate a través de Stripe o escribe a <supportLink>support@onyx.app</supportLink> para obtener ayuda con la facturación."
+          "text": "Si eres el administrador, visita la página de <billingLink>Facturación de administración</billingLink> para {hadLicense, select, true {renovar} other {activar}} tu licencia, contacta a ventas para obtener una licencia o escribe a <supportLink>support@onyx.app</supportLink> para obtener ayuda con la facturación."
         },
         "downgradeButton": {
           "label": "Cambiar a Community"
@@ -14581,6 +14552,15 @@
         },
         "updatePayment": {
           "description": "Para restablecer tu acceso y seguir aprovechando las potentes funciones de {appName}, actualiza tu información de pago."
+        },
+        "contactSalesButton": {
+          "label": "Contactar con ventas"
+        },
+        "contactAdmin": {
+          "description": "Pide al administrador de tu espacio de trabajo que restablezca el acceso a {appName}."
+        },
+        "contactSales": {
+          "description": "Para seguir usando {appName}, contacta a nuestro equipo de ventas para configurar una suscripción."
         }
       },
       "configError": {
@@ -15932,10 +15912,6 @@
         "copyButton": "Copiar token",
         "description": "Guarda este token antes de continuar. No volverá a mostrarse.",
         "title": "Token de acceso"
-      },
-      "upsell": {
-        "description": "Los tokens de acceso requieren una suscripción paga activa.",
-        "upgradeButton": "Mejorar plan"
       }
     },
     "appearance": {

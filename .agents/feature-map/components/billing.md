@@ -12,10 +12,30 @@ backends.
 
 ## User experience
 
-- **An admin with no subscription** opens Plans & Billing, picks Business or
-  Enterprise, and goes to Stripe checkout. On return, the page claims the license
-  and shows the plan, renewal date and seat use. A "manage subscription" link
-  opens the Stripe customer portal.
+- **A self-hosted admin with no subscription and no license** opens Plans &
+  Billing and sees the Enterprise plan with a Contact Sales button. The page
+  offers no checkout. Sales gives a license.
+- **An admin with a subscription** sees the Enterprise plan, renewal date and
+  seat use. "Manage Plan" opens the Stripe customer portal.
+- **A self-hosted admin whose Stripe-billed license expired** sees "Renew Plan"
+  (`web/src/lib/billing/types.ts:canRenewSubscription`). It opens a checkout form
+  for seats and billing period. On return from Stripe, the page claims the
+  license. The control plane refuses a tenant whose subscription ended more than
+  14 days ago, and the page shows its message. "Update Seats" is off until the
+  license is live again. Checkout needs a signed license that names a tenant:
+  the instance and the cloud proxy both refuse a request with none.
+- **A cloud tenant in a trial** sees Contact Sales and no "Update Seats". "Manage
+  Plan" shows only when a card is saved (`payment_method_enabled`), so the admin
+  can remove the card or cancel before Stripe charges it at trial end.
+- **A cloud tenant with no live subscription** gets `{subscribed: false}` from
+  the control plane, whether its subscription was cancelled, is past due or
+  unpaid, or its trial ended unpaid. The web cannot tell these apart
+  (`web/src/lib/billing/types.ts:mayResubscribe`), so the lock page shows
+  Resubscribe and Contact Sales, and the plans view shows "Renew Plan" and
+  Contact Sales. The control plane decides: a tenant that paid before gets a
+  checkout, the unpaid invoice or the card update page, and one that never paid
+  gets a 403 whose message the page shows. The lock page reads billing only for
+  an admin. Other members are told to ask one.
 - **An air-gapped admin** enters a signed license key in the activation card. The
   upload needs no network access.
 - **An admin who changes the seat count** cannot set it below the seats in use. A
@@ -33,10 +53,12 @@ backends.
   outside the allowlist get 402 `seat_limit_exceeded` until an admin removes
   users or buys seats. Adding a user past the limit fails.
 - **On cloud**, adding a user past the seat count bills one more seat through
-  Stripe. A declined card blocks the add. A trial tenant can end its trial early
-  once it has a payment method. A tenant whose subscription lapsed gets 402
+  Stripe. A declined card blocks the add. A trial tenant sees its trial end date
+  and a Contact Sales button. A tenant whose subscription lapsed gets 402
   `SUBSCRIPTION_INACTIVE` outside the allowed prefixes: auth, health, `/me`,
   settings and billing ([[#recovery-paths-reachable]]).
+  Its lock page offers Resubscribe and Contact Sales, and the control plane
+  refuses the checkout of a tenant that never paid.
 - **When a self-hosted instance cannot reach Stripe**, the page shows a "Connect
   to Stripe" retry. The page stops fetching billing information for an hour, or
   until the admin clicks the retry.
@@ -297,9 +319,6 @@ deletes the custom analytics script and both logo files.
   `delete_license`, `refresh_license_cache_endpoint` and `downgrade_to_community`
   do not call `invalidate_billing_info_cache`. The admin page can show the old
   plan for up to 5 minutes.
-- **Cloud billing uses two API paths.** The web client calls `/api/tenants` on
-  cloud for most billing calls, but `end-trial` uses `/api/admin/billing`
-  (`web/src/lib/billing/svc.ts:endTrial`).
 
 ---
 
@@ -366,6 +385,6 @@ deletes the custom analytics script and both logo files.
 - Downgrade: the `test_community_downgrade*` tests in
   `backend/tests/external_dependency_unit/ee/onyx/db/`.
 - No Playwright test covers checkout. By hand: on a self-hosted build with no
-  license, open the billing page and start checkout. It must redirect to Stripe.
+  license, open the billing page. It must show Contact Sales and no checkout.
   Paste a license into the activation card and confirm that `GET /api/license`
   shows it.

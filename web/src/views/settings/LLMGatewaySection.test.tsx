@@ -19,9 +19,6 @@ jest.mock("@/lib/settings/hooks", () => ({
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({ permissions: [] }),
 }));
-jest.mock("@/hooks/useCloudSubscription", () => ({
-  useCloudSubscription: () => false,
-}));
 // The playground notice renders as Opal markdown. Under Jest, react-markdown's
 // default export loads as a module object, so render the source text as is.
 jest.mock("react-markdown", () => ({
