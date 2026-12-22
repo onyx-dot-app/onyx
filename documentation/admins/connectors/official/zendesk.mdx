@@ -99,6 +99,7 @@ Use this method only for credentials that you created before you moved to an OAu
     - **Content Type**: Choose **articles** or **tickets**.
     - **API Calls per Minute** (under **Advanced Options**): Limit the request rate if your Zendesk plan has a low API rate limit. Leave empty for no limit.
     - **Grant End Users Access** (under **Advanced Options**, tickets only): With **Sync with Zendesk**, also give end users access to their tickets. See [End users](#end-users). Off by default.
+    - **Permission Email Domains** (under **Advanced Options**): With **Sync with Zendesk**, give access only to Zendesk users whose email is in one of these domains, like `acme.com`. See [Email domains](#email-domains). Empty by default, which gives access to every user.
   </Step>
   <Step title="Set access and create">
     Under **Connector Settings**, choose **Document Access** and click **Create Connector**.
@@ -131,6 +132,10 @@ Zendesk shows end users their own tickets without internal notes. The indexed ti
 
 With **Grant End Users Access**, the requester, CCs, and members of an organization that shares its tickets can read the tickets that have no internal note. To find internal notes, each permission sync reads the comments of each ticket that an end user could read. On an account with many tickets, this makes the sync much slower and uses much of your Zendesk API rate limit. Turn it on only if end users need to find their tickets in Onyx.
 
+### Email domains
+
+A Zendesk account can have many more users than the people who use Onyx, for example when your customers sign in to your Help Center. Each user that permission sync reads takes memory and adds a user to Onyx. Set **Permission Email Domains** to the domains of the people who use Onyx, for example your company's domain. Onyx then gives documents only to Zendesk users with an email in those domains. Users in other domains get no access, even if Zendesk lets them read the document.
+
 ### Accounts with several brands
 
 **Tickets:** One connector indexes the tickets of all brands. Agents can read only the tickets of the brands they belong to, whatever their role, even a ticket that is assigned to them. Admins belong to every brand. An agent who follows a ticket or is a CC on it can read it without belonging to its brand. If you delete a brand, the only agents who can read its closed tickets are admins, followers, and CCs. Brands do not limit end users, so the [end-user rules](#end-users) still apply to these tickets.
@@ -145,7 +150,7 @@ With **Grant End Users Access**, the requester, CCs, and members of an organizat
 
 The credential must act as a Zendesk **admin**. An OAuth client always acts as the admin who created it. An API token must belong to an admin. Only admins can read the ticket export, every restricted article, user emails, and group and organization memberships. Onyx checks this before each permission sync, so a credential that loses admin access stops the sync instead of hiding documents.
 
-Onyx copies document access every 6 hours and group membership every 6 hours. When self-hosted, set `ZENDESK_PERMISSION_DOC_SYNC_FREQUENCY` and `ZENDESK_PERMISSION_GROUP_SYNC_FREQUENCY` (in seconds) to change this. Every indexing run copies the access of the documents it indexes, so a ticket that gets an internal note loses its end users when the note is indexed. Group sync stops with an error if the account has more than 500,000 users, organizations, or memberships.
+Onyx copies document access every 6 hours and group membership every 6 hours. When self-hosted, set `ZENDESK_PERMISSION_DOC_SYNC_FREQUENCY` and `ZENDESK_PERMISSION_GROUP_SYNC_FREQUENCY` (in seconds) to change this. Every indexing run copies the access of the documents it indexes, so a ticket that gets an internal note loses its end users when the note is indexed. Group sync stops with an error if it reads more than 500,000 users, organizations, or memberships. With **Permission Email Domains**, this limit counts only the users in those domains, with their organizations and memberships.
 
 ## Troubleshooting
 
