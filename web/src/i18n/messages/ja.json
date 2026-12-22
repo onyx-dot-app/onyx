@@ -11068,9 +11068,6 @@
           "description": "有用な指示（例：「Markdown の表を使用できます」）を含む基本システムプロンプトを削除します。応答の品質に影響する場合があります。",
           "title": "システムプロンプトを上書き"
         },
-        "public": {
-          "label": "組織で利用可能"
-        },
         "links": {
           "chat": "チャット",
           "copyLink": "リンクをコピー",
@@ -11080,10 +11077,7 @@
     },
     "navigation": {
       "newAgent": {
-        "label": "追加",
-        "noPermission": {
-          "tooltip": "エージェントを作成する権限がありません。アクセスをリクエストするには管理者に連絡してください。"
-        }
+        "label": "追加"
       }
     },
     "userVariables": {
@@ -11093,8 +11087,6 @@
     },
     "page": {
       "owner": "所有者",
-      "access": "アクセス",
-      "private": "共有されたユーザー",
       "none": "なし",
       "files": "{count, plural, other {アップロードしたファイル # 件}}",
       "unusable": {

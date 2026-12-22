@@ -1,7 +1,10 @@
 import { test, expect, Page, Browser } from "@tests/e2e/fixtures/base";
 import { loginAs, loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
-import { AgentEditorPage } from "@tests/e2e/pages/AgentEditorPage";
+import {
+  AgentEditorPage,
+  AGENT_PAGE_URL,
+} from "@tests/e2e/pages/AgentEditorPage";
 import { expectElementScreenshot } from "@tests/e2e/utils/visualRegression";
 import { Permission } from "@/lib/types";
 import {
@@ -166,9 +169,9 @@ test.describe("Assistant Creation and Edit Verification", () => {
 
       await getCreateSubmitButton(page).click();
 
-      await page.waitForURL(/.*\/app\?agentId=\d+.*/);
+      await page.waitForURL(AGENT_PAGE_URL);
       const url = page.url();
-      const agentIdMatch = url.match(/agentId=(\d+)/);
+      const agentIdMatch = url.match(/\/agents\/(\d+)/);
       expect(agentIdMatch).toBeTruthy();
 
       if (agentIdMatch) {
@@ -271,9 +274,9 @@ test.describe("Assistant Creation and Edit Verification", () => {
 
       await getCreateSubmitButton(page).click();
 
-      await page.waitForURL(/.*\/app\?agentId=\d+.*/);
+      await page.waitForURL(AGENT_PAGE_URL);
       const url = page.url();
-      const agentIdMatch = url.match(/agentId=(\d+)/);
+      const agentIdMatch = url.match(/\/agents\/(\d+)/);
       expect(agentIdMatch).toBeTruthy();
       const agentId = agentIdMatch ? agentIdMatch[1] : null;
       expect(agentId).not.toBeNull();
@@ -327,8 +330,8 @@ test.describe("Assistant Creation and Edit Verification", () => {
 
       await getUpdateSubmitButton(page).click();
 
-      await page.waitForURL(/.*\/app\?agentId=\d+.*/);
-      expect(page.url()).toContain(`agentId=${agentId}`);
+      await page.waitForURL(AGENT_PAGE_URL);
+      expect(page.url()).toContain(`/agents/${agentId}`);
 
       // Verify SearchTool persists after editing (knowledge still enabled)
       const editedAgent = await onyxApiClient.getAssistant(

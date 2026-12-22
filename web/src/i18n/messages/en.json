@@ -11068,9 +11068,6 @@
           "description": "Remove the base system prompt which includes useful instructions (e.g. \"You can use Markdown tables\"). This may affect response quality.",
           "title": "Overwrite System Prompts"
         },
-        "public": {
-          "label": "Available to your organization"
-        },
         "links": {
           "chat": "Chat",
           "copyLink": "Copy link",
@@ -11080,10 +11077,7 @@
     },
     "navigation": {
       "newAgent": {
-        "label": "Add",
-        "noPermission": {
-          "tooltip": "You don't have permission to create agents. Contact your admin to request access."
-        }
+        "label": "Add"
       }
     },
     "userVariables": {
@@ -11093,8 +11087,6 @@
     },
     "page": {
       "owner": "Owner",
-      "access": "Access",
-      "private": "People it is shared with",
       "none": "None",
       "files": "{count, plural, one {# uploaded file} other {# uploaded files}}",
       "unusable": {

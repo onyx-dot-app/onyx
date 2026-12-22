@@ -105,7 +105,7 @@ adds group shares, group ownership and per-agent usage stats.
   through `lib/agents/svc.ts:updateAgentAvatar`, which resends the whole agent
   as saved, because `PATCH /persona/{id}` takes the whole agent. The editor
   (`web/src/views/AgentEditorPage/page.tsx`) renders in place at `/new` and
-  `/<id>/edit`; a save still opens a chat with the agent. The tab's layout
+  `/<id>/edit`; a save opens the agent's page. The tab's layout
   stays mounted across agents, so the editor is keyed by agent id: without the
   key, Formik keeps the last agent's values and saves them onto the next.
 - **Pins.** Each user pins agents in their own order. A new account starts

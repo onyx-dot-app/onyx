@@ -63,6 +63,7 @@ import {
 } from "@opal/icons";
 import CustomAgentAvatar from "@/refresh-components/avatars/CustomAgentAvatar";
 import AgentAvatarPicker from "@/sections/agents/AgentAvatarPicker";
+import { agentHref } from "@/lib/customize/paths";
 import { InputAvatar } from "@opal/components";
 import { useAgents, useAgentLabels } from "@/lib/agents/hooks";
 import { createAgent, updateAgent, uploadFile } from "@/lib/agents/svc";
@@ -77,7 +78,6 @@ import {
   toIntegrationInput,
   type AgentIntegrationDraft,
 } from "@/lib/agents/integrations";
-import { useAppPosition } from "@/lib/navigation/hooks";
 import { isDateInFuture } from "@/lib/dateUtils";
 import {
   deleteAgent,
@@ -321,7 +321,6 @@ export default function AgentEditorPage({
   refreshAgent,
 }: AgentEditorPageProps) {
   const t = useTranslations("agents");
-  const appPosition = useAppPosition();
   const navigation = useNavigation();
   const { refresh: refreshAgents } = useAgents();
   const shareAgentModal = useCreateModal();
@@ -677,7 +676,7 @@ export default function AgentEditorPage({
         refreshAgent();
       }
 
-      appPosition.openAgent(agent.id);
+      navigation.go(agentHref(agent.id));
     } catch (error) {
       console.error("Submit error:", error);
       toast.error(t("editor.toasts.genericError", { error: String(error) }));

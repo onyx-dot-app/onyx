@@ -92,6 +92,7 @@ function AgentPanel({ agent }: { agent: FullAgent }) {
   const t = useTranslations("agents");
   const tabCopy = useTranslations("customize.skillPage.tabs");
   const catalogCopy = useTranslations("customize.catalog");
+  const skillsCopy = useTranslations("skills");
   const crumb = useListCrumb("agents");
   const navigation = useNavigation();
   const actions = useAgentActions(agent);
@@ -140,11 +141,14 @@ function AgentPanel({ agent }: { agent: FullAgent }) {
                   value:
                     agent.owner?.email ?? agent.owner_group?.name ?? "Onyx",
                 },
+                // In the words of a skill's page.
                 {
-                  label: t("page.access"),
+                  label: skillsCopy("adminTable.columns.audience"),
                   value: agent.is_public
-                    ? t("modals.viewer.public.label")
-                    : t("page.private"),
+                    ? skillsCopy("installationPolicy.AVAILABLE.label")
+                    : agent.users.length > 0 || agent.groups.length > 0
+                      ? skillsCopy("adminTable.shared")
+                      : skillsCopy("adminTable.private"),
                 },
                 {
                   label: t("modals.viewer.knowledge.title"),

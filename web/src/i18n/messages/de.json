@@ -11068,9 +11068,6 @@
           "description": "Entfernt den Basis-System-Prompt, der nützliche Anweisungen enthält (z. B. \"Sie können Markdown-Tabellen verwenden\"). Dies kann die Antwortqualität beeinträchtigen.",
           "title": "System-Prompts überschreiben"
         },
-        "public": {
-          "label": "Für Ihre Organisation verfügbar"
-        },
         "links": {
           "chat": "Chat",
           "copyLink": "Link kopieren",
@@ -11080,10 +11077,7 @@
     },
     "navigation": {
       "newAgent": {
-        "label": "Hinzufügen",
-        "noPermission": {
-          "tooltip": "Sie haben keine Berechtigung, Agenten zu erstellen. Wenden Sie sich an Ihren Administrator, um Zugriff anzufordern."
-        }
+        "label": "Hinzufügen"
       }
     },
     "userVariables": {
@@ -11093,8 +11087,6 @@
     },
     "page": {
       "owner": "Eigentümer",
-      "access": "Zugriff",
-      "private": "Personen, mit denen er geteilt ist",
       "none": "Keine",
       "files": "{count, plural, one {# hochgeladene Datei} other {# hochgeladene Dateien}}",
       "unusable": {

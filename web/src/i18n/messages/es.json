@@ -11068,9 +11068,6 @@
           "description": "Quita el prompt base del sistema, que incluye instrucciones útiles (p. ej. \"Puedes usar tablas de Markdown\"). Esto puede afectar a la calidad de las respuestas.",
           "title": "Sobrescribir los prompts del sistema"
         },
-        "public": {
-          "label": "Disponible para tu organización"
-        },
         "links": {
           "chat": "Chat",
           "copyLink": "Copiar enlace",
@@ -11080,10 +11077,7 @@
     },
     "navigation": {
       "newAgent": {
-        "label": "Añadir",
-        "noPermission": {
-          "tooltip": "No tienes permiso para crear agentes. Contacta a tu administrador para solicitar acceso."
-        }
+        "label": "Añadir"
       }
     },
     "userVariables": {
@@ -11093,8 +11087,6 @@
     },
     "page": {
       "owner": "Propietario",
-      "access": "Acceso",
-      "private": "Personas con las que se comparte",
       "none": "Ninguno",
       "files": "{count, plural, one {# archivo subido} other {# archivos subidos}}",
       "unusable": {

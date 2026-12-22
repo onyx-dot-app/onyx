@@ -11068,9 +11068,6 @@
           "description": "移除包含实用指令的基础系统提示词（例如“您可以使用 Markdown 表格”）。这可能影响回复质量。",
           "title": "覆盖系统提示词"
         },
-        "public": {
-          "label": "对您的组织可用"
-        },
         "links": {
           "chat": "聊天",
           "copyLink": "复制链接",
@@ -11080,10 +11077,7 @@
     },
     "navigation": {
       "newAgent": {
-        "label": "添加",
-        "noPermission": {
-          "tooltip": "您没有创建智能体的权限。请联系管理员申请访问权限。"
-        }
+        "label": "添加"
       }
     },
     "userVariables": {
@@ -11093,8 +11087,6 @@
     },
     "page": {
       "owner": "所有者",
-      "access": "访问权限",
-      "private": "与之共享的用户",
       "none": "无",
       "files": "{count, plural, other {# 个已上传文件}}",
       "unusable": {

@@ -13,6 +13,8 @@ jest.mock("next/navigation", () => ({
   useParams: () => ({}),
 }));
 
+let mockPermissions: string[] = [Permission.ADD_AGENTS];
+
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
     user: {
@@ -23,12 +25,15 @@ jest.mock("@/providers/UserProvider", () => ({
     },
     userResolution: "resolved",
     isAdmin: false,
-    permissions: [Permission.ADD_AGENTS],
+    permissions: mockPermissions,
     adminCapabilities: [],
   }),
 }));
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  jest.restoreAllMocks();
+  mockPermissions = [Permission.ADD_AGENTS];
+});
 
 test("an empty catalog has one button with the test label", async () => {
   mockFetch({ "/api/persona": [] });
@@ -45,4 +50,20 @@ test("an empty catalog has one button with the test label", async () => {
       name: messages.agents.navigation.newAgent.label,
     })
   ).toHaveLength(1);
+});
+
+test("a user who cannot add agents sees no Add button", async () => {
+  mockPermissions = [];
+  mockFetch({ "/api/persona": [] });
+  render(<CustomizeAgentsPage />);
+
+  expect(
+    await screen.findByText(messages.customize.agents.empty.title)
+  ).toBeVisible();
+  expect(
+    screen.queryByLabelText("AgentsPage/new-agent-button")
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByText(messages.agents.navigation.newAgent.label)
+  ).not.toBeInTheDocument();
 });

@@ -126,3 +126,41 @@ test("an editor picks an icon in the header and it saves at once", async () => {
     })
   );
 });
+
+const skillsCopy = messages.skills;
+
+test.each([
+  [
+    "an organization agent",
+    { is_public: true },
+    skillsCopy.installationPolicy.AVAILABLE.label,
+  ],
+  [
+    "a private agent shared with people",
+    {
+      is_public: false,
+      users: [{ id: "u2", email: "b@example.com" }],
+      groups: [],
+    },
+    skillsCopy.adminTable.shared,
+  ],
+  [
+    "a private agent shared with no one",
+    { is_public: false, users: [], groups: [] },
+    skillsCopy.adminTable.private,
+  ],
+])(
+  "names the audience of %s as a skill's page does",
+  async (_, fields, label) => {
+    mockFetch({
+      "/api/persona/7": { ...agent, users: [], groups: [], ...fields },
+      "/api/integrations": linear,
+    });
+    render(<CustomizeAgentPage agentId={7} />);
+
+    expect(
+      await screen.findByText(skillsCopy.adminTable.columns.audience)
+    ).toBeVisible();
+    expect(screen.getByText(label)).toBeVisible();
+  }
+);

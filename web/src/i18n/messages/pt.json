@@ -11068,9 +11068,6 @@
           "description": "Remove o prompt de sistema base, que inclui instruções úteis (por exemplo, \"Você pode usar tabelas Markdown\"). Isso pode afetar a qualidade das respostas.",
           "title": "Substituir os prompts de sistema"
         },
-        "public": {
-          "label": "Disponível para a sua organização"
-        },
         "links": {
           "chat": "Chat",
           "copyLink": "Copiar link",
@@ -11080,10 +11077,7 @@
     },
     "navigation": {
       "newAgent": {
-        "label": "Adicionar",
-        "noPermission": {
-          "tooltip": "Você não tem permissão para criar agentes. Entre em contato com seu administrador para solicitar acesso."
-        }
+        "label": "Adicionar"
       }
     },
     "userVariables": {
@@ -11093,8 +11087,6 @@
     },
     "page": {
       "owner": "Proprietário",
-      "access": "Acesso",
-      "private": "Pessoas com quem foi compartilhado",
       "none": "Nenhum",
       "files": "{count, plural, one {# arquivo enviado} other {# arquivos enviados}}",
       "unusable": {

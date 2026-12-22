@@ -10,6 +10,9 @@ export type ActionSettingLabel =
   | "Ask"
   | "Blocked";
 
+/** An agent's page under Customize → Agents, where the editor lands. */
+export const AGENT_PAGE_URL = /\/app\/customize\/agents\/\d+(?:\?|$)/;
+
 export class AgentEditorPage {
   readonly page: Page;
   readonly nameInput: Locator;
@@ -153,16 +156,17 @@ export class AgentEditorPage {
     await this.page.keyboard.press("Escape");
   }
 
+  /** A save opens the agent's page. */
   async save(): Promise<void> {
     await this.saveButton.click();
-    await this.page.waitForURL(/\/app\?agentId=\d+/);
+    await this.page.waitForURL(AGENT_PAGE_URL);
   }
 
-  /** Submit the form and return the new agent's id (from the resulting URL). */
+  /** Submit the form and return the new agent's id (from the agent page's URL). */
   async create(): Promise<number> {
     await this.createButton.click();
-    await this.page.waitForURL(/\/app\?agentId=\d+/);
-    const match = this.page.url().match(/agentId=(\d+)/);
+    await this.page.waitForURL(AGENT_PAGE_URL);
+    const match = this.page.url().match(/\/agents\/(\d+)/);
     expect(match).toBeTruthy();
     return Number(match![1]);
   }

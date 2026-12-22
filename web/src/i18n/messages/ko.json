@@ -11068,9 +11068,6 @@
           "description": "유용한 지침(예: \"Markdown 표를 사용할 수 있습니다\")이 포함된 기본 시스템 프롬프트를 제거합니다. 응답 품질에 영향을 줄 수 있습니다.",
           "title": "시스템 프롬프트 덮어쓰기"
         },
-        "public": {
-          "label": "조직에서 사용 가능"
-        },
         "links": {
           "chat": "채팅",
           "copyLink": "링크 복사",
@@ -11080,10 +11077,7 @@
     },
     "navigation": {
       "newAgent": {
-        "label": "추가",
-        "noPermission": {
-          "tooltip": "에이전트를 생성할 권한이 없습니다. 관리자에게 문의하여 액세스를 요청하세요."
-        }
+        "label": "추가"
       }
     },
     "userVariables": {
@@ -11093,8 +11087,6 @@
     },
     "page": {
       "owner": "소유자",
-      "access": "액세스",
-      "private": "공유된 사용자",
       "none": "없음",
       "files": "{count, plural, other {업로드한 파일 #개}}",
       "unusable": {

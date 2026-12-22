@@ -3,6 +3,7 @@ import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { expect } from "@playwright/test";
 import { verifyAgentIsChosen } from "./chatActions";
 import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
+import { AGENT_PAGE_URL } from "@tests/e2e/pages/AgentEditorPage";
 
 export type AgentParams = {
   name: string;
@@ -30,8 +31,17 @@ export async function createAgent(page: Page, params: AgentParams) {
   await page.locator('textarea[name="instructions"]').fill(instructions);
 
   await page.getByRole("button", { name: "Create" }).click();
+  await chatWithSavedAgent(page);
 
   await verifyAgentIsChosen(page, name);
+}
+
+/** After the editor saves, it opens the agent's page; Chat there opens a chat
+ * with the agent. */
+export async function chatWithSavedAgent(page: Page): Promise<void> {
+  await page.waitForURL(AGENT_PAGE_URL);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.waitForURL(/\/app\?agentId=\d+/);
 }
 
 /**

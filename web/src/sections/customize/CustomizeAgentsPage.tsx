@@ -104,17 +104,12 @@ export default function CustomizeAgentsPage() {
     ];
   });
 
-  const create = (
+  // Hidden without the permission, as on Skills, Integrations and Plugins.
+  const create = canCreate && (
     <Button
       icon={SvgPlus}
       aria-label={NEW_AGENT_BUTTON_ARIA_LABEL}
-      disabled={!canCreate}
-      tooltip={
-        canCreate
-          ? undefined
-          : agentsCopy("navigation.newAgent.noPermission.tooltip")
-      }
-      {...(canCreate ? navigation.linkTo("/app/customize/agents/new") : {})}
+      {...navigation.linkTo("/app/customize/agents/new")}
     >
       {agentsCopy("navigation.newAgent.label")}
     </Button>

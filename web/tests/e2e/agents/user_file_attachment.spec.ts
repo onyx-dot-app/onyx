@@ -66,12 +66,12 @@ const createAgentAndGetId = async (page: Page): Promise<number> => {
   await page.waitForURL(
     (url) => {
       const href = typeof url === "string" ? url : url.toString();
-      return /\/app\?agentId=\d+/.test(href) || /\/app\?chatId=/.test(href);
+      return /\/app\/customize\/agents\/\d+(?:\?|$)/.test(href);
     },
     { timeout: 20000 }
   );
 
-  const agentIdFromUrl = page.url().match(/agentId=(\d+)/);
+  const agentIdFromUrl = page.url().match(/\/agents\/(\d+)/);
   if (agentIdFromUrl?.[1]) {
     return Number(agentIdFromUrl[1]);
   }
