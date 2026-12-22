@@ -1,16 +1,17 @@
 """add the Library
 
-Library folders, views, checkouts, chat files and file changes, and the Library columns of
-chat_artifact and chat_artifact_version. A file outlives its chat: its chat,
+Library folders, views, checkouts and chat files, and the Library columns of
+chat_artifact and chat_artifact_version (with the change of a co-editing save). A file outlives its chat: its chat,
 owner and path become nullable, and their foreign keys ON DELETE SET NULL.
 
 The schema changes run in the migration transaction, in with_bounded_lock_wait.
 Then the migration commits and, on an AUTOCOMMIT connection, builds the
 chat_artifact and chat_artifact_version indexes CONCURRENTLY, sends the existing
-chat files back to the chat artifact indexing beat, and validates the foreign
-keys. The existing chat files stay chat files: only a save puts a file in the
-Library. Before the Library, search indexed every chat file; the beat's pickup
-removes the document of a file outside the Library.
+chat files back to the chat artifact indexing beat, and validates the new
+constraints. Before the Library, search indexed every chat file; the beat's
+pickup removes the document of a file outside the Library. While the Library
+is on, the beat moves the chat files into their owners' My files and indexes
+them again (library_backfill.py).
 (1) The two tables hold one row per chat file and per saved version: millions
 on the largest deployment. (2) Chat file publishes, uploads, renames and
 restores write them, and a user notices a blocked chat. (3) The migration runs
@@ -19,7 +20,7 @@ transactions of every schema. A retry after the commit skips the schema
 changes and repeats only the idempotent second part.
 
 When chat_artifact is empty, as in a new tenant schema, there is nothing to
-send to the beat: the indexes are built plainly and the foreign keys validated in the
+send to the beat: the indexes are built plainly and the constraints validated in the
 migration transaction. (1) The plain build runs only when chat_artifact has no
 rows, so chat_artifact_version (its child) has none either. (2) With no rows,
 the build holds its locks for milliseconds. (3) It does not wait for the
@@ -66,11 +67,29 @@ _VERSION_FKS = (
     ("chat_artifact_version_chat_session_id_fkey", "chat_session_id", "chat_session"),
     ("chat_artifact_version_created_by_user_id_fkey", "created_by_user_id", "user"),
     ("chat_artifact_version_on_behalf_of_user_id_fkey", "on_behalf_of_user_id", "user"),
+    (
+        "chat_artifact_version_change_chat_session_id_fkey",
+        "change_chat_session_id",
+        "chat_session",
+    ),
 )
-_NOT_VALID_FKS = (
+# The change columns of chat_artifact_version that are not foreign keys.
+_CHANGE_COLUMNS = (
+    ("change_status", sa.String(length=32)),
+    ("change_format_name", sa.String()),
+    ("change_base_version", sa.Integer()),
+    ("change_merged_over_version", sa.Integer()),
+    ("change_purpose", sa.Text()),
+    ("change_units", postgresql.JSONB()),
+    ("change_units_total", sa.Integer()),
+)
+_CHANGE_CHECK = "ck_chat_artifact_version_change"
+# Added NOT VALID, validated after the commit.
+_NOT_VALID_CONSTRAINTS = (
     ("chat_artifact", "chat_artifact_folder_id_fkey"),
     *(("chat_artifact", name) for name, _, _ in _ARTIFACT_FKS),
     *(("chat_artifact_version", name) for name, _, _ in _VERSION_FKS),
+    ("chat_artifact_version", _CHANGE_CHECK),
 )
 
 LOCK_TIMEOUT = "60s"
@@ -107,11 +126,23 @@ _INDEXES = (
         "CREATE INDEX CONCURRENTLY {name} ON {schema}.chat_artifact_version "
         "(on_behalf_of_user_id) WHERE on_behalf_of_user_id IS NOT NULL",
     ),
+    # The SET NULL of a chat delete.
+    (
+        "ix_chat_artifact_version_change_chat_session_id",
+        "CREATE INDEX CONCURRENTLY {name} ON {schema}.chat_artifact_version "
+        "(change_chat_session_id) WHERE change_chat_session_id IS NOT NULL",
+    ),
     # The lists of a user's files, newest change first.
     (
         "ix_chat_artifact_root_id_updated_at",
         "CREATE INDEX CONCURRENTLY {name} ON {schema}.chat_artifact "
         "(root_id, updated_at DESC)",
+    ),
+    # The chat files that the indexing beat moves into the Library, oldest first.
+    (
+        "ix_chat_artifact_chat_file_created_at",
+        "CREATE INDEX CONCURRENTLY {name} ON {schema}.chat_artifact "
+        "(created_at, id) WHERE root_id IS NULL AND user_id IS NOT NULL",
     ),
 )
 
@@ -309,6 +340,16 @@ def upgrade() -> None:  # noqa: C901
                 ondelete="SET NULL",
                 postgresql_not_valid=True,
             )
+        for column, type_ in _CHANGE_COLUMNS:
+            op.add_column(
+                "chat_artifact_version", sa.Column(column, type_, nullable=True)
+            )
+        op.execute(
+            f"ALTER TABLE chat_artifact_version ADD CONSTRAINT {_CHANGE_CHECK} "
+            "CHECK ((change_status IS NULL) = (change_format_name IS NULL) "
+            "AND (change_status IS NULL) = (change_units IS NULL) "
+            "AND (change_status IS NULL) = (change_units_total IS NULL)) NOT VALID"
+        )
 
         # ---- Add the co-edit tables. A checkout row gets a new generation
         # for each write.
@@ -359,50 +400,6 @@ def upgrade() -> None:  # noqa: C901
         )
 
         op.create_table(
-            "library_file_change",
-            sa.Column("file_id", _UUID, nullable=False),
-            sa.Column("version", sa.Integer(), nullable=False),
-            sa.Column("base_version", sa.Integer(), nullable=True),
-            sa.Column("merged_over_version", sa.Integer(), nullable=True),
-            sa.Column("status", sa.String(length=32), nullable=False),
-            sa.Column("format_name", sa.String(), nullable=False),
-            sa.Column("chat_session_id", _UUID, nullable=True),
-            sa.Column("purpose", sa.Text(), nullable=True),
-            sa.Column(
-                "changes",
-                postgresql.JSONB(),
-                nullable=False,
-                server_default=sa.text("'[]'::jsonb"),
-            ),
-            sa.Column(
-                "changes_total",
-                sa.Integer(),
-                nullable=False,
-                server_default=sa.text("0"),
-            ),
-            sa.Column(
-                "created_at",
-                sa.DateTime(timezone=True),
-                nullable=False,
-                server_default=sa.func.now(),
-            ),
-            sa.PrimaryKeyConstraint("file_id", "version"),
-            sa.ForeignKeyConstraint(
-                ["file_id", "version"],
-                ["chat_artifact_version.artifact_id", "chat_artifact_version.version"],
-                ondelete="CASCADE",
-            ),
-            sa.ForeignKeyConstraint(
-                ["chat_session_id"], ["chat_session.id"], ondelete="SET NULL"
-            ),
-        )
-        op.create_index(
-            "ix_library_file_change_chat_session_id",
-            "library_file_change",
-            ["chat_session_id"],
-        )
-
-        op.create_table(
             "library_chat_file",
             sa.Column("chat_session_id", _UUID, nullable=False),
             sa.Column("file_id", _UUID, nullable=False),
@@ -429,7 +426,7 @@ def upgrade() -> None:  # noqa: C901
         with_bounded_lock_wait(bind, add_library_schema, "Adding the Library")
 
     # ---- Empty chat_artifact: build the indexes plainly and validate the
-    # foreign keys in the migration transaction. Then stop.
+    # constraints in the migration transaction. Then stop.
     # with_bounded_lock_wait takes a callable that it can retry in a savepoint.
     def build_indexes_and_validate_in_transaction() -> None:
         for name, statement in _INDEXES:
@@ -450,7 +447,7 @@ def upgrade() -> None:  # noqa: C901
                     name=f'"{name}"', schema=quoted_schema
                 )
             )
-        for table, constraint in _NOT_VALID_FKS:
+        for table, constraint in _NOT_VALID_CONSTRAINTS:
             bind.exec_driver_sql(
                 f"ALTER TABLE {quoted_schema}.{table} VALIDATE CONSTRAINT {constraint}"
             )
@@ -541,9 +538,9 @@ def upgrade() -> None:  # noqa: C901
                 )
                 last_id = batch_end
 
-            # ---- Validate the foreign keys. Retry a validation that another
+            # ---- Validate the constraints. Retry a validation that another
             # transaction blocks.
-            for table, constraint in _NOT_VALID_FKS:
+            for table, constraint in _NOT_VALID_CONSTRAINTS:
                 for attempt in range(1, MAX_ATTEMPTS + 1):
                     try:
                         conn.exec_driver_sql(
@@ -587,7 +584,6 @@ def downgrade() -> None:
     for name, _ in _INDEXES:
         op.drop_index(name, if_exists=True)
     op.drop_table("library_chat_file")
-    op.drop_table("library_file_change")
     op.drop_table("library_checkout")
     op.execute(f"DROP SEQUENCE IF EXISTS {CHECKOUT_GENERATION_SEQUENCE}")
 
@@ -646,6 +642,9 @@ def downgrade() -> None:
                     )
 
     # ---- Remove the Library columns of chat_artifact_version.
+    op.drop_constraint(_CHANGE_CHECK, "chat_artifact_version", type_="check")
+    for column, _ in _CHANGE_COLUMNS:
+        op.drop_column("chat_artifact_version", column)
     for name, column, _ in _VERSION_FKS:
         op.drop_constraint(name, "chat_artifact_version", type_="foreignkey")
         op.drop_column("chat_artifact_version", column)
