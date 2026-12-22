@@ -6,7 +6,7 @@ integration test client.
 import json
 import time
 from collections.abc import Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from concurrent.futures import TimeoutError as FutureTimeout
 from contextlib import contextmanager
 from typing import cast
@@ -397,13 +397,25 @@ def test_an_automation_run_does_not_use_the_owners_chrome(
     ).raise_for_status()
     task_id = ScheduledTaskManager.create_paused(f"Check the dashboard. {nonce}", user)
     try:
-        with _extension(user) as socket:
-            run = ScheduledTaskManager.run_and_wait(task_id, user)
-            assert run["status"] == "SUCCEEDED", run
-            # A bind would come before this pong
-            _send(socket, type="ping")
-            _next(socket, "pong")
-        assert _state(user, run["chat_session_id"])["use_chrome"] is not True
+        with _extension(user) as socket, ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(ScheduledTaskManager.run_and_wait, task_id, user)
+            # Pings keep the extension present while the worker runs; a bind
+            # among the replies fails the test.
+            while not wait([pending], timeout=10).done:
+                _send(socket, type="ping")
+                _next(socket, "pong")
+            run = pending.result()
+        assert run["status"] == "SUCCEEDED", run
+        # A bind saves a grant, whatever order the socket sent it in.
+        state = _state(user, run["chat_session_id"])
+        assert state["grant"] is None and state["use_chrome"] is not True
+        # The run's chat cannot turn Chrome on later either.
+        refused = client.put(
+            f"{API_SERVER_URL}/chat/sessions/{run['chat_session_id']}/browser/chrome",
+            json={"use_chrome": True},
+            headers=user.headers,
+        )
+        assert refused.status_code == 400
     finally:
         ScheduledTaskManager.delete(task_id, user)
 

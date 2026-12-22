@@ -83,7 +83,8 @@ run streams in the normal chat view. Scheduled chats are not in the chat
 history list or chat search. After a run ends, the user can send follow-ups
 in the same chat; those turns keep the task's integration settings.
 
-When a run reaches an Ask action, the turn parks, the run shows "Awaiting
+A run's chat never uses the owner's Chrome, whatever the default browser
+(`backend/onyx/chat/process_message.py`). When a run reaches an Ask action, the turn parks, the run shows "Awaiting
 approval", and the owner gets a notification. The owner approves in the chat
 and the turn continues. A run that nobody approves is cancelled at the next
 fire (which then runs) or 24 hours after its last approval request. The

@@ -16,7 +16,9 @@ import {
   useNewChatChrome,
 } from "@/lib/chat/browser/chromeChoice";
 import { useDropNewChatChromeOnOpen } from "@/lib/chat/browser/hooks";
-import ChromeSwitchLineItem from "@/sections/chat/browser/ChromeSwitchLineItem";
+import ChromeSwitchLineItem, {
+  useChromeSwitchAvailable,
+} from "@/sections/chat/browser/ChromeSwitchLineItem";
 
 jest.mock("@/lib/settings/hooks", () => {
   const actual = jest.requireActual<typeof import("@/lib/settings/hooks")>(
@@ -39,6 +41,13 @@ jest.mock("@/providers/UserProvider", () => ({
 jest.mock("@/providers/IncognitoProvider", () => ({
   useIncognito: () => ({ incognitoEnabled: false }),
 }));
+let mockRunTaskId: string | null = null;
+jest.mock("@/lib/sidebar/hooks", () => ({
+  ...jest.requireActual<typeof import("@/lib/sidebar/hooks")>(
+    "@/lib/sidebar/hooks"
+  ),
+  useScheduledRunTaskId: () => mockRunTaskId,
+}));
 
 const GRANT = { tabs: [], current: null, expires_at: 0 };
 let state: {
@@ -52,6 +61,7 @@ let installationsServed: boolean;
 
 beforeEach(() => {
   mockDefaultBrowser = "SANDBOX";
+  mockRunTaskId = null;
   state = { installations: [{}], grant: null, use_chrome: null };
   puts = [];
   failPut = false;
@@ -210,4 +220,16 @@ test("without a connected Chrome, a switch that is on can still turn off", async
   expect(
     await screen.findByRole("link", { name: "Get the Chrome extension" })
   ).toBeVisible();
+});
+
+function SwitchAvailable() {
+  return <p>{useChromeSwitchAvailable() ? "available" : "hidden"}</p>;
+}
+
+it("hides the switch in an automation run's chat", () => {
+  const { rerender } = render(<SwitchAvailable />);
+  expect(screen.getByText("available")).toBeInTheDocument();
+  mockRunTaskId = "task";
+  rerender(<SwitchAvailable />);
+  expect(screen.getByText("hidden")).toBeInTheDocument();
 });

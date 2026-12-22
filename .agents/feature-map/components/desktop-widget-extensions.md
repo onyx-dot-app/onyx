@@ -44,7 +44,7 @@ deployments only.
   multi-model turns, it gets no browser. The panel hides
   "Read this tab" except for multi-model turns. The web chat uses Chrome while its "Your Chrome"
   switch in Actions is on; a new chat starts from the user's default
-  browser. The chat's activity menu lists the agent's tab, with Show in
+  browser. An automation run's chat never uses Chrome. The chat's activity menu lists the agent's tab, with Show in
   Chrome and Stop. Onyx streams no picture of the tab: the agent works in
   background tabs, which Chrome does not paint. The user stops it from the
   activity menu, the extension popup, Chrome's debugging bar, or by closing
