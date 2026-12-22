@@ -19,6 +19,9 @@ def repo(tmp_path: Path) -> Path:
     (workflows / "scripts.yml").write_text(
         "python3 -m unittest discover -s .github/scripts -p test_named.py -v\n"
     )
+    (workflows / "pr-jest-tests.yml").write_text(
+        "working-directory: ./web\n  run: bun run test -- --ci\n"
+    )
     (tmp_path / ".pre-commit-config.yaml").write_text("")
     (tmp_path / "web").mkdir()
     (tmp_path / "web/jest.config.js").write_text(
@@ -64,8 +67,17 @@ def test_stale_excuse_fails(repo: Path) -> None:
     assert _check(repo) == ["Remove the stale not_run entry: manual/"]
 
 
-def test_removed_ci_command_fails(repo: Path) -> None:
-    (repo / ".github/workflows/suite.yml").write_text("run: pytest elsewhere\n")
+@pytest.mark.parametrize("step", ["run: pytest elsewhere\n", "# run: pytest suite\n"])
+def test_removed_ci_command_fails(repo: Path, step: str) -> None:
+    (repo / ".github/workflows/suite.yml").write_text(step)
     assert _check(repo, _MANUAL) == [
         ".github/workflows/suite.yml no longer contains: pytest suite"
     ]
+
+
+def test_web_tests_need_the_jest_step(repo: Path) -> None:
+    (repo / ".github/workflows/pr-jest-tests.yml").write_text(
+        "working-directory: ./web\n  run: bun run lint\n"
+    )
+    file = "web/src/lib/a.test.ts"
+    assert _check(repo, _MANUAL, file) == [f"{file}: no CI job runs this test file"]

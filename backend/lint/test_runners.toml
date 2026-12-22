@@ -2,12 +2,17 @@
 # (pre-commit hook `test-files-run`).
 
 # `files` is a regex for the start of a test file path. `text` is the part of
-# the CI file `ci` that selects those files. The check fails when it is gone.
+# the CI file `ci` that selects those files. The check fails when it is gone. It
+# ignores comment lines and compares text with each run of whitespace as a space.
 runners = [
   { files = '\.agents/tests/', ci = ".github/workflows/pr-agent-tooling-tests.yml", text = "auto .agents/tests" },
   { files = 'backend/tests/unit/', ci = ".github/workflows/pr-python-tests.yml", text = "auto backend/tests/unit" },
   { files = 'backend/tests/external_dependency_unit/[^/]+/', ci = ".github/workflows/pr-external-dependency-unit-tests.yml", text = 'find "$root" -mindepth 1 -maxdepth 1 -type d' },
-  { files = 'backend/tests/integration/tests/(?!mcp/)[^/]+/', ci = ".github/workflows/pr-integration-tests.yml", text = '! -name "mcp"' },
+  { files = 'backend/tests/integration/tests/(?!(mcp|no_vectordb|migrations|gateway_clients|reindex_port)/)[^/]+/', ci = ".github/workflows/pr-integration-tests.yml", text = '! -name "mcp" ! -name "no_vectordb" ! -name "migrations" ! -name "gateway_clients" ! -name "reindex_port" -exec' },
+  { files = 'backend/tests/integration/tests/no_vectordb/', ci = ".github/workflows/pr-integration-tests.yml", text = "-rs tests/integration/tests/no_vectordb" },
+  { files = 'backend/tests/integration/tests/migrations/', ci = ".github/workflows/pr-database-tests.yml", text = "test_alembic_tenants.py tests/integration/tests/migrations/" },
+  { files = 'backend/tests/integration/tests/gateway_clients/', ci = ".github/workflows/pr-integration-tests.yml", text = 'tests_dirs="$tests_dirs gateway_clients"' },
+  { files = 'backend/tests/integration/tests/reindex_port/', ci = ".github/workflows/pr-integration-tests.yml", text = 'tests_dirs="$tests_dirs reindex_port"' },
   { files = 'backend/tests/integration/connector_job_tests/[^/]+/', ci = ".github/workflows/pr-integration-tests.yml", text = "find backend/tests/integration/connector_job_tests -mindepth 1" },
   { files = 'backend/tests/integration/multitenant_tests/', ci = ".github/workflows/pr-integration-tests.yml", text = "tests/integration/multitenant_tests" },
   { files = 'backend/tests/integration/playground_tests/', ci = ".github/workflows/pr-integration-tests.yml", text = "tests/integration/playground_tests" },
@@ -15,13 +20,13 @@ runners = [
   { files = 'backend/tests/daily/embedding/', ci = ".github/workflows/pr-python-model-tests.yml", text = "--ff backend/tests/daily/embedding" },
   { files = 'backend/tests/evals/connector_filter_eval/test_filter_extraction_regression\.py$', ci = ".github/workflows/pr-connector-filter-eval.yml", text = "backend/tests/evals/connector_filter_eval/test_filter_extraction_regression.py" },
   { files = 'backend/tests/airgap/test_default_model_server_embeddings_are_finite\.py$', ci = ".github/workflows/pr-playwright-tests.yml", text = "< ../../backend/tests/airgap/test_default_model_server_embeddings_are_finite.py" },
-  { files = 'deployment/craft-runtime/browser-service/test/', ci = ".github/workflows/pr-sandbox-runtime-tests.yml", text = "ONYX_TEST_CHROME=/opt/chrome/chrome npm test" },
+  { files = 'deployment/craft-runtime/browser-service/test/[^/]+\.test\.ts$', ci = ".github/workflows/pr-sandbox-runtime-tests.yml", text = "ONYX_TEST_CHROME=/opt/chrome/chrome npm test" },
   { files = 'deployment/tests/', ci = ".github/workflows/mcp-compatibility.yml", text = "pytest -q deployment/tests" },
-  { files = 'mobile/src/(.*/)?__tests__/', ci = "mobile/jest.config.js", text = "<rootDir>/src/**/__tests__/**/*.test.ts?(x)" },
-  { files = 'tools/helm/', ci = ".github/workflows/pr-helm-chart-version.yml", text = "unittest discover -s tools/helm" },
+  { files = 'mobile/src/(.*/)?__tests__/(.*/)?[^/]*\.test\.tsx?$', ci = ".github/workflows/pr-jest-tests.yml", text = "working-directory: ./mobile run: bun run test" },
+  { files = 'tools/helm/[^/]+$', ci = ".github/workflows/pr-helm-chart-version.yml", text = "unittest discover -s tools/helm" },
   { files = 'tools/loadtest/tests/', ci = ".github/workflows/loadtest-harness-tests.yml", text = "pytest tests/ -q" },
-  { files = 'web/tests/e2e/', ci = ".github/workflows/pr-playwright-tests.yml", text = "bunx playwright test --project" },
-  { files = 'widget/tests/', ci = ".github/workflows/pr-jest-tests.yml", text = "working-directory: ./widget" },
+  { files = 'web/tests/e2e/.*\.spec\.ts$', ci = ".github/workflows/pr-playwright-tests.yml", text = "bunx playwright test --project" },
+  { files = 'widget/tests/', ci = ".github/workflows/pr-jest-tests.yml", text = "working-directory: ./widget run: bun run test" },
   { files = '(?!tools/ods/integration/).*_test\.go$', ci = ".github/workflows/pr-golang-tests.yml", text = "find . -name 'go.mod'" },
 ]
 

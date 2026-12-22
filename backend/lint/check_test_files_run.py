@@ -8,29 +8,44 @@ from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[2]
 _CONFIG = Path(__file__).resolve().parent / "test_runners.toml"
+# test_a.py, tests/a_test.py, a_test.go, a.tftest.hcl, a.test.ts, a.spec.jsx,
+# a.test.mjs and test-a.sh.
 _TEST_FILE = re.compile(
     r"(^|/)test_[^/]*\.py$|/tests/(.*/)?[^/]*_test\.py$|_test\.go$|\.tftest\.hcl$"
     r"|\.(test|spec)\.[cm]?[jt]sx?$|(^|/)test[-_][^/]*\.sh$"
 )
+# A web Jest testMatch line, such as "**/src/lib/**/*.test.ts".
+_JEST_MATCH = re.compile(r'"\*\*/([^"*]+/)\*\*/\*(\.test\.tsx?)"')
+_WEB_JEST_COMMAND = "working-directory: ./web run: bun run test"
+# The file name in `unittest discover -s .github/scripts -p test_a.py` and in
+# `bash .github/scripts/test-a.sh`.
+_SCRIPT_TEST = re.compile(
+    r"(?:-s \.github/scripts -p |bash \.github/scripts/)(test\S+)"
+)
+
+
+def _active_text(file: Path) -> str:
+    """The file without comment lines, with each run of whitespace as a space."""
+    lines = file.read_text(encoding="utf-8").splitlines()
+    active = [line for line in lines if not line.lstrip().startswith(("#", "//"))]
+    return " ".join(" ".join(active).split())
 
 
 def _patterns_from_ci(root: Path) -> list[str]:
     """Paths that web Jest and the .github/scripts jobs name one by one."""
-    jest = (root / "web/jest.config.js").read_text(encoding="utf-8")
-    patterns = [
-        rf"web/{re.escape(directory)}.*{re.escape(suffix)}$"
-        for directory, suffix in re.findall(
-            r'^\s*"\*\*/([^"*]+/)\*\*/\*(\.test\.tsx?)"', jest, re.MULTILINE
-        )
-    ]
-    workflows = sorted((root / ".github/workflows").glob("*.yml"))
-    for file in [root / ".pre-commit-config.yaml", *workflows]:
+    workflows = root / ".github/workflows"
+    patterns = []
+    if _WEB_JEST_COMMAND in _active_text(workflows / "pr-jest-tests.yml"):
+        patterns += [
+            rf"web/{re.escape(directory)}.*{re.escape(suffix)}$"
+            for directory, suffix in _JEST_MATCH.findall(
+                _active_text(root / "web/jest.config.js")
+            )
+        ]
+    for file in [root / ".pre-commit-config.yaml", *sorted(workflows.glob("*.yml"))]:
         patterns += [
             rf"\.github/scripts/{re.escape(name)}$"
-            for name in re.findall(
-                r"(?:-s \.github/scripts -p |bash \.github/scripts/)(test\S+)",
-                file.read_text(encoding="utf-8"),
-            )
+            for name in _SCRIPT_TEST.findall(_active_text(file))
         ]
     return patterns
 
@@ -41,7 +56,7 @@ def check(root: Path, config_path: Path, files: list[str]) -> list[str]:
     selected = _patterns_from_ci(root)
     for runner in config["runners"]:
         selected.append(runner["files"])
-        if runner["text"] not in (root / runner["ci"]).read_text(encoding="utf-8"):
+        if runner["text"] not in _active_text(root / runner["ci"]):
             errors.append(f"{runner['ci']} no longer contains: {runner['text']}")
 
     unused = set(config["not_run"])
