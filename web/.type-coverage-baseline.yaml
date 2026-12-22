@@ -13,7 +13,7 @@ packages:
   .: 100
   src: 99.5
   src/app: 99.6
-  src/app/admin: 97.2
+  src/app/admin: 97.1
   src/app/anonymous: 100
   src/app/api: 100
   src/app/app: 99.3

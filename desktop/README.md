@@ -511,12 +511,12 @@ Ubuntu 22.04 (x64 and arm64) and fail if a file needs a glibc newer than 2.35. T
 signed and notarized with the Apple secrets. The secrets come from AWS Secrets Manager only after
 the JavaScript build, and that build does not run again in the Tauri build
 (`beforeBuildCommand` is null in the release config). After all builds succeed,
-`publish-desktop-update-feed` writes one `latest.json` for all platforms and uploads it to the
-same release. See [Auto-update](#auto-update). To test the release build without a release, run
-the workflow by hand on a branch with **desktop** checked: it builds every desktop target into a
-draft release `v0.0.0-dev+<sha>`, which nobody publishes. Such a test run gets no signing secret:
-its installers are not signed or notarized, it builds no update archives, and it writes no
-`latest.json`.
+`publish-desktop-update-feed` writes the update feeds and uploads them to the same release. See
+[Auto-update](#auto-update). To test the release build without a release, run the workflow by
+hand on a branch with **desktop** checked: it builds every desktop target into a draft release
+`v0.0.0-dev+<sha>`, which nobody publishes. Such a test run gets no signing secret: its
+installers are not signed or notarized, it builds no update archives, and it writes no update
+feed.
 
 `.github/workflows/desktop-downloads.yml` (weekly, or by hand) writes the download counts of the
 desktop assets of every release to its job summary.
@@ -730,15 +730,13 @@ under a new version number.
 The managed `DisableAutoUpdate` key turns off all checks.
 
 - The feed (`plugins.updater.endpoints`) is
-  `https://github.com/onyx-dot-app/onyx/releases/latest/download/latest.json`: the
-  `latest.json` of the release that is marked as the latest on GitHub. A draft release or a
+  `https://github.com/onyx-dot-app/onyx/releases/latest/download/latest-v2.json`: the
+  `latest-v2.json` of the release that is marked as the latest on GitHub. A draft release or a
   pre-release is never offered.
-- `latest.json` also has `windows-x86_64`, `windows-aarch64` (the NSIS installers) and
+- `latest-v2.json` also has `windows-x86_64`, `windows-aarch64` (the NSIS installers) and
   `linux-x86_64` (the AppImage) entries, but Windows and Linux builds do not check for updates
   yet.
-- CI signs the update archives with the private key in AWS Secrets Manager
-  (`deploy/desktop-v2-updater-private-key` and its password). It must be the pair of the public
-  key in `tauri.conf.json`. If that private key is lost, installed apps can never update again.
+- CI signs the update archives. See [Updater keys](#updater-keys).
 
 To test an update end to end on one Mac, make a key pair with `bun run tauri signer generate`,
 then build an old and a new version with a config overlay that points the feed at a local
@@ -752,8 +750,26 @@ bun run tauri build --debug --bundles app --config /tmp/old.json   # copy the .a
 bun run tauri build --debug --bundles app --config /tmp/new.json   # serve the .app.tar.gz + latest.json
 ```
 
-`latest.json` lists the version and, per platform (`darwin-aarch64`, `darwin-x86_64`), the
+A feed lists the version and, per platform (`darwin-aarch64`, `darwin-x86_64`), the
 archive URL and the contents of its `.sig` file.
+
+### Updater keys
+
+An installed app trusts one public key and reads one feed. Both are compiled into it. If the
+private key is lost, those apps can never update again. The private keys and their passwords are
+in AWS Secrets Manager (`us-east-2`):
+
+| Apps | Private key | Signature file | Feed |
+|---|---|---|---|
+| After v6.0.0 | `deploy/desktop-updater-private-key` | `Onyx_universal.app.tar.gz.sig` | `latest-v2.json` |
+| v6.0.0 (macOS) | `deploy/desktop-v2-updater-private-key` | `Onyx_universal.app.tar.gz.v600.sig` | `latest.json` |
+
+The password of each key is in the secret with the same name and the suffix `-password`.
+
+`build-desktop` signs the same macOS update archive with both keys, and
+`publish-desktop-update-feed` writes both feeds. Thus a v6.0.0 app updates directly to the latest
+version, and then trusts the new key. Each release that becomes the latest must have both feeds.
+Remove the second signature and `latest.json` only when no v6.0.0 macOS app must update.
 
 ## QA harness (debug builds)
 

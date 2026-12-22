@@ -13,14 +13,18 @@ For voice providers, see [Voice](/admins/actions/voice_mode).
 
 ## AI Providers
 
-Open the **Admin Panel** and go to **AI Providers**. The page has these sections:
+Open **Admin Panel → AI Providers**. The page has these sections:
+
+<video className="rounded-image" src="/assets/admins/ai_models/ai_providers_walkthrough.mp4" controls autoPlay muted loop playsInline aria-label="Walkthrough of AI Providers and Default Models in the Admin Panel" />
 
 - **Available Providers**: every provider you have connected. A card shows a badge for each default its models hold, such as **Default Chat** or **Default Image**.
-- **Add Provider**: the providers you can connect directly, for chat, decision and voice models. For voice, see [Voice](/admins/actions/voice_mode).
+- **Add Provider**: the providers you can connect directly, for chat, decision, and voice models. For voice, see [Voice](/admins/actions/voice_mode).
 - **Gateways & Routers** and **Self-hosted & Custom**: more chat providers you can connect.
 - **Voice**: the providers that serve only speech to text and text to speech (ElevenLabs and Azure Speech).
 
-Connect a provider once for all of its models. For example, the OpenAI provider lists its chat models, its decision models, and its voice models (Whisper, GPT Transcribe, TTS-1 and TTS-1 HD) together. Select the models to use in its **Models** list. Providers that you connected before keep their cards.
+Connect a provider once for all of its models. For example, the OpenAI provider lists its chat models, its decision models, and its voice models (Whisper, GPT Transcribe, TTS-1, and TTS-1 HD) together. Select the models to use in its **Models** list. Providers that you connected before keep their cards.
+
+When you connect a provider or change its key, Onyx runs a test call before saving. If a provider later rejects a workspace API key (for example, after rotation or revocation), requests fail with an invalid-credential error (`CREDENTIAL_INVALID` on the Search API) without exposing the provider's raw error text. Open **Admin Panel → AI Providers** and update the provider's key to restore service.
 
 ## Default Models
 
@@ -28,8 +32,8 @@ Open the **Admin Panel** and go to **Default Models**.
 
 <img
   className="rounded-image"
-  src="/assets/admins/ai_models/ai_config_overview.webp"
-  alt="Default Models page"
+  src="/assets/admins/ai_models/default_models_overview.webp"
+  alt="The Default Models page with the Chat, Image Generation, and Decisions sections"
 />
 
 The page has these sections:
@@ -76,7 +80,7 @@ The **Chat Naming Model**, the **Search Decision Model** and the **Memory Model*
   </Accordion>
 </AccordionGroup>
 
-### Choosing a Good Starting Setup
+### Choosing a good starting setup
 
 <Note>
   If cloud-hosted models are approved for your organization, they are usually the best default choice. They are easier to operate and generally give the best capability-to-cost tradeoff.
@@ -88,7 +92,7 @@ The **Chat Naming Model**, the **Search Decision Model** and the **Memory Model*
 - Use open-weight families such as **Llama**, **Qwen**, **DeepSeek**, or **gpt-oss** if you self-host.
 - Keep the list of enabled models short so users choose between a few intentional options.
 
-## Configure Your Providers
+## Configure your providers
 
 <Columns cols={3}>
   <Card title="OpenAI" icon="bolt" href="/admins/ai_models/openai">
@@ -150,7 +154,7 @@ Every provider dialog has a **Models** section. Use it to control what users see
 - Tags under each model show what it can do: **Chat**, **Vision** (accepts images), **Decision** (runs decision tasks) and **Image** (generates images).
 - **Model Settings** on a model row lets you rename it, set the default and maximum reasoning level, and set the default temperature. Reasoning models always run at temperature 1.
 
-## Workspace Model Settings
+## Workspace model settings
 
 The **Chat** section of the **Default Models** page has settings that apply to every model:
 
@@ -169,22 +173,21 @@ Each provider has a **Models Access** setting:
 See [Language Model Access Controls](/admins/advanced_configs/llm_access_controls) for details.
 
 <Note>
-  Restricting a provider to user groups requires the Business tier or higher. Agent restrictions are available in every edition.
+  Restricting a provider to user groups requires the Enterprise plan. Agent restrictions are available in every edition.
 </Note>
 
 Voice runs outside agents, so you cannot limit a provider to agents while it has a selected voice model or holds the default speech-to-text or text-to-speech model. To limit chat models to agents, first move or clear the voice defaults that the provider holds, then deselect all of its voice models.
 
-## Models for Other Tasks
+## Models for other tasks
 
 Some tasks use their own model setting instead of the default chat model:
 
-- **Index Settings**: choose the model for [Contextual Retrieval](/admins/advanced_configs/search_configs#contextual-retrieval).
-- **Voice** has its own provider page.
+- **Index Settings**: choose the model for [Contextual Retrieval](/admins/advanced_configs/search_configs#contextual-retrieval) and image captioning.
 
 ## LLM Gateway
 
 Onyx can also serve the models you configure here to other tools through an OpenAI- and Anthropic-compatible API. Users authenticate with a personal access token, and Onyx applies the same model access rules. Turn it on or off under **LLM Gateway** in the Admin Panel. See the [LLM Gateway guide](/developers/guides/llm_gateway).
 
 <Note>
-  The LLM Gateway requires the Business tier or higher.
+  The LLM Gateway requires the Enterprise plan.
 </Note>

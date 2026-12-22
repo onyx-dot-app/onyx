@@ -1,0 +1,172 @@
+---
+title: "Browser Agent"
+description: "Let Onyx browse web pages, interact with sites, and switch between the Sandboxed Browser and Your Chrome"
+icon: "arrow-pointer"
+---
+
+The Browser Agent lets Onyx open web pages, click elements, fill forms, and read live sites during a chat. Onyx supports two browser modes: **Sandbox Browser** (an isolated browser inside your private chat sandbox) and **Your Chrome** (your local Chrome browser via the [Onyx Chrome extension](/overview/onyx_anywhere/chrome_extension)).
+
+<Note>
+  Incognito chats and chats with multiple models do not use a browser. Workspace admins control browser availability in **Admin Panel → Chat Preferences → Actions & Tools → Browser**.
+</Note>
+
+## Sandbox Browser vs. Your Chrome
+
+| Capability | Sandbox Browser | Your Chrome |
+| --- | --- | --- |
+| **Where it runs** | Isolated headless Chrome in your private chat sandbox | Your local Chrome via the Onyx Chrome extension |
+| **Sign-ins and network** | Separate sandbox profile; sign in via human takeover | Uses your existing Chrome sign-ins, SSO, and company network |
+| **Per-site approval** | None by default. After you sign in with **Take control**, Onyx asks once before it uses each new site | Approval card before the Agent uses each site |
+| **Live view and control** | Right-panel **Browser** tab with **Take control** / **Release control** | Watch in your Chrome window. When you click or type in the page, Onyx pauses for 3 seconds. Select **Stop** to stop it |
+| **Downloads and uploads** | Supports file downloads and file chooser uploads | Does not upload files, take screenshots, run page scripts, or type into standard password fields |
+| **Requirements** | Admin **Browser** enabled on Firecracker chat sandboxes | Admin **Browser** and **Use the User's Chrome** enabled, plus Onyx Chrome extension v1.3+ signed in |
+
+## Use the Sandbox Browser
+
+The **Sandbox Browser** runs a private headless Chrome instance inside your Firecracker chat sandbox. Container sandboxes do not support the Sandbox Browser.
+
+### Watch the live view
+
+{/* SCREENSHOT PLACEHOLDER: a chat with the Sandbox Browser live view open in the Browser tab of the right panel (needs Firecracker sandboxes with Browser on). When the file exists, replace this comment with:
+  <img className="rounded-image" src="/assets/overview/core_features/browser_sandbox.webp" alt="A chat with the Sandbox Browser live view in the Browser tab of the right panel" />
+  */}
+
+When the Agent opens a page, the right panel opens automatically and displays the live browser stream. You can also open a browser tab manually from the `+` button in the right panel tab strip.
+
+Each open browser page appears as its own tab in the right panel. A tab shows an Agent icon while the Agent drives it and a globe icon otherwise. The toolbar includes **Back**, **Forward**, **Reload**, an **Address** bar (**Enter a URL**), and **New tab**.
+
+### Take control and hand back
+
+When a site requires a sign-in, CAPTCHA, or manual step, take over the tab directly:
+
+<Steps>
+  <Step title="Take control">
+    Select **Take control** in the browser toolbar. While you control the tab, the Agent cannot click, type, or navigate in it.
+  </Step>
+  <Step title="Interact with the page">
+    Click, scroll, type, or navigate in the live view. To move keyboard focus out of the browser page, press **Shift+Escape**.
+  </Step>
+  <Step title="Release control">
+    Select **Release control** when you are done so the Agent can continue working on the page.
+  </Step>
+</Steps>
+
+### Dialogs, downloads, and uploads
+
+- **Page dialogs**: Alerts, confirmations, and prompts show the asking origin and let you **Accept** or **Dismiss** after you take control.
+- **File uploads**: When a page opens a file chooser while you control the tab, select **Choose file** or **Choose files** to upload local files to the page.
+- **File downloads**: Downloads save to the sandbox and display a toast with a **Download** button so you can save the file to your computer.
+
+### Sign-ins and clearing browser data
+
+Sign-ins and cookies persist in your private sandbox browser profile across your chats. Only you can view or access your sandbox browser. For security, the Sandbox Browser cannot open your Onyx deployment's own web address.
+
+To sign out of every site and delete all cookies, history, and saved data across all chats, open **More browser actions** (`...`) in the browser toolbar and select **Clear browser data → Clear data**.
+
+## Use Your Chrome
+
+**Your Chrome** lets a chat work inside your local Chrome browser using your existing sign-ins and network access. This is useful for internal tools, SSO-protected apps, and sites that only your computer can reach.
+
+**Prerequisites**:
+
+- Your admin must enable both **Browser** and **Use the User's Chrome** in **Admin Panel → Chat Preferences → Actions & Tools** (off by default).
+- Install and sign in to the [Onyx Chrome extension](/overview/onyx_anywhere/chrome_extension) (v1.3 or later).
+
+### Start a chat with Your Chrome
+
+- **Chrome extension side panel**: Side panel chats use Your Chrome automatically, starting on the tab where you opened the panel.
+- **Onyx web app**: Open the chat's **Actions** menu and turn on **Your Chrome**. The next message uses Your Chrome. Turning it off ends access immediately. If Chrome is not connected, **Your Chrome** shows **Not connected** and a **Get the Chrome extension** link.
+
+### Approve sites
+
+Before the Agent acts on a site in Your Chrome, Onyx shows an approval card in the chat:
+
+- **Approve once**: Allow the Agent to use that site for the rest of the current response.
+- **Approve for this chat**: Allow the Agent to use that site for the rest of the chat.
+- **Reject**: Block the Agent from using that site.
+
+If the Agent clicks a link that navigates to an unapproved site, Chrome loads the page, but the Agent waits for your approval before interacting with it.
+
+<Warning>
+  Page text, URLs, and form values from sites the Agent uses in Your Chrome are sent to Onyx and your organization's AI model provider. Approve only the sites required for the task.
+</Warning>
+
+### Monitor, pause, or stop access
+
+While a chat uses Your Chrome, the **Activity** menu in the chat header shows the Agent's tab with its site and **Chrome on your computer**. Select **Show in Chrome** to bring the tab and its window to the front.
+
+Onyx places Agent tabs in a Chrome tab group named **Onyx**, frames active tabs with a blue border, and displays a cursor where the Agent clicks or scrolls.
+
+You can watch, move your pointer, and scroll without interrupting the Agent. Clicking or pressing a key on the page pauses Agent actions in that tab for 3 seconds. Select **Stop** to interrupt the Agent immediately.
+
+To end access at any time, do any of the following:
+
+- Select **Stop** on the Chrome row in the chat's **Activity** menu.
+- Select **Stop** in the Onyx Chrome extension popup.
+- Turn off **Your Chrome** in the chat's **Actions** menu.
+- Select **Cancel** on Chrome's "started debugging this browser" bar (if shown).
+- Close the side panel (for side panel chats).
+
+Access also ends automatically after 8 hours (each new message in a side panel chat resets the 8-hour timer). One Chrome installation serves one chat at a time.
+
+## Switch browsers in a chat
+
+When both **Sandbox Browser** and **Your Chrome** are reachable in a web chat, you can ask the Agent to switch browsers mid-conversation. The Agent can also suggest a switch when it hits a page that requires your local sign-in.
+
+<img
+  className="rounded-image"
+  src="/assets/overview/onyx_anywhere/browser_switch.webp"
+  alt="In-chat browser switch card asking to use your Chrome, with Not now and Switch and continue buttons"
+/>
+
+- Select **Switch and continue** to switch this chat to the other browser and continue the task.
+- Select **Not now** to stay on the current browser.
+
+Switching applies only to the current chat. It does not transfer open tabs, sign-ins, or page progress between browsers, and it does not change your **Default Browser** setting or site approval rules.
+
+## Choose your default browser
+
+When your admin enables both browser modes, choose which browser new web chats start with:
+
+<Steps>
+  <Step title="Open Chat Preferences">
+    Go to **Settings → Chat Preferences**.
+  </Step>
+  <Step title="Pick Default Browser">
+    Under **Interactions**, set **Default Browser** to **Sandbox Browser** or **Your Chrome**.
+  </Step>
+</Steps>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="The browser panel says the browser is off or unavailable">
+    An admin may have turned off **Browser** in **Admin Panel → Chat Preferences → Actions & Tools**, or your deployment may not run Firecracker chat sandboxes. Ask your workspace admin to verify browser and sandbox availability.
+  </Accordion>
+
+  <Accordion title="Your Chrome shows Not connected">
+    Open the Onyx Chrome extension popup in Chrome and check **Chat browser control**. Confirm that you are signed in to Onyx, that you accepted the v1.3 extension permissions if Chrome prompted after an update, and that your admin has enabled **Use the User's Chrome**.
+  </Accordion>
+
+  <Accordion title="The Agent cannot click or type in a Sandbox Browser tab">
+    Check the browser toolbar. If it says **You control this tab**, select **Release control** so the Agent can resume driving the tab.
+  </Accordion>
+
+  <Accordion title="I want to sign out of sites in the Sandbox Browser">
+    Open **More browser actions** (`...`) in the Sandbox Browser toolbar and select **Clear browser data → Clear data**. This signs you out of every site and clears cookies and history across all your chats.
+  </Accordion>
+</AccordionGroup>
+
+<CardGroup cols={3}>
+  <Card title="Chrome Extension" icon="puzzle-piece" href="/overview/onyx_anywhere/chrome_extension">
+    Install, configure, and use the Onyx Chrome extension.
+  </Card>
+
+  <Card title="Chat" icon="message" href="/overview/core_features/chat">
+    Explore the right panel, Activity menu, and chat controls.
+  </Card>
+
+  <Card title="Admin Chat Preferences" icon="sliders" href="/admins/managing_features/chat">
+    Configure workspace browser and tool settings.
+  </Card>
+</CardGroup>

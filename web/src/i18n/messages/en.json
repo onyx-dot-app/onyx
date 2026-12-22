@@ -96,10 +96,14 @@
   "mcpOAuth": {
     "consent": {
       "title": "Connect to Onyx",
-      "request": "Allow {clientName} to search Onyx?",
+      "request": "Allow the unverified app {clientName} to search Onyx?",
+      "unverifiedTitle": "This app is not verified by Onyx",
+      "unverifiedDescription": "Only allow it if you started this connection yourself.",
+      "sendsAccessTo": "Sends access to: {host}",
+      "nameFromApp": "The app gave itself this name.",
+      "nameFromHost": "The app name comes from {host}.",
       "account": "Signed in as {email}",
       "workspace": "Workspace: {workspaceName}",
-      "appAddress": "App address: {origin}",
       "access": "Read search results from documents you can access. Use web search and open web pages. Read your chat history. Run your skills in new chats.",
       "allow": "Allow access",
       "deny": "Deny",
@@ -120,6 +124,7 @@
       "empty": "No connected apps.",
       "loading": "Loading connected apps...",
       "expires": "Expires {date}",
+      "sendsAccessTo": "Sends access to: {host}",
       "disconnect": "Disconnect",
       "disconnectAriaLabel": "Disconnect {clientName}",
       "pending": "Disconnecting...",
@@ -645,6 +650,9 @@
         "youtrack": {
           "description": "Issue tracker and project management"
         },
+        "dealcloud": {
+          "description": "Deals, companies, & contacts"
+        },
         "canvas": {
           "description": "Courses, pages, & announcements"
         },
@@ -997,17 +1005,10 @@
         }
       },
       "checkout": {
-        "adjustPlan": {
-          "label": "Adjust Plan"
-        },
         "annual": {
           "label": "Annual"
         },
-        "annualBadge": {
-          "label": "Save 20%"
-        },
         "billingCycle": {
-          "description": "after your 1-month free trial",
           "title": "Billing Cycle"
         },
         "continueToPayment": {
@@ -1022,21 +1023,15 @@
         "monthly": {
           "label": "Monthly"
         },
-        "perSeatMonth": {
-          "label": "per seat/month"
-        },
         "plan": {
-          "title": "Business"
-        },
-        "price": {
-          "label": "${price}"
+          "title": "Renew Enterprise Plan"
         },
         "seats": {
           "description": "{count, plural, one {Minimum # seat required for your current users and Slack accounts.} other {Minimum # seats required for your current users and Slack accounts.}}",
           "title": "Seats"
         },
-        "trialBilling": {
-          "text": "You will be billed on <value>{date}</value> After your 1-month free trial ends."
+        "cancel": {
+          "label": "Cancel"
         }
       },
       "downgrade": {
@@ -1099,6 +1094,9 @@
         },
         "viewPlans": {
           "title": "View Plans"
+        },
+        "renewPlan": {
+          "title": "Renew Plan"
         }
       },
       "info": {
@@ -1213,24 +1211,6 @@
         }
       },
       "plans": {
-        "business": {
-          "button": {
-            "label": "Get Business Plan"
-          },
-          "description": "per seat/month billed annually\nor $25 per seat if billed monthly",
-          "features": {
-            "apiKeys": "Service Account API Keys",
-            "documentPermissions": "Inherit Document Permissions",
-            "encryption": "Encryption of Secrets",
-            "queryHistory": "Query History and Usage Dashboard",
-            "rbac": "Role Based Access Control (RBAC)",
-            "selfHosting": "Self-hosting (Optional)",
-            "theming": "Custom Theming"
-          },
-          "featuresPrefix": "Get more work done with AI for your team.",
-          "pricing": "$20",
-          "title": "Business"
-        },
         "card": {
           "ariaLabel": "{plan} plan card"
         },
@@ -1250,13 +1230,17 @@
             "scim": "SCIM / Group Sync",
             "support": "Enterprise SLAs and Priority Support",
             "usageLimits": "Configurable Usage Limits",
-            "whiteLabeling": "Full White-labeling"
+            "whiteLabeling": "Full White-labeling",
+            "apiKeys": "Service Account API Keys",
+            "documentPermissions": "Inherit Document Permissions",
+            "encryption": "Encryption of Secrets",
+            "queryHistory": "Query History and Usage Dashboard",
+            "rbac": "Role Based Access Control (RBAC)",
+            "selfHosting": "Self-hosting (Optional)",
+            "theming": "Custom Theming"
           },
-          "featuresPrefix": "Everything in Business Plan, plus:",
+          "featuresPrefix": "Get more work done with AI for your team.",
           "title": "Enterprise"
-        },
-        "includedInPlan": {
-          "label": "Included in your plan"
         }
       },
       "seats": {
@@ -1303,9 +1287,6 @@
         }
       },
       "subscription": {
-        "businessPlan": {
-          "name": "Business Plan"
-        },
         "connectToStripe": {
           "label": "Connect to Stripe"
         },
@@ -1333,6 +1314,9 @@
         "syncing": {
           "label": "Syncing..."
         },
+        "trial": {
+          "subtitle": "Free trial"
+        },
         "trialDays": {
           "subtitle": "Trial ends in {days} days. Payment required on {date}"
         },
@@ -1342,23 +1326,22 @@
         "trialTomorrow": {
           "subtitle": "Trial ends tomorrow. Payment required on {date}"
         },
-        "upgradeNow": {
-          "label": "Upgrade now"
-        },
-        "upgrading": {
-          "label": "Upgrading..."
-        },
         "validUntil": {
           "subtitle": "Valid until {date}"
         },
         "viewPlanDetails": {
           "label": "View Plan Details"
+        },
+        "renewPlan": {
+          "label": "Renew Plan"
+        },
+        "trialEnds": {
+          "subtitle": "Trial ends on {date}"
         }
       },
       "toasts": {
-        "endTrialFailed": "Failed to end trial",
         "licenseSyncFailed": "License sync failed",
-        "paymentMethodRequired": "Add a payment method first, then try upgrading again.",
+        "portalFailed": "Failed to open the billing portal",
         "syncLicenseFailed": "Failed to sync license"
       }
     },
@@ -2977,6 +2960,19 @@
             }
           }
         },
+        "dealcloud": {
+          "description": "Configure DealCloud connector",
+          "fields": {
+            "base_url": {
+              "label": "DealCloud Site URL",
+              "description": "Your DealCloud site address, e.g. https://example.dealcloud.com."
+            },
+            "entry_types": {
+              "label": "Objects",
+              "description": "API names of the objects to index (e.g. Company, Deal). Leave empty to index every object the API user can read, except Attachment."
+            }
+          }
+        },
         "github": {
           "description": "Configure GitHub connector",
           "fields": {
@@ -3690,6 +3686,10 @@
             "grant_end_users": {
               "label": "Grant End Users Access",
               "description": "With permission sync, also give end users (requesters, CCs, and members of organizations that share tickets) access to their tickets that have no internal notes. This reads the comments of each of those tickets on every sync, which makes syncing much slower on large accounts. When off, only agents and admins get access to tickets."
+            },
+            "permission_email_domains": {
+              "label": "Permission Email Domains",
+              "description": "With permission sync, give access only to Zendesk users whose email is in one of these domains, like `acme.com`. Use this when your Zendesk account has many more users (for example, customers) than people who use Onyx. Leave empty to give access to every user."
             }
           }
         },
@@ -4213,6 +4213,7 @@
         "secretAccessKey": "{source} Secret Access Key",
         "accountId": "{source} Account ID",
         "apiToken": "API Token",
+        "apiKey": "{source} API Key",
         "clientId": "{source} Client ID",
         "clientSecret": "{source} Client Secret",
         "clientToken": "{source} Client Token",
@@ -4272,6 +4273,7 @@
         "jiraUserEmail": "Required for Jira Cloud.",
         "lumappsServiceUser": "The user to index on behalf of.",
         "youtrackToken": "A permanent token for a YouTrack user that can read every project to index. Create it in your YouTrack profile under Account Security.",
+        "dealcloudApiKey": "The API key of a DealCloud user that can read every object to index. Enable and copy it in the user's DealCloud profile, under API Key. The user's group needs the API capability.",
         "azureDatalakeAccountKey": "In the Azure portal, open the storage account, then Security + networking, then Access keys.",
         "smbDomain": "Optional. The NetBIOS or DNS name of the Active Directory domain. Leave empty for a local account of the file server.",
         "smbKerberosRealm": "The DNS name of the Active Directory domain in upper case, e.g. CORP.EXAMPLE.COM.",
@@ -7205,6 +7207,13 @@
     },
     "scim": {
       "card": {
+        "baseUrl": {
+          "copy": {
+            "tooltip": "Copy SCIM base URL"
+          },
+          "description": "Enter this URL in the SCIM settings of your identity provider.",
+          "title": "SCIM Base URL"
+        },
         "connected": {
           "label": "Connected"
         },
@@ -7816,10 +7825,6 @@
         "deleteFailedWithDetail": "Failed to delete API Key: {detail}",
         "regenerateFailed": "Failed to regenerate API Key.",
         "regenerateFailedWithDetail": "Failed to regenerate API Key: {detail}"
-      },
-      "trialNotice": {
-        "description": "Trial accounts do not include API key access — purchase a paid subscription to unlock this feature.",
-        "title": "Upgrade to a paid plan to create API keys."
       }
     },
     "shared": {
@@ -8248,7 +8253,7 @@
         "button": {
           "label": "Add Provider"
         },
-        "gatedTooltip": "Multiple enabled SSO providers are available on the Business or Enterprise plan."
+        "gatedTooltip": "Multiple enabled SSO providers are available on the Enterprise plan."
       },
       "copyRedirectUri": {
         "tooltip": "Copy redirect URI"
@@ -8732,10 +8737,7 @@
         "label": "Login Page Subtitle"
       },
       "logo": {
-        "label": "Application Logo",
-        "updateButton": {
-          "label": "Update"
-        }
+        "label": "Application Logo"
       },
       "logoStyle": {
         "both": {
@@ -9523,7 +9525,7 @@
           "description": "When off, every gateway endpoint rejects requests, existing tokens stop working, and the gateway scope is hidden from the token picker."
         }
       },
-      "tierTooltip": "The LLM Gateway requires the Business or Enterprise plan.",
+      "tierTooltip": "The LLM Gateway requires the Enterprise plan.",
       "scopeNote": {
         "title": "Each user configures their own token and connection details under Settings → 3rd Party Access → LLM Gateway."
       },
@@ -11700,7 +11702,7 @@
       },
       "longTerm": {
         "company": {
-          "description": "Business or Enterprise, talk to us",
+          "description": "Enterprise, talk to us",
           "title": "Onyx for your company"
         },
         "compare": {
@@ -12303,6 +12305,9 @@
         },
         "approvalExpired": {
           "text": "The scheduled run stopped because nobody answered its approval request in time."
+        },
+        "contextCompacted": {
+          "text": "Context compacted"
         }
       },
       "callout": {
@@ -14356,9 +14361,9 @@
       },
       "paymentReminder": {
         "billingButton": {
-          "label": "Update Billing Information"
+          "label": "View Plans & Billing"
         },
-        "text": "**Warning:** Your trial ends in less than 5 days and no payment method has been added."
+        "text": "**Warning:** Your trial ends in less than 5 days. Contact sales to keep your workspace."
       }
     },
     "agentAvatar": {
@@ -14507,7 +14512,7 @@
     "errorPages": {
       "accessRestricted": {
         "billingAdminHint": {
-          "text": "If you are the administrator, please visit the <billingLink>Admin Billing</billingLink> page to {hadLicense, select, true {renew} other {activate}} your license, sign up through Stripe or reach out to <supportLink>support@onyx.app</supportLink> for billing assistance."
+          "text": "If you are the administrator, please visit the <billingLink>Admin Billing</billingLink> page to {hadLicense, select, true {renew} other {activate}} your license, contact sales to get a license, or reach out to <supportLink>support@onyx.app</supportLink> for billing assistance."
         },
         "downgradeButton": {
           "label": "Downgrade to Community"
@@ -14554,6 +14559,15 @@
         },
         "updatePayment": {
           "description": "To reinstate your access and continue benefiting from the powerful features of {appName}, please update your payment information."
+        },
+        "contactSalesButton": {
+          "label": "Contact Sales"
+        },
+        "contactAdmin": {
+          "description": "Ask your workspace administrator to restore access to {appName}."
+        },
+        "contactSales": {
+          "description": "To keep using {appName}, contact our sales team to set up a subscription."
         }
       },
       "configError": {
@@ -14855,10 +14869,6 @@
     "plans": {
       "free": {
         "title": "Free Plan"
-      },
-      "business": {
-        "title": "Business Plan",
-        "tooltip": "This feature is available on the [Business or Enterprise version of Onyx](/admin/billing) only."
       },
       "enterprise": {
         "title": "Enterprise Plan",
@@ -15704,11 +15714,25 @@
       "select": "Select File"
     },
     "inputImage": {
-      "alt": "Image",
-      "dropRejected": "File rejected",
+      "upload": "Upload image",
       "edit": "Edit image",
+      "editButton": "Edit",
+      "replace": "Replace image",
       "remove": "Remove image",
-      "upload": "Upload image"
+      "options": "Image options",
+      "invalidType": "Choose a PNG, JPEG, or WebP image.",
+      "tooLarge": "Choose an image of 10 MB or less.",
+      "loadFailed": "Could not open the image. Try again.",
+      "saveFailed": "Could not save the image. Try again.",
+      "cropTitle": "Crop image",
+      "cropDescription": "Drag or use the arrow keys to reposition. Use the slider or scroll to zoom.",
+      "cropArea": "Crop area",
+      "zoom": "Zoom",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "reset": "Reset",
+      "cancel": "Cancel",
+      "save": "Save"
     },
     "keyValue": {
       "addLine": "Add Line",
@@ -15895,10 +15919,6 @@
         "copyButton": "Copy Token",
         "description": "Save this token before continuing. It won't be shown again.",
         "title": "Access Token"
-      },
-      "upsell": {
-        "description": "Access tokens require an active paid subscription.",
-        "upgradeButton": "Upgrade Plan"
       }
     },
     "appearance": {
@@ -16208,10 +16228,6 @@
         }
       },
       "photo": {
-        "errors": {
-          "tooLarge": "Choose an image of 10 MB or less.",
-          "invalidType": "Choose a PNG, JPEG, or WebP image."
-        },
         "description": "PNG, JPEG, or WebP, up to 10 MB.",
         "toasts": {
           "updateFailed": "Could not update your profile photo. Try again."
@@ -16222,40 +16238,6 @@
         },
         "uploadButton": {
           "ariaLabel": "Upload a profile photo"
-        },
-        "menu": {
-          "label": "Profile photo options",
-          "replace": {
-            "label": "Replace photo"
-          },
-          "remove": {
-            "label": "Remove"
-          }
-        },
-        "cropModal": {
-          "title": "Crop photo",
-          "description": "Drag or use the arrow keys to reposition. Use the slider or scroll to zoom.",
-          "area": {
-            "ariaLabel": "Crop area"
-          },
-          "zoom": {
-            "ariaLabel": "Zoom"
-          },
-          "zoomIn": {
-            "ariaLabel": "Zoom in"
-          },
-          "zoomOut": {
-            "ariaLabel": "Zoom out"
-          },
-          "reset": {
-            "label": "Reset"
-          },
-          "cancel": {
-            "label": "Cancel"
-          },
-          "save": {
-            "label": "Save"
-          }
         }
       },
       "preferredName": {

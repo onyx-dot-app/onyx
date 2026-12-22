@@ -6,7 +6,7 @@
 
 **Verified against:** `73e0ae3c31` (2026-10-28)
 **Edition:** EE. The router mounts only in `backend/ee/onyx/main.py`, and the
-tier gate requires Business or higher for the whole `/gateway` prefix.
+tier gate requires Enterprise for the whole `/gateway` prefix.
 
 ---
 
@@ -23,7 +23,7 @@ tier gate requires Business or higher for the whole `/gateway` prefix.
   Then new `use:llm_gateway` PATs cannot be created, the scope is hidden, and
   external calls fail with `FEATURE_DISABLED`.
 - **When it fails**, the caller sees:
-  - 402 `FEATURE_NOT_AVAILABLE` on every call below the Business tier;
+  - 402 `FEATURE_NOT_AVAILABLE` on every call below the Enterprise tier;
   - `INSUFFICIENT_PERMISSIONS` for a cookie session, an API key, a PAT with no
     scopes, or a token with the retired `CRAFT_SANDBOX` scope;
   - 404 for a model id that the caller cannot use, with no substitute model;
@@ -58,7 +58,7 @@ Its neighbours own the rest:
 
 ```
 POST /gateway/v1/{chat/completions | responses | messages}
-  -> tier_gate middleware                                      402 below Business
+  -> tier_gate middleware                                      402 below Enterprise
   -> permission check  require_permission(USE_LLM_GATEWAY)
   -> flow check  _authorize_gateway_request -> gateway_request_flow   LLMFlow or reject
              + Settings.llm_gateway_enabled for LLMFlow.LLM_GATEWAY
@@ -179,7 +179,7 @@ upstream, and records the span.
     web copy (`web/src/lib/tiers/utils.ts:LLM_GATEWAY_MIN_TIER`) and the
     `llm_gateway_enabled` write gate in
     `backend/onyx/server/settings/api.py:admin_patch_settings`, which names
-    `Tier.BUSINESS`, do not import it. Change all of them together. Do not delete the
+    `Tier.ENTERPRISE`, do not import it. Change all of them together. Do not delete the
     `PATH_PREFIX_MIN_TIER` entry: that opens the gateway below its tier.
 13. `count-tokens-estimates` **`count_tokens` can return an estimate.** If the
     passthrough is unavailable,

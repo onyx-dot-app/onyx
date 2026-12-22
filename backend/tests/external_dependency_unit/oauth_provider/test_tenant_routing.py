@@ -132,6 +132,7 @@ async def test_cloud_token_tenant_wins_over_cookie_without_membership_bypass(
                     user_id=user.id,
                     client_id="tenant-test-client",
                     client_name="Tenant test",
+                    redirect_host="127.0.0.1",
                     resource="http://localhost:3000/mcp/",
                     scopes=list(OAUTH_PROVIDER_SCOPES),
                     issue_refresh=True,

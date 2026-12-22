@@ -510,6 +510,7 @@ const ChatUI = React.memo(function ChatUI({
               followedByNotice={message.type === "error"}
               alwaysShowFooter={isLatest}
               disableTTS={message.type === "error"}
+              contextCompacted={message.contextCompacted}
             />
           )}
           {message.type === "error" && (

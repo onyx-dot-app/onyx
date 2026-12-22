@@ -6,6 +6,208 @@ mode: "wide"
 rss: true
 ---
 
+<Update label="v6.0.0" tags={["New Features","Deployment Changes","Bug Fixes"]} description="December 2026">
+  ## v6.0.0
+
+  Onyx 6.0 turns Onyx from a place where you ask questions into a place where work gets done. Ask for a forecast and get back a spreadsheet you can download. Point Onyx at a website and let it do the clicking. Teach it how your team writes a weekly update once, and reuse it everywhere. Connect the tools you already use, then hand off the recurring work and let it run while you're away. And through all of it, Onyx stays grounded in your company's knowledge and asks before it acts on your behalf.
+
+  <video className="rounded-image" src="/assets/changelog/v6.0/v6_demo.mp4" controls autoPlay muted loop playsInline aria-label="A demo of Onyx 6.0: artifacts, the Browser Agent, Skills, Automations, and approvals" />
+
+  We're excited to see what you build with it, and thank you to our contributors for helping make this release possible!
+
+  If you self-host Onyx, read the Deployment Changes before you upgrade. This release removes Onyx Craft, the separate coding-agent app of earlier versions, and the Code Interpreter service.
+
+  ## [Update] Deployment Changes
+
+  - **Onyx Craft is removed.** Craft was a separate coding-agent app in earlier versions of Onyx. Its features are now part of Chat: [Skills](/overview/core_features/skills), [Integrations](/overview/core_features/integrations), [Plugins](/overview/core_features/plugins), [Automations](/overview/core_features/automations), and [chat sandboxes](/overview/core_features/code_and_files). Helm, Docker Compose and the Onyx CLI no longer ship Craft. `ENABLE_CRAFT` is removed.
+    - **Docker Compose:** Onyx no longer ships `docker-compose.craft.yml` or the `onyxdotapp/sandbox` image. Use `docker-compose.sandbox.yml` to keep chat sandboxes, and remove the old Craft sandbox containers. See [Remove retired Craft sandbox containers](/deployment/local/docker#remove-retired-craft-sandbox-containers).
+    - **Onyx CLI:** `--include-craft` is retired. Run `onyx-cli deploy install --include-sandbox` to keep chat sandboxes. Install and upgrade remove the old Craft overlay for you. See [Deploy with the Onyx CLI](/deployment/local/onyx_cli).
+    - **Kubernetes:** the old Craft sandbox pods stay after the upgrade, and no Onyx service removes them. See [Kubernetes](/deployment/local/kubernetes) for how to remove them.
+  - **The Code Interpreter service is removed.** Helm and Docker Compose no longer run it, and the Python tool is gone. Python now runs in [chat sandboxes](/overview/core_features/code_and_files), so no separate Code Interpreter configuration is needed.
+  - **Chat sandboxes on every platform.** Kubernetes nodes with KVM run sandboxes in Firecracker microVMs, and other Kubernetes nodes and Docker Compose run them as containers. Pick a runtime with [Choose your setup](/deployment/getting_started/choose_your_setup), and see [Firecracker](/deployment/kubernetes/craft-firecracker) for KVM nodes. The Onyx Terraform modules turn on a KVM sandbox pool by default.
+  - **Terraform.** A new `onyx_integration` resource replaces the legacy MCP and custom tool routes, which are deprecated. See [Terraform provider](/admins/advanced_configs/terraform_provider).
+  - **Helm.** The chart no longer sets default CPU limits, and it bounds the threads of the model server.
+  - **OpenSearch.** New self-hosted deployments start with 7-bit vector quantization.
+
+  ## Key Improvements
+
+  ### Artifacts
+
+  An artifact is a file that Onyx creates for you in a chat, such as a spreadsheet, a slide deck, a Word document, a PDF report, a chart, or a web page. To make the file, Onyx writes and runs code in a chat sandbox, a private environment for each user. The file opens in the Output Panel beside the chat. Onyx also saves each file, with its earlier versions, in your File Library.
+
+  <img
+    className="rounded-image"
+    src="/assets/overview/core_features/artifacts_output_panel.webp"
+    alt="A chat where Onyx created an XLSX revenue forecast, open in the Output Panel"
+  />
+
+  - **Native previews:** Word, PowerPoint and PDF files show page by page, spreadsheets show as tables, and HTML shows in an isolated preview.
+  - **Versions across chats:** Ask for a change and Onyx saves a new version of the same file, from any chat.
+
+  See [Artifacts](/overview/core_features/code_and_files).
+
+  ### Skills, Integrations, and Plugins
+
+  The new **Customize** page has three tabs. Skills tell Onyx how to do a task. Integrations connect Onyx to your other tools. Plugins add skills and integrations together.
+
+  <img
+    className="rounded-image"
+    src="/assets/overview/core_features/skills.webp"
+    alt="The Skills tab of Customize with your skills and skills from your organization"
+  />
+
+  - **Skills:** Reusable instructions, templates and files for a task, such as a weekly customer update. Create them in an editor, upload a `SKILL.md` or ZIP, or ask Onyx to write one in chat. Onyx picks a skill when a request matches it, or you choose one from the input bar. Skills have versions, sharing and admin review. See [Skills](/overview/core_features/skills).
+  - **Integrations:** Connect Model Context Protocol (MCP) servers, custom APIs and built-in apps such as Google Workspace, GitHub, Slack, Linear and Notion, so Onyx can read live data and take actions as you. See [Integrations](/overview/core_features/integrations).
+  - **Plugins:** Upload Claude Code and Codex plugins to add skills, commands and [hooks](/overview/core_features/plugin_hooks) together. See [Plugins](/overview/core_features/plugins).
+  - **Marketplaces:** A marketplace is a GitHub repository that lists plugins. Add one to import its plugins into Onyx, and Onyx keeps them in sync with the repository. See [GitHub marketplaces](/overview/core_features/plugins#github-marketplaces).
+
+  Admins publish organization skills, set install defaults (Required, On by default, Available), and review submissions in **Admin Panel → Skills**, and manage integrations and plugins in [Integrations and Plugins](/admins/plugins/overview).
+
+  ### Automations
+
+  An automation sends a prompt to Onyx on a schedule, such as every weekday at 9:00. Each run is a new chat, saved in the automation's run history. Runs happen even when Onyx is not open.
+
+  <img
+    className="rounded-image"
+    src="/assets/overview/core_features/scheduled_task_suggestions.webp"
+    alt="The Automations page with Suggested Automations grouped by category"
+  />
+
+  - **Start from a suggestion:** Templates such as Inbox Summary, Meeting Prep, Slack Channel Digest and Linear Triage come with a prompt and a schedule.
+  - **Build with Onyx:** Describe the automation in a chat, and Onyx asks about anything that is unclear before it creates it.
+  - **Only the tools it needs:** Each automation has its own integrations and approval settings, and a run waits for you when an action asks for approval.
+
+  See [Automations](/overview/core_features/automations).
+
+  ### Browser Agent
+
+  The Browser Agent lets Onyx open web pages, click, fill in forms and read live sites during a chat. It has two modes:
+
+  <img
+    className="rounded-image"
+    src="/assets/overview/onyx_anywhere/browser_switch.webp"
+    alt="The in-chat card that offers to switch the chat to your Chrome"
+  />
+
+  - **Sandbox Browser:** A private browser in your chat sandbox, with a live view in the right panel. Select **Take control** to sign in or finish a step, then hand it back.
+  - **Your Chrome:** With the Chrome extension 1.3, a chat can work in your own Chrome with your existing sign-ins and company network. Onyx asks before it uses each site, and you can stop it at any time.
+  - **Switch in a chat:** When a site needs your sign-in, Onyx can offer to move the chat to the other browser.
+
+  See [Browser Agent](/overview/core_features/browser_agent).
+
+  ### Memory and Past Chats
+
+  Onyx can remember facts about you across chats in private Markdown files, and search your earlier chats when you ask about them. Open **Memory** in **Settings → Chat Preferences** to read each file and see the chat that each fact came from. Once a day, Onyx tidies each user's memory: it adds missed facts, updates outdated ones, and removes stale notes.
+
+  <img
+    className="rounded-image"
+    src="/assets/overview/core_features/memory_explorer.webp"
+    alt="The Memory window with memory files and the Tell Onyx what to change box"
+  />
+
+  See [Memory and Past Chats](/overview/core_features/memory).
+
+  ### Charts and Diagrams in Answers
+
+  Onyx can draw charts, diagrams and small interactive tools, such as a calculator, inside an answer. Charts have a chart and table switch, visuals follow your theme, and Mermaid diagrams render for flowcharts and timelines. Visuals run in an isolated frame and work in air-gapped deployments, on the web, desktop, mobile, and in the Chrome extension.
+
+  <img
+    className="rounded-image"
+    src="/assets/overview/core_features/visuals.webp"
+    alt="A bar chart that Onyx drew inside its answer"
+  />
+
+  See [Inline visuals](/overview/core_features/chat#inline-visuals).
+
+  ### Action Approvals
+
+  An action is something Onyx does in another tool through an integration, such as creating a ticket. Onyx asks before it runs an action that needs your approval. Requests wait above the input bar, with **Approve once**, **Approve for this chat** and **Reject**, and they wait through a reload.
+
+  <img
+    className="rounded-image"
+    src="/assets/changelog/v6.0/approvals_dock.webp"
+    alt="An approval card for a Linear action with Reject, Approve once, and Approve for this chat"
+  />
+
+  - **Action policies:** Admins and users set each action of an integration to Allow, Ask or Blocked.
+  - **Auto approval mode:** With an Auto Approval Model set in **Default Models**, a chat in Auto mode approves safe calls by itself and leaves the rest to you.
+  - **Connect cards:** When a request needs an integration that you have not connected, Onyx suggests it in the dock without stopping the answer.
+
+  See [Integrations](/overview/core_features/integrations#action-policies-and-approvals).
+
+  ### Themes and Fonts
+
+  Admins set a workspace theme from a base color, an accent color and a contrast level. Users pick interface and response fonts, accessibility options, and, when an admin allows it, their own theme colors.
+
+  <img
+    className="rounded-image"
+    src="/assets/overview/getting_started/appearance_theme.webp"
+    alt="The Appearance tab of Settings with theme, chat background, and fonts"
+  />
+
+  See [Personalization and Settings](/overview/getting_started/personalization) and [White Labeling](/admins/advanced_configs/white_labeling).
+
+  ### AI Providers and Default Models
+
+  Model setup is now two pages. **AI Providers** connects a provider once for all of its models, including chat, image, decision and voice models. **Default Models** picks the model for each job: chat, chat naming, memory, image generation, search decisions, auto approval and voice. TrueFoundry joins the built-in gateways, and one Azure provider serves both GPT and Claude deployments. See [AI Providers](/admins/ai_models/overview).
+
+  <img
+    className="rounded-image"
+    src="/assets/changelog/v6.0/ai_providers.webp"
+    alt="The AI Providers page with connected providers and the providers you can add"
+  />
+
+  ### Connectors
+
+  - **Windows file shares (SMB):** Index file shares, with Kerberos sign-in, NTFS permission sync and Active Directory groups. See [Windows File Share](/admins/connectors/official/smb).
+  - **S3-compatible stores:** The S3 connector reads S3-compatible object stores.
+  - **Zendesk:** Sign in with an OAuth client, and sync ticket and article permissions, also on accounts with several brands.
+  - **Gmail:** Index Collaborative Inbox groups once for the group, and sync their readers.
+  - **Egnyte:** Sync folder permissions and groups.
+  - **Slack:** Index private channels on Enterprise Grid with an Org Admin token, and backfill channels that the connector finds later.
+  - **Google Drive:** Index Google Forms.
+  - **Faster indexing:** Google Drive and SharePoint list and convert documents in parallel, skip unchanged documents, and show conversion progress in each run.
+  - **Only Me access:** A connector's documents can be visible only to the owner of its credential.
+
+  See [Connectors](/admins/connectors/overview).
+
+  ### Security and Operations
+
+  - **Audit logs for your SIEM (Enterprise):** A structured audit-event stream covers sign-ins, user and access changes, admin changes, user activity and credential access. Admins choose the event categories and check what the stream wrote in **Security & Hardening**. See [Audit Logs](/admins/auditing/audit_logs).
+  - **Service Status (self-hosted Enterprise):** A new Admin Panel page shows the health of the OpenSearch cluster, the background workers, and the chat sandboxes. See [Service Status](/admins/advanced_configs/service_status).
+  - **Sign in with an email link,** and send email through Amazon SES. See [Basic Auth](/deployment/authentication/basic).
+
+  ### Onyx Anywhere
+
+  - **Desktop app:** A rebuilt app for macOS, Windows and Linux with a global launcher (`Cmd+Shift+Space` on macOS) for quick questions, Agents and attachments, notifications when an answer is ready, launch at login, and managed configuration. See [Desktop App](/overview/onyx_anywhere/desktop_app).
+
+  <img
+    className="rounded-image"
+    src="/assets/overview/onyx_anywhere/desktop_app.webp"
+    alt="The Onyx Desktop app on a macOS desktop"
+  />
+
+  - **Chrome extension 1.3:** A separate side panel for each tab, and chats that can work in your Chrome. See [Chrome Extension](/overview/onyx_anywhere/chrome_extension).
+  - **Mobile:** Streaming visuals and Mermaid diagrams, Agent questions, and automation approvals. See [Mobile App](/overview/onyx_anywhere/mobile_app).
+  - **MCP server:** MCP clients can run Onyx skills with `run_skill`, load your custom skills through the MCP Skills extension, and count and list documents with `query_metadata`. See [Onyx MCP Server](/overview/onyx_anywhere/mcp_server).
+  - **Website widget:** Send extra request headers with `headersProvider`, and keep the API key off the page with the example widget proxy. See [Website Widget](/overview/onyx_anywhere/website_widget).
+
+  ## Contributor Highlights
+
+  - [@dakjdakd](https://github.com/dakjdakd) stopped **Airtable pruning from deleting documents** when a base or table fails to list, and fixed **IMAP polls missing the current day's mail**.
+  - [@skalkii](https://github.com/skalkii) fixed **IMAP sender parsing** for quoted names with commas and malformed `From` headers.
+  - [@shivanij1203](https://github.com/shivanij1203) made **IMAP index messages that have no Message-ID**.
+  - [@cf3901646](https://github.com/cf3901646) stopped the **File connector re-embedding unchanged files** on every run.
+  - [@swissmike-zh](https://github.com/swissmike-zh) stopped the **MCP search tool sending its results twice**.
+  - [@1932819331hy-debug](https://github.com/1932819331hy-debug) made **MCP source discovery include documents from the Ingestion API**.
+  - [@kimnamu](https://github.com/kimnamu) fixed **GPT-6 and GPT-5.6 on Amazon Bedrock**, so requests no longer send an unsupported temperature.
+  - [@vrpatel01](https://github.com/vrpatel01) made the **Slack bot forms show an error** when the server returns a non-JSON response.
+  - [@sauganash](https://github.com/sauganash) fixed **`.xlsm` text extraction in Box documents**, with Tao Zou.
+  - [@Kulraj69](https://github.com/Kulraj69) fixed **Box permission sync crashing on co-owner collaborators**.
+  - [@AnalyticETH](https://github.com/AnalyticETH) updated **NGINX to fix HTTP/2 CVEs** and turned off HTTP/2 on the bundled ingress controller.
+  - [@viliamgonda](https://github.com/viliamgonda) fixed **nginx failing to start** when the MCP or webhook include files are missing.
+</Update>
+
 <Update label="v5.2.0" tags={["New Features","Deployment Changes","Bug Fixes"]} description="December 2nd, 2026">
   ## v5.2.0
 

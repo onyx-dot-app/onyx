@@ -9,12 +9,12 @@ Let users sign in to Onyx with any OpenID Connect identity provider, such as Okt
 This guide uses Okta as the example. The steps are similar for other providers.
 
 <Note>
-  One enabled SSO provider is available in all editions. Two or more enabled providers at the same time need the Business or Enterprise plan.
+  One enabled SSO provider is available in all editions. Two or more enabled providers at the same time need the Enterprise plan.
 </Note>
 
 ## Guide
 
-### Step 1: Create an Application in Your Identity Provider
+### Step 1: Create an application in your identity provider
 
 1. In the Okta admin console, go to **Applications → Applications** and click **Create App Integration**.
 2. Select **OIDC - OpenID Connect** and **Web Application**.
@@ -34,7 +34,7 @@ Use the provider name you plan to enter in Onyx, for example `okta`.
 
 ![Okta application settings](/assets/deployment/oidc_config.webp)
 
-### Step 2: Collect the Client Details
+### Step 2: Collect the client details
 
 From the application's **General** tab, copy:
 
@@ -51,7 +51,7 @@ https://<your-okta-domain>/.well-known/openid-configuration
 
 For Microsoft Entra ID it is `https://login.microsoftonline.com/<tenant-id>/v2.0/.well-known/openid-configuration`.
 
-### Step 3: Add the Provider in Onyx
+### Step 3: Add the provider in Onyx
 
 1. In Onyx, go to **Admin Panel → Organization → SSO Providers**.
 2. Click **Add Provider** and set **Provider Type** to **OIDC**.
@@ -71,7 +71,7 @@ For Microsoft Entra ID it is `https://login.microsoftonline.com/<tenant-id>/v2.0
 
 Users now see a **Sign in with \<Display Name>** button on the login page.
 
-## Customizing Requested Scopes
+## Customizing requested scopes
 
 By default Onyx requests `openid`, `email`, and `profile`. To request different scopes, edit the provider and set **Scopes**. Leave it empty to use the defaults.
 
@@ -83,13 +83,13 @@ Turn on **Enable PKCE** in the provider form to add Proof Key for Code Exchange 
 
 To force PKCE for every OAuth and OIDC provider on the deployment, set `OIDC_PKCE_ENABLED=true`. The form then shows the switch as on and locked.
 
-## Changing the Client or App Registration
+## Changing the client or app registration
 
 If you create a new app registration in your identity provider, the provider issues new subject IDs. Existing users then fail to sign in because their account is linked to the old subject.
 
 To let them back in, turn on **Relink Accounts After an OIDC Client Change** in **Admin Panel → Organization → Security & Hardening**. Users sign in once and Onyx updates the link. Turn the setting off again when the move is complete.
 
-## Upgrading from an Older Version
+## Upgrading from an older version
 
 Before v4.4, OIDC sign-in was set with `AUTH_TYPE=oidc`, `OPENID_CONFIG_URL`, `OAUTH_CLIENT_ID`, and `OAUTH_CLIENT_SECRET`. When you upgrade, Onyx creates an SSO provider named `oidc` from these variables. Existing users keep their accounts.
 

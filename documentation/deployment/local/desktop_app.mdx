@@ -155,7 +155,7 @@ The app writes its log to `onyx.log` in the log folder in the table above. On Li
 - At 1 MB, the app renames the file to `onyx_<date>.log` and starts a new `onyx.log`. It keeps the four newest renamed files.
 - The log does not contain passwords, session tokens, cookies, or sign-in codes. URLs in the log have no query or fragment.
 
-### The app says "Can't reach" the server
+### The app says "can't reach" the server
 
 The app shows this window when the server does not answer at launch, or when a page does not load and the server then fails two health checks. The window shows the reason: no network, DNS, TLS certificate, timeout, connection refused, or a server error. The app checks again on a schedule and when you select **Retry**. When the server answers, the app loads the page again.
 

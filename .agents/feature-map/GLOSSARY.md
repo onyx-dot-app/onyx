@@ -201,7 +201,7 @@ mobile code checks for it. See [[streaming-protocol]].
 | Scoped PAT | A personal access token whose scopes limit the routes it can reach. See [[authorization#scoped-pat-fails-closed]]. |
 | Tenant | On cloud, a Postgres schema on one shard. Self-hosted has one tenant. See [[multi-tenancy]]. |
 | CE / EE | Community Edition (MIT, `backend/onyx/`) and Enterprise Edition (`backend/ee/onyx/`, which mirrors the CE layout). See [[editions-and-gating]]. |
-| Tier | The plan a deployment resolves to: COMMUNITY, BUSINESS or ENTERPRISE. It is not the edition: loaded EE code is not an unlocked tier. See [[editions-and-gating]]. |
+| Tier | The plan a deployment resolves to: COMMUNITY or ENTERPRISE. It is not the edition: loaded EE code is not an unlocked tier. See [[editions-and-gating]]. |
 | Tier vs CustomerTier | `Tier` is the internal tier in `backend/onyx/server/settings/models.py`. `CustomerTier` is the control-plane value in `backend/ee/onyx/server/license/models.py`, with no COMMUNITY. See [[billing]]. |
 
 ## Chat internals

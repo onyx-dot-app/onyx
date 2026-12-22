@@ -28,7 +28,7 @@ In this example, we'll index local files with the Ingestion API.
 </Note>
 
 <Info>
-  **Required permission:** Manage Connectors & Document Sets (`manage:connectors`), or Admin (`admin`). A **Group Manager** can ingest into connector-credential pairs in the groups they manage, but not into the default pair, which is public.
+  **Required permission:** **Manage Connectors** (`manage:connectors`), or Admin (`admin`). A **Group Manager** can ingest into connector-credential pairs in the groups they manage, but not into the default pair, which is public.
 
   Use an API key or a full-access Personal Access Token. A limited-access token cannot call the Ingestion API, because no token scope grants `manage:connectors`.
 </Info>
@@ -41,7 +41,7 @@ In this example, we'll index local files with the Ingestion API.
   <Step title="Prepare your Connector">
     Since we want these files to appear in the Connectors page, we'll need to first create a Connector. For this example, we'll create a File Connector with a dummy text file.
 
-    If you already have a Connector you would like to associate your Ingestion files with, open **Admin Panel** > **Connectors**, click the Connector, and copy the `cc_pair_id` from the URL.
+    If you already have a Connector you would like to associate your Ingestion files with, open **Admin Panel → Connectors**, click the Connector, and copy the `cc_pair_id` from the URL.
 
     `https://cloud.onyx.app/admin/connector/243` -> `cc_pair_id` is `243`
 
@@ -350,7 +350,7 @@ curl -X DELETE "${API_BASE_URL}/onyx-api/ingestion/my_unique_id_1" \
 
 </CodeGroup>
 
-### Full Code
+### Full code
 
 ```python Python expandable
 import requests
@@ -481,7 +481,7 @@ print(f"   Failed: {failed_ingestions}")
 print(f"   Total: {len(documents_to_ingest)}")
 ```
 
-### Extra Example
+### Extra example
 
 This script crawls a specified directory for JSON files and sends the contents to the Ingestion API.
 

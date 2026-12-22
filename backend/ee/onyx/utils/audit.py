@@ -296,9 +296,7 @@ def audit_enabled_for_tenant(tenant_id: str | None) -> bool:
     """``True`` when the tenant's license tier includes the audit stream
     (Enterprise). An exception from the tier lookup emits (fails open), and
     that answer is cached too, so a process that cannot resolve the tier warns
-    once per window, not once per event. ``get_tier`` handles its own cache
-    errors with a fallback tier (Business on multi-tenant), which this uses
-    as given."""
+    once per window, not once per event."""
     if MULTI_TENANT and tenant_id is None:
         return False
     key = tenant_id or ""
@@ -311,7 +309,7 @@ def audit_enabled_for_tenant(tenant_id: str | None) -> bool:
         from onyx.server.settings.models import Tier
         from onyx.server.settings.tier_order import tier_at_least
 
-        enabled = tier_at_least(get_tier(tenant_id), Tier.ENTERPRISE)
+        enabled = tier_at_least(get_tier(), Tier.ENTERPRISE)
     except Exception:
         _internal_logger.warning(
             "Audit tier lookup failed; emitting events for this tenant",

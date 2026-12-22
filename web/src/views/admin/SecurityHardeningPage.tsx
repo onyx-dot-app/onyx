@@ -170,8 +170,7 @@ export default function SecurityHardeningPage() {
   const tInputSelect = useTranslations("common.inputSelect");
   const adminRouteTitle = useAdminRouteTitle();
   const isMultiTenant = NEXT_PUBLIC_CLOUD_ENABLED;
-  // Groups and perm sync are Business+, so the restriction is meaningless below.
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  // Groups and perm sync are Enterprise, so the restriction is meaningless below.
   const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const plans = usePlans();
   const { authTypeMetadata, isLoading: authTypeLoading } =
@@ -915,7 +914,7 @@ export default function SecurityHardeningPage() {
                 </InputHorizontal>
               )}
 
-              {businessTier && (
+              {enterpriseTier && (
                 <ToggleRow
                   title={t("adminControls.connectorGroupRestrictions.title")}
                   description={t(

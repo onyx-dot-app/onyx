@@ -1,9 +1,11 @@
 # Copy this file to .env in the .vscode folder.
 # Fill in the <REPLACE THIS> values as needed; it is recommended to set the
 # GEN_AI_API_KEY value to avoid having to set up an LLM in the UI.
-# Also check out onyx/backend/scripts/restart_containers.sh for a script to
-# restart the containers which Onyx relies on outside of VSCode/Cursor
-# processes.
+# To start the containers which Onyx relies on outside of VSCode/Cursor
+# processes, run `ods compose dev --infra`, then `ods db upgrade`.
+# The containers include a model server on port 9000. Before you run the
+# "Model Server" launch configuration, or a compound that includes it, stop the
+# `inference_model_server` container.
 
 
 AUTH_TYPE=basic

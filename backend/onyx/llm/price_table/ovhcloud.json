@@ -468,7 +468,7 @@
     "qwen3guard-gen-0.6b": {
       "attachment": false,
       "cost": {
-        "input": 0,
+        "input": 0.01,
         "output": 0
       },
       "limit": {
@@ -493,7 +493,7 @@
     "qwen3guard-gen-8b": {
       "attachment": false,
       "cost": {
-        "input": 0,
+        "input": 0.12,
         "output": 0
       },
       "limit": {

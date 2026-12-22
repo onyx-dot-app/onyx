@@ -96,10 +96,14 @@
   "mcpOAuth": {
     "consent": {
       "title": "Onyx に接続",
-      "request": "{clientName} に Onyx の検索を許可しますか？",
+      "request": "未確認のアプリ {clientName} に Onyx の検索を許可しますか？",
+      "unverifiedTitle": "このアプリは Onyx によって確認されていません",
+      "unverifiedDescription": "この接続を自分で開始した場合にのみ許可してください。",
+      "sendsAccessTo": "アクセスの送信先: {host}",
+      "nameFromApp": "この名前はアプリ自身が付けたものです。",
+      "nameFromHost": "アプリ名の提供元: {host}",
       "account": "ログイン中: {email}",
       "workspace": "ワークスペース: {workspaceName}",
-      "appAddress": "アプリのアドレス: {origin}",
       "access": "アクセス可能なドキュメントの検索結果を読み取ります。ウェブ検索を使用し、ウェブページを開きます。チャット履歴を読み取ります。新しいチャットでスキルを実行します。",
       "allow": "アクセスを許可",
       "deny": "拒否",
@@ -120,6 +124,7 @@
       "empty": "接続済みアプリはありません。",
       "loading": "接続済みアプリを読み込み中...",
       "expires": "有効期限: {date}",
+      "sendsAccessTo": "アクセスの送信先: {host}",
       "disconnect": "接続を解除",
       "disconnectAriaLabel": "{clientName} の接続を解除",
       "pending": "接続を解除中...",
@@ -645,6 +650,9 @@
         "youtrack": {
           "description": "課題管理とプロジェクト管理"
         },
+        "dealcloud": {
+          "description": "案件、企業、連絡先"
+        },
         "canvas": {
           "description": "コース、ページ、お知らせ"
         },
@@ -997,17 +1005,10 @@
         }
       },
       "checkout": {
-        "adjustPlan": {
-          "label": "プランを調整"
-        },
         "annual": {
           "label": "年額"
         },
-        "annualBadge": {
-          "label": "20% お得"
-        },
         "billingCycle": {
-          "description": "1 か月の無料トライアル終了後",
           "title": "請求サイクル"
         },
         "continueToPayment": {
@@ -1022,21 +1023,15 @@
         "monthly": {
           "label": "月額"
         },
-        "perSeatMonth": {
-          "label": "シートあたり/月"
-        },
         "plan": {
-          "title": "Business"
-        },
-        "price": {
-          "label": "${price}"
+          "title": "Enterprise プランを更新"
         },
         "seats": {
           "description": "{count, plural, one {現在のユーザーと Slack アカウントには、最低 #シートが必要です。} other {現在のユーザーと Slack アカウントには、最低 #シートが必要です。}}",
           "title": "シート数"
         },
-        "trialBilling": {
-          "text": "1 か月の無料トライアルの終了後、<value>{date}</value> に請求されます。"
+        "cancel": {
+          "label": "キャンセル"
         }
       },
       "downgrade": {
@@ -1099,6 +1094,9 @@
         },
         "viewPlans": {
           "title": "プランを表示"
+        },
+        "renewPlan": {
+          "title": "プランを更新"
         }
       },
       "info": {
@@ -1213,24 +1211,6 @@
         }
       },
       "plans": {
-        "business": {
-          "button": {
-            "label": "Business プランを購入"
-          },
-          "description": "年払いの場合のシートあたり月額\n月払いの場合はシートあたり $25",
-          "features": {
-            "apiKeys": "サービスアカウントの API キー",
-            "documentPermissions": "ドキュメント権限の継承",
-            "encryption": "シークレットの暗号化",
-            "queryHistory": "クエリ履歴と使用状況ダッシュボード",
-            "rbac": "ロールベースアクセス制御 (RBAC)",
-            "selfHosting": "セルフホスティング (オプション)",
-            "theming": "カスタムテーマ"
-          },
-          "featuresPrefix": "チームのための AI で、より多くの業務を進められます。",
-          "pricing": "$20",
-          "title": "Business"
-        },
         "card": {
           "ariaLabel": "{plan} プランのカード"
         },
@@ -1250,13 +1230,17 @@
             "scim": "SCIM / グループ同期",
             "support": "エンタープライズ SLA と優先サポート",
             "usageLimits": "設定可能な使用量の上限",
-            "whiteLabeling": "完全なホワイトラベル対応"
+            "whiteLabeling": "完全なホワイトラベル対応",
+            "apiKeys": "サービスアカウントの API キー",
+            "documentPermissions": "ドキュメント権限の継承",
+            "encryption": "シークレットの暗号化",
+            "queryHistory": "クエリ履歴と使用状況ダッシュボード",
+            "rbac": "ロールベースアクセス制御 (RBAC)",
+            "selfHosting": "セルフホスティング (オプション)",
+            "theming": "カスタムテーマ"
           },
-          "featuresPrefix": "Business プランのすべての機能に加えて：",
+          "featuresPrefix": "チームのための AI で、より多くの業務を進められます。",
           "title": "Enterprise"
-        },
-        "includedInPlan": {
-          "label": "現在のプランに含まれています"
         }
       },
       "seats": {
@@ -1303,9 +1287,6 @@
         }
       },
       "subscription": {
-        "businessPlan": {
-          "name": "Business プラン"
-        },
         "connectToStripe": {
           "label": "Stripe に接続"
         },
@@ -1333,6 +1314,9 @@
         "syncing": {
           "label": "同期しています..."
         },
+        "trial": {
+          "subtitle": "無料トライアル"
+        },
         "trialDays": {
           "subtitle": "トライアルはあと {days} 日で終了します。{date} にお支払いが必要です"
         },
@@ -1342,23 +1326,22 @@
         "trialTomorrow": {
           "subtitle": "トライアルは明日終了します。{date} にお支払いが必要です"
         },
-        "upgradeNow": {
-          "label": "今すぐアップグレード"
-        },
-        "upgrading": {
-          "label": "アップグレードしています..."
-        },
         "validUntil": {
           "subtitle": "{date} まで有効"
         },
         "viewPlanDetails": {
           "label": "プランの詳細を表示"
+        },
+        "renewPlan": {
+          "label": "プランを更新"
+        },
+        "trialEnds": {
+          "subtitle": "トライアルは {date} に終了します"
         }
       },
       "toasts": {
-        "endTrialFailed": "トライアルの終了に失敗しました",
         "licenseSyncFailed": "ライセンスの同期に失敗しました",
-        "paymentMethodRequired": "先にお支払い方法を追加してから、もう一度アップグレードしてください。",
+        "portalFailed": "請求ポータルを開けませんでした",
         "syncLicenseFailed": "ライセンスの同期に失敗しました"
       }
     },
@@ -2977,6 +2960,19 @@
             }
           }
         },
+        "dealcloud": {
+          "description": "DealCloud コネクターを設定",
+          "fields": {
+            "base_url": {
+              "label": "DealCloud サイトの URL",
+              "description": "DealCloud サイトのアドレス (例: https://example.dealcloud.com)。"
+            },
+            "entry_types": {
+              "label": "オブジェクト",
+              "description": "インデックスするオブジェクトの API 名 (例: Company、Deal)。空欄にすると、API ユーザーが読み取れるすべてのオブジェクト (Attachment を除く) をインデックスします。"
+            }
+          }
+        },
         "github": {
           "description": "GitHub コネクターを設定",
           "fields": {
@@ -3690,6 +3686,10 @@
             "grant_end_users": {
               "label": "エンドユーザーにアクセスを付与",
               "description": "権限同期の際、内部メモのないチケットへのアクセスをエンドユーザー（リクエスター、CC、チケットを共有する組織のメンバー）にも付与します。そのため同期のたびに対象チケットのコメントをすべて読み込み、大規模なアカウントでは同期が大幅に遅くなります。オフの場合、チケットにアクセスできるのはエージェントと管理者のみです。"
+            },
+            "permission_email_domains": {
+              "label": "権限のメールドメイン",
+              "description": "権限同期では、メールアドレスがこれらのドメイン（例: `acme.com`）のいずれかに属する Zendesk ユーザーにのみアクセス権を付与します。Zendesk アカウントに Onyx を使う人よりはるかに多くのユーザー（顧客など）がいる場合に使用します。空欄にするとすべてのユーザーにアクセス権を付与します。"
             }
           }
         },
@@ -4213,6 +4213,7 @@
         "secretAccessKey": "{source} シークレットアクセスキー",
         "accountId": "{source} アカウント ID",
         "apiToken": "API トークン",
+        "apiKey": "{source} API キー",
         "clientId": "{source} クライアント ID",
         "clientSecret": "{source} クライアントシークレット",
         "clientToken": "{source} クライアントトークン",
@@ -4272,6 +4273,7 @@
         "jiraUserEmail": "Jira Cloud では必須です。",
         "lumappsServiceUser": "代理でインデックスを作成するユーザーです。",
         "youtrackToken": "インデックスするすべてのプロジェクトを読み取れる YouTrack ユーザーの永久トークン。YouTrack プロフィールの「アカウントのセキュリティ」で作成します。",
+        "dealcloudApiKey": "インデックスするすべてのオブジェクトを読み取れる DealCloud ユーザーの API キー。ユーザーの DealCloud プロフィールの「API Key」で有効にしてコピーします。ユーザーのグループには API 機能が必要です。",
         "azureDatalakeAccountKey": "Azure portal でストレージアカウントを開き、[セキュリティとネットワーク]、[アクセスキー] の順に開きます。",
         "smbDomain": "任意。Active Directory ドメインの NetBIOS 名または DNS 名。ファイルサーバーのローカルアカウントの場合は空のままにします。",
         "smbKerberosRealm": "Active Directory ドメインの DNS 名（大文字）。例: CORP.EXAMPLE.COM。",
@@ -7205,6 +7207,13 @@
     },
     "scim": {
       "card": {
+        "baseUrl": {
+          "copy": {
+            "tooltip": "SCIM ベース URL をコピー"
+          },
+          "description": "この URL を ID プロバイダーの SCIM 設定に入力します。",
+          "title": "SCIM ベース URL"
+        },
         "connected": {
           "label": "接続済み"
         },
@@ -7816,10 +7825,6 @@
         "deleteFailedWithDetail": "API キーの削除に失敗しました: {detail}",
         "regenerateFailed": "API キーの再生成に失敗しました。",
         "regenerateFailedWithDetail": "API キーの再生成に失敗しました: {detail}"
-      },
-      "trialNotice": {
-        "description": "トライアルアカウントには API キーへのアクセスが含まれません。この機能を利用するには有料プランをご購入ください。",
-        "title": "API キーを作成するには有料プランにアップグレードしてください。"
       }
     },
     "shared": {
@@ -8248,7 +8253,7 @@
         "button": {
           "label": "プロバイダーを追加"
         },
-        "gatedTooltip": "複数の SSO プロバイダーを有効にできるのは、Business プランまたは Enterprise プランです。"
+        "gatedTooltip": "複数の SSO プロバイダーを有効にできるのは、Enterprise プランです。"
       },
       "copyRedirectUri": {
         "tooltip": "リダイレクト URI をコピー"
@@ -8732,10 +8737,7 @@
         "label": "ログインページのサブタイトル"
       },
       "logo": {
-        "label": "アプリケーションのロゴ",
-        "updateButton": {
-          "label": "更新"
-        }
+        "label": "アプリケーションのロゴ"
       },
       "logoStyle": {
         "both": {
@@ -9523,7 +9525,7 @@
           "description": "オフにすると、すべてのゲートウェイエンドポイントがリクエストを拒否し、既存のトークンは動作しなくなり、トークン選択からゲートウェイスコープが非表示になります。"
         }
       },
-      "tierTooltip": "LLM ゲートウェイには Business プランまたは Enterprise プランが必要です。",
+      "tierTooltip": "LLM ゲートウェイには Enterprise プランが必要です。",
       "scopeNote": {
         "title": "各ユーザーは設定 → サードパーティアクセス → LLM ゲートウェイで独自のトークンと接続情報を設定します。"
       },
@@ -11700,7 +11702,7 @@
       },
       "longTerm": {
         "company": {
-          "description": "BusinessまたはEnterprise、お問い合わせください",
+          "description": "Enterprise、お問い合わせください",
           "title": "会社でOnyxを使う"
         },
         "compare": {
@@ -12303,6 +12305,9 @@
         },
         "approvalExpired": {
           "text": "承認リクエストに期限内に応答がなかったため、スケジュール実行は停止しました。"
+        },
+        "contextCompacted": {
+          "text": "コンテキストを圧縮しました"
         }
       },
       "callout": {
@@ -14356,9 +14361,9 @@
       },
       "paymentReminder": {
         "billingButton": {
-          "label": "請求情報を更新"
+          "label": "プランと請求を表示"
         },
-        "text": "**警告:** トライアル期間の終了まで 5 日を切りましたが、支払い方法が追加されていません。"
+        "text": "**警告:** トライアル期間の終了まで 5 日を切りました。ワークスペースを継続するには営業担当にお問い合わせください。"
       }
     },
     "agentAvatar": {
@@ -14507,7 +14512,7 @@
     "errorPages": {
       "accessRestricted": {
         "billingAdminHint": {
-          "text": "管理者の場合は、<billingLink>管理者請求</billingLink>ページでライセンスを{hadLicense, select, true {更新} other {有効化}}するか、Stripe経由で登録するか、請求に関するサポートは<supportLink>support@onyx.app</supportLink>までお問い合わせください。"
+          "text": "管理者の場合は、<billingLink>管理者請求</billingLink>ページでライセンスを{hadLicense, select, true {更新} other {有効化}}するか、営業チームに連絡してライセンスを取得するか、請求に関するサポートは<supportLink>support@onyx.app</supportLink>までお問い合わせください。"
         },
         "downgradeButton": {
           "label": "Community にダウングレード"
@@ -14554,6 +14559,15 @@
         },
         "updatePayment": {
           "description": "アクセスを回復して{appName}の強力な機能を引き続きご利用いただくには、お支払い情報を更新してください。"
+        },
+        "contactSalesButton": {
+          "label": "営業担当に問い合わせ"
+        },
+        "contactAdmin": {
+          "description": "{appName}へのアクセスを復旧するには、ワークスペースの管理者にお問い合わせください。"
+        },
+        "contactSales": {
+          "description": "{appName}を引き続きご利用いただくには、営業チームに連絡してサブスクリプションを設定してください。"
         }
       },
       "configError": {
@@ -14855,10 +14869,6 @@
     "plans": {
       "free": {
         "title": "無料プラン"
-      },
-      "business": {
-        "title": "ビジネスプラン",
-        "tooltip": "この機能は [Onyx の Business 版または Enterprise 版](/admin/billing) でのみ利用できます。"
       },
       "enterprise": {
         "title": "エンタープライズプラン",
@@ -15704,11 +15714,25 @@
       "select": "ファイルを選択"
     },
     "inputImage": {
-      "alt": "画像",
-      "dropRejected": "ファイルが拒否されました",
+      "upload": "画像をアップロード",
       "edit": "画像を編集",
+      "editButton": "編集",
+      "replace": "画像を置き換える",
       "remove": "画像を削除",
-      "upload": "画像をアップロード"
+      "options": "画像のオプション",
+      "invalidType": "PNG、JPEG、WebP の画像を選択してください。",
+      "tooLarge": "10 MB 以下の画像を選択してください。",
+      "loadFailed": "画像を開けませんでした。もう一度お試しください。",
+      "saveFailed": "画像を保存できませんでした。もう一度お試しください。",
+      "cropTitle": "画像を切り抜く",
+      "cropDescription": "ドラッグするか矢印キーで位置を調整します。スライダーまたはスクロールでズームします。",
+      "cropArea": "切り抜き範囲",
+      "zoom": "ズーム",
+      "zoomIn": "拡大",
+      "zoomOut": "縮小",
+      "reset": "リセット",
+      "cancel": "キャンセル",
+      "save": "保存"
     },
     "keyValue": {
       "addLine": "行を追加",
@@ -15895,10 +15919,6 @@
         "copyButton": "トークンをコピー",
         "description": "続行する前にこのトークンを保存してください。再度表示することはできません。",
         "title": "アクセストークン"
-      },
-      "upsell": {
-        "description": "アクセストークンの利用には有効な有料プランが必要です。",
-        "upgradeButton": "プランをアップグレード"
       }
     },
     "appearance": {
@@ -16208,10 +16228,6 @@
         }
       },
       "photo": {
-        "errors": {
-          "tooLarge": "10 MB 以下の画像を選択してください。",
-          "invalidType": "PNG、JPEG、WebP の画像を選択してください。"
-        },
         "description": "PNG、JPEG、WebP（最大 10 MB）。",
         "toasts": {
           "updateFailed": "プロフィール写真を更新できませんでした。もう一度お試しください。"
@@ -16222,40 +16238,6 @@
         },
         "uploadButton": {
           "ariaLabel": "プロフィール写真をアップロード"
-        },
-        "menu": {
-          "label": "プロフィール写真のオプション",
-          "replace": {
-            "label": "写真を置き換える"
-          },
-          "remove": {
-            "label": "削除"
-          }
-        },
-        "cropModal": {
-          "title": "写真を切り抜く",
-          "description": "ドラッグするか矢印キーで位置を調整します。スライダーまたはスクロールでズームします。",
-          "area": {
-            "ariaLabel": "切り抜き範囲"
-          },
-          "zoom": {
-            "ariaLabel": "ズーム"
-          },
-          "zoomIn": {
-            "ariaLabel": "拡大"
-          },
-          "zoomOut": {
-            "ariaLabel": "縮小"
-          },
-          "reset": {
-            "label": "リセット"
-          },
-          "cancel": {
-            "label": "キャンセル"
-          },
-          "save": {
-            "label": "保存"
-          }
         }
       },
       "preferredName": {

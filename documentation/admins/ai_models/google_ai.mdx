@@ -15,11 +15,11 @@ For Google embedding models used in search, see [Google Embeddings](/admins/adva
 
 Onyx supports two authentication methods for Google Vertex AI:
 
-- **Service Account JSON** — upload a downloaded service account key file. This works with Onyx deployed inside or outside Google Cloud and is the default flow covered in the guide below.
-- **Workload Identity (GKE)** — authenticate using your GKE cluster's ambient credentials, with no key file to generate or store. See [Workload Identity (GKE)](#workload-identity-gke) below.
+- **Service Account JSON**: upload a downloaded service account key file. This works with Onyx deployed inside or outside Google Cloud and is the default flow covered in the guide below.
+- **Workload Identity (GKE)**: authenticate using your GKE cluster's ambient credentials, with no key file to generate or store. See [Workload Identity (GKE)](#workload-identity-gke) below.
 
 <Warning>
-  A standalone Vertex AI API key (sometimes called a Vertex Express Mode key) is **not** supported. Onyx's Vertex AI provider only accepts a Service Account JSON credential or Workload Identity — see the [FAQ](#faq) below for details and an alternative.
+  A standalone Vertex AI API key (sometimes called a Vertex Express Mode key) is **not** supported. Onyx's Vertex AI provider only accepts a Service Account JSON credential or Workload Identity. See the [FAQ](#faq) below for details and an alternative.
 </Warning>
 
 ## Service Account JSON
@@ -284,7 +284,7 @@ Onyx's **Workload Identity (GKE)** option uses Application Default Credentials u
 
 ### Can I use a Vertex AI API key instead of a service account?
 
-No. Today, Onyx's Vertex AI provider supports only **Service Account JSON** or **Workload Identity (GKE)** as authentication methods — a standalone Vertex AI API key (Vertex Express Mode) is not accepted.
+No. Today, Onyx's Vertex AI provider supports only **Service Account JSON** or **Workload Identity (GKE)** as authentication methods. A standalone Vertex AI API key (Vertex Express Mode) is not accepted.
 
 If you just want to authenticate with a plain API key, you can instead add a **Custom Models** provider with **Provider** set to `gemini`. It routes through the [Google AI Studio](https://aistudio.google.com/) Gemini Developer API using an API key. See the [Custom Inference Provider](/admins/ai_models/custom_inference_provider) guide.
 

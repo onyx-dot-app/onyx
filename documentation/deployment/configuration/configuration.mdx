@@ -14,18 +14,18 @@ icon: "sliders"
 
 Onyx Lite is a minimal deployment of Onyx designed for teams that only need the core LLM chat experience without connectors or RAG search. It is ideal for resource-constrained environments, quick evaluations, or use cases where you want to bring your own LLM and tools without ingesting external data sources.
 
-### What's Included
+### What's included
 
 Onyx Lite retains the following capabilities:
 
 - LLM chat conversations
-- Tools, except the chat sandbox tools: Onyx Lite does not run chat sandboxes
+- Actions, except chat sandbox tools (Onyx Lite does not run chat sandboxes)
 - User file uploads
 - Projects
 - Agent knowledge
 - Agents (without RAG retrieval)
 
-### What's Removed
+### What's removed
 
 Onyx Lite disables or does not use:
 
@@ -36,7 +36,7 @@ Onyx Lite disables or does not use:
 - **Object store / S3 file storage**: PostgreSQL handles file storage instead, even if the object store is running
 - **Connectors**: all data source connectors are disabled
 
-### How It Works
+### How it works
 
 Onyx Lite is not a separate application. It uses the same Onyx images with a configuration that stores files, cache data, and sessions in PostgreSQL and disables vector database access. The key environment variables that drive this are:
 
@@ -146,7 +146,7 @@ Onyx Lite is not a separate application. It uses the same Onyx images with a con
   </Accordion>
 </AccordionGroup>
 
-## Commonly Configured Options
+## Commonly configured options
 
 ### Authentication
 
@@ -168,7 +168,7 @@ Onyx Lite is not a separate application. It uses the same Onyx images with a con
   </Card>
 </CardGroup>
 
-### Custom Domain
+### Custom domain
 
 To host Onyx on a custom domain, set the `WEB_DOMAIN` environment variable and update your DNS records to point to your public Onyx deployment IP.
 
@@ -182,7 +182,7 @@ The production nginx configs redirect plain-HTTP requests to HTTPS. Nginx does n
 
 ### Web Search
 
-To enable the Web Search Tool, set the `EXA_API_KEY` environment variable.
+Configure Web Search providers and content crawlers in **Admin Panel → Web Search**. See [Web Search](/admins/actions/web_search).
 
 ### Logging
 
@@ -191,6 +191,8 @@ If using Docker, set `LOG_LEVEL` to `debug` in each container of your Docker Com
 If using Kubernetes, set `LOG_LEVEL` to `debug` in your `values.yaml` file.
 
 ### Observability
+
+On self-hosted deployments, you can configure tracing in **Admin Panel → Tracing** or with environment variables. Settings saved in the Admin Panel take precedence over environment variables.
 
 We support the following observability providers:
 
@@ -221,7 +223,7 @@ METRICS_AUTH_TOKEN="<random-secret>"   # scrapers send: Authorization: Bearer <r
 
 If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISABLE_METRICS_AUTH=true` only on networks where the API server is not reachable from outside. For the metrics, the worker ports, and example alerts, see [Monitoring](/deployment/production/monitoring).
 
-## Onyx Environment Variables
+## Onyx environment variables
 
 <Info>
   This is not an exhaustive list of all Onyx environment variables.
@@ -253,7 +255,7 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISAB
   </Accordion>
 
   <Accordion title={"Authentication & Security"}>
-    `AUTH_TYPE`: Legacy (pre-`v4.4.0`). Authentication is always enabled and SSO is configured in the admin panel, so the variable is inert. Planned for full removal in `v4.5`.
+    `AUTH_TYPE`: Deprecated and ignored. Authentication is always enabled and SSO is configured in **Admin Panel → Organization → SSO Providers**. Onyx logs a startup warning if `AUTH_TYPE` is set; remove it from your deployment.
 
     `PASSWORD_MIN_LENGTH`: For basic auth. The minimum password length requirement
 
@@ -303,11 +305,11 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISAB
 
     `REQUIRE_EMAIL_VERIFICATION`: Require email verification for registration
 
-    `PASSWORD_AUTH_ENABLED`: Set to `false` to turn off password login and password signup, or `true` to keep them on. When set, it wins over **Disable Password Login & Signup** in the admin panel. Onyx does not check for an enabled SSO provider, so configure and test SSO first. Unset by default.
+    `PASSWORD_AUTH_ENABLED`: Single-tenant deploy-time pin for password login and signup. Set to `false` to disable password auth or `true` to keep it on. Invalid values fail closed to `false`. When set, it wins over **Disable Password Login & Signup** in **Admin Panel → Organization → Security & Hardening**, disables the UI toggle, and skips the check for an enabled SSO provider. Configure and test SSO first. Unset by default.
 
-    `MAGIC_LINK_ENABLED`: Add "Get a link by email" to the sign-in page. Needs SMTP, SendGrid or Amazon SES. See [Basic Auth](/deployment/authentication/basic#sign-in-with-an-email-link).
+    `MAGIC_LINK_ENABLED`: Add **Get a link by email** to the sign-in page. Needs SMTP, SendGrid or Amazon SES. See [Basic Auth](/deployment/authentication/basic#sign-in-with-an-email-link).
 
-    `TRACK_EXTERNAL_IDP_EXPIRY`: Honor the `expires_at` field returned by the external identity provider. Disabled be default because many auth providers have very short expiry times.
+    `TRACK_EXTERNAL_IDP_EXPIRY`: Honor the `expires_at` field returned by the external identity provider. Disabled by default because many auth providers have very short expiry times.
 
     `JWT_PUBLIC_KEY_URL`: JWKS or PEM endpoint for verifying API bearer JWTs. See [JWT Header Auth](/deployment/authentication/jwt).
 
@@ -353,7 +355,7 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISAB
 
     `EMAIL_PROVIDER`: Set to `ses` to send email through Amazon SES with the default AWS credentials, such as an IAM role for the service account. Onyx then ignores the SMTP and SendGrid settings. See [Amazon SES](/deployment/authentication/basic#send-email-through-amazon-ses).
 
-    `SES_REGION`: AWS region of the SES identity. Defaults to `AWS_REGION`.
+    `SES_REGION`: AWS region of the SES identity. Falls back to `AWS_REGION` or `AWS_DEFAULT_REGION` when unset.
 
     `SES_CONFIGURATION_SET`: Optional SES configuration set for delivery events.
 
@@ -407,8 +409,7 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISAB
 
     `POSTGRES_SSLKEY_PASSWORD`: Passphrase for `POSTGRES_SSLKEY`, if encrypted
 
-    In Helm, set `postgresTls.enabled:
-    true` with `postgresTls.caSecretName` or `postgresTls.caConfigMapName` to mount a CA certificate and configure these settings on every backend workload.
+    In Helm, set `postgresTls.enabled: true` with `postgresTls.caSecretName` or `postgresTls.caConfigMapName` to mount a CA certificate and configure these settings on every backend workload.
   </Accordion>
 
   <Accordion title="Redis Configuration">
@@ -508,7 +509,35 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISAB
 
     `CELERY_WORKER_DOCFETCHING_CONCURRENCY`: Document fetching worker concurrency
 
+    `CELERY_WORKER_DOCCONVERSION_CONCURRENCY`: Conversion worker threads in Docker Compose (default `2`). See [Conversion Stage](/deployment/production/conversion_stage).
+
+    `DOCCONVERSION_WINDOW_BATCHES`: Maximum batches per indexing run waiting for or undergoing conversion at one time (default `32`).
+
+    `DOCCONVERSION_STALL_SECONDS`: Seconds with no new conversion task before Onyx checks the run and re-dispatches lost batches (default `300`).
+
     `CELERY_DOCUMENT_SYNC_BEAT_LOCK_TIMEOUT`: Document-index sync lock TTL in seconds. Defaults to `120`. Raise it if the sync pass aborts with "no longer owned" or "Lock not owned on completion".
+  </Accordion>
+
+  <Accordion title="Sandbox Configuration">
+    `SANDBOX_RUNTIME`: Selects how chat sandboxes run: `auto`, `firecracker`, `pod`, or `off`. The backend defaults to `pod`; the Helm chart sets `auto` by default via `craft.sandboxRuntime`. See [Choose Your Setup](/deployment/getting_started/choose_your_setup).
+
+    `SANDBOX_BACKEND`: Container backend for sandboxes: `kubernetes` (default) or `docker`.
+
+    `SANDBOX_CONTAINER_HARNESS`: Set to `true` to enable container sandboxes when `SANDBOX_RUNTIME` is `auto` or `pod` (default `false`).
+
+    `SANDBOX_HARNESS_IMAGE`: Container image for sandbox pods and Docker sandboxes (default `onyxdotapp/craft-runtime:latest-container`).
+
+    `SANDBOX_HARNESS_IDLE_TIMEOUT_SECONDS`: Idle seconds before Onyx saves sessions and deletes a container sandbox (default `900`).
+
+    `SANDBOX_DOCKER_MEMORY_LIMIT`: Memory limit per Docker sandbox container (default `2g`).
+
+    `SANDBOX_DOCKER_CPU_LIMIT`: CPU limit per Docker sandbox container (default `1.0`).
+
+    `SANDBOX_DOCKER_PIDS_LIMIT`: PIDs limit per Docker sandbox container (default `2048`).
+
+    `SANDBOX_POD_CPU_LIMIT`: CPU limit per Kubernetes sandbox pod (default `2000m`).
+
+    `SANDBOX_POD_MEMORY_LIMIT`: Memory limit per Kubernetes sandbox pod (default `10Gi`).
   </Accordion>
 
   <Accordion title="Rate Limiting">
@@ -524,7 +553,11 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISAB
   </Accordion>
 
   <Accordion title="Automations Configuration">
-    `SCHEDULED_TASK_MIN_INTERVAL_MINUTES`: Shortest time in minutes between two runs of one [automation](/overview/core_features/automations) (default 60). A schedule with runs closer than this cannot be saved. The maximum is `1440` (one day); a larger value counts as `1440`. Set `0` to turn the check off. A value that is not a whole number also turns the check off, and the API server logs an error. Saved automations keep their schedule when you change this value. The check reads the parts of the schedule. It does not check the time between runs from two rule lines, such as a cron expression with both a day of the month and a day of the week, or the time between runs around a daylight saving time change. In Helm, set the value under `configMap` as a string, for example `SCHEDULED_TASK_MIN_INTERVAL_MINUTES: "0"`. The chart does not render a number `0`.
+    `SCHEDULED_TASK_MIN_INTERVAL_MINUTES`: Shortest time in minutes between two runs of one [automation](/overview/core_features/automations) (default 60). A schedule with runs closer than this cannot be saved. The maximum is `1440` (one day); a larger value counts as `1440`. Set `0` to turn the check off. A value that is not a whole number also turns the check off, and the API server logs an error.
+
+    Saved automations keep their schedule when you change this value. The check reads the parts of the schedule. It does not check the time between runs from two rule lines, such as a cron expression with both a day of the month and a day of the week, or the time between runs around a daylight saving time change.
+
+    In Helm, set the value under `configMap` as a string, for example `SCHEDULED_TASK_MIN_INTERVAL_MINUTES: "0"`. The chart does not render a number `0`.
 
     `SCHEDULED_TASK_FIRE_WINDOW_SECONDS`: Each automation starts a fixed delay inside this window after its scheduled time, so automations with the same schedule do not all start at once (default 300). Set `0` to turn the delay off.
   </Accordion>
@@ -670,14 +703,6 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISAB
   <Accordion title="Image Processing Configuration">
     `IMAGE_MODEL_NAME`: Image model name
 
-    `AZURE_IMAGE_API_VERSION`: Azure OpenAI image API version
-
-    `AZURE_IMAGE_API_KEY`: Azure OpenAI key used for image generation
-
-    `AZURE_IMAGE_API_BASE`: Azure OpenAI endpoint base URL for image generation
-
-    `AZURE_IMAGE_DEPLOYMENT_NAME`: Azure OpenAI image deployment namespace
-
     `IMAGE_SUMMARIZATION_SYSTEM_PROMPT`: System prompt for image summarization
 
     `IMAGE_SUMMARIZATION_USER_PROMPT`: User prompt for image summarization
@@ -739,8 +764,6 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISAB
 
   <Accordion title={"Telemetry & Analytics"}>
     `DISABLE_TELEMETRY`: Disable anonymous usage telemetry
-
-    `CUSTOM_ANSWER_VALIDITY_CONDITIONS`: Custom answer validity conditions
   </Accordion>
 
   <Accordion title="API Configuration">
@@ -762,7 +785,7 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISAB
   </Accordion>
 </AccordionGroup>
 
-## Enterprise Edition Environment Variables
+## Enterprise Edition environment variables
 
 <AccordionGroup>
   <Accordion title="ENV_SEED_CONFIGURATION">
@@ -774,6 +797,10 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISAB
     - `admin_user_emails`: List of email addresses for automatic admin role assignment. An SSO user gets admin at first sign-in. A password user gets admin only after they verify their email address, so turn on `REQUIRE_EMAIL_VERIFICATION` or use SSO for these users.
     - `seeded_name`: Pre-set name for your Onyx instance
     - `seeded_logo_path`: Path to your logo within the assets folder
+  </Accordion>
+
+  <Accordion title="HIDE_ONYX_BRANDING">
+    Set `HIDE_ONYX_BRANDING=true` on self-hosted Enterprise deployments to hide "Powered by Onyx" branding in the UI.
   </Accordion>
 
   <Accordion title="API_KEY_HASH_ROUNDS">

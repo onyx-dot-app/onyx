@@ -1,40 +1,42 @@
 ---
-title: "Subscribe to a Plan"
-description: "How to subscribe to a paid Onyx plan on Cloud or Self-Hosted"
-icon: "credit-card"
+title: "Get Enterprise"
+description: "How to get the Onyx Enterprise plan on Cloud or Self-Hosted"
+icon: "key"
 ---
 
-## Getting Started
+## Getting started
+
+You get the Enterprise plan from the Onyx sales team. The Admin Panel has no checkout for a new plan.
 
 <Steps>
-  <Step title="Select a plan">
-    Go to **Admin Panel > Plans & Billing** and click **Get Business Plan**, or **Contact Sales** for Enterprise pricing.
+  <Step title="Contact sales">
+    Go to **Admin Panel > Plans & Billing** and click **Contact Sales** on the **Enterprise** plan. You can also open the [sales contact page](https://www.onyx.app/contact-sales) directly.
   </Step>
-  <Step title="Choose your billing cycle">
-    Select **Monthly** or **Annual** billing.
+  <Step title="Get access">
+    On **Onyx Cloud**, the Onyx team provides access. Onyx Cloud has no self-serve sign-up.
+
+    On **self-hosted** deployments, Onyx gives you a license key.
   </Step>
-  <Step title="Set your seat count">
-    Enter the number of seats you need. The minimum is your current number of active users. Service accounts and users who exist only for permission sync do not use a seat.
-  </Step>
-  <Step title="Complete payment">
-    Click **Continue to Payment** to open Stripe checkout.
+  <Step title="Activate your license (self-hosted)">
+    Activate the license key in the Admin Panel. See [Self-Hosted License Activation](#self-hosted-license-activation).
   </Step>
 </Steps>
 
-<Tip>
-  New Business subscriptions include a **1-month free trial**. You won't be charged until the trial ends. On Cloud, add a payment method before the trial ends. You can also end the trial early with **Upgrade now**.
-</Tip>
+## Self-hosted license activation
+
+The license is cryptographically signed and validated locally, so your instance does not need to contact Onyx on every request.
+
+<Steps>
+  <Step title="Open the license form">
+    Go to **Admin Panel > Plans & Billing**. At the bottom of the page, click **Activate License Key**.
+  </Step>
+  <Step title="Activate the license">
+    Paste your license key, or attach the license key file. Then click **Activate License**. Onyx turns on the Enterprise features immediately.
+  </Step>
+</Steps>
+
+After activation, the billing page shows **Enterprise Plan** and the date until which the license is valid. The page also shows **Your plan is managed through sales** with a link to contact billing for changes.
 
 <Note>
-  Enterprise plans are managed through sales. The billing page then shows **Your plan is managed through sales** with a link to contact billing for changes.
-</Note>
-
-## Self-Hosted License Activation
-
-On **Onyx Cloud**, your subscription is active immediately after checkout.
-
-On **self-hosted** deployments, a **license** is automatically claimed and stored on your instance after checkout. The license is cryptographically signed and validated locally, so your instance does not need to phone home on every request.
-
-<Note>
-  If your self-hosted deployment cannot reach the internet, you can [upload a license file manually](/admins/billing/manage#air-gapped-license-activation) instead of going through Stripe checkout.
+  The activation does not need internet access. For a deployment that cannot reach the internet, see [Air-Gapped License Activation](/admins/billing/manage#air-gapped-license-activation).
 </Note>

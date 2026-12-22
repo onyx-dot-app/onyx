@@ -42,7 +42,7 @@ export const DocumentSetCreationForm = ({
   existingDocumentSet,
 }: SetCreationPopupProps) => {
   const t = useTranslations("admin.documents");
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const isUpdate = existingDocumentSet !== undefined;
   const [localCcPairs, setLocalCcPairs] = useState(ccPairs);
   const { user } = useUser();
@@ -189,7 +189,7 @@ export const DocumentSetCreationForm = ({
                   optional={true}
                 />
 
-                {businessTier && (
+                {enterpriseTier && (
                   <IsPublicGroupSelector
                     formikProps={props}
                     objectName="document set"

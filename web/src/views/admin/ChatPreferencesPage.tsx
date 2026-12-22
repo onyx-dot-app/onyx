@@ -244,7 +244,7 @@ export default function ChatPreferencesPage() {
   const navigation = useNavigation();
   const settings = useSettings();
   const s = settings;
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const defaultChatDisabled = s.disable_default_assistant ?? false;
 
   const [companyName, setCompanyName] = useState(s.company_name ?? "");
@@ -404,18 +404,20 @@ export default function ChatPreferencesPage() {
               </InputHorizontal>
               <InputHorizontal
                 title={t("searchMode.title")}
-                tag={!businessTier ? plans[Tier.BUSINESS].tag : betaTag}
+                tag={!enterpriseTier ? plans[Tier.ENTERPRISE].tag : betaTag}
                 description={t("searchMode.description")}
                 withLabel
-                disabled={!businessTier || uniqueSources.length === 0}
+                disabled={!enterpriseTier || uniqueSources.length === 0}
                 disabledTooltip={
-                  !businessTier
-                    ? plans[Tier.BUSINESS].tooltip
+                  !enterpriseTier
+                    ? plans[Tier.ENTERPRISE].tooltip
                     : t("searchMode.noConnectorsTooltip")
                 }
               >
                 <InputSwitch
-                  checked={businessTier ? (s.search_ui_enabled ?? true) : false}
+                  checked={
+                    enterpriseTier ? (s.search_ui_enabled ?? true) : false
+                  }
                   onCheckedChange={(checked) => {
                     void saveSettings({ search_ui_enabled: checked });
                   }}

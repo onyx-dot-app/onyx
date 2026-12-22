@@ -96,10 +96,14 @@
   "mcpOAuth": {
     "consent": {
       "title": "Mit Onyx verbinden",
-      "request": "Darf {clientName} Onyx durchsuchen?",
+      "request": "Darf die nicht verifizierte App {clientName} Onyx durchsuchen?",
+      "unverifiedTitle": "Onyx hat diese App nicht verifiziert",
+      "unverifiedDescription": "Erlauben Sie sie nur, wenn Sie diese Verbindung selbst gestartet haben.",
+      "sendsAccessTo": "Sendet den Zugriff an: {host}",
+      "nameFromApp": "Die App hat sich diesen Namen selbst gegeben.",
+      "nameFromHost": "Der App-Name stammt von {host}.",
       "account": "Angemeldet als {email}",
       "workspace": "Arbeitsbereich: {workspaceName}",
-      "appAddress": "App-Adresse: {origin}",
       "access": "Suchergebnisse aus Dokumenten lesen, auf die Sie Zugriff haben. Die Websuche nutzen und Webseiten öffnen. Ihren Chatverlauf lesen. Ihre Skills in neuen Chats ausführen.",
       "allow": "Zugriff erlauben",
       "deny": "Ablehnen",
@@ -120,6 +124,7 @@
       "empty": "Keine verbundenen Apps.",
       "loading": "Verbundene Apps werden geladen...",
       "expires": "Läuft am {date} ab",
+      "sendsAccessTo": "Sendet den Zugriff an: {host}",
       "disconnect": "Trennen",
       "disconnectAriaLabel": "Verbindung zu {clientName} trennen",
       "pending": "Verbindung wird getrennt...",
@@ -645,6 +650,9 @@
         "youtrack": {
           "description": "Issue-Tracker und Projektmanagement"
         },
+        "dealcloud": {
+          "description": "Deals, Unternehmen und Kontakte"
+        },
         "canvas": {
           "description": "Kurse, Seiten und Ankündigungen"
         },
@@ -997,17 +1005,10 @@
         }
       },
       "checkout": {
-        "adjustPlan": {
-          "label": "Tarif anpassen"
-        },
         "annual": {
           "label": "Jährlich"
         },
-        "annualBadge": {
-          "label": "20 % sparen"
-        },
         "billingCycle": {
-          "description": "nach Ihrer einmonatigen kostenlosen Testphase",
           "title": "Abrechnungszeitraum"
         },
         "continueToPayment": {
@@ -1022,21 +1023,15 @@
         "monthly": {
           "label": "Monatlich"
         },
-        "perSeatMonth": {
-          "label": "pro Platz/Monat"
-        },
         "plan": {
-          "title": "Business"
-        },
-        "price": {
-          "label": "{price} $"
+          "title": "Enterprise-Tarif verlängern"
         },
         "seats": {
           "description": "{count, plural, one {Mindestens # Platz für Ihre aktuellen Benutzer und Slack-Konten erforderlich.} other {Mindestens # Plätze für Ihre aktuellen Benutzer und Slack-Konten erforderlich.}}",
           "title": "Plätze"
         },
-        "trialBilling": {
-          "text": "Ihnen wird am <value>{date}</value> in Rechnung gestellt, nachdem Ihre einmonatige kostenlose Testphase endet."
+        "cancel": {
+          "label": "Abbrechen"
         }
       },
       "downgrade": {
@@ -1099,6 +1094,9 @@
         },
         "viewPlans": {
           "title": "Tarife anzeigen"
+        },
+        "renewPlan": {
+          "title": "Tarif verlängern"
         }
       },
       "info": {
@@ -1213,24 +1211,6 @@
         }
       },
       "plans": {
-        "business": {
-          "button": {
-            "label": "Business-Tarif wählen"
-          },
-          "description": "pro Platz/Monat bei jährlicher Abrechnung\noder 25 $ pro Platz bei monatlicher Abrechnung",
-          "features": {
-            "apiKeys": "API-Schlüssel für Dienstkonten",
-            "documentPermissions": "Dokumentberechtigungen übernehmen",
-            "encryption": "Verschlüsselung von Geheimnissen",
-            "queryHistory": "Abfrageverlauf und Nutzungs-Dashboard",
-            "rbac": "Rollenbasierte Zugriffskontrolle (RBAC)",
-            "selfHosting": "Self-Hosting (optional)",
-            "theming": "Individuelles Design"
-          },
-          "featuresPrefix": "Erledigen Sie mehr mit KI für Ihr Team.",
-          "pricing": "20 $",
-          "title": "Business"
-        },
         "card": {
           "ariaLabel": "Tarifkarte {plan}"
         },
@@ -1250,13 +1230,17 @@
             "scim": "SCIM / Gruppensynchronisierung",
             "support": "Enterprise-SLAs und Priority Support",
             "usageLimits": "Konfigurierbare Nutzungslimits",
-            "whiteLabeling": "Vollständiges White-Labeling"
+            "whiteLabeling": "Vollständiges White-Labeling",
+            "apiKeys": "API-Schlüssel für Dienstkonten",
+            "documentPermissions": "Dokumentberechtigungen übernehmen",
+            "encryption": "Verschlüsselung von Geheimnissen",
+            "queryHistory": "Abfrageverlauf und Nutzungs-Dashboard",
+            "rbac": "Rollenbasierte Zugriffskontrolle (RBAC)",
+            "selfHosting": "Self-Hosting (optional)",
+            "theming": "Individuelles Design"
           },
-          "featuresPrefix": "Alles aus dem Business-Tarif, zusätzlich:",
+          "featuresPrefix": "Erledigen Sie mehr mit KI für Ihr Team.",
           "title": "Enterprise"
-        },
-        "includedInPlan": {
-          "label": "In Ihrem Tarif enthalten"
         }
       },
       "seats": {
@@ -1303,9 +1287,6 @@
         }
       },
       "subscription": {
-        "businessPlan": {
-          "name": "Business-Tarif"
-        },
         "connectToStripe": {
           "label": "Mit Stripe verbinden"
         },
@@ -1333,6 +1314,9 @@
         "syncing": {
           "label": "Wird synchronisiert..."
         },
+        "trial": {
+          "subtitle": "Kostenlose Testphase"
+        },
         "trialDays": {
           "subtitle": "Die Testphase endet in {days} Tagen. Zahlung erforderlich am {date}"
         },
@@ -1342,23 +1326,22 @@
         "trialTomorrow": {
           "subtitle": "Die Testphase endet morgen. Zahlung erforderlich am {date}"
         },
-        "upgradeNow": {
-          "label": "Jetzt upgraden"
-        },
-        "upgrading": {
-          "label": "Upgrade läuft..."
-        },
         "validUntil": {
           "subtitle": "Gültig bis {date}"
         },
         "viewPlanDetails": {
           "label": "Tarifdetails anzeigen"
+        },
+        "renewPlan": {
+          "label": "Tarif verlängern"
+        },
+        "trialEnds": {
+          "subtitle": "Die Testphase endet am {date}"
         }
       },
       "toasts": {
-        "endTrialFailed": "Die Testphase konnte nicht beendet werden",
         "licenseSyncFailed": "Die Lizenzsynchronisierung ist fehlgeschlagen",
-        "paymentMethodRequired": "Fügen Sie zuerst eine Zahlungsmethode hinzu und versuchen Sie das Upgrade dann erneut.",
+        "portalFailed": "Das Abrechnungsportal konnte nicht geöffnet werden",
         "syncLicenseFailed": "Die Lizenz konnte nicht synchronisiert werden"
       }
     },
@@ -2977,6 +2960,19 @@
             }
           }
         },
+        "dealcloud": {
+          "description": "DealCloud-Konnektor konfigurieren",
+          "fields": {
+            "base_url": {
+              "label": "DealCloud-Site-URL",
+              "description": "Die Adresse Ihrer DealCloud-Site, z. B. https://example.dealcloud.com."
+            },
+            "entry_types": {
+              "label": "Objekte",
+              "description": "API-Namen der zu indexierenden Objekte (z. B. Company, Deal). Leer lassen, um alle Objekte zu indexieren, die der API-Benutzer lesen kann, außer Attachment."
+            }
+          }
+        },
         "github": {
           "description": "GitHub-Konnektor konfigurieren",
           "fields": {
@@ -3690,6 +3686,10 @@
             "grant_end_users": {
               "label": "Endbenutzern Zugriff gewähren",
               "description": "Gibt Endbenutzern (Anfragenden, CCs und Mitgliedern von Organisationen, die Tickets teilen) bei der Berechtigungssynchronisierung auch Zugriff auf ihre Tickets ohne interne Notizen. Dazu werden bei jeder Synchronisierung die Kommentare jedes dieser Tickets gelesen, was die Synchronisierung bei großen Konten deutlich verlangsamt. Wenn deaktiviert, erhalten nur Agenten und Administratoren Zugriff auf Tickets."
+            },
+            "permission_email_domains": {
+              "label": "E-Mail-Domains für Berechtigungen",
+              "description": "Bei der Berechtigungssynchronisierung erhalten nur Zendesk-Benutzer Zugriff, deren E-Mail-Adresse zu einer dieser Domains gehört, z. B. `acme.com`. Verwenden Sie dies, wenn Ihr Zendesk-Konto viel mehr Benutzer (z. B. Kunden) hat als Personen, die Onyx verwenden. Leer lassen, um allen Benutzern Zugriff zu geben."
             }
           }
         },
@@ -4213,6 +4213,7 @@
         "secretAccessKey": "Geheimer {source}-Zugriffsschlüssel",
         "accountId": "{source}-Konto-ID",
         "apiToken": "API-Token",
+        "apiKey": "{source}-API-Schlüssel",
         "clientId": "{source}-Client-ID",
         "clientSecret": "{source}-Client-Secret",
         "clientToken": "{source}-Client-Token",
@@ -4272,6 +4273,7 @@
         "jiraUserEmail": "Erforderlich für Jira Cloud.",
         "lumappsServiceUser": "Der Benutzer, in dessen Namen indexiert wird.",
         "youtrackToken": "Ein permanentes Token eines YouTrack-Benutzers, der alle zu indexierenden Projekte lesen kann. Erstellen Sie es in Ihrem YouTrack-Profil unter Kontosicherheit.",
+        "dealcloudApiKey": "Der API-Schlüssel eines DealCloud-Benutzers, der alle zu indexierenden Objekte lesen kann. Aktivieren und kopieren Sie ihn im DealCloud-Profil des Benutzers unter API Key. Die Gruppe des Benutzers benötigt die Berechtigung API.",
         "azureDatalakeAccountKey": "Öffnen Sie im Azure-Portal das Speicherkonto, dann Sicherheit + Netzwerkbetrieb, dann Zugriffsschlüssel.",
         "smbDomain": "Optional. Der NetBIOS- oder DNS-Name der Active Directory-Domäne. Leer lassen für ein lokales Konto des Dateiservers.",
         "smbKerberosRealm": "Der DNS-Name der Active Directory-Domäne in Großbuchstaben, z. B. CORP.EXAMPLE.COM.",
@@ -7205,6 +7207,13 @@
     },
     "scim": {
       "card": {
+        "baseUrl": {
+          "copy": {
+            "tooltip": "SCIM-Basis-URL kopieren"
+          },
+          "description": "Geben Sie diese URL in den SCIM-Einstellungen Ihres Identitätsanbieters ein.",
+          "title": "SCIM-Basis-URL"
+        },
         "connected": {
           "label": "Verbunden"
         },
@@ -7816,10 +7825,6 @@
         "deleteFailedWithDetail": "Der API-Schlüssel konnte nicht gelöscht werden: {detail}",
         "regenerateFailed": "Der API-Schlüssel konnte nicht neu erzeugt werden.",
         "regenerateFailedWithDetail": "Der API-Schlüssel konnte nicht neu erzeugt werden: {detail}"
-      },
-      "trialNotice": {
-        "description": "Testkonten enthalten keinen Zugriff über API-Schlüssel — kaufen Sie ein kostenpflichtiges Abonnement, um diese Funktion freizuschalten.",
-        "title": "Führen Sie ein Upgrade auf einen kostenpflichtigen Tarif durch, um API-Schlüssel zu erstellen."
       }
     },
     "shared": {
@@ -8248,7 +8253,7 @@
         "button": {
           "label": "Anbieter hinzufügen"
         },
-        "gatedTooltip": "Mehrere aktivierte SSO-Anbieter sind im Business- oder Enterprise-Tarif verfügbar."
+        "gatedTooltip": "Mehrere aktivierte SSO-Anbieter sind im Enterprise-Tarif verfügbar."
       },
       "copyRedirectUri": {
         "tooltip": "Weiterleitungs-URI kopieren"
@@ -8732,10 +8737,7 @@
         "label": "Untertitel der Anmeldeseite"
       },
       "logo": {
-        "label": "Anwendungslogo",
-        "updateButton": {
-          "label": "Aktualisieren"
-        }
+        "label": "Anwendungslogo"
       },
       "logoStyle": {
         "both": {
@@ -9523,7 +9525,7 @@
           "description": "Wenn deaktiviert, lehnen alle Gateway-Endpunkte Anfragen ab, vorhandene Token funktionieren nicht mehr, und der Gateway-Bereich wird in der Token-Auswahl ausgeblendet."
         }
       },
-      "tierTooltip": "Das LLM Gateway erfordert den Business- oder Enterprise-Tarif.",
+      "tierTooltip": "Das LLM Gateway erfordert den Enterprise-Tarif.",
       "scopeNote": {
         "title": "Jeder Benutzer konfiguriert sein eigenes Token und die Verbindungsdetails unter Einstellungen → Zugriff durch Drittanbieter → LLM Gateway."
       },
@@ -11700,7 +11702,7 @@
       },
       "longTerm": {
         "company": {
-          "description": "Business oder Enterprise, sprechen Sie mit uns",
+          "description": "Enterprise, sprechen Sie mit uns",
           "title": "Onyx für Ihr Unternehmen"
         },
         "compare": {
@@ -12303,6 +12305,9 @@
         },
         "approvalExpired": {
           "text": "Der geplante Lauf wurde beendet, weil niemand die Genehmigungsanfrage rechtzeitig beantwortet hat."
+        },
+        "contextCompacted": {
+          "text": "Kontext komprimiert"
         }
       },
       "callout": {
@@ -14356,9 +14361,9 @@
       },
       "paymentReminder": {
         "billingButton": {
-          "label": "Zahlungsinformationen aktualisieren"
+          "label": "Tarife & Abrechnung anzeigen"
         },
-        "text": "**Warnung:** Ihr Testzeitraum endet in weniger als 5 Tagen und es wurde keine Zahlungsmethode hinzugefügt."
+        "text": "**Warnung:** Ihr Testzeitraum endet in weniger als 5 Tagen. Wenden Sie sich an den Vertrieb, um Ihren Arbeitsbereich zu behalten."
       }
     },
     "agentAvatar": {
@@ -14507,7 +14512,7 @@
     "errorPages": {
       "accessRestricted": {
         "billingAdminHint": {
-          "text": "Wenn Sie der Administrator sind, besuchen Sie bitte die Seite <billingLink>Admin-Abrechnung</billingLink>, um Ihre Lizenz zu {hadLicense, select, true {verlängern} other {aktivieren}}, registrieren Sie sich über Stripe oder wenden Sie sich an <supportLink>support@onyx.app</supportLink> für Unterstützung bei der Abrechnung."
+          "text": "Wenn Sie der Administrator sind, besuchen Sie bitte die Seite <billingLink>Admin-Abrechnung</billingLink>, um Ihre Lizenz zu {hadLicense, select, true {verlängern} other {aktivieren}}, kontaktieren Sie den Vertrieb, um eine Lizenz zu erhalten, oder wenden Sie sich an <supportLink>support@onyx.app</supportLink> für Unterstützung bei der Abrechnung."
         },
         "downgradeButton": {
           "label": "Auf Community herabstufen"
@@ -14554,6 +14559,15 @@
         },
         "updatePayment": {
           "description": "Um Ihren Zugriff wiederherzustellen und die leistungsstarken Funktionen von {appName} weiter zu nutzen, aktualisieren Sie bitte Ihre Zahlungsinformationen."
+        },
+        "contactSalesButton": {
+          "label": "Vertrieb kontaktieren"
+        },
+        "contactAdmin": {
+          "description": "Bitten Sie Ihren Workspace-Administrator, den Zugriff auf {appName} wiederherzustellen."
+        },
+        "contactSales": {
+          "description": "Um {appName} weiter zu nutzen, wenden Sie sich bitte an unser Vertriebsteam, um ein Abonnement einzurichten."
         }
       },
       "configError": {
@@ -14855,10 +14869,6 @@
     "plans": {
       "free": {
         "title": "Free-Tarif"
-      },
-      "business": {
-        "title": "Business-Tarif",
-        "tooltip": "Diese Funktion ist nur in der [Business- oder Enterprise-Version von Onyx](/admin/billing) verfügbar."
       },
       "enterprise": {
         "title": "Enterprise-Tarif",
@@ -15704,11 +15714,25 @@
       "select": "Datei auswählen"
     },
     "inputImage": {
-      "alt": "Bild",
-      "dropRejected": "Datei abgelehnt",
+      "upload": "Bild hochladen",
       "edit": "Bild bearbeiten",
+      "editButton": "Bearbeiten",
+      "replace": "Bild ersetzen",
       "remove": "Bild entfernen",
-      "upload": "Bild hochladen"
+      "options": "Bildoptionen",
+      "invalidType": "Wählen Sie ein PNG-, JPEG- oder WebP-Bild.",
+      "tooLarge": "Wählen Sie ein Bild mit höchstens 10 MB.",
+      "loadFailed": "Das Bild konnte nicht geöffnet werden. Versuchen Sie es erneut.",
+      "saveFailed": "Das Bild konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+      "cropTitle": "Bild zuschneiden",
+      "cropDescription": "Ziehen Sie das Bild oder verwenden Sie die Pfeiltasten, um es zu verschieben. Zoomen Sie mit dem Schieberegler oder durch Scrollen.",
+      "cropArea": "Zuschneidebereich",
+      "zoom": "Zoom",
+      "zoomIn": "Vergrößern",
+      "zoomOut": "Verkleinern",
+      "reset": "Zurücksetzen",
+      "cancel": "Abbrechen",
+      "save": "Speichern"
     },
     "keyValue": {
       "addLine": "Zeile hinzufügen",
@@ -15895,10 +15919,6 @@
         "copyButton": "Token kopieren",
         "description": "Speichern Sie dieses Token, bevor Sie fortfahren. Es wird nicht erneut angezeigt.",
         "title": "Zugriffstoken"
-      },
-      "upsell": {
-        "description": "Zugriffstoken erfordern ein aktives kostenpflichtiges Abonnement.",
-        "upgradeButton": "Tarif upgraden"
       }
     },
     "appearance": {
@@ -16208,10 +16228,6 @@
         }
       },
       "photo": {
-        "errors": {
-          "tooLarge": "Wählen Sie ein Bild mit höchstens 10 MB.",
-          "invalidType": "Wählen Sie ein PNG-, JPEG- oder WebP-Bild."
-        },
         "description": "PNG, JPEG oder WebP, bis zu 10 MB.",
         "toasts": {
           "updateFailed": "Ihr Profilfoto konnte nicht aktualisiert werden. Versuchen Sie es erneut."
@@ -16222,40 +16238,6 @@
         },
         "uploadButton": {
           "ariaLabel": "Profilbild hochladen"
-        },
-        "menu": {
-          "label": "Profilbild-Optionen",
-          "replace": {
-            "label": "Bild ersetzen"
-          },
-          "remove": {
-            "label": "Entfernen"
-          }
-        },
-        "cropModal": {
-          "title": "Bild zuschneiden",
-          "description": "Ziehen Sie das Bild oder verwenden Sie die Pfeiltasten, um es zu verschieben. Zoomen Sie mit dem Schieberegler oder durch Scrollen.",
-          "area": {
-            "ariaLabel": "Zuschneidebereich"
-          },
-          "zoom": {
-            "ariaLabel": "Zoom"
-          },
-          "zoomIn": {
-            "ariaLabel": "Vergrößern"
-          },
-          "zoomOut": {
-            "ariaLabel": "Verkleinern"
-          },
-          "reset": {
-            "label": "Zurücksetzen"
-          },
-          "cancel": {
-            "label": "Abbrechen"
-          },
-          "save": {
-            "label": "Speichern"
-          }
         }
       },
       "preferredName": {

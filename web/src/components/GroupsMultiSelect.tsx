@@ -33,9 +33,9 @@ export function GroupsMultiSelect<T extends GroupsMultiSelectFormType>({
     isLoading: userGroupsIsLoading,
     error,
   } = useUserGroups();
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
 
-  if (userGroupsIsLoading || businessTier === undefined) {
+  if (userGroupsIsLoading || enterpriseTier === undefined) {
     return (
       <div className="mb-4">
         <Label>{effectiveLabel}</Label>
@@ -44,7 +44,7 @@ export function GroupsMultiSelect<T extends GroupsMultiSelectFormType>({
     );
   }
 
-  if (!businessTier) {
+  if (!enterpriseTier) {
     return null;
   }
 
