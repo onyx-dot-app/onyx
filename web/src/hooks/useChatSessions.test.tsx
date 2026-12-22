@@ -67,6 +67,11 @@ test("a saved override reaches the Recents feed and the project lists", async ()
 });
 
 test("a saved override reaches a pending new chat", async () => {
+  const fetchSpy = jest.spyOn(global, "fetch").mockResolvedValue({
+    ok: true,
+    status: 200,
+    json: async () => ({ sessions: [], has_more: false }),
+  } as Response);
   const { result } = renderHook(() => useChatSessions());
   act(() =>
     result.current.addPendingChatSession({
@@ -80,4 +85,5 @@ test("a saved override reaches a pending new chat", async () => {
   await waitFor(() =>
     expect(result.current.currentChatSession?.current_long_context).toBe(true)
   );
+  fetchSpy.mockRestore();
 });
