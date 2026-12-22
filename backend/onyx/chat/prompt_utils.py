@@ -306,8 +306,9 @@ def build_chat_prompt(
             memory, memory_read_name=memory_reader
         ).strip()
     elif persona and persona.replace_base_system_prompt:
+        # The author's prompt is the whole prompt: no hidden user details.
+        # `{{user.<key>}}` placeholders in it name the ones it wants.
         system = render(persona_system, True)
-        user_info = build_user_details_prompt(memory) or None
     else:
         system = render(custom_prompt, True)
         custom = None
@@ -552,10 +553,11 @@ def _user_detail_sections(ctx: UserMemoryContext) -> list[str]:
 
 
 def build_user_details_prompt(user_memory_context: UserMemoryContext | None) -> str:
-    """Who the user is, for a prompt without the base system prompt (an agent
-    that replaces it, or an empty base prompt). Instructions name the user's
-    details in plain words ("the user's department"), so every prompt needs
-    them. Preferences and memories stay with the base prompt."""
+    """Who the user is, for a prompt whose base system prompt is empty.
+    Instructions name the user's details in plain words ("the user's
+    department"), so the prompt needs them. An agent that replaces the base
+    prompt gets none (its placeholders name the ones it wants). Preferences
+    and memories stay with the base prompt."""
     if not user_memory_context:
         return ""
     sections = _user_detail_sections(user_memory_context)

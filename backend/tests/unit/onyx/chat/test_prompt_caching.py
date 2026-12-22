@@ -4,6 +4,7 @@ import pytest
 
 from onyx.chat.context_snapshot import StepContext
 from onyx.chat.models import (
+    ChatPrompt,
     ContextSnapshot,
     PersonaPromptConfig,
     PromptMetadata,
@@ -414,22 +415,19 @@ def test_thinking_model_keeps_each_step_context_in_place() -> None:
     assert all("First reminder" not in content for _, content in compacted)
 
 
-@pytest.mark.parametrize("replaces_base", [True, False])
-def test_a_prompt_without_the_base_prompt_still_tells_who_the_user_is(
-    replaces_base: bool,
-) -> None:
+def _prompt_for_ada(*, replaces_base: bool, base_prompt: str) -> ChatPrompt:
     from onyx.context.models import UserInfo, UserMemoryContext
 
-    prompt = build_chat_prompt(
+    return build_chat_prompt(
         tools=[],
         persona=PersonaPromptConfig(
-            system_prompt="Answer HR questions for the user's country.",
+            system_prompt="Answer HR questions for {{user.name}}.",
             task_prompt=None,
             datetime_aware=False,
             replace_base_system_prompt=replaces_base,
         ),
         custom_prompt=None,
-        base_prompt="" if not replaces_base else "Base instructions.",
+        base_prompt=base_prompt,
         files=ExtractedContextFiles(
             file_texts=[],
             image_files=[],
@@ -443,6 +441,7 @@ def test_a_prompt_without_the_base_prompt_still_tells_who_the_user_is(
                 name="Ada",
                 email="ada@example.com",
                 organization_profile={"Country": "Germany"},
+                placeholder_values={"name": "Ada"},
             ),
             user_preferences="Ada prefers bullet points.",
             memory_index="- Keeps bees",
@@ -454,10 +453,21 @@ def test_a_prompt_without_the_base_prompt_still_tells_who_the_user_is(
         previous_results=[],
         is_last_step=False,
     )
-    user_info = prompt.user_info_prompt
+
+
+def test_a_prompt_with_an_empty_base_prompt_still_tells_who_the_user_is() -> None:
+    user_info = _prompt_for_ada(replaces_base=False, base_prompt="").user_info_prompt
     assert isinstance(user_info, SystemMessage)
     assert "User name: Ada" in user_info.text
     assert "- Country: Germany" in user_info.text
     # Preferences and memories stay with the base system prompt.
     assert "bullet points" not in user_info.text
     assert "Keeps bees" not in user_info.text
+
+
+def test_an_agent_that_replaces_the_base_prompt_gets_no_hidden_user_details() -> None:
+    prompt = _prompt_for_ada(replaces_base=True, base_prompt="Base instructions.")
+    assert prompt.user_info_prompt is None
+    assert prompt.system_prompt is not None
+    # Its own placeholders still name the details it wants.
+    assert prompt.system_prompt.text == "Answer HR questions for Ada."
