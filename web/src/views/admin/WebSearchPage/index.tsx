@@ -74,9 +74,6 @@ export default function WebSearchPage() {
   const tavilyContentProvider = contentProviders.find(
     (p) => p.provider_type === "tavily"
   );
-  const tinyfishSearchProvider = searchProviders.find(
-    (p) => p.provider_type === "tinyfish"
-  );
   const tinyfishContentProvider = contentProviders.find(
     (p) => p.provider_type === "tinyfish"
   );
@@ -199,10 +196,9 @@ export default function WebSearchPage() {
           provider_type: "tinyfish",
           is_active: false,
           config: null,
-          masked_api_key:
-            tinyfishSearchProvider?.masked_api_key ??
-            tinyfishContentProvider?.masked_api_key ??
-            null,
+          // Activating a crawler with no saved row stores no key, so the search
+          // key must not make this card look connected.
+          masked_api_key: null,
         } satisfies WebContentProviderView;
       }
 

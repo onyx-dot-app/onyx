@@ -9489,7 +9489,7 @@
           "subtitle": "Tavily AI"
         },
         "tinyfish": {
-          "subtitle": "Affiche chaque page dans un navigateur et lit donc les pages JavaScript."
+          "subtitle": "Affiche les pages JavaScript dans un navigateur si nécessaire."
         }
       },
       "configFields": {

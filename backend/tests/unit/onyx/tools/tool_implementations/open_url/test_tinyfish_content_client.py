@@ -63,6 +63,7 @@ def test_contents_maps_results_and_errors(monkeypatch: pytest.MonkeyPatch) -> No
     assert captured["json"] == {
         "urls": ["https://example.com/", "https://example.com/missing"],
         "format": "markdown",
+        "per_url_timeout_ms": 15000,
     }
     assert captured["timeout"] == 20
     assert captured["allow_redirects"] is False
@@ -74,6 +75,33 @@ def test_contents_maps_results_and_errors(monkeypatch: pytest.MonkeyPatch) -> No
     assert results[1].scrape_successful is False
     assert results[1].failure_reason == "page_not_found (status 404)"
     assert client.last_error is None
+
+
+def test_contents_slow_page_does_not_fail_the_batch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Behaves like the API: a slow page only times out alone when its budget
+    # ends before the client timeout.
+    def _mock_post(*args: Any, **kwargs: Any) -> DummyResponse:  # noqa: ARG001
+        per_url_timeout_ms = kwargs["json"].get("per_url_timeout_ms", 110_000)
+        if per_url_timeout_ms >= kwargs["timeout"] * 1000:
+            raise requests.ReadTimeout("read timed out")
+        return DummyResponse(
+            status_code=200,
+            payload={
+                "results": [{"url": "https://a.com/", "title": "A", "text": "a"}],
+                "errors": [{"url": "https://slow.com/", "error": "timeout"}],
+            },
+        )
+
+    monkeypatch.setattr(tinyfish_module.requests, "post", _mock_post)
+
+    results = TinyFishFetchClient(api_key="test-key").contents(
+        ["https://a.com/", "https://slow.com/"]
+    )
+
+    assert [r.scrape_successful for r in results] == [True, False]
+    assert results[1].failure_reason == "timeout"
 
 
 def test_contents_sends_at_most_ten_urls_per_request(

@@ -270,7 +270,7 @@ def test_search_never_requests_past_the_last_page(
     monkeypatch.setattr(tinyfish_module.requests, "get", _mock_get)
 
     assert client.search("onyx -site:example.com") == []
-    assert pages == list(range(11))
+    assert pages == [0, 1, 2]
 
 
 def test_search_retries_transient_errors(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -322,6 +322,20 @@ def test_test_connection_reports_invalid_key(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(tinyfish_module.requests, "get", _mock_get)
 
     with pytest.raises(OnyxError, match="Invalid TinyFish API key"):
+        client.test_connection()
+
+
+def test_test_connection_forbidden_does_not_blame_the_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = TinyFishSearchClient(api_key="test-key")
+
+    def _mock_get(*args: Any, **kwargs: Any) -> DummyResponse:  # noqa: ARG001
+        return DummyResponse(status_code=403, payload={"error": "forbidden"})
+
+    monkeypatch.setattr(tinyfish_module.requests, "get", _mock_get)
+
+    with pytest.raises(OnyxError, match="key validation failed.*status 403"):
         client.test_connection()
 
 

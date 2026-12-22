@@ -16,10 +16,13 @@ logger = setup_logger()
 TINYFISH_FETCH_URL = "https://api.fetch.tinyfish.ai"
 TINYFISH_FETCH_MAX_URLS = 10
 _DEFAULT_TIMEOUT_SECONDS = 60
+# Leaves time for the response to arrive after the slowest page gives up.
+_TIMEOUT_MARGIN_SECONDS = 5
+_MAX_PER_URL_TIMEOUT_SECONDS = 110
 
 
 class TinyFishFetchClient(WebContentProvider):
-    """TinyFish Fetch API: renders each page in a browser and returns markdown."""
+    """TinyFish Fetch API: returns pages as markdown, rendering JavaScript when needed."""
 
     def __init__(
         self,
@@ -50,7 +53,17 @@ class TinyFishFetchClient(WebContentProvider):
             "X-API-Key": self._api_key,
             "Content-Type": "application/json",
         }
-        body: dict[str, Any] = {"urls": urls, "format": "markdown"}
+        # A page over this budget fails alone in `errors`. Without it, one slow page
+        # can outlast the client timeout and fail the whole batch.
+        per_url_timeout_seconds = min(
+            max(1, self._timeout_seconds - _TIMEOUT_MARGIN_SECONDS),
+            _MAX_PER_URL_TIMEOUT_SECONDS,
+        )
+        body: dict[str, Any] = {
+            "urls": urls,
+            "format": "markdown",
+            "per_url_timeout_ms": per_url_timeout_seconds * 1000,
+        }
 
         try:
             response = requests.post(

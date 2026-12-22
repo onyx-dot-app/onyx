@@ -23,8 +23,8 @@ TINYFISH_SEARCH_URL = "https://api.search.tinyfish.ai"
 # The API returns up to 10 results per page; more results take another page.
 TINYFISH_PAGE_SIZE = 10
 TINYFISH_MAX_RESULTS = 20
-# The API accepts page=0 through page=10.
-TINYFISH_MAX_PAGE = 10
+# Two pages cover the maximum; the third makes up for excluded or repeated results.
+TINYFISH_MAX_PAGE = 2
 _DEFAULT_TIMEOUT_SECONDS = 30
 _MAX_ERROR_DETAIL_CHARS = 200
 
@@ -162,12 +162,7 @@ class TinyFishSearchClient(WebSearchProvider):
         ) as e:
             error_msg = str(e)
             lower = error_msg.lower()
-            if (
-                "status 401" in lower
-                or "status 403" in lower
-                or "api key" in lower
-                or "unauthorized" in lower
-            ):
+            if "status 401" in lower or "api key" in lower or "unauthorized" in lower:
                 raise OnyxError(
                     OnyxErrorCode.INVALID_INPUT,
                     f"Invalid TinyFish API key: {error_msg}",
