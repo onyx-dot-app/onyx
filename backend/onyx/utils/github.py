@@ -555,6 +555,15 @@ def create_github_push_hook(
     return hook_id if isinstance(hook_id, int) else None
 
 
+class GitHubHookCleanup(BaseModel):
+    """A hook to delete after a commit. The authorization is read before the
+    delete, which can remove the login's GitHub connection."""
+
+    source: GitHubSource
+    hook_id: int
+    authorization: str
+
+
 def delete_github_hook(
     source: GitHubSource, authorization_header: str, hook_id: int
 ) -> None:

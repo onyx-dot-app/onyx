@@ -145,6 +145,66 @@ def test_a_push_during_a_sync_syncs_again_after_it(
     assert not sync.marketplace_syncing(marketplace.id)
 
 
+def test_a_push_as_a_sync_ends_queues_one_full_sync(
+    db_session: Session,
+    users: tuple[User, User, User],
+    marketplace_ids: list[Any],
+    send_task: MagicMock,
+) -> None:
+    owner = users[0]
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    cache = get_cache_backend()
+    real_getdel = cache.getdel
+
+    def read_then_push(key: str) -> bytes | None:
+        value = real_getdel(key)
+        # The push lands just after the run read the push flag.
+        sync.request_marketplace_sync_after_push(marketplace.id, BackgroundTasks())
+        return value
+
+    def applied(*_args: Any, **_kwargs: Any) -> MarketplaceSyncResult:
+        return MarketplaceSyncResult(status=MarketplaceSyncStatus.APPLIED)
+
+    with (
+        patch.object(sync, "sync_marketplace", applied),
+        patch.object(cache, "getdel", read_then_push),
+        patch.object(sync, "get_cache_backend", return_value=cache),
+    ):
+        sync.run_marketplace_sync(marketplace.id, full=True)
+
+    assert [call.kwargs["kwargs"]["full"] for call in send_task.call_args_list] == [
+        True
+    ]
+    assert sync.marketplace_syncing(marketplace.id)
+
+
+def test_a_failed_sync_runs_no_push_rerun_and_does_not_block(
+    db_session: Session,
+    users: tuple[User, User, User],
+    marketplace_ids: list[Any],
+    send_task: MagicMock,
+) -> None:
+    owner = users[0]
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+
+    def push_then_fail(*_args: Any, **_kwargs: Any) -> MarketplaceSyncResult:
+        sync.request_marketplace_sync_after_push(marketplace.id, BackgroundTasks())
+        raise RuntimeError("sync broke")
+
+    with (
+        patch.object(sync, "sync_marketplace", push_then_fail),
+        pytest.raises(RuntimeError),
+    ):
+        sync.run_marketplace_sync(marketplace.id, full=True)
+
+    send_task.assert_not_called()
+    assert not sync.marketplace_syncing(marketplace.id)
+
+
 def test_syncing_flag_lives_as_long_as_the_lock_lease(
     db_session: Session,
     users: tuple[User, User, User],

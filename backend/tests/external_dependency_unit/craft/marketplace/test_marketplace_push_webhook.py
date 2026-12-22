@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import WEB_DOMAIN
 from onyx.db.models import Marketplace, User
+from onyx.db.users import delete_user_from_db__no_commit, finish_user_delete
 from onyx.error_handling.exceptions import register_onyx_exception_handlers
 from onyx.server.features.skill import marketplace_api as api
 from onyx.server.features.skill.marketplace_models import (
@@ -164,3 +165,65 @@ def test_refused_webhook_keeps_the_marketplace(
     )
     assert detail.sync_on_push
     assert len(fake_github.hooks) == 1
+
+
+def test_deleting_the_owner_deletes_the_hook_of_a_personal_marketplace(
+    db_session: Session,
+    fake_github: FakeGitHub,
+    connections: Connections,
+    enqueued: list[UUID],  # noqa: ARG001
+    created_user_ids: list[UUID],
+) -> None:
+    owner = make_user(db_session, is_admin=True)
+    db_session.commit()
+    created_user_ids.append(owner.id)
+    connections.connected.add(owner.id)
+    fake_github.push(OWNER, REPO, plugin_files("tool-a"))
+    api.create_marketplace(
+        http_request(),
+        MarketplaceCreateRequest(
+            repository=f"{OWNER}/{REPO}", scope=MarketplaceScope.PERSONAL
+        ),
+        BackgroundTasks(),
+        owner,
+        db_session,
+    )
+    assert len(fake_github.hooks) == 1
+
+    db_session.expire_all()
+    fresh = db_session.get(User, owner.id)
+    assert fresh is not None
+    cleanup = delete_user_from_db__no_commit(fresh, db_session)
+    db_session.commit()
+    finish_user_delete(cleanup)
+    assert fake_github.hooks == {}
+
+
+def test_a_paused_workspace_syncs_no_push(
+    db_session: Session,
+    admin: User,
+    fake_github: FakeGitHub,
+    connections: Connections,
+    enqueued: list[UUID],
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connections.connected.add(admin.id)
+    fake_github.push(OWNER, REPO, plugin_files("tool-a"))
+    marketplace_id = _create(db_session, admin)
+    db_session.expire_all()
+    marketplace = db_session.get(Marketplace, marketplace_id)
+    assert marketplace is not None and marketplace.webhook_secret is not None
+    secret = marketplace.webhook_secret.get_value(apply_mask=False)
+    path = f"/marketplaces/github-push/{get_current_tenant_id()}/{marketplace_id}"
+    syncs = len(enqueued)
+
+    monkeypatch.setattr(api, "MULTI_TENANT", True)
+    monkeypatch.setattr(api, "_known_tenant", lambda _tenant_id: True)
+    monkeypatch.setattr(
+        api,
+        "fetch_ee_implementation_or_noop",
+        lambda _module, name, _default: lambda _tenant_id: name == "is_tenant_gated",
+    )
+    assert _deliver(client, path, _push("refs/heads/main"), secret=secret) == 402
+    assert len(enqueued) == syncs

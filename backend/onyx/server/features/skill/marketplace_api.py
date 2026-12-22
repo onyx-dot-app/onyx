@@ -78,6 +78,8 @@ from onyx.skills.marketplace.provider import (
 )
 from onyx.skills.marketplace.push_webhook import (
     PUSH_MAX_BODY_BYTES,
+    delete_push_hooks,
+    push_hook_cleanup,
     push_matches_ref,
     push_webhook_url,
     signature_valid,
@@ -97,6 +99,7 @@ from onyx.utils.github import (
     github_default_branch,
     resolve_github_revision,
 )
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 from shared_configs.configs import MULTI_TENANT, POSTGRES_DEFAULT_SCHEMA
 from shared_configs.contextvars import (
     CURRENT_TENANT_ID_CONTEXTVAR,
@@ -541,18 +544,11 @@ def delete_marketplace(
 ) -> None:
     manager = _is_manager(user, http_request)
     marketplace = _authorized_marketplace(marketplace_id, user, manager, db_session)
-    webhook_id = marketplace.webhook_id
-    repository = _repository(marketplace)
-    authorization = (
-        github_authorization_for(marketplace.login_user_id, db_session)
-        if webhook_id is not None and marketplace.login_user_id is not None
-        else None
-    )
+    hook = push_hook_cleanup(marketplace, db_session)
     file_ids = delete_github_marketplace__no_commit(marketplace_id, db_session)
     db_session.commit()
     delete_files_best_effort(file_ids, _MARKETPLACE_CLEANUP)
-    if webhook_id is not None and authorization is not None:
-        delete_github_hook(repository, authorization, webhook_id)
+    delete_push_hooks([hook] if hook is not None else [])
 
 
 def _known_tenant(tenant_id: str) -> bool:
@@ -575,6 +571,17 @@ def _handle_github_push(
 ) -> None:
     if not _known_tenant(tenant_id):
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Marketplace not found.")
+    # The API gate finds no workspace for this public route, so a gated or
+    # read-only workspace is refused here.
+    if MULTI_TENANT and any(
+        fetch_ee_implementation_or_noop(
+            "onyx.server.tenants.product_gating", check, False
+        )(tenant_id)
+        for check in ("is_tenant_gated", "is_tenant_read_only")
+    ):
+        raise OnyxError(
+            OnyxErrorCode.SUBSCRIPTION_INACTIVE, "This workspace syncs no pushes."
+        )
     token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
     try:
         with get_session_with_current_tenant() as db_session:

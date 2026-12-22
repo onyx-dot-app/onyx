@@ -3,7 +3,13 @@ import hmac
 import json
 from uuid import UUID
 
+from sqlalchemy.orm import Session
+
 from onyx.configs.app_configs import WEB_DOMAIN
+from onyx.db.models import Marketplace
+from onyx.integrations.github_auth import github_authorization_for
+from onyx.skills.marketplace.provider import marketplace_config
+from onyx.utils.github import GitHubHookCleanup, GitHubSource, delete_github_hook
 
 PUSH_ROUTE_PREFIX = "/marketplaces/github-push"
 # GitHub caps a webhook payload at 25 MB.
@@ -31,14 +37,38 @@ def signature_valid(secret: str, body: bytes, signature: str | None) -> bool:
 
 def push_matches_ref(body: bytes, ref: str) -> bool:
     """Whether a push event moved the branch or tag that the marketplace
-    reads. An empty ``ref`` is the repository's default branch."""
+    reads. An empty ``ref`` or ``HEAD`` is the repository's default branch."""
     try:
         payload = json.loads(body)
         pushed = payload["ref"]
-        tracked = ref or payload["repository"]["default_branch"]
+        default_branch = payload["repository"]["default_branch"]
     except (ValueError, KeyError, TypeError):
         return False
-    return isinstance(pushed, str) and pushed in {
-        f"refs/heads/{tracked}",
-        f"refs/tags/{tracked}",
-    }
+    if not isinstance(pushed, str):
+        return False
+    if ref in ("", "HEAD"):
+        return pushed == f"refs/heads/{default_branch}"
+    return pushed in {f"refs/heads/{ref}", f"refs/tags/{ref}"}
+
+
+def push_hook_cleanup(
+    marketplace: Marketplace, db_session: Session
+) -> GitHubHookCleanup | None:
+    """Call before the marketplace delete. None when there is no hook or the
+    login has no GitHub connection."""
+    if marketplace.webhook_id is None or marketplace.login_user_id is None:
+        return None
+    authorization = github_authorization_for(marketplace.login_user_id, db_session)
+    if authorization is None:
+        return None
+    config = marketplace_config(marketplace)
+    return GitHubHookCleanup(
+        source=GitHubSource(owner=config.owner, repo=config.repo),
+        hook_id=marketplace.webhook_id,
+        authorization=authorization,
+    )
+
+
+def delete_push_hooks(cleanups: list[GitHubHookCleanup]) -> None:
+    for cleanup in cleanups:
+        delete_github_hook(cleanup.source, cleanup.authorization, cleanup.hook_id)

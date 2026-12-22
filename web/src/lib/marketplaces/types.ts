@@ -1,5 +1,6 @@
 import type {
   MarketplacePreviewSkill,
+  MarketplaceSummary as GeneratedMarketplaceSummary,
   PluginNeedView,
 } from "@onyx-ai/shared/api";
 import type { PluginUnusedPart } from "@/lib/plugins/types";
@@ -79,27 +80,7 @@ export interface MarketplaceLoginUser {
   email: string;
 }
 
-export interface MarketplaceSummary {
-  id: string;
-  name: string;
-  scope: MarketplaceScope;
-  repository: string;
-  folder: string | null;
-  ref: string | null;
-  /** Null for a personal marketplace, which has no default. */
-  default_installation_policy: MarketplaceDefaultPolicy | null;
-  /** False for a member who sees a company marketplace read-only. */
-  can_manage: boolean;
-  login_user: MarketplaceLoginUser | null;
-  plugin_count: number;
-  last_synced_at: string | null;
-  last_synced_revision: string | null;
-  last_error: string | null;
-  syncing: boolean;
-  /** True when a push to the repository starts a sync. */
-  sync_on_push: boolean;
-  created_at: string;
-}
+export type MarketplaceSummary = GeneratedMarketplaceSummary;
 
 export interface MarketplaceEntry {
   key: string;
