@@ -1125,6 +1125,7 @@ class ToolRenderer:
                 sources=details.sources,
                 time_filter_start=details.time_filter_start,
                 time_filter_end=details.time_filter_end,
+                recheck_notices=details.recheck_notices,
             )
         )
         if new_docs:

@@ -65,6 +65,7 @@ from onyx.context.search.models import (
     InferenceChunk,
     InferenceSection,
     PersonaSearchInfo,
+    RecheckNotice,
     SearchCycle,
     SearchDoc,
     SearchDocsResponse,
@@ -187,6 +188,10 @@ from onyx.tools.tool_implementations.search.models import (
     SearchArguments,
     SearchContext,
     SearchPlanningResult,
+)
+from onyx.tools.tool_implementations.search.recheck_notices import (
+    merge_recheck_notices,
+    recheck_notices_note,
 )
 from onyx.tools.tool_implementations.search.search_utils import (
     expand_section_with_context,
@@ -662,6 +667,7 @@ class SearchTool(Tool):
         federated_retrieval_infos: list[FederatedRetrievalInfo],
         effective_filters: BaseFilters | None,
         lane: SearchLane,
+        recheck_notices: list[RecheckNotice],
     ) -> list[InferenceChunk] | None:
         """Run search pipeline for a single query using pre-fetched data.
 
@@ -678,6 +684,8 @@ class SearchTool(Tool):
             effective_filters: Filters for THIS search, with the per-call source
                 scope already applied (computed once in run()).
             lane: Whether the query is the user's message, for metrics.
+            recheck_notices: Collects the personal index check notices. The
+                queries of one call share it.
 
         Returns:
             List of InferenceChunk results, or None when the query is too large
@@ -731,6 +739,7 @@ class SearchTool(Tool):
                 acl_filters=acl_filters,
                 embedding_model=embedding_model,
                 prefetched_federated_retrieval_infos=federated_retrieval_infos,
+                recheck_notices=recheck_notices,
             )
         except Exception as e:
             if not is_clause_limit_error(e):
@@ -1000,6 +1009,7 @@ class SearchTool(Tool):
                 search_docs=search_docs,
                 citation_mapping=citation_mapping,
                 displayed_docs=displayed_docs,
+                recheck_notices=search_output.recheck_notices,
             ),
             content=docs_str,
             metadata=planning_result,
@@ -1338,6 +1348,8 @@ class SearchTool(Tool):
 
         search_functions: list[tuple[Callable, tuple]] = []
         search_weights: list[float] = []
+        # list.append is atomic, so the parallel queries share one list.
+        recheck_notices: list[RecheckNotice] = []
 
         for query, weight in deduplicated_semantic_queries:
             search_functions.append(
@@ -1354,6 +1366,7 @@ class SearchTool(Tool):
                         SearchLane.USER_MESSAGE
                         if original_query and query.lower() == original_query.lower()
                         else SearchLane.GENERATED,
+                        recheck_notices,
                     ),
                 )
             )
@@ -1372,6 +1385,7 @@ class SearchTool(Tool):
                         federated_retrieval_infos,
                         effective_filters,
                         SearchLane.GENERATED,
+                        recheck_notices,
                     ),
                 )
             )
@@ -1425,6 +1439,16 @@ class SearchTool(Tool):
         search_results: list[list[InferenceChunk] | None] = (
             run_functions_tuples_in_parallel(search_functions)
         )
+        merged_notices = merge_recheck_notices(recheck_notices)
+        if merged_notices:
+            search_output = search_output.model_copy(
+                update={"recheck_notices": merged_notices}
+            )
+            scope_note = " ".join(
+                note
+                for note in (scope_note, recheck_notices_note(merged_notices))
+                if note
+            )
         successful_results = [
             (results, weight)
             for results, weight in zip(search_results, search_weights, strict=True)

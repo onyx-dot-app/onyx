@@ -8,7 +8,7 @@ from ee.onyx.db.user_group import (
     fetch_user_groups_for_documents,
     fetch_user_groups_for_user,
 )
-from ee.onyx.external_permissions.sync_params import get_source_perm_sync_config
+from ee.onyx.external_permissions.sync_params import get_censoring_only_sources
 from onyx.access.access import (
     _get_access_for_documents as get_access_for_documents_without_groups,
 )
@@ -72,6 +72,7 @@ def _get_access_for_documents(
     )
 
     all_public_ext_u_group_ids = set(fetch_public_external_group_ids(db_session))
+    censoring_only_sources = get_censoring_only_sources()
     doc_id_to_access_types: dict[str, set[AccessType]] = get_document_access_types(
         db_session=db_session,
         document_ids=document_ids,
@@ -94,13 +95,7 @@ def _get_access_for_documents(
 
         # A censoring-only source checks access at query time, so its perm-synced
         # documents are open at retrieval.
-        perm_sync_config = get_source_perm_sync_config(source)
-        is_only_censored = (
-            is_perm_synced
-            and perm_sync_config is not None
-            and perm_sync_config.censoring_config is not None
-            and perm_sync_config.doc_sync_config is None
-        )
+        is_only_censored = is_perm_synced and source in censoring_only_sources
 
         ext_u_emails: set[str] = set()
         ext_u_groups: set[str] = set()

@@ -121,9 +121,12 @@ exceeds the limit returns a tool error.
 **Filters live in the index query.** For index lanes, source, document set,
 time, ACL, cc-pair access and project or agent scope compile into one
 `IndexFilters` in `context/search/pipeline.py:_build_index_filters`. Nothing
-filters results afterwards except EE censoring
-(`backend/onyx/access/access.py:censor_chunks_for_user`). The
-Slack lane gets none of these filters.
+filters results afterwards except EE censoring and the personal index
+re-check (`backend/onyx/access/access.py:censor_chunks_for_user`). The tool
+result carries the re-check's notices in the model note and in
+`SearchDocsResponse.recheck_notices`, which the renderer streams in
+`SearchToolFilterDelta.recheck_notices`. The Slack lane gets none of these
+filters.
 
 **No cross-encoder.** The selection step replaces one. One LLM call sees all
 candidate sections together, so it can compare across documents. `RerankingModel` exists in

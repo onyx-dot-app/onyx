@@ -82,7 +82,7 @@ def build_user_cc_pair_access_filter(user_id: UUID) -> ColumnElement[bool]:
     ("open" pairs): PUBLIC pairs, and non-perm-synced pairs where the user owns
     the credential or is in a data-access group of the pair. Perm-synced pairs are
     never open; their documents need an ACL match. Does not exclude non-granting
-    pairs (see _granting_cc_pair_clause)."""
+    pairs (see granting_cc_pair_clause)."""
     credential_owner = (
         select(1)
         .select_from(Credential)
@@ -124,7 +124,7 @@ def build_user_acl_cc_pair_filter(user_id: UUID | None) -> ColumnElement[bool]:
     """Pairs whose documents the user may see on a document ACL match ("ACL"
     pairs): SYNC pairs, and SYNC_RESTRICTED pairs where the user is in a
     data-access group of the pair. Anonymous users (None) get only SYNC pairs.
-    Does not exclude non-granting pairs (see _granting_cc_pair_clause)."""
+    Does not exclude non-granting pairs (see granting_cc_pair_clause)."""
     is_sync = ConnectorCredentialPair.access_type == AccessType.SYNC
     if user_id is None:
         return is_sync
@@ -140,7 +140,7 @@ def build_user_acl_cc_pair_filter(user_id: UUID | None) -> ColumnElement[bool]:
     )
 
 
-def _granting_cc_pair_clause() -> ColumnElement[bool]:
+def granting_cc_pair_clause() -> ColumnElement[bool]:
     """Pairs that may grant access at query time. A DELETING pair grants
     nothing, and neither does a pair awaiting its first permission sync: its
     chunks can still carry the access of its previous access type."""
@@ -169,7 +169,7 @@ def build_restricted_acl_guard(
 
     has_cc_pair(clause) is an EXISTS over the item's pairs that match clause."""
     visible_acl_pair = and_(
-        _granting_cc_pair_clause(), build_user_acl_cc_pair_filter(user_id)
+        granting_cc_pair_clause(), build_user_acl_cc_pair_filter(user_id)
     )
     hidden_pair = and_(_guarded_cc_pair_clause(), ~visible_acl_pair)
     return or_(~has_cc_pair(hidden_pair), has_cc_pair(visible_acl_pair))
@@ -259,7 +259,7 @@ def get_cc_pair_access_sets_for_user(
         else build_user_cc_pair_access_filter(user.id)
     )
     acl_clause = build_user_acl_cc_pair_filter(None if user.is_anonymous else user.id)
-    is_granting = _granting_cc_pair_clause()
+    is_granting = granting_cc_pair_clause()
     rows = db_session.execute(
         select(
             ConnectorCredentialPair.id,

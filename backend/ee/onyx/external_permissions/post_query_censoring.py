@@ -3,8 +3,9 @@ from ee.onyx.external_permissions.sync_params import (
     get_all_censoring_enabled_sources,
     get_source_perm_sync_config,
 )
+from ee.onyx.personal_index.recheck.run import run_personal_index_recheck
 from onyx.configs.constants import DocumentSource
-from onyx.context.search.pipeline import InferenceChunk
+from onyx.context.search.models import InferenceChunk, RecheckNotice
 from onyx.db.document import get_document_access_types
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccessType
@@ -56,9 +57,12 @@ def _get_censored_document_ids(
 def _post_query_chunk_censoring(
     chunks: list[InferenceChunk],
     user: User,
+    notices: list[RecheckNotice] | None = None,
 ) -> list[InferenceChunk]:
     """Runs chunks of censored documents through their source's censoring
-    function and passes every other chunk through unchanged."""
+    function and passes every other chunk through unchanged. Then the
+    personal index re-check runs on what is left and appends its notices to
+    ``notices``. Keeps the input order."""
     censoring_sources = get_all_censoring_enabled_sources()
     doc_ids_by_source: dict[DocumentSource, set[str]] = {}
     for chunk in chunks:
@@ -101,4 +105,4 @@ def _post_query_chunk_censoring(
         if chunk.unique_id in final_chunk_dict
     ]
 
-    return final_chunk_list
+    return run_personal_index_recheck(final_chunk_list, user, notices)

@@ -15,7 +15,11 @@ from onyx.configs.constants import (
     DocumentSource,
 )
 from onyx.connectors.models import Document, HierarchyNode
-from onyx.context.search.models import CCPairAccessMode, InferenceChunk
+from onyx.context.search.models import (
+    CCPairAccessMode,
+    InferenceChunk,
+    RecheckNotice,
+)
 from onyx.db.access import (
     get_chat_output_file_owner,
     get_document_ids_for_file,
@@ -154,16 +158,21 @@ def get_acl_for_user(user: User, db_session: Session | None = None) -> set[str]:
 
 
 def censor_chunks_for_user(
-    chunks: list[InferenceChunk], user: User
+    chunks: list[InferenceChunk],
+    user: User,
+    notices: list[RecheckNotice] | None = None,
 ) -> list[InferenceChunk]:
     """EE post-query censoring for sources whose access is decided per user at
-    read time. Every path that hands chunk content to a user runs it, not only
-    search, since the index ACL alone lets those chunks through."""
+    read time, then the personal index re-check. Every path that hands chunk
+    content to a user runs it, not only search, since the index ACL alone lets
+    those chunks through. The re-check appends one notice to ``notices`` per
+    connector and reason for the chunks it left out; a caller that passes None
+    still gets the re-check."""
     return fetch_ee_implementation_or_noop(
         "onyx.external_permissions.post_query_censoring",
         "_post_query_chunk_censoring",
         chunks,
-    )(chunks=chunks, user=user)
+    )(chunks=chunks, user=user, notices=notices)
 
 
 def get_censoring_enabled_sources() -> set[DocumentSource]:
