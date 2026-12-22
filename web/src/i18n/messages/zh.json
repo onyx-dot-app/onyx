@@ -8090,9 +8090,6 @@
           "cancelButton": {
             "label": "取消"
           },
-          "configField": {
-            "optionalTitle": "{label}（可选）"
-          },
           "displayNameField": {
             "description": "显示在登录按钮上的标签。",
             "placeholder": "公司 A",
@@ -8102,8 +8099,8 @@
             "description": "只有这些域名下的邮箱才能通过此提供商登录。",
             "optionalDescription": "只有这些域名下的邮箱才能通过此提供商登录。建议填写，也可以留空以允许任何域名。",
             "placeholder": "添加域名（例如 onyx.app）",
-            "recommendedTitle": "允许的邮箱域名（推荐）",
-            "title": "允许的邮箱域名"
+            "title": "允许的邮箱域名",
+            "recommendedSuffix": "（推荐）"
           },
           "header": {
             "createDescription": "添加用于登录的 SSO 提供商。",

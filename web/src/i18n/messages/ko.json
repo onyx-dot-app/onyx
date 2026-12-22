@@ -8090,9 +8090,6 @@
           "cancelButton": {
             "label": "취소"
           },
-          "configField": {
-            "optionalTitle": "{label} (선택 사항)"
-          },
           "displayNameField": {
             "description": "로그인 버튼에 표시되는 레이블입니다.",
             "placeholder": "Company A",
@@ -8102,8 +8099,8 @@
             "description": "이 도메인에 속한 이메일만 이 공급자를 통해 로그인할 수 있습니다.",
             "optionalDescription": "이 도메인에 속한 이메일만 이 공급자를 통해 로그인할 수 있습니다. 지정하는 것을 권장하지만, 비워 두면 모든 도메인을 허용합니다.",
             "placeholder": "도메인 추가 (예: onyx.app)",
-            "recommendedTitle": "허용 이메일 도메인 (권장)",
-            "title": "허용 이메일 도메인"
+            "title": "허용 이메일 도메인",
+            "recommendedSuffix": "(권장)"
           },
           "header": {
             "createDescription": "로그인에 사용할 SSO 공급자를 추가하세요.",

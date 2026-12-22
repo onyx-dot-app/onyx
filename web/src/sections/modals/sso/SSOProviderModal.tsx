@@ -500,16 +500,14 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
                   <Card color="background-tint-00" border="none" padding={2}>
                     <Section gap={4} alignItems="stretch" height="fit">
                       {CONFIG_FIELDS_BY_TYPE[providerType].map((field) => {
-                        const title = field.optional
-                          ? t("modals.provider.configField.optionalTitle", {
-                              label: t(field.labelKey),
-                            })
-                          : t(field.labelKey);
+                        const title = t(field.labelKey);
+                        const suffix = field.optional ? "optional" : undefined;
                         // A switch is beside its title, not below it.
                         return field.kind === "switch" ? (
                           <InputHorizontal
                             key={field.name}
                             title={title}
+                            suffix={suffix}
                             description={t(field.descriptionKey)}
                             withLabel={`config.${field.name}`}
                           >
@@ -519,6 +517,7 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
                           <InputVertical
                             key={field.name}
                             title={title}
+                            suffix={suffix}
                             subDescription={t(field.descriptionKey)}
                             withLabel={`config.${field.name}`}
                           >
@@ -534,11 +533,12 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
                   <InputPadder>
                     <Section gap={4} alignItems="stretch" height="fit">
                       <InputVertical
-                        title={
+                        title={t("modals.provider.emailDomainsField.title")}
+                        suffix={
                           NEXT_PUBLIC_CLOUD_ENABLED
-                            ? t("modals.provider.emailDomainsField.title")
+                            ? undefined
                             : t(
-                                "modals.provider.emailDomainsField.recommendedTitle"
+                                "modals.provider.emailDomainsField.recommendedSuffix"
                               )
                         }
                         subDescription={

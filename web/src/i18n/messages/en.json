@@ -8090,9 +8090,6 @@
           "cancelButton": {
             "label": "Cancel"
           },
-          "configField": {
-            "optionalTitle": "{label} (Optional)"
-          },
           "displayNameField": {
             "description": "Label shown on the sign-in button.",
             "placeholder": "Company A",
@@ -8102,8 +8099,8 @@
             "description": "Only emails in these domains may sign in through this provider.",
             "optionalDescription": "Only emails in these domains may sign in through this provider. Recommended, but you can leave it empty to allow any.",
             "placeholder": "Add a domain (e.g. onyx.app)",
-            "recommendedTitle": "Allowed Email Domains (Recommended)",
-            "title": "Allowed Email Domains"
+            "title": "Allowed Email Domains",
+            "recommendedSuffix": "(Recommended)"
           },
           "header": {
             "createDescription": "Add an SSO provider for sign-in.",

@@ -8090,9 +8090,6 @@
           "cancelButton": {
             "label": "Abbrechen"
           },
-          "configField": {
-            "optionalTitle": "{label} (Optional)"
-          },
           "displayNameField": {
             "description": "Bezeichnung, die auf der Anmeldeschaltfläche angezeigt wird.",
             "placeholder": "Firma A",
@@ -8102,8 +8099,8 @@
             "description": "Nur E-Mail-Adressen dieser Domains dürfen sich über diesen Anbieter anmelden.",
             "optionalDescription": "Nur E-Mail-Adressen dieser Domains dürfen sich über diesen Anbieter anmelden. Empfohlen, aber Sie können das Feld leer lassen, um alle zuzulassen.",
             "placeholder": "Domain hinzufügen (z. B. onyx.app)",
-            "recommendedTitle": "Zugelassene E-Mail-Domains (Empfohlen)",
-            "title": "Zugelassene E-Mail-Domains"
+            "title": "Zugelassene E-Mail-Domains",
+            "recommendedSuffix": "(Empfohlen)"
           },
           "header": {
             "createDescription": "Fügen Sie einen SSO-Anbieter für die Anmeldung hinzu.",

@@ -8090,9 +8090,6 @@
           "cancelButton": {
             "label": "キャンセル"
           },
-          "configField": {
-            "optionalTitle": "{label}(任意)"
-          },
           "displayNameField": {
             "description": "サインインボタンに表示されるラベルです。",
             "placeholder": "Company A",
@@ -8102,8 +8099,8 @@
             "description": "これらのドメインのメールアドレスのみ、このプロバイダーでサインインできます。",
             "optionalDescription": "これらのドメインのメールアドレスのみ、このプロバイダーでサインインできます。設定を推奨しますが、空のままにするとすべてのドメインを許可します。",
             "placeholder": "ドメインを追加(例: onyx.app)",
-            "recommendedTitle": "許可するメールドメイン(推奨)",
-            "title": "許可するメールドメイン"
+            "title": "許可するメールドメイン",
+            "recommendedSuffix": "(推奨)"
           },
           "header": {
             "createDescription": "サインイン用の SSO プロバイダーを追加します。",

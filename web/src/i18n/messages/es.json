@@ -8090,9 +8090,6 @@
           "cancelButton": {
             "label": "Cancelar"
           },
-          "configField": {
-            "optionalTitle": "{label} (opcional)"
-          },
           "displayNameField": {
             "description": "Etiqueta que se muestra en el botón de inicio de sesión.",
             "placeholder": "Empresa A",
@@ -8102,8 +8099,8 @@
             "description": "Solo los correos de estos dominios pueden iniciar sesión con este proveedor.",
             "optionalDescription": "Solo los correos de estos dominios pueden iniciar sesión con este proveedor. Se recomienda, pero puedes dejarlo vacío para permitir cualquiera.",
             "placeholder": "Añade un dominio (p. ej., onyx.app)",
-            "recommendedTitle": "Dominios de correo permitidos (recomendado)",
-            "title": "Dominios de correo permitidos"
+            "title": "Dominios de correo permitidos",
+            "recommendedSuffix": "(recomendado)"
           },
           "header": {
             "createDescription": "Añade un proveedor de SSO para el inicio de sesión.",
