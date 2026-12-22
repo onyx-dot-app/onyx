@@ -147,26 +147,36 @@ def escape_quotes(original_json_str: str) -> str:
     return "".join(result)
 
 
-_BRACE_RE = re.compile(r"[{}]")
 _WHITESPACE_RE = re.compile(r"\s*")
+_JSON_OBJECT_START_RE = re.compile(r'\{\s*["}]')
 _CODE_FENCE = "```"
-# Each top-level brace span may decode candidates totalling this multiple of
-# its own length. Deep nesting stays linear, and one deep object cannot use up
-# the work that later, separate objects need.
-_JSON_DECODE_BUDGET_PER_CHAR = 16
+_JSON_DECODE_BUDGET_PER_DIRECTION = 8
 
 
 def _balanced_brace_spans(text: str) -> list[tuple[int, int]]:
-    """Return (start, end) spans of balanced braces, ordered by start, in one pass."""
-    spans: list[tuple[int, int]] = []
-    open_positions: list[int] = []
-    for match in _BRACE_RE.finditer(text):
-        if match.group() == "{":
-            open_positions.append(match.start())
-        elif open_positions:
-            spans.append((open_positions.pop(), match.end()))
-    spans.sort()
-    return spans
+    """Match braces at equal quote parity, independent of quotes in preceding prose."""
+    ends: dict[int, int] = {}
+    stacks: tuple[list[int], list[int]] = ([], [])
+    parity = 0
+    escaped = False
+    for position, char in enumerate(text):
+        if char == "\\":
+            escaped = not escaped
+            continue
+        if char == '"' and not escaped:
+            parity ^= 1
+        elif char == "{":
+            stacks[parity].append(position)
+            ends[position] = 0
+        elif char == "}" and stacks[parity]:
+            ends[stacks[parity].pop()] = position + 1
+        escaped = False
+
+    return [
+        (start, end)
+        for start, end in ends.items()
+        if end and _JSON_OBJECT_START_RE.match(text, start)
+    ]
 
 
 def iter_json_objects_with_spans(
@@ -174,25 +184,36 @@ def iter_json_objects_with_spans(
 ) -> Iterator[tuple[int, int, dict[str, Any]]]:
     """Yield decoded objects with source bounds, including nested candidates.
 
-    Each balanced '{...}' substring (counting braces only) is validated as JSON.
-    Runs in time linear in the text length.
+    Reserve half the work for inner objects before decoding in source order.
+    Each pass credits a character at most once.
     """
+    spans = _balanced_brace_spans(text)
+    reserved: set[int] = set()
+    next_start = len(text)
+    budget = 0
+    for start, end in reversed(spans):
+        budget += _JSON_DECODE_BUDGET_PER_DIRECTION * (min(end, next_start) - start)
+        next_start = start
+        if end - start <= budget:
+            reserved.add(start)
+            budget -= end - start
+
     group_end = -1
     budget = 0
-
-    for start, end in _balanced_brace_spans(text):
+    for start, end in spans:
         if start >= group_end:
-            # A new top-level span: it always gets a decode.
+            budget = 0
+            group_end = start
+        if end > group_end:
+            budget += _JSON_DECODE_BUDGET_PER_DIRECTION * (end - group_end)
             group_end = end
-            budget = _JSON_DECODE_BUDGET_PER_CHAR * (end - start)
-        elif budget <= 0:
-            continue
-        # A candidate costs its length: the slice copy plus a decode (and any
-        # error position lookup) bounded by the slice.
-        budget -= end - start
+        if start not in reserved:
+            if end - start > budget:
+                continue
+            budget -= end - start
         try:
             parsed = json.loads(text[start:end])
-        except (json.JSONDecodeError, RecursionError):
+        except (ValueError, RecursionError):
             continue
         if isinstance(parsed, dict):
             yield start, end, parsed

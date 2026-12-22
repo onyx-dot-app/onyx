@@ -1,11 +1,13 @@
 """LLM output parsers must stay linear on adversarial model output."""
 
 import gc
+import json
 import signal
 import time
 from collections.abc import Callable
 from types import FrameType
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -116,6 +118,10 @@ def _recover(text: str) -> Any:
             lambda k: ('{"a":' * 200 + "0" + "}" * 200) * 12 * k,
             id="many-deep-objects",
         ),
+        pytest.param(
+            lambda k: '{"x":"}"' * (2_000 * k) + "}" * (2_000 * k),
+            id="overlapping-braces",
+        ),
     ],
 )
 def test_tool_call_recovery_is_linear(build: Callable[[int], str]) -> None:
@@ -158,8 +164,66 @@ def test_iter_json_objects_keeps_nested_and_order() -> None:
     assert [obj for _, _, obj in iter_json_objects_with_spans(text)] == [
         {"name": "t", "arguments": {"q": 1}},
         {"q": 1},
+        {"z": "}"},
         {"w": {}},
         {},
+    ]
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ('{"only": "}"}', [{"only": "}"}]),
+        ('{"only": "{"}', [{"only": "{"}]),
+        ('He said "hi {" then {"a": 1}', [{"a": 1}]),
+        ('He said "hi then {"a": "}"}', [{"a": "}"}]),
+        (r'{"a": "\"}"}', [{"a": '"}'}]),
+    ],
+)
+def test_iter_json_objects_skips_braces_in_strings(
+    text: str, expected: list[dict[str, Any]]
+) -> None:
+    assert [obj for _, _, obj in iter_json_objects_with_spans(text)] == expected
+
+
+def test_overlapping_braces_keep_the_nested_call() -> None:
+    call = '{"name":"internal_search","arguments":{"queries":["ok"]}}'
+    prefix = "{" + '{"x":"}"' + call + "}"
+    calls = _recover(prefix + "x" * (16 * len(prefix)) + "}")
+    assert [c.arguments for c in calls] == [{"queries": ["ok"]}]
+
+
+@pytest.mark.parametrize("depth", [40, 400, 4_000])
+def test_deeply_nested_call_has_bounded_decode_work(depth: int) -> None:
+    call = '{"name":"internal_search","arguments":{"queries":["ok"]}}'
+    text = '{"wrapped":' * depth + call + "}" * depth
+    with patch("onyx.utils.text_processing.json.loads", wraps=json.loads) as loads:
+        calls = _recover(text)
+
+    assert [c.arguments for c in calls] == [{"queries": ["ok"]}]
+    assert sum(len(c.args[0]) for c in loads.call_args_list) <= 16 * len(text)
+
+
+def test_nested_call_with_braces_in_query_keeps_its_decode_budget() -> None:
+    query = "{" * 400 + "}" * 400
+    arguments = {"queries": [query]}
+    call = json.dumps({"name": "internal_search", "arguments": arguments})
+    text = '{"wrapped":' * 9 + call + "}" * 9
+
+    with patch("onyx.utils.text_processing.json.loads", wraps=json.loads) as loads:
+        calls = _recover(text)
+
+    assert [c.arguments for c in calls] == [arguments]
+    assert sum(len(c.args[0]) for c in loads.call_args_list) <= 16 * len(text)
+
+
+@pytest.mark.parametrize("arguments", ["[" * 2_000 + "0" + "]" * 2_000, "9" * 5_000])
+def test_argument_decoder_limits_do_not_drop_later_calls(arguments: str) -> None:
+    first = json.dumps({"name": "internal_search", "arguments": arguments})
+    second = '{"name":"internal_search","arguments":{"queries":["ok"]}}'
+
+    assert [c.arguments for c in _recover(first + " " + second)] == [
+        {"queries": ["ok"]}
     ]
 
 
