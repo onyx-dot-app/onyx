@@ -47,6 +47,19 @@ test("a workspace without Google PSE cannot set it up", () => {
   expect(screen.queryByText(SHUTDOWN_NOTICE)).not.toBeInTheDocument();
 });
 
+test("a Google PSE entry without credentials cannot be connected", () => {
+  renderPage([
+    {
+      ...searchProvider("google_pse", "Google PSE"),
+      is_active: false,
+      masked_api_key: null,
+    },
+  ]);
+
+  expect(screen.queryByLabelText("Google PSE")).not.toBeInTheDocument();
+  expect(screen.queryByText(SHUTDOWN_NOTICE)).not.toBeInTheDocument();
+});
+
 test("a workspace with Google PSE keeps its card and sees the shutdown notice", () => {
   renderPage([searchProvider("google_pse", "Google PSE")]);
 

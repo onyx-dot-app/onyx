@@ -84,8 +84,9 @@ export default function WebSearchPage() {
     (provider) => provider.is_active
   );
 
-  const hasGooglePse = searchProviders.some(
-    (provider) => provider.provider_type === "google_pse"
+  const hasGooglePse = isSearchProviderConfigured(
+    "google_pse",
+    searchProviders.find((provider) => provider.provider_type === "google_pse")
   );
 
   const hasConfiguredSearchProvider = searchProviders.some((provider) =>
@@ -100,7 +101,7 @@ export default function WebSearchPage() {
     const ordered = SEARCH_PROVIDER_ORDER.filter(
       (providerType) =>
         !SEARCH_PROVIDER_DETAILS[providerType].retired ||
-        byType.has(providerType)
+        isSearchProviderConfigured(providerType, byType.get(providerType))
     ).map((providerType) => {
       const provider = byType.get(providerType);
       const details = SEARCH_PROVIDER_DETAILS[providerType];
