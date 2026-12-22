@@ -8278,7 +8278,7 @@
         "button": {
           "label": "Ajouter un fournisseur"
         },
-        "gatedTooltip": "L'activation de plusieurs fournisseurs SSO est disponible avec le forfait Business ou Enterprise."
+        "gatedTooltip": "L'activation de plusieurs fournisseurs SSO est disponible avec le forfait Enterprise."
       },
       "copyRedirectUri": {
         "tooltip": "Copier l'URI de redirection"
@@ -9550,7 +9550,7 @@
           "description": "Lorsque cette option est désactivée, tous les points de terminaison de la passerelle rejettent les requêtes, les jetons existants cessent de fonctionner et la portée de la passerelle est masquée dans le sélecteur de jetons."
         }
       },
-      "tierTooltip": "LLM Gateway nécessite le forfait Business ou Enterprise.",
+      "tierTooltip": "LLM Gateway nécessite le forfait Enterprise.",
       "scopeNote": {
         "title": "Chaque utilisateur configure son propre jeton et les détails de connexion sous Paramètres → Accès tiers → LLM Gateway."
       },
@@ -11727,7 +11727,7 @@
       },
       "longTerm": {
         "company": {
-          "description": "Business ou Enterprise, parlez-nous",
+          "description": "Enterprise, parlez-nous",
           "title": "Onyx pour votre entreprise"
         },
         "compare": {
@@ -14882,10 +14882,6 @@
     "plans": {
       "free": {
         "title": "Offre gratuite"
-      },
-      "business": {
-        "title": "Offre Business",
-        "tooltip": "Cette fonctionnalité est disponible uniquement dans la [version Business ou Enterprise d'Onyx](/admin/billing)."
       },
       "enterprise": {
         "title": "Offre Enterprise",

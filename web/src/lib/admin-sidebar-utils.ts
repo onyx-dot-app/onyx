@@ -9,7 +9,6 @@ import { hasPermission } from "@/lib/permissions/utils";
 import { Permission } from "@/lib/types";
 import { Settings } from "@/lib/settings/types";
 import type { PlaygroundRestrictedFeature } from "@/lib/playground/types";
-import { Tier } from "@/lib/tiers/types";
 import { tierAtLeast } from "@/lib/tiers/utils";
 
 export type { FeatureFlags } from "@/lib/admin-routes";
@@ -182,7 +181,6 @@ export interface SidebarItemEntry {
   link: string;
   error?: boolean;
   disabled?: boolean;
-  requiredTier?: Tier | null;
   beta?: boolean;
   /** The page's feature key when the playground restricts it. The page stays reachable. */
   restrictedFeatureKey?: PlaygroundRestrictedFeature;
@@ -228,7 +226,6 @@ export function buildItems(
       link: route.path,
       sectionId: sectionIdFor(route.section),
       disabled,
-      requiredTier: route.requiredTier,
       beta: route.beta,
       restrictedFeatureKey,
     };

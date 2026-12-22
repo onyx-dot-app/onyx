@@ -435,7 +435,7 @@ export default function AgentEditorPage({
     appName,
     hide_provider_grouping: hideProviderGrouping,
   } = useSettings();
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   // The providers this agent may use; a new agent gets the unscoped list.
   const { llmProviders: agentLlmProviders } = useLanguageModelsForAgent(
     existingAgent?.id
@@ -756,7 +756,7 @@ export default function AgentEditorPage({
             is_public: draft.isPublic,
             public_permission: draft.publicPermission,
           },
-          businessTier
+          enterpriseTier
         );
         if (shareError) {
           toast.error(t("editor.toasts.sharingFailed", { error: shareError }));

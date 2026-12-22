@@ -8278,7 +8278,7 @@
         "button": {
           "label": "Anbieter hinzufügen"
         },
-        "gatedTooltip": "Mehrere aktivierte SSO-Anbieter sind im Business- oder Enterprise-Tarif verfügbar."
+        "gatedTooltip": "Mehrere aktivierte SSO-Anbieter sind im Enterprise-Tarif verfügbar."
       },
       "copyRedirectUri": {
         "tooltip": "Weiterleitungs-URI kopieren"
@@ -9550,7 +9550,7 @@
           "description": "Wenn deaktiviert, lehnen alle Gateway-Endpunkte Anfragen ab, vorhandene Token funktionieren nicht mehr, und der Gateway-Bereich wird in der Token-Auswahl ausgeblendet."
         }
       },
-      "tierTooltip": "Das LLM Gateway erfordert den Business- oder Enterprise-Tarif.",
+      "tierTooltip": "Das LLM Gateway erfordert den Enterprise-Tarif.",
       "scopeNote": {
         "title": "Jeder Benutzer konfiguriert sein eigenes Token und die Verbindungsdetails unter Einstellungen → Zugriff durch Drittanbieter → LLM Gateway."
       },
@@ -11727,7 +11727,7 @@
       },
       "longTerm": {
         "company": {
-          "description": "Business oder Enterprise, sprechen Sie mit uns",
+          "description": "Enterprise, sprechen Sie mit uns",
           "title": "Onyx für Ihr Unternehmen"
         },
         "compare": {
@@ -14882,10 +14882,6 @@
     "plans": {
       "free": {
         "title": "Free-Tarif"
-      },
-      "business": {
-        "title": "Business-Tarif",
-        "tooltip": "Diese Funktion ist nur in der [Business- oder Enterprise-Version von Onyx](/admin/billing) verfügbar."
       },
       "enterprise": {
         "title": "Enterprise-Tarif",

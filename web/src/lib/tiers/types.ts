@@ -3,11 +3,10 @@ import type { IconFunctionComponent, RichStr } from "@opal/types";
 
 /**
  * The workspace's subscription tier, lowest first. The UI calls a tier a
- * plan ("Business Plan"); COMMUNITY is shown as the Free plan.
+ * plan ("Enterprise Plan"). COMMUNITY is shown as the Free plan.
  */
 export enum Tier {
   COMMUNITY = "community",
-  BUSINESS = "business",
   ENTERPRISE = "enterprise",
 }
 
