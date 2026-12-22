@@ -2220,6 +2220,25 @@ def test_a_chat_does_not_compact_when_the_summary_cannot_reach_below_the_tier() 
     assert size > 100_000
 
 
+def test_a_chat_below_the_tier_does_not_compact_when_the_task_stays_above_the_trigger() -> (
+    None
+):
+    """The request is above the 85K trigger and below the 100K tier, and the
+    task alone is above the trigger. A summary saves no tier premium and
+    leaves the request above the trigger, so each step would repeat it."""
+    model = _haiku()
+    source = _fill_tokens(_cached_history(), {"result": 5_000})
+    source[-1] = source[-1].model_copy(
+        update={"content": _fill_tokens([source[2]], {"result": 88_000})[0].text}
+    )
+
+    run, size = _fit_haiku(model, source)
+
+    assert model.summaries == []
+    assert run.snapshot().checkpoint is None
+    assert 85_000 < size < 100_000
+
+
 SMALL_TAIL = ContextBudget(input_limit=LIMIT, trigger=LIMIT, recent=1000, summary=2048)
 
 

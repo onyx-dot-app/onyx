@@ -2286,7 +2286,13 @@ def _compact_context(
             request_for=partial(prepared.generation_request, tools=tools),
             input_start=input_start,
         )
-        if size is None or size * scale > tier:
+        if (
+            size is None
+            or size * scale > tier
+            # Below the tier the request already costs the lower rates; a
+            # summary that leaves it above the trigger repeats on each step.
+            or (original_size * scale <= tier and size > budget.trigger)
+        ):
             return _limit_output(output, request, original_size)
 
     selected_checkpoint = None
