@@ -12242,7 +12242,7 @@
         "placeholderMark": {
           "emptyTooltip": "ليست لديك قيمة لهذا الآن. يتركه Onyx فارغًا.",
           "guidanceTooltip": "يضع Onyx هنا إرشاداته الخاصة.",
-          "unknownTooltip": "لا يملأ Onyx هذا العنصر النائب هنا. يبقى نصًا."
+          "unknownTooltip": "عنصر نائب غير صالح. يبقى نصًا."
         }
       },
       "queuedMessageBar": {

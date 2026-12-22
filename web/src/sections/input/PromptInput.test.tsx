@@ -294,8 +294,7 @@ function hoverPlaceholders() {
   });
 }
 
-const UNKNOWN =
-  "Onyx does not fill in this placeholder here. It stays as text.";
+const UNKNOWN = "Invalid placeholder. It stays as text.";
 
 it("marks the placeholders that each prompt fills in, with their values", () => {
   const text =

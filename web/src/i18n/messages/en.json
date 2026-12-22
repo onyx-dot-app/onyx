@@ -12242,7 +12242,7 @@
         "placeholderMark": {
           "emptyTooltip": "You have no value for this now. Onyx leaves it empty.",
           "guidanceTooltip": "Onyx puts its own guidance here.",
-          "unknownTooltip": "Onyx does not fill in this placeholder here. It stays as text."
+          "unknownTooltip": "Invalid placeholder. It stays as text."
         }
       },
       "queuedMessageBar": {

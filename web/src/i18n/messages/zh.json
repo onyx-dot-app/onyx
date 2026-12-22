@@ -12242,7 +12242,7 @@
         "placeholderMark": {
           "emptyTooltip": "你当前没有此项的值。Onyx 会留空。",
           "guidanceTooltip": "Onyx 会在这里放入自己的指引。",
-          "unknownTooltip": "Onyx 不会在这里填入此占位符。它保留为文本。"
+          "unknownTooltip": "无效的占位符。它保留为文本。"
         }
       },
       "queuedMessageBar": {

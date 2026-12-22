@@ -12242,7 +12242,7 @@
         "placeholderMark": {
           "emptyTooltip": "現在、これに値はありません。Onyx は空のままにします。",
           "guidanceTooltip": "Onyx はここに独自のガイダンスを入れます。",
-          "unknownTooltip": "Onyx はここではこのプレースホルダーを埋めません。テキストのまま残ります。"
+          "unknownTooltip": "無効なプレースホルダーです。テキストのまま残ります。"
         }
       },
       "queuedMessageBar": {

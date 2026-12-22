@@ -12242,7 +12242,7 @@
         "placeholderMark": {
           "emptyTooltip": "Vous n’avez pas de valeur pour ceci maintenant. Onyx le laisse vide.",
           "guidanceTooltip": "Onyx place ici ses propres consignes.",
-          "unknownTooltip": "Onyx ne remplit pas cet espace réservé ici. Il reste du texte."
+          "unknownTooltip": "Espace réservé non valide. Il reste du texte."
         }
       },
       "queuedMessageBar": {
