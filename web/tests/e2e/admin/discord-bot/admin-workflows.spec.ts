@@ -9,8 +9,8 @@ import {
   test,
   expect,
   gotoDiscordBotPage,
-  gotoGuildDetailPage,
 } from "@tests/e2e/admin/discord-bot/fixtures";
+import { DiscordGuildPage } from "@tests/e2e/pages/DiscordGuildPage";
 
 // Disable retries for Discord bot tests - attempt once at most
 test.describe.configure({ retries: 0 });
@@ -21,75 +21,41 @@ test.describe("Admin Workflow E2E Flows", () => {
     mockRegisteredGuild,
     mockBotConfigured: _mockBotConfigured,
   }) => {
-    await gotoDiscordBotPage(adminPage);
+    const botPage = await gotoDiscordBotPage(adminPage);
+    await expect(botPage.title).toBeVisible();
 
-    await expect(
-      adminPage
-        .locator('[aria-label="admin-page-title"]')
-        .getByText("Discord Bot")
-    ).toBeVisible();
-    await expect(
-      adminPage.locator("text=Server Configurations").first()
-    ).toBeVisible();
-
-    const guildButton = adminPage.locator(
-      `button:has-text("${mockRegisteredGuild.name}")`
-    );
-    await expect(guildButton).toBeVisible({ timeout: 10000 });
-    await guildButton.click();
-
+    await botPage
+      .serverRow(mockRegisteredGuild.name)
+      .getByRole("button", { name: mockRegisteredGuild.name })
+      .click();
     await expect(adminPage).toHaveURL(
-      new RegExp(`/admin/discord-bot/${mockRegisteredGuild.id}`)
+      new RegExp(`/admin/discord-bot/${mockRegisteredGuild.id}$`)
     );
-    await expect(
-      adminPage.locator("text=Channel Configuration").first()
-    ).toBeVisible();
 
-    const channelRow = adminPage.locator("tbody tr").first();
-    await expect(channelRow).toBeVisible();
+    const guildPage = new DiscordGuildPage(adminPage);
+    const enabledSwitch = guildPage.channelSwitches("general").first();
+    await expect(enabledSwitch).toHaveAttribute("aria-checked", "true");
+    await expect(guildPage.updateButton).toBeDisabled();
 
-    const enableToggle = channelRow.locator('[role="switch"]').first();
-    if (await enableToggle.isVisible()) {
-      const initialState = await enableToggle.getAttribute("aria-checked");
-      await enableToggle.click();
+    await enabledSwitch.click();
+    await expect(enabledSwitch).toHaveAttribute("aria-checked", "false");
 
-      await expect(enableToggle).toHaveAttribute(
-        "aria-checked",
-        initialState === "true" ? "false" : "true"
-      );
-    }
-
-    await expect(
-      adminPage.locator("text=You have unsaved changes")
-    ).toBeVisible({ timeout: 5000 });
-
-    const updateButton = adminPage.locator(
-      'button:has-text("Update Configuration")'
-    );
-    // Verify button is visible and enabled before clicking
-    await expect(updateButton).toBeEnabled({ timeout: 5000 });
-
-    const bulkUpdatePromise = adminPage.waitForResponse(
-      (response) =>
-        response
+    const updateRequest = adminPage.waitForRequest(
+      (request) =>
+        request
           .url()
           .includes(
-            `/api/manage/admin/discord-bot/guilds/${mockRegisteredGuild.id}/channels`
-          ) && response.request().method() === "PATCH"
+            `/api/manage/admin/discord-bot/guilds/${mockRegisteredGuild.id}/channels/`
+          ) && request.method() === "PATCH"
     );
+    await guildPage.updateButton.click();
+    expect((await updateRequest).postDataJSON()).toMatchObject({
+      enabled: false,
+    });
+    await expect(adminPage.getByText("Updated 1 channel")).toBeVisible();
+    await expect(guildPage.updateButton).toBeDisabled();
 
-    await updateButton.click();
-    await bulkUpdatePromise;
-
-    const successToast = adminPage.locator("text=/updated/i");
-    await expect(successToast).toBeVisible({ timeout: 5000 });
-
-    const backButton = adminPage.locator(
-      'button:has-text("Back"), a:has-text("Back"), button[aria-label*="back" i]'
-    );
-    if (await backButton.isVisible({ timeout: 5000 }).catch(() => false)) {
-      await backButton.click();
-      await expect(adminPage).toHaveURL(/\/admin\/discord-bot$/);
-    }
+    await guildPage.cancelButton.click();
+    await expect(adminPage).toHaveURL(/\/admin\/discord-bot$/);
   });
 });

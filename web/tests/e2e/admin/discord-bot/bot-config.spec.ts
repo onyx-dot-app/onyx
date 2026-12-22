@@ -31,100 +31,67 @@ test.describe("Bot Configuration Page", () => {
 
   test("bot config shows token input when not configured", async ({
     adminPage,
+    mockBotNotConfigured: _mockBotNotConfigured,
   }) => {
-    await gotoDiscordBotPage(adminPage);
+    const botPage = await gotoDiscordBotPage(adminPage);
 
-    const notConfiguredBadge = adminPage.locator("text=Not Configured");
-    const tokenInput = adminPage.locator('input[placeholder*="token" i]');
-    const saveTokenButton = adminPage.locator('button:has-text("Save Token")');
-
-    const configuredBadge = adminPage.locator("text=Configured").first();
-
-    // Check that at least one of the states is visible
-    // Check configured state first, then fall back to not configured state
-    const isConfigured = await configuredBadge
-      .isVisible({ timeout: 5000 })
-      .catch(() => false);
-
-    if (isConfigured) {
-      await expect(configuredBadge).toBeVisible();
-    } else {
-      await expect(notConfiguredBadge).toBeVisible({ timeout: 10000 });
-      await expect(tokenInput).toBeVisible();
-      await expect(saveTokenButton).toBeVisible();
-    }
+    await expect(botPage.notConfiguredBadge).toBeVisible();
+    await expect(botPage.tokenInput).toBeVisible();
+    await expect(botPage.saveTokenButton).toBeVisible();
+    await expect(botPage.deleteTokenButton).toHaveCount(0);
+    await expect(botPage.addServerButton).toBeDisabled();
   });
 
-  test("bot config save token validation", async ({ adminPage }) => {
-    await gotoDiscordBotPage(adminPage);
+  test("bot config saves a token only when one is entered", async ({
+    adminPage,
+    mockBotNotConfigured: _mockBotNotConfigured,
+  }) => {
+    const botPage = await gotoDiscordBotPage(adminPage);
+    await expect(botPage.saveTokenButton).toBeDisabled();
 
-    const tokenInput = adminPage.locator('input[placeholder*="token" i]');
-    const saveTokenButton = adminPage.locator('button:has-text("Save Token")');
+    await botPage.tokenInput.fill("test_bot_token_12345");
+    await expect(botPage.saveTokenButton).toBeEnabled();
 
-    // Only run if token input is visible (not already configured)
-    if (await tokenInput.isVisible({ timeout: 5000 }).catch(() => false)) {
-      // Save button should be disabled when input is empty
-      await expect(saveTokenButton).toBeDisabled();
+    await botPage.tokenInput.clear();
+    await expect(botPage.saveTokenButton).toBeDisabled();
 
-      await tokenInput.fill("test_bot_token_12345");
-
-      await expect(saveTokenButton).toBeEnabled();
-
-      await tokenInput.clear();
-
-      await expect(saveTokenButton).toBeDisabled();
-    }
+    await botPage.tokenInput.fill("test_bot_token_12345");
+    const saveRequest = adminPage.waitForRequest(
+      (request) =>
+        request.url().endsWith("/api/manage/admin/discord-bot/config") &&
+        request.method() === "POST"
+    );
+    await botPage.saveTokenButton.click();
+    expect((await saveRequest).postDataJSON()).toEqual({
+      bot_token: "test_bot_token_12345",
+    });
+    await expect(botPage.configuredBadge).toBeVisible();
   });
 
   test("bot config shows configured state", async ({
     adminPage,
-    mockBotConfigured,
+    mockBotConfigured: _mockBotConfigured,
   }) => {
-    await gotoDiscordBotPage(adminPage);
+    const botPage = await gotoDiscordBotPage(adminPage);
 
-    const configuredBadge = adminPage.locator("text=Configured").first();
-    const deleteButton = adminPage.locator(
-      'button:has-text("Delete Discord Token")'
-    );
-
-    await expect(configuredBadge).toBeVisible({ timeout: 10000 });
-
-    // Should show delete button when configured
-    await expect(deleteButton).toBeVisible();
+    await expect(botPage.configuredBadge).toBeVisible();
+    await expect(botPage.deleteTokenButton).toBeVisible();
+    await expect(botPage.tokenInput).toHaveCount(0);
   });
 
-  test("bot config delete shows confirmation modal", async ({
+  test("bot config deletes the token only after confirmation", async ({
     adminPage,
-    mockBotConfigured,
+    mockNoGuilds: _mockNoGuilds,
+    mockBotConfigured: _mockBotConfigured,
   }) => {
-    await gotoDiscordBotPage(adminPage);
+    const botPage = await gotoDiscordBotPage(adminPage);
 
-    const configuredBadge = adminPage.locator("text=Configured").first();
-    await expect(configuredBadge).toBeVisible({ timeout: 10000 });
+    await botPage.deleteTokenButton.click();
+    await botPage.answerDelete(botPage.deleteTokenDialog, "Cancel");
+    await expect(botPage.configuredBadge).toBeVisible();
 
-    // Find and click delete button
-    const deleteButton = adminPage.locator(
-      'button:has-text("Delete Discord Token")'
-    );
-    await expect(deleteButton).toBeVisible();
-    await deleteButton.click();
-
-    const modal = adminPage.locator('[role="dialog"]');
-    await expect(modal).toBeVisible({ timeout: 10000 });
-
-    const cancelButton = adminPage.locator('button:has-text("Cancel")');
-    const confirmButton = adminPage.locator(
-      'button:has-text("Delete"), button:has-text("Confirm")'
-    );
-
-    await expect(cancelButton.or(confirmButton).first()).toBeVisible({
-      timeout: 5000,
-    });
-
-    // Cancel to avoid actually deleting
-    if (await cancelButton.isVisible({ timeout: 5000 }).catch(() => false)) {
-      await cancelButton.click();
-      await expect(modal).not.toBeVisible({ timeout: 5000 });
-    }
+    await botPage.deleteTokenButton.click();
+    await botPage.answerDelete(botPage.deleteTokenDialog, "Delete");
+    await expect(botPage.notConfiguredBadge).toBeVisible();
   });
 });
