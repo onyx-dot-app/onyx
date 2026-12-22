@@ -1,7 +1,7 @@
 import sys
 import time
 import traceback
-from collections.abc import Callable, Generator, Iterable
+from collections.abc import Callable, Collection, Generator, Iterable
 from datetime import datetime, timedelta, timezone
 from typing import Any, TypeVar, cast
 
@@ -21,6 +21,11 @@ from onyx.background.indexing.checkpointing_utils import (
     save_checkpoint,
 )
 from onyx.background.indexing.listing_backpressure import ListingBackpressure
+from onyx.background.indexing.listing_only import (
+    connector_can_list_only,
+    ensure_listing_workspace,
+    listing_only_content_pair,
+)
 from onyx.background.indexing.memory_tracer import MemoryTracer
 from onyx.cache.interface import CacheLockAcquisitionError, CacheLockLostError
 from onyx.configs.app_configs import (
@@ -89,6 +94,7 @@ from onyx.db.connector_credential_pair import (
 from onyx.db.constants import CONNECTOR_VALIDATION_ERROR_MESSAGE_PREFIX
 from onyx.db.document import (
     add_pair_rows_for_unchanged__no_commit,
+    get_content_indexed_document_ids,
     get_unchanged_document_ids,
     mark_cc_pair_documents_for_sync__no_commit,
 )
@@ -210,12 +216,16 @@ def _get_incremental_window_start(
     index_attempt: IndexAttempt,
     search_settings: SearchSettings,
     earliest_index_time: float,
+    *,
+    full_window: bool = False,
 ) -> datetime:
+    """``full_window``: start from the indexing start whatever the last
+    success, as a from-beginning attempt does."""
     # A port-flow FUTURE's resume cursor comes from its synthetic seed
     # (get_last_successful_... keeps ignore_synthetic_seed=False by default).
     last_successful_index_poll_range_end = (
         earliest_index_time
-        if index_attempt.from_beginning
+        if index_attempt.from_beginning or full_window
         else get_last_successful_attempt_poll_range_end(
             cc_pair_id=index_attempt.connector_credential_pair_id,
             earliest_index=earliest_index_time,
@@ -645,16 +655,20 @@ def drop_unchanged_stubs(
             db_session, connector_id, credential_id, listed
         )
     if match_any_pair:
-        unchanged |= _add_rows_for_documents_of_other_pairs(
-            {
-                doc_id: version
-                for doc_id, version in listed.items()
-                if doc_id not in unchanged
-            },
+        unchanged |= _add_rows_under_document_locks(
+            [doc_id for doc_id in listed if doc_id not in unchanged],
+            lambda db_session, document_ids: get_unchanged_document_ids(
+                db_session,
+                connector_id,
+                credential_id,
+                {doc_id: listed[doc_id] for doc_id in document_ids},
+                match_any_pair=True,
+            ),
             connector_id,
             credential_id,
-            cc_pair_id,
-            index_attempt_id,
+            cc_pair_id=cc_pair_id,
+            index_attempt_id=index_attempt_id,
+            busy_message="downloading the listed documents that another pair indexed",
         )
     # A batch can list one id twice (a Drive run past its dedup cap); only
     # the stub whose version matched is dropped.
@@ -666,37 +680,58 @@ def drop_unchanged_stubs(
     ]
 
 
-def _add_rows_for_documents_of_other_pairs(
-    listed: dict[str, tuple[datetime, int | None]],
+def add_rows_for_listed_documents(
+    stubs: list[SlimDocumentStub],
     connector_id: int,
     credential_id: int,
+    *,
     cc_pair_id: int,
     index_attempt_id: int,
 ) -> set[str]:
-    """Adds this pair's row for each listed document that another pair
-    indexed at the listed version, and returns their ids.
+    """Listing-only user pair (personal index, stack B): adds this pair's row
+    for each listed document that the template's content pair indexed, and
+    returns their ids. The caller stores no stub, so nothing is downloaded: a
+    document the content pair has not indexed yet gets its row at a later
+    listing, as does every document when the locks are busy."""
+    return _add_rows_under_document_locks(
+        [stub.id for stub in stubs],
+        lambda db_session, document_ids: get_content_indexed_document_ids(
+            db_session, connector_id, credential_id, document_ids
+        ),
+        connector_id,
+        credential_id,
+        cc_pair_id=cc_pair_id,
+        index_attempt_id=index_attempt_id,
+        busy_message="the next listing adds the listed documents",
+    )
 
-    The write locks keep a cleanup task of the other pair from deleting a
+
+def _add_rows_under_document_locks(
+    document_ids: list[str],
+    match: Callable[[Session, Collection[str]], set[str]],
+    connector_id: int,
+    credential_id: int,
+    *,
+    cc_pair_id: int,
+    index_attempt_id: int,
+    busy_message: str,
+) -> set[str]:
+    """Adds this pair's row for each document that ``match`` returns, closes
+    the pair's open errors for them (as when docprocessing indexes them), and
+    returns their ids.
+
+    The write locks keep a cleanup task of another pair from deleting a
     document between its plan and its delete, which would also delete the new
     row. Under the locks the match runs again, so a document deleted or
-    changed meanwhile is downloaded. When the locks are busy, the documents
-    are downloaded."""
+    changed meanwhile gets no row. When the locks are busy, no row is added."""
     with get_session_with_current_tenant() as db_session:
-        candidates = get_unchanged_document_ids(
-            db_session, connector_id, credential_id, listed, match_any_pair=True
-        )
+        candidates = match(db_session, document_ids)
     if not candidates:
         return set()
     try:
         with document_write_lock(get_current_tenant_id(), candidates) as confirm_held:
             with get_session_with_current_tenant() as db_session:
-                matched = get_unchanged_document_ids(
-                    db_session,
-                    connector_id,
-                    credential_id,
-                    {doc_id: listed[doc_id] for doc_id in candidates},
-                    match_any_pair=True,
-                )
+                matched = match(db_session, candidates)
                 new_row_ids = add_pair_rows_for_unchanged__no_commit(
                     db_session, connector_id, credential_id, matched
                 )
@@ -712,7 +747,8 @@ def _add_rows_for_documents_of_other_pairs(
                 )(db_session, connector_id, credential_id, new_row_ids)
     except (CacheLockAcquisitionError, CacheLockLostError):
         logger.warning(
-            "Document write locks busy; downloading %s listed documents that another pair indexed: connector=%s credential=%s",
+            "Document write locks busy; %s: count=%s connector=%s credential=%s",
+            busy_message,
             len(candidates),
             connector_id,
             credential_id,
@@ -1043,6 +1079,14 @@ def connector_document_extraction(
         )
 
         from_beginning = index_attempt.from_beginning
+        # A personal index user pair on a template with a content pair only
+        # lists document IDs, with the user's token, and never downloads.
+        lists_only = (
+            listing_only_content_pair(
+                db_session, index_attempt.connector_credential_pair
+            )
+            is not None
+        )
         has_successful_attempt = (
             index_attempt.connector_credential_pair.last_successful_index_time
             is not None
@@ -1120,6 +1164,11 @@ def connector_document_extraction(
                 index_attempt,
                 index_attempt.search_settings,
                 earliest_index_time,
+                # A new share does not change a file's modified time, so an
+                # incremental listing never sees the user's new grants. The
+                # source cannot tell a listing-only run from a user pair that
+                # downloads (same token mode), so the framework decides.
+                full_window=lists_only,
             )
             # if the last attempt didn't complete cleanly, reuse the same window. This
             # is necessary to ensure correctness with checkpointing. If we don't do this,
@@ -1186,7 +1235,19 @@ def connector_document_extraction(
         # separate, so the cleanup leaves normal attempts' batches alone.
         # With the conversion stage, docfetching only lists: it stores stub
         # batches and the docconversion worker fetches the documents.
-        lister_mode = connector_uses_conversion_stage(connector_runner.connector)
+        if lists_only and not connector_can_list_only(connector_runner.connector):
+            error = RuntimeError(
+                f"{db_connector.source.value} user pairs of a template with a "
+                "content pair must list only, and the connector cannot."
+            )
+            mark_attempt_failed_unless_terminal(index_attempt_id, error)
+            memory_tracer.stop()
+            raise error
+        # A listing-only attempt uses the lister: its stubs only add rows, and
+        # no stub batch is stored, so no conversion runs.
+        lister_mode = lists_only or connector_uses_conversion_stage(
+            connector_runner.connector
+        )
         lister_task_id = index_attempt.celery_task_id
         # The lister drops a listed document when the index has that version.
         # A run from the beginning and a run for a new index need every
@@ -1336,6 +1397,9 @@ def connector_document_extraction(
         with get_session_with_current_tenant() as db_session:
             ensure_source_node_exists(redis_client, db_session, db_connector.source)
 
+        if lists_only:
+            ensure_listing_workspace(connector_runner.connector, db_connector)
+
         while checkpoint.has_more:
             logger.debug(
                 "Running '%s' connector with checkpoint: %s",
@@ -1447,7 +1511,16 @@ def connector_document_extraction(
                     # The failure ratio counts every listed document, also
                     # the ones dropped as unchanged.
                     document_count += listed_count
-                    if skip_unchanged_stubs:
+                    if lists_only:
+                        add_rows_for_listed_documents(
+                            stub_batch,
+                            db_connector.id,
+                            db_credential.id,
+                            cc_pair_id=cc_pair_id,
+                            index_attempt_id=index_attempt_id,
+                        )
+                        stub_batch = []
+                    elif skip_unchanged_stubs:
                         stub_batch = drop_unchanged_stubs(
                             stub_batch,
                             db_connector.id,
