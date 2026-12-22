@@ -117,8 +117,8 @@ string (`context/search/federated/slack_search_utils.py:build_channel_query_filt
 and the extra DM queries in `slack_retrieval`. `query_slack` then drops each
 result whose channel name the config does not allow
 (`context/search/federated/slack_search_utils.py:is_match_in_channel_scope`).
-With a channel list, it also drops direct and group messages unless
-`include_dm` or `include_group_dm` is on. With `search_all_channels`, it does
+With a channel list, it also drops direct messages unless `include_dm` is on,
+and group messages unless `include_group_dm` is on. With `search_all_channels`, it does
 not filter by channel type ([[#slack-results-have-no-acl]]). The admin form shows the fields
 of `federated_connectors/slack/federated_connector.py:SlackFederatedConnector.entities_schema`,
 and search parses the stored config with
@@ -205,8 +205,10 @@ both.
 - **Part of the connector config has no effect in chat.**
   `SearchTool._run_slack_search` passes `team_id=None` to `slack_retrieval`,
   so it loads no channel metadata. Without it, the `include_private_channels`,
-  `include_dm` and `include_group_dm` post-filter does not run, and the Slack
-  query does not narrow by glob patterns or by `exclude_channels`. Results
+  `include_dm` and `include_group_dm` post-filter does not run. The Slack query
+  does not narrow by glob patterns, and with `search_all_channels` it does not
+  narrow by `exclude_channels`. With a channel list, the query leaves out an
+  excluded channel that the list names. Results
   outside the configured channels are still dropped, but only after Slack has
   applied the message limit, so a search can return fewer results. With
   `search_all_channels`, a web user's token returns every channel type that the
