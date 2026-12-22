@@ -955,6 +955,7 @@ class OnyxCeleryTask:
     # Personal index: a re-check found REVOKED; check again, then clean up
     PERSONAL_INDEX_REVOKE_DOCUMENTS = "personal_index_revoke_documents"
     PERSONAL_INDEX_REVOKE_NODES = "personal_index_revoke_nodes"
+    PERSONAL_INDEX_REVOKE_SYNC_GRANT = "personal_index_revoke_sync_grant"
 
     # Credential capability checks (granular runs of the registered checks)
     RUN_CAPABILITY_CHECKS = "run_capability_checks"

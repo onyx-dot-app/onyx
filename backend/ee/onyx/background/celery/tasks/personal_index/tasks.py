@@ -5,7 +5,9 @@ task checks again with the source before it changes anything: the user can
 get access back between the search and the task (a re-share, then an index
 run), and one wrong answer from the source must not remove a document. Only a
 second REVOKED removes the pair's rows, through the batch cleanup that pruning
-and connector deletion use."""
+and connector deletion use. For a synced grant checked at search time
+(SYNC_CHECK), a second REVOKED removes the user's email from the document's
+``external_user_emails``."""
 
 import time
 from collections.abc import Collection, Sequence
@@ -17,7 +19,9 @@ from celery.exceptions import Retry
 from ee.onyx.db.personal_index_revocation import (
     get_pair_claimed_raw_node_ids,
     get_pair_documents_for_recheck,
+    get_sync_grant_documents_for_recheck,
     remove_pair_node_claims__no_commit,
+    remove_user_emails_from_documents__no_commit,
 )
 from ee.onyx.personal_index.exclusion import (
     add_excluded_documents,
@@ -29,6 +33,7 @@ from ee.onyx.personal_index.revocation import (
     recheck_node_cache_key,
     revoke_node_pending_key,
     revoke_pending_key,
+    sync_revoke_pending_key,
 )
 from onyx.background.celery.apps.app_base import task_logger
 from onyx.background.celery.tasks.shared.tasks import (
@@ -44,8 +49,13 @@ from onyx.connectors.exceptions import CredentialExpiredError, CredentialInvalid
 from onyx.connectors.interfaces import PermissionRecheckConnector
 from onyx.connectors.personal_index.build import build_recheck_connector
 from onyx.connectors.personal_index.models import AccessResult, DocumentAccessCheck
-from onyx.connectors.personal_index.token_source import ConnectionTokenSource
+from onyx.connectors.personal_index.token_source import (
+    ConnectionTokenSource,
+    UserTokenSource,
+)
+from onyx.db.connector import fetch_connector_by_id
 from onyx.db.connector_credential_pair import get_connector_credential_pair_from_id
+from onyx.db.document import mark_documents_as_modified__no_commit
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ConnectorCredentialPairStatus
 from onyx.db.hierarchy import (
@@ -53,6 +63,8 @@ from onyx.db.hierarchy import (
     get_node_ids_of_documents,
     remove_pair_claims_without_documents__no_commit,
 )
+from onyx.db.users import fetch_user_by_id
+from onyx.indexing.document_write_lock import document_write_lock
 
 # no-direct-redis: allow the hierarchy node cache is Redis-only, as in pruning
 from onyx.redis.redis_hierarchy import invalidate_hierarchy_cache_for_source
@@ -473,3 +485,171 @@ def personal_index_revoke_nodes_task(
     Check again; still REVOKED: remove the pair's claims on the nodes, then
     delete nodes that no pair claims."""
     revoke_nodes(cc_pair_id, hierarchy_node_ids, tenant_id)
+
+
+class _SyncCheckInfo:
+    def __init__(
+        self, user_emails: list[str], recheck: PermissionRecheckConnector
+    ) -> None:
+        self.user_emails = user_emails
+        self.recheck = recheck
+
+
+def _load_sync_check(
+    connector_id: int, user_id: UUID, tenant_id: str
+) -> _SyncCheckInfo | None:
+    """None when the connector or the user is gone, or the connector no
+    longer checks at search time: then nothing is removed."""
+    with get_session_with_current_tenant() as db_session:
+        connector = fetch_connector_by_id(connector_id, db_session)
+        if (
+            connector is None
+            or not connector.search_time_check
+            or connector.integration_id is None
+        ):
+            return None
+        user = fetch_user_by_id(db_session, user_id)
+        if user is None:
+            return None
+        return _SyncCheckInfo(
+            user_emails=[user.email, *user.prior_emails],
+            # Built inside the session; the source call runs after it closes.
+            recheck=build_recheck_connector(
+                connector,
+                UserTokenSource(tenant_id, connector.integration_id, user_id),
+            ),
+        )
+
+
+def _clear_sync_keys(
+    tenant_id: str,
+    connector_id: int,
+    user_id: UUID,
+    document_ids: Sequence[str],
+    not_revoked: Sequence[str],
+    removed: Sequence[str],
+) -> None:
+    """Deletes the pending keys of every document of the task.
+
+    A document whose second check did not say REVOKED (GRANTED, UNKNOWN, a
+    credential error) loses its cached REVOKED answer and its exclusion
+    entry, so the next search checks it again. A document whose email was
+    removed stays in the exclusion set for a full TTL: its chunks keep the old
+    ACL until the metadata sync writes them. The re-check drops such a
+    document in any case: no pair grants it to the user in Postgres
+    (``ungranted``), so a lost entry exposes nothing. Any other document
+    (not checked: the ACL names the user only through a group, or the check
+    is off) keeps both until they expire, so a search does not send a task
+    each time."""
+    cache = get_cache_backend(tenant_id=tenant_id)
+    try:
+        for document_id in document_ids:
+            cache.delete(sync_revoke_pending_key(connector_id, user_id, document_id))
+        for document_id in not_revoked:
+            cache.delete_if_value(
+                recheck_document_cache_key(connector_id, user_id, document_id),
+                RECHECK_REVOKED,
+            )
+    except CACHE_TRANSIENT_ERRORS:
+        task_logger.exception(
+            f"Personal index sync revoke: could not clear cache keys: connector={connector_id}"
+        )
+    add_excluded_documents(tenant_id, user_id, set(removed))
+    remove_excluded_documents(tenant_id, user_id, not_revoked)
+
+
+def revoke_sync_grant(
+    connector_id: int, user_id: UUID, document_ids: list[str], tenant_id: str
+) -> None:
+    not_revoked: list[str] = []
+    removed: list[str] = []
+    try:
+        try:
+            info = _load_sync_check(connector_id, user_id, tenant_id)
+        except ValueError:
+            task_logger.exception(
+                f"Personal index sync revoke: no re-check connector: connector={connector_id}"
+            )
+            return
+        if info is None:
+            task_logger.info(
+                f"Personal index sync revoke: connector, user or check gone: connector={connector_id}"
+            )
+            return
+        with get_session_with_current_tenant() as db_session:
+            rows = get_sync_grant_documents_for_recheck(
+                db_session, connector_id, document_ids, info.user_emails
+            )
+        checks = {
+            row.document_id: DocumentAccessCheck(document_id=row.document_id)
+            for row in rows
+        }
+        if not checks:
+            return
+
+        try:
+            results = _check_documents(info.recheck, list(checks.values()))
+        except (CredentialExpiredError, CredentialInvalidError):
+            # A broken token says nothing about the documents: keep the ACL.
+            task_logger.info(
+                f"Personal index sync revoke: credential error, ACL kept: connector={connector_id}"
+            )
+            not_revoked = list(checks)
+            return
+        revoked = [
+            document_id
+            for document_id in checks
+            if results.get(document_id) == AccessResult.REVOKED
+        ]
+        not_revoked = [
+            document_id for document_id in checks if document_id not in revoked
+        ]
+        if revoked:
+            with document_write_lock(tenant_id, revoked) as confirm_held:
+                with get_session_with_current_tenant() as db_session:
+                    removed = remove_user_emails_from_documents__no_commit(
+                        db_session, revoked, info.user_emails
+                    )
+                    if removed:
+                        # The metadata sync writes the new ACL to the index.
+                        mark_documents_as_modified__no_commit(removed, db_session)
+                    confirm_held()
+                    db_session.commit()
+        task_logger.info(
+            f"Personal index sync revoke: connector={connector_id} checked={len(checks)} "
+            f"revoked={len(revoked)} removed={len(removed)}"
+        )
+    finally:
+        _clear_sync_keys(
+            tenant_id,
+            connector_id,
+            user_id,
+            document_ids,
+            not_revoked,
+            removed,
+        )
+
+
+@shared_task(  # ty: ignore[invalid-argument-type]
+    name=OnyxCeleryTask.PERSONAL_INDEX_REVOKE_SYNC_GRANT,
+    bind=True,
+    ignore_result=True,
+    soft_time_limit=LIGHT_SOFT_TIME_LIMIT,
+    time_limit=LIGHT_TIME_LIMIT,
+)
+def personal_index_revoke_sync_grant_task(
+    self: Task,  # noqa: ARG001
+    *,
+    connector_id: int,
+    user_id: str,
+    document_ids: list[str],
+    tenant_id: str,
+) -> None:
+    """The source said REVOKED for these documents, which a perm-synced pair
+    of a connector with a search-time check grants the user. Check again with
+    the user's own sign-in (no cache). Still REVOKED: remove every email of
+    the user from each document's ``external_user_emails`` and mark it
+    modified, so the metadata sync writes the index. GRANTED, UNKNOWN or a
+    credential error keep the ACL. The next permission sync writes the field
+    again from the source."""
+    revoke_sync_grant(connector_id, UUID(user_id), document_ids, tenant_id)
