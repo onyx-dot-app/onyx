@@ -401,7 +401,6 @@
               "admins/advanced_configs/hook_extensions",
               "admins/advanced_configs/tracing",
               "admins/advanced_configs/service_status",
-              "admins/advanced_configs/sandbox_status",
               "admins/advanced_configs/terraform_provider",
               "admins/getting_started/slack_bot_setup",
               "admins/miscellaneous/discord_bot"
@@ -807,6 +806,10 @@
     }
   },
   "redirects": [
+    {
+      "source": "/admins/advanced_configs/sandbox_status",
+      "destination": "/admins/advanced_configs/service_status#chat-sandbox"
+    },
     {
       "source": "/deployment/production/code_interpreter",
       "destination": "/admins/managing_features/chat"
