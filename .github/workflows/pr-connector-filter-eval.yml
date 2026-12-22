@@ -41,7 +41,6 @@ jobs:
       - runs-on
       - runner=2cpu-linux-arm64
       - ${{ format('run-id={0}-connector-filter-eval', github.run_id) }}
-      - extras=s3-cache
     timeout-minutes: 20
 
     env:
@@ -61,6 +60,7 @@ jobs:
       - name: Setup Python and Install Dependencies
         uses: ./.github/actions/setup-python-and-install-dependencies
         with:
+          cache: branch
           requirements: |
             backend/requirements/default.txt
             backend/requirements/dev.txt

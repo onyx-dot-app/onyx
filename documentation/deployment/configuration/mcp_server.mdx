@@ -150,7 +150,9 @@ For clients that accept bearer tokens instead of OAuth, use a [personal access t
 Most users should let their MCP client handle discovery and registration. For a custom client integration, Onyx supports:
 
 - **Public clients:** use `token_endpoint_auth_method=none`. A client secret is not required.
-- **Dynamic client registration:** register client metadata at the advertised registration endpoint. Onyx removes registrations that have been idle for 90 days.
+- **Dynamic client registration:** register client metadata at the advertised registration endpoint. The request body can be up to 4 KB. Onyx keeps only `client_name`, `redirect_uris`, `grant_types`, `response_types`, `token_endpoint_auth_method`, and `scope`, and ignores other fields. A registration waits for approval until the client exchanges its first authorization code for tokens. Onyx removes a registration that still waits 24 hours after it was created. Onyx also removes a registration when the client has not exchanged a code or refreshed a token for 90 days.
+  - **Registration limits:** one network can have at most 20 registrations that wait for approval from the last hour. A network is one IPv4 address or one IPv6 `/64`, as the proxy reports it in `X-Forwarded-For`. The deployment can have at most 10,000 registrations that wait for approval from the last hour, from all networks. A request that shows no public client address counts only toward this deployment limit. Over a limit, the endpoint returns `429` with the error `temporarily_unavailable`. Try again later.
+  - **Approval limit:** each user can approve at most 25 different registered clients in 30 days. Clients that use a Client ID Metadata Document do not count, and a client that the user approved before does not count again. Over the limit, the consent page returns `429`, and a token exchange returns `invalid_grant`.
 - **Client ID Metadata Documents (CIMD):** a client can use the HTTPS URL of its metadata document as its `client_id`. Onyx fetches the document during authorization. The document's `client_id` must equal that URL, and the URL must be publicly reachable: private or blocked destinations are rejected as an invalid client. A fetch failure returns `503`; an invalid document returns an invalid-client error. A document can declare another token authentication method, such as `private_key_jwt`. Onyx then serves the client as a public client and ignores any client assertion. Onyx rejects such a document as an invalid client if any of its redirect URIs is a loopback address.
 - **Public client metadata:** one to ten redirect URIs, `authorization_code` grant, and `code` response type, for both registration methods.
 - **Authorization code flow with PKCE:** use `code_challenge_method=S256` and supply the matching verifier when exchanging the code.
@@ -165,7 +167,7 @@ Access tokens last up to 15 minutes. When a refresh token is issued, its grant l
 
 Refresh tokens rotate: save each newly returned refresh token and discard the previous one. Reusing a consumed refresh token revokes the grant, so concurrent refresh attempts can require the user to reconnect. Serialize refresh operations for a connection.
 
-Onyx deletes expired grants and their tokens daily. Clients can revoke tokens through the advertised revocation endpoint. Users can review and revoke OAuth connections in Onyx. A revoked grant stops authorizing requests; the client must obtain a new user authorization to reconnect.
+A daily cleanup deletes a grant and its tokens when the grant has expired and 30 days have passed since the authorization. Clients can revoke tokens through the advertised revocation endpoint. Users can review and revoke OAuth connections in Onyx. A revoked grant stops authorizing requests; the client must obtain a new user authorization to reconnect.
 
 ## Service settings
 

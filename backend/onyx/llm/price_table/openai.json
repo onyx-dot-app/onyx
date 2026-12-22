@@ -2223,11 +2223,13 @@
           "text"
         ]
       },
+      "mode": "responses",
       "name": "GPT-6 Luna Healthcare",
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-12-11",
       "structured_output": true,
+      "supports_none_reasoning_effort": true,
       "temperature": true,
       "tool_call": true
     },
@@ -2503,11 +2505,13 @@
           "text"
         ]
       },
+      "mode": "responses",
       "name": "GPT-6.1 Terra Healthcare",
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-12-11",
       "structured_output": true,
+      "supports_none_reasoning_effort": true,
       "temperature": true,
       "tool_call": true
     },
@@ -2838,6 +2842,7 @@
           "text"
         ]
       },
+      "mode": "responses",
       "name": "GPT-6.3 Astra Healthcare",
       "open_weights": false,
       "reasoning": true,
@@ -3183,6 +3188,13 @@
       },
       "mode": "realtime",
       "name": "gpt-live-1.1"
+    },
+    "gpt-live-1.2": {
+      "cost": {
+        "second_input": 0.000833333333333
+      },
+      "mode": "realtime",
+      "name": "gpt-live-1.2"
     },
     "gpt-live-transcribe": {
       "cost": {

@@ -83,28 +83,14 @@ def _add_live_user_count_where_clause(
 
 
 def get_live_user_emails(db_session: Session) -> set[str]:
-    """The emails of the users ``get_live_users_count`` counts."""
+    """The emails of the live users: no API keys, system users or users
+    pulled in from external connectors."""
     select_stmt = _add_live_user_count_where_clause(
         # User.email is mistyped by ty, breaking the select() overload match.
         select(User.email),  # ty: ignore[no-matching-overload]
         False,
     )
     return set(db_session.scalars(select_stmt))
-
-
-def get_live_users_count(db_session: Session) -> int:
-    """
-    Returns the number of users in the system.
-    This does NOT include invited users, "users" pulled in
-    from external connectors, or API keys.
-    """
-    count_stmt = func.count(User.id)  # ty: ignore[invalid-argument-type]
-    select_stmt = select(count_stmt)
-    select_stmt_w_filters = _add_live_user_count_where_clause(select_stmt, False)
-    user_count = db_session.scalar(select_stmt_w_filters)
-    if user_count is None:
-        raise RuntimeError("Was not able to fetch the user count.")
-    return user_count
 
 
 async def get_user_count(only_admin_users: bool = False) -> int:

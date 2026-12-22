@@ -223,6 +223,23 @@ class TestScimDALUserRename:
         reconcile.assert_called_once_with(user.id, "User@Example.com", mock_db_session)
         assert user.prior_emails == ["old@e.com"]
 
+    def test_a_rename_returns_the_address_read_under_the_lock(
+        self, scim_dal: ScimDAL
+    ) -> None:
+        """The request's own snapshot can be stale when two renames overlap."""
+        user = User(id=uuid4(), email="stale@example.com")
+
+        with patch(self._RECONCILE, return_value=("locked@example.com", [])):
+            replaced = scim_dal.update_user(user, email="new@example.com")
+
+        assert replaced == "locked@example.com"
+
+    def test_an_unchanged_address_returns_none(self, scim_dal: ScimDAL) -> None:
+        user = User(id=uuid4(), email="same@example.com")
+
+        with patch(self._RECONCILE, return_value=None):
+            assert scim_dal.update_user(user, email="same@example.com") is None
+
     def test_updating_other_fields_never_touches_the_address(
         self, scim_dal: ScimDAL
     ) -> None:

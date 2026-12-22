@@ -1032,7 +1032,7 @@ async def assign_tenant_to_user(
     # First, add the user to the tenant in a transaction
 
     try:
-        add_users_to_tenant([email], tenant_id)
+        add_users_to_tenant([email], tenant_id, is_new_tenant=True)
     except Exception:
         logger.exception("Failed to assign tenant %s to user %s", tenant_id, email)
         raise Exception("Failed to assign tenant to user")

@@ -775,7 +775,6 @@
     },
     {
       "files": [
-        "lib/opal/src/components/buttons/avatar-button/components.tsx",
         "lib/opal/src/components/dropdown/list.tsx",
         "lib/opal/src/components/inputs/chrono/input-date-range-picker/components.tsx",
         "lib/opal/src/form/FieldMessage.tsx",

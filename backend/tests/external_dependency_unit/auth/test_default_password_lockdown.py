@@ -175,9 +175,9 @@ def test_admin_choice_before_first_sso_login_wins(
 def test_later_provider_does_not_arm(
     client: TestClient, provider_names: list[str]
 ) -> None:
-    # A second enabled provider needs a Business license, which CI does not have.
+    # A second enabled provider needs an Enterprise license, which CI does not have.
     with patch(
-        "onyx.server.manage.sso.api._require_business_tier_for_additional_enabled_provider"
+        "onyx.server.manage.sso.api._require_enterprise_tier_for_additional_enabled_provider"
     ):
         _create_provider(client, provider_names)
         _reset_security_settings()

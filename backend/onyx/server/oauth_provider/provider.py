@@ -28,6 +28,8 @@ from pydantic import AnyUrl, BaseModel, ConfigDict
 from starlette.concurrency import run_in_threadpool
 
 from onyx.auth.constants import (
+    OAUTH_PROVIDER_GRANT_LIFETIME,
+    OAUTH_PROVIDER_MAX_NEW_DYNAMIC_CLIENTS_PER_USER,
     OAUTH_PROVIDER_MAX_URL_LENGTH,
     OAUTH_PROVIDER_SCOPES,
     OAUTH_PROVIDER_SECRET_PATTERN,
@@ -36,13 +38,17 @@ from onyx.auth.oauth_provider import is_supported_oauth_provider_scope_request
 from onyx.db.engine.async_sql_engine import get_async_session_context_manager
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.oauth_provider import (
+    OAUTH_PROVIDER_STORAGE_ERRORS,
+    OAuthProviderClientLimitError,
     create_oauth_provider_grant__no_commit,
     get_oauth_provider_client,
     get_oauth_provider_owner,
     get_oauth_provider_token_owner,
     load_oauth_provider_refresh__no_commit,
+    mark_oauth_provider_client_granted,
     oauth_provider_owner_is_member,
     oauth_provider_owner_snapshot,
+    record_oauth_provider_client_use,
     register_oauth_provider_client,
     resolve_oauth_provider_access_token,
     revoke_oauth_provider_token__no_commit,
@@ -58,9 +64,12 @@ from onyx.oauth_provider.attempts import (
 from onyx.oauth_provider.config import (
     canonical_mcp_resource,
     is_loopback_host,
+    oauth_client_registration,
+    oauth_url_host,
     validate_oauth_url,
 )
 from onyx.oauth_provider.models import (
+    OAuthClientRegistration,
     OAuthProviderAuthorizationCode,
     OAuthProviderSettings,
     OAuthProviderTokenPair,
@@ -68,9 +77,17 @@ from onyx.oauth_provider.models import (
     StoredOAuthProviderCode,
 )
 from onyx.utils.audit import AuditAction, AuditActor, AuditOutcome, emit_audit_event
+from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_tenant_id
 
+logger = setup_logger()
+
 _PKCE_CHALLENGE = re.compile(OAUTH_PROVIDER_SECRET_PATTERN)
+CLIENT_LIMIT_MESSAGE = (
+    f"You connected {OAUTH_PROVIDER_MAX_NEW_DYNAMIC_CLIENTS_PER_USER} new apps in the"
+    f" last {OAUTH_PROVIDER_GRANT_LIFETIME.days} days. Reconnect an app you already"
+    " use, or try again later."
+)
 _UNSUPPORTED_SCOPE = "Only read:search, read:chat and write:chat access are supported"
 
 
@@ -167,6 +184,10 @@ def validate_public_oauth_client(client: OAuthClientInformationFull) -> None:
 def _create_grant(
     record: StoredOAuthProviderCode, *, issue_refresh: bool
 ) -> OAuthProviderTokenPair | None:
+    try:
+        redirect_host = oauth_url_host(str(record.authorization.params.redirect_uri))
+    except ValueError:
+        return None
     with get_session_with_current_tenant() as session:
         owner = get_oauth_provider_owner(session, record.user_id)
     if owner is None or not oauth_provider_owner_is_member(
@@ -179,10 +200,20 @@ def _create_grant(
             user_id=record.user_id,
             client_id=record.authorization.client_id,
             client_name=record.authorization.client_name,
+            redirect_host=redirect_host,
             resource=record.authorization.params.resource or "",
             scopes=record.authorization.params.scopes or [],
             issue_refresh=issue_refresh,
         )
+        # Commit the catalog mark first. A storage error aborts the exchange,
+        # and a deleted registration gets no grant.
+        if (
+            pair is not None
+            and oauth_client_registration(record.authorization.client_id)
+            == OAuthClientRegistration.DYNAMIC_REGISTRATION
+            and not mark_oauth_provider_client_granted(record.authorization.client_id)
+        ):
+            return None
         session.commit()
     if pair is not None:
         emit_audit_event(
@@ -240,6 +271,16 @@ def _revoke_token(token: str, *, client_id: str, resource: str) -> None:
     )
 
 
+def _record_client_use(client_id: str) -> None:
+    # A CIMD client (an https:// client_id) has no registration row.
+    if client_id.startswith("https://"):
+        return
+    try:
+        record_oauth_provider_client_use(client_id)
+    except OAUTH_PROVIDER_STORAGE_ERRORS:
+        logger.warning("Could not record use of an OAuth provider client")
+
+
 def _token_response(pair: OAuthProviderTokenPair) -> OAuthToken:
     return OAuthToken(
         access_token=pair.access_token,
@@ -277,7 +318,10 @@ class OnyxOAuthProvider(OAuthProvider):
             return self.authorization_client.client
         if len(client_id) > OAUTH_PROVIDER_MAX_URL_LENGTH:
             return None
-        if not client_id.startswith("https://"):
+        if (
+            oauth_client_registration(client_id)
+            == OAuthClientRegistration.DYNAMIC_REGISTRATION
+        ):
             stored = await run_in_threadpool(get_oauth_provider_client, client_id)
             if stored is None:
                 return None
@@ -323,10 +367,14 @@ class OnyxOAuthProvider(OAuthProvider):
         except ValueError:
             return None
 
-    async def register_client(self, client_info: OAuthClientInformationFull) -> None:
+    async def register_client(
+        self, client_info: OAuthClientInformationFull, *, source: str | None = None
+    ) -> None:
         try:
             validate_public_oauth_client(client_info)
-            await run_in_threadpool(register_oauth_provider_client, client_info)
+            await run_in_threadpool(
+                register_oauth_provider_client, client_info, source=source
+            )
         except ValueError as error:
             raise RegistrationError("invalid_client_metadata", str(error)) from error
 
@@ -406,9 +454,14 @@ class OnyxOAuthProvider(OAuthProvider):
             or record.authorization.params.resource != self.settings.mcp_resource_url
         ):
             raise TokenError("invalid_grant", "Invalid or expired authorization code")
-        pair = await run_in_threadpool(
-            _create_grant, record, issue_refresh="refresh_token" in client.grant_types
-        )
+        try:
+            pair = await run_in_threadpool(
+                _create_grant,
+                record,
+                issue_refresh="refresh_token" in client.grant_types,
+            )
+        except OAuthProviderClientLimitError as error:
+            raise TokenError("invalid_grant", CLIENT_LIMIT_MESSAGE) from error
         if pair is None:
             raise TokenError("invalid_grant", "Authorization is no longer available")
         return _token_response(pair)
@@ -456,6 +509,7 @@ class OnyxOAuthProvider(OAuthProvider):
         )
         if pair is None:
             raise TokenError("invalid_grant", "Invalid or expired refresh token")
+        await run_in_threadpool(_record_client_use, client_id)
         return _token_response(pair)
 
     async def load_access_token(self, token: str) -> AccessToken | None:

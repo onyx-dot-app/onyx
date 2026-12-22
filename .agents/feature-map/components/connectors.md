@@ -114,8 +114,9 @@ attempt uses the saved config. It starts from
 `IndexAttempt.backfill_parent_raw_node_ids`. A request that is made during a
 port-flow reindex waits in the beat until the swap, as the backfill of an edit
 does. A pair queues no backfill until one complete run has linked its parents
-(`ConnectorCredentialPair.hierarchy_nodes_linked`). Slack is the only
-implementer ([[slack]]).
+(`ConnectorCredentialPair.hierarchy_nodes_linked`). Slack ([[slack]])
+and DealCloud implement it. DealCloud's parent is the folder of an object
+(`connectors/dealcloud/connector.py:build_parent_backfill_checkpoint`).
 
 **Permission fetching.** Two interfaces return `external_access` for EE
 permission sync ([[permission-sync]]). `SlimConnectorWithPermSync` lists every

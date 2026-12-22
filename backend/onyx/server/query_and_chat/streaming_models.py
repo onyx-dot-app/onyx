@@ -54,6 +54,7 @@ class StreamingType(Enum):
 
     SECTION_END = "section_end"
     STOP = "stop"
+    CONTEXT_COMPACTION = "context_compaction"
     ERROR = "error"
     CHAT_HEARTBEAT = "chat_heartbeat"
 
@@ -137,6 +138,11 @@ APPROVAL_EXPIRED = "approval_expired"
 class OverallStop(BaseObj):
     type: Literal["stop"] = StreamingType.STOP.value
     stop_reason: str | None = None
+
+
+# The response summarized or cut older history to fit the model's input.
+class ContextCompaction(BaseObj):
+    type: Literal["context_compaction"] = StreamingType.CONTEXT_COMPACTION.value
 
 
 # Ends the replayed prefix of a stream that continues a suspended response:
@@ -673,6 +679,7 @@ PacketObj = Union[
     UserMessagePacket,
     IntegrationConnected,
     OverallStop,
+    ContextCompaction,
     SectionEnd,
     PacketException,
     ChatHeartbeat,

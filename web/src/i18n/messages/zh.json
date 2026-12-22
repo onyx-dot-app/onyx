@@ -96,10 +96,14 @@
   "mcpOAuth": {
     "consent": {
       "title": "连接到 Onyx",
-      "request": "允许 {clientName} 搜索 Onyx 吗？",
+      "request": "允许未经验证的应用 {clientName} 搜索 Onyx 吗？",
+      "unverifiedTitle": "此应用未经 Onyx 验证",
+      "unverifiedDescription": "仅当这个连接是你自己发起的时才允许。",
+      "sendsAccessTo": "访问权限将发送到：{host}",
+      "nameFromApp": "此名称由应用自己设置。",
+      "nameFromHost": "应用名称来自 {host}。",
       "account": "当前登录账号：{email}",
       "workspace": "工作区：{workspaceName}",
-      "appAddress": "应用地址：{origin}",
       "access": "读取你有权访问的文档的搜索结果。使用网页搜索并打开网页。读取你的聊天记录。在新聊天中运行你的技能。",
       "allow": "允许访问",
       "deny": "拒绝",
@@ -120,6 +124,7 @@
       "empty": "没有已连接的应用。",
       "loading": "正在加载已连接的应用...",
       "expires": "到期日期：{date}",
+      "sendsAccessTo": "访问权限将发送到：{host}",
       "disconnect": "断开连接",
       "disconnectAriaLabel": "断开与 {clientName} 的连接",
       "pending": "正在断开连接...",
@@ -645,6 +650,9 @@
         "youtrack": {
           "description": "问题跟踪与项目管理"
         },
+        "dealcloud": {
+          "description": "交易、公司与联系人"
+        },
         "canvas": {
           "description": "课程、页面和公告"
         },
@@ -997,17 +1005,10 @@
         }
       },
       "checkout": {
-        "adjustPlan": {
-          "label": "调整方案"
-        },
         "annual": {
           "label": "按年"
         },
-        "annualBadge": {
-          "label": "节省 20%"
-        },
         "billingCycle": {
-          "description": "1 个月免费试用结束后",
           "title": "计费周期"
         },
         "continueToPayment": {
@@ -1022,21 +1023,15 @@
         "monthly": {
           "label": "按月"
         },
-        "perSeatMonth": {
-          "label": "每席位/月"
-        },
         "plan": {
-          "title": "商业版"
-        },
-        "price": {
-          "label": "${price}"
+          "title": "续订企业版套餐"
         },
         "seats": {
           "description": "{count, plural, one {当前用户和 Slack 账号至少需要 # 个席位。} other {当前用户和 Slack 账号至少需要 # 个席位。}}",
           "title": "席位数量"
         },
-        "trialBilling": {
-          "text": "在您的 1 个月免费试用结束后，我们将于 <value>{date}</value> 向您收费。"
+        "cancel": {
+          "label": "取消"
         }
       },
       "downgrade": {
@@ -1099,6 +1094,9 @@
         },
         "viewPlans": {
           "title": "查看套餐"
+        },
+        "renewPlan": {
+          "title": "续订套餐"
         }
       },
       "info": {
@@ -1213,24 +1211,6 @@
         }
       },
       "plans": {
-        "business": {
-          "button": {
-            "label": "购买商业版套餐"
-          },
-          "description": "每席位/月，按年计费\n按月计费则为每席位 $25",
-          "features": {
-            "apiKeys": "服务账号 API 密钥",
-            "documentPermissions": "继承文档权限",
-            "encryption": "机密信息加密",
-            "queryHistory": "查询历史与使用情况看板",
-            "rbac": "基于角色的访问控制（RBAC）",
-            "selfHosting": "自托管（可选）",
-            "theming": "自定义主题"
-          },
-          "featuresPrefix": "借助 AI 帮助您的团队完成更多工作。",
-          "pricing": "$20",
-          "title": "商业版"
-        },
         "card": {
           "ariaLabel": "{plan} 套餐卡片"
         },
@@ -1250,13 +1230,17 @@
             "scim": "SCIM / 用户组同步",
             "support": "企业级 SLA 与优先支持",
             "usageLimits": "可配置的用量限制",
-            "whiteLabeling": "完整白标定制"
+            "whiteLabeling": "完整白标定制",
+            "apiKeys": "服务账号 API 密钥",
+            "documentPermissions": "继承文档权限",
+            "encryption": "机密信息加密",
+            "queryHistory": "查询历史与使用情况看板",
+            "rbac": "基于角色的访问控制（RBAC）",
+            "selfHosting": "自托管（可选）",
+            "theming": "自定义主题"
           },
-          "featuresPrefix": "包含商业版套餐的全部功能，另加：",
+          "featuresPrefix": "借助 AI 帮助您的团队完成更多工作。",
           "title": "企业版"
-        },
-        "includedInPlan": {
-          "label": "已包含在您的套餐中"
         }
       },
       "seats": {
@@ -1303,9 +1287,6 @@
         }
       },
       "subscription": {
-        "businessPlan": {
-          "name": "商业版套餐"
-        },
         "connectToStripe": {
           "label": "连接到 Stripe"
         },
@@ -1333,6 +1314,9 @@
         "syncing": {
           "label": "同步中..."
         },
+        "trial": {
+          "subtitle": "免费试用"
+        },
         "trialDays": {
           "subtitle": "试用将在 {days} 天后结束。需在 {date} 付款"
         },
@@ -1342,23 +1326,22 @@
         "trialTomorrow": {
           "subtitle": "试用明天结束。需在 {date} 付款"
         },
-        "upgradeNow": {
-          "label": "立即升级"
-        },
-        "upgrading": {
-          "label": "升级中..."
-        },
         "validUntil": {
           "subtitle": "有效期至 {date}"
         },
         "viewPlanDetails": {
           "label": "查看套餐详情"
+        },
+        "renewPlan": {
+          "label": "续订套餐"
+        },
+        "trialEnds": {
+          "subtitle": "试用将于 {date} 结束"
         }
       },
       "toasts": {
-        "endTrialFailed": "结束试用失败",
         "licenseSyncFailed": "许可证同步失败",
-        "paymentMethodRequired": "请先添加付款方式，然后重试升级。",
+        "portalFailed": "无法打开账单门户",
         "syncLicenseFailed": "同步许可证失败"
       }
     },
@@ -2977,6 +2960,19 @@
             }
           }
         },
+        "dealcloud": {
+          "description": "配置 DealCloud 连接器",
+          "fields": {
+            "base_url": {
+              "label": "DealCloud 站点 URL",
+              "description": "您的 DealCloud 站点地址，例如 https://example.dealcloud.com。"
+            },
+            "entry_types": {
+              "label": "对象",
+              "description": "要索引的对象的 API 名称（例如 Company、Deal）。留空则索引 API 用户可读取的所有对象（Attachment 除外）。"
+            }
+          }
+        },
         "github": {
           "description": "配置 GitHub 连接器",
           "fields": {
@@ -4213,6 +4209,7 @@
         "secretAccessKey": "{source} 秘密访问密钥",
         "accountId": "{source} 账户 ID",
         "apiToken": "API 令牌",
+        "apiKey": "{source} API 密钥",
         "clientId": "{source} 客户端 ID",
         "clientSecret": "{source} 客户端密钥",
         "clientToken": "{source} 客户端令牌",
@@ -4272,6 +4269,7 @@
         "jiraUserEmail": "Jira Cloud 必填。",
         "lumappsServiceUser": "要代表其建立索引的用户。",
         "youtrackToken": "可读取所有待索引项目的 YouTrack 用户的永久令牌。请在 YouTrack 个人资料的“账户安全”中创建。",
+        "dealcloudApiKey": "可读取所有待索引对象的 DealCloud 用户的 API 密钥。请在该用户的 DealCloud 个人资料的“API Key”中启用并复制。该用户所在的组需要 API 功能。",
         "azureDatalakeAccountKey": "在 Azure 门户中打开存储帐户,然后打开“安全性 + 网络”,再打开“访问密钥”。",
         "smbDomain": "可选。Active Directory 域的 NetBIOS 名称或 DNS 名称。如果是文件服务器的本地帐户，请留空。",
         "smbKerberosRealm": "Active Directory 域的 DNS 名称（大写），例如 CORP.EXAMPLE.COM。",
@@ -7205,6 +7203,13 @@
     },
     "scim": {
       "card": {
+        "baseUrl": {
+          "copy": {
+            "tooltip": "复制 SCIM 基础 URL"
+          },
+          "description": "在身份提供商的 SCIM 设置中输入此 URL。",
+          "title": "SCIM 基础 URL"
+        },
         "connected": {
           "label": "已连接"
         },
@@ -7816,10 +7821,6 @@
         "deleteFailedWithDetail": "删除 API 密钥失败：{detail}",
         "regenerateFailed": "重新生成 API 密钥失败。",
         "regenerateFailedWithDetail": "重新生成 API 密钥失败：{detail}"
-      },
-      "trialNotice": {
-        "description": "试用账号不包含 API 密钥访问权限，请购买付费订阅以解锁此功能。",
-        "title": "升级到付费方案即可创建 API 密钥。"
       }
     },
     "shared": {
@@ -8248,7 +8249,7 @@
         "button": {
           "label": "添加提供商"
         },
-        "gatedTooltip": "同时启用多个 SSO 提供商需要 Business 或 Enterprise 方案。"
+        "gatedTooltip": "同时启用多个 SSO 提供商需要 Enterprise 方案。"
       },
       "copyRedirectUri": {
         "tooltip": "复制重定向 URI"
@@ -8732,10 +8733,7 @@
         "label": "登录页副标题"
       },
       "logo": {
-        "label": "应用 Logo",
-        "updateButton": {
-          "label": "更新"
-        }
+        "label": "应用 Logo"
       },
       "logoStyle": {
         "both": {
@@ -9523,7 +9521,7 @@
           "description": "关闭后，所有网关端点都会拒绝请求，现有令牌将失效，令牌选择器中也会隐藏网关范围。"
         }
       },
-      "tierTooltip": "LLM 网关需要商业版或企业版套餐。",
+      "tierTooltip": "LLM 网关需要企业版套餐。",
       "scopeNote": {
         "title": "每个用户在 设置 → 第三方访问 → LLM 网关 中配置自己的令牌和连接信息。"
       },
@@ -10728,46 +10726,56 @@
         "runningCount": "{running} / {concurrency}",
         "runningTask": "{task} · {age}",
         "reserved": "{count} 个已领取，未开始"
-      }
-    },
-    "sandboxStatus": {
-      "page": {
-        "description": "显示聊天沙箱工具的运行位置，以及聊天无法使用这些工具的原因。",
+      },
+      "sandbox": {
+        "title": "聊天沙箱",
         "loadFailed": "无法加载沙箱状态。",
         "refreshFailed": "无法刷新沙箱状态",
-        "refreshFailedDescription": "页面显示上次读取的状态。每 20 秒重试一次。"
-      },
-      "summary": {
-        "toolsOffered": "聊天沙箱工具已开启",
-        "toolsOff": "聊天沙箱工具已关闭",
-        "toolsOfferedDescription": "至少有一个沙箱节点处于活动状态并具有沙箱模板。",
-        "runtime": "运行时：{runtime}",
-        "template": "模板：{template}",
-        "noTemplate": "模板：未设置",
-        "toolsOfferedAlwaysDescription": "运行时为 firecracker，因此聊天始终可以使用这些工具。没有节点提供服务时，沙箱无法启动。"
-      },
-      "reasons": {
-        "runtimeWithoutFirecracker": "沙箱运行时不是 Firecracker。请在具有 KVM 节点的集群中将运行时设置为 auto 或 firecracker。",
-        "templateNotConfigured": "未设置沙箱模板（SANDBOX_FC_TEMPLATE）。",
-        "noRegisteredNode": "没有已注册的沙箱节点。请添加带有标签 onyx.app/kvm=true 的 KVM 节点。",
-        "noLiveNodeWithTemplate": "没有具有沙箱模板的活动沙箱节点。请检查主机代理 Pod 及其报告。",
-        "nodeStateUnreadable": "无法读取沙箱节点状态。"
-      },
-      "nodes": {
-        "title": "节点",
-        "empty": "没有已注册的沙箱节点。",
-        "live": "活动",
-        "stale": "无报告",
-        "draining": "正在排空",
-        "hasTemplate": "模板就绪",
-        "noTemplate": "无模板",
-        "neverReported": "尚无报告",
-        "lastReport": "上次报告：{seconds, plural, other {# 秒}}前",
-        "agentVersion": "代理版本：{version}",
-        "vms": "{count, plural, other {# 个虚拟机}}",
-        "vmsOfCap": "{count, plural, other {# 个虚拟机}}，上限 {cap}",
-        "templates": "模板：{templates}",
-        "noTemplates": "无模板"
+        "refreshFailedDescription": "页面显示上次读取的状态。每 20 秒重试一次。",
+        "summary": {
+          "status": "沙箱状态",
+          "toolsOn": "工具可用",
+          "toolsOff": "工具已关闭",
+          "firecrackerDescription": "至少有一个沙箱节点处于活动状态并具有沙箱模板。",
+          "firecrackerAlwaysDescription": "运行时为 firecracker，因此聊天始终可以使用这些工具。没有节点提供服务时，沙箱无法启动。",
+          "containerDescription": "新沙箱以容器形式在集群中运行。",
+          "template": "模板：{template}",
+          "noTemplate": "模板：未设置",
+          "runtime": "运行时",
+          "backend": "沙箱后端",
+          "backendFirecracker": "Firecracker 虚拟机",
+          "backendContainer": "容器",
+          "backendNone": "无",
+          "liveNodes": "活动节点",
+          "ofTotal": "/ {total}",
+          "vms": "活动节点上的虚拟机",
+          "vmsUnreported": "{count, plural, other {# 个节点未报告}}"
+        },
+        "reasons": {
+          "runtimeWithoutFirecracker": "沙箱运行时不是 Firecracker。请在具有 KVM 节点的集群中将运行时设置为 auto 或 firecracker。",
+          "templateNotConfigured": "未设置沙箱模板（SANDBOX_FC_TEMPLATE）。",
+          "noRegisteredNode": "没有已注册的沙箱节点。请添加带有标签 onyx.app/kvm=true 的 KVM 节点。",
+          "noLiveNodeWithTemplate": "没有具有沙箱模板的活动沙箱节点。请检查主机代理 Pod 及其报告。",
+          "nodeStateUnreadable": "无法读取沙箱节点状态。",
+          "nodesDraining": "所有带有模板的活动沙箱节点都在排空。正在排空的节点不接受新沙箱。"
+        },
+        "nodes": {
+          "title": "沙箱节点",
+          "empty": "没有已注册的沙箱节点。",
+          "vms": "虚拟机",
+          "lastReport": "最后报告",
+          "copyName": "复制节点名称 ({name})",
+          "live": "活动",
+          "stale": "无报告",
+          "draining": "正在排空",
+          "hasTemplate": "模板就绪",
+          "noTemplate": "无模板",
+          "neverReported": "尚无报告",
+          "agentVersion": "代理版本：{version}",
+          "ofCap": "/ {cap}",
+          "templates": "模板：{templates}",
+          "noTemplates": "无模板"
+        }
       }
     },
     "skillPublishing": {
@@ -11690,7 +11698,7 @@
       },
       "longTerm": {
         "company": {
-          "description": "Business 或 Enterprise，联系我们",
+          "description": "Enterprise，联系我们",
           "title": "为你的公司使用 Onyx"
         },
         "compare": {
@@ -12293,6 +12301,9 @@
         },
         "approvalExpired": {
           "text": "由于无人及时回复审批请求，计划运行已停止。"
+        },
+        "contextCompacted": {
+          "text": "上下文已压缩"
         }
       },
       "callout": {
@@ -14346,9 +14357,9 @@
       },
       "paymentReminder": {
         "billingButton": {
-          "label": "更新账单信息"
+          "label": "查看套餐与账单"
         },
-        "text": "**警告：**您的试用期将在不到 5 天后结束，且尚未添加付款方式。"
+        "text": "**警告：**您的试用期将在不到 5 天后结束。如需保留工作区，请联系销售团队。"
       }
     },
     "agentAvatar": {
@@ -14497,7 +14508,7 @@
     "errorPages": {
       "accessRestricted": {
         "billingAdminHint": {
-          "text": "如果您是管理员，请访问<billingLink>管理员账单</billingLink>页面以{hadLicense, select, true {续订} other {激活}}您的许可证，通过 Stripe 注册，或联系 <supportLink>support@onyx.app</supportLink> 获取账单帮助。"
+          "text": "如果您是管理员，请访问<billingLink>管理员账单</billingLink>页面以{hadLicense, select, true {续订} other {激活}}您的许可证，联系销售团队获取许可证，或联系 <supportLink>support@onyx.app</supportLink> 获取账单帮助。"
         },
         "downgradeButton": {
           "label": "降级到 Community"
@@ -14544,6 +14555,15 @@
         },
         "updatePayment": {
           "description": "要恢复访问权限并继续使用 {appName} 的强大功能，请更新您的付款信息。"
+        },
+        "contactSalesButton": {
+          "label": "联系销售"
+        },
+        "contactAdmin": {
+          "description": "请联系您的工作区管理员以恢复对 {appName} 的访问。"
+        },
+        "contactSales": {
+          "description": "要继续使用 {appName}，请联系我们的销售团队开通订阅。"
         }
       },
       "configError": {
@@ -14845,10 +14865,6 @@
     "plans": {
       "free": {
         "title": "免费版"
-      },
-      "business": {
-        "title": "商业版",
-        "tooltip": "此功能仅在 [Onyx 商业版或企业版](/admin/billing) 中提供。"
       },
       "enterprise": {
         "title": "企业版",
@@ -15694,11 +15710,25 @@
       "select": "选择文件"
     },
     "inputImage": {
-      "alt": "图片",
-      "dropRejected": "文件被拒绝",
+      "upload": "上传图片",
       "edit": "编辑图片",
+      "editButton": "编辑",
+      "replace": "更换图片",
       "remove": "移除图片",
-      "upload": "上传图片"
+      "options": "图片选项",
+      "invalidType": "请选择 PNG、JPEG 或 WebP 图片。",
+      "tooLarge": "请选择不超过 10 MB 的图片。",
+      "loadFailed": "无法打开图片。请重试。",
+      "saveFailed": "无法保存图片。请重试。",
+      "cropTitle": "裁剪图片",
+      "cropDescription": "拖动或使用方向键调整位置。使用滑块或滚动进行缩放。",
+      "cropArea": "裁剪区域",
+      "zoom": "缩放",
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "reset": "重置",
+      "cancel": "取消",
+      "save": "保存"
     },
     "keyValue": {
       "addLine": "添加行",
@@ -15885,10 +15915,6 @@
         "copyButton": "复制 token",
         "description": "请在继续之前保存此 token。它不会再次显示。",
         "title": "访问 token"
-      },
-      "upsell": {
-        "description": "访问 token 需要有效的付费订阅。",
-        "upgradeButton": "升级套餐"
       }
     },
     "appearance": {
@@ -16198,10 +16224,6 @@
         }
       },
       "photo": {
-        "errors": {
-          "tooLarge": "请选择不超过 10 MB 的图片。",
-          "invalidType": "请选择 PNG、JPEG 或 WebP 图片。"
-        },
         "description": "PNG、JPEG 或 WebP，最大 10 MB。",
         "toasts": {
           "updateFailed": "无法更新您的个人资料照片。请重试。"
@@ -16212,40 +16234,6 @@
         },
         "uploadButton": {
           "ariaLabel": "上传头像"
-        },
-        "menu": {
-          "label": "头像选项",
-          "replace": {
-            "label": "更换照片"
-          },
-          "remove": {
-            "label": "移除"
-          }
-        },
-        "cropModal": {
-          "title": "裁剪照片",
-          "description": "拖动或使用方向键调整位置。使用滑块或滚动进行缩放。",
-          "area": {
-            "ariaLabel": "裁剪区域"
-          },
-          "zoom": {
-            "ariaLabel": "缩放"
-          },
-          "zoomIn": {
-            "ariaLabel": "放大"
-          },
-          "zoomOut": {
-            "ariaLabel": "缩小"
-          },
-          "reset": {
-            "label": "重置"
-          },
-          "cancel": {
-            "label": "取消"
-          },
-          "save": {
-            "label": "保存"
-          }
         }
       },
       "preferredName": {
@@ -16470,9 +16458,6 @@
         },
         "serviceStatus": {
           "label": "服务状态"
-        },
-        "sandboxStatus": {
-          "label": "沙箱状态"
         },
         "aiProviders": {
           "label": "AI 提供商"

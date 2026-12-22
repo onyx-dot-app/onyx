@@ -27,7 +27,7 @@ curl -H "Authorization: Bearer <token>" \
 
 Onyx has two kinds of token. An **API Key** belongs to a service account. A **Personal Access Token** belongs to you.
 
-### API Keys
+### API keys
 
 Admins create API Keys in **Admin Panel → Permissions → Service Accounts**. Each key exists as a distinct **service account** user in Onyx, so you can trace activity, keep chat sessions private, and scope resources to a specific key.
 
@@ -47,12 +47,12 @@ Permissions add together. A key in several groups receives the union of their pe
 </Warning>
 
 <Info>
-  Service accounts and User Groups need a Business plan or higher. Custom roles with configurable permissions need an Enterprise plan.
+  Service accounts, User Groups, and custom roles with configurable permissions need an Enterprise plan.
 </Info>
 
 See [Service Accounts](/admins/user_management/api_keys) for setup instructions.
 
-### Personal Access Tokens
+### Personal access tokens
 
 Personal Access Tokens (PATs) let a user authenticate API requests as themselves.
 
@@ -67,20 +67,16 @@ A limited token can pick from these scopes:
 
 | Scope | Permission | Allows |
 | --- | --- | --- |
-| Search: Read | `read:search` | Use the search and query endpoints. |
-| Chat: Read | `read:chat` | View chat sessions and messages. |
-| Chat: Write | `write:chat` | Create sessions and send messages. Includes Chat: Read. |
-| LLM Gateway: Use | `use:llm_gateway` | Call the [LLM Gateway](/developers/guides/llm_gateway) from external tools. Business and Enterprise only, and only when an admin has enabled the LLM Gateway. |
+| Search — Read | `read:search` | Use the search and query endpoints. |
+| Chat — Read | `read:chat` | View chat sessions and messages. |
+| Chat — Write | `write:chat` | Create sessions and send messages. Includes Chat — Read. |
+| LLM Gateway — Use | `use:llm_gateway` | Call the [LLM Gateway](/developers/guides/llm_gateway) from external tools. Enterprise only, and only when an admin has enabled the LLM Gateway. |
 
 Scopes only narrow access. A limited token receives the scopes you selected **and** your own permissions, never more than you can do yourself. A limited token is also rejected on any endpoint outside its scopes, even one you can reach in the browser.
 
 <Note>
   Creating a token requires the **Create User Access Token** permission. The Basic group grants it by default. An admin can turn it off from the Basic group's page or grant it to another group. Admins always have it.
 </Note>
-
-<Info>
-  On Onyx Cloud, access tokens require a paid plan. Trial workspaces see an **Upgrade Plan** prompt instead of the token list.
-</Info>
 
 <Warning>
   Your token is displayed only once at creation. Copy it immediately and store it securely.
@@ -166,7 +162,7 @@ The same tokens unlock three integration surfaces that sit next to the REST API:
 | --- | --- | --- |
 | Ingestion API | Push documents straight into the Onyx index without a connector. | [Index files with the Ingestion API](/developers/guides/index_files_ingestion_api) |
 | MCP server | Let Claude, ChatGPT, Codex, or any MCP client search your Onyx knowledge. | [Onyx MCP server](/overview/onyx_anywhere/mcp_server) |
-| LLM Gateway | Call the models your admin configured in Onyx from external tools with an OpenAI-compatible API. Business and Enterprise only. | [LLM Gateway](/developers/guides/llm_gateway) |
+| LLM Gateway | Call the models your admin configured in Onyx from external tools with an OpenAI-compatible API. Enterprise only. | [LLM Gateway](/developers/guides/llm_gateway) |
 
 ## Next steps
 

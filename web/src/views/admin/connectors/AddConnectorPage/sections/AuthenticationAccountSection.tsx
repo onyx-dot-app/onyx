@@ -147,7 +147,7 @@ export default function AuthenticationAccountSection({
   const realmKeys: ReadonlySet<string> = new Set(
     accountRealmFields.map(([key]) => key)
   );
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
 
   const newAccountValues: NewAccountValues | undefined = getIn(
     values,
@@ -276,7 +276,7 @@ export default function AuthenticationAccountSection({
                   <ShareAccountField
                     namePrefix={NEW_ACCOUNT_FIELD}
                     disabled={!newAccountReady}
-                    groupsLocked={!businessTier}
+                    groupsLocked={!enterpriseTier}
                   />
                 </Section>
               </Disabled>
@@ -370,7 +370,7 @@ export default function AuthenticationAccountSection({
           }
         }}
         checkReport={checkReports.reportFor(credential.id)}
-        groupsLocked={!businessTier}
+        groupsLocked={!enterpriseTier}
         onSaveAccount={(update) => saveSharing(credential.id, update)}
       />
     );

@@ -48,7 +48,6 @@ export function useAdminNavLabels(): Record<AdminNavItemId, string> {
       tracing: t("adminNav.items.tracing.label"),
       exportLogs: t("adminNav.items.exportLogs.label"),
       serviceStatus: t("adminNav.items.serviceStatus.label"),
-      sandboxStatus: t("adminNav.items.sandboxStatus.label"),
       upgradePlan: t("adminNav.items.upgradePlan.label"),
     }),
     [t]
@@ -209,11 +208,6 @@ export function useAdminRouteFrame(): (
           };
         case ADMIN_ROUTES.TRACING.path:
           return { description: t("tracing.page.description"), divider: true };
-        case ADMIN_ROUTES.SANDBOX_STATUS.path:
-          return {
-            description: t("sandboxStatus.page.description"),
-            divider: true,
-          };
         default:
           return { divider: true };
       }

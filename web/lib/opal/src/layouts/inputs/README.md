@@ -67,8 +67,8 @@ Disable a labeled input on its row, not on the input or with a `Disabled` wrappe
 <InputHorizontal
   title="Search Mode"
   withLabel
-  disabled={!businessTier}
-  disabledTooltip="Available on the Business plan"
+  disabled={!enterpriseTier}
+  disabledTooltip="Available on the Enterprise plan"
 >
   <InputSwitch checked={enabled} onCheckedChange={save} />
 </InputHorizontal>

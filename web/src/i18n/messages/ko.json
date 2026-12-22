@@ -96,10 +96,14 @@
   "mcpOAuth": {
     "consent": {
       "title": "Onyx에 연결",
-      "request": "{clientName}에게 Onyx 검색을 허용할까요?",
+      "request": "확인되지 않은 앱 {clientName}에게 Onyx 검색을 허용할까요?",
+      "unverifiedTitle": "Onyx에서 확인하지 않은 앱입니다",
+      "unverifiedDescription": "이 연결을 직접 시작한 경우에만 허용하세요.",
+      "sendsAccessTo": "액세스 전송 대상: {host}",
+      "nameFromApp": "앱이 이 이름을 직접 지정했습니다.",
+      "nameFromHost": "앱 이름 제공처: {host}",
       "account": "로그인 계정: {email}",
       "workspace": "워크스페이스: {workspaceName}",
-      "appAddress": "앱 주소: {origin}",
       "access": "접근 권한이 있는 문서의 검색 결과를 읽습니다. 웹 검색을 사용하고 웹 페이지를 엽니다. 채팅 기록을 읽습니다. 새 채팅에서 스킬을 실행합니다.",
       "allow": "접근 허용",
       "deny": "거부",
@@ -120,6 +124,7 @@
       "empty": "연결된 앱이 없습니다.",
       "loading": "연결된 앱을 불러오는 중...",
       "expires": "만료일: {date}",
+      "sendsAccessTo": "액세스 전송 대상: {host}",
       "disconnect": "연결 해제",
       "disconnectAriaLabel": "{clientName} 연결 해제",
       "pending": "연결 해제 중...",
@@ -645,6 +650,9 @@
         "youtrack": {
           "description": "이슈 추적 및 프로젝트 관리"
         },
+        "dealcloud": {
+          "description": "딜, 회사 및 연락처"
+        },
         "canvas": {
           "description": "강좌, 페이지, 공지"
         },
@@ -997,17 +1005,10 @@
         }
       },
       "checkout": {
-        "adjustPlan": {
-          "label": "요금제 조정"
-        },
         "annual": {
           "label": "연간"
         },
-        "annualBadge": {
-          "label": "20% 절약"
-        },
         "billingCycle": {
-          "description": "1개월 무료 체험 이후",
           "title": "결제 주기"
         },
         "continueToPayment": {
@@ -1022,21 +1023,15 @@
         "monthly": {
           "label": "월간"
         },
-        "perSeatMonth": {
-          "label": "시트당/월"
-        },
         "plan": {
-          "title": "Business"
-        },
-        "price": {
-          "label": "${price}"
+          "title": "Enterprise 플랜 갱신"
         },
         "seats": {
           "description": "{count, plural, one {현재 사용자와 Slack 계정에는 최소 # 시트가 필요합니다.} other {현재 사용자와 Slack 계정에는 최소 # 시트가 필요합니다.}}",
           "title": "시트 수"
         },
-        "trialBilling": {
-          "text": "1개월 무료 체험이 끝나면 <value>{date}</value>에 결제됩니다."
+        "cancel": {
+          "label": "취소"
         }
       },
       "downgrade": {
@@ -1099,6 +1094,9 @@
         },
         "viewPlans": {
           "title": "요금제 보기"
+        },
+        "renewPlan": {
+          "title": "요금제 갱신"
         }
       },
       "info": {
@@ -1213,24 +1211,6 @@
         }
       },
       "plans": {
-        "business": {
-          "button": {
-            "label": "Business 플랜 시작하기"
-          },
-          "description": "연간 결제 시 시트당 월 요금\n월간 결제 시 시트당 $25",
-          "features": {
-            "apiKeys": "서비스 계정 API 키",
-            "documentPermissions": "문서 권한 상속",
-            "encryption": "보안 정보 암호화",
-            "queryHistory": "질의 기록 및 사용량 대시보드",
-            "rbac": "역할 기반 접근 제어(RBAC)",
-            "selfHosting": "자체 호스팅(선택)",
-            "theming": "맞춤 테마"
-          },
-          "featuresPrefix": "팀을 위한 AI로 더 많은 일을 처리하세요.",
-          "pricing": "$20",
-          "title": "Business"
-        },
         "card": {
           "ariaLabel": "{plan} 요금제 카드"
         },
@@ -1250,13 +1230,17 @@
             "scim": "SCIM / 그룹 동기화",
             "support": "Enterprise SLA 및 우선 지원",
             "usageLimits": "설정 가능한 사용량 한도",
-            "whiteLabeling": "완전한 화이트 라벨링"
+            "whiteLabeling": "완전한 화이트 라벨링",
+            "apiKeys": "서비스 계정 API 키",
+            "documentPermissions": "문서 권한 상속",
+            "encryption": "보안 정보 암호화",
+            "queryHistory": "질의 기록 및 사용량 대시보드",
+            "rbac": "역할 기반 접근 제어(RBAC)",
+            "selfHosting": "자체 호스팅(선택)",
+            "theming": "맞춤 테마"
           },
-          "featuresPrefix": "Business 플랜의 모든 기능에 더해:",
+          "featuresPrefix": "팀을 위한 AI로 더 많은 일을 처리하세요.",
           "title": "Enterprise"
-        },
-        "includedInPlan": {
-          "label": "요금제에 포함됨"
         }
       },
       "seats": {
@@ -1303,9 +1287,6 @@
         }
       },
       "subscription": {
-        "businessPlan": {
-          "name": "Business 플랜"
-        },
         "connectToStripe": {
           "label": "Stripe에 연결"
         },
@@ -1333,6 +1314,9 @@
         "syncing": {
           "label": "동기화 중..."
         },
+        "trial": {
+          "subtitle": "무료 체험"
+        },
         "trialDays": {
           "subtitle": "체험이 {days}일 후에 끝납니다. {date}에 결제가 필요합니다"
         },
@@ -1342,23 +1326,22 @@
         "trialTomorrow": {
           "subtitle": "체험이 내일 끝납니다. {date}에 결제가 필요합니다"
         },
-        "upgradeNow": {
-          "label": "지금 업그레이드"
-        },
-        "upgrading": {
-          "label": "업그레이드 중..."
-        },
         "validUntil": {
           "subtitle": "{date}까지 유효"
         },
         "viewPlanDetails": {
           "label": "요금제 상세 보기"
+        },
+        "renewPlan": {
+          "label": "요금제 갱신"
+        },
+        "trialEnds": {
+          "subtitle": "체험이 {date}에 끝납니다"
         }
       },
       "toasts": {
-        "endTrialFailed": "체험을 종료하지 못했습니다",
         "licenseSyncFailed": "라이선스 동기화에 실패했습니다",
-        "paymentMethodRequired": "먼저 결제 수단을 추가한 다음 다시 업그레이드하세요.",
+        "portalFailed": "결제 포털을 열지 못했습니다",
         "syncLicenseFailed": "라이선스를 동기화하지 못했습니다"
       }
     },
@@ -2977,6 +2960,19 @@
             }
           }
         },
+        "dealcloud": {
+          "description": "DealCloud 커넥터 구성",
+          "fields": {
+            "base_url": {
+              "label": "DealCloud 사이트 URL",
+              "description": "DealCloud 사이트 주소입니다(예: https://example.dealcloud.com)."
+            },
+            "entry_types": {
+              "label": "개체",
+              "description": "인덱싱할 개체의 API 이름입니다(예: Company, Deal). 비워 두면 API 사용자가 읽을 수 있는 모든 개체(Attachment 제외)를 인덱싱합니다."
+            }
+          }
+        },
         "github": {
           "description": "GitHub 커넥터 구성",
           "fields": {
@@ -4213,6 +4209,7 @@
         "secretAccessKey": "{source} 시크릿 액세스 키",
         "accountId": "{source} 계정 ID",
         "apiToken": "API 토큰",
+        "apiKey": "{source} API 키",
         "clientId": "{source} 클라이언트 ID",
         "clientSecret": "{source} 클라이언트 시크릿",
         "clientToken": "{source} 클라이언트 토큰",
@@ -4272,6 +4269,7 @@
         "jiraUserEmail": "Jira Cloud에 필요합니다.",
         "lumappsServiceUser": "대신 인덱싱할 사용자입니다.",
         "youtrackToken": "인덱싱할 모든 프로젝트를 읽을 수 있는 YouTrack 사용자의 영구 토큰입니다. YouTrack 프로필의 계정 보안에서 만드세요.",
+        "dealcloudApiKey": "인덱싱할 모든 개체를 읽을 수 있는 DealCloud 사용자의 API 키입니다. 사용자의 DealCloud 프로필의 API Key에서 활성화하고 복사하세요. 사용자의 그룹에 API 기능이 필요합니다.",
         "azureDatalakeAccountKey": "Azure Portal에서 스토리지 계정을 열고 보안 + 네트워킹, 액세스 키를 차례로 엽니다.",
         "smbDomain": "선택 사항입니다. Active Directory 도메인의 NetBIOS 또는 DNS 이름입니다. 파일 서버의 로컬 계정이면 비워 두세요.",
         "smbKerberosRealm": "Active Directory 도메인의 DNS 이름(대문자)입니다. 예: CORP.EXAMPLE.COM.",
@@ -7205,6 +7203,13 @@
     },
     "scim": {
       "card": {
+        "baseUrl": {
+          "copy": {
+            "tooltip": "SCIM 기본 URL 복사"
+          },
+          "description": "ID 제공자의 SCIM 설정에 이 URL을 입력하세요.",
+          "title": "SCIM 기본 URL"
+        },
         "connected": {
           "label": "연결됨"
         },
@@ -7816,10 +7821,6 @@
         "deleteFailedWithDetail": "API 키를 삭제하지 못했습니다: {detail}",
         "regenerateFailed": "API 키를 재생성하지 못했습니다.",
         "regenerateFailedWithDetail": "API 키를 재생성하지 못했습니다: {detail}"
-      },
-      "trialNotice": {
-        "description": "체험판 계정에는 API 키 접근 권한이 포함되지 않습니다. 이 기능을 사용하려면 유료 구독을 구매하세요.",
-        "title": "API 키를 생성하려면 유료 요금제로 업그레이드하세요."
       }
     },
     "shared": {
@@ -8248,7 +8249,7 @@
         "button": {
           "label": "공급자 추가"
         },
-        "gatedTooltip": "여러 SSO 공급자를 동시에 사용하려면 Business 또는 Enterprise 요금제가 필요합니다."
+        "gatedTooltip": "여러 SSO 공급자를 동시에 사용하려면 Enterprise 요금제가 필요합니다."
       },
       "copyRedirectUri": {
         "tooltip": "리디렉션 URI 복사"
@@ -8732,10 +8733,7 @@
         "label": "로그인 페이지 부제목"
       },
       "logo": {
-        "label": "애플리케이션 로고",
-        "updateButton": {
-          "label": "업데이트"
-        }
+        "label": "애플리케이션 로고"
       },
       "logoStyle": {
         "both": {
@@ -9523,7 +9521,7 @@
           "description": "끄면 모든 게이트웨이 엔드포인트가 요청을 거부하고, 기존 토큰이 작동을 멈추며, 토큰 선택기에서 게이트웨이 범위가 숨겨집니다."
         }
       },
-      "tierTooltip": "LLM 게이트웨이는 Business 또는 Enterprise 플랜이 필요합니다.",
+      "tierTooltip": "LLM 게이트웨이는 Enterprise 플랜이 필요합니다.",
       "scopeNote": {
         "title": "각 사용자는 설정 → 타사 액세스 → LLM 게이트웨이에서 자체 토큰과 연결 정보를 구성합니다."
       },
@@ -10728,46 +10726,56 @@
         "runningCount": "{running} / {concurrency}",
         "runningTask": "{task} · {age}",
         "reserved": "{count}개 받음, 시작 안 됨"
-      }
-    },
-    "sandboxStatus": {
-      "page": {
-        "description": "채팅 샌드박스 도구가 실행되는 위치와 채팅에서 도구를 사용할 수 없는 이유를 보여 줍니다.",
+      },
+      "sandbox": {
+        "title": "채팅 샌드박스",
         "loadFailed": "샌드박스 상태를 불러올 수 없습니다.",
         "refreshFailed": "샌드박스 상태를 새로 고칠 수 없습니다",
-        "refreshFailedDescription": "마지막으로 읽은 상태를 표시합니다. 20초마다 다시 시도합니다."
-      },
-      "summary": {
-        "toolsOffered": "채팅 샌드박스 도구가 켜져 있습니다",
-        "toolsOff": "채팅 샌드박스 도구가 꺼져 있습니다",
-        "toolsOfferedDescription": "하나 이상의 샌드박스 노드가 활성 상태이며 샌드박스 템플릿이 있습니다.",
-        "runtime": "런타임: {runtime}",
-        "template": "템플릿: {template}",
-        "noTemplate": "템플릿: 설정되지 않음",
-        "toolsOfferedAlwaysDescription": "런타임이 firecracker이므로 채팅은 항상 도구를 사용합니다. 처리할 노드가 없으면 샌드박스가 시작되지 않습니다."
-      },
-      "reasons": {
-        "runtimeWithoutFirecracker": "샌드박스 런타임이 Firecracker가 아닙니다. KVM 노드가 있는 클러스터에서 런타임을 auto 또는 firecracker로 설정하세요.",
-        "templateNotConfigured": "샌드박스 템플릿이 설정되지 않았습니다(SANDBOX_FC_TEMPLATE).",
-        "noRegisteredNode": "등록된 샌드박스 노드가 없습니다. 레이블 onyx.app/kvm=true를 붙인 KVM 노드를 추가하세요.",
-        "noLiveNodeWithTemplate": "샌드박스 템플릿이 있는 활성 노드가 없습니다. 호스트 에이전트 파드와 보고를 확인하세요.",
-        "nodeStateUnreadable": "샌드박스 노드 상태를 읽을 수 없습니다."
-      },
-      "nodes": {
-        "title": "노드",
-        "empty": "등록된 샌드박스 노드가 없습니다.",
-        "live": "활성",
-        "stale": "보고 없음",
-        "draining": "드레인 중",
-        "hasTemplate": "템플릿 준비됨",
-        "noTemplate": "템플릿 없음",
-        "neverReported": "아직 보고 없음",
-        "lastReport": "마지막 보고: {seconds, plural, other {#초}} 전",
-        "agentVersion": "에이전트 버전: {version}",
-        "vms": "{count, plural, other {VM #개}}",
-        "vmsOfCap": "{count, plural, other {VM #개}} / {cap}",
-        "templates": "템플릿: {templates}",
-        "noTemplates": "템플릿 없음"
+        "refreshFailedDescription": "마지막으로 읽은 상태를 표시합니다. 20초마다 다시 시도합니다.",
+        "summary": {
+          "status": "샌드박스 상태",
+          "toolsOn": "도구 사용 가능",
+          "toolsOff": "도구 꺼짐",
+          "firecrackerDescription": "하나 이상의 샌드박스 노드가 활성 상태이며 샌드박스 템플릿이 있습니다.",
+          "firecrackerAlwaysDescription": "런타임이 firecracker이므로 채팅은 항상 도구를 사용합니다. 처리할 노드가 없으면 샌드박스가 시작되지 않습니다.",
+          "containerDescription": "새 샌드박스는 클러스터에서 컨테이너로 실행됩니다.",
+          "template": "템플릿: {template}",
+          "noTemplate": "템플릿: 설정되지 않음",
+          "runtime": "런타임",
+          "backend": "샌드박스 백엔드",
+          "backendFirecracker": "Firecracker VM",
+          "backendContainer": "컨테이너",
+          "backendNone": "없음",
+          "liveNodes": "활성 노드",
+          "ofTotal": "/ {total}",
+          "vms": "활성 노드의 VM",
+          "vmsUnreported": "{count, plural, other {노드 #개 보고 없음}}"
+        },
+        "reasons": {
+          "runtimeWithoutFirecracker": "샌드박스 런타임이 Firecracker가 아닙니다. KVM 노드가 있는 클러스터에서 런타임을 auto 또는 firecracker로 설정하세요.",
+          "templateNotConfigured": "샌드박스 템플릿이 설정되지 않았습니다(SANDBOX_FC_TEMPLATE).",
+          "noRegisteredNode": "등록된 샌드박스 노드가 없습니다. 레이블 onyx.app/kvm=true를 붙인 KVM 노드를 추가하세요.",
+          "noLiveNodeWithTemplate": "샌드박스 템플릿이 있는 활성 노드가 없습니다. 호스트 에이전트 파드와 보고를 확인하세요.",
+          "nodeStateUnreadable": "샌드박스 노드 상태를 읽을 수 없습니다.",
+          "nodesDraining": "템플릿이 있는 모든 활성 샌드박스 노드가 드레이닝 중입니다. 드레이닝 중인 노드는 새 샌드박스를 받지 않습니다."
+        },
+        "nodes": {
+          "title": "샌드박스 노드",
+          "empty": "등록된 샌드박스 노드가 없습니다.",
+          "vms": "VM",
+          "lastReport": "마지막 보고",
+          "copyName": "노드 이름 복사 ({name})",
+          "live": "활성",
+          "stale": "보고 없음",
+          "draining": "드레인 중",
+          "hasTemplate": "템플릿 준비됨",
+          "noTemplate": "템플릿 없음",
+          "neverReported": "아직 보고 없음",
+          "agentVersion": "에이전트 버전: {version}",
+          "ofCap": "/ {cap}",
+          "templates": "템플릿: {templates}",
+          "noTemplates": "템플릿 없음"
+        }
       }
     },
     "skillPublishing": {
@@ -11690,7 +11698,7 @@
       },
       "longTerm": {
         "company": {
-          "description": "Business 또는 Enterprise, 문의하기",
+          "description": "Enterprise, 문의하기",
           "title": "회사용 Onyx"
         },
         "compare": {
@@ -12293,6 +12301,9 @@
         },
         "approvalExpired": {
           "text": "승인 요청에 제때 응답하지 않아 예약된 실행이 중지되었습니다."
+        },
+        "contextCompacted": {
+          "text": "컨텍스트 압축됨"
         }
       },
       "callout": {
@@ -14346,9 +14357,9 @@
       },
       "paymentReminder": {
         "billingButton": {
-          "label": "결제 정보 업데이트"
+          "label": "요금제 및 결제 보기"
         },
-        "text": "**경고:** 체험 기간이 5일 이내에 종료되지만 결제 수단이 추가되지 않았습니다."
+        "text": "**경고:** 체험 기간이 5일 이내에 종료됩니다. 워크스페이스를 유지하려면 영업팀에 문의하세요."
       }
     },
     "agentAvatar": {
@@ -14497,7 +14508,7 @@
     "errorPages": {
       "accessRestricted": {
         "billingAdminHint": {
-          "text": "관리자라면 <billingLink>관리자 결제</billingLink> 페이지에서 라이선스를 {hadLicense, select, true {갱신} other {활성화}}하거나 Stripe를 통해 가입하거나 결제 관련 지원은 <supportLink>support@onyx.app</supportLink>으로 문의하세요."
+          "text": "관리자라면 <billingLink>관리자 결제</billingLink> 페이지에서 라이선스를 {hadLicense, select, true {갱신} other {활성화}}하거나 영업팀에 문의해 라이선스를 받거나 결제 관련 지원은 <supportLink>support@onyx.app</supportLink>으로 문의하세요."
         },
         "downgradeButton": {
           "label": "Community로 다운그레이드"
@@ -14544,6 +14555,15 @@
         },
         "updatePayment": {
           "description": "액세스를 복원하고 {appName}의 강력한 기능을 계속 이용하려면 결제 정보를 업데이트해 주세요."
+        },
+        "contactSalesButton": {
+          "label": "영업팀 문의"
+        },
+        "contactAdmin": {
+          "description": "{appName}에 다시 액세스하려면 워크스페이스 관리자에게 문의해 주세요."
+        },
+        "contactSales": {
+          "description": "{appName}을(를) 계속 사용하려면 영업팀에 문의하여 구독을 설정해 주세요."
         }
       },
       "configError": {
@@ -14845,10 +14865,6 @@
     "plans": {
       "free": {
         "title": "무료 플랜"
-      },
-      "business": {
-        "title": "비즈니스 플랜",
-        "tooltip": "이 기능은 [Onyx Business 또는 Enterprise 버전](/admin/billing)에서만 사용할 수 있습니다."
       },
       "enterprise": {
         "title": "엔터프라이즈 플랜",
@@ -15694,11 +15710,25 @@
       "select": "파일 선택"
     },
     "inputImage": {
-      "alt": "이미지",
-      "dropRejected": "파일이 거부되었습니다",
+      "upload": "이미지 업로드",
       "edit": "이미지 편집",
+      "editButton": "편집",
+      "replace": "이미지 바꾸기",
       "remove": "이미지 제거",
-      "upload": "이미지 업로드"
+      "options": "이미지 옵션",
+      "invalidType": "PNG, JPEG 또는 WebP 이미지를 선택하세요.",
+      "tooLarge": "10MB 이하의 이미지를 선택하세요.",
+      "loadFailed": "이미지를 열지 못했습니다. 다시 시도하세요.",
+      "saveFailed": "이미지를 저장하지 못했습니다. 다시 시도하세요.",
+      "cropTitle": "이미지 자르기",
+      "cropDescription": "드래그하거나 화살표 키로 위치를 조정하세요. 슬라이더나 스크롤로 확대/축소하세요.",
+      "cropArea": "자르기 영역",
+      "zoom": "확대/축소",
+      "zoomIn": "확대",
+      "zoomOut": "축소",
+      "reset": "초기화",
+      "cancel": "취소",
+      "save": "저장"
     },
     "keyValue": {
       "addLine": "줄 추가",
@@ -15885,10 +15915,6 @@
         "copyButton": "token 복사",
         "description": "계속하기 전에 이 token을 저장하세요. 다시 표시되지 않습니다.",
         "title": "액세스 token"
-      },
-      "upsell": {
-        "description": "액세스 token을 사용하려면 유료 구독이 활성 상태여야 합니다.",
-        "upgradeButton": "요금제 업그레이드"
       }
     },
     "appearance": {
@@ -16198,10 +16224,6 @@
         }
       },
       "photo": {
-        "errors": {
-          "tooLarge": "10MB 이하의 이미지를 선택하세요.",
-          "invalidType": "PNG, JPEG 또는 WebP 이미지를 선택하세요."
-        },
         "description": "PNG, JPEG 또는 WebP, 최대 10MB.",
         "toasts": {
           "updateFailed": "프로필 사진을 업데이트하지 못했습니다. 다시 시도하세요."
@@ -16212,40 +16234,6 @@
         },
         "uploadButton": {
           "ariaLabel": "프로필 사진 업로드"
-        },
-        "menu": {
-          "label": "프로필 사진 옵션",
-          "replace": {
-            "label": "사진 바꾸기"
-          },
-          "remove": {
-            "label": "삭제"
-          }
-        },
-        "cropModal": {
-          "title": "사진 자르기",
-          "description": "드래그하거나 화살표 키로 위치를 조정하세요. 슬라이더나 스크롤로 확대/축소하세요.",
-          "area": {
-            "ariaLabel": "자르기 영역"
-          },
-          "zoom": {
-            "ariaLabel": "확대/축소"
-          },
-          "zoomIn": {
-            "ariaLabel": "확대"
-          },
-          "zoomOut": {
-            "ariaLabel": "축소"
-          },
-          "reset": {
-            "label": "초기화"
-          },
-          "cancel": {
-            "label": "취소"
-          },
-          "save": {
-            "label": "저장"
-          }
         }
       },
       "preferredName": {
@@ -16470,9 +16458,6 @@
         },
         "serviceStatus": {
           "label": "서비스 상태"
-        },
-        "sandboxStatus": {
-          "label": "샌드박스 상태"
         },
         "aiProviders": {
           "label": "AI 제공자"

@@ -31,7 +31,7 @@ The gateway does not replace your model-provider configuration. An administrator
 
 You need all of the following:
 
-- Your workspace is on the Business or Enterprise plan, or on Onyx Cloud.
+- Your workspace is on the Enterprise plan or on Onyx Cloud.
 - An Onyx admin has configured a language model and enabled it.
 - Your Onyx account has access to that model.
 - A Personal Access Token (PAT) with the **LLM Gateway: Use** (`use:llm_gateway`) scope.
@@ -242,11 +242,11 @@ Both default to on.
 
 | Error | What to check |
 | --- | --- |
-| `401` or `403` | Use a PAT with the **LLM Gateway: Use** scope. A full-access token, an API key, or a browser session is rejected. Check that the user still has model access. |
-| `402` | The workspace plan does not include the gateway. Upgrade to Business or Enterprise. |
-| `FEATURE_DISABLED` | An administrator turned the gateway off in **Admin Panel → LLM Gateway**. |
-| Model not found (`404`) | Copy the model ID again from **Settings → 3rd Party Access → LLM Gateway**. The provider ID is part of the identifier. |
-| Rate limited (`429`) | Ask an administrator to review the user, group, or workspace spending limit in **Admin Panel → Usage → Spending Limits**. |
+| `401` or `403` | Use a PAT with the **LLM Gateway — Use** scope. A full-access token, an API key, or a browser session is rejected. Check that the user still has model access. |
+| `402` | The workspace plan does not include the gateway. Upgrade to Enterprise. |
+| `FEATURE_DISABLED` | An administrator turned the gateway off in **Admin Panel** > **LLM Gateway**. |
+| Model not found (`404`) | Copy the model ID again from **Settings** > **3rd Party Access** > **LLM Gateway**. The provider ID is part of the identifier. |
+| Rate limited (`429`) | Ask an administrator to review the user, group, or workspace spending limit in **Admin Panel** > **Usage**. |
 | Model unavailable | Ask an administrator to configure the provider or enable the model in **Admin Panel → AI Providers**. |
 | Wrong token counts | `count_tokens` falls back to a rough local estimate when the provider cannot be reached. |
 

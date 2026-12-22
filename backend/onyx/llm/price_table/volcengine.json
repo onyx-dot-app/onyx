@@ -1,6 +1,39 @@
 {
   "aliases": {},
   "models": {
+    "coze-2-2-turbo-261215": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.02234,
+        "input": 0.44689,
+        "input_audio": 6.70339,
+        "output": 2.23446
+      },
+      "family": "coze-turbo",
+      "limit": {
+        "context": 1048576,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Coze 2.2 Turbo",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-16",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "deepseek-v4-1-flash-260910": {
       "attachment": true,
       "cost": {
@@ -65,6 +98,38 @@
       "temperature": true,
       "tool_call": true
     },
+    "deepseek-v4-1-flash-261214": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.00298,
+        "input": 0.14922,
+        "output": 0.59686
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "input": 1048576,
+        "output": 393216
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "DeepSeek V4.1 Flash 1214",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-14",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "deepseek-v4-1-flash-economy-261017": {
       "attachment": true,
       "cost": {
@@ -93,6 +158,38 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-10-17",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "deepseek-v4-1-flash-economy-261214": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.00239,
+        "input": 0.11937,
+        "output": 0.47749
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "input": 1048576,
+        "output": 393216
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "DeepSeek V4.1 Flash 1214 Economy",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-14",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -698,6 +795,78 @@
       "temperature": true,
       "tool_call": true
     },
+    "doubao-seed-2-2-turbo-261215": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.02238,
+        "input": 0.44765,
+        "input_audio": 6.71468,
+        "output": 2.23823
+      },
+      "family": "seed-turbo",
+      "limit": {
+        "context": 1048576,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Seed 2.2 Turbo",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-16",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "doubao-seed-character-251128": {
+      "attachment": false,
+      "cost": {
+        "cache_read": 0.02383,
+        "input": 0.11917,
+        "output": 0.29793,
+        "tiers": [
+          {
+            "cache_read": 0.02383,
+            "input": 0.17876,
+            "output": 0.89378,
+            "tier": {
+              "size": 32768,
+              "type": "context"
+            }
+          }
+        ]
+      },
+      "family": "seed",
+      "limit": {
+        "context": 131072,
+        "input": 98304,
+        "output": 32768
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Seed Character 251128",
+      "open_weights": false,
+      "reasoning": false,
+      "release_date": "2026-04",
+      "temperature": true,
+      "tool_call": true
+    },
     "doubao-seed-character-260628": {
       "attachment": true,
       "cost": {
@@ -744,9 +913,10 @@
     "doubao-seed-evolving": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.17812,
-        "input": 0.8906,
-        "output": 4.45301
+        "cache_read": 0.02238,
+        "input": 0.44765,
+        "input_audio": 6.71468,
+        "output": 2.23823
       },
       "family": "seed",
       "limit": {
@@ -758,6 +928,7 @@
         "input": [
           "text",
           "image",
+          "audio",
           "video",
           "pdf"
         ],

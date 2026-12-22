@@ -5,6 +5,7 @@ from collections.abc import Callable, Iterator
 from uuid import uuid4
 
 import httpx2
+import pytest
 
 from ee.onyx.db.user_tenant_mapping import get_tenant_id_for_email
 from onyx.chat.run_store import RESUME_FAILED_MESSAGE
@@ -24,6 +25,7 @@ from onyx.server.query_and_chat.streaming_models import (
     PacketObj,
     ToolApprovalRequest,
 )
+from onyx.utils.url import OutboundSSRFParams
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.mock_llm import (
     MOCK_LLM_API_KEY,
@@ -44,6 +46,21 @@ _SCHEDULE = (
     "BEGIN:VEVENT\nDTSTART;TZID=Europe/Berlin:20300107T090000\n"
     "RRULE:FREQ=WEEKLY;BYDAY=MO\nEND:VEVENT"
 )
+
+
+@pytest.fixture
+def _llm_reaches_loopback(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The mock LLM listens on loopback, which multi-tenant refuses for an
+    admin-configured base URL. The api_server runs in this process, so this
+    gives its LiteLLM requests the self-hosted policy for one test."""
+    monkeypatch.setattr(
+        "onyx.llm.litellm_singleton.ssrf_guard._POLICY",
+        OutboundSSRFParams(
+            allow_private_network=True,
+            block_loopback_and_link_local=False,
+            block_link_local_only=True,
+        ),
+    )
 
 
 def _use_mock_llm(tenant_id: str, api_base: str) -> None:
@@ -82,6 +99,7 @@ def _packets(response: httpx2.Response) -> Iterator[tuple[str, PacketObj]]:
 
 def test_approved_tool_call_continues_the_response(
     reset_multitenant: None,  # noqa: ARG001
+    _llm_reaches_loopback: None,
     new_mock_llm_script: Callable[[], MockLLMScript],
     streaming_api: str,
 ) -> None:

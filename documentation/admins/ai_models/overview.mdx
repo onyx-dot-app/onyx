@@ -173,7 +173,7 @@ Each provider has a **Models Access** setting:
 See [Language Model Access Controls](/admins/advanced_configs/llm_access_controls) for details.
 
 <Note>
-  Restricting a provider to user groups requires the Business tier or higher. Agent restrictions are available in every edition.
+  Restricting a provider to user groups requires the Enterprise plan. Agent restrictions are available in every edition.
 </Note>
 
 Voice runs outside agents, so you cannot limit a provider to agents while it has a selected voice model or holds the default speech-to-text or text-to-speech model. To limit chat models to agents, first move or clear the voice defaults that the provider holds, then deselect all of its voice models.
@@ -189,5 +189,5 @@ Some tasks use their own model setting instead of the default chat model:
 Onyx can also serve the models you configure here to other tools through an OpenAI- and Anthropic-compatible API. Users authenticate with a personal access token, and Onyx applies the same model access rules. Turn it on or off under **LLM Gateway** in the Admin Panel. See the [LLM Gateway guide](/developers/guides/llm_gateway).
 
 <Note>
-  The LLM Gateway requires the Business tier or higher.
+  The LLM Gateway requires the Enterprise plan.
 </Note>

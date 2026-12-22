@@ -11,7 +11,7 @@ The Egnyte connector indexes the files in your Egnyte domain. You can index the 
 | --- | --- |
 | Files | Onyx indexes the file name, path, and the text of supported document types. It skips images. |
 | Folders | Onyx keeps the folder hierarchy for browsing and filtering. |
-| Permissions | Optional on the Business and Enterprise plans and on Onyx Cloud. **Sync with Egnyte** mirrors Egnyte folder permissions. |
+| Permissions | Optional on Onyx Cloud and Enterprise Edition. **Sync with Egnyte** mirrors Egnyte folder permissions. |
 
 Onyx checks Egnyte for new and changed files every 30 minutes by default. You can change **Refresh Every** on the connector. On each check, the connector lists every folder in scope, then downloads only the changed files.
 
@@ -59,7 +59,7 @@ The access token needs these Egnyte scopes:
     Enter a **Folder Path** such as `/Shared/Documents` to index one folder and its subfolders. Leave it empty to index everything.
   </Step>
   <Step title="Choose document access">
-    Under **Document Access**, select **Everyone in Your Organization**, **Specific Groups**, or **Sync with Egnyte**. **Specific Groups** and **Sync with Egnyte** are available on the Business and Enterprise plans and on Onyx Cloud. Then click **Create Connector**.
+    Under **Document Access**, select **Everyone in Your Organization**, **Specific Groups**, or **Sync with Egnyte**. **Specific Groups** and **Sync with Egnyte** are available on Onyx Cloud and Enterprise Edition. Then click **Create Connector**.
   </Step>
 </Steps>
 

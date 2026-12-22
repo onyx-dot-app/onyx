@@ -166,12 +166,12 @@ describe("DocumentAccessField", () => {
     );
   });
 
-  it("lists the Business options locked under an upgrade link below Business", async () => {
+  it("lists the Enterprise options locked under an upgrade link below Enterprise", async () => {
     mockedUseTierAtLeast.mockReturnValue(false);
     const user = setupUser();
     renderForm(ValidSources.Confluence as ConfigurableSources);
 
-    expect(screen.getByText("Business Plan")).toBeInTheDocument();
+    expect(screen.getByText("Enterprise Plan")).toBeInTheDocument();
     await user.click(screen.getByRole("combobox"));
 
     const everyone = screen.getByRole("option", { name: /Everyone/ });
@@ -183,7 +183,9 @@ describe("DocumentAccessField", () => {
     expect(
       screen.getByRole("option", { name: /Upgrade Plan/ })
     ).toHaveAttribute("href", "/admin/billing");
-    expect(screen.getByText("Available for Business Plan")).toBeInTheDocument();
+    expect(
+      screen.getByText("Available for Enterprise Plan")
+    ).toBeInTheDocument();
     expect(screen.getByTestId("access-type")).toHaveTextContent("public");
   });
 });

@@ -1,9 +1,7 @@
 "use client";
 
-import * as SliderPrimitive from "@radix-ui/react-slider";
 import { Text, Tooltip } from "@opal/components";
 import { Section } from "@opal/layouts";
-import { cn } from "@opal/utils";
 import type { IconFunctionComponent } from "@opal/types";
 import { Disabled } from "@opal/core";
 import { ReasoningEffortOverride } from "@/lib/languageModels/types";
@@ -75,66 +73,6 @@ export function formatContextWindow(tokens: number): string {
   if (tokens >= 1_000_000)
     return `${(tokens / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
   return tokens >= 1000 ? `${Math.round(tokens / 1000)}K` : `${tokens}`;
-}
-
-const SLIDER_THUMB_CLASS =
-  "block size-3 rounded-full bg-background-neutral-light-00 shadow-[0_0_2px_1px_rgba(0,0,0,0.15)] focus:outline-none";
-const SLIDER_TRACK_CLASS =
-  "h-1.5 w-full overflow-hidden rounded bg-background-tint-02";
-const SLIDER_FILL_CLASS = "h-full bg-theme-primary-05";
-
-interface PaneSliderProps {
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  disabled?: boolean;
-  /** 16px-tall variant matching the mock's popover sliders. */
-  compact?: boolean;
-  /** The thumb's accessible name. */
-  "aria-label"?: string;
-  onValueChange: (value: number) => void;
-  onValueCommit?: (value: number) => void;
-}
-
-export function PaneSlider({
-  value,
-  min,
-  max,
-  step,
-  disabled,
-  compact,
-  "aria-label": ariaLabel,
-  onValueChange,
-  onValueCommit,
-}: PaneSliderProps) {
-  return (
-    <SliderPrimitive.Root
-      className={cn(
-        "relative flex w-full cursor-pointer touch-none select-none items-center",
-        compact ? "h-4" : "h-7"
-      )}
-      value={[value]}
-      min={min}
-      max={max}
-      step={step}
-      disabled={disabled}
-      onValueChange={(vals) => vals[0] !== undefined && onValueChange(vals[0])}
-      onValueCommit={(vals) =>
-        vals[0] !== undefined && onValueCommit?.(vals[0])
-      }
-    >
-      <SliderPrimitive.Track
-        className={cn(SLIDER_TRACK_CLASS, "relative grow")}
-      >
-        <SliderPrimitive.Range className={cn(SLIDER_FILL_CLASS, "absolute")} />
-      </SliderPrimitive.Track>
-      <SliderPrimitive.Thumb
-        className={SLIDER_THUMB_CLASS}
-        aria-label={ariaLabel}
-      />
-    </SliderPrimitive.Root>
-  );
 }
 
 interface SettingRowProps {

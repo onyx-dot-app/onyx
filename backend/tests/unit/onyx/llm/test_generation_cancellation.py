@@ -149,7 +149,7 @@ def test_stream_cancellation_preserves_partial_text_and_closes_client() -> None:
                     signal.cancel()
                 if isinstance(event, GenerationErrorEvent):
                     errors.append(event)
-        handler.return_value.close.assert_called_once()
+        handler.return_value.client.close.assert_called_once()
     assert message.text == "partial"
     assert message.stop_reason == "aborted"
     assert len(errors) == 1

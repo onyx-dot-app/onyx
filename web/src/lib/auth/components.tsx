@@ -29,12 +29,12 @@ import {
   passwordHasDigit,
   passwordHasSpecialChar,
   passwordMeetsLengthRequirements,
+  showsForgotPassword,
 } from "@/lib/auth/utils";
 import { AuthLayouts, Content, InputVertical, toast } from "@opal/layouts";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 import PasswordInputTypeInField from "@/refresh-components/form/PasswordInputTypeInField";
 import { markdown } from "@opal/utils";
-import { NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED } from "@/lib/constants";
 
 interface AuthenticationShellProps {
   children: React.ReactNode;
@@ -460,7 +460,7 @@ export function EmailPasswordForm({
                   title={t("emailPasswordForm.password.label")}
                   withLabel="password"
                   rightChildren={
-                    NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED &&
+                    showsForgotPassword(authTypeMetadata) &&
                     !isSignup &&
                     !errors.email &&
                     !!values.email

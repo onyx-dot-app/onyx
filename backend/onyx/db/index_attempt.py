@@ -419,6 +419,10 @@ def get_all_index_attempts_by_status(
     return list(new_attempts.all())
 
 
+class IndexAttemptAlreadyStartedError(RuntimeError):
+    """Another delivery of the attempt's docfetching task started it first."""
+
+
 def transition_attempt_to_in_progress(
     index_attempt_id: int,
     db_session: Session,
@@ -437,7 +441,7 @@ def transition_attempt_to_in_progress(
             )
 
         if attempt.status != IndexingStatus.NOT_STARTED:
-            raise RuntimeError(
+            raise IndexAttemptAlreadyStartedError(
                 f"Indexing attempt with ID '{index_attempt_id}' is not in NOT_STARTED status. "
                 f"Current status is '{attempt.status}'."
             )

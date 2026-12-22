@@ -1,5 +1,6 @@
 "use client";
 
+import "@/lib/app/components/styles.css";
 import { Text } from "@opal/components";
 import { useTranslations } from "next-intl";
 import { useSettings } from "@/lib/settings/hooks";
@@ -10,6 +11,11 @@ import { SvgOnyxLogo, SvgOnyxLogoWordmark, SvgOnyxWordmark } from "@opal/logos";
 import { IconProps } from "@opal/types";
 
 export type LogoProps = IconProps;
+
+/** The size of the custom logo, read by `.app-logo` in styles.css. */
+function logoSizeVar(px: number): Record<`--${string}`, string> {
+  return { "--app-logo-size": `${px}px` };
+}
 
 /**
  * The app mark alone: the uploaded custom logo when one is set, the Onyx
@@ -33,17 +39,10 @@ export function Logo({ size, className, style }: LogoProps) {
 
   return (
     <div
-      className={cn(
-        "aspect-square rounded-full overflow-hidden relative shrink-0",
-        className
-      )}
-      style={{ height: resolvedSize, ...style }}
+      className={cn("app-logo", className)}
+      style={{ ...logoSizeVar(resolvedSize), ...style }}
     >
-      <img
-        alt={t("logo.image.alt")}
-        src={logoUrl}
-        className="object-cover object-center w-full h-full"
-      />
+      <img alt={t("logo.image.alt")} src={logoUrl} />
     </div>
   );
 }

@@ -18,21 +18,24 @@
         "image": 0.018
       },
       "mode": "image_generation",
-      "name": "ByteDance-Seed/Seedream-3.0"
+      "name": "ByteDance-Seed/Seedream-3.0",
+      "status": "deprecated"
     },
     "ByteDance-Seed/Seedream-4.0": {
       "cost": {
         "image": 0.03
       },
       "mode": "image_generation",
-      "name": "ByteDance-Seed/Seedream-4.0"
+      "name": "ByteDance-Seed/Seedream-4.0",
+      "status": "deprecated"
     },
     "ByteDance/Seedream-5.0-lite": {
       "cost": {
         "image": 0.035
       },
       "mode": "image_generation",
-      "name": "ByteDance/Seedream-5.0-lite"
+      "name": "ByteDance/Seedream-5.0-lite",
+      "status": "deprecated"
     },
     "LiquidAI/LFM2-24B-A2B": {
       "attachment": false,
@@ -216,21 +219,24 @@
         "image": 0.0058
       },
       "mode": "image_generation",
-      "name": "Qwen/Qwen-Image"
+      "name": "Qwen/Qwen-Image",
+      "status": "deprecated"
     },
     "Qwen/Qwen-Image-2.0": {
       "cost": {
         "image": 0.035
       },
       "mode": "image_generation",
-      "name": "Qwen/Qwen-Image-2.0"
+      "name": "Qwen/Qwen-Image-2.0",
+      "status": "deprecated"
     },
     "Qwen/Qwen-Image-2.0-Pro": {
       "cost": {
         "image": 0.075
       },
       "mode": "image_generation",
-      "name": "Qwen/Qwen-Image-2.0-Pro"
+      "name": "Qwen/Qwen-Image-2.0-Pro",
+      "status": "deprecated"
     },
     "Qwen/Qwen2.5-7B-Instruct-Turbo": {
       "attachment": false,
@@ -560,14 +566,16 @@
         "image": 0.0049
       },
       "mode": "image_generation",
-      "name": "RunDiffusion/Juggernaut-pro-flux"
+      "name": "RunDiffusion/Juggernaut-pro-flux",
+      "status": "deprecated"
     },
     "Rundiffusion/Juggernaut-Lightning-Flux": {
       "cost": {
         "image": 0.0017
       },
       "mode": "image_generation",
-      "name": "Rundiffusion/Juggernaut-Lightning-Flux"
+      "name": "Rundiffusion/Juggernaut-Lightning-Flux",
+      "status": "deprecated"
     },
     "Salesforce/Llama-Rank-V1": {
       "cost": {
@@ -586,44 +594,52 @@
         "image": 0.03
       },
       "mode": "image_generation",
-      "name": "Wan-AI/Wan2.6-image"
+      "name": "Wan-AI/Wan2.6-image",
+      "status": "deprecated"
     },
     "black-forest-labs/FLUX.1-kontext-max": {
       "mode": "image_generation",
-      "name": "black-forest-labs/FLUX.1-kontext-max"
+      "name": "black-forest-labs/FLUX.1-kontext-max",
+      "status": "deprecated"
     },
     "black-forest-labs/FLUX.1-kontext-pro": {
       "mode": "image_generation",
-      "name": "black-forest-labs/FLUX.1-kontext-pro"
+      "name": "black-forest-labs/FLUX.1-kontext-pro",
+      "status": "deprecated"
     },
     "black-forest-labs/FLUX.1.1-pro": {
       "mode": "image_generation",
-      "name": "black-forest-labs/FLUX.1.1-pro"
+      "name": "black-forest-labs/FLUX.1.1-pro",
+      "status": "deprecated"
     },
     "black-forest-labs/FLUX.2-dev": {
       "cost": {
         "image": 0.0154
       },
       "mode": "image_generation",
-      "name": "black-forest-labs/FLUX.2-dev"
+      "name": "black-forest-labs/FLUX.2-dev",
+      "status": "deprecated"
     },
     "black-forest-labs/FLUX.2-flex": {
       "cost": {
         "image": 0.03
       },
       "mode": "image_generation",
-      "name": "black-forest-labs/FLUX.2-flex"
+      "name": "black-forest-labs/FLUX.2-flex",
+      "status": "deprecated"
     },
     "black-forest-labs/FLUX.2-max": {
       "mode": "image_generation",
-      "name": "black-forest-labs/FLUX.2-max"
+      "name": "black-forest-labs/FLUX.2-max",
+      "status": "deprecated"
     },
     "black-forest-labs/FLUX.2-pro": {
       "cost": {
         "image": 0.03
       },
       "mode": "image_generation",
-      "name": "black-forest-labs/FLUX.2-pro"
+      "name": "black-forest-labs/FLUX.2-pro",
+      "status": "deprecated"
     },
     "canopylabs/orpheus-3b-0.1-ft": {
       "mode": "audio_speech",
@@ -636,7 +652,8 @@
     },
     "cartesia/sonic-3": {
       "mode": "audio_speech",
-      "name": "cartesia/sonic-3"
+      "name": "cartesia/sonic-3",
+      "status": "deprecated"
     },
     "deepseek-ai/DeepSeek-R1": {
       "attachment": false,
@@ -900,6 +917,96 @@
       "temperature": true,
       "tool_call": true
     },
+    "deepseek-ai/DeepSeek-V4.1-Flash-1214": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.0048,
+        "input": 0.24,
+        "output": 0.96
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 384000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-14",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "deepseek-ai/DeepSeek-V4.1-Flash-1214-fast": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.0096,
+        "input": 0.48,
+        "output": 1.92
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 384000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "DeepSeek V4.1 Flash 1214 Fast",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-14",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "deepseek-ai/DeepSeek-V4.1-Flash-1214-spot": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.0012,
+        "input": 0.06,
+        "output": 0.24
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 384000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "DeepSeek V4.1 Flash 1214 Spot",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-14",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "elorian-labs/glimpse-1.0": {
       "attachment": true,
       "cost": {
@@ -963,28 +1070,32 @@
         "image": 0.039
       },
       "mode": "image_generation",
-      "name": "google/flash-image-2.5"
+      "name": "google/flash-image-2.5",
+      "status": "deprecated"
     },
     "google/flash-image-3.1": {
       "cost": {
         "image": 0.04657
       },
       "mode": "image_generation",
-      "name": "google/flash-image-3.1"
+      "name": "google/flash-image-3.1",
+      "status": "deprecated"
     },
     "google/flash-image-3.1-lite": {
       "cost": {
         "image": 0.069
       },
       "mode": "image_generation",
-      "name": "google/flash-image-3.1-lite"
+      "name": "google/flash-image-3.1-lite",
+      "status": "deprecated"
     },
     "google/gemini-3-pro-image": {
       "cost": {
         "image": 0.134
       },
       "mode": "image_generation",
-      "name": "google/gemini-3-pro-image"
+      "name": "google/gemini-3-pro-image",
+      "status": "deprecated"
     },
     "hexgrad/Kokoro-82M": {
       "mode": "audio_speech",
@@ -995,14 +1106,16 @@
         "image": 0.06
       },
       "mode": "image_generation",
-      "name": "ideogram/ideogram-3.0"
+      "name": "ideogram/ideogram-3.0",
+      "status": "deprecated"
     },
     "ideogram/ideogram-4.0": {
       "cost": {
         "image": 0.06
       },
       "mode": "image_generation",
-      "name": "ideogram/ideogram-4.0"
+      "name": "ideogram/ideogram-4.0",
+      "status": "deprecated"
     },
     "meta-llama/Llama-3.3-70B-Instruct-Turbo": {
       "attachment": false,
@@ -1241,14 +1354,16 @@
         "image": 0.034
       },
       "mode": "image_generation",
-      "name": "openai/gpt-image-1.5"
+      "name": "openai/gpt-image-1.5",
+      "status": "deprecated"
     },
     "openai/gpt-image-2": {
       "cost": {
         "image": 0.053
       },
       "mode": "image_generation",
-      "name": "openai/gpt-image-2"
+      "name": "openai/gpt-image-2",
+      "status": "deprecated"
     },
     "openai/gpt-oss-120b": {
       "attachment": false,
@@ -1292,7 +1407,8 @@
         "image": 0.00225
       },
       "mode": "image_generation",
-      "name": "prunaai/p-image-ideogram"
+      "name": "prunaai/p-image-ideogram",
+      "status": "deprecated"
     },
     "reflection/Beam-1.0-501B-A23B": {
       "attachment": false,
@@ -1357,7 +1473,8 @@
         "image": 0.0019
       },
       "mode": "image_generation",
-      "name": "stabilityai/stable-diffusion-xl-base-1.0"
+      "name": "stabilityai/stable-diffusion-xl-base-1.0",
+      "status": "deprecated"
     },
     "stepfun-ai/Step-5": {
       "attachment": true,

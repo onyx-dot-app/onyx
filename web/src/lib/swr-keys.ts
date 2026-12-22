@@ -90,6 +90,7 @@ export const SWR_KEYS = {
   serviceStatusOpenSearch: "/api/admin/service-status/opensearch",
   serviceStatusSearches: "/api/admin/service-status/opensearch/searches",
   serviceStatusWorkers: "/api/admin/service-status/workers",
+  sandboxStatus: "/api/admin/sandbox/status",
   version: "/api/version",
 
   suggestedQuestions: (agentId: number, seed: number) =>

@@ -369,7 +369,7 @@ def streaming_api(_test_client: TestClient) -> Iterator[str]:
 @pytest.fixture(scope="session", autouse=True)
 def seed_dev_license_for_session(initialize_db: None) -> None:  # noqa: ARG001
     # ``reset_postgres`` re-seeds the dev license after every wipe, but tests
-    # that don't take the ``reset`` fixture would otherwise hit Business-tier
+    # that don't take the ``reset`` fixture would otherwise hit Enterprise-tier
     # endpoints (e.g. /admin/api-key) with no License row and 402. Seed once at
     # session start; no-op when ONYX_DEV_LICENSE is unset. Skip in multi-tenant
     # mode: License rows live in tenant schemas, and the public-schema session
