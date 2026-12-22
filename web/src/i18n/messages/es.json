@@ -7213,7 +7213,8 @@
         },
         "passwordLockdown": {
           "description": "Todos inician sesión y se registran solo mediante SSO. Requiere al menos un proveedor de SSO activado.",
-          "title": "Desactivar el inicio de sesión y el registro con contraseña"
+          "title": "Desactivar el inicio de sesión y el registro con contraseña",
+          "noProviderTooltip": "Active primero un proveedor de SSO. Sin él, nadie puede iniciar sesión cuando el inicio de sesión con contraseña está desactivado. Consulte [Proveedores de SSO](/admin/sso-providers)."
         },
         "renamedClaim": {
           "description": "Permite que los usuarios cuyo correo electrónico fue renombrado inicien sesión con otro proveedor en la cuenta que tiene su correo actual, cuando esa cuenta ya no tiene ningún vínculo con un proveedor. Active esto solo mientras migra usuarios desde un proveedor SSO eliminado.",
@@ -8152,7 +8153,8 @@
             "title": "{count, plural, one {# usuario quedará bloqueado} other {# usuarios quedarán bloqueados}}",
             "description": "Este proveedor es su única forma de iniciar sesión. Ya no podrán iniciar sesión hasta que lo active de nuevo.",
             "more": "{count, plural, one {y # usuario más} other {y # usuarios más}}",
-            "emailColumn": "Correo electrónico"
+            "show": "Mostrar usuarios",
+            "hide": "Ocultar usuarios"
           }
         }
       },

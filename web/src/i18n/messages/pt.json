@@ -7213,7 +7213,8 @@
         },
         "passwordLockdown": {
           "description": "Todos entram e se cadastram somente por SSO. Requer pelo menos um provedor de SSO ativado.",
-          "title": "Desativar login e cadastro por senha"
+          "title": "Desativar login e cadastro por senha",
+          "noProviderTooltip": "Ative primeiro um provedor de SSO. Sem ele, ninguém pode entrar quando o login por senha está desativado. Consulte [Provedores de SSO](/admin/sso-providers)."
         },
         "renamedClaim": {
           "description": "Permite que usuários cujo e-mail foi renomeado entrem por outro provedor na conta que tem seu e-mail atual, quando essa conta não tem mais vínculo com um provedor. Ative apenas enquanto migra usuários de um provedor SSO excluído.",
@@ -8152,7 +8153,8 @@
             "title": "{count, plural, one {# usuário ficará bloqueado} other {# usuários ficarão bloqueados}}",
             "description": "Este provedor é a única forma de eles entrarem. Eles não poderão mais entrar até que você o ative de novo.",
             "more": "{count, plural, one {e mais # usuário} other {e mais # usuários}}",
-            "emailColumn": "E-mail"
+            "show": "Mostrar usuários",
+            "hide": "Ocultar usuários"
           }
         }
       },

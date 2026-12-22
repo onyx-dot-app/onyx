@@ -7,11 +7,12 @@ import {
   Button,
   Card,
   CopyButton,
+  FoldButton,
   MessageCard,
   InputSwitch,
   SelectCard,
-  Table,
-  type TableColumn,
+  ShadowDiv,
+  Tag,
   Text,
   useCreateModal,
 } from "@opal/components";
@@ -43,6 +44,7 @@ import { Tier } from "@/lib/tiers/types";
 import type { SSOProviderResponse } from "@/lib/sso/types";
 import { tierAtLeast } from "@/lib/tiers/utils";
 import {
+  useLoadSSOProviderHandoff,
   useSSOProviderHandoff,
   useSSOProviderEnabledLock,
   useSSOProviders,
@@ -105,10 +107,6 @@ interface SSOProviderCardProps {
   provider: SSOProviderResponse;
 }
 
-interface StrandedUserRow {
-  email: string;
-}
-
 interface SSOProviderUsersProps {
   provider: SSOProviderResponse;
 }
@@ -122,6 +120,7 @@ function SSOProviderStrandedUsers({ provider }: SSOProviderUsersProps) {
   const t = useTranslations("admin.ssoProviders.modals.disableProvider");
   const tCounts = useTranslations("admin.ssoProviders.modals.deleteProvider");
   const { data: handoff, error } = useSSOProviderHandoff(provider.id);
+  const [open, setOpen] = useState(false);
 
   if (error) {
     return (
@@ -150,41 +149,49 @@ function SSOProviderStrandedUsers({ provider }: SSOProviderUsersProps) {
     );
   }
   const unlisted = handoff.stranded_users - handoff.stranded_user_emails.length;
-  const columns: TableColumn<StrandedUserRow>[] = [
-    { kind: "qualifier", content: "icon", icon: () => SvgUser },
-    {
-      kind: "data",
-      field: "email",
-      title: t("stranded.emailColumn"),
-      truncate: true,
-    },
-  ];
+  const foldLabel = t(open ? "stranded.hide" : "stranded.show");
   return (
-    <Section gap={2} alignItems="stretch" height="fit">
-      <MessageCard
-        outerPadding={1}
-        innerPadding={1}
-        variant="warning"
-        title={t("stranded.title", { count: handoff.stranded_users })}
-        description={t("stranded.description")}
-      />
-      <Table
-        label={t("stranded.emailColumn")}
-        items={handoff.stranded_user_emails.map((email) => ({ email }))}
-        columns={columns}
-        getRowId={(row) => row.email}
-        pageSize={false}
-        size={2.25}
-        height="12rem"
-      />
-      {unlisted > 0 && (
-        <InputPadder>
-          <Text as="p" color="text-03">
-            {t("stranded.more", { count: unlisted })}
-          </Text>
-        </InputPadder>
-      )}
-    </Section>
+    <MessageCard
+      outerPadding={1}
+      innerPadding={1}
+      variant="warning"
+      title={t("stranded.title", { count: handoff.stranded_users })}
+      description={t("stranded.description")}
+      rightChildren={
+        <FoldButton
+          open={open}
+          size="md"
+          tooltip={foldLabel}
+          aria-label={foldLabel}
+          onClick={() => setOpen((current) => !current)}
+        />
+      }
+      // Folded by default: the users show when the admin asks for them.
+      bottomChildren={
+        open ? (
+          <ShadowDiv variant="mask" className="max-h-40">
+            <Section
+              flexDirection="row"
+              justifyContent="start"
+              alignItems="start"
+              height="fit"
+              gap={1}
+              padding={1}
+              wrap
+            >
+              {handoff.stranded_user_emails.map((email) => (
+                <Tag key={email} icon={SvgUser} title={email} truncate />
+              ))}
+              {unlisted > 0 && (
+                <Text as="p" color="text-03">
+                  {t("stranded.more", { count: unlisted })}
+                </Text>
+              )}
+            </Section>
+          </ShadowDiv>
+        ) : undefined
+      }
+    />
   );
 }
 
@@ -244,7 +251,10 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
   // save fails. `null` when no save runs.
   const [savingEnabled, setSavingEnabled] = useState<boolean | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const isPending = savingEnabled !== null || deleting;
+  // The check for stranded users that runs before the provider goes off.
+  const [checkingStranded, setCheckingStranded] = useState(false);
+  const loadHandoff = useLoadSSOProviderHandoff();
+  const isPending = savingEnabled !== null || deleting || checkingStranded;
   // Delete waits for the counts, fetched only while its confirmation is open.
   const { data: handoff, error: handoffError } = useSSOProviderHandoff(
     deleteModal.isOpen ? provider.id : null
@@ -268,6 +278,10 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
     // A flip made while a save runs is ignored: two enable writes must not
     // land out of order.
     if (isPending) return;
+    await saveEnabled(enabled);
+  }
+
+  async function saveEnabled(enabled: boolean): Promise<void> {
     setSavingEnabled(enabled);
     try {
       await setSSOProviderEnabled(provider.id, enabled);
@@ -277,6 +291,23 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
     } finally {
       setSavingEnabled(null);
     }
+  }
+
+  // Turning off strands the users who have no other provider. The warning
+  // shows only when there are such users, or when the check fails.
+  async function handleTurnOff(): Promise<void> {
+    if (isPending) return;
+    setCheckingStranded(true);
+    let strandedUsers: number | undefined;
+    try {
+      strandedUsers = (await loadHandoff(provider.id))?.stranded_users;
+    } catch {
+      strandedUsers = undefined;
+    } finally {
+      setCheckingStranded(false);
+    }
+    if (strandedUsers === 0) await saveEnabled(false);
+    else disableModal.toggle(true);
   }
 
   async function handleDelete(): Promise<void> {
@@ -428,7 +459,7 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
                 >
                   <InputSwitch
                     checked={savingEnabled ?? provider.enabled}
-                    loading={savingEnabled !== null}
+                    loading={savingEnabled !== null || checkingStranded}
                     disabled={enabledLock !== null}
                     tooltip={
                       enabledLock ? lockTooltips[enabledLock] : undefined
@@ -438,7 +469,7 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
                       // Turning off needs a confirmation: users lose this
                       // way to sign in.
                       if (enabled) void handleEnabledChange(true);
-                      else disableModal.toggle(true);
+                      else void handleTurnOff();
                     }}
                   />
                 </Section>

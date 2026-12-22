@@ -2,7 +2,7 @@ import type {
   SsoProviderHandoffResponse,
   SsoProviderRedirectUriTemplatesResponse,
 } from "@onyx-ai/shared/api";
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { SSOProviderResponse, SSOProviderType } from "@/lib/sso/types";
@@ -74,6 +74,22 @@ export function useSSOProviderHandoff(providerId: number | null) {
     providerId === null ? null : SWR_KEYS.adminSsoProviderHandoff(providerId),
     errorHandlingFetcher
   );
+}
+
+/**
+ * Loads a provider's handoff on request, and keeps it for
+ * `useSSOProviderHandoff`. For a decision made in a click handler.
+ */
+export function useLoadSSOProviderHandoff() {
+  const { mutate } = useSWRConfig();
+  return async (providerId: number) => {
+    const key = SWR_KEYS.adminSsoProviderHandoff(providerId);
+    return mutate<SsoProviderHandoffResponse>(
+      key,
+      errorHandlingFetcher<SsoProviderHandoffResponse>(key),
+      { revalidate: false }
+    );
+  };
 }
 
 /** Why the backend refuses to flip a provider's enabled switch. */

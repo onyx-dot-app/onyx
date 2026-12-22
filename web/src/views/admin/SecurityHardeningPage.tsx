@@ -30,6 +30,7 @@ import {
 } from "@opal/components";
 import { SvgLock } from "@opal/icons";
 import { markdown } from "@opal/utils";
+import { useSSOProviders } from "@/lib/sso/hooks";
 import { useSettings } from "@/lib/settings/hooks";
 import { usePlaygroundRestriction } from "@/lib/playground/hooks";
 import { PlaygroundRestrictedFeature } from "@/lib/playground/types";
@@ -186,6 +187,15 @@ export default function SecurityHardeningPage() {
       SWR_KEYS.adminSecuritySettings,
       errorHandlingFetcher
     );
+
+  // Mirrors the backend rule in onyx/server/security/store.py: password login
+  // cannot go off while no SSO provider is enabled. Not locked until the
+  // providers load, and never for turning password login back on.
+  const { data: ssoProviders } = useSSOProviders();
+  const passwordLockdownNeedsProvider =
+    settings?.password_auth_enabled === true &&
+    ssoProviders !== undefined &&
+    !ssoProviders.some((provider) => provider.enabled);
 
   // Invite-only lives in workspace settings, not SecuritySettings, so it has
   // its own save path.
@@ -511,11 +521,20 @@ export default function SecurityHardeningPage() {
                   onCheckedChange={(checked) =>
                     void saveSettings({ password_auth_enabled: !checked })
                   }
-                  disabled={pinnedFields.includes("password_auth_enabled")}
+                  disabled={
+                    pinnedFields.includes("password_auth_enabled") ||
+                    passwordLockdownNeedsProvider
+                  }
                   disabledTooltip={
                     pinnedFields.includes("password_auth_enabled")
                       ? t("jwt.pinnedField.description")
-                      : undefined
+                      : passwordLockdownNeedsProvider
+                        ? markdown(
+                            t(
+                              "authentication.passwordLockdown.noProviderTooltip"
+                            )
+                          )
+                        : undefined
                   }
                 />
               )}

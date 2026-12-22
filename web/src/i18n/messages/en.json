@@ -7213,7 +7213,8 @@
         },
         "passwordLockdown": {
           "description": "Everyone signs in and registers through SSO only. Requires at least one enabled SSO provider.",
-          "title": "Disable Password Login & Signup"
+          "title": "Disable Password Login & Signup",
+          "noProviderTooltip": "Turn on an SSO provider first. Without one, no one can sign in when password login is off. See [SSO Providers](/admin/sso-providers)."
         },
         "renamedClaim": {
           "description": "Let users whose email was renamed sign in through another provider to the account that holds their current email, when that account has no provider link left. Turn on only while moving users off a deleted SSO provider.",
@@ -8152,7 +8153,8 @@
             "title": "{count, plural, one {# user will be stranded} other {# users will be stranded}}",
             "description": "This provider is their only way to sign in. They will not be able to sign in anymore until you turn it on again.",
             "more": "{count, plural, one {and # more user} other {and # more users}}",
-            "emailColumn": "Email"
+            "show": "Show users",
+            "hide": "Hide users"
           }
         }
       },

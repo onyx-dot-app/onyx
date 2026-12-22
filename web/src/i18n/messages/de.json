@@ -7213,7 +7213,8 @@
         },
         "passwordLockdown": {
           "description": "Alle melden sich ausschließlich über SSO an und registrieren sich darüber. Erfordert mindestens einen aktivierten SSO-Anbieter.",
-          "title": "Anmeldung und Registrierung mit Passwort deaktivieren"
+          "title": "Anmeldung und Registrierung mit Passwort deaktivieren",
+          "noProviderTooltip": "Aktivieren Sie zuerst einen SSO-Anbieter. Ohne ihn kann sich niemand anmelden, wenn die Passwortanmeldung deaktiviert ist. Siehe [SSO-Anbieter](/admin/sso-providers)."
         },
         "renamedClaim": {
           "description": "Lässt Benutzer, deren E-Mail-Adresse umbenannt wurde, sich über einen anderen Anbieter beim Konto mit ihrer aktuellen E-Mail-Adresse anmelden, wenn dieses Konto keine Anbieterverknüpfung mehr hat. Nur während des Umzugs von einem gelöschten SSO-Anbieter einschalten.",
@@ -8152,7 +8153,8 @@
             "title": "{count, plural, one {# Benutzer wird ausgesperrt} other {# Benutzer werden ausgesperrt}}",
             "description": "Dieser Anbieter ist ihre einzige Anmeldemöglichkeit. Sie können sich nicht mehr anmelden, bis Sie ihn wieder aktivieren.",
             "more": "{count, plural, one {und # weiterer Benutzer} other {und # weitere Benutzer}}",
-            "emailColumn": "E-Mail"
+            "show": "Benutzer anzeigen",
+            "hide": "Benutzer ausblenden"
           }
         }
       },
