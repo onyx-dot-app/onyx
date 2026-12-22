@@ -50,17 +50,25 @@ _MOCK_APP_DIR = (
 _FILE_ID_PATTERN = re.compile(r"/(?:d|folders)/([A-Za-z0-9_-]+)")
 
 
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
 def start_mock_server(
     config: dict[str, Any] | None = None,
+    port: int | None = None,
 ) -> tuple[subprocess.Popen[bytes], str]:
-    """Starts the mock server on a free port and waits until it answers."""
+    """Starts the mock server on ``port`` (default: a free port) and waits
+    until it answers."""
     env = dict(os.environ)
     if config:
         env["MOCK_GDRIVE_CONFIG"] = json.dumps(config)
     # The server gets a bound socket. If it got only a port number, a server of
     # another test process could take the port first and answer in its place.
     with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
+        sock.bind(("127.0.0.1", port if port is not None else 0))
         port = sock.getsockname()[1]
         process = subprocess.Popen(
             [
