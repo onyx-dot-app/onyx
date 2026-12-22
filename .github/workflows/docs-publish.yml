@@ -208,12 +208,22 @@ jobs:
           status_id="$(curl -fsS -X POST -H "Authorization: Bearer $MINTLIFY_API_KEY" \
             "$api/update/$MINTLIFY_PROJECT_ID" | jq -r '.statusId')"
           for _ in $(seq 1 40); do
-            status="$(curl -fsS -H "Authorization: Bearer $MINTLIFY_API_KEY" \
-              "$api/update-status/$status_id" | jq -r '.status')"
+            update="$(curl -fsS -H "Authorization: Bearer $MINTLIFY_API_KEY" \
+              "$api/update-status/$status_id")"
+            status="$(jq -r '.status' <<<"$update")"
             echo "Mintlify deploy: $status"
             case "$status" in
               success) exit 0 ;;
-              failure) exit 1 ;;
+              # The push to docs/live starts its own Mintlify deploy, and Mintlify
+              # skips this one when that deploy already covers the commit.
+              skipped)
+                echo "::notice::Mintlify skipped this deploy: $(jq -r '.summary // "no summary"' <<<"$update")"
+                exit 0
+                ;;
+              failure)
+                echo "::error::Mintlify deploy failed: $(jq -r '.summary // "no summary"' <<<"$update")"
+                exit 1
+                ;;
             esac
             sleep 15
           done
