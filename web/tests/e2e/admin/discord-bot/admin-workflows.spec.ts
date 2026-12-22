@@ -37,12 +37,16 @@ test.describe("Admin Workflow E2E Flows", () => {
     await enabledSwitch.click();
     await expect(enabledSwitch).toHaveAttribute("aria-checked", "false");
 
+    const generalChannel = mockRegisteredGuild.channels.find(
+      (channel) => channel.channel_name === "general"
+    );
+    expect(generalChannel).toBeDefined();
     const updateRequest = adminPage.waitForRequest(
       (request) =>
         request
           .url()
-          .includes(
-            `/api/manage/admin/discord-bot/guilds/${mockRegisteredGuild.id}/channels/`
+          .endsWith(
+            `/api/manage/admin/discord-bot/guilds/${mockRegisteredGuild.id}/channels/${generalChannel?.id}`
           ) && request.method() === "PATCH"
     );
     await guildPage.updateButton.click();

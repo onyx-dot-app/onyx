@@ -71,13 +71,13 @@ test.describe("Guilds List Page", () => {
     // Set up response waiters before clicking
     const patchPromise = adminPage.waitForResponse(
       (response) =>
-        response.url().includes(guildUrl) &&
+        response.url().endsWith(guildUrl) &&
         response.request().method() === "PATCH"
     );
 
     const getPromise = adminPage.waitForResponse(
       (response) =>
-        response.url().includes(guildsListUrl) &&
+        response.url().endsWith(guildsListUrl) &&
         response.request().method() === "GET"
     );
 
