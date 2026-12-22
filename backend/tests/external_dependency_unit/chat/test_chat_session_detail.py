@@ -49,6 +49,7 @@ from onyx.db.models import (
     FileRecord,
     User,
 )
+from onyx.db.models import ToolCall as ToolCallRow
 from onyx.file_processing.file_types import PRESENTATION_MIME_TYPE
 from onyx.file_store.file_store import (
     FILE_SIZE_MISSING_SENTINEL,
@@ -60,6 +61,7 @@ from onyx.llm.models import AssistantMessage, ToolCall, ToolResultMessage
 from onyx.server.features.sandbox.models import session_workspace
 from onyx.server.query_and_chat import chat_backend
 from onyx.server.query_and_chat.models import ChatSessionDetailResponse
+from onyx.server.query_and_chat.streaming_models import OverallStop
 from onyx.tools.tool_implementations.sandbox.models import ArtifactAtPath, PublishedFile
 from onyx.utils.threadpool_concurrency import (
     TimeoutThread,
@@ -178,27 +180,7 @@ def test_a_step_that_saves_during_the_read_does_not_break_the_chat_detail(
     response = _add(db_session, question, MessageType.ASSISTANT)
     response.response_status = RunStatus.RUNNING
     db_session.commit()
-    call = ToolCall(id="call", name="lookup", arguments={})
-    record = ResponseRecord(
-        agent_id=str(chat.id),
-        run_id=str(response.id),
-        status=RunStatus.COMPLETE,
-        input_messages=[],
-        steps=[
-            StepRecord(
-                message=AssistantMessage(id=f"{response.id}:0", content=[call]),
-                generation_status=ExecutionStatus.COMPLETE,
-                tools={
-                    call.id: ToolExecutionRecord(
-                        status=ExecutionStatus.COMPLETE,
-                        result=ToolResultMessage(
-                            tool_call_id=call.id, tool_name=call.name, content="Found"
-                        ),
-                    )
-                },
-            )
-        ],
-    )
+    record = _finished_record(response)
     saved = False
 
     def save_step_after_items_load(statement: str, **_event: object) -> None:
@@ -219,8 +201,9 @@ def test_a_step_that_saves_during_the_read_does_not_break_the_chat_detail(
     finally:
         event.remove(engine, "after_cursor_execute", save_step_after_items_load)
     assert saved
-    db_session.commit()
-    db_session.expire_all()
+    # The route ended its snapshot, so the same session now reads the save.
+    db_session.refresh(response)
+    assert response.response_status == RunStatus.COMPLETE
     after = chat_backend.get_chat_session(chat.id, user=owner, db_session=db_session)
 
     def statuses(detail: ChatSessionDetailResponse) -> list[RunStatus]:
@@ -229,6 +212,88 @@ def test_a_step_that_saves_during_the_read_does_not_break_the_chat_detail(
     assert statuses(during) == [RunStatus.RUNNING]
     assert statuses(after) == [RunStatus.COMPLETE]
     assert len(after.packets[0]) > len(during.packets[0])
+
+
+def test_an_agent_that_ends_during_the_history_read_shows_as_ended(
+    db_session: Session, owner: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chat = _new_chat(db_session, owner)
+    question = _add(
+        db_session, get_or_create_root_message(chat.id, db_session), MessageType.USER
+    )
+    root_response = _add(db_session, question, MessageType.ASSISTANT)
+    save_response_record__no_commit(
+        db_session, root_response.id, _finished_record(root_response)
+    )
+    spawn_id = db_session.scalars(
+        select(ToolCallRow.id).where(
+            ToolCallRow.parent_chat_message_id == root_response.id
+        )
+    ).one()
+    agent = ChatSession(
+        id=uuid4(),
+        spawned_by_message_id=root_response.id,
+        user_id=owner.id,
+        persona_id=DEFAULT_PERSONA_ID,
+        description="",
+    )
+    db_session.add(agent)
+    db_session.flush()
+    task = ChatMessage(
+        chat_session_id=agent.id,
+        message="Task",
+        token_count=1,
+        message_type=MessageType.USER,
+        invoking_tool_call_id=spawn_id,
+    )
+    db_session.add(task)
+    db_session.flush()
+    response = _add(db_session, task, MessageType.ASSISTANT)
+    response.response_status = RunStatus.RUNNING
+    db_session.commit()
+    response_id = response.id
+    record = _finished_record(response)
+
+    def end_run_then_read_pointer(*_args: object) -> None:
+        # The run saves its end and then releases its stream.
+        with get_session_with_current_tenant() as run_session:
+            save_response_record__no_commit(run_session, response_id, record)
+            run_session.commit()
+
+    monkeypatch.setattr(
+        chat_backend, "read_agent_stream_pointer", end_run_then_read_pointer
+    )
+    history = chat_backend.get_chat_subagent_history(chat.id, agent.id, user=owner)
+
+    assert history.stream is None
+    [detail] = [m for m in history.messages if m.message_id == response_id]
+    assert detail.response_status == RunStatus.COMPLETE
+    assert isinstance(history.packets[-1][-1].obj, OverallStop)
+
+
+def _finished_record(response: ChatMessage) -> ResponseRecord:
+    """The final record of a run with one step, whose tool call has a result."""
+    call = ToolCall(id="call", name="lookup", arguments={})
+    return ResponseRecord(
+        agent_id=str(response.chat_session_id),
+        run_id=str(response.id),
+        status=RunStatus.COMPLETE,
+        input_messages=[],
+        steps=[
+            StepRecord(
+                message=AssistantMessage(id=f"{response.id}:0", content=[call]),
+                generation_status=ExecutionStatus.COMPLETE,
+                tools={
+                    call.id: ToolExecutionRecord(
+                        status=ExecutionStatus.COMPLETE,
+                        result=ToolResultMessage(
+                            tool_call_id=call.id, tool_name=call.name, content="Found"
+                        ),
+                    )
+                },
+            )
+        ],
+    )
 
 
 def _new_chat(db_session: Session, owner: User) -> ChatSession:
