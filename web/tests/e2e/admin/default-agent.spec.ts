@@ -3,6 +3,7 @@ import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { verifyDefaultAgentIsChosen } from "@tests/e2e/utils/chatActions";
 import { TOOL_NAMES } from "@tests/e2e/utils/tools";
+import { runCleanup } from "@tests/e2e/utils/cleanup";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { ChatPreferencesPage } from "@tests/e2e/pages/ChatPreferencesPage";
 import { ToolsPopover } from "@tests/e2e/pages/ToolsPopover";
@@ -16,9 +17,14 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
   let ccPairId: number | null = null;
   let webSearchProviderId: number | null = null;
   let imageGenProviderId: number | null = null;
-  let originalPrompt: string | null = null;
+  let originalPrompt: string | null | undefined;
 
   test.beforeEach(async ({ page }) => {
+    ccPairId = null;
+    webSearchProviderId = null;
+    imageGenProviderId = null;
+    originalPrompt = undefined;
+
     await page.context().clearCookies();
     await loginAs(page, "admin");
 
@@ -44,20 +50,29 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
 
   test.afterEach(async ({ page }) => {
     const apiClient = new OnyxApiClient(page.request);
-    await apiClient.updateDefaultAssistant({ system_prompt: originalPrompt });
-    await apiClient.addBuiltInToolsToDefaultAssistant(TOOL_CODE_IDS);
-    if (ccPairId !== null) {
-      await apiClient.deleteCCPair(ccPairId);
-      ccPairId = null;
-    }
-    if (webSearchProviderId !== null) {
-      await apiClient.deleteWebSearchProvider(webSearchProviderId);
-      webSearchProviderId = null;
-    }
-    if (imageGenProviderId !== null) {
-      await apiClient.deleteImageGenerationModel(imageGenProviderId);
-      imageGenProviderId = null;
-    }
+    await runCleanup([
+      async () => {
+        if (originalPrompt === undefined) return;
+        await apiClient.updateDefaultAssistant({
+          system_prompt: originalPrompt,
+        });
+      },
+      // Before the deletes: a tool without its provider cannot be turned on.
+      () => apiClient.addBuiltInToolsToDefaultAssistant(TOOL_CODE_IDS),
+      async () => {
+        if (ccPairId !== null) await apiClient.deleteCCPair(ccPairId);
+      },
+      async () => {
+        if (webSearchProviderId !== null) {
+          await apiClient.deleteWebSearchProvider(webSearchProviderId);
+        }
+      },
+      async () => {
+        if (imageGenProviderId !== null) {
+          await apiClient.deleteImageGenerationModel(imageGenProviderId);
+        }
+      },
+    ]);
   });
 
   for (const toolName of TOOLS) {

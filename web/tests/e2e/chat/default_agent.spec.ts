@@ -5,6 +5,7 @@ import {
   verifyDefaultAgentIsChosen,
 } from "@tests/e2e/utils/chatActions";
 import { TOOL_NAMES } from "@tests/e2e/utils/tools";
+import { runCleanup } from "@tests/e2e/utils/cleanup";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { ToolsPopover } from "@tests/e2e/pages/ToolsPopover";
 
@@ -75,13 +76,19 @@ test.describe("Default agent tools @exclusive", () => {
       storageState: "admin_auth.json",
     });
     const apiClient = new OnyxApiClient(context.request);
-    if (webSearchProviderId !== null) {
-      await apiClient.deleteWebSearchProvider(webSearchProviderId);
-    }
-    if (imageGenProviderId !== null) {
-      await apiClient.deleteImageGenerationModel(imageGenProviderId);
-    }
-    await context.close();
+    await runCleanup([
+      async () => {
+        if (webSearchProviderId !== null) {
+          await apiClient.deleteWebSearchProvider(webSearchProviderId);
+        }
+      },
+      async () => {
+        if (imageGenProviderId !== null) {
+          await apiClient.deleteImageGenerationModel(imageGenProviderId);
+        }
+      },
+      () => context.close(),
+    ]);
   });
 
   test("a user sees web search and image generation in the tools menu", async ({

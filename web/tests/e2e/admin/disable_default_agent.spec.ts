@@ -5,6 +5,7 @@ import {
   verifyCustomAgentIsChosen,
   verifyDefaultAgentIsChosen,
 } from "@tests/e2e/utils/chatActions";
+import { runCleanup } from "@tests/e2e/utils/cleanup";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { ChatPreferencesPage } from "@tests/e2e/pages/ChatPreferencesPage";
 
@@ -16,6 +17,7 @@ test.describe("Always Start with an Agent @exclusive", () => {
   let agentId: number | null = null;
 
   test.beforeEach(async ({ page }) => {
+    agentId = null;
     await page.context().clearCookies();
     await loginAs(page, "admin");
     const apiClient = new OnyxApiClient(page.request);
@@ -26,11 +28,12 @@ test.describe("Always Start with an Agent @exclusive", () => {
 
   test.afterEach(async ({ page }) => {
     const apiClient = new OnyxApiClient(page.request);
-    await apiClient.updateSettings({ disable_default_assistant: false });
-    if (agentId !== null) {
-      await apiClient.deleteAgent(agentId);
-      agentId = null;
-    }
+    await runCleanup([
+      () => apiClient.updateSettings({ disable_default_assistant: false }),
+      async () => {
+        if (agentId !== null) await apiClient.deleteAgent(agentId);
+      },
+    ]);
   });
 
   test("the setting removes the default agent from chat, and turning it off brings it back", async ({
