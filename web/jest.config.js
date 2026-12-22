@@ -172,8 +172,6 @@ process.env.TZ = "America/Los_Angeles";
 
 module.exports = {
   maxWorkers: "50%",
-  // The per-file table is in the uploaded HTML report; the console gets totals.
-  coverageReporters: ["clover", "json", "lcov", "text-summary"],
   projects: [
     {
       displayName: "unit",

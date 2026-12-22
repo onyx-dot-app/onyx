@@ -31,8 +31,8 @@ bun run test -- EmailPasswordForm.test
 # Run tests matching pattern
 bun run test -- --testPathPattern="auth"
 
-# Run without coverage
-bun run test -- --no-coverage
+# Run with coverage (report in web/coverage/lcov-report)
+bun run test:coverage
 
 # Run in watch mode
 bun run test -- --watch
