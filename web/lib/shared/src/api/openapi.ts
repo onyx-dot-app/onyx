@@ -18761,11 +18761,20 @@ export interface components {
             sort_direction: components["schemas"]["DocumentSortDirection"];
             /** @default on_top */
             folder_position: components["schemas"]["FolderPosition"];
+            /** Recheck Notices */
+            recheck_notices?: components["schemas"]["RecheckNotice"][];
+            /**
+             * More Results Hidden
+             * @default false
+             */
+            more_results_hidden: boolean;
         };
         /** HierarchyNodeSearchResponse */
         HierarchyNodeSearchResponse: {
             /** Nodes */
             nodes: components["schemas"]["HierarchyNodeSearchSummary"][];
+            /** Recheck Notices */
+            recheck_notices?: components["schemas"]["RecheckNotice"][];
         };
         /** HierarchyNodeSearchSummary */
         HierarchyNodeSearchSummary: {
@@ -18821,6 +18830,8 @@ export interface components {
         HierarchyNodesResponse: {
             /** Nodes */
             nodes: components["schemas"]["HierarchyNodeSummary"][];
+            /** Recheck Notices */
+            recheck_notices?: components["schemas"]["RecheckNotice"][];
         };
         /** HookCreateRequest */
         HookCreateRequest: {

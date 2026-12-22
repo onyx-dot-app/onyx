@@ -53,7 +53,7 @@ from onyx.connectors.models import (
 )
 from onyx.db.backfill_models import NewParentBackfill
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import AccessType, IndexModelStatus
+from onyx.db.enums import AccessType, CCPairRole, IndexModelStatus
 from onyx.db.index_attempt import create_index_attempt_error, get_index_attempt
 from onyx.db.index_attempt_metrics import safe_record_single_event, time_stage
 from onyx.db.index_attempt_metrics_models import IndexAttemptStage
@@ -106,6 +106,8 @@ class ConversionContext(BaseModel):
     db_credential: Credential
     source: DocumentSource
     is_connector_public: bool
+    # A personal index USER pair only adds its claim to stored nodes.
+    hierarchy_claim_only: bool
     include_permissions: bool
     docprocessing_priority: OnyxCeleryPriority
     recheck_finalizing: bool
@@ -180,6 +182,7 @@ def _build_context(
             db_credential=db_credential,
             source=db_connector.source,
             is_connector_public=cc_pair.access_type == AccessType.PUBLIC,
+            hierarchy_claim_only=cc_pair.role == CCPairRole.USER,
             include_permissions=include_permissions,
             docprocessing_priority=docprocessing_priority,
             recheck_finalizing=(
@@ -562,6 +565,7 @@ def _convert_claimed_stub_batch(
             context.is_connector_public,
             hierarchy_nodes,
             context.new_parent_backfill,
+            claim_only=context.hierarchy_claim_only,
         )
 
     documents = strip_null_characters(documents)

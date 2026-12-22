@@ -173,8 +173,10 @@ search API, persona attached documents), the document endpoints (`server/documen
 URL, the search tool's chunk expansion
 (`onyx/tools/tool_implementations/search/search_utils.py`), the postgres tool's
 document rows
-(`onyx/tools/tool_implementations/postgres/postgres_tool.py:_rechecked_rows`) and the suggested-question
-candidates (`server/features/suggested_questions/selection.py`). The rollout flag does not gate it: it fails closed. The
+(`onyx/tools/tool_implementations/postgres/postgres_tool.py:_rechecked_rows`), the suggested-question
+candidates (`server/features/suggested_questions/selection.py`) and the hierarchy
+node-documents route
+(`ee/onyx/personal_index/recheck/hierarchy.py:hidden_node_document_ids`). The rollout flag does not gate it: it fails closed. The
 exclusion set becomes a `must_not` on `document_id` in the OpenSearch query
 (`IndexFilters.excluded_document_ids`).
 
@@ -196,6 +198,29 @@ The list endpoint never adds a node the filter drops. A listed node whose parent
 is not listed moves under the source root with `parent_hidden` set
 (`backend/onyx/server/features/hierarchy/api.py:_reparent_under_root`), so a
 user who can read a folder but not the folder above it can still browse to it.
+EE then runs the personal index node re-check
+(`ee/onyx/personal_index/recheck/hierarchy.py:recheck_hierarchy_nodes`) on the
+list, search, get and node-documents routes, and on the postgres tool's
+hierarchy-node rows
+(`onyx/tools/tool_implementations/postgres/postgres_tool.py:_execute_hierarchy_node`).
+The tool's `count=true` counts the nodes granted with no check
+(`ee/onyx/db/postgres_tool.py:_hierarchy_node_count_access_filter`), then
+re-checks up to 100 of the other matching nodes and adds the confirmed ones, so
+that the count agrees with the listing. Past 100 it reports a lower bound. A
+node whose only grant is the
+user's own user pair is shown only when the source answers GRANTED; any other
+outcome hides it and adds a `recheck_notices` entry (the get route has no
+notices: it answers 404, as for a missing node). A node that only the user's
+hidden-from-chat pairs claim, or whose connector was deleted during the
+request, is hidden with no source call and no notice. The node-documents route
+also leaves out the user's exclusion set, documents that no pair grants the
+user now (`CheckSelection.ungranted`), documents with no pair row left
+(`CheckSelection.unlinked`), documents of a hidden or non-granting
+own user pair, and user-pair-only documents whose stored parent the user's
+pair does not claim (a shared document stores the parent that one reader saw).
+It then runs the document re-check (`recheck_document_ids`) on the
+user-pair-only documents left: a REVOKED document is not listed, also inside a
+folder the source confirmed, and the route fills `recheck_notices`.
 
 ---
 

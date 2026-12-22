@@ -1118,6 +1118,29 @@ def _get_hierarchy_node_access_filter(
     return versioned_fn(db_session, user_email, external_group_ids, user_id)
 
 
+def _get_hierarchy_node_count_access_filter(
+    db_session: Session,
+    user_email: str | None,
+    external_group_ids: list[str],
+    user_id: UUID | None,
+) -> ColumnElement[bool]:
+    versioned_fn = fetch_versioned_implementation(
+        "onyx.db.postgres_tool", "_hierarchy_node_count_access_filter"
+    )
+    return versioned_fn(db_session, user_email, external_group_ids, user_id)
+
+
+def _hierarchy_node_count_access_filter(
+    db_session: Session,  # noqa: ARG001
+    user_email: str | None,  # noqa: ARG001
+    external_group_ids: list[str],  # noqa: ARG001
+    user_id: UUID | None,  # noqa: ARG001
+) -> ColumnElement[bool]:
+    """MIT version: as ``_hierarchy_node_access_filter``. The EE version
+    leaves out the nodes that need the personal index re-check."""
+    return true()
+
+
 def _apply_hierarchy_node_filters(
     stmt: Select,
     access_filter: ColumnElement[bool],
@@ -1155,6 +1178,7 @@ def _query_hierarchy_nodes(
     node_type: list[HierarchyNodeType] | None = None,
     scope: DocumentScope | None = None,
     limit: int = POSTGRES_TOOL_DEFAULT_LIMIT,
+    read_ahead: int = 1,
 ) -> list[HierarchyNode]:
     stmt = select(HierarchyNode)
     stmt = _apply_hierarchy_node_filters(
@@ -1167,7 +1191,7 @@ def _query_hierarchy_nodes(
         scope=scope,
     )
     stmt = stmt.order_by(HierarchyNode.display_name, HierarchyNode.id).limit(
-        _clamp_limit(limit)
+        _clamp_limit(limit) * read_ahead
     )
     return list(_execute_with_timeout(db_session, stmt).scalars().all())
 
@@ -1207,8 +1231,11 @@ def query_hierarchy_nodes_for_tool(
     node_type: list[HierarchyNodeType] | None = None,
     scope: DocumentScope | None = None,
     limit: int = POSTGRES_TOOL_DEFAULT_LIMIT,
+    read_ahead: int = 1,
 ) -> list[HierarchyNode]:
-    """Accessible hierarchy nodes matching the filters, by display name, capped."""
+    """Accessible hierarchy nodes matching the filters, by display name, capped.
+    ``read_ahead`` reads that many times the capped limit, for a caller that
+    hides some rows after the read."""
     access_filter = _get_hierarchy_node_access_filter(
         db_session, user_email, external_group_ids, user_id
     )
@@ -1221,6 +1248,7 @@ def query_hierarchy_nodes_for_tool(
         node_type=node_type,
         scope=scope,
         limit=limit,
+        read_ahead=read_ahead,
     )
 
 
@@ -1236,8 +1264,10 @@ def count_hierarchy_nodes_for_tool(
     node_type: list[HierarchyNodeType] | None = None,
     scope: DocumentScope | None = None,
 ) -> int:
-    """Exact count of accessible hierarchy nodes matching the filters."""
-    access_filter = _get_hierarchy_node_access_filter(
+    """Exact count of accessible hierarchy nodes matching the filters. A
+    node whose grant needs the personal index re-check is not counted:
+    ``query_hierarchy_nodes_to_recheck_for_tool`` reads those."""
+    access_filter = _get_hierarchy_node_count_access_filter(
         db_session, user_email, external_group_ids, user_id
     )
     return _count_hierarchy_nodes(
@@ -1249,3 +1279,45 @@ def count_hierarchy_nodes_for_tool(
         node_type=node_type,
         scope=scope,
     )
+
+
+def query_hierarchy_nodes_to_recheck_for_tool(
+    db_session: Session,
+    user_email: str | None,
+    external_group_ids: list[str],
+    *,
+    user_id: UUID | None = None,
+    source_type: list[DocumentSource] | None = None,
+    name_contains: list[str] | None = None,
+    parent_id: list[int] | None = None,
+    node_type: list[HierarchyNodeType] | None = None,
+    scope: DocumentScope | None = None,
+    limit: int,
+) -> list[HierarchyNode]:
+    """The accessible nodes matching the filters that
+    ``count_hierarchy_nodes_for_tool`` does not count: each needs the personal
+    index re-check. Reads at most ``limit`` + 1, so that the caller can tell
+    that more match."""
+    access_filter = and_(
+        _get_hierarchy_node_access_filter(
+            db_session, user_email, external_group_ids, user_id
+        ),
+        # A NULL from the ACL match means no grant: the node is not counted.
+        func.coalesce(
+            _get_hierarchy_node_count_access_filter(
+                db_session, user_email, external_group_ids, user_id
+            ),
+            false(),
+        ).is_(False),
+    )
+    stmt = _apply_hierarchy_node_filters(
+        select(HierarchyNode),
+        access_filter,
+        source_type=source_type,
+        name_contains=name_contains,
+        parent_id=parent_id,
+        node_type=node_type,
+        scope=scope,
+    )
+    stmt = stmt.order_by(HierarchyNode.display_name, HierarchyNode.id).limit(limit + 1)
+    return list(_execute_with_timeout(db_session, stmt).scalars().all())

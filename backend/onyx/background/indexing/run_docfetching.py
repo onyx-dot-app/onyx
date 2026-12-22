@@ -1038,6 +1038,9 @@ def connector_document_extraction(
         is_connector_public = (
             index_attempt.connector_credential_pair.access_type == AccessType.PUBLIC
         )
+        hierarchy_claim_only = (
+            index_attempt.connector_credential_pair.role == CCPairRole.USER
+        )
 
         from_beginning = index_attempt.from_beginning
         has_successful_attempt = (
@@ -1430,6 +1433,7 @@ def connector_document_extraction(
                             is_connector_public,
                             hierarchy_node_batch,
                             new_parent_backfill,
+                            claim_only=hierarchy_claim_only,
                         )
 
                     logger.debug(
@@ -1911,6 +1915,8 @@ def cache_and_upsert_hierarchy_nodes(
     is_connector_public: bool,
     hierarchy_node_batch: list[HierarchyNode],
     new_parent_backfill: NewParentBackfill | None,
+    *,
+    claim_only: bool,
 ) -> int:
     hierarchy_node_batch_cleaned = sanitize_hierarchy_nodes_for_postgres(
         hierarchy_node_batch
@@ -1927,6 +1933,7 @@ def cache_and_upsert_hierarchy_nodes(
             credential_id=db_credential.id,
             is_connector_public=is_connector_public,
             new_parent_backfill=new_parent_backfill,
+            claim_only=claim_only,
         )
 
         # Cache in Redis for fast ancestor resolution during doc processing

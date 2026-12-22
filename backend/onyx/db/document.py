@@ -640,11 +640,9 @@ def _apply_last_updated_cursor_filter(
 
     if is_ascending:
         modified_cmp = DbDocument.last_modified > cursor_last_modified
-        synced_cmp = DbDocument.last_synced > cursor_last_synced
         id_cmp = DbDocument.id > cursor_document_id
     else:
         modified_cmp = DbDocument.last_modified < cursor_last_modified
-        synced_cmp = DbDocument.last_synced < cursor_last_synced
         id_cmp = DbDocument.id < cursor_document_id
 
     if cursor_last_synced is None:
@@ -672,6 +670,11 @@ def _apply_last_updated_cursor_filter(
     # Cursor has non-NULL last_synced
     # ASC (nulls_first): NULLs came before, so no NULL clause needed
     # DESC (nulls_last): NULLs come after non-NULL values
+    synced_cmp = (
+        DbDocument.last_synced > cursor_last_synced
+        if is_ascending
+        else DbDocument.last_synced < cursor_last_synced
+    )
     synced_clauses = [
         synced_cmp,
         and_(DbDocument.last_synced == cursor_last_synced, id_cmp),
@@ -1305,10 +1308,15 @@ def upsert_documents(
     document_metadata_batch: list[DocumentMetadata],
     initial_boost: int = DEFAULT_BOOST,
     source: DocumentSource | None = None,
+    *,
+    keep_existing_parent: bool,
 ) -> None:
     """NOTE: this function is Postgres specific. Not all DBs support the ON CONFLICT clause.
     Also note, this function should not be used for updating documents, only creating and
-    ensuring that it exists. It IGNORES the doc_updated_at field"""
+    ensuring that it exists. It IGNORES the doc_updated_at field.
+
+    ``keep_existing_parent``: a stored document keeps its parent node. For a
+    personal index USER pair, whose listing sees only part of the tree."""
     seen_documents: dict[str, DocumentMetadata] = {}
     for document_metadata in document_metadata_batch:
         doc_id = document_metadata.document_id
@@ -1379,7 +1387,14 @@ def upsert_documents(
         "primary_owners": insert_stmt.excluded.primary_owners,
         "secondary_owners": insert_stmt.excluded.secondary_owners,
         "doc_metadata": insert_stmt.excluded.doc_metadata,
-        "parent_hierarchy_node_id": insert_stmt.excluded.parent_hierarchy_node_id,
+        "parent_hierarchy_node_id": (
+            func.coalesce(
+                DbDocument.parent_hierarchy_node_id,
+                insert_stmt.excluded.parent_hierarchy_node_id,
+            )
+            if keep_existing_parent
+            else insert_stmt.excluded.parent_hierarchy_node_id
+        ),
         "file_id": insert_stmt.excluded.file_id,
         # The source type and size change on an existing row only after the
         # index write, so a failed write is retried on the next sync.
