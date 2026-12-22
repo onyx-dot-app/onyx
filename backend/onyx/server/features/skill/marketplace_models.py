@@ -25,6 +25,14 @@ class MarketplaceScope(str, Enum):
     COMPANY = "company"
 
 
+class SyncOnPush(str, Enum):
+    OFF = "off"
+    # The webhook exists, and GitHub has not reached Onyx yet.
+    WAITING = "waiting"
+    UNREACHABLE = "unreachable"
+    ON = "on"
+
+
 class MarketplaceSourceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -125,8 +133,7 @@ class MarketplaceSummary(BaseModel):
     last_synced_revision: str | None
     last_error: str | None
     syncing: bool
-    # True when a push to the repository starts a sync.
-    sync_on_push: bool
+    sync_on_push: SyncOnPush
     created_at: datetime.datetime
 
 

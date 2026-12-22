@@ -1,6 +1,7 @@
 """Every route authorizes before any GitHub call."""
 
 import secrets
+from datetime import datetime, timedelta, timezone
 from time import monotonic
 from typing import Final
 from uuid import UUID
@@ -57,6 +58,7 @@ from onyx.server.features.skill.marketplace_models import (
     MarketplaceScope,
     MarketplaceSourceRequest,
     MarketplaceSummary,
+    SyncOnPush,
 )
 from onyx.server.models import MinimalUserSnapshot
 from onyx.server.utils import read_bounded_body
@@ -108,6 +110,7 @@ from shared_configs.contextvars import (
 router = APIRouter(prefix="/marketplaces")
 
 _MARKETPLACE_CLEANUP = "marketplace delete cleanup"
+_PING_WAIT: Final = timedelta(minutes=1)
 # A catalog of many large local entries cannot hold a request for long; the
 # sync reads the entries past this.
 PREVIEW_BUDGET: Final = ReadBudget(max_bytes=64 * 1024 * 1024, seconds=20)
@@ -183,7 +186,7 @@ def _summary(
         last_synced_revision=marketplace.last_synced_revision,
         last_error=marketplace.last_error,
         syncing=marketplace_syncing(marketplace.id),
-        sync_on_push=marketplace.webhook_id is not None,
+        sync_on_push=_sync_on_push(marketplace),
         created_at=marketplace.created_at,
     )
 
@@ -237,6 +240,19 @@ def _request_sync(
 ) -> None:
     db_session.commit()
     request_marketplace_sync(marketplace_id, background_tasks)
+
+
+def _sync_on_push(marketplace: Marketplace) -> SyncOnPush:
+    """GitHub pings a new webhook at once, so a webhook that no delivery has
+    reached after _PING_WAIT points at a URL that GitHub cannot reach."""
+    if marketplace.webhook_id is None:
+        return SyncOnPush.OFF
+    if marketplace.webhook_reached_at is not None:
+        return SyncOnPush.ON
+    created = marketplace.webhook_created_at
+    if created is not None and datetime.now(timezone.utc) - created < _PING_WAIT:
+        return SyncOnPush.WAITING
+    return SyncOnPush.UNREACHABLE
 
 
 def _add_push_webhook(marketplace_id: UUID, db_session: Session) -> None:
@@ -583,9 +599,12 @@ def _handle_github_push(
             if marketplace is None or marketplace.webhook_secret is None:
                 raise OnyxError(OnyxErrorCode.NOT_FOUND, "Marketplace not found.")
             secret = marketplace.webhook_secret.get_value(apply_mask=False)
+            if not signature_valid(secret, body, signature):
+                raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "Invalid signature.")
             ref = marketplace.ref
-        if not signature_valid(secret, body, signature):
-            raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "Invalid signature.")
+            if marketplace.webhook_reached_at is None:
+                marketplace.webhook_reached_at = datetime.now(timezone.utc)
+                db_session.commit()
         if event == "push" and push_matches_ref(body, ref):
             request_marketplace_sync_after_push(marketplace_id, background_tasks)
     finally:

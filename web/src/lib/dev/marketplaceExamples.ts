@@ -262,7 +262,7 @@ export function marketplaceExamples(
         synced === null ? null : demoRevision(catalog.ref ?? null),
       last_error: catalog.error ?? null,
       syncing: catalog.syncing ?? false,
-      sync_on_push: false,
+      sync_on_push: "off",
       login_user:
         !personal && synced !== null
           ? { id: "demo-maintainer", email: "maintainer@example.invalid" }
