@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Decides whether a scheduled run posts to Slack. Writes `title` and `details`
+# Decides whether a test run posts to Slack. Writes `title` and `details`
 # to GITHUB_OUTPUT when it does. See action.yml.
 set -uo pipefail
 
@@ -10,19 +10,20 @@ MAX_LISTED=15
 failed_jobs() {
   # shellcheck disable=SC2016 # $steps is a jq variable.
   gh api --paginate "repos/${REPO}/actions/runs/$1/jobs?per_page=100" --jq '
-    .jobs[] | select(.conclusion == "failure")
-    | ([.steps[]? | select(.conclusion == "failure") | .name] | join(", ")) as $steps
+    def failed: .conclusion == "failure" or .conclusion == "cancelled";
+    .jobs[] | select(failed)
+    | ([.steps[]? | select(failed) | .name] | join(", ")) as $steps
     | if $steps == "" then .name else "\(.name) / \($steps)" end' | sort -u
 }
 
-# Conclusion and ID of the earlier scheduled runs, newest first. Cancelled and
+# Conclusion and ID of the earlier runs of the same event, newest first. Cancelled and
 # skipped runs do not change the state. When GitHub does not answer, the list
 # is empty and a failure posts.
 runs=""
 if workflow_id="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}" --jq '.workflow_id')"; then
   # With 99 earlier failures, every later run is a third one and posts.
-  runs="$(gh api "repos/${REPO}/actions/workflows/${workflow_id}/runs?event=schedule&branch=${BRANCH}&status=completed&per_page=99" \
-    --jq ".workflow_runs[] | select(.id != ${RUN_ID}) | select(.conclusion == \"success\" or .conclusion == \"failure\") | \"\(.conclusion) \(.id)\"")" || runs=""
+  runs="$(gh api "repos/${REPO}/actions/workflows/${workflow_id}/runs?event=${EVENT}&branch=${BRANCH}&status=completed&per_page=99" \
+    --jq ".workflow_runs[] | select(.id < ${RUN_ID}) | select(.conclusion == \"success\" or .conclusion == \"failure\") | \"\(.conclusion) \(.id)\"")" || runs=""
 fi
 
 read -r previous previous_id <<<"$runs"
@@ -31,6 +32,10 @@ while read -r conclusion _; do
   [ "$conclusion" = failure ] || break
   streak=$((streak + 1))
 done <<<"$runs"
+
+# A job that reaches its time limit is "cancelled". A cancelled workflow does
+# not start the alert job, so a cancelled result here is a time limit.
+[ "$RESULT" != cancelled ] || RESULT=failure
 
 title=""
 details=""
@@ -58,7 +63,7 @@ fi
 echo "Result: ${RESULT}. Previous: ${previous:-none}. Failed runs in a row: ${streak}. Post: ${title:-no}"
 {
   echo "title=${title}"
-  echo "details<<SCHEDULED_RUN_ALERT_EOF"
+  echo "details<<TEST_RUN_ALERT_EOF"
   printf '%s\n' "$details"
-  echo "SCHEDULED_RUN_ALERT_EOF"
+  echo "TEST_RUN_ALERT_EOF"
 } >>"$GITHUB_OUTPUT"

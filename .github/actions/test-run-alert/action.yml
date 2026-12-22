@@ -1,10 +1,11 @@
-name: "Scheduled Run Alert"
+name: "Test Run Alert"
 description: >-
-  Posts the result of a scheduled run to Slack. Posts the first failure, a
+  Posts the result of a scheduled run, or of a push to main, to Slack. Compares
+  it with earlier runs of the same event. Posts the first failure, a
   failure in a different job or step, a reminder on every third failed run in a
   row, and the first success after a failure. Run it in a job that needs the
-  test jobs, so that their results are final. Needs a checkout and the
-  actions: read permission.
+  test jobs, so that their results are final, with the condition !cancelled().
+  Needs a checkout and the actions: read permission.
 inputs:
   github-token:
     description: "Token that can read this repository's workflow runs"
@@ -24,7 +25,7 @@ inputs:
 runs:
   using: "composite"
   steps:
-    - name: Compare with the previous scheduled runs
+    - name: Compare with the previous runs
       id: compare
       shell: bash
       env:
@@ -32,6 +33,7 @@ runs:
         REPO: ${{ github.repository }}
         RUN_ID: ${{ github.run_id }}
         BRANCH: ${{ github.ref_name }}
+        EVENT: ${{ github.event_name }}
         RESULT: ${{ inputs.result }}
         NAME: ${{ inputs.name }}
         DETAILS: ${{ inputs.details }}

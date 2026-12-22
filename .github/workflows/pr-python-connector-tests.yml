@@ -412,7 +412,7 @@ jobs:
           persist-credentials: false
 
       - name: Send Slack alert
-        uses: ./.github/actions/scheduled-run-alert
+        uses: ./.github/actions/test-run-alert
         with:
           github-token: ${{ github.token }}
           webhook-url: ${{ secrets.SLACK_WEBHOOK }}
