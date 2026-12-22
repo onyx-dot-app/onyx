@@ -6,6 +6,7 @@ use."""
 import os
 from collections.abc import Callable
 from typing import Any
+from uuid import uuid4
 
 import pytest
 
@@ -219,3 +220,25 @@ def test_bulk_sets_access_and_deletes(
     result = _bulk(admin_user, {"action": "delete", "persona_ids": [second.id]})
     assert result == {"succeeded": [second.id], "failed": []}
     assert second.id not in _listed_ids(member)
+
+
+def test_bulk_share_reports_a_missing_recipient(admin_user: DATestUser) -> None:
+    first = PersonaManager.create(user_performing_action=admin_user, is_public=True)
+    second = PersonaManager.create(user_performing_action=admin_user, is_public=True)
+    missing_user_id = str(uuid4())
+
+    result = _bulk(
+        admin_user,
+        {
+            "action": "share",
+            "persona_ids": [first.id, second.id],
+            "sharing": {
+                "user_shares": [{"user_id": missing_user_id, "permission": "VIEWER"}]
+            },
+        },
+    )
+    assert result["succeeded"] == []
+    assert [failure["persona_id"] for failure in result["failed"]] == [
+        first.id,
+        second.id,
+    ]

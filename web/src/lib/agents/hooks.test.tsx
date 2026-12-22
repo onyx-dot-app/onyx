@@ -25,6 +25,7 @@ const agents = [
 
 let mockStates: AgentUserState[] = [];
 let mockStatesLoading = false;
+const mockSwrMutate = jest.fn();
 
 jest.mock("swr", () => ({
   ...jest.requireActual<typeof import("swr")>("swr"),
@@ -40,7 +41,7 @@ jest.mock("swr", () => ({
     isLoading: key === "/api/persona/states" && mockStatesLoading,
     mutate: jest.fn(),
   }),
-  useSWRConfig: () => ({ mutate: jest.fn() }),
+  useSWRConfig: () => ({ mutate: mockSwrMutate }),
 }));
 jest.mock("@/providers/UserProvider", () => ({ useUser: jest.fn() }));
 jest.mock("@/lib/agents/svc", () => ({ pinAgents: jest.fn() }));
@@ -56,7 +57,10 @@ function signedIn(userResolution: UserResolution, pinned: number[]) {
   } as unknown as ReturnType<typeof useUser>);
 }
 
-beforeEach(() => jest.mocked(pinAgents).mockReset());
+beforeEach(() => {
+  jest.mocked(pinAgents).mockReset();
+  mockSwrMutate.mockReset();
+});
 
 describe("usePinnedAgents", () => {
   it("writes nothing while /api/me is unavailable, so saved pins stay", async () => {
@@ -142,6 +146,22 @@ describe("usePinnedAgents", () => {
       await Promise.all(writes);
     });
     expect(jest.mocked(pinAgents).mock.calls).toEqual([[[1]], [[1, 3]]]);
+  });
+
+  it("keeps a saved pin in the cached user when the refresh fails", async () => {
+    signedIn("resolved", [1]);
+    jest.mocked(pinAgents).mockResolvedValue(undefined);
+    const { result } = renderHook(() => usePinnedAgents());
+
+    await act(() => result.current.togglePinnedAgent(agents[1]!, true));
+
+    const cacheWrite = mockSwrMutate.mock.calls.find(
+      ([key]) => key === "/api/me"
+    );
+    const update = cacheWrite?.[1] as (user: unknown) => unknown;
+    expect(
+      update({ id: "user-1", preferences: { pinned_assistants: [1] } })
+    ).toEqual({ id: "user-1", preferences: { pinned_assistants: [1, 2] } });
   });
 
   it("writes the full list once the user's pins are in", async () => {

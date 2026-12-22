@@ -354,7 +354,11 @@ def patch_agent_installation_policy(
 @admin_agents_router.post("/bulk")
 def bulk_update_agents(
     request: AgentBulkShareRequest | AgentBulkActionRequest,
-    user: User = Depends(require_permission(Permission.MANAGE_AGENTS)),
+    # A scoped manager reaches Admin → Agents too; each agent's own check below
+    # decides what the user may share or delete.
+    user: User = Depends(
+        require_permission(Permission.MANAGE_AGENTS, allow_scope=True)
+    ),
     db_session: Session = Depends(get_session),
 ) -> AgentBulkResponse:
     """Change the access of many agents, or delete them, one agent at a time.
@@ -383,14 +387,16 @@ def bulk_update_agents(
             else:
                 _share_one_agent(persona_id, sharing, user, db_session)
             succeeded.append(persona_id)
-        except (OnyxError, ValueError, PermissionError) as error:
+        except (OnyxError, ValueError, PermissionError, IntegrityError) as error:
             db_session.rollback()
-            failed.append(
-                AgentBulkFailure(
-                    persona_id=persona_id,
-                    detail=error.detail if isinstance(error, OnyxError) else str(error),
-                )
-            )
+            if isinstance(error, OnyxError):
+                detail = error.detail
+            elif isinstance(error, IntegrityError):
+                # A user or group deleted after the picker loaded.
+                detail = "A selected user or group no longer exists."
+            else:
+                detail = str(error)
+            failed.append(AgentBulkFailure(persona_id=persona_id, detail=detail))
     return AgentBulkResponse(succeeded=succeeded, failed=failed)
 
 

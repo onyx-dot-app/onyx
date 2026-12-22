@@ -323,6 +323,32 @@ def test_manager_cannot_delete_unowned_agent(env: _ScopedEnv) -> None:
     assert resp.status_code == 403, resp.text
 
 
+def test_manager_bulk_deletes_own_agent_only(env: _ScopedEnv) -> None:
+    # Admin → Agents opens for a scoped manager, so its bulk route must too; each
+    # agent's own check still refuses the agent the manager does not own.
+    own = PersonaManager.create(
+        user_performing_action=env.manager,
+        is_public=False,
+        groups=[env.managed_group.id],
+    )
+    unowned = PersonaManager.create(
+        user_performing_action=env.admin,
+        is_public=False,
+        groups=[env.managed_group.id],
+    )
+    resp = _assert_manager(
+        env,
+        "POST",
+        "/admin/agents/bulk",
+        "allowed",
+        {"action": "delete", "persona_ids": [own.id, unowned.id]},
+    )
+    assert resp.status_code == 200, resp.text
+    result = resp.json()
+    assert result["succeeded"] == [own.id]
+    assert [failure["persona_id"] for failure in result["failed"]] == [unowned.id]
+
+
 def test_manager_cannot_publish_unowned_agent(env: _ScopedEnv) -> None:
     # Publishing an admin-owned managed agent is owner-only: the manager may edit it, but
     # upsert_persona drops the is_public silently, so it must not become public.

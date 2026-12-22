@@ -38,7 +38,7 @@ import { useSettings } from "@/lib/settings/hooks";
 import useChatSessions from "@/hooks/useChatSessions";
 
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import { Permission } from "@/lib/types";
+import { Permission, type User } from "@/lib/types";
 
 /**
  * Fetches the full list of agents visible to the current user.
@@ -349,6 +349,18 @@ export function usePinnedAgents() {
       );
       try {
         await write;
+        // Keep the saved list in the cached user, so a failed refresh does
+        // not show the old pins.
+        const ids = list.map((agent) => agent.id);
+        await mutate<User | null>(
+          SWR_KEYS.me,
+          (current) =>
+            current && {
+              ...current,
+              preferences: { ...current.preferences, pinned_assistants: ids },
+            },
+          { revalidate: false }
+        );
         await refreshUser();
         // A new pin also adds the agent.
         void mutate(SWR_KEYS.agentStates);

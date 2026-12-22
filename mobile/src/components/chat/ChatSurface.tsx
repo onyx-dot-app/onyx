@@ -51,7 +51,7 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
   const isProject = focus.kind === "project";
 
   const { sessions } = useChatSessions();
-  const { agents } = useAgents();
+  const { agents, agentsReady } = useAgents();
   const { agentId: agentIdParam } = useGlobalSearchParams<{
     agentId?: string;
   }>();
@@ -71,6 +71,8 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
   // data: it is only read when `sessionId` is null, i.e. when there is no session to describe. That
   // is what keeps this off the cycle personaId → controller → hydrated persona → liveAgent.
   const creationAgent = useLiveAgent(selectedAgentId, null);
+  // A new chat records its agent on the first send, so it waits for the agent.
+  const agentReady = sessionId != null || isProject || agentsReady;
   // Project chats create with the default agent; new/chat honors the picked one.
   const personaId = isProject
     ? DEFAULT_AGENT_ID
@@ -137,7 +139,12 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
   // Gate on hasBlockingFiles so a still-uploading file can't be sent; a starter keeps the text
   // (consumeAttachments), a send clears both.
   const sendWithAttachments = (message?: string) => {
-    if (draft.hasBlockingFiles || !composerTools.toolOptionsReady) return;
+    if (
+      draft.hasBlockingFiles ||
+      !composerTools.toolOptionsReady ||
+      !agentReady
+    )
+      return;
     const clearDraft =
       message == null ? draft.consume : draft.consumeAttachments;
     // Captured before the create await: picking a different agent while it is in flight must not
@@ -161,7 +168,7 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
         chatState={chatState}
         attachments={draft}
         answersQuestions={answersQuestions}
-        toolsReady={composerTools.toolOptionsReady}
+        toolsReady={composerTools.toolOptionsReady && agentReady}
         toolsFailed={composerTools.toolOptionsFailed}
         onRetryTools={composerTools.retryToolOptions}
       />
