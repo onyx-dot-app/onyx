@@ -161,8 +161,10 @@ jobs:
               - 'backend/onyx/connectors/azure_datalake/**'
               - 'backend/ee/onyx/external_permissions/azure_datalake/**'
               - 'backend/tests/integration/connector_job_tests/azure_datalake/**'
+            # This suite changes one live repository, so only one job at a time
+            # can run it (see the job's concurrency group). Shared connector
+            # changes run it after the merge.
             github:
-              - *connector_shared
               - 'backend/onyx/connectors/github/**'
               - 'backend/ee/onyx/external_permissions/github/**'
               - 'backend/tests/integration/connector_job_tests/github/**'
@@ -519,6 +521,11 @@ jobs:
       - volume=100gb
     # Fits all retry attempts of the test step (3 x 20 min) plus setup and log upload.
     timeout-minutes: 70
+    # The GitHub suite changes the visibility of one live repository, so two
+    # runs at the same time would fail each other. The other jobs do not wait.
+    concurrency:
+      group: ${{ matrix.test-dir.name == 'connector-github' && 'integration-connector-github' || format('integration-{0}-{1}', github.run_id, strategy['job-index']) }}
+      cancel-in-progress: false
 
     strategy:
       fail-fast: false

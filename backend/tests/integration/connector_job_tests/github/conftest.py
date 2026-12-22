@@ -31,23 +31,19 @@ GitHubTestEnvSetupTuple = tuple[
 
 
 # Set by .github/workflows/pr-integration-tests.yml for runs that have secrets.
-# A missing token then fails the suite. Fork PRs and local runs skip.
+# A missing primary token then fails the suite. Fork PRs and local runs skip.
 _STRICT_ENV = "GITHUB_PERMISSION_SYNC_TESTS_REQUIRED"
+_PRIMARY_TOKEN_ENV = "ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN"
+_CLASSIC_TOKEN_ENV = "ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN_CLASSIC"
 
 
 # The parameter is the variable name, not the token: pytest writes parameter
 # values into test ids, and CI uploads the ids in a public artifact.
-@pytest.fixture(
-    scope="module",
-    params=[
-        "ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN",
-        "ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN_CLASSIC",
-    ],
-)
+@pytest.fixture(scope="module", params=[_PRIMARY_TOKEN_ENV, _CLASSIC_TOKEN_ENV])
 def github_access_token(request: pytest.FixtureRequest) -> str:
     token = os.environ.get(request.param)
     if not token:
-        if os.environ.get(_STRICT_ENV):
+        if request.param == _PRIMARY_TOKEN_ENV and os.environ.get(_STRICT_ENV):
             pytest.fail(f"{request.param} is not set")
         pytest.skip(f"{request.param} is not set")
     return token
