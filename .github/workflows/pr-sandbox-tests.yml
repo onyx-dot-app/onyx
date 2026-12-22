@@ -158,11 +158,19 @@ jobs:
   container:
     needs: changes
     if: needs.changes.outputs.container == 'true'
+    # The called workflow has an alert job, which runs only on its schedule.
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/pr-sandbox-container-backend-tests.yml
 
   smoke:
     needs: changes
     if: needs.changes.outputs.smoke == 'true'
+    # The called workflow has an alert job, which runs only on its schedule.
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/pr-sandbox-host-agent-kvm-tests.yml
     with:
       lane: smoke
@@ -170,6 +178,10 @@ jobs:
   full:
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.full == 'true'
+    # The called workflow has an alert job, which runs only on its schedule.
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/pr-sandbox-host-agent-kvm-tests.yml
     with:
       lane: full

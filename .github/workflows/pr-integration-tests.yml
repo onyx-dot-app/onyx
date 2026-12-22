@@ -1179,7 +1179,7 @@ jobs:
 
   notify-slack:
     needs: [required]
-    if: "!cancelled() && github.event_name == 'schedule'"
+    if: "!cancelled() && (github.event_name == 'schedule' || github.event_name == 'push' && github.ref == 'refs/heads/main')"
     runs-on: ubuntu-slim
     environment: ci-protected
     timeout-minutes: 5
@@ -1198,10 +1198,8 @@ jobs:
           github-token: ${{ github.token }}
           webhook-url: ${{ secrets.SLACK_WEBHOOK }}
           needs: ${{ toJSON(needs) }}
-          name: "Daily integration tests"
+          name: ${{ github.event_name == 'schedule' && 'Daily integration tests' || 'Integration tests on main' }}
           details: |
-            The daily run covers the reindex port suite and the Google Drive and Zendesk connector suites.
-
             *To reproduce locally:*
             Start the Onyx services, then run the failed suite, for example:
             `uv run --env-file .vscode/.env pytest backend/tests/integration/tests/reindex_port`
