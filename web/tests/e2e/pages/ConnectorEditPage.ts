@@ -12,7 +12,6 @@ export class ConnectorEditPage {
   readonly addFilesButton: Locator;
   readonly planModal: Locator;
   readonly applyButton: Locator;
-  readonly replanButton: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -28,10 +27,6 @@ export class ConnectorEditPage {
     this.planModal = page.getByTestId("edit-plan-modal");
     this.applyButton = this.planModal.getByRole("button", {
       name: "Apply",
-      exact: true,
-    });
-    this.replanButton = this.planModal.getByRole("button", {
-      name: "Plan again",
       exact: true,
     });
   }

@@ -15,7 +15,6 @@ export interface McpOAuthConfig {
   clientSecret: string;
   idpUsername: string;
   idpPassword: string;
-  appBaseUrl: string;
   appHost: string;
   idpHost: string;
 }
@@ -39,7 +38,6 @@ export function getMcpOAuthConfig(): McpOAuthConfig {
     clientSecret: process.env.MCP_OAUTH_CLIENT_SECRET!,
     idpUsername: process.env.MCP_OAUTH_USERNAME!,
     idpPassword: process.env.MCP_OAUTH_PASSWORD!,
-    appBaseUrl,
     appHost: new URL(appBaseUrl).host,
     idpHost: new URL(process.env.MCP_OAUTH_ISSUER!).host,
   };
@@ -113,6 +111,7 @@ const IDP_ACTION_TIMEOUT_MS = Number(
 export class McpOAuthFlow {
   readonly page: Page;
   readonly config: McpOAuthConfig;
+
   constructor(page: Page, config: McpOAuthConfig = getMcpOAuthConfig()) {
     this.page = page;
     this.config = config;

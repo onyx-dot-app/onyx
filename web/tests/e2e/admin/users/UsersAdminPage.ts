@@ -13,7 +13,6 @@ export class UsersAdminPage {
   readonly searchInput: Locator;
 
   readonly accountTypesFilter: Locator;
-  readonly groupsFilter: Locator;
   readonly statusFilter: Locator;
 
   readonly table: Locator;
@@ -30,7 +29,6 @@ export class UsersAdminPage {
     this.accountTypesFilter = page.getByRole("button", {
       name: "Filter by account type",
     });
-    this.groupsFilter = page.getByRole("button", { name: "Filter by group" });
     this.statusFilter = page.getByRole("button", { name: "Filter by status" });
 
     this.table = page.getByRole("table");
