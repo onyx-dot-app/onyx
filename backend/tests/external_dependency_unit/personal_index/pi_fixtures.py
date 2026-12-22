@@ -246,6 +246,45 @@ def create_content_pair(
     return pair
 
 
+def create_sync_pair(
+    db_session: Session,
+    integration_id: int | None,
+    *,
+    search_time_check: bool = True,
+    name: str = "pi-sync",
+    source: DocumentSource = MOCK_RECHECK_SOURCE,
+    status: ConnectorCredentialPairStatus = ConnectorCredentialPairStatus.ACTIVE,
+) -> ConnectorCredentialPair:
+    """Stack C: an ordinary connector with a ``SYNC`` pair on an admin
+    credential. With ``search_time_check``, its synced grants are checked
+    with each user's own connection on ``integration_id``. A connector with
+    an integration goes with ``delete_integration_rows``."""
+    connector = Connector(
+        name=f"{name}-{uuid4().hex[:8]}",
+        source=source,
+        input_type=InputType.POLL,
+        connector_specific_config={},
+        integration_id=integration_id,
+        search_time_check=search_time_check,
+    )
+    db_session.add(connector)
+    db_session.flush()
+    credential = Credential(source=source, credential_json={}, admin_public=True)
+    db_session.add(credential)
+    db_session.flush()
+    pair = ConnectorCredentialPair(
+        connector_id=connector.id,
+        credential_id=credential.id,
+        name=connector.name,
+        status=status,
+        access_type=AccessType.SYNC,
+        total_docs_indexed=0,
+    )
+    db_session.add(pair)
+    db_session.flush()
+    return pair
+
+
 def delete_integration_rows(db_session: Session, integration_id: int) -> None:
     """Deletes the integration and its templates, pairs, credentials and
     connections, and commits. For tests that did not index: a pair with

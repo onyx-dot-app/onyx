@@ -236,7 +236,12 @@ REVOKED answer for a full TTL, because its chunks can name the user until the
 index update is visible. A document that the pair still holds loses both. The
 source calls of one task stop after `_SOURCE_CHECK_BUDGET_S`; the ids not
 checked count as UNKNOWN. `personal_index_revoke_nodes_task` does the same for
-hierarchy nodes. The scheduled prune of a user pair is the
+hierarchy nodes. A REVOKED synced grant of a connector with
+a search-time check (`SYNC_CHECK`) sends one `personal_index_revoke_sync_grant_task`
+per connector instead. It checks again with the user's own sign-in and, on a
+second REVOKED, removes the user's emails from `Document.external_user_emails`
+and marks the document modified, so the metadata sync writes the index. Those
+documents stay in the exclusion set until the entry expires. The scheduled prune of a user pair is the
 safety net for documents nobody retrieves and for revoke tasks that expired:
 it always runs (`PERSONAL_INDEX_DEFAULT_PRUNE_FREQ_S`, 30 days, when the
 template sets no `prune_freq`), and each pair's next prune is offset by
