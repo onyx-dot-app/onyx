@@ -8,7 +8,9 @@ icon: "shield"
 
 The **Security & Hardening** page lives under **Admin Panel → Organization** and requires full admin panel access. It collects the security settings you can change at runtime without editing environment variables or restarting Onyx.
 
-Every control saves as soon as you change it. The JWT text fields save when you leave the field. Each setting starts at the value of its environment variable, and a value you set here overrides that default. Clearing a JWT field or a password length box returns it to the environment default. Changes are written to the audit log with the acting admin and the old and new values. Allow Anonymous Users, Restrict Open Sign-Up, Query History Visibility, and Keep Chat History are workspace settings. They are not audited. Only Query History Visibility has an environment default.
+- Every control saves as soon as you change it. The JWT text fields save when you leave the field.
+- Each setting starts at the value of its environment variable. A value you set here overrides that default. Clearing a JWT field or a password length box returns it to the environment default.
+- Onyx writes each change to the audit log with the acting admin and the old and new values. The exceptions are **Allow Anonymous Users**, **Restrict Open Sign-Up**, **Query History Visibility**, and **Keep Chat History**, which are workspace settings and are not audited. Of those four, only **Query History Visibility** has an environment default.
 
 <Note>
   Settings are cached per API server for up to 10 seconds. On deployments with several API servers, a change can take that long to apply everywhere.
@@ -26,7 +28,7 @@ Environment default: `TRACK_EXTERNAL_IDP_EXPIRY`.
 
 ### Relink Accounts After an OIDC Client Change
 
-Onyx recognizes a returning SSO user by the subject ID (`sub`) the provider sends, not by email. Some providers issue a different subject per client. Microsoft Entra does this per app registration, so after you move Onyx to a new app registration every existing user comes back with a subject Onyx has never seen and is refused with the "already exists under a different sign-in method" error.
+Onyx recognizes a returning SSO user by the subject ID (`sub`) the provider sends, not by email. Some providers issue a different subject per client. Microsoft Entra does this per app registration. After you move Onyx to a new app registration, every existing user comes back with a subject that Onyx has never seen. Onyx then refuses them with the "already exists under a different sign-in method" error.
 
 While this setting is on, a login whose subject is unknown but whose email matches an account already linked to the same provider replaces the stored subject on that account and signs the user in. Each relink is written to the API server log with the user ID and the old and new subject. It is not an audit event.
 
@@ -102,7 +104,7 @@ Self-hosted only. Accepts RS256 bearer tokens signed by your identity provider o
 
 Setup, key rotation, and user handling are covered in [JWT Authentication](/deployment/authentication/jwt).
 
-## Admin Controls
+## Admin controls
 
 ### Full User Directory Visibility
 
@@ -144,7 +146,7 @@ Sets what admins see on the [Query History](/admins/analytics/query_history) pag
 
 Environment default: `ONYX_QUERY_HISTORY_TYPE` (`normal`, `anonymized`, or `disabled`).
 
-### Keep Chat History
+### Keep chat history
 
 Sets how long Onyx keeps chats for your organization. Choose **Forever** (default), a preset period, or **Custom**. This setting needs an Enterprise plan, on Onyx Cloud and on self-hosted deployments.
 
@@ -152,7 +154,7 @@ Sets how long Onyx keeps chats for your organization. Choose **Forever** (defaul
   If you **shorten** retention, Onyx permanently deletes chats with no activity for longer than the new period. Onyx asks you to confirm before it saves a shorter period.
 </Warning>
 
-### Mask Stored Credentials
+### Mask stored credentials
 
 Self-hosted only. How saved API keys and connector credentials display to admins.
 
@@ -163,7 +165,7 @@ Environment default: `MASK_CREDENTIAL_PREFIX`.
 
 ## Network Safety
 
-### LLM Environment Variable Injection
+### LLM environment variable injection
 
 Lets a custom LLM provider configuration set process environment variables for the duration of a call, for provider options that have no LiteLLM parameter. Turn it off to require every provider setting to have a LiteLLM equivalent. There is no environment variable. The default is on for self-hosted deployments. On Onyx Cloud this is always off, because one process serves many workspaces.
 
@@ -183,3 +185,31 @@ The server URLs of model providers (LLM, embedding, reranking, decision, image g
 At every level, including **Disabled**, Onyx refuses link-local addresses, cloud metadata addresses, and the Kubernetes API of the cluster that Onyx runs in (the `kubernetes.default` service names and the `KUBERNETES_SERVICE_HOST` address). This applies to each outbound request that Onyx validates, also to redirects and to host names that resolve to these addresses.
 
 This one control replaces the older per-path environment variables. They now only seed the default level when nothing has been saved here: `OPEN_URL_VALIDATE_SSRF=false` or `MCP_SERVER_ALLOW_LOOPBACK=true` seeds **Disabled**, `MCP_SERVER_ALLOW_PRIVATE_NETWORK=true` seeds **Allow Private Network**, and otherwise the default is **Validate All Requests**. **Validate LLM Requests** can only be chosen here.
+
+## Audit logs and SIEM
+
+Self-hosted Enterprise plan only. Onyx writes audit events as JSON lines to stdout under the `onyx.audit.<ocsf_class>` logger so your log shipper can forward them to a SIEM. Set `LOG_FORMAT=json` so your log shipper can parse every log record. Onyx does not store or display individual audit log entries in the UI or API.
+
+### Audit stream status
+
+Shows the count of audit events Onyx wrote in the last 24 hours and the timestamp of the last event by event class (**Authentication**, **Account Changes**, **User Access Management**, **Group Management**, **API Activity**, and **Credential Access**). Confirm delivery in your log shipper or SIEM.
+
+### Event categories
+
+Control which event categories Onyx emits. Security setting changes (`settings.security_settings_change`) are always emitted.
+
+| Category | Default | What Onyx logs |
+| --- | --- | --- |
+| **Authentication** | On | Sign-ins, failed sign-ins, sign-outs, and password resets. |
+| **User and Group Management** | On | User, role, and group changes, and MCP client approvals. |
+| **Configuration Changes** | On | Changes to settings, connectors, credentials, agents, document sets, API keys, and access tokens. |
+| **Credential Access** | On | Decryptions of stored credentials. Repeat reads for the same credential and user within 10 minutes can be omitted. |
+| **Data Exports** | On | Downloads of query history, usage reports, and log exports. |
+| **Chat Messages** | Off | Each chat answer, with the agent, model, tools, and documents the user saw. |
+| **Searches** | Off | Each search from the search page, API, or MCP client, with the documents found. |
+| **LLM Gateway Requests** | Off | Each call through the LLM Gateway, with the model and token counts. |
+| **File Downloads** | Off | Each chat file that a user downloads. |
+
+### Include Query Text
+
+Adds what the user typed to **Chat Messages** and **Searches** audit events. Off by default. Onyx includes query text only when **Include Query Text** is on and **Query History Visibility** is set to **Show with User Info** (`normal`).

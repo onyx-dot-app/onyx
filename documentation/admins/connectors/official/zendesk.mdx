@@ -51,7 +51,7 @@ A Zendesk admin creates the OAuth client:
 
 <Steps>
   <Step title="Add the client">
-    In Zendesk Admin Center, go to **Apps and integrations** > **APIs** > **OAuth clients** and click **Add OAuth client**.
+    In Zendesk Admin Center, go to **Apps and integrations → APIs → OAuth clients** and click **Add OAuth client**.
   </Step>
   <Step title="Configure the client">
     - **Name**: A name such as `Onyx`.
@@ -136,6 +136,10 @@ With **Grant End Users Access**, the requester, CCs, and members of an organizat
 **Tickets:** One connector indexes the tickets of all brands. Agents can read only the tickets of the brands they belong to, whatever their role, even a ticket that is assigned to them. Admins belong to every brand. An agent who follows a ticket or is a CC on it can read it without belonging to its brand. If you delete a brand, the only agents who can read its closed tickets are admins, followers, and CCs. Brands do not limit end users, so the [end-user rules](#end-users) still apply to these tickets.
 
 **Articles:** Each brand has its own Help Center, and a connector indexes only one. Create one Zendesk account in Onyx and one connector for each brand, and enter the subdomain of the brand. Zendesk does not limit articles to the agents of a brand, so only the user segments of an article decide who can read it.
+
+<Note>
+  **Upgrade note:** Ticket permission groups are brand-scoped even on single-brand accounts. After upgrading from an earlier release, ticket permissions reflect the new brand-scoped groups once both a group sync and a document permission sync complete.
+</Note>
 
 ### Credential and schedule
 

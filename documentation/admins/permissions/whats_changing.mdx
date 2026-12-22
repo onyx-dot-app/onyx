@@ -12,7 +12,7 @@ Onyx permissions now use groups instead of the old Curator role model. This page
 
 For the day-to-day permission model, see [Understanding Permissions](/admins/permissions/understanding_permissions).
 
-## What's Being Removed
+## What's being removed
 
 The following legacy roles and settings are removed:
 
@@ -20,7 +20,7 @@ The following legacy roles and settings are removed:
 - **Global Curator role**
 - **`CURATORS_CANNOT_VIEW_OR_EDIT_NON_OWNED_ASSISTANTS`** environment variable
 
-## What Replaces Curators
+## What replaces Curators
 
 The new system uses two mechanisms:
 
@@ -38,7 +38,7 @@ The new system uses two mechanisms:
   Group permissions are organization-wide. If you want one person to manage only one group's resources, make that person a **Group Manager** on the group detail page instead of granting a group-wide manage permission.
 </Warning>
 
-## Before and After
+## Before and after
 
 | Old system | New system |
 | --- | --- |
@@ -53,7 +53,7 @@ The only default groups are **Basic** and **Admin**. Custom groups can be create
   Custom groups and configurable group permissions require an **Enterprise** plan, or Onyx Cloud.
 </Info>
 
-## What Happens During Upgrade
+## What happens during upgrade
 
 The migration handles the core role conversion automatically:
 
@@ -79,7 +79,7 @@ The migration handles the core role conversion automatically:
   The automatic Curator conversion applies to groups that exist at upgrade time. For groups created later, assign Group Managers manually from the group detail page.
 </Note>
 
-## What You Need to Check
+## What you need to check
 
 After upgrading, review the following:
 
@@ -89,7 +89,7 @@ After upgrading, review the following:
 - Organization-wide permissions are granted only to groups that should have workspace-wide access.
 - New groups have Group Managers assigned manually when scoped management is needed.
 
-## Common Migration Questions
+## Common migration questions
 
 <AccordionGroup>
   <Accordion title="What if we were not using Curators?">

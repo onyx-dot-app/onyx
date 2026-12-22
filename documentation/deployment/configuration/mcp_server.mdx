@@ -7,7 +7,7 @@ icon: "server"
 The Onyx MCP server makes your indexed knowledge available to external AI clients over Streamable HTTP. Users can connect with their Onyx account through OAuth or use a personal access token. For client setup, tools, and example prompts, see [Onyx MCP server](/overview/onyx_anywhere/mcp_server).
 
 <Note>
-  This is the server that lets other apps search Onyx. To let Onyx call tools on an external MCP server, see [MCP plugins](/admins/plugins/mcp).
+  This is the server that lets other apps search Onyx. To let Onyx call tools on an external MCP server, see [MCP integrations](/admins/plugins/mcp).
 </Note>
 
 ## Deployment requirements
@@ -131,11 +131,17 @@ curl --include --request POST \
   --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"deployment-check","version":"1.0"}}}'
 ```
 
-Without credentials, expect `401 Unauthorized` and a `WWW-Authenticate` challenge pointing to the protected resource metadata. Complete an authenticated connection using the [client setup guide](/overview/onyx_anywhere/mcp_server#connect-your-ai-tools) to verify that a user can search their indexed documents.
+Without credentials, expect `401 Unauthorized` and a `WWW-Authenticate` challenge pointing to the protected resource metadata. Complete an authenticated connection using the [client setup guide](/overview/onyx_anywhere/mcp_server#connect-your-ai-client) to verify that a user can search their indexed documents.
 
 ## Authentication and access
 
-OAuth lets a user sign in to Onyx in their browser and approve an app's access without copying a token into that app. Each approval grants `read:search`, `read:chat` and `write:chat`, even when the client asks for only some of them. Together they give the client the signed-in user's search access, let it query their chat history, and let it run the user's skills in new chats. A skill run uses the agent's actions. An OAuth client can only start new chats, and in them an action that needs approval is refused, and the skills editing tools and the user's own Chrome are not available. Connections approved before `write:chat` was added keep their scopes until the user connects again. OAuth does not grant administrator access or bypass document permissions. To authorize an OAuth connection, the user must have an active standard account with **Search** and **Create User Access Token** permissions. Check these permissions if a user cannot approve a connection.
+OAuth lets a user sign in to Onyx in their browser and approve an app's access without copying a token into that app. Each approval grants `read:search`, `read:chat` and `write:chat`, even when the client asks for only some of them. Together they give the client the signed-in user's search access, let it query their chat history, and let it run the user's skills in new chats.
+
+A skill run uses the agent's actions. An OAuth client can only start new chats, and in them an action that needs approval is refused, and the skills editing tools and the user's own Chrome are not available.
+
+Connections approved before `write:chat` was added keep their scopes until the user connects again. OAuth does not grant administrator access or bypass document permissions.
+
+To authorize an OAuth connection, the user must have an active standard account with **Search** and **Create User Access Token** permissions. Check these permissions if a user cannot approve a connection.
 
 For clients that accept bearer tokens instead of OAuth, use a [personal access token](/developers/overview#personal-access-tokens) or an [API key](/admins/user_management/api_keys). A personal token is appropriate when access should follow an individual user. If the Onyx API is down, a personal access token or API key request returns `503`, so the client can retry. It does not return `401`.
 

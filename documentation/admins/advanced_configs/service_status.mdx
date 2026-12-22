@@ -1,0 +1,64 @@
+---
+title: "Service Status"
+description: "Monitor OpenSearch cluster health, search load and latency, data node resources, and index status"
+icon: "hard-drive"
+---
+
+import EnterpriseEditionInfo from "/snippets/enterprise-edition-info.mdx";
+
+<EnterpriseEditionInfo />
+
+The **Service Status** page shows the current health, search activity, data node resources, and index status of your OpenSearch cluster. Open **Admin Panel → Usage → Service Status** (`/admin/service-status`). The page requires full admin panel access and is available on self-hosted Business and Enterprise deployments.
+
+<Note>
+  Service Status is not available on Onyx Cloud, or on deployments running without a document index (`DISABLE_VECTOR_DB=true`).
+</Note>
+
+Onyx caches cluster status for 60 seconds so page loads share one set of cluster API calls. Click **Refresh** in the page header to request a fresh read (at most once every 10 seconds). If a refresh fails, Onyx keeps the last result and shows an error toast.
+
+## Search cluster - OpenSearch
+
+The top summary card displays the overall cluster state:
+
+- **Cluster Status**:
+  - **Green**: every primary and replica shard copy is assigned.
+  - **Yellow**: some replica shards are unassigned. Search works, but losing a data node can lose data. On a single-node cluster, yellow is normal because replicas require a second data node.
+  - **Red**: some primary shards are unassigned, so part of the index cannot be searched.
+- **OpenSearch version** and **Updated** timestamp.
+- **Data Nodes**, **Shards** (`primaries × copies`), **Index Size**, and **Chunks**.
+
+## Search activity
+
+The search activity card summarizes recent OpenSearch queries over the active window:
+
+- **Search Load**: query rate in `calls/s`, including failed query counts per minute.
+- **Search Latency**: 90th percentile (`p90`) and 10th percentile (`p10`) response times per minute in milliseconds or seconds.
+
+## Data Nodes
+
+Lists each OpenSearch data node that answered the status request:
+
+- **Node name** (with a copy button) and **shard count**.
+- **Disk Usage**: percentage and used versus total storage.
+- **Vector Memory**: estimated vector bytes on the node as a share of its OS file cache, because Lucene reads vectors through the OS file cache.
+
+## Indexes
+
+Lists each Onyx OpenSearch index, including the current index and any secondary index during a reindex:
+
+- **Embedding model**, vector **dimensions**, and **vector quantization** (when quantized).
+- **Chunks** (including percentage of deleted chunks), **Shards**, and **Reindex** progress (`% of current`) when a reindex is active.
+
+## Issues & Recommendations
+
+Open the **Issues & Recommendations** side panel using the panel toggle button beside the cluster heading. When an active issue exists, the panel opens automatically. You can dismiss individual warnings; critical issues cannot be dismissed.
+
+| Issue | Severity | Meaning and recommended action |
+| --- | --- | --- |
+| **The cluster status is red** | Critical | Primary shards are unassigned and part of the index cannot be searched. Check the OpenSearch logs. |
+| **Shard copies not assigned** | Warning | OpenSearch has no data node to place replica shards on. Add data nodes or lower the replica count. |
+| **Disk usage high** | Warning / Critical | A reindex needs space for a second index; OpenSearch stops placing shards on a node at 85% disk usage. Add storage or data nodes. |
+| **Vector memory high** | Warning / Critical | Vectors do not fit in memory, causing slower disk reads. Add memory or data nodes, or use a smaller vector quantization. |
+| **JVM heap high** | Warning | OpenSearch can reject requests when the JVM heap is full (85% or higher). Add memory or data nodes. |
+| **The search index is missing** | Critical | No index exists for the current search settings, so search returns nothing. Check OpenSearch logs and start a reindex from **Index Settings**. |
+| **Data nodes did not answer** | Critical | One or more data nodes did not respond to stats requests; their disk and memory are omitted. Verify all data nodes are running and click **Refresh**. |

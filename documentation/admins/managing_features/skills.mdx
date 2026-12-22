@@ -4,7 +4,15 @@ description: "Review, publish, share, and maintain reusable agent instructions"
 icon: "wand-magic-sparkles"
 ---
 
-Skills package reusable instructions and supporting files that teach an agent how to perform a kind of work. Open **Admin Panel → Skills** to manage custom Skills across your organization. The table shows each custom Skill with its **Marketplace**, **Version** and **Audience**, ten Skills to a page. **Version** is the version that the organization uses. A private Skill shows a dash. **Audience** is the install setting or who has access. To see the **Updated** column, turn it on with the column button. Click a row to open the Skill page, with **Overview** and **Contents**. The **Contents** tab also has the Skill's versions. The row menu has **Share**, **Copy link for members** and **Delete**. For an admin who manages plugins, it also has **Installation**. Delete removes the Skill for everyone after you confirm. The table also lists each skill of a plugin, marked with its plugin, for example **from agent-teams**. It has the plugin's audience. Click it to read the skill on the plugin's page. Plugins themselves are on **Admin Panel → Plugins**, where you share and delete them. See [Uploaded plugins](#uploaded-plugins). Open **Customize → Skills** in the sidebar to manage your own skills.
+Skills package reusable instructions and supporting files that teach an agent how to perform a kind of work. Open **Admin Panel → Skills** to manage custom Skills across your organization.
+
+The table shows each custom Skill with its **Marketplace**, **Version** and **Audience**, ten Skills to a page. **Version** is the version that the organization uses. A private Skill shows a dash. **Audience** is the install setting or who has access. To see the **Updated** column, turn it on with the column button.
+
+Click a row to open the Skill page, with **Overview** and **Contents**. The **Contents** tab also has the Skill's versions. The row menu has **Share**, **Copy link for members** and **Delete**. For an admin who manages plugins, it also has **Installation**. Delete removes the Skill for everyone after you confirm.
+
+The table also lists each skill of a plugin, marked with its plugin, for example **from agent-teams**. It has the plugin's audience. Click it to read the skill on the plugin's page.
+
+Plugins themselves are on **Admin Panel → Plugins**, where you share and delete them. See [Uploaded plugins](#uploaded-plugins). Open **Customize → Skills** in the sidebar to manage your own skills.
 
 <Note>
   Any user can create a Skill and manage the Skills they own or can edit. Admins can inspect and manage all custom Skills, including private personal Skills. Only Admins set installation policies, because this needs the organization-wide `manage:plugins` permission. Group Managers hold `manage:plugins` only for their groups. They cannot set an installation policy, for the organization or for a group.
@@ -84,7 +92,13 @@ In a chat with sandbox tools, the agent reads a relative path such as `scripts/v
 | Maximum bundle size | 100 MiB total in the extracted bundle. |
 | Maximum `SKILL.md` | 256 KiB. Split longer instructions into several files and link them from `SKILL.md`. |
 
-Onyx checks each limit separately and counts the bytes that it extracts. The ZIP limit applies to both the uploaded ZIP and the ZIP that Onyx stores after normalization. Standalone files use the per-file limit before compression. Each plugin of a marketplace sync must also pass these limits. A marketplace entry over a limit is blocked. The `SKILL.md` limit also applies to each edit of a saved Skill. Single-bundle uploads over a limit return HTTP 413 with `limit` and `limit_value`. Batch uploads can return HTTP 200 with rejected Skills in `not_imported`, with a `reason` for each refusal. The ZIP file list (the names and metadata of all entries) must fit in 1 MiB. The limit is on the size of the list, so the number of files that fit depends on the length of their paths. Skills saved before the ZIP-size limit keep working if their file list fits in 4 MiB. You can edit their description and instructions and remove their files. Adding files or replacing the bundle applies the limits.
+Onyx checks each limit separately and counts the bytes that it extracts. The ZIP limit applies to both the uploaded ZIP and the ZIP that Onyx stores after normalization. Standalone files use the per-file limit before compression.
+
+Each plugin of a marketplace sync must also pass these limits. A marketplace entry over a limit is blocked. The `SKILL.md` limit also applies to each edit of a saved Skill.
+
+Single-bundle uploads over a limit return HTTP 413 with `limit` and `limit_value`. Batch uploads can return HTTP 200 with rejected Skills in `not_imported`, with a `reason` for each refusal.
+
+The ZIP file list (the names and metadata of all entries) must fit in 1 MiB. The limit is on the size of the list, so the number of files that fit depends on the length of their paths. Skills saved before the ZIP-size limit keep working if their file list fits in 4 MiB. You can edit their description and instructions and remove their files. Adding files or replacing the bundle applies the limits.
 
 If your reverse proxy sets a request size limit, allow space for the bundle and multipart form data.
 
@@ -92,7 +106,13 @@ The upload is rejected when the bundle has unsafe paths, symbolic links, files e
 
 ### Uploaded plugins
 
-Users can upload a Claude Code or Codex plugin on **Customize → Plugins** with **Add → Upload plugin**. Admins can also open **Admin Panel → Plugins** (`/admin/plugins`) and click **Add → Upload plugin**. That page lists uploaded and synced plugins, including private uploads from other members, ten to a page. Each row shows the plugin's **Marketplace**, **Version**, **Capabilities** (the number of its skills, needed integrations and hooks) and **Audience**. For a user with the organization-wide `manage:plugins` permission, **Users (30d)** shows how many users used the plugin in chat in the last 30 days. A user counts when a message picks a skill of the plugin, or when the agent reads or loads one. Click the column title to sort by it. A built-in plugin shows a dash. The row menu has **Upload new version** for an uploaded plugin that you can edit, and **Version history** for any plugin that you can edit. It also has **Share**, **Copy link for members** and **Delete**. For an admin who manages plugins, it has **Installation**, the setting of the same name in the Share dialog. It sets how the plugin installs for the people who have access.
+Users can upload a Claude Code or Codex plugin on **Customize → Plugins** with **Add → Upload plugin**. Admins can also open **Admin Panel → Plugins** (`/admin/plugins`) and click **Add → Upload plugin**.
+
+That page lists uploaded and synced plugins, including private uploads from other members, ten to a page. Each row shows the plugin's **Marketplace**, **Version**, **Capabilities** (the number of its skills, needed integrations and hooks) and **Audience**.
+
+For a user with the organization-wide `manage:plugins` permission, **Users (30d)** shows how many users used the plugin in chat in the last 30 days. A user counts when a message picks a skill of the plugin, or when the agent reads or loads one. Click the column title to sort by it. A built-in plugin shows a dash.
+
+The row menu has **Upload new version** for an uploaded plugin that you can edit, and **Version history** for any plugin that you can edit. It also has **Share**, **Copy link for members** and **Delete**. For an admin who manages plugins, it has **Installation**, the setting of the same name in the Share dialog. It sets how the plugin installs for the people who have access.
 
 <img
   className="rounded-image"
@@ -100,22 +120,36 @@ Users can upload a Claude Code or Codex plugin on **Customize → Plugins** with
   alt="The Plugins table in the Admin Panel with the Marketplace, Version, Capabilities and Audience columns and an open row menu"
 />
 
-The marketplace filter in the table bar (**All marketplaces**) shows the plugins of one marketplace. **From your organization** lists **Organization library**, **Made by members**, and each GitHub marketplace. **From Onyx** lists **Onyx library**, the plugins and Skills that Onyx ships. A built-in row only opens. Only the member who added a personal marketplace sees its plugins, and those plugins have no **Share** in the row menu. Click a plugin to open its page. For an uploaded plugin, the **Versions** tab has **Upload New Version** if you can edit it, and the trash icon in the page header deletes it if you can delete it. To update a synced plugin, change it in GitHub and sync its marketplace. The plugin ZIP uses the same limits as a Skill bundle. Onyx uses these parts of a plugin:
+The marketplace filter in the table bar (**All marketplaces**) shows the plugins of one marketplace. **From your organization** lists **Organization library**, **Made by members**, and each GitHub marketplace. **From Onyx** lists **Onyx library**, the plugins and Skills that Onyx ships. A built-in row only opens.
+
+Only the member who added a personal marketplace sees its plugins, and those plugins have no **Share** in the row menu.
+
+Click a plugin to open its page, which includes **Overview**, **Integrations**, **Hooks**, **Files** (folder tree, version picker, and **Download ZIP**), **Versions** (with **Upload New Version** for editable uploads and diff comparison against the current version), and **Activity** (version saves, review requests, approvals, and denials for owners, editors, and plugin managers; reviewer email shows only to plugin managers).
+
+The trash icon in the page header deletes the plugin if you can delete it. To update a synced plugin, change it in GitHub and sync its marketplace. The plugin ZIP uses the same limits as a Skill bundle. Onyx uses these parts of a plugin:
 
 - the Skills in `skills/<name>/SKILL.md` and in the folders that `skills` in `plugin.json` names,
 - the commands in `commands/`, each as a Skill with the name `command-<file name>`,
-- the command hooks in `hooks/hooks.json` or in `hooks` of `plugin.json`, for the events that Onyx runs. See [Plugin hooks](/overview/core_features/plugins#plugin-hooks),
+- the command hooks in `hooks/hooks.json` or in `hooks` of `plugin.json`, for the events that Onyx runs. See [Plugin hooks](/overview/core_features/plugin_hooks),
 - the MCP servers in `.mcp.json` or in `mcpServers` of `plugin.json`.
 
 Onyx keeps agents, LSP servers, output styles and the other parts in the stored bundle, but does not use them. A plugin with no Skill, command, hook that Onyx runs or MCP server is refused, with the reason in the upload dialog.
 
 A plugin keeps the name in its `plugin.json`. When a user uploads a plugin with the name of a plugin that they own or can edit, the upload becomes its next version. The user can click **Save as a New Plugin** to keep the old plugin and get a new one. If the name is already in use, Onyx asks the user for a different name. You publish, share and set the installation policy of an uploaded plugin as of any other Skill.
 
-A plugin never gives access to an integration. Onyx matches each MCP server of the plugin to an integration by its URL, and each user sees their own state of that integration. The **Integrations** line in the plugin's **Overview** shows **N of M integrations available**. When a user turns a plugin on, Onyx turns on each needed integration that the user can already use. It does not share an integration and does not sign the user in. To let users get an integration that a plugin needs, add an MCP integration with the same server URL and give the users access. A user who manages integrations can click **Add for your team** on the plugin page, which opens the **Add an Integration** page with the name and the URL filled in. If two integrations have the same URL, the plugin uses the one that is closest to ready for the user: on, then off, then not signed in. See [Upload a plugin](/overview/core_features/plugins#upload-a-plugin).
+A plugin never gives access to an integration. Onyx matches each MCP server of the plugin to an integration by its URL, and each user sees their own state of that integration. The **Integrations** line in the plugin's **Overview** shows **N of M integrations available**.
+
+When a user turns a plugin on, Onyx turns on each needed integration that the user can already use. It does not share an integration and does not sign the user in.
+
+To let users get an integration that a plugin needs, add an MCP integration with the same server URL and give the users access. A user who manages integrations can click **Add for your team** on the plugin page, which opens the **Add an Integration** page with the name and the URL filled in. If two integrations have the same URL, the plugin uses the one that is closest to ready for the user: on, then off, then not signed in. See [Upload a plugin](/overview/core_features/plugins#upload-a-plugin).
 
 ### Marketplaces
 
-A marketplace is a GitHub repository with a `.claude-plugin/marketplace.json` file. Each entry becomes one plugin. Users add one on **Customize → Plugins** with **Add → Add marketplace**. Admins can also use **Admin Panel → Plugins**. There, **Marketplace Type** starts at **Company**. In **Customize → Plugins**, **Add → Manage marketplaces** opens the **Marketplaces** page. In **Admin Panel → Plugins**, **Marketplaces** in the header opens it. Click a marketplace to see its source, its sync and its entries on its own page. Click the **Marketplaces** link at the top to go back to the list. On the **Marketplaces** page, the **Plugins** link at the top takes you back to the plugins. The list shows the personal marketplaces that you added and each company marketplace, with **Sync now**, **Default Access**, **Replace login** and **Delete**. Members see each company marketplace read-only.
+A marketplace is a GitHub repository with a `.claude-plugin/marketplace.json` file. Each entry becomes one plugin. Users add one on **Customize → Plugins** with **Add → Add marketplace**. Admins can also use **Admin Panel → Plugins**. There, **Marketplace Type** starts at **Company**. The **Add Marketplace** form also includes a **Use Anthropic's official marketplace** shortcut that fills in `anthropics/claude-plugins-official`.
+
+In **Customize → Plugins**, **Add → Manage marketplaces** opens the **Marketplaces** page. In **Admin Panel → Plugins**, **Marketplaces** in the header opens it. Click a marketplace to see its source, its sync and its entries on its own page. Click the **Marketplaces** link at the top to go back to the list. On the **Marketplaces** page, the **Plugins** link at the top takes you back to the plugins.
+
+The list shows the personal marketplaces that you added and each company marketplace, with **Sync now**, **Default Access**, **Replace login** and **Delete**. Members see each company marketplace read-only.
 
 | Type | Who can add it | Who gets its plugins |
 | --- | --- | --- |
@@ -134,7 +168,11 @@ The **Default Access** of a company marketplace is **Available**, **On by defaul
 
 Onyx reads the repository with the login's connection to a [GitHub app](/admins/plugins/apps) from the catalog. With more than one, Onyx uses the first one that the login can use and is connected to. The login is the user who added the marketplace. A public repository needs no connection. If the login loses access or leaves, the sync fails with the reason. Another manager can click **Replace login** to become the login. Onyx asks the manager to confirm. The dialog names the current login when it is another user. Onyx then reads the repository with their GitHub connection, or without one for a public repository. The plugins, their versions and their shares stay.
 
-A sync runs when a user adds the marketplace, clicks **Sync now**, or clicks **Replace login**. Onyx checks hourly for marketplaces due for sync. By default, a marketplace is due when its last sync is more than 24 hours old. To change the interval for the deployment, use [`MARKETPLACE_RESYNC_INTERVAL_HOURS`](/deployment/configuration/configuration#onyx-environment-variables). Onyx Lite has no background worker, so it has no scheduled syncs. One sync of a marketplace runs at a time. **Sync now** is off while a sync runs. A sync can add plugins, so **Sync now** and **Replace login** show only for a user who can add plugins. A sync adds a plugin for each new entry, adds a version when the files of an entry change, and deletes the plugin of an entry that is gone. Each plugin has the name of its entry in `marketplace.json`. Blocked and not supported entries keep their plugins. A sync that cannot read the marketplace changes nothing.
+A sync runs when a user adds the marketplace, clicks **Sync now**, or clicks **Replace login**. Onyx checks hourly for marketplaces due for sync. By default, a marketplace is due when its last sync is more than 24 hours old. To change the interval for the deployment, set [`MARKETPLACE_RESYNC_INTERVAL_HOURS`](/deployment/configuration/configuration#onyx-environment-variables) to a positive integer number of hours. An invalid value disables scheduled syncs and logs an error, while manual **Sync now** stays available. Onyx Lite has no background worker, so it supports manual syncs only.
+
+One sync of a marketplace runs at a time. **Sync now** is off while a sync runs. A sync can add plugins, so **Sync now** and **Replace login** show only for a user who can add plugins.
+
+A sync adds a plugin for each new entry, adds a version when the files of an entry change, and deletes the plugin of an entry that is gone. Each plugin has the name of its entry in `marketplace.json`. Blocked and not supported entries keep their plugins. A sync that cannot read the marketplace changes nothing.
 
 The content of a synced plugin changes only in GitHub. Onyx refuses edits, uploaded versions, restores, publishes, transfers and deletes of a synced plugin with **Change this plugin in GitHub**. The sharing and installation policy of a company plugin still change in Onyx. A personal plugin has neither. **Delete** removes the marketplace and all its plugins for everyone. When you delete a user, Onyx also removes the user's personal marketplaces and their plugins. See [Add a marketplace](/overview/core_features/plugins#add-a-marketplace).
 
@@ -210,7 +248,7 @@ The **Plugin Hooks** setting controls which plugins' hooks run. Open **Admin Pan
 
 The setting also applies to `preset` hooks, which set tool arguments on the server. When a preset hook sets a value that you rely on, such as a widget visitor's ID, choose **Only organization plugins**. Then only the published version of a plugin that the organization installs sets tool arguments. A published version is a version that an Admin approved, a version from a company marketplace, or a version that a user with `manage:plugins` published. See [Control who publishes](#control-who-publishes).
 
-If Onyx cannot read the setting, no plugin hook runs. See [Plugin hooks](/overview/core_features/plugins#plugin-hooks) for what hooks do.
+If Onyx cannot read the setting, no plugin hook runs. See [Plugin hooks](/overview/core_features/plugin_hooks) for what hooks do.
 
 ### Set the default access
 
@@ -236,7 +274,11 @@ To keep a Skill away from a group, set the Skill to **Not available** and turn *
 
 ### Review publish requests
 
-Under **Requires review**, a publish by a user without the organization-wide `manage:plugins` permission makes a request, and the version shows **Pending review**. To review requests, open **Admin Panel → Skills**. When requests are waiting, a blue dot shows next to **Skills** in the Admin Panel sidebar, and a banner at the top of the page shows how many. Click **Review** in the banner to open **Publish Requests**. The list shows the name of the Skill or plugin, the version, the author and the save time, ten requests to a page. Use the search box to find a request by the name or by the author. In **Admin Panel → Plugins**, click **Requests** in the header to open the same list on its own page. The **Plugins** link at the top of that page takes you back to the plugins. The button shows the number of requests that wait, for example **Requests (2)**. Users with the organization-wide `manage:plugins` permission who are not admins see the same banner on the **Skills** tab of **Customize**.
+Under **Requires review**, a publish by a user without the organization-wide `manage:plugins` permission makes a request, and the version shows **Pending review**.
+
+To review requests, open **Admin Panel → Skills**. When requests are waiting, a blue dot shows next to **Skills** in the Admin Panel sidebar, and a banner at the top of the page shows how many. Click **Review** in the banner to open **Publish Requests**. The list shows the name of the Skill or plugin, the version, the author and the save time, ten requests to a page. Use the search box to find a request by the name or by the author.
+
+In **Admin Panel → Plugins**, click **Requests** in the header to open the same list on its own page. The **Plugins** link at the top of that page takes you back to the plugins. The button shows the number of requests that wait, for example **Requests (2)**. Users with the organization-wide `manage:plugins` permission who are not admins see the same banner on the **Skills** tab of **Customize**.
 
 <img
   className="rounded-image"
@@ -290,7 +332,9 @@ Admins set how a shared Skill is installed for everyone with access. Open the Sk
 | **Available** | Members find it and turn it on if they want it. |
 | **Not available** | Hidden. Members cannot find it or turn it on, unless a share or a more open group setting gives them access. |
 
-**Not available** shows for a published Skill, for a Skill that you publish in the same save, and for a private Skill that already has it. A private Skill reaches only the people and groups that it is shared with, and they always get at least **Available**, so **Not available** has no effect on it. When a published Skill is **Not available**, from its own policy or from **Default Access**, **General access** shows **Hidden from the organization**. Only the people and groups with access, and groups with a more open group setting, can use it. **General access** also shows this before you publish such a Skill. When you publish many Skills together and they need no review, the warning tells you how many of them stay hidden.
+**Not available** shows for a published Skill, for a Skill that you publish in the same save, and for a private Skill that already has it. A private Skill reaches only the people and groups that it is shared with, and they always get at least **Available**, so **Not available** has no effect on it.
+
+When a published Skill is **Not available**, from its own policy or from **Default Access**, **General access** shows **Hidden from the organization**. Only the people and groups with access, and groups with a more open group setting, can use it. **General access** also shows this before you publish such a Skill. When you publish many Skills together and they need no review, the warning tells you how many of them stay hidden.
 
 A publish moves a private Skill to the **Organization library**, so a Skill with no policy of its own then uses the **Default Access** of that library. If Onyx cannot load it, choose a policy under **Installation**, or try again.
 
@@ -302,7 +346,13 @@ By default, every group uses the organization setting. A group policy replaces t
 
 To set a group policy, open the Skill and click **Share**. Under **People with access**, each group row has two menus: its policy, then its access (**Can use** or **Can edit**). Add a group in the field at the top. Choose **Same as everyone** to remove the group policy. Choose **Not available** to remove the group's share and keep only the policy.
 
-To see the groups of a Skill or a plugin, open it. **Overview** shows its **Audience** and its **Groups**. On **Admin Panel → Skills** and **Admin Panel → Plugins**, the marketplace filter (**All marketplaces**) after the search field shows only the items of one marketplace, or of all your organization's marketplaces. The group filter (**All groups**) after it shows only the items of one group. It lists only the groups of the chosen marketplace. The audience filter (**All audiences**) shows only the items for **Everyone**, **People or groups**, or **Only the owner**, or the published items that are **Not available**. On **Plugins**, if the filters leave no row, click **Clear search and filters**. The search finds an item that matches all the words that you type. On **Skills**, the search matches the name, description, owner, groups, and plugin of a Skill. It also matches **Organization library** for a published Skill. On **Plugins**, the search matches the name, description, skills, owner, and groups of a plugin, and the name and repository of its GitHub marketplace. To show only the items of one marketplace, use the marketplace filter. For a Skill that only its owner can use, the **Audience** column shows the owner's email.
+To see the groups of a Skill or a plugin, open it. **Overview** shows its **Audience** and its **Groups**.
+
+On **Admin Panel → Skills** and **Admin Panel → Plugins**, the marketplace filter (**All marketplaces**) after the search field shows only the items of one marketplace, or of all your organization's marketplaces. The group filter (**All groups**) after it shows only the items of one group. It lists only the groups of the chosen marketplace. The audience filter (**All audiences**) shows only the items for **Everyone**, **People or groups**, or **Only the owner**, or the published items that are **Not available**. On **Plugins**, if the filters leave no row, click **Clear search and filters**.
+
+The search finds an item that matches all the words that you type. On **Skills**, the search matches the name, description, owner, groups, and plugin of a Skill. It also matches **Organization library** for a published Skill. On **Plugins**, the search matches the name, description, skills, owner, and groups of a plugin, and the name and repository of its GitHub marketplace. To show only the items of one marketplace, use the marketplace filter.
+
+For a Skill that only its owner can use, the **Audience** column shows the owner's email.
 
 <img
   className="rounded-image"
@@ -326,7 +376,9 @@ Two marketplaces can each have a plugin with the same name. If a user has on two
 
 Only the name `onyx` is reserved. No plugin or root Skill can have it. A skill inside a plugin can, for example `review-kit:onyx`.
 
-If two skills still have the same name, both load and one of them gets a suffix of 6 characters. For example, a user adds a repository as a personal marketplace, and the organization adds it as a company marketplace. The skill of a plugin that your organization publishes or of a company marketplace keeps the name, else the skill of the older plugin. The other skill gets the suffix, for example `acme-tools:review-kit:review-3f9a1c`. The suffix comes from the plugin and the skill, so it usually stays the same when other plugins come and go. If another skill already has the name with the 6-character suffix, Onyx uses 8 or more characters. Thus a suffix can change when a plugin with that name is added or removed.
+If two skills still have the same name, both load and one of them gets a suffix of 6 characters. For example, a user adds a repository as a personal marketplace, and the organization adds it as a company marketplace. The skill of a plugin that your organization publishes or of a company marketplace keeps the name, else the skill of the older plugin. The other skill gets the suffix, for example `acme-tools:review-kit:review-3f9a1c`.
+
+The suffix comes from the plugin and the skill, so it usually stays the same when other plugins come and go. If another skill already has the name with the 6-character suffix, Onyx uses 8 or more characters. Thus a suffix can change when a plugin with that name is added or removed.
 
 If the skill that kept the name is turned off or removed, the names of the other skills change:
 

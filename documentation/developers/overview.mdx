@@ -27,9 +27,9 @@ curl -H "Authorization: Bearer <token>" \
 
 Onyx has two kinds of token. An **API Key** belongs to a service account. A **Personal Access Token** belongs to you.
 
-### API Keys
+### API keys
 
-Admins create API Keys in the Admin Panel under **Integrations** > **Service Accounts**. Each key exists as a distinct **service account** user in Onyx, so you can trace activity, keep chat sessions private, and scope resources to a specific key.
+Admins create API Keys in **Admin Panel → Permissions → Service Accounts**. Each key exists as a distinct **service account** user in Onyx, so you can trace activity, keep chat sessions private, and scope resources to a specific key.
 
 A service account has no permissions of its own. Its access comes from the **groups** you assign to it when you create the key.
 
@@ -38,7 +38,7 @@ A service account has no permissions of its own. Its access comes from the **gro
 | None | Chat only. It can create sessions and send messages, but it cannot search and cannot reach any admin endpoint. |
 | Basic | Chat, search, projects, and its own agents. |
 | Admin | Every endpoint, including the ones prefixed with `admin/`. |
-| A custom group | Whatever that group grants. A group with **Manage Connectors & Document Sets**, for example, unlocks the connector and document set endpoints. |
+| A custom group | Whatever that group grants. A group with **Manage Connectors**, for example, unlocks the connector endpoints; **Manage Document Sets** unlocks the document set endpoints. |
 
 Permissions add together. A key in several groups receives the union of their permissions.
 
@@ -52,11 +52,11 @@ Permissions add together. A key in several groups receives the union of their pe
 
 See [Service Accounts](/admins/user_management/api_keys) for setup instructions.
 
-### Personal Access Tokens
+### Personal access tokens
 
 Personal Access Tokens (PATs) let a user authenticate API requests as themselves.
 
-To create a token, go to **Settings** > **3rd Party Access** and click **New Access Token**. Choose when the token expires and choose its permissions:
+To create a token, go to **Settings → 3rd Party Access** and click **New Access Token**. Choose when the token expires and choose its permissions:
 
 | Permissions | Behavior |
 | --- | --- |
@@ -94,9 +94,12 @@ Endpoint pages and `GET /me/permissions` identify a permission by its value. Eac
 
 | Admin Panel | Permission |
 | --- | --- |
-| Manage LLMs | `manage:llms` |
-| Manage Connectors & Document Sets | `manage:connectors`, `manage:document_sets` |
+| Manage Providers | `manage:llms` |
+| Manage Connectors | `manage:connectors` |
+| Manage Document Sets | `manage:document_sets` |
 | Manage Actions | `manage:actions` |
+| Create Integrations | `create:integrations` |
+| Create Plugins and Skills | `create:plugins` |
 | Manage Groups | `manage:user_groups` |
 | Manage Service Accounts | `manage:service_account_api_keys` |
 | Manage Slack/Discord Bots | `manage:bots` |
@@ -104,9 +107,10 @@ Endpoint pages and `GET /me/permissions` identify a permission by its value. Eac
 | Manage Agents | `manage:agents` |
 | View Agent Analytics | `read:agent_analytics` |
 | View Query History | `read:query_history` |
+| Read Chat Files for Actions | `read:mcp_chat_files` |
 | Create User Access Token | `create:user_api_keys` |
 
-A management permission also grants the reads it needs — `manage:connectors` includes `read:connectors` — so a caller resolves to more permissions than were granted.
+A management permission also grants the reads it needs (for example, `manage:connectors` includes `read:connectors`), so a caller resolves to more permissions than were granted.
 
 `manage:plugins` lets a caller manage skills. It has no Admin Panel toggle: admins hold it, and Group Managers hold it for the groups they manage. It replaces `manage:skills`. Onyx still accepts `manage:skills` as input in this release, and returns `manage:plugins` in its place. The next release removes `manage:skills`.
 
@@ -136,7 +140,7 @@ A request that fails a permission check returns `403`:
 }
 ```
 
-## API Reference and Playground
+## API reference and Playground
 
 You can find all Onyx API endpoints in the built-in OpenAPI explorer:
 
@@ -150,7 +154,7 @@ You can find all Onyx API endpoints in the built-in OpenAPI explorer:
   The explorer is purely for reference. It is not a fully-featured API client. Ignore the tenant_id parameter and use your API key as a Bearer token.
 </Warning>
 
-## Other Ways to Integrate
+## Other ways to integrate
 
 The same tokens unlock three integration surfaces that sit next to the REST API:
 
@@ -160,7 +164,7 @@ The same tokens unlock three integration surfaces that sit next to the REST API:
 | MCP server | Let Claude, ChatGPT, Codex, or any MCP client search your Onyx knowledge. | [Onyx MCP server](/overview/onyx_anywhere/mcp_server) |
 | LLM Gateway | Call the models your admin configured in Onyx from external tools with an OpenAI-compatible API. Enterprise only. | [LLM Gateway](/developers/guides/llm_gateway) |
 
-## Next Steps
+## Next steps
 
 <CardGroup cols={2}>
   <Card title="Core Concepts" icon="lightbulb" href="/developers/core_concepts">

@@ -10,7 +10,7 @@ Migrating from the old Curator role model? See [What's Changing in Permissions](
 
 The main rule is simple: **permissions expand**. If a user belongs to multiple groups, Onyx adds those permissions together. Being in one group does not take away access granted by another group.
 
-## The Permission Layers
+## The permission layers
 
 Think of permissions as layers. Each layer can add more access for a user.
 
@@ -45,7 +45,7 @@ Think of permissions as layers. Each layer can add more access for a user.
   The layers show **how far access reaches**, not a strict ranking. A Group Manager and a group permission are different mechanisms: a Group Manager's access always stays inside the groups they manage, while a group permission applies across the whole organization. Depending on what you grant, one is not automatically "more" than the other.
 </Note>
 
-## Default Groups
+## Default groups
 
 Onyx includes two default groups:
 
@@ -62,13 +62,19 @@ Custom groups let you grant specific permissions to the users in that group.
   Custom groups and configurable group permissions require an **Enterprise** plan, or Onyx Cloud. Community Edition has the **Admin** and **Basic** groups only.
 </Info>
 
-The **Basic** group has four permissions you can change: **Create User Access Token**, **Create Agents**, **Create Integrations** and **Create Plugins and Skills**. **Create User Access Token** is on by default. Turn it off on the Basic group's page to stop users from creating personal access tokens. **Create Agents** is off by default. Turn it on to let every user create and edit their own agents. **Create Integrations** and **Create Plugins and Skills** are on by default, also in Community Edition. They let users add their own integrations (private until an admin shares them), plugins and skills. A user's own integration follows the **SSRF Protection** level in the security settings, so it cannot call a private network address unless that level allows it. It cannot use OAuth with one account for the organization, because only an admin can connect that account.
+The **Basic** group has four permissions you can change: **Create User Access Token**, **Create Agents**, **Create Integrations** and **Create Plugins and Skills**.
+
+**Create User Access Token** is on by default. Turn it off on the Basic group's page to stop users from creating personal access tokens. **Create Agents** is off by default. Turn it on to let every user create and edit their own agents.
+
+**Create Integrations** and **Create Plugins and Skills** are on by default, also in Community Edition. They let users add their own integrations (private until an admin shares them), plugins and skills.
+
+A user's own integration follows the **SSRF Protection** level in the security settings, so it cannot call a private network address unless that level allows it. It cannot use OAuth with one account for the organization, because only an admin can connect that account.
 
 <Warning>
   Because all access comes from groups, a user who belongs to **no group at all** has no permissions.
 </Warning>
 
-## Service Accounts and Groups
+## Service Accounts and groups
 
 A service account gets its access the same way a user does: from the groups it belongs to. You choose those groups in the **Groups** selector when you create the API key.
 
@@ -78,7 +84,7 @@ A service account that belongs to **no group** can post to chat, but it cannot s
   If an API key can chat but returns nothing from search, check whether its service account is in a group.
 </Tip>
 
-## How Onyx Calculates a User's Permissions
+## How Onyx calculates a user's permissions
 
 Onyx checks every group a user belongs to and combines the permissions from those groups. If the same user is also made a **Group Manager** from a group detail page, Onyx adds that scoped manager access too.
 
@@ -92,7 +98,7 @@ For example, say Priya has these assignments:
 
 Priya receives all three sets of access. The Analytics Viewers group does not limit her Engineering manager access, and her Engineering manager access does not remove anything from Basic.
 
-## Group Permissions
+## Group permissions
 
 Group permissions are granted to a group and apply to every member of that group.
 
@@ -105,7 +111,7 @@ Common examples:
 - Give an IT administrators group **Manage Connectors & Document Sets** so they can manage all connectors.
 - Give a model operations group **Manage LLMs** so they can configure language models.
 - Give an analytics group **View Query History** so they can review query activity.
-- Give a developer platform group **Manage Actions** so they can maintain MCP and OpenAPI plugins.
+- Give a developer platform group **Manage Actions** so they can maintain MCP and OpenAPI integrations.
 
 You set these permissions on the group's detail page in the Admin Panel. For a tour of where the Users and Groups pages live, see [Users and Groups](/admins/user_management/users_and_groups).
 
@@ -128,7 +134,7 @@ Scoped to the group they manage, a Group Manager can:
 - Manage agents shared only with that group.
 - Manage skills shared only with that group.
 - Manage plugins through the agents shared with that group.
-- Restrict an MCP plugin to the groups they manage. They must select at least one of their groups.
+- Restrict an MCP integration to the groups they manage. They must select at least one of their groups.
 
 A Group Manager cannot:
 
@@ -146,14 +152,14 @@ You promote a member to Group Manager from the member list on that group's detai
   alt="Edit Group member list with one member marked as Manager"
 />
 
-## Group Permission vs. Group Manager
+## Group permission vs. Group Manager
 
 | Mechanism | Who receives it? | Scope | Best for |
 | --- | --- | --- | --- |
 | Group permission | Every member of the group | Organization-wide | Teams that need the same workspace-wide capability. |
 | Group Manager | One member on one group detail page | Only that group | Team leads who should manage one group's members and resources. |
 
-## Available Group Permissions
+## Available group permissions
 
 The following permissions can be assigned to custom groups:
 
@@ -180,7 +186,7 @@ The following permissions can be assigned to custom groups:
   Community Edition has no group permission configuration, so **Create Agents** is available to everyone. The permissions in this table are configured per group on the **Enterprise** plan.
 </Info>
 
-## Document Access Is Separate
+## Document Access is separate
 
 Permissions decide what a user can do in the Admin Panel and which resources they can manage. Document visibility is still controlled by connector and resource access settings.
 
@@ -193,7 +199,7 @@ Connectors can be:
 
 Group-based document access needs an **Enterprise** plan. In Community Edition, a document is visible to its connector's creator and to everyone when the connector is public.
 
-## Common Setups
+## Common setups
 
 | Goal | Recommended setup |
 | --- | --- |
@@ -203,7 +209,7 @@ Group-based document access needs an **Enterprise** plan. In Community Edition, 
 | Let a team lead manage only Engineering resources | Make the user a **Group Manager** on the Engineering group detail page. |
 | Let analysts review query history | Create an Analytics group and grant **View Query History**. |
 
-## Frequently Asked Questions
+## Frequently asked questions
 
 <AccordionGroup>
   <Accordion title="Do service accounts use group permissions?">
