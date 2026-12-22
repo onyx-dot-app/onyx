@@ -95,8 +95,15 @@ export default function WebSearchPage() {
   );
 
   function buildCombinedSearchProviders() {
+    // The last entry of a type wins, so configured entries go last.
     const byType = new Map(
-      searchProviders.map((p) => [p.provider_type, p] as const)
+      [false, true].flatMap((configured) =>
+        searchProviders
+          .filter(
+            (p) => isSearchProviderConfigured(p.provider_type, p) === configured
+          )
+          .map((p) => [p.provider_type, p] as const)
+      )
     );
 
     const ordered = SEARCH_PROVIDER_ORDER.filter(
