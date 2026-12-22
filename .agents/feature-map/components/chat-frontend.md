@@ -29,6 +29,17 @@
   client cannot confirm the turn, the send button changes to a manual check,
   and the typed text stays. A failed refresh of a server-started turn uses the
   same recovery action.
+- **A user sees when the chat compacted its context.** A response that
+  summarized older messages ends with a "Context compacted" divider
+  (`lib/timeline/components/ContextCompactedDivider.tsx`), from its live
+  `context_compaction` packet or the saved `context_compacted` field. The
+  server can compact an idle chat in the background before its prompt cache
+  expires. When the tab shows again or the window takes focus, an idle chat
+  whose latest response ended at least 1 minute ago loads its latest page and
+  only marks the compacted responses
+  (`lib/chat/hooks.ts:useCompactionCheckOnReturn`). The packet processor drops
+  `context_compaction` before grouping, because its `turn_index` would end
+  the open tool steps early.
 - **A user types while an answer streams.** Enter and the send arrow add text
   at the next model step by default. The account's Send Behavior setting can
   make them interrupt instead. Ctrl/Cmd+Enter always queues the next turn.

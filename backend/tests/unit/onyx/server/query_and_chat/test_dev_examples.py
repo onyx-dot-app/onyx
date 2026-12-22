@@ -27,8 +27,15 @@ def test_gallery_covers_saved_packets_and_decisions() -> None:
         for packet in example_packets(turn, turn.answer)
     ]
     types = {packet.model_dump(mode="json")["obj"]["type"] for packet in packets}
-    # The transport emits these events. Saved failures use ChatMessage.error.
-    live = {"error", "user_message", "chat_heartbeat", "replay_end"}
+    # The transport emits these events. Saved failures use ChatMessage.error,
+    # and saved compactions use ChatMessageDetail.context_compacted.
+    live = {
+        "error",
+        "user_message",
+        "chat_heartbeat",
+        "replay_end",
+        "context_compaction",
+    }
     assert (
         types
         == {cls.model_fields["type"].default for cls in get_args(PacketObj)} - live

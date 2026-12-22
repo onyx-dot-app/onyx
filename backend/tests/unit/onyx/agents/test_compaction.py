@@ -26,7 +26,7 @@ from onyx.agents.compaction import (
     request_tokens,
     working_messages,
 )
-from onyx.agents.events import AgentEvent
+from onyx.agents.events import AgentEvent, AgentEventType
 from onyx.agents.models import (
     AgentState,
     CompactionCheckpoint,
@@ -695,6 +695,8 @@ def test_provider_context_rejection_preserves_execution_settings(
     starts = [event for event in events if event.type == "message_start"]
     ends = [event for event in events if event.type == "message_end"]
     assert len(starts) == len(ends) == 1
+    # The chat shows the compaction that let the rejected request fit.
+    assert [event.type for event in events].count(AgentEventType.CONTEXT_COMPACTED) == 1
     assert starts[0].message_id == ends[0].message_id == result.output.id
     assert ends[0].status == ExecutionStatus.COMPLETE
     assert ends[0].message.error_message is None
