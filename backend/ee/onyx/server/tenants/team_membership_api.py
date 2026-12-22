@@ -3,10 +3,12 @@ import asyncio
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from ee.onyx.db.license import hold_seat_lock
 from ee.onyx.db.user_tenant_mapping import (
     remove_all_users_from_tenant,
     remove_users_from_tenant,
 )
+from ee.onyx.server.tenants.billing import release_freed_seats
 from ee.onyx.server.tenants.provisioning import delete_user_from_control_plane
 from onyx.auth.invited_users import remove_user_from_invited_users
 from onyx.auth.permissions import require_permission
@@ -98,6 +100,12 @@ async def leave_organization(
                 await asyncio.to_thread(purge_harness_sandboxes, purge_targets)
         return
 
+    # Before the delete, as in every seat write.
+    hold_seat_lock(db_session, tenant_id)
     db_session.expunge(user_to_delete)
-    delete_user_from_db(user_to_delete, db_session)
+    delete_user_from_db(
+        user_to_delete,
+        db_session,
+        before_commit=lambda: release_freed_seats(db_session, tenant_id),
+    )
     remove_users_from_tenant([user_to_delete.email], tenant_id)

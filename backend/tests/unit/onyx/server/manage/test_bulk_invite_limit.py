@@ -65,7 +65,6 @@ def test_trial_tenant_cannot_exceed_invite_limit(*_mocks: None) -> None:
 @patch("onyx.server.manage.users.enforce_invite_rate_limit")
 @patch("onyx.server.manage.users.get_cache_backend")
 @patch("onyx.server.manage.users.MULTI_TENANT", True)
-@patch("onyx.server.manage.users.DEV_MODE", True)
 @patch("onyx.server.manage.users.ENABLE_EMAIL_INVITES", False)
 @patch("onyx.server.manage.users.is_tenant_on_trial_fn", return_value=True)
 @patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
@@ -91,7 +90,6 @@ def test_trial_tenant_can_invite_within_limit(*_mocks: None) -> None:
 @patch("onyx.server.manage.users.get_session_with_shared_schema")
 @patch("onyx.server.manage.users.enforce_invite_rate_limit")
 @patch("onyx.server.manage.users.MULTI_TENANT", True)
-@patch("onyx.server.manage.users.DEV_MODE", True)
 @patch("onyx.server.manage.users.ENABLE_EMAIL_INVITES", False)
 @patch("onyx.server.manage.users.is_tenant_on_trial_fn", return_value=False)
 @patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
@@ -244,7 +242,6 @@ def test_email_invite_status_send_failed(*_mocks: None) -> None:
 @patch("onyx.server.manage.users.enforce_remove_invited_rate_limit")
 @patch("onyx.server.manage.users.remove_user_from_invited_users", return_value=0)
 @patch("onyx.server.manage.users.MULTI_TENANT", True)
-@patch("onyx.server.manage.users.DEV_MODE", True)
 @patch("onyx.server.manage.users.is_tenant_on_trial_fn", return_value=False)
 @patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
 @patch(
@@ -262,7 +259,6 @@ def test_paid_tenant_bypasses_remove_invited_rate_limit(
     remove_invited_user(
         user_email=UserByEmail(user_email="user@example.com"),
         current_user=MagicMock(),
-        db_session=MagicMock(),
     )
     mock_rate_limit.assert_not_called()
 
@@ -271,7 +267,6 @@ def test_paid_tenant_bypasses_remove_invited_rate_limit(
 @patch("onyx.server.manage.users.remove_user_from_invited_users", return_value=0)
 @patch("onyx.server.manage.users.get_cache_backend")
 @patch("onyx.server.manage.users.MULTI_TENANT", True)
-@patch("onyx.server.manage.users.DEV_MODE", True)
 @patch("onyx.server.manage.users.is_tenant_on_trial_fn", return_value=True)
 @patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
 @patch(
@@ -290,7 +285,6 @@ def test_trial_tenant_hits_remove_invited_rate_limit(
     remove_invited_user(
         user_email=UserByEmail(user_email="user@example.com"),
         current_user=MagicMock(),
-        db_session=MagicMock(),
     )
     mock_rate_limit.assert_called_once()
 
@@ -299,7 +293,6 @@ def test_trial_tenant_hits_remove_invited_rate_limit(
 
 
 @patch("onyx.server.manage.users.ENABLE_EMAIL_INVITES", False)
-@patch("onyx.server.manage.users.DEV_MODE", True)
 @patch("onyx.server.manage.users.MULTI_TENANT", True)
 @patch("onyx.server.manage.users.is_tenant_on_trial_fn", return_value=False)
 @patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
@@ -358,3 +351,153 @@ def test_cloud_seat_decline_propagates_from_add_users(*_mocks: MagicMock) -> Non
             bulk_invite_users(emails=["new@example.com"], current_user=MagicMock())
 
     assert exc_info.value.error_code == OnyxErrorCode.SEAT_LIMIT_EXCEEDED
+
+
+# --- one owner for the Stripe seat quantity (cloud) ---
+
+
+def _record_ee_calls(calls: list[tuple[str, tuple[object, ...]]]) -> MagicMock:
+    def fetch(_module: str, name: str, _default: object) -> object:
+        return lambda *args: calls.append((name, args))
+
+    return MagicMock(side_effect=fetch)
+
+
+@patch("onyx.server.manage.users.ENABLE_EMAIL_INVITES", False)
+@patch("onyx.server.manage.users.MULTI_TENANT", True)
+@patch("onyx.server.manage.users.is_tenant_on_trial_fn", return_value=False)
+@patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
+@patch("onyx.server.manage.users.get_invited_users", return_value=[])
+@patch("onyx.server.manage.users.get_all_user_emails", return_value=[])
+@patch("onyx.server.manage.users.write_invited_users", return_value=1)
+def test_cloud_invite_makes_no_billing_call(*_mocks: MagicMock) -> None:
+    """An invitation holds no seat. The seat is billed when the invited
+    person signs up or accepts."""
+    calls: list[tuple[str, tuple[object, ...]]] = []
+    with patch(
+        "onyx.server.manage.users.fetch_ee_implementation_or_noop",
+        _record_ee_calls(calls),
+    ):
+        bulk_invite_users(emails=["new@example.com"], current_user=MagicMock())
+
+    assert calls == [
+        ("add_users_to_tenant", (["new@example.com"], "test_tenant")),
+    ]
+
+
+@patch("onyx.server.manage.users.remove_user_from_invited_users", return_value=0)
+@patch("onyx.server.manage.users.MULTI_TENANT", True)
+@patch("onyx.server.manage.users.is_tenant_on_trial_fn", return_value=False)
+@patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
+def test_cloud_remove_invited_removes_the_row(
+    *_mocks: MagicMock,
+) -> None:
+    calls: list[tuple[str, tuple[object, ...]]] = []
+    with patch(
+        "onyx.server.manage.users.fetch_ee_implementation_or_noop",
+        _record_ee_calls(calls),
+    ):
+        remove_invited_user(
+            user_email=UserByEmail(user_email="gone@example.com"),
+            current_user=MagicMock(),
+        )
+
+    assert calls == [
+        ("remove_invited_user_from_tenant", ("gone@example.com", "test_tenant"))
+    ]
+
+
+@patch("onyx.server.manage.users.remove_user_from_invited_users")
+@patch("onyx.server.manage.users.MULTI_TENANT", True)
+@patch("onyx.server.manage.users.is_tenant_on_trial_fn", return_value=False)
+@patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
+def test_cloud_remove_invited_keeps_the_invitation_when_the_row_stays(
+    _get_tenant_id: MagicMock,
+    _is_trial: MagicMock,
+    mock_remove_from_invited: MagicMock,
+) -> None:
+    def refuse(*_args: object) -> None:
+        raise RuntimeError("catalog is down")
+
+    with (
+        patch(
+            "onyx.server.manage.users.fetch_ee_implementation_or_noop",
+            return_value=refuse,
+        ),
+        pytest.raises(RuntimeError),
+    ):
+        remove_invited_user(
+            user_email=UserByEmail(user_email="gone@example.com"),
+            current_user=MagicMock(),
+        )
+
+    mock_remove_from_invited.assert_not_called()
+
+
+@patch("onyx.server.manage.users.ENABLE_EMAIL_INVITES", False)
+@patch("onyx.server.manage.users.MULTI_TENANT", True)
+@patch("onyx.server.manage.users.is_tenant_on_trial_fn", return_value=False)
+@patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
+@patch("onyx.server.manage.users.get_invited_users", return_value=[])
+@patch("onyx.server.manage.users.get_all_user_emails", return_value=[])
+@patch("onyx.server.manage.users.write_invited_users")
+def test_cloud_invite_fails_when_the_membership_write_fails(
+    mock_write_invited: MagicMock, *_mocks: MagicMock
+) -> None:
+    """A Stripe or database error rolls the membership back. Writing the
+    invitation anyway would invite someone who has no row and no seat."""
+
+    def fail(*_args: object) -> None:
+        raise RuntimeError("catalog is down")
+
+    with (
+        patch(
+            "onyx.server.manage.users.fetch_ee_implementation_or_noop",
+            return_value=fail,
+        ),
+        pytest.raises(RuntimeError),
+    ):
+        bulk_invite_users(emails=["new@example.com"], current_user=MagicMock())
+
+    mock_write_invited.assert_not_called()
+
+
+@patch("onyx.server.manage.users.ENABLE_EMAIL_INVITES", False)
+@patch("onyx.server.manage.users.MULTI_TENANT", True)
+@patch("onyx.server.manage.users.is_tenant_on_trial_fn", return_value=False)
+@patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
+@patch("onyx.server.manage.users.get_invited_users", return_value=[])
+@patch("onyx.server.manage.users.get_all_user_emails", return_value=[])
+@patch(
+    "onyx.server.manage.users.write_invited_users",
+    side_effect=RuntimeError("store is down"),
+)
+def test_cloud_invite_takes_back_only_the_rows_it_added(*_mocks: MagicMock) -> None:
+    """The invitation store fails after the membership commit. The request
+    removes the rows that it added, and not the ones that were there."""
+    calls: list[tuple[str, tuple[object, ...]]] = []
+
+    def fetch(_module: str, name: str, _default: object) -> object:
+        def call(*args: object) -> list[str] | None:
+            calls.append((name, args))
+            return ["new@example.com"] if name == "add_users_to_tenant" else None
+
+        return call
+
+    with (
+        patch(
+            "onyx.server.manage.users.fetch_ee_implementation_or_noop",
+            side_effect=fetch,
+        ),
+        pytest.raises(RuntimeError),
+    ):
+        bulk_invite_users(
+            emails=["new@example.com", "member@example.com"],
+            current_user=MagicMock(),
+        )
+
+    assert calls[-1] == (
+        "remove_invited_user_from_tenant",
+        ("new@example.com", "test_tenant"),
+    )
+    assert [name for name, _ in calls].count("remove_invited_user_from_tenant") == 1
