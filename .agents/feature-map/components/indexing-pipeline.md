@@ -146,6 +146,11 @@ modified time and size, and a content hash), except in a run from the
 beginning and a run for a FUTURE index. The stored modified time marks the
 version in the index: `post_index` writes it only for a confirmed write. A
 reindex swap clears the hash, so the lister keeps such a document.
+A personal index user pair (`role = USER`, `pair_uses_match_any_gate`) also
+drops a document that any pair indexed at that version and has a chunk count.
+Under the document write locks it matches again and adds its own row
+(`add_pair_rows_for_unchanged__no_commit`), which marks the document for the
+metadata sync. Busy locks keep the stubs, so the documents are downloaded.
 `stubs_listed` and `stubs_skipped` on the attempt count both, and the failure
 ratio counts every listed document.
 `background/indexing/conversion_recovery.py:check_conversion_chain` runs in
