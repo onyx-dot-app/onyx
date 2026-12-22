@@ -1,0 +1,71 @@
+from pathlib import Path
+
+import pytest
+from lint.check_test_files_run import check
+
+_CONFIG = """
+runners = [{ files = 'suite/', ci = ".github/workflows/suite.yml", text = "pytest suite" }]
+[not_run]
+'manual/' = "Run by hand."
+"""
+_MANUAL = "manual/test_live.py"
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    workflows = tmp_path / ".github/workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "suite.yml").write_text("run: pytest suite\n")
+    (workflows / "scripts.yml").write_text(
+        "python3 -m unittest discover -s .github/scripts -p test_named.py -v\n"
+    )
+    (tmp_path / ".pre-commit-config.yaml").write_text("")
+    (tmp_path / "web").mkdir()
+    (tmp_path / "web/jest.config.js").write_text(
+        '        "**/src/lib/**/*.test.ts",\n        // "**/src/off/**/*.test.ts",\n'
+    )
+    (tmp_path / "runners.toml").write_text(_CONFIG)
+    return tmp_path
+
+
+def _check(repo: Path, *files: str) -> list[str]:
+    return check(repo, repo / "runners.toml", list(files))
+
+
+def test_selected_and_excused_files_pass(repo: Path) -> None:
+    assert not _check(
+        repo,
+        _MANUAL,
+        "suite/deep/test_a.py",
+        "web/src/lib/deep/a.test.ts",
+        ".github/scripts/test_named.py",
+        "backend/onyx/connection_test.py",
+        "suite2/helpers.py",
+    )
+
+
+@pytest.mark.parametrize(
+    "file",
+    [
+        "other/test_a.py",
+        "web/src/lib/a.test.tsx",
+        "web/src/off/a.test.ts",
+        ".github/scripts/test_unnamed.py",
+        ".github/scripts/test-unnamed.sh",
+        "module/tests/module.tftest.hcl",
+        "tool/main_test.go",
+    ],
+)
+def test_unselected_file_fails(repo: Path, file: str) -> None:
+    assert _check(repo, _MANUAL, file) == [f"{file}: no CI job runs this test file"]
+
+
+def test_stale_excuse_fails(repo: Path) -> None:
+    assert _check(repo) == ["Remove the stale not_run entry: manual/"]
+
+
+def test_removed_ci_command_fails(repo: Path) -> None:
+    (repo / ".github/workflows/suite.yml").write_text("run: pytest elsewhere\n")
+    assert _check(repo, _MANUAL) == [
+        ".github/workflows/suite.yml no longer contains: pytest suite"
+    ]
