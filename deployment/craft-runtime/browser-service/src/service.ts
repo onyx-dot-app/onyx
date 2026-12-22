@@ -1069,8 +1069,23 @@ export class BrowserService {
       return { ...completed, ...snapshot, observationStatus: "observed", ...(text === undefined ? {} : { expectedTextFound: true }) };
     } catch {
       // Keep the completed write even if a takeover now refuses the page.
+      let refused: OperationError | undefined;
+      try {
+        gate.checked();
+      } catch (error) {
+        refused = toOperationError(error);
+      }
       return {
-        ...completed, observationStatus: "unavailable",
+        ...completed,
+        // A viewer can move the tab to another site after the takeover.
+        ...(refused === undefined ? {} : {
+          tab: {
+            ...result.tab, url: "about:blank", title: "",
+            dialog: result.tab.dialog && { ...result.tab.dialog, message: "", origin: null },
+            redacted: true, redactedReason: refused.message,
+          },
+        }),
+        observationStatus: "unavailable",
         observationError: "Action completed. Read the page with browser_snapshot. Do not repeat a write to get confirmation.",
       };
     }

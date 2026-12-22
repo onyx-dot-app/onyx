@@ -331,3 +331,33 @@ test("a text wait finds the text in a shared child frame", async (t) => {
   assert.equal(acted.observationStatus, undefined);
   assert.equal(acted.observationError, undefined);
 });
+
+test("an observed action selects its tab once and its observation selects none", async (t) => {
+  const tabId = 9;
+  const url = "https://example.com";
+  globalThis.chrome = {
+    tabs: { get: async () => ({ id: tabId, url, status: "complete" }) },
+    debugger: {
+      attach: async () => {},
+      async sendCommand(_, method, params) {
+        if (method === "Runtime.evaluate" && params.expression === "document.readyState")
+          return { result: { value: "complete" } };
+        if (method === "Page.getFrameTree") return { frameTree: { frame: { id: "main", url } } };
+        if (method === "Page.createIsolatedWorld") return { executionContextId: 1 };
+        if (method === "Accessibility.getFullAXTree")
+          return { nodes: [{ nodeId: "1", role: { value: "button" }, name: { value: "Save" }, backendDOMNodeId: 1 }] };
+        return { result: { value: true } };
+      },
+    },
+  };
+  t.after(() => {
+    forgetTab(tabId);
+    delete globalThis.chrome;
+  });
+  const grant = { current: tabId, tabs: [tabId], origins: [url], expires_at: Date.now() / 1000 + 60 };
+  const selected = [];
+  const hooks = { setCurrent: async (id) => selected.push(id) };
+  const acted = await call(grant, "act", { action: "press", key: "Enter", waitForText: "Save" }, hooks);
+  assert.match(acted.text, /button "Save"/);
+  assert.deepEqual(selected, [tabId]);
+});

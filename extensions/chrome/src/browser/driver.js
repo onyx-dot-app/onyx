@@ -1165,6 +1165,8 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
     if (!observed) return reply;
     // A newly opened tab has joined the grant in storage. This call still has the original copy.
     const target = { ...grant, current: tabId };
+    // The action selected its tab. A read that ends after the reply must not select it again.
+    const observeHooks = { ...hooks, setCurrent: async () => {} };
     // The relay ends the command at `deadline`; the result must reach it first.
     const observeBy = deadline - OBSERVATION_RETURN_MS;
     const observe = async () => {
@@ -1178,7 +1180,7 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
             target,
             "waitFor",
             { text: params.waitForText, timeoutMs: Math.max(1, waitUntil - Date.now()) },
-            hooks,
+            observeHooks,
             waitUntil
           );
         } catch (error) {
@@ -1186,7 +1188,7 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
           timedOut = true;
         }
       }
-      const snapshot = await call(target, "snapshot", {}, hooks, observeBy);
+      const snapshot = await call(target, "snapshot", {}, observeHooks, observeBy);
       if (!timedOut) return { ...reply, ...snapshot };
       return {
         ...reply,

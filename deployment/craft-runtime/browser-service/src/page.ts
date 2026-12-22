@@ -905,10 +905,10 @@ const WATCH_OUTCOME = `(navigated => {
   const loadingText = text => text.split('\\n').some(line => /^(loading|processing|saving|please wait)[.… ]*$/i.test(line.trim()));
   const editable = el => el.querySelector('input, textarea, select, [contenteditable=true]');
   // A complete meter can stay on screen after the work ends.
-  const working = el => el.tagName === 'PROGRESS' ? el.position < 0 || el.value < el.max
-    : el.getAttribute('role') === 'progressbar' ? !el.hasAttribute('aria-valuenow') ||
-      Number(el.getAttribute('aria-valuenow')) < Number(el.getAttribute('aria-valuemax') ?? 100)
-    : true;
+  const working = el => el.getAttribute('aria-busy') === 'true' ||
+    (el.tagName === 'PROGRESS' ? el.position < 0 || el.value < el.max
+    : el.getAttribute('role') === 'progressbar' && (!el.hasAttribute('aria-valuenow') ||
+      Number(el.getAttribute('aria-valuenow')) < Number(el.getAttribute('aria-valuemax') ?? 100)));
   let control, form, anchors, reported;
   const capture = event => {
     if (control || !event.isTrusted || !(event.target instanceof Element)) return;
@@ -1074,14 +1074,14 @@ export const waitFor = async (page: Page, input: WaitForInput) => {
     // The snapshot shows child frames, so a match there counts. A navigation can destroy
     // a context mid-check, and a frame can stop answering; both count as not yet.
     const expression = `(document.body?.innerText ?? "").includes(${JSON.stringify(text)})`;
-    checks.push(async () => {
-      const found = await Promise.all(
-        page.frames().map((frame) =>
-          pageAnswer(frame.evaluate(expression), FRAME_ANSWER_MS).then((hit) => hit === true, () => false),
-        ),
-      );
-      return found.includes(true);
-    });
+    checks.push(() => new Promise<boolean>((resolve) => {
+      const frames = page.frames();
+      let left = frames.length;
+      if (left === 0) resolve(false);
+      for (const frame of frames)
+        void pageAnswer(frame.evaluate(expression), FRAME_ANSWER_MS).then((hit) => hit === true, () => false)
+          .then((hit) => { if (hit) resolve(true); else if (--left === 0) resolve(false); });
+    }));
   }
   if (urlIncludes !== undefined) checks.push(async () => page.url().includes(urlIncludes));
   let timer: ReturnType<typeof setTimeout> | undefined;

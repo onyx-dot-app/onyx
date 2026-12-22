@@ -288,6 +288,7 @@ describe("browser service", () => {
     ["busy", "main.innerHTML = '<p aria-busy=true>Stage one</p>'"],
     ["loading alert", "main.innerHTML = '<div role=alert>Saving...</div>'"],
     ["progress", "main.innerHTML = '<progress></progress>'"],
+    ["busy complete meter beside an alert", "main.innerHTML = '<progress value=100 max=100 aria-busy=true></progress><div role=alert>Check selection</div>'"],
     ["background activity", "document.querySelector('aside').textContent = 'Weather updated'"],
     ["loading alert beside an outcome", "document.querySelector('aside').innerHTML = '<div role=alert>Check selection</div><div role=alert>Saving...</div>'"],
     ["pending fetch", `main.textContent = "Stage two";
@@ -373,6 +374,31 @@ describe("browser service", () => {
     const result = reply.result as Record<string, unknown>;
     assert.equal(result.actionCompleted, true);
     assert.equal(result.observationStatus, "unavailable");
+    const tab = result.tab as TabJson;
+    assert.equal(tab.redacted, true);
+    assert.equal(tab.url, "about:blank");
+    assert.equal(tab.title, "");
+  });
+
+  test("a text wait matches the page while a child frame does not answer", async () => {
+    const chat = newChat();
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/form` });
+    await ok(service.socketPath, chat, "evaluate", {
+      expression: `document.body.insertAdjacentHTML('beforeend', '<p>Ready now</p><iframe src="${site.crossUrl}/hang"></iframe>'); true`,
+    });
+    await ok(service.socketPath, chat, "waitFor", { text: "Ready now", timeoutMs: 600 });
+  });
+
+  test("a text wait does not match text that the snapshot masks", async () => {
+    const chat = newChat();
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/form` });
+    await ok(service.socketPath, chat, "evaluate", {
+      expression: `const frame = document.createElement('iframe');
+        frame.srcdoc = '<p>Shown 77</p><div contenteditable style="-webkit-text-security: disc">Hidden 4821</div>';
+        document.body.append(frame); true`,
+    });
+    await ok(service.socketPath, chat, "waitFor", { text: "Shown 77", timeoutMs: 2000 });
+    assert.equal(errorCode(await call(service.socketPath, chat, "waitFor", { text: "Hidden 4821", timeoutMs: 800 })), "timeout");
   });
 
   test("inline outcome leaves explicit waits strict after an alert", async () => {
