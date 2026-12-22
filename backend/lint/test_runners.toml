@@ -34,23 +34,21 @@ runners = [
   { files = 'web/tests/e2e/.*\.spec\.ts$', ci = ".github/workflows/pr-playwright-tests.yml", text = "bunx playwright test --project" },
   { files = 'widget/tests/', ci = ".github/workflows/pr-jest-tests.yml", text = "working-directory: ./widget run: bun run test" },
   { files = '(cli|microvm|terraform-provider-onyx|tools/ods(?!/integration/))/.*_test\.go$', ci = ".github/workflows/pr-golang-tests.yml", text = "find . -name 'go.mod'" },
+  { files = 'deployment/helm/dev/tests/[^/]+$', ci = ".github/workflows/pr-agent-tooling-tests.yml", text = "unittest discover -s deployment/helm/dev/tests" },
+  { files = 'tools/i18n/[^/]+$', ci = ".github/workflows/pr-agent-tooling-tests.yml", text = "unittest discover -s tools/i18n" },
+  { files = 'examples/widget-proxy/test/', ci = ".github/workflows/pr-jest-tests.yml", text = "working-directory: ./examples/widget-proxy run: npm test" },
+  { files = 'extensions/agent-plugin/', ci = ".github/workflows/pr-jest-tests.yml", text = "bun test extensions/agent-plugin" },
+  { files = 'extensions/chrome/test/', ci = ".github/workflows/chrome-extension.yml", text = "working-directory: ./extensions/chrome run: bun run test" },
 ]
 
 # Test files that no CI job runs, with the reason. Do not add a suite because it
 # is red or slow: repair it or delete it.
 [not_run]
-'backend/onyx/connectors/salesforce/shelve_stuff/' = "Dead suite, to delete."
-'backend/tests/api/' = "Dead suite, to delete."
 'backend/tests/daily/connectors/coda/' = "The connector job ignores it. To run or delete."
 'backend/tests/daily/targeted_reindex/' = "No job selects it. To run or delete."
 'backend/tests/integration/common_utils/' = "Helper modules that contain no tests."
 'backend/tests/integration/tests/mcp/' = "The integration matrix excludes it. To run."
 'backend/tests/manual/' = "Manual checks against live embedding providers."
-'deployment/helm/dev/tests/' = "No job selects it. To run."
 'deployment/terraform/' = "No job runs terraform test. To run."
-'examples/widget-proxy/test/' = "No job selects it. To run."
-'extensions/agent-plugin/scripts/' = "No job selects it. To run."
-'extensions/chrome/test/' = "No job selects it. To run."
-'tools/i18n/' = "No job selects it. To run."
 'tools/ods/integration/' = "Live stack tests behind a build tag, run by hand."
 'web/src/layouts/' = "Not in testMatch in web/jest.config.js. To run."
