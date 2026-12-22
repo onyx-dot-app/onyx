@@ -884,7 +884,7 @@ def test_a_message_counts_as_seen_only_once_the_chat_saved_it() -> None:
 
 
 def test_the_seen_mark_is_the_message_the_turn_took_in() -> None:
-    """"Generate Full Answer" answers a standard answer's message but takes the
+    """ "Generate Full Answer" answers a standard answer's message but takes the
     newest question of the thread: that question's ts is the one seen."""
     message_info = _make_slack_message_info(ChannelType.PUBLIC_CHANNEL)
     message_info.thread_messages = [
