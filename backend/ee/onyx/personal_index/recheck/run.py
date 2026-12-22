@@ -8,8 +8,9 @@ other outcome leaves the index as it is."""
 
 import time
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import nullcontext
+from functools import partial
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -79,7 +80,7 @@ class _TargetConnector(BaseModel):
     recheck_connector: PermissionRecheckConnector | None
 
 
-class _BatchAnswer(BaseModel):
+class SourceAnswer(BaseModel):
     results: dict[str, AccessResult] = Field(default_factory=dict)
     credential_error: bool = False
 
@@ -137,28 +138,31 @@ def _build_target_connectors(
     return built
 
 
-def _check_batch(
-    connector: PermissionRecheckConnector, checks: list[DocumentAccessCheck]
-) -> _BatchAnswer:
+def _call_source(
+    check: Callable[[], dict[str, AccessResult]], item_count: int
+) -> SourceAnswer:
     try:
-        return _BatchAnswer(results=connector.check_document_access(checks))
+        return SourceAnswer(results=check())
     except (CredentialExpiredError, CredentialInvalidError):
-        return _BatchAnswer(credential_error=True)
+        return SourceAnswer(credential_error=True)
     except Exception:
         logger.exception(
-            "Personal index re-check: the source check failed for %d documents",
-            len(checks),
+            "Personal index re-check: the source check failed for %d items",
+            item_count,
         )
-        return _BatchAnswer()
+        return SourceAnswer()
 
 
-def _run_batches(batches: Sequence[_Batch]) -> list[_BatchAnswer | None]:
-    """All batches in parallel, within RECHECK_BUDGET_S. None for a batch that
-    did not answer in time; its thread is abandoned."""
-    if not batches:
+def run_source_checks(
+    checks: Sequence[tuple[Callable[[], dict[str, AccessResult]], int]],
+) -> list[SourceAnswer | None]:
+    """Runs each (source call, item count) in parallel, within
+    RECHECK_BUDGET_S. None for a call that did not answer in time; its thread
+    is abandoned. The hierarchy re-check uses it too."""
+    if not checks:
         return []
     return run_functions_tuples_in_parallel(
-        [(_check_batch, (batch.connector, batch.checks)) for batch in batches],
+        [(_call_source, check) for check in checks],
         allow_failures=True,
         timeout=RECHECK_BUDGET_S,
         timeout_callback=lambda _index, _func, _args: None,
@@ -232,7 +236,15 @@ def _decide(
     cached_count = len(known)
 
     start = time.monotonic()
-    answers = _run_batches(batches)
+    answers = run_source_checks(
+        [
+            (
+                partial(batch.connector.check_document_access, batch.checks),
+                len(batch.checks),
+            )
+            for batch in batches
+        ]
+    )
     elapsed = time.monotonic() - start
 
     credential_error_targets: set[CheckTarget] = set()
