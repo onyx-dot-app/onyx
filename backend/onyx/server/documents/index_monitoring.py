@@ -322,9 +322,7 @@ def _open_error_counts(
         and cc_pair.connector.source in shared_sources
     ]
     if perm_shared_pairs:
-        group_runs = count_runs_by_pair(
-            db_session, [CCPairRunKind.GROUP_SYNC], filters
-        )
+        group_runs = count_runs_by_pair(db_session, [CCPairRunKind.GROUP_SYNC], filters)
         pair_source = {cc_pair.id: cc_pair.connector.source for cc_pair in cc_pairs}
         source_totals: dict[DocumentSource, int] = {}
         for pair_id, run_count in group_runs.items():
