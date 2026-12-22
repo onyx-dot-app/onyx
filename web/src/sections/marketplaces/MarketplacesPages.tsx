@@ -257,6 +257,12 @@ function MarketplaceDetailView({
                 label: t("detail.lastSync"),
                 value: lastSync(marketplace),
               },
+              {
+                label: t("detail.syncOnPush"),
+                value: marketplace.sync_on_push
+                  ? t("detail.syncOnPushOn")
+                  : t("detail.syncOnPushOff"),
+              },
             ]}
           />
         </Section>

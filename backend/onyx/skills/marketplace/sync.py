@@ -98,6 +98,9 @@ SYNC_BUDGET: Final = ReadBudget(
     build_seconds=SYNC_MAX_SECONDS - SYNC_APPLY_RESERVE_SECONDS,
 )
 SYNC_TASK_EXPIRES_SECONDS: Final = 60 * 60
+# A queued sync that no worker takes stops blocking new requests after this.
+# The task can still run later; the lock keeps the runs one at a time.
+SYNC_QUEUED_SECONDS: Final = 5 * 60
 # How old a GitHub marketplace's last sync is before the beat check syncs it.
 MARKETPLACE_RESYNC_INTERVAL: Final = _load_marketplace_resync_interval()
 LOGIN_GONE_ERROR: Final = (
@@ -314,6 +317,10 @@ def _running_key(marketplace_id: UUID) -> str:
     return f"marketplace_syncing:{marketplace_id}"
 
 
+def _rerun_key(marketplace_id: UUID) -> str:
+    return f"marketplace_sync_rerun:{marketplace_id}"
+
+
 def _lock_heartbeat(
     marketplace_id: UUID, lock: CacheLock | None, started: float
 ) -> Heartbeat:
@@ -361,9 +368,10 @@ def _sync_once(marketplace_id: UUID, lock: CacheLock, full: bool) -> bool:
 
 
 def run_marketplace_sync(marketplace_id: UUID, full: bool) -> None:
-    """Runs syncs until one defers no entry or reads none. Only the first run
-    can be ``full``; the next ones keep the results that the earlier runs
-    stored. Each further run is queued before this one releases the lock, so
+    """Runs syncs until one defers no entry or reads none, then once more if a
+    push came during the run. Only the first run and that push run are
+    ``full``; the other runs keep the results that the earlier runs stored.
+    Each further run is queued before this one releases the lock, so
     the marketplace reads as syncing throughout. Onyx Lite has no worker to
     queue to, so the API server's background task runs the next one itself."""
     cache = get_cache_backend()
@@ -376,27 +384,31 @@ def run_marketplace_sync(marketplace_id: UUID, full: bool) -> None:
             # Running before queued is cleared, so a request in between sees one.
             cache.set(_running_key(marketplace_id), b"1", ex=SYNC_LOCK_TIMEOUT_SECONDS)
             cache.delete(_queued_key(marketplace_id))
+            cache.delete(_rerun_key(marketplace_id))
             more = _sync_once(marketplace_id, lock, full)
         finally:
             # Only the lock owner queues the next run and clears the flag; a
             # newer run may own the marketplace now.
             owned = lock.owned()
+            rerun = False
             if owned:
+                rerun = cache.getdel(_rerun_key(marketplace_id)) is not None
+                more = more or rerun
                 if more:
                     cache.set(
                         _queued_key(marketplace_id),
                         b"1",
-                        ex=SYNC_TASK_EXPIRES_SECONDS,
+                        ex=SYNC_QUEUED_SECONDS,
                     )
                 cache.delete(_running_key(marketplace_id))
                 lock.release()
         if not (more and owned):
             return
-        full = False
+        full = rerun
         if not DISABLE_VECTOR_DB:
             # Sent after the release, so the next run can take the lock.
             try:
-                _send_sync_task(marketplace_id, get_current_tenant_id(), full=False)
+                _send_sync_task(marketplace_id, get_current_tenant_id(), full=full)
             except Exception:
                 _record_failure(marketplace_id, SYNC_CONTINUE_FAILED_ERROR)
                 raise
@@ -414,6 +426,15 @@ def request_marketplace_sync(
     enqueue_marketplace_sync(marketplace_id, background_tasks)
 
 
+def request_marketplace_sync_after_push(
+    marketplace_id: UUID, background_tasks: BackgroundTasks
+) -> None:
+    """A running sync can have read the repository before the push, so it
+    runs one more full sync when it ends."""
+    get_cache_backend().set(_rerun_key(marketplace_id), b"1", ex=SYNC_MAX_SECONDS)
+    request_marketplace_sync(marketplace_id, background_tasks)
+
+
 def _run_in_tenant(marketplace_id: UUID, tenant_id: str) -> None:
     token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
     try:
@@ -428,9 +449,7 @@ def enqueue_marketplace_sync(
     marketplace_id: UUID, background_tasks: BackgroundTasks
 ) -> None:
     """Onyx Lite runs no Celery workers, so the API server runs the sync."""
-    get_cache_backend().set(
-        _queued_key(marketplace_id), b"1", ex=SYNC_TASK_EXPIRES_SECONDS
-    )
+    get_cache_backend().set(_queued_key(marketplace_id), b"1", ex=SYNC_QUEUED_SECONDS)
     tenant_id = get_current_tenant_id()
     if DISABLE_VECTOR_DB:
         background_tasks.add_task(_run_in_tenant, marketplace_id, tenant_id)
@@ -457,7 +476,7 @@ def enqueue_due_marketplace_syncs(tenant_id: str) -> int:
         if marketplace_syncing(marketplace_id):
             continue
         get_cache_backend().set(
-            _queued_key(marketplace_id), b"1", ex=SYNC_TASK_EXPIRES_SECONDS
+            _queued_key(marketplace_id), b"1", ex=SYNC_QUEUED_SECONDS
         )
         try:
             _send_sync_task(marketplace_id, tenant_id, full=True)

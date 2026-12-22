@@ -104,6 +104,47 @@ def test_sync_now_during_a_sync_does_nothing(
     ).syncing
 
 
+def test_a_push_during_a_sync_syncs_again_after_it(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+    send_task: MagicMock,
+) -> None:
+    owner = users[0]
+    fake_github.push(OWNER, REPO, plugin_files("alpha"))
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    real_sync = sync.sync_marketplace
+    pushed: list[bool] = []
+
+    def sync_then_push(
+        marketplace_id: Any, lock: CacheLock | None = None, *, full: bool
+    ) -> MarketplaceSyncResult:
+        result = real_sync(marketplace_id, lock, full=full)
+        if not pushed:
+            fake_github.push(OWNER, REPO, plugin_files("alpha", "beta"))
+            sync.request_marketplace_sync_after_push(marketplace_id, BackgroundTasks())
+            pushed.append(True)
+        return result
+
+    with patch.object(sync, "sync_marketplace", sync_then_push):
+        sync.run_marketplace_sync(marketplace.id, full=True)
+    assert set(synced_plugins(db_session, marketplace.id)) == {"alpha"}
+    assert send_task.call_count == 1
+    task_kwargs = send_task.call_args.kwargs["kwargs"]
+    assert task_kwargs["full"] is True
+    assert sync.marketplace_syncing(marketplace.id)
+
+    sync_marketplace_task.run(**task_kwargs)
+    db_session.expire_all()
+    assert set(synced_plugins(db_session, marketplace.id)) == {"alpha", "beta"}
+    assert send_task.call_count == 1
+    assert not sync.marketplace_syncing(marketplace.id)
+
+
 def test_syncing_flag_lives_as_long_as_the_lock_lease(
     db_session: Session,
     users: tuple[User, User, User],
@@ -151,6 +192,25 @@ def test_sync_now_sends_one_task_until_it_runs(
         (OnyxCeleryTask.SYNC_MARKETPLACE,)
     ]
     assert send_task.call_args.kwargs["kwargs"]["marketplace_id"] == str(marketplace.id)
+
+
+def test_a_queued_sync_that_no_worker_takes_stops_blocking_soon(
+    db_session: Session,
+    users: tuple[User, User, User],
+    marketplace_ids: list[Any],
+    send_task: MagicMock,
+) -> None:
+    owner = users[0]
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    api.sync_marketplace_now(
+        http_request(), marketplace.id, BackgroundTasks(), owner, db_session
+    )
+    assert send_task.call_count == 1
+    queued_ttl = get_cache_backend().ttl(f"marketplace_sync_queued:{marketplace.id}")
+    assert 0 < queued_ttl <= 5 * 60
+    assert send_task.call_args.kwargs["expires"] == sync.SYNC_TASK_EXPIRES_SECONDS
 
 
 def test_sync_now_after_a_failed_send_sends_again(

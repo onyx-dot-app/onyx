@@ -96,6 +96,8 @@ export interface MarketplaceSummary {
   last_synced_revision: string | null;
   last_error: string | null;
   syncing: boolean;
+  /** True when a push to the repository starts a sync. */
+  sync_on_push: boolean;
   created_at: string;
 }
 

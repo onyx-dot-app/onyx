@@ -412,3 +412,16 @@ def replace_marketplace_login__no_commit(
     marketplace.last_error = None
     db_session.flush()
     return marketplace
+
+
+def set_marketplace_webhook__no_commit(
+    marketplace_id: UUID, webhook_id: int, secret: str, db_session: Session
+) -> bool:
+    """False when the marketplace is gone or already has a webhook."""
+    marketplace = lock_github_marketplace(marketplace_id, db_session)
+    if marketplace is None or marketplace.webhook_id is not None:
+        return False
+    marketplace.webhook_id = webhook_id
+    marketplace.webhook_secret = secret  # ty: ignore[invalid-assignment]
+    db_session.flush()
+    return True
