@@ -10500,7 +10500,9 @@
       "bulk": {
         "deleteTitle": "{count, plural, one {حذف تكامل واحد؟} other {حذف # تكاملات؟}}",
         "deleted": "{count, plural, one {تم حذف تكامل واحد} other {تم حذف # تكاملات}}",
-        "deleteFailure": "{count, plural, one {تعذّر حذف تكامل واحد} other {تعذّر حذف # تكاملات}}"
+        "deleteFailure": "{count, plural, one {تعذّر حذف تكامل واحد} other {تعذّر حذف # تكاملات}}",
+        "accessSaved": "{count, plural, one {تم تغيير وصول تكامل واحد} other {تم تغيير وصول # تكاملات}}",
+        "accessFailure": "{count, plural, one {تعذر تغيير وصول تكامل واحد} other {تعذر تغيير وصول # تكاملات}}"
       },
       "select": "تحديد {name}",
       "selectReason": {

@@ -10500,7 +10500,9 @@
       "bulk": {
         "deleteTitle": "{count, plural, one {¿Eliminar # integración?} other {¿Eliminar # integraciones?}}",
         "deleted": "{count, plural, one {# integración eliminada} other {# integraciones eliminadas}}",
-        "deleteFailure": "{count, plural, one {No se pudo eliminar # integración} other {No se pudieron eliminar # integraciones}}"
+        "deleteFailure": "{count, plural, one {No se pudo eliminar # integración} other {No se pudieron eliminar # integraciones}}",
+        "accessSaved": "{count, plural, one {Se cambió el acceso de # integración} other {Se cambió el acceso de # integraciones}}",
+        "accessFailure": "{count, plural, one {No se pudo cambiar el acceso de # integración} other {No se pudo cambiar el acceso de # integraciones}}"
       },
       "select": "Seleccionar {name}",
       "selectReason": {

@@ -27,9 +27,11 @@ jest.mock("@/lib/permissions/hooks", () => ({
 }));
 
 const mockUpdatePluginShares = jest.fn();
+const mockBulkUpdateSkills = jest.fn();
 jest.mock("@/lib/skills/api", () => ({
   ...jest.requireActual("@/lib/skills/api"),
   updatePluginShares: (...args: unknown[]) => mockUpdatePluginShares(...args),
+  bulkUpdateSkills: (...args: unknown[]) => mockBulkUpdateSkills(...args),
 }));
 
 const mockCopyText = jest.fn();
@@ -48,6 +50,7 @@ afterEach(() => {
   mockIsMobile = false;
   mockIsManager = false;
   mockUpdatePluginShares.mockReset();
+  mockBulkUpdateSkills.mockReset();
   mockCopyText.mockReset();
 });
 
@@ -647,6 +650,77 @@ test("a plugin manager sets a row's installation from its menu", async () => {
   expect(mockUpdatePluginShares).toHaveBeenCalledWith("published", {
     installation_policy: "AVAILABLE",
   });
+});
+
+const ownedPrivate = customFixture({
+  id: "owned-private",
+  name: "release-notes",
+  user_permission: "OWNER",
+  owner: { id: "me", email: "me@example.com" },
+  public_permission: null,
+  installation_policy: "REQUIRED",
+});
+
+test("a plugin manager sets the installation of every selected row at once", async () => {
+  const user = setupUser();
+  mockIsManager = true;
+  mockBulkUpdateSkills.mockResolvedValue({
+    succeeded: ["published", "owned-private"],
+    failed: [],
+  });
+  renderTable([published, ownedPrivate]);
+
+  await user.click(
+    screen.getByRole("checkbox", { name: "Select weekly-report" })
+  );
+  await user.click(
+    screen.getByRole("checkbox", { name: "Select release-notes" })
+  );
+  await user.click(screen.getByRole("button", { name: "More actions" }));
+  // Both rows are Required, so the item shows it.
+  await user.click(
+    screen.getByRole("menuitem", { name: /^Installation.*Required/ })
+  );
+  await user.click(screen.getByRole("menuitem", { name: /^Available/ }));
+
+  expect(mockBulkUpdateSkills).toHaveBeenCalledWith({
+    action: "share",
+    skill_ids: ["published", "owned-private"],
+    sharing: { installation_policy: "AVAILABLE" },
+  });
+});
+
+test("the bulk installation item shows no level when the selected rows differ", async () => {
+  const user = setupUser();
+  mockIsManager = true;
+  renderTable([published, { ...ownedPrivate, installation_policy: null }]);
+
+  await user.click(
+    screen.getByRole("checkbox", { name: "Select weekly-report" })
+  );
+  await user.click(
+    screen.getByRole("checkbox", { name: "Select release-notes" })
+  );
+  await user.click(screen.getByRole("button", { name: "More actions" }));
+  expect(
+    screen.getByRole("menuitem", { name: /^Installation/ })
+  ).not.toHaveTextContent("Required");
+});
+
+test("a member who is no plugin manager gets no installation in the bulk menu", async () => {
+  const user = setupUser();
+  renderTable([published]);
+
+  await user.click(
+    screen.getByRole("checkbox", { name: "Select weekly-report" })
+  );
+  await user.click(screen.getByRole("button", { name: "More actions" }));
+  expect(
+    screen.getByRole("menuitem", { name: /^Edit sharing/ })
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("menuitem", { name: /^Installation/ })
+  ).not.toBeInTheDocument();
 });
 
 test("a member who is no plugin manager gets no installation in the menu", async () => {

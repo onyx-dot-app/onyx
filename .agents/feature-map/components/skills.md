@@ -217,8 +217,9 @@
   On by default or Not available; never Required) and **Sharing** (off:
   only organization-wide managers add user or group shares).
 - **Bulk management.** **Admin Panel → Skills** and **Admin Panel → Plugins**
-  ([[plugins]]) support selection of custom skills (`lib/skills/hooks.tsx:usePluginBulkSelection`, UI in `sections/skills/usePluginBulkActions.tsx`), bulk access and installation changes,
-  personal enable/disable, and confirmed deletion. Admins see all manageable
+  ([[plugins]]) support selection of custom skills (`lib/skills/hooks.tsx:usePluginBulkSelection`, UI in `sections/skills/usePluginBulkActions.tsx`), bulk access and installation changes
+  (the Installation submenu, `useInstallationMenuItem`, shared with the row
+  menu), and confirmed deletion. Admins see all manageable
   custom skills. Bulk sharing adds or updates supplied individual grants;
   omitted visibility and installation settings remain unchanged. Failed items
   stay selected while they are still in the list. Admin Skills filters by exact group. Admin Plugins filters by
@@ -321,7 +322,7 @@
   Create), then an inventory table
   (`sections/customize/AdminTable.tsx`: an Opal `SearchableTable` of list rows, ten to a
   page, with the search and the marketplace, group and audience filters side by side, then the
-  selected count and the bulk "…" (Edit sharing, Delete with the trash) at the end of the bar above
+  selected count and the bulk "…" (Installation for an organization-wide plugin manager, Edit sharing, Delete with the trash) at the end of the bar above
   the rows, where they show with no shift of the search or the filters; `AdminSkillsTable` owns
   the filters (the page keeps their selections, so they stay while an item's
   page shows), the search through `lib/customize/catalog.ts:searchItems` and the bulk
