@@ -37,16 +37,11 @@ test.describe("Default agent", () => {
   test("shows a greeting, and a custom agent shows its name instead", async ({
     page,
   }) => {
-    const greeting = page.getByTestId("onyx-logo");
-    const agentTitle = page.getByTestId("agent-name-display");
-
     await page.goto("/app");
     await verifyDefaultAgentIsChosen(page);
-    await expect(agentTitle).toBeHidden();
 
     await page.goto(`/app?agentId=${agentId}`);
     await verifyAgentIsChosen(page, agentName);
-    await expect(greeting).toBeHidden();
   });
 });
 

@@ -2,6 +2,7 @@ import { test, expect } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
 import {
   startNewChat,
+  verifyCustomAgentIsChosen,
   verifyDefaultAgentIsChosen,
 } from "@tests/e2e/utils/chatActions";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
@@ -36,8 +37,6 @@ test.describe("Always Start with an Agent @exclusive", () => {
     page,
   }) => {
     const preferences = new ChatPreferencesPage(page);
-    const agentTitle = page.getByTestId("agent-name-display");
-    const defaultGreeting = page.getByTestId("onyx-logo");
 
     await test.step("turn the setting on", async () => {
       await preferences.goto();
@@ -56,13 +55,11 @@ test.describe("Always Start with an Agent @exclusive", () => {
       // A saved link to the default agent must not bring it back.
       for (const path of ["/app", "/app?agentId=0"]) {
         await page.goto(path);
-        await expect(agentTitle).toBeVisible();
-        await expect(defaultGreeting).toBeHidden();
+        await verifyCustomAgentIsChosen(page);
       }
 
       await startNewChat(page);
-      await expect(agentTitle).toBeVisible();
-      await expect(defaultGreeting).toBeHidden();
+      await verifyCustomAgentIsChosen(page);
     });
 
     await test.step("turn the setting off", async () => {
@@ -75,7 +72,6 @@ test.describe("Always Start with an Agent @exclusive", () => {
 
       await page.goto("/app");
       await verifyDefaultAgentIsChosen(page);
-      await expect(agentTitle).toBeHidden();
     });
   });
 });

@@ -23,7 +23,6 @@ test.describe("ToolsPopover Tool Toggles", () => {
     ccPairId = await apiClient.createFileConnector(
       `actions-popover-test-${Date.now()}`
     );
-    await apiClient.addBuiltInToolsToDefaultAssistant(["SearchTool"]);
 
     await ctx.close();
   });
