@@ -575,6 +575,9 @@ def test_browser_start_warms_before_the_first_call(message: str) -> None:
     turn, sandbox = _turn({"signedIn": False, "origin": None})
     browser = SandboxBrowser(turn, asks_sites=False)
     BrowserOpenTool(browser).prepare_browser(message, CancellationSignal())
+    # The call joins only a warm-up that started the VM.
+    assert turn.browser_start is not None
+    turn.browser_start.wait(10)
     browser.call(
         "open", {"url": "https://example.org"}, call_key="call", timeout_seconds=10
     )
@@ -588,6 +591,9 @@ def test_a_failed_warm_up_does_not_fail_the_call() -> None:
     sandbox.browser_call.side_effect = [RuntimeError("VM busy"), {"tab": {"id": "t1"}}]
     browser = SandboxBrowser(turn, asks_sites=False)
     BrowserOpenTool(browser).prepare_browser("Use the browser", CancellationSignal())
+    # The call joins only a warm-up that started the VM.
+    assert turn.browser_start is not None
+    turn.browser_start.wait(10)
     browser.call("status", {}, call_key="call", timeout_seconds=10)
     assert [c.args[1] for c in sandbox.browser_call.call_args_list] == [
         "site",
@@ -647,10 +653,12 @@ def test_a_call_does_not_wait_for_a_warm_up_that_looks_up_the_sandbox(
     assert ref is not None
     looking = Event()
     release = Event()
+    timed_out = Event()
 
     def slow_lookup() -> HarnessSandboxRef:
         looking.set()
-        assert release.wait(10)
+        if not release.wait(10):
+            timed_out.set()
         return ref
 
     monkeypatch.setattr(turn, "sandbox_ref", slow_lookup)
@@ -671,6 +679,7 @@ def test_a_call_does_not_wait_for_a_warm_up_that_looks_up_the_sandbox(
         release.set()
         assert turn.browser_start is not None
         turn.browser_start.wait(10)
+    assert not timed_out.is_set()
 
 
 def test_a_turn_stopped_during_the_lookup_starts_no_browser(
@@ -682,10 +691,12 @@ def test_a_turn_stopped_during_the_lookup_starts_no_browser(
     assert ref is not None
     looking = Event()
     release = Event()
+    timed_out = Event()
 
     def slow_lookup() -> HarnessSandboxRef:
         looking.set()
-        assert release.wait(10)
+        if not release.wait(10):
+            timed_out.set()
         return ref
 
     monkeypatch.setattr(turn, "sandbox_ref", slow_lookup)
@@ -696,6 +707,7 @@ def test_a_turn_stopped_during_the_lookup_starts_no_browser(
     release.set()
     assert turn.browser_start is not None
     turn.browser_start.wait(10)
+    assert not timed_out.is_set()
     sandbox.browser_call.assert_not_called()
 
 
@@ -803,10 +815,12 @@ def test_turn_end_does_not_wait_for_the_warm_up_lookup(
     ref = turn.sandbox_ref()
     looking = Event()
     release = Event()
+    timed_out = Event()
 
     def slow_lookup() -> HarnessSandboxRef:
         looking.set()
-        assert release.wait(10)
+        if not release.wait(10):
+            timed_out.set()
         assert ref is not None
         return ref
 
@@ -821,4 +835,5 @@ def test_turn_end_does_not_wait_for_the_warm_up_lookup(
     release.set()
     assert turn.browser_start is not None
     turn.browser_start.wait(10)
+    assert not timed_out.is_set()
     sandbox.begin_turn.assert_not_called()
