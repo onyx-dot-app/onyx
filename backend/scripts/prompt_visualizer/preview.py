@@ -27,8 +27,8 @@ from onyx.chat.models import (
 from onyx.chat.prompt_utils import (
     build_chat_prompt,
     callable_tools,
+    called_tool_name,
     combine_chat_instructions,
-    memory_read_name,
     prepare_prompt,
 )
 from onyx.chat.run_store import agent_result_message
@@ -111,6 +111,7 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
 from onyx.tools.tool_implementations.memory.bio_tool import MEMORY_TOOLS
 from onyx.tools.tool_implementations.memory.memory_tool import (
+    MemoryReadTool,
     MemoryTool,
 )
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
@@ -893,7 +894,7 @@ def preview(
             base_prompt="" if agent == "Empty base" else DEFAULT_SYSTEM_PROMPT,
             files=files,
             memory=memory,
-            memory_reader=memory_read_name(tools, chat.called_name),
+            memory_reader=called_tool_name(tools, MemoryReadTool, chat.called_name),
             inject_memories=personalization
             in ("Profile and memories", "Profile and memories · French"),
             reminders_enabled=pick("Reminders") == "Enabled",

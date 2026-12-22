@@ -108,6 +108,7 @@ class ToolBatch:
         record: StepRecord,
         history: list[Message],
         recorded: Sequence[Message],
+        compacted: Sequence[Message] = (),
     ) -> None:
         if progress.options is None:
             raise ValueError("Saved step is missing generation options")
@@ -121,6 +122,7 @@ class ToolBatch:
         self.message_id = self.message.id
         self.options = progress.options
         self.context_messages = tuple(history)
+        self.compacted_messages = tuple(compacted)
         # Every recorded tool result before this step.
         self.recorded_results = tuple(
             message for message in recorded if isinstance(message, ToolResultMessage)
@@ -420,6 +422,7 @@ class ToolBatch:
                 update=lambda _progress: None,
                 messages=self.context_messages,
                 recorded_results=self._recorded_before(),
+                compacted_messages=self.compacted_messages,
                 nested_calls=_NestedCallGate(
                     self, call, opened.message_id, opened.step_index
                 ),
@@ -633,6 +636,7 @@ class ToolBatch:
             update=update,
             messages=self.context_messages,
             recorded_results=self._recorded_before(),
+            compacted_messages=self.compacted_messages,
             agents=self.run.coordination.for_tool(call.id, self.message_id, active)
             if self.run.coordination
             else None,

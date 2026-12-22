@@ -89,6 +89,11 @@ AGENT_DEFINITION_TOOL_NAMES = frozenset(
 
 FILE_READER_MAX_CHARS = 16000
 
+# read_conversation and read_earlier_messages cut each message to this many
+# characters, and end the page after the message that passes the page's limit.
+READ_MESSAGE_CHARS = 4_000
+READ_PAGE_CHARS = 30_000
+
 # The code mode group of read_file and list_files.
 CHAT_FILES_NAMESPACE = "chat_files"
 CHAT_FILES_NAMESPACE_DESCRIPTION = (

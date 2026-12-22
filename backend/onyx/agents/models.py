@@ -526,6 +526,10 @@ class RunHooks(BaseModel):
     # The result of a call of a tool that the agent does not have, when it
     # says what to call instead; None: the default result.
     unknown_tool_hint: Callable[[str], str | None] | None = None
+    # The name that the model calls the agent's read_earlier_messages tool by.
+    # None: the agent has no such tool, and compacted history does not list
+    # the messages that compaction removed.
+    recall_name: str | None = None
     on_finish: ReleaseHook | None = None
     # Called when the run suspends, before its state is captured.
     on_suspend: ReleaseHook | None = None

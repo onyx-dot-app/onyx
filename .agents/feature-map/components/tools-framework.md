@@ -166,7 +166,11 @@ Tools only read it.
 `invocation.recorded_results` holds
 every recorded tool result before the call, with details and without
 compaction: earlier steps, then this step's completed results. Tools only read
-it. Use it for state derived from the whole conversation. `invocation.update`
+it. Use it for state derived from the whole conversation.
+`invocation.compacted_messages` holds the messages that compaction removed from
+`messages`, oldest first, and is empty without compaction. Code mode passes it
+to program calls (`tools/tool_implementations/code_mode/cells.py`).
+`invocation.update`
 can raise `AgentCancelled`; do not catch it. An update sent after `_run`
 returns is dropped, and a result that arrives after the run closes is
 discarded.
@@ -267,6 +271,15 @@ that names another tool is a template that `Tool.describe(called_name)`
 fills: with the tool's name, or in code mode with its program function
 (`ToolStubs.called_names`); `ChatFeature.called_name` gives the prompt the
 same names.
+
+**Recall tool.** `chat/execution.py:construct_chat_tools` adds
+`read_earlier_messages` (`tools/tool_implementations/recall/recall_tool.py`) to
+every chat. It reads and searches `invocation.compacted_messages`. It is a
+DEFERRED function and is present before compaction, so the tools do not change
+when a chat compacts. It does not depend on `search_past_chats`. A
+restricted API key's turn does not get it. `ChatFeature.bind` sets
+`RunHooks.recall_name` to its called name, so the note about removed messages
+names it as the model calls it, and a turn without it gets no note.
 
 **Past-chat tools.** `chat/execution.py:construct_chat_tools` adds the
 family's past-chat tools (`tools/tool_implementations/memory/past_chat_tools.py:PAST_CHAT_TOOLS`)
