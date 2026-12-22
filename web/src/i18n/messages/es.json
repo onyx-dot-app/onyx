@@ -3686,6 +3686,10 @@
             "grant_end_users": {
               "label": "Dar acceso a los usuarios finales",
               "description": "Con la sincronización de permisos, también da a los usuarios finales (solicitantes, CC y miembros de organizaciones que comparten tickets) acceso a sus tickets sin notas internas. Para ello se leen los comentarios de cada uno de esos tickets en cada sincronización, lo que hace la sincronización mucho más lenta en cuentas grandes. Si está desactivado, solo los agentes y administradores tienen acceso a los tickets."
+            },
+            "permission_email_domains": {
+              "label": "Dominios de correo para permisos",
+              "description": "Con la sincronización de permisos, solo los usuarios de Zendesk cuyo correo pertenezca a uno de estos dominios, como `acme.com`, obtienen acceso. Úselo cuando su cuenta de Zendesk tenga muchos más usuarios (por ejemplo, clientes) que personas que usan Onyx. Déjelo vacío para dar acceso a todos los usuarios."
             }
           }
         },

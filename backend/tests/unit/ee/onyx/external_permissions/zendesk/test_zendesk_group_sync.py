@@ -166,9 +166,15 @@ def test_in_segment(
     } == members
 
 
-def _connector(content_type: str, grant_end_users: bool = False) -> ZendeskConnector:
+def _connector(
+    content_type: str,
+    grant_end_users: bool = False,
+    permission_email_domains: list[str] | None = None,
+) -> ZendeskConnector:
     connector = ZendeskConnector(
-        content_type=content_type, grant_end_users=grant_end_users
+        content_type=content_type,
+        grant_end_users=grant_end_users,
+        permission_email_domains=permission_email_domains,
     )
     connector.subdomain = "acme"
     ops = MagicMock()
@@ -312,3 +318,74 @@ def test_zendesk_indexing_reads_access_on_every_run() -> None:
 
     assert source_fetches_permissions_on_every_index(DocumentSource.ZENDESK)
     assert not source_fetches_permissions_on_every_index(DocumentSource.YOUTRACK)
+
+
+def test_email_domains_keep_users_outside_them_out_of_every_group() -> None:
+    groups = _groups(_connector("articles", permission_email_domains=[" @ACME.com "]))
+    assert groups["acme:all_users"] == sorted(
+        user.email for user in USERS if user.email and user.email.endswith("@acme.com")
+    )
+    # The end users in example.com match these segments without the domains.
+    assert groups["acme:segment:50"] == []
+    assert groups["acme:segment:51"] == []
+    assert groups["acme:segment:53"] == []
+    assert groups["acme:segment:52"] == sorted(
+        [
+            "admin@acme.com",
+            "lead@acme.com",
+            "group@acme.com",
+            "public@acme.com",
+            "org@acme.com",
+        ]
+    )
+
+
+def test_the_limit_counts_only_users_in_the_email_domains(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An account with more users than the limit, most of them outside the
+    domains (for example customers), still syncs."""
+    import ee.onyx.external_permissions.zendesk.group_sync as group_sync
+
+    acme_users = [
+        user for user in USERS if user.email and user.email.endswith("@acme.com")
+    ]
+    monkeypatch.setattr(group_sync, "MAX_LISTED_ITEMS", len(acme_users))
+    with pytest.raises(RuntimeError, match="most it holds in memory"):
+        _groups(_connector("articles"))
+    groups = _groups(_connector("articles", permission_email_domains=["acme.com"]))
+    assert len(groups["acme:all_users"]) == len(acme_users)
+
+
+def test_email_domains_limit_the_end_users_of_shared_organizations() -> None:
+    groups = _groups(
+        _connector(
+            "tickets", grant_end_users=True, permission_email_domains=["acme.com"]
+        )
+    )
+    assert groups["acme:org_end_users:30"] == []
+    assert groups["acme:admins"] == ["admin@acme.com"]
+
+
+def test_email_domains_limit_the_emails_a_ticket_grants(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import onyx.connectors.zendesk.connector as connector_module
+    from onyx.access.models import ExternalAccess
+
+    access = ExternalAccess(
+        external_user_emails={"lead@acme.com", "vip@example.com"},
+        external_user_group_ids={"acme:admins"},
+        is_public=False,
+    )
+    monkeypatch.setattr(connector_module, "access_enabled", lambda: True)
+    monkeypatch.setattr(connector_module, "get_ticket_access", lambda *_: access)
+    for domains, emails in (
+        (None, {"lead@acme.com", "vip@example.com"}),
+        (["acme.com"], {"lead@acme.com"}),
+    ):
+        connector = _connector("tickets", permission_email_domains=domains)
+        result = connector._ticket_access({"id": 1}, ({}, {}, {}), comments=[])
+        assert result is not None
+        assert result.external_user_emails == emails
+        assert result.external_user_group_ids == {"acme:admins"}
