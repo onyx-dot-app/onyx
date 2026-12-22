@@ -153,14 +153,12 @@ Select the shield icon (**Approval settings**) on an integration row to set poli
 | Automation setting | Behavior during a run |
 | --- | --- |
 | **Allow** | The action runs without waiting for approval. |
-| **Ask** | The run pauses with status **Awaiting approval** until you respond in the run chat. |
+| **Ask** | When your admin set an Auto Approval Model, the model decides the call and a safe call runs. Each other call pauses the run with status **Awaiting approval** until you respond in the run chat. |
 | **Blocked** | The action cannot run. |
 
 By default, each action inherits its integration setting. Use **Set all** to apply one setting across all actions (actions locked by an admin keep their value), or **Reset to integration settings** to revert.
 
-<Note>
-  Earlier versions of Onyx included an **Auto** setting. After upgrading, saved **Auto** values become **Ask** so runs pause for approval until you change them to **Allow** where your admin permits it.
-</Note>
+Each run uses the **Auto** approval mode. There is no setting for it. When your admin set an Auto Approval Model in **Admin Panel → Default Models**, the model reads each call of an **Ask** action and runs the calls that it finds safe. When no Auto Approval Model is set, each **Ask** action pauses the run. See [Approval mode of a chat](/admins/plugins/overview#approval-mode-of-a-chat).
 
 Admin restrictions always apply:
 
@@ -190,7 +188,7 @@ If a shared credential fails mid-call, that call fails and the run finishes with
 
 ### Approve a waiting run
 
-When a run reaches an action set to **Ask**, it pauses with status **Awaiting approval** and sends an Onyx notification. Open the run chat from the notification or run history:
+When a run reaches an action set to **Ask** that the Auto Approval Model does not approve, it pauses with status **Awaiting approval** and sends an Onyx notification. Open the run chat from the notification or run history:
 
 - Select **Approve once** or **Approve for this chat** to run the action and continue the turn.
 - Select **Reject** to skip the action and let the Agent finish without it.
@@ -262,7 +260,7 @@ On an automation's detail page, the header provides the gear icon (**Edit**), tr
   </Accordion>
 
   <Accordion title="A run is awaiting approval">
-    Open the run chat from your notification or the **Runs** tab and approve or reject the action. To run that action unattended on future runs, edit the automation and set the action to **Allow** (unless blocked or locked by an admin).
+    Open the run chat from your notification or the **Runs** tab and approve or reject the action. The Auto Approval Model did not find the call safe, or no Auto Approval Model is set. To run that action unattended on future runs, edit the automation and set the action to **Allow** (unless blocked or locked by an admin).
   </Accordion>
 
   <Accordion title="An automation paused by itself">
