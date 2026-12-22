@@ -400,17 +400,12 @@ def run_marketplace_sync(marketplace_id: UUID, full: bool) -> None:
                     )
                 cache.delete(_running_key(marketplace_id))
                 lock.release()
-        # Read after the running key is gone: a push before this read left the
-        # flag for this run, and a push after it sees no sync and queues one.
-        rerun = (
-            owned
-            and not more
-            and cache.getdel(_rerun_key(marketplace_id)) is not None
-            and not cache.exists(_running_key(marketplace_id))
-            and cache.set_if_absent(
-                _queued_key(marketplace_id), b"1", ex=SYNC_QUEUED_SECONDS
-            )
-        )
+        # Read after the lock is released. A push before this read left the
+        # flag, and its own task may have found the lock held and quit, so
+        # this run queues a full run. A push after it starts one itself.
+        rerun = owned and cache.getdel(_rerun_key(marketplace_id)) is not None
+        if rerun and not more:
+            cache.set(_queued_key(marketplace_id), b"1", ex=SYNC_QUEUED_SECONDS)
         if not (owned and (more or rerun)):
             return
         full = rerun
