@@ -2,6 +2,8 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import parse_qs, urlparse
 
+import httpx
+import pytest
 from fastapi import FastAPI, Response
 from fastapi.testclient import TestClient
 from fastapi_users.authentication import AuthenticationBackend, CookieTransport
@@ -247,6 +249,42 @@ def test_oidc_callback_get_access_token_error_is_400() -> None:
     assert response.json()["error_code"] == "VALIDATION_ERROR"
     assert response.json()["detail"] == "Authorization code exchange failed"
     assert "Max-Age=0" in response.headers.get("set-cookie", "")
+
+
+@pytest.mark.parametrize(
+    "idp_response, expected_status, expected_code",
+    [
+        (httpx.Response(400, json={"error": "invalid_grant"}), 400, "VALIDATION_ERROR"),
+        (httpx.Response(401, json={"error": "invalid_client"}), 502, "BAD_GATEWAY"),
+        (
+            httpx.Response(400, json={"error": "redirect_uri_mismatch"}),
+            502,
+            "BAD_GATEWAY",
+        ),
+        (httpx.Response(400, text="not json"), 502, "BAD_GATEWAY"),
+        (httpx.Response(503), 502, "BAD_GATEWAY"),
+        (None, 502, "BAD_GATEWAY"),
+    ],
+)
+def test_callback_without_pkce_separates_rejected_codes_from_idp_failures(
+    idp_response: httpx.Response | None, expected_status: int, expected_code: str
+) -> None:
+    client, oauth_client, user_manager = _build_test_client(enable_pkce=False)
+    with patch.object(
+        oauth_client,
+        "get_access_token",
+        AsyncMock(side_effect=GetAccessTokenError("exchange failed", idp_response)),
+    ):
+        response = client.get(
+            "/auth/oidc/callback", params={"code": "abc123", "state": "state"}
+        )
+
+    assert response.status_code == expected_status
+    assert response.json() == {
+        "error_code": expected_code,
+        "detail": "Authorization code exchange failed",
+    }
+    user_manager.oauth_callback.assert_not_awaited()
 
 
 def test_oidc_callback_cleans_pkce_cookie_on_idp_error_with_state() -> None:

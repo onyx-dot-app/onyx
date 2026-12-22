@@ -1,0 +1,234 @@
+name: Cherry-pick to one release
+
+on:
+  workflow_call:
+    secrets:
+      CHERRY_PICK_APP_PRIVATE_KEY:
+        required: true
+      CHERRY_PICK_PRS_WEBHOOK:
+        required: false
+    inputs:
+      release:
+        required: true
+        type: string
+      merged_by:
+        required: true
+        type: string
+      merge_commit_shas:
+        required: true
+        type: string
+      pr_numbers:
+        required: true
+        type: string
+      stack_summary:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  cherry-pick:
+    outputs:
+      status: ${{ steps.run_cherry_pick.outputs.status }}
+      cherry_pick_pr_url: ${{ steps.run_cherry_pick.outputs.pr_url }}
+      cherry_pick_reason: ${{ steps.run_cherry_pick.outputs.reason }}
+      cherry_pick_details: ${{ steps.run_cherry_pick.outputs.details }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Mint GitHub App installation token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        with:
+          client-id: ${{ vars.CHERRY_PICK_APP_ID }}
+          private-key: ${{ secrets.CHERRY_PICK_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+          ref: main
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Install the latest version of uv
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d
+        with:
+          enable-cache: false
+          version: "0.13.8"
+
+      - name: Install ods from uv.lock
+        run: uv sync --frozen --no-install-project --only-group ods
+
+      - name: Configure git identity as App
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+        run: |
+          bot_user_id="$(gh api "/users/${APP_SLUG}[bot]" --jq .id)"
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${bot_user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+
+      - name: Create cherry-pick PR
+        id: run_cherry_pick
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+          CHERRY_PICK_ASSIGNEE: ${{ inputs.merged_by }}
+          MERGE_COMMIT_SHAS: ${{ inputs.merge_commit_shas }}
+          SOURCE_PR_NUMBERS: ${{ inputs.pr_numbers }}
+          STACK_SUMMARY: ${{ inputs.stack_summary }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          read -r -a shas <<< "${MERGE_COMMIT_SHAS}"
+          # A release cut just after merge can already contain the entire batch.
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            missing="$(git rev-list -1 "${shas[@]}" --not "refs/remotes/origin/release/$RELEASE")"
+            if [ -z "$missing" ]; then
+              echo "release/$RELEASE already contains all requested commits."
+              echo "status=already-included" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          output_file="$(mktemp)"
+          release_args=()
+          if [ -n "${RELEASE}" ]; then
+            release_args+=(--release "${RELEASE}")
+          fi
+          set +e
+          uv run --no-sync ods cherry-pick "${shas[@]}" "${release_args[@]}" --yes --no-verify 2>&1 | tee "$output_file"
+          pipe_statuses=("${PIPESTATUS[@]}")
+          exit_code="${pipe_statuses[0]}"
+          tee_exit="${pipe_statuses[1]:-0}"
+          set -e
+          if [ "${tee_exit}" -ne 0 ]; then
+            echo "status=failure" >> "$GITHUB_OUTPUT"
+            echo "reason=output-capture-failed" >> "$GITHUB_OUTPUT"
+            echo "::error::tee failed to capture cherry-pick output (exit ${tee_exit}); cannot classify result."
+            exit 1
+          fi
+
+          if [ "${exit_code}" -eq 0 ]; then
+            pr_url="$(sed -En 's|^.*PR created successfully: (https://github\.com/[^[:space:]]+/pull/[0-9]+).*$|\1|p' "$output_file" | tail -n 1)"
+            echo "status=success" >> "$GITHUB_OUTPUT"
+            if [ -n "${pr_url}" ]; then
+              echo "pr_url=${pr_url}" >> "$GITHUB_OUTPUT"
+              # The PR already exists, so a failed stack note only warns.
+              if [ -n "${STACK_SUMMARY}" ] && ! {
+                body="$(gh pr view "${pr_url}" --json body --jq .body)" \
+                  && gh pr edit "${pr_url}" --body "${body}"$'\n\n'"From a GitHub ${STACK_SUMMARY}: ${SOURCE_PR_NUMBERS}"
+              }; then
+                echo "::warning::Could not add the stack note to ${pr_url}."
+              fi
+            fi
+            exit 0
+          fi
+
+          echo "status=failure" >> "$GITHUB_OUTPUT"
+
+          reason="command-failed"
+          # The token requests `workflows` write (see the create-github-app-token
+          # step), but that only takes effect if the GitHub App installation has
+          # actually been granted the Workflows permission. If it hasn't, pushing a
+          # cherry-pick that touches .github/workflows is still rejected by the
+          # remote. Keep detecting that specific rejection so the Slack alert can
+          # explain it clearly instead of surfacing a raw git error.
+          if grep -qiE "refusing to allow .* to (create or update|update) workflow|without [^[:space:]]*workflows[^[:space:]]* permission" "$output_file"; then
+            reason="workflow-permission"
+          elif grep -qiE "merge conflict during cherry-pick|CONFLICT|could not apply|cherry-pick in progress with staged changes" "$output_file"; then
+            reason="merge-conflict"
+          fi
+          echo "reason=${reason}" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "details<<EOF"
+            tail -n 40 "$output_file"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Mark workflow as failed if cherry-pick failed
+        if: steps.run_cherry_pick.outputs.status == 'failure'
+        env:
+          CHERRY_PICK_REASON: ${{ steps.run_cherry_pick.outputs.reason }}
+        run: |
+          echo "::error::Automated cherry-pick failed (${CHERRY_PICK_REASON})."
+          exit 1
+
+  notify-slack:
+    needs: cherry-pick
+    if: failure() || (success() && needs.cherry-pick.outputs.status != 'already-included')
+    runs-on: ubuntu-slim
+    environment: ci-protected
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Fail if Slack webhook secret is missing
+        env:
+          CHERRY_PICK_PRS_WEBHOOK: ${{ secrets.CHERRY_PICK_PRS_WEBHOOK }}
+        run: |
+          if [ -z "${CHERRY_PICK_PRS_WEBHOOK}" ]; then
+            echo "::error::CHERRY_PICK_PRS_WEBHOOK is not configured."
+            exit 1
+          fi
+
+      - name: Build cherry-pick summary
+        id: summary
+        env:
+          SOURCE_PR_NUMBERS: ${{ inputs.pr_numbers }}
+          STACK_SUMMARY: ${{ inputs.stack_summary }}
+          MERGE_COMMIT_SHAS: ${{ inputs.merge_commit_shas }}
+          CHERRY_PICK_PR_URL: ${{ needs.cherry-pick.outputs.cherry_pick_pr_url }}
+          RESULT: ${{ needs.cherry-pick.result }}
+          RELEASE: ${{ inputs.release }}
+          CHERRY_PICK_REASON: ${{ needs.cherry-pick.outputs.cherry_pick_reason }}
+          CHERRY_PICK_DETAILS: ${{ needs.cherry-pick.outputs.cherry_pick_details }}
+        run: |
+          reason_text="cherry-pick command failed"
+          if [ "${CHERRY_PICK_REASON}" = "output-capture-failed" ]; then
+            reason_text="failed to capture cherry-pick output for classification"
+          elif [ "${CHERRY_PICK_REASON}" = "merge-conflict" ]; then
+            reason_text="merge conflict during cherry-pick"
+          elif [ "${CHERRY_PICK_REASON}" = "workflow-permission" ]; then
+            reason_text="PR changes .github/workflows, which the cherry-pick GitHub App is not permitted to push — please cherry-pick this PR manually"
+          fi
+
+          details_excerpt="$(printf '%s' "${CHERRY_PICK_DETAILS}" | tail -n 8 | tr '\n' ' ' | sed "s/[[:space:]]\\+/ /g" | sed "s/\"/'/g" | cut -c1-350)"
+          details="• author: {mention}\n• release: ${RELEASE:-latest}"
+          for pr in ${SOURCE_PR_NUMBERS}; do
+            details="${details}\n• source PR: https://github.com/${GITHUB_REPOSITORY}/pull/${pr#\#}"
+          done
+          if [ -n "${STACK_SUMMARY}" ]; then
+            details="${details}\n• ${STACK_SUMMARY}"
+          fi
+          if [ "$RESULT" = success ]; then
+            echo "title=✅ Automated Cherry-Pick PR Opened" >> "$GITHUB_OUTPUT"
+            details="${details}\n• cherry-pick PR: ${CHERRY_PICK_PR_URL}"
+          else
+            echo "title=🚨 Automated Cherry-Pick Failed" >> "$GITHUB_OUTPUT"
+            details="${details}\n• reason: ${reason_text}"
+          fi
+          if [ -n "${MERGE_COMMIT_SHAS}" ]; then
+            details="${details}\n• merge SHA: ${MERGE_COMMIT_SHAS}"
+          fi
+          if [ -n "${details_excerpt}" ]; then
+            details="${details}\n• excerpt: ${details_excerpt}"
+          fi
+
+          echo "details=${details}" >> "$GITHUB_OUTPUT"
+
+      - name: Notify #cherry-pick-prs about cherry-pick result
+        uses: ./.github/actions/slack-notify
+        with:
+          webhook-url: ${{ secrets.CHERRY_PICK_PRS_WEBHOOK }}
+          mention: ${{ inputs.merged_by }}
+          details: ${{ steps.summary.outputs.details }}
+          title: ${{ steps.summary.outputs.title }}
+          ref-name: ${{ github.event.pull_request.base.ref }}

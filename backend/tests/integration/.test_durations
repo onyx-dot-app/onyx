@@ -1914,19 +1914,7 @@
     "tests/integration/tests/users/test_user_pagination.py::test_user_pagination_rejects_removed_roles_param": 0.7838898730000494,
     "tests/integration/tests/users/test_user_preferences.py::test_every_setting_round_trips": 1.6452032020000331,
     "tests/integration/tests/users/test_user_preferences.py::test_new_user_reads_defaults_until_first_write": 1.7793425849999949,
-    "tests/integration/tests/web_search/test_web_search_api.py::TestOnyxWebCrawler::test_fetches_multiple_urls": 0.00014624700000354096,
-    "tests/integration/tests/web_search/test_web_search_api.py::TestOnyxWebCrawler::test_fetches_public_url_successfully": 0.0001915940000003502,
     "tests/integration/tests/web_search/test_web_search_api.py::TestOnyxWebCrawler::test_handles_404_page": 9.997170102000013,
     "tests/integration/tests/web_search/test_web_search_api.py::TestOnyxWebCrawler::test_handles_nonexistent_domain": 3.8332273530000123,
-    "tests/integration/tests/web_search/test_web_search_api.py::TestOnyxWebCrawler::test_https_url_with_path": 31.019687407000035,
-    "tests/integration/tests/web_search/test_web_search_api.py::TestSsrfProtection::test_blocks_aws_metadata_endpoint": 0.32144113600000424,
-    "tests/integration/tests/web_search/test_web_search_api.py::TestSsrfProtection::test_blocks_google_metadata_hostname": 0.3076642639999818,
-    "tests/integration/tests/web_search/test_web_search_api.py::TestSsrfProtection::test_blocks_kubernetes_metadata_hostname": 0.3113058240000157,
-    "tests/integration/tests/web_search/test_web_search_api.py::TestSsrfProtection::test_blocks_localhost_ip": 0.30440339100002234,
-    "tests/integration/tests/web_search/test_web_search_api.py::TestSsrfProtection::test_blocks_localhost_with_port": 0.3149479969999902,
-    "tests/integration/tests/web_search/test_web_search_api.py::TestSsrfProtection::test_blocks_private_ip_10_network": 5.323541292000016,
-    "tests/integration/tests/web_search/test_web_search_api.py::TestSsrfProtection::test_blocks_private_ip_172_network": 5.340950751000008,
-    "tests/integration/tests/web_search/test_web_search_api.py::TestSsrfProtection::test_blocks_private_ip_192_168_network": 5.311350973999993,
-    "tests/integration/tests/web_search/test_web_search_api.py::TestSsrfProtection::test_multiple_urls_filters_internal": 5.3130028850000315,
-    "tests/integration/tests/web_search/test_web_search_api.py::test_web_search_endpoints_with_exa": 4.465084049999973
+    "tests/integration/tests/web_search/test_web_search_api.py::TestOnyxWebCrawler::test_https_url_with_path": 31.019687407000035
 }
