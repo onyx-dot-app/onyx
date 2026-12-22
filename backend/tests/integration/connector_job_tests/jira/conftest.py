@@ -7,6 +7,7 @@ import pytest
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.models import InputType
 from onyx.db.enums import AccessType
+from tests.daily.connectors.jira.issue_grant_fixture import PROJECT_KEY
 from tests.integration.common_utils.managers.cc_pair import CCPairManager
 from tests.integration.common_utils.managers.connector import ConnectorManager
 from tests.integration.common_utils.managers.credential import CredentialManager
@@ -49,6 +50,7 @@ def jira_test_env_setup() -> Generator[JiraTestEnvSetupTuple]:
         source=DocumentSource.JIRA,
         connector_specific_config={
             "jira_base_url": jira_base_url,
+            "project_key": PROJECT_KEY,
         },
         access_type=AccessType.SYNC,
         user_performing_action=admin_user,
