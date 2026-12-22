@@ -26,8 +26,10 @@ from onyx.connectors.personal_index.token_source import (
     RejectedTokenKind,
     TokenRefreshPendingError,
     UserTokenSource,
+    credential_connection_id,
     rejected_token_kind,
     report_rejected_token,
+    user_connection_id,
     uses_integration_token,
 )
 from onyx.db.enums import IntegrationConnectionStatus
@@ -279,6 +281,21 @@ def test_a_missing_permission_needs_a_reconnect(
     assert (
         _alice_status(setup, db_session) is IntegrationConnectionStatus.NEEDS_RECONNECT
     )
+
+
+def test_connection_ids(setup: Setup) -> None:
+    """A user pair's credential links the user's connection; Bob's credential
+    is unlinked and Bob has no connection."""
+    assert (
+        credential_connection_id(TENANT_ID, setup.alice_pair.credential_id)
+        == setup.alice_connection.id
+    )
+    assert credential_connection_id(TENANT_ID, setup.bob_pair.credential_id) is None
+    assert (
+        user_connection_id(TENANT_ID, setup.integration_id, setup.alice.id)
+        == setup.alice_connection.id
+    )
+    assert user_connection_id(TENANT_ID, setup.integration_id, setup.bob.id) is None
 
 
 def test_rejected_token_kind() -> None:

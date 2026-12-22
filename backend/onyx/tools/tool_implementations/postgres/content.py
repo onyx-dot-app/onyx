@@ -44,6 +44,7 @@ from onyx.context.search.preprocessing.access_filters import (
 from onyx.db.models import Document, User
 from onyx.db.postgres_tool import (
     POSTGRES_TOOL_MAX_LIMIT,
+    any_source_checked_pair,
     document_source_types,
     filter_document_ids_for_tool,
     hierarchy_node_own_document_ids,
@@ -162,6 +163,9 @@ class ContentFilter:
         }
         self._scope = scope
         self._phrases = phrases
+        # Set by count(): the count left out the documents that need the
+        # personal index re-check.
+        self.left_out_checked_documents = False
         # Every match comes from OpenSearch, so this one check covers both
         # ways and every count.
         self._censoring_sources = sorted(_censoring_sources())
@@ -242,12 +246,20 @@ class ContentFilter:
         )
 
     def count(self) -> ContentMatchCount:
+        """Counts only the documents granted with no personal index
+        re-check: a count shows no document, so it cannot run the check, and
+        a phrase count over the others would tell what a document the source
+        revoked contains. ``left_out_checked_documents`` tells the caller."""
         if self._no_source_can_match():
             return ContentMatchCount(count=0, is_complete=True)
+        self.left_out_checked_documents = any_source_checked_pair(self._db_session)
+        outright_only = False if self.left_out_checked_documents else None
         if self.choose_path() == ContentPath.POSTGRES_FIRST:
-            return self._count_postgres_first()
-        if self._has_postgres_only_filter():
-            return self._count_opensearch_first_checked()
+            return self._count_postgres_first(outright_only)
+        if self._has_postgres_only_filter() or self.left_out_checked_documents:
+            # OpenSearch cannot tell which documents need the check:
+            # Postgres checks each batch.
+            return self._count_opensearch_first_checked(outright_only)
         return self._document_index.count_documents_by_content(
             self._opensearch_first_request(), MAX_COUNT, self._deadline
         )
@@ -273,7 +285,10 @@ class ContentFilter:
         }
 
     def _candidates(
-        self, order: DocumentOrder, after: DocumentCursor | None
+        self,
+        order: DocumentOrder,
+        after: DocumentCursor | None,
+        needs_source_check: bool | None = None,
     ) -> list[DocumentCursor]:
         return query_document_keys_for_tool(
             self._db_session,
@@ -282,6 +297,7 @@ class ContentFilter:
             order=order,
             after=after,
             limit=CANDIDATE_BATCH_SIZE,
+            needs_source_check=needs_source_check,
             **self._postgres_kwargs(),
         )
 
@@ -363,12 +379,15 @@ class ContentFilter:
             restricted_source_cc_pair_ids=self._uncensored_cc_pair_ids,
         )
 
-    def _passing(self, document_ids: list[str]) -> set[str]:
+    def _passing(
+        self, document_ids: list[str], needs_source_check: bool | None = None
+    ) -> set[str]:
         return filter_document_ids_for_tool(
             self._db_session,
             self._user.email,
             self._external_group_ids,
             document_ids,
+            needs_source_check=needs_source_check,
             **self._postgres_kwargs(),
         )
 
@@ -409,14 +428,18 @@ class ContentFilter:
             if self._out_of_time():
                 return kept, _as_cursor(position), True
 
-    def _count_postgres_first(self) -> ContentMatchCount:
+    def _count_postgres_first(
+        self, needs_source_check: bool | None
+    ) -> ContentMatchCount:
         count = 0
         position: DocumentCursor | None = None
         while True:
             check_cancelled()
             if self._out_of_time() or count >= MAX_COUNT:
                 return ContentMatchCount(count=count, is_complete=False)
-            candidates = self._candidates(DocumentOrder.UPDATED_DESC, position)
+            candidates = self._candidates(
+                DocumentOrder.UPDATED_DESC, position, needs_source_check
+            )
             try:
                 if candidates:
                     count += len(self._matching_candidates(candidates))
@@ -429,7 +452,9 @@ class ContentFilter:
                 return ContentMatchCount(count=count, is_complete=True)
             position = candidates[-1]
 
-    def _count_opensearch_first_checked(self) -> ContentMatchCount:
+    def _count_opensearch_first_checked(
+        self, needs_source_check: bool | None
+    ) -> ContentMatchCount:
         request = self._opensearch_first_request()
         count = 0
         position: ContentMatchKey | None = None
@@ -451,7 +476,11 @@ class ContentFilter:
                     raise
                 return ContentMatchCount(count=count, is_complete=False)
             if matches:
-                count += len(self._passing([match.document_id for match in matches]))
+                count += len(
+                    self._passing(
+                        [match.document_id for match in matches], needs_source_check
+                    )
+                )
             if len(matches) < MATCH_BATCH_SIZE:
                 return ContentMatchCount(count=count, is_complete=True)
             position = matches[-1]

@@ -71,6 +71,7 @@ ENV_HELPER_FUNCS = {
     "_fc_env_int": "int",
     "_fc_env_float": "float",
     "_int_env_or_default": "int",
+    "_float_env_or_default": "float",
 }
 _ENV_READ_NAMES = ("environ", "getenv", *ENV_HELPER_FUNCS)
 
