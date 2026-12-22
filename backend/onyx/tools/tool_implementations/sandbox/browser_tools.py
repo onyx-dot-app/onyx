@@ -381,7 +381,10 @@ class _BrowserFunction[ArgumentsT: BrowserArguments](Tool):
     # chat, and with them the browser tools.
     code_mode_exposure = CodeModeExposure.DEFERRED
     code_mode_namespace = "browser"
-    code_mode_namespace_description = "Open, read and use web pages in a browser."
+    code_mode_namespace_description = (
+        "Open and use pages. Click links by ref. Use observe=True on open and "
+        "each page change. Check the new text and refs before the next action."
+    )
     ARGUMENTS: type[ArgumentsT]
 
     def tool_definition(self) -> ToolDefinition:
@@ -538,6 +541,18 @@ class BrowserTool[ArgumentsT: BrowserArguments](_BrowserFunction[ArgumentsT]):
             call_key=browser_call_key(invocation.run_id, invocation.call_id),
             timeout_seconds=wait_ms / 1000 + _CALL_MARGIN_SECONDS,
         )
+        # Older sandbox images and extensions ignore observation parameters.
+        if params.get("observe") or params.get("waitForText"):
+            result.setdefault("actionCompleted", True)
+            if "text" not in result:
+                result.setdefault(
+                    "observationError",
+                    "Action completed. Read the page with browser_snapshot before acting again.",
+                )
+            result.setdefault(
+                "observationStatus",
+                "unavailable" if "observationError" in result else "observed",
+            )
         content = self._content(result)
         return ToolResult(
             content=truncate_output(content, BROWSER_RESULT_MAX_CHARS, self.NAME),
@@ -560,6 +575,7 @@ class BrowserStatusTool(BrowserTool[BrowserStatusArguments]):
 
 
 class BrowserOpenTool(BrowserTool[BrowserOpenArguments]):
+    code_mode_result = CodeModeResultSpec(kind=CodeModeResultKind.JSON_OBJECT)
     NAME = "browser_open"
     DISPLAY_NAME = "Open Page"
     DESCRIPTION = BROWSER_OPEN_DESCRIPTION
@@ -569,6 +585,7 @@ class BrowserOpenTool(BrowserTool[BrowserOpenArguments]):
 
 
 class BrowserNavigateTool(BrowserTool[BrowserNavigateArguments]):
+    code_mode_result = CodeModeResultSpec(kind=CodeModeResultKind.JSON_OBJECT)
     NAME = "browser_navigate"
     DISPLAY_NAME = "Navigate Page"
     DESCRIPTION = BROWSER_NAVIGATE_DESCRIPTION
@@ -577,6 +594,9 @@ class BrowserNavigateTool(BrowserTool[BrowserNavigateArguments]):
 
 
 class BrowserSnapshotTool(BrowserTool[BrowserSnapshotArguments]):
+    code_mode_result = CodeModeResultSpec(
+        kind=CodeModeResultKind.TEXT, annotation="str"
+    )
     NAME = "browser_snapshot"
     DISPLAY_NAME = "Read Page"
     DESCRIPTION = BROWSER_SNAPSHOT_DESCRIPTION
@@ -595,6 +615,7 @@ class BrowserSnapshotTool(BrowserTool[BrowserSnapshotArguments]):
 
 
 class BrowserActTool(BrowserTool[BrowserActArguments]):
+    code_mode_result = CodeModeResultSpec(kind=CodeModeResultKind.JSON_OBJECT)
     NAME = "browser_act"
     DISPLAY_NAME = "Use Page"
     DESCRIPTION = BROWSER_ACT_DESCRIPTION
@@ -620,6 +641,7 @@ class BrowserEvaluateTool(BrowserTool[BrowserEvaluateArguments]):
 
 
 class BrowserDialogTool(BrowserTool[BrowserDialogArguments]):
+    code_mode_result = CodeModeResultSpec(kind=CodeModeResultKind.JSON_OBJECT)
     NAME = "browser_dialog"
     DISPLAY_NAME = "Answer Page Dialog"
     DESCRIPTION = BROWSER_DIALOG_DESCRIPTION

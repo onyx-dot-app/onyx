@@ -263,8 +263,8 @@ the server makes the grant (chat, window, tabs); each `command` carries the
 allowed `origins`, which the driver enforces. The debugger attaches to a tab
 on first use. `extensions/chrome/src/browser/driver.js:glowTab` frames the page in a blue glow while the
 agent works in it, and `showCursor` draws the agent's cursor in the
-page (an isolated world, a closed shadow root, `pointer-events: none`) and waits
-for its glide only while the tab shows. `checkPoint` hit-tests as input does, so
+page (an isolated world, a closed shadow root, `pointer-events: none`). The
+input does not wait for the glide. `checkPoint` hit-tests as input does, so
 it skips the cursor. `detach` removes the cursor and the glow. The
 cursor hides after `CURSOR_IDLE_MS` without actions. `refreshGlows` keeps the
 glow for `GLOW_IDLE_MS` after the last call; without a refresh (Chrome's
