@@ -158,6 +158,30 @@ jobs:
           "${RUNNER_TEMP}/ods" coverage "${MODULE}" --check \
             --profile "${RUNNER_TEMP}/coverage/coverage.out"
 
+      # The step above runs as the runner user, so the tests that need root skip.
+      # This step finds them by their skips, and `-exec sudo` runs only them as
+      # root. The compiler and the Go cache stay with the runner user.
+      - name: Run the root-only microvm tests
+        if: ${{ matrix.modules == './microvm' }}
+        working-directory: microvm
+        run: |
+          set -euo pipefail
+          mapfile -t packages < <(
+            grep -rl 'Geteuid() != 0' --include='*_test.go' . | xargs -n1 dirname | sort -u
+          )
+          go test -race -count=1 -v "${packages[@]}" | tee "${RUNNER_TEMP}/user-tests.log"
+          names="$(sed -n 's/^--- SKIP: \([^ ]*\) .*/\1/p' "${RUNNER_TEMP}/user-tests.log" | paste -sd '|' -)"
+          if [ -z "${names}" ]; then
+            echo "::error::Found no test that skips without root."
+            exit 1
+          fi
+          go test -race -count=1 -v -exec sudo -run "^(${names})\$" "${packages[@]}" |
+            tee "${RUNNER_TEMP}/root-tests.log"
+          if grep -n 'needs .*root' "${RUNNER_TEMP}/root-tests.log"; then
+            echo "::error::A root-only test skipped although it ran as root."
+            exit 1
+          fi
+
       - name: Save the Go cache
         if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')) }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
