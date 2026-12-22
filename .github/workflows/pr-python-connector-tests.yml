@@ -181,8 +181,6 @@ jobs:
     permissions:
       id-token: write
       contents: read
-      # Reads the previous scheduled run to alert only on state change.
-      actions: read
       # paths-filter needs pull-requests:read to list PR files on private repos (no-op on public).
       pull-requests: read
     # See https://runs-on.com/runners/linux/
@@ -398,28 +396,25 @@ jobs:
         if: always()
         run: docker rm -f onyx-connector-tests || true
 
-      - name: Get the previous scheduled result
-        if: "!cancelled() && github.event_name == 'schedule'"
-        id: previous
-        uses: ./.github/actions/previous-scheduled-run
+  notify-slack:
+    needs: [changes, build-backend-image, connectors-check]
+    if: "!cancelled() && github.event_name == 'schedule'"
+    runs-on: ubuntu-slim
+    environment: ci-protected
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Send Slack alert
+        uses: ./.github/actions/test-run-alert
         with:
           github-token: ${{ github.token }}
-
-      # Alerts only when the result changes: the first failure, and the first
-      # success after a failure.
-      - name: Alert on Failure
-        if: failure() && github.event_name == 'schedule' && steps.previous.outputs.conclusion != 'failure'
-        uses: ./.github/actions/slack-notify
-        with:
           webhook-url: ${{ secrets.SLACK_WEBHOOK }}
-          failed-jobs: connectors-check
-          title: "🚨 Scheduled Connector Tests failed!"
-          ref-name: ${{ github.ref_name }}
-
-      - name: Alert on Recovery
-        if: success() && github.event_name == 'schedule' && steps.previous.outputs.conclusion == 'failure'
-        uses: ./.github/actions/slack-notify
-        with:
-          webhook-url: ${{ secrets.SLACK_WEBHOOK }}
-          title: "✅ Scheduled Connector Tests recovered"
-          ref-name: ${{ github.ref_name }}
+          needs: ${{ toJSON(needs) }}
+          name: "Scheduled Connector Tests"
