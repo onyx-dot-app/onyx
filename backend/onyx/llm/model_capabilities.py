@@ -554,8 +554,22 @@ def is_true_openai_model(model_provider: str, model_name: str) -> bool:
 
 
 # Gemini reads the images inside a function response from this version on.
-# Gemini 2.x takes the request but does not see them.
+# Gemini 2.x takes the request but does not see them. Unversioned named
+# models like gemini-helium are Gemini 3+.
 _GEMINI_TOOL_RESULT_IMAGES_MIN_VERSION = (3, 0)
+_GEMINI_PRE_3_PATTERN = re.compile(
+    r"^gemini-(?:[12](?:\.\d+)?|exp|(?:pro|flash)(?!-(?:lite-)?latest$))(?:-|$)"
+)
+
+
+def _is_gemini_3_or_newer(model_name: str) -> bool:
+    name = model_name.lower().split("/")[-1]
+    if not name.startswith("gemini-"):
+        return False
+    version = parse_gemini_version(name)
+    if version is not None:
+        return version >= _GEMINI_TOOL_RESULT_IMAGES_MIN_VERSION
+    return _GEMINI_PRE_3_PATTERN.match(name) is None
 
 
 def tool_results_take_images(
@@ -586,11 +600,7 @@ def tool_results_take_images(
     if model_provider in (LlmProviderNames.BEDROCK, LlmProviderNames.BEDROCK_CONVERSE):
         return is_claude_model(names) or any("nova-" in n.lower() for n in names)
     if model_provider == LlmProviderNames.VERTEX_AI:
-        return is_claude_model(names) or any(
-            (version := parse_gemini_version(n.lower().split("/")[-1])) is not None
-            and version >= _GEMINI_TOOL_RESULT_IMAGES_MIN_VERSION
-            for n in names
-        )
+        return is_claude_model(names) or any(_is_gemini_3_or_newer(n) for n in names)
     return any(is_true_openai_model(model_provider, name) for name in names)
 
 
@@ -694,6 +704,7 @@ _ANTHROPIC_ALWAYS_THINKING_TIERS = ("fable", "mythos")
 _ANTHROPIC_EAGER_INPUT_STREAMING_MIN_VERSION = (4, 6)
 
 _ANTHROPIC_OPUS_ALWAYS_THINKING_MIN_VERSION = (5, 5)
+_ANTHROPIC_SONNET_ALWAYS_THINKING_MIN_VERSION = (5, 6)
 
 _ANTHROPIC_SONNET_BETWEEN_TOOLS_MIN_VERSION = (5, 5)
 
@@ -813,10 +824,19 @@ def anthropic_thinking_is_always_on(model_name: str) -> bool:
     if not anthropic_uses_adaptive_thinking(model_name):
         return False
     tier: str | None = _anthropic_tier(model_name)
-    return tier in _ANTHROPIC_ALWAYS_THINKING_TIERS or (
-        tier == "opus"
-        and _anthropic_meets_version(
-            model_name, _ANTHROPIC_OPUS_ALWAYS_THINKING_MIN_VERSION
+    return (
+        tier in _ANTHROPIC_ALWAYS_THINKING_TIERS
+        or (
+            tier == "opus"
+            and _anthropic_meets_version(
+                model_name, _ANTHROPIC_OPUS_ALWAYS_THINKING_MIN_VERSION
+            )
+        )
+        or (
+            tier == "sonnet"
+            and _anthropic_meets_version(
+                model_name, _ANTHROPIC_SONNET_ALWAYS_THINKING_MIN_VERSION
+            )
         )
     )
 
@@ -824,8 +844,14 @@ def anthropic_thinking_is_always_on(model_name: str) -> bool:
 def anthropic_turns_thinking_off_between_tools(model_name: str) -> bool:
     """True where off is spelled thinking.type=between_tools: the model rejects
     disabled, and between_tools is the lowest setting it accepts."""
-    return _anthropic_tier(model_name) == "sonnet" and _anthropic_meets_version(
-        model_name, _ANTHROPIC_SONNET_BETWEEN_TOOLS_MIN_VERSION
+    if _anthropic_tier(model_name) != "sonnet":
+        return False
+    version = parse_anthropic_model_version(model_name)
+    return (
+        version is not None
+        and _ANTHROPIC_SONNET_BETWEEN_TOOLS_MIN_VERSION
+        <= version
+        < _ANTHROPIC_SONNET_ALWAYS_THINKING_MIN_VERSION
     )
 
 

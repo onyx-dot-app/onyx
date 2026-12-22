@@ -243,3 +243,25 @@ def test_azure_lists_image_models_for_classification_but_recommends_none() -> No
     assert not model_catalog.is_recommended_image_model(
         LlmProviderNames.AZURE, "gpt-image-1"
     )
+
+
+@pytest.mark.parametrize(
+    "model_name, expected_input_cost, expected_output_cost",
+    [
+        ("claude-opus-5-6", 4.0, 20.0),
+        ("claude-sonnet-5-6", 2.0, 10.0),
+    ],
+)
+def test_anthropic_5_6_catalog_entries(
+    model_name: str, expected_input_cost: float, expected_output_cost: float
+) -> None:
+    entry = model_catalog.find_model_entry(LlmProviderNames.ANTHROPIC, model_name)
+    assert entry is not None
+    assert entry["limit"]["context"] == 1_000_000
+    assert entry["limit"]["output"] == 128_000
+    assert "image" in entry["modalities"]["input"]
+    assert entry["reasoning"] is True
+    assert entry["tool_call"] is True
+    assert entry["structured_output"] is True
+    assert entry["cost"]["input"] == pytest.approx(expected_input_cost)
+    assert entry["cost"]["output"] == pytest.approx(expected_output_cost)

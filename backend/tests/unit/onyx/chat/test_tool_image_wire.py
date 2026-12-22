@@ -393,6 +393,7 @@ def test_gemini_on_vertex_gets_each_image_with_its_function_response() -> None:
         ("bedrock", "us.meta.llama4-maverick-17b-instruct-v1:0", None, False),
         ("vertex_ai", "gemini-3-flash-preview", None, True),
         ("vertex_ai", "gemini-3.1-pro-preview", None, True),
+        ("vertex_ai", "gemini-helium", None, True),
         # Gemini 2.x takes the request but does not see the image.
         ("vertex_ai", "gemini-2.5-flash", None, False),
         ("vertex_ai", "gemini-2.5-pro", None, False),

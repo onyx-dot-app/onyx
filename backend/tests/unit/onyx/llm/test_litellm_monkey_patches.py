@@ -644,6 +644,7 @@ def test_gemini_4_maps_reasoning_to_thinking_level() -> None:
     "model,level",
     [
         ("gemini-4-argon", "medium"),
+        ("gemini-helium", "medium"),
         ("gemini-3.1-pro-preview", "medium"),
         ("gemini-3-pro-preview", "high"),
     ],
