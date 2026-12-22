@@ -206,7 +206,8 @@ func (b *Browser) Warm(ctx context.Context, profile string, env []string) error 
 	defer b.mu.Unlock()
 	b.warm.Store(true)
 	_, err := b.startLocked(ctx, profile, env, nil)
-	if err != nil {
+	// A run that failed to stop may still listen: keep its dial guard.
+	if err != nil && b.run == nil {
 		b.warm.Store(false)
 	}
 	return err

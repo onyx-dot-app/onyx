@@ -307,6 +307,27 @@ func TestAWarmServiceThatFailedToStopStillRefusesDials(t *testing.T) {
 	}
 }
 
+func TestAFailedWarmThatKeepsItsRunStillRefusesDials(t *testing.T) {
+	b, _, _ := newFake(t, browsertest.ModeFail)
+	fail := &atomic.Bool{}
+	fail.Store(true)
+	b.cfg.Isolator = failingKills{b.cfg.Isolator, fail}
+	env := []string{browsertest.EnvMode + "=" + browsertest.ModeFail}
+	if err := b.Warm(t.Context(), filepath.Join(t.TempDir(), "chrome"), env); err == nil {
+		t.Fatal("warm reported a started service")
+	}
+	if c, err := b.DialService(t.Context()); err == nil || !strings.Contains(err.Error(), "awaits a profile") {
+		if c != nil {
+			_ = c.Close()
+		}
+		t.Fatalf("a warm run that failed to stop took a dial: %v", err)
+	}
+	fail.Store(false)
+	if _, err := b.Stop(); err != nil {
+		t.Fatalf("retry the stop: %v", err)
+	}
+}
+
 func TestWarmBrowserWaitsForAdoptionAndKeepsAnExistingProfile(t *testing.T) {
 	b, env, profile := newFake(t, browsertest.ModeServe)
 	warm := filepath.Join(t.TempDir(), "chrome")
