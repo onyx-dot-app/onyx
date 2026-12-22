@@ -940,7 +940,18 @@ class TestGenerateFullAnswerGates:
 
 
 class TestAskOnyxShortcut:
-    def test_shortcut_message_becomes_the_question(self) -> None:
+    @pytest.mark.parametrize(
+        "thread",
+        [
+            [("Deploy is red", "4.4"), ("Why did the deploy fail?", "5.5")],
+            # A selected reply with no text is missing from the thread read.
+            [("Deploy is red", "4.4")],
+        ],
+        ids=["with-text", "selected-reply-unreadable"],
+    )
+    def test_shortcut_message_becomes_the_question(
+        self, thread: list[tuple[str, str]]
+    ) -> None:
         from onyx.onyxbot.slack.listener import build_request_details
         from onyx.onyxbot.slack.models import ThreadMessage
 
@@ -974,8 +985,8 @@ class TestAskOnyxShortcut:
             patch(
                 f"{_LISTENER}.read_slack_thread",
                 return_value=[
-                    ThreadMessage(message="Deploy is red", sender="Bo"),
-                    ThreadMessage(message="Why did the deploy fail?", sender="Ann"),
+                    ThreadMessage(message=text, sender="Bo", ts=ts)
+                    for text, ts in thread
                 ],
             ) as mock_read_thread,
             patch(

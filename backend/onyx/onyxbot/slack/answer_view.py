@@ -7,6 +7,7 @@ from onyx.server.query_and_chat.streaming_models import (
     ApplyPatchStart,
     BaseObj,
     CodeModeStart,
+    CustomToolDelta,
     CustomToolStart,
     DeepResearchPlanStart,
     ExecCommandStart,
@@ -90,6 +91,8 @@ def apply_part(view: SlackAnswerView, part: AnswerStreamPart) -> bool:
         view.generated_file_ids.extend(image.file_id for image in obj.images)
     elif isinstance(obj, PublishFilesEnd):
         view.generated_file_ids.extend(file.file_id for file in obj.files)
+    elif isinstance(obj, CustomToolDelta):
+        view.generated_file_ids.extend(obj.file_ids or [])
     elif isinstance(obj, ToolApprovalRequest):
         view.pending_approvals.append(obj)
     elif isinstance(obj, ToolApprovalResolved):

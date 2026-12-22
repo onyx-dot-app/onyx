@@ -881,3 +881,16 @@ def test_a_message_counts_as_seen_only_once_the_chat_saved_it() -> None:
 
         list(_remember_once_saved(iter(turn_parts("ok")), session_id, "5.5"))
         remember.assert_called_once_with(session_id, "5.5")
+
+
+def test_the_seen_mark_is_the_message_the_turn_took_in() -> None:
+    """"Generate Full Answer" answers a standard answer's message but takes the
+    newest question of the thread: that question's ts is the one seen."""
+    message_info = _make_slack_message_info(ChannelType.PUBLIC_CHANNEL)
+    message_info.thread_messages = [
+        ThreadMessage(message="a newer question?", sender="User", ts="333.444")
+    ]
+    with patch(f"{_HANDLE_REGULAR_ANSWER}.remember_seen_message") as remember:
+        _answer_in_channel(message_info)
+
+    remember.assert_called_once_with(_SESSION_ID, "333.444")

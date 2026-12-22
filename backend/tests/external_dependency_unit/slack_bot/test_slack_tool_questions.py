@@ -22,7 +22,7 @@ from onyx.onyxbot.slack.handlers.handle_tool_question import (
     ONLY_ASKER_CAN_ANSWER,
     handle_tool_question_button,
 )
-from onyx.onyxbot.slack.models import SlackMessageInfo, ThreadMessage
+from onyx.onyxbot.slack.models import SlackFile, SlackMessageInfo, ThreadMessage
 from tests.external_dependency_unit.chat.test_chat_tool_questions import Asker
 from tests.external_dependency_unit.chat.test_wait_agent import ScriptedLLM
 from tests.external_dependency_unit.conftest import MakeTestUser
@@ -79,6 +79,11 @@ def dm(
 
     asker = Asker()
     model = ScriptedLLM(asker.generate)
+    # The mocked tools hold no search tool, so the turn must not prefer one.
+    monkeypatch.setattr(
+        "onyx.onyxbot.slack.handlers.handle_regular_answer.SearchTool.is_available",
+        lambda _db_session: False,
+    )
     monkeypatch.setattr("onyx.chat.execution.construct_tools", lambda **_kwargs: [])
     monkeypatch.setattr(
         "onyx.chat.process_message.get_llm_for_persona", lambda **_kwargs: model
@@ -106,7 +111,13 @@ def _slack_client() -> MagicMock:
     return client
 
 
-def _send(dm: _Dm, client: MagicMock, text: str, message_ts: str) -> bool:
+def _send(
+    dm: _Dm,
+    client: MagicMock,
+    text: str,
+    message_ts: str,
+    files: list[SlackFile] | None = None,
+) -> bool:
     with patch(f"{_HANDLERS}.handle_regular_answer.check_token_rate_limits"):
         return handle_regular_answer(
             message_info=SlackMessageInfo(
@@ -119,6 +130,7 @@ def _send(dm: _Dm, client: MagicMock, text: str, message_ts: str) -> bool:
                 bypass_filters=True,
                 is_slash_command=False,
                 is_bot_dm=True,
+                files=files or [],
             ),
             slack_channel_config=dm.channel_config,
             receiver_ids=None,
@@ -141,7 +153,12 @@ def _option_buttons(client: MagicMock) -> list[ButtonElement]:
 
 
 def _click(
-    dm: _Dm, client: MagicMock, slack_user_id: str, email: str, value: str
+    dm: _Dm,
+    client: MagicMock,
+    slack_user_id: str,
+    email: str,
+    value: str,
+    card_update_error: Exception | None = None,
 ) -> MagicMock:
     req = MagicMock()
     req.payload = {
@@ -173,6 +190,7 @@ def _click(
             return_value=("directmessage", True),
         ),
     ):
+        webhook.return_value.send.side_effect = card_update_error
         handle_tool_question_button(req, socket_client)
     return webhook
 
@@ -245,7 +263,17 @@ def test_dm_question_takes_the_owners_thread_reply(dm: _Dm) -> None:
     question_request_id = UUID(value.rsplit(":", 1)[0])
 
     replied = _slack_client()
-    assert _send(dm, replied, "Just my manager", "1800000000.000001") is False
+    # A question takes only text, so the reply's file is named as not read.
+    assert (
+        _send(
+            dm,
+            replied,
+            "Just my manager",
+            "1800000000.000001",
+            files=[SlackFile(id="F1", name="team.csv")],
+        )
+        is False
+    )
 
     question = _question(question_request_id)
     assert question.outcome == QuestionOutcome.ANSWERED
@@ -253,3 +281,23 @@ def test_dm_question_takes_the_owners_thread_reply(dm: _Dm) -> None:
     assert question.message == "Just my manager"
     assert "Just my manager" in _last_tool_result(dm.asker)
     assert "done" in _posted_text(replied)
+    assert "Onyx could not read: team.csv" in _posted_text(replied)
+
+
+def test_answer_continues_when_the_card_update_fails(dm: _Dm) -> None:
+    asked = _slack_client()
+    assert _send(dm, asked, "Email the team", dm.thread_ts) is False
+    value = _option_buttons(asked)[0].value
+    assert value is not None
+
+    continued = _slack_client()
+    _click(
+        dm,
+        continued,
+        _OWNER_SLACK_ID,
+        dm.owner.email,
+        value,
+        card_update_error=RuntimeError("Slack is down"),
+    )
+
+    assert "done" in _posted_text(continued)

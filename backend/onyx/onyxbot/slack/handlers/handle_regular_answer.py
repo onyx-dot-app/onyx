@@ -327,6 +327,10 @@ def handle_regular_answer(
 
     user_message = messages[-1]
     history_messages = messages[:-1]
+    # The seen mark is the message the turn takes in. "Generate Full Answer"
+    # takes the newest question of the thread, which is not the message it
+    # answers.
+    seen_ts = user_message.ts or message_ts_to_respond_to
 
     resolved_message, channel_tags = resolve_channel_references(
         message=user_message.message,
@@ -422,7 +426,7 @@ def handle_regular_answer(
                     slack_thread_id,
                     chat_session_id,
                 )
-            seen_ts = None if is_new_session else seen_message_ts(chat_session_id)
+            last_seen_ts = None if is_new_session else seen_message_ts(chat_session_id)
             wait_until_session_idle(chat_session_id)
             # A reply to the bot's question answers it and continues the
             # response, as a typed message does in the web chat.
@@ -434,8 +438,12 @@ def handle_regular_answer(
                 else None
             )
             if answered is not None:
-                if slack_thread_id is not None and message_ts_to_respond_to:
-                    remember_seen_message(chat_session_id, message_ts_to_respond_to)
+                if slack_thread_id is not None and seen_ts:
+                    remember_seen_message(chat_session_id, seen_ts)
+                # A question takes only text: the files of the reply are not read.
+                context.rejected_files = [
+                    file.name or file.id for file in message_info.files
+                ]
                 outcome = continue_response(
                     answered.chat_session_id,
                     search_user.id,
@@ -454,7 +462,7 @@ def handle_regular_answer(
         new_message_request = SendMessageRequest(
             message=build_turn_message(
                 user_message,
-                _earlier_messages(history_messages, is_new_session, seen_ts),
+                _earlier_messages(history_messages, is_new_session, last_seen_ts),
                 channel_name,
                 name_sender=not message_info.is_bot_dm,
             ),
@@ -485,10 +493,8 @@ def handle_regular_answer(
             slack_context=message_info.slack_context,
             response_future=response_future,
         )
-        if slack_thread_id is not None and message_ts_to_respond_to:
-            parts = _remember_once_saved(
-                parts, chat_session_id, message_ts_to_respond_to
-            )
+        if slack_thread_id is not None and seen_ts:
+            parts = _remember_once_saved(parts, chat_session_id, seen_ts)
         outcome = run_thread_turn(
             parts,
             partial(live_answer, response_future),

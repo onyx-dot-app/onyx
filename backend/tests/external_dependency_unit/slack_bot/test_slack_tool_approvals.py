@@ -125,6 +125,11 @@ def dm(
     sent: list[str] = []
     tool = _gated(integration_id, action_id, sent)
     model = ScriptedLLM(Script(tool).generate)
+    # The mocked tools hold no search tool, so the turn must not prefer one.
+    monkeypatch.setattr(
+        "onyx.onyxbot.slack.handlers.handle_regular_answer.SearchTool.is_available",
+        lambda _db_session: False,
+    )
     monkeypatch.setattr("onyx.chat.execution.construct_tools", lambda **_kwargs: [tool])
     monkeypatch.setattr(
         "onyx.chat.process_message.get_llm_for_persona", lambda **_kwargs: model

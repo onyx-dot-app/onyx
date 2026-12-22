@@ -160,6 +160,15 @@ class ThreadTurnContext(BaseModel):
     rejected_files: list[str] = []
     show_errors: bool = ONYX_BOT_DISPLAY_ERROR_MSGS
 
+    @property
+    def replies_need_tag(self) -> bool:
+        """Whether a thread reply reaches the bot only with a tag
+        (`handle_message` drops untagged follow-ups in these channels)."""
+        conf = self.channel_conf or {}
+        return not self.message_info.is_bot_dm and bool(
+            conf.get("require_tag_in_threads") or conf.get("is_ephemeral")
+        )
+
 
 class DecidedApproval(BaseModel):
     user_id: UUID

@@ -161,7 +161,7 @@ earlier thread messages. Each turn records the ts of the newest Slack message
 that the session took in (`remember_seen_message`, a cache key), and the next
 turn carries the thread messages after it (`_earlier_messages`), such as
 replies that a tag-only or private-answer channel did not answer. When the key
-has expired, a continued session gets no earlier messages. A thread runs one turn
+has expired or is missing, a continued session gets the whole thread again. A thread runs one turn
 at a time: `onyxbot/slack/thread_turn.py:one_turn_per_thread` makes a later
 message wait in this process, and `wait_until_session_idle` waits for a turn
 that the web or an approval started. The message

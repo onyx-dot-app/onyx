@@ -148,11 +148,16 @@ def handle_tool_approval_button(
         return
 
     decided_line = _decided_line(decided, slack_user_id)
-    WebhookClient(url=payload["response_url"]).send(
-        replace_original=True,
-        text=decided_line,
-        blocks=build_tool_approval_blocks(decided.card, decided=decided_line),
-    )
+    # The input is saved: a card that cannot be updated must not leave the
+    # response parked.
+    try:
+        WebhookClient(url=payload["response_url"]).send(
+            replace_original=True,
+            text=decided_line,
+            blocks=build_tool_approval_blocks(decided.card, decided=decided_line),
+        )
+    except Exception:
+        logger.exception("Could not update the Slack card")
 
     continue_response(
         decided.chat_session_id,

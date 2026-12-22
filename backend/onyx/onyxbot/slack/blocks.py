@@ -70,6 +70,7 @@ _MAX_APPROVAL_ARGUMENTS_CHARS = 1500
 WAITING_FOR_APPROVAL_TEXT = "_Waiting for your approval…_"
 WAITING_FOR_ANSWER_TEXT = "_Waiting for your answer…_"
 REPLY_TO_ANSWER_TEXT = "Reply in this thread to answer."
+TAGGED_REPLY_TO_ANSWER_TEXT = "Reply in this thread and tag the bot to answer."
 
 
 def _format_doc_updated_at(updated_at: datetime | None) -> str | None:
@@ -560,15 +561,18 @@ def build_tool_approval_blocks(
 
 
 def build_tool_question_blocks(
-    request: ToolQuestionRequest, answered: str | None = None
+    request: ToolQuestionRequest,
+    answered: str | None = None,
+    reply_needs_tag: bool = False,
 ) -> list[Block]:
     """The questions of a request. A single choice gets a button per option;
     every other question is answered by a reply in the thread."""
     blocks: list[Block] = []
     if request.elicitation is not None:
-        blocks.append(
-            SectionBlock(
-                text=f"*{escape_slack_specials(request.elicitation.server_name)}*\n"
+        blocks.extend(
+            SectionBlock(text=text, expand=True)
+            for text in _split_text(
+                f"*{escape_slack_specials(request.elicitation.server_name)}*\n"
                 + format_slack_message(request.elicitation.message)
             )
         )
@@ -589,7 +593,10 @@ def build_tool_question_blocks(
             + escape_slack_specials(option.description)
             for option in question.options
         )
-        blocks.append(SectionBlock(text="\n".join(lines), expand=True))
+        blocks.extend(
+            SectionBlock(text=text, expand=True)
+            for text in _split_text("\n".join(lines))
+        )
     if answered is not None:
         blocks.append(ContextBlock(elements=[MarkdownTextObject(text=answered)]))
         return blocks
@@ -607,7 +614,15 @@ def build_tool_question_blocks(
             )
         )
     blocks.append(
-        ContextBlock(elements=[MarkdownTextObject(text=REPLY_TO_ANSWER_TEXT)])
+        ContextBlock(
+            elements=[
+                MarkdownTextObject(
+                    text=TAGGED_REPLY_TO_ANSWER_TEXT
+                    if reply_needs_tag
+                    else REPLY_TO_ANSWER_TEXT
+                )
+            ]
+        )
     )
     return blocks
 

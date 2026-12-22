@@ -735,12 +735,14 @@ def sanitize_slack_payload(payload: dict) -> dict:
     sanitized = {
         k: v for k, v in payload.items() if k not in _EXCLUDED_SLACK_PAYLOAD_FIELDS
     }
-    if "event" in sanitized and isinstance(sanitized["event"], dict):
-        sanitized["event"] = {
-            k: v
-            for k, v in sanitized["event"].items()
-            if k not in _EXCLUDED_SLACK_PAYLOAD_FIELDS
-        }
+    # "message" is the selected message of a message shortcut.
+    for nested in ("event", "message"):
+        if isinstance(sanitized.get(nested), dict):
+            sanitized[nested] = {
+                k: v
+                for k, v in sanitized[nested].items()
+                if k not in _EXCLUDED_SLACK_PAYLOAD_FIELDS
+            }
     return sanitized
 
 
@@ -1148,10 +1150,13 @@ def build_request_details(
                 thread=thread_ts,
                 client=client.web_client,
                 until_ts=message_ts,
-            )[:-1]
+            )
             if thread_ts and thread_ts != message_ts
             else []
         )
+        # The selected reply is `selected`; it is missing from the thread read
+        # when it has no text, so it is left out by its timestamp.
+        earlier = [m for m in earlier if m.ts != message_ts]
         return SlackMessageInfo(
             thread_messages=[*earlier, selected],
             channel_to_respond=channel,

@@ -31,6 +31,7 @@ from onyx.configs.chat_configs import (
 )
 from onyx.context.search.models import SearchDoc
 from onyx.db.chat import get_chat_message, translate_db_message_to_chat_message_detail
+from onyx.db.chat_response import load_child_responses
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -54,6 +55,10 @@ from onyx.onyxbot.slack.models import (
 from onyx.prompts.slack_bot import NO_REPLY
 from onyx.server.query_and_chat.models import MessageResponseIDInfo, SendMessageRequest
 from onyx.server.query_and_chat.placement import Placement
+from onyx.server.query_and_chat.session_loading import (
+    load_session_tools,
+    translate_assistant_message_to_packets,
+)
 from onyx.server.query_and_chat.streaming_models import (
     CitationInfo,
     OverallStop,
@@ -82,6 +87,10 @@ _BOT_THREAD_TTL_S = 30 * 24 * 60 * 60
 # Many people can each have a session in one thread (DMs and private answers).
 _MAX_THREAD_SESSIONS = 100
 _DELIVERY_CLAIM_TTL_S = 24 * 60 * 60
+_DELIVERING = b"delivering"
+_DELIVERED = b"delivered"
+# Long enough for a delivery to post the cards of a wait.
+_CLAIM_WAIT_S = 60.0
 
 _thread_locks: dict[str, tuple[threading.Lock, int]] = {}
 _thread_locks_guard = threading.Lock()
@@ -235,15 +244,23 @@ def resumed_parts(chat_session_id: UUID, stream_id: int) -> Iterator[AnswerStrea
 
 def completed_parts(user_id: UUID, response_id: int) -> list[AnswerStreamPart]:
     """The parts of a response that already completed, or none. A fast answer
-    can end before its stream is read; its saved record then stands in."""
+    can end before its stream is read; its saved record then stands in, with
+    the replay of its steps for the files that they made."""
     with get_session_with_current_tenant() as db_session:
-        status = get_chat_message(response_id, user_id, db_session).response_status
-    if status != RunStatus.COMPLETE:
-        return []
+        message = get_chat_message(response_id, user_id, db_session)
+        if message.response_status != RunStatus.COMPLETE:
+            return []
+        replayed = translate_assistant_message_to_packets(
+            message,
+            load_session_tools([message], db_session),
+            db_session,
+            child_responses=load_child_responses(db_session, [message]),
+        )
     return [
         MessageResponseIDInfo(
             user_message_id=None, reserved_assistant_message_id=response_id, mentions=[]
         ),
+        *(packet for packet in replayed if not isinstance(packet.obj, OverallStop)),
         Packet(
             placement=Placement(turn_index=0), obj=OverallStop(stop_reason="finished")
         ),
@@ -285,6 +302,16 @@ def continue_response(
         chat_session_id, user_id, decided_response_id=response_id
     )
     cache = get_cache_backend()
+    # A repeated click, a click on another card that "Approve for this chat"
+    # already decided, or a reply that races a click must not post the same
+    # answer again. A delivery that runs while this input was saved can still
+    # be posting the cards of the last wait: this one waits for it to end.
+    claim = f"onyxbot_continuation_delivery:{response_id}"
+    deadline = time.monotonic() + _CLAIM_WAIT_S
+    while not cache.set_if_absent(claim, _DELIVERING, ex=_DELIVERY_CLAIM_TTL_S):
+        if cache.get(claim) == _DELIVERED or time.monotonic() >= deadline:
+            return None
+        time.sleep(CHAT_RESUME_POLL_INTERVAL_S)
     stream = get_processing_stream(chat_session_id, cache)
     if stream is not None and stream.resumed and response_id in stream.response_ids:
         parts: Iterator[AnswerStreamPart] = resumed_parts(
@@ -293,15 +320,9 @@ def continue_response(
     else:
         completed = completed_parts(user_id, response_id)
         if not completed:
+            cache.delete(claim)
             return None
         parts = iter(completed)
-
-    # A repeated click, a click on another card that "Approve for this chat"
-    # already decided, or a reply that races a click must not post the same
-    # answer again.
-    claim = f"onyxbot_continuation_delivery:{response_id}"
-    if not cache.set_if_absent(claim, b"1", ex=_DELIVERY_CLAIM_TTL_S):
-        return None
     try:
         delivery, context = start_delivery()
         outcome = run_thread_turn(
@@ -314,6 +335,8 @@ def continue_response(
     # later decision or answer delivers it.
     if outcome in (TurnOutcome.AWAITING_USER, TurnOutcome.FAILED):
         cache.delete(claim)
+    else:
+        cache.set(claim, _DELIVERED, ex=_DELIVERY_CLAIM_TTL_S)
     return outcome
 
 
@@ -334,10 +357,17 @@ def run_thread_turn(
             delivery.fail(None)
             return outcome
         if outcome is TurnOutcome.AWAITING_USER:
+            # The continuation has no context of this message, so the notice
+            # of its unreadable files goes with the cards.
+            cards = [build_tool_approval_blocks(r) for r in view.pending_approvals] + [
+                build_tool_question_blocks(r, reply_needs_tag=context.replies_need_tag)
+                for r in view.pending_questions
+            ]
+            if context.rejected_files:
+                cards.append([build_rejected_files_block(context.rejected_files)])
             delivery.wait_for_user(
                 view.text,
-                [build_tool_approval_blocks(r) for r in view.pending_approvals]
-                + [build_tool_question_blocks(r) for r in view.pending_questions],
+                cards,
                 # A reply answers no question while an approval waits.
                 WAITING_FOR_APPROVAL_TEXT
                 if view.pending_approvals
@@ -432,8 +462,11 @@ def _finish(
         offer_ephemeral_publication=context.offer_ephemeral_publication,
         skip_restated_question=context.skip_restated_question,
     )
-    if context.rejected_files:
-        blocks.append(build_rejected_files_block(context.rejected_files))
-    delivery.finish(blocks[:_MAX_BLOCKS])
+    notice = (
+        [build_rejected_files_block(context.rejected_files)]
+        if context.rejected_files
+        else []
+    )
+    delivery.finish(blocks[: _MAX_BLOCKS - len(notice)] + notice)
     delivery.upload_files(view.generated_file_ids)
     return TurnOutcome.FINISHED

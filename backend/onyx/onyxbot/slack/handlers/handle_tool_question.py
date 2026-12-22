@@ -34,6 +34,9 @@ from onyx.server.query_and_chat.question_answers import (
 )
 from onyx.server.query_and_chat.streaming_models import ToolQuestionRequest
 from onyx.tools.tool_implementations.question.models import ToolQuestionAnswer
+from onyx.utils.logger import setup_logger
+
+logger = setup_logger()
 
 ONLY_ASKER_CAN_ANSWER = "Only the person who asked can answer this."
 ALREADY_ANSWERED = "This question was already answered or no longer waits."
@@ -145,11 +148,16 @@ def handle_tool_question_button(
 
     user_id, answered, card, label = result
     answered_line = f"<@{slack_user_id}> answered: {escape_slack_specials(label)}"
-    WebhookClient(url=payload["response_url"]).send(
-        replace_original=True,
-        text=answered_line,
-        blocks=build_tool_question_blocks(card, answered=answered_line),
-    )
+    # The input is saved: a card that cannot be updated must not leave the
+    # response parked.
+    try:
+        WebhookClient(url=payload["response_url"]).send(
+            replace_original=True,
+            text=answered_line,
+            blocks=build_tool_question_blocks(card, answered=answered_line),
+        )
+    except Exception:
+        logger.exception("Could not update the Slack card")
     continue_response(
         answered.chat_session_id,
         user_id,

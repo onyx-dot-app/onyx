@@ -128,14 +128,18 @@ def upload_generated_files(
         return
     file_store = get_default_file_store()
     uploads = []
+    # The answer is already posted: a file that cannot be read is left out,
+    # and the turn still counts as delivered.
     for file_id in file_ids:
-        record = file_store.read_file_record(file_id)
-        uploads.append(
-            {
-                "file": file_store.read_file(file_id, mode="b").read(),
-                "filename": record.display_name or file_id,
-            }
-        )
+        try:
+            record = file_store.read_file_record(file_id)
+            content = file_store.read_file(file_id, mode="b").read()
+        except Exception:
+            logger.exception("Could not read the answer's file %s", file_id)
+            continue
+        uploads.append({"file": content, "filename": record.display_name or file_id})
+    if not uploads:
+        return
     try:
         client.files_upload_v2(
             file_uploads=uploads, channel=channel, thread_ts=thread_ts

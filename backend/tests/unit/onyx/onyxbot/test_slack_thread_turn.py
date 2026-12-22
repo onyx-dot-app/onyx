@@ -10,6 +10,7 @@ from onyx.chat.models import AnswerStreamPart, ChatBasicResponse
 from onyx.onyxbot.slack.answer_view import apply_part
 from onyx.onyxbot.slack.blocks import (
     REPLY_TO_ANSWER_TEXT,
+    TAGGED_REPLY_TO_ANSWER_TEXT,
     build_tool_approval_blocks,
     build_tool_question_blocks,
 )
@@ -31,6 +32,7 @@ from onyx.onyxbot.slack.thread_turn import run_thread_turn
 from onyx.server.query_and_chat.streaming_models import (
     AWAITING_USER,
     AgentResponseDelta,
+    CustomToolDelta,
     CustomToolStart,
     ImageGenerationFinal,
     PacketException,
@@ -285,13 +287,16 @@ def _run(
     receiver_ids: list[str] | None = None,
     final_text: str = "The answer.",
     message_info: SlackMessageInfo | None = None,
+    channel_conf: dict | None = None,
+    rejected_files: list[str] | None = None,
 ) -> TurnOutcome:
     info = message_info or _message_info()
     context = ThreadTurnContext(
         message_info=info,
-        channel_conf=None,
+        channel_conf=channel_conf,
         drop_docs_only_answer=False,
         show_errors=False,
+        rejected_files=rejected_files or [],
     )
     return run_thread_turn(
         iter(parts),
@@ -543,3 +548,79 @@ def test_turn_that_asks_posts_its_question_card() -> None:
     posts = [call.kwargs for call in client.chat_postMessage.call_args_list]
     assert "Waiting for your answer" in posts[0]["text"]
     assert [b.value for b in _buttons(posts[1]["blocks"])] == ["q-1:0", "q-1:1"]
+
+
+def test_custom_action_files_are_uploaded() -> None:
+    view, _ = _apply_all(
+        turn_parts(
+            before=[
+                packet(
+                    CustomToolDelta(
+                        tool_name="report", response_type="csv", file_ids=["f-csv"]
+                    ),
+                    turn=1,
+                )
+            ]
+        )
+    )
+
+    assert view.generated_file_ids == ["f-csv"]
+
+
+def test_rejected_file_notice_survives_the_block_limit() -> None:
+    client = slack_client()
+
+    _run(
+        client,
+        turn_parts("x"),
+        final_text="\n\n".join("p" * 2900 for _ in range(60)),
+        rejected_files=["broken.pdf"],
+    )
+
+    blocks = client.chat_postMessage.call_args.kwargs["blocks"]
+    assert len(blocks) == 50
+    assert "broken.pdf" in str(blocks[-1].to_dict())
+
+
+def test_rejected_file_notice_goes_with_the_cards_of_a_wait() -> None:
+    client = slack_client()
+
+    _run(
+        client,
+        turn_parts(before=[packet(_question(), turn=1)], stop_reason=AWAITING_USER),
+        rejected_files=["broken.pdf"],
+    )
+
+    assert "broken.pdf" in str(
+        [
+            [block.to_dict() for block in call.kwargs["blocks"]]
+            for call in client.chat_postMessage.call_args_list
+        ]
+    )
+
+
+def test_question_card_says_to_tag_where_replies_need_a_tag() -> None:
+    client = slack_client()
+
+    _run(
+        client,
+        turn_parts(before=[packet(_question(), turn=1)], stop_reason=AWAITING_USER),
+        channel_conf={"require_tag_in_threads": True},
+    )
+
+    card = client.chat_postMessage.call_args_list[-1].kwargs["blocks"]
+    assert TAGGED_REPLY_TO_ANSWER_TEXT in str([block.to_dict() for block in card])
+
+
+def test_long_question_splits_into_slack_sized_sections() -> None:
+    request = _question()
+    request.questions[0].question = "q" * 4000
+
+    sections = [
+        block.to_dict()
+        for block in build_tool_question_blocks(request)
+        if block.to_dict()["type"] == "section"
+    ]
+
+    assert len(sections) == 2
+    assert all(len(section["text"]["text"]) <= 3000 for section in sections)
