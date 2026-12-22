@@ -562,7 +562,7 @@ def download_users_csv(
 
 
 def _remove_added_mappings(tenant_id: str, added_emails: list[str]) -> None:
-    """Take back the membership rows a failed invite request added. A failure
+    """Take back the invitations a failed invite request added. A failure
     here is logged and not raised, because the caller needs the first error."""
     for email in added_emails:
         try:
@@ -676,13 +676,12 @@ def bulk_invite_users(
                         comp_session, tenant_id, trial_invite_reservation
                     )
                     comp_session.commit()
-            except Exception as comp_err:
-                logger.error(
+            except Exception:
+                logger.exception(
                     "tenant_invite_counter release failed for tenant=%s, "
-                    "slots burned=%d: %s",
+                    "slots burned=%d",
                     tenant_id,
                     trial_invite_reservation,
-                    comp_err,
                 )
 
         if MULTI_TENANT and is_tenant_on_trial_fn(tenant_id):
@@ -690,10 +689,9 @@ def bulk_invite_users(
                 tenant_id=tenant_id,
                 operation_timeout_s=INVITE_RATE_LIMIT_CACHE_TIMEOUT_S,
             )
-            # Before the reservation, so no cache call runs while the counter
-            # row is locked. A request with no new invites still counts, so a
-            # flood of invites that are already sent cannot pass the per-minute
-            # limit.
+            # Before the reservation, so no cache call runs while the counter row
+            # is locked. A request with no new invites still counts, so repeats of
+            # sent invites cannot pass the per-minute limit.
             num_new_invites = len(emails_needing_seats)
             try:
                 rate_limit_receipt = enforce_invite_rate_limit(
@@ -703,7 +701,7 @@ def bulk_invite_users(
                     tenant_id=tenant_id,
                 )
             except OnyxError:
-                # The daily limit resets and the cap does not, so a batch that
+                # A rate limit resets and the cap does not, so a batch that
                 # both reject gets the cap's answer.
                 if num_new_invites > 0 and _is_over_trial_invite_cap(
                     tenant_id, num_new_invites

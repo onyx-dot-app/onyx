@@ -119,7 +119,6 @@ class _TrialInvite:
         self.get_invited = MagicMock(return_value=[])
         self.write_invited = MagicMock(return_value=3)
         self.sent = MagicMock(return_value=0)
-        self.email_invites = False
 
     def invite(self, emails: list[str]) -> None:
         users = "onyx.server.manage.users"
@@ -130,7 +129,6 @@ class _TrialInvite:
             patch(f"{users}.refund_invite_rate_limit", self.refund),
             patch(f"{users}.release_trial_invites", self.release),
             patch(f"{users}.trial_invites_sent", self.sent),
-            patch(f"{users}.ENABLE_EMAIL_INVITES", self.email_invites),
             patch(f"{users}.get_cache_backend", self.get_cache),
             patch(
                 f"{users}.fetch_ee_implementation_or_noop",
