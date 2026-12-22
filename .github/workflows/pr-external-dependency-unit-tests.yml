@@ -9,7 +9,21 @@ on:
     # the `relevant` filter in discover-test-dirs decides. A draft skips the
     # slow suites, so they run again when the draft state changes.
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+  # Two PRs can pass alone and fail together, so main runs every directory.
+  # `paths` does not apply to tag pushes.
   push:
+    branches:
+      - main
+    paths:
+      - "backend/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/pr-external-dependency-unit-tests.yml"
+      - ".github/actions/setup-python-and-install-dependencies/**"
+      - ".github/actions/login-ecr-pullthrough-cache/**"
+      - "deployment/docker_compose/docker-compose.yml"
+      - "deployment/docker_compose/docker-compose.dev.yml"
+      - "deployment/helm/**"
     tags:
       - "v*.*.*"
 
@@ -412,3 +426,26 @@ jobs:
           name: docker-logs-${{ matrix.test-dir.name }}
           path: docker-logs/
           retention-days: 7
+
+  notify-slack:
+    needs: [discover-test-dirs, external-dependency-unit-tests]
+    if: "!cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main'"
+    runs-on: ubuntu-slim
+    environment: ci-protected
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Send Slack alert
+        uses: ./.github/actions/test-run-alert
+        with:
+          github-token: ${{ github.token }}
+          webhook-url: ${{ secrets.SLACK_WEBHOOK }}
+          needs: ${{ toJSON(needs) }}
+          name: "External dependency unit tests on main"
