@@ -124,11 +124,14 @@ def sync_auto_update_providers() -> dict[str, int]:
         catalog = (
             fetch_latest_models_for_provider(provider.provider) if has_catalog else None
         )
-        listed = (
-            model_catalog.iter_latest_models(provider.provider) if has_catalog else []
-        )
-        if has_catalog and (catalog is None or listed is None):
+        if has_catalog and catalog is None:
             continue
+        # Without the full listing, a model that changed mode looks retired,
+        # so the catalog sync waits for a later run. The playground rule
+        # still runs on the chat catalog.
+        listed = (
+            model_catalog.iter_latest_models(provider.provider) if has_catalog else None
+        )
         with get_session_with_current_tenant() as db_session:
             current = get_llm_provider_by_pk(db_session, provider.id)
             # The admin can delete the provider or turn auto-update off
@@ -136,8 +139,8 @@ def sync_auto_update_providers() -> dict[str, int]:
             if current is None or not current.is_auto_mode:
                 continue
             changes = (
-                _sync_catalog(db_session, current, catalog, set(listed or []))
-                if catalog is not None
+                _sync_catalog(db_session, current, catalog, set(listed))
+                if catalog is not None and listed is not None
                 else 0
             )
             if IS_PLAYGROUND:
