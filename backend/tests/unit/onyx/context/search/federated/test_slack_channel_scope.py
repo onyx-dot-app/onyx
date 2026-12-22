@@ -80,10 +80,24 @@ def test_results_stay_in_the_configured_channels(
     assert _search(entities, available) == expected
 
 
-def test_direct_message_search_adds_no_other_channel() -> None:
+@pytest.mark.parametrize(
+    "message_types, expected",
+    [
+        ({}, {"eng"}),
+        ({"include_dm": True}, {"eng", "U123"}),
+        ({"include_group_dm": True}, {"eng", "mpdm-a--b-1"}),
+        (
+            {"include_dm": True, "include_group_dm": True},
+            {"eng", "U123", "mpdm-a--b-1"},
+        ),
+    ],
+)
+def test_direct_message_search_adds_no_other_channel(
+    message_types: dict[str, bool], expected: set[str]
+) -> None:
     """With a channel list and direct messages on, a second search runs without
     a channel filter."""
-    entities = {"search_all_channels": False, "channels": ["eng"], "include_dm": True}
+    entities = {"search_all_channels": False, "channels": ["eng"], **message_types}
     kept: list[str] = []
 
     def stop_after_merge(results: list[slack_search.SlackQueryResult]) -> tuple:
@@ -91,8 +105,9 @@ def test_direct_message_search_adds_no_other_channel() -> None:
             kept.extend(str(m.metadata["channel"]) for m in result.messages)
         return [], {}, set()
 
+    client = _slack_client()
     with (
-        patch.object(slack_search, "WebClient", return_value=_slack_client()),
+        patch.object(slack_search, "WebClient", return_value=client),
         patch.object(slack_search, "build_slack_queries", return_value=["hello"]),
         patch.object(
             slack_search, "merge_slack_messages", side_effect=stop_after_merge
@@ -107,4 +122,6 @@ def test_direct_message_search_adds_no_other_channel() -> None:
             llm=MagicMock(),
         )
 
-    assert set(kept) == {"eng", "U123", "mpdm-a--b-1"}
+    assert set(kept) == expected
+    queries = {call.kwargs["query"] for call in client.search_messages.call_args_list}
+    assert queries == {"hello in:#eng"} | ({"hello"} if message_types else set())

@@ -1102,13 +1102,13 @@ def slack_retrieval(
         for query_string in query_strings
     )
 
-    # If include_dm is True AND we're not already searching all channels,
+    # If direct or group messages are on AND we're not already searching all channels,
     # add additional searches without channel filters.
     # This allows searching DMs/group DMs while still searching the specified channels.
     # Skip this if search_all_channels is already True (would be duplicate queries).
     if (
         entities
-        and entities.get("include_dm")
+        and (entities.get("include_dm") or entities.get("include_group_dm"))
         and not entities.get("search_all_channels")
     ):
         # Slack cannot search only direct messages, so this query has no channel

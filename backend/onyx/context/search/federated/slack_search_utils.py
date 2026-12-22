@@ -34,6 +34,9 @@ WORD_PUNCTUATION = ".,!?;:\"'#"
 
 RECENCY_KEYWORDS = ["recent", "latest", "newest", "last"]
 
+# Slack gives each 1:1 direct message a channel ID with this prefix.
+_DIRECT_MESSAGE_ID_PREFIX = "D"
+
 ALL_CHANNEL_TYPES = [
     ChannelType.PUBLIC_CHANNEL.value,
     ChannelType.IM.value,
@@ -255,19 +258,18 @@ def is_match_in_channel_scope(
 
     The query filter only narrows the search: it is empty when no configured
     channel resolves, and it cannot express a pattern without the channel list.
-    ``include_dm`` adds direct messages to a channel list, not other channels.
+    ``include_dm`` and ``include_group_dm`` add direct messages to a channel
+    list, not other channels.
     """
     channel_name = match_channel.get("name") or ""
     if matches_channel_pattern(channel_name, entities.get("exclude_channels") or []):
         return False
     if entities.get("search_all_channels", True):
         return True
-    is_direct_message = bool(
-        match_channel.get("is_im")
-        or match_channel.get("is_mpim")
-        or (match_channel.get("id") or "").startswith("D")
-    )
-    if is_direct_message:
+    if match_channel.get("is_mpim"):
+        return bool(entities.get("include_group_dm"))
+    channel_id = match_channel.get("id") or ""
+    if match_channel.get("is_im") or channel_id.startswith(_DIRECT_MESSAGE_ID_PREFIX):
         return bool(entities.get("include_dm"))
     return matches_channel_pattern(channel_name, entities.get("channels") or [])
 

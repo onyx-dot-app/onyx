@@ -117,7 +117,9 @@ string (`context/search/federated/slack_search_utils.py:build_channel_query_filt
 and the extra DM queries in `slack_retrieval`. `query_slack` then drops each
 result whose channel name the config does not allow
 (`context/search/federated/slack_search_utils.py:is_match_in_channel_scope`).
-It does not filter results by channel type ([[#slack-results-have-no-acl]]). The admin form shows the fields
+With a channel list, it also drops direct and group messages unless
+`include_dm` or `include_group_dm` is on. With `search_all_channels`, it does
+not filter by channel type ([[#slack-results-have-no-acl]]). The admin form shows the fields
 of `federated_connectors/slack/federated_connector.py:SlackFederatedConnector.entities_schema`,
 and search parses the stored config with
 `federated_connectors/slack/models.py:SlackEntities`. A new config field needs
@@ -138,7 +140,7 @@ both.
    review ([[slack-bot]], [[access-control]]). Check these places first in a
    leak report:
    - `context/search/federated/slack_search.py:_should_skip_channel` is the only channel-type filter that runs on this
-     path. It drops private channels, IMs and MPIMs only when `bot_token` is
+     path with `search_all_channels`. It drops private channels, IMs and MPIMs only when `bot_token` is
      set and `include_dm` is false, so it never runs for a web user's token.
      It keeps the private channel the question came from
      (`allowed_private_channel`). If it cannot read the channel type, it drops
