@@ -8035,8 +8035,7 @@
         "tooltip": "编辑"
       },
       "empty": {
-        "description": "添加提供商，让用户可以使用 Google、OIDC 或 SAML 登录。",
-        "title": "尚无 SSO 提供商"
+        "description": "添加提供商，让用户可以使用 Google、OIDC 或 SAML 登录。"
       },
       "loadError": {
         "description": "无法加载 SSO 提供商。",

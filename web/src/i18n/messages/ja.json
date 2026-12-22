@@ -8035,8 +8035,7 @@
         "tooltip": "編集"
       },
       "empty": {
-        "description": "プロバイダーを追加して、ユーザーが Google、OIDC、SAML でサインインできるようにします。",
-        "title": "SSO プロバイダーはまだありません"
+        "description": "プロバイダーを追加して、ユーザーが Google、OIDC、SAML でサインインできるようにします。"
       },
       "loadError": {
         "description": "SSO プロバイダーを読み込めません。",

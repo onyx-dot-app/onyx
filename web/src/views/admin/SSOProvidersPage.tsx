@@ -15,13 +15,11 @@ import {
 } from "@opal/components";
 import { Hoverable } from "@opal/core";
 import { useSearchableGrid } from "@opal/hooks";
-import { GridSearchInput, NoResults } from "@/lib/common/components";
+import { GridSearchInput, SearchableListBody } from "@/lib/common/components";
 import { SvgPlus, SvgSettings, SvgTrash } from "@opal/icons";
-import SvgNoResult from "@opal/illustrations/no-result";
 import {
   ConfirmationModalLayout,
   ContentAction,
-  IllustrationContent,
   Section,
   SettingsLayouts,
   toast,
@@ -251,15 +249,12 @@ export default function SSOProvidersPage() {
           />
         }
       >
-        {visibleProviders.length === 0 && rawQuery !== "" ? (
-          <NoResults item={t("search.item")} />
-        ) : !providers?.length ? (
-          <IllustrationContent
-            illustration={SvgNoResult}
-            title={t("empty.title")}
-            description={t("empty.description")}
-          />
-        ) : (
+        <SearchableListBody
+          query={rawQuery}
+          hasMatches={visibleProviders.length > 0}
+          item={t("search.item")}
+          emptyDescription={t("empty.description")}
+        >
           <Section ref={gridRef} gap={2} alignItems="stretch" height="fit">
             {visibleProviders.map((provider) => {
               const isPending = pendingProviderIds.has(provider.id);
@@ -394,7 +389,7 @@ export default function SSOProvidersPage() {
               );
             })}
           </Section>
-        )}
+        </SearchableListBody>
       </Shell>
 
       <setupModal.Provider>

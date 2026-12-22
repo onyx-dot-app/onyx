@@ -8035,8 +8035,7 @@
         "tooltip": "تعديل"
       },
       "empty": {
-        "description": "أضف موفرًا ليتمكن المستخدمون من تسجيل الدخول عبر Google أو OIDC أو SAML.",
-        "title": "لا يوجد موفرو SSO بعد"
+        "description": "أضف موفرًا ليتمكن المستخدمون من تسجيل الدخول عبر Google أو OIDC أو SAML."
       },
       "loadError": {
         "description": "تعذّر تحميل موفري SSO.",

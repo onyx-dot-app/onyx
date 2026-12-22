@@ -8035,8 +8035,7 @@
         "tooltip": "Edit"
       },
       "empty": {
-        "description": "Add a provider to let users sign in with Google, OIDC, or SAML.",
-        "title": "No SSO providers yet"
+        "description": "Add a provider to let users sign in with Google, OIDC, or SAML."
       },
       "loadError": {
         "description": "Unable to load SSO providers.",

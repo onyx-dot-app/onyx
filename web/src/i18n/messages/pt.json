@@ -8035,8 +8035,7 @@
         "tooltip": "Editar"
       },
       "empty": {
-        "description": "Adicione um provedor para permitir que os usuários entrem com Google, OIDC ou SAML.",
-        "title": "Ainda não há provedores de SSO"
+        "description": "Adicione um provedor para permitir que os usuários entrem com Google, OIDC ou SAML."
       },
       "loadError": {
         "description": "Não foi possível carregar os provedores de SSO.",

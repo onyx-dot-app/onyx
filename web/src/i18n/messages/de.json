@@ -8035,8 +8035,7 @@
         "tooltip": "Bearbeiten"
       },
       "empty": {
-        "description": "Fügen Sie einen Anbieter hinzu, damit sich Benutzer mit Google, OIDC oder SAML anmelden können.",
-        "title": "Noch keine SSO-Anbieter"
+        "description": "Fügen Sie einen Anbieter hinzu, damit sich Benutzer mit Google, OIDC oder SAML anmelden können."
       },
       "loadError": {
         "description": "SSO-Anbieter können nicht geladen werden.",

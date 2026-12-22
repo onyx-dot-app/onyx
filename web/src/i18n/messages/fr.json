@@ -8035,8 +8035,7 @@
         "tooltip": "Modifier"
       },
       "empty": {
-        "description": "Ajoutez un fournisseur pour permettre aux utilisateurs de se connecter avec Google, OIDC ou SAML.",
-        "title": "Aucun fournisseur SSO pour l'instant"
+        "description": "Ajoutez un fournisseur pour permettre aux utilisateurs de se connecter avec Google, OIDC ou SAML."
       },
       "loadError": {
         "description": "Impossible de charger les fournisseurs SSO.",
