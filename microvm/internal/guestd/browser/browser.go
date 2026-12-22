@@ -298,13 +298,16 @@ func (b *Browser) stopLocked() error {
 	}
 	killErr := r.group.Kill()
 	closeErr := r.group.Close()
-	err = errors.Join(err, killErr, closeErr)
 	if r.source == "" {
-		return err
+		return errors.Join(err, killErr, closeErr)
 	}
-	// Publish the profile only after its writer is gone; retry the kill later.
 	// A kill of a group that is already gone is no sign of a writer.
-	if closeErr != nil || (killErr != nil && !errors.Is(killErr, os.ErrNotExist)) {
+	if errors.Is(killErr, os.ErrNotExist) {
+		killErr = nil
+	}
+	err = errors.Join(err, killErr, closeErr)
+	// Publish the profile only after its writer is gone; retry the kill later.
+	if closeErr != nil || killErr != nil {
 		b.run = r
 		return err
 	}
