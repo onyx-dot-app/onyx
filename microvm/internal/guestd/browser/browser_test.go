@@ -229,6 +229,35 @@ func TestAdoptBlankBrowser(t *testing.T) {
 	}
 }
 
+func TestDialServiceRefusesAWarmServiceThatIsStopping(t *testing.T) {
+	b, env, _ := newFake(t, browsertest.ModeServe)
+	if err := b.Warm(t.Context(), filepath.Join(t.TempDir(), "chrome"), env); err != nil {
+		t.Fatal(err)
+	}
+	pid := runningPID(b)
+	// A stopped service keeps its listener while Stop waits for it to exit.
+	if err := syscall.Kill(pid, syscall.SIGSTOP); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = syscall.Kill(pid, syscall.SIGCONT) }()
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		_, _ = b.Stop()
+	}()
+	for b.mu.TryLock() {
+		b.mu.Unlock()
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if c, err := b.DialService(t.Context()); err == nil {
+		_ = c.Close()
+		t.Fatal("dialed a warm service while it stopped")
+	}
+	_ = syscall.Kill(pid, syscall.SIGCONT)
+	<-stopped
+}
+
 func TestWarmBrowserWaitsForAdoptionAndKeepsAnExistingProfile(t *testing.T) {
 	b, env, profile := newFake(t, browsertest.ModeServe)
 	warm := filepath.Join(t.TempDir(), "chrome")

@@ -343,9 +343,9 @@ func (b *Browser) Discard() (stopped bool, err error) {
 }
 
 func (b *Browser) stopLocked() error {
-	b.warm.Store(false)
 	r := b.run
 	if r.group == nil {
+		b.warm.Store(false)
 		return b.saveProfileLocked(r)
 	}
 	b.run = nil
@@ -370,6 +370,8 @@ func (b *Browser) stopLocked() error {
 	}
 	killErr := r.group.Kill()
 	closeErr := r.group.Close()
+	// A warm service refuses dials until it is gone.
+	b.warm.Store(false)
 	if r.source == "" {
 		return errors.Join(err, killErr, closeErr)
 	}
