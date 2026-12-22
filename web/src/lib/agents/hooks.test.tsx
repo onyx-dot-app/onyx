@@ -324,6 +324,9 @@ it("New Session on the same URL drops a new chat's agent pick", () => {
   } finally {
     mockAgentParam = String(examples[1]!.id);
     act(() => setAgentChip(null, null));
+  }
+});
+
 it("with no pins, starts a new chat with an agent that is on for the user", () => {
   signedIn("resolved", []);
   mockStates = [

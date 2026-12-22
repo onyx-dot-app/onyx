@@ -10,6 +10,7 @@ import type { MinimalAgent } from "@/lib/agents/types";
 import { agents as examples } from "@/lib/dev/catalogExamples";
 import { useUser } from "@/providers/UserProvider";
 import PinnedAgentsSection from "@/sections/sidebar/PinnedAgentsSection";
+import { useAppPosition } from "@/lib/navigation/hooks";
 
 const [example] = examples;
 if (!example) throw new Error("The local examples have no agent.");
@@ -79,11 +80,14 @@ jest.mock("@/hooks/useChatSessions", () => () => ({
 
 /** The new chat page's parts that show the current agent: the sidebar, the
  * greeting (`AppPage` greets the agent that `useActiveAgent` gives) and the
- * composer's chip. */
+ * @ pick (the chat title's agent once the chat has messages). New Session is
+ * the way back to Onyx on the empty page; Stop Using in the title menu clears
+ * the pick in a chat. */
 function NewChatPage() {
   const chip = useAgentChip();
   useNewChatChipLifetime(chip.key);
   const current = useActiveAgent();
+  const position = useAppPosition();
   return (
     <SidebarStateProvider>
       <PinnedAgentsSection sensors={[]} />
@@ -96,7 +100,10 @@ function NewChatPage() {
         @Gamma
       </button>
       <button type="button" onClick={() => setAgentChip(chip.key, null)}>
-        Remove chip
+        Stop using
+      </button>
+      <button type="button" onClick={() => position.openNewSession()}>
+        New Session
       </button>
     </SidebarStateProvider>
   );
@@ -150,7 +157,7 @@ test("the sidebar, the greeting and the chip show one current agent", () => {
   fireEvent.click(screen.getByRole("button", { name: "@Beta" }));
   expect(shown()).toEqual(current(beta));
 
-  fireEvent.click(screen.getByRole("button", { name: "Remove chip" }));
+  fireEvent.click(screen.getByRole("button", { name: "New Session" }));
   expect(shown()).toEqual(none);
 
   clickPinned(alpha);
@@ -174,8 +181,19 @@ test("a link to /app?agentId=N greets N on each visit", () => {
   render(<NewChatPage />);
   expect(shown()).toEqual(current(beta));
 
-  fireEvent.click(screen.getByRole("button", { name: "Remove chip" }));
+  fireEvent.click(screen.getByRole("button", { name: "Stop using" }));
   act(() => mockGo("/app"));
   act(() => mockGo(`/app?agentId=${beta.id}`));
   expect(shown()).toEqual(current(beta));
+});
+
+test("clicking the pinned agent of the open page drops an @ pick", () => {
+  render(<NewChatPage />);
+  clickPinned(alpha);
+  fireEvent.click(screen.getByRole("button", { name: "@Beta" }));
+  expect(shown()).toEqual(current(beta));
+
+  // The same URL as before: the row still drops the pick.
+  clickPinned(alpha);
+  expect(shown()).toEqual(current(alpha));
 });
