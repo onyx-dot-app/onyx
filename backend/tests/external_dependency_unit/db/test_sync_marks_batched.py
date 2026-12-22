@@ -10,7 +10,8 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import delete, event
+from sqlalchemy import Table, Update, delete, event
+from sqlalchemy.engine import ExecutionContext
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.external_perm import ExternalUserGroup, upsert_external_groups
@@ -108,10 +109,21 @@ def _document_update_row_counts(db_session: Session) -> Iterator[list[int]]:
     def record(
         conn: Any,  # noqa: ARG001
         cursor: Any,
-        statement: str,
-        *args: Any,  # noqa: ARG001
+        statement: str,  # noqa: ARG001
+        parameters: Any,  # noqa: ARG001
+        context: ExecutionContext,
+        executemany: bool,  # noqa: ARG001
     ) -> None:
-        if statement.lstrip().upper().startswith("UPDATE DOCUMENT "):
+        # A tenant session renders the table with its schema, so match the
+        # compiled statement's table, not the SQL text.
+        compiled = context.compiled
+        if (
+            context.isupdate
+            and compiled is not None
+            and isinstance(compiled.statement, Update)
+            and isinstance(compiled.statement.table, Table)
+            and compiled.statement.table.name == Document.__tablename__
+        ):
             row_counts.append(cursor.rowcount)
 
     engine = db_session.get_bind()
