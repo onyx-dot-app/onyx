@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import Any
 
 import requests
-from fastapi import HTTPException
 
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -12,9 +11,10 @@ from onyx.tools.tool_implementations.web_search.models import (
     WebSearchResult,
 )
 from onyx.tools.tool_implementations.web_search.provider_errors import (
-    WebProviderHTTPError,
+    WebProviderError,
+    connection_test_error,
     is_retryable_provider_error,
-    raise_for_provider_status,
+    request_provider_json,
 )
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
@@ -25,10 +25,6 @@ TAVILY_SEARCH_URL = "https://api.tavily.com/search"
 TAVILY_MAX_RESULTS = 20
 TAVILY_SEARCH_DEPTH_OPTIONS = {"basic", "advanced"}
 TAVILY_TOPIC_OPTIONS = {"general", "news"}
-
-
-class RetryableTavilySearchError(Exception):
-    """Error type used to trigger retry for transient Tavily search failures."""
 
 
 class TavilyClient(WebSearchProvider):
@@ -72,31 +68,24 @@ class TavilyClient(WebSearchProvider):
         tries=3,
         delay=1,
         backoff=2,
-        exceptions=(RetryableTavilySearchError, WebProviderHTTPError),
         retry_if=is_retryable_provider_error,
     )
-    def _search_with_retries(self, query: str) -> list[WebSearchResult]:
+    def search(self, query: str) -> list[WebSearchResult]:
         body = self._build_request_body(query)
         headers = {
             "Authorization": f"Bearer {self._api_key}",
             "Content-Type": "application/json",
         }
 
-        try:
-            response = requests.post(
+        data = request_provider_json(
+            "Tavily",
+            lambda: requests.post(
                 TAVILY_SEARCH_URL,
                 headers=headers,
                 json=body,
                 timeout=30,
-            )
-        except requests.RequestException as exc:
-            raise RetryableTavilySearchError(
-                f"Tavily search request failed: {exc}"
-            ) from exc
-
-        raise_for_provider_status("Tavily", response)
-
-        data = response.json()
+            ),
+        )
         raw_results = data.get("results") or []
 
         results: list[WebSearchResult] = []
@@ -123,39 +112,16 @@ class TavilyClient(WebSearchProvider):
 
         return results
 
-    def search(self, query: str) -> list[WebSearchResult]:
-        try:
-            return self._search_with_retries(query)
-        except RetryableTavilySearchError as exc:
-            raise ValueError(str(exc)) from exc
-
     def test_connection(self) -> dict[str, str]:
         try:
             test_results = self.search("test")
-            if not test_results or not any(result.link for result in test_results):
-                raise OnyxError(
-                    OnyxErrorCode.BAD_REQUEST,
-                    "Tavily API key validation failed: search returned no results.",
-                )
-        except (HTTPException, OnyxError):
-            raise
-        except (ValueError, requests.RequestException) as e:
-            error_msg = str(e)
-            lower = error_msg.lower()
-            status = e.status_code if isinstance(e, WebProviderHTTPError) else None
-            if status in (401, 403) or "api key" in lower or "auth" in lower:
-                raise OnyxError(
-                    OnyxErrorCode.BAD_REQUEST, f"Invalid Tavily API key: {error_msg}"
-                ) from e
-            if status == 429 or "rate limit" in lower:
-                raise OnyxError(
-                    OnyxErrorCode.BAD_REQUEST,
-                    f"Tavily API rate limit exceeded: {error_msg}",
-                ) from e
+        except WebProviderError as e:
+            raise connection_test_error(OnyxErrorCode.BAD_REQUEST, e) from e
+        if not test_results or not any(result.link for result in test_results):
             raise OnyxError(
                 OnyxErrorCode.BAD_REQUEST,
-                f"Tavily API key validation failed: {error_msg}",
-            ) from e
+                "Tavily API key validation failed: search returned no results.",
+            )
 
         logger.info("Web search provider test succeeded for Tavily.")
         return {"status": "ok"}

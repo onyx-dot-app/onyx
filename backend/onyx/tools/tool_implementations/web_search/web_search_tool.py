@@ -38,6 +38,7 @@ from onyx.tools.tool_implementations.web_search.models import (
     WebSearchArguments,
     WebSearchResult,
 )
+from onyx.tools.tool_implementations.web_search.provider_errors import WebProviderError
 from onyx.tools.tool_implementations.web_search.providers import (
     build_search_provider_from_config,
     provider_requires_api_key,
@@ -150,10 +151,12 @@ class WebSearchTool(Tool):
             )
             results = filtered_results[:DEFAULT_MAX_RESULTS]
             return (results, None)
-        except Exception as e:
-            error_msg = str(e)
-            logger.warning("Web search query '%s' failed: %s", query, error_msg)
-            return (None, error_msg)
+        except WebProviderError as e:
+            logger.warning("Web search query '%s' failed: %s", query, e)
+            return (None, str(e))
+        except Exception:
+            logger.exception("Web search query '%s' failed", query)
+            return (None, "The web search provider failed.")
 
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
         queries = parse_tool_arguments(WebSearchArguments, invocation.arguments).queries

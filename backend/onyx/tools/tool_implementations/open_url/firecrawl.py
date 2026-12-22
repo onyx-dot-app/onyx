@@ -15,7 +15,8 @@ from onyx.tools.tool_implementations.open_url.models import (
     WebContentProvider,
 )
 from onyx.tools.tool_implementations.web_search.provider_errors import (
-    raise_for_provider_status,
+    WebProviderError,
+    request_provider_json,
 )
 from onyx.utils.logger import setup_logger
 from onyx.utils.url import mount_ssrf_guard
@@ -76,18 +77,22 @@ class FirecrawlClient(WebContentProvider):
                 yield future.result()
 
     def _get_webpage_content_safe(self, url: str) -> WebContent:
+        failure_reason: str | None = None
         try:
             return self._get_webpage_content(url)
-        except Exception as exc:
+        except WebProviderError as exc:
             logger.warning("Firecrawl scrape failed for %s: %s", url, exc)
-            return WebContent(
-                title="",
-                link=url,
-                full_content="",
-                published_date=None,
-                scrape_successful=False,
-                failure_reason=str(exc),
-            )
+            failure_reason = str(exc)
+        except Exception:
+            logger.exception("Firecrawl scrape failed for %s", url)
+        return WebContent(
+            title="",
+            link=url,
+            full_content="",
+            published_date=None,
+            scrape_successful=False,
+            failure_reason=failure_reason,
+        )
 
     # Note: explicitly deciding not to retry here, Firecrawl does not seem to ever recover on failed site crawls
     # Retrying causes other issues like timing out and dropping the entire batch when it's not needed.
@@ -97,20 +102,17 @@ class FirecrawlClient(WebContentProvider):
             "formats": ["markdown"],
         }
 
-        response = self._session.post(
-            self._base_url,
-            headers=self._headers,
-            json=payload,
-            timeout=self._timeout_seconds,
-            # A redirect would resend the key to another host.
-            allow_redirects=False,
+        response_json = request_provider_json(
+            "Firecrawl",
+            lambda: self._session.post(
+                self._base_url,
+                headers=self._headers,
+                json=payload,
+                timeout=self._timeout_seconds,
+                # A redirect would resend the key to another host.
+                allow_redirects=False,
+            ),
         )
-
-        raise_for_provider_status("Firecrawl", response)
-        if response.status_code != 200:
-            raise ValueError(f"Firecrawl returned HTTP {response.status_code}.")
-
-        response_json = response.json()
         extracted = self._extract_content_fields(response_json, url)
 
         return WebContent(

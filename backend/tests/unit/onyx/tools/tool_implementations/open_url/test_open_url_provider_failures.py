@@ -24,6 +24,9 @@ from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OpenURLTool,
 )
+from onyx.tools.tool_implementations.web_search.provider_errors import (
+    WebProviderError,
+)
 from onyx.tracing.flows import LLMFlow
 from tests.unit.onyx.agents.fakes import FakeModelClient
 
@@ -86,9 +89,29 @@ def test_firecrawl_error_names_the_reason(monkeypatch: pytest.MonkeyPatch) -> No
     ) in text
 
 
+def test_transport_failure_names_no_url_host_or_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _mock_post(_session: Any, *_args: Any, **_kwargs: Any) -> requests.Response:
+        raise requests.ConnectionError(
+            "HTTPConnectionPool(host='firecrawl.internal', port=3002): Max retries "
+            "exceeded with url: /v2/scrape?key=SECRET"
+        )
+
+    monkeypatch.setattr(requests.Session, "post", _mock_post)
+
+    text = _open_url_result_text(monkeypatch, FirecrawlClient(api_key="fc-key"))
+
+    assert f"{URL} (Firecrawl request failed: connection error)" in text
+    assert "key=" not in text
+    assert "firecrawl.internal" not in text
+
+
 class _FailingProvider(WebContentProvider):
     def contents(self, urls: Sequence[str]) -> list[WebContent]:  # noqa: ARG002
-        raise RuntimeError("Exa returned HTTP 402: Insufficient balance")
+        raise WebProviderError(
+            "Exa", "returned HTTP 402: Insufficient balance", status_code=402
+        )
 
 
 def test_whole_call_failure_names_the_reason_for_each_url(

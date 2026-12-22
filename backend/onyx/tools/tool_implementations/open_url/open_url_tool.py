@@ -55,6 +55,9 @@ from onyx.tools.tool_implementations.open_url.url_normalization import (
     normalize_url_candidates,
 )
 from onyx.tools.tool_implementations.utils import SEARCH_RESULTS_CODE_MODE_RESULT
+from onyx.tools.tool_implementations.web_search.provider_errors import (
+    WebProviderError,
+)
 from onyx.tools.tool_implementations.web_search.providers import (
     get_default_content_provider,
 )
@@ -1039,47 +1042,53 @@ class OpenURLTool(Tool):
         pages: list[OpenedPage] = []
 
         handled_links: set[str] = set()
-        try:
-            for content in self._provider.iter_contents(urls):
-                handled_links.add(content.link)
-                # Treat "no title and no content" as a failure for that URL, but
-                # don't include the empty entry in downstream prompting/sections.
-                if not content.title.strip() and not content.full_content.strip():
-                    _mark_failed(content.link, content.failure_reason)
-                    continue
+        contents = self._provider.iter_contents(urls)
+        while True:
+            try:
+                content = next(contents, None)
+            except WebProviderError as exc:
+                # A provider that fails its whole call gives no per-URL
+                # result, so each URL it did not answer gets its error.
+                logger.warning("Web content provider failed: %s", exc)
+                for url in urls:
+                    link = normalize_web_content_url(url)
+                    if link not in handled_links:
+                        _mark_failed(link, str(exc))
+                break
+            if content is None:
+                break
+            handled_links.add(content.link)
+            # Treat "no title and no content" as a failure for that URL, but
+            # don't include the empty entry in downstream prompting/sections.
+            if not content.title.strip() and not content.full_content.strip():
+                _mark_failed(content.link, content.failure_reason)
+                continue
 
-                text_stripped = content.full_content.strip()
-                is_insufficient = (
-                    not text_stripped
-                    # TODO: Likely a behavior of our scraper, understand why this special pattern occurs
-                    or text_stripped.lower() == "loading..."
-                    or len(text_stripped) < 50
+            text_stripped = content.full_content.strip()
+            is_insufficient = (
+                not text_stripped
+                # TODO: Likely a behavior of our scraper, understand why this special pattern occurs
+                or text_stripped.lower() == "loading..."
+                or len(text_stripped) < 50
+            )
+
+            if (
+                content.scrape_successful
+                and content.full_content
+                and not is_insufficient
+            ):
+                page = OpenedPage(
+                    inference_section_from_internet_page_scrape(
+                        content, url_snippet_map.get(content.link, "")
+                    ),
+                    truncate_search_result_content(
+                        content.full_content, OPEN_URL_MAX_CHARS
+                    ),
                 )
-
-                if (
-                    content.scrape_successful
-                    and content.full_content
-                    and not is_insufficient
-                ):
-                    page = OpenedPage(
-                        inference_section_from_internet_page_scrape(
-                            content, url_snippet_map.get(content.link, "")
-                        ),
-                        truncate_search_result_content(
-                            content.full_content, OPEN_URL_MAX_CHARS
-                        ),
-                    )
-                    pages.append(page)
-                    if on_page is not None:
-                        on_page(content.link, page)
-                else:
-                    _mark_failed(content.link or "", content.failure_reason)
-        except Exception as exc:
-            # A provider that fails its whole call gives no per-URL result, so
-            # each URL it did not answer gets the provider's error.
-            logger.warning("Web content fetch failed: %s", exc)
-            for url in urls:
-                if normalize_web_content_url(url) not in handled_links:
-                    _mark_failed(url, str(exc))
+                pages.append(page)
+                if on_page is not None:
+                    on_page(content.link, page)
+            else:
+                _mark_failed(content.link or "", content.failure_reason)
 
         return pages, list(failed_by_url.values())

@@ -47,6 +47,10 @@ from onyx.tools.tool_implementations.web_search.clients.firecrawl_client import 
     FIRECRAWL_SEARCH_URL,
 )
 from onyx.tools.tool_implementations.web_search.models import WebContentProviderConfig
+from onyx.tools.tool_implementations.web_search.provider_errors import (
+    WebProviderError,
+    connection_test_error,
+)
 from onyx.tools.tool_implementations.web_search.providers import (
     build_content_provider_from_config,
     build_search_provider_from_config,
@@ -555,6 +559,8 @@ def test_content_provider(
             )
     except (HTTPException, OnyxError):
         raise
+    except WebProviderError as e:
+        raise connection_test_error(OnyxErrorCode.BAD_REQUEST, e) from e
     except Exception as e:
         error_msg = str(e)
         if (

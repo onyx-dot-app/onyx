@@ -3,7 +3,6 @@ from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 
 import requests
-from fastapi import HTTPException
 
 from onyx.connectors.cross_connector_utils.miscellaneous_utils import time_str_to_utc
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -17,8 +16,10 @@ from onyx.tools.tool_implementations.web_search.models import (
     WebSearchResult,
 )
 from onyx.tools.tool_implementations.web_search.provider_errors import (
+    WebProviderError,
+    connection_test_error,
     is_retryable_provider_error,
-    raise_for_provider_status,
+    request_provider_json,
 )
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
@@ -47,16 +48,15 @@ class SerperClient(WebSearchProvider, WebContentProvider):
             "num": self._num_results,
         }
 
-        response = requests.post(
-            SERPER_SEARCH_URL,
-            headers=self.headers,
-            data=json.dumps(payload),
-            timeout=SERPER_REQUEST_TIMEOUT_SECONDS,
+        results = request_provider_json(
+            "Serper",
+            lambda: requests.post(
+                SERPER_SEARCH_URL,
+                headers=self.headers,
+                data=json.dumps(payload),
+                timeout=SERPER_REQUEST_TIMEOUT_SECONDS,
+            ),
         )
-
-        raise_for_provider_status("Serper", response)
-
-        results = response.json()
         organic_results = results.get("organic") or []
 
         validated_results: list[WebSearchResult] = []
@@ -83,27 +83,13 @@ class SerperClient(WebSearchProvider, WebContentProvider):
     def test_connection(self) -> dict[str, str]:
         try:
             test_results = self.search("test")
-            if not test_results or not any(result.link for result in test_results):
-                raise OnyxError(
-                    OnyxErrorCode.BAD_REQUEST,
-                    "API key validation failed: search returned no results.",
-                )
-        except (HTTPException, OnyxError):
-            raise
-        except Exception as e:
-            error_msg = str(e)
-            if (
-                "api" in error_msg.lower()
-                or "key" in error_msg.lower()
-                or "auth" in error_msg.lower()
-            ):
-                raise OnyxError(
-                    OnyxErrorCode.BAD_REQUEST, f"Invalid Serper API key: {error_msg}"
-                ) from e
+        except WebProviderError as e:
+            raise connection_test_error(OnyxErrorCode.BAD_REQUEST, e) from e
+        if not test_results or not any(result.link for result in test_results):
             raise OnyxError(
                 OnyxErrorCode.BAD_REQUEST,
-                f"Serper API key validation failed: {error_msg}",
-            ) from e
+                "API key validation failed: search returned no results.",
+            )
 
         logger.info("Web search provider test succeeded for Serper.")
         return {"status": "ok"}
@@ -115,18 +101,22 @@ class SerperClient(WebSearchProvider, WebContentProvider):
         # Serper can responds with 500s regularly. We want to retry,
         # but in the event of failure, return an unsuccesful scrape.
         def safe_get_webpage_content(url: str) -> WebContent:
+            failure_reason: str | None = None
             try:
                 return self._get_webpage_content(url)
-            except Exception as exc:
+            except WebProviderError as exc:
                 logger.warning("Serper scrape failed for %s: %s", url, exc)
-                return WebContent(
-                    title="",
-                    link=url,
-                    full_content="",
-                    published_date=None,
-                    scrape_successful=False,
-                    failure_reason=str(exc),
-                )
+                failure_reason = str(exc)
+            except Exception:
+                logger.exception("Serper scrape failed for %s", url)
+            return WebContent(
+                title="",
+                link=url,
+                full_content="",
+                published_date=None,
+                scrape_successful=False,
+                failure_reason=failure_reason,
+            )
 
         with ThreadPoolExecutor(max_workers=min(8, len(urls))) as e:
             return list(e.map(safe_get_webpage_content, urls))
@@ -137,18 +127,17 @@ class SerperClient(WebSearchProvider, WebContentProvider):
             "url": url,
         }
 
-        response = requests.post(
-            SERPER_CONTENTS_URL,
-            headers=self.headers,
-            data=json.dumps(payload),
-            timeout=SERPER_REQUEST_TIMEOUT_SECONDS,
-        )
-
         # Serper answers 400 both when it cannot scrape the page and when the
         # account is out of credits; its message tells which.
-        raise_for_provider_status("Serper", response)
-
-        response_json = response.json()
+        response_json = request_provider_json(
+            "Serper",
+            lambda: requests.post(
+                SERPER_CONTENTS_URL,
+                headers=self.headers,
+                data=json.dumps(payload),
+                timeout=SERPER_REQUEST_TIMEOUT_SECONDS,
+            ),
+        )
 
         # Response only guarantees text
         text = response_json["text"]

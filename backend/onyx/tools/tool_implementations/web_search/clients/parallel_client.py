@@ -13,9 +13,10 @@ from onyx.tools.tool_implementations.web_search.models import (
     WebSearchResult,
 )
 from onyx.tools.tool_implementations.web_search.provider_errors import (
-    WebProviderHTTPError,
+    WebProviderError,
+    connection_test_error,
     is_retryable_provider_error,
-    raise_for_provider_status,
+    request_provider_json,
 )
 from onyx.tools.tool_implementations.web_search.utils import extract_site_operators
 from onyx.utils.logger import setup_logger
@@ -28,10 +29,6 @@ PARALLEL_MAX_RESULTS = 20
 PARALLEL_MODES = ("turbo", "fast", "basic", "advanced")
 PARALLEL_DEFAULT_MODE = "fast"
 _DEFAULT_TIMEOUT_SECONDS = 30
-
-
-class RetryableParallelSearchError(Exception):
-    """Error type used to trigger retry for transient Parallel search failures."""
 
 
 class ParallelSearchClient(WebSearchProvider):
@@ -93,84 +90,37 @@ class ParallelSearchClient(WebSearchProvider):
         tries=3,
         delay=1,
         backoff=2,
-        exceptions=(RetryableParallelSearchError, WebProviderHTTPError),
         retry_if=is_retryable_provider_error,
     )
-    def _search_with_retries(self, query: str) -> list[WebSearchResult]:
+    def search(self, query: str) -> list[WebSearchResult]:
         headers = {
             "x-api-key": self._api_key,
             "Content-Type": "application/json",
         }
 
-        try:
-            response = requests.post(
+        data = request_provider_json(
+            "Parallel",
+            lambda: requests.post(
                 PARALLEL_SEARCH_URL,
                 headers=headers,
                 json=self._build_request_body(query),
                 timeout=self._timeout_seconds,
                 allow_redirects=False,
-            )
-        except requests.RequestException as exc:
-            raise RetryableParallelSearchError(
-                f"Parallel search request failed: {exc}"
-            ) from exc
-
-        if 300 <= response.status_code < 400:
-            raise ValueError(
-                f"Parallel search returned a redirect (status {response.status_code})."
-            )
-
-        raise_for_provider_status("Parallel", response)
-
-        try:
-            data = response.json()
-        except ValueError as exc:
-            raise RetryableParallelSearchError(
-                "Parallel search returned a non-JSON response."
-            ) from exc
-
+            ),
+        )
         _log_warnings(data)
         return _parse_results(data)
-
-    def search(self, query: str) -> list[WebSearchResult]:
-        try:
-            return self._search_with_retries(query)
-        except RetryableParallelSearchError as exc:
-            raise ValueError(str(exc)) from exc
 
     def test_connection(self) -> dict[str, str]:
         try:
             test_results = self.search("test")
-            if not test_results or not any(result.link for result in test_results):
-                raise OnyxError(
-                    OnyxErrorCode.INVALID_INPUT,
-                    "Parallel API key validation failed: search returned no results.",
-                )
-        except OnyxError:
-            raise
-        except (ValueError, requests.RequestException) as e:
-            error_msg = str(e)
-            lower = error_msg.lower()
-            status = e.status_code if isinstance(e, WebProviderHTTPError) else None
-            if status in (401, 403) or "api key" in lower or "unauthorized" in lower:
-                raise OnyxError(
-                    OnyxErrorCode.INVALID_INPUT,
-                    f"Invalid Parallel API key: {error_msg}",
-                ) from e
-            if status == 402 or "payment" in lower or "credits" in lower:
-                raise OnyxError(
-                    OnyxErrorCode.INVALID_INPUT,
-                    f"Parallel account has insufficient credits: {error_msg}",
-                ) from e
-            if status == 429 or "rate limit" in lower:
-                raise OnyxError(
-                    OnyxErrorCode.INVALID_INPUT,
-                    f"Parallel API rate limit exceeded: {error_msg}",
-                ) from e
+        except WebProviderError as e:
+            raise connection_test_error(OnyxErrorCode.INVALID_INPUT, e) from e
+        if not test_results or not any(result.link for result in test_results):
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,
-                f"Parallel API key validation failed: {error_msg}",
-            ) from e
+                "Parallel API key validation failed: search returned no results.",
+            )
 
         logger.info("Web search provider test succeeded for Parallel.")
         return {"status": "ok"}
@@ -181,9 +131,10 @@ def _parse_results(data: Any) -> list[WebSearchResult]:
     if raw_results is None:
         raw_results = []
     if not isinstance(raw_results, list):
-        raise ValueError(
-            "Parallel search returned an unexpected response shape: "
-            f"'results' is {type(raw_results).__name__}, expected a list."
+        raise WebProviderError(
+            "Parallel",
+            "search returned an unexpected response shape: "
+            f"'results' is {type(raw_results).__name__}, expected a list.",
         )
 
     results: list[WebSearchResult] = []

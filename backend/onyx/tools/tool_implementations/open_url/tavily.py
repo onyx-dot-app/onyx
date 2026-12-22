@@ -10,7 +10,7 @@ from onyx.tools.tool_implementations.open_url.models import (
     WebContentProvider,
 )
 from onyx.tools.tool_implementations.web_search.provider_errors import (
-    raise_for_provider_status,
+    request_provider_json,
 )
 from onyx.utils.logger import setup_logger
 
@@ -51,28 +51,15 @@ class TavilyExtractClient(WebContentProvider):
             "format": "markdown",
         }
 
-        try:
-            response = requests.post(
+        data = request_provider_json(
+            "Tavily",
+            lambda: requests.post(
                 TAVILY_EXTRACT_URL,
                 headers=headers,
                 json=body,
                 timeout=self._timeout_seconds,
-            )
-            raise_for_provider_status("Tavily", response)
-        except requests.RequestException as exc:
-            logger.warning("Tavily extract failed: %s", exc)
-            return [
-                WebContent(
-                    title="",
-                    link=url,
-                    full_content="",
-                    scrape_successful=False,
-                    failure_reason=str(exc),
-                )
-                for url in urls
-            ]
-
-        data = response.json()
+            ),
+        )
 
         results: list[WebContent] = []
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any, cast
+from typing import Any
 
 import pytest
 import requests
@@ -13,7 +13,7 @@ from onyx.tools.tool_implementations.web_search.clients.firecrawl_client import 
     FirecrawlSearchClient,
 )
 from onyx.tools.tool_implementations.web_search.provider_errors import (
-    WebProviderHTTPError,
+    WebProviderError,
 )
 
 
@@ -182,7 +182,7 @@ def test_search_raises_descriptive_error_on_http_failure(
 
     _patch_session_post(monkeypatch, _mock_post)
 
-    with pytest.raises(WebProviderHTTPError, match="HTTP 401.*Invalid token"):
+    with pytest.raises(WebProviderError, match="HTTP 401.*Invalid token"):
         client.search("onyx")
 
 
@@ -202,7 +202,7 @@ def test_search_does_not_retry_non_retryable_http_errors(
 
     _patch_session_post(monkeypatch, _mock_post)
 
-    with pytest.raises(WebProviderHTTPError, match="HTTP 402"):
+    with pytest.raises(WebProviderError, match="HTTP 402"):
         client.search("onyx")
     assert calls == 1
 
@@ -224,7 +224,7 @@ def test_search_retries_rate_limit_then_fails(
 
     _patch_session_post(monkeypatch, _mock_post)
 
-    with pytest.raises(WebProviderHTTPError, match="HTTP 429"):
+    with pytest.raises(WebProviderError, match="HTTP 429"):
         client.search("onyx")
     assert calls == 3
 
@@ -271,7 +271,7 @@ def test_search_retries_non_json_body_then_fails(
 
     _patch_session_post(monkeypatch, _mock_post)
 
-    with pytest.raises(ValueError, match="non-JSON"):
+    with pytest.raises(WebProviderError, match="not JSON"):
         client.search("onyx")
     assert calls == 3
 
@@ -288,7 +288,7 @@ def test_search_rejects_malformed_web_section(
 
     _patch_session_post(monkeypatch, _mock_post)
 
-    with pytest.raises(ValueError, match="data.web"):
+    with pytest.raises(WebProviderError, match="data.web"):
         client.search("onyx")
 
 
@@ -327,7 +327,7 @@ def test_search_raises_on_success_false_body(
 
     _patch_session_post(monkeypatch, _mock_post)
 
-    with pytest.raises(ValueError, match="Search backend unavailable"):
+    with pytest.raises(WebProviderError, match="Search backend unavailable"):
         client.search("onyx")
 
 
@@ -354,12 +354,10 @@ def test_test_connection_maps_invalid_key_errors(
     client = FirecrawlSearchClient(api_key="test-key")
 
     def _mock_search(query: str) -> list[Any]:  # noqa: ARG001
-        raise WebProviderHTTPError(
+        raise WebProviderError(
             "Firecrawl",
-            cast(
-                requests.Response,
-                DummyResponse(status_code=401, payload={"error": "Unauthorized"}),
-            ),
+            "returned HTTP 401: Unauthorized",
+            status_code=401,
         )
 
     monkeypatch.setattr(client, "search", _mock_search)
@@ -374,12 +372,10 @@ def test_test_connection_maps_insufficient_credit_errors(
     client = FirecrawlSearchClient(api_key="test-key")
 
     def _mock_search(query: str) -> list[Any]:  # noqa: ARG001
-        raise WebProviderHTTPError(
+        raise WebProviderError(
             "Firecrawl",
-            cast(
-                requests.Response,
-                DummyResponse(status_code=402, payload={"error": "Payment Required"}),
-            ),
+            "returned HTTP 402: Payment Required",
+            status_code=402,
         )
 
     monkeypatch.setattr(client, "search", _mock_search)
@@ -394,12 +390,10 @@ def test_test_connection_maps_rate_limit_errors(
     client = FirecrawlSearchClient(api_key="test-key")
 
     def _mock_search(query: str) -> list[Any]:  # noqa: ARG001
-        raise WebProviderHTTPError(
+        raise WebProviderError(
             "Firecrawl",
-            cast(
-                requests.Response,
-                DummyResponse(status_code=429, payload={"error": "Too many requests"}),
-            ),
+            "returned HTTP 429: Too many requests",
+            status_code=429,
         )
 
     monkeypatch.setattr(client, "search", _mock_search)
@@ -444,7 +438,7 @@ def test_search_blocks_private_base_url_on_cloud(
         api_key="fc-key", base_url="http://169.254.169.254/v2/search"
     )
 
-    with pytest.raises(ValueError, match="base_url is not allowed"):
+    with pytest.raises(WebProviderError, match="destination is not allowed"):
         client.search("onyx")
 
 
@@ -468,7 +462,7 @@ def test_search_rejects_redirect_without_following(
     _patch_session_post(monkeypatch, _mock_post)
     client = FirecrawlSearchClient(api_key="fc-key")
 
-    with pytest.raises(ValueError, match="returned a redirect"):
+    with pytest.raises(WebProviderError, match="returned a redirect"):
         client.search("onyx")
 
     assert len(post_kwargs) == 1

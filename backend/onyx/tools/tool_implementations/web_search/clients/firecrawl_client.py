@@ -12,13 +12,14 @@ from onyx.tools.tool_implementations.web_search.models import (
     WebSearchResult,
 )
 from onyx.tools.tool_implementations.web_search.provider_errors import (
-    WebProviderHTTPError,
+    WebProviderError,
+    connection_test_error,
     is_retryable_provider_error,
-    raise_for_provider_status,
+    request_provider_json,
 )
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
-from onyx.utils.url import SSRFException, mount_ssrf_guard
+from onyx.utils.url import mount_ssrf_guard
 
 logger = setup_logger()
 
@@ -27,10 +28,6 @@ FIRECRAWL_MAX_RESULTS = 100
 FIRECRAWL_TBS_PRESETS = {"qdr:h", "qdr:d", "qdr:w", "qdr:m", "qdr:y"}
 FIRECRAWL_TBS_CUSTOM_PREFIX = "cdr:"
 _DEFAULT_TIMEOUT_SECONDS = 30
-
-
-class RetryableFirecrawlSearchError(Exception):
-    """Error type used to trigger retry for transient Firecrawl search failures."""
 
 
 class FirecrawlSearchClient(WebSearchProvider):
@@ -82,94 +79,45 @@ class FirecrawlSearchClient(WebSearchProvider):
         tries=3,
         delay=1,
         backoff=2,
-        exceptions=(RetryableFirecrawlSearchError, WebProviderHTTPError),
         retry_if=is_retryable_provider_error,
     )
-    def _search_with_retries(self, query: str) -> list[WebSearchResult]:
+    def search(self, query: str) -> list[WebSearchResult]:
         body = self._build_request_body(query)
         headers = {
             "Authorization": f"Bearer {self._api_key}",
             "Content-Type": "application/json",
         }
 
-        try:
-            response = self._session.post(
+        data = request_provider_json(
+            "Firecrawl",
+            lambda: self._session.post(
                 self._base_url,
                 headers=headers,
                 json=body,
                 timeout=self._timeout_seconds,
                 # A redirect would resend the key to another host.
                 allow_redirects=False,
-            )
-        except requests.RequestException as exc:
-            raise RetryableFirecrawlSearchError(
-                f"Firecrawl search request failed: {exc}"
-            ) from exc
-
-        if 300 <= response.status_code < 400:
-            raise ValueError(
-                f"Firecrawl search returned a redirect (status {response.status_code}); "
-                "set base_url to the final endpoint URL."
-            )
-
-        raise_for_provider_status("Firecrawl", response)
-
-        try:
-            data = response.json()
-        except ValueError as exc:
-            raise RetryableFirecrawlSearchError(
-                "Firecrawl search returned a non-JSON response."
-            ) from exc
-
+            ),
+        )
         if isinstance(data, dict) and data.get("success") is False:
-            raise ValueError(
-                "Firecrawl search failed: "
-                f"{data.get('error') or 'Unknown error from Firecrawl.'}"
+            raise WebProviderError(
+                "Firecrawl",
+                "search failed: "
+                f"{data.get('error') or 'Unknown error from Firecrawl.'}",
             )
 
         return _parse_results(data)
 
-    def search(self, query: str) -> list[WebSearchResult]:
-        try:
-            return self._search_with_retries(query)
-        except SSRFException as exc:
-            raise ValueError(f"Firecrawl base_url is not allowed: {exc}") from exc
-        except RetryableFirecrawlSearchError as exc:
-            raise ValueError(str(exc)) from exc
-
     def test_connection(self) -> dict[str, str]:
         try:
             test_results = self.search("test")
-            if not test_results or not any(result.link for result in test_results):
-                raise OnyxError(
-                    OnyxErrorCode.INVALID_INPUT,
-                    "Firecrawl API key validation failed: search returned no results.",
-                )
-        except OnyxError:
-            raise
-        except (ValueError, requests.RequestException) as e:
-            error_msg = str(e)
-            lower = error_msg.lower()
-            status = e.status_code if isinstance(e, WebProviderHTTPError) else None
-            if status in (401, 403) or "api key" in lower or "unauthorized" in lower:
-                raise OnyxError(
-                    OnyxErrorCode.INVALID_INPUT,
-                    f"Invalid Firecrawl API key: {error_msg}",
-                ) from e
-            if status == 402 or "payment" in lower or "credits" in lower:
-                raise OnyxError(
-                    OnyxErrorCode.INVALID_INPUT,
-                    f"Firecrawl account has insufficient credits: {error_msg}",
-                ) from e
-            if status == 429 or "rate limit" in lower:
-                raise OnyxError(
-                    OnyxErrorCode.INVALID_INPUT,
-                    f"Firecrawl API rate limit exceeded: {error_msg}",
-                ) from e
+        except WebProviderError as e:
+            raise connection_test_error(OnyxErrorCode.INVALID_INPUT, e) from e
+        if not test_results or not any(result.link for result in test_results):
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,
-                f"Firecrawl API key validation failed: {error_msg}",
-            ) from e
+                "Firecrawl API key validation failed: search returned no results.",
+            )
 
         logger.info("Web search provider test succeeded for Firecrawl.")
         return {"status": "ok"}
@@ -183,9 +131,10 @@ def _parse_results(data: Any) -> list[WebSearchResult]:
     if raw_results is None:
         raw_results = []
     if not isinstance(raw_results, list):
-        raise ValueError(
-            "Firecrawl search returned an unexpected response shape: "
-            f"'data.web' is {type(raw_results).__name__}, expected a list."
+        raise WebProviderError(
+            "Firecrawl",
+            "search returned an unexpected response shape: "
+            f"'data.web' is {type(raw_results).__name__}, expected a list.",
         )
 
     results: list[WebSearchResult] = []

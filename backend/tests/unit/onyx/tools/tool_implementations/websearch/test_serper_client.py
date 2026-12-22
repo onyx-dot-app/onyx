@@ -10,7 +10,7 @@ from onyx.tools.tool_implementations.web_search.clients.serper_client import (
     SerperClient,
 )
 from onyx.tools.tool_implementations.web_search.provider_errors import (
-    WebProviderHTTPError,
+    WebProviderError,
 )
 
 NO_CREDITS_BODY = b'{"message":"Not enough credits","statusCode":400}'
@@ -37,7 +37,7 @@ def test_search_error_names_status_and_provider_message(
 ) -> None:
     calls = _serve(monkeypatch, 400, NO_CREDITS_BODY)
 
-    with pytest.raises(WebProviderHTTPError) as exc_info:
+    with pytest.raises(WebProviderError) as exc_info:
         SerperClient(api_key="test-key").search("onyx")
 
     assert str(exc_info.value) == "Serper returned HTTP 400: Not enough credits"
@@ -47,7 +47,7 @@ def test_search_error_names_status_and_provider_message(
 def test_search_retries_server_errors(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = _serve(monkeypatch, 503, b"upstream unavailable")
 
-    with pytest.raises(WebProviderHTTPError, match="HTTP 503: upstream unavailable"):
+    with pytest.raises(WebProviderError, match="HTTP 503: upstream unavailable"):
         SerperClient(api_key="test-key").search("onyx")
 
     assert len(calls) == 3

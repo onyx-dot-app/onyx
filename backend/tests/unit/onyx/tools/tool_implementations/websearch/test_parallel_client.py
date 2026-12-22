@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any, cast
+from typing import Any
 
 import pytest
 import requests
@@ -13,7 +13,7 @@ from onyx.tools.tool_implementations.web_search.clients.parallel_client import (
     ParallelSearchClient,
 )
 from onyx.tools.tool_implementations.web_search.provider_errors import (
-    WebProviderHTTPError,
+    WebProviderError,
 )
 
 
@@ -225,9 +225,7 @@ def test_search_raises_descriptive_error_on_http_failure(
 
     monkeypatch.setattr(parallel_module.requests, "post", _mock_post)
 
-    with pytest.raises(
-        WebProviderHTTPError, match="HTTP 422.*Request validation error"
-    ):
+    with pytest.raises(WebProviderError, match="HTTP 422.*Request validation error"):
         client.search("onyx")
     assert calls == 1
 
@@ -246,7 +244,7 @@ def test_search_retries_rate_limit_then_fails(
 
     monkeypatch.setattr(parallel_module.requests, "post", _mock_post)
 
-    with pytest.raises(WebProviderHTTPError, match="HTTP 429.*Too Many Requests"):
+    with pytest.raises(WebProviderError, match="HTTP 429.*Too Many Requests"):
         client.search("onyx")
     assert calls == 3
 
@@ -284,7 +282,7 @@ def test_search_rejects_redirect(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(parallel_module.requests, "post", _mock_post)
 
-    with pytest.raises(ValueError, match="redirect"):
+    with pytest.raises(WebProviderError, match="redirect"):
         client.search("onyx")
 
 
@@ -296,7 +294,7 @@ def test_search_rejects_malformed_results(monkeypatch: pytest.MonkeyPatch) -> No
 
     monkeypatch.setattr(parallel_module.requests, "post", _mock_post)
 
-    with pytest.raises(ValueError, match="unexpected response shape"):
+    with pytest.raises(WebProviderError, match="unexpected response shape"):
         client.search("onyx")
 
 
@@ -331,12 +329,10 @@ def test_test_connection_maps_errors(
     client = ParallelSearchClient(api_key="test-key")
 
     def _mock_search(query: str) -> list[Any]:  # noqa: ARG001
-        raise WebProviderHTTPError(
+        raise WebProviderError(
             "Parallel",
-            cast(
-                requests.Response,
-                DummyResponse(status_code=status_code, payload={"error": "Denied"}),
-            ),
+            f"returned HTTP {status_code}: Denied",
+            status_code=status_code,
         )
 
     monkeypatch.setattr(client, "search", _mock_search)

@@ -1,15 +1,14 @@
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any
 
 import pytest
-import requests
 
 import onyx.tools.tool_implementations.web_search.clients.brave_client as brave_module
 from onyx.error_handling.exceptions import OnyxError
 from onyx.tools.tool_implementations.web_search.clients.brave_client import BraveClient
 from onyx.tools.tool_implementations.web_search.provider_errors import (
-    WebProviderHTTPError,
+    WebProviderError,
 )
 
 
@@ -122,7 +121,7 @@ def test_search_raises_descriptive_error_on_http_failure(
 
     monkeypatch.setattr(brave_module.requests, "get", _mock_get)
 
-    with pytest.raises(WebProviderHTTPError, match="HTTP 401"):
+    with pytest.raises(WebProviderError, match="HTTP 401"):
         client.search("onyx")
 
 
@@ -142,7 +141,7 @@ def test_search_does_not_retry_non_retryable_http_errors(
 
     monkeypatch.setattr(brave_module.requests, "get", _mock_get)
 
-    with pytest.raises(WebProviderHTTPError, match="HTTP 401"):
+    with pytest.raises(WebProviderError, match="HTTP 401"):
         client.search("onyx")
     assert calls == 1
 
@@ -168,12 +167,10 @@ def test_test_connection_maps_invalid_key_errors() -> None:
     client = BraveClient(api_key="test-key")
 
     def _mock_search(query: str) -> list[Any]:  # noqa: ARG001
-        raise WebProviderHTTPError(
+        raise WebProviderError(
             "Brave",
-            cast(
-                requests.Response,
-                DummyResponse(status_code=401, payload={"error": "Unauthorized"}),
-            ),
+            "returned HTTP 401: Unauthorized",
+            status_code=401,
         )
 
     client.search = _mock_search  # ty: ignore[invalid-assignment]
@@ -186,12 +183,10 @@ def test_test_connection_maps_rate_limit_errors() -> None:
     client = BraveClient(api_key="test-key")
 
     def _mock_search(query: str) -> list[Any]:  # noqa: ARG001
-        raise WebProviderHTTPError(
+        raise WebProviderError(
             "Brave",
-            cast(
-                requests.Response,
-                DummyResponse(status_code=429, payload={"error": "Too many requests"}),
-            ),
+            "returned HTTP 429: Too many requests",
+            status_code=429,
         )
 
     client.search = _mock_search  # ty: ignore[invalid-assignment]

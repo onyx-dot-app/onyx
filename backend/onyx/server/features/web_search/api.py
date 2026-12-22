@@ -37,6 +37,7 @@ from onyx.tools.tool_implementations.web_search.models import (
     WebContentProviderConfig,
     WebSearchProvider,
 )
+from onyx.tools.tool_implementations.web_search.provider_errors import WebProviderError
 from onyx.tools.tool_implementations.web_search.providers import (
     build_content_provider_from_config,
     build_search_provider_from_config,
@@ -164,11 +165,17 @@ def _run_web_search(
             search_results = provider.search(query)
         except OnyxError:
             raise
+        except WebProviderError as exc:
+            logger.warning("Web search provider failed for query '%s': %s", query, exc)
+            raise OnyxError(
+                OnyxErrorCode.BAD_GATEWAY,
+                f"Web search provider failed to execute query: {exc}",
+            ) from exc
         except Exception as exc:
             logger.exception("Web search provider failed for query '%s'", query)
             raise OnyxError(
                 OnyxErrorCode.BAD_GATEWAY,
-                f"Web search provider failed to execute query: {exc}",
+                "Web search provider failed to execute query.",
             ) from exc
 
         filtered_results = filter_web_search_results_with_no_title_or_snippet(
@@ -203,11 +210,17 @@ def _open_urls(
         )
     except OnyxError:
         raise
+    except WebProviderError as exc:
+        logger.warning("Web content provider failed to fetch URLs: %s", exc)
+        raise OnyxError(
+            OnyxErrorCode.BAD_GATEWAY,
+            f"Web content provider failed to fetch URLs: {exc}",
+        ) from exc
     except Exception as exc:
         logger.exception("Web content provider failed to fetch URLs")
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY,
-            f"Web content provider failed to fetch URLs: {exc}",
+            "Web content provider failed to fetch URLs.",
         ) from exc
 
     results: list[LlmOpenUrlResult] = [

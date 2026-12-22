@@ -7,10 +7,14 @@ import pytest
 import requests
 from pydantic import ValidationError
 
+import onyx.tools.tool_implementations.web_search.clients.google_pse_client as google_pse_module
 import onyx.tools.tool_implementations.web_search.clients.serper_client as serper_module
 from onyx.agents.tools import ToolInvocation
 from onyx.llm.cancellation import CancellationSignal
 from onyx.tools.models import ToolCallException, ToolContext
+from onyx.tools.tool_implementations.web_search.clients.google_pse_client import (
+    GooglePSEClient,
+)
 from onyx.tools.tool_implementations.web_search.clients.serper_client import (
     SerperClient,
 )
@@ -195,3 +199,33 @@ def test_provider_error_message_reaches_the_model(
         "Serper returned HTTP 400: Not enough credits"
         in exc_info.value.llm_facing_message
     )
+
+
+def test_transport_failure_reaches_the_model_without_the_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _refuse_connection(*_args: Any, **_kwargs: Any) -> requests.Response:
+        raise requests.ConnectionError(
+            "HTTPSConnectionPool(host='customsearch.googleapis.com', port=443): "
+            "Max retries exceeded with url: /customsearch/v1?key=SECRET&q=onyx"
+        )
+
+    monkeypatch.setattr(google_pse_module.requests, "get", _refuse_connection)
+    monkeypatch.setattr("time.sleep", lambda _seconds: None)
+    tool = _make_tool(GooglePSEClient(api_key="SECRET", search_engine_id="engine"))
+
+    with pytest.raises(ToolCallException) as exc_info:
+        tool._run(
+            invocation=ToolInvocation(
+                call_id="test",
+                arguments={"queries": ["onyx"]},
+                cancellation=CancellationSignal(),
+                update=lambda _progress: None,
+            ),
+            context=ToolContext(next_citation_num=1),
+        )
+
+    message = exc_info.value.llm_facing_message
+    assert "Google PSE request failed: connection error" in message
+    assert "key=" not in message
+    assert "SECRET" not in message
