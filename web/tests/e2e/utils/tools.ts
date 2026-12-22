@@ -3,7 +3,6 @@ import { type Locator, type Page } from "@playwright/test";
 export const TOOL_IDS = {
   actionToggle: '[data-testid="action-management-toggle"]',
   options: '[role="menu"][aria-label="Manage Actions"]',
-  toggleInput: 'input[type="checkbox"], input[type="radio"], [role="switch"]',
 } as const;
 
 /**
@@ -29,16 +28,6 @@ export const TOOL_NAMES = {
  */
 export function toolOption(page: Page, name: string): Locator {
   return page.locator(TOOL_IDS.options).getByRole("menuitem", { name });
-}
-
-export { GREETING_MESSAGES } from "../../../src/lib/chat/greetingMessages";
-
-export async function waitForUnifiedGreeting(page: Page): Promise<string> {
-  const el = await page.waitForSelector('[data-testid="onyx-logo"]', {
-    timeout: 5000,
-  });
-  const text = (await el.textContent())?.trim() || "";
-  return text;
 }
 
 // Ensure the Action Management popover is open

@@ -1522,6 +1522,35 @@ export class OnyxApiClient {
     this.log(`Added ${toolIds.length} tool(s) to the default assistant`);
   }
 
+  /** Add built-in tools by code id, such as "SearchTool". Throws when one is
+   * not available, so a broken setup cannot hide a missing tool. */
+  async addBuiltInToolsToDefaultAssistant(codeIds: string[]): Promise<void> {
+    const response = await this.get("/tool");
+    const tools = await this.handleResponse<
+      Array<{ id: number; in_code_tool_id: string | null }>
+    >(response, "Failed to list tools");
+    const toolIds = codeIds.map((codeId) => {
+      const tool = tools.find((t) => t.in_code_tool_id === codeId);
+      if (!tool) throw new Error(`Tool ${codeId} is not available`);
+      return tool.id;
+    });
+    await this.addToolsToDefaultAssistant(toolIds);
+  }
+
+  /** Save the default assistant's prompt. Null restores the built-in one. */
+  async updateDefaultAssistant(update: {
+    system_prompt: string | null;
+  }): Promise<void> {
+    const response = await this.patch("/admin/default-assistant", update);
+    await this.handleResponse(response, "Failed to update default assistant");
+  }
+
+  /** Save only the given workspace settings. */
+  async updateSettings(update: Record<string, unknown>): Promise<void> {
+    const response = await this.patch("/admin/settings", update);
+    await this.handleResponse(response, "Failed to update settings");
+  }
+
   async listAgents(options?: {
     includeDeleted?: boolean;
     getEditable?: boolean;
