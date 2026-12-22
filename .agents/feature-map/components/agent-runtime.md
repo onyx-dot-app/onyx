@@ -457,10 +457,11 @@ calls (`state.resume`, `CodeCells.resume`). Expect only `chat/execution.py`
 - Unit: `backend/tests/unit/onyx/agents/` covers lifecycle, child coordination,
   compaction, checkpoints, restoration and execution records with fake models
   and tools. `backend/tests/unit/onyx/chat/` covers the chat agent and adapters.
+  `backend/tests/unit/onyx/llm/test_agent_runtime_http.py` runs the runtime
+  through real LiteLLM requests to a mock HTTP provider.
 - External dependency: `backend/tests/external_dependency_unit/chat/test_run_store.py`
   covers ownership, handoff and resume against the real cache and database.
   `backend/tests/external_dependency_unit/db/` covers response storage and
-  checkpoint rows. `backend/tests/external_dependency_unit/llm/` runs the runtime
-  through real LiteLLM requests to a mock HTTP provider, and
+  checkpoint rows.
   `backend/tests/external_dependency_unit/llm/test_agent_compaction.py` calls a
   real provider.
