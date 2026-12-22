@@ -14,8 +14,8 @@ import yaml
 from tests.external_dependency_unit.craft_helm.rendering import (
     CHART_DIR,
     render_chart,
-    skip_or_fail,
 )
+from tests.utils.skip_or_fail import skip_or_fail
 
 _TEMPLATE = "templates/craft-fc-host-agent.yaml"
 _CONFIGMAP_TEMPLATE = "templates/configmap.yaml"

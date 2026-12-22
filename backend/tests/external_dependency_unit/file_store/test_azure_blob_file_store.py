@@ -36,6 +36,7 @@ from onyx.file_store.file_store import (
 )
 from onyx.file_store.models import PresignedRequest, PresignedUpload
 from onyx.utils.logger import setup_logger
+from tests.utils.skip_or_fail import skip_or_fail
 
 logger = setup_logger()
 
@@ -78,16 +79,11 @@ def _azurite_reachable() -> bool:
 
 @pytest.fixture(scope="module", autouse=True)
 def azurite() -> None:
-    """Skips on a developer machine without Azurite, but fails in CI, where a
-    skip would hide that these tests do not run."""
-    if _azurite_reachable():
-        return
-    if os.environ.get("CI"):
-        pytest.fail("Azurite is not reachable")
-    pytest.skip(
-        "Azurite is not reachable (set AZURITE_BLOB_ENDPOINT_FOR_TEST or run "
-        "the mcr.microsoft.com/azure-storage/azurite container)"
-    )
+    if not _azurite_reachable():
+        skip_or_fail(
+            "Azurite is not reachable (set AZURITE_BLOB_ENDPOINT_FOR_TEST or run "
+            "the mcr.microsoft.com/azure-storage/azurite container)"
+        )
 
 
 def _make_store(azure_prefix: str) -> AzureBlobBackedFileStore:
