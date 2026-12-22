@@ -420,6 +420,24 @@ describe("browser service", () => {
     assert.equal(errorCode(strict), "timeout");
   });
 
+  test("a child frame that does not answer does not delay a settled outcome", async () => {
+    const chat = newChat();
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/form` });
+    await ok(service.socketPath, chat, "evaluate", {
+      expression: `document.body.innerHTML = '<button>Continue</button><iframe src="${site.crossUrl}/hang-on-message"></iframe>';
+        document.querySelector('button').onclick = () => {
+          document.body.insertAdjacentHTML('afterbegin', '<div role=alert>Check selection</div>');
+        };
+        const frame = document.querySelector('iframe');
+        new Promise((resolve) => frame.onload = resolve).then(() => { frame.contentWindow.postMessage('hang', '*'); return true; })`,
+    });
+    const result = await ok(service.socketPath, chat, "act", {
+      action: "click", selector: "button", waitForText: "Receipt", timeoutMs: 1800,
+    });
+    assert.equal(result.actionCompleted, true);
+    assert.equal(result.observationStatus, "page_changed");
+  });
+
   test("a failed observation keeps the completed action and does not repeat it", async () => {
     const chat = newChat();
     const opened = await ok(service.socketPath, chat, "open", { url: `${site.url}/form` });
@@ -2391,6 +2409,24 @@ describe("browser service", () => {
     } finally {
       viewer.close();
     }
+  });
+
+  test("an observation does not take back the current tab from a later call", async () => {
+    const chat = newChat();
+    const first = await ok(service.socketPath, chat, "open", { url: `${site.url}/form` });
+    const tabA = (first.tab as TabJson).id;
+    const second = await ok(service.socketPath, chat, "open", { url: `${site.url}/second`, newTab: true });
+    const tabB = (second.tab as TabJson).id;
+    const observed = ok(service.socketPath, chat, "act", {
+      tab: tabA, action: "click", selector: "#btn", waitForText: "never present", timeoutMs: 1500,
+    });
+    await waitUntil(async () => (await ok(service.socketPath, chat, "status")).current === tabA);
+    await ok(service.socketPath, chat, "evaluate", { tab: tabB, expression: "1" });
+    const clicked = await observed;
+    assert.equal(clicked.actionCompleted, true);
+    assert.notEqual(clicked.observationStatus, "unavailable");
+    const status = await ok(service.socketPath, chat, "status");
+    assert.equal(status.current, tabB);
   });
 
   test("a viewer that switches tabs gives up control of the old tab", async () => {

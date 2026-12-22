@@ -1049,14 +1049,15 @@ export class BrowserService {
         const remaining = remainingMs(deadline);
         const reserve = Math.min(500, Math.floor(remaining / 5));
         try {
-          await this.dispatch(chat, "waitFor", { tab, text }, gate, remaining - reserve, outcome);
+          await this.dispatch(chat, "waitFor", { tab, text }, gate, remaining - reserve, outcome, false);
         } catch (error) {
           if (toOperationError(error).code !== "timeout") throw error;
           timedOut = true;
         }
       }
       assertTimeLeft(deadline);
-      const snapshot = await this.dispatch(chat, "snapshot", { tab }, gate, remainingMs(deadline));
+      // The observation does not select its tab: another call can select a tab while the action waits.
+      const snapshot = await this.dispatch(chat, "snapshot", { tab }, gate, remainingMs(deadline), undefined, false);
       gate.checked();
       if (outcome?.changed) return {
         ...completed, ...snapshot, observationStatus: "page_changed", expectedTextFound: false,
@@ -1128,6 +1129,7 @@ export class BrowserService {
     gate: SiteGate,
     timeoutMs: number,
     outcome?: BrowserPage.OutcomeWatch,
+    select = true,
   ) {
     const deadlineMs = performance.now() + timeoutMs;
     const { origins } = gate;
@@ -1160,7 +1162,7 @@ export class BrowserService {
       case "snapshot": {
         const tab = this.resolveTab(chat, params);
         const wantScreenshot = optBoolean(params, "screenshot") === true;
-        const { text, screenshot } = await this.agentRead(tab, deadlineMs, async () => {
+        const { text, screenshot } = await this.agentRead(tab, deadlineMs, select, async () => {
           const document = tab.document;
           await this.checkSite(gate, tab);
           const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp, remainingMs(deadlineMs));
@@ -1238,7 +1240,7 @@ export class BrowserService {
                   return tab.document === document;
                 };
               };
-        await this.agentRead(tab, deadlineMs, async () => {
+        await this.agentRead(tab, deadlineMs, select, async () => {
           await this.checkSite(gate, tab);
           return BrowserPage.waitFor(tab.page, { ...input, startCheck, outcome, timeoutMs: remainingMs(deadlineMs) });
         });
@@ -1432,10 +1434,10 @@ export class BrowserService {
   }
 
   /** Reads queue behind agent work, but run at once while a human controls the tab. */
-  private agentRead<A>(tab: Tab, deadlineMs: number, run: () => Promise<A>): Promise<A> {
+  private agentRead<A>(tab: Tab, deadlineMs: number, select: boolean, run: () => Promise<A>): Promise<A> {
     const guarded = async () => {
       if (tab.dialog) throw dialogPending();
-      this.setCurrent(tab.chat, tab);
+      if (select) this.setCurrent(tab.chat, tab);
       return run();
     };
     if (tab.control.controller !== null) return tab.control.observe(guarded);

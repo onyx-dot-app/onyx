@@ -1092,17 +1092,35 @@ export const waitFor = async (page: Page, input: WaitForInput) => {
       timeoutMs,
     );
   });
+  const poll = () => new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), WAIT_POLL_MS));
+  const holds = async (counts: (() => Promise<boolean>) | undefined) =>
+    counts === undefined || (await Promise.race([counts(), expired]));
+  let probe: { counts?: () => Promise<boolean>; results: Promise<Array<boolean>> } | undefined;
   try {
     for (;;) {
-      const counts = input.startCheck?.();
-      const results = await Promise.race([Promise.all(checks.map((check) => check())), expired]);
-      const matched = results.every(Boolean);
-      const changed = !matched && input.outcome && await Promise.race([input.outcome.settled(), expired]);
-      if ((matched || changed) && (counts === undefined || (await Promise.race([counts(), expired])))) {
-        if (input.outcome) input.outcome.changed = !matched;
-        return;
+      if (probe === undefined) {
+        probe = { counts: input.startCheck?.(), results: Promise.all(checks.map((check) => check())) };
+        // The outcome read can return while this probe runs.
+        probe.results.catch(noop);
       }
-      await Promise.race([new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS)), expired]);
+      // A frame that does not answer holds a probe for up to FRAME_ANSWER_MS: keep reading the outcome meanwhile.
+      const results = await Promise.race([probe.results, expired, ...(input.outcome ? [poll()] : [])]);
+      if (results !== undefined) {
+        const { counts } = probe;
+        probe = undefined;
+        if (results.every(Boolean) && (await holds(counts))) {
+          if (input.outcome) input.outcome.changed = false;
+          return;
+        }
+      }
+      if (input.outcome) {
+        const counts = input.startCheck?.();
+        if ((await Promise.race([input.outcome.settled(), expired])) && (await holds(counts))) {
+          input.outcome.changed = true;
+          return;
+        }
+      }
+      if (results !== undefined) await Promise.race([poll(), expired]);
     }
   } finally {
     clearTimeout(timer);
