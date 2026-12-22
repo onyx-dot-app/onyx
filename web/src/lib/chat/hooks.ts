@@ -28,6 +28,8 @@ import {
   PacketType,
   type ToolQuestionRequest,
 } from "@/app/app/services/streamingModels";
+import { needsCompactionCheck } from "@/lib/chat/contextCompaction";
+import { loadCompactionMarks } from "@/lib/chat/pagedSession";
 import { dropUnsavedChrome } from "@/lib/chat/browser/chromeChoice";
 import { SWITCH_LABEL } from "@/lib/chat/toolQuestions";
 import type {
@@ -861,6 +863,78 @@ export function useChatSessionStatus(sessionId: string | null) {
     }
   );
   return { data, mutate, suspendedResponseId };
+}
+
+/** When each chat last got its saved state: the end of a load or of a
+ * streamed response, a saved page applied while the chat is idle, or a
+ * successful compaction check. Local changes, such as feedback or a branch
+ * selection, do not count. It lives as long as the page, for every chat. */
+const compactionFreshAt = new Map<string, number>();
+let trackingCompactionFreshness = false;
+
+function trackCompactionFreshness(): void {
+  if (trackingCompactionFreshness) return;
+  trackingCompactionFreshness = true;
+  useChatSessionStore.subscribe((state, previous) => {
+    for (const [id, session] of state.sessions) {
+      if (session.chatState !== "input" || session.historyLoad) continue;
+      const before = previous.sessions.get(id);
+      if (
+        before?.chatState !== "input" ||
+        before.historyLoad ||
+        before.savedStateAt !== session.savedStateAt
+      )
+        compactionFreshAt.set(id, Date.now());
+    }
+  });
+}
+
+/**
+ * An idle chat left open in a tab can compact in the background, a few
+ * minutes after its latest response. When the tab shows again or the window
+ * takes focus, the shown chat loads its latest page to find the compaction,
+ * so its marks show without a reload. No timer runs.
+ */
+export function useCompactionCheckOnReturn(enabled: boolean): void {
+  useEffect(() => {
+    if (!enabled) return;
+    trackCompactionFreshness();
+    const freshAt = compactionFreshAt;
+    const check = () => {
+      if (document.visibilityState !== "visible") return;
+      const { currentSessionId, sessions } = useChatSessionStore.getState();
+      const session = currentSessionId
+        ? sessions.get(currentSessionId)
+        : undefined;
+      if (
+        !currentSessionId ||
+        !session ||
+        session.incognito ||
+        session.chatState !== "input" ||
+        session.historyLoad
+      )
+        return;
+      const now = Date.now();
+      if (
+        !needsCompactionCheck(
+          getLatestMessageChain(session.messageTree),
+          now,
+          freshAt.get(currentSessionId) ?? null
+        )
+      )
+        return;
+      freshAt.set(currentSessionId, now);
+      void loadCompactionMarks(currentSessionId).then((loaded) => {
+        if (loaded) freshAt.set(currentSessionId, Date.now());
+      });
+    };
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+    return () => {
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("focus", check);
+    };
+  }, [enabled]);
 }
 
 /**

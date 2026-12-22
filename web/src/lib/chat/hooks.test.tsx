@@ -12,6 +12,7 @@ import {
   useChatSessionQueue,
   useChatSessionStatus,
   useChatSubagents,
+  useCompactionCheckOnReturn,
   useJumpToLatestReason,
   useOpenArtifactFromUrl,
   usePublishedFiles,
@@ -22,7 +23,7 @@ import {
   useSpawnedSubagents,
   useWaitingQuestionIds,
 } from "@/lib/chat/hooks";
-import type { Message } from "@/app/app/types";
+import type { BackendChatSession, Message } from "@/app/app/types";
 import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
@@ -33,11 +34,19 @@ import type { ChatArtifactFile } from "@/lib/chat/publishedFiles";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { postQuestionAnswers } from "@/lib/chat/svc";
 import { FetchError } from "@/lib/fetcher";
+import { loadCompactionMarks } from "@/lib/chat/pagedSession";
+import { COMPACTION_CHECK_DELAY_MS } from "@/lib/chat/contextCompaction";
+import { upsertMessages } from "@/app/app/services/messageTree";
+import { startChatLoad } from "@/lib/chat/publishedFiles";
 
 jest.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
 jest.mock("@/lib/chat/svc", () => ({
   ...jest.requireActual("@/lib/chat/svc"),
   postQuestionAnswers: jest.fn(),
+}));
+jest.mock("@/lib/chat/pagedSession", () => ({
+  ...jest.requireActual("@/lib/chat/pagedSession"),
+  loadCompactionMarks: jest.fn(async () => true),
 }));
 jest.mock("@/lib/chat/settleChatSession", () => ({
   ...jest.requireActual("@/lib/chat/settleChatSession"),
@@ -1335,5 +1344,166 @@ describe("useSpawnedSubagents", () => {
       expect(result.current.agents[0]?.id).toBe("shared-only-agent-id")
     );
     expect(result.current.available).toBe(true);
+  });
+});
+
+describe("useCompactionCheckOnReturn", () => {
+  const endedAt = Date.parse("2026-12-19T10:00:00Z");
+  afterEach(() => jest.useRealTimers());
+
+  function longAnswerTree() {
+    return upsertMessages(
+      new Map(),
+      [
+        {
+          nodeId: 1,
+          messageId: 1,
+          parentNodeId: null,
+          type: "user",
+          message: "Question",
+          files: [],
+          toolCall: null,
+          packets: [],
+        },
+        {
+          nodeId: 2,
+          messageId: 2,
+          parentNodeId: 1,
+          type: "assistant",
+          message: "A long answer",
+          files: [],
+          toolCall: null,
+          packets: [],
+          // The answer streamed for two minutes after 5 s of processing.
+          timeSent: new Date(endedAt - 120_000).toISOString(),
+          processingDurationSeconds: 5,
+        },
+      ],
+      true
+    );
+  }
+
+  function focusAt(time: number) {
+    jest.setSystemTime(time);
+    act(() => window.dispatchEvent(new Event("focus")));
+  }
+
+  function applySavedPage(sessionId: string) {
+    const page = {
+      approvals_version: 0,
+      packets: [],
+      published_files: null,
+    } as unknown as BackendChatSession;
+    act(() =>
+      useChatSessionStore
+        .getState()
+        .applyLoadedSession(sessionId, page, startChatLoad(undefined), {
+          messageTree: longAnswerTree(),
+        })
+    );
+  }
+
+  /** A chat that saw its response end at `endedAt` and shows now. */
+  function settledChat(sessionId: string) {
+    jest.useFakeTimers({ now: endedAt });
+    jest.mocked(loadCompactionMarks).mockClear();
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: sessionId,
+    });
+    useChatSessionStore.getState().createSession(sessionId, {
+      chatState: "streaming",
+      messageTree: longAnswerTree(),
+    });
+    renderHook(() => useCompactionCheckOnReturn(true));
+    act(() =>
+      useChatSessionStore.getState().updateChatState(sessionId, "input")
+    );
+  }
+
+  it("waits the delay after a response that it saw end", () => {
+    jest.useFakeTimers({ now: endedAt });
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: "chat",
+    });
+    useChatSessionStore.getState().createSession("chat", {
+      chatState: "streaming",
+      messageTree: longAnswerTree(),
+    });
+    renderHook(() => useCompactionCheckOnReturn(true));
+
+    act(() => useChatSessionStore.getState().updateChatState("chat", "input"));
+    focusAt(endedAt + 10_000);
+    expect(loadCompactionMarks).not.toHaveBeenCalled();
+
+    focusAt(endedAt + COMPACTION_CHECK_DELAY_MS);
+    expect(loadCompactionMarks).toHaveBeenCalledWith("chat");
+  });
+
+  it("waits the delay after a background chat settles or an idle chat loads a page", () => {
+    jest.useFakeTimers({ now: endedAt });
+    jest.mocked(loadCompactionMarks).mockClear();
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: "open",
+    });
+    const store = useChatSessionStore.getState();
+    store.createSession("open", { chatState: "input" });
+    store.createSession("background", {
+      chatState: "streaming",
+      messageTree: longAnswerTree(),
+    });
+    store.createSession("idle", {
+      chatState: "input",
+      messageTree: longAnswerTree(),
+    });
+    renderHook(() => useCompactionCheckOnReturn(true));
+
+    // The background chat ends while another chat shows.
+    act(() => store.updateChatState("background", "input"));
+    act(() => store.setCurrentSession("background"));
+    focusAt(endedAt + 10_000);
+
+    // The idle chat applies a saved page without a state change.
+    jest.setSystemTime(endedAt + 20_000);
+    applySavedPage("idle");
+    act(() => store.setCurrentSession("idle"));
+    focusAt(endedAt + 30_000);
+
+    expect(loadCompactionMarks).not.toHaveBeenCalled();
+  });
+
+  it("does not count a local change, such as feedback, as saved state", () => {
+    settledChat("feedback");
+
+    jest.setSystemTime(endedAt + COMPACTION_CHECK_DELAY_MS + 10_000);
+    act(() =>
+      useChatSessionStore
+        .getState()
+        .updateSessionMessageTree("feedback", longAnswerTree())
+    );
+    focusAt(endedAt + COMPACTION_CHECK_DELAY_MS + 20_000);
+
+    expect(loadCompactionMarks).toHaveBeenCalledWith("feedback");
+  });
+
+  it("times the retry of a failed check from its start", async () => {
+    settledChat("failed");
+    let finish: (loaded: boolean) => void = () => {};
+    jest
+      .mocked(loadCompactionMarks)
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (finish = resolve))
+      );
+    const checkAt = endedAt + COMPACTION_CHECK_DELAY_MS;
+    focusAt(checkAt);
+    expect(loadCompactionMarks).toHaveBeenCalledTimes(1);
+
+    jest.setSystemTime(checkAt + 30_000);
+    await act(async () => finish(false));
+    focusAt(checkAt + COMPACTION_CHECK_DELAY_MS);
+
+    expect(loadCompactionMarks).toHaveBeenCalledTimes(2);
   });
 });

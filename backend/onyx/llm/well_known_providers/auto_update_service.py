@@ -100,6 +100,7 @@ def sync_auto_update_providers() -> dict[str, int]:
 
     Returns a dict of provider id -> number of changes made.
     """
+    from onyx.llm import model_catalog
     from onyx.llm.well_known_providers.llm_provider_options import (
         fetch_latest_models_for_provider,
         get_recommendations,
@@ -125,6 +126,12 @@ def sync_auto_update_providers() -> dict[str, int]:
         )
         if has_catalog and catalog is None:
             continue
+        # Without the full listing, a model that changed mode looks retired,
+        # so the catalog sync waits for a later run. The playground rule
+        # still runs on the chat catalog.
+        listed = (
+            model_catalog.iter_latest_models(provider.provider) if has_catalog else None
+        )
         with get_session_with_current_tenant() as db_session:
             current = get_llm_provider_by_pk(db_session, provider.id)
             # The admin can delete the provider or turn auto-update off
@@ -132,8 +139,8 @@ def sync_auto_update_providers() -> dict[str, int]:
             if current is None or not current.is_auto_mode:
                 continue
             changes = (
-                _sync_catalog(db_session, current, catalog)
-                if catalog is not None
+                _sync_catalog(db_session, current, catalog, set(listed))
+                if catalog is not None and listed is not None
                 else 0
             )
             if IS_PLAYGROUND:
@@ -167,9 +174,12 @@ def _sync_catalog(
     db_session: Session,
     provider: LLMProvider,
     catalog: list[str],
+    listed: set[str],
 ) -> int:
     """Add the models the lab released since the last sync and remove the ones
-    it retired. Returns the number of changes."""
+    it retired. ``listed`` holds every model id in the lab catalog, in any
+    mode: a model that moves from "chat" to "responses" leaves ``catalog`` but
+    is still served, so it is not retired. Returns the number of changes."""
     try:
         seen = _load_seen_catalog(provider)
     except ValueError:
@@ -182,13 +192,20 @@ def _sync_catalog(
         kv_store.store(_seen_catalog_key(provider.id), catalog)
         return 0
 
+    # The two lists come from separate reads, so a model in either one is
+    # still available.
+    available = listed | set(catalog)
     changes = sync_auto_mode_models(
         db_session=db_session,
         provider=provider,
         released_model_names=[name for name in catalog if name not in seen],
-        retired_model_names=seen - set(catalog),
+        retired_model_names=seen - available,
     )
-    kv_store.store(_seen_catalog_key(provider.id), catalog)
+    # Keep a model that only changed mode, so it is retired when the lab
+    # later removes it.
+    kv_store.store(
+        _seen_catalog_key(provider.id), sorted((seen & available) | set(catalog))
+    )
     return changes
 
 

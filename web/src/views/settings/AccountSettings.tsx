@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { Formik, Form } from "formik";
 import * as Yup from "yup";
@@ -13,17 +12,15 @@ import {
   Section,
   toast,
 } from "@opal/layouts";
-import { SvgImage, SvgLock, SvgTrash } from "@opal/icons";
+import { SvgLock, SvgTrash } from "@opal/icons";
 import {
-  AvatarButton,
   Button,
   CopyButton,
-  Dropdown,
+  InputImage,
   InputPasswordTypeIn,
   Text,
   useCreateModal,
 } from "@opal/components";
-import { useImageDropzone } from "@opal/hooks";
 import { useUser } from "@/providers/UserProvider";
 import {
   buildUserProfileImageUrl,
@@ -41,20 +38,12 @@ import type { ErrorResponseBody } from "@/lib/fetcher";
 import SettingsSection from "@/views/settings/SettingsSection";
 
 // Loaded on first use: it bundles the cropper.
-const ProfilePhotoCropModal = dynamic(
-  () => import("@/views/settings/ProfilePhotoCropModal"),
-  { ssr: false }
-);
-
 const PROFILE_PHOTO_SIZE_PX = 40;
 const PROFILE_IMAGE_API = "/api/user/profile-image";
 
 export default function AccountSettings() {
   const t = useTranslations("settings");
   const { user, isAdmin, authTypeMetadata, refreshUser } = useUser();
-  const [isPhotoBusy, setIsPhotoBusy] = useState(false);
-  const [isPhotoMenuOpen, setIsPhotoMenuOpen] = useState(false);
-  const [photoToCrop, setPhotoToCrop] = useState<File | null>(null);
   const { mutate } = useSWRConfig();
   const { refreshChatSessions } = useChatSessions();
   const [isDeleting, setIsDeleting] = useState(false);
@@ -63,8 +52,8 @@ export default function AccountSettings() {
 
   const profileImageUrl = buildUserProfileImageUrl(user);
 
+  // `InputImage` shows busy until this settles.
   async function changeProfileImage(request: () => Promise<Response>) {
-    setIsPhotoBusy(true);
     try {
       const response = await request();
       if (!response.ok) {
@@ -74,29 +63,8 @@ export default function AccountSettings() {
     } catch (error) {
       console.error(error);
       toast.error(t("profile.photo.toasts.updateFailed"));
-    } finally {
-      setIsPhotoBusy(false);
     }
   }
-
-  const { fileInput: photoFileInput, openFilePicker: openPhotoPicker } =
-    useImageDropzone({
-      accept: {
-        "image/png": [".png"],
-        "image/jpeg": [".jpg", ".jpeg"],
-        "image/webp": [".webp"],
-      },
-      disabled: isPhotoBusy,
-      onImageAccepted: (file) => {
-        // The backend upload cap.
-        if (file.size > 10 * 1024 * 1024) {
-          toast.error(t("profile.photo.errors.tooLarge"));
-          return;
-        }
-        setPhotoToCrop(file);
-      },
-      onImageRejected: () => toast.error(t("profile.photo.errors.invalidType")),
-    });
 
   // TODO(auth-refresh): only passwordMinLength is enforced here; the remaining
   // constraints (max length, uppercase, lowercase, digit, special char) will be
@@ -311,21 +279,6 @@ export default function AccountSettings() {
         </Formik>
       </passwordModal.Provider>
 
-      {photoToCrop && (
-        <ProfilePhotoCropModal
-          file={photoToCrop}
-          onCancel={() => setPhotoToCrop(null)}
-          onSave={(photo) => {
-            setPhotoToCrop(null);
-            const formData = new FormData();
-            formData.append("file", photo);
-            void changeProfileImage(() =>
-              fetch(PROFILE_IMAGE_API, { method: "POST", body: formData })
-            );
-          }}
-        />
-      )}
-
       <Section gap={8}>
         <SettingsSection title={t("profile.title")}>
           <InputHorizontal
@@ -333,66 +286,35 @@ export default function AccountSettings() {
             description={t("profile.photo.description")}
             center
           >
-            {/* Beside its button: as a child of the page body it takes a
-                gap of the body, which moves the page down. */}
-            {photoFileInput}
-            <Dropdown
-              open={isPhotoMenuOpen}
-              onOpenChange={setIsPhotoMenuOpen}
-              disabled={!profileImageUrl || isPhotoBusy}
-              width={40}
-              align="end"
-            >
-              <Dropdown.Trigger asChild>
-                <AvatarButton
+            <InputImage
+              src={profileImageUrl}
+              size={PROFILE_PHOTO_SIZE_PX}
+              aria-label={
+                profileImageUrl
+                  ? t("profile.photo.editButton.ariaLabel")
+                  : t("profile.photo.uploadButton.ariaLabel")
+              }
+              placeholder={
+                <UserAvatar
+                  name={getUserAddressedName(user)}
+                  email={getUserEmail(user)}
+                  imageUrl={null}
                   size={PROFILE_PHOTO_SIZE_PX}
-                  busy={isPhotoBusy}
-                  {...(profileImageUrl
-                    ? {
-                        "aria-label": t("profile.photo.editButton.ariaLabel"),
-                      }
-                    : {
-                        "aria-label": t("profile.photo.uploadButton.ariaLabel"),
-                        "aria-haspopup": undefined,
-                        "aria-expanded": undefined,
-                        "aria-controls": undefined,
-                        onClick: () => {
-                          if (!isPhotoBusy) openPhotoPicker();
-                        },
-                      })}
-                >
-                  <UserAvatar
-                    name={getUserAddressedName(user)}
-                    email={getUserEmail(user)}
-                    imageUrl={profileImageUrl}
-                    size={PROFILE_PHOTO_SIZE_PX}
-                  />
-                </AvatarButton>
-              </Dropdown.Trigger>
-              <Dropdown.Data
-                label={t("profile.photo.menu.label")}
-                items={[
-                  {
-                    kind: "action",
-                    id: "replace",
-                    icon: SvgImage,
-                    title: t("profile.photo.menu.replace.label"),
-                    onSelect: openPhotoPicker,
-                  },
-                  {
-                    kind: "action",
-                    id: "remove",
-                    icon: SvgTrash,
-                    danger: true,
-                    title: t("profile.photo.menu.remove.label"),
-                    onSelect: () =>
-                      void changeProfileImage(() =>
-                        fetch(PROFILE_IMAGE_API, { method: "DELETE" })
-                      ),
-                  },
-                ]}
-              />
-            </Dropdown>
+                />
+              }
+              onChange={(photo) => {
+                const formData = new FormData();
+                formData.append("file", photo);
+                return changeProfileImage(() =>
+                  fetch(PROFILE_IMAGE_API, { method: "POST", body: formData })
+                );
+              }}
+              onRemove={() =>
+                changeProfileImage(() =>
+                  fetch(PROFILE_IMAGE_API, { method: "DELETE" })
+                )
+              }
+            />
           </InputHorizontal>
           <ProfileFields />
           {user?.password_configured && (

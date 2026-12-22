@@ -29,6 +29,7 @@ class AgentEventType(str, Enum):
     TOOL_UPDATE = "tool_update"
     TOOL_END = "tool_end"
     TOOL_RESULT_AMENDED = "tool_result_amended"
+    CONTEXT_COMPACTED = "context_compacted"
 
 
 class _Event(BaseModel):
@@ -127,6 +128,13 @@ class ToolResultAmendedEvent(_MessageEvent):
     display_name: str | None = None
 
 
+class ContextCompactedEvent(_AgentEvent):
+    """The run replaced older history with a summary or cut it, so later
+    requests do not send it."""
+
+    type: Literal[AgentEventType.CONTEXT_COMPACTED] = AgentEventType.CONTEXT_COMPACTED
+
+
 AgentEvent = Annotated[
     AgentStartEvent
     | AgentSuspendedEvent
@@ -139,6 +147,7 @@ AgentEvent = Annotated[
     | ToolStartEvent
     | ToolUpdateEvent
     | ToolEndEvent
-    | ToolResultAmendedEvent,
+    | ToolResultAmendedEvent
+    | ContextCompactedEvent,
     Field(discriminator="type"),
 ]

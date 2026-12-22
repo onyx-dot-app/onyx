@@ -10,7 +10,7 @@ dependencies:
   version: 3.11.0
 - name: ingress-nginx
   repository: https://kubernetes.github.io/ingress-nginx
-  version: 4.13.3
+  version: 4.13.9
 - name: redis-operator
   repository: https://ot-container-kit.github.io/helm-charts
   version: 0.24.0
@@ -20,5 +20,5 @@ dependencies:
 - name: minio
   repository: https://charts.min.io/
   version: 5.4.0
-digest: sha256:c3284593b47622c462d629cad10174331ae5c62f63eabebbdc44848400a13ddf
-generated: "2026-11-30T15:52:32.046854-06:00"
+digest: sha256:9ddeee7fad08eab9a591c3e96da8e9626e8a09794ee9f29e574287bd53859efb
+generated: "2026-12-21T13:11:16.213387-08:00"

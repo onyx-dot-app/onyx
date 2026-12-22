@@ -735,6 +735,9 @@ The runtime summarizes the history in transcript batches instead when one of the
 - The request raises an error, or the reply has tool calls, no text, or an error, aborted or length stop reason.
 - The reply is longer than 1.5 times the summary target, or the summary does not make the context smaller.
 
+When the runtime sets a new checkpoint (a summary or a cut), it publishes `ContextCompactedEvent`.
+Chat streams it as a `context_compaction` packet for the top-level response.
+
 A caller that compacts only to save cache writes passes `batch_fallback=False`; it then gets `ContextLimitError` instead of transcript batches.
 Chat compaction before the prompt cache expires does this (`onyx/chat/COMPRESSION.md`).
 

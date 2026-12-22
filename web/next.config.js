@@ -192,6 +192,12 @@ const nextConfig = {
         destination: "/admin/integrations",
         permanent: false,
       },
+      // Sandbox status moved into Service Status.
+      {
+        source: "/admin/sandbox",
+        destination: "/admin/service-status",
+        permanent: false,
+      },
       {
         source: "/admin/openapi-actions",
         destination: "/admin/integrations",
@@ -515,6 +521,13 @@ module.exports = (phase) => {
                 destination: `${
                   process.env.MCP_INTERNAL_URL || "http://127.0.0.1:8090"
                 }/.well-known/oauth-protected-resource/:path*`,
+              },
+              // A deployment's reverse proxy sends /scim to the API server.
+              {
+                source: "/scim/:path*",
+                destination: `${
+                  process.env.INTERNAL_URL || "http://localhost:8080"
+                }/scim/:path*`,
               },
               ...(await nextConfig.rewrites()),
             ];

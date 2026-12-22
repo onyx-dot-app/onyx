@@ -28,6 +28,8 @@ export interface UseImageDropzoneReturn {
   getInputProps: ReturnType<typeof useDropzone>["getInputProps"];
   /** The hidden file input, for callers that render no raw `<input>` */
   fileInput: ReactElement;
+  /** The file picker of the operating system is open. */
+  isFileDialogActive: boolean;
   /** Programmatically open the file picker (for click-to-edit) */
   openFilePicker: () => void;
 }
@@ -53,7 +55,13 @@ export function useImageDropzone({
     [onImageAccepted, onImageRejected]
   );
 
-  const { getRootProps, getInputProps, open, isDragActive } = useDropzone({
+  const {
+    getRootProps,
+    getInputProps,
+    open,
+    isDragActive,
+    isFileDialogActive,
+  } = useDropzone({
     onDrop,
     accept,
     multiple: false,
@@ -64,6 +72,7 @@ export function useImageDropzone({
 
   return {
     isDragActive,
+    isFileDialogActive,
     getRootProps,
     getInputProps,
     fileInput: createElement("input", getInputProps()),

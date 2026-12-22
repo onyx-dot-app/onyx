@@ -129,7 +129,7 @@ func (r *settingsResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			},
 			"search_ui_enabled": schema.BoolAttribute{
 				Optional:            true,
-				MarkdownDescription: "Enable Search Mode in the UI (Business+ tier).",
+				MarkdownDescription: "Enable Search Mode in the UI (Enterprise tier).",
 			},
 			"auto_detect_search_filters": schema.BoolAttribute{
 				Optional:            true,
@@ -158,7 +158,7 @@ func (r *settingsResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			"llm_gateway_enabled": schema.BoolAttribute{
 				Optional: true,
 				MarkdownDescription: "Allow direct model API access through the LLM gateway (`/api/gateway`) " +
-					"for external tools. A change needs the Business or Enterprise tier. Needs Onyx v5.0.0 or later.",
+					"for external tools. A change needs the Enterprise tier. Needs Onyx v5.0.0 or later.",
 			},
 			"embedding_rate_limit_requests": schema.Int64Attribute{
 				Optional: true,
@@ -235,7 +235,7 @@ func (r *settingsResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			},
 			"tier": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "Resolved license tier: `community`, `business`, or `enterprise` (read-only).",
+				MarkdownDescription: "Resolved license tier: `community` or `enterprise` (read-only). An older Onyx server can also report `business`.",
 			},
 			"ee_features_enabled": schema.BoolAttribute{
 				Computed:            true,

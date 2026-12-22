@@ -5,7 +5,7 @@ import os
 import requests
 
 
-def create_new_chat_session(onyx_url: str, api_key: str | None) -> int:
+def create_new_chat_session(onyx_url: str, api_key: str | None) -> str:
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else None
     session_endpoint = onyx_url + "/api/chat/create-chat-session"
 
@@ -30,26 +30,29 @@ def process_question(onyx_url: str, question: str, api_key: str | None) -> None:
     data = {
         "message": question,
         "chat_session_id": chat_session_id,
-        "parent_message_id": None,
-        "file_descriptors": [],
-        "prompt_id": 0,
-        "search_doc_ids": None,
-        "retrieval_options": {
-            "real_time": True,
-            "enable_auto_detect_filters": False,
-            "filters": {},
-        },
     }
 
-    with requests.post(message_endpoint, headers=headers, json=data) as response:
+    with requests.post(
+        message_endpoint, headers=headers, json=data, stream=True
+    ) as response:
         response.raise_for_status()
 
-        for packet in response.iter_lines():
-            response_text = json.loads(packet.decode())
-            new_token = response_text.get("answer_piece")
+        for line in response.iter_lines():
+            if not line:
+                continue
+            packet = json.loads(line)
 
-            if new_token:
-                print(new_token, end="", flush=True)
+            if packet.get("error"):
+                raise RuntimeError(packet["error"])
+
+            # Metadata lines, such as the message IDs, have no "obj".
+            obj = packet.get("obj", {})
+            if obj.get("type") == "message_start":
+                print()
+            elif obj.get("type") == "message_delta":
+                print(obj["content"], end="", flush=True)
+
+    print()
 
 
 if __name__ == "__main__":

@@ -96,10 +96,14 @@
   "mcpOAuth": {
     "consent": {
       "title": "Se connecter à Onyx",
-      "request": "Autoriser {clientName} à rechercher dans Onyx ?",
+      "request": "Autoriser l'application non vérifiée {clientName} à rechercher dans Onyx ?",
+      "unverifiedTitle": "Onyx n'a pas vérifié cette application",
+      "unverifiedDescription": "Autorisez-la uniquement si vous avez lancé cette connexion vous-même.",
+      "sendsAccessTo": "Envoie l'accès à : {host}",
+      "nameFromApp": "L'application a choisi ce nom elle-même.",
+      "nameFromHost": "Le nom de l'application vient de {host}.",
       "account": "Connecté en tant que {email}",
       "workspace": "Espace de travail : {workspaceName}",
-      "appAddress": "Adresse de l'application : {origin}",
       "access": "Lire les résultats des documents auxquels vous avez accès. Utiliser la recherche web et ouvrir des pages web. Lire votre historique de discussions. Exécuter vos compétences dans de nouvelles discussions.",
       "allow": "Autoriser l'accès",
       "deny": "Refuser",
@@ -120,6 +124,7 @@
       "empty": "Aucune application connectée.",
       "loading": "Chargement des applications connectées...",
       "expires": "Expire le {date}",
+      "sendsAccessTo": "Envoie l'accès à : {host}",
       "disconnect": "Déconnecter",
       "disconnectAriaLabel": "Déconnecter {clientName}",
       "pending": "Déconnexion en cours...",
@@ -645,6 +650,9 @@
         "youtrack": {
           "description": "Suivi des tickets et gestion de projets"
         },
+        "dealcloud": {
+          "description": "Transactions, entreprises et contacts"
+        },
         "canvas": {
           "description": "Cours, pages et annonces"
         },
@@ -997,17 +1005,10 @@
         }
       },
       "checkout": {
-        "adjustPlan": {
-          "label": "Ajuster le forfait"
-        },
         "annual": {
           "label": "Annuel"
         },
-        "annualBadge": {
-          "label": "Économisez 20 %"
-        },
         "billingCycle": {
-          "description": "après votre essai gratuit d'un mois",
           "title": "Cycle de facturation"
         },
         "continueToPayment": {
@@ -1022,21 +1023,15 @@
         "monthly": {
           "label": "Mensuel"
         },
-        "perSeatMonth": {
-          "label": "par place/mois"
-        },
         "plan": {
-          "title": "Business"
-        },
-        "price": {
-          "label": "{price} $"
+          "title": "Renouveler le forfait Enterprise"
         },
         "seats": {
           "description": "{count, plural, one {# place minimum requise pour vos utilisateurs et vos comptes Slack actuels.} other {# places minimum requises pour vos utilisateurs et vos comptes Slack actuels.}}",
           "title": "Places"
         },
-        "trialBilling": {
-          "text": "Vous serez facturé le <value>{date}</value> après la fin de votre essai gratuit d'un mois."
+        "cancel": {
+          "label": "Annuler"
         }
       },
       "downgrade": {
@@ -1099,6 +1094,9 @@
         },
         "viewPlans": {
           "title": "Voir les forfaits"
+        },
+        "renewPlan": {
+          "title": "Renouveler le forfait"
         }
       },
       "info": {
@@ -1213,24 +1211,6 @@
         }
       },
       "plans": {
-        "business": {
-          "button": {
-            "label": "Choisir le forfait Business"
-          },
-          "description": "par place/mois avec facturation annuelle\nou 25 $ par place avec facturation mensuelle",
-          "features": {
-            "apiKeys": "Clés d'API de compte de service",
-            "documentPermissions": "Héritage des autorisations des documents",
-            "encryption": "Chiffrement des secrets",
-            "queryHistory": "Historique des requêtes et tableau de bord d'utilisation",
-            "rbac": "Contrôle d'accès basé sur les rôles (RBAC)",
-            "selfHosting": "Auto-hébergement (facultatif)",
-            "theming": "Thèmes personnalisés"
-          },
-          "featuresPrefix": "Accomplissez plus de travail grâce à l'IA pour votre équipe.",
-          "pricing": "20 $",
-          "title": "Business"
-        },
         "card": {
           "ariaLabel": "Carte du forfait {plan}"
         },
@@ -1250,13 +1230,17 @@
             "scim": "SCIM / Synchronisation des groupes",
             "support": "SLA Enterprise et assistance prioritaire",
             "usageLimits": "Limites d'utilisation configurables",
-            "whiteLabeling": "Marque blanche complète"
+            "whiteLabeling": "Marque blanche complète",
+            "apiKeys": "Clés d'API de compte de service",
+            "documentPermissions": "Héritage des autorisations des documents",
+            "encryption": "Chiffrement des secrets",
+            "queryHistory": "Historique des requêtes et tableau de bord d'utilisation",
+            "rbac": "Contrôle d'accès basé sur les rôles (RBAC)",
+            "selfHosting": "Auto-hébergement (facultatif)",
+            "theming": "Thèmes personnalisés"
           },
-          "featuresPrefix": "Tout ce qui est inclus dans le forfait Business, plus :",
+          "featuresPrefix": "Accomplissez plus de travail grâce à l'IA pour votre équipe.",
           "title": "Enterprise"
-        },
-        "includedInPlan": {
-          "label": "Inclus dans votre forfait"
         }
       },
       "seats": {
@@ -1303,9 +1287,6 @@
         }
       },
       "subscription": {
-        "businessPlan": {
-          "name": "Forfait Business"
-        },
         "connectToStripe": {
           "label": "Se connecter à Stripe"
         },
@@ -1333,6 +1314,9 @@
         "syncing": {
           "label": "Synchronisation..."
         },
+        "trial": {
+          "subtitle": "Essai gratuit"
+        },
         "trialDays": {
           "subtitle": "L'essai se termine dans {days} jours. Paiement requis le {date}"
         },
@@ -1342,23 +1326,22 @@
         "trialTomorrow": {
           "subtitle": "L'essai se termine demain. Paiement requis le {date}"
         },
-        "upgradeNow": {
-          "label": "Mettre à niveau maintenant"
-        },
-        "upgrading": {
-          "label": "Mise à niveau..."
-        },
         "validUntil": {
           "subtitle": "Valable jusqu'au {date}"
         },
         "viewPlanDetails": {
           "label": "Voir les détails du forfait"
+        },
+        "renewPlan": {
+          "label": "Renouveler le forfait"
+        },
+        "trialEnds": {
+          "subtitle": "L'essai se termine le {date}"
         }
       },
       "toasts": {
-        "endTrialFailed": "Échec de la fin de l'essai",
         "licenseSyncFailed": "La synchronisation de la licence a échoué",
-        "paymentMethodRequired": "Ajoutez d'abord un moyen de paiement, puis réessayez la mise à niveau.",
+        "portalFailed": "Impossible d'ouvrir le portail de facturation",
         "syncLicenseFailed": "Échec de la synchronisation de la licence"
       }
     },
@@ -2977,6 +2960,19 @@
             }
           }
         },
+        "dealcloud": {
+          "description": "Configurer le connecteur DealCloud",
+          "fields": {
+            "base_url": {
+              "label": "URL du site DealCloud",
+              "description": "L'adresse de votre site DealCloud, par ex. https://example.dealcloud.com."
+            },
+            "entry_types": {
+              "label": "Objets",
+              "description": "Noms d'API des objets à indexer (par ex. Company, Deal). Laissez vide pour indexer tous les objets que l'utilisateur d'API peut lire, sauf Attachment."
+            }
+          }
+        },
         "github": {
           "description": "Configurer le connecteur GitHub",
           "fields": {
@@ -4213,6 +4209,7 @@
         "secretAccessKey": "Clé d'accès secrète {source}",
         "accountId": "ID de compte {source}",
         "apiToken": "Jeton d'API",
+        "apiKey": "Clé d'API {source}",
         "clientId": "ID client {source}",
         "clientSecret": "Secret client {source}",
         "clientToken": "Jeton client {source}",
@@ -4272,6 +4269,7 @@
         "jiraUserEmail": "Obligatoire pour Jira Cloud.",
         "lumappsServiceUser": "L'utilisateur au nom duquel indexer.",
         "youtrackToken": "Un jeton permanent d'un utilisateur YouTrack qui peut lire tous les projets à indexer. Créez-le dans votre profil YouTrack, sous Sécurité du compte.",
+        "dealcloudApiKey": "La clé d'API d'un utilisateur DealCloud qui peut lire tous les objets à indexer. Activez-la et copiez-la dans le profil DealCloud de l'utilisateur, sous API Key. Le groupe de l'utilisateur doit avoir la capacité API.",
         "azureDatalakeAccountKey": "Dans le portail Azure, ouvrez le compte de stockage, puis Sécurité + mise en réseau, puis Clés d'accès.",
         "smbDomain": "Facultatif. Le nom NetBIOS ou DNS du domaine Active Directory. Laissez vide pour un compte local du serveur de fichiers.",
         "smbKerberosRealm": "Le nom DNS du domaine Active Directory en majuscules, par exemple CORP.EXAMPLE.COM.",
@@ -7205,6 +7203,13 @@
     },
     "scim": {
       "card": {
+        "baseUrl": {
+          "copy": {
+            "tooltip": "Copier l'URL de base SCIM"
+          },
+          "description": "Saisissez cette URL dans les paramètres SCIM de votre fournisseur d'identité.",
+          "title": "URL de base SCIM"
+        },
         "connected": {
           "label": "Connecté"
         },
@@ -7816,10 +7821,6 @@
         "deleteFailedWithDetail": "Échec de la suppression de la clé d'API : {detail}",
         "regenerateFailed": "Échec de la régénération de la clé d'API.",
         "regenerateFailedWithDetail": "Échec de la régénération de la clé d'API : {detail}"
-      },
-      "trialNotice": {
-        "description": "Les comptes d'essai ne comprennent pas l'accès par clé d'API. Achetez un abonnement payant pour débloquer cette fonctionnalité.",
-        "title": "Passez à un forfait payant pour créer des clés d'API."
       }
     },
     "shared": {
@@ -8248,7 +8249,7 @@
         "button": {
           "label": "Ajouter un fournisseur"
         },
-        "gatedTooltip": "L'activation de plusieurs fournisseurs SSO est disponible avec le forfait Business ou Enterprise."
+        "gatedTooltip": "L'activation de plusieurs fournisseurs SSO est disponible avec le forfait Enterprise."
       },
       "copyRedirectUri": {
         "tooltip": "Copier l'URI de redirection"
@@ -8732,10 +8733,7 @@
         "label": "Sous-titre de la page de connexion"
       },
       "logo": {
-        "label": "Logo de l'application",
-        "updateButton": {
-          "label": "Mettre à jour"
-        }
+        "label": "Logo de l'application"
       },
       "logoStyle": {
         "both": {
@@ -9523,7 +9521,7 @@
           "description": "Lorsque cette option est désactivée, tous les points de terminaison de la passerelle rejettent les requêtes, les jetons existants cessent de fonctionner et la portée de la passerelle est masquée dans le sélecteur de jetons."
         }
       },
-      "tierTooltip": "LLM Gateway nécessite le forfait Business ou Enterprise.",
+      "tierTooltip": "LLM Gateway nécessite le forfait Enterprise.",
       "scopeNote": {
         "title": "Chaque utilisateur configure son propre jeton et les détails de connexion sous Paramètres → Accès tiers → LLM Gateway."
       },
@@ -10728,46 +10726,56 @@
         "runningCount": "{running} sur {concurrency}",
         "runningTask": "{task} · {age}",
         "reserved": "{count} prises, non démarrées"
-      }
-    },
-    "sandboxStatus": {
-      "page": {
-        "description": "Indique où s'exécutent les outils sandbox du chat et pourquoi les chats ne les reçoivent pas.",
+      },
+      "sandbox": {
+        "title": "Sandbox du chat",
         "loadFailed": "Impossible de charger l'état du sandbox.",
         "refreshFailed": "Impossible d'actualiser l'état du sandbox",
-        "refreshFailedDescription": "La page affiche le dernier état lu. Elle réessaie toutes les 20 secondes."
-      },
-      "summary": {
-        "toolsOffered": "Les outils sandbox du chat sont activés",
-        "toolsOff": "Les outils sandbox du chat sont désactivés",
-        "toolsOfferedDescription": "Au moins un nœud sandbox est actif et possède le modèle du sandbox.",
-        "runtime": "Environnement : {runtime}",
-        "template": "Modèle : {template}",
-        "noTemplate": "Modèle : non défini",
-        "toolsOfferedAlwaysDescription": "L'environnement est firecracker, donc les chats reçoivent toujours les outils. Un sandbox ne démarre pas si aucun nœud ne le sert."
-      },
-      "reasons": {
-        "runtimeWithoutFirecracker": "L'environnement du sandbox n'est pas Firecracker. Définissez l'environnement sur auto ou firecracker dans un cluster avec des nœuds KVM.",
-        "templateNotConfigured": "Aucun modèle de sandbox n'est défini (SANDBOX_FC_TEMPLATE).",
-        "noRegisteredNode": "Aucun nœud sandbox n'est enregistré. Ajoutez des nœuds KVM avec le label onyx.app/kvm=true.",
-        "noLiveNodeWithTemplate": "Aucun nœud sandbox actif ne possède le modèle du sandbox. Vérifiez les pods de l'agent hôte et leurs rapports.",
-        "nodeStateUnreadable": "Impossible de lire l'état des nœuds sandbox."
-      },
-      "nodes": {
-        "title": "Nœuds",
-        "empty": "Aucun nœud sandbox n'est enregistré.",
-        "live": "Actif",
-        "stale": "Aucun rapport",
-        "draining": "En vidage",
-        "hasTemplate": "Modèle prêt",
-        "noTemplate": "Aucun modèle",
-        "neverReported": "Aucun rapport pour l'instant",
-        "lastReport": "Dernier rapport il y a {seconds, plural, one {# seconde} other {# secondes}}",
-        "agentVersion": "Version de l'agent : {version}",
-        "vms": "{count, plural, one {# VM} other {# VM}}",
-        "vmsOfCap": "{count, plural, one {# VM} other {# VM}} sur {cap}",
-        "templates": "Modèles : {templates}",
-        "noTemplates": "Aucun modèle"
+        "refreshFailedDescription": "La page affiche le dernier état lu. Elle réessaie toutes les 20 secondes.",
+        "summary": {
+          "status": "État de la sandbox",
+          "toolsOn": "Outils disponibles",
+          "toolsOff": "Outils désactivés",
+          "firecrackerDescription": "Au moins un nœud sandbox est actif et possède le modèle du sandbox.",
+          "firecrackerAlwaysDescription": "L'environnement est firecracker, donc les chats reçoivent toujours les outils. Un sandbox ne démarre pas si aucun nœud ne le sert.",
+          "containerDescription": "Les nouvelles sandboxes s'exécutent comme conteneurs dans le cluster.",
+          "template": "Modèle : {template}",
+          "noTemplate": "Modèle : non défini",
+          "runtime": "Environnement",
+          "backend": "Backend de la sandbox",
+          "backendFirecracker": "VM Firecracker",
+          "backendContainer": "Conteneurs",
+          "backendNone": "Aucun",
+          "liveNodes": "Nœuds actifs",
+          "ofTotal": "sur {total}",
+          "vms": "VM sur les nœuds actifs",
+          "vmsUnreported": "{count, plural, one {# nœud sans rapport} other {# nœuds sans rapport}}"
+        },
+        "reasons": {
+          "runtimeWithoutFirecracker": "L'environnement du sandbox n'est pas Firecracker. Définissez l'environnement sur auto ou firecracker dans un cluster avec des nœuds KVM.",
+          "templateNotConfigured": "Aucun modèle de sandbox n'est défini (SANDBOX_FC_TEMPLATE).",
+          "noRegisteredNode": "Aucun nœud sandbox n'est enregistré. Ajoutez des nœuds KVM avec le label onyx.app/kvm=true.",
+          "noLiveNodeWithTemplate": "Aucun nœud sandbox actif ne possède le modèle du sandbox. Vérifiez les pods de l'agent hôte et leurs rapports.",
+          "nodeStateUnreadable": "Impossible de lire l'état des nœuds sandbox.",
+          "nodesDraining": "Chaque nœud de sandbox actif avec le modèle est en cours de vidage. Un nœud en cours de vidage n'accepte aucune nouvelle sandbox."
+        },
+        "nodes": {
+          "title": "Nœuds de la sandbox",
+          "empty": "Aucun nœud sandbox n'est enregistré.",
+          "vms": "VM",
+          "lastReport": "Dernier rapport",
+          "copyName": "Copier le nom du nœud ({name})",
+          "live": "Actif",
+          "stale": "Aucun rapport",
+          "draining": "En vidage",
+          "hasTemplate": "Modèle prêt",
+          "noTemplate": "Aucun modèle",
+          "neverReported": "Aucun rapport pour l'instant",
+          "agentVersion": "Version de l'agent : {version}",
+          "ofCap": "sur {cap}",
+          "templates": "Modèles : {templates}",
+          "noTemplates": "Aucun modèle"
+        }
       }
     },
     "skillPublishing": {
@@ -11690,7 +11698,7 @@
       },
       "longTerm": {
         "company": {
-          "description": "Business ou Enterprise, parlez-nous",
+          "description": "Enterprise, parlez-nous",
           "title": "Onyx pour votre entreprise"
         },
         "compare": {
@@ -12293,6 +12301,9 @@
         },
         "approvalExpired": {
           "text": "L’exécution planifiée s’est arrêtée, car personne n’a répondu à temps à sa demande d’approbation."
+        },
+        "contextCompacted": {
+          "text": "Contexte compacté"
         }
       },
       "callout": {
@@ -14346,9 +14357,9 @@
       },
       "paymentReminder": {
         "billingButton": {
-          "label": "Mettre à jour les informations de facturation"
+          "label": "Voir les forfaits et la facturation"
         },
-        "text": "**Attention :** votre période d'essai se termine dans moins de 5 jours et aucun moyen de paiement n'a été ajouté."
+        "text": "**Attention :** votre période d'essai se termine dans moins de 5 jours. Contactez l'équipe commerciale pour conserver votre espace de travail."
       }
     },
     "agentAvatar": {
@@ -14497,7 +14508,7 @@
     "errorPages": {
       "accessRestricted": {
         "billingAdminHint": {
-          "text": "Si vous êtes l'administrateur, rendez-vous sur la page <billingLink>Facturation admin</billingLink> pour {hadLicense, select, true {renouveler} other {activer}} votre licence, inscrivez-vous via Stripe ou contactez <supportLink>support@onyx.app</supportLink> pour toute question de facturation."
+          "text": "Si vous êtes l'administrateur, rendez-vous sur la page <billingLink>Facturation admin</billingLink> pour {hadLicense, select, true {renouveler} other {activer}} votre licence, contactez l'équipe commerciale pour obtenir une licence ou contactez <supportLink>support@onyx.app</supportLink> pour toute question de facturation."
         },
         "downgradeButton": {
           "label": "Passer à Community"
@@ -14544,6 +14555,15 @@
         },
         "updatePayment": {
           "description": "Pour rétablir votre accès et continuer à profiter des fonctionnalités puissantes de {appName}, veuillez mettre à jour vos informations de paiement."
+        },
+        "contactSalesButton": {
+          "label": "Contacter le service commercial"
+        },
+        "contactAdmin": {
+          "description": "Demandez à l'administrateur de votre espace de travail de rétablir l'accès à {appName}."
+        },
+        "contactSales": {
+          "description": "Pour continuer à utiliser {appName}, contactez notre équipe commerciale afin de mettre en place un abonnement."
         }
       },
       "configError": {
@@ -14845,10 +14865,6 @@
     "plans": {
       "free": {
         "title": "Offre gratuite"
-      },
-      "business": {
-        "title": "Offre Business",
-        "tooltip": "Cette fonctionnalité est disponible uniquement dans la [version Business ou Enterprise d'Onyx](/admin/billing)."
       },
       "enterprise": {
         "title": "Offre Enterprise",
@@ -15694,11 +15710,25 @@
       "select": "Sélectionner un fichier"
     },
     "inputImage": {
-      "alt": "Image",
-      "dropRejected": "Fichier refusé",
+      "upload": "Téléverser une image",
       "edit": "Modifier l'image",
+      "editButton": "Modifier",
+      "replace": "Remplacer l'image",
       "remove": "Supprimer l'image",
-      "upload": "Téléverser une image"
+      "options": "Options de l'image",
+      "invalidType": "Choisissez une image PNG, JPEG ou WebP.",
+      "tooLarge": "Choisissez une image de 10 Mo maximum.",
+      "loadFailed": "Impossible d'ouvrir l'image. Réessayez.",
+      "saveFailed": "Impossible d'enregistrer l'image. Réessayez.",
+      "cropTitle": "Recadrer l'image",
+      "cropDescription": "Faites glisser ou utilisez les touches fléchées pour repositionner. Utilisez le curseur ou la molette pour zoomer.",
+      "cropArea": "Zone de recadrage",
+      "zoom": "Zoom",
+      "zoomIn": "Zoom avant",
+      "zoomOut": "Zoom arrière",
+      "reset": "Réinitialiser",
+      "cancel": "Annuler",
+      "save": "Enregistrer"
     },
     "keyValue": {
       "addLine": "Ajouter une ligne",
@@ -15885,10 +15915,6 @@
         "copyButton": "Copier le jeton",
         "description": "Enregistrez ce jeton avant de continuer. Il ne sera plus affiché.",
         "title": "Jeton d'accès"
-      },
-      "upsell": {
-        "description": "Les jetons d'accès nécessitent un abonnement payant actif.",
-        "upgradeButton": "Mettre à niveau le forfait"
       }
     },
     "appearance": {
@@ -16198,10 +16224,6 @@
         }
       },
       "photo": {
-        "errors": {
-          "tooLarge": "Choisissez une image de 10 Mo maximum.",
-          "invalidType": "Choisissez une image PNG, JPEG ou WebP."
-        },
         "description": "PNG, JPEG ou WebP, jusqu’à 10 Mo.",
         "toasts": {
           "updateFailed": "Impossible de mettre à jour votre photo de profil. Réessayez."
@@ -16212,40 +16234,6 @@
         },
         "uploadButton": {
           "ariaLabel": "Importer une photo de profil"
-        },
-        "menu": {
-          "label": "Options de la photo de profil",
-          "replace": {
-            "label": "Remplacer la photo"
-          },
-          "remove": {
-            "label": "Supprimer"
-          }
-        },
-        "cropModal": {
-          "title": "Recadrer la photo",
-          "description": "Faites glisser ou utilisez les touches fléchées pour repositionner. Utilisez le curseur ou la molette pour zoomer.",
-          "area": {
-            "ariaLabel": "Zone de recadrage"
-          },
-          "zoom": {
-            "ariaLabel": "Zoom"
-          },
-          "zoomIn": {
-            "ariaLabel": "Zoom avant"
-          },
-          "zoomOut": {
-            "ariaLabel": "Zoom arrière"
-          },
-          "reset": {
-            "label": "Réinitialiser"
-          },
-          "cancel": {
-            "label": "Annuler"
-          },
-          "save": {
-            "label": "Enregistrer"
-          }
         }
       },
       "preferredName": {
@@ -16470,9 +16458,6 @@
         },
         "serviceStatus": {
           "label": "État du service"
-        },
-        "sandboxStatus": {
-          "label": "État du sandbox"
         },
         "aiProviders": {
           "label": "Fournisseurs d'IA"

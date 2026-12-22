@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from onyx.agents.events import (
     AgentEndEvent,
     AgentEvent,
+    ContextCompactedEvent,
     InputEndedEvent,
     InputRequiredEvent,
     MessageEndEvent,
@@ -73,6 +74,7 @@ from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.streaming_models import (
     APPROVAL_EXPIRED,
     AWAITING_USER,
+    ContextCompaction,
     IntegrationConnected,
     OverallStop,
     Packet,
@@ -556,6 +558,12 @@ class ResponsePresenter:
                     event.display_name if amended else None,
                 )
             output = tool.amend(event.result) if amended else tool.consume(event)
+        elif isinstance(event, ContextCompactedEvent):
+            # The chat shows only the response's own compactions.
+            if event.parent_run_id is None:
+                output.append(
+                    Packet(placement=Placement(turn_index=0), obj=ContextCompaction())
+                )
         elif isinstance(event, AgentEndEvent):
             for key in tuple(self.tools):
                 if key[0] == event.run_id:

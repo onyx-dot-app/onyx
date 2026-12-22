@@ -37,6 +37,8 @@ import { useOpalStrings } from "@opal/strings";
 
 const SCROLL_POSITION_PREFIX = "opal-sidebar-scroll-";
 const SIDEBAR_LOGO_HEIGHT_PX = 24;
+/** The height of the sidebar's brand row, set on the railed column. */
+const BRAND_HEIGHT_VAR = "--sidebar-brand-height";
 /** Hover time on a rail tab before its sidebar peeks, so a pointer passing
  * over the rail opens nothing. */
 const PEEK_OPEN_DELAY_MS = 120;
@@ -725,6 +727,43 @@ type SidebarHeaderProps = SidebarHeaderBrandingProps & {
   children?: React.ReactNode;
 };
 
+/** The brand row whose height each railed column shows now. */
+const railBrandPublisher = new WeakMap<HTMLElement, HTMLElement>();
+
+/**
+ * Publishes the brand row's height on the railed column, so the rail's top
+ * slot is as tall and the rail's tabs start level with the sidebar's. A
+ * hidden header (a kept page) measures zero and publishes nothing. When the
+ * header that published the value goes, the value goes too, and the slot
+ * falls back to the logo height. A hidden header that goes does not remove
+ * the value of the header on show.
+ */
+function useRailBrandHeight(brand: HTMLElement | null) {
+  useLayoutEffect(() => {
+    const host = brand?.closest<HTMLElement>("[data-railed]");
+    if (!brand || !host) return;
+
+    const update = () => {
+      const { height } = brand.getBoundingClientRect();
+      if (height > 0) {
+        host.style.setProperty(BRAND_HEIGHT_VAR, `${height}px`);
+        railBrandPublisher.set(host, brand);
+      }
+    };
+    update();
+
+    const observer = new ResizeObserver(update);
+    observer.observe(brand);
+    return () => {
+      observer.disconnect();
+      if (railBrandPublisher.get(host) === brand) {
+        railBrandPublisher.delete(host);
+        host.style.removeProperty(BRAND_HEIGHT_VAR);
+      }
+    };
+  }, [brand]);
+}
+
 function SidebarHeader(props: SidebarHeaderProps) {
   const { showLogoWhenFolded = true, children } = props;
   const foldable = useContext(SidebarFoldableContext);
@@ -737,6 +776,10 @@ function SidebarHeader(props: SidebarHeaderProps) {
 
   const railed = useContext(SidebarRailedContext);
   const foldLabel = folded ? strings.sidebarOpen : strings.sidebarClose;
+  const [railedBrandRow, setRailedBrandRow] = useState<HTMLElement | null>(
+    null
+  );
+  useRailBrandHeight(railedBrandRow);
 
   const closeButton = useMemo(
     () => (
@@ -768,6 +811,7 @@ function SidebarHeader(props: SidebarHeaderProps) {
         {RailedLogo && (
           <div className="opal-sidebar-header__topbar">
             <div
+              ref={setRailedBrandRow}
               className="opal-sidebar-header__railed-brand"
               style={{ minHeight: SIDEBAR_LOGO_HEIGHT_PX }}
             >
@@ -780,6 +824,7 @@ function SidebarHeader(props: SidebarHeaderProps) {
             {props.home ? (
               <a
                 {...props.home.link}
+                ref={setRailedBrandRow}
                 aria-label={props.home.label}
                 className="opal-sidebar-header__railed-brand"
                 data-home=""
@@ -789,6 +834,7 @@ function SidebarHeader(props: SidebarHeaderProps) {
               </a>
             ) : (
               <div
+                ref={setRailedBrandRow}
                 className="opal-sidebar-header__railed-brand"
                 style={{ minHeight: SIDEBAR_LOGO_HEIGHT_PX }}
               >
@@ -940,7 +986,11 @@ function SidebarRail({ logo, footer, children, peekKey }: SidebarRailProps) {
       <div
         className="opal-sidebar-rail__logo"
         data-folded={String(folded)}
-        style={{ height: SIDEBAR_LOGO_HEIGHT_PX }}
+        // As tall as the sidebar's brand row (a name, a "powered by" line), so
+        // the tabs of the rail and of the sidebar start level.
+        style={{
+          height: `var(${BRAND_HEIGHT_VAR}, ${SIDEBAR_LOGO_HEIGHT_PX}px)`,
+        }}
       >
         {folded && <div className="opal-sidebar-rail__mark">{logo}</div>}
         <div

@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { InputHorizontal, Section, toast } from "@opal/layouts";
 import {
   InputSingleSelect,
+  InputSlider,
   InputSwitch,
   InputTextArea,
   Text,
@@ -29,7 +30,6 @@ import { Tier } from "@/lib/tiers/types";
 import { useIsSearchModeAvailable, useSettings } from "@/lib/settings/hooks";
 import {
   ALL_REASONING_STOPS,
-  PaneSlider,
   REASONING_STOP_LABEL_KEYS,
   UNSET_REASONING_STOP,
   reasoningStopIndex,
@@ -41,7 +41,7 @@ export default function ChatPreferencesSettings() {
   const tInputSelect = useTranslations("common.inputSelect");
   const tModelSelector = useTranslations("chat.modelSelector");
   const { user, updatePreferences, updateUserPersonalization } = useUser();
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const searchUiEnabled = useIsSearchModeAvailable();
   const llmManager = useLlmManager();
   const {
@@ -193,33 +193,21 @@ export default function ChatPreferencesSettings() {
             description={t("chats.defaultTemperature.description")}
             withLabel
           >
-            <Section flexDirection="row" width="fit" height="auto" gap={3}>
-              <Section width={8} height="auto">
-                <PaneSlider
-                  compact
-                  value={draftTemperature}
-                  min={0}
-                  max={2}
-                  step={0.1}
-                  onValueChange={setDraftTemperature}
-                  onValueCommit={(value) => {
-                    void updatePreferences(
-                      { temperature_default: value },
-                      "/api/temperature-default"
-                    );
-                  }}
-                />
-              </Section>
-              <Section width={4} height="auto" alignItems="end">
-                <Text
-                  as="p"
-                  font="secondary-mono"
-                  color="text-04"
-                  wordWrap="whitespace-nowrap"
-                >
-                  {draftTemperature.toFixed(1)}
-                </Text>
-              </Section>
+            <Section width={14} height="auto">
+              <InputSlider
+                aria-label={t("chats.defaultTemperature.title")}
+                value={draftTemperature}
+                min={0}
+                max={2}
+                step={0.1}
+                onValueChange={setDraftTemperature}
+                onValueCommit={(value) => {
+                  void updatePreferences(
+                    { temperature_default: value },
+                    "/api/temperature-default"
+                  );
+                }}
+              />
             </Section>
           </InputHorizontal>
         )}
@@ -231,40 +219,24 @@ export default function ChatPreferencesSettings() {
               description={t("chats.defaultReasoningLevel.description")}
               withLabel
             >
-              <Section flexDirection="row" width="fit" height="auto" gap={3}>
-                <Section width={8} height="auto">
-                  <PaneSlider
-                    compact
-                    value={draftEffortStop}
-                    min={0}
-                    max={ALL_REASONING_STOPS.length - 1}
-                    step={1}
-                    onValueChange={setDraftEffortStop}
-                    onValueCommit={(value) => {
-                      void updatePreferences(
-                        {
-                          reasoning_effort_default:
-                            ALL_REASONING_STOPS[value] ?? null,
-                        },
-                        "/api/reasoning-effort-default"
-                      );
-                    }}
-                  />
-                </Section>
-                <Section width={4} height="auto" alignItems="end">
-                  <Text
-                    as="p"
-                    font="secondary-mono"
-                    color="text-04"
-                    wordWrap="whitespace-nowrap"
-                  >
-                    {tModelSelector(
-                      REASONING_STOP_LABEL_KEYS[
-                        ALL_REASONING_STOPS[draftEffortStop] ?? "medium"
-                      ]
-                    )}
-                  </Text>
-                </Section>
+              <Section width={14} height="auto">
+                <InputSlider
+                  aria-label={t("chats.defaultReasoningLevel.title")}
+                  options={ALL_REASONING_STOPS.map((stop) => ({
+                    value: stop,
+                    label: tModelSelector(REASONING_STOP_LABEL_KEYS[stop]),
+                  }))}
+                  value={ALL_REASONING_STOPS[draftEffortStop] ?? "medium"}
+                  onValueChange={(effort) =>
+                    setDraftEffortStop(reasoningStopIndex(effort))
+                  }
+                  onValueCommit={(effort) => {
+                    void updatePreferences(
+                      { reasoning_effort_default: effort },
+                      "/api/reasoning-effort-default"
+                    );
+                  }}
+                />
               </Section>
             </InputHorizontal>
           )}
@@ -378,7 +350,7 @@ export default function ChatPreferencesSettings() {
           />
         </InputHorizontal>
 
-        {businessTier && (
+        {enterpriseTier && (
           <Tooltip
             tooltip={
               searchUiEnabled
@@ -502,36 +474,25 @@ export default function ChatPreferencesSettings() {
           description={t("voice.playbackSpeed.description")}
           withLabel
         >
-          <Section flexDirection="row" width="fit" height="auto" gap={3}>
-            <Section width={8} height="auto">
-              <PaneSlider
-                compact
-                value={draftVoicePlaybackSpeed}
-                min={0.5}
-                max={2}
-                step={0.1}
-                onValueChange={setDraftVoicePlaybackSpeed}
-                onValueCommit={(value) => {
-                  void updatePreferences(
-                    { voice_playback_speed: value },
-                    "/api/voice/settings",
-                    { playback_speed: value }
-                  );
-                }}
-              />
-            </Section>
-            <Section width={4} height="auto" alignItems="end">
-              <Text
-                as="p"
-                font="secondary-mono"
-                color="text-04"
-                wordWrap="whitespace-nowrap"
-              >
-                {t("voice.playbackSpeed.value", {
-                  speed: draftVoicePlaybackSpeed.toFixed(1),
-                })}
-              </Text>
-            </Section>
+          <Section width={14} height="auto">
+            <InputSlider
+              aria-label={t("voice.playbackSpeed.title")}
+              value={draftVoicePlaybackSpeed}
+              min={0.5}
+              max={2}
+              step={0.1}
+              formatValue={(speed) =>
+                t("voice.playbackSpeed.value", { speed: speed.toFixed(1) })
+              }
+              onValueChange={setDraftVoicePlaybackSpeed}
+              onValueCommit={(value) => {
+                void updatePreferences(
+                  { voice_playback_speed: value },
+                  "/api/voice/settings",
+                  { playback_speed: value }
+                );
+              }}
+            />
           </Section>
         </InputHorizontal>
       </SettingsSection>

@@ -152,6 +152,17 @@ def wait_for_future[T](
     return future.result()
 
 
+def wait_before_retry(seconds: float) -> None:
+    """Sleep, but end at the generation deadline or at once on a cancel."""
+    signal = current_cancellation()
+    if isinstance(signal, _DeadlineCancellationSignal):
+        seconds = min(seconds, max(signal.deadline - time.monotonic(), 0.0))
+    woken = threading.Event()
+    with nullcontext() if signal is None else signal.on_cancel(woken.set):
+        woken.wait(seconds)
+    check_cancelled()
+
+
 _P = ParamSpec("_P")
 _T = TypeVar("_T")
 

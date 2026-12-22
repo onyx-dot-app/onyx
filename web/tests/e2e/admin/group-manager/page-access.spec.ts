@@ -33,7 +33,7 @@ const VECTOR_DB_PAGES = [
   ADMIN_ROUTES.INDEXING_STATUS.path,
 ];
 
-/** Also requires Tier.BUSINESS, which the run's license decides. */
+/** Also requires Tier.ENTERPRISE, which the run's license decides. */
 const TIER_GATED_PAGES = [ADMIN_ROUTES.GROUPS.path];
 
 /** Nothing outside this may ever appear — anything else is over-exposure. */

@@ -458,7 +458,6 @@
   "POST /admin/api-key/{api_key_id}/regenerate": "manage:service_account_api_keys",
   "POST /admin/billing/create-checkout-session": "admin",
   "POST /admin/billing/create-customer-portal-session": "admin",
-  "POST /admin/billing/end-trial": "admin",
   "POST /admin/billing/reset-connection": "admin",
   "POST /admin/billing/seats/update": "admin",
   "POST /admin/cost-overrides": "manage:llms",

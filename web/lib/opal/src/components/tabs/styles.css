@@ -31,7 +31,7 @@
 }
 
 .opal-tabs-trigger[data-variant="contained"] {
-  @apply min-h-9 min-w-0 whitespace-normal px-2 py-2 border border-transparent;
+  @apply min-h-9 min-w-0 whitespace-normal px-2 py-2;
 }
 
 .opal-tabs-trigger[data-variant="pill"] {

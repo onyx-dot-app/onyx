@@ -39,6 +39,9 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "onyx.serviceAccountName" . }}
+      {{- with include "onyx.automountServiceAccountToken" (list . "webserver" .Values.webserver) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       {{- with .Values.webserver.terminationGracePeriodSeconds }}
       terminationGracePeriodSeconds: {{ . }}
       {{- end }}
@@ -93,11 +96,16 @@ spec:
             - secretRef:
                 name: {{ . }}
             {{- end }}
+          {{- $envSecrets := include "onyx.envSecretsNonBackend" . | trim }}
+          {{- if or $envSecrets .Values.webserver.extraEnv }}
           env:
-            {{- include "onyx.envSecrets" . | nindent 12}}
+            {{- with $envSecrets }}
+            {{- . | nindent 12 }}
+            {{- end }}
             {{- with .Values.webserver.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
+          {{- end }}
           {{- with .Values.webserver.volumeMounts }}
           volumeMounts:
             {{- toYaml . | nindent 12 }}

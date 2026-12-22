@@ -20,7 +20,7 @@ export default function LLMGatewayPage() {
   const plans = usePlans();
   const navigation = useNavigation();
   const settings = useSettings();
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const enabled = settings.llm_gateway_enabled ?? true;
 
   async function save(checked: boolean) {
@@ -51,15 +51,15 @@ export default function LLMGatewayPage() {
           <Card border="solid" rounding={4}>
             <InputHorizontal
               title={t("access.toggle.title")}
-              tag={!businessTier ? plans[Tier.BUSINESS].tag : undefined}
+              tag={!enterpriseTier ? plans[Tier.ENTERPRISE].tag : undefined}
               description={t("access.toggle.description")}
-              disabled={!businessTier}
+              disabled={!enterpriseTier}
               disabledTooltip={t("tierTooltip")}
               withLabel
             >
               <InputSwitch
                 id="llm_gateway_enabled"
-                checked={businessTier ? enabled : false}
+                checked={enterpriseTier ? enabled : false}
                 onCheckedChange={(checked) => {
                   void save(checked);
                 }}

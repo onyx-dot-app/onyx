@@ -55,6 +55,14 @@ In Onyx v6 and later, the Helm chart default `craft.sandboxRuntime: auto` turns 
 
 New sandboxes start on Firecracker when at least one host agent registers its node with a ready template. While no node is ready, new sandboxes start as sandbox pods, as in [Kubernetes without KVM](#kubernetes-without-kvm). Sandbox pods are on by default, so chat keeps its sandbox tools during this time.
 
+On a Business or Enterprise deployment, **Admin Panel → Service Status** shows if chat has sandbox tools, where new sandboxes start, and the reason when they do not start on Firecracker. It also shows each KVM node: if its host agent reports, if it has the template, and its microVM count.
+
+<img
+  className="rounded-image"
+  src="/assets/deployment/service_status_sandbox.webp"
+  alt="The Chat Sandbox section of the Service Status page. It shows that chat has sandbox tools, the runtime, the sandbox backend, and two KVM nodes."
+/>
+
 The KVM nodes need the `onyx.app/kvm=true` label and taint. The Onyx Terraform modules make a KVM sandbox node pool by default and set them. To use the modules, see [Terraform](/deployment/local/terraform). For the requirements, the checks, and other clusters, see [Firecracker on Kubernetes](/deployment/kubernetes/craft-firecracker).
 
 <CardGroup cols={2}>

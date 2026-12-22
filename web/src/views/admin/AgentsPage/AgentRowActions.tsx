@@ -47,7 +47,7 @@ export default function AgentRowActions({
 }: AgentRowActionsProps) {
   const t = useTranslations("admin.agents");
   const navigation = useNavigation();
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const shareModal = useCreateModal();
 
   // Gate on the list row's stamped permissions so controls render immediately, rather
@@ -59,7 +59,7 @@ export default function AgentRowActions({
   const canViewStats = can(agent, "view_stats");
   const canDeleteRow = !agent.builtin_persona && can(agent, "delete");
   const hasOverflowItems =
-    canList || canShare || (businessTier && canViewStats) || canDeleteRow;
+    canList || canShare || (enterpriseTier && canViewStats) || canDeleteRow;
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -124,7 +124,7 @@ export default function AgentRowActions({
           },
         ]
       : []),
-    ...(businessTier && canViewStats
+    ...(enterpriseTier && canViewStats
       ? [
           {
             kind: "action" as const,

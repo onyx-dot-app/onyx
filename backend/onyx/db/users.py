@@ -1218,13 +1218,18 @@ def delete_user_from_db__no_commit(
 def delete_user_from_db(
     user_to_delete: User,
     db_session: Session,
+    before_commit: Callable[[], None] | None = None,
 ) -> None:
+    """``before_commit`` runs once the delete has passed every check that can
+    refuse it."""
     # Collect before the cascade removes the rows; delete only after commit.
     sandbox_blob_prefixes = get_user_sandbox_blob_prefixes(
         db_session, user_to_delete.id
     )
     purge_targets = get_sandbox_purge_targets(db_session, user_to_delete.id)
     cleanup = delete_user_from_db__no_commit(user_to_delete, db_session)
+    if before_commit is not None:
+        before_commit()
     db_session.commit()
     finish_user_delete(cleanup)
     delete_sandbox_blobs_best_effort(sandbox_blob_prefixes)

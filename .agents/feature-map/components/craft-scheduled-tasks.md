@@ -503,9 +503,9 @@ desktop launcher's Ask send none (UTC).
   died is interrupted through `interrupt_ownerless_responses`.
 - **Skip, not queue, an overlapping fire.** A slow task cannot pile up runs.
 - **No run retries.** A partly done run may have acted on external
-  integrations. The LLM layer retries transient provider errors before the
-  first chunk (`LitellmLLM.stream_raw`). A usage limit and a provider outage do
-  not count toward the pause.
+  integrations. The LLM layer retries transient provider errors, rate limits
+  too, before the first chunk (`LitellmLLM.stream_raw`). A usage limit and a
+  provider outage do not count toward the pause.
 
 ---
 

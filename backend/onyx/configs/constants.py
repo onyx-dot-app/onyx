@@ -18,7 +18,6 @@ MASK_CREDENTIAL_SHORT = MASK_CREDENTIAL_CHAR * 12
 # Pattern produced by mask_string for strings >= 14 chars: "abcd...wxyz" (exactly 11 chars)
 MASK_CREDENTIAL_LONG_RE = re.compile(r"^.{4}\.{3}.{4}$")
 
-SOURCE_TYPE = "source_type"
 # stored in the `metadata` of a chunk. Used to signify that this chunk should
 # not be used for QA. For example, Google Drive file types which can't be parsed
 # are still useful as a search result but not for QA.
@@ -376,6 +375,7 @@ class DocumentSource(str, Enum):
     YOUTRACK = "youtrack"
     AZURE_DATALAKE = "azure_datalake"
     SMB = "smb"
+    DEALCLOUD = "dealcloud"
 
     # Special case just for integration tests
     MOCK_CONNECTOR = "mock_connector"
@@ -1085,6 +1085,7 @@ DocumentSourceDescription: dict[DocumentSource, str] = {
     DocumentSource.YOUTRACK: "Issues and project tracking",
     DocumentSource.AZURE_DATALAKE: "Files in Azure Data Lake Storage containers",
     DocumentSource.SMB: "Files on Windows file shares (SMB)",
+    DocumentSource.DEALCLOUD: "Deals, companies, contacts, and CRM records",
 }
 
 # Prefix of the file id of a query-history report in the file store.

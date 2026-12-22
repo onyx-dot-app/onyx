@@ -116,10 +116,10 @@ export default function SSOProvidersPage() {
     errorHandlingFetcher
   );
 
-  // Mirrors the backend gate: below Business, adding is blocked only while
+  // Mirrors the backend gate: below Enterprise, adding is blocked only while
   // another provider is enabled (new providers are created enabled).
   const addGated =
-    !tierAtLeast(settings?.tier, Tier.BUSINESS) &&
+    !tierAtLeast(settings?.tier, Tier.ENTERPRISE) &&
     Boolean(providers?.some((provider) => provider.enabled));
 
   function openCreateModal() {

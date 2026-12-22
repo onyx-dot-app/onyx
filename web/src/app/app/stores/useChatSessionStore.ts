@@ -72,6 +72,8 @@ interface ChatSessionData {
   hasSentLocalUserMessage: boolean;
 
   historyLoad: AbortController | null;
+  /** When the chat last applied a page of its saved state. */
+  savedStateAt?: number;
   // Its identity also invalidates reads started before the selection.
   branchSave?: Promise<void>;
   hasOlderMessages: boolean;
@@ -352,6 +354,7 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
   ) => {
     get().updateSessionData(sessionId, {
       approvalsVersion: loaded.approvals_version,
+      savedStateAt: Date.now(),
       loadedPublishedFiles: addLoadedPublishedFiles(
         get().sessions.get(sessionId)?.loadedPublishedFiles ??
           NO_LOADED_PUBLISHED_FILES,
