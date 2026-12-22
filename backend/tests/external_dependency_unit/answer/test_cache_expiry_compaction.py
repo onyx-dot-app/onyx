@@ -65,7 +65,7 @@ from tests.utils.secret_names import TestSecret
 CACHED_TOKENS = 150_000
 EARLIER_QUESTION = "The launch code is CEDAR-7919. Write the background."
 # Longer than the kept tail, so compaction summarizes the first exchange.
-EARLIER_ANSWER = "Background noted. " + "Launch background detail. " * 12000
+EARLIER_ANSWER = "Background noted. " + "Launch background detail. " * 15000
 
 
 class CachedClaude(ScriptedLLM):

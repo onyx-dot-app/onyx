@@ -96,12 +96,13 @@ def test_rewrite_must_cost_twice_the_compaction(
 
     monkeypatch.setattr(cache_expiry, "compute_cost_cents", cents)
     budget = ContextBudget(input_limit=10_000, trigger=9000, recent=1000, summary=100)
-    # L = 2 * (summarized - 100). The compaction writes the 100 uncached
-    # prompt tokens and the 50-token answer and outputs 100 + 50, so
-    # C = 2 * 150 + 150 and L = 2C exactly at 550.
+    # The summary is priced at 1.5 * 100 = 150, so L = 2 * (summarized - 150).
+    # The compaction writes the 100 uncached prompt tokens and the 50-token
+    # answer and outputs 150 + 50, so C = 2 * 150 + 200 and L = 2C exactly
+    # at 650.
     config = _config("anthropic", "claude-haiku-4-5")
-    assert compaction_before_expiry_pays(config, _usage(1250, 50), budget, 550)
-    assert not compaction_before_expiry_pays(config, _usage(1250, 50), budget, 549)
+    assert compaction_before_expiry_pays(config, _usage(1250, 50), budget, 650)
+    assert not compaction_before_expiry_pays(config, _usage(1250, 50), budget, 649)
 
 
 def test_openai_explicit_cache_model_qualifies_with_its_lifetime() -> None:
@@ -217,14 +218,15 @@ def test_tier_break_even_is_exact(monkeypatch: pytest.MonkeyPatch) -> None:
     budget = ContextBudget(input_limit=10_000, trigger=9000, recent=100, summary=100)
     config = _config("anthropic", "claude-haiku-5-5")
     usage = _usage(1200, 0)
-    # P = 1300 prompt tokens, of which H = 1200 are cached. Uncompacted next
-    # request: 5 * 4 * 1300 = 26000. Compaction: 5 * (1200 read + 100
-    # summary) = 6500, so the rewrite must save 13000. The compacted request
-    # has c = 1400 - summarized tokens. Below the tier it costs 4c <= 4000
-    # and saves at least 22000; above it, it saves 20 * (summarized - 100),
-    # at most 20 * 299 = 5980. So it pays exactly when c reaches the tier.
-    assert compaction_before_expiry_pays(config, usage, budget, 400)
-    assert not compaction_before_expiry_pays(config, usage, budget, 399)
+    # P = 1300 prompt tokens, of which H = 1200 are cached. The summary is
+    # priced at 1.5 * 100 = 150. Uncompacted next request: 5 * 4 * 1300 =
+    # 26000. Compaction: 5 * (1200 read + 4 * 100 written + 150 summary) =
+    # 8750, so the rewrite must save 17500. The compacted request has
+    # c = 1450 - summarized tokens. Below the tier it costs 4c <= 4000 and
+    # saves at least 22000; above it, it saves 20 * (summarized - 150), at
+    # most 20 * 299 = 5980. So it pays exactly when c reaches the tier.
+    assert compaction_before_expiry_pays(config, usage, budget, 450)
+    assert not compaction_before_expiry_pays(config, usage, budget, 449)
 
 
 @pytest.mark.parametrize(
@@ -284,11 +286,12 @@ def test_the_next_request_holds_the_whole_prompt_and_the_answer(
 def test_the_summary_budget_is_in_provider_tokens() -> None:
     usage = _haiku_usage(120_000, 120_000, 0)
     config = _config("anthropic", "claude-haiku-5-5")
-    # At a scale of 1, the 2048-token summary takes the request to 99_048;
-    # at a scale of 2 it is 4096 provider tokens, and the request is 101_096.
-    assert compaction_before_expiry_pays(config, usage, BUDGET, 23_000)
+    # The summary is priced at 1.5 * 2048 = 3072 tokens. At a scale of 1 it
+    # takes the request to 99_072; at a scale of 2 it is 6144 provider
+    # tokens, and the request is 102_144.
+    assert compaction_before_expiry_pays(config, usage, BUDGET, 24_000)
     assert not compaction_before_expiry_pays(
-        config, usage, BUDGET, 23_000, token_scale=2.0
+        config, usage, BUDGET, 24_000, token_scale=2.0
     )
 
 
@@ -336,12 +339,20 @@ def test_provider_token_scale(prompt_tokens: int, scale: float) -> None:
 def test_the_next_message_can_take_the_compacted_request_above_a_tier() -> None:
     usage = _haiku_usage(120_000, 120_000, 0)
     config = _config("anthropic", "claude-haiku-5-5")
-    # The compacted request is 99_048 tokens; a 2K follow-up takes it to
-    # 101_048, which costs the 5x rates.
-    assert compaction_before_expiry_pays(config, usage, BUDGET, 23_000)
+    # The compacted request is 99_072 tokens; a 2K follow-up takes it to
+    # 101_072, which costs the 5x rates.
+    assert compaction_before_expiry_pays(config, usage, BUDGET, 24_000)
     assert not compaction_before_expiry_pays(
-        config, usage, BUDGET, 23_000, follow_up_tokens=2000
+        config, usage, BUDGET, 24_000, follow_up_tokens=2000
     )
     assert compaction_before_expiry_pays(
-        config, usage, BUDGET, 25_000, follow_up_tokens=2000
+        config, usage, BUDGET, 26_000, follow_up_tokens=2000
     )
+
+
+def test_the_summary_is_priced_at_its_longest_accepted_length() -> None:
+    usage = _haiku_usage(120_000, 120_000, 0)
+    config = _config("anthropic", "claude-haiku-5-5")
+    # At the 2048-token target the request would be 99_048, but compaction
+    # accepts a summary of up to 3072 tokens, which makes it 100_072.
+    assert not compaction_before_expiry_pays(config, usage, BUDGET, 23_000)

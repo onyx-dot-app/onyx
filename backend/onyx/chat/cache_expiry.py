@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from onyx.agents.compaction import (
     PROVIDER_TOKEN_SCALE_RANGE,
+    SUMMARY_LENGTH_TOLERANCE,
     cached_summary_source_tokens,
     context_budget,
     count_tokens,
@@ -108,8 +109,8 @@ def compaction_before_expiry_pays(
     H was read or written, and its output O. The next turn's first request
     holds P, the answer, estimated by O, and the user's next message,
     estimated by `follow_up_tokens`: without compaction it writes H
-    to the cache again; with it, the summary S replaces `summarized_tokens`
-    of H. The compaction request holds the same history without the next
+    to the cache again; with it, the summary S, at the longest length that
+    compaction accepts, replaces `summarized_tokens` of H. The compaction request holds the same history without the next
     message: it reads H, writes the rest of P and the answer, adds
     `instruction_tokens` uncached, and outputs S and its reasoning,
     estimated by O. Both next requests are
@@ -118,7 +119,8 @@ def compaction_before_expiry_pays(
     cache prices never qualifies.
     """
     cached = usage.cache_read_input_tokens + usage.cache_creation_input_tokens
-    summary = int(budget.summary * token_scale)
+    # The longest summary that compaction accepts.
+    summary = int(budget.summary * SUMMARY_LENGTH_TOLERANCE * token_scale)
     saved = summarized_tokens - summary
     if saved <= 0:
         return False
