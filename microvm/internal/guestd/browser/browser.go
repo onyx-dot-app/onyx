@@ -147,6 +147,19 @@ func copyLock(source string) string {
 	return filepath.Dir(source) + ".lock"
 }
 
+// lockCopy takes the copy lock of source. It fails when a copy helper holds it.
+func lockCopy(source string) (*os.File, error) {
+	lock, err := os.OpenFile(copyLock(source), os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = lock.Close()
+		return nil, fmt.Errorf("an earlier copy still runs: %w", err)
+	}
+	return lock, nil
+}
+
 // New returns a Browser with the defaults for zero fields.
 func New(cfg Config) *Browser {
 	if cfg.Binary == "" {
@@ -310,6 +323,12 @@ func (b *Browser) Discard() (stopped bool, err error) {
 		}
 		r.group = nil
 	}
+	// A copy helper that outlived its daemon can still publish the profile.
+	lock, err := lockCopy(r.source)
+	if err != nil {
+		return true, fmt.Errorf("discard the browser profile: %w", err)
+	}
+	defer func() { _ = lock.Close() }()
 	if err := errors.Join(
 		os.RemoveAll(r.profile+".tmp."+r.token),
 		os.RemoveAll(r.source),
@@ -410,14 +429,11 @@ func (b *Browser) copyProfile(source, dest, token string) error {
 	stage := dest + ".tmp." + token
 	// The helper keeps the lock until it exits, so a helper that outlived its
 	// daemon never shares the stage with a recovery copy.
-	lock, err := os.OpenFile(copyLock(source), os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0o600)
+	lock, err := lockCopy(source)
 	if err != nil {
 		return fmt.Errorf("save browser profile: %w", err)
 	}
 	defer func() { _ = lock.Close() }()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		return fmt.Errorf("save browser profile: an earlier copy still runs: %w", err)
-	}
 	cmd := exec.CommandContext(ctx, "/bin/sh", "-ec", `
  if [ "$(cat "$2/.onyx-adoption" 2>/dev/null)" = "$3" ]; then rm -rf "$1"; exit 0; fi
  rm -rf "$4"

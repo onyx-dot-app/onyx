@@ -885,6 +885,8 @@ def test_failed_profile_flush_keeps_only_a_template_browser_vm(
         browser.version = "browser.0123456789ab"
         node.agent.templates.append(browser)
     sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
+    sid, chat = str(ref.sandbox_id), str(ref.session_id)
+    node.agent.files[(sid, chat, "downloads/report.pdf")] = b"pdf"
 
     def fail(_daemon: SandboxDaemonClient) -> None:
         raise SandboxDaemonError(
@@ -898,6 +900,9 @@ def test_failed_profile_flush_keeps_only_a_template_browser_vm(
         # The profile is still only under /run in the VM.
         assert _sleep(sandbox, ref) is VmStopOutcome.KEPT_NO_CHECKPOINT
         assert harness_state.get_session_save(tenant_cache, ref.sandbox_id) is None
+        # The chat work on the VM still gets a checkpoint.
+        chat_save = harness_state.get_session_save(tenant_cache, ref.session_id)
+        assert chat_save is not None and chat_save.file_id is not None
     else:
         assert _sleep(sandbox, ref) is VmStopOutcome.STOPPED
         assert harness_state.get_session_save(tenant_cache, ref.sandbox_id)

@@ -479,8 +479,10 @@ removes cached companions that no VM uses. A failed companion build leaves the s
 available.
 
 The browser user keeps the blank profile under `/run` until Chrome closes. It then copies the
-profile into the session on scratch before the archive runs. A failed flush prevents idle eviction.
+profile into the session on scratch before the archive runs. A failed flush prevents idle eviction,
+but the checkpoint still saves the chat sessions of the VM.
 Clear browser data sends `BrowserStop` with `discard_profile`, so the guest deletes that profile instead of copying it.
+The discard fails while a copy helper from a stopped daemon holds the copy lock.
 Only an API server with this feature keeps a VM after a failed flush. Before you roll the API
 server back to an older version, turn the flag off and wait until no VM uses a `browser.` template.
 Allow space for a second template and for the live profile in guest memory. Keep the flag off

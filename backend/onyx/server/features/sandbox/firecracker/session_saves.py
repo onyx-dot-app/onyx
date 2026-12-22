@@ -686,13 +686,13 @@ class SessionSaveCheckpointer(SandboxCheckpointer):
         try:
             # A blank-Chrome template VM keeps the profile under /run until the
             # stop copies it, so a failed stop would save no profile at all.
+            # Its chat sessions are still saved, but the VM stays.
             # Other VMs save the profile as it is.
-            if (
+            profile_kept = (
                 browser_stopped
                 and not _stop_browser(daemon, sandbox_id)
                 and is_browser_template(vm.template)
-            ):
-                return False
+            )
             saved = (
                 save_instance_sessions(
                     tenant_id,
@@ -701,10 +701,13 @@ class SessionSaveCheckpointer(SandboxCheckpointer):
                     transfer,
                     self._store,
                     sandbox_id,
-                    sessions,
+                    [s for s in sessions if s != sandbox_id]
+                    if profile_kept
+                    else sessions,
                     cancelled=cancelled,
                     renew_lease=renew_lease,
                 )
+                and not profile_kept
                 and not cancelled()
                 and not self._activity.is_busy(
                     tenant_id=tenant_id, sandbox_id=sandbox_id

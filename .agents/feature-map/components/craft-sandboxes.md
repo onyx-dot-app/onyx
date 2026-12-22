@@ -181,9 +181,11 @@ This component owns:
   kind. The guest checks the session again before adoption. On close, the
   browser user copies the profile from `/run` to the session. A restarted
   guest daemon copies an adopted profile it did not save, and keeps
-  retrying a failed copy. A failed flush keeps the VM for a later checkpoint.
+  retrying a failed copy. A failed flush keeps the VM for a later checkpoint,
+  but the chat sessions on the VM are still saved.
   Clear browser data stops Chrome with `discard_profile`: the guest deletes
-  an adopted profile under `/run` instead of copying it.
+  an adopted profile under `/run` instead of copying it. The discard fails
+  while a copy helper from a stopped daemon holds the copy lock.
   Session saves in this
   runtime hold each session's top-level files and directories, the chat's
   browser `downloads/` included. They leave out dependencies, caches, the

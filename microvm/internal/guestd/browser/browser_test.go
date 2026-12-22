@@ -504,6 +504,43 @@ func TestRecoveryWaitsForACopyThatOutlivedItsDaemon(t *testing.T) {
 	}
 }
 
+func TestDiscardWaitsForACopyThatOutlivedItsDaemon(t *testing.T) {
+	b, _, profile := newFake(t, browsertest.ModeServe)
+	dir := t.TempDir()
+	source := filepath.Join(dir, "chrome")
+	if err := os.Mkdir(source, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir+".adopted", []byte(profile+"\ntoken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	held, err := os.OpenFile(dir+".lock", os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Flock(int(held.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.RecoverAdopted(source); err == nil {
+		t.Fatal("recovery copied while an earlier copy ran")
+	}
+	if _, err := b.Discard(); err == nil {
+		t.Fatal("discard reported success while an earlier copy could still publish")
+	}
+	if _, err := os.Stat(dir + ".adopted"); err != nil {
+		t.Fatalf("discard dropped the pending adoption: %v", err)
+	}
+	_ = held.Close()
+	if _, err := b.Discard(); err != nil {
+		t.Fatalf("discard after the earlier copy ended: %v", err)
+	}
+	for _, gone := range []string{source, dir + ".adopted"} {
+		if _, err := os.Stat(gone); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s survived the discard: %v", gone, err)
+		}
+	}
+}
+
 func TestDialServiceHonorsTheDeadlineWhileStartRuns(t *testing.T) {
 	b, _, _ := newFake(t, browsertest.ModeServe)
 	b.mu.Lock()
