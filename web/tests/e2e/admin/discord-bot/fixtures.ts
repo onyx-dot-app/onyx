@@ -3,13 +3,13 @@
  *
  * These fixtures provide:
  * - Authenticated admin page
- * - API client for backend operations
  * - Mock data for guilds and channels (since real Discord integration isn't available in tests)
  */
 
 import { test as base, expect, Page } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
-import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
+import { DiscordBotPage } from "@tests/e2e/pages/DiscordBotPage";
+import { DiscordGuildPage } from "@tests/e2e/pages/DiscordGuildPage";
 
 /**
  * Mock data types matching backend response schemas
@@ -131,43 +131,42 @@ function createMockPendingGuild(id: number): MockGuild {
   };
 }
 
+/** Mocks the bot token config. Save and delete change the state it returns. */
+async function mockBotConfig(page: Page, configured: boolean): Promise<void> {
+  let isConfigured = configured;
+  await page.route("**/api/manage/admin/discord-bot/config", async (route) => {
+    const method = route.request().method();
+    if (method === "DELETE") {
+      isConfigured = false;
+      await route.fulfill({ status: 204, body: "" });
+      return;
+    }
+    if (method === "POST") isConfigured = true;
+    await route.fulfill(
+      jsonResponse({
+        configured: isConfigured,
+        created_at: isConfigured ? new Date().toISOString() : null,
+      })
+    );
+  });
+}
+
 export const test = base.extend<{
   adminPage: Page;
-  apiClient: OnyxApiClient;
-  seededGuild: { id: number; name: string; registrationKey: string };
   mockRegisteredGuild: {
     id: number;
     name: string;
     guild: MockGuild;
     channels: MockChannel[];
   };
-  mockBotConfigured: boolean;
+  mockNoGuilds: { registrationKey: string; pendingName: string };
+  mockBotConfigured: void;
+  mockBotNotConfigured: void;
 }>({
   // Admin page fixture - ensures proper authentication before each test
   adminPage: async ({ page }, use) => {
     await authenticateAdmin(page);
     await use(page);
-  },
-
-  apiClient: async ({ page }, use) => {
-    await authenticateAdmin(page);
-    const client = new OnyxApiClient(page.request);
-    await use(client);
-  },
-
-  seededGuild: async ({ page }, use) => {
-    await authenticateAdmin(page);
-
-    const apiClient = new OnyxApiClient(page.request);
-    const guild = await apiClient.createDiscordGuild();
-
-    await use({
-      id: guild.id,
-      name: guild.guild_name || "Pending",
-      registrationKey: guild.registration_key,
-    });
-
-    await apiClient.deleteDiscordGuild(guild.id);
   },
 
   // Mock registered guild fixture - provides a fully mocked registered guild with channels
@@ -177,6 +176,7 @@ export const test = base.extend<{
 
     // Use a mutable object so we can update it when PATCH requests come in
     let mockGuild = createMockRegisteredGuild(MOCK_GUILD_ID);
+    let deleted = false;
     const mockChannels = createMockChannels();
 
     await page.route(
@@ -184,7 +184,7 @@ export const test = base.extend<{
       async (route) => {
         const method = route.request().method();
         if (method === "GET") {
-          await route.fulfill(jsonResponse([mockGuild]));
+          await route.fulfill(jsonResponse(deleted ? [] : [mockGuild]));
         } else if (method === "POST") {
           const newGuild = createMockPendingGuild(MOCK_GUILD_ID + 1);
           await route.fulfill(jsonResponse(newGuild));
@@ -205,6 +205,7 @@ export const test = base.extend<{
           mockGuild = { ...mockGuild, ...body };
           await route.fulfill(jsonResponse(mockGuild));
         } else if (method === "DELETE") {
+          deleted = true;
           await route.fulfill({ status: 204, body: "" });
         } else {
           await route.continue();
@@ -256,27 +257,38 @@ export const test = base.extend<{
     });
   },
 
-  mockBotConfigured: async ({ page }, use) => {
-    const configResponse = {
-      configured: true,
-      created_at: new Date().toISOString(),
-    };
-
+  // An empty server list. Add Server adds one pending guild to it.
+  mockNoGuilds: async ({ page }, use) => {
+    const guilds: MockGuild[] = [];
+    const pendingGuild = createMockPendingGuild(MOCK_GUILD_ID + 1);
     await page.route(
-      "**/api/manage/admin/discord-bot/config",
+      "**/api/manage/admin/discord-bot/guilds",
       async (route) => {
         const method = route.request().method();
-        if (method === "GET" || method === "POST") {
-          await route.fulfill(jsonResponse(configResponse));
-        } else if (method === "DELETE") {
-          await route.fulfill({ status: 204, body: "" });
+        if (method === "GET") {
+          await route.fulfill(jsonResponse(guilds));
+        } else if (method === "POST") {
+          guilds.push(pendingGuild);
+          await route.fulfill(jsonResponse(pendingGuild));
         } else {
           await route.continue();
         }
       }
     );
+    await use({
+      registrationKey: pendingGuild.registration_key,
+      pendingName: `Server #${pendingGuild.id}`,
+    });
+  },
 
-    await use(true);
+  mockBotConfigured: async ({ page }, use) => {
+    await mockBotConfig(page, true);
+    await use();
+  },
+
+  mockBotNotConfigured: async ({ page }, use) => {
+    await mockBotConfig(page, false);
+    await use();
   },
 });
 
@@ -286,21 +298,20 @@ export { expect };
  * Navigation helpers for Discord bot pages.
  * These wait for specific UI elements that indicate the page has loaded.
  */
-export async function gotoDiscordBotPage(adminPage: Page): Promise<void> {
-  await adminPage.goto("/admin/discord-bot");
-  await adminPage.waitForLoadState("networkidle");
-  await adminPage.waitForSelector("text=Discord Bot", {
-    timeout: 15000,
-  });
+export async function gotoDiscordBotPage(
+  adminPage: Page
+): Promise<DiscordBotPage> {
+  const botPage = new DiscordBotPage(adminPage);
+  await botPage.goto();
+  return botPage;
 }
 
 export async function gotoGuildDetailPage(
   adminPage: Page,
   guildId: number
-): Promise<void> {
+): Promise<DiscordGuildPage> {
   await adminPage.goto(`/admin/discord-bot/${guildId}`);
-  await adminPage.waitForLoadState("networkidle");
-  await adminPage.waitForSelector("text=Channel Configuration", {
-    timeout: 15000,
-  });
+  const guildPage = new DiscordGuildPage(adminPage);
+  await expect(guildPage.channelConfigurationHeading).toBeVisible();
+  return guildPage;
 }
