@@ -6,7 +6,7 @@ has no foreign key: a provider sync deletes retired models, and the task must
 keep the id of a deleted model so that its runs fail instead of changing model.
 
 Revision ID: 5b8e2f1c9a7d
-Revises: 24e784f85a01
+Revises: 0a34916268a7
 Create Date: 2026-12-17 10:00:00.000000
 
 scheduled_task holds a few rows per user, written by the automation API and the
@@ -22,7 +22,7 @@ from alembic import op
 from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 revision = "5b8e2f1c9a7d"
-down_revision = "24e784f85a01"
+down_revision = "0a34916268a7"
 branch_labels = None
 depends_on = None
 
