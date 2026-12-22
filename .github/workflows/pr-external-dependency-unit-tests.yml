@@ -163,8 +163,9 @@ jobs:
             [ -n "$selected" ] || selected="$all"
           fi
           # These directories need their own job setup, so each runs alone:
-          # auth starts the mock OIDC server, craft_helm needs Helm, utils
-          # needs Chromium, and smb (connectors/smb) needs Samba. The other directories run as one pool, which
+          # auth starts the mock OIDC server, craft_helm needs Helm and no
+          # services, utils needs Chromium, and smb (connectors/smb) needs
+          # Samba. The other directories run as one pool, which
           # pytest-split cuts into jobs of equal duration with
           # backend/tests/external_dependency_unit/.test_durations.
           solo_dirs="auth craft_helm utils"
@@ -270,18 +271,23 @@ jobs:
             done
           helm dependency build deployment/helm/charts/onyx
 
+      # The Helm tests only render the chart, so the steps below that start,
+      # migrate or read a service skip them.
       - name: Configure AWS credentials
+        if: matrix.test-dir.dir != 'craft_helm'
         uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c # ratchet:aws-actions/configure-aws-credentials@v6.2.3
         with:
           role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
           aws-region: us-east-2
 
       - name: Log in to ECR pull-through cache
+        if: matrix.test-dir.dir != 'craft_helm'
         uses: ./.github/actions/login-ecr-pullthrough-cache
         with:
           ecr-registry: ${{ vars.ECR_REGISTRY }}
 
       - name: Create .env file for Docker Compose
+        if: matrix.test-dir.dir != 'craft_helm'
         run: |
           cat <<EOF > deployment/docker_compose/.env
           COMPOSE_PROFILES=s3-filestore
@@ -289,6 +295,7 @@ jobs:
           EOF
 
       - name: Set up Standard Dependencies
+        if: matrix.test-dir.dir != 'craft_helm'
         run: |
           cd deployment/docker_compose
           docker compose \
@@ -302,6 +309,7 @@ jobs:
             opensearch
 
       - name: Run migrations
+        if: matrix.test-dir.dir != 'craft_helm'
         working-directory: backend
         env:
           # With no AUTH_TYPE, a migration installs a trigger that fires on
@@ -387,7 +395,7 @@ jobs:
           retention-days: 7
 
       - name: Collect Docker logs on failure
-        if: failure()
+        if: failure() && matrix.test-dir.dir != 'craft_helm'
         run: |
           mkdir -p docker-logs
           cd deployment/docker_compose
@@ -420,7 +428,7 @@ jobs:
           echo "Docker logs collected in docker-logs directory"
 
       - name: Upload Docker logs
-        if: failure()
+        if: failure() && matrix.test-dir.dir != 'craft_helm'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: docker-logs-${{ matrix.test-dir.name }}
