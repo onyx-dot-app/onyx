@@ -16,10 +16,7 @@
         "pages": [
           {
             "group": "Getting Started",
-            "pages": [
-              "welcome",
-              "overview/getting_started/quickstart"
-            ]
+            "pages": ["welcome", "overview/getting_started/quickstart"]
           },
           {
             "group": "Core Features",
