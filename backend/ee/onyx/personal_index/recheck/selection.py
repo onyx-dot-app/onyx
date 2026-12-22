@@ -4,8 +4,9 @@ about, and with which connector.
 A document is checked only when no pair grants it to the user outright. A
 document that is public, in a pair the user can open (group, own credential),
 or synced to the user by a connector without a search-time check is kept
-with no source call. Hierarchy (F8) uses the same selection for node
-documents.
+with no source call. A synced grant through connectors that all check at
+search time is a SYNC_CHECK target. Hierarchy (F8) uses the same selection
+for node documents.
 
 Postgres decides, not the index. A document with pair rows, no outright
 grant and no conditional target drops with no source call (``ungranted``).
@@ -21,7 +22,13 @@ a document that the index returns legitimately always has a grant here.
 Stack B: a template's content pair grants no one. Before the first listing
 of a user's user pair, every document of the content pair is checked for
 the user (CONTENT_WINDOW). Outside the window, a content-pair document
-with no other grant is ``ungranted``."""
+with no other grant is ``ungranted``.
+
+Order of the rules for a document with no outright grant: USER_PAIR, then
+CONTENT_WINDOW, then SYNC_CHECK, then HIDDEN (the user's own hidden or
+non-granting pair), then ``ungranted`` (a content pair outside the window,
+a checked synced grant whose Postgres ACL no longer names the user, any
+other pair that grants the user nothing)."""
 
 from collections import defaultdict
 from collections.abc import Collection
@@ -71,9 +78,16 @@ def _grants_outright(row: DocumentGrantRow) -> bool:
     # PERSONAL pairs and PRIVATE group pairs unchecked.
     if row.role == CCPairRole.STANDARD and row.is_open:
         return True
-    # F15 adds: a synced grant through a connector with search_time_check is
-    # conditional (SYNC_CHECK).
-    return row.is_acl and row.document_acl_match and not row.search_time_check
+    # A synced grant through a connector with search_time_check is
+    # conditional (SYNC_CHECK). One synced pair without the check grants the
+    # document outright: the document has one ACL, which every pair shares.
+    return _is_synced_grant(row) and not row.search_time_check
+
+
+def _is_synced_grant(row: DocumentGrantRow) -> bool:
+    """The pair is a granting perm-synced pair in the user's ACL set, and the
+    document's ACL names the user."""
+    return row.is_granting and row.is_acl and row.document_acl_match
 
 
 def _conditional_target(
@@ -86,7 +100,11 @@ def _conditional_target(
     user's user pair has not finished its first listing (stack B)."""
     if user.is_anonymous:
         # Contracts 6.8: the anonymous user has no user pair and no
-        # connection, so it never gets a conditional grant.
+        # connection, so it never gets a conditional grant. A synced grant
+        # that needs a check cannot be checked for it: drop, no call.
+        synced = [row for row in rows if _is_synced_grant(row)]
+        if synced:
+            return _sync_target(CheckKind.HIDDEN, synced[0])
         return None
     own_rows = [
         row
@@ -97,9 +115,11 @@ def _conditional_target(
     visible_rows = [row for row in granting_rows if not row.hidden_from_chat]
     if visible_rows:
         return _user_pair_target(CheckKind.USER_PAIR, visible_rows[0])
-    # F13 (CONTENT_WINDOW) and F15 (SYNC_CHECK) add their branches here, before
-    # HIDDEN: a hidden user pair hides only documents with no other
-    # conditional grant.
+    # CONTENT_WINDOW, then SYNC_CHECK. Both come before HIDDEN: a hidden
+    # user pair hides only documents with no other conditional grant. A
+    # document that both a window content pair and a checked synced pair
+    # hold is checked once, with the user's token (CONTENT_WINDOW); it drops
+    # unless the source answers GRANTED.
     window_rows = [
         row
         for row in rows
@@ -109,6 +129,12 @@ def _conditional_target(
     ]
     if window_rows:
         return _content_target(CheckKind.CONTENT_WINDOW, window_rows[0])
+
+    # SYNC_CHECK: rule 1 found no outright grant, so every synced grant of
+    # the document comes through a connector with search_time_check.
+    synced = [row for row in rows if _is_synced_grant(row)]
+    if synced:
+        return _sync_target(CheckKind.SYNC_CHECK, synced[0])
     if own_rows:
         # HIDDEN: drop with no source call (hidden from chat, or the user's
         # own pair is not granting). A pair that is DELETING or awaiting a
@@ -146,6 +172,23 @@ def _user_pair_target(kind: CheckKind, row: DocumentGrantRow) -> CheckTarget:
         integration_id=row.integration_id,
         cc_pair_id=row.cc_pair_id,
         credential_id=row.credential_id,
+    )
+
+
+def _sync_target(kind: CheckKind, row: DocumentGrantRow) -> CheckTarget:
+    if row.integration_id is None:
+        # ck_connector_search_time_check_integration: a connector with the
+        # check has an integration.
+        raise RuntimeError(
+            f"Bug: connector {row.connector_id} checks at search time but has no integration"
+        )
+    # No pair: the check uses the user's own connection on the integration.
+    return CheckTarget(
+        kind=kind,
+        connector_id=row.connector_id,
+        integration_id=row.integration_id,
+        cc_pair_id=None,
+        credential_id=None,
     )
 
 

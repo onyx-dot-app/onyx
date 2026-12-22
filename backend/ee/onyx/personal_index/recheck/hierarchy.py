@@ -363,8 +363,9 @@ def hidden_node_document_ids(
       parent can be a folder this user cannot read. Listing the document
       under it would show the user that folder;
     - documents that still need the source's answer (a user-pair-only
-      document inside a folder the source confirmed) and that the retrieval
-      re-check does not keep. Appends its notices to ``notices``."""
+      document inside a folder the source confirmed, or a synced grant of a
+      connector with a search-time check) and that the retrieval re-check
+      does not keep. Appends its notices to ``notices``."""
     if not document_ids:
         return set()
     excluded = set(get_excluded_document_ids_for_search(user) or []).intersection(
@@ -394,7 +395,11 @@ def hidden_node_document_ids(
             document_id
             for document_id, target in selection.targets.items()
             if target.kind == CheckKind.HIDDEN
-            or (needs_claim and target.cc_pair_id not in claiming_pair_ids)
+            or (
+                target.kind == CheckKind.USER_PAIR
+                and needs_claim
+                and target.cc_pair_id not in claiming_pair_ids
+            )
         }
     )
     to_check = [

@@ -275,3 +275,236 @@ def test_a_document_with_only_non_granting_pairs_is_not_unlinked(
 
     assert selection.unlinked == set()
     assert selection.targets == {}
+
+
+def _checked_sync_row(
+    *, acl_match: bool = True, cc_pair_id: int = 20, connector_id: int = 2
+) -> DocumentGrantRow:
+    return _standard_row(
+        AccessType.SYNC, is_acl=True, acl_match=acl_match, search_time_check=True
+    ).model_copy(update={"cc_pair_id": cc_pair_id, "connector_id": connector_id})
+
+
+def _sync_target(kind: CheckKind, connector_id: int = 2) -> CheckTarget:
+    return CheckTarget(
+        kind=kind,
+        connector_id=connector_id,
+        integration_id=7,
+        cc_pair_id=None,
+        credential_id=None,
+    )
+
+
+def test_a_checked_synced_grant_is_a_sync_check(rows: MagicMock) -> None:
+    rows.return_value = [_checked_sync_row()]
+
+    selection = select_check_targets(MagicMock(), _user(), ["doc"])
+
+    assert selection.targets == {"doc": _sync_target(CheckKind.SYNC_CHECK)}
+    assert selection.checks["doc"].document_id == "doc"
+
+
+def test_one_synced_pair_without_the_check_grants_outright(rows: MagicMock) -> None:
+    rows.return_value = [
+        _checked_sync_row(),
+        _standard_row(AccessType.SYNC, is_acl=True, acl_match=True).model_copy(
+            update={"cc_pair_id": 21, "connector_id": 3}
+        ),
+    ]
+
+    assert select_check_targets(MagicMock(), _user(), ["doc"]).targets == {}
+
+
+def test_a_hidden_user_pair_does_not_hide_a_sync_check(rows: MagicMock) -> None:
+    rows.return_value = [_user_pair_row(hidden=True), _checked_sync_row()]
+
+    target = select_check_targets(MagicMock(), _user(), ["doc"]).targets["doc"]
+
+    assert target == _sync_target(CheckKind.SYNC_CHECK)
+
+
+def test_a_visible_user_pair_comes_before_a_sync_check(rows: MagicMock) -> None:
+    rows.return_value = [_user_pair_row(), _checked_sync_row()]
+
+    target = select_check_targets(MagicMock(), _user(), ["doc"]).targets["doc"]
+
+    assert target.kind == CheckKind.USER_PAIR
+
+
+def test_anonymous_user_never_gets_a_sync_check(rows: MagicMock) -> None:
+    rows.return_value = [_checked_sync_row()]
+
+    target = select_check_targets(
+        MagicMock(), _user(UUID(ANONYMOUS_USER_UUID)), ["doc"]
+    ).targets["doc"]
+
+    assert target == _sync_target(CheckKind.HIDDEN)
+
+
+@pytest.mark.parametrize("anonymous", [False, True])
+def test_a_checked_synced_document_whose_acl_dropped_the_user_is_ungranted(
+    rows: MagicMock, anonymous: bool
+) -> None:
+    """A REVOKED re-check removed the user's email in Postgres; the chunks
+    still carry it until the metadata sync writes the index. Postgres
+    decides: it drops with no call."""
+    rows.return_value = [_checked_sync_row(acl_match=False)]
+    user = _user(UUID(ANONYMOUS_USER_UUID)) if anonymous else _user()
+
+    selection = select_check_targets(MagicMock(), user, ["doc"])
+
+    assert selection.targets == {}
+    assert selection.ungranted == {"doc"}
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        pytest.param(
+            _standard_row(AccessType.SYNC, is_acl=True).model_copy(
+                update={"cc_pair_id": 21, "connector_id": 3}
+            ),
+            id="unchecked synced pair",
+        ),
+    ],
+)
+def test_a_stale_acl_is_hidden_only_when_every_synced_pair_checks(
+    rows: MagicMock, other: DocumentGrantRow
+) -> None:
+    rows.return_value = [_checked_sync_row(acl_match=False), other]
+
+    assert select_check_targets(MagicMock(), _user(), ["doc"]).targets == {}
+
+
+def test_a_non_granting_checked_pair_is_ungranted(rows: MagicMock) -> None:
+    rows.return_value = [
+        _checked_sync_row(acl_match=False).model_copy(update={"is_granting": False})
+    ]
+
+    selection = select_check_targets(MagicMock(), _user(), ["doc"])
+
+    assert selection.targets == {}
+    assert selection.ungranted == {"doc"}
+
+
+# Stacks B and C together: the order of the conditional rules is USER_PAIR,
+# CONTENT_WINDOW, SYNC_CHECK, HIDDEN, then ungranted (None below).
+
+
+def _template_content_row() -> DocumentGrantRow:
+    return _user_pair_row(cc_pair_id=5, connector_id=1).model_copy(
+        update={"role": CCPairRole.CONTENT, "credential_user_id": _BOB}
+    )
+
+
+def _other_connector_sync_row(*, acl_match: bool = True) -> DocumentGrantRow:
+    return _standard_row(
+        AccessType.SYNC, is_acl=True, acl_match=acl_match, search_time_check=True
+    ).model_copy(update={"connector_id": 3, "cc_pair_id": 30})
+
+
+def _order_target(
+    kind: CheckKind, connector_id: int, cc_pair_id: int | None = None
+) -> CheckTarget:
+    return CheckTarget(
+        kind=kind,
+        connector_id=connector_id,
+        integration_id=7,
+        cc_pair_id=cc_pair_id,
+        credential_id=None if cc_pair_id is None else cc_pair_id + 100,
+    )
+
+
+@pytest.mark.parametrize(
+    "doc_rows, window, anonymous, expected",
+    [
+        pytest.param(
+            [_template_content_row(), _other_connector_sync_row()],
+            {1: 5},
+            False,
+            _order_target(CheckKind.CONTENT_WINDOW, 1),
+            id="window before sync check",
+        ),
+        pytest.param(
+            [_template_content_row(), _other_connector_sync_row()],
+            {},
+            False,
+            _order_target(CheckKind.SYNC_CHECK, 3),
+            id="no window: sync check",
+        ),
+        pytest.param(
+            [_template_content_row(), _other_connector_sync_row(acl_match=False)],
+            {},
+            False,
+            None,
+            id="no window, acl dropped the user: ungranted",
+        ),
+        pytest.param(
+            [_template_content_row(), _other_connector_sync_row(acl_match=False)],
+            {1: 5},
+            False,
+            _order_target(CheckKind.CONTENT_WINDOW, 1),
+            id="window, acl dropped the user: the source decides",
+        ),
+        pytest.param(
+            [_template_content_row(), _other_connector_sync_row(), _user_pair_row()],
+            {1: 5},
+            False,
+            _order_target(CheckKind.USER_PAIR, 1, 10),
+            id="own user pair first",
+        ),
+        pytest.param(
+            [
+                _template_content_row(),
+                _other_connector_sync_row(),
+                _user_pair_row(hidden=True),
+            ],
+            {1: 5},
+            False,
+            _order_target(CheckKind.CONTENT_WINDOW, 1),
+            id="a hidden user pair does not hide the window",
+        ),
+        pytest.param(
+            [_other_connector_sync_row(), _user_pair_row(hidden=True)],
+            {},
+            False,
+            _order_target(CheckKind.SYNC_CHECK, 3),
+            id="a hidden user pair does not hide a sync check",
+        ),
+        pytest.param(
+            [_template_content_row(), _other_connector_sync_row()],
+            {},
+            True,
+            _order_target(CheckKind.HIDDEN, 3),
+            id="anonymous: hidden",
+        ),
+        pytest.param(
+            [_template_content_row(), _other_connector_sync_row(acl_match=False)],
+            {},
+            True,
+            None,
+            id="anonymous, acl dropped: ungranted",
+        ),
+    ],
+)
+def test_the_order_of_the_conditional_rules(
+    rows: MagicMock,
+    doc_rows: list[DocumentGrantRow],
+    window: dict[int, int],
+    anonymous: bool,
+    expected: CheckTarget | None,
+) -> None:
+    """A document that a content pair and a checked synced pair both hold is
+    never kept unchecked: it is checked with the user's token, or it drops
+    with no call."""
+    rows.return_value = doc_rows
+    user = _user(UUID(ANONYMOUS_USER_UUID)) if anonymous else _user()
+    with patch(f"{_MODULE}.get_window_content_pair_ids", return_value=window):
+        selection = select_check_targets(MagicMock(), user, ["doc"])
+
+    if expected is None:
+        assert selection.targets == {}
+        assert selection.ungranted == {"doc"}
+    else:
+        assert selection.targets == {"doc": expected}
+        assert selection.ungranted == set()
