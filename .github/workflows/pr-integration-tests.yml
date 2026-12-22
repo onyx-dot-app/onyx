@@ -18,8 +18,8 @@ on:
   push:
     paths-ignore:
       - "documentation/**"
-    # A push to main runs the full EE + MIT matrix after each merge, except
-    # the daily-only suites.
+    # A push to main runs the full matrix after each merge, except the
+    # daily-only suites.
     branches:
       - main
     tags:
@@ -86,7 +86,6 @@ jobs:
       skip_reason: ${{ steps.stack.outputs.skip_reason }}
       integration: ${{ steps.run.outputs.integration }}
       test-dirs: ${{ steps.set-matrix.outputs.test-dirs }}
-      editions: ${{ steps.set-editions.outputs.editions }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
@@ -329,17 +328,6 @@ jobs:
           all_dirs="[${all_dirs%,}]"
           echo "test-dirs=$all_dirs" >> $GITHUB_OUTPUT
 
-      - name: Determine editions to test
-        if: steps.run.outputs.integration == 'true'
-        id: set-editions
-        run: |
-          # On PRs, only run EE tests. On other events, run both EE and MIT.
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            echo 'editions=["ee"]' >> $GITHUB_OUTPUT
-          else
-            echo 'editions=["ee","mit"]' >> $GITHUB_OUTPUT
-          fi
-
       # pytest-split balances jobs by test duration. Durations come from the
       # last main run, over the committed .test_durations for tests it did
       # not run.
@@ -361,7 +349,7 @@ jobs:
         with:
           run-id: ${{ steps.last-main.outputs.run-id }}
           github-token: ${{ github.token }}
-          pattern: test-durations-ee-*
+          pattern: test-durations-job-*
           path: main-durations
 
       - name: Merge test durations
@@ -506,7 +494,7 @@ jobs:
           persist-pr-digest: "true"
 
   integration-tests:
-    name: integration-tests (${{ matrix.test-dir.name }}, ${{ matrix.edition }})
+    name: integration-tests (${{ matrix.test-dir.name }})
     needs: [changes, build-model-server-image, build-devcontainer-image]
     if: needs.changes.outputs.integration == 'true'
     permissions:
@@ -515,7 +503,7 @@ jobs:
     runs-on:
       - runs-on
       - runner=4cpu-linux-arm64
-      - ${{ format('run-id={0}-integration-tests-{1}-job-{2}', github.run_id, matrix.edition, strategy['job-index']) }}
+      - ${{ format('run-id={0}-integration-tests-job-{1}', github.run_id, strategy['job-index']) }}
       - extras=ecr-cache
       # The default ~38GB volume is ~50% AMI baseline plus ~15GB of pulled
       # images (devcontainer, model server, services) — it hovers at ~90%,
@@ -529,7 +517,6 @@ jobs:
       fail-fast: false
       matrix:
         test-dir: ${{ fromJson(needs.changes.outputs.test-dirs) }}
-        edition: ${{ fromJson(needs.changes.outputs.editions) }}
 
     env:
       CODE_MODE_ENABLED: ${{ matrix.test-dir.code_mode && 'true' || 'false' }}
@@ -571,9 +558,7 @@ jobs:
         env:
           ECR_CACHE: ${{ env.RUNS_ON_ECR_CACHE }}
           MODEL_SERVER_DIGEST: ${{ needs.build-model-server-image.outputs.digest }}
-          EDITION: ${{ matrix.edition }}
         run: |
-          # Base config shared by both editions
           cat <<EOF > deployment/docker_compose/.env
           COMPOSE_PROFILES=s3-filestore
           AUTH_TYPE=basic
@@ -594,14 +579,8 @@ jobs:
           AUTO_LLM_UPDATE_INTERVAL_SECONDS=10
           # Lowered caps so cap-enforcement tests can use small payloads.
           MAX_EMBEDDED_IMAGES_PER_FILE=50
-          EOF
-
-          # EE-only config
-          if [ "$EDITION" = "ee" ]; then
-            cat <<EOF >> deployment/docker_compose/.env
           CHECK_TTL_MANAGEMENT_TASK_FREQUENCY_IN_HOURS=0.001
           EOF
-          fi
 
       # NOTE: only `inference_model_server` runs. `indexing_model_server` is the
       # same image with the same routes (INDEXING_ONLY only changes the log
@@ -642,7 +621,7 @@ jobs:
           cd cli
           GOARCH=arm64 GOOS=linux go build -o ${{ github.workspace }}/onyx-cli-test .
 
-      - name: Run Integration Tests (${{ matrix.edition }}) for ${{ matrix.test-dir.name }}
+      - name: Run Integration Tests for ${{ matrix.test-dir.name }}
         id: integration-tests
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # ratchet:nick-fields/retry@v4.0.0
         env:
@@ -653,7 +632,7 @@ jobs:
           max_attempts: 3
           retry_wait_seconds: 10
           command: |
-            echo "Running ${{ matrix.edition }} integration tests for ${{ matrix.test-dir.name }}..."
+            echo "Running integration tests for ${{ matrix.test-dir.name }}..."
 
             # gateway_clients drives real CLI subprocesses, which need a real
             # TCP api_server; run one inside the test container and make every
@@ -734,7 +713,7 @@ jobs:
               -e TEST_WEB_HOSTNAME=test-runner \
               -e MOCK_CONNECTOR_SERVER_HOST=mock_connector_server \
               -e MOCK_CONNECTOR_SERVER_PORT=8001 \
-              -e RUN_EE_TESTS=${{ matrix.edition == 'ee' && 'true' || 'false' }} \
+              -e RUN_EE_TESTS=true \
               -e ONYX_DEV_LICENSE \
               ${{ env.RUNS_ON_ECR_CACHE }}@${{ needs.build-devcontainer-image.outputs.digest }} \
               $RUN_CMD || STATUS=$?
@@ -768,7 +747,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: docker-all-logs-${{ matrix.edition }}-${{ matrix.test-dir.name }}
+          name: docker-all-logs-${{ matrix.test-dir.name }}
           path: ${{ github.workspace }}/docker-compose.log
 
       # A file pytest did not rewrite holds old durations; do not upload it.
@@ -784,7 +763,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: test-durations-${{ matrix.edition }}-${{ matrix.test-dir.name }}
+          name: test-durations-job-${{ matrix.test-dir.name }}
           path: ${{ github.workspace }}/test_durations.json
           if-no-files-found: ignore
 
@@ -794,7 +773,7 @@ jobs:
         if: failure() || cancelled()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: worker-logs-${{ matrix.edition }}-${{ matrix.test-dir.name }}
+          name: worker-logs-${{ matrix.test-dir.name }}
           path: ${{ github.workspace }}/backend/log/*.log
           retention-days: 7
           if-no-files-found: ignore
