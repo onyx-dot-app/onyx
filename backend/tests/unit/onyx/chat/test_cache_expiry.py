@@ -96,10 +96,12 @@ def test_rewrite_must_cost_twice_the_compaction(
 
     monkeypatch.setattr(cache_expiry, "compute_cost_cents", cents)
     budget = ContextBudget(input_limit=10_000, trigger=9000, recent=1000, summary=100)
-    # L = 2 * (summarized - 100) and C = 100 + 50, so L = 2C exactly at 250.
+    # L = 2 * (summarized - 100). The compaction writes the 100 uncached
+    # prompt tokens and the 50-token answer and outputs 100 + 50, so
+    # C = 2 * 150 + 150 and L = 2C exactly at 550.
     config = _config("anthropic", "claude-haiku-4-5")
-    assert compaction_before_expiry_pays(config, _usage(1250, 50), budget, 250)
-    assert not compaction_before_expiry_pays(config, _usage(1250, 50), budget, 249)
+    assert compaction_before_expiry_pays(config, _usage(1250, 50), budget, 550)
+    assert not compaction_before_expiry_pays(config, _usage(1250, 50), budget, 549)
 
 
 def test_openai_explicit_cache_model_qualifies_with_its_lifetime() -> None:

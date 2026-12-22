@@ -109,8 +109,10 @@ def compaction_before_expiry_pays(
     holds P, the answer, estimated by O, and the user's next message,
     estimated by `follow_up_tokens`: without compaction it writes H
     to the cache again; with it, the summary S replaces `summarized_tokens`
-    of H. The compaction reads H, adds `instruction_tokens` uncached, and
-    writes S and its reasoning, estimated by O. Both next requests are
+    of H. The compaction request holds the same history without the next
+    message: it reads H, writes the rest of P and the answer, adds
+    `instruction_tokens` uncached, and outputs S and its reasoning,
+    estimated by O. Both next requests are
     priced in full, so a compacted request that falls below a long-context
     price tier saves the tier premium on all of its tokens. A model without
     cache prices never qualifies.
@@ -138,7 +140,13 @@ def compaction_before_expiry_pays(
         rewrite = uncompacted - cents(
             next_prompt - saved, output, write=max(cached - saved, 0)
         )
-        compaction = cents(cached + instruction_tokens, summary + output, read=cached)
+        history = usage.prompt_tokens + output
+        compaction = cents(
+            history + instruction_tokens,
+            summary + output,
+            read=cached,
+            write=max(history - cached, 0),
+        )
     return rewrite >= 2 * compaction
 
 
