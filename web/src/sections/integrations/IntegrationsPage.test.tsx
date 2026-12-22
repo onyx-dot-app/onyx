@@ -1649,6 +1649,156 @@ test("says why an integration cannot be selected for Delete", async () => {
   ).toHaveAccessibleDescription(copy.selectReason.notManaged);
 });
 
+const ALPHA = makeIntegration({ id: 1, name: "Alpha", state: "available" });
+const BETA = makeIntegration({ id: 2, name: "Beta", state: "available" });
+const UNFINISHED = makeIntegration({
+  id: 3,
+  name: "Unfinished",
+  state: "off",
+  setup_reason: "organization_not_connected",
+});
+
+function mockBulk(
+  integrations: ReturnType<typeof makeIntegration>[],
+  extra: Parameters<typeof mockFetch>[0] = {}
+) {
+  return mockFetch({
+    "/api/admin/integrations": integrations,
+    "/api/admin/integrations/requested": [],
+    "/api/integrations": [],
+    ...extra,
+  });
+}
+
+async function openBulkMenu(
+  user: ReturnType<typeof setupUser>,
+  names: string[]
+) {
+  for (const name of names)
+    await user.click(
+      await screen.findByRole("checkbox", { name: `Select ${name}` })
+    );
+  await user.click(
+    screen.getByRole("button", { name: messages.skills.bulk.moreActions })
+  );
+  return screen.findByRole("menuitem", {
+    name: new RegExp(`^${copy.access.title}`),
+  });
+}
+
+const ACCESS_ONLY = {
+  group_settings: [],
+  added_user_ids: [],
+  removed_user_ids: [],
+};
+
+test("Access in the bulk menu shows the shared access and sets it on each selected integration", async () => {
+  const toastSuccess = jest.spyOn(toast, "success");
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  const fetchMock = mockBulk([ALPHA, BETA], {
+    "PUT /api/admin/integrations/1/availability": makeDetail(),
+    "PUT /api/admin/integrations/2/availability": makeDetail(),
+  });
+  render(<IntegrationsPage />);
+
+  const access = await openBulkMenu(user, ["Alpha", "Beta"]);
+  expect(access).toHaveTextContent("Available");
+  await user.click(access);
+  await user.click(
+    await screen.findByRole("menuitem", { name: /^Restricted/ })
+  );
+
+  await waitFor(() =>
+    expect(toastSuccess).toHaveBeenCalledWith(
+      "Changed the access of 2 integrations"
+    )
+  );
+  for (const id of [1, 2])
+    expect(
+      requestBody(
+        fetchMock,
+        "PUT",
+        `/api/admin/integrations/${id}/availability`
+      )
+    ).toEqual({ state: "off", ...ACCESS_ONLY });
+});
+
+test("a bulk Access change writes each selected row, including a row that shows that access, and keeps the failed rows selected", async () => {
+  const toastSuccess = jest.spyOn(toast, "success");
+  const toastError = jest.spyOn(toast, "error");
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  const gamma = makeIntegration({ id: 4, name: "Gamma", state: "required" });
+  const fetchMock = mockBulk([ALPHA, { ...BETA, state: "off" }, gamma], {
+    "PUT /api/admin/integrations/1/availability": makeDetail(),
+    "PUT /api/admin/integrations/2/availability": () =>
+      new Response(JSON.stringify({ detail: "Not saved." }), { status: 500 }),
+    "PUT /api/admin/integrations/4/availability": makeDetail(),
+  });
+  render(<IntegrationsPage />);
+
+  // The access differs, so the item shows none.
+  const access = await openBulkMenu(user, ["Alpha", "Beta", "Gamma"]);
+  expect(access).not.toHaveTextContent(/Available|Restricted|Required/);
+  await user.click(access);
+  await user.click(await screen.findByRole("menuitem", { name: /^Required/ }));
+
+  await waitFor(() =>
+    expect(toastError).toHaveBeenCalledWith(
+      "Could not change the access of 1 integration"
+    )
+  );
+  expect(toastSuccess).toHaveBeenCalledWith(
+    "Changed the access of 2 integrations"
+  );
+  // The list can be out of date, so the change also writes a row that shows Required.
+  expect(
+    requestBody(fetchMock, "PUT", "/api/admin/integrations/4/availability")
+  ).toEqual({ state: "required", ...ACCESS_ONLY });
+  expect(screen.getByRole("checkbox", { name: "Select Beta" })).toBeChecked();
+  for (const name of ["Alpha", "Gamma"])
+    expect(
+      screen.getByRole("checkbox", { name: `Select ${name}` })
+    ).not.toBeChecked();
+});
+
+test("a selection with an integration that needs setup has Access off, and Delete on", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  mockBulk([ALPHA, UNFINISHED]);
+  render(<IntegrationsPage />);
+
+  const access = await openBulkMenu(user, ["Alpha", "Unfinished"]);
+  expect(access).toHaveAttribute("aria-disabled", "true");
+  expect(access).toHaveTextContent(copy.access.needsSetup);
+  expect(
+    screen.getByRole("menuitem", { name: copy.detail.overview.delete.label })
+  ).not.toHaveAttribute("aria-disabled", "true");
+});
+
+test("a scoped manager gets no Access in the bulk menu", async () => {
+  mockGlobalHolder = false;
+  mockScopedManager = true;
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  mockBulk([ALPHA]);
+  render(<IntegrationsPage />);
+
+  await user.click(
+    await screen.findByRole("checkbox", { name: "Select Alpha" })
+  );
+  await user.click(
+    screen.getByRole("button", { name: messages.skills.bulk.moreActions })
+  );
+  expect(
+    await screen.findByRole("menuitem", {
+      name: copy.detail.overview.delete.label,
+    })
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("menuitem", {
+      name: new RegExp(`^${copy.access.title}`),
+    })
+  ).not.toBeInTheDocument();
+});
+
 test("a server that a deleted integration served goes back to Requested", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   let deleted = false;
