@@ -8,10 +8,12 @@ import json
 import posixpath
 import threading
 from collections.abc import Callable, Generator, Mapping
+from io import BytesIO
 from typing import IO
 from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
+import pptx
 import pytest
 from pydantic import BaseModel, JsonValue
 from sqlalchemy import select
@@ -135,6 +137,8 @@ class _Vm:
         # Runs once at the next read of a file, before the read.
         self.before_read: Callable[[], None] | None = None
         self.renders = 0
+        # The converter rejects every file, as it does a damaged one.
+        self.reject_renders = False
 
     def _path(self, path: str) -> str:
         return session_relative_path(self.chat_id, path)
@@ -167,8 +171,12 @@ class _Vm:
         del ref
         return _SessionFiles(self)
 
-    def render_preview(self, *_args: object, **_kwargs: object) -> RenderedPreview:
+    def render_preview(
+        self, *_args: object, **_kwargs: object
+    ) -> RenderedPreview | None:
         self.renders += 1
+        if self.reject_renders:
+            return None
         return RenderedPreview(first_page=b"jpeg", pdf=None)
 
 
@@ -783,6 +791,33 @@ def test_a_publish_to_a_file_that_exists_merges_the_changes_of_other_writers(
     with get_session_with_current_tenant() as session:
         change = get_file_change(session, file_id=file_id, version=3)
     assert change is not None and change.status == LibraryChangeStatus.MERGED
+
+
+def _deck(title: str) -> bytes:
+    presentation = pptx.Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[0])
+    slide.shapes.title.text = title
+    output = BytesIO()
+    presentation.save(output)
+    return output.getvalue()
+
+
+def test_a_new_version_that_the_converter_rejects_gets_a_note(
+    file: CoeditFile,
+) -> None:
+    """A publish to a deck that exists says when the VM could not open the
+    new version, as a publish of a new deck does: the file is likely
+    damaged."""
+    owner = _Agent(file.owner, file.chat_id)
+    owner.vm.files["out/deck.pptx"] = _deck("Q3 results")
+    first = _create(owner, "out/deck.pptx")
+    assert first.note is None
+    owner.vm.files["out/deck.pptx"] = _deck("Q3 review")
+    owner.vm.reject_renders = True
+    again = _create(owner, "out/deck.pptx")
+    assert [f.version_number for f in again.files] == [2]
+    assert again.note is not None
+    assert library_coedit.UNREADABLE_FILE_NOTE.format(name="deck.pptx") in again.note
 
 
 def test_a_publish_to_a_file_with_no_copy_is_refused(
