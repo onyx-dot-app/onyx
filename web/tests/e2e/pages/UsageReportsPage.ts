@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { AdminAgentsPage } from "@tests/e2e/pages/AdminAgentsPage";
 
 export class UsageReportsPage {
   constructor(readonly page: Page) {}
@@ -19,8 +20,9 @@ export class UsageReportsPage {
       this.page.getByRole("button", { name: "Generate report", exact: true })
     ).toBeHidden();
     // The URL and the frame follow the click at once. The page that was left
-    // is gone only when the new page shows its content.
-    await expect(this.page.getByPlaceholder("Search agents...")).toBeVisible();
+    // is gone only when the new page shows. Its container, not its search
+    // box: with no custom agents the page shows only its empty state.
+    await expect(new AdminAgentsPage(this.page).container).toBeVisible();
   }
 
   async goBack(): Promise<void> {
