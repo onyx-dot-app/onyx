@@ -738,6 +738,14 @@ The runtime summarizes the history in transcript batches instead when one of the
 When the runtime sets a new checkpoint (a summary or a cut), it publishes `ContextCompactedEvent`.
 Chat streams it as a `context_compaction` packet for the top-level response.
 
+### Long-context price tiers
+
+Some models bill the whole request at higher rates when its prompt is above a size, such as 5x above 100K tokens for Claude Haiku 5.5 or 2x input and 1.5x output above 272K for GPT-6.
+The catalog gives these tiers (`llm/cost.py:context_tier_below`).
+A run does not use the tiers: it compacts only at the 85% trigger, and its recent tail is 20% of the budget.
+Chat uses the tiers when it compacts an idle chat before its prompt cache expires (`onyx/chat/COMPRESSION.md`).
+That caller passes the prompt size to `context_budget`, so above a tier the recent tail is 20% of the tier size, and the compacted request costs the lower rates.
+
 A caller that compacts only to save cache writes passes `batch_fallback=False`; it then gets `ContextLimitError` instead of transcript batches.
 Chat compaction before the prompt cache expires does this (`onyx/chat/COMPRESSION.md`).
 

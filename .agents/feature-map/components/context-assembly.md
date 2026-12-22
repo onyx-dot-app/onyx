@@ -344,7 +344,9 @@ Regeneration validates the cutoff against the selected history. `chat/COMPRESSIO
 An idle chat on a model with a known cache lifetime can also get a summary
 shortly before its prompt cache entry expires (`chat/cache_expiry.py`): a
 turn that ends sends a delayed Celery task when compaction costs no more than
-half the cache write it saves. Shortly before the entry expires, the task
+half of what it saves on the next turn's first request. That saving counts the
+cache write and, when the compacted request falls below a long-context price
+tier, the tier premium on the full request. Shortly before the entry expires, the task
 rebuilds the next turn's first request without a new message
 (`Agent.step_request`) and saves the summary on the latest response. It passes
 `batch_fallback=False`, so it never summarizes uncached transcript batches.
