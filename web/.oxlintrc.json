@@ -702,8 +702,6 @@
         "tests/e2e/admin/web-search/web_search_providers.spec.ts",
         "tests/e2e/auth/password_managements.spec.ts",
         "tests/e2e/chat/current_agent.spec.ts",
-        "tests/e2e/chat/scroll_behavior.spec.ts",
-        "tests/e2e/chat/welcome_page.spec.ts",
         "tests/e2e/connectors/federated_slack.spec.ts"
       ],
       "rules": {
