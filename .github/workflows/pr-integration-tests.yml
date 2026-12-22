@@ -663,7 +663,9 @@ jobs:
             # code mode replace it with the durations of the tests they ran,
             # for the next run's split. Code mode reruns the same test ids.
             cp test_durations_latest/test_durations.json test_durations.json
-            DURATIONS="--durations-path /workspace/test_durations.json"
+            # Keep the equals sign: a separate path argument moves the pytest
+            # rootdir, and backend/pytest.ini no longer loads.
+            DURATIONS="--durations-path=/workspace/test_durations.json"
             if [ "${{ matrix.test-dir.code_mode }}" != "true" ]; then
               DURATIONS="$DURATIONS --store-durations --clean-durations"
             fi
