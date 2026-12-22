@@ -153,6 +153,44 @@ hold an open ACL for them. A chunk missing from the output is dropped. If
 the function raises, every chunk of that source is dropped. Anonymous users get
 none of them.
 
+**Personal index re-check.** After the censoring above, the same function
+calls `ee/onyx/personal_index/recheck/run.py:run_personal_index_recheck`. A
+chunk whose document's only grant is the user's own user pair (`role = USER`)
+is kept only when the source answers GRANTED with the user's token
+(`ee/onyx/personal_index/recheck/selection.py:select_check_targets`, query in
+`ee/onyx/db/personal_index_recheck.py`). Answers are cached 10 minutes; the
+source calls run within `PERSONAL_INDEX_RECHECK_BUDGET_S`. Any other outcome
+drops the chunk and adds a `RecheckNotice` (no title or text) to the caller's
+list. REVOKED also goes to `ee/onyx/personal_index/revocation.py:handle_revoked`
+(exclusion set, revoke task). A hidden or non-granting own user pair drops the
+chunk with no call. A connector document with no pair row left (an orphan of a
+cleanup or connector deletion) drops too, and so does a document whose pair
+rows grant the user nothing in Postgres now (`CheckSelection.ungranted`: only
+stale chunks match it, for example after a revoke removed the user's row).
+User files, chat artifacts and federated results have no pair rows by design
+and skip the re-check. A tenant with no user or content pair and no connector
+with `search_time_check` skips the whole re-check, with no query and no drop
+(`onyx/access/personal_index_gate.py:personal_index_recheck_needed`, cached per
+tenant; the writes that add such a pair or connector set it first). Paths that run it: the search pipeline (chat search, the
+search API, persona attached documents), the document endpoints (`server/documents/document.py`), open
+URL, the search tool's chunk expansion
+(`onyx/tools/tool_implementations/search/search_utils.py`), the postgres tool's
+document rows
+(`onyx/tools/tool_implementations/postgres/postgres_tool.py:_rechecked_rows`) and the suggested-question
+candidates (`server/features/suggested_questions/selection.py`). The rollout flag does not gate it: it fails closed. The
+exclusion set becomes a `must_not` on `document_id` in the OpenSearch query
+(`IndexFilters.excluded_document_ids`).
+
+**Counts and stored files.** A postgres tool count or listing total re-checks
+up to 100 of the documents that can need the check
+(`onyx/tools/tool_implementations/postgres/postgres_tool.py:_add_checked_documents`)
+and is a lower bound past that. A group count and a `content_contains` count
+count only the documents that need no check
+(`onyx/db/postgres_tool.py:_needs_source_check`), and the result says so. The
+chat file routes (`GET /chat/file/{file_id}` and its preview) serve a connector
+document's stored file only when a document that the index ACL grants also
+passes the re-check (`onyx/access/access.py:_user_can_access_connector_file`).
+
 **Hierarchy browsing** (`server/features/hierarchy/`) uses a database check,
 not the index filter. The CE implementation in `db/hierarchy.py` returns every
 non-stub node of the source. EE (`ee/onyx/db/hierarchy.py`) filters nodes by
@@ -266,7 +304,11 @@ user who can read a folder but not the folder above it can still browse to it.
   `onyx/server/query_and_chat/query_backend.py:admin_search` builds the admin's ACL
   filter but returns chunk blurbs without `censor_chunks_for_user`
   ([[#censor-every-chunk-reader]]). It needs full admin. The code does not say
-  whether censoring-only sources should apply to admins.
+  whether censoring-only sources should apply to admins. It leaves out every
+  document that only user pairs hold, whatever the admin's own access, then runs
+  the personal index re-check on the rest
+  (`ee/onyx/personal_index/recheck/filters.py:recheck_admin_search_chunks`), so a
+  synced grant that needs a search-time check is still checked.
 - **The Slack federated lane has no ACL.** It is safe only while each search
   uses that user's own Slack token ([[federated-search]]). A new federated
   source needs its own reason, not a copy of that exception.

@@ -8,7 +8,7 @@ so a user can connect again while the old pair is deleted.
 
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import CCPairRole, ConnectorCredentialPairStatus, PairingMode
@@ -95,3 +95,19 @@ def get_user_pairs_for_connection(
         .order_by(ConnectorCredentialPair.id)
     )
     return list(db_session.scalars(stmt))
+
+
+def any_pair_or_connector_needs_recheck(db_session: Session) -> bool:
+    """Whether a user or content pair (in any status) or a connector with
+    search_time_check exists: their documents can need the personal index
+    re-check."""
+    return bool(
+        db_session.scalar(
+            select(
+                or_(
+                    exists().where(ConnectorCredentialPair.role != CCPairRole.STANDARD),
+                    exists().where(Connector.search_time_check.is_(True)),
+                )
+            )
+        )
+    )

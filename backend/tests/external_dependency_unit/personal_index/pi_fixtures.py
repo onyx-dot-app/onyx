@@ -18,6 +18,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from onyx.access.personal_index_gate import mark_personal_index_recheck_needed
 from onyx.configs.constants import DocumentSource
 from onyx.connectors import factory as connector_factory
 from onyx.connectors.exceptions import CredentialExpiredError
@@ -192,6 +193,7 @@ def connect_user(
     )
     db_session.add(credential)
     db_session.flush()
+    mark_personal_index_recheck_needed()
     pair = ConnectorCredentialPair(
         connector_id=connector.id,
         credential_id=credential.id,

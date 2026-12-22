@@ -114,7 +114,8 @@ search pipeline normalizes and combines their scores, not application code
 (`get_normalization_pipeline_name_and_config`). Every retrieval query compiles
 its filters in one place, `DocumentQuery._get_search_filters`: ACL, the cc-pair
 access filter, sources, tags, document sets, projects, personas, time ranges,
-hierarchy nodes and tenant. `document_index/opensearch/README.md` explains why
+hierarchy nodes, excluded document ids (the personal index exclusion set)
+and tenant. `document_index/opensearch/README.md` explains why
 time decay and boosts cannot be applied inside the hybrid query.
 
 **The metadata sync.** A chunk stores a copy of its document's ACL, document
