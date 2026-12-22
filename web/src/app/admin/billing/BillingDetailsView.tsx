@@ -26,7 +26,6 @@ import {
 } from "@opal/icons";
 import {
   BillingInformation,
-  BillingStatus,
   LicenseStatus,
   hadPaidSubscription,
   isLicenseExpired,
