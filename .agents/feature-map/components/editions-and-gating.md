@@ -320,9 +320,8 @@ to the no-op when no PostHog client is configured.
 ## Verification
 
 - Unit tests: `backend/tests/unit/onyx/utils/`,
-  `backend/tests/unit/ee/onyx/server/middleware/` and
+  `backend/tests/unit/ee/onyx/server/middleware/`,
+  `backend/tests/unit/ee/onyx/feature_flags/` and
   `backend/tests/unit/ee/onyx/utils/`; web tier helpers in `web/src/lib/tiers/`.
-- External dependency tests: `backend/tests/external_dependency_unit/tier/` and
-  `backend/tests/external_dependency_unit/feature_flags/`.
 - By hand: call a paid route on a deployment with no license. It must return 402
   with `required_tier`.

@@ -37,7 +37,6 @@ from onyx.llm.models import (
 )
 from onyx.llm.multi_llm import LitellmLLM
 from onyx.tracing.flows import LLMFlow
-from tests.external_dependency_unit.llm.mock_llm_server.conftest import make_llm
 from tests.integration.common_utils.managers.mock_llm import (
     MOCK_IMAGE_MODEL_NAME,
     MOCK_LLM_API_KEY,
@@ -49,6 +48,7 @@ from tests.integration.mock_services.mock_llm_server.models import (
     Script,
     ToolCall,
 )
+from tests.unit.onyx.llm.mock_llm_server.conftest import make_llm
 
 PROMPT: list[ChatCompletionMessage] = [
     SystemMessage(content="You are a test."),
