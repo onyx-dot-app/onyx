@@ -1,6 +1,7 @@
 """Start the sandbox VM and Chrome while the first inference runs."""
 
 import re
+from threading import Event
 from typing import TYPE_CHECKING
 
 from onyx.llm.cancellation import (
@@ -37,6 +38,7 @@ def browser_requested(message: str) -> bool:
 class BrowserStart:
     def __init__(self, turn: "SandboxTurn", parent: CancellationSignal) -> None:
         self._stop = CancellationSignal()
+        self._starting = Event()
         self._future = start_thread_future(
             lambda: self._prepare(turn, parent), name="sandbox-browser-start"
         )
@@ -46,18 +48,25 @@ class BrowserStart:
         # can still join it and then start the browser itself.
         with parent.on_cancel(self._stop.cancel), cancellation_scope(self._stop):
             try:
+                ref = turn.sandbox_ref()
+                # The lookup can outlast the turn: a stopped turn starts no VM.
                 self._stop.check()
+                self._starting.set()
                 # The site's normal sign-in check also starts the VM and Chrome.
                 # It takes no turn mark: only the work that the mark protects
                 # (the turn's tool calls) renews and clears it.
                 turn.sandbox.browser_call(
-                    turn.sandbox_ref(), "site", {}, timeout_seconds=SITE_CHECK_SECONDS
+                    ref, "site", {}, timeout_seconds=SITE_CHECK_SECONDS
                 )
             except (Exception, AgentCancelled):
                 logger.debug("Browser warm-up ended early", exc_info=True)
 
     def join(self) -> None:
-        """Let the warm-up finish before a browser call uses the same VM."""
+        """Let a warm-up that is starting the VM finish before a browser call
+        uses the same VM. A warm-up that still looks up the sandbox does
+        nothing the call cannot do itself."""
+        if not self._starting.is_set():
+            return
         try:
             wait_for_future(self._future, _STARTUP_WAIT_SECONDS, current_cancellation())
         except Exception:

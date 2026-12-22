@@ -598,11 +598,13 @@ def test_a_checked_call_does_not_wait_for_a_blocked_warm_up(
 ) -> None:
     warming = Event()
     release = Event()
+    timed_out = Event()
 
     def call(_ref: object, method: str, *_args: object, **_kw: object) -> object:
         if not warming.is_set():
             warming.set()
-            release.wait(10)
+            if not release.wait(10):
+                timed_out.set()
             return {"signedIn": False}
         return {"signedIn": False} if method == "site" else {"tab": {"id": "t1"}}
 
@@ -626,10 +628,73 @@ def test_a_checked_call_does_not_wait_for_a_blocked_warm_up(
             daemon=True,
         ).start()
         assert done.wait(5)
+        assert not timed_out.is_set()
     finally:
         release.set()
         assert turn.browser_start is not None
         turn.browser_start._future.result(timeout=10)
+
+
+def test_a_call_does_not_wait_for_a_warm_up_that_looks_up_the_sandbox(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sandbox = MagicMock(spec=HarnessSandbox)
+    sandbox.browser_call.return_value = {"tab": {"id": "t1"}}
+    turn = _real_turn(monkeypatch, sandbox)
+    ref = turn._ref
+    assert ref is not None
+    looking = Event()
+    release = Event()
+
+    def slow_lookup() -> HarnessSandboxRef:
+        looking.set()
+        assert release.wait(10)
+        return ref
+
+    monkeypatch.setattr(turn, "sandbox_ref", slow_lookup)
+    browser = SandboxBrowser(turn, asks_sites=False)
+    browser.prepare_browser("Use the browser", CancellationSignal())
+    try:
+        assert looking.wait(10)
+        done = Event()
+        Thread(
+            target=lambda: (
+                browser.call("status", {}, call_key="call", timeout_seconds=10),
+                done.set(),
+            ),
+            daemon=True,
+        ).start()
+        assert done.wait(5)
+    finally:
+        release.set()
+        assert turn.browser_start is not None
+        turn.browser_start._future.result(timeout=10)
+
+
+def test_a_turn_stopped_during_the_lookup_starts_no_browser(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sandbox = MagicMock(spec=HarnessSandbox)
+    turn = _real_turn(monkeypatch, sandbox)
+    ref = turn._ref
+    assert ref is not None
+    looking = Event()
+    release = Event()
+
+    def slow_lookup() -> HarnessSandboxRef:
+        looking.set()
+        assert release.wait(10)
+        return ref
+
+    monkeypatch.setattr(turn, "sandbox_ref", slow_lookup)
+    parent = CancellationSignal()
+    SandboxBrowser(turn, asks_sites=False).prepare_browser("Use the browser", parent)
+    assert looking.wait(10)
+    parent.cancel()
+    release.set()
+    assert turn.browser_start is not None
+    turn.browser_start._future.result(timeout=10)
+    sandbox.browser_call.assert_not_called()
 
 
 def _real_turn(monkeypatch: pytest.MonkeyPatch, sandbox: MagicMock) -> SandboxTurn:
