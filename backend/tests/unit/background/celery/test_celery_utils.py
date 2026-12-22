@@ -20,7 +20,12 @@ from onyx.connectors.interfaces import (
     SlimConnector,
     prune_listing_honors_indexing_start,
 )
-from onyx.connectors.models import SlimDocument
+from onyx.connectors.models import (
+    ConnectorFailure,
+    DocumentFailure,
+    EntityFailure,
+    SlimDocument,
+)
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.server.metrics.pruning_metrics import (
     PRUNING_ENUMERATION_DURATION,
@@ -168,6 +173,48 @@ class TestRateLimitDetection:
 
         after = PRUNING_RATE_LIMIT_ERRORS.labels(connector_type="unknown")._value.get()
         assert after == before + 1
+
+
+class TestFailedItemsAreListed:
+    """A prune deletes every indexed document that is not in the listing, so an
+    item that could not be read must stay in it."""
+
+    def test_failed_document_is_listed(self) -> None:
+        connector = MagicMock(spec=SlimConnector)
+        connector.retrieve_all_slim_docs.return_value = iter(
+            [
+                [
+                    SlimDocument(id="read"),
+                    ConnectorFailure(
+                        failed_document=DocumentFailure(document_id="unreadable"),
+                        failure_message="403",
+                    ),
+                ]
+            ]
+        )
+
+        result = extract_ids_from_runnable_connector(connector)
+
+        assert set(result.raw_id_to_parent) == {"read", "unreadable"}
+        assert result.failed_entity_ids == []
+
+    def test_failed_entity_is_listed_and_reported(self) -> None:
+        connector = MagicMock(spec=SlimConnector)
+        connector.retrieve_all_slim_docs.return_value = iter(
+            [
+                [
+                    ConnectorFailure(
+                        failed_entity=EntityFailure(entity_id="folder"),
+                        failure_message="timeout",
+                    )
+                ]
+            ]
+        )
+
+        result = extract_ids_from_runnable_connector(connector)
+
+        assert set(result.raw_id_to_parent) == {"folder"}
+        assert result.failed_entity_ids == ["folder"]
 
 
 _START = 1_700_000_000.0
