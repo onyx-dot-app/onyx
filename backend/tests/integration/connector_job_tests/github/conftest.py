@@ -30,39 +30,27 @@ GitHubTestEnvSetupTuple = tuple[
 ]
 
 
-def _get_github_test_tokens() -> list[str]:
-    """
-    Returns a list of GitHub tokens to run the GitHub connector suite against.
-
-    Minimal setup:
-    - Set ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN (token1)
-    Optional:
-    - Set ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN_CLASSIC (token2 / classic)
-
-    If the classic token is provided, the GitHub suite will run twice (once per token).
-    """
-    token_1 = os.environ.get("ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN")
-    # Prefer the new "classic" name, but keep backward compatibility.
-    token_2 = os.environ.get("ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN_CLASSIC")
-
-    tokens: list[str] = []
-    if token_1:
-        tokens.append(token_1)
-    if token_2:
-        tokens.append(token_2)
-    return tokens
+# Set by .github/workflows/pr-integration-tests.yml for runs that have secrets.
+# A missing token then fails the suite. Fork PRs and local runs skip.
+_STRICT_ENV = "GITHUB_PERMISSION_SYNC_TESTS_REQUIRED"
 
 
-@pytest.fixture(scope="module", params=_get_github_test_tokens())
+# The parameter is the variable name, not the token: pytest writes parameter
+# values into test ids, and CI uploads the ids in a public artifact.
+@pytest.fixture(
+    scope="module",
+    params=[
+        "ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN",
+        "ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN_CLASSIC",
+    ],
+)
 def github_access_token(request: pytest.FixtureRequest) -> str:
-    tokens = _get_github_test_tokens()
-    if not tokens:
-        pytest.skip(
-            "Skipping GitHub tests due to missing env vars "
-            "ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN and "
-            "ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN_CLASSIC"
-        )
-    return request.param
+    token = os.environ.get(request.param)
+    if not token:
+        if os.environ.get(_STRICT_ENV):
+            pytest.fail(f"{request.param} is not set")
+        pytest.skip(f"{request.param} is not set")
+    return token
 
 
 @pytest.fixture(scope="module")
@@ -82,18 +70,14 @@ def github_test_env_setup(
     # Reset all resources before setting up the test environment
     reset_all()
 
-    admin_email = os.environ.get("ONYX_GITHUB_ADMIN_EMAIL", "admin@example.com")
-    test_user_1_email = os.environ.get(
-        "ONYX_GITHUB_TEST_USER_1_EMAIL", "subash@onyx.app"
+    # CI passes an empty value for a secret that is not set.
+    admin_email = os.environ.get("ONYX_GITHUB_ADMIN_EMAIL") or "admin@example.com"
+    test_user_1_email = (
+        os.environ.get("ONYX_GITHUB_TEST_USER_1_EMAIL") or "subash@onyx.app"
     )
-    test_user_2_email = os.environ.get(
-        "ONYX_GITHUB_TEST_USER_2_EMAIL", "msubash203@gmail.com"
+    test_user_2_email = (
+        os.environ.get("ONYX_GITHUB_TEST_USER_2_EMAIL") or "msubash203@gmail.com"
     )
-
-    if not admin_email or not test_user_1_email or not test_user_2_email:
-        pytest.skip(
-            "Skipping GitHub test environment setup due to missing environment variables"
-        )
 
     admin_user: DATestUser = UserManager.create(email=admin_email)
     test_user_1: DATestUser = UserManager.create(email=test_user_1_email)
