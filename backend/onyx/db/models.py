@@ -6189,6 +6189,11 @@ class Marketplace(Base):
     last_sync_result: Mapped[list[dict[str, Any]] | None] = mapped_column(
         PGJSONB(), nullable=True
     )
+    # The GitHub push webhook that starts a sync. Null: no sync on push.
+    webhook_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    webhook_secret: Mapped[SensitiveValue[str] | None] = mapped_column(
+        EncryptedString(), nullable=True
+    )
 
     __table_args__ = (
         CheckConstraint(

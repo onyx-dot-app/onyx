@@ -17665,6 +17665,9 @@
         "login": "Synchronisiert als",
         "noLogin": "Keine. Ersetzen Sie die Anmeldung, um erneut zu synchronisieren.",
         "lastSync": "Letzte Synchronisierung",
+        "syncOnPush": "Synchronisierung bei Push",
+        "syncOnPushOn": "Ein",
+        "syncOnPushOff": "Aus. Nur eine GitHub-Anmeldung mit Administratorzugriff auf das Repository kann sie einschalten. Ersetzen Sie die Anmeldung, um es erneut zu versuchen.",
         "entries": "Einträge · {count}",
         "noEntries": "Die letzte Synchronisierung hat keine Einträge gefunden.",
         "close": "Schließen"

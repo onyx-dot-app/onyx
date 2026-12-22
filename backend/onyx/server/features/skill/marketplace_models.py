@@ -125,6 +125,8 @@ class MarketplaceSummary(BaseModel):
     last_synced_revision: str | None
     last_error: str | None
     syncing: bool
+    # True when a push to the repository starts a sync.
+    sync_on_push: bool
     created_at: datetime.datetime
 
 

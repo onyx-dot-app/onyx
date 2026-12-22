@@ -17665,6 +17665,9 @@
         "login": "同步身份",
         "noLogin": "无。请替换登录以再次同步。",
         "lastSync": "上次同步",
+        "syncOnPush": "推送时同步",
+        "syncOnPushOn": "开启",
+        "syncOnPushOff": "关闭。只有对该仓库拥有管理员权限的 GitHub 登录才能开启。请替换登录后重试。",
         "entries": "条目 · {count}",
         "noEntries": "上次同步未发现条目。",
         "close": "关闭"

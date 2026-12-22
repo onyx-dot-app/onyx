@@ -55,6 +55,10 @@ class FakeGitHub:
         self.in_flight = 0
         self.max_in_flight = 0
         self._lock = threading.Lock()
+        # Repository webhooks by id. ``hook_create_status`` other than 201
+        # refuses a new one, as GitHub does for a login that is not an admin.
+        self.hooks: dict[int, dict[str, object]] = {}
+        self.hook_create_status = 201
 
     def push(
         self,
@@ -191,10 +195,42 @@ class FakeGitHub:
             with self._lock:
                 self.in_flight -= 1
 
+    def request(
+        self,
+        url: str,
+        headers: dict[str, str] | None = None,
+        method: str = "GET",
+        **kwargs: object,
+    ) -> requests.Response:
+        """The repository hooks API."""
+        body = kwargs.get("json")
+        if (headers or {}).get("Authorization") != GOOD_TOKEN:
+            return self._response(401)
+        parts = [part for part in urlparse(url).path.split("/") if part]
+        if len(parts) < 4 or parts[0] != "repos" or parts[3] != "hooks":
+            return self._response(404)
+        repository = f"{parts[1]}/{parts[2]}"
+        with self._lock:
+            if method == "POST" and len(parts) == 4:
+                if self.hook_create_status != 201:
+                    return self._response(self.hook_create_status)
+                hook_id = len(self.hooks) + 1
+                hook: dict[str, object] = {"repository": repository}
+                if isinstance(body, dict):
+                    hook.update({str(key): value for key, value in body.items()})
+                self.hooks[hook_id] = hook
+                return self._response(201, json.dumps({"id": hook_id}).encode())
+            if method == "DELETE" and len(parts) == 5:
+                if self.hooks.pop(int(parts[4]), None) is None:
+                    return self._response(404)
+                return self._response(204)
+        return self._response(404)
+
 
 def install_fake_github(monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
     fake = FakeGitHub()
     monkeypatch.setattr(github, "ssrf_safe_get", fake.get)
+    monkeypatch.setattr(github, "ssrf_safe_request", fake.request)
     monkeypatch.setattr(github, "GITHUB_API_BASE_URL", API)
     monkeypatch.setattr(github, "GITHUB_ARCHIVE_BASE_URL", ARCHIVE)
     return fake

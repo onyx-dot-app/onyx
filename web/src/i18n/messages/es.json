@@ -17665,6 +17665,9 @@
         "login": "Sincroniza como",
         "noLogin": "Ninguno. Reemplace el inicio de sesión para volver a sincronizar.",
         "lastSync": "Última sincronización",
+        "syncOnPush": "Sincronizar al hacer push",
+        "syncOnPushOn": "Activada",
+        "syncOnPushOff": "Desactivada. Solo un inicio de sesión de GitHub con acceso de administrador al repositorio puede activarla. Reemplaza el inicio de sesión para intentarlo de nuevo.",
         "entries": "Entradas · {count}",
         "noEntries": "La última sincronización no encontró entradas.",
         "close": "Cerrar"

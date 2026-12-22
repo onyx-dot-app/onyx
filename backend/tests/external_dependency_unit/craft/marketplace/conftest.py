@@ -1,7 +1,9 @@
 from collections.abc import Iterator
+from unittest.mock import patch
 from uuid import UUID
 
 import pytest
+from fastapi import BackgroundTasks
 from sqlalchemy.orm import Session
 
 from onyx.cache.factory import get_cache_backend
@@ -24,6 +26,20 @@ from tests.external_dependency_unit.craft.fake_github import (
     install_fake_github,
 )
 from tests.external_dependency_unit.craft.marketplace.helpers import Connections
+
+
+@pytest.fixture
+def enqueued(marketplace_ids: list[UUID]) -> Iterator[list[UUID]]:
+    ids: list[UUID] = []
+
+    def run_now(marketplace_id: UUID, _tasks: BackgroundTasks) -> None:
+        ids.append(marketplace_id)
+        if marketplace_id not in marketplace_ids:
+            marketplace_ids.append(marketplace_id)
+        sync.run_marketplace_sync(marketplace_id, full=True)
+
+    with patch.object(sync, "enqueue_marketplace_sync", run_now):
+        yield ids
 
 
 @pytest.fixture
