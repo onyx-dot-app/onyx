@@ -157,8 +157,13 @@ const skillsCopy = messages.skills;
 test.each([
   [
     "an organization agent",
-    { is_public: true },
+    { is_public: true, installation_policy: "AVAILABLE" },
     skillsCopy.installationPolicy.AVAILABLE.label,
+  ],
+  [
+    "an organization agent that is on by default",
+    { is_public: true, installation_policy: "DEFAULT" },
+    skillsCopy.installationPolicy.DEFAULT.label,
   ],
   [
     "a private agent shared with people",
