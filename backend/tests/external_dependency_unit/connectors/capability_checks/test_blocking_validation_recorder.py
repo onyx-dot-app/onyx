@@ -568,6 +568,12 @@ def test_pass_without_a_settings_probe_replaces_an_earlier_failure(
             RuntimeError("bad config"),
             ConnectorCredentialPairStatus.PAUSED,
         ),
+        # A content pair that fails its check stops the template's grants.
+        (
+            CCPairRole.CONTENT,
+            ConnectorValidationError("A field ACL hides part of the content."),
+            ConnectorCredentialPairStatus.INVALID,
+        ),
     ],
 )
 def test_a_refused_token_sets_a_personal_index_user_pair_invalid(
@@ -584,8 +590,8 @@ def test_a_refused_token_sets_a_personal_index_user_pair_invalid(
     attempt, instantiate_mock = docfetching_validation
     instantiate_mock.return_value.validate_connector_settings.side_effect = error
     cc_pair = attempt.connector_credential_pair
-    if role == CCPairRole.USER:
-        # ck_cc_pair_role_personal: a user pair is PERSONAL.
+    if role != CCPairRole.STANDARD:
+        # ck_cc_pair_role_personal: a user or content pair is PERSONAL.
         cc_pair.access_type = AccessType.PERSONAL
     cc_pair.role = role
     db_session.commit()
