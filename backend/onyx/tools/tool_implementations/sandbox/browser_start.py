@@ -1,7 +1,6 @@
 """Start the sandbox VM and Chrome while the first inference runs."""
 
 import re
-from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from onyx.llm.cancellation import (
@@ -10,7 +9,6 @@ from onyx.llm.cancellation import (
     current_cancellation,
     wait_for_future,
 )
-from onyx.tools.tool_implementations.sandbox.errors import tool_error
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import start_thread_future
 
@@ -18,6 +16,9 @@ if TYPE_CHECKING:
     from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 
 logger = setup_logger()
+
+# VM startup is outside a call's budget, as on the path without a warm-up.
+_STARTUP_WAIT_SECONDS = 300
 
 # Only a direct browser request at the start of the user's own message.
 _REQUEST = re.compile(
@@ -49,20 +50,13 @@ class BrowserStart:
             except Exception:
                 logger.debug("Browser warm-up failed", exc_info=True)
 
-    def join(self, timeout_seconds: float) -> None:
+    def join(self) -> None:
         """Let the warm-up finish before a browser call uses the same VM."""
         try:
-            wait_for_future(self._future, timeout_seconds, current_cancellation())
-        except TimeoutError as error:
-            raise tool_error(
-                "Browser startup timed out. Check browser_status before retrying."
-            ) from error
+            wait_for_future(self._future, _STARTUP_WAIT_SECONDS, current_cancellation())
         except Exception:
             # The call that follows starts the browser itself.
             pass
 
-    def stop(self, on_stopped: Callable[[], None]) -> None:
-        # The worker can still be acquiring the turn lease. End it after the
-        # worker exits without blocking the final response on VM placement.
+    def stop(self) -> None:
         self._stop.cancel()
-        self._future.add_done_callback(lambda _: on_stopped())

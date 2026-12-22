@@ -249,3 +249,37 @@ func TestWarmBrowserWaitsForAdoptionAndKeepsAnExistingProfile(t *testing.T) {
 		t.Fatal("used the blank profile instead of the saved one")
 	}
 }
+
+func TestFailedProfileSaveKeepsTheBlankProfile(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	b, env, profile := newFake(t, browsertest.ModeServe)
+	warm := filepath.Join(t.TempDir(), "chrome")
+	if err := b.Warm(t.Context(), warm, env); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Start(t.Context(), profile, env, &Prep{}); err != nil {
+		t.Fatal(err)
+	}
+	parent := filepath.Dir(profile)
+	if err := os.Chmod(parent, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(parent, 0o700) })
+	if _, err := b.Stop(); err == nil {
+		t.Fatal("stop reported a saved profile")
+	}
+	if _, err := os.Stat(filepath.Join(warm, browsertest.FlushedFile)); err != nil {
+		t.Fatalf("lost the only profile copy: %v", err)
+	}
+	if err := os.Chmod(parent, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(profile, browsertest.FlushedFile)); err != nil {
+		t.Fatal(err)
+	}
+}

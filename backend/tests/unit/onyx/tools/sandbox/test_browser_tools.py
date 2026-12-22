@@ -679,11 +679,32 @@ def test_a_failed_warm_up_does_not_fail_the_call() -> None:
     ]
 
 
-def test_browser_start_cancels_and_drains() -> None:
-    turn, sandbox = _turn({})
+def _real_turn(monkeypatch: pytest.MonkeyPatch, sandbox: MagicMock) -> SandboxTurn:
+    monkeypatch.setattr(
+        "onyx.server.features.sandbox.harness_factory.get_harness_sandbox",
+        lambda: sandbox,
+    )
+    turn = SandboxTurn(
+        tenant_id="public",
+        user_id=uuid4(),
+        chat_session_id=uuid4(),
+        vm_chat_files=[],
+        copy_vm_chat_files=False,
+        shell=SHELL_SHAPES[ToolFamily.OPENAI],
+        takes_copy_generation=False,
+    )
+    turn._ref = HarnessSandboxRef(
+        tenant_id="public", sandbox_id=uuid4(), session_id=uuid4()
+    )
+    return turn
+
+
+def test_turn_end_does_not_wait_for_a_blocked_warm_up(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sandbox = MagicMock(spec=HarnessSandbox)
     checking = Event()
     release = Event()
-    drained = Event()
 
     def check(*_args: object, **_kwargs: object) -> dict[str, JsonValue]:
         checking.set()
@@ -691,13 +712,30 @@ def test_browser_start_cancels_and_drains() -> None:
         return {"signedIn": False}
 
     sandbox.browser_call.side_effect = check
-    cancellation = CancellationSignal()
-    browser = SandboxBrowser(turn, asks_sites=False)
-    BrowserOpenTool(browser).prepare_browser("Open https://example.org", cancellation)
+    turn = _real_turn(monkeypatch, sandbox)
+    SandboxBrowser(turn, asks_sites=False).prepare_browser(
+        "Open https://example.org", CancellationSignal()
+    )
     assert checking.wait(10)
-    cancellation.cancel()
-    turn.browser_start.stop(drained.set)
-    assert not drained.is_set()
+    turn.end()
+    sandbox.end_turn.assert_called_once()
     release.set()
-    assert drained.wait(10)
-    sandbox.browser_call.assert_called_once()
+    assert turn.browser_start is not None
+    turn.browser_start._future.result(timeout=10)
+    sandbox.end_turn.assert_called_once()
+    sandbox.begin_turn.assert_called_once()
+
+
+def test_a_warm_up_after_the_turn_ended_takes_no_turn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sandbox = MagicMock(spec=HarnessSandbox)
+    turn = _real_turn(monkeypatch, sandbox)
+    turn.end()
+    SandboxBrowser(turn, asks_sites=False).prepare_browser(
+        "Use the browser", CancellationSignal()
+    )
+    assert turn.browser_start is not None
+    turn.browser_start._future.result(timeout=10)
+    sandbox.begin_turn.assert_not_called()
+    sandbox.browser_call.assert_not_called()

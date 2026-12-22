@@ -846,13 +846,24 @@ def test_browser_template_only_for_a_fresh_profile(
     assert (str(ref.sandbox_id), True) in node.agent.restores
 
 
-def test_failed_profile_flush_keeps_the_vm(
+@pytest.mark.parametrize("companion", [True, False])
+def test_failed_profile_flush_keeps_only_a_template_browser_vm(
     tenant_cache: CacheBackend,
     sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
     service: FakeBrowserService,  # noqa: ARG001
     ref: HarnessSandboxRef,
     monkeypatch: pytest.MonkeyPatch,
+    companion: bool,
 ) -> None:
+    standard = node.agent.templates[0]
+    standard.version = "tpl-1-0123456789ab"
+    standard.compatible = True
+    if companion:
+        browser = type(standard)()
+        browser.CopyFrom(standard)
+        browser.version = "browser.0123456789ab"
+        node.agent.templates.append(browser)
     sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
 
     def fail(_daemon: SandboxDaemonClient) -> None:
@@ -863,5 +874,10 @@ def test_failed_profile_flush_keeps_the_vm(
         )
 
     monkeypatch.setattr(SandboxDaemonClient, "browser_stop", fail)
-    assert _sleep(sandbox, ref) is VmStopOutcome.KEPT_NO_CHECKPOINT
-    assert harness_state.get_session_save(tenant_cache, ref.sandbox_id) is None
+    if companion:
+        # The profile is still only under /run in the VM.
+        assert _sleep(sandbox, ref) is VmStopOutcome.KEPT_NO_CHECKPOINT
+        assert harness_state.get_session_save(tenant_cache, ref.sandbox_id) is None
+    else:
+        assert _sleep(sandbox, ref) is VmStopOutcome.STOPPED
+        assert harness_state.get_session_save(tenant_cache, ref.sandbox_id)

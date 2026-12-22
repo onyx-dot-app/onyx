@@ -534,7 +534,8 @@ def restore_session(
 
 
 def _stop_browser(daemon: SandboxDaemonClient, sandbox_id: UUID) -> bool:
-    """A failed flush can leave the only copy of a profile outside the session."""
+    """Close Chrome cleanly before its profile is saved: only a clean exit
+    writes its recent cookies."""
     try:
         daemon.browser_stop()
         return True
@@ -677,7 +678,14 @@ class SessionSaveCheckpointer(SandboxCheckpointer):
         browser_stopped = sandbox_id in sessions and not cancelled()
         saved = False
         try:
-            if browser_stopped and not _stop_browser(daemon, sandbox_id):
+            # A blank-Chrome template VM keeps the profile under /run until the
+            # stop copies it, so a failed stop would save no profile at all.
+            # Other VMs save the profile as it is.
+            if (
+                browser_stopped
+                and not _stop_browser(daemon, sandbox_id)
+                and vm.template.startswith("browser.")
+            ):
                 return False
             saved = (
                 save_instance_sessions(

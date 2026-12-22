@@ -316,7 +316,7 @@ class SandboxBrowser(BrowserBackend):
     ) -> dict[str, JsonValue]:
         origins = self._checked_origins(call_key, method, params)
         if self._start is not None:
-            self._start.join(timeout_seconds)
+            self._start.join()
         with sandbox_errors_as_tool_errors():
             ref = self._turn.start_call()
             params = _with_session_paths(ref, params)

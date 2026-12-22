@@ -79,6 +79,7 @@ class SandboxTurn:
         self._lock = threading.Lock()
         self.browser_start: BrowserStart | None = None
         self._called = False
+        self._ended = False
         self._ref: HarnessSandboxRef | None = None
         # The turn's copy generation (the Generations rule in
         # file_copies.py). None: the turn takes no generation, or the cache
@@ -142,6 +143,8 @@ class SandboxTurn:
         The first call starts the copy of the chat's files."""
         ref = self._resolve()
         with self._lock:
+            if self._ended:
+                raise RuntimeError("The turn ended")
             first = not self._called
             self._called = True
         # The mark expires on its own, so a failed renewal only lets a
@@ -177,12 +180,10 @@ class SandboxTurn:
     def end(self) -> None:
         """End the turn if a call started one. Never raises."""
         if self.browser_start is not None:
-            self.browser_start.stop(self._end_calls)
-        else:
-            self._end_calls()
-
-    def _end_calls(self) -> None:
+            self.browser_start.stop()
         with self._lock:
+            # A warm-up that has not taken the turn yet must not renew its mark.
+            self._ended = True
             ref = self._ref if self._called else None
         if ref is None:
             return
