@@ -27,17 +27,7 @@ rss: true
   - **Chat sandboxes on every platform.** Kubernetes nodes with KVM run sandboxes in Firecracker microVMs, and other Kubernetes nodes and Docker Compose run them as containers. Pick a runtime with [Choose your setup](/deployment/getting_started/choose_your_setup), and see [Firecracker](/deployment/kubernetes/craft-firecracker) for KVM nodes. The Onyx Terraform modules turn on a KVM sandbox pool by default.
   - **Terraform.** A new `onyx_integration` resource replaces the legacy MCP and custom tool routes, which are deprecated. See [Terraform provider](/admins/advanced_configs/terraform_provider).
   - **Helm.** The chart no longer sets default CPU limits, and it bounds the threads of the model server.
-  - **Password login after SSO.** On self-hosted Onyx, **Disable Password Login & Signup** turns on at the first admin sign-in through your first SSO provider. To pin password login at deploy time, set `PASSWORD_AUTH_ENABLED`. See [Basic Auth](/deployment/authentication/basic#sign-up-controls).
-  - **Automations run at most once an hour.** `SCHEDULED_TASK_MIN_INTERVAL_MINUTES` sets the limit (default 60). Saved automations keep their schedule.
   - **OpenSearch.** New self-hosted deployments start with 7-bit vector quantization.
-  - **New optional settings.** See [Configuration](/deployment/configuration/configuration).
-    - `ENCRYPTION_KEYS` and `ENCRYPTION_WRITE_KEY_ID` rotate the encryption key, with a resumable re-encryption that verifies each value.
-    - `EMAIL_PROVIDER=ses`, `SES_REGION` and `SES_CONFIGURATION_SET` send email through Amazon SES with the default AWS credentials.
-    - `MAGIC_LINK_ENABLED` adds sign-in with a link sent by email.
-    - `CODE_MODE_ENABLED` (on by default) lets the model call actions from a Python program. `MAX_LLM_CYCLES` sets the model steps per agent run.
-    - `MARKETPLACE_RESYNC_INTERVAL_HOURS` sets how often Onyx syncs GitHub plugin marketplaces.
-    - `SCHEDULED_TASK_FIRE_WINDOW_SECONDS` spreads out automations that share a schedule.
-    - `GOOGLE_DRIVE_CONVERSION_WORKERS`, `SHAREPOINT_CONVERSION_WORKERS`, `SHAREPOINT_LISTING_WORKERS` and `DOCUMENT_CLEANUP_BATCH_SIZE` tune indexing.
 
   ## Key Improvements
 
