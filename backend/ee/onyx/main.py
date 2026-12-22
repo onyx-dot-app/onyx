@@ -28,6 +28,9 @@ from ee.onyx.server.middleware.tenant_tracking import (
 )
 from ee.onyx.server.middleware.tier_gate import tier_gate_middleware
 from ee.onyx.server.oauth.api import router as ee_oauth_router
+from ee.onyx.server.personal_index.admin_api import (
+    router as personal_index_admin_router,
+)
 from ee.onyx.server.query_and_chat.query_backend import basic_router as ee_query_router
 from ee.onyx.server.query_and_chat.search_backend import router as search_router
 from ee.onyx.server.query_history.api import router as query_history_router
@@ -129,6 +132,9 @@ def get_application() -> FastAPI:
     include_router_with_global_prefix_prepended(application, standard_answer_router)
     include_router_with_global_prefix_prepended(application, ee_oauth_router)
     include_router_with_global_prefix_prepended(application, ee_document_cc_pair_router)
+    include_router_with_global_prefix_prepended(
+        application, personal_index_admin_router
+    )
     include_router_with_global_prefix_prepended(application, evals_router)
     include_router_with_global_prefix_prepended(application, hook_router)
     include_router_with_global_prefix_prepended(application, llm_gateway_router)

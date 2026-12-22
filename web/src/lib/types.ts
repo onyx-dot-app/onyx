@@ -446,6 +446,8 @@ export interface DocumentSetSummary {
   // per-action affordance map for the requesting user (mirrors the write-side gate)
   permissions: PermissionsOf<"DocumentSet">;
   federated_connector_summaries: FederatedConnectorSummary[];
+  // A personal index pair is in the set; its user pairs are not listed.
+  has_personal_index_content?: boolean;
 }
 
 export interface Tag {
