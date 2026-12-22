@@ -10862,8 +10862,7 @@
           "agentDefault": "Agentenstandard verwenden"
         },
         "default": {
-          "description": "Gilt für jede Aktion ohne eigene Einstellung, auch für Aktionen, die die Integration später hinzufügt.",
-          "title": "Standard für andere Aktionen"
+          "unset": "Nicht festgelegt. Jede Aktion verwendet die Integrationseinstellung."
         },
         "description": "Geben Sie dem Agenten Integrationen. Jede Aktion verwendet die Integrationseinstellung, sofern Sie keine andere wählen.",
         "effective": "{policy, select, allow {Erlaubt} ask {Fragt} other {Blockiert}} ({source, select, integration {Integrationseinstellung} agentDefault {Agentenstandard} other {Agenteneinstellung}})",
@@ -10871,7 +10870,6 @@
         "loadFailed": "Die Integrationen konnten nicht geladen werden.",
         "lock": {
           "adminBlocked": "Erlauben ist nicht verfügbar: Ein Administrator hat diese Aktion blockiert.",
-          "alwaysAsks": "Erlauben ist nicht verfügbar: Onyx fragt bei jeder dieser Anfragen nach einer Freigabe.",
           "adminFinal": "Erlauben ist nicht verfügbar: Die Administratoreinstellung dieser Integration ist endgültig."
         },
         "noActions": "Diese Integration hat noch keine Aktionen.",
@@ -10894,6 +10892,13 @@
         },
         "openIntegration": {
           "label": "Aktionen von {integration} öffnen"
+        },
+        "actionCount": "{count, plural, one {# Aktion} other {# Aktionen}}",
+        "columns": {
+          "result": "Ergebnis"
+        },
+        "followSetting": {
+          "label": "Weitere Einstellungen für {action}"
         }
       }
     },

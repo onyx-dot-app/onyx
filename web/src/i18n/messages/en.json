@@ -10862,8 +10862,7 @@
           "agentDefault": "Use the agent default"
         },
         "default": {
-          "description": "Applies to each action with no setting of its own, also to actions that the integration adds later.",
-          "title": "Default for Other Actions"
+          "unset": "Not set. Each action uses the integration setting."
         },
         "description": "Give the agent integrations. Each action uses the integration setting unless you pick another one.",
         "effective": "{policy, select, allow {Allows} ask {Asks} other {Blocked}} ({source, select, integration {integration setting} agentDefault {agent default} other {agent setting}})",
@@ -10871,7 +10870,6 @@
         "loadFailed": "Could not load the integrations.",
         "lock": {
           "adminBlocked": "Allow is not available: an admin blocked this action.",
-          "alwaysAsks": "Allow is not available: Onyx asks for approval for each of these requests.",
           "adminFinal": "Allow is not available: the admin setting of this integration is final."
         },
         "noActions": "This integration has no actions yet.",
@@ -10894,6 +10892,13 @@
         },
         "openIntegration": {
           "label": "Open {integration} actions"
+        },
+        "actionCount": "{count, plural, one {# action} other {# actions}}",
+        "columns": {
+          "result": "Result"
+        },
+        "followSetting": {
+          "label": "Other settings for {action}"
         }
       }
     },

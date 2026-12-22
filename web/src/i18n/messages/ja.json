@@ -10862,8 +10862,7 @@
           "agentDefault": "エージェントのデフォルトを使用"
         },
         "default": {
-          "description": "独自の設定がない各アクションに適用されます。統合が後で追加するアクションにも適用されます。",
-          "title": "その他のアクションのデフォルト"
+          "unset": "未設定です。各アクションは統合の設定を使用します。"
         },
         "description": "エージェントに統合を追加します。別の設定を選ばない限り、各アクションは統合の設定を使います。",
         "effective": "{policy, select, allow {許可} ask {確認} other {ブロック}}（{source, select, integration {統合の設定} agentDefault {エージェントのデフォルト} other {エージェントの設定}}）",
@@ -10871,7 +10870,6 @@
         "loadFailed": "統合を読み込めませんでした。",
         "lock": {
           "adminBlocked": "許可は選べません: 管理者がこのアクションをブロックしました。",
-          "alwaysAsks": "許可は使用できません: Onyx はこれらのリクエストごとに承認を求めます。",
           "adminFinal": "許可は選べません: この統合の管理者設定は確定しています。"
         },
         "noActions": "この統合にはまだアクションがありません。",
@@ -10894,6 +10892,13 @@
         },
         "openIntegration": {
           "label": "{integration} のアクションを開く"
+        },
+        "actionCount": "{count, plural, other {# 件のアクション}}",
+        "columns": {
+          "result": "結果"
+        },
+        "followSetting": {
+          "label": "{action} のその他の設定"
         }
       }
     },

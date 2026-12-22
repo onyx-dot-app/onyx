@@ -103,17 +103,17 @@ From this page, you can:
 
 ## Action settings
 
-Each integration of an Agent lists its actions. Each action has one setting:
+Each integration of an Agent is a card with the integration logo and name. A card of a saved Agent starts folded. Click the action count to open it. The card lists the actions in the same table as the **Actions** tab of the integration. Each action has one setting. Pick **Allow**, **Ask** or **Blocked** in the **Permission** column, or open the **…** menu of the action for the two other settings:
 
 | Setting | Effect |
 | --- | --- |
-| **Use the agent default** | The action uses the **Default for Other Actions** row of the integration. This is the default. |
+| **Use the agent default** | The action uses the **Default for New Actions** row of the integration. This is the default. |
 | **Use the integration setting** | The action follows the policy that an admin set on the integration. |
 | **Allow** | The action runs without a prompt in this Agent. |
 | **Ask** | Onyx asks the user before the action runs. |
 | **Blocked** | The Agent cannot use the action. |
 
-The first row of each integration, **Default for Other Actions**, applies to each action set to **Use the agent default**. It also applies to actions that the integration adds later. Its own default is **Use the integration setting**.
+The first row of each card, **Default for New Actions**, applies to each action set to **Use the agent default**. It also applies to actions that the integration adds later. When it is not set, it uses the integration setting. **Clear** sets it back to the integration setting.
 
 **Allow** is not available when:
 
@@ -122,9 +122,9 @@ The first row of each integration, **Default for Other Actions**, applies to eac
 
 In a chat in the **Auto** approval mode, the Auto Approval Model decides each call of an action that asks. When the admin policy is final, an action that asks because of the integration setting or the Agent setting shows an approval card in each mode. See [Approval mode of a chat](/admins/plugins/overview#approval-mode-of-a-chat).
 
-The Agent editor shows why **Allow** is not available. If an Agent already has **Allow** on a locked action, the editor shows it and you can change it, but the action follows the integration policy.
+The Agent editor shows why **Allow** is not available: in a note under the first row, in the description of an action that always asks, or in the tooltip of the information icon beside an action that an admin blocked. If an Agent already has **Allow** on a locked action, the editor shows it and you can change it, but the action follows the integration policy.
 
-Under each action, the editor shows the setting that applies, for example **Asks (integration setting)**. To run an action that asks with no prompt:
+The **Result** column shows the setting that applies to each action, for example **Asks (integration setting)**. Under the table, the card tells you one time how to run the actions that ask with no prompt:
 
 - If the integration setting asks, an admin sets the action to **Allow** on the integration, or each user picks **Always allow**. Admins see a link to the **Actions** tab of the integration.
 - If the Agent setting asks, change the Agent setting, or each user picks **Always allow**. An integration setting of **Allow** does not remove an Agent setting of **Ask**.

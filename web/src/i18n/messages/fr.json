@@ -10862,8 +10862,7 @@
           "agentDefault": "Utiliser la valeur par défaut de l'agent"
         },
         "default": {
-          "description": "S'applique à chaque action sans réglage propre, y compris aux actions que l'intégration ajoutera plus tard.",
-          "title": "Par Défaut pour les Autres Actions"
+          "unset": "Non défini. Chaque action utilise le réglage de l'intégration."
         },
         "description": "Donnez des intégrations à l'agent. Chaque action utilise le paramètre de l'intégration, sauf si vous en choisissez un autre.",
         "effective": "{policy, select, allow {Autorise} ask {Demande} other {Bloquée}} ({source, select, integration {réglage de l'intégration} agentDefault {défaut de l'agent} other {réglage de l'agent}})",
@@ -10871,7 +10870,6 @@
         "loadFailed": "Impossible de charger les intégrations.",
         "lock": {
           "adminBlocked": "Autoriser n'est pas disponible : un administrateur a bloqué cette action.",
-          "alwaysAsks": "Autoriser n'est pas disponible : Onyx demande une approbation pour chacune de ces requêtes.",
           "adminFinal": "Autoriser n'est pas disponible : le réglage administrateur de cette intégration est définitif."
         },
         "noActions": "Cette intégration n'a pas encore d'actions.",
@@ -10894,6 +10892,13 @@
         },
         "openIntegration": {
           "label": "Ouvrir les actions de {integration}"
+        },
+        "actionCount": "{count, plural, one {# action} other {# actions}}",
+        "columns": {
+          "result": "Résultat"
+        },
+        "followSetting": {
+          "label": "Autres réglages pour {action}"
         }
       }
     },

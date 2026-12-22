@@ -101,10 +101,22 @@ export class AgentEditorPage {
     await expect(this.defaultModelListbox).toBeHidden();
   }
 
+  /** The policy toggle of an action: Allow, Ask and Blocked. */
   actionSetting(actionName: string): Locator {
-    return this.page.getByRole("combobox", {
+    return this.page.getByRole("group", {
       name: `Setting for ${actionName}`,
     });
+  }
+
+  /** The menu of an action with the choices that follow another setting. */
+  private followMenu(actionName: string): Locator {
+    return this.page.getByRole("button", {
+      name: `Other settings for ${actionName}`,
+    });
+  }
+
+  private isPolicy(setting: ActionSettingLabel): boolean {
+    return setting === "Allow" || setting === "Ask" || setting === "Blocked";
   }
 
   async addIntegration(integrationName: string): Promise<void> {
@@ -117,15 +129,32 @@ export class AgentEditorPage {
     ).toBeVisible();
   }
 
+  /** Opens the card of an integration that the agent had when the editor
+   * opened. Those cards start folded. */
+  async openIntegration(integrationName: string): Promise<void> {
+    const card = this.page.getByRole("region", { name: integrationName });
+    await card.scrollIntoViewIfNeeded();
+    const fold = card.locator("[aria-expanded]").first();
+    if ((await fold.getAttribute("aria-expanded")) !== "true")
+      await fold.click();
+    await expect(fold).toHaveAttribute("aria-expanded", "true");
+  }
+
   async setActionSetting(
     actionName: string,
     setting: ActionSettingLabel
   ): Promise<void> {
-    const select = this.actionSetting(actionName);
-    await select.scrollIntoViewIfNeeded();
-    await select.click();
+    const toggle = this.actionSetting(actionName);
+    await toggle.scrollIntoViewIfNeeded();
+    if (this.isPolicy(setting)) {
+      const button = toggle.getByRole("button", { name: setting, exact: true });
+      await button.click();
+      await expect(button).toHaveAttribute("aria-pressed", "true");
+      return;
+    }
+    await this.followMenu(actionName).click();
     await this.page.getByRole("option", { name: setting, exact: true }).click();
-    await expect(select).toHaveValue(setting);
+    await expect(toggle.locator('button[aria-pressed="true"]')).toHaveCount(0);
   }
 
   async expectActionSetting(
@@ -133,27 +162,40 @@ export class AgentEditorPage {
     setting: ActionSettingLabel,
     applies: string
   ): Promise<void> {
-    const select = this.actionSetting(actionName);
-    await select.scrollIntoViewIfNeeded();
-    await expect(select).toHaveValue(setting);
-    await expect(this.page.getByText(applies, { exact: true })).toBeVisible();
+    const toggle = this.actionSetting(actionName);
+    await toggle.scrollIntoViewIfNeeded();
+    if (this.isPolicy(setting)) {
+      await expect(
+        toggle.getByRole("button", { name: setting, exact: true })
+      ).toHaveAttribute("aria-pressed", "true");
+    } else {
+      await expect(toggle.locator('button[aria-pressed="true"]')).toHaveCount(
+        0
+      );
+      await this.followMenu(actionName).click();
+      await expect(
+        this.page.getByRole("option", { name: setting, exact: true })
+      ).toHaveAttribute("aria-selected", "true");
+      await this.page.keyboard.press("Escape");
+    }
+    await expect(
+      this.page
+        .getByRole("row", { name: new RegExp(actionName) })
+        .getByText(applies, { exact: true })
+    ).toBeVisible();
   }
 
-  /** Opens the setting of an action and checks that a choice is not offered. */
+  /** Checks that a policy of an action cannot be picked. */
   async expectSettingNotOffered(
     actionName: string,
-    setting: ActionSettingLabel
+    setting: "Allow" | "Ask" | "Blocked"
   ): Promise<void> {
-    const select = this.actionSetting(actionName);
-    await select.scrollIntoViewIfNeeded();
-    await select.click();
+    const toggle = this.actionSetting(actionName);
+    await toggle.scrollIntoViewIfNeeded();
+    await expect(toggle.getByRole("button", { name: "Ask" })).toBeEnabled();
     await expect(
-      this.page.getByRole("option", { name: "Ask", exact: true })
-    ).toBeVisible();
-    await expect(
-      this.page.getByRole("option", { name: setting, exact: true })
-    ).toHaveCount(0);
-    await this.page.keyboard.press("Escape");
+      toggle.getByRole("button", { name: setting, exact: true })
+    ).toBeDisabled();
   }
 
   /** A save opens the agent's page. */

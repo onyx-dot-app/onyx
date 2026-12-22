@@ -23,12 +23,16 @@ adds group shares, group ownership and per-agent usage stats.
   argument_overrides: {action id: {...}}}`. The backend stores `default` as
   the link's `default_policy` and each action as a
   `persona__integration_action` row; a save refuses an action id that is not
-  an action of that integration. For each action the owner
-  picks Use the agent default (no entry), Use the integration setting
-  (`inherit`), Allow, Ask or Blocked, and a "Default for other actions" row
-  covers the actions with no entry. Allow is hidden when the admin value is
-  locked (`web/src/lib/agents/integrations.ts:lockReason`), except a value
-  that is already stored. Auto is not an agent setting: it is the approval
+  an action of that integration. Each integration is a folding card (logo
+  and name header, folded for an integration the agent had when the editor
+  opened) around the shared `IntegrationActionsTable`. For each action the
+  owner presses Allow, Ask or Blocked in the shared `PolicyToggle`, or picks
+  Use the agent default (no entry) or Use the integration setting
+  (`inherit`) in the row's "…" menu. A "Default for New Actions" row (a
+  `PolicyToggle` with Clear for `inherit`) covers the actions with no entry.
+  Allow is disabled when the admin value is locked
+  (`web/src/lib/agents/integrations.ts:lockReason`), except a value that is
+  already stored. The ask hints and the admin link show once per card. Auto is not an agent setting: it is the approval
   mode of a chat ([[mcp-and-custom-tools]] Policy order). Each action shows the value that applies
   (`effectiveSetting`, the backend policy order without the user's grant).
   An agent gives no access: the agent's page lists the integrations the viewer

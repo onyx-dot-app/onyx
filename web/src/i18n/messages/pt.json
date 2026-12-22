@@ -10862,8 +10862,7 @@
           "agentDefault": "Usar o padrão do agente"
         },
         "default": {
-          "description": "Aplica-se a cada ação sem configuração própria, também às ações que a integração adicionar depois.",
-          "title": "Padrão para Outras Ações"
+          "unset": "Não definido. Cada ação usa a configuração da integração."
         },
         "description": "Dê integrações ao agente. Cada ação usa a configuração da integração, a menos que você escolha outra.",
         "effective": "{policy, select, allow {Permite} ask {Pergunta} other {Bloqueada}} ({source, select, integration {configuração da integração} agentDefault {padrão do agente} other {configuração do agente}})",
@@ -10871,7 +10870,6 @@
         "loadFailed": "Não foi possível carregar as integrações.",
         "lock": {
           "adminBlocked": "Permitir não está disponível: um administrador bloqueou esta ação.",
-          "alwaysAsks": "Permitir não está disponível: o Onyx pede aprovação para cada uma dessas solicitações.",
           "adminFinal": "Permitir não está disponível: a configuração do administrador desta integração é definitiva."
         },
         "noActions": "Esta integração ainda não tem ações.",
@@ -10894,6 +10892,13 @@
         },
         "openIntegration": {
           "label": "Abrir ações de {integration}"
+        },
+        "actionCount": "{count, plural, one {# ação} other {# ações}}",
+        "columns": {
+          "result": "Resultado"
+        },
+        "followSetting": {
+          "label": "Outras configurações para {action}"
         }
       }
     },

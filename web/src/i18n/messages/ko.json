@@ -10862,8 +10862,7 @@
           "agentDefault": "에이전트 기본값 사용"
         },
         "default": {
-          "description": "자체 설정이 없는 각 작업에 적용되며, 통합이 나중에 추가하는 작업에도 적용됩니다.",
-          "title": "기타 작업의 기본값"
+          "unset": "설정되지 않았습니다. 각 작업은 통합 설정을 사용합니다."
         },
         "description": "에이전트에 통합을 추가합니다. 다른 설정을 고르지 않으면 각 작업은 통합 설정을 사용합니다.",
         "effective": "{policy, select, allow {허용} ask {확인} other {차단}} ({source, select, integration {통합 설정} agentDefault {에이전트 기본값} other {에이전트 설정}})",
@@ -10871,7 +10870,6 @@
         "loadFailed": "통합을 불러오지 못했습니다.",
         "lock": {
           "adminBlocked": "허용을 사용할 수 없습니다: 관리자가 이 작업을 차단했습니다.",
-          "alwaysAsks": "허용을 사용할 수 없습니다: Onyx는 이러한 요청마다 승인을 요청합니다.",
           "adminFinal": "허용을 사용할 수 없습니다: 이 통합의 관리자 설정은 확정되어 있습니다."
         },
         "noActions": "이 통합에는 아직 작업이 없습니다.",
@@ -10894,6 +10892,13 @@
         },
         "openIntegration": {
           "label": "{integration} 작업 열기"
+        },
+        "actionCount": "{count, plural, other {작업 #개}}",
+        "columns": {
+          "result": "결과"
+        },
+        "followSetting": {
+          "label": "{action}의 기타 설정"
         }
       }
     },

@@ -10862,8 +10862,7 @@
           "agentDefault": "使用智能体默认设置"
         },
         "default": {
-          "description": "适用于没有自身设置的每个操作，也适用于集成以后添加的操作。",
-          "title": "其他操作的默认设置"
+          "unset": "未设置。每个操作使用集成设置。"
         },
         "description": "为智能体添加集成。除非你选择其他设置，否则每个操作都使用集成的设置。",
         "effective": "{policy, select, allow {允许} ask {询问} other {已阻止}}（{source, select, integration {集成设置} agentDefault {智能体默认设置} other {智能体设置}}）",
@@ -10871,7 +10870,6 @@
         "loadFailed": "无法加载集成。",
         "lock": {
           "adminBlocked": "无法选择允许：管理员已阻止此操作。",
-          "alwaysAsks": "无法使用允许：Onyx 会为每个此类请求请求批准。",
           "adminFinal": "无法选择允许：此集成的管理员设置为最终设置。"
         },
         "noActions": "此集成还没有操作。",
@@ -10894,6 +10892,13 @@
         },
         "openIntegration": {
           "label": "打开 {integration} 的操作"
+        },
+        "actionCount": "{count, plural, other {# 个操作}}",
+        "columns": {
+          "result": "结果"
+        },
+        "followSetting": {
+          "label": "{action} 的其他设置"
         }
       }
     },
