@@ -93,7 +93,6 @@
 1 backend/tests/integration/tests/streaming_endpoints/test_resume_stream.py
 1 backend/tests/integration/tests/streaming_endpoints/test_user_usage_tracking.py
 2 backend/tests/manual/embedding_models/test_embedding_model_switch_e2e.py
-1 backend/tests/regression/answer_quality/file_uploader.py
 1 backend/tests/regression/search_quality/run_search_eval.py
 1 backend/tests/unit/ee/onyx/server/log_export/test_kubernetes_log_collection.py
 1 backend/tests/unit/ee/onyx/server/middleware/test_asgi_middleware.py

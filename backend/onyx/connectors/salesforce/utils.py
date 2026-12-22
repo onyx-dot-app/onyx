@@ -96,14 +96,6 @@ def remove_sqlite_db_files(db_path: str) -> None:
             os.remove(file_path)
 
 
-# NOTE: only used with shelves, deprecated at this point
-def get_object_type_path(object_type: str) -> str:
-    """Get the directory path for a specific object type."""
-    type_dir = os.path.join(BASE_DATA_PATH, object_type)
-    os.makedirs(type_dir, exist_ok=True)
-    return type_dir
-
-
 _CHECKSUM_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345"
 _LOOKUP = {format(i, "05b"): _CHECKSUM_CHARS[i] for i in range(32)}
 
