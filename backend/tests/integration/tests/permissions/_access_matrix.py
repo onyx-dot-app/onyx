@@ -41,6 +41,11 @@ USER_KINDS: list[tuple[str, str]] = [
     ("anonymous", "anon_denied"),
 ]
 
+# For a gate with no holder of a custom permission to test.
+NON_HOLDER_USER_KINDS: list[tuple[str, str]] = [
+    (kind, expected) for kind, expected in USER_KINDS if "holder" not in kind
+]
+
 
 def call_endpoint(
     method: str,
@@ -201,6 +206,22 @@ def assert_response(
         )
     else:
         raise ValueError(f"Unknown expected value: {expected}")
+
+
+def assert_access_case(
+    method: str,
+    path: str,
+    body: dict[str, Any] | None,
+    user_kind: str,
+    expected: str,
+    request: pytest.FixtureRequest,
+) -> httpx2.Response:
+    """One cell of the access matrix. Returns the response, so that a test can
+    clean up what an allowed caller created."""
+    headers, cookies = resolve_credentials(user_kind, request)
+    resp = call_endpoint(method, path, body, headers, cookies)
+    assert_response(resp, method, path, user_kind, expected)
+    return resp
 
 
 # Scope vocabulary, for the permissions in SCOPED_MANAGER_PERMISSIONS. Separate
