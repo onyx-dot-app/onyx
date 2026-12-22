@@ -65,7 +65,10 @@
   agent chip. Each message sends an `agent` mention until the user removes
   the chip. The chip's agent, else the session's, is the one current agent
   (`useActiveAgent`): the new chat's greeting, starter prompts and model
-  follow it, after an `@` pick and after `/app?agentId=N`. An answer by an agent
+  follow it, after an `@` pick and after `/app?agentId=N`. Under the greeting,
+  `app/app/components/AgentDescription.tsx` shows the agent's description and
+  its integrations as logo tags, from the composer's
+  `useAgentChatIntegrations` list. An answer by an agent
   shows its name and avatar: a saved answer from
   `ChatMessageDetail.persona_name`, a live one from its question's agent
   mention. Onyx answers show no label. A message for an agent sent during a
