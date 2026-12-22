@@ -47,6 +47,8 @@ from onyx.connectors.connector_runner import ConnectorRunner
 from onyx.connectors.event_inbox.connector import EventInboxConnector
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
+    CredentialExpiredError,
+    CredentialInvalidError,
     UnexpectedValidationError,
 )
 from onyx.connectors.factory import (
@@ -70,6 +72,11 @@ from onyx.connectors.models import (
     SlimDocumentStub,
     TextSection,
 )
+from onyx.connectors.personal_index.token_source import (
+    TokenRefreshPendingError,
+    rejected_token_kind,
+    report_rejected_token,
+)
 from onyx.db.backfill_models import NewParentBackfill
 from onyx.db.connector import mark_ccpair_with_indexing_trigger
 from onyx.db.connector_alerts import notify_admins_of_connector_alert
@@ -87,6 +94,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     AccessType,
     CapabilityCheckTrigger,
+    CCPairRole,
     ConnectorCredentialPairStatus,
     IndexingMode,
     IndexingStatus,
@@ -141,7 +149,10 @@ from onyx.utils.postgres_sanitization import (
 )
 from onyx.utils.variable_functionality import global_version
 from shared_configs.configs import MULTI_TENANT
-from shared_configs.contextvars import INDEX_ATTEMPT_INFO_CONTEXTVAR
+from shared_configs.contextvars import (
+    INDEX_ATTEMPT_INFO_CONTEXTVAR,
+    get_current_tenant_id,
+)
 
 logger = setup_logger(propagate=False)
 
@@ -283,6 +294,64 @@ def _build_start_checkpoint(
     )
 
 
+def credential_error_in(
+    error: BaseException,
+) -> CredentialExpiredError | CredentialInvalidError | None:
+    """The credential error that ``error`` is, or that it wraps (``raise ...
+    from``, or raised while handling it). None when there is none, or when
+    the chain shows a token refresh that did not complete
+    (TokenRefreshPendingError): the source refused nothing then."""
+    seen: set[int] = set()
+    current: BaseException | None = error
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, TokenRefreshPendingError):
+            return None
+        if isinstance(current, (CredentialExpiredError, CredentialInvalidError)):
+            return current
+        if current.__cause__ is not None:
+            current = current.__cause__
+        elif current.__suppress_context__:
+            current = None
+        else:
+            current = current.__context__
+    return None
+
+
+def _report_rejected_token(error: Exception, connection_id: int | None) -> None:
+    """A personal index pair's source refused the user's token. The
+    connection shows Reconnect when a refresh cannot fix it."""
+    credential_error = credential_error_in(error)
+    rejected = (
+        rejected_token_kind(credential_error) if credential_error is not None else None
+    )
+    if rejected is not None and connection_id is not None:
+        report_rejected_token(
+            get_current_tenant_id(), rejected, connection_id=connection_id
+        )
+
+
+def _set_user_pair_invalid(cc_pair_id: int) -> None:
+    """The source refused the token of a personal index USER pair during the
+    fetch: the pair stops as INVALID until a new sign-in, as for a refusal
+    at validation. Only an ACTIVE pair changes, so an admin pause stays."""
+    with get_session_with_current_tenant() as db_session:
+        cc_pair = get_connector_credential_pair_from_id(
+            db_session=db_session, cc_pair_id=cc_pair_id
+        )
+        if (
+            cc_pair is not None
+            and cc_pair.role == CCPairRole.USER
+            and cc_pair.status == ConnectorCredentialPairStatus.ACTIVE
+        ):
+            update_connector_credential_pair(
+                db_session=db_session,
+                connector_id=cc_pair.connector_id,
+                credential_id=cc_pair.credential_id,
+                status=ConnectorCredentialPairStatus.INVALID,
+            )
+
+
 def _get_connector_runner(
     db_session: Session,
     attempt: IndexAttempt,
@@ -378,6 +447,9 @@ def _get_connector_runner(
     except Exception as e:
         logger.exception("Unable to instantiate connector. Pausing until fixed.")
         _record_outcome(e, perm_sync_validated=False)
+        _report_rejected_token(
+            e, attempt.connector_credential_pair.credential.integration_connection_id
+        )
         # since we failed to even instantiate the connector, we pause the CCPair since
         # it will never succeed
 
@@ -390,7 +462,20 @@ def _get_connector_runner(
         # Validation can wait on the source for minutes, and a database or proxy
         # can drop a connection that waits that long, so the pause uses a new
         # session.
-        if not leave_connector_active and not is_backfill:
+        # A credential error on a personal index USER pair sets it INVALID,
+        # not PAUSED: only the system sets INVALID, so a new sign-in can set
+        # it back to ACTIVE (ee/onyx/personal_index/connect.py) and an admin
+        # pause stays. The member sees Reconnect. A refresh that did not
+        # complete is not a refusal by the source: the pair stays active.
+        pause_status: ConnectorCredentialPairStatus | None = (
+            ConnectorCredentialPairStatus.PAUSED
+        )
+        if attempt.connector_credential_pair.role == CCPairRole.USER:
+            if credential_error_in(e) is not None:
+                pause_status = ConnectorCredentialPairStatus.INVALID
+            elif isinstance(e, TokenRefreshPendingError):
+                pause_status = None
+        if not leave_connector_active and not is_backfill and pause_status is not None:
             with get_session_with_current_tenant() as pause_session:
                 cc_pair = get_connector_credential_pair_from_id(
                     db_session=pause_session,
@@ -401,7 +486,7 @@ def _get_connector_runner(
                         db_session=pause_session,
                         connector_id=attempt.connector_credential_pair.connector.id,
                         credential_id=attempt.connector_credential_pair.credential.id,
-                        status=ConnectorCredentialPairStatus.PAUSED,
+                        status=pause_status,
                     )
         raise e
 
@@ -1424,6 +1509,15 @@ def connector_document_extraction(
 
         # Do NOT clean up batches on failure; future runs will use those batches
         # while docfetching will continue from the saved checkpoint if one exists
+
+        # The source can refuse the token after validation passed: it was
+        # revoked during the run, or validation does not call the source. A
+        # USER pair then stops as INVALID, as at validation. A connector
+        # can wrap the error, so the chain is searched.
+        if credential_error_in(e) is not None:
+            _report_rejected_token(e, db_credential.integration_connection_id)
+            if not is_backfill:
+                _set_user_pair_invalid(cc_pair_id)
 
         if isinstance(e, ConnectorValidationError):
             # On validation errors during indexing, we want to cancel the indexing attempt

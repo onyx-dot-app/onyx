@@ -37,6 +37,7 @@ from onyx.integrations.policy import (
 from onyx.server.features.integrations.models import (
     IntegrationAccessScope,
 )
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 
 
 def agent_integration_ids_for_user(
@@ -106,6 +107,11 @@ def set_member_on__no_commit(
     if not on:
         refuse_off_while_required(state, integration)
         if integration.auth_mode is IntegrationAuthMode.INDIVIDUAL:
+            # The user's personal index pairs on this integration go with
+            # the connection.
+            fetch_ee_implementation_or_noop(
+                "onyx.personal_index.connect", "on_connection_deleting__no_commit"
+            )(db_session, integration.id, user_id)
             delete_connection__no_commit(db_session, integration.id, user_id)
     set_integration_preferences__no_commit(user_id, [integration.id], on, db_session)
 

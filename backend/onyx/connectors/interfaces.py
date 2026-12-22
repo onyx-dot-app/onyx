@@ -338,6 +338,20 @@ class IntegrationTokenConnector(BaseConnector):
     The connector reads the token from the source before each request, or
     reuses it until its ``expires_at``."""
 
+    # Scopes the index use needs on the integration's grant (for example
+    # "https://www.googleapis.com/auth/drive.readonly"). Connect requests the
+    # missing ones.
+    personal_index_scopes: ClassVar[tuple[str, ...]] = ()
+
+    @classmethod
+    def personal_index_scope_covers(cls, granted: str, needed: str) -> bool:
+        """Whether a granted scope gives what a needed scope of
+        ``personal_index_scopes`` gives. A source whose broader scopes cover
+        narrower ones (Google: ``drive`` covers ``drive.readonly``) overrides
+        this, so a user whose grant already has the broader scope is not
+        asked to sign in again."""
+        return granted == needed
+
     @abc.abstractmethod
     def set_integration_token_source(
         self, token_source: "IntegrationTokenSource"

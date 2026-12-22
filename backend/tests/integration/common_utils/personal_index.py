@@ -4,8 +4,8 @@ per-token documents and re-check answers. Every area uses these helpers; no
 area writes its own template or connection setup.
 
 The row helpers write the stack's database directly, as
-``integration_rows.py`` does. F3 and F4 move ``create_template`` and
-``connect_user`` to their routes; the signatures stay."""
+``integration_rows.py`` does, except ``connect_user``, which calls the
+member connect route (F4) on the user's connection row."""
 
 from typing import Any
 from uuid import UUID
@@ -16,16 +16,17 @@ from onyx.connectors.mock_connector.connector import MockConnectorCheckpoint
 from onyx.connectors.models import Document
 from onyx.connectors.personal_index.models import AccessResult
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import IntegrationConnectionStatus
-from onyx.db.models import Connector
+from onyx.db.enums import IntegrationConnectionStatus, PluginInstallationPolicy
 from tests.external_dependency_unit.personal_index import pi_fixtures
 from tests.external_dependency_unit.personal_index.pi_fixtures import (
     MOCK_RECHECK_SOURCE as MOCK_RECHECK_SOURCE,
 )
 from tests.integration.common_utils.constants import (
+    API_SERVER_URL,
     MOCK_CONNECTOR_SERVER_HOST,
     MOCK_CONNECTOR_SERVER_PORT,
 )
+from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.test_models import DATestUser
 
 
@@ -44,11 +45,13 @@ def user_token(user: DATestUser) -> str:
 
 def create_oauth_integration(admin: DATestUser, scopes: list[str] | None = None) -> int:
     """An integration with auth_method oauth2 and auth_mode individual and a
-    manual OAuth client with dummy URLs. Returns integration_id."""
+    manual OAuth client with dummy URLs, available to every user (the member
+    connect route needs that). Returns integration_id."""
     with get_session_with_current_tenant() as db_session:
         integration = pi_fixtures.create_oauth_integration(
             db_session, owner_user_id=UUID(admin.id), scopes=scopes
         )
+        integration.installation_policy = PluginInstallationPolicy.AVAILABLE
         db_session.commit()
         return integration.id
 
@@ -102,18 +105,19 @@ def create_template(
 
 
 def connect_user(connector_id: int, user: DATestUser) -> int:
-    """The user's credential and user pair (status SCHEDULED, so the beat
-    starts its first index). Returns the user pair id. Before F4: direct
-    rows; the pair does not join document sets."""
-    with get_session_with_current_tenant() as db_session:
-        pair = pi_fixtures.connect_user(
-            db_session,
-            db_session.get_one(Connector, connector_id),
-            UUID(user.id),
-            user.email,
-        )
-        db_session.commit()
-        return pair.id
+    """Connects the template as the user through the member route, which
+    creates the credential and user pair and requests the first index. The
+    user's connection must exist (``create_user_connection``), so no sign-in
+    starts. Returns the user pair id."""
+    response = client.post(
+        f"{API_SERVER_URL}/personal-index/templates/{connector_id}/connect",
+        json={},
+        headers=user.headers,
+    )
+    response.raise_for_status()
+    body = response.json()
+    assert body["state"] == "connected", body
+    return body["cc_pair_id"]
 
 
 def set_user_documents(user: DATestUser, docs: list[Document]) -> None:
