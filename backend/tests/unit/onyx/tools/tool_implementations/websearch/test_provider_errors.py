@@ -107,6 +107,14 @@ def test_long_reason_is_sanitized_quickly() -> None:
     assert message.endswith("...")
 
 
+def test_address_cut_by_the_scan_limit_stays_out() -> None:
+    reason = "fetch https://example.com/" + "x" * 1134 + " via searxng.internal:8080"
+
+    message = str(_fail(500, f'{{"error": "{reason}"}}'.encode()))
+
+    assert "searxng" not in message
+
+
 def test_json_string_body_is_not_a_reason() -> None:
     assert str(_fail(400, b'"proxy diagnostic"')) == "Provider returned HTTP 400"
 

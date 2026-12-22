@@ -26,8 +26,10 @@ _ADDRESS_PATTERN = re.compile(
     re.IGNORECASE,
 )
 # The host:port pattern backtracks on long dotted text, so it scans only a
-# prefix that still covers the bounded message.
+# prefix that still covers the bounded message. The token cut at the limit is
+# dropped, because a cut address no longer matches the pattern.
 _MAX_SCANNED_CHARS = _MAX_DETAIL_CHARS * 4
+_TRAILING_TOKEN = re.compile(r"\S*$")
 
 
 class WebProviderError(Exception):
@@ -78,7 +80,9 @@ def _bounded(text: str) -> str:
 def safe_provider_reason(reason: str) -> str:
     """Bound provider-supplied text and replace each URL or address in it with
     `<address>`, so it can reach the model and API callers."""
-    return _bounded(_ADDRESS_PATTERN.sub("<address>", reason[:_MAX_SCANNED_CHARS]))
+    if len(reason) > _MAX_SCANNED_CHARS:
+        reason = _TRAILING_TOKEN.sub("", reason[:_MAX_SCANNED_CHARS]) + "..."
+    return _bounded(_ADDRESS_PATTERN.sub("<address>", reason))
 
 
 def request_provider_json(provider: str, send: Callable[[], requests.Response]) -> Any:
