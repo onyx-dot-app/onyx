@@ -47,7 +47,7 @@ from onyx.db.entities import (
     delete_from_kg_entities__no_commit,
     delete_from_kg_entities_extraction_staging__no_commit,
 )
-from onyx.db.enums import AccessType, ConnectorCredentialPairStatus
+from onyx.db.enums import AccessType, CCPairRole, ConnectorCredentialPairStatus
 from onyx.db.feedback import delete_document_feedback_for_documents__no_commit
 from onyx.db.models import (
     Connector,
@@ -948,6 +948,73 @@ def get_document_ids_linked_to_other_cc_pairs(
     return set(db_session.scalars(stmt))
 
 
+def get_content_pair_document_ids(
+    db_session: Session,
+    document_ids: list[str],
+    connector_id: int,
+    credential_id: int,
+) -> set[str]:
+    """The given documents that this pair holds, when the pair is a personal
+    index content pair (role CONTENT). Empty for every other pair."""
+    if not document_ids:
+        return set()
+    stmt = (
+        select(DocumentByConnectorCredentialPair.id)
+        .join(
+            ConnectorCredentialPair,
+            and_(
+                DocumentByConnectorCredentialPair.connector_id
+                == ConnectorCredentialPair.connector_id,
+                DocumentByConnectorCredentialPair.credential_id
+                == ConnectorCredentialPair.credential_id,
+            ),
+        )
+        .where(
+            DocumentByConnectorCredentialPair.id.in_(document_ids),
+            DocumentByConnectorCredentialPair.connector_id == connector_id,
+            DocumentByConnectorCredentialPair.credential_id == credential_id,
+            ConnectorCredentialPair.role == CCPairRole.CONTENT,
+        )
+    )
+    return set(db_session.scalars(stmt))
+
+
+def get_document_ids_linked_to_other_connectors(
+    db_session: Session,
+    document_ids: list[str],
+    connector_id: int,
+) -> set[str]:
+    """The given documents that a pair of another connector still links."""
+    if not document_ids:
+        return set()
+    stmt = (
+        select(DocumentByConnectorCredentialPair.id)
+        .where(
+            DocumentByConnectorCredentialPair.id.in_(document_ids),
+            DocumentByConnectorCredentialPair.connector_id != connector_id,
+        )
+        .distinct()
+    )
+    return set(db_session.scalars(stmt))
+
+
+def delete_document_rows_of_connector__no_commit(
+    db_session: Session,
+    document_ids: list[str],
+    connector_id: int,
+) -> None:
+    """Deletes the rows of every pair of the connector for the documents. The
+    documents stay."""
+    if not document_ids:
+        return
+    db_session.execute(
+        delete(DocumentByConnectorCredentialPair).where(
+            DocumentByConnectorCredentialPair.id.in_(document_ids),
+            DocumentByConnectorCredentialPair.connector_id == connector_id,
+        )
+    )
+
+
 def get_document_counts_for_cc_pairs(
     db_session: Session, cc_pairs: list[ConnectorCredentialPairIdentifier]
 ) -> Sequence[tuple[int, int, int]]:
@@ -1145,6 +1212,8 @@ def get_access_info_for_documents(
       the connector was set up by an admin when auth was off
     - bool for whether the document is public (the document later can also be marked public by
       automatic permission sync step)
+    A personal index content pair (role CONTENT) gives no user: it holds an admin
+    credential and grants no one.
     """
     stmt = select(
         DocumentByConnectorCredentialPair.id,
@@ -1184,6 +1253,7 @@ def get_access_info_for_documents(
                 ConnectorCredentialPair.access_type.notin_(
                     AccessType.perm_synced_types()
                 ),
+                ConnectorCredentialPair.role != CCPairRole.CONTENT,
             ),
         )
         # don't include CC pairs that are being deleted

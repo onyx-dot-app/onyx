@@ -207,6 +207,39 @@ def connect_user(
     return pair
 
 
+def create_content_pair(
+    db_session: Session,
+    connector: Connector,
+    admin_user_id: UUID,
+    *,
+    status: ConnectorCredentialPairStatus = ConnectorCredentialPairStatus.ACTIVE,
+) -> ConnectorCredentialPair:
+    """The template's content pair (stack B), as F11's create writes it: an
+    ordinary credential that the admin owns, and a pair with role CONTENT and
+    access type PERSONAL that grants no one."""
+    credential = Credential(
+        source=connector.source,
+        credential_json={"pi_content": "admin"},
+        user_id=admin_user_id,
+        admin_public=False,
+    )
+    db_session.add(credential)
+    db_session.flush()
+    pair = ConnectorCredentialPair(
+        connector_id=connector.id,
+        credential_id=credential.id,
+        name=f"{connector.name} (content)",
+        status=status,
+        access_type=AccessType.PERSONAL,
+        role=CCPairRole.CONTENT,
+        creator_id=admin_user_id,
+        total_docs_indexed=0,
+    )
+    db_session.add(pair)
+    db_session.flush()
+    return pair
+
+
 def delete_integration_rows(db_session: Session, integration_id: int) -> None:
     """Deletes the integration and its templates, pairs, credentials and
     connections, and commits. For tests that did not index: a pair with

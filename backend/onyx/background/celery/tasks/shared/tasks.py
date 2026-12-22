@@ -11,12 +11,15 @@ from onyx.background.celery.tasks.shared.models import CleanupBatchPlan
 from onyx.configs.constants import ONYX_CELERY_BEAT_HEARTBEAT_KEY, OnyxCeleryTask
 from onyx.db.connector_credential_pair import get_connector_credential_pair
 from onyx.db.document import (
+    delete_document_rows_of_connector__no_commit,
     delete_documents_by_connector_credential_pair__no_commit,
     delete_documents_complete,
     filter_existing_document_ids,
     get_cc_pair_ids_for_documents,
+    get_content_pair_document_ids,
     get_document_connector_counts,
     get_document_ids_linked_to_other_cc_pairs,
+    get_document_ids_linked_to_other_connectors,
     get_document_source_types,
     get_documents_for_update,
     mark_documents_as_modified__no_commit,
@@ -131,6 +134,55 @@ def _build_update_requests(
     return update_requests
 
 
+def _get_shared_document_ids(
+    db_session: Session,
+    document_ids: list[str],
+    connector_id: int,
+    credential_id: int,
+    content_ids: set[str],
+) -> set[str]:
+    """The documents that stay after this pair lets them go: another pair
+    links them. For the documents of a personal index content pair
+    (``content_ids``), only a pair of another connector counts, because the
+    template's user pairs lose them too (``_unlink_from_pair__no_commit``)."""
+    return get_document_ids_linked_to_other_cc_pairs(
+        db_session,
+        [doc_id for doc_id in document_ids if doc_id not in content_ids],
+        connector_id,
+        credential_id,
+    ) | get_document_ids_linked_to_other_connectors(
+        db_session, sorted(content_ids), connector_id
+    )
+
+
+def _unlink_from_pair__no_commit(
+    db_session: Session,
+    document_ids: list[str],
+    connector_id: int,
+    credential_id: int,
+    content_ids: set[str],
+) -> None:
+    """Deletes this pair's rows for the documents. For the documents of a
+    personal index content pair, deletes the rows of every pair of its
+    template: a user pair only lists document IDs and never fetches content,
+    so a document that the content pair let go (gone from the source, or the
+    content pair is being deleted) must not stay visible through the user
+    pairs until each user's re-check."""
+    delete_documents_by_connector_credential_pair__no_commit(
+        db_session=db_session,
+        document_ids=[doc_id for doc_id in document_ids if doc_id not in content_ids],
+        connector_credential_pair_identifier=ConnectorCredentialPairIdentifier(
+            connector_id=connector_id,
+            credential_id=credential_id,
+        ),
+    )
+    delete_document_rows_of_connector__no_commit(
+        db_session,
+        [doc_id for doc_id in document_ids if doc_id in content_ids],
+        connector_id,
+    )
+
+
 def _plan_cleanup_batch__no_commit(
     db_session: Session,
     active_search_settings: ActiveSearchSettings,
@@ -141,7 +193,11 @@ def _plan_cleanup_batch__no_commit(
     """Phase 1: lock the batch, unlink the shared docs from this cc_pair and record
     port candidates for the docs about to be deleted, for one commit. The commit
     lands before any index write, so a failed or concurrent write retries safely
-    off the stale watermark."""
+    off the stale watermark.
+
+    For a personal index content pair, the user pairs of its template let the
+    pair's documents go with it: such a document is deleted unless a pair of
+    another connector links it."""
     docs = get_documents_for_update(document_ids, db_session)
     if not docs:
         return CleanupBatchPlan(num_skipped=len(document_ids))
@@ -154,8 +210,11 @@ def _plan_cleanup_batch__no_commit(
         )
         if count
     }
-    shared_ids = get_document_ids_linked_to_other_cc_pairs(
+    content_ids = get_content_pair_document_ids(
         db_session, existing_ids, connector_id, credential_id
+    )
+    shared_ids = _get_shared_document_ids(
+        db_session, existing_ids, connector_id, credential_id, content_ids
     )
     plan = CleanupBatchPlan(
         # A doc with no links at all needs nothing from this cc_pair.
@@ -169,13 +228,8 @@ def _plan_cleanup_batch__no_commit(
     plan.num_skipped = len(document_ids) - len(plan.delete_ids) - len(plan.update_ids)
 
     if plan.update_ids:
-        delete_documents_by_connector_credential_pair__no_commit(
-            db_session=db_session,
-            document_ids=plan.update_ids,
-            connector_credential_pair_identifier=ConnectorCredentialPairIdentifier(
-                connector_id=connector_id,
-                credential_id=credential_id,
-            ),
+        _unlink_from_pair__no_commit(
+            db_session, plan.update_ids, connector_id, credential_id, content_ids
         )
         plan.update_modified_at = mark_documents_as_modified__no_commit(
             plan.update_ids, db_session
@@ -214,12 +268,13 @@ def _hand_batch_to_reconciliation(
     )
     with get_session_with_current_tenant() as db_session:
         failed_ids = list(filter_existing_document_ids(db_session, document_ids))
-        delete_documents_by_connector_credential_pair__no_commit(
-            db_session=db_session,
-            document_ids=failed_ids,
-            connector_credential_pair_identifier=ConnectorCredentialPairIdentifier(
-                connector_id=connector_id,
-                credential_id=credential_id,
+        _unlink_from_pair__no_commit(
+            db_session,
+            failed_ids,
+            connector_id,
+            credential_id,
+            get_content_pair_document_ids(
+                db_session, failed_ids, connector_id, credential_id
             ),
         )
         mark_documents_as_modified__no_commit(failed_ids, db_session)
