@@ -9,17 +9,15 @@ from onyx.configs.app_configs import WEB_DOMAIN
 from onyx.db.models import Marketplace
 from onyx.integrations.github_auth import github_authorization_for
 from onyx.skills.marketplace.provider import marketplace_config
-from onyx.utils.github import GitHubHookCleanup, GitHubSource, delete_github_hook
+from onyx.utils.github import GitHubHookCleanup, GitHubSource
 
-PUSH_ROUTE_PREFIX = "/marketplaces/github-push"
 # GitHub caps a webhook payload at 25 MB.
 PUSH_MAX_BODY_BYTES = 25 * 1024 * 1024
 
 
 def push_webhook_url(tenant_id: str, marketplace_id: UUID) -> str:
-    return (
-        f"{WEB_DOMAIN.rstrip('/')}/api{PUSH_ROUTE_PREFIX}/{tenant_id}/{marketplace_id}"
-    )
+    base = WEB_DOMAIN.rstrip("/")
+    return f"{base}/api/marketplaces/github-push/{tenant_id}/{marketplace_id}"
 
 
 def push_signature(secret: str, body: bytes) -> str:
@@ -40,11 +38,9 @@ def push_matches_ref(body: bytes, ref: str) -> bool:
     reads. An empty ``ref`` or ``HEAD`` is the repository's default branch."""
     try:
         payload = json.loads(body)
-        pushed = payload["ref"]
+        pushed = str(payload["ref"])
         default_branch = payload["repository"]["default_branch"]
     except (ValueError, KeyError, TypeError):
-        return False
-    if not isinstance(pushed, str):
         return False
     if ref in ("", "HEAD"):
         return pushed == f"refs/heads/{default_branch}"
@@ -67,8 +63,3 @@ def push_hook_cleanup(
         hook_id=marketplace.webhook_id,
         authorization=authorization,
     )
-
-
-def delete_push_hooks(cleanups: list[GitHubHookCleanup]) -> None:
-    for cleanup in cleanups:
-        delete_github_hook(cleanup.source, cleanup.authorization, cleanup.hook_id)

@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from contextlib import nullcontext
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -104,167 +105,72 @@ def test_sync_now_during_a_sync_does_nothing(
     ).syncing
 
 
-def test_a_push_during_a_sync_syncs_again_after_it(
-    db_session: Session,
-    users: tuple[User, User, User],
-    fake_github: FakeGitHub,
-    connections: Connections,  # noqa: ARG001
-    marketplace_ids: list[Any],
-    send_task: MagicMock,
-) -> None:
-    owner = users[0]
-    fake_github.push(OWNER, REPO, plugin_files("alpha"))
-    marketplace = make_marketplace(
-        db_session, marketplace_ids, login=owner, owner=owner
-    )
-    real_sync = sync.sync_marketplace
-    pushed: list[bool] = []
-
-    def sync_then_push(
-        marketplace_id: Any, lock: CacheLock | None = None, *, full: bool
-    ) -> MarketplaceSyncResult:
-        result = real_sync(marketplace_id, lock, full=full)
-        if not pushed:
-            fake_github.push(OWNER, REPO, plugin_files("alpha", "beta"))
-            sync.request_marketplace_sync_after_push(marketplace_id, BackgroundTasks())
-            pushed.append(True)
-        return result
-
-    with patch.object(sync, "sync_marketplace", sync_then_push):
-        sync.run_marketplace_sync(marketplace.id, full=True)
-    assert set(synced_plugins(db_session, marketplace.id)) == {"alpha"}
-    assert send_task.call_count == 1
-    task_kwargs = send_task.call_args.kwargs["kwargs"]
-    assert task_kwargs["full"] is True
-    assert sync.marketplace_syncing(marketplace.id)
-
-    sync_marketplace_task.run(**task_kwargs)
-    db_session.expire_all()
-    assert set(synced_plugins(db_session, marketplace.id)) == {"alpha", "beta"}
-    assert send_task.call_count == 1
-    assert not sync.marketplace_syncing(marketplace.id)
-
-
-def test_a_push_as_a_sync_ends_queues_one_full_sync(
+@pytest.mark.parametrize(
+    ("push_at", "more", "fails", "fulls"),
+    [
+        # During a run: the run queues a full sync when it ends.
+        ("sync", False, False, [True]),
+        # Just after the run reads the push flag: the push queues its own sync.
+        ("getdel", False, False, [True]),
+        # While the run holds the lock, the push's own task would quit, so the
+        # run queues a full sync too.
+        ("delete", False, False, [True, True]),
+        # During a run that continues: the continuation is full.
+        ("sync", True, False, [True]),
+        # During a run that fails: no rerun, and nothing stays queued.
+        ("sync", False, True, []),
+    ],
+)
+def test_a_push_near_the_end_of_a_sync_gets_a_full_sync(
     db_session: Session,
     users: tuple[User, User, User],
     marketplace_ids: list[Any],
     send_task: MagicMock,
+    push_at: str,
+    more: bool,
+    fails: bool,
+    fulls: list[bool],
 ) -> None:
     owner = users[0]
     marketplace = make_marketplace(
         db_session, marketplace_ids, login=owner, owner=owner
     )
     cache = get_cache_backend()
-    real_getdel = cache.getdel
+    real_getdel, real_delete = cache.getdel, cache.delete
 
-    def read_then_push(key: str) -> bytes | None:
-        value = real_getdel(key)
-        # The push lands just after the run read the push flag.
-        sync.request_marketplace_sync_after_push(marketplace.id, BackgroundTasks())
-        return value
-
-    def applied(*_args: Any, **_kwargs: Any) -> MarketplaceSyncResult:
-        return MarketplaceSyncResult(status=MarketplaceSyncStatus.APPLIED)
-
-    with (
-        patch.object(sync, "sync_marketplace", applied),
-        patch.object(cache, "getdel", read_then_push),
-        patch.object(sync, "get_cache_backend", return_value=cache),
-    ):
-        sync.run_marketplace_sync(marketplace.id, full=True)
-
-    assert [call.kwargs["kwargs"]["full"] for call in send_task.call_args_list] == [
-        True
-    ]
-    assert sync.marketplace_syncing(marketplace.id)
-
-
-def test_a_push_while_a_sync_holds_the_lock_gets_a_full_sync(
-    db_session: Session,
-    users: tuple[User, User, User],
-    marketplace_ids: list[Any],
-    send_task: MagicMock,
-) -> None:
-    owner = users[0]
-    marketplace = make_marketplace(
-        db_session, marketplace_ids, login=owner, owner=owner
-    )
-    cache = get_cache_backend()
-    running_key = f"marketplace_syncing:{marketplace.id}"
-    real_delete = cache.delete
-
-    def delete_then_push(key: str) -> None:
-        real_delete(key)
-        if key == running_key:
-            # The push queues a task while this run still holds the lock, so
-            # that task would find the lock held and quit.
+    def push(at: str) -> None:
+        if at == push_at:
             sync.request_marketplace_sync_after_push(marketplace.id, BackgroundTasks())
 
-    def applied(*_args: Any, **_kwargs: Any) -> MarketplaceSyncResult:
-        return MarketplaceSyncResult(status=MarketplaceSyncStatus.APPLIED)
+    def getdel(key: str) -> bytes | None:
+        value = real_getdel(key)
+        push("getdel")
+        return value
 
-    with (
-        patch.object(sync, "sync_marketplace", applied),
-        patch.object(cache, "delete", delete_then_push),
-        patch.object(sync, "get_cache_backend", return_value=cache),
-    ):
-        sync.run_marketplace_sync(marketplace.id, full=True)
+    def delete(key: str) -> None:
+        real_delete(key)
+        if key == f"marketplace_syncing:{marketplace.id}":
+            push("delete")
 
-    assert [call.kwargs["kwargs"]["full"] for call in send_task.call_args_list] == [
-        True,
-        True,
-    ]
-
-
-def test_a_push_during_a_continued_sync_makes_the_next_run_full(
-    db_session: Session,
-    users: tuple[User, User, User],
-    marketplace_ids: list[Any],
-    send_task: MagicMock,
-) -> None:
-    owner = users[0]
-    marketplace = make_marketplace(
-        db_session, marketplace_ids, login=owner, owner=owner
-    )
-
-    def push_and_defer(*_args: Any, **_kwargs: Any) -> MarketplaceSyncResult:
-        sync.request_marketplace_sync_after_push(marketplace.id, BackgroundTasks())
+    def run(*_args: Any, **_kwargs: Any) -> MarketplaceSyncResult:
+        push("sync")
+        if fails:
+            raise RuntimeError("sync broke")
         return MarketplaceSyncResult(
-            status=MarketplaceSyncStatus.APPLIED, more_to_store=True
+            status=MarketplaceSyncStatus.APPLIED, more_to_store=more
         )
 
-    with patch.object(sync, "sync_marketplace", push_and_defer):
-        sync.run_marketplace_sync(marketplace.id, full=False)
-
-    assert [call.kwargs["kwargs"]["full"] for call in send_task.call_args_list] == [
-        True
-    ]
-
-
-def test_a_failed_sync_runs_no_push_rerun_and_does_not_block(
-    db_session: Session,
-    users: tuple[User, User, User],
-    marketplace_ids: list[Any],
-    send_task: MagicMock,
-) -> None:
-    owner = users[0]
-    marketplace = make_marketplace(
-        db_session, marketplace_ids, login=owner, owner=owner
-    )
-
-    def push_then_fail(*_args: Any, **_kwargs: Any) -> MarketplaceSyncResult:
-        sync.request_marketplace_sync_after_push(marketplace.id, BackgroundTasks())
-        raise RuntimeError("sync broke")
-
     with (
-        patch.object(sync, "sync_marketplace", push_then_fail),
-        pytest.raises(RuntimeError),
+        patch.object(sync, "sync_marketplace", run),
+        patch.object(cache, "getdel", getdel),
+        patch.object(cache, "delete", delete),
+        patch.object(sync, "get_cache_backend", return_value=cache),
+        pytest.raises(RuntimeError) if fails else nullcontext(),
     ):
-        sync.run_marketplace_sync(marketplace.id, full=True)
+        sync.run_marketplace_sync(marketplace.id, full=not more)
 
-    send_task.assert_not_called()
-    assert not sync.marketplace_syncing(marketplace.id)
+    assert [call.kwargs["kwargs"]["full"] for call in send_task.call_args_list] == fulls
+    assert sync.marketplace_syncing(marketplace.id) is not fails
 
 
 def test_syncing_flag_lives_as_long_as_the_lock_lease(

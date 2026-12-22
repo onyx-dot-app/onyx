@@ -78,7 +78,6 @@ from onyx.skills.marketplace.provider import (
 )
 from onyx.skills.marketplace.push_webhook import (
     PUSH_MAX_BODY_BYTES,
-    delete_push_hooks,
     push_hook_cleanup,
     push_matches_ref,
     push_webhook_url,
@@ -92,10 +91,10 @@ from onyx.skills.marketplace.sync import (
 )
 from onyx.skills.models import PluginNeed
 from onyx.utils.github import (
+    GitHubHookCleanup,
     GitHubRevision,
     GitHubSource,
     create_github_push_hook,
-    delete_github_hook,
     github_default_branch,
     resolve_github_revision,
 )
@@ -240,11 +239,6 @@ def _request_sync(
     request_marketplace_sync(marketplace_id, background_tasks)
 
 
-def _repository(marketplace: Marketplace) -> GitHubSource:
-    config = marketplace_config(marketplace)
-    return GitHubSource(owner=config.owner, repo=config.repo)
-
-
 def _add_push_webhook(marketplace_id: UUID, db_session: Session) -> None:
     """Best effort: GitHub lets only a repository admin add a webhook, and
     the timed sync keeps a marketplace without one current."""
@@ -255,26 +249,25 @@ def _add_push_webhook(marketplace_id: UUID, db_session: Session) -> None:
         or marketplace.login_user_id is None
     ):
         return
+    config = marketplace_config(marketplace)
+    repository = GitHubSource(owner=config.owner, repo=config.repo)
     authorization = github_authorization_for(marketplace.login_user_id, db_session)
-    repository = _repository(marketplace)
-    # End the read transaction before the GitHub call.
+    # End the read transaction before the GitHub calls.
     db_session.commit()
     if authorization is None:
         return
     secret = secrets.token_urlsafe(32)
-    hook_id = create_github_push_hook(
-        repository,
-        authorization,
-        url=push_webhook_url(get_current_tenant_id(), marketplace_id),
-        secret=secret,
-    )
+    url = push_webhook_url(get_current_tenant_id(), marketplace_id)
+    hook_id = create_github_push_hook(repository, authorization, url=url, secret=secret)
     if hook_id is None:
         return
     if set_marketplace_webhook__no_commit(marketplace_id, hook_id, secret, db_session):
         db_session.commit()
         return
     db_session.rollback()
-    delete_github_hook(repository, authorization, hook_id)
+    GitHubHookCleanup(
+        source=repository, hook_id=hook_id, authorization=authorization
+    ).delete()
 
 
 def _source_config(
@@ -548,7 +541,8 @@ def delete_marketplace(
     file_ids = delete_github_marketplace__no_commit(marketplace_id, db_session)
     db_session.commit()
     delete_files_best_effort(file_ids, _MARKETPLACE_CLEANUP)
-    delete_push_hooks([hook] if hook is not None else [])
+    if hook is not None:
+        hook.delete()
 
 
 def _known_tenant(tenant_id: str) -> bool:

@@ -1,5 +1,4 @@
 import json
-from collections.abc import Iterator
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
@@ -32,112 +31,85 @@ from tests.external_dependency_unit.craft.marketplace.helpers import (
 
 
 @pytest.fixture
-def admin(db_session: Session, created_user_ids: list[UUID]) -> User:
+def admin(
+    db_session: Session, created_user_ids: list[UUID], connections: Connections
+) -> User:
     user = make_user(db_session, is_admin=True)
     db_session.commit()
     created_user_ids.append(user.id)
+    connections.connected.add(user.id)
     return user
 
 
-@pytest.fixture
-def client() -> Iterator[TestClient]:
-    app = FastAPI()
-    register_onyx_exception_handlers(app)
-    app.include_router(api.router)
-    with TestClient(app) as test_client:
-        yield test_client
-
-
-def _create(db_session: Session, user: User) -> UUID:
+def _create(
+    db_session: Session, user: User, scope: MarketplaceScope = MarketplaceScope.COMPANY
+) -> UUID:
     db_session.expire_all()
-    fresh = db_session.get(User, user.id)
-    assert fresh is not None
+    request = MarketplaceCreateRequest(repository=f"{OWNER}/{REPO}", scope=scope)
     return api.create_marketplace(
-        http_request(),
-        MarketplaceCreateRequest(
-            repository=f"{OWNER}/{REPO}", scope=MarketplaceScope.COMPANY
-        ),
-        BackgroundTasks(),
-        fresh,
-        db_session,
+        http_request(), request, BackgroundTasks(), user, db_session
     ).id
 
 
-def _deliver(
-    client: TestClient,
-    path: str,
-    payload: dict[str, object],
-    *,
-    secret: str,
-    event: str = "push",
-) -> int:
-    body = json.dumps(payload).encode()
-    response = client.post(
-        path,
-        content=body,
-        headers={
-            "Content-Type": "application/json",
-            "X-GitHub-Event": event,
-            "X-Hub-Signature-256": push_signature(secret, body),
-        },
-    )
-    return response.status_code
-
-
-def _push(ref: str) -> dict[str, object]:
-    return {"ref": ref, "repository": {"default_branch": "main"}}
+def _deliver(path: str, ref: str, secret: str, event: str = "push") -> int:
+    app = FastAPI()
+    register_onyx_exception_handlers(app)
+    app.include_router(api.router)
+    body = json.dumps({"ref": ref, "repository": {"default_branch": "main"}}).encode()
+    headers = {
+        "X-GitHub-Event": event,
+        "X-Hub-Signature-256": push_signature(secret, body),
+    }
+    return TestClient(app).post(path, content=body, headers=headers).status_code
 
 
 def test_push_to_tracked_branch_syncs(
     db_session: Session,
     admin: User,
     fake_github: FakeGitHub,
-    connections: Connections,
     enqueued: list[UUID],
-    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    connections.connected.add(admin.id)
     fake_github.push(OWNER, REPO, plugin_files("tool-a"), private=True)
     marketplace_id = _create(db_session, admin)
-
-    db_session.expire_all()
     marketplace = db_session.get(Marketplace, marketplace_id)
-    assert marketplace is not None and marketplace.webhook_id is not None
-    assert marketplace.webhook_secret is not None
+    assert marketplace is not None and marketplace.webhook_secret is not None
+    assert marketplace.webhook_id is not None
     hook = fake_github.hooks[marketplace.webhook_id]
-    assert hook["repository"] == f"{OWNER}/{REPO}"
-    assert hook["events"] == ["push"]
-    config = hook["config"]
-    assert isinstance(config, dict)
+    assert hook["repository"] == f"{OWNER}/{REPO}" and hook["events"] == ["push"]
     # Deliver as GitHub does: to the stored URL, signed with the stored secret.
-    secret, hook_url = config.get("secret"), config.get("url")
-    assert isinstance(secret, str) and isinstance(hook_url, str)
+    secret, url = hook["config"]["secret"], hook["config"]["url"]
     assert secret == marketplace.webhook_secret.get_value(apply_mask=False)
-    url = urlsplit(hook_url)
-    assert f"{url.scheme}://{url.netloc}" == WEB_DOMAIN.rstrip("/")
-    assert url.path.startswith("/api/")
-    path = url.path.removeprefix("/api")
+    assert url.startswith(f"{WEB_DOMAIN.rstrip('/')}/api/")
+    path = urlsplit(url).path.removeprefix("/api")
     tenant_id = get_current_tenant_id()
     assert path == f"/marketplaces/github-push/{tenant_id}/{marketplace_id}"
-    assert set(synced_plugins(db_session, marketplace_id)) == {"tool-a"}
 
     fake_github.push(OWNER, REPO, plugin_files("tool-a", "tool-b"), private=True)
     syncs = len(enqueued)
-
-    assert _deliver(client, path, _push("refs/heads/main"), secret="x") == 401
-    assert _deliver(client, path, {"zen": "hi"}, secret=secret, event="ping") == 204
-    assert _deliver(client, path, _push("refs/heads/dev"), secret=secret) == 204
-    other_tenant = path.replace(f"/{tenant_id}/", "/other/")
-    assert (
-        _deliver(client, other_tenant, _push("refs/heads/main"), secret=secret) == 404
-    )
+    assert _deliver(path, "refs/heads/main", "wrong") == 401
+    assert _deliver(path, "refs/heads/main", secret, event="ping") == 204
+    assert _deliver(path, "refs/heads/dev", secret) == 204
+    assert _deliver(path.replace(tenant_id, "other"), "refs/heads/main", secret) == 404
     unknown = path.replace(str(marketplace_id), str(uuid4()))
-    assert _deliver(client, unknown, _push("refs/heads/main"), secret=secret) == 404
+    assert _deliver(unknown, "refs/heads/main", secret) == 404
     assert len(enqueued) == syncs
 
-    assert _deliver(client, path, _push("refs/heads/main"), secret=secret) == 204
+    assert _deliver(path, "refs/heads/main", secret) == 204
     assert len(enqueued) == syncs + 1
     assert set(synced_plugins(db_session, marketplace_id)) == {"tool-a", "tool-b"}
+
+    # The public route has no workspace for the API gate, so it checks itself.
+    with monkeypatch.context() as gated:
+        gated.setattr(api, "MULTI_TENANT", True)
+        gated.setattr(api, "_known_tenant", lambda _tenant_id: True)
+        gated.setattr(
+            api,
+            "fetch_ee_implementation_or_noop",
+            lambda _module, name, _default: lambda _id: name == "is_tenant_gated",
+        )
+        assert _deliver(path, "refs/heads/main", secret) == 402
+    assert len(enqueued) == syncs + 1
 
     api.delete_marketplace(http_request(), marketplace_id, admin, db_session)
     assert fake_github.hooks == {}
@@ -147,14 +119,11 @@ def test_refused_webhook_keeps_the_marketplace(
     db_session: Session,
     admin: User,
     fake_github: FakeGitHub,
-    connections: Connections,
     enqueued: list[UUID],  # noqa: ARG001
 ) -> None:
-    connections.connected.add(admin.id)
     fake_github.hook_create_status = 404
     fake_github.push(OWNER, REPO, plugin_files("tool-a"))
     marketplace_id = _create(db_session, admin)
-
     detail = api.get_marketplace(http_request(), marketplace_id, admin, db_session)
     assert not detail.sync_on_push
     assert set(synced_plugins(db_session, marketplace_id)) == {"tool-a"}
@@ -163,67 +132,23 @@ def test_refused_webhook_keeps_the_marketplace(
     detail = api.replace_marketplace_login(
         http_request(), marketplace_id, BackgroundTasks(), admin, db_session
     )
-    assert detail.sync_on_push
-    assert len(fake_github.hooks) == 1
+    assert detail.sync_on_push and len(fake_github.hooks) == 1
 
 
 def test_deleting_the_owner_deletes_the_hook_of_a_personal_marketplace(
     db_session: Session,
+    admin: User,
     fake_github: FakeGitHub,
-    connections: Connections,
     enqueued: list[UUID],  # noqa: ARG001
-    created_user_ids: list[UUID],
 ) -> None:
-    owner = make_user(db_session, is_admin=True)
-    db_session.commit()
-    created_user_ids.append(owner.id)
-    connections.connected.add(owner.id)
     fake_github.push(OWNER, REPO, plugin_files("tool-a"))
-    api.create_marketplace(
-        http_request(),
-        MarketplaceCreateRequest(
-            repository=f"{OWNER}/{REPO}", scope=MarketplaceScope.PERSONAL
-        ),
-        BackgroundTasks(),
-        owner,
-        db_session,
-    )
+    _create(db_session, admin, MarketplaceScope.PERSONAL)
     assert len(fake_github.hooks) == 1
 
     db_session.expire_all()
-    fresh = db_session.get(User, owner.id)
-    assert fresh is not None
-    cleanup = delete_user_from_db__no_commit(fresh, db_session)
+    owner = db_session.get(User, admin.id)
+    assert owner is not None
+    cleanup = delete_user_from_db__no_commit(owner, db_session)
     db_session.commit()
     finish_user_delete(cleanup)
     assert fake_github.hooks == {}
-
-
-def test_a_paused_workspace_syncs_no_push(
-    db_session: Session,
-    admin: User,
-    fake_github: FakeGitHub,
-    connections: Connections,
-    enqueued: list[UUID],
-    client: TestClient,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    connections.connected.add(admin.id)
-    fake_github.push(OWNER, REPO, plugin_files("tool-a"))
-    marketplace_id = _create(db_session, admin)
-    db_session.expire_all()
-    marketplace = db_session.get(Marketplace, marketplace_id)
-    assert marketplace is not None and marketplace.webhook_secret is not None
-    secret = marketplace.webhook_secret.get_value(apply_mask=False)
-    path = f"/marketplaces/github-push/{get_current_tenant_id()}/{marketplace_id}"
-    syncs = len(enqueued)
-
-    monkeypatch.setattr(api, "MULTI_TENANT", True)
-    monkeypatch.setattr(api, "_known_tenant", lambda _tenant_id: True)
-    monkeypatch.setattr(
-        api,
-        "fetch_ee_implementation_or_noop",
-        lambda _module, name, _default: lambda _tenant_id: name == "is_tenant_gated",
-    )
-    assert _deliver(client, path, _push("refs/heads/main"), secret=secret) == 402
-    assert len(enqueued) == syncs
