@@ -942,8 +942,8 @@ jobs:
         uses: aws-actions/aws-secretsmanager-get-secrets@2cb1a461cbd4865ac4299648312e4704c646cd53
         with:
           secret-ids: |
-            TAURI_SIGNING_PRIVATE_KEY, deploy/desktop-v2-updater-private-key
-            TAURI_SIGNING_PRIVATE_KEY_PASSWORD, deploy/desktop-v2-updater-private-key-password
+            TAURI_SIGNING_PRIVATE_KEY, deploy/desktop-updater-private-key
+            TAURI_SIGNING_PRIVATE_KEY_PASSWORD, deploy/desktop-updater-private-key-password
 
       - name: Get the Apple secrets
         if: runner.os == 'macOS' && needs.determine-builds.outputs.is-test-run != 'true'
@@ -1003,9 +1003,62 @@ jobs:
           # when multiple matrix jobs try to create/update the same release simultaneously
           releaseId: ${{ needs.create-release.outputs.release-id }}
           releaseAssetNamePattern: "[name]_[arch][ext]"
-          # publish-desktop-update-feed writes one latest.json for all platforms.
+          # publish-desktop-update-feed writes the feeds for all platforms.
           uploadUpdaterJson: false
           args: ${{ matrix.args }} --config ${{ runner.temp }}/desktop-release.conf.json
+
+      # The macOS app v6.0.0 trusts only the first updater key, so the same
+      # update archive gets a second signature for it (desktop/README.md,
+      # "Updater keys").
+      - name: Get the v6.0.0 updater signing key
+        if: runner.os == 'macOS' && needs.determine-builds.outputs.is-test-run != 'true'
+        uses: aws-actions/aws-secretsmanager-get-secrets@2cb1a461cbd4865ac4299648312e4704c646cd53
+        with:
+          secret-ids: |
+            V600_SIGNING_PRIVATE_KEY, deploy/desktop-v2-updater-private-key
+            V600_SIGNING_PRIVATE_KEY_PASSWORD, deploy/desktop-v2-updater-private-key-password
+
+      - name: Sign the update for v6.0.0
+        if: runner.os == 'macOS' && needs.determine-builds.outputs.is-test-run != 'true'
+        working-directory: desktop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ needs.create-release.outputs.release-id }}
+          ARCHIVE: ${{ github.workspace }}/${{ matrix.bundle-dir }}/macos/Onyx.app.tar.gz
+          TAURI_SIGNING_PRIVATE_KEY: ${{ env.V600_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ env.V600_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # The key ID in a public key or a signature.
+          key_id() {
+            base64 --decode | sed -n 2p | base64 --decode | head -c 10 | tail -c 8 | xxd -p
+          }
+          # An app that trusts another key than the one that signs its updates
+          # can never update.
+          TRUSTED=$(jq -r .plugins.updater.pubkey src-tauri/tauri.conf.json | key_id)
+          SIGNED=$(key_id < "${ARCHIVE}.sig")
+          if [ "${SIGNED}" != "${TRUSTED}" ]; then
+            echo "::error::The update is signed with key ${SIGNED}, but the app trusts key ${TRUSTED}."
+            exit 1
+          fi
+
+          NAME=Onyx_universal.app.tar.gz
+          cp "${ARCHIVE}" "${RUNNER_TEMP}/${NAME}"
+          bun run tauri signer sign --app-version "$(jq -r .version src-tauri/tauri.conf.json)" "${RUNNER_TEMP}/${NAME}"
+          SIGNED=$(key_id < "${RUNNER_TEMP}/${NAME}.sig")
+          if [ "${SIGNED}" != "ed25f015892153ac" ]; then
+            echo "::error::The update for v6.0.0 is signed with key ${SIGNED}."
+            exit 1
+          fi
+
+          RELEASE=$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}")
+          OLD=$(jq -r --arg n "${NAME}.v600.sig" '.assets[] | select(.name == $n) | .id' <<< "${RELEASE}")
+          if [ -n "${OLD}" ]; then
+            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${OLD}"
+          fi
+          UPLOAD_URL=$(jq -r '.upload_url' <<< "${RELEASE}" | sed 's/{.*}$//')
+          gh api --method POST "${UPLOAD_URL}?name=${NAME}.v600.sig" \
+            -H "Content-Type: application/octet-stream" --input "${RUNNER_TEMP}/${NAME}.sig" > /dev/null
 
       - name: Check Authenticode signatures
         if: runner.os == 'Windows' && needs.determine-builds.outputs.is-test-run != 'true' && vars.DESKTOP_WINDOWS_SIGN_COMMAND != ''
@@ -1055,10 +1108,11 @@ jobs:
             exit 1
           fi
 
-  # One latest.json for every platform, from the update archives and the .sig
-  # files that build-desktop uploaded. The app reads it from
-  # releases/latest/download/latest.json (plugins.updater.endpoints), so it
-  # takes effect when this release is published as the latest release.
+  # The update feeds, from the update archives and the .sig files that
+  # build-desktop uploaded. The app reads latest-v2.json from
+  # releases/latest/download/ (plugins.updater.endpoints), so it takes effect
+  # when this release is published as the latest release. The macOS app v6.0.0
+  # reads latest.json, which has the signature that it trusts.
   publish-desktop-update-feed:
     needs:
       - determine-builds
@@ -1077,7 +1131,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Write and upload latest.json
+      - name: Write and upload the update feeds
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_ID: ${{ needs.create-release.outputs.release-id }}
@@ -1096,42 +1150,53 @@ jobs:
           # Prints the signature file's contents.
           signature() {
             local id
-            id=$(jq -r --arg n "$1.sig" '.[] | select(.name == $n) | .id' <<< "${ASSETS}")
+            id=$(jq -r --arg n "$1" '.[] | select(.name == $n) | .id' <<< "${ASSETS}")
             if [ -z "${id}" ]; then
-              echo "::error::The release has no $1.sig." >&2
+              echo "::error::The release has no $1." >&2
               return 1
             fi
             gh api -H "Accept: application/octet-stream" "repos/${GITHUB_REPOSITORY}/releases/assets/${id}"
           }
+          # entry <update archive> [signature file]
           entry() {
             local sig
-            sig=$(signature "$1") || return 1
+            sig=$(signature "${2:-$1.sig}") || return 1
             jq -n --arg url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/$1" \
               --arg sig "${sig}" '{url: $url, signature: $sig}'
           }
           MAC=$(entry Onyx_universal.app.tar.gz)
+          MAC_V600=$(entry Onyx_universal.app.tar.gz Onyx_universal.app.tar.gz.v600.sig)
           WIN=$(entry Onyx_x64.exe)
           WIN_ARM=$(entry Onyx_arm64.exe)
           LINUX=$(entry Onyx_amd64.AppImage)
-          jq -n --arg v "${VERSION}" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --arg notes "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" \
+          UPLOAD_URL=$(jq -r '.upload_url' <<< "${RELEASE}" | sed 's/{.*}$//')
+          DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          # publish_feed <file name> <platforms JSON>
+          publish_feed() {
+            local old
+            jq -n --arg v "${VERSION}" --arg date "${DATE}" \
+              --arg notes "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" \
+              --argjson platforms "$2" \
+              '{version: $v, notes: $notes, pub_date: $date, platforms: $platforms}' > "${RUNNER_TEMP}/$1"
+            cat "${RUNNER_TEMP}/$1"
+            # By release ID: the tag of a draft release does not exist yet.
+            old=$(jq -r --arg n "$1" '.[] | select(.name == $n) | .id' <<< "${ASSETS}")
+            if [ -n "${old}" ]; then
+              gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${old}"
+            fi
+            gh api --method POST "${UPLOAD_URL}?name=$1" \
+              -H "Content-Type: application/json" --input "${RUNNER_TEMP}/$1" > /dev/null
+          }
+          publish_feed latest-v2.json "$(jq -n \
             --argjson mac "${MAC}" \
             --argjson win "${WIN}" \
             --argjson winarm "${WIN_ARM}" \
             --argjson linux "${LINUX}" \
-            '{version: $v, notes: $notes, pub_date: $date, platforms: {
-               "darwin-aarch64": $mac, "darwin-x86_64": $mac,
-               "windows-x86_64": $win, "windows-aarch64": $winarm,
-               "linux-x86_64": $linux}}' > "${RUNNER_TEMP}/latest.json"
-          cat "${RUNNER_TEMP}/latest.json"
-          # By release ID: the tag of a draft release does not exist yet.
-          OLD=$(jq -r '.[] | select(.name == "latest.json") | .id' <<< "${ASSETS}")
-          if [ -n "${OLD}" ]; then
-            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${OLD}"
-          fi
-          UPLOAD_URL=$(jq -r '.upload_url' <<< "${RELEASE}" | sed 's/{.*}$//')
-          gh api --method POST "${UPLOAD_URL}?name=latest.json" \
-            -H "Content-Type: application/json" --input "${RUNNER_TEMP}/latest.json" > /dev/null
+            '{"darwin-aarch64": $mac, "darwin-x86_64": $mac,
+              "windows-x86_64": $win, "windows-aarch64": $winarm,
+              "linux-x86_64": $linux}')"
+          publish_feed latest.json "$(jq -n --argjson mac "${MAC_V600}" \
+            '{"darwin-aarch64": $mac, "darwin-x86_64": $mac}')"
 
   build-web-amd64:
     needs:
