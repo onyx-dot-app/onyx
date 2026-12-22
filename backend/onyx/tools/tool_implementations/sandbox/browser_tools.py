@@ -212,9 +212,17 @@ class SandboxBrowser(BrowserBackend):
             usable = (
                 None if allowed is None else allowed | ({origin} if origin else set())
             )
+            asks = allowed is not None and origin is not None and origin not in allowed
+            # An approved call acts only on the element that its card named.
+            target = acts_on.get("target") if asks else None
             cache.set(
                 key,
-                json.dumps(None if usable is None else sorted(usable)),
+                json.dumps(
+                    {
+                        "origins": None if usable is None else sorted(usable),
+                        "target": target if isinstance(target, str) else None,
+                    }
+                ),
                 ex=_CHECKED_SECONDS,
             )
         except Exception as e:
@@ -287,21 +295,30 @@ class SandboxBrowser(BrowserBackend):
         }
         return origin, allowed, acts_on
 
-    def _checked_origins(
+    def _checked(
         self, call_key: str, method: str, params: dict[str, JsonValue]
-    ) -> list[str] | None:
-        """The sites that `site_approval` let the call use. A call gets here
-        only when the user approved its site, so that site is in the list."""
+    ) -> tuple[list[str] | None, str | None]:
+        """The sites that `site_approval` let the call use, and the element
+        that an approved call must act on. A call gets here only when the
+        user approved its site, so that site is in the list."""
         if not self._asks_sites:
-            return None
+            return None, None
         cache = get_cache_backend(tenant_id=self._turn.tenant_id)
         checked = cache.get(self._checked_key(call_key, method, params))
         if checked is None:
             raise tool_error(_NOT_CHECKED_MESSAGE)
-        origins = json.loads(checked)
-        if isinstance(origins, dict):
-            raise tool_error(str(origins.get("error")))
-        return origins if isinstance(origins, list) else None
+        record = json.loads(checked)
+        if isinstance(record, dict) and "error" in record:
+            raise tool_error(str(record["error"]))
+        # A record from before targets were kept is the list of sites.
+        if isinstance(record, list):
+            return record, None
+        origins = record.get("origins") if isinstance(record, dict) else None
+        target = record.get("target") if isinstance(record, dict) else None
+        return (
+            origins if isinstance(origins, list) else None,
+            target if isinstance(target, str) else None,
+        )
 
     def call(
         self,
@@ -311,7 +328,7 @@ class SandboxBrowser(BrowserBackend):
         call_key: str,
         timeout_seconds: float,
     ) -> dict[str, JsonValue]:
-        origins = self._checked_origins(call_key, method, params)
+        origins, target = self._checked(call_key, method, params)
         with sandbox_errors_as_tool_errors():
             ref = self._turn.start_call()
             params = _with_session_paths(ref, params)
@@ -327,6 +344,8 @@ class SandboxBrowser(BrowserBackend):
             )
             if origins is not None:
                 params["origins"] = list(origins)
+            if target is not None:
+                params["expectTarget"] = target
             elif not self._asks_sites:
                 # Without it, the service refuses a call after a takeover: a
                 # check from before the takeover found no sign-in.

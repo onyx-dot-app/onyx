@@ -555,6 +555,26 @@ describe("browser service", () => {
     });
     const pressRef = refFor(observed.text as string, 'button "Press me"');
     assert.equal((await ok(own.socketPath, chat, "site", { ref: pressRef })).target, '- button "Press me"');
+    // A link keeps its URL; a field's value and a child's text stay out.
+    assert.equal(
+      (await ok(own.socketPath, chat, "site", { selector: "a" })).target,
+      '- link "Second page"\n  - /url: /second',
+    );
+    const cross = [site.crossUrl];
+    await ok(own.socketPath, chat, "act", { action: "type", selector: "#name", text: "secret", origins: cross });
+    assert.equal((await ok(own.socketPath, chat, "site", { selector: "#name" })).target, '- textbox "Name"');
+    // A navigation names the page that it goes to.
+    assert.deepEqual(await ok(own.socketPath, chat, "site", { url: `${site.url}/second` }), {
+      signedIn: true,
+      origin: site.url,
+      page: { url: `${site.url}/second`, title: null },
+      target: null,
+    });
+    // An approved call acts only on the element that its card named.
+    const act = (expectTarget: string) =>
+      call(own.socketPath, chat, "act", { action: "click", selector: "#btn", origins: cross, expectTarget });
+    assert.equal(errorCode(await act('- button "Other"')), "stale_ref");
+    assert.equal(errorCode(await act('- button "Press me"')), "ok");
 
     // A call checked before the takeover has neither origins nor anySite, so it does not run.
     assert.equal(errorCode(await call(own.socketPath, chat, "snapshot", {}, { raw: true })), "site_not_allowed");
@@ -1481,7 +1501,7 @@ describe("browser service", () => {
     assert.deepEqual(await ok(own.socketPath, chat, "site", { history: "back" }), {
       signedIn: true,
       origin: site.url,
-      page: { url: `${site.crossUrl}/second`, title: "Second page" },
+      page: { url: `${site.url}/form`, title: "Form page" },
       target: null,
     });
     const onlyCross = [site.crossUrl];

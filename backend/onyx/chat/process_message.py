@@ -94,6 +94,7 @@ from onyx.configs.constants import (
 )
 from onyx.db.api_key import fetch_api_key_chat_scope
 from onyx.db.chat import (
+    chat_approval_options,
     checkpoint_from_summary,
     create_new_chat_message,
     find_summary_for_branch,
@@ -104,6 +105,7 @@ from onyx.db.chat import (
     reserve_chat_response_ids,
     reserve_stream_id,
     save_chat_session_argument_headers__no_commit,
+    saved_tool_options,
     set_chat_session_use_chrome,
     set_response_model_names__no_commit,
 )
@@ -949,13 +951,8 @@ def prepare_chat_turn(
                 and sandbox_browser
             ):
                 browser_target = BrowserTarget.SANDBOX
-            # As tool construction reads it (tool_constructor.py): the saved
-            # options, else the turn's for a chat that saves none.
-            approval_options = (
-                chat_session.tool_options
-                if record_mode_persists_content(chat_session.incognito_record_mode)
-                and chat_session.tool_options is not None
-                else new_msg_req.tool_options
+            approval_options = chat_approval_options(
+                saved_tool_options(chat_session), new_msg_req.tool_options
             )
             chat_auto = approval_options is not None and approval_options.chat_auto()
             # The root agent can ask the user questions where approval

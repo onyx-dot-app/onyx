@@ -1119,16 +1119,32 @@ export class BrowserService {
     } catch {
       // The call that follows reports the bad URL or the closed tab.
     }
-    if (!this.signedIn || tab === undefined) return { signedIn: this.signedIn, origin };
-    // What the call acts on, for the Auto Approve Model and the approval card.
-    const { url: pageUrl, title } = this.tabJson(tab);
-    const ref = optString(params, "ref");
-    const selector = optString(params, "selector");
-    const target = await BrowserPage.targetLabel(tab.page, { ref, selector }).catch(() => null);
-    return { signedIn: this.signedIn, origin, page: { url: pageUrl, title }, target };
+    if (!this.signedIn) return { signedIn: this.signedIn, origin };
+    // What the call acts on, for the Auto Approve Model and the approval card: the page that
+    // a navigation goes to, else the tab's page and element.
+    let page: { url: string; title: string | null } | null = null;
+    if (url !== undefined) page = { url: BrowserPage.withoutDataPayload(url).slice(0, MAX_TAB_URL_CHARS), title: null };
+    else if (tab && (history === "back" || history === "forward"))
+      page = await this.historyEntry(tab, history).catch(() => null);
+    else if (tab) page = { url: this.tabJson(tab).url, title: this.tabJson(tab).title };
+    const target = tab && url === undefined && history === undefined
+      ? await BrowserPage.targetLabel(tab.page, targetOf(params)).catch(() => null)
+      : null;
+    return { signedIn: this.signedIn, origin, page, target };
   }
 
   /** The origin of the page that a navigation goes to, before it starts; null when there is none. */
+  /** The page that back or forward goes to; null when there is none. */
+  private async historyEntry(tab: Tab, history: HistoryStep): Promise<{ url: string; title: string } | null> {
+    const { currentIndex, entries } = await tab.cdp.send("Page.getNavigationHistory");
+    const entry = entries[currentIndex + (history === "back" ? -1 : 1)];
+    if (entry === undefined) return null;
+    return {
+      url: BrowserPage.withoutDataPayload(entry.url).slice(0, MAX_TAB_URL_CHARS),
+      title: entry.title.slice(0, BrowserPage.TITLE_LIMIT),
+    };
+  }
+
   private async destinationOrigin(
     tab: Tab,
     target: { readonly url: string } | { readonly history: HistoryStep },
@@ -1208,6 +1224,7 @@ export class BrowserService {
         try {
           message = await this.agentWrite(tab, gate, deadlineMs, async () => {
             await this.checkSite(gate, tab, deadlineMs);
+            await this.checkTarget(tab, params);
             watch = params.observe && params.waitForText == null &&
               (params.action === "click" || (params.action === "press" && params.key === "Enter"))
               ? await BrowserPage.watchChange(tab.cdp, tab.targetId, remainingMs(deadlineMs)) : undefined;
@@ -1520,6 +1537,18 @@ export class BrowserService {
     return error.code === "timeout"
       ? new OperationError("timeout", `Navigation did not commit within ${timeout}ms.`)
       : error;
+  }
+
+  /** An approved call acts only on the element that its approval card named. */
+  private async checkTarget(tab: Tab, params: Record<string, unknown>) {
+    const expected = optString(params, "expectTarget");
+    if (expected === undefined) return;
+    const label = await BrowserPage.targetLabel(tab.page, targetOf(params)).catch(() => null);
+    if (label !== expected)
+      throw new OperationError(
+        "stale_ref",
+        "The element changed after the user or Onyx approved this call. Call again, so Onyx checks the new element.",
+      );
   }
 
   private async act(

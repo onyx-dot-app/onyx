@@ -482,9 +482,15 @@ def test_a_site_check_belongs_to_one_tool_call(
     # The user approves the first card: that call may use mail.example only.
     with pytest.raises(ToolCallException):
         act._run(_invocation(click, run_id="1"), MagicMock())
+    # It also acts only on the element that its card named.
     assert service.calls[-1] == (
         "act",
-        {**click, "timeoutMs": 15_000, "origins": ["https://mail.example"]},
+        {
+            **click,
+            "timeoutMs": 15_000,
+            "origins": ["https://mail.example"],
+            "expectTarget": '- button "e1"',
+        },
     )
 
     # A call that no check recorded sends nothing to the browser.

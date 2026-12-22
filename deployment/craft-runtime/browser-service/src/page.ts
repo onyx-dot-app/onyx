@@ -108,12 +108,18 @@ const describeTarget = (input: Target) => JSON.stringify(input.ref ?? input.sele
 const TARGET_LABEL_MS = 1_000;
 const TARGET_LABEL_CHARS = 300;
 
-/** The role and name of the element that a call acts on, as the aria snapshot shows it. */
+/**
+ * The role and name of the element that a call acts on, and a link's URL. The element's other
+ * lines (its children's text, a field's value) stay out: the site is not approved yet.
+ */
 export const targetLabel = async (page: Page, input: Target): Promise<string | null> => {
   const locator = targetLocator(page, input);
   if (locator === null) return null;
-  const label = await locator.first().ariaSnapshot({ timeout: TARGET_LABEL_MS });
-  return label.slice(0, TARGET_LABEL_CHARS);
+  const lines = (await locator.first().ariaSnapshot({ timeout: TARGET_LABEL_MS })).split("\n");
+  const own = /^- [\w-]+(?: "(?:[^"\\]|\\.)*")?/.exec(lines[0] ?? "")?.[0];
+  if (own === undefined) return null;
+  const url = lines.find((line) => /^ {2}- \/url: /.test(line));
+  return (url === undefined ? own : `${own}\n${url}`).slice(0, TARGET_LABEL_CHARS);
 };
 
 export type PointerReporter = (point: Point, phase: "move" | "click") => Promise<void>;

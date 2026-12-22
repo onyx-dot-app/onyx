@@ -55,6 +55,7 @@ from onyx.db.approval_request import (
     create_approval_request__no_commit,
     lock_session_grants__no_commit,
 )
+from onyx.db.chat import get_saved_tool_options
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision
 from onyx.db.integration import get_integration_action, get_integration_by_id
@@ -271,7 +272,7 @@ class StorelessAutoApprovals(ToolApprovals):
         details = tool.approval_details(call.arguments, run_id=run.id, call_id=call.id)
         if details is None:
             return None
-        if not scope.auto:
+        if not scope.auto or details.ask_reason is not None:
             return cannot_ask_result(call.name)
         token = CURRENT_TENANT_ID_CONTEXTVAR.set(self._tenant_id)
         try:
@@ -343,9 +344,16 @@ def current_auto_policy(
     an admin can change it while the model decides. Blocked when the
     integration is gone or turned off. No policy covers a built-in action.
     `tool_options` stands for the chat's saved options in a turn that saves
-    none."""
+    none. A built-in action follows the chat's approval mode, which the user
+    can change while the model decides."""
     if scope.builtin_action is not None:
-        return EffectivePolicy.AUTO
+        options = (
+            tool_options
+            if tool_options is not None
+            else get_saved_tool_options(db_session, chat_session_id)
+        )
+        auto = options is not None and options.chat_auto()
+        return EffectivePolicy.AUTO if auto else EffectivePolicy.ASK
     policies = current_chat_action_policies(
         db_session,
         integration_id=scope.integration_id,

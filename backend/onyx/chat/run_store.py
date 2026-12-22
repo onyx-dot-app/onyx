@@ -1710,7 +1710,9 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         if details.builtin_action is not None:
             scope = scope.model_copy(update={"builtin_action": details.builtin_action})
         arguments = tool_arguments_for_display(call)
-        if scope.auto:
+        # A plugin hook that asks to confirm the call needs the user's
+        # decision, not the model's.
+        if scope.auto and details.ask_reason is None:
             auto_call = AutoApprovalCall(
                 tool_name=call.name,
                 description=tool.description,

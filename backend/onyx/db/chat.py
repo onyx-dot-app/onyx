@@ -2631,11 +2631,24 @@ def get_saved_tool_options(
     """The chat's saved tool options. None for a chat that saves none: it is
     gone, keeps no content, or has none yet."""
     chat_session = db_session.get(ChatSession, chat_session_id)
-    if chat_session is None or not record_mode_persists_content(
-        chat_session.incognito_record_mode
-    ):
+    return saved_tool_options(chat_session) if chat_session is not None else None
+
+
+def saved_tool_options(chat_session: ChatSession) -> ToolOptions | None:
+    """`get_saved_tool_options` of a loaded chat."""
+    if not record_mode_persists_content(chat_session.incognito_record_mode):
         return None
     return chat_session.tool_options
+
+
+def chat_approval_options(
+    saved: ToolOptions | None, turn: ToolOptions | None
+) -> ToolOptions | None:
+    """The options that hold the chat's approval mode and action picks. A chat
+    that saves its options shares them with every client and with a resumed
+    run, so they come from the saved copy; a chat that saves none uses the
+    turn's."""
+    return saved if saved is not None else turn
 
 
 def set_chat_session_tool_options__no_commit(
