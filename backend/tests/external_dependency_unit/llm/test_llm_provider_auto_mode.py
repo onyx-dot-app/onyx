@@ -25,7 +25,7 @@ from onyx.db.llm import (
 )
 from onyx.db.models import LLMProvider as LLMProviderModel
 from onyx.llm.constants import LlmProviderNames
-from onyx.llm.well_known_providers import auto_update_service
+from onyx.llm.well_known_providers import auto_update_service, llm_provider_options
 from onyx.llm.well_known_providers.auto_update_service import (
     reset_seen_catalog,
     sync_auto_update_providers,
@@ -120,9 +120,14 @@ _LISTED_PATH = "onyx.llm.model_catalog.iter_latest_models"
 
 @pytest.fixture(autouse=True)
 def _listed_matches_catalog() -> Generator[None, None, None]:
-    """Without a full catalog listing, the sync treats the chat catalog as
-    everything the lab lists. Keeps these tests off the network."""
-    with patch(_LISTED_PATH, return_value=None):
+    """The full lab listing mirrors each test's patched chat catalog, which
+    keeps these tests off the network."""
+    with patch(
+        _LISTED_PATH,
+        side_effect=lambda provider: (
+            llm_provider_options.fetch_latest_models_for_provider(provider)
+        ),
+    ):
         yield
 
 
@@ -179,6 +184,14 @@ def test_sync_keeps_a_model_that_only_changed_mode(
     _sync_with_catalog(["gpt-a", "gpt-health"])
 
     with patch(_LISTED_PATH, return_value=["gpt-a", "gpt-health"]):
+        _sync_with_catalog(["gpt-a"])
+
+    assert _visibility(db_session, provider_name) == {
+        "gpt-a": True,
+        "gpt-health": True,
+    }
+
+    with patch(_LISTED_PATH, return_value=None):
         _sync_with_catalog(["gpt-a"])
 
     assert _visibility(db_session, provider_name) == {

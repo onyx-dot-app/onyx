@@ -124,13 +124,11 @@ def sync_auto_update_providers() -> dict[str, int]:
         catalog = (
             fetch_latest_models_for_provider(provider.provider) if has_catalog else None
         )
-        if has_catalog and catalog is None:
-            continue
         listed = (
-            set(model_catalog.iter_latest_models(provider.provider) or catalog)
-            if catalog is not None
-            else set()
+            model_catalog.iter_latest_models(provider.provider) if has_catalog else []
         )
+        if has_catalog and (catalog is None or listed is None):
+            continue
         with get_session_with_current_tenant() as db_session:
             current = get_llm_provider_by_pk(db_session, provider.id)
             # The admin can delete the provider or turn auto-update off
@@ -138,7 +136,7 @@ def sync_auto_update_providers() -> dict[str, int]:
             if current is None or not current.is_auto_mode:
                 continue
             changes = (
-                _sync_catalog(db_session, current, catalog, listed)
+                _sync_catalog(db_session, current, catalog, set(listed or []))
                 if catalog is not None
                 else 0
             )
