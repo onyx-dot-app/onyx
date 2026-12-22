@@ -34,14 +34,14 @@ export function AdminChromeLoader() {
       divider={frame.divider}
       width={frame.width}
       headerWidth={frame.headerWidth}
-      // The page's own buttons and search field, with no behavior: the page
-      // that gives them one has not loaded yet.
+      // The page's own buttons, disabled until the page loads, and its
+      // search field with no behavior.
       actions={frame.actions?.map((action) => (
         <Button
           key={action.label}
           icon={action.icon}
           prominence={action.prominence}
-          tabIndex={-1}
+          disabled
         >
           {action.label}
         </Button>

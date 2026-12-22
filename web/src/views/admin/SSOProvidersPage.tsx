@@ -67,7 +67,8 @@ function Shell({
             key="primary"
             icon={SvgPlus}
             onClick={onAddProvider}
-            disabled={addGated}
+            // Disabled while the page loads: the gate is not known yet.
+            disabled={loading || addGated}
             tooltip={addGated ? t("addProvider.gatedTooltip") : undefined}
           >
             {t("addProvider.button.label")}
