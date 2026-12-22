@@ -22,7 +22,8 @@ from onyx.file_store.models import ExtractedContextFiles, SessionFile, SessionFi
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
-from onyx.skills.models import ChatSkill
+from onyx.skills.models import AgentDefinition, ChatSkill
+from onyx.skills.naming import DELEGATED_AGENT_PREFIX
 from onyx.tools.constants import (
     EXECUTE_CODE_TOOL_NAME,
     IMAGE_GENERATION_TOOL_ID,
@@ -41,6 +42,10 @@ from onyx.tools.tool_implementations.knowledge_graph.knowledge_graph_tool import
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
+from onyx.tools.tool_implementations.subagents.subagent_tools import (
+    AgentType,
+    SpawnAgentTool,
+)
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
 from onyx.tools.tool_implementations.widgets.shapes import WIDGET_SHAPES
 from shared_configs.enums import WebSearchProviderType
@@ -302,3 +307,51 @@ def test_direct_tool_definitions_stay_the_same_while_the_chat_changes(
     for chat, other in zip(STATES[1:], others, strict=True):
         assert list(other) == list(first), chat
         assert [name for name in first if other[name] != first[name]] == [], chat
+
+
+def _spawn_definition(family: ToolFamily, agent_types: list[AgentType]) -> str:
+    feature = ChatFeature(
+        messages=[],
+        tools=[],
+        code_mode=True,
+        custom_agent_prompt=None,
+        base_system_prompt="",
+        context_files=ExtractedContextFiles(
+            file_texts=[],
+            image_files=[],
+            use_as_search_filter=False,
+            total_token_count=0,
+            file_metadata=[],
+            uncapped_token_count=None,
+        ),
+        persona=None,
+        user_memory_context=None,
+        llm=ScriptedLLM([], family=family),
+        create_subagent=lambda: pytest.fail("No agent starts"),
+        agent_types=agent_types,
+        typed_spawn=True,
+    )
+    return next(
+        tool.model_tool_definition().model_dump_json()
+        for tool in feature.application_tools
+        if isinstance(tool, SpawnAgentTool)
+    )
+
+
+@pytest.mark.parametrize("family", list(ToolFamily))
+def test_the_spawn_tool_stays_the_same_when_onyx_gets_its_first_agent(
+    family: ToolFamily,
+) -> None:
+    """An Onyx chat with no built-in agent type and no agent to call keeps
+    the spawn tool that it has once an agent can be called: a reminder lists
+    the agents (chat/delegation.py)."""
+    delegated = AgentType(
+        AgentDefinition(
+            address=f"{DELEGATED_AGENT_PREFIX}5",
+            name="agent-5",
+            description="Answers questions about the handbook.",
+            prompt="Do the task.",
+        ),
+        lambda: pytest.fail("No agent starts"),
+    )
+    assert _spawn_definition(family, []) == _spawn_definition(family, [delegated])
