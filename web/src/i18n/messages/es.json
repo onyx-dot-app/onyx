@@ -8048,7 +8048,7 @@
           "description": "Los usuarios que iniciaron sesión con *{name}* conservan sus cuentas. Su próximo inicio de sesión con otro proveedor y el mismo correo electrónico abre la misma cuenta.",
           "countsError": "No pudimos cargar quién inició sesión con este proveedor. Cierre e inténtelo de nuevo.",
           "countsLoading": "Cargando quién inició sesión con este proveedor…",
-          "renamedUsers": "{count, plural, one {# de ellos fue renombrado y necesita la ventana de reclamación de cuentas renombradas en Refuerzo de seguridad para iniciar sesión con otro proveedor.} other {# de ellos fueron renombrados y necesitan la ventana de reclamación de cuentas renombradas en Refuerzo de seguridad para iniciar sesión con otro proveedor.}}",
+          "renamedUsers": "{count, plural, one {# de ellos fue renombrado.} other {# de ellos fueron renombrados.}} Para que los usuarios renombrados inicien sesión con otro proveedor, activa **Reclamar cuentas renombradas tras eliminar un proveedor** en [Seguridad y protección](/admin/security). Desactívalo cuando hayan terminado.",
           "submit": {
             "label": "Eliminar"
           },

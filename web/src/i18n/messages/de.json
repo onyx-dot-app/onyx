@@ -8048,7 +8048,7 @@
           "description": "Benutzer, die sich mit *{name}* angemeldet haben, behalten ihre Konten. Bei der nächsten Anmeldung über einen anderen Anbieter mit derselben E-Mail-Adresse öffnet sich dasselbe Konto.",
           "countsError": "Wir konnten nicht laden, wer sich mit diesem Anbieter angemeldet hat. Schließen Sie das Fenster und versuchen Sie es erneut.",
           "countsLoading": "Lädt, wer sich mit diesem Anbieter angemeldet hat…",
-          "renamedUsers": "{count, plural, one {# davon wurde umbenannt und braucht das Übernahmefenster für umbenannte Konten in der Sicherheitshärtung, um sich über einen anderen Anbieter anzumelden.} other {# davon wurden umbenannt und brauchen das Übernahmefenster für umbenannte Konten in der Sicherheitshärtung, um sich über einen anderen Anbieter anzumelden.}}",
+          "renamedUsers": "{count, plural, one {# davon wurde umbenannt.} other {# davon wurden umbenannt.}} Damit sich umbenannte Benutzer über einen anderen Anbieter anmelden können, aktivieren Sie **Umbenannte Konten nach dem Löschen eines Anbieters übernehmen** unter [Sicherheit & Härtung](/admin/security). Deaktivieren Sie die Einstellung, wenn alle umgezogen sind.",
           "submit": {
             "label": "Löschen"
           },

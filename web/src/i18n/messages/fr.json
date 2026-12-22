@@ -8048,7 +8048,7 @@
           "description": "Les utilisateurs qui se sont connectés avec *{name}* conservent leur compte. Leur prochaine connexion via un autre fournisseur avec la même adresse e-mail ouvre le même compte.",
           "countsError": "Impossible de charger les utilisateurs connectés avec ce fournisseur. Fermez et réessayez.",
           "countsLoading": "Chargement des utilisateurs connectés avec ce fournisseur…",
-          "renamedUsers": "{count, plural, one {# d'entre eux a été renommé et a besoin de la fenêtre de réclamation des comptes renommés dans le Renforcement de la sécurité pour se connecter via un autre fournisseur.} other {# d'entre eux ont été renommés et ont besoin de la fenêtre de réclamation des comptes renommés dans le Renforcement de la sécurité pour se connecter via un autre fournisseur.}}",
+          "renamedUsers": "{count, plural, one {# d'entre eux a été renommé.} other {# d'entre eux ont été renommés.}} Pour que les utilisateurs renommés se connectent via un autre fournisseur, activez **Réclamer les comptes renommés après la suppression d'un fournisseur** dans [Sécurité et renforcement](/admin/security). Désactivez-le une fois qu'ils ont terminé.",
           "submit": {
             "label": "Supprimer"
           },

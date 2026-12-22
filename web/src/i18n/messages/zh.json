@@ -8048,7 +8048,7 @@
           "description": "通过 *{name}* 登录的用户会保留其帐户。他们下次使用相同电子邮件通过其他提供商登录时，会进入同一个帐户。",
           "countsError": "无法加载通过此提供商登录的用户。请关闭后重试。",
           "countsLoading": "正在加载通过此提供商登录的用户…",
-          "renamedUsers": "{count, plural, other {其中 # 位用户已改名，需要在安全加固中开启已改名账户接管，才能通过其他提供商登录。}}",
+          "renamedUsers": "{count, plural, other {其中 # 位用户已改名。}}要让已改名的用户通过其他提供商登录，请在[安全与加固](/admin/security)中开启“提供商删除后接管已改名的账户”。迁移完成后请将其关闭。",
           "submit": {
             "label": "删除"
           },

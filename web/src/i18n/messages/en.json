@@ -8048,7 +8048,7 @@
           "description": "Users who signed in with *{name}* keep their accounts. Their next sign-in through another provider with the same email opens the same account.",
           "countsError": "We couldn't load who signed in with this provider. Close and try again.",
           "countsLoading": "Loading who signed in with this provider…",
-          "renamedUsers": "{count, plural, one {# of them was renamed and needs the renamed-account claim window in Security Hardening to sign in through another provider.} other {# of them were renamed and need the renamed-account claim window in Security Hardening to sign in through another provider.}}",
+          "renamedUsers": "{count, plural, one {# of them was renamed.} other {# of them were renamed.}} To let renamed users sign in through another provider, turn on **Claim Renamed Accounts After a Provider Delete** in [Security & Hardening](/admin/security). Turn it off when they are through.",
           "submit": {
             "label": "Delete"
           },

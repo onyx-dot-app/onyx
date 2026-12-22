@@ -231,7 +231,7 @@ function SSOProviderUserCounts({ provider }: SSOProviderUsersProps) {
       {renamedUsers > 0 && (
         <InputPadder>
           <Text as="p" color="text-03">
-            {t("renamedUsers", { count: renamedUsers })}
+            {markdown(t("renamedUsers", { count: renamedUsers }))}
           </Text>
         </InputPadder>
       )}

@@ -8048,7 +8048,7 @@
           "description": "Os usuários que entraram com *{name}* mantêm suas contas. O próximo login por outro provedor com o mesmo e-mail abre a mesma conta.",
           "countsError": "Não foi possível carregar quem entrou com este provedor. Feche e tente novamente.",
           "countsLoading": "Carregando quem entrou com este provedor…",
-          "renamedUsers": "{count, plural, one {# deles foi renomeado e precisa da janela de reivindicação de contas renomeadas em Reforço de segurança para entrar por outro provedor.} other {# deles foram renomeados e precisam da janela de reivindicação de contas renomeadas em Reforço de segurança para entrar por outro provedor.}}",
+          "renamedUsers": "{count, plural, one {# deles foi renomeado.} other {# deles foram renomeados.}} Para que os usuários renomeados entrem por outro provedor, ative **Reivindicar contas renomeadas após excluir um provedor** em [Segurança e proteção](/admin/security). Desative quando eles terminarem.",
           "submit": {
             "label": "Excluir"
           },
