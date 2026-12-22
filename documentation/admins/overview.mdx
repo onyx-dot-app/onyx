@@ -1,0 +1,69 @@
+---
+title: "Overview"
+description: "An Overview of Administering Onyx"
+icon: "chart-simple"
+---
+
+## Admin Panel
+
+Select the gear icon at the bottom of the rail, the thin column at the far left, to open the **Admin Panel**.
+
+<Note>
+  The first user in your Onyx deployment is automatically an Admin. Only Admins can make other users Admins.
+</Note>
+
+<img
+  className="rounded-image"
+  src="/assets/admins/admin_panel_overview.webp"
+  alt="Onyx Admin Panel Overview"
+/>
+
+## Editions
+
+Some Admin Panel pages depend on your edition. Onyx has two editions, Community and Enterprise. Onyx Cloud is the hosted service:
+
+- **Community Edition (CE)**: free, self-hosted, no license.
+- **Enterprise Edition**: adds groups, permission sync, more than one SSO provider, usage dashboards, theming, the LLM Gateway, SCIM, custom analytics, and hook extensions.
+- **Onyx Cloud**: hosted by Onyx, with Enterprise features.
+
+Pages that need a higher edition stay visible in the sidebar with a lock. See [Plans & Billing](/admins/billing/overview) for details.
+
+## Core Admin Features
+
+<Columns cols={2}>
+  <Card title="AI Models" icon="plug" href="/admins/ai_models/overview">
+    Configure the language model providers and models available to your users.
+  </Card>
+
+  <Card title="Connectors" icon="plug" href="/admins/connectors/overview">
+    Configure your connectors to index your organization's data in Onyx.
+  </Card>
+
+  <Card title="Plugins" icon="plug" href="/admins/plugins/overview">
+    Add MCP servers, OpenAPI plugins, and Apps for your agents.
+  </Card>
+
+  <Card title="Agents" icon="robot" href="/admins/agents/overview">
+    Feature, list, and manage the custom Agents in your organization.
+  </Card>
+
+  <Card title="Slack Integration" icon="slack" href="/admins/getting_started/slack_bot_setup">
+    Connect OnyxBot to Slack so users can ask questions from Slack channels and DMs.
+  </Card>
+
+  <Card title="User Management" icon="users" href="/admins/user_management/users_and_groups">
+    Manage users, groups, and API keys.
+  </Card>
+
+  <Card title={"Usage & Analytics"} icon="chart-line" href="/admins/analytics/overview">
+    Monitor usage, feedback, and query history across your workspace.
+  </Card>
+
+  <Card title="Advanced Configs" icon="gear" href="/admins/advanced_configs/search_configs">
+    Configure search, processing, multilingual settings, rate limits, and branding.
+  </Card>
+
+  <Card title={"Plans & Billing"} icon="wallet" href="/admins/billing/overview">
+    Activate a license, manage seats, and view your billing details.
+  </Card>
+</Columns>

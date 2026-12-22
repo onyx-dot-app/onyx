@@ -1,0 +1,81 @@
+---
+title: "White Labeling"
+description: "Customize Onyx's branding and appearance"
+icon: "brush"
+---
+
+White labeling settings are on the **Appearance & Theming** page in the **Admin Panel**, under **Organization**.
+
+<Info>
+  **Enterprise Edition Feature**
+
+  Appearance & Theming requires an Enterprise plan. Onyx Cloud includes it. [View plans](/admins/billing/overview).
+</Info>
+
+Change the settings, then click **Apply Changes**. The changes apply to all users.
+
+{/* The screenshots here should really be of the white-labeled content and not the admin page. */}
+
+## Logo and Name
+
+- **Application Logo** — upload a PNG, JPEG, or WebP image to replace the Onyx logo in the sidebar and on the login page. Crop the image to a circle in the dialog that opens. To crop the logo again, replace it, or remove it, select the logo.
+- **Application Display Name** — set a name that replaces "Onyx" across the app.
+- **Logo Display Style** — choose **Logo & Name**, **Logo Only**, or **Name Only** for the top of the sidebar. The options become available after you add a logo or a name.
+
+<img
+  className="rounded-image"
+  src="/assets/admins/advanced_configs/whitelabeling_logo_name.webp"
+  alt="Application Logo, Application Display Name, and Logo Display Style"
+/>
+
+## Theme
+
+Pick a base color and an accent color, and set the contrast. Onyx builds the whole color scheme from them, for light and dark mode. Leave a color empty to keep the Onyx default. The page shows the new theme as you change it, and it applies to all users when you click **Apply Changes**.
+
+- **Base Color** — the page background. Every surface, border and text shade is built from it. Light mode shows a light base as picked and dark mode shows a dark one. The other mode uses the same hue, light or dark.
+- **Accent Color** — fills buttons and the logo, and colors links and selected items. Onyx makes it lighter or darker where needed so it stays readable.
+- **Contrast** — how far the text sits from the background. The lowest setting still keeps text readable.
+- **Preview Mode** — shows the theme page in light or dark mode while you edit. Your own mode setting does not change.
+- **Personal Theme Colors** — off by default. Turn it on to let each user set their own base color, accent color and contrast in **Settings → Appearance → Colors**. A color they leave empty, or a contrast they do not change, follows the workspace theme. **Reset** clears all three. When you turn it off, the Colors section goes away and every user follows the workspace theme. Onyx keeps the saved colors and applies them when you turn it on again.
+
+<img
+  className="rounded-image"
+  src="/assets/admins/advanced_configs/whitelabeling_theme.webp"
+  alt="Base Color, Accent Color, Contrast, and Preview Mode with the live preview"
+/>
+
+## Messaging
+
+- **Greeting Message** — a short message on the home page.
+- **Chat Header Text** — text in the header of the chat interface.
+- **Chat Footer Text** — Markdown content in the footer, for disclaimers or extra information.
+- **Login Page Subtitle** — replaces the tagline under the welcome heading on the login page.
+- **Custom Help Link** and **Custom Help Link Label** — add a link to your own help resource in the user menu, next to the Onyx documentation.
+
+<img
+  className="rounded-image"
+  src="/assets/admins/advanced_configs/whitelabeling_message_header_footer.webp"
+  alt="Greeting Message, Chat Header Text, and Chat Footer Text"
+/>
+
+## System Announcement
+
+**System Announcement** shows a persistent banner that users can dismiss. Turn on **Pop-up Notice at First Visit** to also show it as a full-screen pop-up to every user at their next visit.
+
+## First Visit Notice
+
+Show a one-time notice to new users at their first visit.
+
+| Option | Description |
+| --- | --- |
+| **Show First Visit Notice** | Turn the notice on or off |
+| **Notice Header** | Title at the top of the notice |
+| **Notice Content** | Body text of the notice |
+| **Require Consent to Notice** | Users must read and agree before they can use Onyx |
+| **Notice Consent Prompt** | The text next to the consent checkbox |
+
+<img
+  className="rounded-image"
+  src="/assets/admins/advanced_configs/whitelabeling_first_visit_notice.webp"
+  alt="First Visit Notice options"
+/>

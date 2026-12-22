@@ -1,0 +1,82 @@
+---
+title: "Troubleshooting"
+description: "Common billing and licensing issues and how to resolve them"
+icon: "wrench"
+---
+
+## "Access Restricted": Locked Out of the Application
+
+If users see an **Access Restricted** page, the workspace is locked. This happens when a subscription expires or when the seat limit is exceeded.
+
+Only **admins** can resolve this.
+
+Even when locked out, admins can still access:
+
+- **Admin Panel > Plans & Billing**: to renew the subscription or activate a license
+- **Admin Panel > Users**: to manage users and free up seats
+- **Downgrade to Community** (self-hosted): to leave the paid plan and unlock the workspace as Community Edition
+
+### Subscription expired
+
+**Cloud**: Click **Resubscribe** on the **Access Restricted** page, or **Renew Plan** on **Plans & Billing**. If a payment failed, Stripe opens the unpaid invoice or the page to update your card. If a paid subscription has ended, Stripe opens a new checkout. Onyx can delete a workspace that has no subscription 14 days after its last billing period ends, so resubscribe before that date. If the workspace never had a paid subscription, the button shows a message to contact sales. Click **Contact Sales** instead.
+
+**Self-hosted**: Go to **Plans & Billing**. If the page shows **Renew Plan**, [renew the subscription](/admins/billing/manage#renew-an-expired-subscription-self-hosted). If a payment failed and the subscription still exists in Stripe, click **Manage Plan** to fix the payment, then click **Sync License**. In other cases, [activate an updated license key](/admins/billing/manage#air-gapped-license-activation) or [contact sales](https://www.onyx.app/contact-sales).
+
+Access is restored immediately after renewal. No data is lost.
+
+If you do not plan to renew, you can [downgrade to Community Edition](/admins/billing/manage#downgrade-to-community-edition) from the lock page or the billing page instead. Everything that paid features kept private becomes visible to all users.
+
+### No license with permission-synced connectors
+
+A self-hosted deployment with no license at all stays locked while it has a connector that inherits permissions from its source. Those permissions only apply with a paid plan, so the lock keeps the restricted content from opening up by accident. Either activate a license or [downgrade to Community Edition](/admins/billing/manage#downgrade-to-community-edition), which makes those connectors public on purpose.
+
+### Seat limit exceeded
+
+Your workspace has more active users than your plan allows. **All users** are blocked, not only the most recent ones.
+
+To fix this, either increase your seat count from **Plans & Billing**, or remove users from **Admin Panel > Users** until usage is within the limit. Access is restored immediately.
+
+## Paid Features Unavailable
+
+If a page in the Admin Panel shows a lock, or a feature returns an error, your workspace does not have the plan that the feature needs.
+
+These features require the **Enterprise** plan:
+
+- User Groups and permission sync
+- Usage and Analytics dashboards, Query History, and usage reports
+- Service accounts, more than one SSO provider, theming, and the LLM Gateway
+- SCIM, custom roles and permissions, and hook extensions
+- Token rate limits per user and per group
+- Custom analytics and full white-labeling
+
+To get the Enterprise plan, see [Get Enterprise](/admins/billing/subscribing).
+
+## Usage Limit Reached (Cloud)
+
+Onyx Cloud has a weekly limit on LLM spend. The limit applies only to the models that Onyx provides, not to models you connect with your own provider API key. When the limit is reached, chat shows a message that asks you to use your own LLM API key or wait for the next period. A trial workspace and a paid workspace have different allowances.
+
+Onyx Cloud has no limit on indexed chunks or on API calls, in a trial or in a paid workspace. A trial workspace can use API keys, access tokens, and the chat widget.
+
+## Cannot Invite or Add Users
+
+If inviting users, new sign-ups, or reactivating users fails, your seat limit has likely been reached.
+
+Either increase your seat count from the [billing page](/admins/billing/manage), or remove users from **Admin Panel > Users** to free up seats.
+
+## Unable to Connect to Stripe (Self-Hosted)
+
+If your self-hosted instance cannot reach Stripe, you'll see a banner on the billing page:
+
+> "Unable to connect to Stripe payment portal."
+
+Click **Connect to Stripe** to retry. If your instance is permanently offline or behind a firewall, you can [upload a license file manually](/admins/billing/manage#air-gapped-license-activation) instead.
+
+## License File Fails to Validate (Self-Hosted)
+
+If uploading a license file returns an error:
+
+- Make sure you are using the **complete** file contents, including the `-----BEGIN ONYX LICENSE-----` and `-----END ONYX LICENSE-----` delimiters
+- Check for extra whitespace or line breaks that may have been introduced when copying
+- Ensure the file was issued for your specific Onyx instance
+
+Contact [**support@onyx.app**](mailto:support@onyx.app) if the issue persists.
