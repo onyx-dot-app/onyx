@@ -1,3 +1,4 @@
+import hashlib
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, cast
@@ -32,6 +33,7 @@ from onyx.configs.constants import (
     CELERY_GENERIC_BEAT_LOCK_TIMEOUT,
     CELERY_PRUNING_LOCK_TIMEOUT,
     DANSWER_REDIS_FUNCTION_LOCK_PREFIX,
+    PERSONAL_INDEX_DEFAULT_PRUNE_FREQ_S,
     PRUNING_GENERATOR_TASK_EXPIRES,
     DocumentSource,
     OnyxCeleryPriority,
@@ -62,6 +64,7 @@ from onyx.db.document import (
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     AccessType,
+    CCPairRole,
     ConnectorCredentialPairStatus,
     SyncStatus,
     SyncType,
@@ -277,6 +280,24 @@ CC_PAIR_STATUSES_BLOCKING_PRUNE = {
 }
 
 
+def prune_offset(cc_pair_id: int, prune_freq: int) -> timedelta:
+    """A stable offset in [0, prune_freq) from a hash of the pair id. Python's
+    hash() of a str is salted per process, so it is not used."""
+    if prune_freq <= 0:
+        return timedelta(0)
+    digest = hashlib.sha256(str(cc_pair_id).encode()).digest()
+    return timedelta(seconds=int.from_bytes(digest[:8], "big") % prune_freq)
+
+
+def scheduled_prune_freq(cc_pair: ConnectorCredentialPair) -> int | None:
+    """A personal index user pair always has a scheduled prune: it is the
+    safety net for documents nobody retrieves and for revoke tasks that
+    expired. A template without a prune_freq gets the default."""
+    if cc_pair.role == CCPairRole.USER:
+        return cc_pair.connector.prune_freq or PERSONAL_INDEX_DEFAULT_PRUNE_FREQ_S
+    return cc_pair.connector.prune_freq
+
+
 def _is_pruning_due(cc_pair: ConnectorCredentialPair) -> bool:
     """Returns boolean indicating if pruning is due.
 
@@ -297,7 +318,8 @@ def _is_pruning_due(cc_pair: ConnectorCredentialPair) -> bool:
 
     # skip pruning if no prune frequency is set
     # pruning can still be forced via the API which will run a pruning task directly
-    if not cc_pair.connector.prune_freq:
+    prune_freq = scheduled_prune_freq(cc_pair)
+    if not prune_freq:
         return False
 
     # skip pruning if the next scheduled prune time hasn't been reached yet
@@ -312,8 +334,18 @@ def _is_pruning_due(cc_pair: ConnectorCredentialPair) -> bool:
         # that is a reasonably heavy operation. This is a reasonable approximation —
         # in the worst case, we'll prune a little bit earlier than we should.
         last_pruned = cc_pair.connector.time_created
+        if cc_pair.role == CCPairRole.USER:
+            # A template can be much older than the pair, and the pair's first
+            # index listed everything: a prune right after it lists again for
+            # nothing. The credential is created in the connect transaction,
+            # right before the first index, and nothing moves its time (old
+            # index attempts are cleaned up, so they cannot be the anchor).
+            last_pruned = cc_pair.credential.time_created
 
-    next_prune = last_pruned + timedelta(seconds=cc_pair.connector.prune_freq)
+    next_prune = last_pruned + timedelta(seconds=prune_freq)
+    if cc_pair.role == CCPairRole.USER:
+        # User pairs that connect together would otherwise come due together.
+        next_prune += prune_offset(cc_pair.id, prune_freq)
     return datetime.now(timezone.utc) >= next_prune
 
 

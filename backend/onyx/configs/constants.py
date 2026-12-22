@@ -292,8 +292,8 @@ CELERY_DOCUMENT_SYNC_TASK_EXPIRES = 60 * 60  # 1 hour (in seconds)
 # Generous: a big prune can queue thousands of cleanup tasks on a busy fleet.
 CELERY_DOCUMENT_CLEANUP_TASK_EXPIRES = 6 * 60 * 60  # 6 hours (in seconds)
 
-# Scheduled prune interval of a personal index template when the admin sets
-# none.
+# Scheduled prune interval of personal index user pairs when the template sets
+# none. The prune is their safety net, not the happy path (that is the re-check).
 PERSONAL_INDEX_DEFAULT_PRUNE_FREQ_S = 30 * 24 * 60 * 60  # 30 days
 
 # The cleanup checks send a task for every stale row on each run and do not

@@ -236,7 +236,15 @@ REVOKED answer for a full TTL, because its chunks can name the user until the
 index update is visible. A document that the pair still holds loses both. The
 source calls of one task stop after `_SOURCE_CHECK_BUDGET_S`; the ids not
 checked count as UNKNOWN. `personal_index_revoke_nodes_task` does the same for
-hierarchy nodes.
+hierarchy nodes. The scheduled prune of a user pair is the
+safety net for documents nobody retrieves and for revoke tasks that expired:
+it always runs (`PERSONAL_INDEX_DEFAULT_PRUNE_FREQ_S`, 30 days, when the
+template sets no `prune_freq`), and each pair's next prune is offset by
+`background/celery/tasks/pruning/tasks.py:prune_offset`, a hash of the pair ID.
+The first prune counts from the creation of the pair's credential (the
+connect), not from the template's creation: the first index already listed
+everything. Index attempts are not the anchor, because their cleanup moves the
+earliest one forward.
 
 **User exports.** Query-history and manual usage exports claim their pending task row with a
 conditional update. The hourly cleanup fails pending rows after one hour plus
