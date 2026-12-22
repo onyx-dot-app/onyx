@@ -146,6 +146,8 @@ class Corpus:
         self.children: dict[str, list[str]] = {}
         self.drive_files: dict[str, list[str]] = {}
         self.user_corpus: dict[str, set[str]] = {}
+        # Items a user lost access to after generation, by user email.
+        self.revoked: dict[str, set[str]] = {}
         self._rng = random.Random(settings.seed)
         self._file_count = 0
         self._generate()
@@ -180,7 +182,12 @@ class Corpus:
             p.role in roles and p.email_address in principals for p in file.permissions
         )
 
+    def is_revoked(self, email: str, file_id: str) -> bool:
+        return file_id in self.revoked.get(email, ())
+
     def can_read(self, email: str, file: MockFile) -> bool:
+        if self.is_revoked(email, file.id):
+            return False
         if file.is_root:
             if file.drive_id is not None:
                 return self.is_drive_member(email, file.drive_id)
@@ -212,7 +219,10 @@ class Corpus:
         mine = self.user_corpus.get(email, set())
         drives = set(self.member_drive_ids(email))
         return [
-            f.id for f in self.content_files() if f.id in mine or f.drive_id in drives
+            f.id
+            for f in self.content_files()
+            if (f.id in mine or f.drive_id in drives)
+            and not self.is_revoked(email, f.id)
         ]
 
     def subtree_content_ids(self, folder_id: str) -> list[str]:

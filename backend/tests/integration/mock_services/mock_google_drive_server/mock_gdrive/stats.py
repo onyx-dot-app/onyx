@@ -40,6 +40,8 @@ class Stats:
         self.content_file_ids: set[str] = set()
         self.content_fetches = 0
         self.docs_api_file_ids: set[str] = set()
+        # Successful content reads (download, export or Docs API) per file.
+        self.content_reads_by_file: dict[str, int] = {}
         self.max_inflight = self.inflight
         self._inflight_area = 0.0
         self._inflight_changed_at = self.reset_at
@@ -95,6 +97,9 @@ class Stats:
         if user:
             self.user_units[user] = self.user_units.get(user, 0) + units
         if content_file_id and status < 400:
+            self.content_reads_by_file[content_file_id] = (
+                self.content_reads_by_file.get(content_file_id, 0) + 1
+            )
             if op == "docs.documents.get":
                 self.docs_api_file_ids.add(content_file_id)
             else:

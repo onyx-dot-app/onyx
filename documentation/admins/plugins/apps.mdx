@@ -121,6 +121,8 @@ To change the OAuth client later, open the **Configuration** tab of the app and 
         | Tasks | `tasks` |
 
         Each scope starts with `https://www.googleapis.com/auth/`.
+
+        To index Google Drive for each user (**Per user** access), also add `drive.readonly`. Google lists it as a restricted scope. A user who granted the Drive app's `drive` scope connects the index with no new sign-in.
       </Step>
       <Step title="Create the OAuth client">
         Create an OAuth client of the **Web application** type, and select **Use this client for an AI-powered agent**. Without this setting, each tool call fails. Add the Onyx redirect URI to the **Authorized redirect URIs** of the client.

@@ -28,7 +28,7 @@
             "url": "https://console.cloud.google.com/auth/audience"
           },
           {
-            "text": "If you selected External, add these scopes: on the Data Access page, select Add or remove scopes, paste them under Manually add scopes, and save. Without them, Google shows users an unverified-app warning. For an Internal app, this step is optional.",
+            "text": "If you selected External, add these scopes: on the Data Access page, select Add or remove scopes, paste them under Manually add scopes, and save. Without them, Google shows users an unverified-app warning. For an Internal app, this step is optional. To index Google Drive for each user (Per user access), also add https://www.googleapis.com/auth/drive.readonly. Google lists it as a restricted scope. A user who granted the Drive app's drive scope connects the index without a new sign-in.",
             "url": "https://console.cloud.google.com/auth/scopes",
             "shows": "scopes"
           },

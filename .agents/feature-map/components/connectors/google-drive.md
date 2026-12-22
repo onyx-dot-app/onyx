@@ -351,3 +351,8 @@ thread safe. A thread keeps only its most recent Docs sessions.
   `backend/tests/integration/mock_services/mock_google_drive_server/sitecustomize.py`
   does the same for a running Onyx.
   `backend/scripts/benchmark_google_drive_connector.py` measures throughput.
+- Personal index end to end (two users, revoked and unavailable files, expired
+  token, lost folder, disconnect):
+  `backend/tests/integration/tests/personal_index/test_dr_drive_end_to_end.py`.
+  It registers each user's token on the mock (`POST /_mock/tokens`) and
+  changes one user's access with `POST /_mock/access`.
