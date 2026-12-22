@@ -97,7 +97,7 @@
 1 backend/tests/regression/search_quality/run_search_eval.py
 1 backend/tests/unit/ee/onyx/server/log_export/test_kubernetes_log_collection.py
 1 backend/tests/unit/ee/onyx/server/middleware/test_asgi_middleware.py
-4 backend/tests/unit/model_server/test_embedding.py
+3 backend/tests/unit/model_server/test_embedding.py
 7 backend/tests/unit/onyx/agents/test_child_coordination.py
 1 backend/tests/unit/onyx/agents/test_code_mode_input.py
 1 backend/tests/unit/onyx/agents/test_lifecycle_guarantees.py
