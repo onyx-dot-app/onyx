@@ -10,12 +10,11 @@ Each custom-permission test file exercises the same 7-user matrix:
   ext_perm       → denied
   anonymous      → denied (401 or 403)
 
-"Allowed" is interpreted permissively: any response code that is *not*
-401/403 means the permission gate was reached. We don't require 2xx
-because several gated endpoints need path parameters pointing at real
-resources (e.g. ``PATCH /admin/persona/{id}/listed``) and returning 404
-on a bogus ID is fine — we only care that the caller was not blocked by
-the gate.
+"Allowed" means that the caller passed the permission gate and the route
+answered. We don't require 2xx because several gated endpoints need path
+parameters pointing at real resources (e.g. ``PATCH /admin/persona/{id}/listed``),
+and the handler's own 4xx for a bogus ID is fine. A 5xx, an unknown route, a
+wrong method and a plan block (402) are not "allowed": see ``_answered``.
 """
 
 from collections.abc import Callable
@@ -147,6 +146,18 @@ def _is_gate_denial(resp: httpx2.Response) -> bool:
     return gate_of(resp) is not Gate.NOT_A_GATE
 
 
+def _answered(resp: httpx2.Response) -> bool:
+    """Whether the route itself answered: a crash, a missing route or a plan
+    block says nothing about the gate. A 422 counts, because FastAPI rejects a
+    body only after the gate passed."""
+    if resp.status_code >= 500 or resp.status_code in (401, 402, 405):
+        return False
+    if resp.status_code == 404:
+        # The router's own 404 for an unknown route. Handlers name the resource.
+        return resp.json()["detail"] != "404: Not Found"
+    return True
+
+
 _EXPECTED_GATE: dict[str, Gate] = {
     "denied_gate1": Gate.GATE_1,
     "denied_gate2": Gate.GATE_2,
@@ -165,9 +176,9 @@ def assert_response(
     denied_gate2 | denied_admin_only | anon_denied (401 or 403)."""
     if expected == "allowed":
         # Tolerates a handler-level 403 (bogus ids reuse 403); only the gate matters.
-        assert resp.status_code != 401 and not _is_gate_denial(resp), (
-            f"{user_kind} should not be blocked by permission gate on "
-            f"{method} {path}, got {resp.status_code} "
+        assert _answered(resp) and not _is_gate_denial(resp), (
+            f"{user_kind} should pass the permission gate on "
+            f"{method} {path} and get an answer from it, got {resp.status_code} "
             f"(body={resp.text[:200]})"
         )
     elif expected == "denied":
