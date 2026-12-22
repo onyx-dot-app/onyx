@@ -438,6 +438,25 @@ describe("browser service", () => {
     assert.equal(result.observationStatus, "page_changed");
   });
 
+  test("text that appears while a child frame does not answer is found, not page_changed", async () => {
+    const chat = newChat();
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/form` });
+    await ok(service.socketPath, chat, "evaluate", {
+      expression: `document.body.innerHTML = '<button>Continue</button><iframe src="${site.crossUrl}/hang-on-message"></iframe>';
+        document.querySelector('button').onclick = () => {
+          document.body.insertAdjacentHTML('afterbegin', '<div role=alert>Check selection</div>');
+          setTimeout(() => document.body.insertAdjacentHTML('beforeend', '<p>Receipt</p>'), 50);
+        };
+        const frame = document.querySelector('iframe');
+        new Promise((resolve) => frame.onload = resolve).then(() => { frame.contentWindow.postMessage('hang', '*'); return true; })`,
+    });
+    const result = await ok(service.socketPath, chat, "act", {
+      action: "click", selector: "button", waitForText: "Receipt", timeoutMs: 1800,
+    });
+    assert.equal(result.observationStatus, "observed");
+    assert.equal(result.expectedTextFound, true);
+  });
+
   test("a failed observation keeps the completed action and does not repeat it", async () => {
     const chat = newChat();
     const opened = await ok(service.socketPath, chat, "open", { url: `${site.url}/form` });

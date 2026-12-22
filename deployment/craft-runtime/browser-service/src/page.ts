@@ -1116,7 +1116,11 @@ export const waitFor = async (page: Page, input: WaitForInput) => {
       if (input.outcome) {
         const counts = input.startCheck?.();
         if ((await Promise.race([input.outcome.settled(), expired])) && (await holds(counts))) {
-          input.outcome.changed = true;
+          // The pending probe can hold an old answer: a frame that matches now ends the wait as found.
+          const fresh = Promise.all(checks.map((check) => check()));
+          fresh.catch(noop);
+          const now = await Promise.race([fresh, poll(), expired]);
+          input.outcome.changed = !now?.every(Boolean);
           return;
         }
       }
