@@ -42,6 +42,7 @@ from onyx.auth.users import (
     scope_exempt,
 )
 from onyx.cache.factory import get_cache_backend
+from onyx.cache.interface import CacheBackend
 from onyx.configs.app_configs import (
     AUTH_BACKEND,
     EMAIL_CONFIGURED,
@@ -71,7 +72,11 @@ from onyx.db.models import User
 from onyx.db.models import UserPreferences as UserPreferencesModel
 from onyx.db.pinned_personas import set_pinned_personas
 from onyx.db.skill import transfer_private_plugins__no_commit
-from onyx.db.tenant_invite_counter import release_trial_invites, reserve_trial_invites
+from onyx.db.tenant_invite_counter import (
+    release_trial_invites,
+    reserve_trial_invites,
+    trial_invites_sent,
+)
 from onyx.db.user_file import fetch_recent_user_files
 from onyx.db.user_preferences import (
     activate_user,
@@ -117,8 +122,10 @@ from onyx.redis.redis_pool import get_raw_redis_client
 from onyx.server.documents.models import PaginatedReturn
 from onyx.server.features.projects.models import UserFileSnapshot
 from onyx.server.manage.invite_rate_limit import (
+    INVITE_RATE_LIMIT_CACHE_TIMEOUT_S,
     enforce_invite_rate_limit,
     enforce_remove_invited_rate_limit,
+    refund_invite_rate_limit,
 )
 from onyx.server.manage.models import (
     AllUsersResponse,
@@ -129,6 +136,7 @@ from onyx.server.manage.models import (
     DefaultAppModeRequest,
     DefaultBrowserRequest,
     EmailInviteStatus,
+    InviteRateLimitReceipt,
     LanguageRequest,
     MemoryFile,
     PersonalizationUpdateRequest,
@@ -553,12 +561,9 @@ def download_users_csv(
     )
 
 
-def _undo_failed_invite(
-    tenant_id: str, added_emails: list[str], trial_invite_reservation: int
-) -> None:
-    """Take back what a failed invite request made: the membership rows it
-    added and its reserved trial invites. A failure here is logged and not
-    raised, because the caller needs the first error."""
+def _remove_added_mappings(tenant_id: str, added_emails: list[str]) -> None:
+    """Take back the invitations a failed invite request added. A failure
+    here is logged and not raised, because the caller needs the first error."""
     for email in added_emails:
         try:
             fetch_ee_implementation_or_noop(
@@ -568,17 +573,29 @@ def _undo_failed_invite(
             logger.exception(
                 "Could not remove the mapping of a failed invite: tenant=%s", tenant_id
             )
-    if trial_invite_reservation > 0:
-        try:
-            with get_session_with_shared_schema() as comp_session:
-                release_trial_invites(comp_session, tenant_id, trial_invite_reservation)
-                comp_session.commit()
-        except Exception:
-            logger.exception(
-                "tenant_invite_counter release failed for tenant=%s, slots burned=%d",
-                tenant_id,
-                trial_invite_reservation,
-            )
+
+
+# One bad address must not stop the emails after it, and a mail server that
+# is down must not hold the request for a timeout per address.
+_MAX_CONSECUTIVE_INVITE_EMAIL_FAILURES = 3
+
+
+def _trial_invite_cap_error() -> OnyxError:
+    return OnyxError(
+        OnyxErrorCode.TRIAL_INVITE_LIMIT_EXCEEDED,
+        "You have hit your invite limit. Please upgrade for unlimited invites.",
+    )
+
+
+def _is_over_trial_invite_cap(tenant_id: str, num_new_invites: int) -> bool:
+    """A read with no reservation. False when the counter cannot be read."""
+    try:
+        with get_session_with_shared_schema() as shared_session:
+            sent = trial_invites_sent(shared_session, tenant_id)
+    except Exception:
+        logger.exception("Could not read the trial invite counter")
+        return False
+    return sent + num_new_invites > NUM_FREE_TRIAL_USER_INVITES
 
 
 @router.put("/manage/admin/users", tags=PUBLIC_API_TAGS)
@@ -601,6 +618,11 @@ def bulk_invite_users(
             # Allow syntactically valid emails without DNS deliverability checks; tests use test domains
             email_info = validate_email(email, check_deliverability=False)
             new_invited_emails.append(email_info.normalized)
+        # A repeated address is one invite, whatever its letter case.
+        first_by_identity: dict[str, str] = {}
+        for address in new_invited_emails:
+            first_by_identity.setdefault(address.lower(), address)
+        new_invited_emails = list(first_by_identity.values())
 
     except (EmailUndeliverableError, EmailNotValidError) as e:
         raise OnyxError(
@@ -612,12 +634,13 @@ def bulk_invite_users(
     with team_admission(tenant_id):
         # Count only new users (not already invited or existing) that need
         # seats.
-        existing_users = set(get_all_user_emails(db_session))
-        already_invited = set(get_invited_users())
+        # Compared without letter case, as sign-in and the tenant mapping do.
+        existing_users = {e.lower() for e in get_all_user_emails(db_session)}
+        already_invited = {e.lower() for e in get_invited_users()}
         emails_needing_seats = [
             e
             for e in new_invited_emails
-            if e not in existing_users and e not in already_invited
+            if e.lower() not in existing_users and e.lower() not in already_invited
         ]
 
         # The playground's team rules. Before the trial counter, so a refused
@@ -636,32 +659,75 @@ def bulk_invite_users(
                 db_session, seats_needed=len(emails_needing_seats)
             )
 
-        # Enforce the trial invite cap via the monotonic `tenant_invite_counter`.
-        # The UPSERT holds a row-level lock on `tenant_id` during the UPDATE, so
-        # concurrent bulk-invite flows for the same tenant are serialized without
-        # an advisory lock. On reject we ROLLBACK so the reservation does not stick.
         trial_invite_reservation = 0
-        if MULTI_TENANT and is_tenant_on_trial_fn(tenant_id):
-            num_new_invites = len(emails_needing_seats)
-            if num_new_invites > 0:
-                with get_session_with_shared_schema() as shared_session:
-                    new_total = reserve_trial_invites(
-                        shared_session, tenant_id, num_new_invites
+        invite_cache: CacheBackend | None = None
+        rate_limit_receipt = InviteRateLimitReceipt()
+
+        def release_invite_budget() -> None:
+            """Give back the trial invites and the rate limit counts this
+            request took. Never raises, so the caller's error is the one seen."""
+            if invite_cache is not None:
+                refund_invite_rate_limit(invite_cache, rate_limit_receipt)
+            if trial_invite_reservation == 0:
+                return
+            try:
+                with get_session_with_shared_schema() as comp_session:
+                    release_trial_invites(
+                        comp_session, tenant_id, trial_invite_reservation
                     )
-                    if new_total > NUM_FREE_TRIAL_USER_INVITES:
-                        shared_session.rollback()
-                        raise OnyxError(
-                            OnyxErrorCode.TRIAL_INVITE_LIMIT_EXCEEDED,
-                            "You have hit your invite limit. Please upgrade for unlimited invites.",
-                        )
-                    shared_session.commit()
-                    trial_invite_reservation = num_new_invites
-            enforce_invite_rate_limit(
-                cache=get_cache_backend(tenant_id=tenant_id),
-                admin_user_id=current_user.id,
-                num_invites=len(emails_needing_seats),
+                    comp_session.commit()
+            except Exception:
+                logger.exception(
+                    "tenant_invite_counter release failed for tenant=%s, "
+                    "slots burned=%d",
+                    tenant_id,
+                    trial_invite_reservation,
+                )
+
+        if MULTI_TENANT and is_tenant_on_trial_fn(tenant_id):
+            invite_cache = get_cache_backend(
                 tenant_id=tenant_id,
+                operation_timeout_s=INVITE_RATE_LIMIT_CACHE_TIMEOUT_S,
             )
+            # Before the reservation, so no cache call runs while the counter row
+            # is locked. A request with no new invites still counts, so repeats of
+            # sent invites cannot pass the per-minute limit.
+            num_new_invites = len(emails_needing_seats)
+            try:
+                rate_limit_receipt = enforce_invite_rate_limit(
+                    cache=invite_cache,
+                    admin_user_id=current_user.id,
+                    num_invites=num_new_invites,
+                    tenant_id=tenant_id,
+                )
+            except OnyxError:
+                # A rate limit resets and the cap does not, so a batch that
+                # both reject gets the cap's answer.
+                if num_new_invites > 0 and _is_over_trial_invite_cap(
+                    tenant_id, num_new_invites
+                ):
+                    raise _trial_invite_cap_error()
+                raise
+            # Enforce the trial invite cap via the monotonic `tenant_invite_counter`.
+            # The UPSERT holds a row-level lock on `tenant_id` during the UPDATE, so
+            # concurrent bulk-invite flows for the same tenant are serialized without
+            # an advisory lock. On reject we ROLLBACK so the reservation does not stick.
+            if num_new_invites > 0:
+                try:
+                    with get_session_with_shared_schema() as shared_session:
+                        new_total = reserve_trial_invites(
+                            shared_session, tenant_id, num_new_invites
+                        )
+                        if new_total > NUM_FREE_TRIAL_USER_INVITES:
+                            shared_session.rollback()
+                            raise _trial_invite_cap_error()
+                        shared_session.commit()
+                except Exception:
+                    # A batch the cap rejects, or one whose reservation fails,
+                    # counts against no rate limit.
+                    release_invite_budget()
+                    raise
+                trial_invite_reservation = num_new_invites
 
         added_emails: list[str] = []
         try:
@@ -676,10 +742,17 @@ def bulk_invite_users(
                 )
 
             initial_invited_users = get_invited_users()
-            all_emails = list(set(new_invited_emails) | set(initial_invited_users))
+
+            stored_identities = {e.lower() for e in initial_invited_users}
+            all_emails = list(initial_invited_users) + [
+                e for e in new_invited_emails if e.lower() not in stored_identities
+            ]
             number_of_invited_users = write_invited_users(all_emails)
         except Exception:
-            _undo_failed_invite(tenant_id, added_emails, trial_invite_reservation)
+            # The invites did not reach the store, so the mappings this request
+            # added and the budget it took go back.
+            _remove_added_mappings(tenant_id, added_emails)
+            release_invite_budget()
             raise
 
     # send out email invitations only to new users (not already invited or existing)
@@ -688,13 +761,21 @@ def bulk_invite_users(
     elif not EMAIL_CONFIGURED:
         email_invite_status = EmailInviteStatus.NOT_CONFIGURED
     else:
-        try:
-            for email in emails_needing_seats:
+        email_invite_status = EmailInviteStatus.SENT
+        consecutive_failures = 0
+        for email in emails_needing_seats:
+            try:
                 send_user_email_invite(email, current_user)
-            email_invite_status = EmailInviteStatus.SENT
-        except Exception as e:
-            logger.error("Error sending email invite to invited users: %s", e)
-            email_invite_status = EmailInviteStatus.SEND_FAILED
+                consecutive_failures = 0
+            except Exception as e:
+                logger.error("Error sending email invite to an invited user: %s", e)
+                email_invite_status = EmailInviteStatus.SEND_FAILED
+                consecutive_failures += 1
+                if consecutive_failures == _MAX_CONSECUTIVE_INVITE_EMAIL_FAILURES:
+                    logger.error(
+                        "Email server looks down. The other invites get no email."
+                    )
+                    break
 
     # Genuinely-new invites (not existing or already-invited) are the accounts
     # an admin is provisioning access for; re-invites of known emails are no-ops.
