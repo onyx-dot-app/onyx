@@ -39,9 +39,7 @@ test("Customize → Agents creates, lists, edits and shares an agent", async ({
     const origin = new URL(page.url()).origin;
     await chat.expectClipboardText(`${origin}/app?agentId=${agentId}`);
     // The page has no API tab; an editor changes the avatar in its header.
-    await expect(
-      page.getByRole("tab", { name: "Use with the API" })
-    ).toHaveCount(0);
+    await customize.expectNoApiTab();
     const saved = page.waitForResponse(
       (response) =>
         response.url().endsWith(`/api/persona/${agentId}/avatar`) &&

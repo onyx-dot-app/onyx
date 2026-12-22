@@ -14,25 +14,36 @@ jest.mock("next/navigation", () => ({
 }));
 
 let mockPermissions: string[] = [Permission.ADD_AGENTS];
+let mockAnonymous = false;
 
-jest.mock("@/providers/UserProvider", () => ({
-  useUser: () => ({
-    user: {
-      id: "user-1",
-      email: "me@example.com",
-      is_anonymous_user: false,
-      preferences: { pinned_assistants: [] },
+jest.mock("@/providers/UserProvider", () => {
+  // Stable values: the pinned agents hook copies the pins on each new list.
+  const contexts = new Map<string, unknown>();
+  return {
+    useUser: () => {
+      const key = `${mockAnonymous}:${mockPermissions.join(",")}`;
+      if (!contexts.has(key))
+        contexts.set(key, {
+          user: {
+            id: "user-1",
+            email: "me@example.com",
+            is_anonymous_user: mockAnonymous,
+            preferences: { pinned_assistants: [] },
+          },
+          userResolution: "resolved",
+          isAdmin: false,
+          permissions: mockPermissions,
+          adminCapabilities: [],
+        });
+      return contexts.get(key);
     },
-    userResolution: "resolved",
-    isAdmin: false,
-    permissions: mockPermissions,
-    adminCapabilities: [],
-  }),
-}));
+  };
+});
 
 afterEach(() => {
   jest.restoreAllMocks();
   mockPermissions = [Permission.ADD_AGENTS];
+  mockAnonymous = false;
 });
 
 test("an empty catalog has one button with the test label", async () => {
@@ -66,4 +77,32 @@ test("a user who cannot add agents sees no Add button", async () => {
   expect(
     screen.queryByText(messages.agents.navigation.newAgent.label)
   ).not.toBeInTheDocument();
+});
+
+test("a guest's agent card opens a chat, since the agent page needs sign-in", async () => {
+  mockAnonymous = true;
+  mockFetch({
+    "/api/persona": [
+      {
+        id: 42,
+        name: "Guest Agent",
+        description: "Helps guests",
+        tools: [],
+        starter_messages: null,
+        document_sets: [],
+        is_public: true,
+        is_listed: true,
+        display_priority: null,
+        is_featured: false,
+        builtin_persona: false,
+        owner: null,
+        owner_group: null,
+        user_permission: null,
+      },
+    ],
+  });
+  render(<CustomizeAgentsPage />);
+
+  const link = (await screen.findByText("Guest Agent")).closest("a");
+  expect(link).toHaveAttribute("href", "/app?agentId=42");
 });

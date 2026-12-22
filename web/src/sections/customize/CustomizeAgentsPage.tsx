@@ -11,6 +11,7 @@ import { useAgent, useAgents, usePinnedAgents } from "@/lib/agents/hooks";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { checkUserOwnsAgent } from "@/lib/agents/utils";
 import { agentHref } from "@/lib/customize/paths";
+import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { placeItem } from "@/lib/customize/placement";
 import { hasPermission } from "@/lib/permissions/utils";
 import { Permission } from "@/lib/types";
@@ -97,7 +98,11 @@ export default function CustomizeAgentsPage() {
           badge: agent.is_featured
             ? agentsCopy("modals.viewer.featured.label")
             : undefined,
-          href: agentHref(agent.id),
+          // A guest cannot open an agent's page (it needs sign-in), so the
+          // card opens a chat with the agent, as it did before.
+          href: user?.is_anonymous_user
+            ? (`/app?${SEARCH_PARAM_NAMES.AGENT_ID}=${agent.id}` as const)
+            : agentHref(agent.id),
           control: <AgentRowControl agent={agent} placement={placement} />,
         },
       },

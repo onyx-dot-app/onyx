@@ -323,6 +323,13 @@ export class CustomizePage {
     await this.page.getByRole("button", { name: action, exact: true }).click();
   }
 
+  /** An agent's page has no API tab. */
+  async expectNoApiTab(): Promise<void> {
+    await expect(
+      this.page.getByRole("tab", { name: "Use with the API" })
+    ).toHaveCount(0);
+  }
+
   /** Picks an icon in the avatar list of the agent page's header. */
   async pickAgentAvatarIcon(iconName: string): Promise<void> {
     await this.page.getByRole("button", { name: "Change avatar" }).click();

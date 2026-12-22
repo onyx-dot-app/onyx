@@ -162,13 +162,16 @@ function AgentIconEditor({ existingAgent }: AgentIconEditorProps) {
   const imageSrc = uploadedImagePreview
     ? uploadedImagePreview
     : values.uploaded_image_id && existingAgent?.id != null
-      ? buildAgentAvatarUrl(existingAgent.id)
+      ? buildAgentAvatarUrl(existingAgent.id, values.uploaded_image_id)
       : values.icon_name
         ? undefined
         : values.remove_image
           ? undefined
           : existingAgent?.uploaded_image_id
-            ? buildAgentAvatarUrl(existingAgent.id)
+            ? buildAgentAvatarUrl(
+                existingAgent.id,
+                existingAgent.uploaded_image_id
+              )
             : undefined;
 
   function handleIconClick(iconName: string | null) {
