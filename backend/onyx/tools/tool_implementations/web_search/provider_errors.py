@@ -19,10 +19,15 @@ _DETAIL_KEYS = ("error", "message", "detail")
 # Self-hosted providers can name their internal services in an error reason.
 _ADDRESS_PATTERN = re.compile(
     r"\b[a-z][a-z0-9+.-]*://\S+"
+    r"|\[[0-9a-f:.]*:[0-9a-f:.]*\](?::\d+)?"
+    r"|(?<![\w:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![\w:])"
     r"|\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b"
-    r"|\b[\w-]+(?:\.[\w-]+)*:\d{2,5}\b",
+    r"|\b[\w-]+(?:\.[\w-]+)*:\d{1,5}\b",
     re.IGNORECASE,
 )
+# The host:port pattern backtracks on long dotted text, so it scans only a
+# prefix that still covers the bounded message.
+_MAX_SCANNED_CHARS = _MAX_DETAIL_CHARS * 4
 
 
 class WebProviderError(Exception):
@@ -53,13 +58,13 @@ class WebProviderError(Exception):
 
 
 def _json_error_text(payload: object) -> str | None:
-    if isinstance(payload, str):
-        return payload.strip() or None
-    if isinstance(payload, dict):
-        for key in _DETAIL_KEYS:
-            found = _json_error_text(payload.get(key))
-            if found:
-                return found
+    if not isinstance(payload, dict):
+        return None
+    for key in _DETAIL_KEYS:
+        value = payload.get(key)
+        found = value.strip() if isinstance(value, str) else _json_error_text(value)
+        if found:
+            return found
     return None
 
 
@@ -73,7 +78,7 @@ def _bounded(text: str) -> str:
 def safe_provider_reason(reason: str) -> str:
     """Bound provider-supplied text and replace each URL or address in it with
     `<address>`, so it can reach the model and API callers."""
-    return _bounded(_ADDRESS_PATTERN.sub("<address>", reason))
+    return _bounded(_ADDRESS_PATTERN.sub("<address>", reason[:_MAX_SCANNED_CHARS]))
 
 
 def request_provider_json(provider: str, send: Callable[[], requests.Response]) -> Any:

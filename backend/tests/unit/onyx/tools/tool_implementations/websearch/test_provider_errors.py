@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import time
 
 import pytest
 import requests
@@ -69,6 +70,9 @@ def test_status_error_carries_the_json_reason(body: bytes, detail: str) -> None:
         ),
         ("connect ECONNREFUSED 10.0.4.17:3002", "connect ECONNREFUSED <address>"),
         ("no route to searxng.internal:8080 now", "no route to <address> now"),
+        ("searxng.internal:8 refused", "<address> refused"),
+        ("upstream [fd00::1]:8080 down", "upstream <address> down"),
+        ("upstream fd12:3456:789a::1 down", "upstream <address> down"),
         ("Not enough credits", "Not enough credits"),
     ],
 )
@@ -91,6 +95,20 @@ def test_json_reason_is_bounded() -> None:
 
     assert len(message) < 400
     assert message.endswith("...")
+
+
+def test_long_reason_is_sanitized_quickly() -> None:
+    reason = "a." * 50_000 + "a"
+    started = time.monotonic()
+
+    message = str(WebProviderError("Provider", reason))
+
+    assert time.monotonic() - started < 0.5
+    assert message.endswith("...")
+
+
+def test_json_string_body_is_not_a_reason() -> None:
+    assert str(_fail(400, b'"proxy diagnostic"')) == "Provider returned HTTP 400"
 
 
 @pytest.mark.parametrize("body", [SIGN_IN_PAGE, b""])
