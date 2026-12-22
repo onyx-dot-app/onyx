@@ -10514,26 +10514,19 @@
         "title": "Acceso",
         "description": "Quién de la organización puede conectar esta integración.",
         "select": "Acceso de {name}",
+        "everyoneLevel": "Para todos",
         "saved": "Se guardó el acceso de {name}.",
         "saveFailed": "No se pudo guardar el acceso.",
         "off": "Solo los grupos y usuarios que añada pueden conectarlo.",
         "available": "Los miembros pueden conectarla.",
         "required": "Cada miembro debe conectarla antes de usar el chat.",
         "needsSetup": "Primero termine la configuración.",
-        "everyone": "Acceso",
+        "add": "Añadir usuarios y grupos",
         "groups": {
-          "title": "Grupos",
-          "description": "Cada grupo sigue la configuración de Acceso de arriba. Dale a un grupo su propia configuración para que la integración esté más o menos disponible para sus miembros.",
-          "empty": "No hay configuraciones de grupo.",
-          "add": "Agregar grupos",
-          "item": "{name} · {setting}",
           "select": "Configuración de {name}"
         },
         "users": {
-          "title": "Usuarios",
-          "description": "Los usuarios que agregues aquí siempre pueden conectarla.",
-          "empty": "Ningún usuario.",
-          "add": "Agregar usuarios"
+          "select": "Configuración de {name}"
         },
         "summary": "{state}{groups, plural, =0 {} one { · # ajuste de grupo} other { · # ajustes de grupo}}{users, plural, =0 {} one { · # usuario} other { · # usuarios}}",
         "edit": "Editar acceso",
@@ -11209,9 +11202,6 @@
             "label": "Propietario"
           }
         },
-        "publicPermissionMenu": {
-          "ariaLabel": "Cambiar el permiso de la organización"
-        },
         "row": {
           "updateAccess": {
             "ariaLabel": "Actualizar el acceso de {name}"
@@ -11243,6 +11233,13 @@
         },
         "ownerOption": {
           "disabledTooltip": "No se puede dejar de compartir con el propietario."
+        },
+        "scopeDescription": {
+          "private": "Solo las personas con acceso pueden usarlo.",
+          "public": "Todos en la organización pueden usar este agente."
+        },
+        "organizationAccess": {
+          "title": "Todos en la organización"
         }
       },
       "viewer": {
@@ -13442,14 +13439,8 @@
           "groupSuggestion": {
             "description": "Grupo"
           },
-          "permissionMenu": {
-            "ariaLabel": "Seleccionar el permiso propuesto"
-          },
           "searchInput": {
             "placeholder": "Añade usuarios, grupos y cuentas"
-          },
-          "sharedTag": {
-            "label": "Compartido"
           }
         },
         "cancelButton": {
@@ -13522,6 +13513,9 @@
           "trailingButton": {
             "tooltip": "Transferir propiedad"
           }
+        },
+        "generalAccess": {
+          "title": "Acceso general"
         }
       },
       "unsavedChanges": {
@@ -16844,9 +16838,9 @@
         },
         "header": {
           "transferTitle": "Transferir *{name}*",
-          "title": "Compartir {name}",
-          "moveTitle": "Mover {name} a tu organización",
-          "requestTitle": "Solicitar {name} para tu organización"
+          "title": "Compartir *{name}*",
+          "moveTitle": "Mover *{name}* a tu organización",
+          "requestTitle": "Solicitar *{name}* para tu organización"
         },
         "loading": {
           "message": "Cargando los detalles de uso compartido..."
@@ -16891,7 +16885,6 @@
         "accessTitle": "Quién puede acceder",
         "peopleTitle": "Personas con acceso",
         "published": {
-          "title": "Organización",
           "description": "Publicada. Todos en la organización pueden usar esta habilidad.",
           "reviewDescription": "Todos en la organización pueden usar esta habilidad cuando un administrador la apruebe.",
           "draftDescription": "Todos en la organización pueden usar esta habilidad después de publicarla."
@@ -16923,12 +16916,10 @@
           "remove": "Quitar {name}",
           "settingOnly": "Solo configuración del grupo",
           "section": "Instalación para {name}",
-          "sameAsEveryone": "Igual que para todos"
+          "sameAsEveryone": "Igual que para todos",
+          "installSummary": "Instalación: {setting}"
         },
         "plugin": {
-          "installation": {
-            "description": "Elige cómo se instala este plugin para todos los que tienen acceso."
-          },
           "published": {
             "description": "Publicado. Todos en la organización pueden usar este plugin.",
             "reviewDescription": "Todos en la organización pueden usar este plugin cuando un administrador lo apruebe.",
@@ -16943,13 +16934,15 @@
           },
           "publishOff": {
             "description": "Un administrador desactivó la publicación en la organización. Pide a un administrador que publique este plugin."
+          },
+          "installation": {
+            "description": "Elige cómo se instala este plugin para todos los que tienen acceso."
           }
         },
         "groupsLoadFailed": "Onyx no pudo cargar tus grupos, así que no se pueden cambiar los accesos de grupo.",
         "retry": "Intentar de nuevo",
         "publishActionLoadFailed": "Onyx no pudo comprobar qué hace una publicación, así que esta habilidad aún no se puede publicar.",
         "groupSharesLocked": "Esta habilidad está compartida con un grupo que no administras, así que no puedes cambiar sus accesos de grupo. Pide ayuda a un administrador de habilidades de toda la organización.",
-        "generalAccessTitle": "Acceso general",
         "privateDescription": "Solo las personas con acceso pueden usarlo.",
         "pendingReview": {
           "title": "Pendiente de revisión",
@@ -17125,7 +17118,9 @@
       "shareTitle": "{count, plural, one {Actualizar acceso para # habilidad} other {Actualizar acceso para # habilidades}}",
       "shareDescription": "Aplica estos cambios a cada habilidad seleccionada. Los ajustes que no cambies conservan sus valores actuales.",
       "unchanged": "Mantener sin cambios",
+      "keepDescription": "Cada uno mantiene su acceso actual.",
       "everyone": "Todos en la organización",
+      "everyoneDescription": "Todos pueden usarlos después de aplicar.",
       "addAccessDescription": "Añade estas personas y grupos a cada habilidad seleccionada. Las personas y grupos que indiques reciben el permiso elegido. El resto conserva su acceso actual.",
       "apply": "{count, plural, one {Aplicar a # habilidad} other {Aplicar a # habilidades}}",
       "moreActions": "Más acciones",

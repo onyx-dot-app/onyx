@@ -104,7 +104,7 @@ Deleting an integration removes it from each agent and automation, and deletes i
 
 ## Access
 
-Each integration has an access for the organization. Set it in the **Access** column of **Admin Panel → Integrations**, or in **Access** on the **Configuration** tab of the integration. The **Overview** tab shows a summary of the access, such as **Available · 2 group settings**, and **Edit Access** opens the **Configuration** tab.
+Each integration has an access for the organization. Set it in the **Access** column of **Admin Panel → Integrations**, or in **Access** on the **Configuration** tab of the integration. There, the **Only those invited** card is **Restricted**. With the **Anyone in your organization** card, **For everyone** sets **Available** or **Required**. The **Overview** tab shows a summary of the access, such as **Available · 2 group settings**, and **Edit Access** opens the **Configuration** tab.
 
 A user who can see an integration but cannot manage it sees its access, group settings and users there, read-only.
 
@@ -131,11 +131,11 @@ These Required integrations do not block users:
 
 The page is a prompt in the Onyx web and desktop apps. The Onyx API and the mobile app do not check for Required integrations. If Onyx cannot read the list of integrations when a page loads, it does not show the page.
 
-On the Enterprise plan, a group can have its own access. By default, each group follows the **Access** setting. To make the integration more or less available to the members of a group, add the group under **Groups** in **Access**. You can do this when you add the integration, or later on its **Configuration** tab, where you then click **Save**. A group that you add starts as **Available**. While an integration shows **Needs setup**, a group that you add starts as **Restricted** if **Available** gives more access. To change its setting, click the group. To make a group follow the **Access** setting again, remove it.
+On the Enterprise plan, a group can have its own access. By default, each group follows the **Access** setting. To make the integration more or less available to the members of a group, add the group in the field at the top of **Access**. You can do this when you add the integration, or later on its **Configuration** tab, where you then click **Save**. A group that you add starts as **Available**. While an integration shows **Needs setup**, a group that you add starts as **Restricted** if **Available** gives more access. To change its setting, use the menu in the group's row. To make a group follow the **Access** setting again, choose **Remove Access** in that menu.
 
 A user in more than one group gets the most open setting of those groups. A user outside the groups gets the organization access.
 
-Under **Users**, add the users that get the integration. The users that you add can always connect it, also when the organization access or a group setting does not allow it. To give the integration to some users only, set the organization access to **Restricted**, then add them. The user who added an integration always gets it, also when its access is **Restricted**, but cannot change it without the **Manage Actions** permission. If a user does not get the integration, **Customize → Integrations** does not show it to the user.
+In the same field, add the users that get the integration. Each one shows as a row. The users that you add can always connect it, also when the organization access or a group setting does not allow it. To give the integration to some users only, set the organization access to **Restricted**, then add them. The user who added an integration always gets it, also when its access is **Restricted**, but cannot change it without the **Manage Actions** permission. If a user does not get the integration, **Customize → Integrations** does not show it to the user.
 
 A user with **Manage Actions** for some groups changes only the groups that they manage, and adds only the members of those groups.
 
