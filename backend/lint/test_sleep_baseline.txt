@@ -118,7 +118,7 @@
 1 backend/tests/unit/onyx/indexing/test_indexing_pipeline.py
 5 backend/tests/unit/onyx/llm/test_multi_llm.py
 1 backend/tests/unit/onyx/mcp_server/test_request_timeouts.py
-3 backend/tests/unit/onyx/onyxbot/discord/test_cache_manager.py
+1 backend/tests/unit/onyx/onyxbot/discord/test_cache_manager.py
 1 backend/tests/unit/onyx/server/features/mcp/test_mcp_cancellation_transport.py
 1 backend/tests/unit/onyx/server/features/mcp/test_mcp_client.py
 1 backend/tests/unit/onyx/server/manage/voice/test_streaming_transcription.py

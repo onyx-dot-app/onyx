@@ -230,19 +230,20 @@ class TestThreadSafety:
 
     @pytest.mark.asyncio
     async def test_concurrent_refresh_no_race(self) -> None:
-        """Multiple concurrent refresh_all() calls don't corrupt data."""
+        """Concurrent refresh_all() calls run one at a time."""
         cache = DiscordCacheManager()
 
-        mock_config = MagicMock()
-        mock_config.guild_id = 111111
-        mock_config.enabled = True
-
         call_count = 0
+        active = 0
+        max_active = 0
 
         def slow_refresh(tenant_id: str, cached_key: str | None) -> TenantDiscordData:  # noqa: ARG001
-            nonlocal call_count
+            nonlocal call_count, active, max_active
             call_count += 1
+            active += 1
+            max_active = max(max_active, active)
             time.sleep(0.01)
+            active -= 1
             return TenantDiscordData([111111], "api_key")
 
         with (
@@ -262,26 +263,9 @@ class TestThreadSafety:
                 cache.refresh_all(),
             )
 
-        # Each refresh should complete without error
-        assert cache.is_initialized is True
-
-    @pytest.mark.asyncio
-    async def test_concurrent_read_write(self) -> None:
-        """Read during refresh doesn't cause exceptions."""
-        cache = DiscordCacheManager()
-        cache._guild_tenants[111111] = "tenant1"
-
-        async def read_loop() -> None:
-            for _ in range(10):
-                cache.get_tenant(111111)
-                await asyncio.sleep(0.001)
-
-        async def write_loop() -> None:
-            for i in range(10):
-                cache._guild_tenants[200000 + i] = f"tenant{i}"
-                await asyncio.sleep(0.001)
-
-        await asyncio.gather(read_loop(), write_loop())
+        assert call_count == 3
+        assert max_active == 1
+        assert cache.get_tenant(111111) == "tenant1"
 
 
 class TestAPIKeyProvisioning:

@@ -102,13 +102,10 @@ class TestParseRegistrationKey:
         assert result is None
 
     def test_parse_registration_key_empty_token(self) -> None:
-        """Key with empty token part returns None."""
-        # This test verifies behavior with empty token after dot
+        """The parser reads only the tenant. The key lookup rejects a bad token."""
         key = "discord_tenant123."
         result = parse_discord_registration_key(key)
-        # Current implementation allows empty token, but returns tenant
-        # If this should be invalid, update the implementation
-        assert result == "tenant123" or result is None
+        assert result == "tenant123"
 
     def test_parse_registration_key_url_encoded_tenant(self) -> None:
         """Tenant ID with URL encoding is decoded correctly."""
