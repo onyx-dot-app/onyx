@@ -8038,8 +8038,7 @@
         "description": "أضف موفرًا ليتمكن المستخدمون من تسجيل الدخول عبر Google أو OIDC أو SAML."
       },
       "loadError": {
-        "description": "تعذّر تحميل موفري SSO.",
-        "title": "فشل تحميل موفري SSO"
+        "description": "تعذّر تحميل موفري SSO."
       },
       "modals": {
         "deleteProvider": {

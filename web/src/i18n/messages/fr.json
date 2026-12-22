@@ -8038,8 +8038,7 @@
         "description": "Ajoutez un fournisseur pour permettre aux utilisateurs de se connecter avec Google, OIDC ou SAML."
       },
       "loadError": {
-        "description": "Impossible de charger les fournisseurs SSO.",
-        "title": "Échec du chargement des fournisseurs SSO"
+        "description": "Impossible de charger les fournisseurs SSO."
       },
       "modals": {
         "deleteProvider": {

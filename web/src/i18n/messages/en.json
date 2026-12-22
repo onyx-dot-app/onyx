@@ -8038,8 +8038,7 @@
         "description": "Add a provider to let users sign in with Google, OIDC, or SAML."
       },
       "loadError": {
-        "description": "Unable to load SSO providers.",
-        "title": "Failed to load SSO providers"
+        "description": "Unable to load SSO providers."
       },
       "modals": {
         "deleteProvider": {

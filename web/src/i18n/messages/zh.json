@@ -8038,8 +8038,7 @@
         "description": "添加提供商，让用户可以使用 Google、OIDC 或 SAML 登录。"
       },
       "loadError": {
-        "description": "无法加载 SSO 提供商。",
-        "title": "加载 SSO 提供商失败"
+        "description": "无法加载 SSO 提供商。"
       },
       "modals": {
         "deleteProvider": {

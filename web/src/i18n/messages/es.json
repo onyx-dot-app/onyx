@@ -8038,8 +8038,7 @@
         "description": "Añade un proveedor para que los usuarios inicien sesión con Google, OIDC o SAML."
       },
       "loadError": {
-        "description": "No se pudieron cargar los proveedores de SSO.",
-        "title": "No se pudieron cargar los proveedores de SSO"
+        "description": "No se pudieron cargar los proveedores de SSO."
       },
       "modals": {
         "deleteProvider": {

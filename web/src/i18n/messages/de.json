@@ -8038,8 +8038,7 @@
         "description": "Fügen Sie einen Anbieter hinzu, damit sich Benutzer mit Google, OIDC oder SAML anmelden können."
       },
       "loadError": {
-        "description": "SSO-Anbieter können nicht geladen werden.",
-        "title": "SSO-Anbieter konnten nicht geladen werden"
+        "description": "SSO-Anbieter können nicht geladen werden."
       },
       "modals": {
         "deleteProvider": {

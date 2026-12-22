@@ -6,7 +6,6 @@ import { useTranslations } from "next-intl";
 import {
   Button,
   CopyButton,
-  MessageCard,
   InputSwitch,
   SelectCard,
   Text,
@@ -44,6 +43,8 @@ interface ShellProps {
   onAddProvider: () => void;
   addGated?: boolean;
   loading?: boolean;
+  /** Why the providers did not load. The body then shows the error state. */
+  error?: string | false;
 }
 
 function Shell({
@@ -52,12 +53,13 @@ function Shell({
   onAddProvider,
   addGated,
   loading,
+  error = false,
 }: ShellProps) {
   const t = useTranslations("admin.ssoProviders");
   const adminRouteTitle = useAdminRouteTitle();
 
   return (
-    <SettingsLayouts.Root loading={loading}>
+    <SettingsLayouts.Root loading={loading} error={error}>
       <SettingsLayouts.Header
         icon={route.icon}
         title={adminRouteTitle(route)}
@@ -67,8 +69,8 @@ function Shell({
             key="primary"
             icon={SvgPlus}
             onClick={onAddProvider}
-            // Disabled while the page loads: the gate is not known yet.
-            disabled={loading || addGated}
+            // Disabled until the providers load: the gate is not known.
+            disabled={loading || !!error || addGated}
             tooltip={addGated ? t("addProvider.gatedTooltip") : undefined}
           >
             {t("addProvider.button.label")}
@@ -353,22 +355,11 @@ export default function SSOProvidersPage() {
     createModal.toggle(true);
   }
 
-  if (error) {
-    const detail =
-      error instanceof FetchError && typeof error.info?.detail === "string"
-        ? error.info.detail
-        : error.message;
-
-    return (
-      <Shell onAddProvider={openCreateModal} addGated={addGated}>
-        <MessageCard
-          variant="error"
-          title={t("loadError.title")}
-          description={detail ?? t("loadError.description")}
-        />
-      </Shell>
-    );
-  }
+  // The backend's reason where it gives one.
+  const errorDetail =
+    error instanceof FetchError && typeof error.info?.detail === "string"
+      ? error.info.detail
+      : t("loadError.description");
 
   return (
     <>
@@ -376,6 +367,7 @@ export default function SSOProvidersPage() {
         onAddProvider={openCreateModal}
         addGated={addGated}
         loading={isLoading}
+        error={error ? errorDetail : false}
         search={
           <GridSearchInput
             search={search}

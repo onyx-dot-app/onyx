@@ -8038,8 +8038,7 @@
         "description": "プロバイダーを追加して、ユーザーが Google、OIDC、SAML でサインインできるようにします。"
       },
       "loadError": {
-        "description": "SSO プロバイダーを読み込めません。",
-        "title": "SSO プロバイダーの読み込みに失敗しました"
+        "description": "SSO プロバイダーを読み込めません。"
       },
       "modals": {
         "deleteProvider": {
