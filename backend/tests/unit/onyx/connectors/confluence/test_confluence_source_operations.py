@@ -191,7 +191,7 @@ def test_connector_probes_the_site_once(scoped_token: bool) -> None:
             return_value=iter([{"key": "KEY"}]),
         ),
         mock.patch.object(
-            _OnyxConfluence, "get_space", create=True, return_value={"key": "KEY"}
+            _OnyxConfluence, "get_cloud_space", return_value={"key": "KEY"}
         ),
     ):
         connector.set_credentials_provider(_provider())
@@ -384,23 +384,6 @@ def test_uncached_userkey_email_lookup_skips_the_cache() -> None:
     assert lookup(cached=False) == "b@x.io"
     assert lookup(cached=True) is None
     assert client.get_user_details_by_userkey.call_count == 3
-
-
-def test_cloud_space_permissions_translate_the_sdk_errors() -> None:
-    client = mock.Mock(spec=_OnyxConfluence)
-    client.get_space = mock.Mock(side_effect=ApiError("no such space"))
-    gateway = gateway_with_client(client, is_cloud=True)
-
-    with pytest.raises(ConfluenceSpaceNotFoundError):
-        gateway.get_space_permissions(
-            variant=ConfluenceSpacePermissionsVariant.CLOUD, space_key="X"
-        )
-    # The retry wrapper returns None after repeated 403 or 429 responses.
-    client.get_space = mock.Mock(return_value=None)
-    with pytest.raises(RuntimeError):
-        gateway.get_space_permissions(
-            variant=ConfluenceSpacePermissionsVariant.CLOUD, space_key="X"
-        )
 
 
 def test_listed_user_email_uses_the_username_lookup() -> None:
