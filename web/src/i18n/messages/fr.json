@@ -8102,7 +8102,7 @@
             "optionalDescription": "Seules les adresses e-mail de ces domaines peuvent se connecter via ce fournisseur. Recommandé, mais vous pouvez laisser vide pour tout autoriser.",
             "placeholder": "Ajoutez un domaine (par ex. onyx.app)",
             "title": "Domaines de messagerie autorisés",
-            "recommendedSuffix": "(recommandé)"
+            "recommendedSuffix": "(Recommandé)"
           },
           "header": {
             "createDescription": "Ajoutez un fournisseur SSO pour la connexion.",

@@ -7214,7 +7214,7 @@
         "passwordLockdown": {
           "description": "Todos inician sesión y se registran solo mediante SSO. Requiere al menos un proveedor de SSO activado.",
           "title": "Desactivar el inicio de sesión y el registro con contraseña",
-          "noProviderTooltip": "Active primero un proveedor de SSO. Sin él, nadie puede iniciar sesión cuando el inicio de sesión con contraseña está desactivado. Consulte [Proveedores de SSO](/admin/sso-providers)."
+          "noProviderTooltip": "Activa primero un proveedor de SSO. Sin él, nadie puede iniciar sesión cuando el inicio de sesión con contraseña está desactivado. Consulta [Proveedores de SSO](/admin/sso-providers)."
         },
         "renamedClaim": {
           "description": "Permite que los usuarios cuyo correo electrónico fue renombrado inicien sesión con otro proveedor en la cuenta que tiene su correo actual, cuando esa cuenta ya no tiene ningún vínculo con un proveedor. Active esto solo mientras migra usuarios desde un proveedor SSO eliminado.",
@@ -8031,7 +8031,7 @@
       },
       "deleteProvider": {
         "tooltip": "Eliminar",
-        "enabledTooltip": "Desactive este proveedor antes de eliminarlo."
+        "enabledTooltip": "Desactiva este proveedor antes de eliminarlo."
       },
       "editProvider": {
         "tooltip": "Editar"
@@ -8102,7 +8102,7 @@
             "optionalDescription": "Solo los correos de estos dominios pueden iniciar sesión con este proveedor. Se recomienda, pero puedes dejarlo vacío para permitir cualquiera.",
             "placeholder": "Añade un dominio (p. ej., onyx.app)",
             "title": "Dominios de correo permitidos",
-            "recommendedSuffix": "(recomendado)"
+            "recommendedSuffix": "(Recomendado)"
           },
           "header": {
             "createDescription": "Añade un proveedor de SSO para el inicio de sesión.",
@@ -8151,7 +8151,7 @@
           "noneStranded": "Ningún usuario quedará bloqueado. Cada usuario de este proveedor tiene otra forma de iniciar sesión.",
           "stranded": {
             "title": "{count, plural, one {# usuario quedará bloqueado} other {# usuarios quedarán bloqueados}}",
-            "description": "Este proveedor es su única forma de iniciar sesión. Ya no podrán iniciar sesión hasta que lo active de nuevo.",
+            "description": "Este proveedor es su única forma de iniciar sesión. Ya no podrán iniciar sesión hasta que lo actives de nuevo.",
             "more": "{count, plural, one {y # usuario más} other {y # usuarios más}}",
             "show": "Mostrar usuarios",
             "hide": "Ocultar usuarios"
@@ -8243,7 +8243,7 @@
       "search": {
         "item": "proveedores"
       },
-      "lastSignInTooltip": "El inicio de sesión con contraseña está desactivado y este es el único proveedor habilitado. Active primero el inicio de sesión con contraseña en [Seguridad y protección](/admin/security)."
+      "lastSignInTooltip": "El inicio de sesión con contraseña está desactivado y este es el único proveedor habilitado. Activa primero el inicio de sesión con contraseña en [Seguridad y protección](/admin/security)."
     },
     "standardAnswers": {
       "categoryBubble": {
