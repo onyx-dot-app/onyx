@@ -3686,6 +3686,10 @@
             "grant_end_users": {
               "label": "Endbenutzern Zugriff gewähren",
               "description": "Gibt Endbenutzern (Anfragenden, CCs und Mitgliedern von Organisationen, die Tickets teilen) bei der Berechtigungssynchronisierung auch Zugriff auf ihre Tickets ohne interne Notizen. Dazu werden bei jeder Synchronisierung die Kommentare jedes dieser Tickets gelesen, was die Synchronisierung bei großen Konten deutlich verlangsamt. Wenn deaktiviert, erhalten nur Agenten und Administratoren Zugriff auf Tickets."
+            },
+            "permission_email_domains": {
+              "label": "E-Mail-Domains für Berechtigungen",
+              "description": "Bei der Berechtigungssynchronisierung erhalten nur Zendesk-Benutzer Zugriff, deren E-Mail-Adresse zu einer dieser Domains gehört, z. B. `acme.com`. Verwenden Sie dies, wenn Ihr Zendesk-Konto viel mehr Benutzer (z. B. Kunden) hat als Personen, die Onyx verwenden. Leer lassen, um allen Benutzern Zugriff zu geben."
             }
           }
         },
