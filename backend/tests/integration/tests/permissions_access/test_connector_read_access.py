@@ -14,6 +14,7 @@ import pytest
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.test_models import DATestAPIKey, DATestUser
+from tests.integration.tests.permissions._access_matrix import assert_response
 
 # Connector read endpoints gated on a global READ_CONNECTORS grant.
 # The by-id path targets a non-existent id on purpose: the auth dependency runs
@@ -39,9 +40,7 @@ def test_admin_user_allowed(
         cookies=permission_admin_user.cookies,
         timeout=30,
     )
-    assert resp.status_code not in (401, 403), (
-        f"Admin should pass auth on {method} {path}, got {resp.status_code}"
-    )
+    assert_response(resp, method, path, "admin", "allowed")
 
 
 @pytest.mark.parametrize("method,path", CONNECTOR_READ_ENDPOINTS)
