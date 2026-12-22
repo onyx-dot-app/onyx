@@ -92,10 +92,12 @@
   and `library_write` are tools of their own in every owned turn, with or
   without a VM (`tools/tool_implementations/sandbox/sandbox_tools.py:DOCUMENT_TOOLS`): a model that saw only
   `library_write` by name called it to "read" an attached file and
-  overwrote it. In code mode the others are the
-  deferred group `library`; `library_create_library_file`
-  and `library_edit` are listed in the run tool's description in every
-  turn, and the group's line names the
+  overwrote it. `library_create_library_file` (publish) is a tool of its
+  own in code mode too: with publish only in programs, a model that had
+  made a deck polled `library_list` and wrote placeholder documents. In
+  code mode the others are the
+  deferred group `library`; `library_edit` is listed in the run tool's
+  description in every turn, and the group's line names the
   Library in the user's words (`prompts/sandbox_tools.py:LIBRARY_NAMESPACE_DESCRIPTION`).
   The program search also matches a group's line (`tools/tool_implementations/code_mode/stubs.py:_searchable`).
   Claude models get the same operations as one
@@ -185,7 +187,10 @@ run / wait tools (code mode; a cell per program, a store per chat)
                                         tools stay direct; IMMEDIATE and DEFERRED ->
                                         CodeModeTool(inner, cells=CodeCells(shape), ...)
                                         and WaitCodeTool(cells, programs), which read the
-                                        shape from the cells; the definitions stay
+                                        shape from the cells; each DIRECT tool's
+                                        Tool.call_style names program functions as
+                                        tools.<name>, and the run tool takes the
+                                        sequence_group that it shares with DIRECT tools; the definitions stay
                                         fixed for every step, the final step included. The
                                         shape names the tools in every model-facing text
                                         (descriptions, notes, rejections, restored results)
@@ -477,8 +482,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         gives for both groups (LIBRARY_NAMESPACE_DESCRIPTION:
                                         what the group does, no tool names). The
                                         exposure is a class attribute, the same in
-                                        every turn: library_create_library_file
-                                        and library_edit are IMMEDIATE,
+                                        every turn: library_edit is IMMEDIATE,
+                                        library_create_library_file is DIRECT,
                                         library_write is DIRECT (it renders its
                                         arguments as the model writes them), and
                                         library_list and library_read are DIRECT
@@ -567,7 +572,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         The file tools and the publishing tools share one
                                         sequence_group: their calls of one step run one at
                                         a time, so a publish sees the step's earlier edits
-  LibraryCreateLibraryFileTool (SEQUENTIAL)  library_create_library_file, IMMEDIATE in code mode (LISTED_WITH_LIBRARY)
+  LibraryCreateLibraryFileTool (SEQUENTIAL)  library_create_library_file, DIRECT in code mode (DELIVERS_FILES)
                                         library.create_library_file; `file` with an
                                         optional `title`, or `files` (exactly one), and
                                         the card's `description`; a new file is a chat

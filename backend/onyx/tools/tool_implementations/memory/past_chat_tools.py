@@ -41,7 +41,6 @@ from onyx.tools.interface import (
     tool_definition_from_arguments,
 )
 from onyx.tools.models import (
-    DIRECT_CALL,
     PAST_CHAT_SEARCH_RESULTS,
     CallToolResultBuilder,
     CodeModeExposure,
@@ -157,7 +156,7 @@ class _PastChatTool(Tool):
 
     @property
     def description(self) -> str:
-        return self.describe(DIRECT_CALL)
+        return self.describe(self.call_style)
 
     @override
     def describe(self, call: ToolCallStyle) -> str:
