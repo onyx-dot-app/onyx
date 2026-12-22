@@ -89,7 +89,7 @@ export default function CreateCredential({
   const tValidation = useTranslations("admin.credentials.validation");
   const fieldCopy = useCredentialFieldCopy(sourceType);
   const [authMethod, setAuthMethod] = useState<string>();
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
 
   const handleSubmit = async (
     values: CreateCredentialFormValues,
@@ -232,7 +232,7 @@ export default function CreateCredential({
                       <AccountNameField name="name" />
                       <ShareAccountField
                         disabled={!formikProps.isValid}
-                        groupsLocked={!businessTier}
+                        groupsLocked={!enterpriseTier}
                       />
                     </Section>
                   </Disabled>

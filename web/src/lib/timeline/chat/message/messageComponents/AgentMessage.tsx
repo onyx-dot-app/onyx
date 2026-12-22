@@ -67,6 +67,7 @@ import { Hoverable } from "@opal/core";
 import { MessageCard, Text } from "@opal/components";
 import { SvgClock, SvgHourglass } from "@opal/icons";
 import { AgentTimeline } from "@/lib/timeline/chat/AgentTimeline";
+import { ContextCompactedDivider } from "@/lib/timeline/components/ContextCompactedDivider";
 import { responseCursorItem } from "@/lib/timeline/components/ResponseCursor";
 import {
   Response,
@@ -112,6 +113,9 @@ export interface AgentMessageProps {
   followedByNotice?: boolean;
   /** Disable autoplay for non-primary or failed responses. */
   disableTTS?: boolean;
+  /** The saved response says that the chat summarized its older messages
+   * under it. A live response says so with its packet. */
+  contextCompacted?: boolean;
 }
 
 interface ResponseSection {
@@ -160,7 +164,8 @@ function arePropsEqual(
     prev.hideFooter === next.hideFooter &&
     prev.followedByNotice === next.followedByNotice &&
     prev.alwaysShowFooter === next.alwaysShowFooter &&
-    prev.disableTTS === next.disableTTS
+    prev.disableTTS === next.disableTTS &&
+    prev.contextCompacted === next.contextCompacted
   );
 }
 
@@ -184,6 +189,7 @@ const AgentMessage = React.memo(function AgentMessage({
   followedByNotice = false,
   alwaysShowFooter,
   disableTTS,
+  contextCompacted: savedContextCompacted = false,
 }: AgentMessageProps) {
   const { isReplay } = chatState;
   const [mountedPrefix, setMountedPrefix] = useState(() => ({
@@ -218,7 +224,9 @@ const AgentMessage = React.memo(function AgentMessage({
     finalAnswerComing,
     toolProcessingDuration,
     acceptedPacketCount,
+    contextCompacted: streamedContextCompacted,
   } = usePacketProcessor(rawPackets, nodeId);
+  const contextCompacted = savedContextCompacted || streamedContextCompacted;
   // A saved skill shows in the skill lists, the `@` menu and its page.
   useRefreshSavedSkills(isReplay ? [] : savedSkillIds);
 
@@ -1019,6 +1027,9 @@ const AgentMessage = React.memo(function AgentMessage({
               (!followedByNotice && (!hideFooter || timeSent) && (
                 <div aria-hidden className={MESSAGE_TOOLBAR_SLOT} />
               ))}
+            {/* At the end of the response, live and after a reload: the
+                next message continues from the summary. */}
+            {contextCompacted && <ContextCompactedDivider />}
           </Section>
         </ResponseCursorScope>
       </div>

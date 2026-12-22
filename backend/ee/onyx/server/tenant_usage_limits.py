@@ -109,12 +109,6 @@ def unlimited(tenant_id: str) -> TenantUsageLimitOverrides:
         tenant_id=tenant_id,
         llm_cost_cents_trial=NO_LIMIT,
         llm_cost_cents_paid=NO_LIMIT,
-        chunks_indexed_trial=NO_LIMIT,
-        chunks_indexed_paid=NO_LIMIT,
-        api_calls_trial=NO_LIMIT,
-        api_calls_paid=NO_LIMIT,
-        non_streaming_calls_trial=NO_LIMIT,
-        non_streaming_calls_paid=NO_LIMIT,
     )
 
 

@@ -5,8 +5,8 @@
 > Preferences page and other admin pages edit.
 
 **Verified against:** `6bac4e012f` (2026-10-29)
-**Edition:** CE. Search Mode and the LLM gateway switch need Business, and
-chat retention needs Enterprise. The settings API enforces these tiers.
+**Edition:** CE. Search Mode, the LLM gateway switch and chat retention need
+Enterprise. The settings API enforces these tiers.
 
 ---
 
@@ -22,7 +22,8 @@ chat retention needs Enterprise. The settings API enforces these tiers.
   line. The work role select offers `web/src/lib/users/workRoles.ts`; any other
   stored text shows as "Other" with its text.
 - **A user** uploads a profile photo in Settings > Account, crops it in a
-  dialog, and can later replace or remove it from the avatar's menu. Every
+  dialog, and can later edit, replace or remove it from the avatar's menu (the
+  Opal `InputImage`, which the workspace logo also uses). Every
   avatar of that user shows it, else the initials. Anonymous visitors cannot set one, and deleting
   the user deletes it. The tab also shows the user's organization role and, on
   multi-tenant deployments, the tenant ID.

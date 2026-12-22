@@ -318,6 +318,10 @@ the error type on purpose in auth code.
    redelivers a batch that runs past the visibility timeout, and the duplicate
    completion ends the attempt early. A lost batch is safe: its file stays in
    storage for the next attempt.
+   Celery acks when a thread starts the task, so a docfetching task that a full
+   worker reserved can still be redelivered. Only the delivery that moves the
+   attempt out of `NOT_STARTED` runs it; any other one exits and leaves the
+   attempt's status alone.
 6. `batch-completion-row-lock` **Batch completion takes only the attempt row
    lock.** `db/indexing_coordination.py:IndexingCoordination.update_batch_completion_and_docs`,
    called from `background/celery/tasks/docprocessing/tasks.py:_docprocessing_task`,

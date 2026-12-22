@@ -30,6 +30,36 @@
       "temperature": true,
       "tool_call": true
     },
+    "inkling-2-small": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.19,
+        "input": 0.19,
+        "output": 1.5
+      },
+      "family": "inkling-small",
+      "limit": {
+        "context": 262144,
+        "output": 40960
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Inkling 2 Small",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-11-05",
+      "status": "beta",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "qwen-3.8-27b": {
       "attachment": true,
       "cost": {

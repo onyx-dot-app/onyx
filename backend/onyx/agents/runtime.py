@@ -40,6 +40,7 @@ from onyx.agents.events import (
     AgentEvent,
     AgentStartEvent,
     AgentSuspendedEvent,
+    ContextCompactedEvent,
     InputEndedEvent,
     InputRequiredEvent,
     MessageEndEvent,
@@ -2299,6 +2300,8 @@ def _compact_context(
     with run.execution_lock:
         cancellation_signal.check()
         run._state.checkpoint = selected_checkpoint
+    if run.event_delivery and selected_checkpoint != previous:
+        run.event_delivery.publish(ContextCompactedEvent(**run.event_context))
     return _limit_output(output, candidate_request, candidate_size)
 
 

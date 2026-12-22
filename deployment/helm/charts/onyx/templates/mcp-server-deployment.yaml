@@ -37,6 +37,9 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "onyx.serviceAccountName" . }}
+      {{- with include "onyx.automountServiceAccountToken" (list . "mcpServer" .Values.mcpServer) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       securityContext:
         {{- toYaml .Values.mcpServer.podSecurityContext | nindent 8 }}
       {{- with .Values.mcpServer.nodeSelector }}

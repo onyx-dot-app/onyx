@@ -67,6 +67,8 @@ Every section under `auth` accepts `existingSecret`. The chart then reads from y
 | `auth.metricsAuth` | `metrics_auth_token` | Protects `/metrics` on the API and MCP servers. |
 | `auth.smtp` | `smtp_pass` | Off by default. |
 
+From chart 0.17.0, the chart gives these credentials only to the backend pods, not to the web server or the model servers. If a custom image needs one, set it in the `extraEnv` of the component. `extraEnvFromSecret` is different: the web server gets every key of the Secret that you name there.
+
 <Warning>
   Set the bundled service passwords before the first install. The bundled OpenSearch reads its admin password only when it first starts, so a later change does not rotate it.
 </Warning>
@@ -85,6 +87,16 @@ auth:
     existingSecret: "onyx-postgres"
 ```
 
+The bundled Redis, OpenSearch and MinIO do not read `existingSecret`. They look for a Secret with the default name. To use another name, also set it for the service:
+
+| Default name | Setting for another name |
+| --- | --- |
+| `onyx-redis` | `redis.redisStandalone.redisSecret.secretName` |
+| `onyx-objectstorage` | `minio.existingSecret` |
+| `onyx-opensearch` | The Secret name in `opensearch.extraEnvs` |
+
+The bundled MinIO also needs the keys `rootUser` and `rootPassword`, with the same values as `s3_aws_access_key_id` and `s3_aws_secret_access_key`.
+
 ### External Secrets Operator
 
 If you use [External Secrets Operator](https://external-secrets.io/), the chart can create one `ExternalSecret`. You must install the operator and a `SecretStore` or `ClusterSecretStore` first.
@@ -98,7 +110,7 @@ externalSecret:
     name: aws-secrets-manager
     kind: ClusterSecretStore
 
-# Also inject every key of the Secret as an environment variable in backend pods.
+# Also inject every key of the Secret as an environment variable in the backend and web server pods.
 # Use this for secrets that you would otherwise put in configMap.
 extraEnvFromSecret: "onyx-app-secrets"
 
@@ -111,6 +123,21 @@ auth:
 ```
 
 The upstream secret must contain every key that the `auth.*.secretKeys` maps expect.
+
+## Service account tokens
+
+From chart 0.18.0, these pods get no Kubernetes service account token, because they do not call the Kubernetes API: web server, model servers, Celery beat, MCP server, webhook server, Discord bot and the bundled object store.
+
+Workload identity on AWS, Google Cloud and Azure continues to work. It does not use this token.
+
+If you set `podAnnotations` on one of these components, the chart leaves the token setting to the service account, because a secret injector such as the Vault agent can need the token. To control the token yourself, set `automountServiceAccountToken` on the component:
+
+```yaml values.yaml
+webserver:
+  automountServiceAccountToken: true  # A sidecar on this pod uses the token
+```
+
+The keys are `webserver`, `inferenceCapability`, `indexCapability`, `celery_beat`, `mcpServer`, `webhookServer`, `discordbot` and `objectStore`.
 
 ## Security contexts
 

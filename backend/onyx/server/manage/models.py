@@ -93,6 +93,8 @@ class AuthConfigResponse(BaseModel):
     # "Get a link by email" is on, an email sender is configured, and the
     # admin has not made SSO the only way in, so the sign-in page can offer it.
     magic_link_enabled: bool = False
+    # An email sender is configured, so the sign-in page can offer a password reset.
+    email_configured: bool = False
     # The playground deployment: the sign-in page shows the trial card.
     is_playground: bool = False
     # Multi-tenant: a new workspace needs the code from a sign-up link. UI hint
@@ -735,3 +737,31 @@ class VectorQuantizationSupport(BaseModel):
 
     opensearch_version: str | None
     levels: list[VectorQuantizationLevelSupport]
+
+
+class InviteRateLimitBucket(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    key: str
+    limit: int
+    ttl_seconds: int
+    scope: str
+    increment: int
+
+
+class InviteRateLimitRecord(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    bucket: InviteRateLimitBucket
+    # When the counter's window ends, on this process's monotonic clock. It
+    # identifies the window: the next one ends at least a full window later.
+    window_ends_at: float
+
+
+class InviteRateLimitReceipt(BaseModel):
+    """What one request added to the invite counters. Pass it to
+    ``refund_invite_rate_limit`` when the request fails after the check."""
+
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    recorded: tuple[InviteRateLimitRecord, ...] = ()

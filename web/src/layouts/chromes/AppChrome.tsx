@@ -150,7 +150,7 @@ interface HeaderProps {
 function Header({ titleSlotRef }: HeaderProps) {
   const t = useTranslations("chat.appChrome");
   const appPosition = useAppPosition();
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const { state, setAppMode } = useQueryController();
   const isSearchModeAvailable = useIsSearchModeAvailable();
   const settings = useSettings();
@@ -296,7 +296,7 @@ function Header({ titleSlotRef }: HeaderProps) {
                     {t("incognitoPill.label")}
                   </SelectButton>
                 )}
-              {businessTier &&
+              {enterpriseTier &&
                 isSearchModeAvailable &&
                 !incognitoEnabled &&
                 appPosition.isNewSession() &&

@@ -22,7 +22,7 @@ def _call(body: ThemeColors) -> None:
 @patch(f"{_USERS}.set_appearance_cookie")
 @patch(f"{_USERS}.upsert_user_preferences__no_commit")
 @patch(f"{_USERS}.fetch_user_preferences", return_value=UserPreferences())
-@patch(f"{_USERS}.get_current_tier", return_value=Tier.BUSINESS)
+@patch(f"{_USERS}.get_current_tier", return_value=Tier.COMMUNITY)
 def test_user_theme_colors_need_enterprise_tier(
     _tier: MagicMock, _fetch: MagicMock, upsert: MagicMock, _cookie: MagicMock
 ) -> None:
@@ -83,7 +83,6 @@ def test_enterprise_tier_saves_user_theme_colors(
     ("tier", "allowed", "applies"),
     [
         (Tier.COMMUNITY, True, False),
-        (Tier.BUSINESS, True, False),
         (Tier.ENTERPRISE, False, False),
         (Tier.ENTERPRISE, True, True),
     ],

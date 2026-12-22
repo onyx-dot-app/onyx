@@ -1,4 +1,4 @@
-from sqlalchemy import func, update
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -31,6 +31,18 @@ def reserve_trial_invites(
         },
     ).returning(TenantInviteCounter.total_invites_sent)
     return int(shared_session.execute(stmt).scalar_one())
+
+
+def trial_invites_sent(shared_session: Session, tenant_id: str) -> int:
+    """The tenant's invite counter, without a lock. 0 when it has no row."""
+    return (
+        shared_session.scalar(
+            select(TenantInviteCounter.total_invites_sent).where(
+                TenantInviteCounter.tenant_id == tenant_id
+            )
+        )
+        or 0
+    )
 
 
 def release_trial_invites(

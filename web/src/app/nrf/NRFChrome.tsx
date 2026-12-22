@@ -63,7 +63,7 @@ const footerMarkdownComponents = {
  */
 export default function NRFChrome() {
   const t = useTranslations("chat");
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const { state, setAppMode } = useQueryController();
   const isSearchModeAvailable = useIsSearchModeAvailable();
   const { isMobile } = useScreenSize();
@@ -83,7 +83,7 @@ export default function NRFChrome() {
   const customFooterContent = useCustomFooterContent();
 
   const showModeToggle =
-    businessTier &&
+    enterpriseTier &&
     isSearchModeAvailable &&
     appPosition.isNewSession() &&
     state.phase === "idle";

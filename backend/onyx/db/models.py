@@ -70,6 +70,7 @@ from onyx.agents.models import (
     RunFailure,
     RunStatus,
 )
+from onyx.auth.constants import OAUTH_PROVIDER_MAX_HOST_LENGTH
 from onyx.chat.mention_models import Mention, PickedSkillMessage, RecordedMention
 from onyx.chat.research_models import ResearchAgentCallResult, ResearchConfiguration
 from onyx.configs.constants import (
@@ -1037,6 +1038,10 @@ class OAuthProviderGrant(Base):
     )
     client_id: Mapped[str] = mapped_column(String(2048), nullable=False)
     client_name: Mapped[str] = mapped_column(String(256), nullable=False)
+    # NULL for grants created before the host was recorded.
+    redirect_host: Mapped[str | None] = mapped_column(
+        String(OAUTH_PROVIDER_MAX_HOST_LENGTH)
+    )
     resource: Mapped[str] = mapped_column(String(2048), nullable=False)
     scopes: Mapped[list[str]] = mapped_column(postgresql.JSONB(), nullable=False)
     created_at: Mapped[datetime.datetime] = mapped_column(
@@ -8071,6 +8076,17 @@ class PublicBase(DeclarativeBase):
 class OAuthProviderClient(PublicBase):
     __tablename__ = "oauth_provider_client"
     __table_args__ = (
+        Index(
+            "ix_oauth_provider_client_awaiting_grant_created_at",
+            "created_at",
+            postgresql_where=text("awaiting_grant"),
+        ),
+        Index(
+            "ix_oauth_provider_client_awaiting_grant_source",
+            "registration_source",
+            "created_at",
+            postgresql_where=text("awaiting_grant"),
+        ),
         {"schema": "public" if MULTI_TENANT else POSTGRES_DEFAULT_SCHEMA},
     )
 
@@ -8084,6 +8100,14 @@ class OAuthProviderClient(PublicBase):
     last_used_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
     )
+    # True from registration until the client redeems its first grant. Rows
+    # that existed before this column default to False.
+    awaiting_grant: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    # SHA-256 of the network that registered the client. NULL when the
+    # request had no public client address.
+    registration_source: Mapped[str | None] = mapped_column(String(64))
 
 
 # Strictly keeps track of the tenant that a given user will authenticate to.

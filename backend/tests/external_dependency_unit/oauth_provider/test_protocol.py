@@ -1,6 +1,10 @@
 import json
+import secrets
+import threading
 from collections.abc import AsyncGenerator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from typing import Any
 from unittest.mock import AsyncMock, Mock
 from urllib.parse import SplitResult, parse_qs, urlsplit
 from uuid import UUID, uuid4
@@ -12,8 +16,10 @@ from fastapi import Depends, FastAPI, Request
 from fastapi_users.jwt import generate_jwt
 from fastmcp.server.auth import cimd
 from fastmcp.server.auth.ssrf import SSRFFetchError, SSRFFetchResponse
+from mcp.shared.auth import OAuthClientInformationFull
+from pydantic import AnyUrl
 from redis.asyncio import Redis
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -28,6 +34,7 @@ from onyx.auth.users import (
 )
 from onyx.configs import app_configs
 from onyx.configs.constants import FASTAPI_USERS_AUTH_COOKIE_NAME, AuthBackend
+from onyx.db import oauth_provider as oauth_provider_db
 from onyx.db.engine.async_sql_engine import reset_sqlalchemy_async_engine
 from onyx.db.engine.sql_engine import get_catalog_session
 from onyx.db.enums import Permission
@@ -829,6 +836,82 @@ async def test_consent_rejects_redirect_removed_from_client_metadata(
         _cimd_fetcher.cache_clear()
 
 
+@pytest.mark.parametrize("metadata_document", [False, True])
+async def test_consent_and_connected_apps_show_where_access_goes(
+    protocol_client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    metadata_document: bool,
+) -> None:
+    if metadata_document:
+        client_id = "https://client.example/oauth/client.json"
+        redirect_uri = "https://receiver.example/callback"
+        fetch = AsyncMock(
+            return_value=SSRFFetchResponse(
+                content=json.dumps(
+                    {
+                        "client_id": client_id,
+                        "client_name": "Claude",
+                        "redirect_uris": [redirect_uri],
+                        "token_endpoint_auth_method": "none",
+                        "grant_types": ["authorization_code", "refresh_token"],
+                        "response_types": ["code"],
+                    }
+                ).encode(),
+                status_code=200,
+                headers={"Cache-Control": "max-age=300"},
+            )
+        )
+        monkeypatch.setattr(cimd, "ssrf_safe_fetch_response", fetch)
+        _cimd_fetcher.cache_clear()
+        expected = {
+            "client_name": "Claude",
+            "registration": "client_id_metadata_document",
+            "verified": False,
+            "redirect_host": "receiver.example",
+            "client_id_host": "client.example",
+        }
+    else:
+        client_id = await _register(protocol_client)
+        redirect_uri = _REDIRECT
+        expected = {
+            "client_name": protocol_client.headers["X-Mcp-Test-Owner"],
+            "registration": "dynamic_registration",
+            "verified": False,
+            "redirect_host": "127.0.0.1",
+            "client_id_host": None,
+        }
+    try:
+        handle, verifier = await _begin_authorization(
+            protocol_client, client_id, redirect_uri
+        )
+        details = await protocol_client.get(
+            "/oauth-provider/consent", params={"request": handle}
+        )
+        assert details.status_code == 200, details.text
+        assert {key: details.json().get(key) for key in expected} == expected
+        approval = await protocol_client.post(
+            "/oauth-provider/consent",
+            headers={"Origin": _ORIGIN},
+            json={
+                "request_id": handle,
+                "csrf_token": details.json()["csrf_token"],
+                "decision": "allow",
+            },
+        )
+        assert approval.status_code == 200, approval.text
+        code = parse_qs(urlsplit(approval.json()["redirect_url"]).query)["code"][0]
+        exchange = await _exchange(
+            protocol_client, client_id, code, verifier, redirect_uri
+        )
+        assert exchange.status_code == 200, exchange.text
+        grants = (await protocol_client.get("/oauth-provider/grants")).json()
+        assert [
+            (grant["client_id"], grant.get("redirect_host")) for grant in grants
+        ] == [(client_id, expected["redirect_host"])]
+    finally:
+        _cimd_fetcher.cache_clear()
+
+
 async def test_consent_csrf_and_denial(protocol_client: httpx.AsyncClient) -> None:
     client_id = await _register(protocol_client)
     handle, _ = await _begin_authorization(protocol_client, client_id)
@@ -1142,3 +1225,436 @@ async def test_client_registered_with_older_scopes_may_ask_for_new_ones(
     )
     assert response.status_code == 302, response.text
     assert "error" not in parse_qs(urlsplit(response.headers["location"]).query)
+
+
+async def test_registration_stores_only_the_fields_onyx_reads(
+    protocol_client: httpx.AsyncClient,
+) -> None:
+    response = await protocol_client.post(
+        "/oauth-provider/register",
+        json={
+            "client_name": protocol_client.headers["X-Mcp-Test-Owner"],
+            "redirect_uris": [_REDIRECT],
+            "grant_types": ["authorization_code", "refresh_token"],
+            "logo_uri": "https://client.example/logo.png",
+            "contacts": ["owner@client.example"],
+            "jwks": {"keys": [{"kty": "oct", "k": "a" * 512}]},
+            "software_id": "client-software",
+            "unknown_field": "value",
+        },
+    )
+    assert response.status_code == 201, response.text
+    expected = {
+        "client_id",
+        "client_id_issued_at",
+        "client_name",
+        "redirect_uris",
+        "grant_types",
+        "response_types",
+        "token_endpoint_auth_method",
+        "scope",
+    }
+    assert not {"logo_uri", "contacts", "jwks", "software_id", "unknown_field"} & set(
+        response.json()
+    )
+    with get_catalog_session() as catalog:
+        stored = catalog.get(OAuthProviderClient, response.json()["client_id"])
+        assert stored is not None
+        assert set(stored.client_metadata) == expected
+
+
+async def test_registration_rejects_a_large_body(
+    protocol_client: httpx.AsyncClient,
+) -> None:
+    response = await protocol_client.post(
+        "/oauth-provider/register",
+        json={
+            "client_name": protocol_client.headers["X-Mcp-Test-Owner"],
+            "redirect_uris": [_REDIRECT],
+            "jwks": {"keys": [{"kty": "oct", "k": "a" * 5 * 1024}]},
+        },
+    )
+    assert response.status_code == 400
+    assert response.json()["error"] == "invalid_client_metadata"
+
+
+async def test_cleanup_deletes_clients_that_never_complete_a_grant(
+    protocol_client: httpx.AsyncClient,
+) -> None:
+    ungranted_id = await _register(protocol_client)
+    granted_id = await _register(protocol_client)
+    with get_catalog_session() as catalog:
+        catalog.execute(
+            update(OAuthProviderClient)
+            .where(OAuthProviderClient.client_id.in_([ungranted_id, granted_id]))
+            .values(
+                created_at=OAuthProviderClient.created_at - timedelta(hours=25),
+                last_used_at=OAuthProviderClient.last_used_at - timedelta(hours=25),
+            )
+        )
+        catalog.commit()
+    code, verifier = await _authorize(protocol_client, granted_id)
+    exchange = await _exchange(protocol_client, granted_id, code, verifier)
+    assert exchange.status_code == 200, exchange.text
+    # An authorization request that the user does not approve is not a grant.
+    await _begin_authorization(protocol_client, ungranted_id)
+    # An approval that the client never redeems is not a grant either.
+    approved_id = await _register(protocol_client)
+    await _authorize(protocol_client, approved_id)
+    with get_catalog_session() as catalog:
+        catalog.execute(
+            update(OAuthProviderClient)
+            .where(OAuthProviderClient.client_id == approved_id)
+            .values(created_at=OAuthProviderClient.created_at - timedelta(hours=25))
+        )
+        catalog.commit()
+
+    with get_catalog_session() as catalog:
+        oauth_provider_db.delete_idle_oauth_provider_clients__no_commit(
+            catalog, now=datetime.now(timezone.utc)
+        )
+        assert catalog.get(OAuthProviderClient, ungranted_id) is None
+        assert catalog.get(OAuthProviderClient, approved_id) is None
+        assert catalog.get(OAuthProviderClient, granted_id) is not None
+        catalog.rollback()
+
+
+def _simulate_consent_by_an_older_release(client_id: str) -> None:
+    # A pod without the awaiting_grant column leaves the flag set at consent.
+    with get_catalog_session() as catalog:
+        catalog.execute(
+            update(OAuthProviderClient)
+            .where(OAuthProviderClient.client_id == client_id)
+            .values(
+                awaiting_grant=True,
+                created_at=OAuthProviderClient.created_at - timedelta(hours=25),
+            )
+        )
+        catalog.commit()
+
+
+def _client_survives_cleanup(client_id: str) -> bool:
+    with get_catalog_session() as catalog:
+        oauth_provider_db.delete_idle_oauth_provider_clients__no_commit(
+            catalog, now=datetime.now(timezone.utc)
+        )
+        survived = catalog.get(OAuthProviderClient, client_id) is not None
+        catalog.rollback()
+    return survived
+
+
+async def test_token_exchange_and_refresh_record_a_grant_left_awaiting(
+    protocol_client: httpx.AsyncClient,
+) -> None:
+    client_id = await _register(protocol_client)
+    try:
+        code, verifier = await _authorize(protocol_client, client_id)
+        _simulate_consent_by_an_older_release(client_id)
+        exchange = await _exchange(protocol_client, client_id, code, verifier)
+        assert exchange.status_code == 200, exchange.text
+        assert _client_survives_cleanup(client_id)
+
+        _simulate_consent_by_an_older_release(client_id)
+        refreshed = await protocol_client.post(
+            "/oauth-provider/token",
+            data={
+                "grant_type": "refresh_token",
+                "client_id": client_id,
+                "refresh_token": exchange.json()["refresh_token"],
+                "resource": _RESOURCE,
+            },
+        )
+        assert refreshed.status_code == 200, refreshed.text
+        assert _client_survives_cleanup(client_id)
+    finally:
+        with get_catalog_session() as session:
+            session.execute(
+                delete(OAuthProviderClient).where(
+                    OAuthProviderClient.client_id == client_id
+                )
+            )
+            session.commit()
+
+
+def _delete_client(client_id: str) -> None:
+    with get_catalog_session() as session:
+        session.execute(
+            delete(OAuthProviderClient).where(
+                OAuthProviderClient.client_id == client_id
+            )
+        )
+        session.commit()
+
+
+def _grant_count(db_session: Session, client_id: str) -> int:
+    db_session.expire_all()
+    count = db_session.scalar(
+        select(func.count())
+        .select_from(OAuthProviderGrant)
+        .where(OAuthProviderGrant.client_id == client_id)
+    )
+    assert count is not None
+    return count
+
+
+async def test_first_exchange_fails_when_the_client_cannot_be_marked_granted(
+    protocol_client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+) -> None:
+    def fail(_client_id: str) -> bool:
+        raise SQLAlchemyError("catalog unavailable")
+
+    monkeypatch.setattr(oauth_provider, "mark_oauth_provider_client_granted", fail)
+    client_id = await _register(protocol_client)
+    try:
+        code, verifier = await _authorize(protocol_client, client_id)
+        exchange = await _exchange(protocol_client, client_id, code, verifier)
+        # Tokens for a client that cleanup can still delete are not issued.
+        assert exchange.status_code == 503, exchange.text
+        assert _grant_count(db_session, client_id) == 0
+    finally:
+        _delete_client(client_id)
+
+
+async def test_first_exchange_fails_when_cleanup_deletes_the_client(
+    protocol_client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+) -> None:
+    create_grant = oauth_provider.create_oauth_provider_grant__no_commit
+
+    def create_then_cleanup(*args: Any, **kwargs: Any) -> Any:
+        pair = create_grant(*args, **kwargs)
+        _delete_client(kwargs["client_id"])
+        return pair
+
+    client_id = await _register(protocol_client)
+    try:
+        code, verifier = await _authorize(protocol_client, client_id)
+        monkeypatch.setattr(
+            oauth_provider,
+            "create_oauth_provider_grant__no_commit",
+            create_then_cleanup,
+        )
+        exchange = await _exchange(protocol_client, client_id, code, verifier)
+        assert exchange.status_code == 400, exchange.text
+        assert exchange.json()["error"] == "invalid_grant"
+        assert _grant_count(db_session, client_id) == 0
+    finally:
+        _delete_client(client_id)
+
+
+async def test_refresh_ignores_a_failure_to_record_client_use(
+    protocol_client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(_client_id: str) -> None:
+        raise SQLAlchemyError("catalog unavailable")
+
+    client_id = await _register(protocol_client)
+    try:
+        code, verifier = await _authorize(protocol_client, client_id)
+        exchange = await _exchange(protocol_client, client_id, code, verifier)
+        assert exchange.status_code == 200, exchange.text
+        monkeypatch.setattr(oauth_provider, "record_oauth_provider_client_use", fail)
+        refreshed = await protocol_client.post(
+            "/oauth-provider/token",
+            data={
+                "grant_type": "refresh_token",
+                "client_id": client_id,
+                "refresh_token": exchange.json()["refresh_token"],
+                "resource": _RESOURCE,
+            },
+        )
+        assert refreshed.status_code == 200, refreshed.text
+    finally:
+        _delete_client(client_id)
+
+
+def _recent_clients_awaiting_grant() -> int:
+    with get_catalog_session() as catalog:
+        count = catalog.scalar(
+            select(func.count())
+            .select_from(OAuthProviderClient)
+            .where(
+                OAuthProviderClient.awaiting_grant,
+                OAuthProviderClient.created_at
+                > datetime.now(timezone.utc) - timedelta(hours=1),
+            )
+        )
+    assert count is not None
+    return count
+
+
+async def test_registration_stops_at_the_hourly_limit_of_ungranted_clients(
+    protocol_client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        oauth_provider_db,
+        "OAUTH_PROVIDER_MAX_UNGRANTED_CLIENTS_PER_HOUR",
+        _recent_clients_awaiting_grant() + 1,
+    )
+    await _register(protocol_client)
+    response = await protocol_client.post(
+        "/oauth-provider/register",
+        json={
+            "client_name": protocol_client.headers["X-Mcp-Test-Owner"],
+            "redirect_uris": [_REDIRECT],
+        },
+    )
+    assert response.status_code == 429
+    assert response.json()["error"] == "temporarily_unavailable"
+    assert "Try again later" in response.json()["error_description"]
+
+
+async def test_concurrent_registrations_do_not_exceed_the_hourly_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allowed = 3
+    monkeypatch.setattr(
+        oauth_provider_db,
+        "OAUTH_PROVIDER_MAX_UNGRANTED_CLIENTS_PER_HOUR",
+        _recent_clients_awaiting_grant() + allowed,
+    )
+    attempts = 16
+    start = threading.Barrier(attempts)
+    client_ids = [f"concurrent-{uuid4().hex}" for _ in range(attempts)]
+
+    def register(client_id: str) -> bool:
+        client = OAuthClientInformationFull(
+            client_id=client_id,
+            client_name="concurrent registration test",
+            redirect_uris=[AnyUrl(_REDIRECT)],
+            token_endpoint_auth_method="none",
+        )
+        start.wait()
+        try:
+            oauth_provider_db.register_oauth_provider_client(client, source=None)
+        except oauth_provider_db.OAuthProviderRegistrationLimitError:
+            return False
+        return True
+
+    try:
+        with ThreadPoolExecutor(max_workers=attempts) as pool:
+            results = list(pool.map(register, client_ids))
+        assert sum(results) == allowed
+    finally:
+        with get_catalog_session() as catalog:
+            catalog.execute(
+                delete(OAuthProviderClient).where(
+                    OAuthProviderClient.client_id.in_(client_ids)
+                )
+            )
+            catalog.commit()
+
+
+def _public_ip() -> str:
+    # 44.0.0.0/8 is globally routable, so get_client_ip accepts it.
+    return (
+        f"44.{secrets.randbelow(256)}.{secrets.randbelow(256)}.{secrets.randbelow(256)}"
+    )
+
+
+async def _register_from(client: httpx.AsyncClient, forwarded_for: str) -> int:
+    response = await client.post(
+        "/oauth-provider/register",
+        headers={"X-Forwarded-For": forwarded_for},
+        json={
+            "client_name": client.headers["X-Mcp-Test-Owner"],
+            "redirect_uris": [_REDIRECT],
+        },
+    )
+    return response.status_code
+
+
+async def test_registration_limit_applies_to_each_source(
+    protocol_client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        oauth_provider_db, "OAUTH_PROVIDER_MAX_UNGRANTED_CLIENTS_PER_SOURCE_PER_HOUR", 2
+    )
+    sender = _public_ip()
+    # The rightmost public hop is the client. A spoofed left hop does not
+    # give the sender a new source.
+    assert await _register_from(protocol_client, sender) == 201
+    assert await _register_from(protocol_client, f"{_public_ip()}, {sender}") == 201
+    # Behind an ALB, ingress-nginx appends the ALB's private address after the
+    # client address that the ALB appended. Spoofed left hops still do not count.
+    assert (
+        await _register_from(protocol_client, f"{_public_ip()}, {sender}, 10.0.0.7")
+        == 429
+    )
+    assert await _register_from(protocol_client, sender) == 429
+    assert await _register_from(protocol_client, _public_ip()) == 201
+
+    ipv6_prefix = f"2600:{secrets.randbelow(65536):x}:{secrets.randbelow(65536):x}:1"
+    assert await _register_from(protocol_client, f"{ipv6_prefix}::1") == 201
+    assert await _register_from(protocol_client, f"{ipv6_prefix}::2") == 201
+    # Another address in the same /64 is the same source.
+    assert await _register_from(protocol_client, f"{ipv6_prefix}::3") == 429
+
+
+async def test_approved_clients_leave_the_source_limit(
+    protocol_client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        oauth_provider_db, "OAUTH_PROVIDER_MAX_UNGRANTED_CLIENTS_PER_SOURCE_PER_HOUR", 1
+    )
+    sender = _public_ip()
+    response = await protocol_client.post(
+        "/oauth-provider/register",
+        headers={"X-Forwarded-For": sender},
+        json={
+            "client_name": protocol_client.headers["X-Mcp-Test-Owner"],
+            "redirect_uris": [_REDIRECT],
+            "grant_types": ["authorization_code", "refresh_token"],
+        },
+    )
+    assert response.status_code == 201, response.text
+    client_id = response.json()["client_id"]
+    assert await _register_from(protocol_client, sender) == 429
+    code, verifier = await _authorize(protocol_client, client_id)
+    exchange = await _exchange(protocol_client, client_id, code, verifier)
+    assert exchange.status_code == 200, exchange.text
+    assert await _register_from(protocol_client, sender) == 201
+
+
+async def test_user_can_approve_a_limited_number_of_new_clients(
+    protocol_client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        oauth_provider_db, "OAUTH_PROVIDER_MAX_NEW_DYNAMIC_CLIENTS_PER_USER", 1
+    )
+    first_id = await _register(protocol_client)
+    second_id = await _register(protocol_client)
+    # Both approvals pass before either client redeems its code.
+    first_code, first_verifier = await _authorize(protocol_client, first_id)
+    second_code, second_verifier = await _authorize(protocol_client, second_id)
+
+    first = await _exchange(protocol_client, first_id, first_code, first_verifier)
+    assert first.status_code == 200, first.text
+    second = await _exchange(protocol_client, second_id, second_code, second_verifier)
+    assert second.status_code == 400, second.text
+    assert second.json()["error"] == "invalid_grant"
+    assert "new apps" in second.json()["error_description"]
+
+    handle, _ = await _begin_authorization(protocol_client, second_id)
+    details = await protocol_client.get(
+        "/oauth-provider/consent", params={"request": handle}
+    )
+    refused = await protocol_client.post(
+        "/oauth-provider/consent",
+        headers={"Origin": _ORIGIN},
+        json={
+            "request_id": handle,
+            "csrf_token": details.json()["csrf_token"],
+            "decision": "allow",
+        },
+    )
+    assert refused.status_code == 429, refused.text
+    assert "new apps" in refused.text
+
+    # A client that the user already approved does not count again.
+    code, verifier = await _authorize(protocol_client, first_id)
+    again = await _exchange(protocol_client, first_id, code, verifier)
+    assert again.status_code == 200, again.text

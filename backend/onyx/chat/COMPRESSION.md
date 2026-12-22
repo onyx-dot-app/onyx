@@ -22,6 +22,10 @@ History loading selects the summary from the chosen branch. The runtime finds it
 It discards the checkpoint and logs the reason if that cutoff is absent or splits a tool-call group.
 Reusing a summary creates no new summary row.
 
+The user sees each compaction. A response that compacts its context streams a `context_compaction` packet.
+A loaded chat sets `ChatMessageDetail.context_compacted` on each response that has a summary row under it (`db/chat.py:compacted_response_ids`).
+The web shows a "Context compacted" divider after that response.
+
 When the cacheable prefix of the step's request holds the summarized history, the summary request extends it, so it sees attachment text that is still in the model context.
 The batch fallback receives file names and IDs instead of uploaded attachment text.
 Both receive findings discussed in assistant messages and tool results.

@@ -1,0 +1,73 @@
+@reference "#reference.css";
+
+.opal-input-image {
+  @apply relative flex shrink-0 rounded-full;
+}
+.opal-input-image[data-busy] {
+  @apply cursor-not-allowed;
+}
+.opal-input-image[data-busy] > .opal-input-image-frame {
+  @apply opacity-50;
+}
+
+/* A file is over the control. */
+.opal-input-image[data-drag-active] {
+  outline: 0.125rem solid var(--action-selection-05);
+  outline-offset: 0.125rem;
+}
+
+.opal-input-image-frame {
+  @apply isolate flex size-full overflow-hidden rounded-full;
+}
+
+/* Where the button shows, the image behind it blurs, inside its own round
+   clip: the blur of the locked chat input bar. */
+.opal-input-image-frame > * {
+  @apply transition-[filter] duration-150 motion-reduce:transition-none;
+}
+.opal-input-image:is(:hover, :has(:focus-visible), [data-open]):not([data-busy])
+  > .opal-input-image-frame
+  > * {
+  @apply blur-xs;
+}
+
+.opal-input-image-image {
+  @apply size-full object-cover;
+}
+
+.opal-input-image-empty {
+  @apply flex size-full items-center justify-center rounded-full border border-dashed border-border-02 bg-background-neutral-00 text-text-02;
+}
+/* The plus gives its place to the button, where the button shows. */
+.opal-input-image-empty svg {
+  @apply transition-opacity duration-150 no-hover:opacity-0;
+  width: 40%;
+  height: 40%;
+  max-width: 1.5rem;
+  max-height: 1.5rem;
+}
+.opal-input-image:is(:hover, :has(:focus-visible), [data-open])
+  .opal-input-image-empty
+  svg {
+  @apply opacity-0;
+}
+
+/* The button, in the middle of the image. It shows on hover, on keyboard
+   focus, while its menu, the file picker or the crop dialog is open, and
+   always where there is no hover. */
+.opal-input-image-action {
+  @apply absolute inset-0 m-auto flex size-fit opacity-0 transition-opacity duration-150 no-hover:opacity-100;
+}
+/* The rest of the circle: a click there does what the button does, but its
+   hover does not give the button its hover look. */
+.opal-input-image-hit {
+  @apply absolute inset-0 cursor-pointer rounded-full;
+}
+.opal-input-image[data-busy] > .opal-input-image-hit {
+  @apply cursor-not-allowed;
+}
+
+.opal-input-image:is(:hover, :has(:focus-visible), [data-open])
+  > .opal-input-image-action {
+  @apply opacity-100;
+}

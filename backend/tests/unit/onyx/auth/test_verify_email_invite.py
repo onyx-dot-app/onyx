@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+import onyx.auth.invited_users as invited_users
 import onyx.auth.users as users
 from onyx.auth.users import verify_email_in_whitelist, verify_email_is_invited
 from onyx.db.enums import AccountType
@@ -114,3 +115,20 @@ def test_whitelist_enforces_for_unknown_email(
 
     with pytest.raises(OnyxError):
         verify_email_in_whitelist("newuser@example.com", "public")
+
+
+def test_removing_an_invitation_ignores_letter_case(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Admission compares the addresses without their case. An invitation
+    typed as Alice@ that a removal of alice@ left behind would still admit
+    the address's next holder."""
+    store = MagicMock()
+    store.load.return_value = ["Alice@example.com", "bob@example.com"]
+    monkeypatch.setattr(invited_users, "get_kv_store", lambda: store)
+
+    assert invited_users.remove_user_from_invited_users("alice@example.com") == 1
+
+    store.store.assert_called_once_with(
+        invited_users.KV_USER_STORE_KEY, ["bob@example.com"]
+    )

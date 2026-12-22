@@ -558,18 +558,28 @@ jobs:
         working-directory: ./web
         run: bun install --frozen-lockfile
 
-      - name: Cache playwright cache
-        # zizmor: ignore[cache-poisoning] ephemeral runners; no release artifacts
-        uses: runs-on/cache@a5f51d6f3fece787d03b7b4e981c82538a0654ed
+      - name: Restore Playwright browsers
+        id: browser-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-bun-${{ hashFiles('web/bun.lock') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-playwright-bun-${{ hashFiles('web/bun.lock') }}
           restore-keys: |
-            ${{ runner.os }}-playwright-bun-
+            ${{ runner.os }}-${{ runner.arch }}-playwright-bun-
 
       - name: Install playwright browsers
         working-directory: ./web
         run: bunx playwright install chromium
+
+      # One shard on main saves the entry that every branch restores.
+      - name: Save Playwright browsers
+        if: >-
+          github.ref == 'refs/heads/main' && matrix.project == 'admin' && matrix.shard == 1 &&
+          steps.browser-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.browser-cache.outputs.cache-primary-key }}
 
       - name: Setup test license
         uses: ./.github/actions/setup-test-license
@@ -741,14 +751,13 @@ jobs:
         working-directory: ./web
         run: bun install --frozen-lockfile
 
-      - name: Cache playwright cache
-        # zizmor: ignore[cache-poisoning] ephemeral runners; no release artifacts
-        uses: runs-on/cache@a5f51d6f3fece787d03b7b4e981c82538a0654ed
+      - name: Restore Playwright browsers
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-bun-${{ hashFiles('web/bun.lock') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-playwright-bun-${{ hashFiles('web/bun.lock') }}
           restore-keys: |
-            ${{ runner.os }}-playwright-bun-
+            ${{ runner.os }}-${{ runner.arch }}-playwright-bun-
 
       - name: Install playwright browsers
         working-directory: ./web
@@ -900,14 +909,13 @@ jobs:
         working-directory: ./web
         run: bun install --frozen-lockfile
 
-      - name: Cache playwright cache
-        # zizmor: ignore[cache-poisoning] ephemeral runners; no release artifacts
-        uses: runs-on/cache@a5f51d6f3fece787d03b7b4e981c82538a0654ed
+      - name: Restore Playwright browsers
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-bun-${{ hashFiles('web/bun.lock') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-playwright-bun-${{ hashFiles('web/bun.lock') }}
           restore-keys: |
-            ${{ runner.os }}-playwright-bun-
+            ${{ runner.os }}-${{ runner.arch }}-playwright-bun-
 
       - name: Install playwright browsers
         working-directory: ./web

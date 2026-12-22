@@ -1,4 +1,10 @@
-import type { MutableRefObject, ReactNode, Ref, RefCallback } from "react";
+import type {
+  KeyboardEvent,
+  MutableRefObject,
+  ReactNode,
+  Ref,
+  RefCallback,
+} from "react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import copy from "copy-to-clipboard";
@@ -321,4 +327,36 @@ export function seededRandom(seed: string): () => number {
 
 export function pick<T>(items: NonEmpty<T>, random: () => number): T {
   return items[Math.floor(random() * items.length)] ?? items[0];
+}
+
+function scrollWithArrowKeys(event: KeyboardEvent<HTMLElement>) {
+  const element = event.currentTarget;
+  if (
+    event.target !== element ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    element.scrollWidth <= element.clientWidth
+  )
+    return;
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    event.preventDefault();
+    element.scrollLeft += event.key === "ArrowRight" ? 40 : -40;
+  }
+}
+
+/**
+ * Props for a box that scrolls sideways: a named keyboard stop that the
+ * arrow keys scroll, only while the reader can pan the content.
+ */
+export function horizontalScrollProps(overflows: boolean, label: string) {
+  return overflows
+    ? {
+        role: "group",
+        "aria-label": label,
+        tabIndex: 0,
+        onKeyDown: scrollWithArrowKeys,
+      }
+    : {};
 }

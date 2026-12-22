@@ -96,10 +96,14 @@
   "mcpOAuth": {
     "consent": {
       "title": "الاتصال بـ Onyx",
-      "request": "هل تسمح لـ {clientName} بالبحث في Onyx؟",
+      "request": "هل تسمح للتطبيق غير الموثّق {clientName} بالبحث في Onyx؟",
+      "unverifiedTitle": "لم تتحقق Onyx من هذا التطبيق",
+      "unverifiedDescription": "اسمح به فقط إذا بدأت هذا الاتصال بنفسك.",
+      "sendsAccessTo": "يرسل الوصول إلى: {host}",
+      "nameFromApp": "اختار التطبيق هذا الاسم لنفسه.",
+      "nameFromHost": "يأتي اسم التطبيق من {host}.",
       "account": "تم تسجيل الدخول باسم {email}",
       "workspace": "مساحة العمل: {workspaceName}",
-      "appAddress": "عنوان التطبيق: {origin}",
       "access": "قراءة نتائج البحث من المستندات التي يمكنك الوصول إليها. استخدام البحث على الويب وفتح صفحات الويب. قراءة سجل محادثاتك. تشغيل مهاراتك في محادثات جديدة.",
       "allow": "السماح بالوصول",
       "deny": "رفض",
@@ -120,6 +124,7 @@
       "empty": "لا توجد تطبيقات متصلة.",
       "loading": "جارٍ تحميل التطبيقات المتصلة...",
       "expires": "تنتهي الصلاحية في {date}",
+      "sendsAccessTo": "يرسل الوصول إلى: {host}",
       "disconnect": "قطع الاتصال",
       "disconnectAriaLabel": "قطع الاتصال بـ {clientName}",
       "pending": "جارٍ قطع الاتصال...",
@@ -645,6 +650,9 @@
         "youtrack": {
           "description": "متتبع المشكلات وإدارة المشاريع"
         },
+        "dealcloud": {
+          "description": "الصفقات والشركات وجهات الاتصال"
+        },
         "canvas": {
           "description": "الدورات والصفحات والإعلانات"
         },
@@ -997,17 +1005,10 @@
         }
       },
       "checkout": {
-        "adjustPlan": {
-          "label": "تعديل الخطة"
-        },
         "annual": {
           "label": "سنوي"
         },
-        "annualBadge": {
-          "label": "وفّر 20%"
-        },
         "billingCycle": {
-          "description": "بعد فترتك التجريبية المجانية لمدة شهر",
           "title": "دورة الفوترة"
         },
         "continueToPayment": {
@@ -1022,21 +1023,15 @@
         "monthly": {
           "label": "شهري"
         },
-        "perSeatMonth": {
-          "label": "لكل مقعد/شهر"
-        },
         "plan": {
-          "title": "Business"
-        },
-        "price": {
-          "label": "${price}"
+          "title": "تجديد خطة Enterprise"
         },
         "seats": {
           "description": "{count, plural, one {مطلوب مقعد واحد كحد أدنى لمستخدميك وحسابات Slack الحالية.} other {مطلوب # مقاعد كحد أدنى لمستخدميك وحسابات Slack الحالية.}}",
           "title": "المقاعد"
         },
-        "trialBilling": {
-          "text": "ستتم فوترتك في <value>{date}</value> بعد انتهاء فترتك التجريبية المجانية لمدة شهر."
+        "cancel": {
+          "label": "إلغاء"
         }
       },
       "downgrade": {
@@ -1099,6 +1094,9 @@
         },
         "viewPlans": {
           "title": "عرض الخطط"
+        },
+        "renewPlan": {
+          "title": "تجديد الخطة"
         }
       },
       "info": {
@@ -1213,24 +1211,6 @@
         }
       },
       "plans": {
-        "business": {
-          "button": {
-            "label": "الحصول على خطة Business"
-          },
-          "description": "لكل مقعد/شهر بفوترة سنوية\nأو 25$ لكل مقعد بفوترة شهرية",
-          "features": {
-            "apiKeys": "مفاتيح API لحسابات الخدمة",
-            "documentPermissions": "وراثة أذونات المستندات",
-            "encryption": "تشفير الأسرار",
-            "queryHistory": "سجل الاستعلامات ولوحة الاستخدام",
-            "rbac": "التحكم في الوصول حسب الدور (RBAC)",
-            "selfHosting": "الاستضافة الذاتية (اختياري)",
-            "theming": "سمات مخصصة"
-          },
-          "featuresPrefix": "أنجز المزيد من العمل بالذكاء الاصطناعي لفريقك.",
-          "pricing": "$20",
-          "title": "Business"
-        },
         "card": {
           "ariaLabel": "بطاقة خطة {plan}"
         },
@@ -1250,13 +1230,17 @@
             "scim": "SCIM / مزامنة المجموعات",
             "support": "اتفاقيات مستوى خدمة ودعم ذو أولوية",
             "usageLimits": "حدود استخدام قابلة للتهيئة",
-            "whiteLabeling": "علامة بيضاء كاملة"
+            "whiteLabeling": "علامة بيضاء كاملة",
+            "apiKeys": "مفاتيح API لحسابات الخدمة",
+            "documentPermissions": "وراثة أذونات المستندات",
+            "encryption": "تشفير الأسرار",
+            "queryHistory": "سجل الاستعلامات ولوحة الاستخدام",
+            "rbac": "التحكم في الوصول حسب الدور (RBAC)",
+            "selfHosting": "الاستضافة الذاتية (اختياري)",
+            "theming": "سمات مخصصة"
           },
-          "featuresPrefix": "كل ما في خطة Business، بالإضافة إلى:",
+          "featuresPrefix": "أنجز المزيد من العمل بالذكاء الاصطناعي لفريقك.",
           "title": "Enterprise"
-        },
-        "includedInPlan": {
-          "label": "مضمّن في خطتك"
         }
       },
       "seats": {
@@ -1303,9 +1287,6 @@
         }
       },
       "subscription": {
-        "businessPlan": {
-          "name": "خطة Business"
-        },
         "connectToStripe": {
           "label": "الاتصال بـ Stripe"
         },
@@ -1333,6 +1314,9 @@
         "syncing": {
           "label": "جارٍ المزامنة..."
         },
+        "trial": {
+          "subtitle": "فترة تجريبية مجانية"
+        },
         "trialDays": {
           "subtitle": "تنتهي الفترة التجريبية خلال {days} أيام. الدفع مطلوب في {date}"
         },
@@ -1342,23 +1326,22 @@
         "trialTomorrow": {
           "subtitle": "تنتهي الفترة التجريبية غدًا. الدفع مطلوب في {date}"
         },
-        "upgradeNow": {
-          "label": "الترقية الآن"
-        },
-        "upgrading": {
-          "label": "جارٍ الترقية..."
-        },
         "validUntil": {
           "subtitle": "صالح حتى {date}"
         },
         "viewPlanDetails": {
           "label": "عرض تفاصيل الخطة"
+        },
+        "renewPlan": {
+          "label": "تجديد الخطة"
+        },
+        "trialEnds": {
+          "subtitle": "تنتهي الفترة التجريبية في {date}"
         }
       },
       "toasts": {
-        "endTrialFailed": "فشل إنهاء الفترة التجريبية",
         "licenseSyncFailed": "فشلت مزامنة الترخيص",
-        "paymentMethodRequired": "أضف طريقة دفع أولًا، ثم حاول الترقية مرة أخرى.",
+        "portalFailed": "تعذّر فتح بوابة الفوترة",
         "syncLicenseFailed": "فشلت مزامنة الترخيص"
       }
     },
@@ -2977,6 +2960,19 @@
             }
           }
         },
+        "dealcloud": {
+          "description": "تهيئة موصل DealCloud",
+          "fields": {
+            "base_url": {
+              "label": "عنوان URL لموقع DealCloud",
+              "description": "عنوان موقع DealCloud الخاص بك، مثل https://example.dealcloud.com."
+            },
+            "entry_types": {
+              "label": "الكائنات",
+              "description": "أسماء API للكائنات المراد فهرستها (مثل Company و Deal). اتركه فارغًا لفهرسة كل الكائنات التي يمكن لمستخدم API قراءتها، ما عدا Attachment."
+            }
+          }
+        },
         "github": {
           "description": "تهيئة موصل GitHub",
           "fields": {
@@ -4213,6 +4209,7 @@
         "secretAccessKey": "مفتاح الوصول السري إلى {source}",
         "accountId": "معرّف حساب {source}",
         "apiToken": "رمز API",
+        "apiKey": "مفتاح API لـ {source}",
         "clientId": "معرّف عميل {source}",
         "clientSecret": "سر عميل {source}",
         "clientToken": "رمز عميل {source}",
@@ -4272,6 +4269,7 @@
         "jiraUserEmail": "مطلوب لـ Jira Cloud.",
         "lumappsServiceUser": "المستخدم الذي تتم الفهرسة نيابةً عنه.",
         "youtrackToken": "رمز دائم لمستخدم YouTrack يمكنه قراءة كل المشاريع المراد فهرستها. أنشئه في ملفك الشخصي في YouTrack ضمن أمان الحساب.",
+        "dealcloudApiKey": "مفتاح API لمستخدم DealCloud يمكنه قراءة كل الكائنات المراد فهرستها. فعّله وانسخه من ملف المستخدم الشخصي في DealCloud ضمن API Key. تحتاج مجموعة المستخدم إلى صلاحية API.",
         "azureDatalakeAccountKey": "في مدخل Azure، افتح حساب التخزين، ثم الأمان + الشبكات، ثم مفاتيح الوصول.",
         "smbDomain": "اختياري. اسم NetBIOS أو اسم DNS لنطاق Active Directory. اتركه فارغًا لحساب محلي على خادم الملفات.",
         "smbKerberosRealm": "اسم DNS لنطاق Active Directory بأحرف كبيرة، مثل CORP.EXAMPLE.COM.",
@@ -7205,6 +7203,13 @@
     },
     "scim": {
       "card": {
+        "baseUrl": {
+          "copy": {
+            "tooltip": "نسخ عنوان URL الأساسي لـ SCIM"
+          },
+          "description": "أدخل هذا العنوان في إعدادات SCIM لدى موفر الهوية.",
+          "title": "عنوان URL الأساسي لـ SCIM"
+        },
         "connected": {
           "label": "متصل"
         },
@@ -7816,10 +7821,6 @@
         "deleteFailedWithDetail": "فشل حذف مفتاح API: {detail}",
         "regenerateFailed": "فشلت إعادة توليد مفتاح API.",
         "regenerateFailedWithDetail": "فشلت إعادة توليد مفتاح API: {detail}"
-      },
-      "trialNotice": {
-        "description": "الحسابات التجريبية لا تشمل الوصول عبر مفاتيح API. اشترِ اشتراكًا مدفوعًا لفتح هذه الميزة.",
-        "title": "قم بالترقية إلى خطة مدفوعة لإنشاء مفاتيح API."
       }
     },
     "shared": {
@@ -8248,7 +8249,7 @@
         "button": {
           "label": "إضافة موفر"
         },
-        "gatedTooltip": "تفعيل عدة موفري SSO متاح في خطة Business أو Enterprise."
+        "gatedTooltip": "تفعيل عدة موفري SSO متاح في خطة Enterprise."
       },
       "copyRedirectUri": {
         "tooltip": "نسخ عنوان إعادة التوجيه"
@@ -8732,10 +8733,7 @@
         "label": "العنوان الفرعي لصفحة تسجيل الدخول"
       },
       "logo": {
-        "label": "شعار التطبيق",
-        "updateButton": {
-          "label": "تحديث"
-        }
+        "label": "شعار التطبيق"
       },
       "logoStyle": {
         "both": {
@@ -9523,7 +9521,7 @@
           "description": "عند إيقافه، ترفض جميع نقاط نهاية البوابة الطلبات، وتتوقف الرموز الموجودة عن العمل، ويُخفى نطاق البوابة من منتقي الرموز."
         }
       },
-      "tierTooltip": "تتطلب بوابة LLM خطة Business أو Enterprise.",
+      "tierTooltip": "تتطلب بوابة LLM خطة Enterprise.",
       "scopeNote": {
         "title": "يقوم كل مستخدم بتكوين رمزه الخاص وتفاصيل الاتصال ضمن الإعدادات → وصول الجهات الخارجية → بوابة LLM."
       },
@@ -10728,46 +10726,56 @@
         "runningCount": "{running} من {concurrency}",
         "runningTask": "{task} · {age}",
         "reserved": "{count} مستلمة، لم تبدأ"
-      }
-    },
-    "sandboxStatus": {
-      "page": {
-        "description": "يعرض مكان تشغيل أدوات بيئة العزل في الدردشة، وسبب عدم حصول الدردشات عليها.",
+      },
+      "sandbox": {
+        "title": "بيئة العزل في الدردشة",
         "loadFailed": "تعذر تحميل حالة بيئة العزل.",
         "refreshFailed": "تعذر تحديث حالة بيئة العزل",
-        "refreshFailedDescription": "تعرض الصفحة آخر حالة تمت قراءتها. وتعيد المحاولة كل 20 ثانية."
-      },
-      "summary": {
-        "toolsOffered": "أدوات بيئة العزل في الدردشة مفعّلة",
-        "toolsOff": "أدوات بيئة العزل في الدردشة متوقفة",
-        "toolsOfferedDescription": "عقدة واحدة على الأقل لبيئة العزل نشطة ولديها قالب بيئة العزل.",
-        "runtime": "بيئة التشغيل: {runtime}",
-        "template": "القالب: {template}",
-        "noTemplate": "القالب: غير محدد",
-        "toolsOfferedAlwaysDescription": "بيئة التشغيل هي firecracker، لذا تحصل الدردشات دائمًا على الأدوات. لا تبدأ بيئة العزل عندما لا تخدمها أي عقدة."
-      },
-      "reasons": {
-        "runtimeWithoutFirecracker": "بيئة تشغيل بيئة العزل ليست Firecracker. اضبط بيئة التشغيل على auto أو firecracker في مجموعة تحتوي على عقد KVM.",
-        "templateNotConfigured": "لم يتم تحديد قالب لبيئة العزل (SANDBOX_FC_TEMPLATE).",
-        "noRegisteredNode": "لا توجد عقدة مسجلة لبيئة العزل. أضف عقد KVM بالتسمية onyx.app/kvm=true.",
-        "noLiveNodeWithTemplate": "لا توجد عقدة نشطة لديها قالب بيئة العزل. تحقق من حاويات وكيل المضيف وتقاريرها.",
-        "nodeStateUnreadable": "تعذرت قراءة حالة عقد بيئة العزل."
-      },
-      "nodes": {
-        "title": "العقد",
-        "empty": "لا توجد عقدة مسجلة لبيئة العزل.",
-        "live": "نشطة",
-        "stale": "لا توجد تقارير",
-        "draining": "قيد التفريغ",
-        "hasTemplate": "القالب جاهز",
-        "noTemplate": "لا يوجد قالب",
-        "neverReported": "لا يوجد تقرير بعد",
-        "lastReport": "آخر تقرير قبل {seconds, plural, zero {# ثانية} one {ثانية واحدة} two {ثانيتين} few {# ثوانٍ} many {# ثانية} other {# ثانية}}",
-        "agentVersion": "إصدار الوكيل: {version}",
-        "vms": "{count, plural, zero {# جهاز افتراضي} one {جهاز افتراضي واحد} two {جهازان افتراضيان} few {# أجهزة افتراضية} many {# جهازًا افتراضيًا} other {# جهاز افتراضي}}",
-        "vmsOfCap": "{count, plural, zero {# جهاز افتراضي} one {جهاز افتراضي واحد} two {جهازان افتراضيان} few {# أجهزة افتراضية} many {# جهازًا افتراضيًا} other {# جهاز افتراضي}} من {cap}",
-        "templates": "القوالب: {templates}",
-        "noTemplates": "لا توجد قوالب"
+        "refreshFailedDescription": "تعرض الصفحة آخر حالة تمت قراءتها. وتعيد المحاولة كل 20 ثانية.",
+        "summary": {
+          "status": "حالة بيئة العزل",
+          "toolsOn": "الأدوات متاحة",
+          "toolsOff": "الأدوات متوقفة",
+          "firecrackerDescription": "عقدة واحدة على الأقل لبيئة العزل نشطة ولديها قالب بيئة العزل.",
+          "firecrackerAlwaysDescription": "بيئة التشغيل هي firecracker، لذا تحصل الدردشات دائمًا على الأدوات. لا تبدأ بيئة العزل عندما لا تخدمها أي عقدة.",
+          "containerDescription": "تعمل بيئات العزل الجديدة كحاويات في المجموعة.",
+          "template": "القالب: {template}",
+          "noTemplate": "القالب: غير محدد",
+          "runtime": "بيئة التشغيل",
+          "backend": "الواجهة الخلفية لبيئة العزل",
+          "backendFirecracker": "أجهزة Firecracker الافتراضية",
+          "backendContainer": "حاويات",
+          "backendNone": "لا شيء",
+          "liveNodes": "العقد النشطة",
+          "ofTotal": "من {total}",
+          "vms": "الأجهزة الافتراضية على العقد النشطة",
+          "vmsUnreported": "{count, plural, one {عقدة واحدة بلا تقرير} other {# عقد بلا تقرير}}"
+        },
+        "reasons": {
+          "runtimeWithoutFirecracker": "بيئة تشغيل بيئة العزل ليست Firecracker. اضبط بيئة التشغيل على auto أو firecracker في مجموعة تحتوي على عقد KVM.",
+          "templateNotConfigured": "لم يتم تحديد قالب لبيئة العزل (SANDBOX_FC_TEMPLATE).",
+          "noRegisteredNode": "لا توجد عقدة مسجلة لبيئة العزل. أضف عقد KVM بالتسمية onyx.app/kvm=true.",
+          "noLiveNodeWithTemplate": "لا توجد عقدة نشطة لديها قالب بيئة العزل. تحقق من حاويات وكيل المضيف وتقاريرها.",
+          "nodeStateUnreadable": "تعذرت قراءة حالة عقد بيئة العزل.",
+          "nodesDraining": "كل عقد بيئة العزل النشطة التي تحتوي على القالب قيد التفريغ. لا تقبل العقدة قيد التفريغ بيئات عزل جديدة."
+        },
+        "nodes": {
+          "title": "عقد بيئة العزل",
+          "empty": "لا توجد عقدة مسجلة لبيئة العزل.",
+          "vms": "الأجهزة الافتراضية",
+          "lastReport": "آخر تقرير",
+          "copyName": "نسخ اسم العقدة ({name})",
+          "live": "نشطة",
+          "stale": "لا توجد تقارير",
+          "draining": "قيد التفريغ",
+          "hasTemplate": "القالب جاهز",
+          "noTemplate": "لا يوجد قالب",
+          "neverReported": "لا يوجد تقرير بعد",
+          "agentVersion": "إصدار الوكيل: {version}",
+          "ofCap": "من {cap}",
+          "templates": "القوالب: {templates}",
+          "noTemplates": "لا توجد قوالب"
+        }
       }
     },
     "skillPublishing": {
@@ -11690,7 +11698,7 @@
       },
       "longTerm": {
         "company": {
-          "description": "Business أو Enterprise، تحدّث إلينا",
+          "description": "Enterprise، تحدّث إلينا",
           "title": "Onyx لشركتك"
         },
         "compare": {
@@ -12293,6 +12301,9 @@
         },
         "approvalExpired": {
           "text": "توقف التشغيل المجدول لأن أحدًا لم يرد على طلب الموافقة في الوقت المحدد."
+        },
+        "contextCompacted": {
+          "text": "تم ضغط السياق"
         }
       },
       "callout": {
@@ -14346,9 +14357,9 @@
       },
       "paymentReminder": {
         "billingButton": {
-          "label": "تحديث معلومات الفوترة"
+          "label": "عرض الخطط والفوترة"
         },
-        "text": "**تحذير:** تنتهي فترتك التجريبية خلال أقل من 5 أيام ولم تتم إضافة أي طريقة دفع."
+        "text": "**تحذير:** تنتهي فترتك التجريبية خلال أقل من 5 أيام. تواصل مع فريق المبيعات للاحتفاظ بمساحة العمل."
       }
     },
     "agentAvatar": {
@@ -14497,7 +14508,7 @@
     "errorPages": {
       "accessRestricted": {
         "billingAdminHint": {
-          "text": "إذا كنت المسؤول، فيرجى زيارة صفحة <billingLink>فوترة المسؤول</billingLink> من أجل {hadLicense, select, true {تجديد} other {تفعيل}} ترخيصك، أو التسجيل عبر Stripe، أو التواصل مع <supportLink>support@onyx.app</supportLink> للمساعدة في الفوترة."
+          "text": "إذا كنت المسؤول، فيرجى زيارة صفحة <billingLink>فوترة المسؤول</billingLink> من أجل {hadLicense, select, true {تجديد} other {تفعيل}} ترخيصك، أو التواصل مع فريق المبيعات للحصول على ترخيص، أو التواصل مع <supportLink>support@onyx.app</supportLink> للمساعدة في الفوترة."
         },
         "downgradeButton": {
           "label": "الرجوع إلى إصدار المجتمع"
@@ -14544,6 +14555,15 @@
         },
         "updatePayment": {
           "description": "لاستعادة وصولك ومواصلة الاستفادة من ميزات {appName} القوية، يرجى تحديث معلومات الدفع الخاصة بك."
+        },
+        "contactSalesButton": {
+          "label": "التواصل مع المبيعات"
+        },
+        "contactAdmin": {
+          "description": "اطلب من مسؤول مساحة العمل استعادة الوصول إلى {appName}."
+        },
+        "contactSales": {
+          "description": "لمواصلة استخدام {appName}، يرجى التواصل مع فريق المبيعات لإعداد اشتراك."
         }
       },
       "configError": {
@@ -14845,10 +14865,6 @@
     "plans": {
       "free": {
         "title": "الخطة المجانية"
-      },
-      "business": {
-        "title": "خطة الأعمال",
-        "tooltip": "هذه الميزة متاحة فقط في [نسخة Business أو Enterprise من Onyx](/admin/billing)."
       },
       "enterprise": {
         "title": "خطة المؤسسات",
@@ -15694,11 +15710,25 @@
       "select": "اختر ملفًا"
     },
     "inputImage": {
-      "alt": "صورة",
-      "dropRejected": "تم رفض الملف",
+      "upload": "رفع صورة",
       "edit": "تعديل الصورة",
+      "editButton": "تعديل",
+      "replace": "استبدال الصورة",
       "remove": "إزالة الصورة",
-      "upload": "رفع صورة"
+      "options": "خيارات الصورة",
+      "invalidType": "اختر صورة بتنسيق PNG أو JPEG أو WebP.",
+      "tooLarge": "اختر صورة بحجم 10 ميغابايت أو أقل.",
+      "loadFailed": "تعذّر فتح الصورة. حاول مرة أخرى.",
+      "saveFailed": "تعذّر حفظ الصورة. حاول مرة أخرى.",
+      "cropTitle": "قص الصورة",
+      "cropDescription": "اسحب الصورة أو استخدم مفاتيح الأسهم لتغيير موضعها. استخدم شريط التمرير أو عجلة الماوس للتكبير.",
+      "cropArea": "منطقة القص",
+      "zoom": "التكبير",
+      "zoomIn": "تكبير",
+      "zoomOut": "تصغير",
+      "reset": "إعادة تعيين",
+      "cancel": "إلغاء",
+      "save": "حفظ"
     },
     "keyValue": {
       "addLine": "إضافة سطر",
@@ -15885,10 +15915,6 @@
         "copyButton": "نسخ الرمز",
         "description": "احفظ هذا الرمز قبل المتابعة. لن يُعرض مرة أخرى.",
         "title": "رمز الوصول"
-      },
-      "upsell": {
-        "description": "تتطلب رموز الوصول اشتراكًا مدفوعًا نشطًا.",
-        "upgradeButton": "ترقية الخطة"
       }
     },
     "appearance": {
@@ -16198,10 +16224,6 @@
         }
       },
       "photo": {
-        "errors": {
-          "tooLarge": "اختر صورة بحجم 10 ميغابايت أو أقل.",
-          "invalidType": "اختر صورة بتنسيق PNG أو JPEG أو WebP."
-        },
         "description": "PNG أو JPEG أو WebP، بحد أقصى 10 ميغابايت.",
         "toasts": {
           "updateFailed": "تعذّر تحديث صورة ملفك الشخصي. حاول مرة أخرى."
@@ -16212,40 +16234,6 @@
         },
         "uploadButton": {
           "ariaLabel": "تحميل صورة للملف الشخصي"
-        },
-        "menu": {
-          "label": "خيارات صورة الملف الشخصي",
-          "replace": {
-            "label": "استبدال الصورة"
-          },
-          "remove": {
-            "label": "إزالة"
-          }
-        },
-        "cropModal": {
-          "title": "قص الصورة",
-          "description": "اسحب الصورة أو استخدم مفاتيح الأسهم لتغيير موضعها. استخدم شريط التمرير أو عجلة الماوس للتكبير.",
-          "area": {
-            "ariaLabel": "منطقة القص"
-          },
-          "zoom": {
-            "ariaLabel": "التكبير"
-          },
-          "zoomIn": {
-            "ariaLabel": "تكبير"
-          },
-          "zoomOut": {
-            "ariaLabel": "تصغير"
-          },
-          "reset": {
-            "label": "إعادة تعيين"
-          },
-          "cancel": {
-            "label": "إلغاء"
-          },
-          "save": {
-            "label": "حفظ"
-          }
         }
       },
       "preferredName": {
@@ -16470,9 +16458,6 @@
         },
         "serviceStatus": {
           "label": "حالة الخدمة"
-        },
-        "sandboxStatus": {
-          "label": "حالة بيئة العزل"
         },
         "aiProviders": {
           "label": "مزودو الذكاء الاصطناعي"

@@ -106,6 +106,28 @@ Kubernetes API, so no other Onyx pod gets that access.
 {{- end }}
 
 {{/*
+Pod-spec line that turns off the service account token for a component that
+makes no Kubernetes API call. Pass (list $ "<values key>" <its values>).
+"<values key>.automountServiceAccountToken" (true or false) overrides it.
+Without an override, no line renders, so the service account decides, when
+the values show a possible user of the token: pod annotations (a secret
+injector such as the Vault agent refuses a pod without it), or the token path.
+Cloud workload identities use a separate token volume or a metadata server.
+*/}}
+{{- define "onyx.automountServiceAccountToken" -}}
+{{- $ctx := index . 0 -}}
+{{- $values := index . 2 | default dict -}}
+{{- $override := toString $values.automountServiceAccountToken | replace "<nil>" "" -}}
+{{- if has $override (list "true" "false") -}}
+automountServiceAccountToken: {{ $override }}
+{{- else if $override -}}
+{{- fail (printf "%s.automountServiceAccountToken must be true, false or empty, not %q" (index . 1) $override) -}}
+{{- else if not (or $values.podAnnotations (contains "kubernetes.io/serviceaccount" (toJson (list $values $ctx.Values.configMap)))) -}}
+automountServiceAccountToken: false
+{{- end -}}
+{{- end }}
+
+{{/*
 Render a container securityContext. Kubernetes rejects
 allowPrivilegeEscalation=false alongside privileged or CAP_SYS_ADMIN, so the
 default is dropped when an override asks for either.
@@ -130,15 +152,41 @@ Set secret name
 Create env vars from secrets (global secrets only — skips entries with allPods: false)
 */}}
 {{- define "onyx.envSecrets" -}}
-    {{- range $secretSuffix, $secretContent := .Values.auth }}
+{{- include "onyx.envSecretsExcept" (dict "auth" .Values.auth "except" list) }}
+{{- end }}
+
+{{/*
+The global secrets for the web server and the model servers, which use no data
+store, sign-in or email credential. Entries that a deployment adds under auth
+stay, for example a model registry token.
+*/}}
+{{- define "onyx.envSecretsNonBackend" -}}
+{{- $backendOnly := list
+    "POSTGRES_USER" "POSTGRES_PASSWORD"
+    "DB_READONLY_USER" "DB_READONLY_PASSWORD"
+    "REDIS_PASSWORD"
+    "S3_AWS_ACCESS_KEY_ID" "S3_AWS_SECRET_ACCESS_KEY"
+    "OPENSEARCH_ADMIN_USERNAME" "OPENSEARCH_ADMIN_PASSWORD"
+    "OAUTH_CLIENT_ID" "OAUTH_CLIENT_SECRET"
+    "SMTP_PASS"
+    "USER_AUTH_SECRET" }}
+{{- include "onyx.envSecretsExcept" (dict "auth" .Values.auth "except" $backendOnly) }}
+{{- end }}
+
+{{- define "onyx.envSecretsExcept" -}}
+    {{- $except := .except }}
+    {{- range $secretSuffix, $secretContent := .auth }}
     {{- $allPods := or (not (hasKey $secretContent "allPods")) (ne (toString $secretContent.allPods) "false") }}
     {{- if and (ne $secretSuffix "metricsAuth") (ne (toString $secretContent.enabled) "false") ($secretContent.secretKeys) $allPods }}
     {{- range $name, $key := $secretContent.secretKeys }}
-- name: {{ $name | upper | replace "-" "_" | quote }}
+    {{- $envName := $name | upper | replace "-" "_" }}
+    {{- if not (has $envName $except) }}
+- name: {{ $envName | quote }}
   valueFrom:
     secretKeyRef:
       name: {{ include "onyx.secretName" $secretContent }}
       key: {{ default $name $key }}
+    {{- end }}
     {{- end }}
     {{- end }}
     {{- end }}

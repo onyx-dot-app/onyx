@@ -12,6 +12,7 @@ import pytest
 from sqlalchemy import String, cast, select, text, update
 from sqlalchemy.orm import Session
 
+from onyx.agents.models import CompactionCheckpoint
 from onyx.cache.factory import get_cache_backend
 from onyx.chat.chat_processing_checker import ChatTurnAdmission
 from onyx.configs.constants import (
@@ -27,6 +28,7 @@ from onyx.db.chat import (
     get_or_create_root_message,
     save_chat_artifact,
 )
+from onyx.db.chat_response import save_summary__no_commit
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import (
     ChatArtifact,
@@ -533,3 +535,35 @@ def test_only_a_latest_page_or_shared_load_lists_the_files(
         ),
     ):
         assert [file.path for file in detail.published_files or []] == ["/w/a.md"]
+
+
+def test_a_response_with_a_summary_under_it_is_marked_compacted(
+    db_session: Session, owner: User
+) -> None:
+    """A summary under a response, such as the compaction before the prompt
+    cache expires, marks that response. The summary row is not a message."""
+    chat = _new_chat(db_session, owner)
+    question = _add(
+        db_session, get_or_create_root_message(chat.id, db_session), MessageType.USER
+    )
+    compacted = _add(db_session, question, MessageType.ASSISTANT)
+    save_summary__no_commit(
+        db_session,
+        compacted,
+        CompactionCheckpoint(summary="Summary", covered_through_message_id="chat:1"),
+    )
+    db_session.commit()
+    latest = _add(
+        db_session, _add(db_session, compacted, MessageType.USER), MessageType.ASSISTANT
+    )
+
+    detail = chat_backend.get_chat_session(chat.id, user=owner, db_session=db_session)
+
+    flags = {
+        message.message_id: message.context_compacted for message in detail.messages
+    }
+    assert flags[compacted.id] is True
+    assert flags[latest.id] is False
+    assert MessageType.SUMMARY not in {
+        message.message_type for message in detail.messages
+    }

@@ -594,6 +594,7 @@ export default function MultiModelResponseView({
       nodeId: response.nodeId,
       messageId: response.messageId,
       currentFeedback: response.currentFeedback,
+      contextCompacted: response.contextCompacted,
       llmManager,
       otherMessagesCanSwitchTo,
       onMessageSelection,

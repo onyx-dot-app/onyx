@@ -3419,6 +3419,19 @@ def find_summary_for_ancestry(
     )
 
 
+def compacted_response_ids(db_session: Session, session_id: UUID) -> set[int]:
+    """The session's responses that have a context summary saved under them:
+    the response compacted its context, or the chat compacted it after the
+    response (`chat/cache_expiry.py`)."""
+    parent_ids = db_session.scalars(
+        select(ChatMessage.parent_message_id).where(
+            ChatMessage.chat_session_id == session_id,
+            ChatMessage.message_type == MessageType.SUMMARY,
+        )
+    )
+    return {parent_id for parent_id in parent_ids if parent_id is not None}
+
+
 def checkpoint_from_summary(message: ChatMessage | None) -> CompactionCheckpoint | None:
     if message is None:
         return None

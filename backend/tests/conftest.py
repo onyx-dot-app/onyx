@@ -65,7 +65,7 @@ def enterprise_audit(
     from ee.onyx.utils import tier
     from onyx.server.settings.models import Tier
 
-    monkeypatch.setattr(tier, "get_tier", lambda tenant_id=None: Tier.ENTERPRISE)  # noqa: ARG005
+    monkeypatch.setattr(tier, "get_tier", lambda: Tier.ENTERPRISE)
     monkeypatch.setattr(ee_audit, "record_event", lambda *_args: None)
     monkeypatch.setattr(ee_credential_audit, "record_event", lambda *_args: None)
     ee_audit._tier_cache.clear()
