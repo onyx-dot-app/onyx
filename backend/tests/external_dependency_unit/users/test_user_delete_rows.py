@@ -1,7 +1,8 @@
 """Deleting a user removes that user's rows, keeps what they shared, and leaves
 every other user alone."""
 
-from collections.abc import Generator
+from collections.abc import Callable, Generator
+from contextlib import suppress
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
@@ -11,6 +12,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from onyx.auth.invited_users import get_invited_users, write_invited_users
+from onyx.configs.constants import KV_USER_STORE_KEY
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import PersonaSharePermission
 from onyx.db.models import (
@@ -24,10 +26,9 @@ from onyx.db.models import (
     User__UserGroup,
 )
 from onyx.db.users import delete_user_from_db
-from tests.external_dependency_unit.conftest import (
-    create_test_user,
-    delete_test_users_and_owned_rows,
-)
+from onyx.key_value_store.factory import get_kv_store
+from onyx.key_value_store.interface import KvKeyNotFoundError
+from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.db.agent_sharing_helpers import (
     create_test_persona,
     share_persona_with_user,
@@ -50,48 +51,97 @@ class _Owned(BaseModel):
     persona_id: int
 
 
-def _create_owned(db_session: Session) -> _Owned:
-    user = create_test_user(db_session, "delete-rows")
-    document_set = DocumentSet(name=f"delete-rows-{uuid4().hex}", user_id=user.id)
-    db_session.add_all(
-        [
-            document_set,
-            SamlAccount(
-                user_id=user.id,
-                encrypted_cookie=uuid4().hex,
-                expires_at=datetime.now(UTC),
-            ),
-            OAuthAccount(
-                user_id=user.id,
-                oauth_name="google",
-                account_id=uuid4().hex,
-                account_email=user.email,
-                access_token="access",
-                refresh_token="",
-            ),
-        ]
-    )
-    db_session.commit()
-    persona = create_test_persona(db_session, user)
-    return _Owned(
-        user_id=user.id,
-        email=user.email,
-        document_set_id=document_set.id,
-        persona_id=persona.id,
-    )
+@pytest.fixture
+def invitations() -> Generator[None, None, None]:
+    """Restores the invitation list, which can be absent."""
+    store = get_kv_store()
+    try:
+        before = store.load(KV_USER_STORE_KEY)
+    except KvKeyNotFoundError:
+        before = None
+    try:
+        yield
+    finally:
+        if before is not None:
+            store.store(KV_USER_STORE_KEY, before)
+        else:
+            with suppress(KvKeyNotFoundError):
+                store.delete(KV_USER_STORE_KEY)
 
 
 @pytest.fixture
-def two_users(db_session: Session) -> Generator[tuple[_Owned, _Owned], None, None]:
-    """Two users who each own a document set and an agent, and share both with
-    the other. Both are invited."""
-    invited_before = get_invited_users()
-    pair = _create_owned(db_session), _create_owned(db_session)
+def make_owner(
+    db_session: Session, make_test_user: MakeTestUser
+) -> Generator[Callable[[], _Owned], None, None]:
+    """Makes a user with a SAML and an OAuth account, who owns a document set
+    and an agent. `make_test_user` deletes the user after this teardown."""
+    user_ids: list[UUID] = []
+    document_set_ids: list[int] = []
+    persona_ids: list[int] = []
+
+    def make() -> _Owned:
+        user = make_test_user("delete-rows")
+        user_ids.append(user.id)
+        document_set = DocumentSet(name=f"delete-rows-{uuid4().hex}", user_id=user.id)
+        db_session.add_all(
+            [
+                document_set,
+                SamlAccount(
+                    user_id=user.id,
+                    encrypted_cookie=uuid4().hex,
+                    expires_at=datetime.now(UTC),
+                ),
+                OAuthAccount(
+                    user_id=user.id,
+                    oauth_name="google",
+                    account_id=uuid4().hex,
+                    account_email=user.email,
+                    access_token="access",
+                    refresh_token="",
+                ),
+            ]
+        )
+        db_session.commit()
+        document_set_ids.append(document_set.id)
+        persona = create_test_persona(db_session, user)
+        persona_ids.append(persona.id)
+        return _Owned(
+            user_id=user.id,
+            email=user.email,
+            document_set_id=document_set.id,
+            persona_id=persona.id,
+        )
+
+    try:
+        yield make
+    finally:
+        db_session.rollback()
+        for statement in (
+            delete(DocumentSet__User).where(
+                DocumentSet__User.document_set_id.in_(document_set_ids)
+            ),
+            delete(DocumentSet).where(DocumentSet.id.in_(document_set_ids)),
+            delete(Persona__User).where(Persona__User.persona_id.in_(persona_ids)),
+            delete(Persona).where(Persona.id.in_(persona_ids)),
+            delete(SamlAccount).where(SamlAccount.user_id.in_(user_ids)),
+        ):
+            db_session.execute(statement)
+        db_session.commit()
+
+
+@pytest.fixture
+def two_users(
+    db_session: Session,
+    make_owner: Callable[[], _Owned],
+    invitations: None,  # noqa: ARG001
+) -> tuple[_Owned, _Owned]:
+    """Two owners who share their document set and agent with each other. Both
+    are invited."""
+    pair = make_owner(), make_owner()
     for owner, viewer in (pair, pair[::-1]):
-        persona = db_session.get_one(Persona, owner.persona_id)
         share_persona_with_user(
             db_session,
-            persona,
+            db_session.get_one(Persona, owner.persona_id),
             db_session.get_one(User, viewer.user_id),
             PersonaSharePermission.VIEWER,
         )
@@ -101,35 +151,8 @@ def two_users(db_session: Session) -> Generator[tuple[_Owned, _Owned], None, Non
             )
         )
     db_session.commit()
-    write_invited_users([*invited_before, *(user.email for user in pair)])
-
-    yield pair
-
-    db_session.rollback()
-    write_invited_users(invited_before)
-    document_set_ids = [user.document_set_id for user in pair]
-    persona_ids = [user.persona_id for user in pair]
-    db_session.execute(
-        delete(DocumentSet__User).where(
-            DocumentSet__User.document_set_id.in_(document_set_ids)
-        )
-    )
-    db_session.execute(delete(DocumentSet).where(DocumentSet.id.in_(document_set_ids)))
-    db_session.execute(
-        delete(Persona__User).where(Persona__User.persona_id.in_(persona_ids))
-    )
-    db_session.execute(delete(Persona).where(Persona.id.in_(persona_ids)))
-    db_session.execute(
-        delete(SamlAccount).where(
-            SamlAccount.user_id.in_([user.user_id for user in pair])
-        )
-    )
-    db_session.commit()
-    delete_test_users_and_owned_rows(
-        db_session,
-        [user.user_id for user in pair],
-        [user.email for user in pair],
-    )
+    write_invited_users([*get_invited_users(), *(user.email for user in pair)])
+    return pair
 
 
 def test_deleting_a_user_touches_only_their_rows(

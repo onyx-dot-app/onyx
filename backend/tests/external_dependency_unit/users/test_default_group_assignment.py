@@ -1,7 +1,7 @@
 """A new user joins the default group for their role, in the transaction that
 creates the user."""
 
-from collections.abc import Callable, Generator
+from collections.abc import Callable
 from unittest.mock import patch
 from uuid import UUID
 
@@ -17,31 +17,17 @@ from onyx.db.users import (
     DEFAULT_BASIC_GROUP_NAME,
     assign_user_to_default_groups__no_commit,
 )
-from tests.external_dependency_unit.conftest import (
-    create_test_user,
-    delete_test_users_and_owned_rows,
-)
+from tests.external_dependency_unit.conftest import MakeTestUser
 
 _MakeUser = Callable[[AccountType], User]
 
 
 @pytest.fixture
-def make_groupless_user(db_session: Session) -> Generator[_MakeUser, None, None]:
-    created: list[tuple[UUID, str]] = []
-
+def make_groupless_user(make_test_user: MakeTestUser) -> _MakeUser:
     def make(account_type: AccountType) -> User:
-        user = create_test_user(
-            db_session, "default-group", account_type, assign_default_group=False
-        )
-        created.append((user.id, user.email))
-        return user
+        return make_test_user("default-group", account_type, assign_default_group=False)
 
-    yield make
-    delete_test_users_and_owned_rows(
-        db_session,
-        [user_id for user_id, _ in created],
-        [email for _, email in created],
-    )
+    return make
 
 
 def _group_names(db_session: Session, user_id: UUID) -> list[str]:
