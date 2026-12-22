@@ -348,6 +348,10 @@ export class InputBar {
     await expect(this.textbox).toContainText(text);
   }
 
+  async expectNoText(text: string): Promise<void> {
+    await expect(this.textbox).not.toContainText(text);
+  }
+
   async expectTileCount(count: number): Promise<void> {
     await expect(this.tile).toHaveCount(count);
   }
