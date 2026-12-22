@@ -1,6 +1,6 @@
 ---
 title: "Service Status"
-description: "Monitor OpenSearch cluster health, search load and latency, data node resources, and index status"
+description: "Monitor OpenSearch cluster health, search activity, data nodes, indexes, background workers, and chat sandboxes"
 icon: "hard-drive"
 ---
 
@@ -8,7 +8,7 @@ import EnterpriseEditionInfo from "/snippets/enterprise-edition-info.mdx";
 
 <EnterpriseEditionInfo />
 
-The **Service Status** page shows the current health, search activity, data node resources, and index status of your OpenSearch cluster. Open **Admin Panel → Usage → Service Status** (`/admin/service-status`). The page requires full admin panel access and is available on self-hosted Business and Enterprise deployments.
+The **Service Status** page shows the health of your OpenSearch cluster, its background workers, and your chat sandboxes. Open **Admin Panel → Usage → Service Status** (`/admin/service-status`). The page requires full admin panel access and is available on self-hosted Enterprise Edition deployments.
 
 <Note>
   Service Status is not available on Onyx Cloud, or on deployments running without a document index (`DISABLE_VECTOR_DB=true`).
@@ -62,3 +62,47 @@ Open the **Issues & Recommendations** side panel using the panel toggle button b
 | **JVM heap high** | Warning | OpenSearch can reject requests when the JVM heap is full (85% or higher). Add memory or data nodes. |
 | **The search index is missing** | Critical | No index exists for the current search settings, so search returns nothing. Check OpenSearch logs and start a reindex from **Index Settings**. |
 | **Data nodes did not answer** | Critical | One or more data nodes did not respond to stats requests; their disk and memory are omitted. Verify all data nodes are running and click **Refresh**. |
+
+## Chat Sandbox
+
+The **Chat Sandbox** section shows whether chats get sandbox tools and where new sandboxes start. It replaces the separate Sandbox Status page of earlier versions. Old `/admin/sandbox` links open this page.
+
+<img
+  className="rounded-image"
+  src="/assets/deployment/service_status_sandbox.webp"
+  alt="The Chat Sandbox section of the Service Status page. It shows that chat has sandbox tools, the runtime, the sandbox backend, and two KVM nodes."
+/>
+
+The summary card shows:
+
+- **Sandbox Status**: **Tools Available** or **Tools Off**.
+- **Runtime**: the value of `SANDBOX_RUNTIME`.
+- **Sandbox Backend**: **Firecracker VMs**, **Containers**, or **None**. It shows where new sandboxes start.
+- **Live Nodes** and **VMs on Live Nodes**: the KVM nodes whose host agent reports, and the microVMs that run on them.
+
+When new sandboxes do not start on Firecracker, the card shows the reason:
+
+| Reason | What to do |
+| --- | --- |
+| The sandbox runtime is not Firecracker | Set `SANDBOX_RUNTIME` to `auto` or `firecracker` on a cluster with KVM nodes. |
+| No sandbox template is set | Set `SANDBOX_FC_TEMPLATE` to the sandbox template version for your deployment. |
+| No sandbox node is registered | Add KVM nodes with the label `onyx.app/kvm=true`. |
+| No live sandbox node has the sandbox template | Check the host agent pods and their reports. |
+| Every live sandbox node with the template is draining | A draining node takes no new sandboxes. Wait for the drain to end, or add nodes. |
+| Unable to read the sandbox node state | Check the backend logs and the cache connection. |
+
+With the `auto` runtime and a container backend, new sandboxes start as containers while Firecracker cannot serve them. With the `pod` or `off` runtime, the section hides the node list.
+
+The **Sandbox Nodes** list shows each registered KVM node:
+
+| Field or badge | Description |
+| --- | --- |
+| **Live** / **Not Reporting** | Whether the host agent reported within `SANDBOX_FC_NODE_REPORT_TIMEOUT_SECONDS` (default 180 seconds). |
+| **Draining** | The node takes no new sandboxes. |
+| **Template Ready** / **No Template** | Whether the node has the configured sandbox template. |
+| **Last Report** | Time since the host agent's last report, or **No report yet**. |
+| **VMs** | Running microVMs, against the node's VM cap when one is set. |
+
+Click **Refresh** in the page header to read the sandbox status again. If a read fails, the page keeps the last status and tries again every 20 seconds.
+
+For setup, see [Choose your setup](/deployment/getting_started/choose_your_setup) and [Firecracker on Kubernetes](/deployment/kubernetes/craft-firecracker).
