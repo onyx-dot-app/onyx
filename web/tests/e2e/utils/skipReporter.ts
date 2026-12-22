@@ -36,10 +36,7 @@ export default class SkipReporter implements Reporter {
       const name = [relative(E2E_DIR, test.location.file), ...titles].join(
         " › "
       );
-      const expected = Object.keys(EXPECTED_SKIPS).some((key) =>
-        name.startsWith(key)
-      );
-      return expected ? [] : [`${name} (${reason})`];
+      return name in EXPECTED_SKIPS ? [] : [`${name} (${reason})`];
     });
     if (unexpected.length === 0) return {};
 
