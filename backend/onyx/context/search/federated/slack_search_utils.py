@@ -234,7 +234,7 @@ def extract_date_range_from_query(
         return default_search_days
 
 
-def matches_exclude_pattern(channel_name: str, patterns: list[str]) -> bool:
+def matches_channel_pattern(channel_name: str, patterns: list[str]) -> bool:
     if not patterns:
         return False
 
@@ -246,6 +246,30 @@ def matches_exclude_pattern(channel_name: str, patterns: list[str]) -> bool:
             return True
 
     return False
+
+
+def is_match_in_channel_scope(
+    match_channel: dict[str, Any], entities: dict[str, Any]
+) -> bool:
+    """Whether the connector config allows a search result's channel.
+
+    The query filter only narrows the search: it is empty when no configured
+    channel resolves, and it cannot express a pattern without the channel list.
+    ``include_dm`` adds direct messages to a channel list, not other channels.
+    """
+    channel_name = match_channel.get("name") or ""
+    if matches_channel_pattern(channel_name, entities.get("exclude_channels") or []):
+        return False
+    if entities.get("search_all_channels", True):
+        return True
+    is_direct_message = bool(
+        match_channel.get("is_im")
+        or match_channel.get("is_mpim")
+        or (match_channel.get("id") or "").startswith("D")
+    )
+    if is_direct_message:
+        return bool(entities.get("include_dm"))
+    return matches_channel_pattern(channel_name, entities.get("channels") or [])
 
 
 def build_channel_query_filter(
@@ -273,7 +297,7 @@ def build_channel_query_filter(
         excluded_channels = [
             ch
             for ch in available_channels
-            if matches_exclude_pattern(ch, entities.exclude_channels)
+            if matches_channel_pattern(ch, entities.exclude_channels)
         ]
         normalized_excluded = [ch.lstrip("#") for ch in excluded_channels]
 
@@ -304,7 +328,7 @@ def build_channel_query_filter(
         included_channels = [
             ch
             for ch in included_channels
-            if not matches_exclude_pattern(ch, entities.exclude_channels)
+            if not matches_channel_pattern(ch, entities.exclude_channels)
         ]
 
     if not included_channels:
@@ -440,7 +464,7 @@ def validate_channel_references(
                     )
 
             if parsed_entities.exclude_channels:
-                if matches_exclude_pattern(
+                if matches_channel_pattern(
                     channel_name, parsed_entities.exclude_channels
                 ):
                     raise ValueError(

@@ -112,10 +112,12 @@ chunks like any other lane.
 **Entity config.** Channel filters, DM inclusion and the default search window
 come from `FederatedConnector.config`. Search does not read the `entities`
 column on `FederatedConnector__DocumentSet`; the document-set API only stores
-and returns it. On the `SearchTool` path the config shapes only the Slack query
+and returns it. On the `SearchTool` path the config shapes the Slack query
 string (`context/search/federated/slack_search_utils.py:build_channel_query_filter`)
-and the extra DM queries in `slack_retrieval`. It does not filter results by
-channel type ([[#slack-results-have-no-acl]]). The admin form shows the fields
+and the extra DM queries in `slack_retrieval`. `query_slack` then drops each
+result whose channel name the config does not allow
+(`context/search/federated/slack_search_utils.py:is_match_in_channel_scope`).
+It does not filter results by channel type ([[#slack-results-have-no-acl]]). The admin form shows the fields
 of `federated_connectors/slack/federated_connector.py:SlackFederatedConnector.entities_schema`,
 and search parses the stored config with
 `federated_connectors/slack/models.py:SlackEntities`. A new config field needs
@@ -201,10 +203,11 @@ both.
 - **Part of the connector config has no effect in chat.**
   `SearchTool._run_slack_search` passes `team_id=None` to `slack_retrieval`,
   so it loads no channel metadata. Without it, the `include_private_channels`,
-  `include_dm` and `include_group_dm` post-filter does not run, glob channel
-  patterns match no channel, and `exclude_channels` with
-  `search_all_channels` adds no exclusion. A web user's token then returns
-  every channel type that the token can read. The registry path
+  `include_dm` and `include_group_dm` post-filter does not run, and the Slack
+  query does not narrow by glob patterns or by `exclude_channels`. Results
+  outside the configured channels are still dropped, but only after Slack has
+  applied the message limit, so a search can return fewer results. A web user's
+  token returns every channel type that the token can read. The registry path
   (`SlackFederatedConnector.search`) looks up `team_id`, but nothing calls it.
 - **The EE Search page never returns Slack results.** It calls
   `search_pipeline` directly, so it reaches only the registry path, which skips
