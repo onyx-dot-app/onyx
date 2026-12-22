@@ -164,6 +164,9 @@ SPACE_PERMISSION_OPERATION_READ = "read"
 SPACE_PERMISSION_SUBJECT_TYPE_USER = "user"
 SPACE_PERMISSION_SUBJECT_TYPE_GROUP = "group"
 
+# Principal of a v2 Cloud space permission that stands for anonymous access.
+_CLOUD_ANONYMOUS_PRINCIPAL = ("access-class", "ANONYMOUS")
+
 
 class Confcloud77618Error(Exception):
     """Signal to the perm-sync caller that the ancestor-restrictions
@@ -280,6 +283,10 @@ class _OnyxConfluence:
         # failed", so we don't keep retrying every space-permissions sync.
         self._server_version: tuple[int, int] | None = None
         self._server_version_probed: bool = False
+
+        # Cloud users and groups by (principal type, id). The same few groups
+        # occur in most spaces. None means Confluence has no such principal.
+        self._cloud_principals: dict[tuple[str, str], dict[str, Any] | None] = {}
 
     def _renew_credentials(self) -> tuple[dict[str, Any], bool]:
         """credential_json - the current json credentials
@@ -447,7 +454,7 @@ class _OnyxConfluence:
         limit: int = 50,
     ) -> Iterator[dict[str, str]]:
         """
-        Retrieve spaces from Confluence using v2 API (Cloud) or v1 API (Server/fallback).
+        Retrieve spaces from Confluence using v2 API (Cloud) or v1 API (Data Center).
 
         Args:
             space_keys: Optional list of space keys to filter by
@@ -457,11 +464,11 @@ class _OnyxConfluence:
             Space dictionaries with keys: id, key, name, type, status, etc.
 
         Note:
-            For Cloud instances, attempts v2 API first. If v2 returns 404,
-            automatically falls back to v1 API for compatibility with older instances.
+            Cloud falls back to v1 when v2 returns 404, or refuses a scoped token
+            (see ``_can_fall_back_to_v1``).
         """
         # Determine API version once
-        use_v2 = self._is_cloud and not self.scoped_token
+        use_v2 = self._is_cloud
         base_url = (
             self._v2_path(_CONFLUENCE_SPACES_API_V2)
             if use_v2
@@ -476,9 +483,14 @@ class _OnyxConfluence:
                 space_keys,
             )
         except HTTPError as e:
-            if e.response.status_code == 404 and use_v2:
+            # v2 answers a wrong token with 404. v1 then answers 403, which
+            # says what is wrong.
+            if use_v2 and (
+                e.response.status_code == 404 or self._can_fall_back_to_v1(e)
+            ):
                 logger.warning(
-                    "v2 spaces API returned 404, falling back to v1 API. This may indicate an older Confluence Cloud instance."
+                    "v2 spaces API returned %s, falling back to v1 API.",
+                    e.response.status_code,
                 )
                 # Fallback to v1
                 yield from self._paginate_spaces_for_endpoint(
@@ -486,6 +498,158 @@ class _OnyxConfluence:
                 )
             else:
                 raise
+
+    def _can_fall_back_to_v1(self, error: HTTPError) -> bool:
+        """Whether to read a Cloud space with v1 after this v2 error.
+
+        v2 needs the ``read:space:confluence`` scope, which a scoped API token
+        can lack. Atlassian removed the v1 space endpoints (HTTP 410) for every
+        other credential, but still serves them to scoped tokens."""
+        return (
+            self.scoped_token
+            and error.response is not None
+            and error.response.status_code in (401, 403, 404)
+        )
+
+    def _get_v2_page(self, url: str) -> dict[str, Any]:
+        page = self._call_with_retries(
+            lambda confluence: confluence.get(url), retry_forbidden=False
+        )
+        if not isinstance(page, dict) or not isinstance(page.get("results"), list):
+            raise ConfluenceRetriesExhaustedError(
+                f"Confluence returned no results list for {url}.",
+                last_status_code=None,
+            )
+        return page
+
+    def _get_v2_results(self, path: str) -> list[dict[str, Any]]:
+        """Every result of a v2 collection."""
+        results: list[dict[str, Any]] = []
+        url: str | None = self._v2_path(path)
+        while url:
+            page = self._get_v2_page(url)
+            results.extend(page["results"])
+            next_link = (page.get("_links") or {}).get("next")
+            url = self._v2_path(next_link) if next_link and page["results"] else None
+        return results
+
+    def _get_space_v2(self, space_key: str) -> dict[str, Any]:
+        for space in self._get_v2_results(
+            f"{_CONFLUENCE_SPACES_API_V2}?keys={quote(space_key, safe='')}"
+        ):
+            # Confluence matches keys without case.
+            if str(space.get("key")).casefold() == space_key.casefold():
+                return space
+        raise ConfluenceSpaceNotFoundError(
+            f"No space with the key {space_key} is visible to the credential."
+        )
+
+    def get_cloud_space(self, space_key: str) -> dict[str, Any] | None:
+        """Raises ``ConfluenceSpaceNotFoundError`` when v2 lists no such space."""
+        try:
+            return self._get_space_v2(space_key)
+        except HTTPError as e:
+            if not self._can_fall_back_to_v1(e):
+                raise
+        return self.get_space(space_key)
+
+    def get_cloud_space_permissions(self, space_key: str) -> list[dict[str, Any]]:
+        """Who can view a Cloud space, in the shape of the v1 ``permissions``
+        expand: ``operation``, ``anonymousAccess`` and ``subjects``.
+
+        v2 gives only ids, so users and groups are looked up: permission sync
+        identifies a user by email and a group by name. A principal of an
+        unknown type, or one that Confluence cannot find, gives no access. Any
+        other lookup error raises.
+        """
+        try:
+            space_id = quote(str(self._get_space_v2(space_key)["id"]), safe="")
+            assignments = self._get_v2_results(
+                f"{_CONFLUENCE_SPACES_API_V2}/{space_id}/permissions"
+                f"?limit={_CONFLUENCE_SPACES_API_V2_MAX_LIMIT}"
+            )
+        except HTTPError as e:
+            if not self._can_fall_back_to_v1(e):
+                raise
+            space: dict[str, Any] | None = self.get_space(
+                space_key=space_key, expand="permissions"
+            )
+            if space is None:
+                raise ConfluenceRetriesExhaustedError(
+                    f"Confluence returned no body for space {space_key}.",
+                    last_status_code=None,
+                )
+            return space.get("permissions", [])
+
+        permissions = (
+            self._to_v1_view_permission(assignment, space_key)
+            for assignment in assignments
+        )
+        return [permission for permission in permissions if permission is not None]
+
+    def _to_v1_view_permission(
+        self, assignment: dict[str, Any], space_key: str
+    ) -> dict[str, Any] | None:
+        """None for an assignment that lets no one view the space."""
+        operation = assignment.get("operation") or {}
+        # Every other space permission needs the view permission, so the other
+        # operations add no one.
+        if (operation.get("key"), operation.get("targetType")) != (
+            SPACE_PERMISSION_OPERATION_READ,
+            SPACE_PERMISSION_TARGET_TYPE_SPACE,
+        ):
+            return None
+        permission: dict[str, Any] = {
+            "operation": {
+                "operation": SPACE_PERMISSION_OPERATION_READ,
+                "targetType": SPACE_PERMISSION_TARGET_TYPE_SPACE,
+            },
+            "anonymousAccess": False,
+        }
+        principal = assignment.get("principal") or {}
+        kind, principal_id = principal.get("type"), principal.get("id")
+        if (kind, principal_id) == _CLOUD_ANONYMOUS_PRINCIPAL:
+            return {**permission, "anonymousAccess": True}
+        if principal_id and kind in (
+            SPACE_PERMISSION_SUBJECT_TYPE_USER,
+            SPACE_PERMISSION_SUBJECT_TYPE_GROUP,
+        ):
+            subject = self._get_cloud_principal(kind, principal_id)
+            if subject is not None:
+                return {**permission, "subjects": {kind: {"results": [subject]}}}
+        logger.warning(
+            "Ignoring view access to Confluence space %s: unknown principal %s",
+            space_key,
+            principal,
+        )
+        return None
+
+    def _get_cloud_principal(
+        self, kind: str, principal_id: str
+    ) -> dict[str, Any] | None:
+        """The v1 user or group with this id, or None on 404. Cached."""
+        cache_key = (kind, principal_id)
+        if cache_key not in self._cloud_principals:
+            encoded_id = quote(principal_id, safe="")
+            path = (
+                f"rest/api/user?accountId={encoded_id}"
+                if kind == SPACE_PERMISSION_SUBJECT_TYPE_USER
+                else f"rest/api/group/by-id?id={encoded_id}"
+            )
+            try:
+                principal = self.get(path)
+            except HTTPError as e:
+                if e.response is None or e.response.status_code != 404:
+                    raise
+                principal = None
+            else:
+                if not isinstance(principal, dict):
+                    raise ConfluenceRetriesExhaustedError(
+                        f"Confluence returned no body for {kind} {principal_id}.",
+                        last_status_code=None,
+                    )
+            self._cloud_principals[cache_key] = principal
+        return self._cloud_principals[cache_key]
 
     def _probe_connection(
         self,
@@ -499,7 +663,7 @@ class _OnyxConfluence:
             credentials, _ = self._renew_credentials()
 
         # A scoped token probes the same way: its client already targets the
-        # api.atlassian.com gateway URL, and the spaces call uses v1 for it.
+        # api.atlassian.com gateway URL.
         # Initialize connection with probe timeout settings
         self._confluence = self._initialize_connection_helper(
             credentials, **merged_kwargs
@@ -1490,8 +1654,7 @@ class ConfluenceSearchVariant(str, Enum):
 class ConfluenceSpacePermissionsVariant(str, Enum):
     """API of a space-permissions read. Each needs different rights.
 
-    ``cloud`` (``get_space?expand=permissions``) lists subjects only for a space
-    admin. ``dc_rest`` (DC 9.1+) needs admin rights and returns 500 without them.
+    ``cloud`` reads the v2 space permissions, then each user and group. ``dc_rest`` (DC 9.1+) needs admin rights and returns 500 without them.
     ``dc_jsonrpc`` (older DC) needs the Remote API on and WebSudo off.
     """
 
@@ -1586,8 +1749,8 @@ class ConfluenceSourceOperations(SourceOperations):
     )
     def probe_site(self, *, variant: ConfluenceProbeVariant) -> None:
         """Proves the credential works for the site. Scoped tokens resolve the
-        cloud id (tenant_info) and read one space over v1; other tokens read
-        one space. Raises on failure."""
+        cloud id (tenant_info) and read one space through the gateway; other
+        tokens read one space. Raises on failure."""
         scoped = self._binding().scoped_token
         if (variant == ConfluenceProbeVariant.SCOPED) != scoped:
             raise ValueError(
@@ -1616,8 +1779,7 @@ class ConfluenceSourceOperations(SourceOperations):
         limit: int = 50,
         fast: bool = False,
     ) -> Iterator[dict[str, Any]]:
-        """Yields the visible spaces (v2 API on Cloud without a scoped token,
-        else v1)."""
+        """Yields the visible spaces (v2 API on Cloud, v1 on Data Center)."""
         return self._client(fast=fast).retrieve_confluence_spaces(
             space_keys=space_keys, limit=limit
         )
@@ -1630,8 +1792,13 @@ class ConfluenceSourceOperations(SourceOperations):
         """Raises ``ConfluenceSpaceNotFoundError`` if the space does not exist
         or the credential cannot read it, and ``ConfluenceRetriesExhaustedError``
         when every retry failed or Confluence returned no body."""
+        client = self._client(fast=fast)
         try:
-            space: dict[str, Any] | None = self._client(fast=fast).get_space(space_key)
+            space: dict[str, Any] | None = (
+                client.get_cloud_space(space_key)
+                if self._binding().is_cloud
+                else client.get_space(space_key)
+            )
         except ApiError as e:
             raise ConfluenceSpaceNotFoundError(str(e)) from e
         if space is None:
@@ -1868,12 +2035,13 @@ class ConfluenceSourceOperations(SourceOperations):
         space_key: str,
         fast: bool = False,
     ) -> list[dict[str, Any]]:
-        """Returns the raw permission entries of a space, in the shape of the
-        variant's API.
+        """Returns the permission entries of a space, in the shape of the
+        variant's API. ``cloud`` returns the view permissions in the v1 shape
+        (see ``get_cloud_space_permissions``).
 
         ``cloud`` raises ``ConfluenceSpaceNotFoundError`` when the space is not
-        visible and ``RuntimeError`` when every retry failed (repeated 403 or
-        429). ``dc_rest`` raises ``ConfluenceRestSpacePermissionsNotAvailableError``
+        visible and ``RuntimeError`` when every retry failed (repeated 403 on
+        a user or group, or 429). ``dc_rest`` raises ``ConfluenceRestSpacePermissionsNotAvailableError``
         on 404 and ``InsufficientPermissionsError`` on 500 (CONFSERVER-99908).
         ``dc_jsonrpc`` raises ``ConnectorValidationError`` on a non-JSON 200
         (WebSudo).
@@ -1887,18 +2055,9 @@ class ConfluenceSourceOperations(SourceOperations):
         client = self._client(fast=fast)
         if variant == ConfluenceSpacePermissionsVariant.CLOUD:
             try:
-                space: dict[str, Any] | None = client.get_space(
-                    space_key=space_key, expand="permissions"
-                )
+                return client.get_cloud_space_permissions(space_key)
             except ApiError as e:
                 raise ConfluenceSpaceNotFoundError(str(e)) from e
-            if space is None:
-                raise ConfluenceRetriesExhaustedError(
-                    f"Confluence returned no body for space {space_key}.",
-                    last_status_code=None,
-                )
-            permissions: list[dict[str, Any]] = space.get("permissions", [])
-            return permissions
         if variant == ConfluenceSpacePermissionsVariant.DC_REST:
             return client.get_all_space_permissions_server_rest(space_key=space_key)
         return client.get_all_space_permissions_server(space_key=space_key)
