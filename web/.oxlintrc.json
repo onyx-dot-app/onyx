@@ -168,6 +168,29 @@
       }
     },
     {
+      "files": ["**/*.test.ts", "**/*.test.tsx"],
+      "plugins": ["jest"],
+      "rules": {
+        "jest/expect-expect": [
+          "error",
+          // Includes the test helpers that assert, such as `expectRequest`.
+          { "assertFunctionNames": ["expect", "expect*"] }
+        ],
+        "jest/no-commented-out-tests": "error",
+        // It also rejects an assertion in a loop or in a mock.
+        "jest/no-conditional-expect": "off",
+        "jest/no-focused-tests": "error",
+        "jest/no-identical-title": "error",
+        "jest/no-standalone-expect": "error",
+        // `require-test-skip-reason` accepts a skip that has a reason.
+        "jest/no-disabled-tests": "off",
+        // Tests that only check that a call throws need no message.
+        "jest/require-to-throw-message": "off",
+        // It does not recognize a promise that a test awaits later.
+        "jest/valid-expect": "off"
+      }
+    },
+    {
       "files": ["tests/e2e/**"],
       "rules": {
         "anti-slop/no-late-network-wait-in-tests": "error"
