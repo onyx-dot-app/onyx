@@ -478,6 +478,7 @@ from placement. A failed companion build leaves the standard template available.
 
 The browser user keeps the blank profile under `/run` until Chrome closes. It then copies the
 profile into the session on scratch before the archive runs. A failed flush prevents idle eviction.
+Clear browser data sends `BrowserStop` with `discard_profile`, so the guest deletes that profile instead of copying it.
 Allow space for a second template and for the live profile in guest memory. Keep the flag off
 until you validate HTTPS trust, memory limits and browser process state across restores on your image.
 
