@@ -32,7 +32,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.expression import null
 
@@ -1600,6 +1600,65 @@ def get_unchanged_document_ids(
         for doc_id, stored_updated_at, stored_size in rows
         if (stored_updated_at, stored_size) == listed[doc_id]
     }
+
+
+def get_content_indexed_document_ids(
+    db_session: Session,
+    connector_id: int,
+    credential_id: int,
+    document_ids: Collection[str],
+) -> set[str]:
+    """Listing-only user pairs (personal index, stack B). Of the listed
+    documents, those that the live content pair of the same template indexed
+    and that this pair does not hold as indexed yet. The version is not
+    compared: the user pair never fetches, and the content pair keeps the
+    content current. A document with no chunk count is left out, because the
+    metadata sync cannot update its chunks."""
+    if not document_ids:
+        return set()
+    content_pair = aliased(ConnectorCredentialPair)
+    content_row = aliased(DocumentByConnectorCredentialPair)
+    own_row = aliased(DocumentByConnectorCredentialPair)
+    indexed_by_content_pair = (
+        select(1)
+        .select_from(content_row)
+        .join(
+            content_pair,
+            and_(
+                content_pair.connector_id == content_row.connector_id,
+                content_pair.credential_id == content_row.credential_id,
+            ),
+        )
+        .where(
+            content_row.id == DbDocument.id,
+            content_row.connector_id == connector_id,
+            content_row.has_been_indexed.is_(True),
+            content_pair.role == CCPairRole.CONTENT,
+            content_pair.status != ConnectorCredentialPairStatus.DELETING,
+        )
+        .exists()
+    )
+    held_as_indexed = (
+        select(1)
+        .select_from(own_row)
+        .where(
+            own_row.id == DbDocument.id,
+            own_row.connector_id == connector_id,
+            own_row.credential_id == credential_id,
+            own_row.has_been_indexed.is_(True),
+        )
+        .exists()
+    )
+    return set(
+        db_session.scalars(
+            select(DbDocument.id).where(
+                DbDocument.id.in_(list(document_ids)),
+                DbDocument.chunk_count.is_not(None),
+                indexed_by_content_pair,
+                ~held_as_indexed,
+            )
+        )
+    )
 
 
 def add_pair_rows_for_unchanged__no_commit(

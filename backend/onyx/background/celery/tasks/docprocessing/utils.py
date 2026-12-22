@@ -1,5 +1,9 @@
 from sqlalchemy.orm import Session
 
+from onyx.background.indexing.listing_only import (
+    listing_only_content_pair,
+    relist_freq_s,
+)
 from onyx.configs.app_configs import DISABLE_INDEX_UPDATE_ON_SWAP
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.models import InputType
@@ -143,6 +147,16 @@ def _event_pair_is_due(
     return since_last.total_seconds() >= EVENT_PAIR_RETRY_AFTER_FAILURES_SECONDS
 
 
+def _refresh_freq_s(
+    connector: Connector, content_pair: ConnectorCredentialPair | None
+) -> int | None:
+    """A listing-only user pair lists again on the template's relist_freq,
+    not its refresh_freq."""
+    if content_pair is not None:
+        return relist_freq_s(connector)
+    return connector.refresh_freq
+
+
 def should_index(
     cc_pair: ConnectorCredentialPair,
     search_settings_instance: SearchSettings,
@@ -210,10 +224,18 @@ def should_index(
     # If the connector is paused or is the ingestion API, don't index
     # NOTE: during an embedding model switch over, the following logic
     # is bypassed by the above check for a future model
+    # A personal index user pair that lists only (stack B) waits for the
+    # content pair's first successful index: before it, the listing would
+    # match nothing, and the user's window before the first listing (F13)
+    # would end with no documents.
+    content_pair = listing_only_content_pair(db_session, cc_pair)
     if (
         not cc_pair.status.is_active()
         or connector.id == 0
         or connector.source == DocumentSource.INGESTION_API
+        or (
+            content_pair is not None and content_pair.last_successful_index_time is None
+        )
     ):
         return False
 
@@ -239,7 +261,8 @@ def should_index(
     if connector.input_type == InputType.EVENT:
         return _event_pair_is_due(cc_pair, last_index_attempt, db_session)
 
-    if connector.refresh_freq is None:
+    refresh_freq = _refresh_freq_s(connector, content_pair)
+    if refresh_freq is None:
         return False
 
     # if in the "initial" phase, we should always try and kick-off indexing
@@ -253,7 +276,7 @@ def should_index(
 
     current_db_time = get_db_current_time(db_session)
     time_since_index = current_db_time - last_index_attempt.time_updated
-    if time_since_index.total_seconds() < connector.refresh_freq:
+    if time_since_index.total_seconds() < refresh_freq:
         return False
 
     return True
