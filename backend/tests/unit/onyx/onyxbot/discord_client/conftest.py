@@ -1,34 +1,11 @@
-"""Fixtures for Discord bot external dependency tests."""
+"""Fixtures for the Discord client event tests."""
 
-from collections.abc import Generator
 from unittest.mock import AsyncMock, MagicMock
 
 import discord
 import pytest
-from sqlalchemy.orm import Session
-
-from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
-from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 TEST_TENANT_ID: str = "public"
-
-
-@pytest.fixture(scope="function")
-def db_session() -> Generator[Session, None, None]:
-    """Create a database session for testing."""
-    SqlEngine.init_engine(pool_size=10, max_overflow=5)
-    with get_session_with_current_tenant() as session:
-        yield session
-
-
-@pytest.fixture(scope="function")
-def tenant_context() -> Generator[None, None, None]:
-    """Set up tenant context for testing."""
-    token = CURRENT_TENANT_ID_CONTEXTVAR.set(TEST_TENANT_ID)
-    try:
-        yield
-    finally:
-        CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
 
 @pytest.fixture

@@ -44,7 +44,6 @@
 1 backend/tests/external_dependency_unit/redis/test_incognito_context.py
 1 backend/tests/external_dependency_unit/sandbox_proxy/test_approval_cache.py
 5 backend/tests/external_dependency_unit/sandbox_proxy/test_identity_docker_lookup.py
-1 backend/tests/external_dependency_unit/sandbox_proxy/test_informer_watch_deadline.py
 1 backend/tests/external_dependency_unit/scripts/test_orphan_doc_cleanup_script.py
 1 backend/tests/external_dependency_unit/server/documents/test_restricted_data_access_lock.py
 3 backend/tests/external_dependency_unit/tools/test_code_mode.py
@@ -136,6 +135,7 @@
 3 backend/tests/unit/onyx/voice/providers/test_zoom_provider.py
 1 backend/tests/unit/sandbox_proxy/conftest.py
 1 backend/tests/unit/sandbox_proxy/test_identity_docker.py
+1 backend/tests/unit/sandbox_proxy/test_informer_watch_deadline.py
 2 backend/tests/unit/sandbox_proxy/test_response_streaming.py
 1 backend/tests/unit/sandbox_proxy/test_upstream.py
 2 backend/tests/unit/server/metrics/test_indexing_pipeline_collectors.py

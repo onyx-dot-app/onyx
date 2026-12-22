@@ -412,7 +412,7 @@ calls (`state.resume`, `CodeCells.resume`). Expect only `chat/execution.py`
   `backend/onyx/agents/README.md`. For a run against a fake model and fake tools,
   copy `backend/tests/unit/onyx/agents/fakes.py`. For real LiteLLM requests to a
   mock HTTP provider, copy
-  `backend/tests/external_dependency_unit/llm/test_agent_runtime_http.py`.
+  `backend/tests/unit/onyx/llm/test_agent_runtime_http.py`.
 - `measure-runtime-cost` **Measure the runtime's cost under load.** Run
   `backend/scripts/benchmark_agent_runtime.py` before and after a change to the
   runtime, chat hooks or event delivery. It runs concurrent long chats on the

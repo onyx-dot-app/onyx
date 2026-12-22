@@ -21,7 +21,7 @@ from tests.integration.mock_services.mock_google_drive_server.mock_gdrive.patch_
 _MOCK_URL = "http://127.0.0.1:9650"
 _OTHER_MOCK_URL = "http://127.0.0.1:9651"
 _MOCK_DIR = (
-    Path(__file__).resolve().parents[4]
+    Path(__file__).resolve().parents[5]
     / "tests"
     / "integration"
     / "mock_services"

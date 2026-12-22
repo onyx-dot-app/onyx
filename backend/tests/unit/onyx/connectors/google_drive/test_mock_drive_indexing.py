@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-_BACKEND_DIR = Path(__file__).resolve().parents[4]
+_BACKEND_DIR = Path(__file__).resolve().parents[5]
 _SMALL_CORPUS = {
     "num_users": 3,
     "num_groups": 2,
