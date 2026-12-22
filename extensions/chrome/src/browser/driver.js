@@ -1137,6 +1137,9 @@ async function watchChange(tabId, deadline) {
 // ---- methods ----
 
 const optString = (params, key) => (typeof params[key] === "string" ? params[key] : undefined);
+// Time that an observed action keeps to return its result before the command deadline.
+const OBSERVATION_RETURN_MS = 250;
+
 const optNumber = (params, key) => (typeof params[key] === "number" ? params[key] : undefined);
 
 /**
@@ -1153,12 +1156,14 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
     if (method === "snapshot" || (!params.observe && params.waitForText == null)) return reply;
     // A newly opened tab has joined the grant in storage. This call still has the original copy.
     const target = { ...grant, current: tabId };
+    // The relay ends the command at `deadline`; the result must reach it first.
+    const observeBy = deadline - OBSERVATION_RETURN_MS;
     try {
       let timedOut = false;
       if (params.waitForText != null) {
         // Keep part of the action's budget for evidence when the text never appears.
-        const remaining = deadline - Date.now();
-        const waitUntil = deadline - Math.min(500, Math.floor(remaining / 5));
+        const remaining = observeBy - Date.now();
+        const waitUntil = observeBy - Math.min(500, Math.floor(remaining / 5));
         try {
           await call(
             target,
@@ -1175,9 +1180,9 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
       // A page that stops answering must not turn the completed action into an error.
       let timer;
       const expired = new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new OperationError("timeout", "")), Math.max(0, deadline - Date.now()));
+        timer = setTimeout(() => reject(new OperationError("timeout", "")), Math.max(0, observeBy - Date.now()));
       });
-      const snapshot = await Promise.race([call(target, "snapshot", {}, hooks, deadline), expired]).finally(() =>
+      const snapshot = await Promise.race([call(target, "snapshot", {}, hooks, observeBy), expired]).finally(() =>
         clearTimeout(timer)
       );
       if (!timedOut) return { ...reply, ...snapshot };

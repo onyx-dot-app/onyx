@@ -210,12 +210,16 @@ test("an observation that never answers keeps the completed action", async (t) =
     delete globalThis.chrome;
   });
   const grant = { current: tabId, tabs: [tabId], origins: [url], expires_at: Date.now() / 1000 + 60 };
+  // The relay passes its own deadline and ends the command there.
+  const relayDeadline = Date.now() + 1500;
   const acted = await call(
     grant,
     "act",
-    { action: "press", key: "Enter", observe: true, timeoutMs: 1500 },
-    { setCurrent: async () => {} }
+    { action: "press", key: "Enter", observe: true },
+    { setCurrent: async () => {} },
+    relayDeadline
   );
+  assert.ok(Date.now() < relayDeadline, "the result came after the relay deadline");
   assert.equal(acted.text, undefined);
   assert.match(acted.observationError, /completed/);
 });
