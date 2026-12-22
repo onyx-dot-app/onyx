@@ -21,15 +21,7 @@ def repo(tmp_path: Path) -> Path:
     (workflows / "scripts.yml").write_text(
         "python3 -m unittest discover -s .github/scripts -p test_named.py -v\n"
     )
-    (workflows / "pr-jest-tests.yml").write_text(
-        "working-directory: ./web\n  run: bun run test -- --ci\n"
-    )
     (tmp_path / ".pre-commit-config.yaml").write_text("")
-    (tmp_path / "web").mkdir()
-    (tmp_path / "web/jest.config.js").write_text(
-        '        "**/src/lib/**/*.test.ts",\n        // "**/src/off/**/*.test.ts",\n'
-        '        "x", // "**/src/trailing/**/*.test.ts",\n'
-    )
     (tmp_path / "runners.toml").write_text(_CONFIG)
     return tmp_path
 
@@ -43,7 +35,6 @@ def test_selected_and_excused_files_pass(repo: Path) -> None:
         repo,
         _MANUAL,
         "suite/deep/test_a.py",
-        "web/src/lib/deep/a.test.ts",
         ".github/scripts/test_named.py",
         "backend/onyx/connection_test.py",
         "suite2/helpers.py",
@@ -54,9 +45,7 @@ def test_selected_and_excused_files_pass(repo: Path) -> None:
     "file",
     [
         "other/test_a.py",
-        "web/src/lib/a.test.tsx",
-        "web/src/off/a.test.ts",
-        "web/src/trailing/a.test.ts",
+        "other/a.test.tsx",
         ".github/scripts/test_unnamed.py",
         ".github/scripts/test-unnamed.sh",
         "module/tests/module.tftest.hcl",
@@ -80,14 +69,6 @@ def test_removed_ci_command_fails(repo: Path, step: str) -> None:
     assert _check(repo, _MANUAL) == [
         ".github/workflows/suite.yml no longer contains: pytest suite"
     ]
-
-
-def test_web_tests_need_the_jest_step(repo: Path) -> None:
-    (repo / ".github/workflows/pr-jest-tests.yml").write_text(
-        "working-directory: ./web\n  run: bun run lint\n"
-    )
-    file = "web/src/lib/a.test.ts"
-    assert _check(repo, _MANUAL, file) == [f"{file}: no CI job runs this test file"]
 
 
 @pytest.mark.parametrize(

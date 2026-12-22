@@ -16,9 +16,6 @@ _TEST_FILE = re.compile(
 )
 # A comment line or a trailing comment, but not the "//" of a URL.
 _COMMENT = re.compile(r"(?:^|(?<=\s))(?:#|//).*", re.MULTILINE)
-# A web Jest testMatch line, such as "**/src/lib/**/*.test.ts".
-_JEST_MATCH = re.compile(r'"\*\*/([^"*]+/)\*\*/\*(\.test\.tsx?)"')
-_WEB_JEST_COMMAND = "working-directory: ./web run: bun run test"
 # The file name in `unittest discover -s .github/scripts -p test_a.py` and in
 # `bash .github/scripts/test-a.sh`.
 _SCRIPT_TEST = re.compile(
@@ -32,29 +29,20 @@ def _active_text(file: Path) -> str:
     return " ".join(active.split())
 
 
-def _patterns_from_ci(root: Path) -> list[str]:
-    """Paths that web Jest and the .github/scripts jobs name one by one."""
-    workflows = root / ".github/workflows"
-    patterns = []
-    if _WEB_JEST_COMMAND in _active_text(workflows / "pr-jest-tests.yml"):
-        patterns += [
-            rf"web/{re.escape(directory)}.*{re.escape(suffix)}$"
-            for directory, suffix in _JEST_MATCH.findall(
-                _active_text(root / "web/jest.config.js")
-            )
-        ]
-    for file in [root / ".pre-commit-config.yaml", *sorted(workflows.glob("*.yml"))]:
-        patterns += [
-            rf"\.github/scripts/{re.escape(name)}$"
-            for name in _SCRIPT_TEST.findall(_active_text(file))
-        ]
-    return patterns
+def _script_patterns(root: Path) -> list[str]:
+    """Paths that the .github/scripts jobs name one by one."""
+    workflows = sorted((root / ".github/workflows").glob("*.yml"))
+    return [
+        rf"\.github/scripts/{re.escape(name)}$"
+        for file in [root / ".pre-commit-config.yaml", *workflows]
+        for name in _SCRIPT_TEST.findall(_active_text(file))
+    ]
 
 
 def check(root: Path, config_path: Path, files: list[str]) -> list[str]:
     config = tomllib.loads(config_path.read_text(encoding="utf-8"))
     errors = []
-    selected = _patterns_from_ci(root)
+    selected = _script_patterns(root)
     for runner in config["runners"]:
         selected.append(runner["files"])
         if runner["text"] not in _active_text(root / runner["ci"]):

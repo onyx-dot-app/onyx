@@ -8,7 +8,7 @@ runners = [
   { files = '\.agents/tests/', ci = ".github/workflows/pr-agent-tooling-tests.yml", text = "auto .agents/tests" },
   { files = 'backend/tests/unit/', ci = ".github/workflows/pr-python-tests.yml", text = "auto backend/tests/unit" },
   { files = 'backend/tests/external_dependency_unit/[^/]+/', ci = ".github/workflows/pr-external-dependency-unit-tests.yml", text = 'find "$root" -mindepth 1 -maxdepth 1 -type d' },
-  { files = 'backend/tests/integration/tests/(?!(mcp|no_vectordb|migrations|gateway_clients|reindex_port)/)[^/]+/', ci = ".github/workflows/pr-integration-tests.yml", text = '! -name "mcp" ! -name "no_vectordb" ! -name "migrations" ! -name "gateway_clients" ! -name "reindex_port" -exec' },
+  { files = 'backend/tests/integration/tests/(?!(no_vectordb|migrations|gateway_clients|reindex_port)/)[^/]+/', ci = ".github/workflows/pr-integration-tests.yml", text = '! -name "__pycache__" ! -name "no_vectordb" ! -name "migrations" ! -name "gateway_clients" ! -name "reindex_port" -exec' },
   { files = 'backend/tests/integration/tests/no_vectordb/', ci = ".github/workflows/pr-integration-tests.yml", text = "-rs tests/integration/tests/no_vectordb" },
   { files = 'backend/tests/integration/tests/migrations/test_alembic_(main|tenants)\.py$', ci = ".github/workflows/pr-database-tests.yml", text = "pytest --durations=10 tests/integration/tests/migrations/test_alembic_main.py tests/integration/tests/migrations/test_alembic_tenants.py" },
   { files = 'backend/tests/integration/tests/migrations/(?!test_alembic_(main|tenants)\.py$)', ci = ".github/workflows/pr-database-tests.yml", text = "--ignore=tests/integration/tests/migrations/test_alembic_tenants.py tests/integration/tests/migrations/" },
@@ -36,9 +36,13 @@ runners = [
   { files = '(cli|microvm|terraform-provider-onyx|tools/ods(?!/integration/))/.*_test\.go$', ci = ".github/workflows/pr-golang-tests.yml", text = "find . -name 'go.mod'" },
   { files = 'deployment/helm/dev/tests/[^/]+$', ci = ".github/workflows/pr-agent-tooling-tests.yml", text = "unittest discover -s deployment/helm/dev/tests" },
   { files = 'tools/i18n/[^/]+$', ci = ".github/workflows/pr-agent-tooling-tests.yml", text = "unittest discover -s tools/i18n" },
-  { files = 'examples/widget-proxy/test/', ci = ".github/workflows/pr-jest-tests.yml", text = "working-directory: ./examples/widget-proxy run: npm test" },
+  { files = 'examples/widget-proxy/test/[^/]+\.test\.ts$', ci = ".github/workflows/pr-jest-tests.yml", text = "working-directory: ./examples/widget-proxy run: npm test" },
   { files = 'extensions/agent-plugin/', ci = ".github/workflows/pr-jest-tests.yml", text = "bun test extensions/agent-plugin" },
-  { files = 'extensions/chrome/test/', ci = ".github/workflows/chrome-extension.yml", text = "working-directory: ./extensions/chrome run: bun run test" },
+  { files = 'extensions/chrome/test/[^/]+\.test\.js$', ci = ".github/workflows/chrome-extension.yml", text = "working-directory: ./extensions/chrome run: bun run test" },
+  { files = 'deployment/terraform/.*\.tftest\.hcl$', ci = ".github/workflows/pr-terraform-module-tests.yml", text = "-name '*.tftest.hcl'" },
+  { files = 'web/(?!tests/e2e/).*\.test\.tsx?$', ci = ".github/workflows/pr-jest-tests.yml", text = "working-directory: ./web run: bun run test" },
+  { files = 'web/(?!tests/e2e/).*\.test\.ts$', ci = "web/jest.config.js", text = 'testMatch: ["**/*.test.ts"]' },
+  { files = 'web/(?!tests/e2e/).*\.test\.tsx$', ci = "web/jest.config.js", text = 'testMatch: ["**/*.test.tsx"]' },
 ]
 
 # Test files that no CI job runs, with the reason. Do not add a suite because it
@@ -47,8 +51,5 @@ runners = [
 'backend/tests/daily/connectors/coda/' = "The connector job ignores it. To run or delete."
 'backend/tests/daily/targeted_reindex/' = "No job selects it. To run or delete."
 'backend/tests/integration/common_utils/' = "Helper modules that contain no tests."
-'backend/tests/integration/tests/mcp/' = "The integration matrix excludes it. To run."
 'backend/tests/manual/' = "Manual checks against live embedding providers."
-'deployment/terraform/' = "No job runs terraform test. To run."
 'tools/ods/integration/' = "Live stack tests behind a build tag, run by hand."
-'web/src/layouts/' = "Not in testMatch in web/jest.config.js. To run."
