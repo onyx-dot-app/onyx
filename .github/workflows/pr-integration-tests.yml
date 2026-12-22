@@ -52,11 +52,11 @@ env:
   PERM_SYNC_SHAREPOINT_CERTIFICATE_PASSWORD: ${{ secrets.PERM_SYNC_SHAREPOINT_CERTIFICATE_PASSWORD }}
   PERM_SYNC_SHAREPOINT_DIRECTORY_ID: ${{ secrets.PERM_SYNC_SHAREPOINT_DIRECTORY_ID }}
   EXA_API_KEY: ${{ secrets.EXA_API_KEY }}
-  GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN: ${{ secrets.ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN }}
-  GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN_CLASSIC: ${{ secrets.ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN_CLASSIC }}
-  GITHUB_ADMIN_EMAIL: ${{ secrets.ONYX_GITHUB_ADMIN_EMAIL }}
-  GITHUB_TEST_USER_1_EMAIL: ${{ secrets.ONYX_GITHUB_TEST_USER_1_EMAIL }}
-  GITHUB_TEST_USER_2_EMAIL: ${{ secrets.ONYX_GITHUB_TEST_USER_2_EMAIL }}
+  ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN: ${{ secrets.ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN }}
+  ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN_CLASSIC: ${{ secrets.ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN_CLASSIC }}
+  ONYX_GITHUB_ADMIN_EMAIL: ${{ secrets.ONYX_GITHUB_ADMIN_EMAIL }}
+  ONYX_GITHUB_TEST_USER_1_EMAIL: ${{ secrets.ONYX_GITHUB_TEST_USER_1_EMAIL }}
+  ONYX_GITHUB_TEST_USER_2_EMAIL: ${{ secrets.ONYX_GITHUB_TEST_USER_2_EMAIL }}
 
 jobs:
   cancel-superseded:
@@ -161,8 +161,10 @@ jobs:
               - 'backend/onyx/connectors/azure_datalake/**'
               - 'backend/ee/onyx/external_permissions/azure_datalake/**'
               - 'backend/tests/integration/connector_job_tests/azure_datalake/**'
+            # This suite changes one live repository, so only one job at a time
+            # can run it (see the job's concurrency group). Shared connector
+            # changes run it after the merge.
             github:
-              - *connector_shared
               - 'backend/onyx/connectors/github/**'
               - 'backend/ee/onyx/external_permissions/github/**'
               - 'backend/tests/integration/connector_job_tests/github/**'
@@ -519,6 +521,14 @@ jobs:
       - volume=100gb
     # Fits all retry attempts of the test step (3 x 20 min) plus setup and log upload.
     timeout-minutes: 70
+    # The GitHub suite changes the visibility of one live repository, so two
+    # runs at the same time would fail each other. All waiting runs keep their
+    # place: a cancelled one would fail its `required` check. The other jobs do
+    # not wait.
+    concurrency:
+      group: ${{ matrix.test-dir.name == 'connector-github' && 'integration-connector-github' || format('integration-{0}-{1}', github.run_id, strategy['job-index']) }}
+      queue: max
+      cancel-in-progress: false
 
     strategy:
       fail-fast: false
@@ -710,11 +720,12 @@ jobs:
               -e PERM_SYNC_SHAREPOINT_PRIVATE_KEY="${PERM_SYNC_SHAREPOINT_PRIVATE_KEY}" \
               -e PERM_SYNC_SHAREPOINT_CERTIFICATE_PASSWORD=${PERM_SYNC_SHAREPOINT_CERTIFICATE_PASSWORD} \
               -e PERM_SYNC_SHAREPOINT_DIRECTORY_ID=${PERM_SYNC_SHAREPOINT_DIRECTORY_ID} \
-              -e GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN=${GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN} \
-              -e GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN_CLASSIC=${GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN_CLASSIC} \
-              -e GITHUB_ADMIN_EMAIL=${GITHUB_ADMIN_EMAIL} \
-              -e GITHUB_TEST_USER_1_EMAIL=${GITHUB_TEST_USER_1_EMAIL} \
-              -e GITHUB_TEST_USER_2_EMAIL=${GITHUB_TEST_USER_2_EMAIL} \
+              -e ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN \
+              -e ONYX_GITHUB_PERMISSION_SYNC_TEST_ACCESS_TOKEN_CLASSIC \
+              -e GITHUB_PERMISSION_SYNC_TESTS_REQUIRED=${{ (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')) && 'true' || '' }} \
+              -e ONYX_GITHUB_ADMIN_EMAIL \
+              -e ONYX_GITHUB_TEST_USER_1_EMAIL \
+              -e ONYX_GITHUB_TEST_USER_2_EMAIL \
               -e GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON_STR \
               -e ZENDESK_SUBDOMAIN \
               -e ZENDESK_EMAIL \
