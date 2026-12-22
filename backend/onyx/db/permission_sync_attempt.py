@@ -1027,6 +1027,11 @@ def _consecutive_group_failure_counts_by_source(
         .where(
             Connector.source.in_(sources),
             ExternalGroupPermissionSyncAttempt.status.in_(_SYNC_OUTCOME_STATUSES),
+            or_(
+                ConnectorCredentialPair.perm_sync_pending_since.is_(None),
+                ExternalGroupPermissionSyncAttempt.time_created
+                >= ConnectorCredentialPair.perm_sync_pending_since,
+            ),
         )
         .subquery()
     )
