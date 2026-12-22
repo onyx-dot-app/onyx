@@ -115,6 +115,15 @@ def provider_name(db_session: Session) -> Generator[str, None, None]:
 
 
 _CATALOG_PATH = "onyx.llm.well_known_providers.llm_provider_options.fetch_latest_models_for_provider"
+_LISTED_PATH = "onyx.llm.model_catalog.iter_latest_models"
+
+
+@pytest.fixture(autouse=True)
+def _listed_matches_catalog() -> Generator[None, None, None]:
+    """Without a full catalog listing, the sync treats the chat catalog as
+    everything the lab lists. Keeps these tests off the network."""
+    with patch(_LISTED_PATH, return_value=None):
+        yield
 
 
 def _sync_with_catalog(catalog: list[str]) -> dict[str, int]:
@@ -153,6 +162,29 @@ def test_sync_applies_releases_and_retirements_after_setup(
         "my-finetune": True,
     }
     assert str(provider.id) not in _sync_with_catalog(catalog)
+
+
+def test_sync_keeps_a_model_that_only_changed_mode(
+    db_session: Session, provider_name: str
+) -> None:
+    """A model that moves from "chat" to "responses" leaves the chat catalog
+    but the lab still serves it, so auto-update must not retire it."""
+    _create_provider(
+        db_session,
+        provider_name,
+        LlmProviderNames.OPENAI,
+        is_auto_mode=True,
+        models={"gpt-a": True, "gpt-health": True},
+    )
+    _sync_with_catalog(["gpt-a", "gpt-health"])
+
+    with patch(_LISTED_PATH, return_value=["gpt-a", "gpt-health"]):
+        _sync_with_catalog(["gpt-a"])
+
+    assert _visibility(db_session, provider_name) == {
+        "gpt-a": True,
+        "gpt-health": True,
+    }
 
 
 @pytest.mark.usefixtures("restore_chat_default")
