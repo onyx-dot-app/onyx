@@ -12,6 +12,10 @@ from onyx.tools.tool_implementations.web_search.models import (
     WebSearchProvider,
     WebSearchResult,
 )
+from onyx.tools.tool_implementations.web_search.provider_errors import (
+    is_retryable_provider_error,
+    raise_for_provider_status,
+)
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
 
@@ -34,7 +38,7 @@ class GooglePSEClient(WebSearchProvider):
         self._num_results = min(num_results, 10)  # Google API max is 10
         self._timeout_seconds = timeout_seconds
 
-    @retry_builder(tries=3, delay=1, backoff=2)
+    @retry_builder(tries=3, delay=1, backoff=2, retry_if=is_retryable_provider_error)
     def search(self, query: str) -> list[WebSearchResult]:
         params: dict[str, str] = {
             "key": self._api_key,
@@ -47,25 +51,7 @@ class GooglePSEClient(WebSearchProvider):
             GOOGLE_CUSTOM_SEARCH_URL, params=params, timeout=self._timeout_seconds
         )
 
-        # Check for HTTP errors first
-        try:
-            response.raise_for_status()
-        except requests.HTTPError as exc:
-            status = response.status_code
-            error_detail = "Unknown error"
-            try:
-                error_data = response.json()
-                if "error" in error_data:
-                    error_info = error_data["error"]
-                    error_detail = error_info.get("message", str(error_info))
-            except Exception:
-                error_detail = (
-                    response.text[:200] if response.text else "No error details"
-                )
-
-            raise ValueError(
-                f"Google PSE search failed (status {status}): {error_detail}"
-            ) from exc
+        raise_for_provider_status("Google PSE", response)
 
         data = response.json()
 

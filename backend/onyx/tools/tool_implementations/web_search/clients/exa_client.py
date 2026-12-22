@@ -17,6 +17,10 @@ from onyx.tools.tool_implementations.web_search.models import (
     WebSearchProvider,
     WebSearchResult,
 )
+from onyx.tools.tool_implementations.web_search.provider_errors import (
+    is_retryable_provider_error,
+    raise_for_provider_status,
+)
 from onyx.tools.tool_implementations.web_search.utils import extract_site_operators
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
@@ -87,7 +91,7 @@ class ExaWithTimeout(Exa):
         else:
             raise ValueError(f"Unsupported HTTP method: {method}")
 
-        response.raise_for_status()
+        raise_for_provider_status("Exa", response)
         return response.json()
 
 
@@ -135,7 +139,7 @@ class ExaClient(WebSearchProvider, WebContentProvider):
 
         return results
 
-    @retry_builder(tries=3, delay=1, backoff=2)
+    @retry_builder(tries=3, delay=1, backoff=2, retry_if=is_retryable_provider_error)
     def search(self, query: str) -> list[WebSearchResult]:
         site_operators = extract_site_operators(query)
         cleaned_query = site_operators.query or query
@@ -177,7 +181,7 @@ class ExaClient(WebSearchProvider, WebContentProvider):
         logger.info("Web search provider test succeeded for Exa.")
         return {"status": "ok"}
 
-    @retry_builder(tries=3, delay=1, backoff=2)
+    @retry_builder(tries=3, delay=1, backoff=2, retry_if=is_retryable_provider_error)
     def contents(self, urls: Sequence[str]) -> list[WebContent]:
         response = self.exa.get_contents(
             urls=list(urls),

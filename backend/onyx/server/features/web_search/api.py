@@ -168,7 +168,7 @@ def _run_web_search(
             logger.exception("Web search provider failed for query '%s'", query)
             raise OnyxError(
                 OnyxErrorCode.BAD_GATEWAY,
-                "Web search provider failed to execute query.",
+                f"Web search provider failed to execute query: {exc}",
             ) from exc
 
         filtered_results = filter_web_search_results_with_no_title_or_snippet(
@@ -207,7 +207,7 @@ def _open_urls(
         logger.exception("Web content provider failed to fetch URLs")
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY,
-            "Web content provider failed to fetch URLs.",
+            f"Web content provider failed to fetch URLs: {exc}",
         ) from exc
 
     results: list[LlmOpenUrlResult] = [

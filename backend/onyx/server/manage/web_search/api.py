@@ -540,15 +540,18 @@ def test_content_provider(
 
     try:
         test_url = "https://example.com"
-        test_results = filter_web_contents_with_no_title_or_content(
-            list(provider.contents([test_url]))
-        )
+        contents = list(provider.contents([test_url]))
+        test_results = filter_web_contents_with_no_title_or_content(contents)
         if not test_results or not any(
             result.scrape_successful for result in test_results
         ):
+            failure_reason = next(
+                (c.failure_reason for c in contents if c.failure_reason),
+                "content fetch returned no results.",
+            )
             raise OnyxError(
                 OnyxErrorCode.BAD_REQUEST,
-                "API key validation failed: content fetch returned no results.",
+                f"API key validation failed: {failure_reason}",
             )
     except (HTTPException, OnyxError):
         raise

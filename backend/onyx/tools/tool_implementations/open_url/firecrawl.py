@@ -14,6 +14,9 @@ from onyx.tools.tool_implementations.open_url.models import (
     WebContent,
     WebContentProvider,
 )
+from onyx.tools.tool_implementations.web_search.provider_errors import (
+    raise_for_provider_status,
+)
 from onyx.utils.logger import setup_logger
 from onyx.utils.url import mount_ssrf_guard
 
@@ -51,11 +54,6 @@ class FirecrawlClient(WebContentProvider):
         self._session = mount_ssrf_guard(
             requests.Session(), configured_server_ssrf_params(allow_loopback=True)
         )
-        self._last_error: str | None = None
-
-    @property
-    def last_error(self) -> str | None:
-        return self._last_error
 
     def contents(self, urls: Sequence[str]) -> list[WebContent]:
         if not urls:
@@ -81,13 +79,14 @@ class FirecrawlClient(WebContentProvider):
         try:
             return self._get_webpage_content(url)
         except Exception as exc:
-            self._last_error = str(exc)
+            logger.warning("Firecrawl scrape failed for %s: %s", url, exc)
             return WebContent(
                 title="",
                 link=url,
                 full_content="",
                 published_date=None,
                 scrape_successful=False,
+                failure_reason=str(exc),
             )
 
     # Note: explicitly deciding not to retry here, Firecrawl does not seem to ever recover on failed site crawls
@@ -107,29 +106,9 @@ class FirecrawlClient(WebContentProvider):
             allow_redirects=False,
         )
 
+        raise_for_provider_status("Firecrawl", response)
         if response.status_code != 200:
-            try:
-                error_payload = response.json()
-            except Exception:
-                error_payload = response.text
-            self._last_error = (
-                error_payload if isinstance(error_payload, str) else str(error_payload)
-            )
-
-            if 400 <= response.status_code < 500:
-                return WebContent(
-                    title="",
-                    link=url,
-                    full_content="",
-                    published_date=None,
-                    scrape_successful=False,
-                )
-
-            raise ValueError(
-                f"Firecrawl fetch failed with status {response.status_code}."
-            )
-        else:
-            self._last_error = None
+            raise ValueError(f"Firecrawl returned HTTP {response.status_code}.")
 
         response_json = response.json()
         extracted = self._extract_content_fields(response_json, url)

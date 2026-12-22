@@ -11,6 +11,11 @@ from onyx.tools.tool_implementations.web_search.models import (
     WebSearchProvider,
     WebSearchResult,
 )
+from onyx.tools.tool_implementations.web_search.provider_errors import (
+    WebProviderHTTPError,
+    is_retryable_provider_error,
+    raise_for_provider_status,
+)
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
 from onyx.utils.url import SSRFException, mount_ssrf_guard
@@ -22,7 +27,6 @@ FIRECRAWL_MAX_RESULTS = 100
 FIRECRAWL_TBS_PRESETS = {"qdr:h", "qdr:d", "qdr:w", "qdr:m", "qdr:y"}
 FIRECRAWL_TBS_CUSTOM_PREFIX = "cdr:"
 _DEFAULT_TIMEOUT_SECONDS = 30
-_MAX_ERROR_DETAIL_CHARS = 200
 
 
 class RetryableFirecrawlSearchError(Exception):
@@ -78,7 +82,8 @@ class FirecrawlSearchClient(WebSearchProvider):
         tries=3,
         delay=1,
         backoff=2,
-        exceptions=(RetryableFirecrawlSearchError,),
+        exceptions=(RetryableFirecrawlSearchError, WebProviderHTTPError),
+        retry_if=is_retryable_provider_error,
     )
     def _search_with_retries(self, query: str) -> list[WebSearchResult]:
         body = self._build_request_body(query)
@@ -107,13 +112,7 @@ class FirecrawlSearchClient(WebSearchProvider):
                 "set base_url to the final endpoint URL."
             )
 
-        try:
-            response.raise_for_status()
-        except requests.HTTPError as exc:
-            error_msg = _build_error_message(response)
-            if _is_retryable_status(response.status_code):
-                raise RetryableFirecrawlSearchError(error_msg) from exc
-            raise ValueError(error_msg) from exc
+        raise_for_provider_status("Firecrawl", response)
 
         try:
             data = response.json()
@@ -151,22 +150,18 @@ class FirecrawlSearchClient(WebSearchProvider):
         except (ValueError, requests.RequestException) as e:
             error_msg = str(e)
             lower = error_msg.lower()
-            if (
-                "status 401" in lower
-                or "status 403" in lower
-                or "api key" in lower
-                or "unauthorized" in lower
-            ):
+            status = e.status_code if isinstance(e, WebProviderHTTPError) else None
+            if status in (401, 403) or "api key" in lower or "unauthorized" in lower:
                 raise OnyxError(
                     OnyxErrorCode.INVALID_INPUT,
                     f"Invalid Firecrawl API key: {error_msg}",
                 ) from e
-            if "status 402" in lower or "payment" in lower or "credits" in lower:
+            if status == 402 or "payment" in lower or "credits" in lower:
                 raise OnyxError(
                     OnyxErrorCode.INVALID_INPUT,
                     f"Firecrawl account has insufficient credits: {error_msg}",
                 ) from e
-            if "status 429" in lower or "rate limit" in lower:
+            if status == 429 or "rate limit" in lower:
                 raise OnyxError(
                     OnyxErrorCode.INVALID_INPUT,
                     f"Firecrawl API rate limit exceeded: {error_msg}",
@@ -214,32 +209,6 @@ def _parse_results(data: Any) -> list[WebSearchResult]:
         )
 
     return results
-
-
-def _build_error_message(response: requests.Response) -> str:
-    return (
-        "Firecrawl search failed "
-        f"(status {response.status_code}): {_extract_error_detail(response)}"
-    )
-
-
-def _extract_error_detail(response: requests.Response) -> str:
-    try:
-        payload: Any = response.json()
-    except Exception:
-        text = response.text.strip()
-        return text[:_MAX_ERROR_DETAIL_CHARS] if text else "No error details"
-
-    if isinstance(payload, dict):
-        detail = payload.get("error") or payload.get("message") or payload.get("detail")
-        if isinstance(detail, str):
-            return detail[:_MAX_ERROR_DETAIL_CHARS]
-
-    return str(payload)[:_MAX_ERROR_DETAIL_CHARS]
-
-
-def _is_retryable_status(status_code: int) -> bool:
-    return status_code == 429 or status_code >= 500
 
 
 def _clean_string(value: Any) -> str:

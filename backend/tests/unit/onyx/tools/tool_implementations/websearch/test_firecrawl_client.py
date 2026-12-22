@@ -12,6 +12,9 @@ from onyx.tools.tool_implementations.web_search.clients.firecrawl_client import 
     FIRECRAWL_SEARCH_URL,
     FirecrawlSearchClient,
 )
+from onyx.tools.tool_implementations.web_search.provider_errors import (
+    WebProviderHTTPError,
+)
 
 
 def _patch_session_post(
@@ -36,12 +39,6 @@ class DummyResponse:
         self.status_code = status_code
         self._payload = payload
         self.text = text
-
-    def raise_for_status(self) -> None:
-        if self.status_code >= 400:
-            http_error = requests.HTTPError(f"{self.status_code} Client Error")
-            http_error.response = cast(requests.Response, self)
-            raise http_error
 
     def json(self) -> dict[str, Any]:
         if self._payload is None:
@@ -185,7 +182,7 @@ def test_search_raises_descriptive_error_on_http_failure(
 
     _patch_session_post(monkeypatch, _mock_post)
 
-    with pytest.raises(ValueError, match="status 401.*Invalid token"):
+    with pytest.raises(WebProviderHTTPError, match="HTTP 401.*Invalid token"):
         client.search("onyx")
 
 
@@ -205,7 +202,7 @@ def test_search_does_not_retry_non_retryable_http_errors(
 
     _patch_session_post(monkeypatch, _mock_post)
 
-    with pytest.raises(ValueError, match="status 402"):
+    with pytest.raises(WebProviderHTTPError, match="HTTP 402"):
         client.search("onyx")
     assert calls == 1
 
@@ -227,7 +224,7 @@ def test_search_retries_rate_limit_then_fails(
 
     _patch_session_post(monkeypatch, _mock_post)
 
-    with pytest.raises(ValueError, match="status 429"):
+    with pytest.raises(WebProviderHTTPError, match="HTTP 429"):
         client.search("onyx")
     assert calls == 3
 
@@ -357,7 +354,13 @@ def test_test_connection_maps_invalid_key_errors(
     client = FirecrawlSearchClient(api_key="test-key")
 
     def _mock_search(query: str) -> list[Any]:  # noqa: ARG001
-        raise ValueError("Firecrawl search failed (status 401): Unauthorized")
+        raise WebProviderHTTPError(
+            "Firecrawl",
+            cast(
+                requests.Response,
+                DummyResponse(status_code=401, payload={"error": "Unauthorized"}),
+            ),
+        )
 
     monkeypatch.setattr(client, "search", _mock_search)
 
@@ -371,7 +374,13 @@ def test_test_connection_maps_insufficient_credit_errors(
     client = FirecrawlSearchClient(api_key="test-key")
 
     def _mock_search(query: str) -> list[Any]:  # noqa: ARG001
-        raise ValueError("Firecrawl search failed (status 402): Payment Required")
+        raise WebProviderHTTPError(
+            "Firecrawl",
+            cast(
+                requests.Response,
+                DummyResponse(status_code=402, payload={"error": "Payment Required"}),
+            ),
+        )
 
     monkeypatch.setattr(client, "search", _mock_search)
 
@@ -385,7 +394,13 @@ def test_test_connection_maps_rate_limit_errors(
     client = FirecrawlSearchClient(api_key="test-key")
 
     def _mock_search(query: str) -> list[Any]:  # noqa: ARG001
-        raise ValueError("Firecrawl search failed (status 429): Too many requests")
+        raise WebProviderHTTPError(
+            "Firecrawl",
+            cast(
+                requests.Response,
+                DummyResponse(status_code=429, payload={"error": "Too many requests"}),
+            ),
+        )
 
     monkeypatch.setattr(client, "search", _mock_search)
 

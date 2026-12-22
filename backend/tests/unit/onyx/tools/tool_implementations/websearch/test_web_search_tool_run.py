@@ -4,11 +4,16 @@ from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 from pydantic import ValidationError
 
+import onyx.tools.tool_implementations.web_search.clients.serper_client as serper_module
 from onyx.agents.tools import ToolInvocation
 from onyx.llm.cancellation import CancellationSignal
 from onyx.tools.models import ToolCallException, ToolContext
+from onyx.tools.tool_implementations.web_search.clients.serper_client import (
+    SerperClient,
+)
 from onyx.tools.tool_implementations.web_search.models import (
     WebSearchArguments,
     WebSearchResult,
@@ -161,3 +166,32 @@ class TestWebSearchToolRunQueryCoercion:
 
         assert "queries: Field required" in str(exc_info.value)
         cast(MagicMock, mock_provider.search).assert_not_called()
+
+
+def test_provider_error_message_reaches_the_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _no_credits(*_args: Any, **_kwargs: Any) -> requests.Response:
+        response = requests.Response()
+        response.status_code = 400
+        response._content = b'{"message":"Not enough credits","statusCode":400}'
+        return response
+
+    monkeypatch.setattr(serper_module.requests, "post", _no_credits)
+    tool = _make_tool(SerperClient(api_key="test-key"))
+
+    with pytest.raises(ToolCallException) as exc_info:
+        tool._run(
+            invocation=ToolInvocation(
+                call_id="test",
+                arguments={"queries": ["onyx"]},
+                cancellation=CancellationSignal(),
+                update=lambda _progress: None,
+            ),
+            context=ToolContext(next_citation_num=1),
+        )
+
+    assert (
+        "Serper returned HTTP 400: Not enough credits"
+        in exc_info.value.llm_facing_message
+    )

@@ -32,7 +32,30 @@ def test_contents_blocks_private_base_url_on_cloud(
     results = client.contents(["https://example.com"])
 
     assert results[0].scrape_successful is False
-    assert client.last_error is not None
+    assert "169.254.169.254" in (results[0].failure_reason or "")
+
+
+def test_contents_reports_provider_message_per_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _mock_post(_url: str, **_kwargs: Any) -> requests.Response:
+        response = requests.Response()
+        response.status_code = 410
+        response._content = (
+            b'{"success":false,"code":"ENDPOINT_REMOVED",'
+            b'"error":"/v1/scrape is deprecated. Use /v2/scrape instead."}'
+        )
+        return response
+
+    _patch_session_post(monkeypatch, _mock_post)
+    client = FirecrawlClient(api_key="fc-key")
+
+    [result] = client.contents(["https://example.com"])
+
+    assert result.scrape_successful is False
+    assert result.failure_reason == (
+        "Firecrawl returned HTTP 410: /v1/scrape is deprecated. Use /v2/scrape instead."
+    )
 
 
 def test_contents_does_not_follow_redirects(monkeypatch: pytest.MonkeyPatch) -> None:

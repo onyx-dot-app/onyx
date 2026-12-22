@@ -16,6 +16,10 @@ from onyx.tools.tool_implementations.web_search.models import (
     WebSearchProvider,
     WebSearchResult,
 )
+from onyx.tools.tool_implementations.web_search.provider_errors import (
+    is_retryable_provider_error,
+    raise_for_provider_status,
+)
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
 
@@ -36,7 +40,7 @@ class SerperClient(WebSearchProvider, WebContentProvider):
         }
         self._num_results = num_results
 
-    @retry_builder(tries=3, delay=1, backoff=2)
+    @retry_builder(tries=3, delay=1, backoff=2, retry_if=is_retryable_provider_error)
     def search(self, query: str) -> list[WebSearchResult]:
         payload = {
             "q": query,
@@ -50,7 +54,7 @@ class SerperClient(WebSearchProvider, WebContentProvider):
             timeout=SERPER_REQUEST_TIMEOUT_SECONDS,
         )
 
-        response.raise_for_status()
+        raise_for_provider_status("Serper", response)
 
         results = response.json()
         organic_results = results.get("organic") or []
@@ -113,19 +117,21 @@ class SerperClient(WebSearchProvider, WebContentProvider):
         def safe_get_webpage_content(url: str) -> WebContent:
             try:
                 return self._get_webpage_content(url)
-            except Exception:
+            except Exception as exc:
+                logger.warning("Serper scrape failed for %s: %s", url, exc)
                 return WebContent(
                     title="",
                     link=url,
                     full_content="",
                     published_date=None,
                     scrape_successful=False,
+                    failure_reason=str(exc),
                 )
 
         with ThreadPoolExecutor(max_workers=min(8, len(urls))) as e:
             return list(e.map(safe_get_webpage_content, urls))
 
-    @retry_builder(tries=3, delay=1, backoff=2)
+    @retry_builder(tries=3, delay=1, backoff=2, retry_if=is_retryable_provider_error)
     def _get_webpage_content(self, url: str) -> WebContent:
         payload = {
             "url": url,
@@ -138,17 +144,9 @@ class SerperClient(WebSearchProvider, WebContentProvider):
             timeout=SERPER_REQUEST_TIMEOUT_SECONDS,
         )
 
-        # 400 returned when serper cannot scrape
-        if response.status_code == 400:
-            return WebContent(
-                title="",
-                link=url,
-                full_content="",
-                published_date=None,
-                scrape_successful=False,
-            )
-
-        response.raise_for_status()
+        # Serper answers 400 both when it cannot scrape the page and when the
+        # account is out of credits; its message tells which.
+        raise_for_provider_status("Serper", response)
 
         response_json = response.json()
 

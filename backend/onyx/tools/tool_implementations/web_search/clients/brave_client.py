@@ -11,6 +11,11 @@ from onyx.tools.tool_implementations.web_search.models import (
     WebSearchProvider,
     WebSearchResult,
 )
+from onyx.tools.tool_implementations.web_search.provider_errors import (
+    WebProviderHTTPError,
+    is_retryable_provider_error,
+    raise_for_provider_status,
+)
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
 
@@ -86,7 +91,8 @@ class BraveClient(WebSearchProvider):
         tries=3,
         delay=1,
         backoff=2,
-        exceptions=(RetryableBraveSearchError,),
+        exceptions=(RetryableBraveSearchError, WebProviderHTTPError),
+        retry_if=is_retryable_provider_error,
     )
     def _search_with_retries(self, query: str) -> list[WebSearchResult]:
         params = self._build_search_params(query)
@@ -103,13 +109,7 @@ class BraveClient(WebSearchProvider):
                 f"Brave search request failed: {exc}"
             ) from exc
 
-        try:
-            response.raise_for_status()
-        except requests.HTTPError as exc:
-            error_msg = _build_error_message(response)
-            if _is_retryable_status(response.status_code):
-                raise RetryableBraveSearchError(error_msg) from exc
-            raise ValueError(error_msg) from exc
+        raise_for_provider_status("Brave", response)
 
         data = response.json()
         web_results = (data.get("web") or {}).get("results") or []
@@ -157,16 +157,12 @@ class BraveClient(WebSearchProvider):
         except (ValueError, requests.RequestException) as e:
             error_msg = str(e)
             lower = error_msg.lower()
-            if (
-                "status 401" in lower
-                or "status 403" in lower
-                or "api key" in lower
-                or "auth" in lower
-            ):
+            status = e.status_code if isinstance(e, WebProviderHTTPError) else None
+            if status in (401, 403) or "api key" in lower or "auth" in lower:
                 raise OnyxError(
                     OnyxErrorCode.BAD_REQUEST, f"Invalid Brave API key: {error_msg}"
                 ) from e
-            if "status 429" in lower or "rate limit" in lower:
+            if status == 429 or "rate limit" in lower:
                 raise OnyxError(
                     OnyxErrorCode.BAD_REQUEST,
                     f"Brave API rate limit exceeded: {error_msg}",
@@ -178,37 +174,6 @@ class BraveClient(WebSearchProvider):
 
         logger.info("Web search provider test succeeded for Brave.")
         return {"status": "ok"}
-
-
-def _build_error_message(response: requests.Response) -> str:
-    return f"Brave search failed (status {response.status_code}): {_extract_error_detail(response)}"
-
-
-def _extract_error_detail(response: requests.Response) -> str:
-    try:
-        payload: Any = response.json()
-    except Exception:
-        text = response.text.strip()
-        return text[:200] if text else "No error details"
-
-    if isinstance(payload, dict):
-        error = payload.get("error")
-        if isinstance(error, dict):
-            detail = error.get("detail") or error.get("message")
-            if isinstance(detail, str):
-                return detail
-        if isinstance(error, str):
-            return error
-
-        message = payload.get("message")
-        if isinstance(message, str):
-            return message
-
-    return str(payload)[:200]
-
-
-def _is_retryable_status(status_code: int) -> bool:
-    return status_code == 429 or status_code >= 500
 
 
 def _clean_string(value: Any) -> str:

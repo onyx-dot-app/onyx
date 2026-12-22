@@ -7,6 +7,11 @@ from onyx.tools.tool_implementations.web_search.models import (
     WebSearchProvider,
     WebSearchResult,
 )
+from onyx.tools.tool_implementations.web_search.provider_errors import (
+    WebProviderHTTPError,
+    is_retryable_provider_error,
+    raise_for_provider_status,
+)
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
 from onyx.utils.url import SSRFException, mount_ssrf_guard
@@ -29,7 +34,7 @@ class SearXNGClient(WebSearchProvider):
             requests.Session(), configured_server_ssrf_params(allow_loopback=True)
         )
 
-    @retry_builder(tries=3, delay=1, backoff=2)
+    @retry_builder(tries=3, delay=1, backoff=2, retry_if=is_retryable_provider_error)
     def search(self, query: str) -> list[WebSearchResult]:
         payload = {
             "q": query,
@@ -43,7 +48,7 @@ class SearXNGClient(WebSearchProvider):
             data=payload,
             timeout=_SEARXNG_TIMEOUT_SECONDS,
         )
-        response.raise_for_status()
+        raise_for_provider_status("SearXNG", response)
 
         results = response.json()
         result_list = results.get("results", [])
@@ -66,16 +71,9 @@ class SearXNGClient(WebSearchProvider):
                 f"{self._searxng_base_url}/config",
                 timeout=_SEARXNG_TIMEOUT_SECONDS,
             )
-            logger.debug("Response: %s, text: %s", response.status_code, response.text)
-            response.raise_for_status()
-        except requests.HTTPError as e:
-            status_code = e.response.status_code
-            logger.debug(
-                "HTTPError: status_code=%s, e.response=%s, error=%s",
-                status_code,
-                e.response.status_code if e.response else None,
-                e,
-            )
+            raise_for_provider_status("SearXNG", response)
+        except WebProviderHTTPError as e:
+            status_code = e.status_code
             if status_code == 429:
                 raise OnyxError(
                     OnyxErrorCode.BAD_REQUEST,
@@ -90,7 +88,7 @@ class SearXNGClient(WebSearchProvider):
             else:
                 raise OnyxError(
                     OnyxErrorCode.BAD_REQUEST,
-                    f"SearXNG connection failed (status {status_code}): {str(e)}",
+                    f"SearXNG connection failed: {e}",
                 ) from e
         except SSRFException as e:
             raise OnyxError(
@@ -132,10 +130,9 @@ class SearXNGClient(WebSearchProvider):
                 data=payload,
                 timeout=5,
             )
-            response.raise_for_status()
-        except requests.HTTPError as e:
-            status_code = e.response.status_code if e.response is not None else None
-            if status_code == 403:
+            raise_for_provider_status("SearXNG", response)
+        except WebProviderHTTPError as e:
+            if e.status_code == 403:
                 raise OnyxError(
                     OnyxErrorCode.BAD_REQUEST,
                     "Got a 403 response when trying to reach SearXNG. This likely means that "
@@ -145,5 +142,5 @@ class SearXNGClient(WebSearchProvider):
                 ) from e
             raise OnyxError(
                 OnyxErrorCode.BAD_REQUEST,
-                f"Failed to test search on SearXNG instance (status {status_code}): {str(e)}",
+                f"Failed to test search on SearXNG instance: {e}",
             ) from e
