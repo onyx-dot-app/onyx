@@ -853,48 +853,8 @@ class ChatTurnExecution:
             if new_root is not None:
                 chat_agent, feature = new_root
                 adopt_root(feature)
-                coordinator.register(
-                    AgentInfo(
-                        id=chat_agent.id,
-                        path="/root",
-                        parent_id=None,
-                        description="",
-                        restoration_config=None,
-                        latest_run_id=self.setup.previous_run_id,
-                    )
-                )
-                # The first response of a turn for a user message runs its
-                # plugin hooks; a resumed turn and the other models do not.
-                if (
-                    isinstance(feature, ChatFeature)
-                    and index == 0
-                    and self.setup.user_message_id is not None
-                    and allows_external_processing(self.setup.chat_session_id)
-                ):
-                    with get_session_with_current_tenant() as db_session:
-                        hooks = active_plugin_hooks(self.user.id, db_session)
-                    run_turn_start_hooks(self.setup, hooks, feature, cancellation)
-                _check_before_root_start(feature, cancellation)
-                if (
-                    isinstance(feature, ChatFeature)
-                    and self.setup.can_prepare_browser
-                    and attach_tool_hooks is None
-                ):
-                    for tool in feature.configured_tools:
-                        if isinstance(tool, BrowserOpenTool):
-                            tool.prepare_browser(
-                                self.setup.new_msg_req.message, cancellation
-                            )
-                            break
-                run = chat_agent.start(
-                    background=False,
-                    messages=self.setup.input_messages,
-                    max_steps=feature.max_steps,
-                    cancellation=cancellation,
-                    deadline_at=self._deadline_at,
-                    coordinator=coordinator,
-                    event_dispatcher=self.delivery.events,
-                    on_event=presenter.consume,
+                run = self._start_new_root(
+                    chat_agent, feature, index, cancellation, coordinator, presenter
                 )
             elif resumed_id is not None and store is not None:
                 # The saved output first, then the run with the saved decisions.
@@ -979,6 +939,61 @@ class ChatTurnExecution:
             return None
         finally:
             CURRENT_QUERY_OBSERVATION.reset(observation_token)
+
+    def _start_new_root(
+        self,
+        chat_agent: Agent,
+        feature: ChatFeature,
+        index: int,
+        cancellation: CancellationSignal,
+        coordinator: AgentCoordinator,
+        presenter: ResponsePresenter,
+    ) -> Run:
+        try:
+            coordinator.register(
+                AgentInfo(
+                    id=chat_agent.id,
+                    path="/root",
+                    parent_id=None,
+                    description="",
+                    restoration_config=None,
+                    latest_run_id=self.setup.previous_run_id,
+                )
+            )
+            # The first response of a turn for a user message runs its plugin
+            # hooks; a resumed turn and the other models do not.
+            if (
+                index == 0
+                and self.setup.user_message_id is not None
+                and allows_external_processing(self.setup.chat_session_id)
+            ):
+                with get_session_with_current_tenant() as db_session:
+                    hooks = active_plugin_hooks(self.user.id, db_session)
+                run_turn_start_hooks(self.setup, hooks, feature, cancellation)
+            cancellation.check()
+            if self.setup.can_prepare_browser and feature.attach_tool_hooks is None:
+                for tool in feature.configured_tools:
+                    if isinstance(tool, BrowserOpenTool):
+                        tool.prepare_browser(
+                            self.setup.new_msg_req.message, cancellation
+                        )
+                        break
+            return chat_agent.start(
+                background=False,
+                messages=self.setup.input_messages,
+                max_steps=feature.max_steps,
+                cancellation=cancellation,
+                deadline_at=self._deadline_at,
+                coordinator=coordinator,
+                event_dispatcher=self.delivery.events,
+                on_event=presenter.consume,
+            )
+        except BaseException:
+            # The root's drain ends the sandbox turn only after the root
+            # starts. The turn's hooks or calls can start it before.
+            if feature.sandbox_turn is not None:
+                feature.sandbox_turn.end()
+            raise
 
     def _turn_stop(self) -> OverallStop | None:
         """The stop packet the turn sends when it, not a response run, ended the work."""
@@ -1424,20 +1439,6 @@ def construct_chat_tools(
         if attach is not None:
             attach(tools)
         return tools, turn, attach
-
-
-def _check_before_root_start(
-    feature: ChatFeature, cancellation: CancellationSignal
-) -> None:
-    """Raise when the turn was stopped before its new root starts. That agent
-    does not start, so its drain does not end the sandbox turn that the
-    turn's hooks started: this ends it."""
-    try:
-        cancellation.check()
-    except BaseException:
-        if feature.sandbox_turn is not None:
-            feature.sandbox_turn.end()
-        raise
 
 
 def _plugin_hook_attacher(

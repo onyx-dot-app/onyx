@@ -77,11 +77,8 @@ class SandboxTurn:
         self._copy_vm_chat_files = copy_vm_chat_files
         self.shell = shell
         self._lock = threading.Lock()
-        # Orders a warm-up's turn mark before `end` clears the mark.
-        self._warm_up_lock = threading.Lock()
         self.browser_start: BrowserStart | None = None
         self._called = False
-        self._ended = False
         self._ref: HarnessSandboxRef | None = None
         # The turn's copy generation (the Generations rule in
         # file_copies.py). None: the turn takes no generation, or the cache
@@ -140,17 +137,9 @@ class SandboxTurn:
             raise RuntimeError("The turn has no copy generation")
         return CopyTarget(self._resolve(), self.sandbox, self._generation)
 
-    def start_warm_up_call(self) -> HarnessSandboxRef:
-        """`start_call` for the browser warm-up, which must not renew the
-        mark after `end`. Calls that resume after an approval, and background
-        agents, still call after `end`."""
-        # Read the row first: `end` waits on this lock only for the mark.
-        self._resolve()
-        with self._warm_up_lock:
-            with self._lock:
-                if self._ended:
-                    raise RuntimeError("The turn ended before the browser warm-up")
-            return self.start_call()
+    def sandbox_ref(self) -> HarnessSandboxRef:
+        """The sandbox reference without a call: no turn mark, no copies."""
+        return self._resolve()
 
     def start_call(self) -> HarnessSandboxRef:
         """The sandbox reference for one call, with the turn mark renewed.
@@ -193,9 +182,7 @@ class SandboxTurn:
         """End the turn if a call started one. Never raises."""
         if self.browser_start is not None:
             self.browser_start.stop()
-        # A warm-up that has not taken the turn yet must not renew its mark.
-        with self._warm_up_lock, self._lock:
-            self._ended = True
+        with self._lock:
             ref = self._ref if self._called else None
         if ref is None:
             return

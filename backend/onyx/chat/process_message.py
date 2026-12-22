@@ -1532,6 +1532,9 @@ def prepare_chat_turn(
                 and not request_rebuild
                 and len(models) == 1
                 and accepted_text == new_msg_req.message
+                # The query hook ran when the message entered the queue, so
+                # the queued text can differ from what the user sent.
+                and queued_turn is None
             ),
             browser_switch=browser_switch,
             vm_chat_files=[] if placed_chat_files is None else placed_chat_files.files,

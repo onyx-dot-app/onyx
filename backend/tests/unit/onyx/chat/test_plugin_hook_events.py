@@ -102,13 +102,6 @@ def _setup(*, first: bool, question: str = "Deploy the app") -> ChatTurnSetup:
     )
 
 
-class _SandboxTurn:
-    ended = False
-
-    def end(self) -> None:
-        self.ended = True
-
-
 @pytest.fixture
 def fake_hooks(monkeypatch: pytest.MonkeyPatch) -> type[_FakeTurnHooks]:
     _FakeTurnHooks.runs = {}
@@ -152,9 +145,8 @@ def test_a_later_turn_skips_session_start_and_a_block_rejects_the_message(
             _run("UserPromptSubmit", exit_code=2, stderr="No deploys on Friday.")
         ]
     }
-    turn = _SandboxTurn()
     feature = SimpleNamespace(
-        sandbox_turn=turn, plugin_hooks=None, additional_context=None
+        sandbox_turn=None, plugin_hooks=None, additional_context=None
     )
     with pytest.raises(OnyxError) as error:
         run_turn_start_hooks(
@@ -168,8 +160,6 @@ def test_a_later_turn_skips_session_start_and_a_block_rejects_the_message(
         "A plugin hook blocked this message: No deploys on Friday."
     )
     assert [event for event, _ in fake_hooks.calls] == ["UserPromptSubmit"]
-    # The agent never starts, so the hooks' sandbox turn ends here.
-    assert turn.ended
 
 
 def test_session_start_cannot_block(fake_hooks: type[_FakeTurnHooks]) -> None:

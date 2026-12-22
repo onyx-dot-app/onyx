@@ -1770,6 +1770,32 @@ def test_a_stop_after_turn_start_hooks_ends_the_sandbox_turn() -> None:
     sandbox_turn.end.assert_called_once_with()
 
 
+def test_a_failed_root_start_ends_the_sandbox_turn() -> None:
+    """The turn's hooks can start the sandbox turn before the root starts.
+    When the root does not start, no drain ends that turn, so startup ends it."""
+    setup = _make_setup(1)
+    agent, feature = _chat_agent(
+        Agent(
+            FakeModelClient(lambda *_: pytest.fail("Model must not start")),
+            generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        )
+    )
+    sandbox_turn = MagicMock()
+    feature.sandbox_turn = sandbox_turn
+
+    with (
+        patch("onyx.chat.execution.create_chat_agent", return_value=(agent, feature)),
+        patch("onyx.chat.execution.get_session_with_current_tenant"),
+        patch("onyx.chat.execution.run_turn_start_hooks"),
+        patch.object(agent, "start", side_effect=RuntimeError("No run")) as start,
+        patch("onyx.chat.history_store.save_chat_response_to_db") as save,
+    ):
+        list(_start_chat_turn(setup, MagicMock()))
+        assert save.call_count == 1
+    start.assert_called_once()
+    sandbox_turn.end.assert_called_once_with()
+
+
 @pytest.mark.parametrize("new_session", [False, True])
 @pytest.mark.parametrize("multi_model", [False, True])
 @pytest.mark.parametrize("incognito", [False, True])

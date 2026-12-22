@@ -99,9 +99,10 @@
   the user can watch the tabs live and take control of one. In code mode
   they are DEFERRED functions of the `browser` group, because the Chrome
   switch and the extension's connection can change during a chat.
-  On a new single-model request, an explicit browser command starts the
-  sandbox VM and Chrome during inference (`BrowserStart` in the sandbox
-  tools). The first browser call waits for it. Tool hooks disable it.
+  On a new single-model request that is not queued, an explicit browser
+  command starts the sandbox VM and Chrome during inference (`BrowserStart`
+  in the sandbox tools). It takes no turn mark. The first browser call waits
+  for it. Tool hooks disable it.
 
 ---
 

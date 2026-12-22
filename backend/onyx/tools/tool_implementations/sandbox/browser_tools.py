@@ -70,6 +70,7 @@ from onyx.tools.models import (
 from onyx.tools.ordering import ToolRank
 from onyx.tools.tool_implementations.connectors.models import OpenedConnectRequests
 from onyx.tools.tool_implementations.sandbox.browser_start import (
+    SITE_CHECK_SECONDS,
     BrowserStart,
     browser_requested,
 )
@@ -109,7 +110,6 @@ BROWSER_RESULT_MAX_CHARS = 80_000
 CHROME_SITE_APPROVAL = ToolApprovalScope(builtin_action="onyx:chrome.site")
 SANDBOX_SITE_APPROVAL = ToolApprovalScope(builtin_action="onyx:browser.site")
 SANDBOX_SITE_ACTION_PREFIX = "onyx:browser.site:"
-_SITE_CHECK_SECONDS = 15.0
 # A run can wait for its approval for days, as a parked scheduled task does.
 _CHECKED_SECONDS = 7 * 24 * 3600
 _NOT_CHECKED_MESSAGE = (
@@ -271,7 +271,7 @@ class SandboxBrowser(BrowserBackend):
             self._turn.start_call(),
             "site",
             site_params,
-            timeout_seconds=_SITE_CHECK_SECONDS,
+            timeout_seconds=SITE_CHECK_SECONDS,
         )
         if site.get("signedIn") is not True:
             return None, None

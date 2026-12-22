@@ -81,6 +81,7 @@ from onyx.tools.models import (
     PersonaToolConfiguration,
     ToolOptions,
 )
+from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tracing.framework.util import derive_trace_id
 from tests.unit.fakes import FakeCache
 from tests.unit.onyx.agents.fakes import ScriptedLLM
@@ -2247,4 +2248,57 @@ def test_a_queued_deep_research_question_is_checked_with_nothing_pending(
         if call.kwargs["usage_type"] == UsageType.DEEP_RESEARCH_RUNS
     )
     assert research_check.kwargs["pending_amount"] == 0
+    setup.admission.release()
+
+
+@pytest.mark.parametrize("queued", [False, True])
+def test_only_a_message_sent_now_can_start_the_browser_early(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+    queued: bool,
+) -> None:
+    """The query hook can rewrite a queued message before it is saved, so the
+    queued text is not known to be the user's own."""
+    message = "Open https://example.org"
+    user = User(id=uuid4(), email="reader@example.com")
+    chat_session.user_id = user.id
+    with (
+        patch("onyx.chat.process_message.accept_queued_turn__no_commit"),
+        patch(
+            "onyx.chat.process_message.execute_hook",
+            return_value=QueryProcessingResponse(query=message),
+        ),
+        patch("onyx.chat.process_message.set_response_model_names__no_commit"),
+        patch("onyx.chat.process_message.has_global_permission", return_value=True),
+        patch("onyx.chat.process_message.check_token_rate_limits"),
+        patch("onyx.chat.process_message.check_usage_and_raise"),
+        patch("onyx.chat.process_message.sandbox_tools_available", return_value=True),
+        patch("onyx.chat.process_message.browser_tools_available", return_value=True),
+        patch(
+            "onyx.chat.process_message.load_browser_enabled",
+            side_effect=lambda chrome=False: not chrome,
+        ),
+        patch("onyx.chat.process_message.place_chat_files", return_value=None),
+        patch("onyx.chat.process_message.get_chat_session_user_files"),
+        patch("onyx.chat.process_message.get_chat_session_file_descriptors"),
+    ):
+        setup = prepare_chat_turn(
+            SendMessageRequest(message=message, chat_session_id=chat_session.id),
+            user,
+            llm_overrides=None,
+            queued_turn=QueuedChatTurn(
+                parent_response_id=1,
+                message=PendingChatMessage(
+                    mentions=[],
+                    id="queued",
+                    message=message,
+                    delivery=MessageDelivery.QUEUE,
+                    target_response_id=None,
+                ),
+            )
+            if queued
+            else None,
+        )
+    assert setup.browser_target is BrowserTarget.SANDBOX
+    assert setup.can_prepare_browser is not queued
     setup.admission.release()

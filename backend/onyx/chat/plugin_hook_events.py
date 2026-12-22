@@ -42,33 +42,22 @@ def run_turn_start_hooks(
     turn_hooks = TurnPluginHooks(hooks, feature.sandbox_turn)
     feature.plugin_hooks = turn_hooks
     context: list[str] = []
-    try:
-        with cancellation_scope(cancellation):
-            if not setup.messages and setup.checkpoint is None:
-                # As in Claude Code, SessionStart cannot block: it only adds
-                # context.
-                started = prompt_hook_outcome(
-                    turn_hooks.run(
-                        SESSION_START, {"source": "startup"}, match="startup"
-                    )
-                )
-                context += started.context
-            submitted = prompt_hook_outcome(
-                turn_hooks.run(
-                    USER_PROMPT_SUBMIT, {"prompt": _prompt(setup)}, match=None
-                )
+    with cancellation_scope(cancellation):
+        if not setup.messages and setup.checkpoint is None:
+            # As in Claude Code, SessionStart cannot block: it only adds
+            # context.
+            started = prompt_hook_outcome(
+                turn_hooks.run(SESSION_START, {"source": "startup"}, match="startup")
             )
-        if submitted.block_reason is not None:
-            raise OnyxError(
-                OnyxErrorCode.QUERY_REJECTED,
-                f"A plugin hook blocked this message: {submitted.block_reason}",
-            )
-    except BaseException:
-        # The agent does not start, so its drain does not end the sandbox
-        # turn that the hooks started.
-        if feature.sandbox_turn is not None:
-            feature.sandbox_turn.end()
-        raise
+            context += started.context
+        submitted = prompt_hook_outcome(
+            turn_hooks.run(USER_PROMPT_SUBMIT, {"prompt": _prompt(setup)}, match=None)
+        )
+    if submitted.block_reason is not None:
+        raise OnyxError(
+            OnyxErrorCode.QUERY_REJECTED,
+            f"A plugin hook blocked this message: {submitted.block_reason}",
+        )
     context += submitted.context
     if context:
         feature.additional_context = "\n\n".join(

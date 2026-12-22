@@ -20,6 +20,7 @@ logger = setup_logger()
 
 # VM startup is outside a call's budget, as on the path without a warm-up.
 _STARTUP_WAIT_SECONDS = 300
+SITE_CHECK_SECONDS = 15.0
 
 # Only a direct browser request at the start of the user's own message.
 _REQUEST = re.compile(
@@ -47,8 +48,10 @@ class BrowserStart:
             try:
                 self._stop.check()
                 # The site's normal sign-in check also starts the VM and Chrome.
+                # It takes no turn mark: only the work that the mark protects
+                # (the turn's tool calls) renews and clears it.
                 turn.sandbox.browser_call(
-                    turn.start_warm_up_call(), "site", {}, timeout_seconds=15
+                    turn.sandbox_ref(), "site", {}, timeout_seconds=SITE_CHECK_SECONDS
                 )
             except (Exception, AgentCancelled):
                 logger.debug("Browser warm-up ended early", exc_info=True)

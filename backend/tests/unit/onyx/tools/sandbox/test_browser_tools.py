@@ -50,7 +50,7 @@ def _turn(result: dict[str, JsonValue] | Exception) -> tuple[MagicMock, MagicMoc
     turn = MagicMock(spec=SandboxTurn)
     turn.shell = SHELL_SHAPES[ToolFamily.OPENAI]
     turn.start_call.return_value = ref
-    turn.start_warm_up_call.return_value = ref
+    turn.sandbox_ref.return_value = ref
     turn.sandbox = sandbox
     return turn, sandbox
 
@@ -622,7 +622,7 @@ def test_turn_end_does_not_wait_for_a_blocked_warm_up(
 
     def check(*_args: object, **_kwargs: object) -> dict[str, JsonValue]:
         checking.set()
-        assert release.wait(10)
+        release.wait(10)
         return {"signedIn": False}
 
     sandbox.browser_call.side_effect = check
@@ -630,29 +630,37 @@ def test_turn_end_does_not_wait_for_a_blocked_warm_up(
     SandboxBrowser(turn, asks_sites=False).prepare_browser(
         "Open https://example.org", CancellationSignal()
     )
-    assert checking.wait(10)
-    turn.end()
-    sandbox.end_turn.assert_called_once()
-    release.set()
-    assert turn.browser_start is not None
-    turn.browser_start._future.result(timeout=10)
-    sandbox.end_turn.assert_called_once()
-    sandbox.begin_turn.assert_called_once()
+    ending = Thread(target=turn.end, daemon=True)
+    try:
+        assert checking.wait(10)
+        ending.start()
+        ending.join(5)
+        assert not ending.is_alive()
+    finally:
+        release.set()
+        if ending.ident is not None:
+            ending.join(10)
+        assert turn.browser_start is not None
+        turn.browser_start._future.result(timeout=10)
 
 
-def test_a_warm_up_after_the_turn_ended_takes_no_turn(
+def test_a_warm_up_only_turn_leaves_the_turn_mark_alone(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # The mark is per chat: a background agent of an earlier response can
+    # hold it, and a turn that only warmed the browser must not clear it.
     sandbox = MagicMock(spec=HarnessSandbox)
+    sandbox.browser_call.return_value = {"signedIn": False}
     turn = _real_turn(monkeypatch, sandbox)
-    turn.end()
     SandboxBrowser(turn, asks_sites=False).prepare_browser(
         "Use the browser", CancellationSignal()
     )
     assert turn.browser_start is not None
     turn.browser_start._future.result(timeout=10)
+    turn.end()
+    assert [c.args[1] for c in sandbox.browser_call.call_args_list] == ["site"]
     sandbox.begin_turn.assert_not_called()
-    sandbox.browser_call.assert_not_called()
+    sandbox.end_turn.assert_not_called()
 
 
 def test_a_call_after_the_turn_ended_still_runs(
