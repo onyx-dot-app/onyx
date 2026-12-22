@@ -603,7 +603,6 @@
         "tests/e2e/admin/theme/appearance_theme_settings.spec.ts",
         "tests/e2e/admin/voice/stt-only.spec.ts",
         "tests/e2e/admin/web-search/web_content_providers.spec.ts",
-        "tests/e2e/admin/web-search/web_search_providers.spec.ts",
         "tests/e2e/agents/create_and_edit_agent.spec.ts",
         "tests/e2e/agents/llm_provider_rbac.spec.ts",
         "tests/e2e/agents/persona_avatar.spec.ts",
@@ -698,7 +697,6 @@
     },
     {
       "files": [
-        "tests/e2e/admin/web-search/web_search_providers.spec.ts",
         "tests/e2e/auth/password_managements.spec.ts",
         "tests/e2e/chat/current_agent.spec.ts",
         "tests/e2e/chat/scroll_behavior.spec.ts",

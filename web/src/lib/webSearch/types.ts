@@ -96,6 +96,8 @@ export interface SearchProviderDetail {
   subtitle: string;
   logo?: IconFunctionComponent;
   apiKeyUrl?: string;
+  /** The vendor ends the API. The page shows the card only to a workspace that has the provider. */
+  retired?: boolean;
 }
 
 export interface ContentProviderDetail {

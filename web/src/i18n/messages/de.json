@@ -9445,6 +9445,10 @@
           "title": "Verbinden Sie eine Suchmaschine, um die Websuche einzurichten."
         },
         "description": "Externe Suchmaschinen-API für URLs, Textausschnitte und Metadaten der Websuchergebnisse.",
+        "googlePseShutdown": {
+          "description": "Google stellt die API ein, die Google PSE verwendet. Verbinden Sie eine andere Suchmaschine und legen Sie sie als Standard fest. Serper liefert ebenfalls Google-Ergebnisse.",
+          "title": "Google PSE funktioniert ab dem 1. Januar 2027 nicht mehr"
+        },
         "selectPrompt": {
           "title": "Wählen Sie eine Suchmaschine, um die Websuche zu aktivieren."
         },

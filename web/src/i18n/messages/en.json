@@ -9445,6 +9445,10 @@
           "title": "Connect a search engine to set up web search."
         },
         "description": "External search engine API used for web search result URLs, snippets, and metadata.",
+        "googlePseShutdown": {
+          "description": "Google is shutting down the API that Google PSE uses. Connect another search engine and set it as default. Serper also returns Google results.",
+          "title": "Google PSE stops working on January 1, 2027"
+        },
         "selectPrompt": {
           "title": "Select a search engine to enable web search."
         },
