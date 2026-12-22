@@ -497,6 +497,25 @@ func TestAdoptionRecordIsOutsideTheBrowserUserDir(t *testing.T) {
 	}
 }
 
+func TestRecoveryEndsADiscardThatStoppedBeforeTheRecord(t *testing.T) {
+	b, _, profile := newFake(t, browsertest.ModeServe)
+	dir := t.TempDir()
+	source := filepath.Join(dir, "chrome")
+	// Discard deleted the source, then its daemon stopped.
+	if err := os.WriteFile(dir+".adopted", []byte(profile+"\ntoken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.RecoverAdopted(source); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir + ".adopted"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("adoption still recorded: %v", err)
+	}
+	if _, err := b.Stop(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRecoveryWaitsForACopyThatOutlivedItsDaemon(t *testing.T) {
 	b, _, profile := newFake(t, browsertest.ModeServe)
 	dir := t.TempDir()

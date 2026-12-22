@@ -418,6 +418,15 @@ func (b *Browser) RecoverAdopted(source string) error {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	// A copy deletes the source only after it published the profile, so a
+	// missing source is a finished copy or a discard that stopped before
+	// it removed the record.
+	if _, err := os.Lstat(source); errors.Is(err, os.ErrNotExist) {
+		if err := os.Remove(adoptionRecord(source)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
 	return b.saveProfileLocked(&running{source: source, profile: dest, token: token})
 }
 
