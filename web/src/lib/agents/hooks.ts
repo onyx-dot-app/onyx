@@ -1,4 +1,5 @@
 "use client";
+import type { UserPlaceholderValues } from "@onyx-ai/shared/api";
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
 
@@ -541,10 +542,10 @@ export function useDefaultAssistantConfiguration() {
 export function usePlaceholderValues(
   enabled: boolean
 ): Readonly<Record<string, string>> | undefined {
-  const { data } = useSWR<Record<string, string>>(
+  const { data } = useSWR<UserPlaceholderValues>(
     enabled ? SWR_KEYS.userPlaceholderValues : null,
     errorHandlingFetcher,
     { revalidateOnFocus: false }
   );
-  return data;
+  return data?.values;
 }

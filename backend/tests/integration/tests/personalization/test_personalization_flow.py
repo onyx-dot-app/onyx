@@ -151,7 +151,7 @@ def test_placeholder_values_are_what_the_users_chats_fill_in(
     response.raise_for_status()
 
     # The addressed name: the preferred name when one is set.
-    assert response.json() == {
+    assert response.json()["values"] == {
         "email": user.email,
         "name": "Jon",
         "role": "Engineering",

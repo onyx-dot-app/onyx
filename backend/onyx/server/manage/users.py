@@ -153,6 +153,7 @@ from onyx.server.manage.models import (
     UserByEmail,
     UserInfo,
     UserPermissionsResponse,
+    UserPlaceholderValues,
     UserProfileImageResponse,
     UserSpecificAssistantPreference,
     UserSpecificAssistantPreferences,
@@ -1757,10 +1758,10 @@ def update_user_assistant_visibility_api(
 @router.get("/user/placeholder-values")
 def get_placeholder_values_for_user(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-) -> dict[str, str]:
+) -> UserPlaceholderValues:
     """The values that each `{{user.<key>}}` placeholder takes in the
-    caller's chats now, by key. A key with no value is left out."""
-    return get_user_placeholder_values(user)
+    caller's chats now."""
+    return UserPlaceholderValues(values=get_user_placeholder_values(user))
 
 
 @router.get("/user/assistant/preferences")
