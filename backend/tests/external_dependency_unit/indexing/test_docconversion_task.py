@@ -42,8 +42,8 @@ from onyx.connectors.models import (
     ResolveTarget,
     SlimDocumentStub,
 )
-from onyx.db.enums import HierarchyNodeType, IndexingStatus
-from onyx.db.hierarchy import ensure_source_node_exists
+from onyx.db.enums import AccessType, CCPairRole, HierarchyNodeType, IndexingStatus
+from onyx.db.hierarchy import ensure_source_node_exists, upsert_hierarchy_nodes_batch
 from onyx.db.index_attempt import get_index_attempt_errors
 from onyx.db.indexing_coordination import IndexingCoordination
 from onyx.db.models import (
@@ -293,6 +293,39 @@ def test_a_task_converts_a_stub_batch_and_sends_it_to_docprocessing(run: _Run) -
         and send["expires"] == DOCCONVERSION_TASK_EXPIRES_SECONDS
         for send in conversions
     )
+
+
+def test_a_user_pair_conversion_only_claims_a_stored_node(run: _Run) -> None:
+    """A personal index USER pair sees only part of the tree: its conversion
+    adds its claim to a stored folder and does not rename it for others."""
+    upsert_hierarchy_nodes_batch(
+        run.db_session,
+        [
+            HierarchyNode(
+                raw_node_id=run.connector.folder_id,
+                raw_parent_id=None,
+                display_name="Name from the admin listing",
+                node_type=HierarchyNodeType.FOLDER,
+            )
+        ],
+        DocumentSource.MOCK_CONNECTOR,
+    )
+    run.pair.access_type = AccessType.PERSONAL
+    run.pair.role = CCPairRole.USER
+    run.db_session.commit()
+    run.store_stub_batch(0, ["document"])
+    run.dispatch()
+
+    run.convert(0)
+
+    run.db_session.expire_all()
+    folder = run.db_session.scalar(
+        select(DBHierarchyNode).where(
+            DBHierarchyNode.raw_node_id == run.connector.folder_id
+        )
+    )
+    assert folder is not None
+    assert folder.display_name == "Name from the admin listing"
 
 
 def test_a_worker_builds_the_connector_once_for_an_attempt(run: _Run) -> None:

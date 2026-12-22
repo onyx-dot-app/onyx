@@ -1,9 +1,10 @@
 from datetime import datetime
 from enum import Enum
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from onyx.configs.constants import DocumentSource
+from onyx.context.search.models import RecheckNotice
 from onyx.server.features.hierarchy.constants import DOCUMENT_PAGE_SIZE
 
 
@@ -34,6 +35,8 @@ class HierarchyNodeSummary(BaseModel):
 
 class HierarchyNodesResponse(BaseModel):
     nodes: list[HierarchyNodeSummary]
+    # Personal index: why nodes of the user's own index were left out.
+    recheck_notices: list[RecheckNotice] = Field(default_factory=list)
 
 
 class DocumentPageCursor(BaseModel):
@@ -85,6 +88,10 @@ class HierarchyNodeDocumentsResponse(BaseModel):
     sort_field: DocumentSortField = DocumentSortField.LAST_UPDATED
     sort_direction: DocumentSortDirection = DocumentSortDirection.DESC
     folder_position: FolderPosition = FolderPosition.ON_TOP
+    recheck_notices: list[RecheckNotice] = Field(default_factory=list)
+    # Personal index: the request read its page limit and found only hidden
+    # documents, so it stopped with no cursor. More documents may follow.
+    more_results_hidden: bool = False
 
 
 class HierarchyNodeSearchSummary(BaseModel):
@@ -97,3 +104,4 @@ class HierarchyNodeSearchSummary(BaseModel):
 
 class HierarchyNodeSearchResponse(BaseModel):
     nodes: list[HierarchyNodeSearchSummary]
+    recheck_notices: list[RecheckNotice] = Field(default_factory=list)

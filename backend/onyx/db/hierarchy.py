@@ -221,6 +221,7 @@ def upsert_parents(
     node_by_id: dict[str, PydanticHierarchyNode],
     done_ids: set[str],
     is_connector_public: bool = False,
+    claim_only: bool = False,
 ) -> list[HierarchyNode]:
     """
     Upsert the in-batch ancestors of ``node`` in oldest-to-newest order.
@@ -270,6 +271,7 @@ def upsert_parents(
                 source,
                 commit=False,
                 is_connector_public=is_connector_public,
+                claim_only=claim_only,
             )
         )
         done_ids.add(parent_node.raw_node_id)
@@ -283,9 +285,14 @@ def upsert_hierarchy_node(
     source: DocumentSource,
     commit: bool = True,
     is_connector_public: bool = False,
+    claim_only: bool = False,
 ) -> list[HierarchyNode]:
     """
     Upsert a hierarchy node from a Pydantic model.
+
+    With ``claim_only`` (a personal index USER pair), an existing node that
+    is not a STUB stays as it is: the user's listing sees only part of the
+    tree, so its parent, name and link must not change the node for others.
 
     If a node with the same raw_node_id and source exists, updates it.
     Otherwise, creates a new node.
@@ -307,6 +314,10 @@ def upsert_hierarchy_node(
             detect and replace the fallback with a STUB for missing cross-batch parents.
     """
     ret: list[HierarchyNode] = []
+    if claim_only:
+        stored = get_hierarchy_node_by_raw_id(db_session, node.raw_node_id, source)
+        if stored is not None and stored.node_type != HierarchyNodeType.STUB:
+            return [stored]
     if node.node_type == HierarchyNodeType.SOURCE:
         parent_id: int | None = None
     elif node.raw_parent_id is None:
@@ -392,6 +403,7 @@ def upsert_hierarchy_nodes_batch(
     source: DocumentSource,
     commit: bool = True,
     is_connector_public: bool = False,
+    claim_only: bool = False,
 ) -> list[HierarchyNode]:
     """
     Batch upsert hierarchy nodes.
@@ -434,6 +446,7 @@ def upsert_hierarchy_nodes_batch(
                 node_by_id,
                 done_ids,
                 is_connector_public=is_connector_public,
+                claim_only=claim_only,
             )
         )
         all_nodes.extend(
@@ -444,6 +457,7 @@ def upsert_hierarchy_nodes_batch(
                 source,
                 commit=False,
                 is_connector_public=is_connector_public,
+                claim_only=claim_only,
             )
         )
         done_ids.add(node.raw_node_id)
@@ -887,10 +901,14 @@ def persist_hierarchy_nodes_for_cc_pair(
     credential_id: int,
     *,
     new_parent_backfill: NewParentBackfill | None,
+    claim_only: bool,
     is_connector_public: bool = False,
     commit: bool = True,
 ) -> list[HierarchyNode]:
     """Upsert nodes and their cc_pair ownership links in one transaction.
+
+    ``claim_only`` is for a personal index USER pair: see
+    ``upsert_hierarchy_node``.
 
     Orphan cleanup deletes nodes with no join-table row. The node insert and
     ownership insert must commit together so a concurrent cleanup cannot
@@ -911,6 +929,7 @@ def persist_hierarchy_nodes_for_cc_pair(
         source=source,
         commit=False,
         is_connector_public=is_connector_public,
+        claim_only=claim_only,
     )
     new_node_ids = upsert_hierarchy_node_cc_pair_entries(
         db_session=db_session,
