@@ -65,6 +65,7 @@ from onyx.onyxbot.slack.constants import (
     KEEP_TO_YOURSELF_ACTION_ID,
     LIKE_BLOCK_ACTION_ID,
     SHOW_EVERYONE_ACTION_ID,
+    TOOL_QUESTION_OPTION_ACTION_ID,
     VIEW_DOC_FEEDBACK_ID,
 )
 from onyx.onyxbot.slack.handlers.handle_assistant import (
@@ -88,6 +89,9 @@ from onyx.onyxbot.slack.handlers.handle_message import (
 from onyx.onyxbot.slack.handlers.handle_tool_approval import (
     TOOL_APPROVAL_ACTION_CHOICES,
     handle_tool_approval_button,
+)
+from onyx.onyxbot.slack.handlers.handle_tool_question import (
+    handle_tool_question_button,
 )
 from onyx.onyxbot.slack.models import (
     SlackContext,
@@ -1304,6 +1308,8 @@ def action_routing(req: SocketModeRequest, client: TenantSocketModeClient) -> No
             return handle_generate_answer_button(req, client)
         elif action["action_id"] in TOOL_APPROVAL_ACTION_CHOICES:
             return handle_tool_approval_button(req, client, action["action_id"])
+        elif action["action_id"].startswith(f"{TOOL_QUESTION_OPTION_ACTION_ID}:"):
+            return handle_tool_question_button(req, client)
 
 
 def view_routing(req: SocketModeRequest, client: TenantSocketModeClient) -> None:

@@ -128,6 +128,26 @@ def get_question_request_for_user(
     )
 
 
+def get_waiting_question_request_id(
+    db_session: Session, chat_session_id: UUID, user_id: UUID
+) -> UUID | None:
+    """A request of the user's chat that holds up its response, if one waits.
+    A typed message answers it and the other requests of its turn."""
+    return db_session.scalar(
+        select(QuestionRequest.id)
+        .join(ChatSession, ChatSession.id == QuestionRequest.chat_session_id)
+        .where(
+            QuestionRequest.chat_session_id == chat_session_id,
+            QuestionRequest.outcome.is_(None),
+            HOLDS_RESPONSE,
+            ChatSession.user_id == user_id,
+            ChatSession.deleted.is_(False),
+        )
+        .order_by(QuestionRequest.created_at.desc())
+        .limit(1)
+    )
+
+
 def resolve_question_requests__no_commit(
     db_session: Session,
     outcome: QuestionOutcome,

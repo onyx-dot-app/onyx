@@ -17,7 +17,7 @@ from fastapi import (
     Response,
 )
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, JsonValue
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from onyx.access.access import user_can_access_chat_file
@@ -30,7 +30,6 @@ from onyx.auth.permissions import (
     token_allows,
 )
 from onyx.background.task_utils import enqueue_user_file_deletes
-from onyx.browser_extension.relay import connected_installations, end_grant
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.chat.agent_stream import read_agent_stream_pointer
@@ -45,7 +44,6 @@ from onyx.chat.chat_processing_checker import (
 from onyx.chat.chat_utils import (
     create_chat_session_from_request,
 )
-from onyx.chat.connections import answer_connect_card__no_commit
 from onyx.chat.errors import unhandled_stream_error
 from onyx.chat.file_preview import (
     convert_chat_file_preview_pdf,
@@ -63,7 +61,6 @@ from onyx.chat.models import (
     ChatResponseOutcome,
     CreateChatSessionID,
     PendingChatMessage,
-    SavedToolQuestion,
 )
 from onyx.chat.presentation import overall_stop
 from onyx.chat.process_message import (
@@ -85,7 +82,6 @@ from onyx.chat.session_naming import name_chat_session
 from onyx.chat.stop_signal_checker import request_stop
 from onyx.chat.stream_buffer import StreamChunkRead, read_stream_chunks
 from onyx.chat.tool_approvals import decide_tool_approval__no_commit
-from onyx.chat.tool_questions import card_answers, connect_target, connected
 from onyx.configs.app_configs import WEB_DOMAIN
 from onyx.configs.chat_configs import (
     CHAT_HEARTBEAT_INTERVAL_S,
@@ -109,7 +105,6 @@ from onyx.db.approval_request import (
     approvals_version,
     close_pending_approval_requests__no_commit,
     get_approval_request_for_user,
-    has_pending_approval_requests,
 )
 from onyx.db.chat import (
     add_chat_session__no_commit,
@@ -118,7 +113,6 @@ from onyx.db.chat import (
     delete_all_chat_sessions_for_user,
     delete_chat_session,
     duplicate_chat_session_for_user_from_slack,
-    foreground_tree_response_ids,
     get_chat_artifact_file,
     get_chat_message,
     get_chat_message_page_ids,
@@ -132,7 +126,6 @@ from onyx.db.chat import (
     get_selected_branch,
     lock_agent,
     lock_chat_session_for_edit,
-    response_invocation_chain,
     set_as_latest_chat_message,
     set_chat_session_tool_options__no_commit,
     set_preferred_response,
@@ -142,7 +135,6 @@ from onyx.db.chat import (
 from onyx.db.chat_checkpoint import parked_response_ids
 from onyx.db.chat_inputs import (
     active_agent_response_ids,
-    chat_message_content,
     drop_agent_work__no_commit,
     get_human_input_session,
     interrupt_human_message__no_commit,
@@ -169,8 +161,6 @@ from onyx.db.enums import (
     ApprovalDecidedVia,
     ApprovalDecision,
     Permission,
-    QuestionAnsweredVia,
-    QuestionOutcome,
     record_mode_persists_content,
 )
 from onyx.db.feedback import create_chat_message_feedback, remove_chat_message_feedback
@@ -186,11 +176,6 @@ from onyx.db.models import (
     User,
 )
 from onyx.db.persona import get_persona_by_id
-from onyx.db.question_request import (
-    get_question_request_for_user,
-    get_response_question_requests,
-    resolve_question_requests__no_commit,
-)
 from onyx.db.seeding import environment
 from onyx.db.seeding.mock_ids import is_mock_chat_id
 from onyx.db.usage import UsageType
@@ -218,7 +203,6 @@ from onyx.llm.models import (
     ReasoningEffort,
     parse_user_selectable_reasoning_effort,
 )
-from onyx.microvm.availability import browser_tools_available, sandbox_tools_available
 from onyx.oauth_provider.auth import get_oauth_provider_token_info
 from onyx.secondary_llm_flows.chat_session_naming import (
     DEFAULT_CHAT_SESSION_NAME,
@@ -272,6 +256,7 @@ from onyx.server.query_and_chat.models import (
     UpdateChatSessionThreadRequest,
 )
 from onyx.server.query_and_chat.placement import Placement
+from onyx.server.query_and_chat.question_answers import answer_questions__no_commit
 from onyx.server.query_and_chat.session_loading import (
     load_session_tools,
     translate_assistant_message_to_packets,
@@ -287,7 +272,6 @@ from onyx.server.query_and_chat.streaming_models import (
 from onyx.server.query_and_chat.token_limit import (
     check_token_rate_limits,
 )
-from onyx.server.settings.store import load_browser_enabled
 from onyx.server.usage_limits import (
     check_usage_and_raise,
     is_usage_limits_enabled,
@@ -295,8 +279,6 @@ from onyx.server.usage_limits import (
 )
 from onyx.server.utils import get_json_line
 from onyx.tools.models import ToolOptions
-from onyx.tools.tool_implementations.mcp.elicitation import elicitation_content
-from onyx.tools.tool_implementations.question.models import SWITCH_LABEL
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.utils.audit import (
@@ -307,7 +289,6 @@ from onyx.utils.audit import (
 )
 from onyx.utils.headers import get_relevant_headers
 from onyx.utils.logger import setup_logger
-from onyx.utils.postgres_sanitization import sanitize_string
 from onyx.utils.telemetry import mt_cloud_telemetry
 from shared_configs.configs import IS_PLAYGROUND
 from shared_configs.contextvars import get_current_tenant_id
@@ -2698,203 +2679,16 @@ def answer_questions(
     after the response ends; a different one, or a question that no longer
     waits, is a conflict.
     """
-    question = get_question_request_for_user(db_session, question_request_id, user.id)
-    if question is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Question request not found")
-    chat_session = get_chat_session_by_id(
-        chat_session_id=question.chat_session_id,
-        user_id=user.id,
-        db_session=db_session,
-    )
-    saved = SavedToolQuestion.model_validate(question)
-    response_id = question.chat_message_id
-    if body.message is not None:
-        # The admin's query hook sees typed text, as it sees a chat message.
-        message = chat_message_content(
-            process_chat_query(
-                sanitize_string(body.message), chat_session, user, db_session
-            )
-        )
-
-        asked_at = question.created_at
-        # A background agent and its invoker do not wait for each other, so
-        # the message answers the questions of the nearest run that is a
-        # turn's root or a background agent, and of its foreground agents.
-        turn_response_ids = foreground_tree_response_ids(
-            db_session,
-            [
-                next(
-                    row.message_id
-                    for row in response_invocation_chain(db_session, response_id)
-                    if row.delivers_result or row.spawned_by_message_id is None
-                )
-            ],
-        )
-
-        def answered_by_message() -> list[UUID]:
-            # Only a message saved after this question was asked can be a
-            # repeat; the same text for a later question answers it.
-            return [
-                row.id
-                for row in get_response_question_requests(db_session, turn_response_ids)
-                if row.answered_via == QuestionAnsweredVia.MESSAGE
-                and row.message == message
-                and row.resolved_at is not None
-                and row.resolved_at >= asked_at
-            ]
-
-        # A message answers every question of those responses that waits; a
-        # retry of it answers none asked since, and returns the questions
-        # that it answered. Either includes the question that it was posted
-        # to, so a message to a question that ended answers nothing: the
-        # request's session rolls back the answers.
-        answered = answered_by_message()
-        if not answered:
-            answered = resolve_question_requests__no_commit(
-                db_session,
-                QuestionOutcome.ANSWERED,
-                chat_message_ids=turn_response_ids,
-                answered_via=QuestionAnsweredVia.MESSAGE,
-                message=message,
-            )
-            if question_request_id in answered and has_pending_approval_requests(
-                db_session, turn_response_ids
-            ):
-                raise OnyxError(
-                    OnyxErrorCode.APPROVAL_PENDING,
-                    "Approve or reject the pending requests before you answer "
-                    "with a message",
-                )
-            # A message that a concurrent request saved is a repeat.
-            answered = answered or answered_by_message()
-        conflict = question_request_id not in answered
-    elif body.decline:
-        if saved.elicitation is None:
-            raise OnyxError(
-                OnyxErrorCode.INVALID_INPUT, "Only an MCP server's form can be declined"
-            )
-        answered = resolve_question_requests__no_commit(
-            db_session,
-            QuestionOutcome.DECLINED,
-            question_request_ids=[question_request_id],
-            answered_via=QuestionAnsweredVia.CARD,
-        )
-        if not answered:
-            db_session.refresh(question)
-            saved = SavedToolQuestion.model_validate(question)
-        conflict = not answered and saved.outcome != QuestionOutcome.DECLINED
-    else:
-        answers = [
-            answer.model_copy(
-                update={
-                    "user_note": chat_message_content(
-                        process_chat_query(
-                            sanitize_string(answer.user_note),
-                            chat_session,
-                            user,
-                            db_session,
-                        )
-                    )
-                    if answer.user_note
-                    else answer.user_note
-                }
-            )
-            for answer in card_answers(saved.questions, body.answers or [])
-        ]
-        if saved.elicitation is not None:
-            try:
-                elicitation_content(saved.elicitation, answers)
-            except ValueError as error:
-                raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(error)) from error
-        saved_answers: list[dict[str, JsonValue]] = [
-            # A field's value is saved only for an MCP server's form.
-            answer.model_dump(
-                mode="json", exclude={"value"} if answer.value is None else None
-            )
-            for answer in answers
-        ]
-        browser = saved.questions[0].browser_switch
-        switch = browser is not None and answers[0].option_labels == [SWITCH_LABEL]
-        if switch:
-            lock_agent(db_session, str(chat_session.id))
-        target = connect_target(saved.questions)
-        if target is not None:
-            answered = (
-                [question_request_id]
-                if saved.outcome is None
-                and answer_connect_card__no_commit(
-                    db_session,
-                    user,
-                    chat_session,
-                    question_request_id,
-                    target,
-                    connected=connected(answers),
-                    answers=saved_answers,
-                )
-                else []
-            )
-        else:
-            answered = resolve_question_requests__no_commit(
-                db_session,
-                QuestionOutcome.ANSWERED,
-                question_request_ids=[question_request_id],
-                answered_via=QuestionAnsweredVia.CARD,
-                answers=saved_answers,
-            )
-        if switch and answered:
-            selected, _ = get_selected_branch(db_session, chat_session.id)
-            if selected is None or selected.id != response_id:
-                raise OnyxError(
-                    OnyxErrorCode.CONFLICT, "This browser offer has expired."
-                )
-            use_chrome = browser is BrowserTarget.CHROME
-            tenant_id = get_current_tenant_id()
-            if use_chrome:
-                available = load_browser_enabled(chrome=True) and bool(
-                    connected_installations(tenant_id, user.id)
-                )
-            else:
-                available = (
-                    load_browser_enabled()
-                    and sandbox_tools_available()
-                    and browser_tools_available(resumed=False)
-                )
-            if (
-                not available
-                or chat_session.incognito_record_mode is not None
-                or chat_session.spawned_by_message_id is not None
-            ):
-                raise OnyxError(
-                    OnyxErrorCode.INVALID_INPUT, "This browser is no longer available."
-                )
-            chat_session.use_chrome = use_chrome
-            if not use_chrome:
-                end_grant(tenant_id, user.id, chat_session.id, notify=True)
-        if not answered:
-            # A repeat, also of answers that a concurrent request saved,
-            # returns them.
-            db_session.refresh(question)
-            saved = SavedToolQuestion.model_validate(question)
-        conflict = not answered and (saved.answered_via, saved.answers) != (
-            QuestionAnsweredVia.CARD,
-            answers,
-        )
-    if conflict:
-        raise OnyxError(
-            OnyxErrorCode.CONFLICT,
-            "This question was already answered or is no longer waiting",
-        )
+    answered = answer_questions__no_commit(db_session, user, question_request_id, body)
     return QuestionAnswersResponse(
         question_request_id=question_request_id,
-        answered_question_request_ids=(
-            answered if body.message is not None else [question_request_id]
-        ),
+        answered_question_request_ids=answered.answered_question_request_ids,
         continuation=_continue_response(
             db_session,
             request,
             user,
-            question.chat_session_id,
-            response_id,
+            answered.chat_session_id,
+            answered.response_id,
             body.mcp_headers,
         ),
     )

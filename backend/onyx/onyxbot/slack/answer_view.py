@@ -29,6 +29,8 @@ from onyx.server.query_and_chat.streaming_models import (
     StreamingError,
     ToolApprovalRequest,
     ToolApprovalResolved,
+    ToolQuestionRequest,
+    ToolQuestionResolved,
     WriteStdinStart,
 )
 
@@ -95,6 +97,16 @@ def apply_part(view: SlackAnswerView, part: AnswerStreamPart) -> bool:
             request
             for request in view.pending_approvals
             if request.approval_id != obj.approval_id
+        ]
+    elif isinstance(obj, ToolQuestionRequest):
+        # App and browser offers do not hold up the response; Slack skips them.
+        if not any(q.connect or q.browser_switch for q in obj.questions):
+            view.pending_questions.append(obj)
+    elif isinstance(obj, ToolQuestionResolved):
+        view.pending_questions = [
+            request
+            for request in view.pending_questions
+            if request.question_request_id != obj.question_request_id
         ]
     elif isinstance(obj, OverallStop):
         view.stop_reason = obj.stop_reason

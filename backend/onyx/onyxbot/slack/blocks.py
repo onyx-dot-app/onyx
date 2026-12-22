@@ -38,6 +38,7 @@ from onyx.onyxbot.slack.constants import (
     TOOL_APPROVE_FOR_CHAT_ACTION_ID,
     TOOL_APPROVE_ONCE_ACTION_ID,
     TOOL_DENY_ACTION_ID,
+    TOOL_QUESTION_OPTION_ACTION_ID,
 )
 from onyx.onyxbot.slack.formatting import (
     escape_slack_specials,
@@ -59,6 +60,7 @@ from onyx.onyxbot.slack.utils import (
 )
 from onyx.server.query_and_chat.streaming_models import (
     ToolApprovalRequest,
+    ToolQuestionRequest,
 )
 from onyx.utils.datetime import datetime_to_utc
 from onyx.utils.text_processing import decode_escapes
@@ -66,6 +68,8 @@ from onyx.utils.text_processing import decode_escapes
 _MAX_BLURB_LEN = 45
 _MAX_APPROVAL_ARGUMENTS_CHARS = 1500
 WAITING_FOR_APPROVAL_TEXT = "_Waiting for your approval…_"
+WAITING_FOR_ANSWER_TEXT = "_Waiting for your answer…_"
+REPLY_TO_ANSWER_TEXT = "Reply in this thread to answer."
 
 
 def _format_doc_updated_at(updated_at: datetime | None) -> str | None:
@@ -555,12 +559,65 @@ def build_tool_approval_blocks(
     return blocks
 
 
-def build_waiting_blocks(partial_answer: str) -> list[Block]:
+def build_tool_question_blocks(
+    request: ToolQuestionRequest, answered: str | None = None
+) -> list[Block]:
+    """The questions of a request. A single choice gets a button per option;
+    every other question is answered by a reply in the thread."""
+    blocks: list[Block] = []
+    if request.elicitation is not None:
+        blocks.append(
+            SectionBlock(
+                text=f"*{escape_slack_specials(request.elicitation.server_name)}*\n"
+                + format_slack_message(request.elicitation.message)
+            )
+        )
+    buttons = (
+        len(request.questions) == 1
+        and not request.questions[0].multi_select
+        and request.questions[0].input is None
+    )
+    for question in request.questions:
+        lines = [
+            f"*{escape_slack_specials(question.header)}*",
+            escape_slack_specials(question.question),
+        ]
+        if question.multi_select:
+            lines.append("_Pick one or more._")
+        lines.extend(
+            f"• *{escape_slack_specials(option.label)}*: "
+            + escape_slack_specials(option.description)
+            for option in question.options
+        )
+        blocks.append(SectionBlock(text="\n".join(lines), expand=True))
+    if answered is not None:
+        blocks.append(ContextBlock(elements=[MarkdownTextObject(text=answered)]))
+        return blocks
+    if buttons:
+        blocks.append(
+            ActionsBlock(
+                elements=[
+                    ButtonElement(
+                        action_id=f"{TOOL_QUESTION_OPTION_ACTION_ID}:{index}",
+                        text=option.label[:75],
+                        value=f"{request.question_request_id}:{index}",
+                    )
+                    for index, option in enumerate(request.questions[0].options)
+                ]
+            )
+        )
+    blocks.append(
+        ContextBlock(elements=[MarkdownTextObject(text=REPLY_TO_ANSWER_TEXT)])
+    )
+    return blocks
+
+
+def build_waiting_blocks(partial_answer: str, waiting_text: str) -> list[Block]:
     text_blocks: list[Block] = (
         _build_answer_text_blocks(partial_answer) if partial_answer else []
     )
     return text_blocks + [
-        ContextBlock(elements=[MarkdownTextObject(text=WAITING_FOR_APPROVAL_TEXT)])
+        ContextBlock(elements=[MarkdownTextObject(text=waiting_text)])
     ]
 
 

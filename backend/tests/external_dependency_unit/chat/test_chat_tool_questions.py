@@ -261,16 +261,20 @@ def test_only_single_model_interactive_turns_offer_the_question_tool(
 
 
 @pytest.mark.parametrize(
-    "origin",
-    [MessageOrigin.SLACKBOT, MessageOrigin.DISCORDBOT],
+    ("origin", "offered"),
+    [(MessageOrigin.SLACKBOT, True), (MessageOrigin.DISCORDBOT, False)],
     ids=["slack", "discord"],
 )
-def test_bot_turns_offer_no_question_tool(
-    turns: QuestionTurns, monkeypatch: pytest.MonkeyPatch, origin: MessageOrigin
+def test_only_slack_bot_turns_offer_the_question_tool(
+    turns: QuestionTurns,
+    monkeypatch: pytest.MonkeyPatch,
+    origin: MessageOrigin,
+    offered: bool,
 ) -> None:
+    """Slack shows the questions as cards; Discord has no way to answer."""
     asker = Asker(calls=0)
     turns.start(monkeypatch, asker, origin=origin)
-    assert not asker.offered()
+    assert asker.offered() is offered
 
 
 def test_a_card_answer_must_answer_each_question_with_its_options(

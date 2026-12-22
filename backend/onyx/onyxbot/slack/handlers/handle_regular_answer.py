@@ -24,6 +24,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.onyxbot.slack.constants import SLACK_CHANNEL_REF_PATTERN
 from onyx.onyxbot.slack.delivery import AnswerDelivery
 from onyx.onyxbot.slack.files import store_message_files
+from onyx.onyxbot.slack.handlers.handle_tool_question import answer_with_reply
 from onyx.onyxbot.slack.models import (
     SlackMessageInfo,
     ThreadMessage,
@@ -31,6 +32,7 @@ from onyx.onyxbot.slack.models import (
     TurnOutcome,
 )
 from onyx.onyxbot.slack.thread_turn import (
+    continue_response,
     failure_text,
     live_answer,
     live_parts,
@@ -422,6 +424,25 @@ def handle_regular_answer(
                 )
             seen_ts = None if is_new_session else seen_message_ts(chat_session_id)
             wait_until_session_idle(chat_session_id)
+            # A reply to the bot's question answers it and continues the
+            # response, as a typed message does in the web chat.
+            answered = (
+                answer_with_reply(chat_session_id, search_user.id, user_message.message)
+                if not is_new_session
+                and not search_user.is_anonymous
+                and user_message.message.strip()
+                else None
+            )
+            if answered is not None:
+                if slack_thread_id is not None and message_ts_to_respond_to:
+                    remember_seen_message(chat_session_id, message_ts_to_respond_to)
+                outcome = continue_response(
+                    answered.chat_session_id,
+                    search_user.id,
+                    answered.response_id,
+                    lambda: (delivery, context),
+                )
+                return outcome is TurnOutcome.FAILED
             file_descriptors, context.rejected_files = store_message_files(
                 message_info.files, client, search_user
             )

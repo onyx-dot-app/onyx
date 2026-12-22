@@ -2,7 +2,7 @@ from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError
 from slack_sdk.models.blocks import Block
 
-from onyx.onyxbot.slack.blocks import WAITING_FOR_APPROVAL_TEXT, build_waiting_blocks
+from onyx.onyxbot.slack.blocks import build_waiting_blocks
 from onyx.onyxbot.slack.constants import THINKING_STATUS
 from onyx.onyxbot.slack.files import upload_generated_files
 from onyx.onyxbot.slack.models import SlackMessageInfo
@@ -92,11 +92,13 @@ class AnswerDelivery:
         self.set_status("")
         self._post(_POSTED_ANSWER_TEXT, blocks)
 
-    def wait_for_user(self, partial_answer: str, cards: list[list[Block]]) -> None:
+    def wait_for_user(
+        self, partial_answer: str, cards: list[list[Block]], waiting_text: str
+    ) -> None:
         self.set_status("")
-        self._post(WAITING_FOR_APPROVAL_TEXT, build_waiting_blocks(partial_answer))
+        self._post(waiting_text, build_waiting_blocks(partial_answer, waiting_text))
         for card in cards:
-            self._post(WAITING_FOR_APPROVAL_TEXT, card)
+            self._post(waiting_text, card)
 
     def fail(self, error_text: str | None) -> None:
         """End the turn, posting `error_text` if there is one: also a user's

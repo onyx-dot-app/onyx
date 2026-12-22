@@ -8,11 +8,16 @@ from slack_sdk.models.blocks import ActionsBlock, ButtonElement
 
 from onyx.chat.models import AnswerStreamPart, ChatBasicResponse
 from onyx.onyxbot.slack.answer_view import apply_part
-from onyx.onyxbot.slack.blocks import build_tool_approval_blocks
+from onyx.onyxbot.slack.blocks import (
+    REPLY_TO_ANSWER_TEXT,
+    build_tool_approval_blocks,
+    build_tool_question_blocks,
+)
 from onyx.onyxbot.slack.constants import (
     TOOL_APPROVE_FOR_CHAT_ACTION_ID,
     TOOL_APPROVE_ONCE_ACTION_ID,
     TOOL_DENY_ACTION_ID,
+    TOOL_QUESTION_OPTION_ACTION_ID,
 )
 from onyx.onyxbot.slack.delivery import AnswerDelivery
 from onyx.onyxbot.slack.models import (
@@ -35,8 +40,15 @@ from onyx.server.query_and_chat.streaming_models import (
     StreamingError,
     ToolApprovalRequest,
     ToolApprovalResolved,
+    ToolQuestionRequest,
+    ToolQuestionResolved,
 )
 from onyx.tools.models import GeneratedImage
+from onyx.tools.tool_implementations.question.models import (
+    ConnectTarget,
+    ToolQuestion,
+    ToolQuestionOption,
+)
 from tests.unit.onyx.onyxbot.slack_turn_fakes import (
     MESSAGE_ID,
     api_calls,
@@ -73,6 +85,28 @@ def _approval(
         display_name="Send Email",
         arguments={"to": "team@example.com"},
         can_approve_for_chat=can_approve_for_chat,
+    )
+
+
+def _question(
+    request_id: str = "q1", multi_select: bool = False, count: int = 1
+) -> ToolQuestionRequest:
+    return ToolQuestionRequest(
+        question_request_id=request_id,
+        tool_call_id="call-1",
+        questions=[
+            ToolQuestion(
+                id=f"scope{index}",
+                header="Scope",
+                question="Who should get the email?",
+                multi_select=multi_select,
+                options=[
+                    ToolQuestionOption(label="Team", description="Only the team."),
+                    ToolQuestionOption(label="Company", description="Everyone."),
+                ],
+            )
+            for index in range(count)
+        ],
     )
 
 
@@ -129,7 +163,7 @@ def test_pending_approvals_leave_when_resolved() -> None:
         )
     )
 
-    assert view.outcome is TurnOutcome.AWAITING_APPROVAL
+    assert view.outcome is TurnOutcome.AWAITING_USER
     assert view.pending_approvals == [_approval()]
 
 
@@ -322,7 +356,7 @@ def test_turn_that_waits_for_approval_posts_its_cards() -> None:
 
     outcome = _run(client, parts)
 
-    assert outcome is TurnOutcome.AWAITING_APPROVAL
+    assert outcome is TurnOutcome.AWAITING_USER
     posts = [call.kwargs for call in client.chat_postMessage.call_args_list]
     assert [post["thread_ts"] for post in posts] == [_THREAD_TS, _THREAD_TS]
     assert "I will send it." in str([block.to_dict() for block in posts[0]["blocks"]])
@@ -337,7 +371,7 @@ def test_posted_turn_that_waits_for_approval() -> None:
 
     outcome = _run(client, parts, receiver_ids=["U123"])
 
-    assert outcome is TurnOutcome.AWAITING_APPROVAL
+    assert outcome is TurnOutcome.AWAITING_USER
     posts = [call.kwargs for call in client.chat_postEphemeral.call_args_list]
     assert len(posts) == 2
     assert {b.value for b in _buttons(posts[1]["blocks"])} == {"a-1"}
@@ -365,7 +399,7 @@ def test_follow_up_to_a_waiting_thread_is_told_to_answer_first() -> None:
         ],
     )
 
-    assert outcome is TurnOutcome.AWAITING_APPROVAL
+    assert outcome is TurnOutcome.AWAITING_USER
     assert (
         "Answer the pending requests"
         in client.chat_postMessage.call_args.kwargs["text"]
@@ -441,3 +475,71 @@ def test_stopped_turn_posts_nothing() -> None:
     assert outcome is TurnOutcome.STOPPED
     client.chat_postMessage.assert_not_called()
     assert client.assistant_threads_setStatus.call_args.kwargs["status"] == ""
+
+
+def test_pending_questions_skip_app_offers_and_leave_when_resolved() -> None:
+    offer = _question("offer")
+    offer.questions[0].connect = ConnectTarget(integration_id=1, name="Gmail")
+    view, _ = _apply_all(
+        turn_parts(
+            before=[
+                packet(_question(), turn=1),
+                packet(_question("q2"), turn=1),
+                packet(offer, turn=1),
+                packet(
+                    ToolQuestionResolved(question_request_id="q2", outcome="answered")
+                ),
+            ],
+            stop_reason=AWAITING_USER,
+        )
+    )
+
+    assert view.outcome is TurnOutcome.AWAITING_USER
+    assert view.pending_questions == [_question()]
+
+
+def test_single_choice_question_gets_a_button_per_option() -> None:
+    buttons = _buttons(build_tool_question_blocks(_question("q-9")))
+
+    assert [b.action_id for b in buttons] == [
+        f"{TOOL_QUESTION_OPTION_ACTION_ID}:0",
+        f"{TOOL_QUESTION_OPTION_ACTION_ID}:1",
+    ]
+    assert [b.value for b in buttons] == ["q-9:0", "q-9:1"]
+
+
+@pytest.mark.parametrize(
+    "request_",
+    [_question(multi_select=True), _question(count=2)],
+    ids=["multi-select", "two-questions"],
+)
+def test_other_questions_are_answered_by_a_reply(
+    request_: ToolQuestionRequest,
+) -> None:
+    blocks = build_tool_question_blocks(request_)
+
+    assert _buttons(blocks) == []
+    text = str([block.to_dict() for block in blocks])
+    assert REPLY_TO_ANSWER_TEXT in text
+    assert "Company" in text
+
+
+def test_answered_question_card_has_no_buttons() -> None:
+    blocks = build_tool_question_blocks(_question(), answered="<@U1> answered: Team")
+
+    assert _buttons(blocks) == []
+    assert "<@U1> answered: Team" in str([block.to_dict() for block in blocks])
+
+
+def test_turn_that_asks_posts_its_question_card() -> None:
+    client = slack_client()
+    parts = turn_parts(
+        before=[packet(_question("q-1"), turn=1)], stop_reason=AWAITING_USER
+    )
+
+    outcome = _run(client, parts)
+
+    assert outcome is TurnOutcome.AWAITING_USER
+    posts = [call.kwargs for call in client.chat_postMessage.call_args_list]
+    assert "Waiting for your answer" in posts[0]["text"]
+    assert [b.value for b in _buttons(posts[1]["blocks"])] == ["q-1:0", "q-1:1"]

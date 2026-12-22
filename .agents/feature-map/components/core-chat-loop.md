@@ -47,8 +47,9 @@
   shows 1-4 multiple-choice questions and waits like an approval request. The
   user answers on the card, or types a message, which the agent reads as the
   answer to every waiting question of the response; a Stop of a live turn
-  cancels the questions ([[tools-framework]]). Bot turns (Slack, Discord) get
-  no question tool, because a bot cannot collect the answers, and no sandbox.
+  cancels the questions ([[tools-framework]]). Discord turns and Slack turns as
+  the anonymous user get no question tool, because no one can answer them. Slack
+  shows the questions as cards ([[slack-bot]]). Bot turns get no sandbox.
   A resumed turn has no request origin, so `prepare_chat_turn` also counts a
   resumed turn in an `onyxbot_flow` session as a bot turn.
 - **Leaving is not stopping.** If the user closes the tab, navigates away or loses

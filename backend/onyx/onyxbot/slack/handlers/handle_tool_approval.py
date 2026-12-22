@@ -3,11 +3,9 @@ from uuid import UUID
 
 from slack_sdk.socket_mode.request import SocketModeRequest
 from slack_sdk.webhook import WebhookClient
+from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import has_permission
-from onyx.cache.factory import get_cache_backend
-from onyx.chat.chat_processing_checker import get_processing_stream
-from onyx.chat.process_message import dispatch_pending_chat_messages
 from onyx.chat.tool_approvals import decide_tool_approval__no_commit
 from onyx.connectors.slack.utils import expert_info_from_slack_id
 from onyx.db.approval_request import get_approval_request_for_user
@@ -18,6 +16,7 @@ from onyx.db.enums import (
     Permission,
     PermissionAuthority,
 )
+from onyx.db.models import User
 from onyx.db.users import get_user_by_email
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -33,14 +32,8 @@ from onyx.onyxbot.slack.models import (
     DecidedApproval,
     SlackMessageInfo,
     ThreadTurnContext,
-    TurnOutcome,
 )
-from onyx.onyxbot.slack.thread_turn import (
-    completed_parts,
-    resumed_parts,
-    run_thread_turn,
-    saved_answer,
-)
+from onyx.onyxbot.slack.thread_turn import continue_response
 from onyx.onyxbot.slack.utils import (
     TenantSocketModeClient,
     bot_user_info_fetcher,
@@ -58,26 +51,31 @@ TOOL_APPROVAL_ACTION_CHOICES: dict[str, ApprovalChoice] = {
     TOOL_APPROVE_FOR_CHAT_ACTION_ID: ApprovalChoice.APPROVE_SESSION,
     TOOL_DENY_ACTION_ID: ApprovalChoice.REJECT,
 }
-_DELIVERY_CLAIM_TTL_S = 24 * 60 * 60
 ONLY_ASKER_CAN_APPROVE = "Only the person who asked can approve this."
 ALREADY_DECIDED = "This request was already decided or no longer waits."
+
+
+def slack_chat_user(db_session: Session, email: str | None) -> User | None:
+    """The Onyx user of a Slack click, if they may answer: the same check as
+    the decision routes, an active user who may chat."""
+    user = get_user_by_email(email, db_session) if email else None
+    if (
+        user is None
+        or not user.is_active
+        or has_permission(user, Permission.WRITE_CHAT) is not PermissionAuthority.GLOBAL
+    ):
+        return None
+    return user
 
 
 def decide_slack_approval(
     approval_id: UUID, choice: ApprovalChoice, email: str | None
 ) -> DecidedApproval | None:
     with get_session_with_current_tenant() as db_session:
-        user = get_user_by_email(email, db_session) if email else None
-        # The same check as the decision route: an active user who may chat.
-        can_decide = (
-            user is not None
-            and user.is_active
-            and has_permission(user, Permission.WRITE_CHAT)
-            is PermissionAuthority.GLOBAL
-        )
+        user = slack_chat_user(db_session, email)
         approval = (
             get_approval_request_for_user(db_session, approval_id, user.id)
-            if user is not None and can_decide
+            if user is not None
             else None
         )
         if user is None or approval is None:
@@ -117,14 +115,8 @@ def handle_tool_approval_button(
     req: SocketModeRequest, client: TenantSocketModeClient, action_id: str
 ) -> None:
     payload = req.payload
-    container = payload["container"]
-    channel_id: str = container["channel_id"]
-    is_ephemeral = bool(container.get("is_ephemeral"))
-    # A card in a channel is a thread reply or starts one; an ephemeral card
-    # outside a thread starts none.
-    thread_ts: str | None = container.get("thread_ts") or (
-        None if is_ephemeral else container["message_ts"]
-    )
+    channel_id: str = payload["container"]["channel_id"]
+    thread_ts, _ = card_thread(payload)
     slack_user_id: str = payload["user"]["id"]
     web_client = client.web_client
 
@@ -162,72 +154,64 @@ def handle_tool_approval_button(
         blocks=build_tool_approval_blocks(decided.card, decided=decided_line),
     )
 
-    dispatch_pending_chat_messages(
+    continue_response(
         decided.chat_session_id,
         decided.user_id,
-        decided_response_id=decided.response_id,
+        decided.response_id,
+        partial(start_card_delivery, req, client, email),
     )
-    stream = get_processing_stream(decided.chat_session_id, get_cache_backend())
-    if (
-        stream is not None
-        and stream.resumed
-        and decided.response_id in stream.response_ids
-    ):
-        parts = resumed_parts(decided.chat_session_id, stream.stream_id)
-    else:
-        completed = completed_parts(decided.user_id, decided.response_id)
-        if not completed:
-            return
-        parts = iter(completed)
 
-    # A repeated click, or a click on another card that "Approve for this
-    # chat" already decided, must not post the same answer again.
-    cache = get_cache_backend()
-    claim = f"onyxbot_approval_delivery:{decided.response_id}"
-    if not cache.set_if_absent(claim, b"1", ex=_DELIVERY_CLAIM_TTL_S):
-        return
 
-    try:
-        channel_name, _ = get_channel_name_from_id(
-            client=web_client, channel_id=channel_id
-        )
-        with get_session_with_current_tenant() as db_session:
-            channel_conf = get_slack_channel_config_for_bot_and_channel(
-                db_session=db_session,
-                slack_bot_id=client.slack_bot_id,
-                channel_name=channel_name,
-            ).channel_config
-        message_info = SlackMessageInfo(
-            thread_messages=[],
-            channel_to_respond=channel_id,
-            msg_to_respond=None,
-            thread_to_respond=thread_ts,
-            sender_id=slack_user_id,
-            email=email,
-            bypass_filters=True,
-            is_slash_command=False,
-            is_bot_dm=payload["channel"]["name"] == "directmessage",
-        )
-        outcome = run_thread_turn(
-            parts,
-            partial(saved_answer, decided.user_id),
-            AnswerDelivery(
-                web_client,
-                message_info,
-                thread_ts=thread_ts,
-                receiver_ids=[slack_user_id] if is_ephemeral else None,
-            ),
-            ThreadTurnContext(
-                message_info=message_info,
-                channel_conf=channel_conf,
-                skip_restated_question=True,
-                drop_docs_only_answer=False,
-            ),
-        )
-    except Exception:
-        cache.delete(claim)
-        raise
-    # The response waits for another decision, or its answer did not post:
-    # a later click delivers it.
-    if outcome in (TurnOutcome.AWAITING_APPROVAL, TurnOutcome.FAILED):
-        cache.delete(claim)
+def card_thread(payload: dict) -> tuple[str | None, bool]:
+    """The thread of a clicked card, and whether the card is ephemeral. A card
+    in a channel is a thread reply or starts one; an ephemeral card outside a
+    thread starts none."""
+    container = payload["container"]
+    is_ephemeral = bool(container.get("is_ephemeral"))
+    thread_ts: str | None = container.get("thread_ts") or (
+        None if is_ephemeral else container["message_ts"]
+    )
+    return thread_ts, is_ephemeral
+
+
+def start_card_delivery(
+    req: SocketModeRequest, client: TenantSocketModeClient, email: str | None
+) -> tuple[AnswerDelivery, ThreadTurnContext]:
+    """Where the rest of a response goes after a click on its card."""
+    payload = req.payload
+    channel_id: str = payload["container"]["channel_id"]
+    slack_user_id: str = payload["user"]["id"]
+    thread_ts, is_ephemeral = card_thread(payload)
+    web_client = client.web_client
+    channel_name, _ = get_channel_name_from_id(client=web_client, channel_id=channel_id)
+    with get_session_with_current_tenant() as db_session:
+        channel_conf = get_slack_channel_config_for_bot_and_channel(
+            db_session=db_session,
+            slack_bot_id=client.slack_bot_id,
+            channel_name=channel_name,
+        ).channel_config
+    message_info = SlackMessageInfo(
+        thread_messages=[],
+        channel_to_respond=channel_id,
+        msg_to_respond=None,
+        thread_to_respond=thread_ts,
+        sender_id=slack_user_id,
+        email=email,
+        bypass_filters=True,
+        is_slash_command=False,
+        is_bot_dm=payload["channel"]["name"] == "directmessage",
+    )
+    return (
+        AnswerDelivery(
+            web_client,
+            message_info,
+            thread_ts=thread_ts,
+            receiver_ids=[slack_user_id] if is_ephemeral else None,
+        ),
+        ThreadTurnContext(
+            message_info=message_info,
+            channel_conf=channel_conf,
+            skip_restated_question=True,
+            drop_docs_only_answer=False,
+        ),
+    )

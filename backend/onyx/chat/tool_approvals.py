@@ -65,10 +65,10 @@ from onyx.db.integration_policy import (
     get_session_granted_actions,
     get_session_granted_builtin_actions,
 )
-from onyx.integrations.models import EffectivePolicy
 from onyx.db.models import ApprovalRequest
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations.models import EffectivePolicy
 from onyx.integrations.policy import (
     ApprovalRecheck,
     action_always_asks,
@@ -76,9 +76,9 @@ from onyx.integrations.policy import (
     recheck_approval,
 )
 from onyx.llm.models import ToolCall, ToolResult
-from onyx.tools.interface import Tool
 from onyx.server.features.action_policies.models import ApprovalChoice
 from onyx.server.query_and_chat.command_approvals import saved_answer_or_conflict
+from onyx.tools.interface import Tool
 from onyx.tools.models import (
     ToolApprovalDetails,
     ToolApprovalScope,

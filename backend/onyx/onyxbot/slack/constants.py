@@ -18,6 +18,8 @@ GENERATE_ANSWER_BUTTON_ACTION_ID = "generate-answer-button"
 TOOL_APPROVE_ONCE_ACTION_ID = "tool-approve-once"
 TOOL_APPROVE_FOR_CHAT_ACTION_ID = "tool-approve-for-chat"
 TOOL_DENY_ACTION_ID = "tool-deny"
+# Each option button adds ":<index>", since Slack needs unique action IDs.
+TOOL_QUESTION_OPTION_ACTION_ID = "tool-question-option"
 ASK_ONYX_SHORTCUT_CALLBACK_ID = "ask_onyx_about_this"
 THINKING_STATUS = "is thinking…"
 

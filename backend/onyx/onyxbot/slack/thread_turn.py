@@ -3,19 +3,24 @@ import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future
 from contextlib import contextmanager
+from functools import partial
 from uuid import UUID
 
 from pydantic import TypeAdapter
 
 from onyx.agents.models import RunStatus
 from onyx.cache.factory import get_cache_backend
-from onyx.chat.chat_processing_checker import is_chat_session_processing
+from onyx.chat.chat_processing_checker import (
+    get_processing_stream,
+    is_chat_session_processing,
+)
 from onyx.chat.models import (
     AnswerStreamPart,
     ChatBasicResponse,
     ChatResponseOutcome,
 )
 from onyx.chat.process_message import (
+    dispatch_pending_chat_messages,
     handle_stream_message_objects,
     remove_answer_citations,
 )
@@ -32,9 +37,12 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.integrations.models import ApprovalMode
 from onyx.onyxbot.slack.answer_view import apply_part
 from onyx.onyxbot.slack.blocks import (
+    WAITING_FOR_ANSWER_TEXT,
+    WAITING_FOR_APPROVAL_TEXT,
     build_rejected_files_block,
     build_slack_response_blocks,
     build_tool_approval_blocks,
+    build_tool_question_blocks,
 )
 from onyx.onyxbot.slack.delivery import AnswerDelivery
 from onyx.onyxbot.slack.models import (
@@ -73,6 +81,7 @@ _SESSION_IDLE_WAIT_S = 600.0
 _BOT_THREAD_TTL_S = 30 * 24 * 60 * 60
 # Many people can each have a session in one thread (DMs and private answers).
 _MAX_THREAD_SESSIONS = 100
+_DELIVERY_CLAIM_TTL_S = 24 * 60 * 60
 
 _thread_locks: dict[str, tuple[threading.Lock, int]] = {}
 _thread_locks_guard = threading.Lock()
@@ -264,6 +273,50 @@ def saved_answer(user_id: UUID, message_id: int) -> ChatBasicResponse:
     )
 
 
+def continue_response(
+    chat_session_id: UUID,
+    user_id: UUID,
+    response_id: int,
+    start_delivery: Callable[[], tuple[AnswerDelivery, ThreadTurnContext]],
+) -> TurnOutcome | None:
+    """Continue a response after the user's decision or answer was saved, and
+    post the rest of it. None when nothing is left to post here."""
+    dispatch_pending_chat_messages(
+        chat_session_id, user_id, decided_response_id=response_id
+    )
+    cache = get_cache_backend()
+    stream = get_processing_stream(chat_session_id, cache)
+    if stream is not None and stream.resumed and response_id in stream.response_ids:
+        parts: Iterator[AnswerStreamPart] = resumed_parts(
+            chat_session_id, stream.stream_id
+        )
+    else:
+        completed = completed_parts(user_id, response_id)
+        if not completed:
+            return None
+        parts = iter(completed)
+
+    # A repeated click, a click on another card that "Approve for this chat"
+    # already decided, or a reply that races a click must not post the same
+    # answer again.
+    claim = f"onyxbot_continuation_delivery:{response_id}"
+    if not cache.set_if_absent(claim, b"1", ex=_DELIVERY_CLAIM_TTL_S):
+        return None
+    try:
+        delivery, context = start_delivery()
+        outcome = run_thread_turn(
+            parts, partial(saved_answer, user_id), delivery, context
+        )
+    except Exception:
+        cache.delete(claim)
+        raise
+    # The response waits for the user again, or its answer did not post: a
+    # later decision or answer delivers it.
+    if outcome in (TurnOutcome.AWAITING_USER, TurnOutcome.FAILED):
+        cache.delete(claim)
+    return outcome
+
+
 def run_thread_turn(
     parts: Iterator[AnswerStreamPart],
     final_answer: Callable[[int], ChatBasicResponse],
@@ -280,17 +333,22 @@ def run_thread_turn(
         if outcome is TurnOutcome.STOPPED:
             delivery.fail(None)
             return outcome
-        if outcome is TurnOutcome.AWAITING_APPROVAL:
+        if outcome is TurnOutcome.AWAITING_USER:
             delivery.wait_for_user(
                 view.text,
-                [build_tool_approval_blocks(r) for r in view.pending_approvals],
+                [build_tool_approval_blocks(r) for r in view.pending_approvals]
+                + [build_tool_question_blocks(r) for r in view.pending_questions],
+                # A reply answers no question while an approval waits.
+                WAITING_FOR_APPROVAL_TEXT
+                if view.pending_approvals
+                else WAITING_FOR_ANSWER_TEXT,
             )
             return outcome
         if view.error is not None and view.error.error_code == (
             OnyxErrorCode.APPROVAL_PENDING.code
         ):
             delivery.fail(view.error.error)
-            return TurnOutcome.AWAITING_APPROVAL
+            return TurnOutcome.AWAITING_USER
         if outcome is TurnOutcome.FAILED:
             logger.error(
                 "Slack answer failed: stop=%s error=%s",

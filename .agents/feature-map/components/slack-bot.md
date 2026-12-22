@@ -32,7 +32,8 @@
   chat session. The copy keeps the text, files and final reasoning of each
   message, but no tool calls or sources.
 - **An action that asks for approval** posts a card with Approve, Approve for
-  this chat and Deny in a DM or a private answer. Only the asker decides, and
+  this chat and Deny in a DM or a private answer. A question from the agent
+  posts its options as buttons, or asks for a reply in the thread. Only the asker decides, and
   the answer continues in the thread ([[#slack-approvals-asker-only]]).
 - **In a public channel, the answer uses only indexed documents that an
   anonymous user can see,** even when the asker has wider access. Federated
@@ -297,11 +298,19 @@ prefix. Deleting the channel config marks that persona deleted.
     function as the HTTP route. Anyone who does not own the chat gets a
     refusal. The continuation runs in the bot process
     (`dispatch_pending_chat_messages`) and is read from its stream buffer
-    (`onyxbot/slack/thread_turn.py:resumed_parts`); its final answer is the saved message.
-    A thread message while the response waits gets the chat's
-    `APPROVAL_PENDING` refusal. Bot turns get no question tool (and so no
-    connect requests) in `prepare_chat_turn`, because Slack cannot collect
-    the answers and the chat would stay parked.
+    (`onyxbot/slack/thread_turn.py:continue_response`, which also keeps a
+    repeated click from posting twice); its final answer is the saved message.
+    A thread message while an approval waits gets the chat's
+    `APPROVAL_PENDING` refusal.
+    The agent's questions follow the same rule: `prepare_chat_turn` gives the
+    question tool to Slack turns of a signed-in user only. A single-choice
+    question gets a button per option
+    (`onyxbot/slack/handlers/handle_tool_question.py`); other questions say to
+    reply. The asker's next thread message answers every waiting question
+    (`answer_with_reply`, called from `handle_regular_answer`), as a typed
+    message does in the web chat. Both paths save through
+    `server/query_and_chat/question_answers.py:answer_questions__no_commit`,
+    the same function as the HTTP route. App and browser offers are not shown.
 
 ---
 

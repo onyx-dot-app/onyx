@@ -18,6 +18,7 @@ from onyx.server.query_and_chat.streaming_models import (
     USER_CANCELLED,
     StreamingError,
     ToolApprovalRequest,
+    ToolQuestionRequest,
 )
 
 
@@ -109,7 +110,7 @@ class ActionValuesEphemeralMessage(BaseModel):
 
 class TurnOutcome(str, Enum):
     FINISHED = "finished"
-    AWAITING_APPROVAL = "awaiting_approval"
+    AWAITING_USER = "awaiting_user"
     STOPPED = "stopped"
     FAILED = "failed"
 
@@ -119,6 +120,7 @@ class SlackAnswerView(BaseModel):
     # The running tool steps, by placement, with their titles.
     open_steps: dict[str, str] = {}
     pending_approvals: list[ToolApprovalRequest] = []
+    pending_questions: list[ToolQuestionRequest] = []
     generated_file_ids: list[str] = []
     message_id: int | None = None
     stop_reason: str | None = None
@@ -133,7 +135,7 @@ class SlackAnswerView(BaseModel):
         if self.error is not None or self.message_id is None:
             return TurnOutcome.FAILED
         if self.stop_reason == AWAITING_USER:
-            return TurnOutcome.AWAITING_APPROVAL
+            return TurnOutcome.AWAITING_USER
         if self.stop_reason == "finished":
             return TurnOutcome.FINISHED
         return TurnOutcome.FAILED
