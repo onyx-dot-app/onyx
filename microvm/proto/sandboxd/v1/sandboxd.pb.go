@@ -4719,9 +4719,13 @@ func (x *BrowserStageUploadResponse) GetPaths() []string {
 }
 
 type BrowserStopRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Delete a profile that the browser adopted from a blank-Chrome template
+	// and has not saved, instead of copying it into the session. Clear browser
+	// data sets it. Other profiles close and stay as with false.
+	DiscardProfile bool `protobuf:"varint,1,opt,name=discard_profile,json=discardProfile,proto3" json:"discard_profile,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *BrowserStopRequest) Reset() {
@@ -4752,6 +4756,13 @@ func (x *BrowserStopRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use BrowserStopRequest.ProtoReflect.Descriptor instead.
 func (*BrowserStopRequest) Descriptor() ([]byte, []int) {
 	return file_sandboxd_v1_sandboxd_proto_rawDescGZIP(), []int{59}
+}
+
+func (x *BrowserStopRequest) GetDiscardProfile() bool {
+	if x != nil {
+		return x.DiscardProfile
+	}
+	return false
 }
 
 type BrowserStopResponse struct {
@@ -5510,8 +5521,9 @@ const file_sandboxd_v1_sandboxd_proto_rawDesc = "" +
 	"\x0fchat_session_id\x18\x01 \x01(\tR\rchatSessionId\x12\x14\n" +
 	"\x05paths\x18\x02 \x03(\tR\x05paths\"2\n" +
 	"\x1aBrowserStageUploadResponse\x12\x14\n" +
-	"\x05paths\x18\x01 \x03(\tR\x05paths\"\x14\n" +
-	"\x12BrowserStopRequest\"/\n" +
+	"\x05paths\x18\x01 \x03(\tR\x05paths\"=\n" +
+	"\x12BrowserStopRequest\x12'\n" +
+	"\x0fdiscard_profile\x18\x01 \x01(\bR\x0ediscardProfile\"/\n" +
 	"\x13BrowserStopResponse\x12\x18\n" +
 	"\astopped\x18\x01 \x01(\bR\astopped\",\n" +
 	"\x14ManagedStatusRequest\x12\x14\n" +

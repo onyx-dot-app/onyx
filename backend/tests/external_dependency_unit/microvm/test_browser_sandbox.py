@@ -770,7 +770,7 @@ def test_clear_browser_data_stops_chrome_and_deletes_the_profile_and_its_save(
             racer.join(10)
     assert len(racers) == 1 and not racers[0].is_alive()
     assert outcomes == [{"tab": "t1"}]
-    assert node.agent.events == ["browser_stop", f"browser_start:{sid}"]
+    assert node.agent.events == ["browser_discard", f"browser_start:{sid}"]
     assert not [key for key in node.agent.files if key[:2] == (sid, sid)]
     assert harness_state.get_session_save(tenant_cache, ref.sandbox_id) is None
     assert store.deleted == [file_id]

@@ -611,7 +611,8 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         if instance is not None:
             daemon = instance.daemon
             try:
-                daemon.browser_stop()
+                # The clear deletes the profile, so it needs no copy first.
+                daemon.browser_stop(discard_profile=True)
             except (HostAgentError, SandboxDaemonError) as e:
                 # A daemon without a browser has no profile to close.
                 if e.code is not grpc.StatusCode.UNIMPLEMENTED:

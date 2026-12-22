@@ -374,3 +374,72 @@ func TestFailedRecoveryStaysPendingUntilStop(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDiscardDeletesTheAdoptedProfileWithoutACopy(t *testing.T) {
+	b, env, profile := newFake(t, browsertest.ModeServe)
+	dir := t.TempDir()
+	warm := filepath.Join(dir, "chrome")
+	if err := b.Warm(t.Context(), warm, env); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Start(t.Context(), profile, env, &Prep{}); err != nil {
+		t.Fatal(err)
+	}
+	if stopped, err := b.Discard(); err != nil || !stopped {
+		t.Fatalf("discard: %v %v", stopped, err)
+	}
+	for _, gone := range []string{warm, filepath.Join(dir, "adopted"), profile} {
+		if _, err := os.Stat(gone); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s survived the discard: %v", gone, err)
+		}
+	}
+	if stopped, err := b.Discard(); err != nil || stopped {
+		t.Fatalf("second discard: %v %v", stopped, err)
+	}
+}
+
+func TestDiscardDropsAPendingRecoveredProfile(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	b, env, profile := newFake(t, browsertest.ModeServe)
+	dir := t.TempDir()
+	if err := b.Warm(t.Context(), filepath.Join(dir, "chrome"), env); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Start(t.Context(), profile, env, &Prep{}); err != nil {
+		t.Fatal(err)
+	}
+	restarted, _, _ := newFake(t, browsertest.ModeServe)
+	parent := filepath.Dir(profile)
+	if err := os.Chmod(parent, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(parent, 0o700) })
+	// A full disk: the copy fails, and only a discard can clear the profile.
+	if err := restarted.RecoverAdopted(dir); err == nil {
+		t.Fatal("recovery reported a saved profile")
+	}
+	if _, err := restarted.Discard(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "chrome")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the pending profile survived the discard: %v", err)
+	}
+	if _, err := restarted.Stop(); err != nil {
+		t.Fatalf("stop after the discard: %v", err)
+	}
+}
+
+func TestDiscardStopsAProfileThatWasNotAdopted(t *testing.T) {
+	b, env, profile := newFake(t, browsertest.ModeServe)
+	if _, err := b.Start(t.Context(), profile, env, nil); err != nil {
+		t.Fatal(err)
+	}
+	if stopped, err := b.Discard(); err != nil || !stopped {
+		t.Fatalf("discard: %v %v", stopped, err)
+	}
+	if _, err := os.Stat(filepath.Join(profile, browsertest.FlushedFile)); err != nil {
+		t.Fatalf("Chrome did not close cleanly: %v", err)
+	}
+}

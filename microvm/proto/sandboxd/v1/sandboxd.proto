@@ -931,7 +931,12 @@ message BrowserStageUploadResponse {
   repeated string paths = 1;
 }
 
-message BrowserStopRequest {}
+message BrowserStopRequest {
+  // Delete a profile that the browser adopted from a blank-Chrome template
+  // and has not saved, instead of copying it into the session. Clear browser
+  // data sets it. Other profiles close and stay as with false.
+  bool discard_profile = 1;
+}
 
 message BrowserStopResponse {
   // True when a browser was running.

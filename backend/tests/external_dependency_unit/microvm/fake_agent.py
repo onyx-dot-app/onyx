@@ -1776,13 +1776,15 @@ class FakeSandboxd(sandboxd_pb2_grpc.SandboxdServicer):
 
     def BrowserStop(  # noqa: N802
         self,
-        request: sandboxd_pb2.BrowserStopRequest,  # noqa: ARG002
+        request: sandboxd_pb2.BrowserStopRequest,
         context: grpc.ServicerContext,
     ) -> sandboxd_pb2.BrowserStopResponse:
         with self.agent.lock:
             sandbox_id, key = self._route(context)
             self._check_key(context, sandbox_id, key)
-            self.agent.events.append("browser_stop")
+            self.agent.events.append(
+                "browser_discard" if request.discard_profile else "browser_stop"
+            )
             return sandboxd_pb2.BrowserStopResponse()
 
 

@@ -64,12 +64,16 @@ func (s *Server) BrowserStart(ctx context.Context, req *pb.BrowserStartRequest) 
 }
 
 // BrowserStop implements pb.SandboxdServer.
-func (s *Server) BrowserStop(context.Context, *pb.BrowserStopRequest) (*pb.BrowserStopResponse, error) {
+func (s *Server) BrowserStop(_ context.Context, req *pb.BrowserStopRequest) (*pb.BrowserStopResponse, error) {
 	b := s.cfg.Browser
 	if b == nil {
 		return nil, errNoBrowser
 	}
-	stopped, err := b.Stop()
+	stop := b.Stop
+	if req.GetDiscardProfile() {
+		stop = b.Discard
+	}
+	stopped, err := stop()
 	if err != nil {
 		return nil, apiError(pb.ErrorReason_INTERNAL, "stop browser: %v", err)
 	}

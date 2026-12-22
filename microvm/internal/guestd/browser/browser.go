@@ -271,6 +271,44 @@ func (b *Browser) Stop() (stopped bool, err error) {
 	return true, b.stopLocked()
 }
 
+// Discard is Stop for a clear of the browser data: a profile adopted from the
+// blank template is deleted, not copied into the session, so a clear never
+// needs space for a second profile.
+func (b *Browser) Discard() (stopped bool, err error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	r := b.run
+	if r == nil {
+		return false, nil
+	}
+	if r.source == "" {
+		return true, b.stopLocked()
+	}
+	if r.group != nil {
+		killErr := r.group.Kill()
+		if errors.Is(killErr, os.ErrNotExist) {
+			killErr = nil
+		}
+		// Delete the profile only after its writer is gone.
+		if err := errors.Join(killErr, r.group.Close()); err != nil {
+			return true, err
+		}
+		r.group = nil
+	}
+	dir := filepath.Dir(r.source)
+	if err := errors.Join(
+		os.RemoveAll(r.profile+".tmp."+r.token),
+		os.RemoveAll(r.source),
+	); err != nil {
+		return true, fmt.Errorf("discard the browser profile: %w", err)
+	}
+	if err := os.Remove(filepath.Join(dir, adoptedFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return true, fmt.Errorf("discard the browser profile: %w", err)
+	}
+	b.run = nil
+	return true, nil
+}
+
 func (b *Browser) stopLocked() error {
 	r := b.run
 	if r.group == nil {

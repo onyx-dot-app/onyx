@@ -1,5 +1,5 @@
-# Generated from microvm/proto/sandboxd/v1/sandboxd.proto (blob 71eca3dc29de934d44dc0e502d42bb0963de49ee)
-# at commit f6258b9c9b by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
+# Generated from microvm/proto/sandboxd/v1/sandboxd.proto (blob dadca9a47a75f197643cfcbc808e509b9c7aa454)
+# at commit 667219cebb by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
 import datetime
 
 from google.protobuf import duration_pb2 as _duration_pb2
@@ -810,8 +810,10 @@ class BrowserStageUploadResponse(_message.Message):
     def __init__(self, paths: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class BrowserStopRequest(_message.Message):
-    __slots__ = ()
-    def __init__(self) -> None: ...
+    __slots__ = ("discard_profile",)
+    DISCARD_PROFILE_FIELD_NUMBER: _ClassVar[int]
+    discard_profile: bool
+    def __init__(self, discard_profile: bool = ...) -> None: ...
 
 class BrowserStopResponse(_message.Message):
     __slots__ = ("stopped",)
