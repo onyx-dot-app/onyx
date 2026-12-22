@@ -10500,7 +10500,9 @@
       "bulk": {
         "deleteTitle": "{count, plural, other {删除 # 个集成？}}",
         "deleted": "{count, plural, other {已删除 # 个集成}}",
-        "deleteFailure": "{count, plural, other {# 个集成无法删除}}"
+        "deleteFailure": "{count, plural, other {# 个集成无法删除}}",
+        "accessSaved": "{count, plural, other {已更改 # 个集成的访问权限}}",
+        "accessFailure": "{count, plural, other {无法更改 # 个集成的访问权限}}"
       },
       "select": "选择 {name}",
       "selectReason": {

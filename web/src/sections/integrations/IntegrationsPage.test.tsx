@@ -1617,26 +1617,41 @@ test("Select all and Delete removes every selected integration", async () => {
   );
 });
 
-test("says why an integration cannot be selected for Delete", async () => {
-  mockFetch({
-    "/api/admin/integrations": [
-      makeIntegration({ id: 1, name: "Owned", can_delete: true }),
-      makeIntegration({
-        id: 2,
-        name: "Provided",
-        can_manage: true,
-        can_delete: false,
-      }),
-      makeIntegration({
-        id: 3,
-        name: "Shared",
-        can_manage: false,
-        can_delete: false,
-      }),
-    ],
+const OWNED = makeIntegration({ id: 1, name: "Owned", can_delete: true });
+const PROVIDED = makeIntegration({
+  id: 2,
+  name: "Provided",
+  can_manage: true,
+  can_delete: false,
+});
+const SHARED = makeIntegration({
+  id: 3,
+  name: "Shared",
+  can_manage: false,
+  can_delete: false,
+});
+const PROVIDED_NEEDS_SETUP = makeIntegration({
+  id: 4,
+  name: "Unfinished",
+  can_manage: true,
+  can_delete: false,
+  state: "off",
+  setup_reason: "organization_not_connected",
+});
+
+function mockSelectable(extra: Parameters<typeof mockFetch>[0] = {}) {
+  return mockFetch({
+    "/api/admin/integrations": [OWNED, PROVIDED, SHARED, PROVIDED_NEEDS_SETUP],
     "/api/admin/integrations/requested": [],
     "/api/integrations": [],
+    ...extra,
   });
+}
+
+test("says why a scoped manager cannot select an integration", async () => {
+  mockGlobalHolder = false;
+  mockScopedManager = true;
+  mockSelectable();
   render(<IntegrationsPage />);
 
   const owned = await screen.findByRole("checkbox", { name: "Select Owned" });
@@ -1647,6 +1662,94 @@ test("says why an integration cannot be selected for Delete", async () => {
   expect(
     screen.getByRole("checkbox", { name: "Select Shared" })
   ).toHaveAccessibleDescription(copy.selectReason.notManaged);
+});
+
+test("an organization-wide manager can select an integration for Access that it cannot delete, once its setup is done", async () => {
+  mockSelectable();
+  render(<IntegrationsPage />);
+
+  await screen.findByRole("checkbox", { name: "Select Owned" });
+  expect(
+    screen.getByRole("checkbox", { name: "Select Provided" })
+  ).not.toHaveAttribute("aria-disabled");
+  expect(
+    screen.getByRole("checkbox", { name: "Select Unfinished" })
+  ).toHaveAccessibleDescription(copy.access.needsSetup);
+  expect(
+    screen.getByRole("checkbox", { name: "Select Shared" })
+  ).toHaveAccessibleDescription(copy.selectReason.notManaged);
+});
+
+test("Access in the bulk menu sets the access of each selected integration, and Delete waits for rows that can all be deleted", async () => {
+  const toastSuccess = jest.spyOn(toast, "success");
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  const fetchMock = mockSelectable({
+    "PUT /api/admin/integrations/1/availability": makeDetail(),
+    "PUT /api/admin/integrations/2/availability": makeDetail(),
+  });
+  render(<IntegrationsPage />);
+
+  await user.click(
+    await screen.findByRole("checkbox", { name: "Select Owned" })
+  );
+  await user.click(screen.getByRole("checkbox", { name: "Select Provided" }));
+  await user.click(
+    screen.getByRole("button", { name: messages.skills.bulk.moreActions })
+  );
+  expect(
+    await screen.findByRole("menuitem", {
+      name: copy.detail.overview.delete.label,
+    })
+  ).toHaveAttribute("aria-disabled", "true");
+  await user.click(
+    screen.getByRole("menuitem", { name: new RegExp(`^${copy.access.title}`) })
+  );
+  await user.click(
+    await screen.findByRole("menuitem", { name: /^Restricted/ })
+  );
+
+  const body = {
+    state: "off",
+    group_settings: [],
+    added_user_ids: [],
+    removed_user_ids: [],
+  };
+  await waitFor(() =>
+    expect(toastSuccess).toHaveBeenCalledWith(
+      "Changed the access of 2 integrations"
+    )
+  );
+  expect(
+    requestBody(fetchMock, "PUT", "/api/admin/integrations/1/availability")
+  ).toEqual(body);
+  expect(
+    requestBody(fetchMock, "PUT", "/api/admin/integrations/2/availability")
+  ).toEqual(body);
+});
+
+test("a scoped manager gets no Access in the bulk menu", async () => {
+  mockGlobalHolder = false;
+  mockScopedManager = true;
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  mockSelectable();
+  render(<IntegrationsPage />);
+
+  await user.click(
+    await screen.findByRole("checkbox", { name: "Select Owned" })
+  );
+  await user.click(
+    screen.getByRole("button", { name: messages.skills.bulk.moreActions })
+  );
+  expect(
+    await screen.findByRole("menuitem", {
+      name: copy.detail.overview.delete.label,
+    })
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("menuitem", {
+      name: new RegExp(`^${copy.access.title}`),
+    })
+  ).not.toBeInTheDocument();
 });
 
 test("a server that a deleted integration served goes back to Requested", async () => {

@@ -48,7 +48,10 @@ Group or user restriction needs EE.
   header, the arrow of the sorted column always shown; ascending, descending,
   then the default order), the actions header has the sorting menu, and Name
   resizes against Access. Neither the sort nor the widths are saved. Integrations are deleted with
-  Delete. The requested servers view `sections/integrations/RequestedIntegrations.tsx`
+  Delete. The bulk "…" menu has Access (Off, Available, Required) for an
+  organization-wide action manager, one `PUT .../availability` per selected
+  integration with no group or user change, and Delete. A row is selectable
+  when it can be deleted or its access set (setup done). The requested servers view `sections/integrations/RequestedIntegrations.tsx`
   lists `GET /admin/integrations/requested`, from
   `integrations/plugin_needs.py:requested_servers`: the not_added needs of the
   published versions of Organization library and company marketplace plugins,
@@ -450,9 +453,11 @@ Group or user restriction needs EE.
   Rows the admin owns or edits (`lib/skills/sharing.ts:canManageSkill`) can be
   selected; the others show a disabled checkbox whose tooltip says why
   (Opal `selectDisabledReason`). The selection gets the Admin
-  Skills bulk actions (`sections/skills/usePluginBulkActions.tsx`: Share,
-  Enable for me, Disable for me, Delete with a confirm that lists the
-  plugins, all through `POST /plugins/bulk`), with plugin copy
+  Skills bulk actions (`sections/skills/usePluginBulkActions.tsx`:
+  Installation for an organization-wide plugin manager, the same submenu as
+  a row's (`lib/skills/hooks.tsx:useInstallationMenuItem`), Share, and
+  Delete with a confirm that lists the plugins, all through
+  `POST /plugins/bulk`), with plugin copy
   (`plugins.bulk`). Share takes the row menu's rule (`canShareSkill`: never
   a personal marketplace's plugin), and **Everyone** needs
   `canChangeOrganizationAccess` for every selected row (never a synced one).

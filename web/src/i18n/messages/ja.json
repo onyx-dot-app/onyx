@@ -10500,7 +10500,9 @@
       "bulk": {
         "deleteTitle": "{count, plural, other {# 件の連携を削除しますか？}}",
         "deleted": "{count, plural, other {# 件の連携を削除しました}}",
-        "deleteFailure": "{count, plural, other {# 件の連携を削除できませんでした}}"
+        "deleteFailure": "{count, plural, other {# 件の連携を削除できませんでした}}",
+        "accessSaved": "{count, plural, other {# 件の連携のアクセスを変更しました}}",
+        "accessFailure": "{count, plural, other {# 件の連携のアクセスを変更できませんでした}}"
       },
       "select": "{name} を選択",
       "selectReason": {

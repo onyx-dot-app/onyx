@@ -8,6 +8,7 @@ import {
   Badge,
   Button,
   MessageCard,
+  type DropdownMenuItem,
   type TableCellValue,
   type TableColumn,
 } from "@opal/components";
@@ -19,7 +20,13 @@ import {
   Section,
   toast,
 } from "@opal/layouts";
-import { SvgTrash, SvgXCircle } from "@opal/icons";
+import {
+  SvgCheck,
+  SvgChevronLeft,
+  SvgTrash,
+  SvgUsers,
+  SvgXCircle,
+} from "@opal/icons";
 import { SvgUnPlugged } from "@opal/illustrations";
 import { useNavigation, useParams, usePathname } from "@opal/navigation";
 import { useScreenSize } from "@opal/hooks";
@@ -30,10 +37,14 @@ import {
   useIntegrationCatalog,
   useRefreshIntegrationLists,
 } from "@/lib/integrations/hooks";
-import { deleteIntegration } from "@/lib/integrations/svc";
+import {
+  deleteIntegration,
+  setIntegrationAvailability,
+} from "@/lib/integrations/svc";
 import type {
   AdminIntegration,
   CatalogIntegrationView,
+  IntegrationAvailability,
 } from "@/lib/integrations/types";
 import { setUpCatalogEntryHref } from "@/lib/customize/paths";
 import {
@@ -55,7 +66,9 @@ import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
 import { usePlaygroundCaps } from "@/lib/playground/hooks";
 import AddIntegrationPage from "@/sections/integrations/AddIntegrationPage";
 import IntegrationDetailPage from "@/sections/integrations/IntegrationDetailPage";
-import IntegrationAccessSetting from "@/sections/integrations/IntegrationAccessSetting";
+import IntegrationAccessSetting, {
+  useIntegrationPolicyOptions,
+} from "@/sections/integrations/IntegrationAccessSetting";
 import RequestedIntegrations, {
   useRequestedServers,
 } from "@/sections/integrations/RequestedIntegrations";
@@ -115,9 +128,11 @@ export default function IntegrationsPage() {
     new Set()
   );
   const [confirmUninstall, setConfirmUninstall] = useState(false);
-  const [uninstalling, setUninstalling] = useState(false);
+  const [busy, setBusy] = useState(false);
   const refreshIntegrationLists = useRefreshIntegrationLists();
   const moreCopy = useTranslations("skills.bulk");
+  const accessCopy = useTranslations("admin.integrations.access");
+  const accessOptions = useIntegrationPolicyOptions();
   const stateCopy = useIntegrationStateCopy();
   const kindBadge = useKindBadge("mcp_server");
   const { isMobile } = useScreenSize();
@@ -147,6 +162,12 @@ export default function IntegrationsPage() {
   const selected = integrations.filter((row) =>
     selectedIds.has(String(row.id))
   );
+  // As on a row: only an organization-wide manager sets the access, and
+  // only of an integration whose setup is done.
+  const canSetAccess = (integration: AdminIntegration) =>
+    isGlobalHolder &&
+    integration.can_manage &&
+    integration.setup_reason === null;
   // One table: every integration, then each catalog entry that the
   // organization has no shared integration of yet, as Needs setup. A
   // private one does not count. Browse the directory sets up an entry again.
@@ -190,7 +211,7 @@ export default function IntegrationsPage() {
   }, [rowKey]);
 
   async function uninstallSelected() {
-    setUninstalling(true);
+    setBusy(true);
     const results = await Promise.allSettled(
       selected.map((row) => deleteIntegration(row.id))
     );
@@ -202,8 +223,76 @@ export default function IntegrationsPage() {
       toast.error(t("bulk.deleteFailure", { count: failed.length }));
     setSelectedIds(new Set());
     setConfirmUninstall(false);
-    setUninstalling(false);
+    setBusy(false);
   }
+
+  async function setSelectedAccess(state: IntegrationAvailability) {
+    const targets = selected.filter(
+      (integration) => integration.state !== state
+    );
+    if (targets.length === 0) return;
+    setBusy(true);
+    const results = await Promise.allSettled(
+      targets.map((integration) =>
+        setIntegrationAvailability(integration.id, {
+          state,
+          group_settings: [],
+          added_user_ids: [],
+          removed_user_ids: [],
+        })
+      )
+    );
+    await refreshIntegrationLists();
+    const failedIds = targets.flatMap((integration, index) =>
+      results[index]?.status === "rejected" ? [String(integration.id)] : []
+    );
+    const done = targets.length - failedIds.length;
+    if (done > 0) toast.success(t("bulk.accessSaved", { count: done }));
+    if (failedIds.length > 0)
+      toast.error(t("bulk.accessFailure", { count: failedIds.length }));
+    // The rows that failed stay selected to try again.
+    setSelectedIds(new Set(failedIds));
+    setBusy(false);
+  }
+
+  const selectedState = selected.every(
+    (integration) => integration.state === selected[0]?.state
+  )
+    ? selected[0]?.state
+    : undefined;
+  const accessItem: DropdownMenuItem = {
+    kind: "action",
+    id: "access",
+    icon: SvgUsers,
+    title: accessCopy("title"),
+    description:
+      selectedState === undefined
+        ? undefined
+        : stateCopy.adminLabel(selectedState),
+    disabled: !selected.every(canSetAccess),
+    onSelect: (views) =>
+      views.push({
+        items: [
+          {
+            kind: "action",
+            id: "back",
+            icon: SvgChevronLeft,
+            title: accessCopy("title"),
+            onSelect: (back) => back.pop(),
+          },
+          ...accessOptions.map(
+            (option): DropdownMenuItem => ({
+              kind: "action",
+              id: `access-${option.value}`,
+              icon: option.value === selectedState ? SvgCheck : undefined,
+              title: option.title,
+              description: option.description,
+              onSelect: () => void setSelectedAccess(option.value),
+            })
+          ),
+        ],
+      }),
+  };
 
   const columns: TableColumn<Row>[] = [
     {
@@ -212,15 +301,17 @@ export default function IntegrationsPage() {
         t("select", {
           name: row.integration ? row.integration.name : row.entry.name,
         }),
-      // The only bulk action is delete.
+      // A row is selectable for any bulk action it allows: Access or Delete.
       selectDisabledReason: (row) =>
         !row.integration
           ? t("selectReason.catalogEntry")
-          : row.integration.can_delete
+          : row.integration.can_delete || canSetAccess(row.integration)
             ? null
-            : row.integration.can_manage
-              ? t("selectReason.onyxProvided")
-              : t("selectReason.notManaged"),
+            : !row.integration.can_manage
+              ? t("selectReason.notManaged")
+              : isGlobalHolder
+                ? accessCopy("needsSetup")
+                : t("selectReason.onyxProvided"),
     },
     {
       kind: "data",
@@ -408,15 +499,24 @@ export default function IntegrationsPage() {
               selected.length > 0 && (
                 <MoreMenu
                   label={moreCopy("moreActions")}
-                  disabled={uninstalling}
+                  disabled={busy}
                   items={[
+                    ...(isGlobalHolder ? [accessItem] : []),
                     {
-                      kind: "action",
-                      id: "delete",
-                      icon: SvgTrash,
-                      title: t("detail.overview.delete.label"),
-                      danger: true,
-                      onSelect: () => setConfirmUninstall(true),
+                      kind: "group",
+                      items: [
+                        {
+                          kind: "action",
+                          id: "delete",
+                          icon: SvgTrash,
+                          title: t("detail.overview.delete.label"),
+                          danger: true,
+                          disabled: selected.some(
+                            (integration) => !integration.can_delete
+                          ),
+                          onSelect: () => setConfirmUninstall(true),
+                        },
+                      ],
                     },
                   ]}
                 />
@@ -444,11 +544,11 @@ export default function IntegrationsPage() {
           icon={SvgXCircle}
           color="error"
           title={t("bulk.deleteTitle", { count: selected.length })}
-          onClose={uninstalling ? undefined : () => setConfirmUninstall(false)}
+          onClose={busy ? undefined : () => setConfirmUninstall(false)}
           submit={
             <Button
               variant="danger"
-              disabled={uninstalling}
+              disabled={busy}
               onClick={() => void uninstallSelected()}
             >
               {t("detail.overview.delete.confirm")}

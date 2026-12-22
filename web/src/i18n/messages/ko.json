@@ -10500,7 +10500,9 @@
       "bulk": {
         "deleteTitle": "{count, plural, other {통합 #개를 삭제할까요?}}",
         "deleted": "{count, plural, other {통합 #개 삭제됨}}",
-        "deleteFailure": "{count, plural, other {통합 #개를 삭제할 수 없음}}"
+        "deleteFailure": "{count, plural, other {통합 #개를 삭제할 수 없음}}",
+        "accessSaved": "{count, plural, other {통합 #개의 액세스를 변경했습니다}}",
+        "accessFailure": "{count, plural, other {통합 #개의 액세스를 변경할 수 없습니다}}"
       },
       "select": "{name} 선택",
       "selectReason": {
