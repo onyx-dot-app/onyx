@@ -830,6 +830,18 @@ test("a Required organization setting keeps the groups, and a new group starts A
   expect(accessValue()).toBe("Required");
 });
 
+test("picking the organization scope again keeps Required", async () => {
+  mockGlobalHolder = true;
+  mockFetch({ [USERS]: [] });
+  const u = user();
+  render(
+    <IntegrationAccessSection integration={makeDetail({ state: "required" })} />
+  );
+  await u.click(screen.getByRole("button", { name: SCOPE }));
+  await u.click(screen.getByRole("option", { name: PUBLIC }));
+  expect(accessValue()).toBe("Required");
+});
+
 test("unsaved access edits ask before the page unloads", async () => {
   mockGlobalHolder = true;
   mockFetch({ [USERS]: [] });

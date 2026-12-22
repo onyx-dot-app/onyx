@@ -25,6 +25,9 @@ export interface SharePeoplePickerProps {
   /** Shows as selected and cannot be removed: the owner has its own row. */
   ownerUserId?: string | null;
   ownerGroupId?: number | null;
+  /** Shared people the viewer cannot remove: their tags are locked. */
+  lockedUserIds?: string[];
+  lockedGroupIds?: number[];
   onAddUser: (user: MinimalUserSnapshot) => void;
   onAddGroup: (group: MinimalUserGroupSnapshot) => void;
   onRemoveUser: (userId: string) => void;
@@ -50,6 +53,8 @@ export function SharePeoplePicker({
   sharedGroupIds,
   ownerUserId,
   ownerGroupId,
+  lockedUserIds = [],
+  lockedGroupIds = [],
   onAddUser,
   onAddGroup,
   onRemoveUser,
@@ -101,14 +106,18 @@ export function SharePeoplePicker({
     ...sharedUserIds.map((id) => `${USER_OPTION_PREFIX}${id}`),
     ...sharedGroupIds.map((id) => `${GROUP_OPTION_PREFIX}${id}`),
   ]);
+  const lockedValues = new Set([
+    `${USER_OPTION_PREFIX}${ownerUserId}`,
+    `${GROUP_OPTION_PREFIX}${ownerGroupId}`,
+    ...lockedUserIds.map((id) => `${USER_OPTION_PREFIX}${id}`),
+    ...lockedGroupIds.map((id) => `${GROUP_OPTION_PREFIX}${id}`),
+  ]);
   const tags: TagItem[] = options
     .filter((option) => pickedValues.has(option.value))
     .map((option) => ({
       id: option.value,
       label: option.title,
-      locked:
-        option.value === `${USER_OPTION_PREFIX}${ownerUserId}` ||
-        option.value === `${GROUP_OPTION_PREFIX}${ownerGroupId}`,
+      locked: lockedValues.has(option.value),
     }));
 
   function pick(value: string) {

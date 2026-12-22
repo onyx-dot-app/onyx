@@ -991,7 +991,7 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
           {loadError || !skill || !draftState ? (
             <InputPadder>
               <Section height="auto" padding={6}>
-                <Text color="text-03" font="secondary-body">
+                <Text as="p" color="text-03" font="secondary-body">
                   {loadError
                     ? skillCopy("editor.loadError.description")
                     : t("share.loading.message")}

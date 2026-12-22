@@ -16872,7 +16872,6 @@
         },
         "installation": {
           "title": "Installation",
-          "description": "Wählen Sie, wie dieser Skill für alle Personen mit Zugriff installiert wird.",
           "defaultShort": "Standard ({policy})"
         },
         "description": "Wählen Sie, wer diesen Skill nutzen kann und wie er installiert wird.",
@@ -16914,9 +16913,6 @@
           "installSummary": "Installation: {setting}"
         },
         "plugin": {
-          "installation": {
-            "description": "Wählen Sie, wie dieses Plugin für alle mit Zugriff installiert wird."
-          },
           "published": {
             "description": "Veröffentlicht. Alle in der Organisation können dieses Plugin verwenden.",
             "reviewDescription": "Alle in der Organisation können dieses Plugin nutzen, sobald ein Admin es genehmigt.",

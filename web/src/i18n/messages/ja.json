@@ -16872,7 +16872,6 @@
         },
         "installation": {
           "title": "インストール",
-          "description": "アクセス権を持つ全員に対するスキルのインストール方法を選択します。",
           "defaultShort": "デフォルト ({policy})"
         },
         "description": "このスキルを使用できるユーザーとインストール方法を選択します。",
@@ -16914,9 +16913,6 @@
           "installSummary": "インストール: {setting}"
         },
         "plugin": {
-          "installation": {
-            "description": "アクセス権を持つすべての人に対するこのプラグインのインストール方法を選択します。"
-          },
           "published": {
             "description": "公開済み。組織の全員がこのプラグインを使用できます。",
             "reviewDescription": "管理者が承認すると、組織の全員がこのプラグインを使用できます。",

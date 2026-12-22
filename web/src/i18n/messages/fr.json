@@ -16872,7 +16872,6 @@
         },
         "installation": {
           "title": "Installation",
-          "description": "Choisissez comment cette compétence est installée pour les personnes ayant accès.",
           "defaultShort": "Par défaut ({policy})"
         },
         "description": "Choisissez qui peut utiliser cette compétence et comment elle est installée.",
@@ -16914,9 +16913,6 @@
           "installSummary": "Installation : {setting}"
         },
         "plugin": {
-          "installation": {
-            "description": "Choisissez comment ce plugin est installé pour toutes les personnes qui y ont accès."
-          },
           "published": {
             "description": "Publié. Tout le monde dans l’organisation peut utiliser ce plugin.",
             "reviewDescription": "Tout le monde dans l'organisation peut utiliser ce plugin après l'approbation d'un administrateur.",

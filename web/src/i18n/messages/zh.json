@@ -16872,7 +16872,6 @@
         },
         "installation": {
           "title": "安装",
-          "description": "选择此技能对所有有访问权限的用户的安装方式。",
           "defaultShort": "默认（{policy}）"
         },
         "description": "选择谁可以使用此技能及其安装方式。",
@@ -16914,9 +16913,6 @@
           "installSummary": "安装：{setting}"
         },
         "plugin": {
-          "installation": {
-            "description": "选择如何为所有有权访问的人安装此插件。"
-          },
           "published": {
             "description": "已发布。组织中的所有人都可以使用此插件。",
             "reviewDescription": "管理员批准后，组织中的每个人都可以使用此插件。",

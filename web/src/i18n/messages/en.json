@@ -16872,7 +16872,6 @@
         },
         "installation": {
           "title": "Installation",
-          "description": "Choose how this skill is installed for everyone with access.",
           "defaultShort": "Default ({policy})"
         },
         "description": "Choose who can use this skill and how it is installed.",
@@ -16914,9 +16913,6 @@
           "installSummary": "Install: {setting}"
         },
         "plugin": {
-          "installation": {
-            "description": "Choose how this plugin is installed for everyone with access."
-          },
           "published": {
             "description": "Published. Everyone in the organization can use this plugin.",
             "reviewDescription": "Everyone in the organization can use this plugin after an admin approves it.",

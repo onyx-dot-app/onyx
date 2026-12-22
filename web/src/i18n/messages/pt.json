@@ -16872,7 +16872,6 @@
         },
         "installation": {
           "title": "Instalação",
-          "description": "Escolha como esta habilidade é instalada para quem tem acesso.",
           "defaultShort": "Padrão ({policy})"
         },
         "description": "Escolha quem pode usar esta habilidade e como ela é instalada.",
@@ -16914,9 +16913,6 @@
           "installSummary": "Instalação: {setting}"
         },
         "plugin": {
-          "installation": {
-            "description": "Escolha como este plugin é instalado para todos com acesso."
-          },
           "published": {
             "description": "Publicado. Todos na organização podem usar este plugin.",
             "reviewDescription": "Todos na organização podem usar este plugin depois que um administrador o aprovar.",

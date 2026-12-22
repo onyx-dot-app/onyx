@@ -753,7 +753,7 @@ export function ShareAgentModal({
           ) : agentId && shareAgentModal.isOpen && !hydratedFromAgent ? (
             <InputPadder>
               <Section height="auto" padding={6}>
-                <Text color="text-03" font="secondary-body">
+                <Text as="p" color="text-03" font="secondary-body">
                   {t("shareAgent.loading.description")}
                 </Text>
               </Section>
@@ -789,7 +789,7 @@ export function ShareAgentModal({
             <span aria-hidden />
           )}
 
-          <div className="flex items-center gap-2">
+          <Section flexDirection="row" gap={2} width="auto" height="auto">
             <Button
               disabled={isSaving || isRemovingSelf}
               onClick={closeModal}
@@ -814,7 +814,7 @@ export function ShareAgentModal({
                 {t("shareAgent.save.label")}
               </Button>
             ) : null}
-          </div>
+          </Section>
         </Modal.Footer>
       </Modal.Content>
     </Modal>

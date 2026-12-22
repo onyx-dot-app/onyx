@@ -219,12 +219,19 @@ export default function IntegrationAccessFields({
           groups={groups.candidates ?? []}
           sharedUserIds={users.rows.map((user) => user.id)}
           sharedGroupIds={groups.rows.map((row) => row.group_id)}
+          lockedUserIds={users.rows
+            .filter((user) => !user.removable)
+            .map((user) => user.id)}
+          lockedGroupIds={groups.rows
+            .map((row) => row.group_id)
+            .filter(
+              (groupId) =>
+                groups.readOnlyGroupIds.has(groupId) ||
+                !!widens?.({ groupId, row: null })
+            )}
           userBlockedReason={users.blockedReason}
           onAddUser={users.onAdd}
-          onRemoveUser={(userId) => {
-            if (users.rows.find((user) => user.id === userId)?.removable)
-              users.onRemove(userId);
-          }}
+          onRemoveUser={users.onRemove}
           // A new group gets Available, so Save works at once. While the
           // setup is not done, it gets no more than the organization setting.
           onAddGroup={(group) => {
@@ -240,13 +247,7 @@ export default function IntegrationAccessFields({
                 : row
             );
           }}
-          onRemoveGroup={(groupId) => {
-            if (
-              !groups.readOnlyGroupIds.has(groupId) &&
-              !widens?.({ groupId, row: null })
-            )
-              groups.onEdit(groupId, null);
-          }}
+          onRemoveGroup={(groupId) => groups.onEdit(groupId, null)}
         />
       )}
       <ShareScopeRow
@@ -257,9 +258,11 @@ export default function IntegrationAccessFields({
           <SharePermissionMenu
             ariaLabel={name ? t("select", { name }) : t("title")}
             disabled={disabled || !onPolicyChange}
-            onChange={(scope) =>
-              onPolicyChange?.(scope === "PRIVATE" ? "off" : "available")
-            }
+            onChange={(scope) => {
+              // Picking the scope it already has keeps Required.
+              if ((scope === "PRIVATE") === (shownPolicy === "off")) return;
+              onPolicyChange?.(scope === "PRIVATE" ? "off" : "available");
+            }}
             options={scopeOptions.map((option) => ({
               ...option,
               disabledReason: scopeReasons[option.value],
