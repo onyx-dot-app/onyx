@@ -10,7 +10,10 @@ from onyx.connectors.factory import (
     build_connector_kwargs,
     identify_connector_class,
 )
-from onyx.connectors.interfaces import PermissionRecheckConnector
+from onyx.connectors.interfaces import (
+    CheckpointedSlimConnector,
+    PermissionRecheckConnector,
+)
 from onyx.connectors.models import InputType
 from onyx.connectors.personal_index.models import IntegrationAccessToken
 from onyx.connectors.personal_index.token_source import IntegrationTokenSource
@@ -98,4 +101,52 @@ def is_personal_index_eligible(
     return (
         issubclass(connector_class, PermissionRecheckConnector)
         and connector_class.same_content_for_every_reader
+    )
+
+
+def recheck_connector_class(
+    source: DocumentSource,
+) -> type[PermissionRecheckConnector] | None:
+    """The source's connector class when it is a PermissionRecheckConnector;
+    else None (also for a source with no connector)."""
+    try:
+        connector_class = identify_connector_class(source)
+    except ConnectorMissingException:
+        return None
+    if not issubclass(connector_class, PermissionRecheckConnector):
+        return None
+    return connector_class
+
+
+def class_can_list_only(connector_class: type) -> bool:
+    """A user pair of the class can run a listing-only attempt: a slim
+    listing with the user's token (``supports_listing_only``)."""
+    return (
+        issubclass(connector_class, PermissionRecheckConnector)
+        and connector_class.supports_listing_only
+        and issubclass(connector_class, CheckpointedSlimConnector)
+    )
+
+
+def supports_content_credential(source: DocumentSource) -> bool:
+    """The source can be a template with an admin content credential (stack
+    B): it is eligible, and its user pairs can run a listing-only attempt."""
+    if not is_personal_index_eligible(source):
+        return False
+    return class_can_list_only(identify_connector_class(source))
+
+
+def requires_content_credential(source: DocumentSource) -> bool:
+    """The source's class sets ``requires_content_credential``."""
+    connector_class = recheck_connector_class(source)
+    return connector_class is not None and connector_class.requires_content_credential
+
+
+def reports_workspace(source: DocumentSource) -> bool:
+    """The source's class overrides ``personal_index_workspace``."""
+    connector_class = recheck_connector_class(source)
+    return (
+        connector_class is not None
+        and connector_class.personal_index_workspace
+        is not PermissionRecheckConnector.personal_index_workspace
     )
