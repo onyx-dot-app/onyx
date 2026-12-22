@@ -370,19 +370,19 @@ func (b *Browser) stopLocked() error {
 	}
 	killErr := r.group.Kill()
 	closeErr := r.group.Close()
-	// A warm service refuses dials until it is gone.
-	b.warm.Store(false)
-	if r.source == "" {
-		return errors.Join(err, killErr, closeErr)
-	}
-	// A kill of a group that is already gone is no sign of a writer.
+	// A kill of a group that is already gone is no sign of a live process.
 	if errors.Is(killErr, os.ErrNotExist) {
 		killErr = nil
 	}
 	err = errors.Join(err, killErr, closeErr)
-	// Publish the profile only after its writer is gone; retry the kill later.
-	if closeErr != nil || killErr != nil {
+	// While its processes may live, a warm service must refuse dials and an
+	// adopted profile must not be published: keep the run to retry later.
+	if (closeErr != nil || killErr != nil) && (r.source != "" || b.warm.Load()) {
 		b.run = r
+		return err
+	}
+	b.warm.Store(false)
+	if r.source == "" {
 		return err
 	}
 	r.group = nil

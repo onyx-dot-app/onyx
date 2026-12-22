@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -256,6 +257,54 @@ func TestDialServiceRefusesAWarmServiceThatIsStopping(t *testing.T) {
 	}
 	_ = syscall.Kill(pid, syscall.SIGCONT)
 	<-stopped
+}
+
+type failingKills struct {
+	execs.Isolator
+	fail *atomic.Bool
+}
+
+func (f failingKills) NewGroup(id string) (execs.Group, error) {
+	g, err := f.Isolator.NewGroup(id)
+	return failingKill{g, f.fail}, err
+}
+
+type failingKill struct {
+	execs.Group
+	fail *atomic.Bool
+}
+
+func (f failingKill) Kill() error {
+	if f.fail.Load() {
+		return errors.New("kill failed")
+	}
+	return f.Group.Kill()
+}
+
+func TestAWarmServiceThatFailedToStopStillRefusesDials(t *testing.T) {
+	b, env, _ := newFake(t, browsertest.ModeServe)
+	fail := &atomic.Bool{}
+	b.cfg.Isolator = failingKills{b.cfg.Isolator, fail}
+	if err := b.Warm(t.Context(), filepath.Join(t.TempDir(), "chrome"), env); err != nil {
+		t.Fatal(err)
+	}
+	fail.Store(true)
+	if _, err := b.Stop(); err == nil {
+		t.Fatal("stop reported a stopped service")
+	}
+	if c, err := b.DialService(t.Context()); err == nil || !strings.Contains(err.Error(), "awaits a profile") {
+		if c != nil {
+			_ = c.Close()
+		}
+		t.Fatalf("a warm service that failed to stop took a dial: %v", err)
+	}
+	fail.Store(false)
+	if _, err := b.Stop(); err != nil {
+		t.Fatalf("retry the stop: %v", err)
+	}
+	if b.warm.Load() {
+		t.Fatal("the warm guard stayed on after the stop")
+	}
 }
 
 func TestWarmBrowserWaitsForAdoptionAndKeepsAnExistingProfile(t *testing.T) {
