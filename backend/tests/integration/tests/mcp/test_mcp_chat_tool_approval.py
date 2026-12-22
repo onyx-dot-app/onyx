@@ -1038,8 +1038,8 @@ def test_a_program_that_waits_for_approval_pauses_and_continues(
     streaming_api: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """In code mode, a program's gated call shows its card on the program's
-    card; the program parks, its dump is saved with the run, and after the
+    """In code mode, a program's gated call shows its card on that call in the
+    program's card; the program parks, its dump is saved with the run, and after the
     decision it continues with its earlier output and both results."""
     monkeypatch.setattr("onyx.chat.agent.CODE_MODE_ENABLED", True)
     _set_policies(
@@ -1091,10 +1091,13 @@ def test_a_program_that_waits_for_approval_pauses_and_continues(
     [(request_packet, request)] = _waiting(first)
     assert request.tool_name == hello
     assert request.tool_call_id == "program:1"
-    starts = [
+    [program_placement] = [
         packet.placement for packet in first if packet.obj.type == "code_mode_start"
     ]
-    assert request_packet.placement in starts
+    # `hello` is the program's second call, so its card has index 1.
+    assert request_packet.placement == program_placement.model_copy(
+        update={"sub_turn_index": 1}
+    )
     assert dumps == [1]
     result = mock_llm.requests_in("chat")[-1].tool_result("program")
     assert result is not None

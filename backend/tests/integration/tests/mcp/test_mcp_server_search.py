@@ -199,9 +199,8 @@ def test_mcp_search_respects_acl_filters(
         user_ids=[privileged_user.id],
         user_performing_action=admin_user,
     )
-    # A second, public source so the blocked user has *some* visible source —
-    # otherwise the MCP tool hits the "no indexed sources" early-exit and the
-    # assertion below would pass for the wrong reason.
+    # A public document that matches the same query proves that the blocked
+    # user's search ran.
     public_cc_pair = CCPairManager.create_from_scratch(
         user_performing_action=admin_user,
     )
@@ -215,18 +214,18 @@ def test_mcp_search_respects_acl_filters(
         user_performing_action=admin_user, user_groups_to_check=[user_group]
     )
 
-    restricted_doc_content = "MCP restricted knowledge base document"
+    shared_phrase = f"mcp-acl-{uuid4().hex}"
+    restricted_doc_content = f"{shared_phrase} restricted knowledge base document"
+    public_doc_content = f"{shared_phrase} public document"
     DocumentManager.seed_doc_with_content(
         restricted_cc_pair, restricted_doc_content, api_key
     )
-    DocumentManager.seed_doc_with_content(
-        public_cc_pair, "MCP unrelated public document", api_key
-    )
+    DocumentManager.seed_doc_with_content(public_cc_pair, public_doc_content, api_key)
 
     privileged_headers = auth_headers(privileged_user, "mcp-acl-allowed")
     restricted_headers = auth_headers(user_without_access, "mcp-acl-blocked")
 
-    allowed_result = _call_search_tool(privileged_headers, restricted_doc_content)
+    allowed_result = _call_search_tool(privileged_headers, shared_phrase)
     allowed_payload = _extract_tool_payload(allowed_result)
     assert len(allowed_payload["results"]) >= 1
     assert any(
@@ -234,12 +233,14 @@ def test_mcp_search_respects_acl_filters(
         for doc in allowed_payload["results"]
     )
 
-    # User without access should not find the document. Guard against the
-    # no-sources early-exit by also asserting search actually ran (no error).
-    blocked_result = _call_search_tool(restricted_headers, restricted_doc_content)
+    # The index keeps the public documents of earlier tests, so check the two
+    # documents of this test and not the number of results.
+    blocked_result = _call_search_tool(restricted_headers, shared_phrase)
     blocked_payload = _extract_tool_payload(blocked_result)
     assert "error" not in blocked_payload, blocked_payload
-    assert blocked_payload["results"] == []
+    blocked_contents = [doc.get("content") or "" for doc in blocked_payload["results"]]
+    assert any(public_doc_content in content for content in blocked_contents)
+    assert all(restricted_doc_content not in content for content in blocked_contents)
 
 
 def test_mcp_search_filters_by_document_set(
