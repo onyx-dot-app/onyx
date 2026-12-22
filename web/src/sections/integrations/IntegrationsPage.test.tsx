@@ -1723,7 +1723,7 @@ test("Access in the bulk menu shows the shared access and sets it on each select
     ).toEqual({ state: "off", ...ACCESS_ONLY });
 });
 
-test("a bulk Access change skips the rows already at that access, and keeps the rows that failed selected", async () => {
+test("a bulk Access change writes each selected row, including a row that shows that access, and keeps the failed rows selected", async () => {
   const toastSuccess = jest.spyOn(toast, "success");
   const toastError = jest.spyOn(toast, "error");
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
@@ -1732,6 +1732,7 @@ test("a bulk Access change skips the rows already at that access, and keeps the 
     "PUT /api/admin/integrations/1/availability": makeDetail(),
     "PUT /api/admin/integrations/2/availability": () =>
       new Response(JSON.stringify({ detail: "Not saved." }), { status: 500 }),
+    "PUT /api/admin/integrations/4/availability": makeDetail(),
   });
   render(<IntegrationsPage />);
 
@@ -1747,17 +1748,17 @@ test("a bulk Access change skips the rows already at that access, and keeps the 
     )
   );
   expect(toastSuccess).toHaveBeenCalledWith(
-    "Changed the access of 1 integration"
+    "Changed the access of 2 integrations"
   );
+  // The list can be out of date, so the change also writes a row that shows Required.
   expect(
-    fetchMock.mock.calls.some(([input]) =>
-      String(input).includes("/integrations/4/availability")
-    )
-  ).toBe(false);
+    requestBody(fetchMock, "PUT", "/api/admin/integrations/4/availability")
+  ).toEqual({ state: "required", ...ACCESS_ONLY });
   expect(screen.getByRole("checkbox", { name: "Select Beta" })).toBeChecked();
-  expect(
-    screen.getByRole("checkbox", { name: "Select Alpha" })
-  ).not.toBeChecked();
+  for (const name of ["Alpha", "Gamma"])
+    expect(
+      screen.getByRole("checkbox", { name: `Select ${name}` })
+    ).not.toBeChecked();
 });
 
 test("a selection with an integration that needs setup has Access off, and Delete on", async () => {

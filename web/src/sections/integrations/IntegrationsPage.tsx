@@ -222,13 +222,11 @@ export default function IntegrationsPage() {
   }
 
   async function setSelectedAccess(state: IntegrationAvailability) {
-    const targets = selected.filter(
-      (integration) => integration.state !== state
-    );
-    if (targets.length === 0) return;
     setBusy(true);
+    // The list can be out of date, so write each selected row, also a row
+    // that shows this access.
     const results = await Promise.allSettled(
-      targets.map((integration) =>
+      selected.map((integration) =>
         setIntegrationAvailability(integration.id, {
           state,
           group_settings: [],
@@ -238,10 +236,10 @@ export default function IntegrationsPage() {
       )
     );
     await refreshIntegrationLists();
-    const failedIds = targets.flatMap((integration, index) =>
+    const failedIds = selected.flatMap((integration, index) =>
       results[index]?.status === "rejected" ? [String(integration.id)] : []
     );
-    const done = targets.length - failedIds.length;
+    const done = selected.length - failedIds.length;
     if (done > 0) toast.success(t("bulk.accessSaved", { count: done }));
     if (failedIds.length > 0)
       toast.error(t("bulk.accessFailure", { count: failedIds.length }));
