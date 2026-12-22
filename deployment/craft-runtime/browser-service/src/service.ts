@@ -359,6 +359,9 @@ type SiteGuard = {
 };
 
 
+/** A quoted tree value without its quotes and escapes. */
+const unquote = (text: string) => (/^"(?:[^"\\]|\\.)*"$/.test(text) ? text.slice(1, -1).replace(/\\(.)/g, "$1") : text);
+
 /** The names and text of a snapshot's page tree, without its header, roles, attributes and properties. */
 const pageTreeText = (snapshot: string) =>
   snapshot
@@ -369,7 +372,7 @@ const pageTreeText = (snapshot: string) =>
       // A line is "- role", an optional quoted name, [attributes], then ": text".
       const rest = line.replace(/^\s*- [^\s:"]+/, "");
       const parts = /^\s*("(?:[^"\\]|\\.)*")?(?:\s*\[[^\]]*\])*\s*(?::\s?(.*))?$/.exec(rest);
-      return parts ? `${parts[1] ?? ""} ${parts[2] ?? ""}` : rest;
+      return parts ? `${unquote(parts[1] ?? "")} ${unquote(parts[2] ?? "")}` : rest;
     })
     .join("\n");
 

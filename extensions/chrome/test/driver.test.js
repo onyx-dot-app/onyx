@@ -494,3 +494,66 @@ test("square brackets in page text are not removed before the match", async (t) 
   assert.match(acted.text, /Sa\[not\]ved/);
   assert.equal(acted.observationStatus, "condition_timeout");
 });
+
+test("a quote that only the snapshot format adds does not count as the expected text", async (t) => {
+  const tabId = 14;
+  const url = "https://example.com";
+  globalThis.chrome = {
+    tabs: { get: async () => ({ id: tabId, url, status: "complete" }) },
+    debugger: {
+      attach: async () => {},
+      async sendCommand(_, method, params) {
+        if (method === "Runtime.evaluate" && params.expression.includes('.includes("\\"")')) return { result: { value: false } };
+        if (method === "Page.getFrameTree") return { frameTree: { frame: { id: "main", url } } };
+        if (method === "Page.createIsolatedWorld") return { executionContextId: 1 };
+        if (method === "Accessibility.getFullAXTree")
+          return { nodes: [{ nodeId: "1", role: { value: "StaticText" }, name: { value: "Go" }, backendDOMNodeId: 1 }] };
+        return { result: { value: true } };
+      },
+    },
+  };
+  t.after(() => {
+    forgetTab(tabId);
+    delete globalThis.chrome;
+  });
+  const grant = { current: tabId, tabs: [tabId], origins: [url], expires_at: Date.now() / 1000 + 60 };
+  const acted = await call(
+    grant,
+    "act",
+    { action: "press", key: "Tab", waitForText: '"', timeoutMs: 1500 },
+    { setCurrent: async () => {} }
+  );
+  assert.match(acted.text, /"Go"/);
+  assert.equal(acted.observationStatus, "condition_timeout");
+});
+
+test("bracketed text that only the snapshot shows counts as found", async (t) => {
+  const tabId = 15;
+  const url = "https://example.com";
+  globalThis.chrome = {
+    tabs: { get: async () => ({ id: tabId, url, status: "complete" }) },
+    debugger: {
+      attach: async () => {},
+      async sendCommand(_, method, params) {
+        if (method === "Runtime.evaluate" && params.expression.includes('"Receipt 42"')) return { result: { value: false } };
+        if (method === "Page.getFrameTree") return { frameTree: { frame: { id: "main", url } } };
+        if (method === "Page.createIsolatedWorld") return { executionContextId: 1 };
+        if (method === "Accessibility.getFullAXTree")
+          return { nodes: [{ nodeId: "1", role: { value: "StaticText" }, name: { value: "[Receipt 42]" }, backendDOMNodeId: 1 }] };
+        return { result: { value: true } };
+      },
+    },
+  };
+  t.after(() => {
+    forgetTab(tabId);
+    delete globalThis.chrome;
+  });
+  const grant = { current: tabId, tabs: [tabId], origins: [url], expires_at: Date.now() / 1000 + 60 };
+  const acted = await call(
+    grant,
+    "act",
+    { action: "press", key: "Tab", waitForText: "Receipt 42", timeoutMs: 1500 },
+    { setCurrent: async () => {} }
+  );
+  assert.equal(acted.observationStatus, "observed");
+});
