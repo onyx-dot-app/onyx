@@ -33,6 +33,12 @@ def _int_env(name: str, default: int) -> int | None:
         return None
 
 
+def _int_env_or_default(name: str, default: int) -> int:
+    """``_int_env``, with ``default`` for a value that is not an integer."""
+    value = _int_env(name, default)
+    return default if value is None else value
+
+
 def _non_negative_int_env(name: str, default: int) -> int:
     """Parse an int env var, falling back to ``default`` when unset or negative."""
     value = int(os.environ.get(name) or default)
@@ -1946,6 +1952,14 @@ USER_DIRECTORY_ADMIN_ONLY = (
 
 # Limit on number of users a free trial tenant can invite (cloud only)
 NUM_FREE_TRIAL_USER_INVITES = int(os.environ.get("NUM_FREE_TRIAL_USER_INVITES", "10"))
+# Daily invite limits of a free trial tenant (cloud only). Each of the three
+# limits applies by itself, so raise them together. 0 turns a daily limit off.
+TRIAL_INVITES_PER_ADMIN_PER_DAY = _int_env_or_default(
+    "TRIAL_INVITES_PER_ADMIN_PER_DAY", 10
+)
+TRIAL_INVITES_PER_TENANT_PER_DAY = _int_env_or_default(
+    "TRIAL_INVITES_PER_TENANT_PER_DAY", 15
+)
 
 DATA_PLANE_SECRET = os.environ.get(
     "DATA_PLANE_SECRET", ""

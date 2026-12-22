@@ -737,3 +737,31 @@ class VectorQuantizationSupport(BaseModel):
 
     opensearch_version: str | None
     levels: list[VectorQuantizationLevelSupport]
+
+
+class InviteRateLimitBucket(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    key: str
+    limit: int
+    ttl_seconds: int
+    scope: str
+    increment: int
+
+
+class InviteRateLimitRecord(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    bucket: InviteRateLimitBucket
+    # When the counter's window ends, on this process's monotonic clock. It
+    # identifies the window: the next one ends at least a full window later.
+    window_ends_at: float
+
+
+class InviteRateLimitReceipt(BaseModel):
+    """What one request added to the invite counters. Pass it to
+    ``refund_invite_rate_limit`` when the request fails after the check."""
+
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    recorded: tuple[InviteRateLimitRecord, ...] = ()
