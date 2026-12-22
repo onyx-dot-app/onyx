@@ -373,10 +373,13 @@ test("subagent cards with long tasks stay inside their group @code-mode", async 
     await chatPage.scrollContainer
       .getByRole("button", { name: `Expand ${tasks.length} subagents` })
       .click();
-    const cards = chatPage.scrollContainer.locator("[data-subagent-card]");
+    // A card becomes a button, a new element, once the chat lists its agent.
+    const cards = chatPage.scrollContainer.locator(
+      "button[data-subagent-card]"
+    );
     await expect(cards).toHaveCount(tasks.length);
     const messageBox = await chatPage.aiMessages
-      .filter({ has: page.locator("[data-subagent-card]") })
+      .filter({ has: page.locator("button[data-subagent-card]") })
       .boundingBox();
     expect(messageBox).not.toBeNull();
     for (const card of await cards.all()) {
