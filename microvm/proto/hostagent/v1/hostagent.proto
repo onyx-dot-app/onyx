@@ -498,6 +498,9 @@ message NodeInfoResponse {
   // What --max-vms counts: vm_count plus template build VMs and processes
   // in doubt.
   uint32 vm_slots_used = 15;
+  // True with --browser-template: the api_server may place a fresh browser
+  // VM on a "browser." companion template. An older agent leaves it false.
+  bool browser_template = 16;
 }
 
 message DrainStatus {

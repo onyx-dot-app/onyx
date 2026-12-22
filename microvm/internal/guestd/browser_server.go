@@ -139,13 +139,14 @@ func (s *Server) BrowserStageUpload(_ context.Context, req *pb.BrowserStageUploa
 // process adopted and did not save.
 func (s *Server) WarmBrowser(ctx context.Context) error {
 	const dir = "/run/onyx-blank-browser"
+	const profile = dir + "/chrome"
 	b := s.cfg.Browser
 	c := b.Credential()
 	if c == nil {
 		return errNoBrowser
 	}
 	if s.state.Initialized {
-		if err := b.RecoverAdopted(dir); err != nil {
+		if err := b.RecoverAdopted(profile); err != nil {
 			s.cfg.Log.Error("save the adopted template browser profile", "err", err)
 		}
 		return nil
@@ -166,7 +167,7 @@ func (s *Server) WarmBrowser(ctx context.Context) error {
 		return err
 	}
 	env := s.commandEnv(map[string]string{"XDG_CACHE_HOME": dir, "XDG_CONFIG_HOME": dir})
-	if err := b.Warm(ctx, dir+"/chrome", env); err != nil {
+	if err := b.Warm(ctx, profile, env); err != nil {
 		return err
 	}
 	protocol, err := b.ServiceProtocol(ctx)

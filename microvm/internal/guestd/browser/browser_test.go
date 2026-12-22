@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -299,16 +300,16 @@ func TestRestartedDaemonSavesTheAdoptedProfile(t *testing.T) {
 	}
 	// A new daemon process knows nothing about the adoption.
 	restarted, _, _ := newFake(t, browsertest.ModeServe)
-	if err := restarted.RecoverAdopted(dir); err != nil {
+	if err := restarted.RecoverAdopted(filepath.Join(dir, "chrome")); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := os.ReadFile(filepath.Join(profile, "Cookies")); err != nil || string(got) != "signed in" {
 		t.Fatalf("profile not saved: %q %v", got, err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "adopted")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(dir + ".adopted"); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("adoption still recorded: %v", err)
 	}
-	if err := restarted.RecoverAdopted(dir); err != nil {
+	if err := restarted.RecoverAdopted(filepath.Join(dir, "chrome")); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -358,7 +359,7 @@ func TestFailedRecoveryStaysPendingUntilStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(parent, 0o700) })
-	if err := restarted.RecoverAdopted(dir); err == nil {
+	if err := restarted.RecoverAdopted(filepath.Join(dir, "chrome")); err == nil {
 		t.Fatal("recovery reported a saved profile")
 	}
 	if _, err := restarted.Stop(); err == nil {
@@ -388,7 +389,7 @@ func TestDiscardDeletesTheAdoptedProfileWithoutACopy(t *testing.T) {
 	if stopped, err := b.Discard(); err != nil || !stopped {
 		t.Fatalf("discard: %v %v", stopped, err)
 	}
-	for _, gone := range []string{warm, filepath.Join(dir, "adopted"), profile} {
+	for _, gone := range []string{warm, dir + ".adopted", profile} {
 		if _, err := os.Stat(gone); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("%s survived the discard: %v", gone, err)
 		}
@@ -417,7 +418,7 @@ func TestDiscardDropsAPendingRecoveredProfile(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(parent, 0o700) })
 	// A full disk: the copy fails, and only a discard can clear the profile.
-	if err := restarted.RecoverAdopted(dir); err == nil {
+	if err := restarted.RecoverAdopted(filepath.Join(dir, "chrome")); err == nil {
 		t.Fatal("recovery reported a saved profile")
 	}
 	if _, err := restarted.Discard(); err != nil {
@@ -441,5 +442,88 @@ func TestDiscardStopsAProfileThatWasNotAdopted(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(profile, browsertest.FlushedFile)); err != nil {
 		t.Fatalf("Chrome did not close cleanly: %v", err)
+	}
+}
+
+func TestAdoptionRecordIsOutsideTheBrowserUserDir(t *testing.T) {
+	b, env, profile := newFake(t, browsertest.ModeServe)
+	dir := t.TempDir()
+	if err := b.Warm(t.Context(), filepath.Join(dir, "chrome"), env); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Start(t.Context(), profile, env, &Prep{}); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.Name() != "chrome" {
+			t.Fatalf("daemon state %s in the browser user's dir", e.Name())
+		}
+	}
+	if _, err := os.Stat(dir + ".adopted"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRecoveryWaitsForACopyThatOutlivedItsDaemon(t *testing.T) {
+	b, _, profile := newFake(t, browsertest.ModeServe)
+	dir := t.TempDir()
+	source := filepath.Join(dir, "chrome")
+	if err := os.Mkdir(source, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir+".adopted", []byte(profile+"\ntoken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The lock of a copy helper whose daemon stopped.
+	held, err := os.OpenFile(dir+".lock", os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Flock(int(held.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.RecoverAdopted(source); err == nil {
+		t.Fatal("recovery copied while an earlier copy ran")
+	}
+	if _, err := os.Stat(profile + ".tmp.token"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("recovery used the stage of the earlier copy: %v", err)
+	}
+	if _, err := os.Stat(source); err != nil {
+		t.Fatal(err)
+	}
+	_ = held.Close()
+	if _, err := b.Stop(); err != nil {
+		t.Fatalf("retry after the earlier copy ended: %v", err)
+	}
+	if _, err := os.Stat(profile); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDialServiceHonorsTheDeadlineWhileStartRuns(t *testing.T) {
+	b, _, _ := newFake(t, browsertest.ModeServe)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		c, err := b.DialService(ctx)
+		if c != nil {
+			_ = c.Close()
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("dialed with no service")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("DialService waited for the browser lock past its deadline")
 	}
 }

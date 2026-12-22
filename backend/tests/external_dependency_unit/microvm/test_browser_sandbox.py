@@ -831,6 +831,7 @@ def test_browser_template_only_for_a_fresh_profile(
     service: FakeBrowserService,  # noqa: ARG001
     ref: HarnessSandboxRef,
 ) -> None:
+    node.agent.browser_template = True
     standard = node.agent.templates[0]
     standard.version = "tpl-1-0123456789ab"
     standard.compatible = True
@@ -844,6 +845,24 @@ def test_browser_template_only_for_a_fresh_profile(
     sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
     assert node.agent.vms[str(ref.sandbox_id)].template == standard.version
     assert (str(ref.sandbox_id), True) in node.agent.restores
+
+
+def test_browser_template_needs_the_agent_opt_in(
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    service: FakeBrowserService,  # noqa: ARG001
+    ref: HarnessSandboxRef,
+) -> None:
+    # An older agent lists a cached companion and does not opt in.
+    standard = node.agent.templates[0]
+    standard.version = "tpl-1-0123456789ab"
+    standard.compatible = True
+    companion = type(standard)()
+    companion.CopyFrom(standard)
+    companion.version = "browser.0123456789ab"
+    node.agent.templates.append(companion)
+    sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
+    assert node.agent.vms[str(ref.sandbox_id)].template == standard.version
 
 
 @pytest.mark.parametrize("companion", [True, False])
@@ -860,6 +879,7 @@ def test_failed_profile_flush_keeps_only_a_template_browser_vm(
     standard.version = "tpl-1-0123456789ab"
     standard.compatible = True
     if companion:
+        node.agent.browser_template = True
         browser = type(standard)()
         browser.CopyFrom(standard)
         browser.version = "browser.0123456789ab"

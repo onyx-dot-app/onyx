@@ -365,7 +365,7 @@ func run(f flags, log *slog.Logger) error {
 		Store: store, VMM: tplbuild.FirecrackerVMM{Launcher: launcher}, Slots: m, Node: versions.NodeKey(),
 		GuestKernel: kernel.Release, KernelPath: kernel.Path,
 		VCPUs: uint32(f.tplVCPUs), MemMiB: uint32(f.tplMemMiB), ScratchGiB: uint32(f.tplScratchGiB),
-		Keep: f.tplKeep, Ready: tplbuild.DaemonHealth(uint32(f.daemonPort)), Timeout: f.tplTimeout, Log: log,
+		Keep: f.tplKeep, Browser: f.warmBrowser, Ready: tplbuild.DaemonHealth(uint32(f.daemonPort)), Timeout: f.tplTimeout, Log: log,
 	}
 	if err := builder.CleanStaging(); err != nil {
 		return err
@@ -405,7 +405,7 @@ func run(f flags, log *slog.Logger) error {
 			buildMu.Lock()
 			defer buildMu.Unlock()
 			t0 := time.Now()
-			r, err := buildTemplate(ctx, builder, f.rootfsDir, f.warmBrowser)
+			r, err := buildTemplate(ctx, builder, f.rootfsDir)
 			obs.metrics.TemplateBuild(time.Since(t0), templateResult(r, err))
 			if r.Template != nil {
 				v := r.Template.Version
@@ -462,19 +462,12 @@ func run(f flags, log *slog.Logger) error {
 	return <-errs
 }
 
-func buildTemplate(ctx context.Context, b *tplbuild.Builder, rootfsDir string, browser bool) (tplbuild.Result, error) {
+func buildTemplate(ctx context.Context, b *tplbuild.Builder, rootfsDir string) (tplbuild.Result, error) {
 	rf, err := tplbuild.LoadRootfs(rootfsDir)
 	if err != nil {
 		return tplbuild.Result{}, err
 	}
-	ctx = context.WithoutCancel(ctx)
-	standard, err := b.Build(ctx, rf)
-	if err == nil && browser {
-		if _, warmErr := b.BuildBrowser(ctx, rf); warmErr != nil {
-			b.Log.Warn("browser template unavailable; using standard template", "err", warmErr)
-		}
-	}
-	return standard, err
+	return b.Build(context.WithoutCancel(ctx), rf)
 }
 
 func templateResult(r tplbuild.Result, err error) string {
@@ -532,19 +525,20 @@ func imageGC(f flags, m *agent.Manager, store *template.Store, mstore *managed.S
 				Keep:   m.ManagedImagesInUse,
 				Remove: func(id string) (bool, error) { return mstore.RemoveUnused(id, m.ManagedImagesInUse) },
 			},
-			templateKind(store, m.TemplatesInUse, current, buildMu),
+			templateKind(store, m.TemplatesInUse, current, buildMu, f.warmBrowser),
 		},
 	}
 }
 
-// templateKind sweeps the templates other than the current one. It lists
-// nothing until a build named the current template. Removals hold buildMu.
-func templateKind(store *template.Store, inUse func() map[string]bool, current *atomic.Pointer[string], buildMu sync.Locker) imagegc.Kind {
+// templateKind sweeps the templates other than the current one and, with
+// browser, its companion. It lists nothing until a build named the current
+// template. Removals hold buildMu.
+func templateKind(store *template.Store, inUse func() map[string]bool, current *atomic.Pointer[string], buildMu sync.Locker, browser bool) imagegc.Kind {
 	kept := func() map[string]bool {
 		keep := inUse()
 		if c := current.Load(); c != nil {
 			keep[*c] = true
-			if v := tplbuild.BrowserName(*c); v != "" {
+			if v := tplbuild.BrowserName(*c); v != "" && browser {
 				keep[v] = true
 			}
 		}

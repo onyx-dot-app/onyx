@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/onyx-dot-app/onyx/microvm/internal/apierr"
+	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/browser"
 	"github.com/onyx-dot-app/onyx/microvm/internal/scratch"
 	"github.com/onyx-dot-app/onyx/microvm/internal/template"
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/hostagent/v1"
@@ -91,7 +92,10 @@ type Builder struct {
 	MemMiB     uint32
 	ScratchGiB uint32
 	// Keep is how many templates GC keeps (plus the ones in use).
-	Keep    int
+	Keep int
+	// Browser also builds the blank-Chrome companion of each template
+	// (--browser-template).
+	Browser bool
 	Ready   Ready
 	Mkfs    Mkfs
 	Timeout time.Duration
@@ -131,24 +135,34 @@ func (b *Builder) now() time.Time {
 }
 
 // Build makes the template for root drive r, unless a valid one is there,
-// and then runs GC. One build runs at a time; other calls wait for it.
+// and then runs GC. One build runs at a time; other calls wait for it. With
+// Browser, it then makes the companion; the standard template stays
+// available when that fails.
 func (b *Builder) Build(ctx context.Context, r *Rootfs) (Result, error) {
-	return b.ensure(ctx, r, false)
+	res, err := b.ensure(ctx, r, false)
+	if err != nil || !b.Browser {
+		return res, err
+	}
+	warm, err := b.ensure(ctx, r, true)
+	res.Removed = append(res.Removed, warm.Removed...)
+	if err != nil {
+		b.Log.Warn("browser template unavailable; using standard template", "err", err)
+	}
+	return res, nil
 }
+
+// BrowserPrefix starts the version of a blank-Chrome companion template.
+const BrowserPrefix = "browser."
 
 // BrowserName pairs a browser template with the exact standard build on this node.
 func BrowserName(version string) string {
 	if len(version) < 13 {
 		return ""
 	}
-	return "browser." + version[len(version)-12:]
+	return BrowserPrefix + version[len(version)-12:]
 }
 
-func (b *Builder) BuildBrowser(ctx context.Context, r *Rootfs) (Result, error) {
-	return b.ensure(ctx, r, true)
-}
-
-func (b *Builder) ensure(ctx context.Context, r *Rootfs, browser bool) (Result, error) {
+func (b *Builder) ensure(ctx context.Context, r *Rootfs, warm bool) (Result, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	// A root drive with no CA fits every deployment: the daemon installs the
@@ -163,9 +177,9 @@ func (b *Builder) ensure(ctx context.Context, r *Rootfs, browser bool) (Result, 
 	key := b.Key(r)
 	standard := Name(key.ImageRef, key.Hash())
 	name := standard
-	if browser {
+	if warm {
 		name = BrowserName(standard)
-		key.BootArgs += " onyx.warm=1"
+		key.BootArgs += " " + browser.WarmArg
 	}
 	res := Result{}
 	t, err := b.Store.Get(name)
@@ -207,7 +221,7 @@ func (b *Builder) ensure(ctx context.Context, r *Rootfs, browser bool) (Result, 
 
 func (b *Builder) gc(standard string) ([]string, error) {
 	removed, err := b.Store.GC(b.Keep, func() map[string]bool {
-		keep := map[string]bool{standard: true, BrowserName(standard): true}
+		keep := map[string]bool{standard: true, BrowserName(standard): b.Browser}
 		for name, used := range b.Slots.TemplatesInUse() {
 			keep[name] = keep[name] || used
 		}

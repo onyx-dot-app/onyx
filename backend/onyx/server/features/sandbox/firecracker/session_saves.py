@@ -53,7 +53,13 @@ from onyx.microvm.lifecycle import (
     SandboxCheckpointer,
     VmStopOutcome,
 )
-from onyx.microvm.models import AgentVm, FileType, PresignedRequest, VmInstance
+from onyx.microvm.models import (
+    AgentVm,
+    FileType,
+    PresignedRequest,
+    VmInstance,
+    is_browser_template,
+)
 from onyx.microvm.placement import PLACEMENT_LOCK_WAIT_SECONDS
 from onyx.microvm.registry import (
     get_registered_node,
@@ -684,7 +690,7 @@ class SessionSaveCheckpointer(SandboxCheckpointer):
             if (
                 browser_stopped
                 and not _stop_browser(daemon, sandbox_id)
-                and vm.template.startswith("browser.")
+                and is_browser_template(vm.template)
             ):
                 return False
             saved = (

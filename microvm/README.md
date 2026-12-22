@@ -473,12 +473,16 @@ Postgres cache backend. The chart's bundled Redis uses `allkeys-lru`.
 The experimental host flag `--browser-template` also builds `browser.<standard key hash[:12]>`
 from the same root drive. Use a guest with support for `onyx.warm=1`. It starts a blank Chrome
 before the health check. A new browser request can use the companion if the user has no saved
-profile. Other requests use the standard template. Turning the flag off hides cached companions
-from placement. A failed companion build leaves the standard template available.
+profile. Other requests use the standard template. `NodeInfo` sets `browser_template` only with the
+flag, and the API server uses a companion only on such a node. With the flag off, template cleanup
+removes cached companions that no VM uses. A failed companion build leaves the standard template
+available.
 
 The browser user keeps the blank profile under `/run` until Chrome closes. It then copies the
 profile into the session on scratch before the archive runs. A failed flush prevents idle eviction.
 Clear browser data sends `BrowserStop` with `discard_profile`, so the guest deletes that profile instead of copying it.
+Only an API server with this feature keeps a VM after a failed flush. Before you roll the API
+server back to an older version, turn the flag off and wait until no VM uses a `browser.` template.
 Allow space for a second template and for the live profile in guest memory. Keep the flag off
 until you validate HTTPS trust, memory limits and browser process state across restores on your image.
 

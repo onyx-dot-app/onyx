@@ -49,9 +49,7 @@ func (b *Browser) makeSocketDir() error {
 // DialService connects to the service socket. It fails when no service
 // listens, or when the listener does not run as the browser user.
 func (b *Browser) DialService(ctx context.Context) (net.Conn, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.run != nil && b.run.warm {
+	if b.warm.Load() {
 		return nil, errors.New("browser awaits a profile")
 	}
 	return b.dialService(ctx)

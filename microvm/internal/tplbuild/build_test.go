@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -565,21 +566,61 @@ func TestNameAndBootArgs(t *testing.T) {
 func TestBrowserCompanion(t *testing.T) {
 	r := newRig(t)
 	r.b.Keep = 1
+	r.b.Browser = true
 	in := writeRootfs(t, filepath.Join(r.data, "in"), "root drive", opensslCA)
 	base, err := r.b.Build(t.Context(), in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	warm, err := r.b.BuildBrowser(t.Context(), in)
+	warm, err := r.b.Store.Get(BrowserName(base.Template.Version))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if warm.Template.Version != BrowserName(base.Template.Version) || warm.Template.BootArgs != base.Template.BootArgs+" onyx.warm=1" {
-		t.Fatal(warm.Template)
+	if warm.BootArgs != base.Template.BootArgs+" onyx.warm=1" {
+		t.Fatal(warm.BootArgs)
 	}
-	for _, v := range []string{base.Template.Version, warm.Template.Version} {
-		if _, err := r.b.Store.Get(v); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := r.b.Store.Get(base.Template.Version); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBuildReportsTheCompanionRemovals(t *testing.T) {
+	r := newRig(t)
+	r.b.Browser = true
+	clock := time.Unix(1_800_000_000, 0)
+	r.b.Now = func() time.Time { clock = clock.Add(time.Minute); return clock }
+	first, err := r.b.Build(t.Context(), writeRootfs(t, filepath.Join(r.data, "a"), "drive a", opensslCA))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := r.b.Build(t.Context(), writeRootfs(t, filepath.Join(r.data, "b"), "drive b", opensslCA))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := []string{first.Template.Version, BrowserName(first.Template.Version)}
+	got := slices.Clone(second.Removed)
+	slices.Sort(got)
+	slices.Sort(old)
+	if !slices.Equal(got, old) {
+		t.Fatalf("removed %v, want %v", second.Removed, old)
+	}
+}
+
+func TestGCDoesNotKeepTheCompanionWhenTheFlagIsOff(t *testing.T) {
+	r := newRig(t)
+	r.b.Keep = 0
+	r.b.Browser = true
+	in := writeRootfs(t, filepath.Join(r.data, "in"), "root drive", opensslCA)
+	base, err := r.b.Build(t.Context(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.b.Browser = false
+	res, err := r.b.Build(t.Context(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(res.Removed, []string{BrowserName(base.Template.Version)}) {
+		t.Fatalf("removed %v", res.Removed)
 	}
 }

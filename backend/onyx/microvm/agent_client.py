@@ -454,6 +454,7 @@ class HostAgentClient:
             disk_free_mib=r.disk_free_mib,
             max_vms=r.max_vms,
             vm_slots_used=r.vm_slots_used,
+            browser_template=r.browser_template,
             draining=r.drain.state
             in (hostagent_pb2.DRAIN_STATE_DRAINING, hostagent_pb2.DRAIN_STATE_DRAINED),
         )

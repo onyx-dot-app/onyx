@@ -150,4 +150,11 @@ func TestBuildTemplateAndTemplateInfo(t *testing.T) {
 	if ni.GetTemplates()[0].GetManagedSlots() != 2 {
 		t.Fatalf("template info %v", ni.GetTemplates()[0])
 	}
+	if ni.GetBrowserTemplate() {
+		t.Fatal("reported --browser-template while it is off")
+	}
+	svc.BrowserTemplate = true
+	if ni, err := svc.NodeInfo(ctx, &pb.NodeInfoRequest{}); err != nil || !ni.GetBrowserTemplate() {
+		t.Fatalf("node info without --browser-template: %v %v", ni, err)
+	}
 }

@@ -133,6 +133,7 @@ class FakeHostAgent(hostagent_pb2_grpc.HostAgentServicer):
         self.refuse_create: HostAgentErrorReason | None = None
         self.max_vms = 0
         self.other_slots = 0
+        self.browser_template = False
         # With refuse_create: refuse only this many more Creates (None: all).
         self.refuse_create_times: int | None = None
         self.next_generation = 1_000
@@ -411,6 +412,7 @@ class FakeHostAgent(hostagent_pb2_grpc.HostAgentServicer):
                 disk_free_mib=100_000,
                 max_vms=self.max_vms,
                 vm_slots_used=len(self.vms) + self.other_slots,
+                browser_template=self.browser_template,
                 drain=hostagent_pb2.DrainStatus(state=self.drain_state),
             )
 

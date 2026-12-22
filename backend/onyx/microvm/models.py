@@ -108,6 +108,14 @@ class TemplateInfo(BaseModel):
 
 _IMAGE_TAG_UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
 _KEY_HASH = re.compile(r"[0-9a-f]{12}")
+# microvm/internal/tplbuild BrowserPrefix.
+BROWSER_TEMPLATE_PREFIX = "browser."
+
+
+def is_browser_template(version: str) -> bool:
+    """A blank-Chrome companion keeps the profile under /run until the
+    browser stops."""
+    return version.startswith(BROWSER_TEMPLATE_PREFIX)
 
 
 def template_tag(image_tag: str) -> str:
@@ -133,14 +141,17 @@ class NodeInfo(BaseModel):
     max_vms: int = 0
     vm_slots_used: int = 0
     draining: bool = False
+    # The agent runs with --browser-template. An older agent can still list
+    # cached companions; it never sets this.
+    browser_template: bool = False
 
     def browser_companion(self, standard: TemplateInfo) -> TemplateInfo:
         """Only use the companion of this exact build and VM shape."""
         _, separator, suffix = standard.version.rpartition("-")
-        if separator and _KEY_HASH.fullmatch(suffix):
+        if self.browser_template and separator and _KEY_HASH.fullmatch(suffix):
             for candidate in self.templates:
                 if (
-                    candidate.version == f"browser.{suffix}"
+                    candidate.version == f"{BROWSER_TEMPLATE_PREFIX}{suffix}"
                     and candidate.compatible
                     and candidate.vcpus == standard.vcpus
                     and candidate.mem_mib == standard.mem_mib

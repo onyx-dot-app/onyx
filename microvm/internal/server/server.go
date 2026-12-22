@@ -9,7 +9,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"syscall"
 
@@ -40,7 +39,8 @@ type Service struct {
 	// Builder builds the node template from --rootfs-dir. Nil: the
 	// agent has no root drive to build from.
 	Builder func(ctx context.Context) (tplbuild.Result, error)
-	// Hide cached browser companions when the feature is disabled.
+	// BrowserTemplate is --browser-template. NodeInfo reports it, so the
+	// api_server places on a companion only when the agent opts in.
 	BrowserTemplate bool
 	// DaemonPort is the guest daemon's vsock port. 0 means DefaultDaemonPort.
 	DaemonPort uint32
@@ -159,12 +159,9 @@ func (s *Service) NodeInfo(context.Context, *pb.NodeInfoRequest) (*pb.NodeInfoRe
 		VmCount: uint32(n.VMCount), CpuModel: n.Versions.CPUModel, FirecrackerVersion: n.Versions.Firecracker,
 		HostKernel: n.Versions.HostKernel, AgentVersion: n.Versions.Agent,
 		MemReserveMib: n.MemReserveMiB, MemStartingMib: n.MemStartingMiB, Drain: toDrainStatus(n.Drain),
-		MaxVms: uint32(n.MaxVMs), VmSlotsUsed: uint32(n.VMSlotsUsed),
+		MaxVms: uint32(n.MaxVMs), VmSlotsUsed: uint32(n.VMSlotsUsed), BrowserTemplate: s.BrowserTemplate,
 	}
 	for _, t := range n.Templates {
-		if !s.BrowserTemplate && strings.HasPrefix(t.Version, "browser.") && strings.HasSuffix(t.BootArgs, " onyx.warm=1") {
-			continue
-		}
 		out.Templates = append(out.Templates, toTemplateInfo(t, n.Versions.NodeKey()))
 	}
 	if s.Managed != nil && s.Managed.Store != nil {
