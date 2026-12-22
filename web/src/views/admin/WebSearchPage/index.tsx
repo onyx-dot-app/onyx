@@ -84,9 +84,10 @@ export default function WebSearchPage() {
     (provider) => provider.is_active
   );
 
-  const hasGooglePse = isSearchProviderConfigured(
-    "google_pse",
-    searchProviders.find((provider) => provider.provider_type === "google_pse")
+  const hasGooglePse = searchProviders.some(
+    (provider) =>
+      provider.provider_type === "google_pse" &&
+      isSearchProviderConfigured("google_pse", provider)
   );
 
   const hasConfiguredSearchProvider = searchProviders.some((provider) =>

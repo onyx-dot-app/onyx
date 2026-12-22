@@ -66,3 +66,12 @@ test("a workspace with Google PSE keeps its card and sees the shutdown notice", 
   expect(screen.getByLabelText("Google PSE")).toBeInTheDocument();
   expect(screen.getByText(SHUTDOWN_NOTICE)).toBeInTheDocument();
 });
+
+test("one entry without credentials does not hide the shutdown notice", () => {
+  renderPage([
+    { ...searchProvider("google_pse", "Old"), id: 1, masked_api_key: null },
+    { ...searchProvider("google_pse", "Google PSE"), id: 2 },
+  ]);
+
+  expect(screen.getByText(SHUTDOWN_NOTICE)).toBeInTheDocument();
+});
