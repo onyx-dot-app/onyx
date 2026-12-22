@@ -14,14 +14,18 @@ export interface PublishedFilesPanel {
   /**
    * Shows a document that the model writes, while its text streams
    * (lib/chat/documentDrafts.ts): a new file's `name`, or the Library file
-   * `fileId` that gets a new version. False when the panel cannot name it.
-   * Only a panel that follows a live chat has it.
+   * `fileId` that gets a new version. Without `focus`, it only adds the
+   * draft's tab. False when the panel cannot name it. Only a panel that
+   * follows a live chat has it.
    */
   showDraft?: (draft: {
     id: string;
     name: string | null;
     fileId: string | null;
+    focus: boolean;
   }) => boolean;
+  /** Adds a file's tab and shows nothing new. Only a live chat's panel. */
+  addFile?: (file: PublishedFile) => void;
   /**
    * The draft's write ended: its tab shows the saved Library file, or closes
    * when `file` is null (no new version, a failure or a Stop).
