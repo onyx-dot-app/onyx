@@ -258,7 +258,7 @@ describe("decorateMarks", () => {
       token === "{{user.name}}" ? "filled" : "unknown"
     );
     expect(el.innerHTML).toBe(
-      'Hi <span data-md="placeholder edge">{{</span><span data-md="placeholder">user.name</span><span data-md="placeholder edge">}}</span> and <span data-md="placeholder unknown edge">{{</span><span data-md="placeholder unknown">user.nmae</span><span data-md="placeholder unknown edge">}}</span>, <span data-md="delimiter">*</span><span data-md="italic placeholder unknown edge">{{</span><span data-md="italic placeholder unknown">x</span><span data-md="italic placeholder unknown edge">}}</span><span data-md="delimiter">*</span>'
+      'Hi <span data-md="placeholder edge open">{{</span><span data-md="placeholder">user.name</span><span data-md="placeholder edge close">}}</span> and <span data-md="placeholder unknown edge open">{{</span><span data-md="placeholder unknown">user.nmae</span><span data-md="placeholder unknown edge close">}}</span>, <span data-md="delimiter">*</span><span data-md="italic placeholder unknown edge open">{{</span><span data-md="italic placeholder unknown">x</span><span data-md="italic placeholder unknown edge close">}}</span><span data-md="delimiter">*</span>'
     );
     expect(caretOffset(el)).toBe(5);
   });
@@ -267,7 +267,7 @@ describe("decorateMarks", () => {
     const el = mount("{{user.city}}");
     decorateMarks(el, () => "empty");
     expect(el.innerHTML).toBe(
-      '<span data-md="placeholder empty edge">{{</span><span data-md="placeholder empty">user.city</span><span data-md="placeholder empty edge">}}</span>'
+      '<span data-md="placeholder empty edge open">{{</span><span data-md="placeholder empty">user.city</span><span data-md="placeholder empty edge close">}}</span>'
     );
   });
 
@@ -279,9 +279,9 @@ describe("decorateMarks", () => {
         mark.getAttribute("data-md")
       )
     ).toEqual([
-      "delimiter placeholder edge",
+      "delimiter placeholder edge open",
       "delimiter placeholder",
-      "delimiter placeholder edge",
+      "delimiter placeholder edge close",
     ]);
   });
 
@@ -289,6 +289,14 @@ describe("decorateMarks", () => {
     const el = mount("{{\nuser.name\n}}");
     decorateMarks(el, () => "filled");
     expect(el.querySelectorAll('[data-md~="placeholder"]').length).toBe(3);
+  });
+
+  it("keeps two placeholders side by side apart", () => {
+    const el = mount("{{a}}{{b}}");
+    decorateMarks(el, () => "filled");
+    expect(
+      Array.from(el.querySelectorAll("[data-md]"), (mark) => mark.textContent)
+    ).toEqual(["{{", "a", "}}", "{{", "b", "}}"]);
   });
 
   it("leaves `{{name}}` as plain text without a check", () => {

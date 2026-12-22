@@ -40,7 +40,7 @@ export function placeholderCheck(
   return (token) => {
     if (!FILLED_BY[scope](token)) return "unknown";
     if (values === undefined) return "filled";
-    return previewPlaceholder(token, values).kind === "empty"
+    return previewPlaceholder(token, values)?.kind === "empty"
       ? "empty"
       : "filled";
   };
@@ -77,15 +77,17 @@ export type PlaceholderPreview =
   | { kind: "guidance" };
 
 /** The preview of `token`, a placeholder that its prompt fills in. `values`
- * are the caller's `{{user.<key>}}` values; undefined while they load. */
+ * are the caller's `{{user.<key>}}` values; undefined while they load, when a
+ * user placeholder has no preview (null). */
 export function previewPlaceholder(
   token: string,
   values: Readonly<Record<string, string>> | undefined,
   now: Date = new Date()
-): PlaceholderPreview {
+): PlaceholderPreview | null {
   const key = USER_PLACEHOLDER_TOKEN.exec(token)?.[1];
   if (key !== undefined) {
-    const value = values?.[key];
+    if (values === undefined) return null;
+    const value = values[key];
     return value ? { kind: "value", value } : { kind: "empty" };
   }
   if (token === "{{CURRENT_DATETIME}}") {

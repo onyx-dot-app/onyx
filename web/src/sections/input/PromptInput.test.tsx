@@ -92,6 +92,7 @@ afterAll(() => {
 beforeEach(() => {
   changes = [];
   mockSkills = SKILLS;
+  mockValues = { name: "Dana" };
 });
 
 it("shows the skills that saved instructions name as tiles", () => {
@@ -269,9 +270,10 @@ it("keeps the tile of a skill that the user no longer has", () => {
   ).toBe("You do not have this skill. Remove it, or ask an admin for access.");
 });
 
+let mockValues: Record<string, string> | undefined = { name: "Dana" };
 jest.mock("@/lib/agents/hooks", () => ({
   usePlaceholderValues: (enabled: boolean) =>
-    enabled ? { name: "Dana" } : undefined,
+    enabled ? mockValues : undefined,
 }));
 
 /** Each placeholder token, and the tooltip a hover over its name shows. */
@@ -326,4 +328,69 @@ it("marks the placeholders that each prompt fills in, with their values", () => 
   render(<Field initial={text} />);
   expect(hoverPlaceholders()).toEqual([]);
   expect(changes).toEqual([]);
+});
+
+it("previews each of two placeholders side by side", () => {
+  mockValues = { name: "Dana", email: "dana@example.com" };
+  render(<Field initial="{{user.name}}{{user.email}}" placeholders="agent" />);
+
+  expect(hoverPlaceholders()).toEqual([
+    ["{{user.name}}", "Dana"],
+    ["{{user.email}}", "dana@example.com"],
+  ]);
+  mockValues = { name: "Dana" };
+});
+
+it("shows no value preview while the values load", () => {
+  mockValues = undefined;
+  render(<Field initial="Hi {{user.name}}" placeholders="agent" />);
+  const name = screen
+    .getByRole("textbox")
+    .querySelector<HTMLElement>(
+      '[data-md~="placeholder"]:not([data-md~="edge"])'
+    );
+  if (!name) throw new Error("No placeholder");
+
+  fireEvent.pointerOver(name);
+
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  mockValues = { name: "Dana" };
+});
+
+it("previews the placeholder that holds the caret", () => {
+  render(<Field initial="Hi {{user.name}}" placeholders="agent" />);
+  const name = screen
+    .getByRole("textbox")
+    .querySelector<HTMLElement>(
+      '[data-md~="placeholder"]:not([data-md~="edge"])'
+    );
+  const text = name?.firstChild;
+  if (!name || !text) throw new Error("No placeholder");
+
+  act(() => {
+    window.getSelection()?.collapse(text, 2);
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+
+  const tooltip = screen.getByRole("tooltip");
+  expect(tooltip).toHaveTextContent("Dana");
+  expect(name).toHaveAttribute("aria-describedby", tooltip.id);
+});
+
+it("clears the hover background when an edit keeps the placeholder", () => {
+  render(<Field initial="Hi {{user.name}}" placeholders="agent" />);
+  const input = screen.getByRole("textbox");
+  const name = input.querySelector<HTMLElement>(
+    '[data-md~="placeholder"]:not([data-md~="edge"])'
+  );
+  if (!name) throw new Error("No placeholder");
+  fireEvent.pointerOver(name);
+  expect(name).toHaveAttribute("data-placeholder-hover");
+
+  // Typing after the placeholder keeps its marks.
+  input.append("!");
+  fireEvent.input(input);
+
+  expect(changes.at(-1)?.text).toBe("Hi {{user.name}}!");
+  expect(input.querySelector("[data-placeholder-hover]")).toBeNull();
 });

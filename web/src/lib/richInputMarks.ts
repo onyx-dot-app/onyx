@@ -33,8 +33,10 @@ const DONE = 1 << 15;
 // They sit above the 16 bits of `inlineMarks`, in the flags of `flatMarks`.
 const PLACEHOLDER = 1 << 16;
 const UNKNOWN_PLACEHOLDER = 1 << 17;
-// The `{{` and `}}` of a placeholder.
-const PLACEHOLDER_EDGE = 1 << 18;
+// The `{{` and the `}}` of a placeholder: two flags, so the `}}{{` of two
+// tokens side by side stays two marks.
+const PLACEHOLDER_OPEN = 1 << 18;
+const PLACEHOLDER_CLOSE = 1 << 20;
 // A placeholder that the prompt fills in, with no value for the caller now.
 const EMPTY_PLACEHOLDER = 1 << 19;
 // Whitespace, line breaks included, may pad the name, as
@@ -99,7 +101,8 @@ function placeholderNames(flags: number): string[] {
   const names = ["placeholder"];
   if (flags & UNKNOWN_PLACEHOLDER) names.push("unknown");
   if (flags & EMPTY_PLACEHOLDER) names.push("empty");
-  if (flags & PLACEHOLDER_EDGE) names.push("edge");
+  if (flags & PLACEHOLDER_OPEN) names.push("edge", "open");
+  if (flags & PLACEHOLDER_CLOSE) names.push("edge", "close");
   return names;
 }
 
@@ -570,8 +573,13 @@ function markPlaceholders(
       (state === "empty" ? EMPTY_PLACEHOLDER : 0);
     const end = match.index + match[0].length;
     for (let k = match.index; k < end; k++) {
-      const edge = k < match.index + 2 || k >= end - 2;
-      flags[k] = (flags[k] ?? 0) | bits | (edge ? PLACEHOLDER_EDGE : 0);
+      const edge =
+        k < match.index + 2
+          ? PLACEHOLDER_OPEN
+          : k >= end - 2
+            ? PLACEHOLDER_CLOSE
+            : 0;
+      flags[k] = (flags[k] ?? 0) | bits | edge;
     }
   }
 }

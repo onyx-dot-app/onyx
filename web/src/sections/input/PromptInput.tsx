@@ -2,7 +2,14 @@
 
 import "@opal/components/inputs/texts/input-type-in/styles.css";
 import "@opal/components/inputs/texts/input-text-area/styles.css";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { Text } from "@opal/components";
 import { useTranslations } from "next-intl";
@@ -19,7 +26,6 @@ import { setMentionTileWarning, tileMention } from "@/lib/richInputTile";
 import {
   placeholderCheck,
   previewPlaceholder,
-  type PlaceholderPreview,
   type PlaceholderScope,
 } from "@/lib/agents/promptPlaceholders";
 import { usePlaceholderValues } from "@/lib/agents/hooks";
@@ -38,10 +44,8 @@ const TOOLTIP_OFFSET_PX = 4;
 function placeholderMarks(mark: HTMLElement): HTMLElement[] {
   const isMark = (node: Node | null): node is HTMLElement =>
     node instanceof HTMLElement && node.matches('[data-md~="placeholder"]');
-  const opens = (node: HTMLElement) =>
-    node.matches('[data-md~="edge"]') && node.textContent === "{{";
-  const closes = (node: HTMLElement) =>
-    node.matches('[data-md~="edge"]') && node.textContent === "}}";
+  const opens = (node: HTMLElement) => node.matches('[data-md~="open"]');
+  const closes = (node: HTMLElement) => node.matches('[data-md~="close"]');
   let first = mark;
   while (!opens(first)) {
     const previous = first.previousSibling;
@@ -232,52 +236,99 @@ export default function PromptInput({
       });
   }, [message, editor.mentions, menu.entries, menu.skillsLoaded, shared, t]);
 
-  // The placeholder under the pointer: its marks get a hover background and
-  // a tooltip with what it becomes in the user's chat now.
-  const hoveredRef = useRef<HTMLElement[]>([]);
+  // The placeholder under the pointer, or under the caret: its marks get a
+  // hover background, and a tooltip says what it becomes in the user's chat
+  // now. The marks name the tooltip in `aria-describedby`.
+  const tipId = useId();
+  const activeRef = useRef<{
+    marks: HTMLElement[];
+    anchor: HTMLElement;
+    byCaret: boolean;
+  } | null>(null);
   const [placeholderTip, setPlaceholderTip] = useState<{
     text: string;
     left: number;
     top: number;
   } | null>(null);
-  const clearHover = () => {
-    for (const mark of hoveredRef.current) {
-      mark.removeAttribute("data-placeholder-hover");
+  const placeholderTitle = (marks: HTMLElement[]): string | null => {
+    if (marks[0]?.matches('[data-md~="unknown"]')) {
+      return tMark("unknownTooltip");
     }
-    hoveredRef.current = [];
-    setPlaceholderTip(null);
-  };
-  const onPointerOver = (event: React.PointerEvent<HTMLDivElement>) => {
-    const target = event.target instanceof Element ? event.target : null;
-    const mark = target?.closest<HTMLElement>('[data-md~="placeholder"]');
-    if (!mark) return clearHover();
-    if (hoveredRef.current.includes(mark)) return;
-    clearHover();
-    const marks = placeholderMarks(mark);
     const token = marks.map((part) => part.textContent ?? "").join("");
-    const text = mark.matches('[data-md~="unknown"]')
-      ? tMark("unknownTooltip")
-      : placeholderTitle(previewPlaceholder(token, placeholderValues));
-    for (const part of marks) part.setAttribute("data-placeholder-hover", "");
-    hoveredRef.current = marks;
+    const preview = previewPlaceholder(token, placeholderValues);
+    if (preview === null) return null;
+    return preview.kind === "value"
+      ? preview.value
+      : preview.kind === "empty"
+        ? tMark("emptyTooltip")
+        : tMark("guidanceTooltip");
+  };
+  const showTip = (anchor: HTMLElement, marks: HTMLElement[]) => {
+    const text = placeholderTitle(marks);
+    if (text === null) return setPlaceholderTip(null);
     // Above the part under the pointer: a token can wrap onto two lines.
-    const rect = mark.getBoundingClientRect();
+    const rect = anchor.getBoundingClientRect();
     setPlaceholderTip({
       text,
       left: rect.left + rect.width / 2,
       top: rect.top - TOOLTIP_OFFSET_PX,
     });
   };
-  const placeholderTitle = (preview: PlaceholderPreview): string =>
-    preview.kind === "value"
-      ? preview.value
-      : preview.kind === "empty"
-        ? tMark("emptyTooltip")
-        : tMark("guidanceTooltip");
-  // An edit can rebuild the marks; the hover starts again on the next move.
-  useEffect(() => {
-    hoveredRef.current = [];
+  const clearPlaceholder = () => {
+    for (const mark of activeRef.current?.marks ?? []) {
+      mark.removeAttribute("data-placeholder-hover");
+      mark.removeAttribute("aria-describedby");
+    }
+    activeRef.current = null;
     setPlaceholderTip(null);
+  };
+  const showPlaceholder = (mark: HTMLElement, byCaret: boolean) => {
+    if (activeRef.current?.marks.includes(mark)) return;
+    clearPlaceholder();
+    const marks = placeholderMarks(mark);
+    for (const part of marks) {
+      part.setAttribute("data-placeholder-hover", "");
+      part.setAttribute("aria-describedby", tipId);
+    }
+    activeRef.current = { marks, anchor: mark, byCaret };
+    showTip(mark, marks);
+  };
+  const onPointerOver = (event: React.PointerEvent<HTMLDivElement>) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const mark = target?.closest<HTMLElement>('[data-md~="placeholder"]');
+    if (mark) showPlaceholder(mark, false);
+    else if (!activeRef.current?.byCaret) clearPlaceholder();
+  };
+  const onPointerLeave = () => {
+    if (!activeRef.current?.byCaret) clearPlaceholder();
+  };
+  // The keyboard path: a caret in a placeholder shows its preview.
+  useEffect(() => {
+    if (!placeholders) return;
+    const onSelection = () => {
+      const root = ref.current;
+      const selection = window.getSelection();
+      const node = selection?.isCollapsed ? selection.anchorNode : null;
+      if (!root || !node || !root.contains(node)) {
+        if (activeRef.current?.byCaret) clearPlaceholder();
+        return;
+      }
+      const element = node instanceof Element ? node : node.parentElement;
+      const mark = element?.closest<HTMLElement>('[data-md~="placeholder"]');
+      if (mark && root.contains(mark)) showPlaceholder(mark, true);
+      else if (activeRef.current?.byCaret) clearPlaceholder();
+    };
+    document.addEventListener("selectionchange", onSelection);
+    return () => document.removeEventListener("selectionchange", onSelection);
+  });
+  // Values that arrive while a preview is open update it.
+  useEffect(() => {
+    const active = activeRef.current;
+    if (active?.anchor.isConnected) showTip(active.anchor, active.marks);
+  }, [placeholderValues]);
+  // An edit can rebuild the marks; the preview starts again on the next move.
+  useEffect(() => {
+    clearPlaceholder();
   }, [message]);
 
   return (
@@ -295,7 +346,7 @@ export default function PromptInput({
         ref={wrapperRef}
         className="relative flex-1 min-w-0 overflow-y-auto overscroll-contain"
         onPointerOver={placeholders ? onPointerOver : undefined}
-        onPointerLeave={placeholders ? clearHover : undefined}
+        onPointerLeave={placeholders ? onPointerLeave : undefined}
       >
         <RichPromptEditable
           editor={editor}
@@ -326,7 +377,12 @@ export default function PromptInput({
             className="fixed z-tooltip -translate-x-1/2 -translate-y-full pointer-events-none"
             style={{ left: placeholderTip.left, top: placeholderTip.top }}
           >
-            <div role="tooltip" className="opal-tooltip dark" data-side="top">
+            <div
+              id={tipId}
+              role="tooltip"
+              className="opal-tooltip dark"
+              data-side="top"
+            >
               <Text font="secondary-body" color="inherit" as="p">
                 {placeholderTip.text}
               </Text>
