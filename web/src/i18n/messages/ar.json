@@ -12308,7 +12308,6 @@
       },
       "placeholders": {
         "currentDatetime": "تاريخ اليوم ويوم الأسبوع",
-        "citationGuidance": "قواعد الاستشهاد، عندما تجد أداة بحث حقائق",
         "reminderTag": "كيفية قراءة تذكيرات النظام",
         "diagramGuidance": "أن تطبيق الويب يعرض مخططات Mermaid"
       }

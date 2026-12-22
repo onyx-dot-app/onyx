@@ -433,3 +433,26 @@ it("previews a placeholder whose braces hold a line break", () => {
 
   expect(screen.getByRole("tooltip")).toHaveTextContent("Dana");
 });
+
+it("closes the placeholder menu on a token typed to its end", async () => {
+  const user = setupUser();
+  render(<Field initial="" placeholders="agent" />);
+  const input = screen.getByRole("textbox");
+
+  await user.type(input, "Hi {{{{user.name");
+  expect(await screen.findByTestId("skill-picker-popover")).toBeVisible();
+  await user.type(input, "}}");
+
+  expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
+});
+
+it("leaves the citation placeholder out of the menu", async () => {
+  const user = setupUser();
+  render(<Field initial="" placeholders="system" />);
+
+  await user.type(screen.getByRole("textbox"), "{{{{");
+
+  expect(
+    await screen.findByTestId("skill-picker-popover")
+  ).not.toHaveTextContent("{{CITATION_GUIDANCE}}");
+});

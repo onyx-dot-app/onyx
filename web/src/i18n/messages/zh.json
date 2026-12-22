@@ -12308,7 +12308,6 @@
       },
       "placeholders": {
         "currentDatetime": "今天的日期和星期",
-        "citationGuidance": "搜索工具找到事实时的引用规则",
         "reminderTag": "如何阅读系统提醒",
         "diagramGuidance": "网页应用会显示 Mermaid 图表"
       }

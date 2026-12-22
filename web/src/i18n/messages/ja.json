@@ -12308,7 +12308,6 @@
       },
       "placeholders": {
         "currentDatetime": "今日の日付と曜日",
-        "citationGuidance": "検索ツールが事実を見つけたときの引用ルール",
         "reminderTag": "システムリマインダーの読み方",
         "diagramGuidance": "Web アプリが Mermaid 図を表示すること"
       }

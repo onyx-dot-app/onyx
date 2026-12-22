@@ -11,7 +11,15 @@ const SYSTEM_PLACEHOLDERS = [
   "{{REMINDER_TAG_DESCRIPTION}}",
   "{{DIAGRAM_GUIDANCE}}",
 ] as const;
-export type SystemPlaceholder = (typeof SYSTEM_PLACEHOLDERS)[number];
+// The `{{` menu leaves out `{{CITATION_GUIDANCE}}`: these prompts render it
+// with citations off, so it is empty there, and the reminders carry the
+// citation rules. A saved one still counts as filled in.
+const MENU_SYSTEM_PLACEHOLDERS = [
+  "{{CURRENT_DATETIME}}",
+  "{{REMINDER_TAG_DESCRIPTION}}",
+  "{{DIAGRAM_GUIDANCE}}",
+] as const;
+export type MenuSystemPlaceholder = (typeof MENU_SYSTEM_PLACEHOLDERS)[number];
 const SYSTEM_PLACEHOLDER_TOKENS: ReadonlySet<string> = new Set(
   SYSTEM_PLACEHOLDERS
 );
@@ -114,7 +122,7 @@ export function previewPlaceholder(
 export function placeholderEntries(
   scope: PlaceholderScope,
   values: Readonly<Record<string, string>> | undefined,
-  describe: Readonly<Record<SystemPlaceholder, string>>,
+  describe: Readonly<Record<MenuSystemPlaceholder, string>>,
   now: Date = new Date()
 ): PickerPlaceholder[] {
   const entry = (token: string, description: string): PickerPlaceholder => {
@@ -132,6 +140,6 @@ export function placeholderEntries(
           entry(`{{user.${placeholder.key}}}`, placeholder.label)
         )
       : []),
-    ...SYSTEM_PLACEHOLDERS.map((token) => entry(token, describe[token])),
+    ...MENU_SYSTEM_PLACEHOLDERS.map((token) => entry(token, describe[token])),
   ];
 }

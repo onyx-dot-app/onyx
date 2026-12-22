@@ -156,7 +156,6 @@ export default function PromptInput({
       placeholders
         ? placeholderEntries(placeholders, placeholderValues, {
             "{{CURRENT_DATETIME}}": tPlaceholders("currentDatetime"),
-            "{{CITATION_GUIDANCE}}": tPlaceholders("citationGuidance"),
             "{{REMINDER_TAG_DESCRIPTION}}": tPlaceholders("reminderTag"),
             "{{DIAGRAM_GUIDANCE}}": tPlaceholders("diagramGuidance"),
           })

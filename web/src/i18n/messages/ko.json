@@ -12308,7 +12308,6 @@
       },
       "placeholders": {
         "currentDatetime": "오늘 날짜와 요일",
-        "citationGuidance": "검색 도구가 사실을 찾을 때의 인용 규칙",
         "reminderTag": "시스템 알림을 읽는 방법",
         "diagramGuidance": "웹 앱이 Mermaid 다이어그램을 표시한다는 것"
       }

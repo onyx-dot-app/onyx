@@ -12308,7 +12308,6 @@
       },
       "placeholders": {
         "currentDatetime": "Today's date and weekday",
-        "citationGuidance": "Citation rules, when a search tool finds facts",
         "reminderTag": "How to read system reminders",
         "diagramGuidance": "That the web app shows Mermaid diagrams"
       }

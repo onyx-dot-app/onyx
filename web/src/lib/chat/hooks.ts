@@ -2358,17 +2358,21 @@ export function usePlaceholderMenu({
 
 const PLACEHOLDER_TRIGGER = "{{";
 
-/** The placeholders whose name holds the query, ignoring case. */
+/** The placeholders whose name holds the query, ignoring case. A query that
+ * reaches a `}` is a token the user finished, so it matches nothing and the
+ * menu closes. */
 function filterPlaceholderEntries(
   sections: PickerSections,
   query: string
 ): PickerSections {
-  const wanted = query.replace(/[{}\s]/g, "").toLowerCase();
+  const wanted = query.replace(/\s/g, "").toLowerCase();
   return {
     skills: [],
     integrations: [],
-    placeholders: (sections.placeholders ?? []).filter((entry) =>
-      entry.token.toLowerCase().includes(wanted)
-    ),
+    placeholders: wanted.includes("}")
+      ? []
+      : (sections.placeholders ?? []).filter((entry) =>
+          entry.token.toLowerCase().includes(wanted)
+        ),
   };
 }

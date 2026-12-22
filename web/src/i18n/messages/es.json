@@ -12308,7 +12308,6 @@
       },
       "placeholders": {
         "currentDatetime": "Fecha y día de la semana de hoy",
-        "citationGuidance": "Reglas de citas, cuando una herramienta de búsqueda encuentra datos",
         "reminderTag": "Cómo leer los recordatorios del sistema",
         "diagramGuidance": "Que la app web muestra diagramas Mermaid"
       }
