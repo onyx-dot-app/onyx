@@ -20,7 +20,6 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Iterator
 from uuid import uuid4
 
 import pytest
@@ -64,15 +63,6 @@ class _Google:
                 self._accepted.append(now)
             self.answers.append((now, accepted))
         return accepted
-
-
-@pytest.fixture
-def tenant_id() -> Iterator[str]:
-    tenant = f"tenant_test_{uuid4().hex[:12]}"
-    yield tenant
-    client = get_redis_client(tenant_id=tenant)
-    for key in client.scan_iter("*"):
-        client.delete(key)
 
 
 @pytest.fixture

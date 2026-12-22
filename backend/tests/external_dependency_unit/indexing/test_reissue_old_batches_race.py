@@ -29,7 +29,7 @@ from onyx.file_store.document_batch_storage import (
 from onyx.file_store.file_store import S3BackedFileStore, get_default_file_store
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.indexing_helpers import (
-    cleanup_cc_pair,
+    cleanup_cc_pair_and_attempts,
     make_cc_pair,
     make_doc,
 )
@@ -49,11 +49,7 @@ def cc_pair(
     finally:
         db_session.rollback()
         get_document_batch_storage(pair.id, 0, is_backfill=False).cleanup_all_batches()
-        db_session.query(IndexAttempt).filter(
-            IndexAttempt.connector_credential_pair_id == pair.id
-        ).delete(synchronize_session="fetch")
-        db_session.commit()
-        cleanup_cc_pair(db_session, pair)
+        cleanup_cc_pair_and_attempts(db_session, pair)
 
 
 def _make_attempt(
