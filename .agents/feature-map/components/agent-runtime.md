@@ -70,9 +70,13 @@ document does not repeat it.
   `delegate` builder (`chat/execution.py:_delegate_builder`). It checks the
   agent again on each start, restore and inbox start, and builds the child's
   turn setup, model and tools from that agent, on the root's sandbox turn.
-  The child's `ChatConnections` (`own_links`) load an integration that the
+  The child's `ChatConnections` (`agent_id`) load an integration that the
   user connects during the task by that agent's links and access, on start
-  and on restore.
+  and on restore. The child's connector directory (`ConnectorTurn.agent_id`)
+  also uses that agent's links, and its connect cards save the agent in
+  `ConnectTarget.agent_id`. A Connect answer to such a card checks that the
+  user can still use the agent and that the agent links the integration;
+  the chat's tool options do not apply.
   The builder adds the agent's files to that turn
   (`SandboxTurn.add_vm_chat_files`, in attachments/agents/<persona id>/), and
   the child's session file list names them. The next turn's copy deletes

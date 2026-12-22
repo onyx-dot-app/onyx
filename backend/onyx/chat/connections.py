@@ -20,6 +20,7 @@ from onyx.db.chat_connections import Connection, connections_since_previous_turn
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import QuestionAnsweredVia, QuestionOutcome
 from onyx.db.models import ChatSession, User
+from onyx.db.persona import get_delegated_personas_for_user
 from onyx.db.question_request import resolve_question_requests__no_commit
 from onyx.db.scheduled_task import resume_needs_integration_run__no_commit
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -46,17 +47,20 @@ def answer_connect_card__no_commit(
     answers: list[dict[str, JsonValue]],
 ) -> bool:
     """Save the answer to the chat's open card of `target`; False when the
-    card is not open. Connect is refused (OnyxError) unless this chat uses
-    the integration and its sign-in works; then the chat uses it from now
-    on, and a scheduled run that failed for it runs on."""
+    card is not open. Connect is refused (OnyxError) unless the card's agent
+    (the chat's, or the agent that Onyx called) uses the integration, the
+    user can still use that agent, and its sign-in works; then the chat uses
+    it from now on, and a scheduled run that failed for it runs on."""
     if connected:
         # Commits the session when it loads an MCP server's actions, so it
         # runs before the answer is saved.
         check_chat_can_use(target.integration_id, target.name, user, db_session)
         if (
-            target.integration_id
-            not in chat_apps(db_session, user, chat_session).connectable
-        ):
+            target.agent_id is not None
+            and not get_delegated_personas_for_user(db_session, user, target.agent_id)
+        ) or target.integration_id not in chat_apps(
+            db_session, user, chat_session, target.agent_id
+        ).connectable:
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,
                 f"This chat does not use {target.name}",
@@ -74,7 +78,7 @@ def answer_connect_card__no_commit(
         turn_on_after_connect__no_commit(
             user,
             target.integration_id,
-            chat_session.persona_id,
+            chat_session.persona_id if target.agent_id is None else target.agent_id,
             chat_session.id,
             db_session,
         )
@@ -93,18 +97,17 @@ class ChatConnections:
         user: User,
         request: Callable[[Session], IntegrationChatRequest],
         *,
-        own_links: bool = False,
+        agent_id: int | None = None,
     ) -> None:
         """`response_id`: the turn's root response; the agents read the
         Connect answers since the chat's previous response started.
-        `own_links`: the agent of `request` is not the chat's agent (a
-        delegated agent), so its own links and access pick the
-        integrations, not the chat's."""
+        `agent_id`: the agent of `request` is an agent that Onyx called, so
+        its own links pick the integrations, not the chat's."""
         self._chat_session_id = chat_session_id
         self._response_id = response_id
         self._user = user
         self._request = request
-        self._own_links = own_links
+        self._agent_id = agent_id
 
     def recent(self) -> list[Connection]:
         """The Connect answers that an agent of the turn can still have to
@@ -121,12 +124,9 @@ class ChatConnections:
             chat_session = get_chat_session_by_id(
                 self._chat_session_id, self._user.id, db_session
             )
-            # `build_integration_chat_tools` selects by the request's agent.
             used = (
                 set(integration_ids)
-                if self._own_links
-                else set(integration_ids)
-                & chat_apps(db_session, self._user, chat_session).loaded
+                & chat_apps(db_session, self._user, chat_session, self._agent_id).loaded
             )
             if not used:
                 return []

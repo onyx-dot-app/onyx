@@ -101,11 +101,16 @@ _PLUGIN_OFFER_RESULT = CallToolResultBuilder(
 class ConnectorTurn:
     """The connector directory of one turn: the user, the chat that its
     offers' connect cards belong to, and the integrations that this turn
-    offered unprompted."""
+    offered unprompted. `agent_id`: the agent that Onyx called, whose links
+    pick the integrations that its cards can connect; None for the chat's
+    agent."""
 
-    def __init__(self, user: User, chat_session_id: UUID) -> None:
+    def __init__(
+        self, user: User, chat_session_id: UUID, agent_id: int | None = None
+    ) -> None:
         self.user = user
         self.chat_session_id = chat_session_id
+        self.agent_id = agent_id
         self.offered_unprompted: set[int] = set()
 
     def entries(self) -> list[DirectoryEntry]:
@@ -117,7 +122,7 @@ class ConnectorTurn:
             return directory_entries(
                 self.user,
                 db_session,
-                apps=chat_apps(db_session, self.user, chat_session),
+                apps=chat_apps(db_session, self.user, chat_session, self.agent_id),
                 suggested_unprompted={
                     offer.target.integration_id
                     for offer in list_offers(db_session, chat_session.id)
@@ -228,6 +233,7 @@ def _open_offer(
                     needs_admin=entry.state is DirectoryState.NOT_AVAILABLE,
                     scopes=list(scopes),
                     proactive=proactive,
+                    agent_id=turn.agent_id,
                 )
                 for entry in carded
             ],

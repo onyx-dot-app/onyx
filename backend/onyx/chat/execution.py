@@ -1244,12 +1244,12 @@ def _custom_tool_config(setup: ChatTurnSetup) -> CustomToolConfig:
 
 
 def _chat_connections(
-    setup: ChatTurnSetup, user: User, response_id: int, *, own_links: bool = False
+    setup: ChatTurnSetup, user: User, response_id: int, *, delegated: bool = False
 ) -> ChatConnections | None:
     """What the turn's agents read the chat's Connect answers and load the
     connected integrations with; None for a turn with no connect cards.
-    `own_links`: `setup` is a delegated agent's, whose links pick the
-    integrations."""
+    `delegated`: `setup` is the setup of an agent that Onyx called, whose
+    links pick the integrations."""
     if not setup.connector_tools:
         return None
     return ChatConnections(
@@ -1263,7 +1263,7 @@ def _chat_connections(
             tool_options=setup.new_msg_req.tool_options,
             approval_mode=setup.approval_mode,
         ),
-        own_links=own_links,
+        agent_id=setup.persona_id if delegated else None,
     )
 
 
@@ -1274,13 +1274,16 @@ def construct_chat_tools(
     cancellation: CancellationSignal,
     auto_detect_search_filters: bool,
     sandbox_turn: SandboxTurn | None = None,
+    *,
+    delegated: bool = False,
 ) -> tuple[list[Tool], SandboxTurn | None, ToolHookAttacher | None]:
     """The configured tools of one response, the sandbox turn that its
     root agent's runs end (its on_drained hook) when the turn offers the
     sandbox tools, and what gives the PreToolUse plugin hooks to tools that
     an agent adds (None: no hook matches a tool). Restored and child agents
     receive the same tools. A delegated agent's child gets its own tools, on
-    the root's `sandbox_turn`."""
+    the root's `sandbox_turn`, and with `delegated` its connect cards use
+    its agent's links."""
     llm = setup.responses[response_index].llm
     if not llm.config.supports_tools:
         return [], None, None
@@ -1338,7 +1341,11 @@ def construct_chat_tools(
         # The agent searches the apps that this chat does not load, and
         # offers them on a connect card.
         if setup.connector_tools:
-            turn_directory = ConnectorTurn(user, setup.chat_session_id)
+            turn_directory = ConnectorTurn(
+                user,
+                setup.chat_session_id,
+                setup.persona_id if delegated else None,
+            )
             tools += [
                 connector_tool(turn_directory)
                 for connector_tool in CONNECTOR_SHAPES[llm.config.tool_family].tools
@@ -1644,6 +1651,7 @@ def _delegate_builder(
             CancellationSignal(),
             load_settings().auto_detect_search_filters is not False,
             sandbox_turn=sandbox_turn,
+            delegated=True,
         )
         if on_tools is not None:
             on_tools(address, tools)
@@ -1653,7 +1661,7 @@ def _delegate_builder(
             llm,
             tools,
             attach_tool_hooks,
-            _chat_connections(child_setup, user, response_id, own_links=True),
+            _chat_connections(child_setup, user, response_id, delegated=True),
         )
 
     return build

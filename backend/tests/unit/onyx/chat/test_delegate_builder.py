@@ -53,7 +53,7 @@ def test_a_delegated_child_uses_the_roots_sandbox_turn(
     assert child.tools == [child_tool]
     connections.assert_called_once()
     assert connections.call_args.args[2] == 7
-    assert connections.call_args.kwargs == {"own_links": True}
+    assert connections.call_args.kwargs == {"delegated": True}
     assert child.connections is connections.return_value
 
 
