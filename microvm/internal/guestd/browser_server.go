@@ -64,12 +64,16 @@ func (s *Server) BrowserStart(ctx context.Context, req *pb.BrowserStartRequest) 
 }
 
 // BrowserStop implements pb.SandboxdServer.
-func (s *Server) BrowserStop(context.Context, *pb.BrowserStopRequest) (*pb.BrowserStopResponse, error) {
+func (s *Server) BrowserStop(_ context.Context, req *pb.BrowserStopRequest) (*pb.BrowserStopResponse, error) {
 	b := s.cfg.Browser
 	if b == nil {
 		return nil, errNoBrowser
 	}
-	stopped, err := b.Stop()
+	stop := b.Stop
+	if req.GetDiscardProfile() {
+		stop = b.Discard
+	}
+	stopped, err := stop()
 	if err != nil {
 		return nil, apiError(pb.ErrorReason_INTERNAL, "stop browser: %v", err)
 	}
@@ -128,4 +132,46 @@ func (s *Server) BrowserStageUpload(_ context.Context, req *pb.BrowserStageUploa
 		paths[i] = filepath.Join(stageDir, n)
 	}
 	return &pb.BrowserStageUploadResponse{Paths: paths}, nil
+}
+
+// WarmBrowser runs before the template health probe, with no session or user
+// data. After Init, a restarted daemon instead saves a profile that an earlier
+// process adopted and did not save.
+func (s *Server) WarmBrowser(ctx context.Context) error {
+	const dir = "/run/onyx-blank-browser"
+	b := s.cfg.Browser
+	c := b.Credential()
+	if c == nil {
+		return errNoBrowser
+	}
+	if s.state.Initialized {
+		if err := b.RecoverAdopted(dir); err != nil {
+			s.cfg.Log.Error("save the adopted template browser profile", "err", err)
+		}
+		return nil
+	}
+	if err := os.Mkdir(dir, 0700); err != nil {
+		if !os.IsExist(err) {
+			return err
+		}
+		// An earlier daemon process before Init left only a blank profile.
+		if err := os.RemoveAll(dir); err != nil {
+			return err
+		}
+		if err := os.Mkdir(dir, 0700); err != nil {
+			return err
+		}
+	}
+	if err := os.Chown(dir, int(c.Uid), int(c.Gid)); err != nil {
+		return err
+	}
+	env := s.commandEnv(map[string]string{"XDG_CACHE_HOME": dir, "XDG_CONFIG_HOME": dir})
+	if err := b.Warm(ctx, dir+"/chrome", env); err != nil {
+		return err
+	}
+	protocol, err := b.ServiceProtocol(ctx)
+	if err == nil && protocol != browser.ServiceProtocol {
+		return status.Error(codes.FailedPrecondition, "incompatible template browser")
+	}
+	return err
 }

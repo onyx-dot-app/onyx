@@ -1,6 +1,7 @@
 // Ported from T3 Code apps/server/src/preview/ServerBrowserPage.ts (MIT, see LICENSE-T3).
 
-import * as NodeCrypto from "node:crypto";
+import { readFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import type { CDPSession, Frame, Locator, Page } from "playwright-core";
 import { isTimeout, OperationError, withActionabilityReason } from "./errors.ts";
 import type { UploadFile } from "./paths.ts";
@@ -51,9 +52,15 @@ export type WaitForInput = Target &
 
 const pageRefs = new WeakMap<Page, { generation: string; refs: Map<string, string> }>();
 // A runtime namespace keeps refs from an earlier service process from aliasing.
-const refNamespace = NodeCrypto.randomBytes(2).toString("hex");
+// A Firecracker template clones the process and its userspace RNG state.
+// Read the reseeded guest kernel only after restore, on the first page.
+let refNamespace: string | undefined;
+const namespace = () =>
+  (refNamespace ??= process.platform === "linux"
+    ? readFileSync("/proc/sys/kernel/random/uuid", "utf8").slice(0, 8)
+    : randomBytes(4).toString("hex"));
 let snapshotSequence = 0;
-const nextRefGeneration = () => `${refNamespace}${(++snapshotSequence).toString(36)}`;
+const nextRefGeneration = () => `${namespace()}${(++snapshotSequence).toString(36)}`;
 
 /** A takeover revokes previously issued refs even when the document stays unchanged. */
 export const invalidateRefs = (page: Page) => {

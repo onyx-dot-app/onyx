@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -323,6 +324,11 @@ func run(log *slog.Logger, sys guestd.System, managed *guestd.ManagedConfig, rec
 	defer stop()
 	go reclaimer.Run(ctx)
 	if br != nil {
+		if args, err := os.ReadFile("/proc/cmdline"); lc.Spec == "" && err == nil && slices.Contains(strings.Fields(string(args)), "onyx.warm=1") {
+			if err := srv.WarmBrowser(ctx); err != nil {
+				return fmt.Errorf("warm template browser: %w", err)
+			}
+		}
 		go br.SweepUploadStages(ctx, browser.StageSweepInterval)
 	}
 	go func() {

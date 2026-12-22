@@ -96,6 +96,7 @@ type flags struct {
 	tplMemMiB      uint
 	tplScratchGiB  uint
 	tplKeep        int
+	warmBrowser    bool
 	tplTimeout     time.Duration
 	managedKeep    int
 	managedZipMiB  int64
@@ -171,6 +172,7 @@ func main() {
 	flag.UintVar(&f.tplVCPUs, "template-vcpus", 2, "vCPUs of the built template (Create must ask for the same)")
 	flag.UintVar(&f.tplMemMiB, "template-mem-mib", 8192, "memory of the built template in MiB (Create must ask for the same)")
 	flag.UintVar(&f.tplScratchGiB, "template-scratch-gib", 1, "scratch disk of the built template in GiB (Create can grow it)")
+	flag.BoolVar(&f.warmBrowser, "browser-template", false, "also snapshot a blank Chrome on guest images with browser warmup support")
 	flag.IntVar(&f.tplKeep, "template-keep", 2, "templates to keep; older ones are removed unless a VM uses them")
 	flag.DurationVar(&f.tplTimeout, "template-build-timeout", 5*time.Minute, "limit for one template build")
 	flag.IntVar(&f.managedKeep, "managed-keep", 3, "managed images to keep; older ones are removed unless a VM has them behind a slot")
@@ -386,7 +388,7 @@ func run(f flags, log *slog.Logger) error {
 		return fmt.Errorf("capture spool: %w", err)
 	}
 	m.UseManagedGuest(server.DaemonManaged{Port: uint32(f.daemonPort)}, f.swapTimeout)
-	svc := &server.Service{M: m, DialPorts: ports, DaemonPort: uint32(f.daemonPort), MaxDialsPerVM: f.dialMax, Keys: pt, Managed: &server.ManagedImages{Store: mstore, Keep: f.managedKeep}, Saves: saves, Log: log}
+	svc := &server.Service{M: m, BrowserTemplate: f.warmBrowser, DialPorts: ports, DaemonPort: uint32(f.daemonPort), MaxDialsPerVM: f.dialMax, Keys: pt, Managed: &server.ManagedImages{Store: mstore, Keep: f.managedKeep}, Saves: saves, Log: log}
 	if caSrc != nil {
 		svc.EgressCA = &egressca.Cached{Src: caSrc, TTL: egressCACacheTTL, MaxAge: egressCAMaxAge}
 	} else {
@@ -403,7 +405,7 @@ func run(f flags, log *slog.Logger) error {
 			buildMu.Lock()
 			defer buildMu.Unlock()
 			t0 := time.Now()
-			r, err := buildTemplate(ctx, builder, f.rootfsDir)
+			r, err := buildTemplate(ctx, builder, f.rootfsDir, f.warmBrowser)
 			obs.metrics.TemplateBuild(time.Since(t0), templateResult(r, err))
 			if r.Template != nil {
 				v := r.Template.Version
@@ -460,12 +462,19 @@ func run(f flags, log *slog.Logger) error {
 	return <-errs
 }
 
-func buildTemplate(ctx context.Context, b *tplbuild.Builder, rootfsDir string) (tplbuild.Result, error) {
+func buildTemplate(ctx context.Context, b *tplbuild.Builder, rootfsDir string, browser bool) (tplbuild.Result, error) {
 	rf, err := tplbuild.LoadRootfs(rootfsDir)
 	if err != nil {
 		return tplbuild.Result{}, err
 	}
-	return b.Build(context.WithoutCancel(ctx), rf)
+	ctx = context.WithoutCancel(ctx)
+	standard, err := b.Build(ctx, rf)
+	if err == nil && browser {
+		if _, warmErr := b.BuildBrowser(ctx, rf); warmErr != nil {
+			b.Log.Warn("browser template unavailable; using standard template", "err", warmErr)
+		}
+	}
+	return standard, err
 }
 
 func templateResult(r tplbuild.Result, err error) string {
@@ -535,6 +544,9 @@ func templateKind(store *template.Store, inUse func() map[string]bool, current *
 		keep := inUse()
 		if c := current.Load(); c != nil {
 			keep[*c] = true
+			if v := tplbuild.BrowserName(*c); v != "" {
+				keep[v] = true
+			}
 		}
 		return keep
 	}

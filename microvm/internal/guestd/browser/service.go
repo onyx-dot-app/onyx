@@ -14,7 +14,7 @@ import (
 )
 
 func (b *Browser) accepts(ctx context.Context) bool {
-	c, err := b.DialService(ctx)
+	c, err := b.dialService(ctx)
 	if err != nil {
 		return false
 	}
@@ -49,6 +49,15 @@ func (b *Browser) makeSocketDir() error {
 // DialService connects to the service socket. It fails when no service
 // listens, or when the listener does not run as the browser user.
 func (b *Browser) DialService(ctx context.Context) (net.Conn, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.run != nil && b.run.warm {
+		return nil, errors.New("browser awaits a profile")
+	}
+	return b.dialService(ctx)
+}
+
+func (b *Browser) dialService(ctx context.Context) (net.Conn, error) {
 	var d net.Dialer
 	c, err := d.DialContext(ctx, "unix", b.SocketPath())
 	if err != nil {
@@ -73,7 +82,7 @@ const protocolTimeout = 5 * time.Second
 // protocol. A service from before the protocol hello closes the connection
 // with no answer: 0.
 func (b *Browser) ServiceProtocol(ctx context.Context) (uint32, error) {
-	c, err := b.DialService(ctx)
+	c, err := b.dialService(ctx)
 	if err != nil {
 		return 0, err
 	}

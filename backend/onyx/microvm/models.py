@@ -134,6 +134,21 @@ class NodeInfo(BaseModel):
     vm_slots_used: int = 0
     draining: bool = False
 
+    def browser_companion(self, standard: TemplateInfo) -> TemplateInfo:
+        """Only use the companion of this exact build and VM shape."""
+        _, separator, suffix = standard.version.rpartition("-")
+        if separator and _KEY_HASH.fullmatch(suffix):
+            for candidate in self.templates:
+                if (
+                    candidate.version == f"browser.{suffix}"
+                    and candidate.compatible
+                    and candidate.vcpus == standard.vcpus
+                    and candidate.mem_mib == standard.mem_mib
+                    and candidate.scratch_gib == standard.scratch_gib
+                ):
+                    return candidate
+        return standard
+
     def template(self, version: str) -> TemplateInfo | None:
         """The template with this exact version, else the newest compatible
         template built from the source image tag `version`. The version
@@ -199,6 +214,7 @@ class VmRequest(BaseModel):
     template: str
     # Sparse growth keeps the template small. None uses the template's size.
     scratch_gib: int | None = 32
+    prefer_browser: bool = False
 
 
 class PlacedVm(BaseModel):

@@ -640,12 +640,13 @@ class SandboxDaemonClient:
             raise sandbox_daemon_error(e) from e
         return list(r.paths)
 
-    def browser_stop(self) -> None:
+    def browser_stop(self, *, discard_profile: bool = False) -> None:
         """Stop the browser service, then close Chrome cleanly so that it
-        writes its cookies to the profile."""
+        writes its cookies to the profile. With `discard_profile`, a profile
+        adopted from a blank-Chrome template is deleted instead of saved."""
         try:
             self._stub.BrowserStop(
-                sandboxd_pb2.BrowserStopRequest(),
+                sandboxd_pb2.BrowserStopRequest(discard_profile=discard_profile),
                 metadata=self._authed(),
                 timeout=_BROWSER_STOP_TIMEOUT_SECONDS,
             )

@@ -533,15 +533,17 @@ def restore_session(
     )
 
 
-def _stop_browser(daemon: SandboxDaemonClient, sandbox_id: UUID) -> None:
+def _stop_browser(daemon: SandboxDaemonClient, sandbox_id: UUID) -> bool:
     """Close Chrome cleanly before its profile is saved: only a clean exit
-    writes its recent cookies. A failure saves the profile as it is."""
+    writes its recent cookies."""
     try:
         daemon.browser_stop()
+        return True
     except (HostAgentError, SandboxDaemonError):
         logger.warning(
             "sandbox_fc_browser_stop_failed sandbox=%s", sandbox_id, exc_info=True
         )
+        return False
 
 
 def _restart_browser(
@@ -674,10 +676,17 @@ class SessionSaveCheckpointer(SandboxCheckpointer):
             tenant_cache, sandbox_id, (vm.attempt, vm.generation)
         )
         browser_stopped = sandbox_id in sessions and not cancelled()
-        if browser_stopped:
-            _stop_browser(daemon, sandbox_id)
         saved = False
         try:
+            # A blank-Chrome template VM keeps the profile under /run until the
+            # stop copies it, so a failed stop would save no profile at all.
+            # Other VMs save the profile as it is.
+            if (
+                browser_stopped
+                and not _stop_browser(daemon, sandbox_id)
+                and vm.template.startswith("browser.")
+            ):
+                return False
             saved = (
                 save_instance_sessions(
                     tenant_id,

@@ -175,6 +175,15 @@ This component owns:
   uploads, serve the files that the browser downloaded into the chat's
   `downloads/` (`GET /chat/sessions/{id}/browser/downloads/{name}`), and
   clear browser data.
+  With the experimental host flag `--browser-template`, a browser-first
+  placement prefers the blank Chrome companion of the selected template
+  when the sandbox has no placement and no session save record of any
+  kind. The guest checks the session again before adoption. On close, the
+  browser user copies the profile from `/run` to the session. A restarted
+  guest daemon copies an adopted profile it did not save, and keeps
+  retrying a failed copy. A failed flush keeps the VM for a later checkpoint.
+  Clear browser data stops Chrome with `discard_profile`: the guest deletes
+  an adopted profile under `/run` instead of copying it.
   Session saves in this
   runtime hold each session's top-level files and directories, the chat's
   browser `downloads/` included. They leave out dependencies, caches, the

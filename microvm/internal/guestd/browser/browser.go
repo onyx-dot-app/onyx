@@ -7,11 +7,13 @@ package browser
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -120,7 +122,15 @@ type running struct {
 	proc
 	group   execs.Group
 	profile string
+	warm    bool
+	source  string
+	// token marks the copy of source that this adoption published.
+	token string
 }
+
+// adoptedFile, beside a blank-template profile, names the session profile
+// that adopted it.
+const adoptedFile = "adopted"
 
 // New returns a Browser with the defaults for zero fields.
 func New(cfg Config) *Browser {
@@ -162,6 +172,17 @@ type Prep struct {
 	Run func() error
 }
 
+// Warm launches a blank browser before the VM has a session drive.
+func (b *Browser) Warm(ctx context.Context, profile string, env []string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	_, err := b.startLocked(ctx, profile, env, nil)
+	if err == nil {
+		b.run.warm = true
+	}
+	return err
+}
+
 // Start makes sure that the service runs Chrome with profileDir and accepts
 // connections. A service with another profile dir is stopped first. prep
 // (if not nil) prepares the profile for a launch. started is true when this
@@ -170,6 +191,11 @@ type Prep struct {
 func (b *Browser) Start(ctx context.Context, profileDir string, env []string, prep *Prep) (started bool, err error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	return b.startLocked(ctx, profileDir, env, prep)
+}
+
+func (b *Browser) startLocked(ctx context.Context, profileDir string, env []string, prep *Prep) (bool, error) {
+	var err error
 	r := b.run
 	if r != nil && !r.exited() && r.profile == profileDir && b.accepts(ctx) {
 		return false, nil
@@ -183,11 +209,34 @@ func (b *Browser) Start(ctx context.Context, profileDir string, env []string, pr
 			return false, fmt.Errorf("check the profile: %w", err)
 		}
 	}
+	if r != nil && r.warm && prep != nil && !r.exited() && b.accepts(ctx) {
+		if prep.Run != nil {
+			if err := prep.Run(); err != nil {
+				return false, fmt.Errorf("prepare the profile: %w", err)
+			}
+			prep = nil
+		}
+		// A saved profile can arrive between placement and session restore.
+		if _, err := os.Lstat(profileDir); errors.Is(err, os.ErrNotExist) {
+			token := rand.Text()
+			// A restarted daemon reads this to save the profile it cannot track.
+			marker := filepath.Join(filepath.Dir(r.profile), adoptedFile)
+			if err := os.WriteFile(marker, []byte(profileDir+"\n"+token), 0o600); err != nil {
+				return false, fmt.Errorf("record the adopted profile: %w", err)
+			}
+			r.warm = false
+			r.source, r.profile, r.token = r.profile, profileDir, token
+			return false, nil
+		}
+	}
 	if r != nil {
 		if r.exited() {
 			b.cfg.Log.Warn("browser service exited", "pid", r.pid, "stderr", strings.TrimSpace(r.stderr.String()))
 		}
 		if err := b.stopLocked(); err != nil {
+			if b.run != nil {
+				return false, err
+			}
 			b.cfg.Log.Warn("stop the old browser", "err", err)
 		}
 	}
@@ -222,8 +271,49 @@ func (b *Browser) Stop() (stopped bool, err error) {
 	return true, b.stopLocked()
 }
 
+// Discard is Stop for a clear of the browser data: a profile adopted from the
+// blank template is deleted, not copied into the session, so a clear never
+// needs space for a second profile.
+func (b *Browser) Discard() (stopped bool, err error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	r := b.run
+	if r == nil {
+		return false, nil
+	}
+	if r.source == "" {
+		return true, b.stopLocked()
+	}
+	if r.group != nil {
+		killErr := r.group.Kill()
+		if errors.Is(killErr, os.ErrNotExist) {
+			killErr = nil
+		}
+		// Delete the profile only after its writer is gone.
+		if err := errors.Join(killErr, r.group.Close()); err != nil {
+			return true, err
+		}
+		r.group = nil
+	}
+	dir := filepath.Dir(r.source)
+	if err := errors.Join(
+		os.RemoveAll(r.profile+".tmp."+r.token),
+		os.RemoveAll(r.source),
+	); err != nil {
+		return true, fmt.Errorf("discard the browser profile: %w", err)
+	}
+	if err := os.Remove(filepath.Join(dir, adoptedFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return true, fmt.Errorf("discard the browser profile: %w", err)
+	}
+	b.run = nil
+	return true, nil
+}
+
 func (b *Browser) stopLocked() error {
 	r := b.run
+	if r.group == nil {
+		return b.saveProfileLocked(r)
+	}
 	b.run = nil
 	var err error
 	// SIGTERM makes the service close Chrome, which writes its cookies to the
@@ -244,7 +334,86 @@ func (b *Browser) stopLocked() error {
 			err = errors.Join(err, fmt.Errorf("browser service pid %d did not exit in %v", r.pid, stopTimeout))
 		}
 	}
-	return errors.Join(err, r.group.Kill(), r.group.Close())
+	killErr := r.group.Kill()
+	closeErr := r.group.Close()
+	if r.source == "" {
+		return errors.Join(err, killErr, closeErr)
+	}
+	// A kill of a group that is already gone is no sign of a writer.
+	if errors.Is(killErr, os.ErrNotExist) {
+		killErr = nil
+	}
+	err = errors.Join(err, killErr, closeErr)
+	// Publish the profile only after its writer is gone; retry the kill later.
+	if closeErr != nil || killErr != nil {
+		b.run = r
+		return err
+	}
+	r.group = nil
+	return errors.Join(err, b.saveProfileLocked(r))
+}
+
+// The template's /run and the restored scratch disk are different
+// filesystems. Publish only a complete copy, as the browser user.
+// Keep the source for a later Stop if the disk was full.
+func (b *Browser) saveProfileLocked(r *running) error {
+	if err := b.copyProfile(r.source, r.profile, r.token); err != nil {
+		b.run = r
+		return err
+	}
+	b.run = nil
+	return nil
+}
+
+// RecoverAdopted saves a blank-template profile that an earlier daemon
+// process adopted under dir and did not save. A failed copy stays pending:
+// the next Start or Stop retries it and fails until it succeeds.
+func (b *Browser) RecoverAdopted(dir string) error {
+	raw, err := os.ReadFile(filepath.Join(dir, adoptedFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	dest, token, ok := strings.Cut(string(raw), "\n")
+	if !ok || dest == "" || token == "" {
+		return fmt.Errorf("bad adoption record %q", raw)
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.saveProfileLocked(&running{source: filepath.Join(dir, "chrome"), profile: dest, token: token})
+}
+
+func (b *Browser) copyProfile(source, dest, token string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
+	defer cancel()
+	// The token makes a retry after a published copy succeed, and never
+	// accepts an unrelated profile at dest.
+	// The source must be gone before the adoption ends: a clear deletes only
+	// the session copy.
+	stage := dest + ".tmp." + token
+	cmd := exec.CommandContext(ctx, "/bin/sh", "-ec", `
+ if [ "$(cat "$2/.onyx-adoption" 2>/dev/null)" = "$3" ]; then rm -rf "$1"; exit 0; fi
+ rm -rf "$4"
+ mkdir -m 0700 "$4"
+ cp -a "$1/." "$4/"
+ printf %s "$3" >"$4/.onyx-adoption"
+ mv -Tn "$4" "$2"
+ test ! -d "$4"
+ rm -rf "$1"`, "save-browser", source, dest, token, stage)
+	cmd.Env = []string{"PATH=/usr/bin:/bin"}
+	// A timeout kills the whole copy, not only the shell.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: b.cfg.Credential, Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	if err := cmd.Run(); err != nil {
+		_ = os.RemoveAll(stage)
+		return fmt.Errorf("save browser profile: %w", err)
+	}
+	if err := os.Remove(filepath.Join(filepath.Dir(source), adoptedFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 func (b *Browser) launch(profile string, env []string) (*running, error) {

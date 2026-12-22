@@ -102,6 +102,10 @@ func (s *fakeSlots) BuildSlot(id string, _ uint32) (uint32, func(bool), error) {
 func (s *fakeSlots) TemplatesInUse() map[string]bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Like the node's slots, report no use as a nil map.
+	if len(s.inUse) == 0 {
+		return nil
+	}
 	out := map[string]bool{}
 	for k, v := range s.inUse {
 		out[k] = v
@@ -555,5 +559,27 @@ func TestNameAndBootArgs(t *testing.T) {
 	}
 	if NormalizeFingerprint("AB:CD") != "abcd" {
 		t.Error("fingerprint")
+	}
+}
+
+func TestBrowserCompanion(t *testing.T) {
+	r := newRig(t)
+	r.b.Keep = 1
+	in := writeRootfs(t, filepath.Join(r.data, "in"), "root drive", opensslCA)
+	base, err := r.b.Build(t.Context(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	warm, err := r.b.BuildBrowser(t.Context(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if warm.Template.Version != BrowserName(base.Template.Version) || warm.Template.BootArgs != base.Template.BootArgs+" onyx.warm=1" {
+		t.Fatal(warm.Template)
+	}
+	for _, v := range []string{base.Template.Version, warm.Template.Version} {
+		if _, err := r.b.Store.Get(v); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

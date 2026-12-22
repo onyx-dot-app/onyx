@@ -1740,7 +1740,7 @@ export class BrowserService {
     if (!current) return;
     this.closeFileChooser(tab);
     tab.fileChooser = {
-      id: NodeCrypto.randomUUID(),
+      id: NodeCrypto.randomUUID({ disableEntropyCache: true }),
       chooser,
       origin: frame ? originOf(frame.url()) : null,
       offeredTo: null,
@@ -1754,7 +1754,7 @@ export class BrowserService {
     if (!open || !controller) return;
     let current = open;
     if (open.offeredTo !== controller.id) {
-      current = { ...open, id: NodeCrypto.randomUUID(), offeredTo: controller.id };
+      current = { ...open, id: NodeCrypto.randomUUID({ disableEntropyCache: true }), offeredTo: controller.id };
       tab.fileChooser = current;
       if (open.offeredTo !== null)
         for (const viewer of tab.viewers) this.send(viewer, { type: "fileChooserClosed", id: open.id });
@@ -1836,7 +1836,7 @@ export class BrowserService {
       throw new Error("chat must be a lowercase UUID.");
     const chat = this.chatFor(chatId);
     const viewer: Viewer = {
-      id: NodeCrypto.randomUUID(),
+      id: NodeCrypto.randomUUID({ disableEntropyCache: true }),
       chat,
       socket,
       selected: null,

@@ -37,7 +37,11 @@ from onyx.microvm.browser_protocol import (
     parse_json_frame,
     view_hello,
 )
-from onyx.microvm.daemon_client import SandboxDaemonClient
+from onyx.microvm.daemon_client import (
+    SandboxDaemonClient,
+    SandboxDaemonError,
+    SandboxDaemonErrorReason,
+)
 from onyx.microvm.lifecycle import (
     NoCheckpointSupport,
     VmStopOutcome,
@@ -766,7 +770,7 @@ def test_clear_browser_data_stops_chrome_and_deletes_the_profile_and_its_save(
             racer.join(10)
     assert len(racers) == 1 and not racers[0].is_alive()
     assert outcomes == [{"tab": "t1"}]
-    assert node.agent.events == ["browser_stop", f"browser_start:{sid}"]
+    assert node.agent.events == ["browser_discard", f"browser_start:{sid}"]
     assert not [key for key in node.agent.files if key[:2] == (sid, sid)]
     assert harness_state.get_session_save(tenant_cache, ref.sandbox_id) is None
     assert store.deleted == [file_id]
@@ -818,3 +822,62 @@ def test_sandbox_purge_deletes_the_profile_save(
 
     assert store.deleted == [file_id]
     assert harness_state.get_session_save(tenant_cache, ref.sandbox_id) is None
+
+
+def test_browser_template_only_for_a_fresh_profile(
+    tenant_cache: CacheBackend,
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    service: FakeBrowserService,  # noqa: ARG001
+    ref: HarnessSandboxRef,
+) -> None:
+    standard = node.agent.templates[0]
+    standard.version = "tpl-1-0123456789ab"
+    standard.compatible = True
+    companion = type(standard)()
+    companion.CopyFrom(standard)
+    companion.version = "browser.0123456789ab"
+    node.agent.templates.append(companion)
+    sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
+    assert node.agent.vms[str(ref.sandbox_id)].template == companion.version
+    _saved_profile(tenant_cache, sandbox, node, ref)
+    sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
+    assert node.agent.vms[str(ref.sandbox_id)].template == standard.version
+    assert (str(ref.sandbox_id), True) in node.agent.restores
+
+
+@pytest.mark.parametrize("companion", [True, False])
+def test_failed_profile_flush_keeps_only_a_template_browser_vm(
+    tenant_cache: CacheBackend,
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    service: FakeBrowserService,  # noqa: ARG001
+    ref: HarnessSandboxRef,
+    monkeypatch: pytest.MonkeyPatch,
+    companion: bool,
+) -> None:
+    standard = node.agent.templates[0]
+    standard.version = "tpl-1-0123456789ab"
+    standard.compatible = True
+    if companion:
+        browser = type(standard)()
+        browser.CopyFrom(standard)
+        browser.version = "browser.0123456789ab"
+        node.agent.templates.append(browser)
+    sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
+
+    def fail(_daemon: SandboxDaemonClient) -> None:
+        raise SandboxDaemonError(
+            grpc.StatusCode.INTERNAL,
+            "profile flush failed",
+            SandboxDaemonErrorReason.INTERNAL,
+        )
+
+    monkeypatch.setattr(SandboxDaemonClient, "browser_stop", fail)
+    if companion:
+        # The profile is still only under /run in the VM.
+        assert _sleep(sandbox, ref) is VmStopOutcome.KEPT_NO_CHECKPOINT
+        assert harness_state.get_session_save(tenant_cache, ref.sandbox_id) is None
+    else:
+        assert _sleep(sandbox, ref) is VmStopOutcome.STOPPED
+        assert harness_state.get_session_save(tenant_cache, ref.sandbox_id)

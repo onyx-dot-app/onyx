@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 
@@ -39,6 +40,8 @@ type Service struct {
 	// Builder builds the node template from --rootfs-dir. Nil: the
 	// agent has no root drive to build from.
 	Builder func(ctx context.Context) (tplbuild.Result, error)
+	// Hide cached browser companions when the feature is disabled.
+	BrowserTemplate bool
 	// DaemonPort is the guest daemon's vsock port. 0 means DefaultDaemonPort.
 	DaemonPort uint32
 	// MaxDialsPerVM caps the open Dial streams of one VM. 0 means
@@ -159,6 +162,9 @@ func (s *Service) NodeInfo(context.Context, *pb.NodeInfoRequest) (*pb.NodeInfoRe
 		MaxVms: uint32(n.MaxVMs), VmSlotsUsed: uint32(n.VMSlotsUsed),
 	}
 	for _, t := range n.Templates {
+		if !s.BrowserTemplate && strings.HasPrefix(t.Version, "browser.") && strings.HasSuffix(t.BootArgs, " onyx.warm=1") {
+			continue
+		}
 		out.Templates = append(out.Templates, toTemplateInfo(t, n.Versions.NodeKey()))
 	}
 	if s.Managed != nil && s.Managed.Store != nil {

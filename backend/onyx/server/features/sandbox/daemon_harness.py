@@ -471,13 +471,18 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
 
     # Browser
 
+    def _instance_for_browser(self, ref: HarnessSandboxRef) -> InstanceT:
+        return self._instance(ref)
+
     def _browser_instance(self, ref: HarnessSandboxRef) -> InstanceT:
         """The running instance with the browser up. The browser profile is
         the session named by the sandbox ID: its last save comes back once
         per instance, like a chat session's, and the stop's saves keep it.
         The chat's own session is set up too, on the same instance: its
         downloads go there."""
-        chat_instance, chat_daemon = self._session_vm(ref)
+        chat_instance, chat_daemon = self._set_up_session(
+            self._instance_for_browser(ref), ref
+        )
         tenant_cache = get_cache_backend(tenant_id=ref.tenant_id)
         # An older image would restore the profile and start Chrome before
         # BrowserStart reports its protocol, so the daemon's protocol is
@@ -606,7 +611,8 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         if instance is not None:
             daemon = instance.daemon
             try:
-                daemon.browser_stop()
+                # The clear deletes the profile, so it needs no copy first.
+                daemon.browser_stop(discard_profile=True)
             except (HostAgentError, SandboxDaemonError) as e:
                 # A daemon without a browser has no profile to close.
                 if e.code is not grpc.StatusCode.UNIMPLEMENTED:
