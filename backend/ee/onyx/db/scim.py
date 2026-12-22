@@ -37,7 +37,6 @@ from ee.onyx.server.scim.models import ScimMappingFields
 from ee.onyx.server.scim.providers.base import deserialize_emails
 from onyx.db.dal import DAL
 from onyx.db.enums import AccountType, GrantSource, Permission
-from onyx.db.integration_connection import delete_connections_for_user__no_commit
 from onyx.db.models import (
     PermissionGrant,
     ScimGroupMapping,
@@ -48,9 +47,9 @@ from onyx.db.models import (
     UserGroup,
 )
 from onyx.db.permissions import SKIP_USER_PERMISSIONS
+from onyx.db.user_preferences import deactivate_user__no_commit
 from onyx.db.users import (
     reconcile_user_email__no_commit,
-    release_personas_owned_by_user__no_commit,
 )
 from onyx.utils.logger import setup_logger
 
@@ -349,11 +348,9 @@ class ScimDAL(DAL):
         self._session.refresh(user)
 
     def deactivate_user(self, user: User) -> None:
-        """Mark a user as inactive, hand their agents to the admins and delete
-        their integration connections."""
-        user.is_active = False
-        release_personas_owned_by_user__no_commit(self._session, user.id)
-        delete_connections_for_user__no_commit(self._session, user.id)
+        """Deprovision the user as every deactivate path does
+        (``deactivate_user__no_commit``)."""
+        deactivate_user__no_commit(user, self._session)
 
     def list_users(
         self,

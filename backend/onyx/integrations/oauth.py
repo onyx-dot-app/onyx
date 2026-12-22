@@ -2,7 +2,9 @@
 OAuth client: the URLs an admin entered, a built-in provider, or the MCP SDK."""
 
 import secrets
+from collections.abc import Sequence
 from datetime import datetime, timezone
+from urllib.parse import urlparse
 from uuid import UUID
 
 import requests
@@ -39,6 +41,7 @@ from onyx.db.integration_connection import (
     upsert_connection__no_commit,
 )
 from onyx.db.models import Integration, IntegrationOAuthClient, User
+from onyx.db.users import lock_user_row
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.access import set_member_on__no_commit
@@ -105,6 +108,7 @@ from onyx.server.features.mcp.oauth_flow import (
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import run_async_sync_no_cancel
 from onyx.utils.url import SSRFException
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 
 logger = setup_logger()
 
@@ -219,18 +223,36 @@ def _manual_authorization_url(
     state: str,
     code_challenge: str | None,
     resource: str | None = None,
+    extra_scopes: Sequence[str] = (),
 ) -> str:
     authorization_url, _ = _manual_urls(integration, oauth_client)
+    scopes = _requested_scopes(oauth_client.scopes, extra_scopes)
+    additional_params = dict(oauth_client.additional_params or {})
+    if extra_scopes and _is_google_authorization_url(authorization_url):
+        # Google keeps the scopes the user granted before (incremental
+        # authorization), so the new grant does not drop them.
+        additional_params["include_granted_scopes"] = "true"
     return build_authorization_url(
         authorization_url=authorization_url,
         client_id=client_id,
         redirect_uri=redirect_uri,
         state=state,
-        scope=" ".join(oauth_client.scopes) if oauth_client.scopes else None,
-        additional_params=oauth_client.additional_params,
+        scope=" ".join(scopes) if scopes else None,
+        additional_params=additional_params or None,
         code_challenge=code_challenge,
         resource=resource,
     )
+
+
+def _requested_scopes(
+    configured: Sequence[str] | None, extra_scopes: Sequence[str]
+) -> list[str]:
+    """The integration's scopes and then the extra ones, without repeats."""
+    return list(dict.fromkeys([*(configured or []), *extra_scopes]))
+
+
+def _is_google_authorization_url(authorization_url: str) -> bool:
+    return urlparse(authorization_url).hostname == "accounts.google.com"
 
 
 def _store_attempt(
@@ -270,7 +292,13 @@ def start_integration_oauth(
     return_path: str | None = None,
     *,
     token_may_manage: bool = True,
+    extra_scopes: Sequence[str] = (),
+    personal_index_connector_id: int | None = None,
 ) -> str:
+    """``extra_scopes`` are asked for with the integration's own scopes (a
+    personal index template needs its source's scopes).
+    ``personal_index_connector_id`` names the template that the sign-in
+    connects when it completes."""
     for_organization = _check_may_connect(
         integration, user, token_may_manage, db_session
     )
@@ -286,9 +314,13 @@ def start_integration_oauth(
             integration, oauth_client, for_organization, db_session
         ),
         return_path=return_path,
+        personal_index_connector_id=personal_index_connector_id,
+        extra_scopes=list(extra_scopes) or None,
     )
     if integration.kind is IntegrationKind.MCP:
-        return _start_mcp(integration, oauth_client, user, attempt, db_session)
+        return _start_mcp(
+            integration, oauth_client, user, attempt, db_session, extra_scopes
+        )
 
     state = generate_authorization_state()
     redirect_uri = integration_oauth_redirect_uri(integration)
@@ -297,7 +329,13 @@ def start_integration_oauth(
         generate_pkce_pair() if oauth_client.pkce else (None, None)
     )
     authorization_url = _manual_authorization_url(
-        integration, oauth_client, client_id, redirect_uri, state, code_challenge
+        integration,
+        oauth_client,
+        client_id,
+        redirect_uri,
+        state,
+        code_challenge,
+        extra_scopes=extra_scopes,
     )
     _store_attempt(user, state, attempt, code_verifier)
     return authorization_url
@@ -317,6 +355,7 @@ def _start_mcp(
     user: User,
     attempt: IntegrationOAuthAttemptPayload,
     db_session: Session,
+    extra_scopes: Sequence[str] = (),
 ) -> str:
     config, endpoint = _mcp_config_or_raise(integration, db_session)
     server = integration_mcp_server_connection(endpoint, integration, oauth_client)
@@ -351,6 +390,7 @@ def _start_mcp(
                 state,
                 pkce.code_challenge,
                 resource=server.server_url,
+                extra_scopes=extra_scopes,
             )
         except ValueError as error:
             raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(error)) from error
@@ -364,7 +404,8 @@ def _start_mcp(
                 client_information_fingerprint=(
                     mcp_oauth_client_information_fingerprint(client_information)
                 ),
-                scope=" ".join(oauth_client.scopes) if oauth_client.scopes else None,
+                scope=" ".join(_requested_scopes(oauth_client.scopes, extra_scopes))
+                or None,
                 resource=AnyUrl(server.server_url),
             ),
         )
@@ -430,6 +471,7 @@ def _start_mcp(
     requested_scopes, complete = mcp_sign_in_scopes(
         [endpoint.url for endpoint in config.enabled_endpoints]
     )
+    requested_scopes = _requested_scopes(requested_scopes, extra_scopes)
     # Onyx's client asks for nothing past its approved scopes.
     allowed_scopes = requested_scopes if complete or onyx_entry is not None else None
 
@@ -521,12 +563,15 @@ def complete_integration_oauth(
             f"{integration.name} returned no authorization code.",
         )
     owner_id = _owner_id(user, for_organization)
+    if integration.kind is not IntegrationKind.MCP:
+        # The MCP token storage checks in its own session, where it writes.
+        _require_active_user(db_session, user.id)
 
     try:
         if integration.kind is IntegrationKind.MCP:
             # The token storage saves the grant in a session of its own.
             _complete_mcp(
-                integration, oauth_client, payload, owner_id, code, db_session
+                integration, oauth_client, payload, owner_id, code, db_session, user.id
             )
         else:
             _complete_manual(
@@ -545,6 +590,12 @@ def complete_integration_oauth(
         if owner_id is not None:
             set_member_on__no_commit(owner_id, integration, True, db_session)
         db_session.commit()
+    if payload.personal_index_connector_id is not None:
+        # The frontend also calls connect again on return; both are
+        # idempotent.
+        fetch_ee_implementation_or_noop(
+            "onyx.personal_index.connect", "connect_after_sign_in"
+        )(db_session, user, payload.personal_index_connector_id)
     return IntegrationOAuthCallbackResult(
         integration_id=integration.id,
         for_organization=for_organization,
@@ -808,8 +859,19 @@ def _complete_manual(
             if isinstance(expires_at, (int, float))
             else None
         ),
-        granted_scopes=parse_scopes(scope),
+        granted_scopes=parse_scopes(scope)
+        or _requested_scopes(oauth_client.scopes, payload.extra_scopes or ())
+        or None,
     )
+
+
+def _require_active_user(db_session: Session, user_id: UUID) -> None:
+    """Locks the user row FOR SHARE until the session that stores the token
+    commits, and refuses an inactive user. A deactivation takes the row FOR
+    UPDATE before it deletes the connections, so it cannot run between this
+    check and the token write: no token is stored for an inactive user."""
+    if not lock_user_row(db_session, user_id, share=True):
+        raise OnyxError(OnyxErrorCode.UNAUTHORIZED, "The user is not active.")
 
 
 def _complete_mcp(
@@ -819,6 +881,7 @@ def _complete_mcp(
     owner_id: UUID | None,
     code: str,
     db_session: Session,
+    user_id: UUID,
 ) -> None:
     mcp = payload.mcp
     if mcp is None or payload.code_verifier is None:
@@ -827,15 +890,18 @@ def _complete_mcp(
         )
     _, endpoint = _mcp_config_or_raise(integration, db_session)
     server = integration_mcp_server_connection(endpoint, integration, oauth_client)
+
+    def check_before_store(session: Session) -> None:
+        _require_active_user(session, user_id)
+        _lock_and_check_settings_unchanged(integration.id, payload, session)
+
     storage = IntegrationTokenStorage(
         integration.id,
         owner_id,
         load_stored_tokens=False,
         cimd_enabled=oauth_client.cimd_enabled,
         expected_client_information_fingerprint=mcp.client_information_fingerprint,
-        check_settings_unchanged=lambda session: _lock_and_check_settings_unchanged(
-            integration.id, payload, session
-        ),
+        check_settings_unchanged=check_before_store,
         after_authorization=(
             (
                 lambda session: set_member_on__no_commit(
