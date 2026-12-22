@@ -6,7 +6,7 @@
 > in [[document-index]] pushes it into the index.
 
 **Verified against:** `a4e97fcea1` (2026-10-29)
-**Edition:** EE only, on the business tier. A CE deployment has no doc sync and
+**Edition:** EE only, on the Enterprise tier. A CE deployment has no doc sync and
 no group sync, and its documents are never narrowed below the access type that
 an admin sets.
 
@@ -36,7 +36,7 @@ an admin sets.
   doc sync leaves each document's last synced ACL. A failed group sync keeps
   every membership, including ones the source removed, until a group sync
   succeeds ([[#failed-group-sync-keeps-memberships]]).
-- **An admin who picks Sync for an unsupported source**, or below the business
+- **An admin who picks Sync for an unsupported source**, or below the Enterprise
   tier, gets an error when saving the connector.
 - **A person who has never logged in** can already hold access. Doc sync and
   group sync create a `User` row for an unknown email, so access is ready when
@@ -247,7 +247,7 @@ runs.
    metadata sync.
 6. `registry-gates-sync-choice` **A source must be in the registry before an
    admin can pick Sync.** `connectors/pairing_access.py:validate_pairing_access`
-   calls `check_if_valid_sync_source` and requires the business tier for a
+   calls `check_if_valid_sync_source` and requires the Enterprise tier for a
    perm-synced access type. The routes in `server/documents/` and the connector
    edit plan call it. A new path that sets the access type must call it too.
 7. `only-perm-synced-write-acl` **Only perm-synced pairs may write source

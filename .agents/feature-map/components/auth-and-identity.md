@@ -8,7 +8,7 @@
 **Edition:** CE has password, Google, OIDC and SAML login, sessions, API keys,
 PATs, the OAuth provider and action OAuth. EE adds SCIM, domain-verified SSO
 routing and the cloud superuser. A second enabled SSO provider needs the
-Business tier.
+Enterprise tier.
 
 ---
 

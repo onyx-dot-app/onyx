@@ -69,52 +69,52 @@ def get_tier() -> Tier:
     return _self_hosted_tier()
 
 
-def require_business_tier_for_sync_access(access_type: AccessType) -> None:
-    """Raise FEATURE_NOT_AVAILABLE if SYNC access is requested below BUSINESS.
+def require_enterprise_tier_for_sync_access(access_type: AccessType) -> None:
+    """Raise FEATURE_NOT_AVAILABLE if SYNC access is requested below ENTERPRISE.
 
     Auto-permission-sync requires connector-side permission tracking, which
-    is a Business+ feature. Failing at create/edit time means cc-pairs with
+    is an Enterprise feature. Failing at create/edit time means cc-pairs with
     SYNC access only exist on tenants that can actually run the sync —
     instead of letting the row land and silently never sync.
     """
     if not access_type.is_perm_synced():
         return
-    if not tier_at_least(get_tier(), Tier.BUSINESS):
+    if not tier_at_least(get_tier(), Tier.ENTERPRISE):
         raise OnyxError(
             OnyxErrorCode.FEATURE_NOT_AVAILABLE,
-            "Auto-sync access requires the Business or Enterprise plan.",
+            "Auto-sync access requires the Enterprise plan.",
         )
 
 
-def require_business_tier_for_personal_access(access_type: AccessType) -> None:
+def require_enterprise_tier_for_personal_access(access_type: AccessType) -> None:
     """Raise FEATURE_NOT_AVAILABLE if PERSONAL access is requested below
-    BUSINESS. Owner-only connectors are a Business+ feature."""
+    ENTERPRISE. Owner-only connectors are an Enterprise feature."""
     if access_type != AccessType.PERSONAL:
         return
-    if not tier_at_least(get_tier(), Tier.BUSINESS):
+    if not tier_at_least(get_tier(), Tier.ENTERPRISE):
         raise OnyxError(
             OnyxErrorCode.FEATURE_NOT_AVAILABLE,
-            "Owner-only access requires the Business or Enterprise plan.",
+            "Owner-only access requires the Enterprise plan.",
         )
 
 
-def require_business_tier_for_connector_group_restrictions() -> None:
+def require_enterprise_tier_for_connector_group_restrictions() -> None:
     """Gate turning on data-access group restrictions for perm-synced
-    connectors. Groups and perm sync are Business+, so the setting would be
-    inert below that."""
-    if not tier_at_least(get_tier(), Tier.BUSINESS):
+    connectors. Groups and perm sync are Enterprise features, so the setting
+    would be inert below that."""
+    if not tier_at_least(get_tier(), Tier.ENTERPRISE):
         raise OnyxError(
             OnyxErrorCode.FEATURE_NOT_AVAILABLE,
             "Group restrictions on permission-synced connectors require the "
-            "Business or Enterprise plan.",
+            "Enterprise plan.",
         )
 
 
-def require_business_tier_for_multi_sso() -> None:
-    """Gate a second simultaneously enabled SSO provider to Business or
-    above. A single enabled provider works at every tier."""
-    if not tier_at_least(get_tier(), Tier.BUSINESS):
+def require_enterprise_tier_for_multi_sso() -> None:
+    """Gate a second simultaneously enabled SSO provider to Enterprise. A
+    single enabled provider works at every tier."""
+    if not tier_at_least(get_tier(), Tier.ENTERPRISE):
         raise OnyxError(
             OnyxErrorCode.FEATURE_NOT_AVAILABLE,
-            "Multiple enabled SSO providers require the Business or Enterprise plan.",
+            "Multiple enabled SSO providers require the Enterprise plan.",
         )

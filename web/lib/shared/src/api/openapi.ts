@@ -26492,7 +26492,7 @@ export interface components {
          * Tier
          * @enum {string}
          */
-        Tier: "community" | "business" | "enterprise";
+        Tier: "community" | "enterprise";
         /** TierUpdateRequest */
         TierUpdateRequest: {
             /** Tenant Id */

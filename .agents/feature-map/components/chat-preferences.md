@@ -5,8 +5,8 @@
 > Preferences page and other admin pages edit.
 
 **Verified against:** `6bac4e012f` (2026-10-29)
-**Edition:** CE. Search Mode and the LLM gateway switch need Business, and
-chat retention needs Enterprise. The settings API enforces these tiers.
+**Edition:** CE. Search Mode, the LLM gateway switch and chat retention need
+Enterprise. The settings API enforces these tiers.
 
 ---
 
