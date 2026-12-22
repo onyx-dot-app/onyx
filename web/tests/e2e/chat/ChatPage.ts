@@ -51,6 +51,9 @@ export class ChatPage {
   readonly humanMessageBubbles: Locator;
   readonly aiMessages: Locator;
   readonly agentResultsFollowUps: Locator;
+  /** The cards that open a subagent. A card becomes a button, a new element,
+   * once the chat lists its agent. */
+  readonly subagentCards: Locator;
   /** The chat's activity menu, which opens when agents start. */
   readonly activityPanel: Locator;
   /** One Stop button per live agent in the activity menu. */
@@ -94,6 +97,7 @@ export class ChatPage {
     this.agentResultsFollowUps = this.scrollContainer.locator(
       "[data-agent-results]"
     );
+    this.subagentCards = page.locator("button[data-subagent-card]");
     this.activityPanel = page.getByRole("menu", { name: "Activity" });
     this.stopAgentButtons = this.activityPanel.getByRole("button", {
       name: /^Stop /,
