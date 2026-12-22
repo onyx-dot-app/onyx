@@ -712,10 +712,8 @@ def test_two_sign_ups_on_one_event_loop_do_not_stall_each_other(
             await _take_new_user_seat(session)
             if has_the_seat is not None:
                 has_the_seat.set()
-                # The other sign-up reaches the lock while this one is open.
-                await asyncio.sleep(
-                    0.5
-                )  # test-flakes: allow the lock wait has no event to await
+                # Commit only once the other sign-up waits for the lock.
+                await asyncio.to_thread(_wait_for_a_seat_lock_waiter)
             session.add(
                 User(
                     email=email,
