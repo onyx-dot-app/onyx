@@ -15,12 +15,17 @@ from onyx.connectors.edit_plan.constants import (
     EDIT_PLAN_APPLY_CLAIM_TTL_SECONDS,
     EDIT_PLAN_TTL_SECONDS,
 )
-from onyx.connectors.edit_plan.models import PairState, StoredEditPlan
+from onyx.connectors.edit_plan.models import (
+    PairState,
+    StoredEditPlan,
+    StoredTemplateEditPlan,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 
 _EDIT_PLAN_KEY_PREFIX = "connector_edit_plan"
 _EDIT_PLAN_APPLY_CLAIM_KEY_PREFIX = "connector_edit_plan_applying"
+_TEMPLATE_EDIT_PLAN_KEY_PREFIX = "template_edit_plan"
 
 
 def compute_base_state_hash(state: PairState) -> str:
@@ -71,10 +76,39 @@ def load_edit_plan(plan_id: UUID, cc_pair_id: int) -> StoredEditPlan | None:
     return stored if stored.cc_pair_id == cc_pair_id else None
 
 
-def ensure_base_state_matches(stored: StoredEditPlan, current: PairState) -> None:
+def _template_plan_key(plan_id: UUID) -> str:
+    return f"{_TEMPLATE_EDIT_PLAN_KEY_PREFIX}:{plan_id}"
+
+
+def save_template_edit_plan(stored: StoredTemplateEditPlan) -> None:
+    get_cache_backend().set(
+        _template_plan_key(stored.plan_id),
+        stored.model_dump_json(),
+        ex=EDIT_PLAN_TTL_SECONDS,
+    )
+
+
+def load_template_edit_plan(
+    plan_id: UUID, connector_id: int
+) -> StoredTemplateEditPlan | None:
+    """The current tenant's plan for this template, or None when it expired
+    or belongs to another template. A template plan is never read as a pair
+    plan: the two use different keys."""
+    raw = get_cache_backend().get(_template_plan_key(plan_id))
+    if raw is None:
+        return None
+    stored = StoredTemplateEditPlan.model_validate_json(raw)
+    return stored if stored.connector_id == connector_id else None
+
+
+def delete_template_edit_plan(plan_id: UUID) -> None:
+    get_cache_backend().delete(_template_plan_key(plan_id))
+
+
+def ensure_base_state_matches(base_state_hash: str, current: PairState) -> None:
     """Raises ``OnyxError`` (EDIT_PLAN_STALE) when the pair changed since the
-    plan was computed."""
-    if compute_base_state_hash(current) != stored.base_state_hash:
+    plan was computed from the state with ``base_state_hash``."""
+    if compute_base_state_hash(current) != base_state_hash:
         raise OnyxError(
             OnyxErrorCode.EDIT_PLAN_STALE,
             "The connector changed after this plan was computed. Compute a new plan.",

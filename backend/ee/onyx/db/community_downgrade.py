@@ -21,6 +21,7 @@ from onyx.db.document import mark_cc_pair_documents_for_sync__no_commit
 from onyx.db.enums import (
     AccessType,
     AccountType,
+    CCPairRole,
     MarketplaceKind,
     Permission,
     PersonaSharePermission,
@@ -88,7 +89,9 @@ _UNCASCADED_GROUP_LINKS = (
 def make_all_cc_pairs_public__no_commit(db_session: Session) -> list[int]:
     """Community has only public connectors, so every other pair becomes one and
     the permissions synced from its source stop applying. Returns the ids of the
-    pairs that changed.
+    pairs that changed. Personal index pairs (role other than STANDARD) are
+    left out: they must never become public, and the downgrade sets them to
+    DELETING first (``delete_all_personal_index_data__no_commit``).
 
     The index keeps the old chunk ACLs until metadata sync has rewritten the
     documents this marks."""
@@ -100,7 +103,10 @@ def make_all_cc_pairs_public__no_commit(db_session: Session) -> list[int]:
     cc_pair_ids: list[int] = list(
         db_session.scalars(
             select(ConnectorCredentialPair.id)
-            .where(ConnectorCredentialPair.access_type != AccessType.PUBLIC)
+            .where(
+                ConnectorCredentialPair.access_type != AccessType.PUBLIC,
+                ConnectorCredentialPair.role == CCPairRole.STANDARD,
+            )
             .order_by(ConnectorCredentialPair.id)
             .with_for_update(key_share=True)
         )
