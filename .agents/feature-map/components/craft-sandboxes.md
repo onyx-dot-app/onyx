@@ -177,8 +177,9 @@ This component owns:
   clear browser data.
   With the experimental host flag `--browser-template`, a browser-first
   placement prefers the blank Chrome companion of the selected template
-  when the sandbox has no placement and no session save record of any
-  kind. The guest checks the session again before adoption. On close, the
+  when the sandbox has no placement and its browser profile session (keyed
+  by the sandbox id) has no save record. A chat session's own save does not
+  block it. The guest checks the session again before adoption. On close, the
   browser user copies the profile from `/run` to the session. A restarted
   guest daemon copies an adopted profile it did not save, and keeps
   retrying a failed copy. A failed flush keeps the VM for a later checkpoint,
@@ -493,7 +494,8 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   to a container, with a short choice mark so API pods agree. A Firecracker
   capacity error does not fall back. Purges run on both. `SANDBOX_FC_TEMPLATE`
   is the source image tag of the root drive. Each node names its templates
-  `<tag>-<key hash[:12]>` and the hash differs per node, so
+  `<tag>-<key hash[:12]>` (the blank Chrome companion is
+  `browser.<hash[:12]>`) and the hash differs per node, so
   `backend/onyx/microvm/models.py:NodeInfo.template` takes an exact version or that node's newest
   compatible template of the tag.
 - Per-tenant sandbox mode for ops (`.../sandbox/tenant_mode.py`): PostHog
