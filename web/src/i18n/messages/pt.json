@@ -3686,6 +3686,10 @@
             "grant_end_users": {
               "label": "Conceder acesso a usuários finais",
               "description": "Com a sincronização de permissões, também concede aos usuários finais (solicitantes, pessoas em CC e membros de organizações que compartilham tickets) acesso aos seus tickets sem notas internas. Isso lê os comentários de cada um desses tickets em toda sincronização, o que deixa a sincronização muito mais lenta em contas grandes. Quando desativado, apenas agentes e administradores têm acesso aos tickets."
+            },
+            "permission_email_domains": {
+              "label": "Domínios de e-mail para permissões",
+              "description": "Com a sincronização de permissões, apenas os usuários do Zendesk cujo e-mail pertence a um destes domínios, como `acme.com`, recebem acesso. Use quando sua conta do Zendesk tiver muito mais usuários (por exemplo, clientes) do que pessoas que usam o Onyx. Deixe vazio para dar acesso a todos os usuários."
             }
           }
         },

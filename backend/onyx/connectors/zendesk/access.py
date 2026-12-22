@@ -121,6 +121,20 @@ def ticket_user_ids(ticket: Mapping[str, Any]) -> set[int]:
     return ids
 
 
+def normalize_email_domains(domains: Iterable[str] | None) -> frozenset[str] | None:
+    """None when no domain is given, which grants every domain."""
+    normalized = frozenset(
+        domain.strip().lower().removeprefix("@")
+        for domain in domains or ()
+        if domain.strip().removeprefix("@")
+    )
+    return normalized or None
+
+
+def email_in_domains(email: str, domains: frozenset[str] | None) -> bool:
+    return domains is None or email.rpartition("@")[2].lower() in domains
+
+
 def grants_end_users(
     ticket: Mapping[str, Any],
     users: Mapping[int, ZendeskUser],
