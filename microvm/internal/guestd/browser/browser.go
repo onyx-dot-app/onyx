@@ -141,6 +141,26 @@ func adoptionRecord(source string) string {
 	return filepath.Dir(source) + ".adopted"
 }
 
+// discardMark ends an adoption record whose profile a Clear deletes, so a
+// restarted daemon finishes the delete and never saves what is left.
+const discardMark = "discard"
+
+// writeRecord replaces the adoption record of source in one step.
+func writeRecord(source string, lines ...string) error {
+	tmp := adoptionRecord(source) + ".tmp"
+	if err := os.WriteFile(tmp, []byte(strings.Join(lines, "\n")), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, adoptionRecord(source))
+}
+
+// discarding reports whether the adoption record of source has the
+// discard mark.
+func discarding(source string) bool {
+	raw, err := os.ReadFile(adoptionRecord(source))
+	return err == nil && strings.HasSuffix(string(raw), "\n"+discardMark)
+}
+
 // copyLock is held by the copy helper of source, also after the daemon that
 // started it stopped.
 func copyLock(source string) string {
@@ -250,7 +270,7 @@ func (b *Browser) startLocked(ctx context.Context, profileDir string, env []stri
 		if _, err := os.Lstat(profileDir); errors.Is(err, os.ErrNotExist) {
 			token := rand.Text()
 			// A restarted daemon reads this to save the profile it cannot track.
-			if err := os.WriteFile(adoptionRecord(r.profile), []byte(profileDir+"\n"+token), 0o600); err != nil {
+			if err := writeRecord(r.profile, profileDir, token); err != nil {
 				return false, fmt.Errorf("record the adopted profile: %w", err)
 			}
 			b.warm.Store(false)
@@ -324,23 +344,35 @@ func (b *Browser) Discard() (stopped bool, err error) {
 		}
 		r.group = nil
 	}
-	// A copy helper that outlived its daemon can still publish the profile.
-	lock, err := lockCopy(r.source)
-	if err != nil {
-		return true, fmt.Errorf("discard the browser profile: %w", err)
-	}
-	defer func() { _ = lock.Close() }()
-	if err := errors.Join(
-		os.RemoveAll(r.profile+".tmp."+r.token),
-		os.RemoveAll(r.source),
-	); err != nil {
-		return true, fmt.Errorf("discard the browser profile: %w", err)
-	}
-	if err := os.Remove(adoptionRecord(r.source)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return true, fmt.Errorf("discard the browser profile: %w", err)
+	if err := discardProfile(r.source, r.profile, r.token); err != nil {
+		return true, err
 	}
 	b.run = nil
 	return true, nil
+}
+
+// discardProfile deletes an adopted profile source and its copy stage. The
+// record says so first: a restarted daemon finishes the delete.
+func discardProfile(source, dest, token string) error {
+	// A copy helper that outlived its daemon can still publish the profile.
+	lock, err := lockCopy(source)
+	if err != nil {
+		return fmt.Errorf("discard the browser profile: %w", err)
+	}
+	defer func() { _ = lock.Close() }()
+	if err := writeRecord(source, dest, token, discardMark); err != nil {
+		return fmt.Errorf("discard the browser profile: %w", err)
+	}
+	if err := errors.Join(
+		os.RemoveAll(dest+".tmp."+token),
+		os.RemoveAll(source),
+	); err != nil {
+		return fmt.Errorf("discard the browser profile: %w", err)
+	}
+	if err := os.Remove(adoptionRecord(source)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("discard the browser profile: %w", err)
+	}
+	return nil
 }
 
 func (b *Browser) stopLocked() error {
@@ -394,7 +426,12 @@ func (b *Browser) stopLocked() error {
 // filesystems. Publish only a complete copy, as the browser user.
 // Keep the source for a later Stop if the disk was full.
 func (b *Browser) saveProfileLocked(r *running) error {
-	if err := b.copyProfile(r.source, r.profile, r.token); err != nil {
+	save := b.copyProfile
+	// A discard that stopped before its end must never save what is left.
+	if discarding(r.source) {
+		save = discardProfile
+	}
+	if err := save(r.source, r.profile, r.token); err != nil {
 		b.run = r
 		return err
 	}
@@ -403,8 +440,9 @@ func (b *Browser) saveProfileLocked(r *running) error {
 }
 
 // RecoverAdopted saves the blank-template profile source that an earlier
-// daemon process adopted and did not save. A failed copy stays pending: the
-// next Start or Stop retries it and fails until it succeeds.
+// daemon process adopted and did not save, or finishes its discard. A failed
+// save or discard stays pending: the next Start or Stop retries it and fails
+// until it succeeds.
 func (b *Browser) RecoverAdopted(source string) error {
 	raw, err := os.ReadFile(adoptionRecord(source))
 	if errors.Is(err, os.ErrNotExist) {
@@ -413,10 +451,12 @@ func (b *Browser) RecoverAdopted(source string) error {
 	if err != nil {
 		return err
 	}
-	dest, token, ok := strings.Cut(string(raw), "\n")
-	if !ok || dest == "" || token == "" {
+	lines := strings.Split(string(raw), "\n")
+	if len(lines) < 2 || len(lines) > 3 || lines[0] == "" || lines[1] == "" ||
+		(len(lines) == 3 && lines[2] != discardMark) {
 		return errors.New("bad adoption record")
 	}
+	dest, token := lines[0], lines[1]
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	// A copy deletes the source only after it published the profile, so a

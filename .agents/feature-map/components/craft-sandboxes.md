@@ -186,7 +186,9 @@ This component owns:
   but the chat sessions on the VM are still saved.
   Clear browser data stops Chrome with `discard_profile`: the guest deletes
   an adopted profile under `/run` instead of copying it. The discard fails
-  while a copy helper from a stopped daemon holds the copy lock.
+  while a copy helper from a stopped daemon holds the copy lock. It marks
+  the adoption record first, so a restarted daemon finishes an interrupted
+  discard instead of saving what is left.
   Session saves in this
   runtime hold each session's top-level files and directories, the chat's
   browser `downloads/` included. They leave out dependencies, caches, the

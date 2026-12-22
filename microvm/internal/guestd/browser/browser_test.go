@@ -586,6 +586,76 @@ func TestRecoveryEndsADiscardThatStoppedBeforeTheRecord(t *testing.T) {
 	}
 }
 
+func TestStopFinishesAnInterruptedDiscard(t *testing.T) {
+	b, env, profile := newFake(t, browsertest.ModeServe)
+	dir := t.TempDir()
+	warm := filepath.Join(dir, "chrome")
+	if err := b.Warm(t.Context(), warm, env); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Start(t.Context(), profile, env, &Prep{}); err != nil {
+		t.Fatal(err)
+	}
+	// A part of the profile that the discard cannot delete yet, as if the
+	// daemon stopped in the middle of the delete.
+	stuck := filepath.Join(warm, "stuck")
+	if err := os.MkdirAll(stuck, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stuck, "Cookies"), []byte("signed in"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(stuck, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(stuck, 0o700) })
+	if _, err := b.Discard(); err == nil {
+		t.Fatal("discard deleted a profile part it cannot delete")
+	}
+	if err := os.Chmod(stuck, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// The discard stays pending: a Stop finishes it and saves nothing.
+	if _, err := b.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(profile); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stop saved a discarded profile: %v", err)
+	}
+	if _, err := os.Stat(warm); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stop kept the discarded source: %v", err)
+	}
+}
+
+func TestRecoveryFinishesAnInterruptedDiscardOfARestartedDaemon(t *testing.T) {
+	_, _, profile := newFake(t, browsertest.ModeServe)
+	dir := t.TempDir()
+	warm := filepath.Join(dir, "chrome")
+	if err := os.MkdirAll(warm, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(warm, "Cookies"), []byte("signed in"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The daemon stopped in the middle of the delete of a marked discard.
+	if err := writeRecord(warm, profile, "token", discardMark); err != nil {
+		t.Fatal(err)
+	}
+	restarted, _, _ := newFake(t, browsertest.ModeServe)
+	if err := restarted.RecoverAdopted(warm); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(profile); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("recovery saved a discarded profile: %v", err)
+	}
+	if _, err := os.Stat(warm); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("recovery kept the discarded source: %v", err)
+	}
+	if _, err := os.Stat(dir + ".adopted"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("adoption still recorded: %v", err)
+	}
+}
+
 func TestRecoveryWaitsForACopyThatOutlivedItsDaemon(t *testing.T) {
 	b, _, profile := newFake(t, browsertest.ModeServe)
 	dir := t.TempDir()
