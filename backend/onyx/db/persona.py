@@ -1930,11 +1930,12 @@ def upsert_persona(
             if affected_file_ids:
                 _mark_files_need_persona_sync(db_session, list(affected_file_ids))
 
-        if hierarchy_node_ids is not None:
+        # A recycled row keeps none of the deleted agent's knowledge.
+        if hierarchy_node_ids is not None or recycling_deleted:
             existing_persona.hierarchy_nodes.clear()
             existing_persona.hierarchy_nodes = hierarchy_nodes or []
 
-        if document_ids is not None:
+        if document_ids is not None or recycling_deleted:
             existing_persona.attached_documents.clear()
             existing_persona.attached_documents = attached_documents or []
 

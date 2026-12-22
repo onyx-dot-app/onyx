@@ -230,3 +230,29 @@ def test_owner_save_can_remove_any_knowledge(
 ) -> None:
     setup = agent_setup
     assert _save(db_session, setup.persona, setup.owner, [], []) == (set(), set())
+
+
+def test_a_create_that_recycles_a_deleted_agent_keeps_none_of_its_knowledge(
+    db_session: Session, agent_setup: AgentSetup
+) -> None:
+    setup = agent_setup
+    setup.persona.deleted = True
+    db_session.commit()
+
+    recycled = upsert_persona(
+        persona_id=None,
+        user=setup.owner,
+        name=setup.persona.name,
+        description="",
+        starter_messages=None,
+        system_prompt=None,
+        task_prompt=None,
+        datetime_aware=None,
+        is_public=False,
+        db_session=db_session,
+    )
+    db_session.commit()
+
+    assert recycled.id == setup.persona.id
+    assert recycled.hierarchy_nodes == []
+    assert recycled.attached_documents == []

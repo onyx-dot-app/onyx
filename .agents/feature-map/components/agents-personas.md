@@ -208,12 +208,17 @@ read. `seed_pinned_personas_from_featured` runs once, at account creation.
    needs an integration the caller has access to
    (`backend/onyx/db/persona.py:_write_persona_integrations`). Attached items stay when
    the editor loses access. Single documents are filtered for every caller:
-   unreadable ids are dropped, and the call fails only when none remain.
-   Agent snapshots (`backend/onyx/db/persona.py:filter_snapshot_knowledge_for_user`)
-   show each viewer only the folders and attached documents that viewer can
-   read. An update keeps the attached folders and documents the caller cannot
-   read, because the editor form never received them
-   (`backend/onyx/db/persona.py:merge_hidden_knowledge_ids`).
+   a requested id that the caller cannot read and that is not attached yet is
+   dropped, and the call fails only when none remain.
+   The `/persona` reads and lists
+   (`backend/onyx/db/persona.py:filter_snapshot_knowledge_for_user`) show each
+   viewer only the folders and attached documents that viewer can read. The
+   Slack channel config and EE user group snapshots embed a persona without
+   this filter. An update keeps the attached folders and
+   documents the caller cannot read, because the editor form never received
+   them (`backend/onyx/db/persona.py:merge_hidden_knowledge_ids`). A create
+   that recycles a deleted agent of the same name keeps none of its folders
+   or documents.
 6. `sharing-not-document-access` **Sharing an agent does not share its
    documents.** Search still applies the viewer's own ACL ([[access-control]]).
    A viewer of a shared agent can get no results from its document sets.
