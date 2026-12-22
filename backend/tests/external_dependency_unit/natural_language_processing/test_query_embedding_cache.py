@@ -3,7 +3,6 @@
 from unittest.mock import patch
 from uuid import uuid4
 
-from prometheus_client import REGISTRY
 from redis.exceptions import RedisError
 
 from onyx.cache.factory import get_cache_backend
@@ -17,22 +16,6 @@ from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 def _unique_query() -> str:
     return f"hello world {uuid4().hex[:8]}"
-
-
-def _lookup_count(provider: str, outcome: str) -> float:
-    value = REGISTRY.get_sample_value(
-        "onyx_query_embedding_cache_lookups_total",
-        {"provider": provider, "outcome": outcome},
-    )
-    return value or 0.0
-
-
-def _write_count(provider: str, outcome: str) -> float:
-    value = REGISTRY.get_sample_value(
-        "onyx_query_embedding_cache_writes_total",
-        {"provider": provider, "outcome": outcome},
-    )
-    return value or 0.0
 
 
 class TestCacheThenRetrieve:
@@ -169,11 +152,11 @@ class TestTTLRefresh:
             embeddings=[[1.0]],
             model_cache_key="300",
             provider_type=None,
-            ttl_seconds=1,
+            ttl_seconds=60,
         )
         backend = get_cache_backend()
         key = _build_key(query, "300")
-        assert backend.ttl(key) <= 1
+        assert 0 < backend.ttl(key) <= 60
 
         get_cached_query_embeddings(
             queries=[query],
@@ -183,9 +166,8 @@ class TestTTLRefresh:
         )
 
         # Postcondition.
-        # After hit, TTL should be back near the new ttl.
-        ttl_after = backend.ttl(key)
-        assert 1 <= ttl_after <= 600
+        # Only a refresh can lift the TTL above the first one.
+        assert 60 < backend.ttl(key) <= 600
 
 
 class TestFailOpen:
