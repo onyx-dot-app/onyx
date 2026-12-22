@@ -69,6 +69,12 @@ export function SharePeoplePicker({
   const [query, setQuery] = useState("");
 
   const ownerTooltip = tAgents("shareAgent.ownerOption.disabledTooltip");
+  const lockedValues = new Set([
+    `${USER_OPTION_PREFIX}${ownerUserId}`,
+    `${GROUP_OPTION_PREFIX}${ownerGroupId}`,
+    ...lockedUserIds.map((id) => `${USER_OPTION_PREFIX}${id}`),
+    ...lockedGroupIds.map((id) => `${GROUP_OPTION_PREFIX}${id}`),
+  ]);
   const sharedUsers = new Set(sharedUserIds);
   const options: SelectOption[] = [
     ...users.map((user) => {
@@ -78,11 +84,14 @@ export function SharePeoplePicker({
           : sharedUsers.has(user.id)
             ? undefined
             : userBlockedReason?.(user.id);
+      const value = `${USER_OPTION_PREFIX}${user.id}`;
       return {
-        value: `${USER_OPTION_PREFIX}${user.id}`,
+        value,
         title: user.email,
         icon: SvgUser,
         ...(blocked && { disabled: true, tooltip: blocked }),
+        // A shared user the viewer cannot remove stays picked.
+        ...(!blocked && lockedValues.has(value) && { disabled: true }),
       };
     }),
     ...groups.map((group) => ({
@@ -90,10 +99,11 @@ export function SharePeoplePicker({
       title: group.name,
       description: t("addPeople.groupSuggestion.description"),
       icon: SvgUsers,
-      ...(group.id === ownerGroupId && {
-        disabled: true,
-        tooltip: ownerTooltip,
-      }),
+      ...(group.id === ownerGroupId
+        ? { disabled: true, tooltip: ownerTooltip }
+        : lockedValues.has(`${GROUP_OPTION_PREFIX}${group.id}`) && {
+            disabled: true,
+          }),
     })),
   ];
 
@@ -105,12 +115,6 @@ export function SharePeoplePicker({
     ...(ownerGroupId != null ? [`${GROUP_OPTION_PREFIX}${ownerGroupId}`] : []),
     ...sharedUserIds.map((id) => `${USER_OPTION_PREFIX}${id}`),
     ...sharedGroupIds.map((id) => `${GROUP_OPTION_PREFIX}${id}`),
-  ]);
-  const lockedValues = new Set([
-    `${USER_OPTION_PREFIX}${ownerUserId}`,
-    `${GROUP_OPTION_PREFIX}${ownerGroupId}`,
-    ...lockedUserIds.map((id) => `${USER_OPTION_PREFIX}${id}`),
-    ...lockedGroupIds.map((id) => `${GROUP_OPTION_PREFIX}${id}`),
   ]);
   const tags: TagItem[] = options
     .filter((option) => pickedValues.has(option.value))
@@ -133,6 +137,7 @@ export function SharePeoplePicker({
   }
 
   function unpick(value: string) {
+    if (lockedValues.has(value)) return;
     if (value.startsWith(USER_OPTION_PREFIX)) {
       onRemoveUser(value.slice(USER_OPTION_PREFIX.length));
       return;

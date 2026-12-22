@@ -1268,6 +1268,30 @@ test("while setup is not done, a group remove that would give more access has no
   );
 });
 
+test("while setup is not done, the add field cannot remove a group whose remove gives more access", async () => {
+  mockGlobalHolder = true;
+  mockGroups = [{ id: 3, name: "Sales" }];
+  mockFetch({ [USERS]: [] });
+  render(
+    <IntegrationAccessSection
+      integration={makeDetail({
+        state: "available",
+        setup_reason: "missing_client",
+        group_settings: [{ group_id: 3, group_name: "Sales", state: "off" }],
+      })}
+    />
+  );
+
+  const u = user();
+  await u.click(await screen.findByPlaceholderText(copy.access.add));
+  const sales = await screen.findByRole("option", { name: /^Sales/ });
+  expect(sales).toHaveAttribute("aria-disabled", "true");
+  await u.click(sales);
+  expect(
+    screen.getByRole("button", { name: rowMenu("Sales") })
+  ).toBeInTheDocument();
+});
+
 test("while setup is not done, a new group starts Restricted under a Restricted organization setting", async () => {
   mockGlobalHolder = true;
   mockGroups = [{ id: 3, name: "Sales" }];

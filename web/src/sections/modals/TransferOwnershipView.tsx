@@ -105,7 +105,7 @@ export function TransferOwnershipView({
 
   return (
     <Section gap={1} height="auto" alignItems="stretch">
-      <Text color="text-03" font="secondary-body">
+      <Text as="p" color="text-03" font="secondary-body">
         {t("transferOwnership.targetInput.label")}
       </Text>
 
