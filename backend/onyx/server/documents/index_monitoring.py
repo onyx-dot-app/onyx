@@ -365,10 +365,24 @@ def get_indexing_connectors(
     )
     indexing_holds: dict[int, IndexingHold] = {}
     for cc_pair_id, cc_pair in pairs.items():
-        if cc_pair.status == ConnectorCredentialPairStatus.SCHEDULED:
+        if (
+            cc_pair.status
+            not in (
+                ConnectorCredentialPairStatus.DELETING,
+                ConnectorCredentialPairStatus.PAUSED,
+                ConnectorCredentialPairStatus.INVALID,
+            )
+            and latest.get(cc_pair_id) is None
+        ):
             hold = get_first_indexing_hold(db_session, cc_pair)
             if hold is not None:
-                indexing_holds[cc_pair_id] = hold
+                # Overview only needs the hold reason; omit failed_checks so
+                # read-only viewers never receive private check details.
+                indexing_holds[cc_pair_id] = IndexingHold(
+                    reason=hold.reason,
+                    failed_checks=[],
+                    index_attempt_id=None,
+                )
     query = (q or "").strip().lower() or None
     statuses = {
         cc_pair_id: _connector_status(
