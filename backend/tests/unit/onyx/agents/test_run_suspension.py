@@ -461,7 +461,8 @@ def test_stopped_run_keeps_a_supplied_result_as_the_calls_result() -> None:
                 result=ToolResult(content="stopped before answering"),
             )
         )
-        run.cancel("user")
+        stop_work = run.begin_cancel("user")
+    stop_work()
     assert run.wait_for_idle(3)
     snapshot = run.snapshot()
     assert snapshot.status == RunStatus.CANCELLED

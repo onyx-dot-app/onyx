@@ -402,7 +402,8 @@ def test_a_stopped_run_ends_its_requests_with_the_recorded_answers(
     with run.execution_lock:
         if rejected:
             run.submit(rejection)
-        run.cancel("user")
+        stop_work = run.begin_cancel("user")
+    stop_work()
 
     assert run.wait_for_idle(5)
     assert run.snapshot().status == RunStatus.CANCELLED

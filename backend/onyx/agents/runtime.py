@@ -716,11 +716,25 @@ class Run:
             return state.model_copy(deep=True)
 
     def cancel(self, reason: CancelReason = "requested") -> None:
+        """Cancel the run. A caller that holds `execution_lock` uses
+        `begin_cancel` instead."""
+        self.begin_cancel(reason)()
+
+    def begin_cancel(self, reason: CancelReason = "requested") -> Callable[[], None]:
+        """Mark the run cancelled and return the call that stops its work. Make
+        that call without `execution_lock`: a tool can hold its own lock while
+        it reports progress, which takes `execution_lock`, and its cancellation
+        callback takes the tool's lock."""
         with self.execution_lock:
             if self._released or self._completed.done():
-                return
-        self.cancellation_signal.cancel(reason)
-        self._wake_execution()
+                return lambda: None
+            notify = self.cancellation_signal.begin_cancel(reason)
+
+        def stop_work() -> None:
+            notify()
+            self._wake_execution()
+
+        return stop_work
 
     def suspend(self) -> None:
         """Request suspension at the next safe execution boundary."""

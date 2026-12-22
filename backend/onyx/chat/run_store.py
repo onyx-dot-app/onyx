@@ -1882,7 +1882,8 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                         )
                     except Exception:
                         logger.exception("Run %s did not take a Stop's answer", run.id)
-                run.cancel()
+                stop_work = run.begin_cancel()
+            stop_work()
 
     def handoff(self, run_id: str) -> None:
         """Save a paused run before releasing ownership for another API pod.
