@@ -108,6 +108,7 @@ def test_ignore_arguments_do_not_stand_in_for_a_removed_step(
     for name in ("web/jest.config.js", ".pre-commit-config.yaml"):
         shutil.copy(root / name, tmp_path / name)
     path = tmp_path / ".github/workflows" / workflow
+    # The named step: its `- name:` line and all lines before the next step.
     text, removed = re.subn(
         rf"      - name: {step}\n(?:(?!      - ).*\n)*", "", path.read_text()
     )
