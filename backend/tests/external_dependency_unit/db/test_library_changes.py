@@ -14,14 +14,12 @@ from onyx.db.library_changes import (
     PURPOSE_MAX_CHARS,
     FileFeed,
     NewFileChange,
-    add_file_change,
     list_file_feed,
 )
 from onyx.db.models import (
     ChatArtifactVersion,
     ChatSession,
     FileRecord,
-    LibraryFileChange,
 )
 from onyx.file_store.file_store import FILE_SIZE_MISSING_SENTINEL
 from onyx.library.collab.formats.base import (
@@ -32,6 +30,7 @@ from onyx.library.collab.formats.base import (
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.db.library_coedit_helpers import (
     CoeditFile,
+    add_file_change,
     coedit_file,
     get_file_change,
     save_for_user,
@@ -319,8 +318,9 @@ def test_a_delete_of_the_chat_keeps_the_change_row(
     assert stored is not None and stored.chat_session_id is None
     assert (
         db_session.scalar(
-            select(LibraryFileChange.changes_total).where(
-                LibraryFileChange.file_id == file.file_id
+            select(ChatArtifactVersion.change_units_total).where(
+                ChatArtifactVersion.artifact_id == file.file_id,
+                ChatArtifactVersion.change_status.is_not(None),
             )
         )
         == 40

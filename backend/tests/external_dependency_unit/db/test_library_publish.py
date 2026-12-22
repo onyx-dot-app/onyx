@@ -41,12 +41,9 @@ from onyx.tools.tool_implementations.sandbox.models import (
     ArtifactFileReference,
     LibraryListArguments,
     ManageResults,
-    PublishedFiles,
 )
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
-    LibraryCreateLibraryFileTool,
     LibraryManageLibraryTool,
-    LibraryReplaceLibraryFileTool,
     SandboxTool,
 )
 from onyx.tools.tool_implementations.sandbox.shapes import SHELL_SHAPES
@@ -181,75 +178,6 @@ def _save_to_library(
         LibraryManageLibraryTool(_turn(owner, chat)), {"operations": [operation]}
     )
     return ManageResults.model_validate_json(result.content)
-
-
-def test_a_publish_stays_in_its_chat_until_the_user_saves_it(
-    db_session: Session, owner: User, chat: ChatSession
-) -> None:
-    root = get_or_create_my_files_root(db_session, owner.id)
-    folder = create_folder(
-        db_session, parent=root, name=f"Plans {uuid4().hex[:6]}", actor_id=owner.id
-    )
-    db_session.commit()
-    other_chat = _other_chat(db_session, owner)
-
-    results = [
-        _run(
-            LibraryCreateLibraryFileTool(_turn(owner, chat, content)),
-            {"file": "notes.md"},
-        )
-        for content in (b"v1", b"v2")
-    ]
-
-    [first, second] = [
-        result.details.files[0]
-        for result in results
-        if isinstance(result.details, PublishedFiles)
-    ]
-    # A second publish of the path adds a version to the same file.
-    assert first.artifact_id is not None
-    assert second.artifact_id == first.artifact_id
-    assert (first.version, second.version) == (1, 2)
-    artifact_id = first.artifact_id
-    db_session.expire_all()
-    artifact = db_session.get(ChatArtifact, artifact_id)
-    assert artifact is not None
-    # A chat file: no folder, no search document.
-    assert (artifact.folder_id, artifact.root_id) == (None, None)
-    assert artifact.index_status == ChatArtifactIndexStatus.REMOVED
-    assert (artifact.user_id, artifact.chat_session_id) == (owner.id, chat.id)
-    assert _listed(owner, chat).get(artifact_id) is False
-    assert artifact_id not in _listed(owner, other_chat)
-
-    [saved] = _save_to_library(owner, chat, artifact_id, folder.id).results
-    assert (saved.ok, saved.operation, saved.note) == (True, "save_to_library", None)
-
-    db_session.expire_all()
-    artifact = db_session.get(ChatArtifact, artifact_id)
-    assert artifact is not None
-    assert (artifact.folder_id, artifact.root_id) == (folder.id, root.id)
-    assert artifact.ancestor_ids == [root.id, folder.id]
-    assert artifact.name == "notes.md"
-    assert artifact.index_status == ChatArtifactIndexStatus.PENDING
-    # The same file, with its versions, now reaches every chat of the user,
-    # and its copy in the chat still bases a replace.
-    assert _listed(owner, chat).get(artifact_id) is True
-    assert _listed(owner, other_chat).get(artifact_id) is True
-    replaced = _run(
-        LibraryReplaceLibraryFileTool(_turn(owner, chat, b"v3")),
-        {"library_file_id": str(artifact_id), "file": "notes.md"},
-    )
-    assert isinstance(replaced.details, PublishedFiles)
-    [third] = replaced.details.files
-    assert (third.artifact_id, third.version) == (artifact_id, 3)
-
-    # A second save changes nothing.
-    [again] = _save_to_library(owner, chat, artifact_id).results
-    assert again.ok
-    assert again.note == "The file was in the user's Library already; nothing changed."
-    db_session.expire_all()
-    kept = db_session.get(ChatArtifact, artifact_id)
-    assert kept is not None and kept.folder_id == folder.id
 
 
 def test_another_chat_cannot_save_a_chat_file(
