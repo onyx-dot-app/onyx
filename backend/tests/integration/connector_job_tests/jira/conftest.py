@@ -7,7 +7,7 @@ import pytest
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.models import InputType
 from onyx.db.enums import AccessType
-from tests.daily.connectors.jira.issue_grant_fixture import PROJECT_KEY
+from tests.daily.connectors.jira.issue_grant_fixture import PROJECT_KEY, SITE
 from tests.integration.common_utils.managers.cc_pair import CCPairManager
 from tests.integration.common_utils.managers.connector import ConnectorManager
 from tests.integration.common_utils.managers.credential import CredentialManager
@@ -29,7 +29,6 @@ JiraTestEnvSetupTuple = tuple[
 
 @pytest.fixture()
 def jira_test_env_setup() -> Generator[JiraTestEnvSetupTuple]:
-    jira_base_url = os.environ["JIRA_BASE_URL"]
     jira_user_email = os.environ["JIRA_USER_EMAIL"]
     jira_api_token = os.environ["JIRA_API_TOKEN"]
 
@@ -49,7 +48,7 @@ def jira_test_env_setup() -> Generator[JiraTestEnvSetupTuple]:
         input_type=InputType.POLL,
         source=DocumentSource.JIRA,
         connector_specific_config={
-            "jira_base_url": jira_base_url,
+            "jira_base_url": SITE,
             "project_key": PROJECT_KEY,
         },
         access_type=AccessType.SYNC,
@@ -63,7 +62,10 @@ def jira_test_env_setup() -> Generator[JiraTestEnvSetupTuple]:
     )
     before = datetime.now(tz=timezone.utc)
     CCPairManager.wait_for_indexing_completion(
-        cc_pair=cc_pair, after=before, user_performing_action=admin_user
+        cc_pair=cc_pair,
+        after=before,
+        user_performing_action=admin_user,
+        fail_on_repeated_error=True,
     )
 
     yield admin_user, credential, connector, cc_pair
