@@ -1572,9 +1572,10 @@ publishes.
     tag). The body is capped at 25 MB. A push calls
     `backend/onyx/skills/marketplace/sync.py:request_marketplace_sync_after_push`,
     which also sets `marketplace_sync_rerun:{id}`. A run reads that key after
-    it deletes its running key and releases the lock, so a push either left
-    the key for this run or sees no sync and queues one; the run queues one
-    more `full` run only if no run is queued. A run that raises runs no push
+    it releases the lock. With the key set, the next run is `full` (a
+    continuation too), and a run with no continuation queues one, even if the
+    push queued a task: that task can find the lock held and quit. A push after
+    the read sees no sync and queues one. A run that raises runs no push
     rerun. Before a delete,
     `backend/onyx/skills/marketplace/push_webhook.py:push_hook_cleanup` reads the hook
     and the login's GitHub authorization, because a user delete can remove
