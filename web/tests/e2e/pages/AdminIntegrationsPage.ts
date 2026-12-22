@@ -392,8 +392,12 @@ export class AdminIntegrationsPage {
   async giveToUser(name: string, email: string): Promise<void> {
     await this.openIntegration(name);
     await new AdminIntegrationDetailPage(this.page).openTab("Configuration");
-    await this.page.getByPlaceholder("Add users", { exact: true }).fill(email);
+    await this.page
+      .getByPlaceholder("Add users and groups", { exact: true })
+      .fill(email);
     await this.page.getByRole("option", { name: email }).click();
+    // The list stays open for more picks and covers the section.
+    await this.page.keyboard.press("Escape");
     const response = this.page.waitForResponse(
       (candidate) =>
         /\/api\/admin\/integrations\/\d+\/availability$/.test(
@@ -406,7 +410,7 @@ export class AdminIntegrationsPage {
     expect((await response).ok()).toBeTruthy();
     await expect(
       this.page
-        .getByRole("group", { name: "Users", exact: true })
+        .getByRole("table", { name: "Access", exact: true })
         .getByText(email, { exact: true })
     ).toBeVisible();
   }

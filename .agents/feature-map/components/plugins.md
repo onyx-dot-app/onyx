@@ -169,26 +169,26 @@ Group or user restriction needs EE.
   section has no Save, Cancel or unsaved guard, the stored access is empty
   (Available for a global manager, Off for a scoped one), and Required, for
   everyone and for each group, is off while one organization account signs
-  in after Add. It holds the access for everyone (a disabled select unless
-  `access_scope.can_set_company_access`), Groups and Users. Both are one
-  `IntegrationAccessFields:AccessList`: a label, a slot one pill row tall
-  that holds opal `Tag`s or the empty text, and an `AddPeoplePicker` below.
-  A group pill reads "Sales · Available" and opens a `Dropdown` picker of
-  Restricted, Available and Required; its remove button drops the setting.
-  The groups that `access_scope.group_ids` allows, from
+  in after Add. It uses the share dialogs' layout (`SharePeoplePicker`,
+  `ShareScopeRow`, `ShareAccessTable` in `web/src/sections/modals/`): one add
+  field for groups and users, the access for everyone as the general-access
+  row (Only those invited is Off; Anyone in your organization has an
+  Available or Required menu; read-only unless
+  `access_scope.can_set_company_access`), then one row for each group setting
+  (a menu of Restricted, Available and Required, and Remove Access, which drops
+  the setting) and each user grant (Remove Access only). The groups that
+  `access_scope.group_ids` allows, from
   `GET /manage/user-groups/minimal?manageable_for=manage:actions` (none
-  without EE, which hides Groups), can be added. A user pill
-  is the email, for each stored or staged grant (`AddPeoplePicker`, from
+  without EE), can be added; users come from
   `GET /users?manageable_for=manage:actions`: a scoped manager gets itself
-  and the members of the groups it manages; shown only while the access for
-  everyone or a group is Restricted, or a grant is stored or staged). A
-  scoped manager sees the group pills and user grants outside its scope
+  and the members of the groups it manages. A scoped manager sees the group
+  rows and user grants outside its scope
   read-only, with no remove or menu, and Save keeps them. Save sends
   `PUT /admin/integrations/{id}/availability` `{state, group_settings,
   added_user_ids, removed_user_ids}` in one write, with only this admin's
   own changes (`state` only when Everyone changed). A user who can see the
   integration but cannot manage it gets the section read-only: the same group
-  and user pills, with no Save and no user or group fetch. While the setup is not done (any `setup_reason`), the server refuses a
+  and user rows, with no Save and no user or group fetch. While the setup is not done (any `setup_reason`), the server refuses a
   change that gives more access than the saved access
   (`integrations/service.py:set_availability__no_commit`), and the section
   mirrors it with one pure check of the whole draft with each edit
@@ -196,9 +196,9 @@ Group or user restriction needs EE.
   prop of `IntegrationAccessFields`): an Everyone or group choice that makes the
   draft give more access (a group with no setting of its own has the stored
   Everyone setting before and the draft one after) is off with a tooltip, a group
-  remove that would do so has no remove button, a new group starts Restricted
-  when Available would, and a user with no saved grant is off in the user picker
-  (`AddPeoplePicker` `userBlockedReason`). The detail page `/admin/integrations/[id]` edits
+  remove that would do so has no Remove Access, a new group starts Restricted
+  when Available would, and a user with no saved grant is off in the add field
+  (`SharePeoplePicker` `userBlockedReason`). The detail page `/admin/integrations/[id]` edits
   the name in place in the page title (`CustomizePanel` `onTitleSave`, the
   opal `SettingsLayouts.Header` trail title through `Content` `onTitleSave`:
   Save or Enter saves, Cancel, Esc or a click away cancels, and the error of

@@ -86,6 +86,51 @@ const reports = makeIntegration({
   }),
 });
 
+const SHARE = messages.chat.modals.share;
+/** A menu's open list carries its label too: match only the trigger. */
+const TRIGGER = { selector: ":not([role=listbox])" };
+/** The scope menu of Access: Only those invited (Restricted) or Anyone in
+ * your organization. */
+const scopeOf = (name: string) => `Access of ${name}`;
+/** The level for everyone, beside the scope while it is not Restricted. */
+const levelOf = (name: string) => `Access of ${name} for everyone`;
+
+/** The access for everyone, as Restricted, Available or Required. */
+function accessValue(name: string): string {
+  if (
+    screen.getByLabelText(scopeOf(name), TRIGGER).textContent ===
+    SHARE.scope.invitedOnly.label
+  )
+    return "Restricted";
+  return screen.getByLabelText(levelOf(name), TRIGGER).textContent ?? "";
+}
+
+/** Sets the access for everyone through the scope and level menus. */
+async function setAccess(
+  user: ReturnType<typeof setupUser>,
+  name: string,
+  value: "Restricted" | "Available" | "Required"
+): Promise<void> {
+  if (value === "Restricted") {
+    await user.click(screen.getByRole("button", { name: scopeOf(name) }));
+    await user.click(
+      screen.getByRole("option", { name: SHARE.scope.invitedOnly.label })
+    );
+    return;
+  }
+  if (!screen.queryByRole("button", { name: levelOf(name) })) {
+    await user.click(screen.getByRole("button", { name: scopeOf(name) }));
+    await user.click(
+      screen.getByRole("option", { name: SHARE.scope.organization.label })
+    );
+  }
+  if (accessValue(name) === value) return;
+  await user.click(screen.getByRole("button", { name: levelOf(name) }));
+  await user.click(
+    screen.getByRole("option", { name: new RegExp(`^${value}`) })
+  );
+}
+
 function mockList(extra: Parameters<typeof mockFetch>[0] = {}) {
   return mockFetch({
     "/api/admin/integrations": [linear, reports],
@@ -266,9 +311,11 @@ test("a scoped manager sees the starting access read-only on a catalog setup, an
   render(<IntegrationsPage />);
 
   await screen.findByRole("heading", { level: 1, name: "Set up Notion" });
-  const access = screen.getByRole("combobox", { name: "Access of Notion" });
-  expect(access).toHaveValue("Restricted");
-  expect(access).toBeDisabled();
+  // The access for everyone reads as text, with no menu.
+  expect(accessValue("Notion")).toBe("Restricted");
+  expect(
+    screen.queryByRole("button", { name: scopeOf("Notion") })
+  ).not.toBeInTheDocument();
   await setupUser().click(
     screen.getByRole("button", { name: new RegExp(`^${catalogCopy.submit}$`) })
   );
@@ -437,16 +484,13 @@ test("a setup offers Required, except for one account that signs in after the se
   mockList({ "/api/integrations/catalog": [NOTION_ENTRY] });
   render(<CatalogSetupPage catalogKey="notion" from="admin" />);
   const user = setupUser();
-  const access = await screen.findByRole("combobox", {
-    name: "Access of Notion",
-  });
-  await user.click(access);
-  await user.click(screen.getByRole("option", { name: /^Required/ }));
-  expect(access).toHaveValue("Required");
+  await screen.findByRole("button", { name: scopeOf("Notion") });
+  await setAccess(user, "Notion", "Required");
+  expect(accessValue("Notion")).toBe("Required");
 
   await user.click(screen.getByRole("tab", { name: "Organization" }));
-  expect(access).toHaveValue("Available");
-  await user.click(access);
+  expect(accessValue("Notion")).toBe("Available");
+  await user.click(screen.getByRole("button", { name: levelOf("Notion") }));
   expect(screen.getByRole("option", { name: /^Required/ })).toHaveAttribute(
     "aria-disabled",
     "true"
@@ -470,11 +514,10 @@ test("a setup gives the groups and the users of Access with Add, with no Save of
   const section = within(
     await screen.findByRole("region", { name: copy.access.title })
   );
-  await user.click(section.getByPlaceholderText(copy.access.groups.add));
+  await user.type(section.getByPlaceholderText(copy.access.add), "Sales");
   await user.click(await screen.findByRole("option", { name: /^Sales/ }));
-  await user.click(section.getByRole("combobox", { name: "Access of Notion" }));
-  await user.click(screen.getByRole("option", { name: /^Restricted/ }));
-  await user.type(section.getByPlaceholderText(copy.access.users.add), "ana");
+  await setAccess(user, "Notion", "Restricted");
+  await user.type(section.getByPlaceholderText(copy.access.add), "ana");
   await user.click(
     await screen.findByRole("option", { name: /ana@example.com/ })
   );
@@ -522,7 +565,7 @@ test("a failed setup shows its error in the Sign-in section, above Access", asyn
   ).toBeTruthy();
   expect(
     error.compareDocumentPosition(
-      screen.getByRole("combobox", { name: "Access of Notion" })
+      screen.getByLabelText(scopeOf("Notion"), TRIGGER)
     ) & Node.DOCUMENT_POSITION_FOLLOWING
   ).toBeTruthy();
 });
@@ -846,9 +889,7 @@ test("a setup shows the details, the Apps, the sign-in and the access in that or
   });
   const apps = screen.getByRole("button", { name: /2 apps/ });
   const method = screen.getByRole("tab", { name: "Organization" });
-  const access = screen.getByRole("combobox", {
-    name: "Access of Google Workspace",
-  });
+  const access = screen.getByLabelText(scopeOf("Google Workspace"), TRIGGER);
   const follows = (first: Element, second: Element) =>
     first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING;
   expect(follows(name, apps)).toBeTruthy();
@@ -877,9 +918,10 @@ test("a setup with its own client ends with an Advanced section after Access", a
   render(<IntegrationsPage />);
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
 
-  const access = await screen.findByRole("combobox", {
-    name: "Access of Google Workspace",
-  });
+  const access = await screen.findByLabelText(
+    scopeOf("Google Workspace"),
+    TRIGGER
+  );
   // Onyx's own client has nothing to set under Advanced.
   expect(
     screen.queryByRole("region", { name: copy.add.advanced })

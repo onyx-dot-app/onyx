@@ -10514,26 +10514,19 @@
         "title": "Access",
         "description": "Who in the organization can connect this integration.",
         "select": "Access of {name}",
+        "availability": "Access of {name} for everyone",
         "saved": "Saved the access of {name}.",
         "saveFailed": "Could not save the access.",
         "off": "Only the groups and users you add can connect it.",
         "available": "Members can connect it.",
         "required": "Each member must connect it before they can use chat.",
         "needsSetup": "Finish the setup first.",
-        "everyone": "Access",
+        "add": "Add users and groups",
         "groups": {
-          "title": "Groups",
-          "description": "Each group follows the Access setting above. Give a group its own setting to make the integration more or less available to its members.",
-          "empty": "No group settings.",
-          "add": "Add groups",
-          "item": "{name} · {setting}",
           "select": "Setting for {name}"
         },
         "users": {
-          "title": "Users",
-          "description": "Users you add here can always connect it.",
-          "empty": "No users.",
-          "add": "Add users"
+          "select": "Setting for {name}"
         },
         "summary": "{state}{groups, plural, =0 {} one { · # group setting} other { · # group settings}}{users, plural, =0 {} one { · # user} other { · # users}}",
         "edit": "Edit Access",
@@ -13442,14 +13435,8 @@
           "groupSuggestion": {
             "description": "Group"
           },
-          "permissionMenu": {
-            "ariaLabel": "Select staged permission"
-          },
           "searchInput": {
             "placeholder": "Add users, groups, and accounts"
-          },
-          "sharedTag": {
-            "label": "Shared"
           }
         },
         "cancelButton": {
@@ -16885,13 +16872,13 @@
         },
         "installation": {
           "title": "Installation",
-          "description": "Choose how this skill is installed for everyone with access."
+          "description": "Choose how this skill is installed for everyone with access.",
+          "defaultShort": "Default ({policy})"
         },
         "description": "Choose who can use this skill and how it is installed.",
         "accessTitle": "Who can access",
         "peopleTitle": "People with access",
         "published": {
-          "title": "Organization",
           "description": "Published. Everyone in the organization can use this skill.",
           "reviewDescription": "Everyone in the organization can use this skill after an admin approves it.",
           "draftDescription": "Everyone in the organization can use this skill after you publish it."
@@ -16923,7 +16910,8 @@
           "remove": "Remove {name}",
           "settingOnly": "Group setting only",
           "section": "Install for {name}",
-          "sameAsEveryone": "Same as everyone"
+          "sameAsEveryone": "Same as everyone",
+          "installSummary": "Install: {setting}"
         },
         "plugin": {
           "installation": {
@@ -16949,7 +16937,6 @@
         "retry": "Try again",
         "publishActionLoadFailed": "Onyx could not check what a publish does, so this skill cannot be published yet.",
         "groupSharesLocked": "This skill is shared with a group you do not manage, so you cannot change its group shares. Ask an organization-wide skill manager.",
-        "generalAccessTitle": "General access",
         "privateDescription": "Only the people with access can use it.",
         "pendingReview": {
           "title": "Waiting for admin review",
@@ -17125,6 +17112,7 @@
       "shareTitle": "{count, plural, one {Update Access for # Skill} other {Update Access for # Skills}}",
       "shareDescription": "Apply these changes to every selected skill. Settings left unchanged keep their current values.",
       "unchanged": "Keep unchanged",
+      "installUnchanged": "Install: unchanged",
       "everyone": "Everyone in the organization",
       "addAccessDescription": "Add these people and groups to every selected skill. People and groups you list get the chosen permission. Everyone else keeps their current access.",
       "apply": "{count, plural, one {Apply to # skill} other {Apply to # skills}}",

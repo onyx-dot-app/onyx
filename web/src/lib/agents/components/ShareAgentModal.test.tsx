@@ -36,47 +36,50 @@ jest.mock("@/providers/UserProvider", () => ({
 }));
 
 jest.mock("@/lib/agents/hooks", () => ({
-  useAgent: jest.fn(() => ({
-    agent: {
-      admin_count: 1,
-      attached_document_count: 0,
-      builtin_persona: false,
-      datetime_aware: false,
-      default_model_configuration_id: null,
-      description: "Test agent",
-      display_priority: null,
-      document_sets: [],
-      group_shares: [],
-      groups: [],
-      hierarchy_node_count: 0,
-      id: 101,
-      is_featured: false,
-      is_listed: true,
-      is_public: false,
-      labels: [],
-      name: "Demo Agent",
-      owner: {
-        email: "owner@example.com",
-        id: "owner-id",
-      },
-      owner_group: null,
-      ownership_vacant: false,
-      public_permission: "VIEWER",
-      replace_base_system_prompt: false,
-      search_start_date: null,
-      sharing_status: "PRIVATE",
-      starter_messages: null,
-      system_prompt: null,
-      task_prompt: null,
-      tool_ids: [],
-      tools: [],
-      uploaded_image_id: undefined,
-      user_file_ids: [],
-      user_permission: "OWNER",
-      user_shares: [],
-      users: [],
-      ...mockAgentOverride,
-    },
+  useAgent: jest.fn((agentId: number | null) => ({
+    agent:
+      agentId === null
+        ? null
+        : {
+            admin_count: 1,
+            attached_document_count: 0,
+            builtin_persona: false,
+            datetime_aware: false,
+            default_model_configuration_id: null,
+            description: "Test agent",
+            display_priority: null,
+            document_sets: [],
+            group_shares: [],
+            groups: [],
+            hierarchy_node_count: 0,
+            id: 101,
+            is_featured: false,
+            is_listed: true,
+            is_public: false,
+            labels: [],
+            name: "Demo Agent",
+            owner: {
+              email: "owner@example.com",
+              id: "owner-id",
+            },
+            owner_group: null,
+            ownership_vacant: false,
+            public_permission: "VIEWER",
+            replace_base_system_prompt: false,
+            search_start_date: null,
+            sharing_status: "PRIVATE",
+            starter_messages: null,
+            system_prompt: null,
+            task_prompt: null,
+            tool_ids: [],
+            tools: [],
+            uploaded_image_id: undefined,
+            user_file_ids: [],
+            user_permission: "OWNER",
+            user_shares: [],
+            users: [],
+            ...mockAgentOverride,
+          },
     refresh: jest.fn(() => mockRefresh()),
   })),
   useLabels: jest.fn(() => ({
@@ -141,5 +144,42 @@ describe("ShareAgentModal", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Admins")).toBeInTheDocument();
     expect(screen.getByText("Only those invited")).toBeInTheDocument();
+  });
+
+  it("keeps the add field valid and group rows read-only without group sharing", async () => {
+    // The viewer owns the agent but lacks MANAGE_AGENTS, so the server
+    // refuses group share changes and the picker offers no groups.
+    mockAgentOverride = {
+      group_shares: [
+        { group_id: 7, group_name: "Sales", permission: "VIEWER" },
+      ],
+    };
+
+    renderShareAgentModal();
+
+    expect(await screen.findByText("Sales")).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: "Add users, groups, and accounts" })
+    ).not.toHaveAttribute("aria-invalid", "true");
+    expect(
+      screen.queryByRole("button", { name: "Update access for Sales" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the organization access level only when the organization has access", async () => {
+    renderShareAgentModal();
+
+    expect(await screen.findByText("Only those invited")).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Change organization permission")
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the creator as the owner of a new agent", async () => {
+    renderShareAgentModal({ agentId: undefined });
+
+    expect(
+      await screen.findByText("owner@example.com (you)")
+    ).toBeInTheDocument();
   });
 });

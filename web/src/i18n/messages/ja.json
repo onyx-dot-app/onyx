@@ -10514,26 +10514,19 @@
         "title": "アクセス",
         "description": "組織内でこの連携を接続できるユーザー。",
         "select": "{name} のアクセス",
+        "availability": "全員に対する {name} のアクセス",
         "saved": "{name} のアクセスを保存しました。",
         "saveFailed": "アクセスを保存できませんでした。",
         "off": "追加したグループとユーザーだけが接続できます。",
         "available": "メンバーは接続できます。",
         "required": "各メンバーはチャットを使う前に接続する必要があります。",
         "needsSetup": "先にセットアップを完了してください。",
-        "everyone": "アクセス",
+        "add": "ユーザーとグループを追加",
         "groups": {
-          "title": "グループ",
-          "description": "各グループは上のアクセス設定に従います。グループに独自の設定を指定すると、そのメンバーに対するインテグレーションの利用範囲を広げたり狭めたりできます。",
-          "empty": "グループの設定はありません。",
-          "add": "グループを追加",
-          "item": "{name} · {setting}",
           "select": "{name} の設定"
         },
         "users": {
-          "title": "ユーザー",
-          "description": "ここで追加したユーザーはいつでも接続できます。",
-          "empty": "ユーザーはいません。",
-          "add": "ユーザーを追加"
+          "select": "{name} の設定"
         },
         "summary": "{state}{groups, plural, =0 {} other { · グループ設定 # 件}}{users, plural, =0 {} other { · ユーザー # 人}}",
         "edit": "アクセスを編集",
@@ -13442,14 +13435,8 @@
           "groupSuggestion": {
             "description": "グループ"
           },
-          "permissionMenu": {
-            "ariaLabel": "設定する権限を選択"
-          },
           "searchInput": {
             "placeholder": "ユーザー、グループ、アカウントを追加"
-          },
-          "sharedTag": {
-            "label": "共有済み"
           }
         },
         "cancelButton": {
@@ -16885,13 +16872,13 @@
         },
         "installation": {
           "title": "インストール",
-          "description": "アクセス権を持つ全員に対するスキルのインストール方法を選択します。"
+          "description": "アクセス権を持つ全員に対するスキルのインストール方法を選択します。",
+          "defaultShort": "デフォルト ({policy})"
         },
         "description": "このスキルを使用できるユーザーとインストール方法を選択します。",
         "accessTitle": "アクセス範囲",
         "peopleTitle": "アクセスできるユーザー",
         "published": {
-          "title": "組織",
           "description": "公開済み。組織内の全員がこのスキルを使用できます。",
           "reviewDescription": "管理者が承認すると、組織の全員がこのスキルを使用できます。",
           "draftDescription": "公開すると、組織内の全員がこのスキルを使用できます。"
@@ -16923,7 +16910,8 @@
           "remove": "{name} を削除",
           "settingOnly": "グループ設定のみ",
           "section": "{name} のインストール",
-          "sameAsEveryone": "全員と同じ"
+          "sameAsEveryone": "全員と同じ",
+          "installSummary": "インストール: {setting}"
         },
         "plugin": {
           "installation": {
@@ -16949,7 +16937,6 @@
         "retry": "再試行",
         "publishActionLoadFailed": "Onyx が公開の動作を確認できなかったため、このスキルはまだ公開できません。",
         "groupSharesLocked": "このスキルは管理していないグループと共有されているため、グループの共有を変更できません。組織全体のスキル管理者に依頼してください。",
-        "generalAccessTitle": "一般的なアクセス",
         "privateDescription": "アクセス権を持つユーザーのみが使用できます。",
         "pendingReview": {
           "title": "管理者のレビュー待ち",
@@ -17125,6 +17112,7 @@
       "shareTitle": "{count, plural, one {# 件のスキルのアクセス権を更新} other {# 件のスキルのアクセス権を更新}}",
       "shareDescription": "選択したすべてのスキルに変更を適用します。変更しない設定は現在の値を維持します。",
       "unchanged": "変更しない",
+      "installUnchanged": "インストール: 変更なし",
       "everyone": "組織内の全員",
       "addAccessDescription": "選択したすべてのスキルに、これらのユーザーとグループを追加します。指定したユーザーとグループには選択した権限が設定されます。それ以外のユーザーの現在のアクセス権は変わりません。",
       "apply": "{count, plural, one {# 件のスキルに適用} other {# 件のスキルに適用}}",

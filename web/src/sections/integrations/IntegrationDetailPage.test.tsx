@@ -229,6 +229,89 @@ test("shows the overview with no on/off switch", async () => {
 const USERS =
   "/api/users?include_api_keys=false&manageable_for=manage%3Aactions";
 
+type Queries = Pick<
+  typeof screen,
+  | "getByRole"
+  | "queryByRole"
+  | "findByRole"
+  | "getByLabelText"
+  | "getByPlaceholderText"
+  | "queryByPlaceholderText"
+  | "findByPlaceholderText"
+>;
+
+/** The scope menu of Access: Only those invited (Restricted) or Anyone in
+ * your organization. */
+const SCOPE = "Access of Linear";
+/** The level for everyone, beside the scope while it is not Restricted. */
+const LEVEL = "Access of Linear for everyone";
+const PRIVATE = messages.chat.modals.share.scope.invitedOnly.label;
+const PUBLIC = messages.chat.modals.share.scope.organization.label;
+const REMOVE = messages.chat.modals.share.permissionMenu.removeAccess.label;
+
+const rowMenu = (name: string) => `Setting for ${name}`;
+/** A menu's open list carries its label too: match only the trigger. */
+const TRIGGER = { selector: ":not([role=listbox])" };
+
+/** The access for everyone, as Restricted, Available or Required. */
+function accessValue(view: Queries = screen): string {
+  const scope = view.getByLabelText(SCOPE, TRIGGER);
+  if (scope.textContent === PRIVATE) return "Restricted";
+  return view.getByLabelText(LEVEL, TRIGGER).textContent ?? "";
+}
+
+/** Sets the access for everyone through the scope and level menus. */
+async function setAccess(
+  u: ReturnType<typeof user>,
+  value: "Restricted" | "Available" | "Required",
+  view: Queries = screen
+) {
+  if (value === "Restricted") {
+    await u.click(view.getByRole("button", { name: SCOPE }));
+    await u.click(screen.getByRole("option", { name: PRIVATE }));
+    return;
+  }
+  if (!view.queryByRole("button", { name: LEVEL })) {
+    await u.click(view.getByRole("button", { name: SCOPE }));
+    await u.click(screen.getByRole("option", { name: PUBLIC }));
+  }
+  if (accessValue(view) === value) return;
+  await u.click(view.getByRole("button", { name: LEVEL }));
+  await u.click(screen.getByRole("option", { name: new RegExp(`^${value}`) }));
+}
+
+/** Picks a level in the menu of a group or a user row. */
+async function setRow(
+  u: ReturnType<typeof user>,
+  name: string,
+  value: string,
+  view: Queries = screen
+) {
+  await u.click(view.getByRole("button", { name: rowMenu(name) }));
+  await u.click(screen.getByRole("option", { name: new RegExp(`^${value}`) }));
+}
+
+/** Removes a group setting or a user grant through its row menu. */
+async function removeRow(
+  u: ReturnType<typeof user>,
+  name: string,
+  view: Queries = screen
+) {
+  await u.click(await view.findByRole("button", { name: rowMenu(name) }));
+  await u.click(screen.getByRole("option", { name: REMOVE }));
+}
+
+/** Adds a user or a group through the one people picker. */
+async function addPerson(
+  u: ReturnType<typeof user>,
+  text: string,
+  option: RegExp,
+  view: Queries = screen
+) {
+  await u.type(await view.findByPlaceholderText(copy.access.add), text);
+  await u.click(await screen.findByRole("option", { name: option }));
+}
+
 test("Configuration holds who gets the integration, and Save stores it in one request", async () => {
   mockGlobalHolder = true;
   const fetchMock = mockFetch({
@@ -248,21 +331,22 @@ test("Configuration holds who gets the integration, and Save stores it in one re
   open("configuration");
   const view = await inPanel();
 
-  await u.click(
-    await view.findByRole("combobox", { name: "Access of Linear" })
-  );
+  await u.click(await view.findByRole("button", { name: SCOPE }));
+  expect(
+    (await screen.findAllByRole("option")).map((option) => option.textContent)
+  ).toEqual([PRIVATE, PUBLIC]);
+  await u.keyboard("{Escape}");
+  await u.click(view.getByRole("button", { name: LEVEL }));
   expect(
     (await screen.findAllByRole("option")).map((option) => option.textContent)
   ).toEqual([
-    `Restricted${copy.access.off}`,
     `Available${copy.access.available}`,
     `Required${copy.access.required}`,
   ]);
   await u.click(screen.getByRole("option", { name: /^Required/ }));
-  await u.click(view.getByRole("button", { name: /^Remove Sales/ }));
-  await u.click(view.getByRole("button", { name: "Remove bo@example.com" }));
-  await u.type(view.getByPlaceholderText(copy.access.users.add), "ana");
-  await u.click(await screen.findByRole("option", { name: /ana@example.com/ }));
+  await removeRow(u, "Sales", view);
+  await removeRow(u, "bo@example.com", view);
+  await addPerson(u, "ana", /ana@example.com/, view);
   // Nothing saves before Save.
   expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(
     false
@@ -325,10 +409,7 @@ test("the Access footer shows only with a change, and Cancel restores the saved 
   open("configuration");
   const view = await inPanel();
   const access = await view.findByRole("region", { name: copy.access.title });
-  const policy = within(access).getByRole("combobox", {
-    name: "Access of Linear",
-  });
-  const saved = (policy as HTMLInputElement).value;
+  const saved = accessValue(within(access));
   const footerButtons = () =>
     [copy.add.cancel, "Save the access"].map((name) =>
       within(access).queryByRole("button", { name })
@@ -336,15 +417,14 @@ test("the Access footer shows only with a change, and Cancel restores the saved 
   // A clean card has no footer and ends after its fields.
   expect(footerButtons()).toEqual([null, null]);
 
-  await u.click(policy);
-  await u.click(screen.getByRole("option", { name: /^Required/ }));
-  expect(policy).toHaveValue("Required");
+  await setAccess(u, "Required", within(access));
+  expect(accessValue(within(access))).toBe("Required");
   expect(
     within(access).getByRole("button", { name: "Save the access" })
   ).toBeEnabled();
   await u.click(within(access).getByRole("button", { name: copy.add.cancel }));
 
-  expect(policy).toHaveValue(saved);
+  expect(accessValue(within(access))).toBe(saved);
   expect(footerButtons()).toEqual([null, null]);
   expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(
     false
@@ -370,18 +450,17 @@ test("a scoped manager changes only the groups and users in scope, and reads the
   open("configuration");
   const view = await inPanel();
 
-  await u.click(await view.findByPlaceholderText(copy.access.groups.add));
+  await u.click(await view.findByPlaceholderText(copy.access.add));
   expect(
     (await screen.findAllByRole("option")).map((option) => option.textContent)
   ).toEqual([
     `Sales${messages.chat.modals.share.addPeople.groupSuggestion.description}`,
   ]);
-  expect(
-    view.getByRole("combobox", { name: "Access of Linear" })
-  ).toBeDisabled();
+  // The access for everyone reads as text, with no menu.
+  expect(view.getByLabelText(SCOPE, TRIGGER)).toHaveTextContent(PRIVATE);
+  expect(view.queryByRole("button", { name: SCOPE })).not.toBeInTheDocument();
   await u.click(screen.getByRole("option", { name: /^Sales/ }));
-  await u.click(view.getByRole("button", { name: /^Sales · / }));
-  await u.click(screen.getByRole("option", { name: /^Available/ }));
+  await setRow(u, "Sales", "Available", view);
   await u.click(view.getByRole("button", { name: "Save the access" }));
 
   await waitFor(() =>
@@ -424,28 +503,26 @@ test("a scoped manager reads the groups and users out of scope and cannot change
 
   await waitFor(() =>
     expect(
-      view.getByRole("button", { name: "Remove bo@example.com" })
+      view.getByRole("button", { name: rowMenu("bo@example.com") })
     ).toBeInTheDocument()
   );
+  // An out-of-scope user or group reads as text: no menu, so no remove.
   expect(
-    view.queryByRole("button", { name: "Remove al@example.com" })
+    view.queryByRole("button", { name: rowMenu("al@example.com") })
   ).not.toBeInTheDocument();
   expect(view.getByText("al@example.com")).toBeInTheDocument();
-  // An out-of-scope group is a static pill: no menu and no remove.
+  expect(view.getByLabelText(rowMenu("Ops"), TRIGGER)).toHaveTextContent(
+    "Restricted"
+  );
   expect(
-    view.getByText("Ops · Restricted").closest(".opal-tag")
-  ).not.toBeNull();
-  expect(
-    view.queryByRole("button", { name: /^Ops · / })
+    view.queryByRole("button", { name: rowMenu("Ops") })
   ).not.toBeInTheDocument();
-  expect(
-    view.queryByRole("button", { name: /^Remove Ops/ })
-  ).not.toBeInTheDocument();
-  expect(view.getByRole("button", { name: /^Remove Sales/ })).toBeEnabled();
+  await u.click(view.getByRole("button", { name: rowMenu("Sales") }));
+  expect(screen.getByRole("option", { name: REMOVE })).toBeInTheDocument();
+  await u.keyboard("{Escape}");
 
-  await u.click(view.getByRole("button", { name: "Remove bo@example.com" }));
-  await u.click(view.getByRole("button", { name: /^Sales · / }));
-  await u.click(screen.getByRole("option", { name: /^Available/ }));
+  await removeRow(u, "bo@example.com", view);
+  await setRow(u, "Sales", "Available", view);
   await u.click(view.getByRole("button", { name: "Save the access" }));
 
   await waitFor(() =>
@@ -479,14 +556,10 @@ test("a group-only Save keeps the access for everyone that another admin changed
   rerender(
     <IntegrationAccessSection integration={makeDetail({ state: "off" })} />
   );
-  expect(
-    screen.getByRole("combobox", { name: "Access of Linear" })
-  ).toHaveValue("Restricted");
+  expect(accessValue()).toBe("Restricted");
 
-  await u.click(screen.getByPlaceholderText(copy.access.groups.add));
-  await u.click(await screen.findByRole("option", { name: /^Sales/ }));
-  await u.click(screen.getByRole("button", { name: /^Sales · / }));
-  await u.click(screen.getByRole("option", { name: /^Available/ }));
+  await addPerson(u, "Sales", /^Sales/);
+  await setRow(u, "Sales", "Available");
   await u.click(screen.getByRole("button", { name: "Save the access" }));
 
   await waitFor(() =>
@@ -515,11 +588,10 @@ test("a group added under Access is Available, so Save works at once", async () 
     <IntegrationAccessSection integration={makeDetail({ state: "off" })} />
   );
 
-  await u.click(screen.getByPlaceholderText(copy.access.groups.add));
-  await u.click(await screen.findByRole("option", { name: /^Sales/ }));
+  await addPerson(u, "Sales", /^Sales/);
   expect(
-    screen.getByRole("button", { name: "Sales · Available" })
-  ).toBeInTheDocument();
+    screen.getByRole("button", { name: rowMenu("Sales") })
+  ).toHaveTextContent("Available");
   await u.click(screen.getByRole("button", { name: "Save the access" }));
 
   await waitFor(() =>
@@ -560,11 +632,8 @@ test("a Save sends only this admin's group and user edits over a refetch", async
   const { rerender } = render(
     <IntegrationAccessSection integration={stored} />
   );
-  await u.click(screen.getByRole("button", { name: /^Sales · / }));
-  await u.click(screen.getByRole("option", { name: /^Available/ }));
-  await u.click(
-    await screen.findByRole("button", { name: "Remove bo@example.com" })
-  );
+  await setRow(u, "Sales", "Available");
+  await removeRow(u, "bo@example.com");
 
   // A refetch brings the changes of another admin.
   rerender(
@@ -583,11 +652,11 @@ test("a Save sends only this admin's group and user edits over a refetch", async
     />
   );
   expect(
-    screen.getByRole("button", { name: "Ops · Available" })
-  ).toBeInTheDocument();
+    screen.getByRole("button", { name: rowMenu("Ops") })
+  ).toHaveTextContent("Available");
   expect(
-    screen.getByRole("button", { name: "Sales · Available" })
-  ).toBeInTheDocument();
+    screen.getByRole("button", { name: rowMenu("Sales") })
+  ).toHaveTextContent("Available");
   expect(screen.queryByText("bo@example.com")).not.toBeInTheDocument();
   expect(screen.getByText("al@example.com")).toBeInTheDocument();
   await u.click(screen.getByRole("button", { name: "Save the access" }));
@@ -624,11 +693,8 @@ test("two admins' user saves keep each other's grants", async () => {
     />
   );
   const u = user();
-  await u.click(
-    await screen.findByRole("button", { name: "Remove bo@example.com" })
-  );
-  await u.type(screen.getByPlaceholderText(copy.access.users.add), "cy");
-  await u.click(await screen.findByRole("option", { name: /cy@example.com/ }));
+  await removeRow(u, "bo@example.com");
+  await addPerson(u, "cy", /cy@example.com/);
   await u.click(screen.getByRole("button", { name: "Save the access" }));
 
   // Only this admin's own change goes out, so u2's grant stays.
@@ -661,13 +727,9 @@ test("a user removed and then added back keeps the grant", async () => {
     />
   );
   const u = user();
-  await u.click(
-    await screen.findByRole("button", { name: "Remove bo@example.com" })
-  );
-  await u.type(screen.getByPlaceholderText(copy.access.users.add), "bo");
-  await u.click(await screen.findByRole("option", { name: /bo@example.com/ }));
-  await u.click(screen.getByRole("combobox", { name: "Access of Linear" }));
-  await u.click(screen.getByRole("option", { name: /^Available/ }));
+  await removeRow(u, "bo@example.com");
+  await addPerson(u, "bo", /bo@example.com/);
+  await setAccess(u, "Available");
   await u.click(screen.getByRole("button", { name: "Save the access" }));
 
   await waitFor(() =>
@@ -682,59 +744,7 @@ test("a user removed and then added back keeps the grant", async () => {
   );
 });
 
-test.each<[string, Partial<AdminIntegrationDetail>, boolean]>([
-  ["Available", { state: "available" }, false],
-  ["Required", { state: "required" }, false],
-  ["Restricted", { state: "off" }, true],
-  [
-    "Available with a group at Restricted",
-    {
-      state: "available",
-      group_settings: [{ group_id: 3, group_name: "Sales", state: "off" }],
-    },
-    true,
-  ],
-  [
-    "Required with a user grant",
-    {
-      state: "required",
-      user_grants: [{ user_id: "u1", email: "bo@example.com" }],
-    },
-    true,
-  ],
-])(
-  "with access %s, Access shows Users only when a grant changes access",
-  async (_label, overrides, shown) => {
-    mockGlobalHolder = true;
-    const fetchMock = mockFetch({ [USERS]: [] });
-    render(<IntegrationAccessSection integration={makeDetail(overrides)} />);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(screen.queryByText(copy.access.users.title) !== null).toBe(shown);
-    expect(screen.queryByPlaceholderText(copy.access.users.add) !== null).toBe(
-      shown
-    );
-  }
-);
-
-test("Access shows Users once the organization access is Restricted", async () => {
-  mockGlobalHolder = true;
-  mockFetch({ [USERS]: [] });
-  const u = user();
-  render(
-    <IntegrationAccessSection
-      integration={makeDetail({ state: "available" })}
-    />
-  );
-  expect(screen.queryByText(copy.access.users.title)).toBeNull();
-  await u.click(screen.getByRole("combobox", { name: "Access of Linear" }));
-  await u.click(screen.getByRole("option", { name: /^Restricted/ }));
-  expect(screen.getByText(copy.access.users.title)).toBeInTheDocument();
-  expect(
-    screen.getByPlaceholderText(copy.access.users.add)
-  ).toBeInTheDocument();
-});
-
-test("the access field reads Access, and No users and the user pills share one slot above Add users", async () => {
+test("a saved and a staged user grant are rows of Access, each removed through its menu", async () => {
   mockGlobalHolder = true;
   mockFetch({
     [USERS]: [
@@ -751,76 +761,26 @@ test("the access field reads Access, and No users and the user pills share one s
       })}
     />
   );
-  const access = screen.getByRole("region", { name: copy.access.title });
-  // The field reads Access, not the Organization of the sign-in tabs.
-  expect(within(access).getByText("Access")).toBeVisible();
-  expect(within(access).queryByText("Organization")).not.toBeInTheDocument();
-  // One row of pills tall, so the empty text and the first pill take the
-  // same room.
-  const slot = screen.getByRole("group", { name: copy.access.users.title });
-  expect(slot).toHaveStyle({ minHeight: "1.5rem" });
-  const picker = screen.getByPlaceholderText(copy.access.users.add);
+  const table = screen.getByRole("table", { name: copy.access.title });
+  expect(within(table).getByText("bo@example.com")).toBeInTheDocument();
+  await addPerson(u, "ana", /ana@example.com/);
+  // A grant gives Available; its menu only removes it.
+  const ana = within(table).getByRole("button", {
+    name: rowMenu("ana@example.com"),
+  });
+  expect(ana).toHaveTextContent("Available");
+  await u.click(ana);
   expect(
-    slot.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING
-  ).toBeTruthy();
-
-  // A saved and a staged user are the same compact chip.
-  const pillOf = (email: string) =>
-    within(slot).getByText(email).closest(".opal-tag");
-  expect(pillOf("bo@example.com")).not.toBeNull();
-  await u.type(picker, "ana");
-  await u.click(await screen.findByRole("option", { name: /ana@example.com/ }));
-  expect(screen.getByRole("group", { name: copy.access.users.title })).toBe(
-    slot
-  );
-  expect(pillOf("ana@example.com")).not.toBeNull();
+    screen.getAllByRole("option").map((option) => option.textContent)
+  ).toEqual([REMOVE]);
+  await u.click(screen.getByRole("option", { name: REMOVE }));
+  await removeRow(u, "bo@example.com");
   expect(
-    pillOf("ana@example.com")?.contains(
-      within(slot).getByRole("button", { name: "Remove ana@example.com" })
-    )
-  ).toBe(true);
-
-  await u.click(
-    within(slot).getByRole("button", { name: "Remove ana@example.com" })
-  );
-  await u.click(
-    within(slot).getByRole("button", { name: "Remove bo@example.com" })
-  );
-  const empty = within(slot).getByText(copy.access.users.empty);
-  expect(empty).toBeVisible();
-  expect(empty.closest(".opal-tag")).toBeNull();
-  expect(slot.querySelectorAll(".opal-tag")).toHaveLength(0);
+    screen.queryByRole("table", { name: copy.access.title })
+  ).not.toBeInTheDocument();
 });
 
-test("the Access, Groups and Users labels share one field-label style", async () => {
-  mockGlobalHolder = true;
-  mockGroups = [{ id: 3, name: "Sales" }];
-  const fetchMock = mockFetch({ [USERS]: [] });
-  render(
-    <IntegrationAccessSection integration={makeDetail({ state: "off" })} />
-  );
-  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-  const access = screen.getByRole("region", { name: copy.access.title });
-  const labels = [
-    copy.access.everyone,
-    copy.access.groups.title,
-    copy.access.users.title,
-  ].map((label) => within(access).getByText(label));
-  const descriptions = [
-    copy.access.description,
-    copy.access.groups.description,
-    copy.access.users.description,
-  ].map((description) => within(access).getByText(description));
-  for (const label of labels) {
-    expect(label).toHaveClass("font-main-ui-action");
-    expect(label.className).toBe(labels[0]?.className);
-  }
-  for (const description of descriptions) {
-    expect(description.className).toBe(descriptions[0]?.className);
-  }
-});
-
-test("a group pill opens Restricted, Available and Required, and a pick changes its setting", async () => {
+test("a group menu opens Restricted, Available and Required, and a pick changes its setting", async () => {
   mockGlobalHolder = true;
   mockGroups = [{ id: 3, name: "Sales" }];
   mockFetch({
@@ -833,14 +793,15 @@ test("a group pill opens Restricted, Available and Required, and a pick changes 
   open("configuration");
   const view = await inPanel();
 
-  const pill = await view.findByRole("button", { name: "Sales · Required" });
-  expect(pill.closest(".opal-tag")).not.toBeNull();
-  await u.click(pill);
+  const menu = await view.findByRole("button", { name: rowMenu("Sales") });
+  expect(menu).toHaveTextContent("Required");
+  await u.click(menu);
   const options = await screen.findAllByRole("option");
   expect(options.map((option) => option.textContent)).toEqual([
     `Restricted${copy.access.off}`,
     `Available${copy.access.available}`,
     `Required${copy.access.required}`,
+    REMOVE,
   ]);
   // A group setting replaces the organization one, also a stricter one.
   expect(
@@ -848,86 +809,10 @@ test("a group pill opens Restricted, Available and Required, and a pick changes 
   ).toEqual([]);
   await u.click(screen.getByRole("option", { name: /^Restricted/ }));
   expect(
-    view.getByRole("button", { name: "Sales · Restricted" })
-  ).toBeInTheDocument();
-  await u.click(
-    view.getByRole("button", { name: "Remove Sales · Restricted" })
-  );
-  expect(view.queryByText(/^Sales · /)).not.toBeInTheDocument();
-  expect(
-    within(
-      view.getByRole("group", { name: copy.access.groups.title })
-    ).getByText(copy.access.groups.empty)
-  ).toBeVisible();
-});
-
-test("Groups and Users share one structure: a label, a one-pill-tall slot of pills or empty text, and the picker below", async () => {
-  mockGlobalHolder = true;
-  mockGroups = [{ id: 3, name: "Sales" }];
-  const fetchMock = mockFetch({
-    [USERS]: [{ id: "u1", email: "bo@example.com" }],
-  });
-  const u = user();
-  render(
-    <IntegrationAccessSection integration={makeDetail({ state: "off" })} />
-  );
-  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-  const lists = [
-    {
-      slot: screen.getByRole("group", { name: copy.access.groups.title }),
-      empty: copy.access.groups.empty,
-      picker: screen.getByPlaceholderText(copy.access.groups.add),
-    },
-    {
-      slot: screen.getByRole("group", { name: copy.access.users.title }),
-      empty: copy.access.users.empty,
-      picker: screen.getByPlaceholderText(copy.access.users.add),
-    },
-  ];
-  const [groups, users] = lists;
-  expect(groups?.slot.className).toBe(users?.slot.className);
-  for (const { slot, empty, picker } of lists) {
-    expect(slot).toHaveStyle({ minHeight: "1.5rem" });
-    const text = within(slot).getByText(empty);
-    expect(text.tagName).toBe("P");
-    expect(text).toHaveClass("font-secondary-body", "text-text-03");
-    expect(
-      slot.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
-  }
-  expect(
-    within(groups!.slot).getByText(copy.access.groups.empty).className
-  ).toBe(within(users!.slot).getByText(copy.access.users.empty).className);
-
-  await u.click(groups!.picker);
-  await u.click(await screen.findByRole("option", { name: /^Sales/ }));
-  await u.type(users!.picker, "bo");
-  await u.click(await screen.findByRole("option", { name: /bo@example.com/ }));
-  const groupPill = within(groups!.slot)
-    .getByText("Sales · Available")
-    .closest(".opal-tag");
-  const userPill = within(users!.slot)
-    .getByText("bo@example.com")
-    .closest(".opal-tag");
-  expect(groupPill).not.toBeNull();
-  expect(userPill).not.toBeNull();
-  // The same remove control on both.
-  const groupRemove = within(groups!.slot).getByRole("button", {
-    name: "Remove Sales · Available",
-  });
-  const userRemove = within(users!.slot).getByRole("button", {
-    name: "Remove bo@example.com",
-  });
-  expect(groupPill?.contains(groupRemove)).toBe(true);
-  expect(userPill?.contains(userRemove)).toBe(true);
-  expect(groupRemove.className).toBe(userRemove.className);
-
-  await u.click(groupRemove);
-  await u.click(userRemove);
-  expect(
-    within(groups!.slot).getByText(copy.access.groups.empty)
-  ).toBeVisible();
-  expect(within(users!.slot).getByText(copy.access.users.empty)).toBeVisible();
+    view.getByRole("button", { name: rowMenu("Sales") })
+  ).toHaveTextContent("Restricted");
+  await removeRow(u, "Sales", view);
+  expect(view.queryByText("Sales")).not.toBeInTheDocument();
 });
 
 test("a Required organization setting keeps the groups, and a new group starts Available", async () => {
@@ -938,11 +823,11 @@ test("a Required organization setting keeps the groups, and a new group starts A
   render(
     <IntegrationAccessSection integration={makeDetail({ state: "required" })} />
   );
-  await u.click(screen.getByPlaceholderText(copy.access.groups.add));
-  await u.click(await screen.findByRole("option", { name: /^Sales/ }));
+  await addPerson(u, "Sales", /^Sales/);
   expect(
-    screen.getByRole("button", { name: "Sales · Available" })
-  ).toBeInTheDocument();
+    screen.getByRole("button", { name: rowMenu("Sales") })
+  ).toHaveTextContent("Available");
+  expect(accessValue()).toBe("Required");
 });
 
 test("unsaved access edits ask before the page unloads", async () => {
@@ -960,8 +845,7 @@ test("unsaved access edits ask before the page unloads", async () => {
     return unload.defaultPrevented;
   };
   expect(leaveIsBlocked()).toBe(false);
-  await u.click(screen.getByRole("combobox", { name: "Access of Linear" }));
-  await u.click(screen.getByRole("option", { name: /^Restricted/ }));
+  await setAccess(u, "Restricted");
   expect(leaveIsBlocked()).toBe(true);
 });
 
@@ -991,18 +875,18 @@ test("the overview sums up the access, and Edit access opens the Access section"
   await u.click(view.getByRole("button", { name: copy.access.edit }));
   expect(window.location.search).toBe("?tab=configuration");
   const configuration = await inPanel();
-  await waitFor(() =>
-    expect(configuration.getByLabelText(copy.access.title)).toHaveFocus()
-  );
+  const accessRegion = () =>
+    configuration.getByRole("region", { name: copy.access.title });
+  await waitFor(() => expect(accessRegion()).toHaveFocus());
   expect(Element.prototype.scrollIntoView).toHaveBeenLastCalledWith({
     block: "start",
     behavior: "smooth",
   });
   expect(
     jest.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)
-  ).toBe(configuration.getByLabelText(copy.access.title));
+  ).toBe(accessRegion());
   expect(
-    configuration.getByRole("combobox", { name: "Access of Linear" })
+    configuration.getByRole("button", { name: SCOPE })
   ).toBeInTheDocument();
 });
 
@@ -1034,26 +918,20 @@ test("a user who cannot change the access reads the groups and users on Configur
   open("configuration");
   const view = await inPanel();
   const access = await view.findByRole("region", { name: copy.access.title });
+  // Each row reads as text: no menu, so no change and no remove.
   expect(
-    within(access).getByText("Sales · Required").closest(".opal-tag")
-  ).not.toBeNull();
+    within(access).getByLabelText(rowMenu("Sales"), TRIGGER)
+  ).toHaveTextContent("Required");
+  expect(within(access).getByText("bo@example.com")).toBeInTheDocument();
+  for (const name of ["Sales", "bo@example.com"])
+    expect(
+      within(access).queryByRole("button", { name: rowMenu(name) })
+    ).not.toBeInTheDocument();
   expect(
-    within(access).queryByRole("button", { name: /^Sales · / })
+    within(access).queryByPlaceholderText(copy.access.add)
   ).not.toBeInTheDocument();
-  expect(
-    within(access).queryByPlaceholderText(copy.access.groups.add)
-  ).not.toBeInTheDocument();
-  expect(
-    within(access).getByText("bo@example.com").closest(".opal-tag")
-  ).not.toBeNull();
-  // Groups and Users are one block: one line sets them apart, none between.
+  // One line sets the access for everyone apart from the rows.
   expect(access.querySelectorAll(".opal-divider-line")).toHaveLength(1);
-  expect(
-    within(access).queryByRole("button", { name: /^Remove Sales/ })
-  ).not.toBeInTheDocument();
-  expect(
-    within(access).queryByRole("button", { name: "Remove bo@example.com" })
-  ).not.toBeInTheDocument();
   expect(
     within(access).queryByRole("button", { name: "Save the access" })
   ).not.toBeInTheDocument();
@@ -1068,11 +946,11 @@ test("a user who cannot change the access reads the access for everyone on Confi
   open("configuration");
   const view = await inPanel();
   const access = await view.findByRole("region", { name: copy.access.title });
-  const select = within(access).getByRole("combobox", {
-    name: "Access of Linear",
-  });
-  expect(select).toHaveValue("Available");
-  expect(select).toBeDisabled();
+  expect(accessValue(within(access))).toBe("Available");
+  for (const name of [SCOPE, LEVEL])
+    expect(
+      within(access).queryByRole("button", { name })
+    ).not.toBeInTheDocument();
 });
 
 test("Overview lists the facts in order, with the organization account of a shared sign-in", async () => {
@@ -1146,8 +1024,7 @@ test("Configuration sections have names and no visible titles", async () => {
   for (const name of [copy.signIn.title, copy.access.title])
     expect(await view.findByRole("region", { name })).toBeInTheDocument();
   expect(view.queryByText(copy.signIn.title)).not.toBeInTheDocument();
-  // Access shows once: the label of its access field, not a card title.
-  expect(view.getAllByText(copy.access.title)).toHaveLength(1);
+  expect(view.queryByText(copy.access.title)).not.toBeInTheDocument();
 });
 
 test("an integration that is off has Delete and no Turn on", async () => {
@@ -1221,13 +1098,9 @@ test("while setup is not done, an admin removes users and lowers access", async 
   open("configuration");
   const view = await inPanel();
 
-  await u.click(
-    await view.findByRole("button", { name: "Remove bo@example.com" })
-  );
-  await u.click(view.getByRole("combobox", { name: "Access of Linear" }));
-  await u.click(screen.getByRole("option", { name: /^Available/ }));
-  await u.click(view.getByRole("button", { name: /^Sales · / }));
-  await u.click(screen.getByRole("option", { name: /^Restricted/ }));
+  await removeRow(u, "bo@example.com", view);
+  await setAccess(u, "Available", view);
+  await setRow(u, "Sales", "Restricted", view);
   await u.click(view.getByRole("button", { name: "Save the access" }));
 
   await waitFor(() =>
@@ -1242,7 +1115,7 @@ test("while setup is not done, an admin removes users and lowers access", async 
   );
 });
 
-/** Opens a select or a group pill and returns its option. */
+/** Opens a menu and returns its option. */
 async function accessOption(
   u: ReturnType<typeof user>,
   trigger: HTMLElement,
@@ -1286,23 +1159,25 @@ test.each([
         })}
       />
     );
-    const access = await screen.findByRole("combobox", {
-      name: "Access of Linear",
-    });
+    const level = await screen.findByRole("button", { name: LEVEL });
 
     expect(
       screen.queryByText("You can give more access after the setup is done.")
     ).not.toBeInTheDocument();
     expect(screen.queryByText(copy.access.needsSetup)).not.toBeInTheDocument();
-    const required = await accessOption(u, access, /^Required/);
+    const required = await accessOption(u, level, /^Required/);
     expect(required).toHaveAttribute("aria-disabled", "true");
-    expect(
-      screen.getByRole("option", { name: /^Restricted/ })
-    ).not.toHaveAttribute("aria-disabled", "true");
     await u.hover(required);
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
       copy.access.needsSetup
     );
+    await u.keyboard("{Escape}");
+    const restricted = await accessOption(
+      u,
+      screen.getByRole("button", { name: SCOPE }),
+      new RegExp(`^${PRIVATE}`)
+    );
+    expect(restricted).not.toHaveAttribute("aria-disabled", "true");
   }
 );
 
@@ -1315,11 +1190,9 @@ test("after the setup, every access choice is on", async () => {
       integration={makeDetail({ state: "available", setup_reason: null })}
     />
   );
-  const access = await screen.findByRole("combobox", {
-    name: "Access of Linear",
-  });
+  const level = await screen.findByRole("button", { name: LEVEL });
 
-  const required = await accessOption(u, access, /^Required/);
+  const required = await accessOption(u, level, /^Required/);
   expect(required).not.toHaveAttribute("aria-disabled", "true");
 });
 
@@ -1338,7 +1211,7 @@ test("while setup is not done, a group gets no more than its saved setting, and 
     />
   );
 
-  const sales = await screen.findByRole("button", { name: /^Sales · / });
+  const sales = await screen.findByRole("button", { name: rowMenu("Sales") });
   const available = await accessOption(u, sales, /^Available/);
   expect(available).toHaveAttribute("aria-disabled", "true");
   await u.hover(available);
@@ -1347,7 +1220,7 @@ test("while setup is not done, a group gets no more than its saved setting, and 
   );
   await u.keyboard("{Escape}");
 
-  await u.type(await screen.findByPlaceholderText(copy.access.users.add), "al");
+  await u.type(await screen.findByPlaceholderText(copy.access.add), "al");
   expect(
     await screen.findByRole("option", { name: /al@example.com/ })
   ).toHaveAttribute("aria-disabled", "true");
@@ -1370,11 +1243,17 @@ test("while setup is not done, a group remove that would give more access has no
     />
   );
 
-  await screen.findByRole("button", { name: /^Sales · / });
+  const u = user();
+  await u.click(await screen.findByRole("button", { name: rowMenu("Sales") }));
   expect(
-    screen.queryByRole("button", { name: /^Remove Sales/ })
+    screen.queryByRole("option", { name: REMOVE })
   ).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /^Remove Ops/ })).toBeEnabled();
+  await u.keyboard("{Escape}");
+  await u.click(screen.getByRole("button", { name: rowMenu("Ops") }));
+  expect(screen.getByRole("option", { name: REMOVE })).not.toHaveAttribute(
+    "aria-disabled",
+    "true"
+  );
 });
 
 test("while setup is not done, a new group starts Restricted under a Restricted organization setting", async () => {
@@ -1388,12 +1267,11 @@ test("while setup is not done, a new group starts Restricted under a Restricted 
     />
   );
 
-  await u.click(await screen.findByPlaceholderText(copy.access.groups.add));
-  await u.click(await screen.findByRole("option", { name: /^Sales/ }));
+  await addPerson(u, "Sales", /^Sales/);
 
   expect(
-    screen.getByRole("button", { name: "Sales · Restricted" })
-  ).toBeInTheDocument();
+    screen.getByRole("button", { name: rowMenu("Sales") })
+  ).toHaveTextContent("Restricted");
 });
 
 test("while setup is not done, a user whose saved grant is removed can be added back", async () => {
@@ -1410,10 +1288,8 @@ test("while setup is not done, a user whose saved grant is removed can be added 
     />
   );
 
-  await u.click(
-    await screen.findByRole("button", { name: "Remove bo@example.com" })
-  );
-  await u.type(screen.getByPlaceholderText(copy.access.users.add), "bo");
+  await removeRow(u, "bo@example.com");
+  await u.type(screen.getByPlaceholderText(copy.access.add), "bo");
 
   expect(
     await screen.findByRole("option", { name: /bo@example.com/ })
@@ -1434,16 +1310,16 @@ test("while setup is not done, an organization setting that would give a removed
       })}
     />
   );
-  const access = await screen.findByRole("combobox", {
-    name: "Access of Linear",
-  });
-  await u.click(access);
-  await u.click(screen.getByRole("option", { name: /^Restricted/ }));
-  await u.click(screen.getByRole("button", { name: /^Remove Sales/ }));
+  await setAccess(u, "Restricted");
+  await removeRow(u, "Sales");
 
   // Without its own setting, Sales would get Available.
-  const available = await accessOption(u, access, /^Available/);
-  expect(available).toHaveAttribute("aria-disabled", "true");
+  const organization = await accessOption(
+    u,
+    screen.getByRole("button", { name: SCOPE }),
+    new RegExp(`^${PUBLIC}`)
+  );
+  expect(organization).toHaveAttribute("aria-disabled", "true");
 });
 
 test("deletes the integration after a confirmation", async () => {

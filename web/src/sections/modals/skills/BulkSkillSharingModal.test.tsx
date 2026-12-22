@@ -95,9 +95,10 @@ function nextDefaultAccess() {
   return settle;
 }
 
-function pickInstallation(name: RegExp) {
-  fireEvent.click(screen.getByRole("combobox", { name: "Installation" }));
-  fireEvent.click(screen.getByRole("option", { name }));
+async function pickInstallation(name: RegExp) {
+  const user = setupUser();
+  await user.click(screen.getByRole("button", { name: "Installation" }));
+  await user.click(screen.getByRole("option", { name }));
 }
 
 describe("BulkSkillSharingModal", () => {
@@ -299,7 +300,7 @@ describe("BulkSkillSharingModal", () => {
         onSave={onSave}
       />
     );
-    fireEvent.click(screen.getByRole("combobox", { name: "Installation" }));
+    await user.click(screen.getByRole("button", { name: "Installation" }));
     expect(
       screen.getByRole("option", { name: /^Default access/ })
     ).toBeInTheDocument();
@@ -327,7 +328,7 @@ describe("BulkSkillSharingModal", () => {
         onSave={jest.fn()}
       />
     );
-    fireEvent.click(screen.getByRole("combobox", { name: "Installation" }));
+    await user.click(screen.getByRole("button", { name: "Installation" }));
     expect(screen.getByRole("option", { name: /^Available/ })).toBeVisible();
     expect(
       screen.queryByRole("option", { name: /^Not available/ })
@@ -338,7 +339,7 @@ describe("BulkSkillSharingModal", () => {
     fireEvent.click(
       screen.getByRole("option", { name: "Everyone in the organization" })
     );
-    fireEvent.click(screen.getByRole("combobox", { name: "Installation" }));
+    await user.click(screen.getByRole("button", { name: "Installation" }));
     fireEvent.click(screen.getByRole("option", { name: /^Not available/ }));
     expect(
       await screen.findByText(HIDDEN_WARNING("2 of them are"))
@@ -372,10 +373,10 @@ describe("BulkSkillSharingModal", () => {
     await publish(user);
     expect(screen.getByText(HIDDEN_WARNING("3 of them are"))).toBeVisible();
 
-    pickInstallation(/^Default access/);
+    await pickInstallation(/^Default access/);
     expect(screen.getByText(HIDDEN_WARNING("4 of them are"))).toBeVisible();
 
-    pickInstallation(/^Available/);
+    await pickInstallation(/^Available/);
     expect(screen.getByText(PUBLISH_WARNING)).toBeVisible();
   });
   it("keeps the review notice when a member's publish needs review, even for hidden skills", async () => {
@@ -424,7 +425,7 @@ describe("BulkSkillSharingModal", () => {
       screen.getByRole("button", { name: "Apply to 1 skill" })
     ).toBeDisabled();
 
-    pickInstallation(/^Available/);
+    await pickInstallation(/^Available/);
     expect(screen.getByText(PUBLISH_WARNING)).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Apply to 1 skill" })

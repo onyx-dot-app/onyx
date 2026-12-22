@@ -10514,26 +10514,19 @@
         "title": "Accès",
         "description": "Qui dans l'organisation peut connecter cette intégration.",
         "select": "Accès de {name}",
+        "availability": "Accès à {name} pour tous",
         "saved": "Accès de {name} enregistré.",
         "saveFailed": "Impossible d'enregistrer l'accès.",
         "off": "Seuls les groupes et utilisateurs que vous ajoutez peuvent le connecter.",
         "available": "Les membres peuvent la connecter.",
         "required": "Chaque membre doit la connecter avant d'utiliser le chat.",
         "needsSetup": "Terminez d'abord la configuration.",
-        "everyone": "Accès",
+        "add": "Ajouter des utilisateurs et des groupes",
         "groups": {
-          "title": "Groupes",
-          "description": "Chaque groupe suit le paramètre Accès ci-dessus. Donnez à un groupe son propre paramètre pour rendre l’intégration plus ou moins disponible pour ses membres.",
-          "empty": "Aucun paramètre de groupe.",
-          "add": "Ajouter des groupes",
-          "item": "{name} · {setting}",
           "select": "Paramètre de {name}"
         },
         "users": {
-          "title": "Utilisateurs",
-          "description": "Les utilisateurs que vous ajoutez ici peuvent toujours la connecter.",
-          "empty": "Aucun utilisateur.",
-          "add": "Ajouter des utilisateurs"
+          "select": "Paramètre de {name}"
         },
         "summary": "{state}{groups, plural, =0 {} one { · # paramètre de groupe} other { · # paramètres de groupe}}{users, plural, =0 {} one { · # utilisateur} other { · # utilisateurs}}",
         "edit": "Modifier l'accès",
@@ -13442,14 +13435,8 @@
           "groupSuggestion": {
             "description": "Groupe"
           },
-          "permissionMenu": {
-            "ariaLabel": "Sélectionner la permission proposée"
-          },
           "searchInput": {
             "placeholder": "Ajoutez des utilisateurs, des groupes et des comptes"
-          },
-          "sharedTag": {
-            "label": "Partagé"
           }
         },
         "cancelButton": {
@@ -16885,13 +16872,13 @@
         },
         "installation": {
           "title": "Installation",
-          "description": "Choisissez comment cette compétence est installée pour les personnes ayant accès."
+          "description": "Choisissez comment cette compétence est installée pour les personnes ayant accès.",
+          "defaultShort": "Par défaut ({policy})"
         },
         "description": "Choisissez qui peut utiliser cette compétence et comment elle est installée.",
         "accessTitle": "Qui peut accéder",
         "peopleTitle": "Personnes ayant accès",
         "published": {
-          "title": "Organisation",
           "description": "Publiée. Tout le monde dans l'organisation peut utiliser cette compétence.",
           "reviewDescription": "Tout le monde dans l'organisation peut utiliser cette compétence après l'approbation d'un administrateur.",
           "draftDescription": "Tout le monde dans l'organisation peut utiliser cette compétence après sa publication."
@@ -16923,7 +16910,8 @@
           "remove": "Retirer {name}",
           "settingOnly": "Paramètre de groupe uniquement",
           "section": "Installation pour {name}",
-          "sameAsEveryone": "Comme pour tout le monde"
+          "sameAsEveryone": "Comme pour tout le monde",
+          "installSummary": "Installation : {setting}"
         },
         "plugin": {
           "installation": {
@@ -16949,7 +16937,6 @@
         "retry": "Réessayer",
         "publishActionLoadFailed": "Onyx n'a pas pu vérifier l'effet d'une publication, cette compétence ne peut donc pas encore être publiée.",
         "groupSharesLocked": "Cette compétence est partagée avec un groupe que vous ne gérez pas, vous ne pouvez donc pas modifier ses partages de groupe. Demandez à un gestionnaire de compétences de l'organisation.",
-        "generalAccessTitle": "Accès général",
         "privateDescription": "Seules les personnes ayant accès peuvent l'utiliser.",
         "pendingReview": {
           "title": "En attente de validation",
@@ -17125,6 +17112,7 @@
       "shareTitle": "{count, plural, one {Mettre à jour l’accès à # compétence} other {Mettre à jour l’accès à # compétences}}",
       "shareDescription": "Appliquez ces modifications à chaque compétence sélectionnée. Les paramètres non modifiés conservent leurs valeurs actuelles.",
       "unchanged": "Ne pas modifier",
+      "installUnchanged": "Installation : inchangée",
       "everyone": "Tout le monde dans l’organisation",
       "addAccessDescription": "Ajoutez ces personnes et groupes à chaque compétence sélectionnée. Les personnes et groupes indiqués reçoivent la permission choisie. Les autres conservent leur accès actuel.",
       "apply": "{count, plural, one {Appliquer à # compétence} other {Appliquer à # compétences}}",
