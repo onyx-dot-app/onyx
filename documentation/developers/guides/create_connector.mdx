@@ -80,6 +80,8 @@ In this example, we'll automate creating Jira Connectors for a selection of proj
     | `prune_freq` | Seconds between pruning runs that remove deleted documents. |
     | `check_freq` | Seconds between connector health checks. Omit it to run checks only on request. |
     | `indexing_start` | ISO 8601 timestamp. Only documents updated after this time are indexed. |
+    | `search_time_check` | `sync` only (Enterprise). `true` makes each search confirm a user's access to a synced document with the user's own sign-in on `integration_id`. Default `false`. Change it later through the connector edit plan, not the `PATCH` route. |
+    | `integration_id` | ID of an integration where each user signs in with OAuth. Required when `search_time_check` is `true`. You must be able to manage the integration. |
 
     <CodeGroup>
 
