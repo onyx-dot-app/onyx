@@ -1049,7 +1049,7 @@ export function openPublishedFileInChat(
 /** The open chat's right panel, for a reply's file cards. */
 export const CHAT_FILES_PANEL: Omit<PublishedFilesPanel, "chatId"> = {
   openFile: openPublishedFileInChat,
-  showDraft: ({ id, name, fileId }) => {
+  showDraft: ({ id, name, fileId, focus }) => {
     const store = useChatSessionStore.getState();
     const shown =
       name ??
@@ -1060,9 +1060,17 @@ export const CHAT_FILES_PANEL: Omit<PublishedFilesPanel, "chatId"> = {
     store.updateCurrentRightPanel({
       type: "openDraft",
       draft: { id, name: shown },
+      background: !focus,
     });
     return true;
   },
+  addFile: (file) =>
+    useChatSessionStore.getState().updateCurrentRightPanel({
+      type: "openFile",
+      file,
+      pinned: false,
+      background: true,
+    }),
   settleDraft: (draftId, file) =>
     useChatSessionStore
       .getState()

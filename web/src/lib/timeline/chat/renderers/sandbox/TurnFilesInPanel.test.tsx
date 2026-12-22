@@ -1,6 +1,6 @@
 import { render } from "@tests/setup/test-utils";
-import { PublishFilesToolRenderer } from "@/lib/timeline/chat/renderers/sandbox/PublishFilesToolRenderer";
-import { RenderType } from "@/lib/timeline/chat/message/messageComponents/types";
+import type { GroupedPacket } from "@/lib/timeline/chat/hooks/packetProcessor";
+import { TurnFilesInPanel } from "@/lib/timeline/chat/renderers/sandbox/TurnFilesInPanel";
 import {
   LIBRARY_WRITE_TOOL_TYPE,
   PacketType,
@@ -17,8 +17,13 @@ import {
 } from "@/lib/chat/documentDrafts";
 
 const placement = { turn_index: 2, tab_index: 0 };
-const NODE_ID = 7;
-const DRAFT_ID = `chat-1:${NODE_ID}:2:0:`;
+// The panel gives focus once per turn, so each test has its own message
+let NODE_ID = 7;
+let DRAFT_ID = `chat-1:${NODE_ID}:2:0:`;
+beforeEach(() => {
+  NODE_ID += 10;
+  DRAFT_ID = `chat-1:${NODE_ID}:2:0:`;
+});
 
 const SAVED: PublishedFile = {
   file_id: "stored-1",
@@ -58,6 +63,18 @@ function panel(): PublishedFilesPanel {
     showFiles: jest.fn(),
     showDraft: jest.fn(() => true),
     settleDraft: jest.fn(),
+    addFile: jest.fn(),
+  };
+}
+
+function groupOf(packets: PublishFilesToolPacket[], turn = 2): GroupedPacket {
+  return {
+    turn_index: turn,
+    tab_index: 0,
+    packets,
+    nestedCalls: [],
+    streamPackets: packets,
+    codeMode: null,
   };
 }
 
@@ -70,17 +87,7 @@ function renderCard(
   const card = (shown: PublishFilesToolPacket[], stopped = stopPacketSeen) => (
     <PublishedFilesPanelContext.Provider value={value}>
       <DocumentDraftMessageContext.Provider value={nodeId}>
-        <PublishFilesToolRenderer
-          packets={shown}
-          nestedCalls={[]}
-          state={{}}
-          onComplete={() => {}}
-          renderType={RenderType.FULL}
-          animate={false}
-          stopPacketSeen={stopped}
-        >
-          {(results) => <section>{results[0]?.content}</section>}
-        </PublishFilesToolRenderer>
+        <TurnFilesInPanel groups={[groupOf(shown)]} saved={stopped} />
       </DocumentDraftMessageContext.Provider>
     </PublishedFilesPanelContext.Provider>
   );
@@ -99,6 +106,7 @@ test("a document shows in the panel while it streams, then its saved file takes 
     id: DRAFT_ID,
     name: "duck.md",
     fileId: null,
+    focus: true,
   });
   update(STREAMED);
   expect(value.showDraft).toHaveBeenCalledTimes(1);
@@ -200,7 +208,7 @@ test("a document stopped while it streams closes its draft tab", () => {
   expect(getDocumentDraft(DRAFT_ID)).toBeUndefined();
 });
 
-test("a card that folds away while its document streams keeps the draft text until the write ends", () => {
+test("a message that unmounts while its document streams keeps the draft text until the write ends", () => {
   const value = panel();
   const { unmount } = renderCard(value, STREAMED);
   unmount();
@@ -212,13 +220,13 @@ test("a card that folds away while its document streams keeps the draft text unt
   expect(getDocumentDraft(DRAFT_ID)).toBeUndefined();
 });
 
-test("a card that mounts after its write ended settles the draft tab an earlier mount showed", () => {
+test("a message that mounts after its write ended settles the draft tab an earlier mount showed", () => {
   const value = panel();
   renderCard(value, [...STREAMED, ...SAVED_PACKETS]);
   expect(value.settleDraft).toHaveBeenCalledWith(DRAFT_ID, SAVED);
 });
 
-test("an older card at the same place leaves the draft of a newer message", () => {
+test("an older message with a call at the same place leaves the draft of a newer message", () => {
   const value = panel();
   renderCard(value, STREAMED, false, NODE_ID + 1);
   const liveId = `chat-1:${NODE_ID + 1}:2:0:`;
@@ -227,4 +235,78 @@ test("an older card at the same place leaves the draft of a newer message", () =
   renderCard(value, [...STREAMED, ...SAVED_PACKETS], true);
   expect(value.settleDraft).not.toHaveBeenCalledWith(liveId, SAVED);
   expect(getDocumentDraft(liveId)?.text).toBe("# Duck\n\nA duck.");
+});
+
+const OTHER: PublishedFile = {
+  ...SAVED,
+  file_id: "stored-2",
+  name: "deck.pptx",
+  artifact_id: "artifact-2",
+};
+
+function published(file: PublishedFile, turn: number) {
+  const at = { turn_index: turn, tab_index: 0 };
+  return [
+    {
+      placement: at,
+      obj: {
+        type: PacketType.PUBLISH_FILES_START,
+        files: [{ path: file.name, title: null }],
+        description: null,
+      },
+    },
+    {
+      placement: at,
+      obj: { type: PacketType.PUBLISH_FILES_END, files: [file], error: null },
+    },
+  ] as PublishFilesToolPacket[];
+}
+
+function renderTurn(value: PublishedFilesPanel, groups: GroupedPacket[]) {
+  const turn = (shown: GroupedPacket[]) => (
+    <PublishedFilesPanelContext.Provider value={value}>
+      <DocumentDraftMessageContext.Provider value={NODE_ID}>
+        <TurnFilesInPanel groups={shown} saved={false} />
+      </DocumentDraftMessageContext.Provider>
+    </PublishedFilesPanelContext.Provider>
+  );
+  const view = render(turn(groups));
+  return (next: GroupedPacket[]) => view.rerender(turn(next));
+}
+
+test("only a turn's first file shows; later files only add their tabs", () => {
+  const value = panel();
+  const first = groupOf(published(SAVED, 1), 1);
+  const update = renderTurn(value, [first]);
+  expect(value.openFile).toHaveBeenCalledWith(SAVED);
+
+  update([first, groupOf(published(OTHER, 3), 3)]);
+  expect(value.openFile).toHaveBeenCalledTimes(1);
+  expect(value.addFile).toHaveBeenCalledWith(OTHER);
+});
+
+test("a document after the turn's first file streams in a tab that does not show", () => {
+  const value = panel();
+  const first = groupOf(published(OTHER, 1), 1);
+  const update = renderTurn(value, [first]);
+  update([first, groupOf(STREAMED)]);
+  expect(value.showDraft).toHaveBeenCalledWith({
+    id: DRAFT_ID,
+    name: "duck.md",
+    fileId: null,
+    focus: false,
+  });
+});
+
+test("a file that a program publishes shows", () => {
+  const value = panel();
+  renderTurn(value, [
+    {
+      ...groupOf([], 1),
+      nestedCalls: [
+        { subTurnIndex: 0, packets: published(OTHER, 1), complete: true },
+      ],
+    },
+  ]);
+  expect(value.openFile).toHaveBeenCalledWith(OTHER);
 });
