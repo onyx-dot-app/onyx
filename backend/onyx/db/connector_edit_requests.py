@@ -33,7 +33,7 @@ from onyx.db.index_attempt import (
     cancel_waiting_index_attempt__no_commit,
     create_index_attempt__no_commit,
 )
-from onyx.db.models import ConnectorCredentialPair, IndexAttempt, SyncRecord
+from onyx.db.models import Connector, ConnectorCredentialPair, IndexAttempt, SyncRecord
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
@@ -76,11 +76,18 @@ def _lock_cc_pair_for_request(
 
 
 def lock_cc_pair_for_edit__no_commit(db_session: Session, cc_pair_id: int) -> None:
-    """Row-locks the pair and reloads its state, so concurrent applies run one
-    after the other and each reads what the previous one committed. Raises
-    ``OnyxError`` (CONFLICT) for a DELETING pair."""
+    """Row-locks the pair, then its connector, and reloads their state, so
+    concurrent applies run one after the other and each reads what the
+    previous one committed. The connector lock covers two pairs of one
+    connector (connector settings such as ``integration_id`` are shared).
+    Raises ``OnyxError`` (CONFLICT) for a DELETING pair."""
     db_session.expire_all()
-    _lock_cc_pair_for_request(db_session, cc_pair_id)
+    cc_pair = _lock_cc_pair_for_request(db_session, cc_pair_id)
+    db_session.execute(
+        select(Connector.id)
+        .where(Connector.id == cc_pair.connector_id)
+        .with_for_update()
+    )
 
 
 def write_edited_pair_state__no_commit(
@@ -93,9 +100,12 @@ def write_edited_pair_state__no_commit(
     refresh_freq: int | None,
     prune_freq: int | None,
     check_freq: int | None,
+    search_time_check: bool,
+    integration_id: int | None,
 ) -> None:
-    """Writes the edited config and settings. The config, indexing_start and
-    frequencies live on the connector, which all its pairs share.
+    """Writes the edited config and settings. The config, indexing_start,
+    frequencies and the search-time check live on the connector, which all its
+    pairs share.
 
     Raises:
         ValueError: A frequency is below its minimum.
@@ -112,6 +122,8 @@ def write_edited_pair_state__no_commit(
     connector.refresh_freq = refresh_freq
     connector.prune_freq = prune_freq
     connector.check_freq = check_freq
+    connector.search_time_check = search_time_check
+    connector.integration_id = integration_id
     connector.validate_refresh_freq()
     connector.validate_prune_freq()
     connector.validate_check_freq()

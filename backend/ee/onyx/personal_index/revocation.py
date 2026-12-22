@@ -76,6 +76,24 @@ def recheck_node_cache_key(connector_id: int, user_id: UUID, raw_node_id: str) -
     return f"personal_index:recheck_node:{connector_id}:{user_id}:{raw_node_id}"
 
 
+def forget_connector_recheck_answers(tenant_id: str, connector_id: int) -> None:
+    """Deletes every cached re-check answer of the connector, for all users.
+    Call after a commit that changes whose token answers (the connector's
+    integration): an answer of the old integration must not keep a document
+    for the rest of its TTL. A search already in flight can still write an
+    answer, within RECHECK_BUDGET_S of the commit. A cache error only logs:
+    the answers expire after RECHECK_CACHE_TTL_S."""
+    cache = get_cache_backend(tenant_id=tenant_id)
+    try:
+        cache.delete_prefix(f"personal_index:recheck:{connector_id}:")
+        cache.delete_prefix(f"personal_index:recheck_node:{connector_id}:")
+    except CACHE_TRANSIENT_ERRORS:
+        logger.exception(
+            "Personal index: could not clear the re-check cache of connector %s",
+            connector_id,
+        )
+
+
 def _claim_pending_keys[T: (str, int)](
     cache: CacheBackend, keys_by_item: dict[T, str]
 ) -> tuple[list[T], list[str]]:

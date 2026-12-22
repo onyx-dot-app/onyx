@@ -48,7 +48,7 @@ from onyx.connectors.edit_plan.template import (
 )
 from onyx.connectors.models import InputType
 from onyx.db.connector import (
-    fetch_template_names_for_integration,
+    fetch_connector_names_for_integration,
     rename_template_user_pairs__no_commit,
     user_pair_name,
 )
@@ -301,9 +301,9 @@ def test_create_template(db_session: Session, rows: tuple[Rows, Cleanup]) -> Non
             )
         )
     ) == [created.group.id]
-    assert fetch_template_names_for_integration(db_session, created.integration.id) == [
-        template.name
-    ]
+    assert fetch_connector_names_for_integration(
+        db_session, created.integration.id
+    ) == [template.name]
 
 
 def test_create_template_refuses_a_shared_sign_in(
