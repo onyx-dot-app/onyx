@@ -166,8 +166,8 @@ class TestTTLRefresh:
         )
 
         # Postcondition.
-        # Only a refresh can lift the TTL above the first one.
-        assert 60 < backend.ttl(key) <= 600
+        # The hit sets the TTL that it was given. The margin covers a slow run.
+        assert 540 < backend.ttl(key) <= 600
 
 
 class TestFailOpen:
