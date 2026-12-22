@@ -34,9 +34,8 @@ def slab_connector(
 
 
 @pytest.mark.xfail(
-    reason=(
-        "Need a test account with a slab subscription to run this test.Trial only lasts 14 days."
-    )
+    reason="The test account needs a paid Slab subscription. A trial lasts 14 days.",
+    strict=True,
 )
 def test_slab_connector_basic(slab_connector: SlabConnector) -> None:
     all_docs: list[Document] = []
@@ -74,9 +73,8 @@ def test_slab_connector_basic(slab_connector: SlabConnector) -> None:
 
 
 @pytest.mark.xfail(
-    reason=(
-        "Need a test account with a slab subscription to run this test.Trial only lasts 14 days."
-    )
+    reason="The test account needs a paid Slab subscription. A trial lasts 14 days.",
+    strict=True,
 )
 def test_slab_connector_slim(slab_connector: SlabConnector) -> None:
     all_full_doc_ids = set()
