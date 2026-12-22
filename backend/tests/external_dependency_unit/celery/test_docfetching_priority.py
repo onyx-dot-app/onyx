@@ -163,6 +163,10 @@ class TestDocfetchingTaskPriorityWithRealObjects:
         mock_celery_app.send_task.assert_not_called()
         mock_try_create_index_attempt.assert_not_called()
 
+    # The function waits half of this time for the lock.
+    @patch(
+        "onyx.background.celery.tasks.docfetching.task_creation_utils._LOCK_TIMEOUT", 1
+    )
     @patch(
         "onyx.background.celery.tasks.docfetching.task_creation_utils.IndexingCoordination.try_create_index_attempt"
     )
