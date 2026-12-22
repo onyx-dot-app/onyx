@@ -104,9 +104,7 @@ def test_a_new_document_goes_to_my_files_with_no_vm(
 
 
 @pytest.mark.parametrize("name", ["count_to_10.py", "rows.csv"])
-def test_new_code_or_data_stays_in_its_chat(
-    file: CoeditFile, indexed: _Indexed, name: str
-) -> None:
+def test_new_code_or_data_goes_to_my_files_too(file: CoeditFile, name: str) -> None:
     owner = _Agent(file.owner, file.chat_id)
     file_id = _write_new(owner, name, "print(1)\n")
     with get_session_with_current_tenant() as session:
@@ -115,8 +113,8 @@ def test_new_code_or_data_stays_in_its_chat(
                 ChatArtifact.id == file_id
             )
         ).one()
-    assert (placed.folder_id, placed.root_id) == (None, None)
-    assert indexed.by_tools == []
+        root_id = ensure_my_files_root(session, file.owner.id)
+    assert (placed.folder_id, placed.root_id) == (root_id, root_id)
 
 
 def test_a_second_new_document_of_the_same_name_changes_nothing(

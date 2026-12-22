@@ -5,12 +5,17 @@ from contextlib import contextmanager
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.chat import delete_chat_artifact_files, save_chat_artifact
-from onyx.db.library_changes import FileChange, NewFileChange
+from onyx.db.library_changes import (
+    FileChange,
+    NewFileChange,
+    change_values,
+    version_change,
+)
 from onyx.db.library_on_behalf import OnBehalfSave
 from onyx.db.library_roots import get_or_create_my_files_root
 from onyx.db.library_types import OnConflict
@@ -18,7 +23,6 @@ from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
     ChatSession,
-    LibraryFileChange,
     LibraryFolder,
     User,
 )
@@ -136,11 +140,30 @@ def coedit_file(
 def get_file_change(
     db_session: Session, *, file_id: UUID, version: int
 ) -> FileChange | None:
-    """The change row of one version, or None when the version has none."""
+    """The change of one version, or None when the version has none."""
     row = db_session.scalar(
-        select(LibraryFileChange).where(
-            LibraryFileChange.file_id == file_id,
-            LibraryFileChange.version == version,
+        select(ChatArtifactVersion).where(
+            ChatArtifactVersion.artifact_id == file_id,
+            ChatArtifactVersion.version == version,
         )
     )
-    return None if row is None else FileChange.model_validate(row, from_attributes=True)
+    return None if row is None else version_change(row)
+
+
+def add_file_change(
+    db_session: Session,
+    *,
+    file_id: UUID,
+    version: int,
+    chat_session_id: UUID | None,
+    change: NewFileChange,
+) -> None:
+    """Give a saved version a change, as a save for a user writes it."""
+    db_session.execute(
+        update(ChatArtifactVersion)
+        .where(
+            ChatArtifactVersion.artifact_id == file_id,
+            ChatArtifactVersion.version == version,
+        )
+        .values(**change_values(chat_session_id, change))
+    )

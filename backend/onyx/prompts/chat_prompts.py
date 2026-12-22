@@ -141,7 +141,7 @@ LIBRARY_PATH_NEWER = "; the newest version is {newest}"
 LIBRARY_FILES_PROMPT = """
 # Files of this chat
 This chat works with these files: the files that it made, read or copied, and the Library files that the user attached or opened beside the chat. Each line gives the file's name, its library_file_id, the version that you read or wrote last{copy_field}. When the user talks about a document or a part of one, such as a section, without naming it, they mean one of these files, the first one when in doubt.
-A file that this chat published stays in this chat. It goes to the user's Library only when the user asks you to save it there. A Markdown or text document that this chat wrote is in the user's Library already.
+A file that this chat published or wrote is in the user's Library.
 To change one of these files, save a new version of it: use library_edit for a part of the text or to add text at the end, or library_write with the whole new text; neither needs a version number. Read a file that you did not read yet, or one that has a newer version, before you change it.{copy_rule} A new version merges the changes that other people and chats saved after your version. Make a new file only when the user asks for a separate file.
 {lines}
 """.strip()

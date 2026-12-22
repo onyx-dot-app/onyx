@@ -29,7 +29,6 @@ from onyx.db.models import (
     ChatMessage,
     ChatSession,
     FileRecord,
-    LibraryFileChange,
     User,
 )
 from onyx.file_store.file_store import get_default_file_store
@@ -223,7 +222,7 @@ def _newest(db_session: Session, file: CoeditFile) -> tuple[int, bytes]:
 
 def _written(db_session: Session, file: CoeditFile) -> tuple[list[int], int, int]:
     """What the saves wrote for this file: its versions, and the counts of its
-    change rows and of the file records with its name."""
+    changes and of the file records with its name."""
     db_session.expire_all()
     versions = db_session.scalars(
         select(ChatArtifactVersion.version)
@@ -232,8 +231,11 @@ def _written(db_session: Session, file: CoeditFile) -> tuple[list[int], int, int
     ).all()
     changes = db_session.scalar(
         select(func.count())
-        .select_from(LibraryFileChange)
-        .where(LibraryFileChange.file_id == file.file_id)
+        .select_from(ChatArtifactVersion)
+        .where(
+            ChatArtifactVersion.artifact_id == file.file_id,
+            ChatArtifactVersion.change_status.is_not(None),
+        )
     )
     records = db_session.scalar(
         select(func.count())

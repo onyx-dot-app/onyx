@@ -39,7 +39,7 @@ In this chat you cannot make files, or save or change files in the user's Librar
 # tools, which save text Library files without a VM.
 LIBRARY_DOCUMENTS_ONLY_GUIDANCE = """
 ## Library
-In this chat you can write, read and change text documents with the document tools. A document that you write stays in this chat; it goes to the user's Library only when the user saves it there. You cannot run programs or make other files, such as a Word file, a PDF, a spreadsheet or an image. If the user asks for one, tell them that you cannot make it in this chat, and offer a text document, such as Markdown or CSV. Memory notes are not Library files.
+In this chat you can write, read and change text documents with the document tools. A new document that you write goes to the user's Library and shows in this chat. You cannot run programs or make other files, such as a Word file, a PDF, a spreadsheet or an image. If the user asks for one, tell them that you cannot make it in this chat, and offer a text document, such as Markdown or CSV. Memory notes are not Library files.
 """.lstrip()
 
 

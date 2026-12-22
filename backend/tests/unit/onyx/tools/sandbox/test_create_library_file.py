@@ -47,6 +47,7 @@ def _new_file_of_an_active_user(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         artifact_operations, "_publish_existing", lambda *_args, **_kwargs: None
     )
+    monkeypatch.setattr(artifact_operations, "_keep_in_library", lambda *_args: None)
     monkeypatch.setattr(
         artifact_operations.library_coedit,
         "copy_state_before_read",
