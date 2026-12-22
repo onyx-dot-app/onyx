@@ -111,9 +111,17 @@ export default function AdminAgentsTable({
   const { isMobile } = useScreenSize();
   const { ref: searchRef, value: query, onChange, placeholder } = search;
 
+  // The filter and the column use the words of the skills admin table.
   function accessTitle(kind: AgentAccessKind): string {
-    if (kind === "shared") return t("table.access.shared.label");
-    if (kind === "private") return t("table.access.private.label");
+    if (kind === "shared") return tableCopy("audienceFilter.specific");
+    if (kind === "private") return tableCopy("audienceFilter.creator");
+    return policyCopy(`${kind}.label`);
+  }
+
+  function audienceLabel(agent: Agent): string {
+    const kind = agentAccessKind(agent);
+    if (kind === "shared") return tableCopy("shared");
+    if (kind === "private") return agent.owner?.email ?? tableCopy("private");
     return policyCopy(`${kind}.label`);
   }
 
@@ -219,22 +227,12 @@ export default function AdminAgentsTable({
   function renderAccess(agent: Agent) {
     return (
       <Content
-        font="main-ui-action"
-        title={
-          agent.is_public
-            ? t("table.access.public.label")
-            : isShared(agent)
-              ? t("table.access.shared.label")
-              : t("table.access.private.label")
-        }
+        font="main-ui-body"
+        title={audienceLabel(agent)}
         titleMaxLines={1}
         descriptionMaxLines={1}
         description={
-          !agent.is_listed
-            ? t("table.access.unlisted.label")
-            : agent.is_public && agent.installation_policy !== "AVAILABLE"
-              ? policyCopy(`${agent.installation_policy}.label`)
-              : undefined
+          agent.is_listed ? undefined : t("table.access.unlisted.label")
         }
       />
     );
@@ -284,7 +282,7 @@ export default function AdminAgentsTable({
     {
       kind: "display",
       id: "access",
-      title: t("table.accessColumn.header"),
+      title: tableCopy("columns.audience"),
       width: { weight: 20 },
       cell: renderAccess,
     },

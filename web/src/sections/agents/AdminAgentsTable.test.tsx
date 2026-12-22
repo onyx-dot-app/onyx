@@ -227,3 +227,32 @@ test("filters by access and by the groups the agents are shared with", async () 
   expect(screen.getByRole("row", { name: "Open Sales helper" })).toBeVisible();
   expect(screen.queryByRole("row", { name: "Open Private one" })).toBeNull();
 });
+
+test("names each agent's audience as the skills admin table does", () => {
+  render(
+    <Table
+      agents={[
+        agentFixture(5, "Required one", { installation_policy: "REQUIRED" }),
+        agentFixture(6, "Team one", {
+          is_public: false,
+          users: [{ id: "u2", email: "b@example.com" }],
+        }),
+        agentFixture(7, "Mine", { is_public: false }),
+      ]}
+    />
+  );
+
+  expect(screen.getByRole("columnheader", { name: "Audience" })).toBeVisible();
+  const cell = (name: string) =>
+    screen.getByRole("row", { name: `Open ${name}` });
+  expect(within(cell("Required one")).getByText("Required")).toBeVisible();
+  expect(
+    within(cell("Team one")).getByText("Shared with people or groups")
+  ).toBeVisible();
+  // A private agent names its owner, as a private skill does.
+  expect(
+    within(cell("Mine")).getAllByText("owner@example.com").length
+  ).toBeGreaterThan(1);
+  expect(screen.queryByText("Private")).toBeNull();
+  expect(screen.queryByText("Organization")).toBeNull();
+});

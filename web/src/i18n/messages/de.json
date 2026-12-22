@@ -646,21 +646,9 @@
       },
       "table": {
         "access": {
-          "private": {
-            "label": "Privat"
-          },
-          "public": {
-            "label": "Organisation"
-          },
-          "shared": {
-            "label": "Geteilt"
-          },
           "unlisted": {
             "label": "Nicht gelistet"
           }
-        },
-        "accessColumn": {
-          "header": "Zugriff"
         },
         "createdByColumn": {
           "header": "Erstellt von"

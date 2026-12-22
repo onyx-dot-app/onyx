@@ -646,21 +646,9 @@
       },
       "table": {
         "access": {
-          "private": {
-            "label": "私有"
-          },
-          "public": {
-            "label": "组织"
-          },
-          "shared": {
-            "label": "共享"
-          },
           "unlisted": {
             "label": "未列出"
           }
-        },
-        "accessColumn": {
-          "header": "访问权限"
         },
         "createdByColumn": {
           "header": "创建者"

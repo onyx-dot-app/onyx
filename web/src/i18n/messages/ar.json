@@ -646,21 +646,9 @@
       },
       "table": {
         "access": {
-          "private": {
-            "label": "خاص"
-          },
-          "public": {
-            "label": "المؤسسة"
-          },
-          "shared": {
-            "label": "مُشارك"
-          },
           "unlisted": {
             "label": "غير مدرج"
           }
-        },
-        "accessColumn": {
-          "header": "الوصول"
         },
         "createdByColumn": {
           "header": "أنشأه"

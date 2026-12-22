@@ -646,21 +646,9 @@
       },
       "table": {
         "access": {
-          "private": {
-            "label": "비공개"
-          },
-          "public": {
-            "label": "조직"
-          },
-          "shared": {
-            "label": "공유됨"
-          },
           "unlisted": {
             "label": "목록에서 숨김"
           }
-        },
-        "accessColumn": {
-          "header": "접근 권한"
         },
         "createdByColumn": {
           "header": "만든 사람"

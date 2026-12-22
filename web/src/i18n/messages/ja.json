@@ -646,21 +646,9 @@
       },
       "table": {
         "access": {
-          "private": {
-            "label": "プライベート"
-          },
-          "public": {
-            "label": "組織"
-          },
-          "shared": {
-            "label": "共有"
-          },
           "unlisted": {
             "label": "一覧非表示"
           }
-        },
-        "accessColumn": {
-          "header": "アクセス"
         },
         "createdByColumn": {
           "header": "作成者"
