@@ -2,19 +2,40 @@ from typing import List
 
 import httpx2
 import pytest
+from sqlalchemy import select
 
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.models import UserFile
-from onyx.server.features.projects.models import UserProjectSnapshot
+from onyx.db.models import ChatSession, UserFile
+from onyx.server.features.projects.models import UserFileSnapshot, UserProjectSnapshot
+from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.project import ProjectManager
 from tests.integration.common_utils.reset import reset_all
-from tests.integration.common_utils.test_models import DATestLLMProvider, DATestUser
+from tests.integration.common_utils.test_models import (
+    DATestChatSession,
+    DATestLLMProvider,
+    DATestUser,
+)
 
 
 @pytest.fixture(scope="module", autouse=True)
 def reset_for_module() -> None:
     """Reset all data once before running any tests in this module."""
     reset_all()
+
+
+def _assert_files_kept_without_project(files: list[UserFileSnapshot]) -> None:
+    with get_session_with_current_tenant() as db_session:
+        for file in files:
+            user_file = db_session.get(UserFile, file.id)
+            assert user_file is not None
+            assert user_file.projects == []
+
+
+def _chat_project_id(chat_session: DATestChatSession) -> int | None:
+    with get_session_with_current_tenant() as db_session:
+        return db_session.scalars(
+            select(ChatSession.project_id).where(ChatSession.id == chat_session.id)
+        ).one()
 
 
 def test_projects_flow(
@@ -101,39 +122,29 @@ def test_projects_flow(
         user_performing_action=basic_user,
     )
     assert len(del_project_files) == 2
-    deletion_success = ProjectManager.delete(
+    ProjectManager.delete(
         project_id=delete_file_project.id,
         user_performing_action=basic_user,
     )
-    assert deletion_success
-    assert ProjectManager.verify_deleted(
+    ProjectManager.verify_deleted(
         project_id=delete_file_project.id,
         user_performing_action=basic_user,
     )
-    assert ProjectManager.verify_files_unlinked(
-        project_id=delete_file_project.id,
-        user_performing_action=basic_user,
-    )
-    with get_session_with_current_tenant() as db_session:
-        file_ids = [f.id for f in del_project_files]
-        remaining_files = (
-            db_session.query(UserFile).filter(UserFile.id.in_(file_ids)).all()
-        )
-        assert len(remaining_files) == 2
+    _assert_files_kept_without_project(del_project_files)
 
     chat_project = ProjectManager.create(
         name="Chat Session Test Project",
         user_performing_action=basic_user,
     )
-    deletion_success = ProjectManager.delete(
+    chat_session = ChatSessionManager.create(
+        user_performing_action=basic_user, project_id=chat_project.id
+    )
+    assert _chat_project_id(chat_session) == chat_project.id
+    ProjectManager.delete(
         project_id=chat_project.id,
         user_performing_action=basic_user,
     )
-    assert deletion_success
-    assert ProjectManager.verify_chat_sessions_unlinked(
-        project_id=chat_project.id,
-        user_performing_action=basic_user,
-    )
+    assert _chat_project_id(chat_session) is None
 
     projects_group: List[UserProjectSnapshot] = []
     for i in range(3):
@@ -169,25 +180,15 @@ def test_projects_flow(
             user_performing_action=basic_user,
         )
         assert len(proj_files) == 2
-        deletion_success = ProjectManager.delete(
+        ProjectManager.delete(
             project_id=proj.id,
             user_performing_action=basic_user,
         )
-        assert deletion_success
-        assert ProjectManager.verify_deleted(
+        ProjectManager.verify_deleted(
             project_id=proj.id,
             user_performing_action=basic_user,
         )
-        assert ProjectManager.verify_files_unlinked(
-            project_id=proj.id,
-            user_performing_action=basic_user,
-        )
-        with get_session_with_current_tenant() as db_session:
-            file_ids = [f.id for f in proj_files]
-            remaining_files = (
-                db_session.query(UserFile).filter(UserFile.id.in_(file_ids)).all()
-            )
-            assert len(remaining_files) == 2
+        _assert_files_kept_without_project(proj_files)
 
     with pytest.raises(httpx2.HTTPStatusError):
         ProjectManager.create(
@@ -196,11 +197,12 @@ def test_projects_flow(
         )
 
     non_existent_id = 99999
-    deletion_success = ProjectManager.delete(
-        project_id=non_existent_id,
-        user_performing_action=basic_user,
-    )
-    assert not deletion_success
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
+        ProjectManager.delete(
+            project_id=non_existent_id,
+            user_performing_action=basic_user,
+        )
+    assert exc_info.value.response.status_code == 404
 
     with pytest.raises(httpx2.HTTPStatusError):
         ProjectManager.set_instructions(

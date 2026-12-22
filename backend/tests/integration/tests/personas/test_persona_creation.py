@@ -40,7 +40,7 @@ def test_persona_create_update_share_delete(
         is_public=False,
         user_performing_action=admin_user,
     )
-    assert PersonaManager.verify(updated_persona, user_performing_action=admin_user)
+    PersonaManager.verify(updated_persona, user_performing_action=admin_user)
 
     creator_minimals = _list_minimal_personas(admin_user)
     assert any(p["id"] == updated_persona.id for p in creator_minimals)
@@ -53,7 +53,7 @@ def test_persona_create_update_share_delete(
     assert any(p["id"] == updated_persona.id for p in other_minimals_after)
 
     # Delete persona and verify it no longer appears in lists
-    assert PersonaManager.delete(updated_persona, user_performing_action=admin_user)
+    PersonaManager.delete(updated_persona, user_performing_action=admin_user)
 
     # After deletion, list should not include it for either user
     creator_minimals_after_delete = _list_minimal_personas(admin_user)
