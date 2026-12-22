@@ -6,6 +6,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from prometheus_client import REGISTRY
 
 from onyx.background.celery.celery_utils import extract_ids_from_runnable_connector
 from onyx.configs.constants import DocumentSource
@@ -27,10 +28,7 @@ from onyx.connectors.models import (
     SlimDocument,
 )
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
-from onyx.server.metrics.pruning_metrics import (
-    PRUNING_ENUMERATION_DURATION,
-    PRUNING_RATE_LIMIT_ERRORS,
-)
+from onyx.server.metrics.pruning_metrics import PRUNING_RATE_LIMIT_ERRORS
 
 
 def _make_slim_connector(doc_ids: list[str]) -> SlimConnector:
@@ -61,33 +59,33 @@ def _raising_connector(message: str) -> SlimConnector:
     return connector
 
 
+def _enumeration_count(connector_type: str) -> float:
+    return (
+        REGISTRY.get_sample_value(
+            "onyx_pruning_enumeration_duration_seconds_count",
+            {"connector_type": connector_type},
+        )
+        or 0.0
+    )
+
+
 class TestEnumerationDuration:
     def test_recorded_on_success(self) -> None:
         connector = _make_slim_connector(["doc1"])
-        before = PRUNING_ENUMERATION_DURATION.labels(
-            connector_type="google_drive"
-        )._sum.get()
+        before = _enumeration_count("google_drive")
 
         extract_ids_from_runnable_connector(connector, connector_type="google_drive")
 
-        after = PRUNING_ENUMERATION_DURATION.labels(
-            connector_type="google_drive"
-        )._sum.get()
-        assert after >= before  # duration observed (non-negative)
+        assert _enumeration_count("google_drive") == before + 1
 
     def test_recorded_on_exception(self) -> None:
         connector = _raising_connector("unexpected error")
-        before = PRUNING_ENUMERATION_DURATION.labels(
-            connector_type="confluence"
-        )._sum.get()
+        before = _enumeration_count("confluence")
 
         with pytest.raises(Exception, match="unexpected error"):
             extract_ids_from_runnable_connector(connector, connector_type="confluence")
 
-        after = PRUNING_ENUMERATION_DURATION.labels(
-            connector_type="confluence"
-        )._sum.get()
-        assert after >= before  # duration observed even on exception
+        assert _enumeration_count("confluence") == before + 1
 
 
 class TestRateLimitDetection:
