@@ -14,20 +14,16 @@ import {
   gotoDiscordBotPage,
 } from "@tests/e2e/admin/discord-bot/fixtures";
 import { DiscordBotPage } from "@tests/e2e/pages/DiscordBotPage";
+import { DiscordGuildPage } from "@tests/e2e/pages/DiscordGuildPage";
 
 // Disable retries for Discord bot tests - attempt once at most
 test.describe.configure({ retries: 0 });
 
 test.describe("Guilds List Page", () => {
   test("guilds page shows server configurations", async ({ adminPage }) => {
-    await gotoDiscordBotPage(adminPage);
+    const botPage = await gotoDiscordBotPage(adminPage);
 
-    // Should show Server Configurations section
-    // Use .first() to avoid strict mode violation if it appears in multiple places
-    const serverConfigSection = adminPage
-      .locator("text=Server Configurations")
-      .first();
-    await expect(serverConfigSection).toBeVisible({ timeout: 10000 });
+    await expect(botPage.serverConfigurationsHeading).toBeVisible();
   });
 
   test("guilds page empty state", async ({
@@ -37,26 +33,20 @@ test.describe("Guilds List Page", () => {
     const botPage = await gotoDiscordBotPage(adminPage);
 
     await expect(botPage.emptyState).toBeVisible();
-    await expect(adminPage.getByRole("table")).toHaveCount(0);
+    await expect(botPage.serverTable).toHaveCount(0);
   });
 
   test("guilds page shows mock registered guild", async ({
     adminPage,
     mockRegisteredGuild,
   }) => {
-    await gotoDiscordBotPage(adminPage);
+    const botPage = await gotoDiscordBotPage(adminPage);
 
-    const guildName = adminPage.locator(`text=${mockRegisteredGuild.name}`);
-    await expect(guildName).toBeVisible({ timeout: 10000 });
+    await expect(botPage.serverRow(mockRegisteredGuild.name)).toContainText(
+      "Registered"
+    );
 
-    const tableRow = adminPage.locator("tr").filter({
-      hasText: mockRegisteredGuild.name,
-    });
-
-    const registeredBadge = tableRow.locator("text=Registered");
-    await expect(registeredBadge).toBeVisible();
-
-    const enabledSwitch = tableRow.locator('[role="switch"]').first();
+    const enabledSwitch = botPage.serverEnabledSwitch(mockRegisteredGuild.name);
     await expect(enabledSwitch).toBeVisible();
     await expect(enabledSwitch).toHaveAttribute("aria-checked", "true");
   });
@@ -66,14 +56,9 @@ test.describe("Guilds List Page", () => {
     mockRegisteredGuild,
     mockBotConfigured: _mockBotConfigured,
   }) => {
-    await gotoDiscordBotPage(adminPage);
+    const botPage = await gotoDiscordBotPage(adminPage);
 
-    const tableRow = adminPage.locator("tr").filter({
-      hasText: mockRegisteredGuild.name,
-    });
-    await expect(tableRow).toBeVisible({ timeout: 10000 });
-
-    const enabledSwitch = tableRow.locator('[role="switch"]').first();
+    const enabledSwitch = botPage.serverEnabledSwitch(mockRegisteredGuild.name);
     await expect(enabledSwitch).toBeVisible({ timeout: 10000 });
     await expect(enabledSwitch).toHaveAttribute("aria-checked", "true");
     await expect(enabledSwitch).toBeEnabled();
@@ -156,12 +141,10 @@ test.describe("Guilds List Page", () => {
         response.request().method() === "GET"
     );
 
-    await gotoDiscordBotPage(adminPage);
+    const botPage = await gotoDiscordBotPage(adminPage);
     await configResponsePromise;
 
-    const guildButton = adminPage.locator(
-      `button:has-text("${mockRegisteredGuild.name}")`
-    );
+    const guildButton = botPage.serverLink(mockRegisteredGuild.name);
     await expect(guildButton).toBeVisible({ timeout: 10000 });
 
     // Ensure button is enabled (it's disabled if bot not configured or guild not registered)
@@ -175,7 +158,7 @@ test.describe("Guilds List Page", () => {
     );
 
     await expect(
-      adminPage.locator("text=Channel Configuration").first()
+      new DiscordGuildPage(adminPage).channelConfigurationHeading
     ).toBeVisible();
   });
 
@@ -213,9 +196,8 @@ test.describe("Guilds List Page", () => {
 
     await adminPage.goto("/admin/discord-bot");
 
-    await expect(
-      adminPage.getByText("Failed to load Discord servers")
-    ).toBeVisible();
-    await expect(adminPage.getByText("Internal Server Error")).toBeVisible();
+    await new DiscordBotPage(adminPage).expectLoadError(
+      "Internal Server Error"
+    );
   });
 });

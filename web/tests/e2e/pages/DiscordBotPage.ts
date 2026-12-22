@@ -17,6 +17,7 @@ export class DiscordBotPage {
   readonly deleteTokenDialog: Locator;
   readonly serverConfigurationsHeading: Locator;
   readonly addServerButton: Locator;
+  readonly serverTable: Locator;
   readonly emptyState: Locator;
   readonly registrationKeyDialog: Locator;
   readonly deleteServerDialog: Locator;
@@ -46,6 +47,7 @@ export class DiscordBotPage {
       name: "Add Server",
       exact: true,
     });
+    this.serverTable = page.getByRole("table");
     this.emptyState = page.getByText("No Discord servers configured yet");
     this.registrationKeyDialog = page.getByRole("dialog", {
       name: "Registration Key",
@@ -76,6 +78,23 @@ export class DiscordBotPage {
     return this.page
       .locator('[aria-label="admin-page-title"]')
       .getByText("Discord Bot");
+  }
+
+  /** The error page: its title and the detail that the server sent. */
+  async expectLoadError(detail: string): Promise<void> {
+    await expect(
+      this.page.getByText("Failed to load Discord servers")
+    ).toBeVisible();
+    await expect(this.page.getByText(detail)).toBeVisible();
+  }
+
+  serverEnabledSwitch(name: string): Locator {
+    return this.serverRow(name).getByRole("switch").first();
+  }
+
+  /** The server's name in the list. It opens the server's page. */
+  serverLink(name: string): Locator {
+    return this.serverRow(name).getByRole("button", { name });
   }
 
   serverRow(name: string): Locator {

@@ -24,10 +24,7 @@ test.describe("Admin Workflow E2E Flows", () => {
     const botPage = await gotoDiscordBotPage(adminPage);
     await expect(botPage.title).toBeVisible();
 
-    await botPage
-      .serverRow(mockRegisteredGuild.name)
-      .getByRole("button", { name: mockRegisteredGuild.name })
-      .click();
+    await botPage.serverLink(mockRegisteredGuild.name).click();
     await expect(adminPage).toHaveURL(
       new RegExp(`/admin/discord-bot/${mockRegisteredGuild.id}$`)
     );
@@ -52,7 +49,7 @@ test.describe("Admin Workflow E2E Flows", () => {
     expect((await updateRequest).postDataJSON()).toMatchObject({
       enabled: false,
     });
-    await expect(adminPage.getByText("Updated 1 channel")).toBeVisible();
+    await guildPage.expectSaved(1);
     await expect(guildPage.updateButton).toBeDisabled();
 
     await guildPage.cancelButton.click();

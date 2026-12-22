@@ -12,7 +12,10 @@ import { type Page, type Locator, expect } from "@playwright/test";
 export class DiscordGuildPage {
   readonly page: Page;
   readonly channelConfigurationHeading: Locator;
+  readonly channelTable: Locator;
   readonly channelRows: Locator;
+  readonly unsavedChangesMessage: Locator;
+  readonly unsavedChangesBar: Locator;
   readonly enableAllButton: Locator;
   readonly disableAllButton: Locator;
   readonly updateButton: Locator;
@@ -23,6 +26,13 @@ export class DiscordGuildPage {
     this.channelConfigurationHeading = page.getByText("Channel Configuration", {
       exact: true,
     });
+    this.channelTable = page.locator("table");
+    this.unsavedChangesMessage = page.getByText("You have unsaved changes");
+    // The bar stays in the page and fades in, so tests check its opacity.
+    this.unsavedChangesBar = page
+      .locator("div.sticky")
+      .filter({ has: this.unsavedChangesMessage })
+      .first();
     this.channelRows = page.locator("tbody").getByRole("row");
     this.enableAllButton = page.getByRole("button", {
       name: "Enable All",
@@ -52,6 +62,20 @@ export class DiscordGuildPage {
     await this.defaultAgentSelect.click();
     await expect(
       this.page.getByRole("option", { name: "Default Agent", exact: true })
+    ).toBeVisible();
+  }
+
+  serverName(name: string): Locator {
+    return this.page.getByText(name);
+  }
+
+  columnHeader(name: string): Locator {
+    return this.page.locator("th").filter({ hasText: name });
+  }
+
+  async expectSaved(channelCount: number): Promise<void> {
+    await expect(
+      this.page.getByText(`Updated ${channelCount} channel`)
     ).toBeVisible();
   }
 

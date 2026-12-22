@@ -18,15 +18,10 @@ test.describe.configure({ retries: 0 });
 
 test.describe("Bot Configuration Page", () => {
   test("bot config page loads", async ({ adminPage }) => {
-    await gotoDiscordBotPage(adminPage);
+    const botPage = await gotoDiscordBotPage(adminPage);
 
-    // Page should load without errors
     await expect(adminPage).toHaveURL(/\/admin\/discord-bot/);
-    await expect(
-      adminPage
-        .locator('[aria-label="admin-page-title"]')
-        .getByText("Discord Bot")
-    ).toBeVisible();
+    await expect(botPage.title).toBeVisible();
   });
 
   test("bot config shows token input when not configured", async ({
