@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -15,6 +16,13 @@ _TRANSIENT_STATUSES = frozenset({408, 429})
 # Providers name the reason under one of these keys, sometimes one level down
 # (for example `{"error": {"message": ...}}`).
 _DETAIL_KEYS = ("error", "message", "detail")
+# Self-hosted providers can name their internal services in a JSON reason.
+_ADDRESS_PATTERN = re.compile(
+    r"\b[a-z][a-z0-9+.-]*://\S+"
+    r"|\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b"
+    r"|\b[\w-]+(?:\.[\w-]+)*:\d{2,5}\b",
+    re.IGNORECASE,
+)
 
 
 class WebProviderError(Exception):
@@ -27,7 +35,8 @@ class WebProviderError(Exception):
     self-hosted ones run on internal hosts. For the same reason it never
     contains a raw response body, which a proxy or sign-in page in front of a
     self-hosted provider can fill with internal addresses; only a reason from
-    the provider's JSON error fields appears.
+    the provider's JSON error fields appears, with any URL or address in it
+    replaced by `<address>`.
     """
 
     def __init__(
@@ -109,7 +118,7 @@ def request_provider_json(provider: str, send: Callable[[], requests.Response]) 
             )
         raise WebProviderError(
             provider,
-            f"returned HTTP {status}: {_bounded(reason)}"
+            f"returned HTTP {status}: {_bounded(_ADDRESS_PATTERN.sub('<address>', reason))}"
             if reason
             else f"returned HTTP {status}",
             status_code=status,

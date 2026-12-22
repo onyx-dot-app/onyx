@@ -60,6 +60,24 @@ def test_status_error_carries_the_json_reason(body: bytes, detail: str) -> None:
     assert error.status_code == 400
 
 
+@pytest.mark.parametrize(
+    ("reason", "expected"),
+    [
+        (
+            "Upstream http://playwright-service:3000/scrape?key=SECRET failed",
+            "Upstream <address> failed",
+        ),
+        ("connect ECONNREFUSED 10.0.4.17:3002", "connect ECONNREFUSED <address>"),
+        ("no route to searxng.internal:8080 now", "no route to <address> now"),
+        ("Not enough credits", "Not enough credits"),
+    ],
+)
+def test_json_reason_keeps_addresses_out(reason: str, expected: str) -> None:
+    body = f'{{"error": "{reason}"}}'.encode()
+
+    assert str(_fail(500, body)) == f"Provider returned HTTP 500: {expected}"
+
+
 def test_json_reason_is_bounded() -> None:
     message = str(_fail(500, b'{"message": "' + b"x" * 5000 + b'"}'))
 
