@@ -396,6 +396,11 @@ panel picks up the new session when the user returns.
     `desktop/src-tauri/src/commands.rs:commands_that_open_windows_are_async`
     fails for a sync command that calls a window-opening helper. Add a new
     helper of that kind to its `OPENS_WINDOWS` list.
+16. `desktop-no-freeze-prototype` **Do not set `freezePrototype` in
+    `desktop/src-tauri/tauri.conf.json`.** Tauri runs
+    `Object.freeze(Object.prototype)` in every web view, other sites in popups
+    included. Sites that assign `toString` or similar on their own objects then
+    fail: Linear shows "Network error while loading".
 
 ---
 
