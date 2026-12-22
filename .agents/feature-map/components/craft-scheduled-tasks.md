@@ -87,7 +87,8 @@ A run's chat never uses the owner's Chrome, whatever the default browser
 (`backend/onyx/chat/process_message.py`). The run's chat saves the Auto
 approval mode in its tool options (`backend/onyx/scheduled_tasks/executor.py`),
 so the Auto Approve Model decides each Ask call first; a task has no approval
-mode setting. When a run reaches an Ask action that the model does not
+mode setting. A task's `browser_allowed_sites` are sandbox browser sites that
+its runs use without asking, besides the owner's list. When a run reaches an Ask action that the model does not
 approve, the turn parks, the run shows "Awaiting
 approval", and the owner gets a notification. The owner approves in the chat
 and the turn continues. A run that nobody approves is cancelled at the next

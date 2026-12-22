@@ -22,12 +22,14 @@ from pydantic import JsonValue
 
 from onyx.agents.tools import ToolExecutionMode, ToolInvocation, ToolProgress
 from onyx.cache.factory import get_cache_backend
+from onyx.db.browser_sites import get_browser_allowed_sites
 from onyx.db.engine.sql_engine import (
     get_session_with_current_tenant,
     get_session_with_tenant,
 )
 from onyx.db.integration_policy import get_session_granted_builtin_actions
 from onyx.db.question_request import offer_browser_switch__no_commit
+from onyx.integrations.models import SANDBOX_SITE_ACTION_PREFIX
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.prompts.browser_tools import (
     BROWSER_ACT_DESCRIPTION,
@@ -102,7 +104,6 @@ BROWSER_RESULT_MAX_CHARS = 80_000
 # them (chat/execution.py).
 CHROME_SITE_APPROVAL = ToolApprovalScope(builtin_action="onyx:chrome.site")
 SANDBOX_SITE_APPROVAL = ToolApprovalScope(builtin_action="onyx:browser.site")
-SANDBOX_SITE_ACTION_PREFIX = "onyx:browser.site:"
 _SITE_CHECK_SECONDS = 15.0
 # A run can wait for its approval for days, as a parked scheduled task does.
 _CHECKED_SECONDS = 7 * 24 * 3600
@@ -159,6 +160,13 @@ def granted_sites(tenant_id: str, chat_session_id: UUID, prefix: str) -> set[str
     return {
         action.removeprefix(prefix) for action in actions if action.startswith(prefix)
     }
+
+
+def allowed_sites(tenant_id: str, chat_session_id: UUID) -> set[str]:
+    """The sites that the user, or the automation of the chat's run, always
+    allows in the sandbox browser."""
+    with get_session_with_tenant(tenant_id=tenant_id) as db_session:
+        return get_browser_allowed_sites(db_session, chat_session_id)
 
 
 def browser_call_key(run_id: str | None, call_id: str) -> str:
@@ -292,7 +300,7 @@ class SandboxBrowser(BrowserBackend):
             self._turn.tenant_id,
             self._turn.chat_session_id,
             SANDBOX_SITE_ACTION_PREFIX,
-        )
+        ) | allowed_sites(self._turn.tenant_id, self._turn.chat_session_id)
         acts_on = {
             key: site[key]
             for key in ("page", "target", "dropTarget")

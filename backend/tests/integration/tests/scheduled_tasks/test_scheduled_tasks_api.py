@@ -999,3 +999,33 @@ def test_a_run_approves_with_the_auto_approve_model(
     )
     chat.raise_for_status()
     assert chat.json()["tool_options"]["approval_mode"] == "auto"
+
+
+def test_an_automation_keeps_its_allowed_sites(admin_user: DATestUser) -> None:
+    """The editor saves the whole list of sites that the runs use without
+    asking; the detail returns it."""
+    created = _create_task(admin_user)
+    created.raise_for_status()
+    task_id = UUID(created.json()["id"])
+    assert created.json()["browser_allowed_sites"] == []
+
+    patched = _patch_task(
+        admin_user,
+        task_id,
+        {"browser_allowed_sites": ["https://Mail.example", "https://mail.example/"]},
+    )
+    patched.raise_for_status()
+    assert patched.json()["browser_allowed_sites"] == ["https://mail.example"]
+
+    assert _patch_task(admin_user, task_id, {"name": "Renamed"}).json()[
+        "browser_allowed_sites"
+    ] == ["https://mail.example"]
+    assert (
+        _patch_task(admin_user, task_id, {"browser_allowed_sites": []}).json()[
+            "browser_allowed_sites"
+        ]
+        == []
+    )
+    assert _patch_task(
+        admin_user, task_id, {"browser_allowed_sites": ["mail.example"]}
+    ).status_code in (400, 422)

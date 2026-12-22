@@ -62,6 +62,7 @@ from onyx.db.persona import user_can_access_persona
 from onyx.integrations.models import (
     ALWAYS_ASK_BUILTIN_ACTIONS,
     OTHER_REQUEST_ACTION_KEY,
+    SANDBOX_SITE_ACTION_PREFIX,
     ActionSettings,
     ApprovalMode,
     EffectivePolicy,
@@ -107,6 +108,16 @@ def always_asks(kind: IntegrationKind | None, action_key: str) -> bool:
     if kind is None:
         return action_key in ALWAYS_ASK_BUILTIN_ACTIONS
     return kind is IntegrationKind.API and action_key == OTHER_REQUEST_ACTION_KEY
+
+
+def can_approve_always(builtin_action: str | None, ask_reason: str | None) -> bool:
+    """A sandbox browser site takes "always allow", unless a plugin hook
+    asked about this call."""
+    return (
+        ask_reason is None
+        and builtin_action is not None
+        and builtin_action.startswith(SANDBOX_SITE_ACTION_PREFIX)
+    )
 
 
 def action_always_asks(

@@ -14,7 +14,14 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
-from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PositiveInt,
+    field_validator,
+    model_validator,
+)
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
@@ -60,6 +67,7 @@ from onyx.scheduled_tasks.schedule import (
 )
 from onyx.server.features.scheduled_tasks.models import TaskIntegrationView
 from onyx.tools.models import IntegrationLinkConfiguration
+from onyx.utils.browser_sites import browser_site_origins
 from onyx.utils.datetime import datetime_to_utc
 
 RUNS_DEFAULT_PAGE_SIZE = 50
@@ -132,8 +140,15 @@ class ScheduledTaskPatch(_Forbid):
     timezone: TimezoneName | None = None
     status: RequestedTaskStatus | None = None
     integrations: list[IntegrationLinkConfiguration] | None = None
+    # The whole list of sites that the task's runs use without asking.
+    browser_allowed_sites: list[str] | None = None
 
     _dispatch = model_validator(mode="before")(_dispatch_editor_payload)
+
+    @field_validator("browser_allowed_sites")
+    @classmethod
+    def _origins(cls, sites: list[str] | None) -> list[str] | None:
+        return None if sites is None else browser_site_origins(sites)
 
     @model_validator(mode="after")
     def _editor_pair_consistency(self) -> ScheduledTaskPatch:
@@ -332,6 +347,7 @@ def patch_task(
             timezone=request.timezone,
             status=request.status,
             integrations=request.integrations,
+            browser_allowed_sites=request.browser_allowed_sites,
         ),
     )
 

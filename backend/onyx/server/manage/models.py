@@ -35,6 +35,7 @@ from onyx.llm.models import ReasoningEffort
 from onyx.onyxbot.slack.config import VALID_SLACK_FILTERS
 from onyx.server.features.persona.models import FullPersonaSnapshot, PersonaSnapshot
 from onyx.server.models import FullUserSnapshot, InvitedUserSnapshot
+from onyx.utils.browser_sites import browser_site_origins
 
 if TYPE_CHECKING:
     pass
@@ -160,6 +161,8 @@ class UserPreferences(BaseModel):
     theme_contrast: int | None = None
     default_app_mode: DefaultAppMode
     default_browser: DefaultBrowser
+    # The origins that the sandbox browser uses without asking.
+    browser_allowed_sites: list[str] = []
     interface_font: InterfaceFont
     response_font: ResponseFont
     motion: MotionPreference
@@ -203,6 +206,7 @@ class UserPreferences(BaseModel):
             theme_contrast=preferences.theme_contrast,
             default_app_mode=preferences.default_app_mode,
             default_browser=preferences.default_browser,
+            browser_allowed_sites=preferences.browser_allowed_sites,
             interface_font=preferences.interface_font,
             response_font=preferences.response_font,
             motion=preferences.motion,
@@ -405,6 +409,17 @@ class DefaultAppModeRequest(BaseModel):
 
 class DefaultBrowserRequest(BaseModel):
     default_browser: DefaultBrowser
+
+
+class BrowserAllowedSitesRequest(BaseModel):
+    """The whole list of sites that the sandbox browser uses without asking."""
+
+    sites: list[str]
+
+    @field_validator("sites")
+    @classmethod
+    def _origins(cls, sites: list[str]) -> list[str]:
+        return browser_site_origins(sites)
 
 
 class ChatBackgroundRequest(BaseModel):

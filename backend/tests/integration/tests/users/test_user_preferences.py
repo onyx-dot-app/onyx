@@ -32,6 +32,7 @@ DEFAULT_PREFERENCES: dict[str, Any] = {
     "theme_contrast": None,
     "default_app_mode": "CHAT",
     "default_browser": "SANDBOX",
+    "browser_allowed_sites": [],
     "interface_font": "default",
     "response_font": "match",
     "motion": "system",
@@ -110,6 +111,11 @@ def test_every_setting_round_trips(
     _patch(user, "/user/chat-background", {"chat_background": "aurora"})
     _patch(user, "/user/default-app-mode", {"default_app_mode": "SEARCH"})
     _patch(user, "/user/default-browser", {"default_browser": "CHROME"})
+    client.put(
+        f"{API_SERVER_URL}/user/browser-allowed-sites",
+        json={"sites": ["https://Mail.example/", "http://wiki.example:8080"]},
+        headers=user.headers,
+    ).raise_for_status()
     _patch(
         user,
         "/user/appearance",
@@ -152,6 +158,7 @@ def test_every_setting_round_trips(
         "chat_background": "aurora",
         "default_app_mode": "SEARCH",
         "default_browser": "CHROME",
+        "browser_allowed_sites": ["http://wiki.example:8080", "https://mail.example"],
         "interface_font": "atkinson",
         "response_font": "default",
         "motion": "reduced",
@@ -193,3 +200,16 @@ def test_every_setting_round_trips(
     assert personalization["use_memories"] is True
     assert personalization["enable_memory_tool"] is False
     assert personalization["user_preferences"] == "Answer tersely."
+
+
+def test_an_allowed_site_is_an_origin(
+    user_factory: Callable[[], DATestUser],
+) -> None:
+    user = user_factory()
+    for site in ("mail.example", "ftp://mail.example", "https://mail.example/inbox"):
+        response = client.put(
+            f"{API_SERVER_URL}/user/browser-allowed-sites",
+            json={"sites": [site]},
+            headers=user.headers,
+        )
+        assert response.status_code in (400, 422), site

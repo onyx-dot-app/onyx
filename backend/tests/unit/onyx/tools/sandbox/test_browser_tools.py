@@ -385,6 +385,7 @@ def test_the_sandbox_browser_asks_per_site_only_after_a_takeover(
     granted: set[str] = set()
     cache = _FakeCache()
     monkeypatch.setattr(browser_tools, "granted_sites", lambda *_args: set(granted))
+    monkeypatch.setattr(browser_tools, "allowed_sites", lambda *_args: set())
     monkeypatch.setattr(browser_tools, "get_cache_backend", lambda **_kw: cache)
     browser = SandboxBrowser(turn, asks_sites=True, auto=False)
     snapshot = BrowserSnapshotTool(browser)
@@ -469,6 +470,7 @@ def test_a_site_check_belongs_to_one_tool_call(
     turn.chat_session_id = uuid4()
     cache = _FakeCache()
     monkeypatch.setattr(browser_tools, "granted_sites", lambda *_args: set())
+    monkeypatch.setattr(browser_tools, "allowed_sites", lambda *_args: set())
     monkeypatch.setattr(browser_tools, "get_cache_backend", lambda **_kw: cache)
     act = BrowserActTool(SandboxBrowser(turn, asks_sites=True, auto=False))
     click: dict[str, JsonValue] = {"action": "click", "ref": "e1"}
@@ -529,6 +531,7 @@ def test_a_failed_site_check_gives_the_call_the_sandbox_error(
     turn.chat_session_id = uuid4()
     cache = _FakeCache()
     monkeypatch.setattr(browser_tools, "granted_sites", lambda *_args: set())
+    monkeypatch.setattr(browser_tools, "allowed_sites", lambda *_args: set())
     monkeypatch.setattr(browser_tools, "get_cache_backend", lambda **_kw: cache)
     snapshot = BrowserSnapshotTool(SandboxBrowser(turn, asks_sites=True, auto=False))
 
@@ -550,6 +553,7 @@ def test_the_site_check_names_the_page_that_the_call_uses(
     turn.tenant_id = "public"
     turn.chat_session_id = uuid4()
     monkeypatch.setattr(browser_tools, "granted_sites", lambda *_args: set())
+    monkeypatch.setattr(browser_tools, "allowed_sites", lambda *_args: set())
     monkeypatch.setattr(browser_tools, "get_cache_backend", lambda **_kw: _FakeCache())
     browser = SandboxBrowser(turn, asks_sites=True, auto=False)
 
@@ -690,6 +694,7 @@ def test_a_drag_names_both_elements_and_keeps_a_list_record(
     turn.chat_session_id = uuid4()
     cache = _FakeCache()
     monkeypatch.setattr(browser_tools, "granted_sites", lambda *_args: set())
+    monkeypatch.setattr(browser_tools, "allowed_sites", lambda *_args: set())
     monkeypatch.setattr(browser_tools, "get_cache_backend", lambda **_kw: cache)
     act = BrowserActTool(SandboxBrowser(turn, asks_sites=True, auto=False))
     drag: dict[str, JsonValue] = {"action": "drag", "ref": "e1", "target_ref": "e2"}
@@ -709,4 +714,29 @@ def test_a_drag_names_both_elements_and_keeps_a_list_record(
         del cache.values[key]
     act._run(_invocation(drag), MagicMock())
     assert "binding" not in service.calls[-1][1]
+    assert service.calls[-1][1]["origins"] == ["https://mail.example"]
+
+
+def test_a_site_on_an_allowed_list_asks_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A site that the user or the automation always allows runs without a
+    card, after a takeover too, and the call may use it."""
+    service = _FakeService("https://mail.example/inbox")
+    service.signed_in = True
+    turn, sandbox = _turn({})
+    sandbox.browser_call.side_effect = service
+    turn.tenant_id = "public"
+    turn.chat_session_id = uuid4()
+    cache = _FakeCache()
+    monkeypatch.setattr(browser_tools, "granted_sites", lambda *_args: set())
+    monkeypatch.setattr(
+        browser_tools, "allowed_sites", lambda *_args: {"https://mail.example"}
+    )
+    monkeypatch.setattr(browser_tools, "get_cache_backend", lambda **_kw: cache)
+    act = BrowserActTool(SandboxBrowser(turn, asks_sites=True, auto=False))
+    click: dict[str, JsonValue] = {"action": "click", "ref": "e1"}
+
+    assert act.approval_details(click, run_id="run", call_id="call") is None
+    act._run(_invocation(click), MagicMock())
     assert service.calls[-1][1]["origins"] == ["https://mail.example"]

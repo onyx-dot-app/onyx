@@ -67,6 +67,7 @@ from onyx.integrations.models import EffectivePolicy
 from onyx.integrations.policy import (
     ApprovalRecheck,
     action_always_asks,
+    can_approve_always,
     current_chat_action_policies,
     recheck_approval,
 )
@@ -167,6 +168,7 @@ def open_tool_approval(
         display_arguments=shown_arguments,
         app_name=app_name,
         can_approve_for_chat=can_approve_for_chat,
+        can_approve_always=can_approve_always(scope.builtin_action, details.ask_reason),
         reason=details.ask_reason,
     )
 

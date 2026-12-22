@@ -12,6 +12,9 @@ class ApprovalChoice(StrEnum):
     # Only for an app request of a command in a chat's VM: also approves the
     # command's later requests of the action, until the command exits.
     APPROVE_COMMAND = "approve_command"
+    # Only for a sandbox browser site: approves the call and adds the site to
+    # the user's list, or to the automation's list in a run's chat.
+    APPROVE_ALWAYS = "approve_always"
     REJECT = "reject"
 
     @property

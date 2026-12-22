@@ -37,6 +37,7 @@ function savedTask(fields: Partial<ScheduledTaskDetail>): ScheduledTaskDetail {
     last_run: null,
     integrations: [],
     integration_problems: [],
+    browser_allowed_sites: [],
     human_readable_schedule: "Every hour at minute 0",
     created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-01T00:00:00Z",
@@ -314,6 +315,45 @@ it("sends no schedule when the user only renames a task", async () => {
       integrations: [],
     })
   );
+});
+
+it("saves the browser sites that the user adds and removes", async () => {
+  const user = setupUser();
+  mockTask = savedTask({
+    browser_allowed_sites: ["https://a.example", "https://b.example"],
+  });
+  jest.mocked(updateScheduledTask).mockResolvedValue(mockTask);
+  render(<ScheduledTaskEditor taskId="task" />);
+
+  await user.click(screen.getByRole("button", { name: "Remove a.example" }));
+  expect(screen.queryByText("a.example")).not.toBeInTheDocument();
+  await user.type(
+    screen.getByPlaceholderText(/Type a site/),
+    "C.example/inbox{Enter}"
+  );
+  expect(screen.getByText("c.example")).toBeInTheDocument();
+  await user.click(screen.getByTestId("save-scheduled-task"));
+
+  await waitFor(() =>
+    expect(updateScheduledTask).toHaveBeenCalledWith("task", {
+      name: "Digest",
+      prompt: "Summarize",
+      integrations: [],
+      browser_allowed_sites: ["https://b.example", "https://c.example"],
+    })
+  );
+});
+
+it("refuses a site that is not a web address", async () => {
+  const user = setupUser();
+  mockTask = savedTask({});
+  render(<ScheduledTaskEditor taskId="task" />);
+
+  await user.type(screen.getByPlaceholderText(/Type a site/), "mail{Enter}");
+  expect(
+    screen.getByText("Type a web address, such as mail.example.")
+  ).toBeInTheDocument();
+  expect(screen.getByPlaceholderText(/Type a site/)).toHaveValue("mail");
 });
 
 it("saves an edited task, then runs it", async () => {

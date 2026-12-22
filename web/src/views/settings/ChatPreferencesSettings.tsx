@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { InputHorizontal, Section, toast } from "@opal/layouts";
+import { InputHorizontal, InputVertical, Section, toast } from "@opal/layouts";
 import {
   InputSingleSelect,
   InputSlider,
@@ -35,6 +35,8 @@ import {
   reasoningStopIndex,
 } from "@/sections/model-selector/setting-controls";
 import SettingsSection from "@/views/settings/SettingsSection";
+import AllowedSitesField from "@/sections/chat/browser/AllowedSitesField";
+import type { BrowserAllowedSitesRequest } from "@onyx-ai/shared/api";
 
 export default function ChatPreferencesSettings() {
   const t = useTranslations("settings");
@@ -64,6 +66,7 @@ export default function ChatPreferencesSettings() {
   }, [user?.preferences.voice_playback_speed]);
 
   const settings = useSettings();
+  const browserAllowedSites = user?.preferences.browser_allowed_sites ?? [];
   // Hidden until the settings load: the defaults do not know the admin's
   // switch. A response without the field means memory is on.
   const memoryEnabled =
@@ -431,6 +434,24 @@ export default function ChatPreferencesSettings() {
               ]}
             />
           </InputHorizontal>
+        )}
+
+        {settings.chat_browser_available && (
+          <AllowedSitesField
+            title={t("chats.browserAllowedSites.title")}
+            description={t("chats.browserAllowedSites.description")}
+            sites={browserAllowedSites}
+            disabled={!user}
+            onChange={(sites) => {
+              const body: BrowserAllowedSitesRequest = { sites };
+              void updatePreferences(
+                { browser_allowed_sites: sites },
+                "/api/user/browser-allowed-sites",
+                body,
+                "PUT"
+              );
+            }}
+          />
         )}
       </SettingsSection>
 

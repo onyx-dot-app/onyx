@@ -14060,7 +14060,11 @@
         "inputLabel": "Arquivos para a página",
         "error": "Não foi possível enviar os arquivos. Tente novamente."
       },
-      "answerError": "Não foi possível responder à página. Tente novamente."
+      "answerError": "Não foi possível responder à página. Tente novamente.",
+      "allowedSites": {
+        "placeholder": "Digite um site, como mail.example, e pressione Enter",
+        "invalid": "Digite um endereço web, como mail.example."
+      }
     },
     "browserSwitch": {
       "chromeTitle": "{requester} quer usar seu Chrome",
@@ -14879,7 +14883,11 @@
       "submitError": "Não foi possível enviar sua decisão. Tente novamente.",
       "actionWithDescription": "{action}: {description}",
       "title": "{requester} quer executar {headline}",
-      "defaultRequester": "Onyx"
+      "defaultRequester": "Onyx",
+      "approveAlways": {
+        "button": "Sempre permitir",
+        "tooltip": "Usar este site sem perguntar novamente. No chat de uma automação, somente essa automação o usa."
+      }
     },
     "noModels": {
       "admin": "{kind, select, language {Nenhum modelo de linguagem encontrado.} router {Nenhum modelo de roteamento encontrado.} chat {Nenhum modelo de chat encontrado.} decision {Nenhum modelo de decisão encontrado.} image {Nenhum modelo de imagem encontrado.} voice {Nenhum modelo de voz encontrado.} other {Nenhum modelo de linguagem encontrado.}} Configure um na página [Provedores de IA]({url}) antes de continuar.",
@@ -15805,6 +15813,10 @@
         "description": "Escolha o que Enter e o botão de envio fazem durante uma resposta. Ctrl/Cmd+Enter sempre coloca uma mensagem na fila.",
         "afterStep": "Após a etapa atual",
         "interrupt": "Interromper o trabalho atual"
+      },
+      "browserAllowedSites": {
+        "title": "Sites sempre permitidos",
+        "description": "Sites que o navegador do sandbox usa sem perguntar a você. Adicione um site aqui ou selecione Sempre permitir em um cartão de aprovação."
       }
     },
     "connectors": {
@@ -17982,6 +17994,10 @@
           "readOnly": "O editor não pode mostrar este agendamento. Ao salvar, ele é mantido.",
           "completed": "Esta automação foi concluída. O agendamento não tem mais execuções.",
           "nextRuns": "Próximas execuções em {timeZone}: {runs}"
+        },
+        "browserSites": {
+          "label": "Sites do navegador",
+          "description": "Sites que o navegador do sandbox usa sem perguntar nas execuções desta automação."
         }
       },
       "detailsTitle": "Detalhes"

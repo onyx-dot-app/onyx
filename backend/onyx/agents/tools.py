@@ -76,6 +76,9 @@ class PendingToolInput(BaseModel):
     display_arguments: dict[str, JsonValue] | None = None
     app_name: str | None = None
     can_approve_for_chat: bool = True
+    # A sandbox browser site: "always allow" adds it to the user's list, or
+    # to the automation's list in a run's chat.
+    can_approve_always: bool = False
     # Why the requester asks, for display: a plugin hook's reason.
     reason: str | None = None
     # For the request of a call that a tool makes for the model

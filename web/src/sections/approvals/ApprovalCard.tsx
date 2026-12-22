@@ -47,6 +47,9 @@ interface ApprovalCardContentProps {
    */
   sessionScope?: "session" | "chat" | "command";
   canApproveForSession?: boolean;
+  /** A sandbox browser site: offers "always allow", which submits
+   *  "approve_always". */
+  canApproveAlways?: boolean;
 }
 
 export type ApprovalCardProps = ApprovalCardContentProps &
@@ -81,6 +84,7 @@ export default function ApprovalCard({
   expiresAt,
   sessionScope = "session",
   canApproveForSession = true,
+  canApproveAlways = false,
   decisions,
   onDecide,
 }: ApprovalCardProps) {
@@ -265,6 +269,22 @@ export default function ApprovalCard({
                 width="fit"
                 height="auto"
               >
+                {canApproveAlways && (
+                  <Tooltip
+                    tooltip={t("approveAlways.tooltip")}
+                    delayDuration={200}
+                  >
+                    <Button
+                      prominence="secondary"
+                      size="sm"
+                      disabled={submitting}
+                      onClick={() => void decide("approve_always")}
+                      aria-label={t("approveAlways.tooltip")}
+                    >
+                      {t("approveAlways.button")}
+                    </Button>
+                  </Tooltip>
+                )}
                 <Button
                   prominence={canApproveForSession ? "secondary" : "primary"}
                   size="sm"

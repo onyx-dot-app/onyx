@@ -849,6 +849,7 @@ class ToolRenderer:
                 if event.request.display_arguments is not None
                 else tool_arguments_for_display(call),
                 can_approve_for_chat=event.request.can_approve_for_chat,
+                can_approve_always=event.request.can_approve_always,
                 app_name=event.request.app_name,
                 reason=event.request.reason,
             )

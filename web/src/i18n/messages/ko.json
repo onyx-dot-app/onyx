@@ -14060,7 +14060,11 @@
         "inputLabel": "페이지용 파일",
         "error": "파일을 업로드하지 못했습니다. 다시 시도하세요."
       },
-      "answerError": "페이지에 응답하지 못했습니다. 다시 시도하세요."
+      "answerError": "페이지에 응답하지 못했습니다. 다시 시도하세요.",
+      "allowedSites": {
+        "placeholder": "mail.example 같은 사이트를 입력하고 Enter 키를 누르세요",
+        "invalid": "mail.example 같은 웹 주소를 입력하세요."
+      }
     },
     "browserSwitch": {
       "chromeTitle": "{requester}에서 내 Chrome 사용을 요청합니다",
@@ -14879,7 +14883,11 @@
       "submitError": "결정을 제출할 수 없습니다. 다시 시도하세요.",
       "actionWithDescription": "{action}: {description}",
       "title": "{requester}에서 {headline}을(를) 실행하려고 합니다",
-      "defaultRequester": "Onyx"
+      "defaultRequester": "Onyx",
+      "approveAlways": {
+        "button": "항상 허용",
+        "tooltip": "다시 묻지 않고 이 사이트를 사용합니다. 자동화의 채팅에서는 해당 자동화만 사용합니다."
+      }
     },
     "noModels": {
       "admin": "{kind, select, language {언어 모델을 찾을 수 없습니다.} router {라우터 모델을 찾을 수 없습니다.} chat {채팅 모델을 찾을 수 없습니다.} decision {결정 모델을 찾을 수 없습니다.} image {이미지 모델을 찾을 수 없습니다.} voice {음성 모델을 찾을 수 없습니다.} other {언어 모델을 찾을 수 없습니다.}} 계속하기 전에 [AI 제공자]({url}) 페이지에서 먼저 설정하세요.",
@@ -15805,6 +15813,10 @@
         "description": "응답 중 Enter 키와 전송 버튼의 동작을 선택하세요. Ctrl/Cmd+Enter는 항상 후속 메시지를 대기열에 추가합니다.",
         "afterStep": "현재 단계 후",
         "interrupt": "현재 작업 중단"
+      },
+      "browserAllowedSites": {
+        "title": "항상 허용된 사이트",
+        "description": "샌드박스 브라우저가 묻지 않고 사용하는 사이트입니다. 여기에서 사이트를 추가하거나 승인 카드에서 항상 허용을 선택하세요."
       }
     },
     "connectors": {
@@ -17982,6 +17994,10 @@
           "readOnly": "편집기에서 이 일정을 표시할 수 없습니다. 저장해도 일정은 유지됩니다.",
           "completed": "이 자동화는 완료되었습니다. 일정에 남은 실행이 없습니다.",
           "nextRuns": "다음 실행({timeZone}): {runs}"
+        },
+        "browserSites": {
+          "label": "브라우저 사이트",
+          "description": "이 자동화 실행에서 샌드박스 브라우저가 묻지 않고 사용하는 사이트입니다."
         }
       },
       "detailsTitle": "세부 정보"

@@ -152,6 +152,7 @@ def _detail(db_session: Session, task: ScheduledTask) -> ScheduledTaskDetail:
                 db_session, task.id
             ).items()
         ],
+        browser_allowed_sites=task.browser_allowed_sites,
     )
 
 
@@ -293,6 +294,8 @@ def update_task(
         integrations=request.integrations,
         now=now,
     )
+    if request.browser_allowed_sites is not None:
+        task.browser_allowed_sites = request.browser_allowed_sites
     db_session.commit()
     if request.status == ScheduledTaskStatus.PAUSED:
         _cancel_parked_fires(db_session, user, task_id)

@@ -47,6 +47,8 @@ export interface UserPreferences {
   default_app_mode: "AUTO" | "CHAT" | "SEARCH";
   // The browser that the agent uses in new chats
   default_browser: "SANDBOX" | "CHROME";
+  // Sandbox browser sites that the agent uses without asking
+  browser_allowed_sites?: string[];
   interface_font: InterfaceFont;
   response_font: ResponseFont;
   motion: Motion;

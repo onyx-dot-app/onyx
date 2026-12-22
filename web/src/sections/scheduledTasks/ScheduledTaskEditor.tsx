@@ -16,6 +16,7 @@ import { richNodes } from "@opal/utils";
 import { InputVertical, Section, SettingsLayouts, toast } from "@opal/layouts";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import DetailSection from "@/sections/customize/DetailSection";
+import AllowedSitesField from "@/sections/chat/browser/AllowedSitesField";
 import ScheduleEditor from "@/sections/scheduledTasks/ScheduleEditor";
 import TaskActionPolicies, {
   type RestoredIntegrations,
@@ -317,6 +318,10 @@ function TaskForm({ task, draft }: TaskFormProps) {
   const [basePrompt] = useState(() => task?.prompt ?? draft?.prompt ?? "");
   const [name, setName] = useState(restored?.name ?? baseName);
   const [prompt, setPrompt] = useState(restored?.prompt ?? basePrompt);
+  // The card adds sites; the editor only removes them.
+  const [baseSites] = useState(() => task?.browser_allowed_sites ?? []);
+  const [sites, setSites] = useState(baseSites);
+  const sitesChanged = sites.join("\n") !== baseSites.join("\n");
   const [mode, setMode] = useState<EditorMode>(start.mode);
   const [payload, setPayload] = useState<EditorPayload>(start.payload);
   const [integrations, setIntegrations] = useState<
@@ -387,6 +392,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
     restored !== null ||
     name !== baseName ||
     scheduleChanged ||
+    sitesChanged ||
     JSON.stringify(integrations) !== JSON.stringify(initialIntegrations);
   const dirty = editsBesidesPrompt || prompt !== basePrompt;
   const placeholders = promptPlaceholders(prompt);
@@ -462,6 +468,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
     savingRef.current = true;
     setSaving(true);
     const fields = { name: name.trim(), prompt: prompt.trim(), integrations };
+    const changedSites = sitesChanged ? { browser_allowed_sites: sites } : {};
     const schedule = {
       editor_mode: mode,
       editor_payload: payload,
@@ -471,7 +478,9 @@ function TaskForm({ task, draft }: TaskFormProps) {
       const saved = task
         ? await updateScheduledTask(
             task.id,
-            scheduleChanged ? { ...fields, ...schedule } : fields
+            scheduleChanged
+              ? { ...fields, ...schedule, ...changedSites }
+              : { ...fields, ...changedSites }
           )
         : await createScheduledTask({
             ...fields,
@@ -730,6 +739,19 @@ function TaskForm({ task, draft }: TaskFormProps) {
           onRedirect={keepDraftForRedirect}
           suggested={draft?.integration}
         />
+        {task && (
+          <DetailSection title={t("fields.browserSites.label")}>
+            <AllowedSitesField
+              title={t("fields.browserSites.label")}
+              description={t("fields.browserSites.description")}
+              sites={sites}
+              onChange={(next) => {
+                setSaveError(null);
+                setSites(next);
+              }}
+            />
+          </DetailSection>
+        )}
       </SettingsLayouts.Body>
       <UnsavedChangesModal
         open={unsaved.confirmationOpen}

@@ -605,6 +605,9 @@ class ToolApprovalRequest(BaseObj):
     display_name: str
     arguments: dict[str, JsonValue]
     can_approve_for_chat: bool = True
+    # A sandbox browser site that "always allow" can add to the user's list,
+    # or to the automation's list in a run's chat.
+    can_approve_always: bool = False
     # The background agent that asks; its request shows in the reply's call
     # that started the agent and waits whether or not the reply ended. None for
     # the reply's own runs.

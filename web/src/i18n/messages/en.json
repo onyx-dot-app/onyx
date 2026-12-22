@@ -14060,7 +14060,11 @@
         "inputLabel": "Files for the page",
         "error": "Could not upload the files. Try again."
       },
-      "answerError": "Could not answer the page. Try again."
+      "answerError": "Could not answer the page. Try again.",
+      "allowedSites": {
+        "placeholder": "Type a site, such as mail.example, and press Enter",
+        "invalid": "Type a web address, such as mail.example."
+      }
     },
     "browserSwitch": {
       "chromeTitle": "{requester} wants to use your Chrome",
@@ -14879,7 +14883,11 @@
       "submitError": "Could not submit your decision. Try again.",
       "actionWithDescription": "{action}: {description}",
       "title": "{requester} wants to run {headline}",
-      "defaultRequester": "Onyx"
+      "defaultRequester": "Onyx",
+      "approveAlways": {
+        "button": "Always Allow",
+        "tooltip": "Use this site without asking again. In an automation's chat, only that automation uses it."
+      }
     },
     "noModels": {
       "admin": "{kind, select, language {No language models found.} router {No router models found.} chat {No chat models found.} decision {No decision models found.} image {No image models found.} voice {No voice models found.} other {No language models found.}} Set one up in the [AI Providers]({url}) page first before continuing.",
@@ -15805,6 +15813,10 @@
         "description": "Choose what Enter and the send button do while an answer is in progress. Ctrl/Cmd+Enter always queues a follow-up.",
         "afterStep": "After the current step",
         "interrupt": "Interrupt current work"
+      },
+      "browserAllowedSites": {
+        "title": "Always Allowed Sites",
+        "description": "Sites that the sandbox browser uses without asking you. Add a site here, or select Always Allow on an approval card."
       }
     },
     "connectors": {
@@ -17983,6 +17995,10 @@
           "readOnly": "The editor cannot show this schedule. A save keeps it.",
           "completed": "This automation is completed. Its schedule has no more runs.",
           "nextRuns": "Next runs in {timeZone}: {runs}"
+        },
+        "browserSites": {
+          "label": "Browser Sites",
+          "description": "Sites that the sandbox browser uses without asking in this automation's runs."
         }
       }
     },

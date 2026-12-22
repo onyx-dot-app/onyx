@@ -131,6 +131,7 @@ from onyx.server.manage.models import (
     AllUsersResponse,
     AppearanceRequest,
     AutoScrollRequest,
+    BrowserAllowedSitesRequest,
     BulkInviteResponse,
     ChatBackgroundRequest,
     DefaultAppModeRequest,
@@ -1569,6 +1570,19 @@ def update_user_default_browser_api(
 ) -> None:
     upsert_user_preferences__no_commit(
         db_session, user.id, default_browser=request.default_browser
+    )
+    db_session.commit()
+
+
+@router.put("/user/browser-allowed-sites")
+def update_user_browser_allowed_sites_api(
+    request: BrowserAllowedSitesRequest,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """Replace the sites that the sandbox browser uses without asking."""
+    upsert_user_preferences__no_commit(
+        db_session, user.id, browser_allowed_sites=request.sites
     )
     db_session.commit()
 
