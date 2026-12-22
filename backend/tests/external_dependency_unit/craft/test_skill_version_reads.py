@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import io
 import zipfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID, uuid4
@@ -19,7 +19,6 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import PluginInstallationPolicy, SkillSharePermission
 from onyx.db.file_record import FileRecordNotFoundError
 from onyx.db.models import Plugin, PluginVersion, User
@@ -30,7 +29,6 @@ from onyx.db.skill import (
     replace_skill_shares,
     set_skill_installation_policy,
 )
-from onyx.db.users import delete_user_from_db__no_commit
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
@@ -40,8 +38,7 @@ from onyx.server.features.skill.api import (
     list_skills_for_current_user,
     preview_skill_for_current_user,
 )
-from onyx.skills.ingest import delete_bundle_blob, ingest_skill_bundle
-from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+from onyx.skills.ingest import ingest_skill_bundle
 from tests.external_dependency_unit.craft.db_helpers import make_user
 
 
@@ -67,31 +64,6 @@ class _PublishedSkill:
     org_only: User
     first_version_id: UUID
     current_version_id: UUID
-
-
-@pytest.fixture
-def bundle_ids() -> Iterator[list[str]]:
-    ids: list[str] = []
-    yield ids
-    file_store = get_default_file_store()
-    for bundle_file_id in ids:
-        delete_bundle_blob(file_store, bundle_file_id)
-
-
-@pytest.fixture(scope="module")
-def created_user_ids() -> Iterator[list[UUID]]:
-    """Users the module made. They go after the last test, once the skill
-    table restore has removed the plugins that their marketplaces hold."""
-    ids: list[UUID] = []
-    yield ids
-    with get_session_with_tenant(
-        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
-    ) as session:
-        for user_id in ids:
-            user = session.get(User, user_id)
-            if user is not None:
-                delete_user_from_db__no_commit(user, session)
-        session.commit()
 
 
 @pytest.fixture

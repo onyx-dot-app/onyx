@@ -1,6 +1,5 @@
-from collections.abc import Callable, Generator
+from collections.abc import Generator
 from contextlib import contextmanager
-from typing import Any
 from unittest.mock import MagicMock, patch
 
 from pydantic import BaseModel
@@ -20,29 +19,6 @@ from onyx.federated_connectors.federated_retrieval import FederatedRetrievalInfo
 from onyx.llm.interfaces import LLM
 from onyx.natural_language_processing.search_nlp_models import EmbeddingModel
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
-
-
-def run_functions_tuples_sequential(
-    functions_with_args: list[tuple[Callable, tuple]],
-    allow_failures: bool = False,
-    max_workers: int | None = None,  # noqa: ARG001
-    timeout: float | None = None,  # noqa: ARG001
-    timeout_callback: Callable | None = None,  # noqa: ARG001
-) -> list[Any]:
-    """
-    A sequential replacement for run_functions_tuples_in_parallel.
-    Useful in tests to make parallel tool calls deterministic.
-    """
-    results = []
-    for func, args in functions_with_args:
-        try:
-            results.append(func(*args))
-        except Exception:
-            if allow_failures:
-                results.append(None)
-            else:
-                raise
-    return results
 
 
 class MockInternalSearchResult(BaseModel):

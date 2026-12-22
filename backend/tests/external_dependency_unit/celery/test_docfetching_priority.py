@@ -18,92 +18,18 @@ from sqlalchemy.orm import Session
 from onyx.background.celery.tasks.docfetching.task_creation_utils import (
     try_creating_docfetching_task,
 )
-from onyx.configs.constants import DocumentSource, OnyxCeleryPriority
-from onyx.connectors.models import InputType
+from onyx.configs.constants import OnyxCeleryPriority
 from onyx.db.enums import (
-    AccessType,
     ConnectorCredentialPairStatus,
-    IndexModelStatus,
-)
-from onyx.db.models import (
-    Connector,
-    ConnectorCredentialPair,
-    Credential,
-    SearchSettings,
 )
 from onyx.redis.redis_pool import get_redis_client
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
-
-
-def _create_test_connector(db_session: Session, name: str) -> Connector:
-    """Create a test connector with all required fields."""
-    connector = Connector(
-        name=name,
-        source=DocumentSource.FILE,
-        input_type=InputType.LOAD_STATE,
-        connector_specific_config={},
-        refresh_freq=3600,
-    )
-    db_session.add(connector)
-    db_session.commit()
-    db_session.refresh(connector)
-    return connector
-
-
-def _create_test_credential(db_session: Session) -> Credential:
-    """Create a test credential with all required fields."""
-    credential = Credential(
-        name=f"test_credential_{uuid4().hex[:8]}",
-        source=DocumentSource.FILE,
-        credential_json={},
-        admin_public=True,
-    )
-    db_session.add(credential)
-    db_session.commit()
-    db_session.refresh(credential)
-    return credential
-
-
-def _create_test_cc_pair(
-    db_session: Session,
-    connector: Connector,
-    credential: Credential,
-    status: ConnectorCredentialPairStatus,
-    name: str,
-    last_successful_index_time: datetime | None = None,
-) -> ConnectorCredentialPair:
-    """Create a connector credential pair with the specified status."""
-    cc_pair = ConnectorCredentialPair(
-        name=name,
-        connector_id=connector.id,
-        credential_id=credential.id,
-        status=status,
-        access_type=AccessType.PUBLIC,
-        last_successful_index_time=last_successful_index_time,
-    )
-    db_session.add(cc_pair)
-    db_session.commit()
-    db_session.refresh(cc_pair)
-    return cc_pair
-
-
-def _create_test_search_settings(
-    db_session: Session, index_name: str
-) -> SearchSettings:
-    """Create test search settings with all required fields."""
-    search_settings = SearchSettings(
-        model_name="test-model",
-        model_dim=768,
-        normalize=True,
-        query_prefix="",
-        passage_prefix="",
-        status=IndexModelStatus.PRESENT,
-        index_name=index_name,
-    )
-    db_session.add(search_settings)
-    db_session.commit()
-    db_session.refresh(search_settings)
-    return search_settings
+from tests.external_dependency_unit.celery.db_helpers import (
+    create_test_cc_pair,
+    create_test_connector,
+    create_test_credential,
+    create_test_search_settings,
+)
 
 
 class TestDocfetchingTaskPriorityWithRealObjects:
@@ -148,11 +74,11 @@ class TestDocfetchingTaskPriorityWithRealObjects:
             datetime.now(timezone.utc) if has_successful_index else None
         )
 
-        connector = _create_test_connector(
+        connector = create_test_connector(
             db_session, f"test_connector_{has_successful_index}_{unique_suffix}"
         )
-        credential = _create_test_credential(db_session)
-        cc_pair = _create_test_cc_pair(
+        credential = create_test_credential(db_session)
+        cc_pair = create_test_cc_pair(
             db_session,
             connector,
             credential,
@@ -160,7 +86,7 @@ class TestDocfetchingTaskPriorityWithRealObjects:
             name=f"test_cc_pair_{has_successful_index}_{unique_suffix}",
             last_successful_index_time=last_successful_index_time,
         )
-        search_settings = _create_test_search_settings(
+        search_settings = create_test_search_settings(
             db_session, f"test_index_{unique_suffix}"
         )
 
@@ -203,18 +129,18 @@ class TestDocfetchingTaskPriorityWithRealObjects:
         """Test that no task is created when connector is in DELETING status."""
         unique_suffix = uuid4().hex[:8]
 
-        connector = _create_test_connector(
+        connector = create_test_connector(
             db_session, f"test_connector_deleting_{unique_suffix}"
         )
-        credential = _create_test_credential(db_session)
-        cc_pair = _create_test_cc_pair(
+        credential = create_test_credential(db_session)
+        cc_pair = create_test_cc_pair(
             db_session,
             connector,
             credential,
             ConnectorCredentialPairStatus.DELETING,
             name=f"test_cc_pair_deleting_{unique_suffix}",
         )
-        search_settings = _create_test_search_settings(
+        search_settings = create_test_search_settings(
             db_session, f"test_index_deleting_{unique_suffix}"
         )
 
@@ -254,18 +180,18 @@ class TestDocfetchingTaskPriorityWithRealObjects:
         """
         unique_suffix = uuid4().hex[:8]
 
-        connector = _create_test_connector(
+        connector = create_test_connector(
             db_session, f"test_connector_lock_{unique_suffix}"
         )
-        credential = _create_test_credential(db_session)
-        cc_pair = _create_test_cc_pair(
+        credential = create_test_credential(db_session)
+        cc_pair = create_test_cc_pair(
             db_session,
             connector,
             credential,
             ConnectorCredentialPairStatus.INITIAL_INDEXING,
             name=f"test_cc_pair_lock_{unique_suffix}",
         )
-        search_settings = _create_test_search_settings(
+        search_settings = create_test_search_settings(
             db_session, f"test_index_lock_{unique_suffix}"
         )
 
@@ -323,18 +249,18 @@ class TestDocfetchingTaskPriorityWithRealObjects:
         """
         unique_suffix = uuid4().hex[:8]
 
-        connector = _create_test_connector(
+        connector = create_test_connector(
             db_session, f"test_connector_release_{unique_suffix}"
         )
-        credential = _create_test_credential(db_session)
-        cc_pair = _create_test_cc_pair(
+        credential = create_test_credential(db_session)
+        cc_pair = create_test_cc_pair(
             db_session,
             connector,
             credential,
             ConnectorCredentialPairStatus.INITIAL_INDEXING,
             name=f"test_cc_pair_release_{unique_suffix}",
         )
-        search_settings = _create_test_search_settings(
+        search_settings = create_test_search_settings(
             db_session, f"test_index_release_{unique_suffix}"
         )
 
