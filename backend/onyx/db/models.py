@@ -6022,6 +6022,12 @@ class ChatArtifact(Base):
         ),
         # The user's Library files by latest change.
         Index("ix_chat_artifact_root_id_updated_at", "root_id", desc("updated_at")),
+        Index(
+            "ix_chat_artifact_chat_file_created_at",
+            "created_at",
+            "id",
+            postgresql_where=text("root_id IS NULL AND user_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(

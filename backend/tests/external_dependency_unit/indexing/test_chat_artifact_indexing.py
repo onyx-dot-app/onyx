@@ -24,6 +24,7 @@ from onyx.background.celery.tasks.chat_artifact_indexing.tasks import (
 )
 from onyx.background.celery.versioned_apps.client import app as client_app
 from onyx.cache.factory import get_cache_backend
+from onyx.configs import app_configs
 from onyx.configs.constants import (
     CELERY_USER_FILE_PROCESSING_TASK_EXPIRES,
     CHAT_ARTIFACT_INDEX_MAX_ATTEMPTS,
@@ -591,12 +592,11 @@ def test_a_chat_file_gets_an_indexing_task_only_after_the_save(
         )
 
 
-def test_the_beat_removes_the_document_of_a_chat_file_from_before_the_upgrade(
+def _chat_file_from_before_the_upgrade(
     db_session: Session, owner: User, indexed_artifacts: list[UUID]
-) -> None:
-    """Before the Library, every published file had a document. The Library
-    migration makes these chat files PENDING; the beat sends each one, and its
-    pickup deletes the document."""
+) -> UUID:
+    """A chat file with the document that search gave every published file
+    before the Library, as the Library migration leaves it: PENDING."""
     artifact_id = _artifact_id(
         _publish(_chat(db_session, owner), b"Report on skuas\n", place=False)
     )
@@ -615,7 +615,6 @@ def test_the_beat_removes_the_document_of_a_chat_file_from_before_the_upgrade(
         session.commit()
     _index(artifact_id)
     assert _chunks(db_session, artifact_id)
-    # What the migration leaves.
     db_session.execute(
         update(ChatArtifact)
         .where(ChatArtifact.id == artifact_id)
@@ -627,7 +626,10 @@ def test_the_beat_removes_the_document_of_a_chat_file_from_before_the_upgrade(
         )
     )
     db_session.commit()
+    return artifact_id
 
+
+def _run_beat_and_index(artifact_id: UUID) -> None:
     sent_ids: list[str] = []
     try:
         sent_ids = _run_beat(MagicMock())
@@ -639,11 +641,46 @@ def test_the_beat_removes_the_document_of_a_chat_file_from_before_the_upgrade(
             )
     _index(artifact_id)
 
+
+def test_with_the_library_off_the_beat_removes_the_document_of_an_old_chat_file(
+    db_session: Session, owner: User, indexed_artifacts: list[UUID]
+) -> None:
+    """With the Library off, a chat file stays a chat file: the beat sends
+    it, and its pickup deletes the old document."""
+    artifact_id = _chat_file_from_before_the_upgrade(
+        db_session, owner, indexed_artifacts
+    )
+
+    with patch.object(app_configs, "LIBRARY_ENABLED", False):
+        _run_beat_and_index(artifact_id)
+
     assert not _chunks(db_session, artifact_id)
     artifact = _artifact(db_session, artifact_id)
-    assert (artifact.index_status, artifact.index_attempts) == (
+    assert (artifact.root_id, artifact.index_status, artifact.index_attempts) == (
+        None,
         ChatArtifactIndexStatus.REMOVED,
         0,
+    )
+
+
+def test_with_the_library_on_the_beat_moves_an_old_chat_file_into_my_files(
+    db_session: Session, owner: User, indexed_artifacts: list[UUID]
+) -> None:
+    """With the Library on, the beat first moves the chat file into its
+    owner's My files, so its pickup indexes it again."""
+    artifact_id = _chat_file_from_before_the_upgrade(
+        db_session, owner, indexed_artifacts
+    )
+
+    with patch.object(app_configs, "LIBRARY_ENABLED", True):
+        _run_beat_and_index(artifact_id)
+
+    assert _chunks(db_session, artifact_id)
+    artifact = _artifact(db_session, artifact_id)
+    root_id = get_or_create_my_files_root(db_session, owner.id).id
+    assert (artifact.root_id, artifact.index_status) == (
+        root_id,
+        ChatArtifactIndexStatus.INDEXED,
     )
 
 

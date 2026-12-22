@@ -3,7 +3,8 @@ processing queue. A publish sends the task of each artifact it made PENDING
 (indexing/chat_artifact_index.py); the beat sends the rest: lost sends,
 retries, and every artifact after an embedding model swap. Only Library
 files have a search document; the pickup of a chat file removes its
-document."""
+document. While the Library is on, the beat also moves chat files into
+their owners' My files (library_backfill.py)."""
 
 from uuid import UUID
 
@@ -15,6 +16,7 @@ from onyx.background.celery.celery_redis import (
     celery_get_queue_length,
 )
 from onyx.cache.factory import get_cache_backend
+from onyx.configs import app_configs
 from onyx.configs.constants import (
     CELERY_GENERIC_BEAT_LOCK_TIMEOUT,
     CELERY_USER_FILE_PROCESSING_LOCK_TIMEOUT,
@@ -28,6 +30,7 @@ from onyx.configs.constants import (
 from onyx.connectors.models import Document, TextSection
 from onyx.db.chat import fetch_pending_chat_artifact_ids, start_chat_artifact_indexing
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.library_backfill import move_chat_files_to_library
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.factory import get_default_document_index
 from onyx.file_store.utils import get_or_extract_artifact_text
@@ -43,6 +46,30 @@ from onyx.indexing.chat_artifact_index import (
 from onyx.indexing.embedder import DefaultIndexingEmbedder
 from onyx.indexing.indexing_pipeline import run_indexing_pipeline
 
+# Chat files that one beat tick moves into the Library.
+LIBRARY_MOVE_BATCH_SIZE = 500
+
+
+def _move_chat_files_to_library(tenant_id: str) -> None:
+    """Move one batch of chat files into the Library. A failure only logs:
+    the next tick tries again."""
+    try:
+        with get_session_with_current_tenant() as db_session:
+            moved = move_chat_files_to_library(db_session, LIBRARY_MOVE_BATCH_SIZE)
+            db_session.commit()
+    except Exception:
+        task_logger.exception(
+            "check_for_chat_artifact_indexing - Library move failed tenant=%s",
+            tenant_id,
+        )
+        return
+    if moved:
+        task_logger.info(
+            "check_for_chat_artifact_indexing - moved %s chat files to the Library tenant=%s",
+            moved,
+            tenant_id,
+        )
+
 
 @shared_task(  # ty: ignore[invalid-argument-type]
     name=OnyxCeleryTask.CHECK_FOR_CHAT_ARTIFACT_INDEXING,
@@ -51,7 +78,8 @@ from onyx.indexing.indexing_pipeline import run_indexing_pipeline
     ignore_result=True,
 )
 def check_for_chat_artifact_indexing(self: Task, *, tenant_id: str) -> None:
-    """Send the indexing task of each PENDING artifact at LOW priority, so a
+    """While the Library is on, move a batch of chat files into it. Then send
+    the indexing task of each PENDING artifact at LOW priority, so a
     rebuild after a model swap never delays fresh publishes or uploads. Sends
     at most the queue's room below USER_FILE_PROCESSING_MAX_QUEUE_DEPTH, and
     skips an artifact whose task is still queued."""
@@ -63,6 +91,8 @@ def check_for_chat_artifact_indexing(self: Task, *, tenant_id: str) -> None:
     if not lock.acquire(blocking=False):
         return
     try:
+        if app_configs.LIBRARY_ENABLED:
+            _move_chat_files_to_library(tenant_id)
         queue_length = celery_get_queue_length(
             OnyxCeleryQueues.USER_FILE_PROCESSING, celery_get_broker_client(self.app)
         )

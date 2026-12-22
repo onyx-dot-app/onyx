@@ -75,8 +75,10 @@
   A publish and a new `library_write` document go to the top of My files.
   A VM file that an answer only links stays scratch: the link reads it from
   the owner's VM (`GET /chat/sessions/{id}/vm-file`) and nothing stores it. A
-  chat file from a publish with the Library off gets in by a publish of its
-  path or by a save: the
+  chat file from a publish with the Library off, or from before the Library,
+  moves in by the indexing beat once the Library is on
+  (`db/library_backfill.py`), or at once by a publish of its path or by a
+  save: the
   user's Save to Library, or `library_manage_library`'s `save_to_library`
   operation (the `artifact` tool's `save_to_library` action), which the model
   calls only when the user asks

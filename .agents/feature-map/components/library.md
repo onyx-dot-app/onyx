@@ -65,7 +65,12 @@
   Nothing stores it. A chat file (`root_id` NULL) comes only from a publish
   with the Library off, or from before the Library: only its chat shows,
   opens and changes it, search does not index it, and a hard chat delete
-  deletes it. Only a save or a publish of its path puts it in the Library: `POST /library/files/{file_id}/save` (optional `folder_id`;
+  deletes it. While the Library is on, the chat artifact indexing beat moves
+  chat files into My files (`db/library_backfill.py:move_chat_files_to_library`,
+  500 a tick, oldest first; only a file with a version in a live root chat of
+  its owner, not of an anonymous user or service account; index
+  `ix_chat_artifact_chat_file_created_at`). A save or a publish of its path
+  moves one at once: `POST /library/files/{file_id}/save` (optional `folder_id`;
   the owner of the file's chat only; a file in the Library already is a
   no-op) or the agent's `save_to_library` operation, which the model calls
   only when the user asks. Both run
@@ -528,9 +533,11 @@ changes ([[#change-marks-layout]]).
     kept: the tool saves the file to the top of My files
     (`artifact_operations._keep_in_library`, `save_chat_file_to_library`),
     except for a user with no Library (`has_no_library_access`). A VM file
-    that an answer only links stays scratch in the VM; files from
-    before the Library stay chat files (migration `1bb6db1c0cfa` places
-    none). A chat file has no search document: every change sets it REMOVED
+    that an answer only links stays scratch in the VM. Chat files from
+    before the Library or from a time with the Library off move to My files
+    by the indexing beat while the Library is on
+    (`db/library_backfill.py`, gated on `LIBRARY_ENABLED`); a file of a deleted
+    or subagent chat stays. A chat file has no search document: every change sets it REMOVED
     (`db/chat.py:_INDEX_AFTER_CHANGE`). The migration makes the old chat files
     PENDING, and the indexing pickup of a chat file deletes its document
     (`start_chat_artifact_indexing`). The sandbox tools reach a chat file only
@@ -553,8 +560,8 @@ changes ([[#change-marks-layout]]).
     picks, `GET /chat/artifacts/{id}` gives no `library`, and the web reads
     `UserSettings.library_enabled` (the rail tab, the pages' layout redirects to
     `/app`, Save to Library, the `@` menu). The data model stays: the
-    migration runs, a publish makes a chat file, chat files stay out of
-    search, and Library files saved before stay readable by the sandbox tools.
+    migration runs, a publish makes a chat file, the beat does not move chat
+    files into the Library, chat files stay out of search, and Library files saved before stay readable by the sandbox tools.
     A new Library surface checks the same constant. Do not add a switch to one
     surface only. A stored settings blob with the old `library_enabled` or
     `library_coedit_enabled` key still loads; the key is ignored. The sandbox tools reach a file by ID only when the user

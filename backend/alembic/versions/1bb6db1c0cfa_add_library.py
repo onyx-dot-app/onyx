@@ -8,9 +8,10 @@ The schema changes run in the migration transaction, in with_bounded_lock_wait.
 Then the migration commits and, on an AUTOCOMMIT connection, builds the
 chat_artifact and chat_artifact_version indexes CONCURRENTLY, sends the existing
 chat files back to the chat artifact indexing beat, and validates the new
-constraints. The existing chat files stay chat files: only a save puts a file in the
-Library. Before the Library, search indexed every chat file; the beat's pickup
-removes the document of a file outside the Library.
+constraints. Before the Library, search indexed every chat file; the beat's
+pickup removes the document of a file outside the Library. While the Library
+is on, the beat moves the chat files into their owners' My files and indexes
+them again (library_backfill.py).
 (1) The two tables hold one row per chat file and per saved version: millions
 on the largest deployment. (2) Chat file publishes, uploads, renames and
 restores write them, and a user notices a blocked chat. (3) The migration runs
@@ -136,6 +137,12 @@ _INDEXES = (
         "ix_chat_artifact_root_id_updated_at",
         "CREATE INDEX CONCURRENTLY {name} ON {schema}.chat_artifact "
         "(root_id, updated_at DESC)",
+    ),
+    # The chat files that the indexing beat moves into the Library, oldest first.
+    (
+        "ix_chat_artifact_chat_file_created_at",
+        "CREATE INDEX CONCURRENTLY {name} ON {schema}.chat_artifact "
+        "(created_at, id) WHERE root_id IS NULL AND user_id IS NOT NULL",
     ),
 )
 
