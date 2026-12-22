@@ -47,7 +47,8 @@ Regeneration validates the cutoff against the selected history before using it.
 A user who returns after the provider's cache entry expires makes the next turn write the whole history to the cache again.
 `chat/cache_expiry.py` compacts an idle chat shortly before that happens, when compaction costs at most half of what it saves the next turn.
 The saving is the next turn's first request without compaction less the same request after it, both priced in full, so a compacted request below a long-context price tier saves the tier premium on all of its tokens (`agents/README.md`, "Long-context price tiers").
-The next turn's first request holds the last request's whole prompt, cached or not, and its answer.
+The next turn's first request holds the last request's whole prompt, cached or not, its answer, and the user's next message, estimated by the user message of the last request.
+So a follow-up of about the same size does not put the compacted request back above a tier.
 The summarized tokens, the summary budget and the compaction instruction are cl100k counts, so they are scaled by the provider's prompt tokens per counted token on the turn's last request (`provider_token_scale`).
 The task gets the same scale, so it keeps the recent tail that the scheduler priced:
 

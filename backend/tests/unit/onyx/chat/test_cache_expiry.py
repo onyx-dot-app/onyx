@@ -329,3 +329,17 @@ def test_provider_token_scale(prompt_tokens: int, scale: float) -> None:
         cache_creation_input_tokens=0,
     )
     assert provider_token_scale(run, usage) == pytest.approx(scale, rel=0.01)
+
+
+def test_the_next_message_can_take_the_compacted_request_above_a_tier() -> None:
+    usage = _haiku_usage(120_000, 120_000, 0)
+    config = _config("anthropic", "claude-haiku-5-5")
+    # The compacted request is 99_048 tokens; a 2K follow-up takes it to
+    # 101_048, which costs the 5x rates.
+    assert compaction_before_expiry_pays(config, usage, BUDGET, 23_000)
+    assert not compaction_before_expiry_pays(
+        config, usage, BUDGET, 23_000, follow_up_tokens=2000
+    )
+    assert compaction_before_expiry_pays(
+        config, usage, BUDGET, 25_000, follow_up_tokens=2000
+    )

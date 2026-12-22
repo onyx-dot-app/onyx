@@ -2133,16 +2133,19 @@ LIMIT = int(1_000_000 * (1 - GEN_AI_INPUT_TOKEN_SAFETY_MARGIN))
 
 
 @pytest.mark.parametrize(
-    ("prompt_tokens", "recent"),
+    ("prompt_tokens", "token_scale", "recent"),
     [
         # Below the tier the tail is 20% of the limit; above it, 20% of the
         # tier, so the compacted request costs the base rates.
-        (50_000, int(LIMIT * 0.2)),
-        (130_000, 20_000),
+        (50_000, 1.0, int(LIMIT * 0.2)),
+        (130_000, 1.0, 20_000),
+        # At 1.2 provider tokens per counted token, the 100K tier is 83_333
+        # counted tokens.
+        (130_000, 1.2, 16_666),
     ],
 )
 def test_context_budget_of_a_model_with_a_price_tier(
-    prompt_tokens: int, recent: int
+    prompt_tokens: int, token_scale: float, recent: int
 ) -> None:
     # Claude Haiku 5.5 bills a whole request above 100K prompt tokens at 5x.
     model = ContextModel(
@@ -2150,7 +2153,7 @@ def test_context_budget_of_a_model_with_a_price_tier(
         model_provider="anthropic",
         model_name="claude-haiku-5-5",
     )
-    budget = context_budget(model, prompt_tokens=prompt_tokens)
+    budget = context_budget(model, prompt_tokens=prompt_tokens, token_scale=token_scale)
     assert (budget.input_limit, budget.trigger, budget.recent) == (
         LIMIT,
         int(LIMIT * 0.85),

@@ -24,6 +24,7 @@ from onyx.agents.compaction import (
     cached_summary_source_tokens,
     context_budget,
     count_tokens,
+    message_tokens,
     request_tokens,
 )
 from onyx.agents.models import ContextBudget, RunStatus
@@ -35,7 +36,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.llm.cost import compute_cost_cents
 from onyx.llm.interfaces import LLM, LLMConfig
 from onyx.llm.model_request import prompt_cache_digest
-from onyx.llm.models import Usage
+from onyx.llm.models import Usage, UserMessage
 from onyx.llm.prompt_cache.providers.factory import get_provider_adapter
 from onyx.prompts.compression_prompts import AGENT_COMPACTION_PROMPT
 from onyx.server.query_and_chat.models import MessageOrigin
@@ -97,6 +98,7 @@ def compaction_before_expiry_pays(
     *,
     token_scale: float = 1.0,
     instruction_tokens: int = 0,
+    follow_up_tokens: int = 0,
 ) -> bool:
     """Whether compacting now costs at most half of what it saves the next
     turn. Counts are provider tokens; `token_scale` converts the counted
@@ -104,7 +106,8 @@ def compaction_before_expiry_pays(
 
     The turn's last request had P prompt tokens, of which the cached prefix
     H was read or written, and its output O. The next turn's first request
-    holds P and the answer, estimated by O: without compaction it writes H
+    holds P, the answer, estimated by O, and the user's next message,
+    estimated by `follow_up_tokens`: without compaction it writes H
     to the cache again; with it, the summary S replaces `summarized_tokens`
     of H. The compaction reads H, adds `instruction_tokens` uncached, and
     writes S and its reasoning, estimated by O. Both next requests are
@@ -118,7 +121,7 @@ def compaction_before_expiry_pays(
     if saved <= 0:
         return False
     output = usage.completion_tokens
-    next_prompt = usage.prompt_tokens + output
+    next_prompt = usage.prompt_tokens + output + follow_up_tokens
     # Only an admin price override, keyed by the saved model configuration,
     # needs a database session.
     with (
@@ -179,6 +182,16 @@ def schedule_compaction_before_expiry(
         if lifetime is None:
             return
         scale = provider_token_scale(run, usage)
+        # The user's next message is estimated by the message of this turn.
+        question = next(
+            (
+                message
+                for message in reversed(run.last_request.messages)
+                if isinstance(message, UserMessage)
+            ),
+            None,
+        )
+        counter = partial(count_tokens, cached_counts=run.token_counts)
         budget = context_budget(
             llm, prompt_tokens=usage.prompt_tokens, token_scale=scale
         )
@@ -194,6 +207,11 @@ def schedule_compaction_before_expiry(
                 )
                 * scale
             ),
+            follow_up_tokens=(
+                0
+                if question is None
+                else int(message_tokens(question, counter) * scale)
+            ),
         )
         # The summary replaces at most the cached prefix: a turn that does not
         # pay even then needs no cutoff.
@@ -206,7 +224,7 @@ def schedule_compaction_before_expiry(
             conversation.messages,
             conversation.checkpoint,
             budget,
-            partial(count_tokens, cached_counts=run.token_counts),
+            counter,
         )
         if summarized is None or not pays(int(summarized * scale)):
             return
