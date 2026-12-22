@@ -17,22 +17,6 @@ export async function verifyAgentIsChosen(
   ).toBeVisible({ timeout });
 }
 
-export async function navigateToAgentInHistorySidebar(
-  page: Page,
-  testId: string,
-  agentName: string
-) {
-  await page.getByTestId(`assistant-${testId}`).click();
-  try {
-    await verifyAgentIsChosen(page, agentName);
-  } catch (error) {
-    console.error("Error in navigateToAgentInHistorySidebar:", error);
-    const pageText = await page.textContent("body");
-    console.log("Page text:", pageText);
-    throw error;
-  }
-}
-
 export async function sendMessage(page: Page, message: string) {
   const chat = new ChatPage(page);
 

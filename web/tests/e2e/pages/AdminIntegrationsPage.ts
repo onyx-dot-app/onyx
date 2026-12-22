@@ -361,13 +361,6 @@ export class AdminIntegrationsPage {
     await expect(this.page).toHaveURL(/\/admin\/integrations\/\d+(?:\?.*)?$/);
   }
 
-  /** A manager with no access of their own sees the reason on the row. */
-  async expectNoAccess(name: string): Promise<void> {
-    await expect(
-      (await this.find(name)).getByText(/^No access:/)
-    ).toBeVisible();
-  }
-
   /** A row that needs setup shows what the setup needs and only the Needs
    * setup control, which opens the setup, in its State cell. */
   async expectNeedsSetup(name: string, reason: string): Promise<void> {

@@ -86,15 +86,6 @@ export class UsersAdminPage {
     await this.popover.getByText(label, { exact: false }).first().click();
   }
 
-  async openGroupsFilter() {
-    await this.groupsFilter.click();
-    await expect(this.popover).toBeVisible();
-  }
-
-  async selectGroup(label: string) {
-    await this.popover.getByText(label, { exact: false }).first().click();
-  }
-
   async closePopover() {
     await this.page.keyboard.press("Escape");
     await expect(this.popover).not.toBeVisible();

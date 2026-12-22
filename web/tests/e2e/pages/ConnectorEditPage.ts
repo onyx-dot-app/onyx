@@ -77,12 +77,6 @@ export class ConnectorEditPage {
     await expect(this.planModal.getByText(text)).toBeVisible();
   }
 
-  async expectPlanStep(kind: string): Promise<void> {
-    await expect(
-      this.planModal.getByTestId(`edit-plan-step-${kind}`)
-    ).toBeVisible();
-  }
-
   async apply(): Promise<void> {
     await expect(this.applyButton).toBeEnabled();
     await this.applyButton.click();
