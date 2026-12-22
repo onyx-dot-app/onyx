@@ -593,6 +593,45 @@ def test_a_failed_warm_up_does_not_fail_the_call() -> None:
     ]
 
 
+def test_a_checked_call_does_not_wait_for_a_blocked_warm_up(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    warming = Event()
+    release = Event()
+
+    def call(_ref: object, method: str, *_args: object, **_kw: object) -> object:
+        if not warming.is_set():
+            warming.set()
+            release.wait(10)
+            return {"signedIn": False}
+        return {"signedIn": False} if method == "site" else {"tab": {"id": "t1"}}
+
+    turn, sandbox = _turn({})
+    sandbox.browser_call.side_effect = call
+    turn.tenant_id = "public"
+    turn.chat_session_id = uuid4()
+    cache = _FakeCache()
+    monkeypatch.setattr(browser_tools, "get_cache_backend", lambda **_kw: cache)
+    browser = SandboxBrowser(turn, asks_sites=True)
+    BrowserOpenTool(browser).prepare_browser("Use the browser", CancellationSignal())
+    try:
+        assert warming.wait(10)
+        assert browser.site_approval("status", {}, call_key="call") is None
+        done = Event()
+        Thread(
+            target=lambda: (
+                browser.call("status", {}, call_key="call", timeout_seconds=10),
+                done.set(),
+            ),
+            daemon=True,
+        ).start()
+        assert done.wait(5)
+    finally:
+        release.set()
+        assert turn.browser_start is not None
+        turn.browser_start._future.result(timeout=10)
+
+
 def _real_turn(monkeypatch: pytest.MonkeyPatch, sandbox: MagicMock) -> SandboxTurn:
     monkeypatch.setattr(
         "onyx.server.features.sandbox.harness_factory.get_harness_sandbox",

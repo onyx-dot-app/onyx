@@ -197,6 +197,9 @@ class SandboxBrowser(BrowserBackend):
     def __init__(self, turn: SandboxTurn, *, asks_sites: bool) -> None:
         self._turn = turn
         self._start: BrowserStart | None = None
+        # True after a site check reached the browser: calls stop waiting
+        # for the warm-up.
+        self._ready = False
         # False when the turn runs without asking: no call is checked.
         self._asks_sites = asks_sites
 
@@ -273,6 +276,7 @@ class SandboxBrowser(BrowserBackend):
             site_params,
             timeout_seconds=SITE_CHECK_SECONDS,
         )
+        self._ready = True
         if site.get("signedIn") is not True:
             return None, None
         origin = site.get("origin")
@@ -315,7 +319,7 @@ class SandboxBrowser(BrowserBackend):
         timeout_seconds: float,
     ) -> dict[str, JsonValue]:
         origins = self._checked_origins(call_key, method, params)
-        if self._start is not None:
+        if self._start is not None and not self._ready:
             self._start.join()
         with sandbox_errors_as_tool_errors():
             ref = self._turn.start_call()
