@@ -1,4 +1,5 @@
 import { BroadcastChannel as NativeBroadcastChannel } from "node:worker_threads";
+import { loadPage } from "@opal/navigation";
 import { FetchError } from "@/lib/fetcher";
 import { isDesktopOAuthCallback } from "@/lib/oauth/desktopCallback";
 import {
@@ -10,6 +11,8 @@ import {
   reportOAuthCallback,
   stripDesktopOAuthState,
 } from "@/lib/oauth/launch";
+
+jest.mock("@opal/navigation", () => ({ loadPage: jest.fn() }));
 
 const originalBroadcastChannel = window.BroadcastChannel;
 const channels: NativeBroadcastChannel[] = [];
@@ -221,6 +224,44 @@ test("desktop opens the system browser with a marked state", async () => {
   });
   notifyOAuthComplete("abc_123");
   await promise;
+});
+
+/** The bridge as the native app's `handoff_script` defines it. */
+function defineNativeBridge() {
+  window.__TAURI_INTERNALS__ = { invoke: jest.fn() };
+  Object.defineProperty(window, "__ONYX_DESKTOP__", {
+    configurable: true,
+    value: Object.defineProperties(
+      {},
+      { handoffToken: { value: "token" }, oauthHandoff: { value: true } }
+    ),
+  });
+}
+
+test("the native desktop app opens the browser and takes the callback back", async () => {
+  defineNativeBridge();
+  const open = jest.spyOn(window, "open");
+  const promise = launchOAuth(async () => authUrl);
+  await flush();
+  expect(open).not.toHaveBeenCalled();
+  expect(window.__TAURI_INTERNALS__?.invoke).not.toHaveBeenCalled();
+  expect(loadPage).toHaveBeenCalledWith(
+    "https://provider.example/authorize?client_id=c&state=abc_123.desktop"
+  );
+  const callback = `${window.location.origin}/mcp/oauth/callback?code=c1&state=abc_123`;
+  expect(window.__ONYX_DESKTOP__?.claimOAuthCallback?.(callback)).toBe(true);
+  expect(document.querySelector("iframe")?.src).toBe(callback);
+  notifyOAuthComplete("abc_123");
+  await promise;
+});
+
+test("the native desktop app keeps the page for a same-origin provider", async () => {
+  defineNativeBridge();
+  jest.mocked(loadPage).mockClear();
+  await expect(
+    launchOAuth(async () => `${window.location.origin}/authorize?state=abc_123`)
+  ).rejects.toMatchObject({ reason: "request_failed" });
+  expect(loadPage).not.toHaveBeenCalled();
 });
 
 test("desktop completes a claimed callback in a hidden frame of the waiting page", async () => {

@@ -1,4 +1,5 @@
 import * as yup from "yup";
+import { loadPage } from "@opal/navigation";
 import { fetchErrorDetail } from "@/lib/fetcher";
 import { DESKTOP_STATE_SUFFIX } from "@/lib/oauth/desktopCallback";
 
@@ -67,7 +68,11 @@ export interface OAuthCompletion {
 interface DesktopBridge {
   /** The desktop app's token for opening another origin's page; see `loadPage`. */
   handoffToken?: string;
+  /** The earlier desktop app: the shell plugin opens the browser. */
   oauthInBrowser?: boolean;
+  /** The native desktop app: `loadPage` opens the browser, and the app brings
+   * the callback back. */
+  oauthHandoff?: boolean;
   oauthCallbackWindow?: boolean;
   /** Called by the shell with a deep-linked callback URL; true when this page completes it. */
   claimOAuthCallback?: (callbackUrl: string) => boolean;
@@ -89,12 +94,24 @@ function tauriInternals(): TauriInternals | null {
   return window.__TAURI_INTERNALS__ ?? null;
 }
 
-/** Desktop builds that hand OAuth to the system browser set this flag. */
+/** Desktop builds that hand OAuth to the system browser set a flag. */
 export function opensOAuthInSystemBrowser(): boolean {
-  return (
-    tauriInternals() !== null &&
-    window.__ONYX_DESKTOP__?.oauthInBrowser === true
-  );
+  if (tauriInternals() === null) return false;
+  const bridge = window.__ONYX_DESKTOP__;
+  return bridge?.oauthInBrowser === true || bridge?.oauthHandoff === true;
+}
+
+async function openInSystemBrowser(url: URL): Promise<void> {
+  if (window.__ONYX_DESKTOP__?.oauthHandoff !== true) {
+    await tauriInternals()?.invoke("plugin:shell|open", { path: url.href });
+    return;
+  }
+  // The app opens only other origins in the browser. A page of this origin
+  // would replace the waiting page.
+  if (url.origin === window.location.origin) {
+    throw new OAuthLaunchError("request_failed");
+  }
+  loadPage(url.href);
 }
 
 export function isDesktopOAuthState(state: string): boolean {
@@ -204,9 +221,10 @@ function awaitDesktopCallback(
   complete: (callback: URL) => void
 ): () => void {
   pendingDesktopCallbacks.set(state, complete);
-  window.__ONYX_DESKTOP__ = Object.assign(window.__ONYX_DESKTOP__ ?? {}, {
-    claimOAuthCallback: claimDesktopOAuthCallback,
-  });
+  // The native app makes the `window` property read-only, so add to its object.
+  if (window.__ONYX_DESKTOP__) {
+    window.__ONYX_DESKTOP__.claimOAuthCallback = claimDesktopOAuthCallback;
+  }
   return () => {
     if (pendingDesktopCallbacks.get(state) === complete) {
       pendingDesktopCallbacks.delete(state);
@@ -379,9 +397,7 @@ export function launchOAuth(
         });
         url.searchParams.set("state", rawState + DESKTOP_STATE_SUFFIX);
         try {
-          await tauriInternals()?.invoke("plugin:shell|open", {
-            path: url.href,
-          });
+          await openInSystemBrowser(url);
           onOpened?.();
         } catch {
           finish(new OAuthLaunchError("request_failed"));

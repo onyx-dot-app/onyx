@@ -304,13 +304,20 @@ panel picks up the new session when the user returns.
    URL and `about:blank`/`about:srcdoc`; another site opens in the system
    browser. Popups (`classify_popup`) may also show other HTTPS sites, for
    OAuth consent and identity providers.
-4. `desktop-oauth-handoff-legacy` **The `.desktop` OAuth handoff serves the
-   old desktop app only.** `web/src/proxy.ts` serves `.desktop` state
-   callbacks from `/oauth/desktop-handoff`, and
-   `web/src/lib/oauth/desktopCallback.ts` holds the path allowlist. The earlier
-   desktop app (before this native app) opened these callbacks through
-   `onyx://oauth-callback`. Installs of it stay in use until users upgrade, so
-   keep the handoff page working for them.
+4. `desktop-oauth-handoff` **Integration OAuth runs in the system browser and
+   comes back through `onyx://oauth-callback`.** The app sets
+   `__ONYX_DESKTOP__.oauthHandoff`
+   (`desktop/src-tauri/src/main_window.rs:handoff_script`), and
+   `web/src/lib/oauth/launch.ts:launchOAuth` then adds `.desktop` to the state
+   and opens the provider in the browser. `web/src/proxy.ts` serves the
+   callback from `/oauth/desktop-handoff`, which opens the `onyx://` link.
+   `desktop/src-tauri/src/oauth_handoff.rs` gives the callback to the waiting
+   page, or loads it in the main window when that page is gone. The path
+   allowlist is in
+   `desktop/src-tauri/src/oauth_handoff.rs:is_callback_path` and in
+   `web/src/lib/oauth/desktopCallback.ts`: change both. The earlier desktop app
+   sets `oauthInBrowser` instead and uses the same callback. Native builds
+   without `oauthHandoff` use a popup. Keep both working until users upgrade.
 5. `widget-credential-public` **A widget credential is visible to anyone who
    can read the page.** The API key sits in an HTML attribute, or, for a
    self-hosted build, in the bundle (`widget/vite.config.ts` `define`). The

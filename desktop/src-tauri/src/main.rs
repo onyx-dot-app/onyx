@@ -21,6 +21,7 @@ mod main_window;
 mod menu;
 mod migration;
 mod notify;
+mod oauth_handoff;
 mod offline;
 mod policy;
 mod qa;
@@ -519,6 +520,7 @@ fn main() {
                 app.deep_link().on_open_url(move |event| {
                     for url in event.urls() {
                         sso::handle_callback(&link_app, &url);
+                        oauth_handoff::handle_callback(&link_app, &url);
                         #[cfg(windows)]
                         notify::handle_link(&link_app, &url);
                     }

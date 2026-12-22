@@ -851,14 +851,18 @@ fn handoff_token() -> &'static str {
     })
 }
 
-/// Gives the main window's page the handoff token, before its own scripts.
+/// Gives the main window's page the handoff token, before its own scripts, and
+/// tells it that OAuth sign-ins can go through the browser and come back
+/// (`oauth_handoff`). The page adds its `claimOAuthCallback` to the object.
 /// The script runs in the top frame only; on Windows, where scripts also run
 /// in embedded frames, it returns there before it reads the token.
 fn handoff_script(token: &str) -> String {
     format!(
         "(() => {{ if (window.top !== window.self) return; \
          Object.defineProperty(window, \"__ONYX_DESKTOP__\", \
-         {{ value: Object.freeze({{ handoffToken: {token:?} }}) }}); }})();"
+         {{ value: Object.defineProperties({{}}, {{ \
+         handoffToken: {{ value: {token:?} }}, \
+         oauthHandoff: {{ value: true }} }}) }}); }})();"
     )
 }
 
