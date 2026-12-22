@@ -242,8 +242,6 @@ const PAGES: Record<string, string> = {
     <script>setTimeout(()=>history.replaceState(null,'','/rewrite?ready'),300)</script>`,
   // Blocks its main thread before it has a title, so a title read fails.
   "/hang": `<!doctype html><script>const end = Date.now() + 3000; while (Date.now() < end) {}</script><title>Hang</title>`,
-  // Loads, then blocks its main thread when its parent asks.
-  "/hang-on-message": `<!doctype html><title>Later</title><script>onmessage = () => { const end = Date.now() + 3000; while (Date.now() < end) {} }</script>`,
   "/retitle": `<!doctype html><title>Before</title><script>setTimeout(()=>{document.title='After'},300)</script>`,
   "/alert": `<!doctype html><title>Alert</title><script>setTimeout(()=>alert('hi'),100)</script>`,
   "/download-storm": `<!doctype html><title>Storm</title><script>
@@ -306,13 +304,6 @@ export const startSite = async (): Promise<Site> => {
         bigDownloadsRunning -= 1;
         if (!response.writableFinished) bigDownloadsStopped += 1;
       });
-      return;
-    }
-    if (path === "/stall") {
-      response.writeHead(200, { "content-type": "text/plain" });
-      response.write("partial ");
-      const timer = setTimeout(() => response.end("body"), Number(url.searchParams.get("ms") ?? 1000));
-      response.on("close", () => clearTimeout(timer));
       return;
     }
     if (path === "/redirect") {

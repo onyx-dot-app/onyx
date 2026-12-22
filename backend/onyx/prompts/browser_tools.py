@@ -82,8 +82,6 @@ BROWSER_ACT_DESCRIPTION = (
     "from that observation, even after going back. browser_snapshot() returns a string. "
     "actionCompleted means the browser performed the action, "
     "not that the site accepted it. Check observationStatus and the page for evidence. "
-    "On click or Enter, page_changed means the page settled before the expected "
-    "text appeared. Inspect the snapshot. Use browser_wait_for for a strict wait. "
     "Act on a tab. Target an element with `ref` from browser_snapshot, a CSS "
     "`selector`, or `x` and `y` together (CSS pixels). `timeout_ms` defaults "
     "to 15000. click: `button`, `click_count` 1 to 3. type: literal `text`; "

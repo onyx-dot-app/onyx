@@ -364,92 +364,24 @@ test("an observed action selects its tab once and its observation selects none",
   assert.deepEqual(selected, [tabId]);
 });
 
-for (const pendingRequest of [false, true]) {
-  test(`a settled outcome ${pendingRequest ? "waits for a pending request" : "ends a text wait early"}`, async (t) => {
-    const tabId = 9;
-    const url = "https://example.com";
-    const sent = [];
-    globalThis.chrome = {
-      tabs: { get: async () => ({ id: tabId, url, status: "complete" }) },
-      debugger: {
-        attach: async () => {},
-        async sendCommand(_, method, params) {
-          sent.push(method);
-          if (method === "Runtime.evaluate" && params.expression.includes('"Receipt"'))
-            return { result: { value: false } };
-          if (method === "Runtime.evaluate" && params.expression.startsWith("(navigated =>"))
-            return { result: { objectId: "outcome" } };
-          if (method === "Runtime.callFunctionOn" && params.objectId === "outcome")
-            return { result: { value: params.functionDeclaration.includes("this(false)") } };
-          if (method === "Page.getFrameTree") return { frameTree: { frame: { id: "main", url } } };
-          if (method === "Page.createIsolatedWorld") return { executionContextId: 1 };
-          if (method === "Accessibility.getFullAXTree")
-            return { nodes: [{ nodeId: "1", role: { value: "alert" }, name: { value: "Card declined" }, backendDOMNodeId: 1 }] };
-          if (method === "Input.dispatchKeyEvent" && params.type === "keyDown" && pendingRequest)
-            handleEvent({ tabId }, "Network.requestWillBeSent", { requestId: "r1", type: "Fetch" });
-          return { result: { value: true } };
-        },
-      },
-    };
-    t.after(() => {
-      forgetTab(tabId);
-      delete globalThis.chrome;
-    });
-    const grant = { current: tabId, tabs: [tabId], origins: [url], expires_at: Date.now() / 1000 + 60 };
-    const started = Date.now();
-    const acted = await call(
-      grant,
-      "act",
-      { action: "press", key: "Enter", waitForText: "Receipt", timeoutMs: 1500 },
-      { setCurrent: async () => {} }
-    );
-    assert.equal(acted.expectedTextFound, false);
-    assert.match(acted.text, /Card declined/);
-    if (pendingRequest) {
-      assert.equal(acted.observationStatus, "condition_timeout");
-    } else {
-      assert.equal(acted.observationStatus, "page_changed");
-      assert.ok(Date.now() - started < 1000);
-    }
-    assert.equal(sent.filter((method) => method === "Network.enable").length, 1);
-    assert.ok(sent.includes("Network.disable"));
-  });
-}
-
-// A tab whose outcome watch settles at once. `options` changes the page.
-function settledOutcomeTab(t, tabId, options = {}) {
+test("a child frame that does not answer does not hold a text wait past its time", async (t) => {
+  const tabId = 10;
   const url = "https://example.com";
-  const sent = [];
-  let textReads = 0;
-  let installs = 0;
   globalThis.chrome = {
     tabs: { get: async () => ({ id: tabId, url, status: "complete" }) },
     debugger: {
       attach: async () => {},
       async sendCommand(_, method, params) {
-        sent.push([method, params]);
-        if (method === "Runtime.evaluate" && params.expression.includes('"Receipt"')) {
-          if (params.contextId === 2) return options.hungChild ? new Promise(() => {}) : { result: { value: false } };
-          textReads += 1;
-          return { result: { value: textReads > (options.textAfterReads ?? Infinity) } };
-        }
-        if (method === "Runtime.evaluate" && params.expression.startsWith("(navigated =>")) {
-          installs += 1;
-          return { result: { objectId: `outcome${installs}` } };
-        }
-        if (method === "Runtime.callFunctionOn" && params.objectId?.startsWith("outcome"))
-          return { result: { value: params.functionDeclaration.includes("this(false)") } };
+        if (method === "Runtime.evaluate" && params.expression.includes('"Receipt"'))
+          return params.contextId === 2 ? new Promise(() => {}) : { result: { value: false } };
         if (method === "Page.getFrameTree")
           return {
             frameTree: {
               frame: { id: "main", url },
-              childFrames: options.hungChild ? [{ frame: { id: "child", parentId: "main", url: "about:srcdoc" } }] : [],
+              childFrames: [{ frame: { id: "child", parentId: "main", url: "about:srcdoc" } }],
             },
           };
         if (method === "Page.createIsolatedWorld") return { executionContextId: params.frameId === "child" ? 2 : 1 };
-        if (method === "Accessibility.getFullAXTree")
-          return { nodes: [{ nodeId: "1", role: { value: "alert" }, name: { value: options.alert ?? "Card declined" }, backendDOMNodeId: 1 }] };
-        if (method === "Input.dispatchKeyEvent" && params.type === "keyDown") options.onKey?.();
         return { result: { value: true } };
       },
     },
@@ -459,55 +391,10 @@ function settledOutcomeTab(t, tabId, options = {}) {
     delete globalThis.chrome;
   });
   const grant = { current: tabId, tabs: [tabId], origins: [url], expires_at: Date.now() / 1000 + 60 };
-  const act = () =>
-    call(
-      grant,
-      "act",
-      { action: "press", key: "Enter", waitForText: "Receipt", timeoutMs: 4000 },
-      { setCurrent: async () => {} }
-    );
-  return { act, sent };
-}
-
-test("a child frame that does not answer does not hide a settled outcome", async (t) => {
-  const { act } = settledOutcomeTab(t, 10, { hungChild: true });
-  const acted = await act();
-  assert.equal(acted.observationStatus, "page_changed");
-  assert.match(acted.text, /Card declined/);
-});
-
-test("text that appears while the outcome settles is found", async (t) => {
-  const { act } = settledOutcomeTab(t, 11, { textAfterReads: 1 });
-  const acted = await act();
-  assert.equal(acted.observationStatus, "observed");
-  assert.equal(acted.expectedTextFound, true);
-  assert.equal(acted.actionCompleted, true);
-  assert.equal(acted.observationError, undefined);
-});
-
-test("a same-document move releases the replaced outcome watch", async (t) => {
-  const tabId = 12;
-  const { act, sent } = settledOutcomeTab(t, tabId, {
-    onKey: () => handleEvent({ tabId }, "Page.navigatedWithinDocument", { frameId: "main" }),
-  });
-  await act();
-  // A release runs after the reply.
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  const released = sent.filter(([method]) => method === "Runtime.releaseObject").map(([, params]) => params.objectId);
-  assert.ok(released.includes("outcome1"));
-  assert.ok(released.includes("outcome2"));
-});
-
-test("a watch of a detached tab leaves network events of a new attachment on", async (t) => {
-  const tabId = 13;
-  const { act, sent } = settledOutcomeTab(t, tabId, { onKey: () => forgetTab(tabId) });
-  await act();
-  assert.ok(!sent.some(([method]) => method === "Network.disable"));
-});
-
-test("an outcome with the expected text in the snapshot counts as found", async (t) => {
-  const { act } = settledOutcomeTab(t, 14, { alert: "Receipt sent" });
-  const acted = await act();
-  assert.equal(acted.observationStatus, "observed");
-  assert.equal(acted.expectedTextFound, true);
+  const started = Date.now();
+  await assert.rejects(
+    call(grant, "waitFor", { text: "Receipt", timeoutMs: 500 }, { setCurrent: async () => {} }),
+    (error) => error.code === "timeout"
+  );
+  assert.ok(Date.now() - started < 2500);
 });

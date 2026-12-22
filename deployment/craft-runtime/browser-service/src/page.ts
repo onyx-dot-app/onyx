@@ -44,7 +44,6 @@ type ScrollInput = Target & {
 export type UploadInput = Target & Timed & { readonly files: ReadonlyArray<UploadFile> };
 export type WaitForInput = Target &
   Timed & {
-    readonly outcome?: OutcomeWatch;
     readonly text?: string | undefined;
     readonly urlIncludes?: string | undefined;
     /** Runs as each check starts. When every condition holds, its result says if that check counts. */
@@ -893,141 +892,6 @@ const WATCH_CHANGE = `(() => {
   });
 })()`;
 
-// Keep DOM identity and text in the isolated world. Only a settled yes/no
-// crosses CDP. Capture the actual control before the site's handler removes it.
-const WATCH_OUTCOME = `(navigated => {
-  const visible = el => el.checkVisibility({ visibilityProperty: true }) && el.getClientRects().length;
-  const alerts = () => [...document.querySelectorAll('[role=alert], [role=alertdialog], [aria-live=assertive]')]
-    .filter(visible).filter(el => el.innerText?.trim());
-  const invalid = () => [...document.querySelectorAll('[aria-invalid=true], :user-invalid')].filter(visible);
-  const originalAlerts = new Map(alerts().map(el => [el, el.innerText]));
-  const originalInvalid = new Set(invalid());
-  const events = new AbortController();
-  const loadingText = text => text.split('\\n').some(line => /^(loading|processing|saving|please wait)[.… ]*$/i.test(line.trim()));
-  const editable = el => el.querySelector('input, textarea, select, [contenteditable=true]');
-  // A complete meter can stay on screen after the work ends.
-  const working = el => el.getAttribute('aria-busy') === 'true' ||
-    (el.tagName === 'PROGRESS' ? el.position < 0 || el.value < el.max
-    : el.getAttribute('role') === 'progressbar' && (!el.hasAttribute('aria-valuenow') ||
-      Number(el.getAttribute('aria-valuenow')) < Number(el.getAttribute('aria-valuemax') ?? 100)));
-  let control, form, anchors, reported;
-  const capture = event => {
-    if (control || !event.isTrusted || !(event.target instanceof Element)) return;
-    control = event.target.closest('button, input, [role=button], textarea, select');
-    if (!control) return;
-    form = control.form ?? control.closest('form, [role=form]');
-    const region = form?.parentElement ?? control.closest('main, [role=main]') ?? control.parentElement;
-    if (!form && !(region && editable(region))) return;
-    // The site can remove the region with the form; its nearest remaining ancestor then shows the change.
-    anchors = [];
-    for (let el = region; el; el = el.parentElement) anchors.push([el, el.innerText]);
-  };
-  if (!navigated) {
-    document.addEventListener('invalid', event => {
-      if (event.isTrusted && event.target instanceof Element) reported = event.target;
-    }, { capture: true, signal: events.signal });
-    for (const type of ['pointerdown', 'keydown', 'click'])
-      document.addEventListener(type, capture, { capture: true, signal: events.signal });
-  }
-  let previous, since, wasBusy = false;
-  return stop => {
-    if (stop) return events.abort();
-    if (document.readyState !== 'complete' ||
-        [...document.querySelectorAll('[aria-busy=true], progress, [role=progressbar]')].some(el => visible(el) && working(el)) ||
-        alerts().some(el => originalAlerts.get(el) !== el.innerText && loadingText(el.innerText))) {
-      wasBusy = true;
-      previous = undefined;
-      return false;
-    }
-    const alert = alerts().find(el => !originalAlerts.has(el) ||
-      (form?.contains(el) && originalAlerts.get(el) !== el.innerText));
-    const field = invalid().find(el => !originalInvalid.has(el));
-    let candidate;
-    if (navigated) candidate = document.body?.innerText;
-    else if (alert) candidate = alert.innerText;
-    else if (field) candidate = field;
-    else if (reported?.matches(':invalid') && visible(reported)) candidate = reported;
-    else if (anchors && !control.isConnected) {
-      const [anchor, before] = anchors.find(([el]) => el.isConnected) ?? [];
-      if (anchor && anchor.innerText !== before) candidate = anchor.innerText;
-    }
-    if (previous !== candidate) {
-      previous = candidate;
-      since = performance.now();
-    }
-    // Plain replacement text can be an intermediate screen with no busy marker.
-    const quiet = !wasBusy && !alert && !field && !reported ? ${CHANGE_BUDGET_MS} : 250;
-    const loading = typeof candidate === 'string' && loadingText(candidate);
-    return !!candidate && !loading && performance.now() - since >= quiet;
-  };
-})`;
-
-// Scope request accounting to one action. A lost execution context or busy
-// page falls back to the caller's normal text wait.
-export class OutcomeWatch {
-  changed = false;
-  private check?: () => Promise<boolean>;
-  private cleanup?: () => void;
-
-  async start(tab: { page: Page; cdp: CDPSession; targetId: string; document: number; loading: boolean }, timeoutMs: number) {
-    const { page, cdp, targetId, document } = tab;
-    // A transfer that never ends keeps the page busy, so the caller's text wait decides.
-    const pending = new Set<string>();
-    const busy = () => pending.size > 0;
-    let network: CDPSession | undefined;
-    let networkReady = false;
-    const trackNetwork = async () => {
-      const session = await page.context().newCDPSession(page);
-      if (closed) return session.detach();
-      network = session;
-      session.on("Network.requestWillBeSent", ({ requestId, type }) => {
-        if (type === "Fetch" || type === "XHR" || type === "Document") pending.add(requestId);
-      });
-      session.on("Network.loadingFinished", ({ requestId }) => pending.delete(requestId));
-      session.on("Network.loadingFailed", ({ requestId }) => pending.delete(requestId));
-      await session.send("Network.enable");
-      networkReady = true;
-    };
-    let generation = document;
-    let objectId: string | undefined;
-    let closed = false;
-    const release = (id: string) => {
-      void cdp.send("Runtime.callFunctionOn", {
-        objectId: id, functionDeclaration: "function() { this(true); }",
-      }).catch(noop).finally(() => cdp.send("Runtime.releaseObject", { objectId: id }).catch(noop));
-    };
-    const install = async () => {
-      const current = generation = tab.document;
-      const id = await startWatch(cdp, targetId, `${WATCH_OUTCOME}(${generation !== document})`).catch(noop);
-      if (!id) return;
-      if (closed || current !== generation) release(id);
-      else objectId = id;
-    };
-    this.cleanup = () => {
-      closed = true;
-      void network?.detach().catch(noop);
-      if (objectId) release(objectId);
-    };
-    await pageAnswer(Promise.all([install(), trackNetwork()]), Math.min(100, Math.ceil(timeoutMs / 4))).catch(noop);
-    if (closed || !networkReady || !objectId) return;
-    this.check = async () => {
-      if (closed || tab.loading) return false;
-      if (generation !== tab.document) {
-        objectId = undefined;
-        await install();
-      }
-      if (!objectId || closed) return false;
-      const answer = await cdp.send("Runtime.callFunctionOn", {
-        objectId, functionDeclaration: "function() { return this(false); }", returnByValue: true,
-      }).catch(noop);
-      return answer?.result.value === true && !busy() && generation === tab.document;
-    };
-  }
-
-  settled() { return this.check?.() ?? false; }
-  [Symbol.dispose]() { this.cleanup?.(); }
-}
-
 const startWatch = async (cdp: CDPSession, frameId: string, expression = WATCH_CHANGE) => {
   const { executionContextId } = await cdp.send("Page.createIsolatedWorld", { frameId, worldName: "onyx-browser" });
   const { result } = await cdp.send("Runtime.evaluate", { expression, contextId: executionContextId });
@@ -1093,39 +957,12 @@ export const waitFor = async (page: Page, input: WaitForInput) => {
       timeoutMs,
     );
   });
-  const poll = () => new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), WAIT_POLL_MS));
-  const holds = async (counts: (() => Promise<boolean>) | undefined) =>
-    counts === undefined || (await Promise.race([counts(), expired]));
-  let probe: { counts?: () => Promise<boolean>; results: Promise<Array<boolean>> } | undefined;
   try {
     for (;;) {
-      if (probe === undefined) {
-        probe = { counts: input.startCheck?.(), results: Promise.all(checks.map((check) => check())) };
-        // The outcome read can return while this probe runs.
-        probe.results.catch(noop);
-      }
-      // A frame that does not answer holds a probe for up to FRAME_ANSWER_MS: keep reading the outcome meanwhile.
-      const results = await Promise.race([probe.results, expired, ...(input.outcome ? [poll()] : [])]);
-      if (results !== undefined) {
-        const { counts } = probe;
-        probe = undefined;
-        if (results.every(Boolean) && (await holds(counts))) {
-          if (input.outcome) input.outcome.changed = false;
-          return;
-        }
-      }
-      if (input.outcome) {
-        const counts = input.startCheck?.();
-        if ((await Promise.race([input.outcome.settled(), expired])) && (await holds(counts))) {
-          // The pending probe can hold an old answer: a frame that matches now ends the wait as found.
-          const fresh = Promise.all(checks.map((check) => check()));
-          fresh.catch(noop);
-          const now = await Promise.race([fresh, poll(), expired]);
-          input.outcome.changed = !now?.every(Boolean);
-          return;
-        }
-      }
-      if (results !== undefined) await Promise.race([poll(), expired]);
+      const counts = input.startCheck?.();
+      const results = await Promise.race([Promise.all(checks.map((check) => check())), expired]);
+      if (results.every(Boolean) && (counts === undefined || (await Promise.race([counts(), expired])))) return;
+      await Promise.race([new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS)), expired]);
     }
   } finally {
     clearTimeout(timer);

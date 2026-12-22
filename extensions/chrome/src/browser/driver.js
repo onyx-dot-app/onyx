@@ -112,8 +112,6 @@ function stateOf(tabId) {
       cursorAt: null,
       dialog: null,
       dialogWaiters: [],
-      // The request sets of the running outcome watches
-      requestWatches: new Set(),
       ready: null,
       humanUntil: 0,
       agentInputUntil: 0,
@@ -243,11 +241,6 @@ export function handleEvent({ tabId }, method, params) {
       state.commits += 1;
       state.pageCommits += 1;
     }
-  } else if (method === "Network.requestWillBeSent") {
-    if (["Fetch", "XHR", "Document"].includes(params.type))
-      for (const pending of state.requestWatches) pending.add(params.requestId);
-  } else if (method === "Network.loadingFinished" || method === "Network.loadingFailed") {
-    for (const pending of state.requestWatches) pending.delete(params.requestId);
   } else if (method === "Runtime.bindingCalled" && params.name === HUMAN_BINDING) {
     const now = inputTime();
     // A busy page can deliver the agent's own input after the margin expires.
@@ -1143,145 +1136,6 @@ async function watchChange(tabId, deadline) {
   return handle;
 }
 
-// Keep DOM identity and text in the isolated world. Only a settled yes/no
-// crosses CDP. Capture the actual control before the site's handler removes it.
-const WATCH_OUTCOME = `(navigated => {
-  const visible = el => el.checkVisibility({ visibilityProperty: true }) && el.getClientRects().length;
-  const alerts = () => [...document.querySelectorAll('[role=alert], [role=alertdialog], [aria-live=assertive]')]
-    .filter(visible).filter(el => el.innerText?.trim());
-  const invalid = () => [...document.querySelectorAll('[aria-invalid=true], :user-invalid')].filter(visible);
-  const originalAlerts = new Map(alerts().map(el => [el, el.innerText]));
-  const originalInvalid = new Set(invalid());
-  const events = new AbortController();
-  const loadingText = text => text.split('\\n').some(line => /^(loading|processing|saving|please wait)[.… ]*$/i.test(line.trim()));
-  const editable = el => el.querySelector('input, textarea, select, [contenteditable=true]');
-  // A complete meter can stay on screen after the work ends.
-  const working = el => el.getAttribute('aria-busy') === 'true' ||
-    (el.tagName === 'PROGRESS' ? el.position < 0 || el.value < el.max
-    : el.getAttribute('role') === 'progressbar' && (!el.hasAttribute('aria-valuenow') ||
-      Number(el.getAttribute('aria-valuenow')) < Number(el.getAttribute('aria-valuemax') ?? 100)));
-  let control, form, anchors, reported;
-  const capture = event => {
-    if (control || !event.isTrusted || !(event.target instanceof Element)) return;
-    control = event.target.closest('button, input, [role=button], textarea, select');
-    if (!control) return;
-    form = control.form ?? control.closest('form, [role=form]');
-    const region = form?.parentElement ?? control.closest('main, [role=main]') ?? control.parentElement;
-    if (!form && !(region && editable(region))) return;
-    // The site can remove the region with the form; its nearest remaining ancestor then shows the change.
-    anchors = [];
-    for (let el = region; el; el = el.parentElement) anchors.push([el, el.innerText]);
-  };
-  if (!navigated) {
-    document.addEventListener('invalid', event => {
-      if (event.isTrusted && event.target instanceof Element) reported = event.target;
-    }, { capture: true, signal: events.signal });
-    for (const type of ['pointerdown', 'keydown', 'click'])
-      document.addEventListener(type, capture, { capture: true, signal: events.signal });
-  }
-  let previous, since, wasBusy = false;
-  return stop => {
-    if (stop) return events.abort();
-    if (document.readyState !== 'complete' ||
-        [...document.querySelectorAll('[aria-busy=true], progress, [role=progressbar]')].some(el => visible(el) && working(el)) ||
-        alerts().some(el => originalAlerts.get(el) !== el.innerText && loadingText(el.innerText))) {
-      wasBusy = true;
-      previous = undefined;
-      return false;
-    }
-    const alert = alerts().find(el => !originalAlerts.has(el) ||
-      (form?.contains(el) && originalAlerts.get(el) !== el.innerText));
-    const field = invalid().find(el => !originalInvalid.has(el));
-    let candidate;
-    if (navigated) candidate = document.body?.innerText;
-    else if (alert) candidate = alert.innerText;
-    else if (field) candidate = field;
-    else if (reported?.matches(':invalid') && visible(reported)) candidate = reported;
-    else if (anchors && !control.isConnected) {
-      const [anchor, before] = anchors.find(([el]) => el.isConnected) ?? [];
-      if (anchor && anchor.innerText !== before) candidate = anchor.innerText;
-    }
-    if (previous !== candidate) {
-      previous = candidate;
-      since = performance.now();
-    }
-    // Plain replacement text can be an intermediate screen with no busy marker.
-    const quiet = !wasBusy && !alert && !field && !reported ? 900 : 250;
-    const loading = typeof candidate === 'string' && loadingText(candidate);
-    return !!candidate && !loading && performance.now() - since >= quiet;
-  };
-})`;
-
-/**
- * Watch the outcome of a click or Enter that waits for text. A lost execution
- * context or a busy page falls back to the text wait.
- */
-async function startOutcome(tabId, deadline) {
-  const state = stateOf(tabId);
-  // A transfer that never ends keeps the page busy, so the text wait decides.
-  const pending = new Set();
-  state.requestWatches.add(pending);
-  const initial = state.pageCommits;
-  let generation = initial;
-  let objectId;
-  let closed = false;
-  const release = (id) => {
-    void send(tabId, "Runtime.callFunctionOn", { objectId: id, functionDeclaration: "function() { this(true); }" })
-      .catch(() => null)
-      .finally(() => send(tabId, "Runtime.releaseObject", { objectId: id }).catch(() => null));
-  };
-  const install = async () => {
-    const current = (generation = state.pageCommits);
-    const frameId = state.mainFrameId;
-    if (!frameId) return;
-    const world = await send(tabId, "Page.createIsolatedWorld", { frameId, worldName: WORLD }).catch(() => null);
-    const answer =
-      world &&
-      (await send(tabId, "Runtime.evaluate", {
-        expression: `${WATCH_OUTCOME}(${current !== initial})`,
-        contextId: world.executionContextId,
-      }).catch(() => null));
-    const id = answer?.result?.objectId;
-    if (!id) return;
-    if (closed || current !== generation) release(id);
-    else objectId = id;
-  };
-  // A request sent before the network events start is not counted.
-  let networkReady = false;
-  const network = send(tabId, "Network.enable").then(() => (networkReady = !closed), () => null);
-  const outcome = {
-    changed: false,
-    async settled() {
-      if (closed || !networkReady) return false;
-      if (generation !== state.pageCommits) {
-        // A same-document move keeps the old watch's listeners.
-        if (objectId) release(objectId);
-        objectId = undefined;
-        await install();
-      }
-      if (!objectId || closed) return false;
-      const answer = await send(tabId, "Runtime.callFunctionOn", {
-        objectId,
-        functionDeclaration: "function() { return this(false); }",
-        returnByValue: true,
-      }).catch(() => null);
-      return answer?.result?.value === true && pending.size === 0 && generation === state.pageCommits;
-    },
-    dispose() {
-      if (closed) return;
-      closed = true;
-      state.requestWatches.delete(pending);
-      // After a detach, the tab can have a new attachment with its own watches.
-      if (state.requestWatches.size === 0 && tabStates.get(tabId) === state)
-        void send(tabId, "Network.disable").catch(() => null);
-      if (objectId) release(objectId);
-    },
-  };
-  await Promise.race([Promise.all([install(), network]), sleep(Math.min(100, (deadline - Date.now()) / 4))]);
-  if (!networkReady) outcome.dispose();
-  return outcome;
-}
-
 // ---- methods ----
 
 const optString = (params, key) => (typeof params[key] === "string" ? params[key] : undefined);
@@ -1299,7 +1153,7 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
   const timeoutMs = Math.min(optNumber(params, "timeoutMs") ?? DEFAULT_TIMEOUT_MS, 60_000);
   // The server stops waiting at the command's deadline; so does the call.
   const deadline = Math.min(Date.now() + timeoutMs, commandDeadline, grant.expires_at * 1000);
-  const result = async (tabId, extra = {}, outcome = null) => {
+  const result = async (tabId, extra = {}) => {
     const observed = method !== "snapshot" && (params.observe || params.waitForText != null);
     let tab;
     try {
@@ -1328,7 +1182,7 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
             target,
             "waitFor",
             { text: params.waitForText, timeoutMs: Math.max(1, waitUntil - Date.now()) },
-            { ...observeHooks, outcome },
+            observeHooks,
             waitUntil
           );
         } catch (error) {
@@ -1337,17 +1191,6 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
         }
       }
       const snapshot = await call(target, "snapshot", {}, observeHooks, observeBy);
-      // The text can appear after the wait's last read; the page tree is what the agent gets.
-      const page = String(snapshot.text ?? "");
-      if (outcome?.changed && !page.slice(page.indexOf("\n\n") + 2).includes(params.waitForText))
-        return {
-          ...reply,
-          ...snapshot,
-          observationStatus: "page_changed",
-          expectedTextFound: false,
-          observationMessage:
-            "The page changed before the expected text appeared. Check the snapshot. Use browser_wait_for to keep waiting without repeating the action.",
-        };
       if (!timedOut)
         return {
           ...reply,
@@ -1496,30 +1339,26 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
       await sharedTab(grant, tabId, { writable: true });
       await hooks.setCurrent(tabId);
       glowTab(grant, tabId);
-      const submits = params.action === "click" || (params.action === "press" && params.key === "Enter");
-      const outcome = submits && params.waitForText != null ? await startOutcome(tabId, deadline) : null;
-      const watch = params.observe && params.waitForText == null && submits ? await watchChange(tabId, deadline) : null;
+      const watch = params.observe && params.waitForText == null &&
+        (params.action === "click" || (params.action === "press" && params.key === "Enter"))
+        ? await watchChange(tabId, deadline) : null;
+      let message;
       try {
-        let message;
-        try {
-          message = await act({ grant, tabId, deadline }, params);
-          const budget = Math.min(900, Math.floor((deadline - Date.now()) / 2));
-          if (watch && budget > 0 && !stateOf(tabId).dialog) {
-            await Promise.race([
-              send(tabId, "Runtime.callFunctionOn", {
-                objectId: watch, functionDeclaration: "function(ms) { return this(ms); }",
-                arguments: [{ value: budget }], awaitPromise: true,
-              }).catch(() => null),
-              sleep(budget),
-            ]);
-          }
-        } finally {
-          if (watch) void send(tabId, "Runtime.releaseObject", { objectId: watch }).catch(() => null);
+        message = await act({ grant, tabId, deadline }, params);
+        const budget = Math.min(900, Math.floor((deadline - Date.now()) / 2));
+        if (watch && budget > 0 && !stateOf(tabId).dialog) {
+          await Promise.race([
+            send(tabId, "Runtime.callFunctionOn", {
+              objectId: watch, functionDeclaration: "function(ms) { return this(ms); }",
+              arguments: [{ value: budget }], awaitPromise: true,
+            }).catch(() => null),
+            sleep(budget),
+          ]);
         }
-        return await result(tabId, message === undefined ? {} : { message }, outcome);
       } finally {
-        outcome?.dispose();
+        if (watch) void send(tabId, "Runtime.releaseObject", { objectId: watch }).catch(() => null);
       }
+      return result(tabId, message === undefined ? {} : { message });
     }
     case "waitFor": {
       const tabId = resolveTab(grant, params);
@@ -1636,16 +1475,7 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
           await sharedTab(grant, tabId);
           if (stateOf(tabId).dialog) throw dialogPending();
           const before = version();
-          if (!(await found())) {
-            // A settled outcome of the action ends an observed wait.
-            if (!(await hooks.outcome?.settled())) return undefined;
-            // The text can appear while the outcome settles.
-            if (!(await found())) {
-              await sharedTab(grant, tabId);
-              hooks.outcome.changed = true;
-              return result(tabId);
-            }
-          }
+          if (!(await found())) return undefined;
           await sharedTab(grant, tabId);
           const reply = await result(tabId);
           // A document that moved after the match did not match: check again.
