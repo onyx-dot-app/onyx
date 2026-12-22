@@ -47,7 +47,10 @@ from onyx.server.oauth_provider import api as oauth_api
 from onyx.server.oauth_provider import provider as oauth_provider
 from onyx.server.oauth_provider.api import router as user_router
 from onyx.server.oauth_provider.protocol import router as protocol_router
-from onyx.server.oauth_provider.provider import _cimd_fetcher
+from onyx.server.oauth_provider.provider import (
+    _METADATA_FETCH_FAILURES,
+    _cimd_fetcher,
+)
 from onyx.utils.audit import (
     AuditAction,
     AuditOutcome,
@@ -965,10 +968,11 @@ async def test_authorize_metadata_outage_does_not_retry_in_error_handler(
                 "code_challenge_method": "S256",
             },
         )
-        assert response.status_code == 503, response.text
-        assert response.json()["error"] == "server_error"
+        assert response.status_code == 400, response.text
+        assert response.json()["error"] == "invalid_request"
         fetch.assert_awaited_once()
     finally:
+        _METADATA_FETCH_FAILURES.clear()
         _cimd_fetcher.cache_clear()
 
 

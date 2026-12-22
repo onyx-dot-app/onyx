@@ -4,12 +4,16 @@ from collections.abc import Iterator
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from fastmcp.server.auth import cimd, ssrf
-from fastmcp.server.auth.ssrf import SSRFFetchError, SSRFFetchResponse
+from fastmcp.server.auth.ssrf import SSRFError, SSRFFetchError, SSRFFetchResponse
 
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.oauth_provider.models import OAuthProviderSettings
+from onyx.server.oauth_provider import protocol
 from onyx.server.oauth_provider.provider import (
+    _METADATA_FETCH_FAILURES,
     OAuthClientMetadataUnavailable,
     OnyxOAuthProvider,
     _cimd_fetcher,
@@ -27,8 +31,10 @@ SETTINGS = OAuthProviderSettings(
 @pytest.fixture(autouse=True)
 def clear_client_cache() -> Iterator[None]:
     _cimd_fetcher.cache_clear()
+    _METADATA_FETCH_FAILURES.clear()
     yield
     _cimd_fetcher.cache_clear()
+    _METADATA_FETCH_FAILURES.clear()
 
 
 def metadata_response(
@@ -158,6 +164,81 @@ async def test_metadata_fetch_outage_is_not_invalid_client(
     with pytest.raises(OAuthClientMetadataUnavailable) as caught:
         await OnyxOAuthProvider(SETTINGS).get_client(CLIENT_ID)
     assert caught.value.error_code == OnyxErrorCode.SERVICE_UNAVAILABLE
+    with pytest.raises(OAuthClientMetadataUnavailable):
+        await OnyxOAuthProvider(SETTINGS).get_client(CLIENT_ID)
+    fetch.assert_awaited_once()
+
+
+def _authorize(params: dict[str, str]) -> tuple[int, dict[str, str]]:
+    app = FastAPI()
+    app.include_router(protocol.router)
+    app.dependency_overrides = {
+        dependency.dependency: lambda: None
+        for dependency in protocol.router.dependencies
+        if dependency.dependency is not None
+    }
+    response = TestClient(app).get("/oauth-provider/authorize", params=params)
+    return response.status_code, response.json()
+
+
+_AUTHORIZE_PARAMS = {
+    "client_id": CLIENT_ID,
+    "redirect_uri": "https://client.example/callback",
+    "response_type": "code",
+    "code_challenge": "a" * 43,
+    "code_challenge_method": "S256",
+}
+
+
+def test_authorize_answers_alike_for_unreachable_and_blocked_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(protocol, "require_oauth_provider_settings", lambda: SETTINGS)
+    results = []
+    for error in (SSRFFetchError("HTTP 404"), SSRFError("blocked address")):
+        _METADATA_FETCH_FAILURES.clear()
+        fetch = AsyncMock(side_effect=error)
+        monkeypatch.setattr(cimd, "ssrf_safe_fetch_response", fetch)
+        results.append(_authorize(_AUTHORIZE_PARAMS))
+        fetch.assert_awaited_once()
+    assert results[0] == results[1]
+    assert results[0][0] == 400
+
+
+def test_malformed_authorize_request_fetches_metadata_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(protocol, "require_oauth_provider_settings", lambda: SETTINGS)
+    fetch = AsyncMock(side_effect=SSRFFetchError("HTTP 404"))
+    monkeypatch.setattr(cimd, "ssrf_safe_fetch_response", fetch)
+    status, _ = _authorize({"client_id": CLIENT_ID})
+    assert status == 400
+    fetch.assert_awaited_once()
+
+
+def test_authorize_keeps_503_for_a_temporary_dns_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(protocol, "require_oauth_provider_settings", lambda: SETTINGS)
+    monkeypatch.setattr(
+        ssrf.socket,
+        "getaddrinfo",
+        Mock(side_effect=socket.gaierror(socket.EAI_AGAIN, "DNS lookup failed")),
+    )
+    status, _ = _authorize(_AUTHORIZE_PARAMS)
+    assert status == 503
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("port, allowed", [(443, True), (8443, False)])
+async def test_metadata_url_must_use_the_https_port(
+    monkeypatch: pytest.MonkeyPatch, port: int, allowed: bool
+) -> None:
+    client_id = f"https://client.example:{port}/oauth.json"
+    fetch = AsyncMock(return_value=metadata_response(client_id))
+    monkeypatch.setattr(cimd, "ssrf_safe_fetch_response", fetch)
+    await OnyxOAuthProvider(SETTINGS).get_client(client_id)
+    assert fetch.await_count == int(allowed)
 
 
 @pytest.mark.asyncio
