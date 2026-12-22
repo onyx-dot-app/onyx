@@ -7,7 +7,6 @@ from ee.onyx.db.standard_answer import (
     find_matching_standard_answers,
 )
 from onyx.configs.constants import MessageType
-from onyx.configs.onyxbot_configs import ONYX_BOT_REACT_EMOJI
 from onyx.db.chat import (
     create_chat_session,
     create_new_chat_message,
@@ -21,7 +20,7 @@ from onyx.db.models import StandardAnswer as StandardAnswerModel
 from onyx.onyxbot.slack.blocks import get_restate_blocks
 from onyx.onyxbot.slack.constants import GENERATE_ANSWER_BUTTON_ACTION_ID
 from onyx.onyxbot.slack.models import SlackMessageInfo
-from onyx.onyxbot.slack.utils import respond_in_thread_or_channel, update_emote_react
+from onyx.onyxbot.slack.utils import respond_in_thread_or_channel
 from onyx.server.manage.models import StandardAnswer as PydanticStandardAnswer
 from onyx.utils.logger import OnyxLoggingAdapter, setup_logger
 
@@ -195,14 +194,6 @@ def _handle_standard_answers(
 
     if answer_message is None:
         return False
-
-    update_emote_react(
-        emoji=ONYX_BOT_REACT_EMOJI,
-        channel=message_info.channel_to_respond,
-        message_ts=message_info.msg_to_respond,
-        remove=True,
-        client=client,
-    )
 
     restate_question_blocks = get_restate_blocks(
         msg=query_msg.message,
