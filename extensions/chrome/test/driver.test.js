@@ -398,3 +398,35 @@ test("a child frame that does not answer does not hold a text wait past its time
   );
   assert.ok(Date.now() - started < 2500);
 });
+
+test("expected text that only the snapshot shows counts as found", async (t) => {
+  const tabId = 11;
+  const url = "https://example.com";
+  globalThis.chrome = {
+    tabs: { get: async () => ({ id: tabId, url, status: "complete" }) },
+    debugger: {
+      attach: async () => {},
+      async sendCommand(_, method, params) {
+        if (method === "Runtime.evaluate" && params.expression.includes('"Receipt"')) return { result: { value: false } };
+        if (method === "Page.getFrameTree") return { frameTree: { frame: { id: "main", url } } };
+        if (method === "Page.createIsolatedWorld") return { executionContextId: 1 };
+        if (method === "Accessibility.getFullAXTree")
+          return { nodes: [{ nodeId: "1", role: { value: "paragraph" }, name: { value: "Receipt 42" }, backendDOMNodeId: 1 }] };
+        return { result: { value: true } };
+      },
+    },
+  };
+  t.after(() => {
+    forgetTab(tabId);
+    delete globalThis.chrome;
+  });
+  const grant = { current: tabId, tabs: [tabId], origins: [url], expires_at: Date.now() / 1000 + 60 };
+  const acted = await call(
+    grant,
+    "act",
+    { action: "press", key: "Enter", waitForText: "Receipt", timeoutMs: 1500 },
+    { setCurrent: async () => {} }
+  );
+  assert.equal(acted.observationStatus, "observed");
+  assert.equal(acted.expectedTextFound, true);
+});

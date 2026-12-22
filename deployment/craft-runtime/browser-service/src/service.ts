@@ -1056,7 +1056,9 @@ export class BrowserService {
       // The observation does not select its tab: another call can select a tab while the action waits.
       const snapshot = await this.dispatch(chat, "snapshot", { tab }, gate, remainingMs(deadline), false);
       gate.checked();
-      if (timedOut) return {
+      // A text wait reads innerText, which leaves out shadow roots; the page tree is what the agent gets.
+      const page = "text" in snapshot ? String(snapshot.text) : "";
+      if (timedOut && !page.slice(page.indexOf("\n\n") + 2).includes(text ?? "")) return {
         ...completed, ...snapshot, observationStatus: "condition_timeout", expectedTextFound: false,
         observationError: "Action completed. The wait expired. Check the current page below before acting. Do not repeat a write to get confirmation.",
       };

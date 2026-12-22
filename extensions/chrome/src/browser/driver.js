@@ -1191,7 +1191,9 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
         }
       }
       const snapshot = await call(target, "snapshot", {}, observeHooks, observeBy);
-      if (!timedOut)
+      // A text wait reads innerText, which leaves out shadow roots; the page tree is what the agent gets.
+      const page = String(snapshot.text ?? "");
+      if (!timedOut || page.slice(page.indexOf("\n\n") + 2).includes(params.waitForText))
         return {
           ...reply,
           ...snapshot,

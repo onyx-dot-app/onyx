@@ -342,6 +342,24 @@ describe("browser service", () => {
     assert.equal(errorCode(await call(service.socketPath, chat, "waitFor", { text: "Hidden 4821", timeoutMs: 800 })), "timeout");
   });
 
+  test("expected text that only the snapshot shows counts as found", async () => {
+    const chat = newChat();
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/form` });
+    // A text wait reads innerText, which leaves out shadow roots; the snapshot shows them.
+    await ok(service.socketPath, chat, "evaluate", {
+      expression: `document.body.innerHTML = '<main><input><button>Continue</button></main><aside></aside>';
+        document.querySelector('button').onclick = () => {
+          document.querySelector('aside').attachShadow({ mode: 'open' }).innerHTML = '<p>Receipt</p>';
+        }; true`,
+    });
+    const result = await ok(service.socketPath, chat, "act", {
+      action: "click", selector: "button", waitForText: "Receipt", timeoutMs: 2000,
+    });
+    assert.match(String(result.text), /Receipt/);
+    assert.equal(result.observationStatus, "observed");
+    assert.equal(result.expectedTextFound, true);
+  });
+
   test("a failed observation keeps the completed action and does not repeat it", async () => {
     const chat = newChat();
     const opened = await ok(service.socketPath, chat, "open", { url: `${site.url}/form` });
