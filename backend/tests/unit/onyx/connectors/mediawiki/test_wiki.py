@@ -14,7 +14,9 @@ pywikibot.config.base_dir = tempfile.TemporaryDirectory().name
 
 
 @pytest.fixture
-def site() -> pywikibot.Site:  # ty: ignore[invalid-type-form]
+def site(
+    offline_wiki: None,  # noqa: ARG001
+) -> pywikibot.Site:  # ty: ignore[invalid-type-form]
     return pywikibot.Site("en", "wikipedia")
 
 
@@ -86,7 +88,6 @@ class MockPage(pywikibot.Page):
         )
 
 
-@pytest.mark.skip(reason="Test disabled")
 def test_get_doc_from_page(
     site: pywikibot.Site,  # ty: ignore[invalid-type-form]
 ) -> None:
@@ -113,7 +114,7 @@ def test_get_doc_from_page(
     assert doc.id == f"MEDIAWIKI_{test_page.pageid}_{test_page.full_url()}"
 
 
-@pytest.mark.skip(reason="Test disabled")
+@pytest.mark.usefixtures("offline_wiki")
 def test_mediawiki_connector_recurse_depth() -> None:
     """Test that the recurse_depth parameter is parsed correctly.
 
@@ -140,7 +141,7 @@ def test_mediawiki_connector_recurse_depth() -> None:
     assert connector.recurse_depth == recurse_depth
 
 
-@pytest.mark.skip(reason="Test disabled")
+@pytest.mark.usefixtures("offline_wiki")
 def test_load_from_state_calls_poll_source_with_nones(mocker: MockFixture) -> None:
     connector = wiki.MediaWikiConnector("wikipedia.org", [], [], 0, "test")
     poll_source = mocker.patch.object(connector, "poll_source")
