@@ -177,7 +177,15 @@ document rows
 (`onyx/tools/tool_implementations/postgres/postgres_tool.py:_rechecked_rows`), the suggested-question
 candidates (`server/features/suggested_questions/selection.py`) and the hierarchy
 node-documents route
-(`ee/onyx/personal_index/recheck/hierarchy.py:hidden_node_document_ids`). The rollout flag does not gate it: it fails closed. The
+(`ee/onyx/personal_index/recheck/hierarchy.py:hidden_node_document_ids`).
+A synced
+grant is checked the same way (`SYNC_CHECK`, with the user's own connection on
+`Connector.integration_id`) when every perm-synced pair that grants the document
+has `Connector.search_time_check`. A user with no connection drops the chunk with
+a `NOT_CONNECTED` notice; the anonymous user drops it with no notice. When the
+document ACL in Postgres no longer names the user (the revoke task removed the
+email, and the metadata sync has not written the index yet), the document is
+ungranted and drops with no call. The rollout flag does not gate it: it fails closed. The
 exclusion set becomes a `must_not` on `document_id` in the OpenSearch query
 (`IndexFilters.excluded_document_ids`).
 Stack B: a template's content pair grants no one. Before the first successful
@@ -228,7 +236,14 @@ user's own user pair is shown only when the source answers GRANTED; any other
 outcome hides it and adds a `recheck_notices` entry (the get route has no
 notices: it answers 404, as for a missing node). A node that only the user's
 hidden-from-chat pairs claim, or whose connector was deleted during the
-request, is hidden with no source call and no notice. The node-documents route
+request, is hidden with no source call and no notice. A node that a pair of a
+connector with `Connector.search_time_check` or a content pair claims gets no
+grant from its ACL alone: the ACL counts only through a granting pair in the
+user's ACL set. Through checked connectors only, the source is asked
+(`SYNC_CHECK`). A node that the user's own user pair or one of those pairs
+claims, and that no pair grants now, is hidden with no call and no notice
+(`ee/onyx/db/hierarchy.py:get_fail_closed_node_ids`). Every other node keeps
+the access of the hierarchy filter. The node-documents route
 also leaves out the user's exclusion set, documents that no pair grants the
 user now (`CheckSelection.ungranted`), documents with no pair row left
 (`CheckSelection.unlinked`), documents of a hidden or non-granting
