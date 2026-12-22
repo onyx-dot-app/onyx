@@ -13,6 +13,7 @@ import { useAgent } from "@/lib/agents/hooks";
 import type { FullAgent, PersonaSharePermission } from "@/lib/agents/types";
 import {
   removeSelfFromAgentShares,
+  setAgentInstallationPolicy,
   transferAgentOwnership,
   updateAgentShares,
 } from "@/lib/agents/svc";
@@ -62,6 +63,17 @@ import {
   type ShareAccessTableRow,
 } from "@/sections/modals/ShareAccessTable";
 import { SharePeoplePicker } from "@/sections/modals/SharePeoplePicker";
+import {
+  INHERIT,
+  fromPolicyChoice,
+  isPolicyChoice,
+  type PolicyChoice,
+} from "@/lib/skills/installationPolicy";
+import { usePolicyOptions } from "@/lib/skills/hooks";
+
+/** Sharing gives an agent's access, so its settings stop at Available. */
+const AGENT_POLICIES = ["REQUIRED", "DEFAULT", "AVAILABLE"] as const;
+type AgentPolicy = (typeof AGENT_POLICIES)[number];
 
 type ShareModalView = "share" | "transfer";
 
@@ -74,14 +86,12 @@ export interface ShareAgentModalProps {
   /** Create-mode save: receives the full leveled draft. */
   onDraftSave?: (draft: ShareDraftState) => void;
   groupIds?: number[];
-  isFeatured?: boolean;
   isPublic?: boolean;
   labelIds?: number[];
   onShare?: (
     userIds: string[],
     groupIds: number[],
     isPublic: boolean,
-    isFeatured: boolean,
     labelIds: number[]
   ) => Promise<void> | void;
   userIds?: string[];
@@ -132,7 +142,6 @@ export function ShareAgentModal({
   agentId,
   draftShares = null,
   groupIds = [],
-  isFeatured = false,
   isPublic = false,
   labelIds = [],
   onDraftSave,
@@ -176,7 +185,6 @@ export function ShareAgentModal({
         agentId,
         draftShares,
         groupIds,
-        isFeatured,
         isPublic,
         labelIds,
         onShare,
@@ -187,7 +195,6 @@ export function ShareAgentModal({
       agentId,
       draftShares,
       groupIds,
-      isFeatured,
       isPublic,
       labelIds,
       onShare,
@@ -209,6 +216,10 @@ export function ShareAgentModal({
   const [isRemovingSelf, setIsRemovingSelf] = useState(false);
   const wasOpenRef = useRef(false);
   const [hydratedFromAgent, setHydratedFromAgent] = useState(false);
+  const [policyEdit, setPolicyEdit] = useState<AgentPolicy>();
+  const [groupPolicyEdits, setGroupPolicyEdits] = useState(
+    new Map<number, PolicyChoice>()
+  );
   const [isRefreshingAgent, setIsRefreshingAgent] = useState(false);
 
   useEffect(() => {
@@ -218,6 +229,8 @@ export function ShareAgentModal({
       setStagedUsers([]);
       setStagedGroups([]);
       setHydratedFromAgent(false);
+      setPolicyEdit(undefined);
+      setGroupPolicyEdits(new Map());
 
       if (!agentId) {
         setDraftState(initialValues);
@@ -284,9 +297,36 @@ export function ShareAgentModal({
     (agent?.user_permission === "OWNER" ||
       (isAdmin && agent?.ownership_vacant === true));
 
-  const isDirty =
+  const canSetPolicy = !!agentId && can(agent, "set_policy");
+  const storedPolicy = agent?.installation_policy ?? "AVAILABLE";
+  const policy = policyEdit ?? storedPolicy;
+  const policyOptions = usePolicyOptions({ levels: AGENT_POLICIES });
+  // A group of a private agent gets Available, whatever the stored setting.
+  const groupPolicyOptions = usePolicyOptions({
+    levels: AGENT_POLICIES,
+    inherit: {
+      scope: "group",
+      policy: effectiveState.isPublic ? policy : "AVAILABLE",
+    },
+  });
+  const storedGroupPolicy = (groupId: number): PolicyChoice =>
+    agent?.group_shares.find((share) => share.group_id === groupId)
+      ?.installation_policy ?? INHERIT;
+  const groupPolicy = (groupId: number) =>
+    groupPolicyEdits.get(groupId) ?? storedGroupPolicy(groupId);
+  const groupSettingChanges = effectiveState.groupShares
+    .filter(
+      ({ group_id }) => groupPolicy(group_id) !== storedGroupPolicy(group_id)
+    )
+    .map(({ group_id }) => ({
+      group_id,
+      installation_policy: fromPolicyChoice(groupPolicy(group_id)),
+    }));
+  const policyDirty = policy !== storedPolicy || groupSettingChanges.length > 0;
+  const sharesDirty =
     serializeDraftState(effectiveState) !==
     serializeDraftState(modalInitialState);
+  const isDirty = sharesDirty || policyDirty;
 
   const agentName = agent?.name ?? t("shareAgent.agentFallback.name");
 
@@ -442,7 +482,6 @@ export function ShareAgentModal({
             effectiveState.userShares.map((share) => share.user.id),
             effectiveState.groupShares.map((share) => share.group_id),
             effectiveState.isPublic,
-            isFeatured,
             labelIds
           );
         }
@@ -450,30 +489,58 @@ export function ShareAgentModal({
         return;
       }
 
-      const error = await updateAgentShares(
-        agentId,
-        {
-          group_shares: effectiveState.groupShares
-            .filter((share) => share.group_id !== agent?.owner_group?.id)
-            .map((share) => ({
-              group_id: share.group_id,
-              permission: share.permission,
-            })),
-          is_public: effectiveState.isPublic,
-          label_ids: labelIds.length > 0 ? labelIds : undefined,
-          public_permission: effectiveState.publicPermission,
-          user_shares: effectiveState.userShares
-            .filter((share) => share.user.id !== agent?.owner?.id)
-            .map((share) => ({
-              permission: share.permission,
-              user_id: share.user.id,
-            })),
-        },
-        isPaidEnterpriseFeaturesEnabled
-      );
+      const shareError = sharesDirty
+        ? await updateAgentShares(
+            agentId,
+            {
+              group_shares: effectiveState.groupShares
+                .filter((share) => share.group_id !== agent?.owner_group?.id)
+                .map((share) => ({
+                  group_id: share.group_id,
+                  permission: share.permission,
+                })),
+              is_public: effectiveState.isPublic,
+              label_ids: labelIds.length > 0 ? labelIds : undefined,
+              public_permission: effectiveState.publicPermission,
+              user_shares: effectiveState.userShares
+                .filter((share) => share.user.id !== agent?.owner?.id)
+                .map((share) => ({
+                  permission: share.permission,
+                  user_id: share.user.id,
+                })),
+            },
+            isPaidEnterpriseFeaturesEnabled
+          )
+        : null;
 
-      if (error) {
-        toast.error(error);
+      if (shareError) {
+        toast.error(shareError);
+        return;
+      }
+
+      const policyError = policyDirty
+        ? await setAgentInstallationPolicy(agentId, {
+            installation_policy: policy !== storedPolicy ? policy : null,
+            group_settings: groupSettingChanges,
+          }).then(
+            () => null,
+            (error: Error) => error.message
+          )
+        : null;
+      if (policyError) {
+        // The shares are saved. Keep the setting edits so Save retries only
+        // them.
+        if (sharesDirty) {
+          setDraftState(effectiveState);
+          setModalInitialState(effectiveState);
+          setStagedUsers([]);
+          setStagedGroups([]);
+        }
+        toast.error(
+          sharesDirty
+            ? t("shareAgent.toasts.policyNotSaved", { error: policyError })
+            : policyError
+        );
         return;
       }
 
@@ -611,13 +678,47 @@ export function ShareAgentModal({
         ),
       });
     }
+    const groupSectionOptions = groupPolicyOptions.map((option) => ({
+      value: option.value,
+      label: option.title,
+      shortLabel:
+        option.value === INHERIT
+          ? t("shareAgent.policy.sameAsEveryone")
+          : undefined,
+      description: option.description,
+    }));
     for (const share of effectiveState.groupShares) {
+      const choice = groupPolicy(share.group_id);
+      const setting = groupSectionOptions.find(
+        (option) => option.value === choice
+      );
       tableRows.push({
         id: `group:${share.group_id}`,
         name: share.group_name,
+        description:
+          canSetPolicy && choice !== INHERIT && setting
+            ? t("shareAgent.policy.groupSummary", { setting: setting.label })
+            : undefined,
         icon: SvgUsers,
         trailing: (
           <SharePermissionMenu
+            section={
+              canSetPolicy
+                ? {
+                    title: t("shareAgent.policy.groupSection", {
+                      name: share.group_name,
+                    }),
+                    value: choice,
+                    options: groupSectionOptions,
+                    onChange: (next) => {
+                      if (isSaving || !isPolicyChoice(next)) return;
+                      setGroupPolicyEdits((edits) =>
+                        new Map(edits).set(share.group_id, next)
+                      );
+                    },
+                  }
+                : undefined
+            }
             ariaLabel={t("shareAgent.row.updateAccess.ariaLabel", {
               name: share.group_name,
             })}
@@ -713,6 +814,19 @@ export function ShareAgentModal({
                   ...currentDraftState,
                   publicPermission: next.value,
                 }));
+              }}
+            />
+          )}
+          {canSetPolicy && effectiveState.isPublic && (
+            <ShareLevelField
+              title={t("shareAgent.policy.title")}
+              description={t("shareAgent.policy.description")}
+              value={policy}
+              options={policyOptions}
+              disabled={isSaving}
+              onChange={(value) => {
+                const next = AGENT_POLICIES.find((level) => level === value);
+                if (next) setPolicyEdit(next);
               }}
             />
           )}

@@ -10964,7 +10964,8 @@
           "title": "可用性",
           "description": "选择成员获取此智能体的方式。",
           "groupSection": "{name} 的可用性",
-          "sameAsEveryone": "与所有人相同"
+          "sameAsEveryone": "与所有人相同",
+          "groupSummary": "可用性：{setting}"
         }
       },
       "viewer": {

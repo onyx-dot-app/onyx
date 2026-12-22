@@ -10964,7 +10964,8 @@
           "title": "利用可否",
           "description": "メンバーがこのエージェントを利用する方法を選択します。",
           "groupSection": "{name} の利用可否",
-          "sameAsEveryone": "全員と同じ"
+          "sameAsEveryone": "全員と同じ",
+          "groupSummary": "利用可否: {setting}"
         }
       },
       "viewer": {

@@ -133,12 +133,15 @@ and per-agent usage stats.
 - **Admin → Agents** (`web/src/views/AdminAgentsPage.tsx`,
   `web/src/sections/agents/AdminAgentsTable.tsx`) uses the shared
   `AdminTable` like Admin → Skills and Plugins: search, owner, group and
-  access filters, drag reorder, and multi-select with bulk Edit sharing and
-  Delete through `POST /admin/agents/bulk` (each failure is reported, the rest
+  access filters, drag reorder, and multi-select with bulk Availability,
+  Edit sharing and Delete through `POST /admin/agents/bulk` (each failure is reported, the rest
   apply). The route admits scoped agent managers like the page, checks each
   agent, and needs global `MANAGE_AGENTS` only to set availability. The selection core is `web/src/hooks/useBulkSelection.ts` and the
   toolbar is `web/src/sections/customize/useBulkActions.tsx`, shared with
-  skills and plugins. `/admin/agents/<id>` renders the Customize agent page in
+  skills and plugins: Availability is its `leadingItems` slot, where skills
+  and plugins put Installation. The bulk dialog
+  (`web/src/sections/modals/agents/BulkAgentSharingModal.tsx`) uses the
+  shared share layout of [[skills]]. `/admin/agents/<id>` renders the Customize agent page in
   admin mode, and `/admin/agents/new` and `/admin/agents/<id>/edit` render the
   editor in the admin panel; no admin control links to `/app/customize`. A
   global `MANAGE_AGENTS` holder can edit every agent: the persona endpoints

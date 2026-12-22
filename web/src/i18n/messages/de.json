@@ -10964,7 +10964,8 @@
           "title": "Verfügbarkeit",
           "description": "Wählen Sie, wie Mitglieder diesen Agenten erhalten.",
           "groupSection": "Verfügbarkeit für {name}",
-          "sameAsEveryone": "Wie für alle"
+          "sameAsEveryone": "Wie für alle",
+          "groupSummary": "Verfügbarkeit: {setting}"
         }
       },
       "viewer": {

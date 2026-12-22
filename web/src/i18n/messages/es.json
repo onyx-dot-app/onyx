@@ -10964,7 +10964,8 @@
           "title": "Disponibilidad",
           "description": "Elige cómo reciben los miembros este agente.",
           "groupSection": "Disponibilidad para {name}",
-          "sameAsEveryone": "Igual que para todos"
+          "sameAsEveryone": "Igual que para todos",
+          "groupSummary": "Disponibilidad: {setting}"
         }
       },
       "viewer": {

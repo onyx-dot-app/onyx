@@ -12,8 +12,9 @@ in `@/lib/agents/components`.
 - `AdminAgentsTable`: the admin table of agents on the shared `AdminTable`,
   with owner, group and access filters, search, multi-select, bulk actions and
   drag reorder.
-- `useAgentBulkActions`: the bulk toolbar menu (Edit sharing, Delete), the
-  failure report and the dialogs. It plugs the agents' bulk endpoint into the
-  shared `useBulkActions` and `useBulkSelection`.
+- `useAgentBulkActions`: the bulk toolbar menu (Availability, Edit sharing,
+  Delete), the failure report and the dialogs. It plugs the agents' bulk
+  endpoint into the shared `useBulkActions` and `useBulkSelection`, as
+  `usePluginBulkActions` does for skills and plugins.
 - `useAdminAgentMenu`: the admin actions of one agent (open, edit, share, list
   or unlist, stats, delete), for its row's "…" menu and its admin page.

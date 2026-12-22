@@ -9,6 +9,13 @@ import type { FullAgent } from "@/lib/agents/types";
 
 let mockAgentOverride: Partial<FullAgent> = {};
 let mockRefresh: () => Promise<void> = async () => {};
+const mockSetAgentInstallationPolicy = jest.fn(async () => undefined);
+
+jest.mock("@/lib/agents/svc", () => ({
+  ...jest.requireActual("@/lib/agents/svc"),
+  setAgentInstallationPolicy: (...args: unknown[]) =>
+    mockSetAgentInstallationPolicy(...(args as [])),
+}));
 
 jest.mock("@/hooks/useShareableUsers", () => ({
   __esModule: true,
@@ -53,7 +60,7 @@ jest.mock("@/lib/agents/hooks", () => ({
             groups: [],
             hierarchy_node_count: 0,
             id: 101,
-            is_featured: false,
+            installation_policy: "AVAILABLE",
             is_listed: true,
             is_public: false,
             labels: [],
@@ -106,7 +113,6 @@ function renderShareAgentModal(overrides: Partial<ShareAgentModalProps> = {}) {
   const props: ShareAgentModalProps = {
     agentId: 101,
     groupIds: [],
-    isFeatured: false,
     isPublic: false,
     labelIds: [],
     userIds: [],
@@ -212,6 +218,69 @@ describe("ShareAgentModal", () => {
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("menuitem", { name: "Remove Access" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("sets a group's availability in the group's menu, as Available while the agent is private", async () => {
+    mockAgentOverride = {
+      installation_policy: "REQUIRED",
+      group_shares: [
+        {
+          group_id: 7,
+          group_name: "Eng",
+          permission: "VIEWER",
+          installation_policy: null,
+        },
+      ],
+      permissions: { set_policy: true },
+    };
+    const user = setupUser();
+    renderShareAgentModal();
+
+    await user.click(
+      await screen.findByRole("button", { name: "Update access for Eng" })
+    );
+    expect(
+      await screen.findByText("Same as everyone (Available)")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Same as everyone (Required)")
+    ).not.toBeInTheDocument();
+  });
+
+  it("saves the organization availability of a public agent", async () => {
+    mockAgentOverride = {
+      is_public: true,
+      sharing_status: "PUBLIC",
+      installation_policy: "AVAILABLE",
+      permissions: { set_policy: true },
+    };
+    const user = setupUser();
+    renderShareAgentModal();
+
+    await user.click(
+      await screen.findByRole("combobox", { name: "Availability" })
+    );
+    await user.click(await screen.findByRole("option", { name: /Required/ }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(mockSetAgentInstallationPolicy).toHaveBeenCalledWith(101, {
+        installation_policy: "REQUIRED",
+        group_settings: [],
+      })
+    );
+  });
+
+  it("shows no availability for a private agent", async () => {
+    mockAgentOverride = { permissions: { set_policy: true } };
+    renderShareAgentModal();
+
+    expect(
+      await screen.findByRole("radio", { name: "Only those invited" })
+    ).toHaveAttribute("aria-checked", "true");
+    expect(
+      screen.queryByRole("combobox", { name: "Availability" })
     ).not.toBeInTheDocument();
   });
 });

@@ -10964,7 +10964,8 @@
           "title": "الإتاحة",
           "description": "اختر كيف يحصل الأعضاء على هذا الوكيل.",
           "groupSection": "الإتاحة لـ {name}",
-          "sameAsEveryone": "مثل الجميع"
+          "sameAsEveryone": "مثل الجميع",
+          "groupSummary": "الإتاحة: {setting}"
         }
       },
       "viewer": {

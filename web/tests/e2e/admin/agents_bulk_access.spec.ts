@@ -42,3 +42,30 @@ test("Admin → Agents sets Required on the selected agents only @exclusive", as
     for (const id of ids) await api.deleteAgent(id);
   }
 });
+
+test("Admin → Agents sets availability from the bulk menu @exclusive", async ({
+  page,
+}) => {
+  const api = new OnyxApiClient(page.request);
+  const stamp = Date.now();
+  const first = `Bulk menu agent A ${stamp}`;
+  const second = `Bulk menu agent B ${stamp}`;
+  const ids: number[] = [];
+  try {
+    ids.push(await api.createAgent(first));
+    ids.push(await api.createAgent(second));
+
+    const agents = new AdminAgentsPage(page);
+    await agents.goto();
+    await agents.search(String(stamp));
+    await agents.select(first);
+    await agents.select(second);
+    await agents.expectSelectedCount(2);
+    await agents.setBulkAvailabilityFromMenu("On by default");
+
+    for (const id of ids)
+      expect((await api.getAssistant(id)).installation_policy).toBe("DEFAULT");
+  } finally {
+    for (const id of ids) await api.deleteAgent(id);
+  }
+});

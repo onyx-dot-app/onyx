@@ -7,6 +7,7 @@ import { ConfirmationModalLayout, Content, Section } from "@opal/layouts";
 import { SvgAlertTriangle, SvgShare, SvgTrash } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import MoreMenu from "@/sections/customize/MoreMenu";
+import type { DropdownMenuItem } from "@opal/components";
 import PagedList from "@/sections/customize/PagedList";
 import {
   bulkKey,
@@ -40,6 +41,12 @@ interface BulkActionsOptions<T extends BulkItem, S> {
   icon: (item: T) => IconFunctionComponent;
   /** The dialog that changes the sharing of the selection. */
   sharing: (props: BulkSharingProps<T, S>) => ReactNode;
+  /** Menu items before Edit sharing that set one value on the whole
+   * selection, such as the install setting. `share` sends that change. */
+  leadingItems?: (
+    items: T[],
+    options: { canShare: boolean; share: (sharing: S) => void }
+  ) => DropdownMenuItem[];
 }
 
 export interface BulkActions<T> {
@@ -63,6 +70,7 @@ export function useBulkActions<T extends BulkItem, S>({
   canDelete,
   icon,
   sharing,
+  leadingItems,
 }: BulkActionsOptions<T, S>): BulkActions<T> {
   const bulkCopy = useTranslations("skills.bulk");
   const {
@@ -91,8 +99,15 @@ export function useBulkActions<T extends BulkItem, S>({
   const toolbarActions = selectedItems.length > 0 && (
     <MoreMenu
       label={bulkCopy("moreActions")}
+      // A level submenu has a description on each row, as on a row menu.
+      width={60}
+      maxHeight="24rem"
       disabled={locked}
       items={[
+        ...(leadingItems?.(selectedItems, {
+          canShare: canShareSelected,
+          share: (next) => void run("share", next),
+        }) ?? []),
         {
           kind: "action",
           id: "share",

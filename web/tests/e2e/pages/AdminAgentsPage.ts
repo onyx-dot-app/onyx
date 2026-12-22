@@ -120,6 +120,25 @@ export class AdminAgentsPage {
     await expect(dialog).toBeHidden();
   }
 
+  /** Sets Availability on the selected agents from the bulk menu. */
+  async setBulkAvailabilityFromMenu(
+    availability: "Required" | "On by default" | "Available"
+  ): Promise<void> {
+    await this.page
+      .getByRole("button", { name: "More actions", exact: true })
+      .click();
+    await this.page.getByRole("menuitem", { name: /^Availability/ }).click();
+    const saved = this.page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/admin/agents/bulk") &&
+        response.request().method() === "POST"
+    );
+    await this.page
+      .getByRole("menuitem", { name: new RegExp(`^${availability}`) })
+      .click();
+    expect((await saved).ok()).toBe(true);
+  }
+
   async openRowMenu(name: string): Promise<Locator> {
     const trigger = this.rowMenuTrigger(name);
     await expect(trigger).toBeVisible();
