@@ -9445,6 +9445,10 @@
           "title": "Conecta un motor de búsqueda para configurar la búsqueda web."
         },
         "description": "API de motor de búsqueda externo que se usa para obtener las URL, los fragmentos y los metadatos de los resultados de la búsqueda web.",
+        "googlePseShutdown": {
+          "description": "Google va a cerrar la API que utiliza Google PSE. Conecta otro motor de búsqueda y establécelo como predeterminado. Serper también devuelve resultados de Google.",
+          "title": "Google PSE deja de funcionar el 1 de enero de 2027"
+        },
         "selectPrompt": {
           "title": "Selecciona un motor de búsqueda para activar la búsqueda web."
         },

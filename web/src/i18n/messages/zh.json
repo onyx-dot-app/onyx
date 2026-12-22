@@ -9445,6 +9445,10 @@
           "title": "连接搜索引擎以设置网页搜索。"
         },
         "description": "用于获取网页搜索结果 URL、摘要和元数据的外部搜索引擎 API。",
+        "googlePseShutdown": {
+          "description": "Google 即将关闭 Google PSE 使用的 API。请连接其他搜索引擎并将其设为默认。Serper 也会返回 Google 搜索结果。",
+          "title": "Google PSE 将于 2027 年 1 月 1 日停止工作"
+        },
         "selectPrompt": {
           "title": "选择搜索引擎以启用网页搜索。"
         },

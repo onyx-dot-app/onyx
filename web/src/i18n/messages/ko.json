@@ -9445,6 +9445,10 @@
           "title": "웹 검색을 설정하려면 검색 엔진을 연결하세요."
         },
         "description": "웹 검색 결과의 URL, 스니펫, 메타데이터에 사용하는 외부 검색 엔진 API입니다.",
+        "googlePseShutdown": {
+          "description": "Google이 Google PSE에서 사용하는 API를 종료합니다. 다른 검색 엔진을 연결하고 기본값으로 설정하세요. Serper도 Google 검색 결과를 제공합니다.",
+          "title": "Google PSE는 2027년 1월 1일부터 작동하지 않습니다"
+        },
         "selectPrompt": {
           "title": "웹 검색을 사용하려면 검색 엔진을 선택하세요."
         },

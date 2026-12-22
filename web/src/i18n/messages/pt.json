@@ -9445,6 +9445,10 @@
           "title": "Conecte um mecanismo de busca para configurar a pesquisa na web."
         },
         "description": "API de mecanismo de busca externo usada para URLs, trechos e metadados dos resultados da pesquisa na web.",
+        "googlePseShutdown": {
+          "description": "O Google vai encerrar a API usada pelo Google PSE. Conecte outro mecanismo de pesquisa e defina-o como padrão. O Serper também retorna resultados do Google.",
+          "title": "O Google PSE deixa de funcionar em 1º de janeiro de 2027"
+        },
         "selectPrompt": {
           "title": "Selecione um mecanismo de busca para ativar a pesquisa na web."
         },

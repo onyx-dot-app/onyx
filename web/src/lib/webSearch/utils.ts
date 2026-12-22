@@ -50,6 +50,7 @@ export const SEARCH_PROVIDER_DETAILS: Record<
     subtitle: "Google",
     logo: SvgGoogle,
     apiKeyUrl: "https://programmablesearchengine.google.com/controlpanel/all",
+    retired: true,
   },
   searxng: {
     label: "SearXNG",
