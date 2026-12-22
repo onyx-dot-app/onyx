@@ -64,10 +64,15 @@ document does not repeat it.
   type `agent:<persona id>`, the agents that turn on `allow_delegation` and
   that are active for the user (`chat/delegation.py`,
   `db/persona_access.py:get_active_persona_ids_for_user`). A reminder lists
-  them, with each description capped and framed as data. Only the root gets the
+  them, with each name and description capped and framed as data. The list
+  fits `DELEGATED_AGENTS_TOKEN_BUDGET`; a last line counts the agents left
+  out. Only the root gets the
   `delegate` builder (`chat/execution.py:_delegate_builder`). It checks the
   agent again on each start, restore and inbox start, and builds the child's
   turn setup, model and tools from that agent, on the root's sandbox turn.
+  The child's `ChatConnections` (`own_links`) load an integration that the
+  user connects during the task by that agent's links and access, on start
+  and on restore.
   The builder adds the agent's files to that turn
   (`SandboxTurn.add_vm_chat_files`, in attachments/agents/<persona id>/), and
   the child's session file list names them. The next turn's copy deletes

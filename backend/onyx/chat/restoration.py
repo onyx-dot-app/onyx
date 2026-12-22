@@ -19,15 +19,12 @@ from onyx.chat.agent import (
 )
 from onyx.chat.checkpoint import CheckpointVersionError
 from onyx.chat.connections import ChatConnections
-from onyx.chat.delegation import (
-    DelegateBuilder,
-    DelegatedAgentUnavailableError,
-    DelegatedChild,
-)
+from onyx.chat.delegation import DelegateBuilder, DelegatedAgentUnavailableError
 from onyx.chat.models import (
     ChatFeatureState,
     ChatMessageMetadata,
     ChatTurnSetup,
+    DelegatedChild,
     SavedAgentContext,
     StagedChatFiles,
 )
@@ -200,9 +197,10 @@ def restore_chat_agent(
         child = delegate(owner)
         if state.agent_type == owner:
             definition = child.definition
-        _, _, llm, tools, attach_tool_hooks = child
-        # The root's connections load the root's integrations.
-        connections = None
+        llm, tools, attach_tool_hooks = child.llm, child.tools, child.attach_tool_hooks
+        # The root's connections load the root's integrations; the child's
+        # load its agent's.
+        connections = child.connections
         owned = partial(
             owned_subagents,
             delegate,

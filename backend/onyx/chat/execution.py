@@ -37,11 +37,7 @@ from onyx.chat.chat_processing_checker import (
     ChatTurnAdmission,
 )
 from onyx.chat.connections import ChatConnections
-from onyx.chat.delegation import (
-    DelegateBuilder,
-    DelegatedChild,
-    delegated_child_setup,
-)
+from onyx.chat.delegation import DelegateBuilder, delegated_child_setup
 from onyx.chat.emitter import Emitter
 from onyx.chat.errors import chat_error
 from onyx.chat.files import session_files_fit_in_prompt
@@ -53,6 +49,7 @@ from onyx.chat.models import (
     ChatSessionNameInfo,
     ChatTurnSetup,
     CreateChatSessionID,
+    DelegatedChild,
 )
 from onyx.chat.persistence import ChatResponsePersistence
 from onyx.chat.plugin_hook_events import run_turn_start_hooks
@@ -1072,6 +1069,7 @@ def bind_run_store(
     delegate = _delegate_builder(
         setup,
         user,
+        response_id,
         tools,
         lambda owner, child_tools: store.add_tool_identities(
             callable_tools(child_tools), owner
@@ -1246,10 +1244,12 @@ def _custom_tool_config(setup: ChatTurnSetup) -> CustomToolConfig:
 
 
 def _chat_connections(
-    setup: ChatTurnSetup, user: User, response_id: int
+    setup: ChatTurnSetup, user: User, response_id: int, *, own_links: bool = False
 ) -> ChatConnections | None:
     """What the turn's agents read the chat's Connect answers and load the
-    connected integrations with; None for a turn with no connect cards."""
+    connected integrations with; None for a turn with no connect cards.
+    `own_links`: `setup` is a delegated agent's, whose links pick the
+    integrations."""
     if not setup.connector_tools:
         return None
     return ChatConnections(
@@ -1263,6 +1263,7 @@ def _chat_connections(
             tool_options=setup.new_msg_req.tool_options,
             approval_mode=setup.approval_mode,
         ),
+        own_links=own_links,
     )
 
 
@@ -1597,7 +1598,13 @@ def create_chat_agent(
             setup.chat_session_id,
             setup.responses[response_index].message_id,
         ),
-        delegate=_delegate_builder(setup, user, tools, on_delegated_tools),
+        delegate=_delegate_builder(
+            setup,
+            user,
+            setup.responses[response_index].message_id,
+            tools,
+            on_delegated_tools,
+        ),
     )
 
 
@@ -1609,12 +1616,15 @@ def _delegated_owner(agent_id: str) -> str | None:
 def _delegate_builder(
     setup: ChatTurnSetup,
     user: User,
+    response_id: int,
     root_tools: Sequence[Tool],
     on_tools: Callable[[str | None, Sequence[Tool]], None] | None = None,
 ) -> DelegateBuilder:
     """Builds a delegated agent's child on the sandbox turn of `root_tools`,
-    which also copies the agent's files. `on_tools` gets the agent's address and the child's tools, for the run
-    store's approvals."""
+    which also copies the agent's files. `on_tools` gets the agent's address
+    and the child's tools, for the run store's approvals. The child loads the
+    integrations that the user connects in response `response_id` by its
+    agent's own links."""
 
     def build(address: str | None) -> DelegatedChild:
         definition, child_setup, llm, vm_chat_files = delegated_child_setup(
@@ -1637,6 +1647,13 @@ def _delegate_builder(
         )
         if on_tools is not None:
             on_tools(address, tools)
-        return DelegatedChild(definition, child_setup, llm, tools, attach_tool_hooks)
+        return DelegatedChild(
+            definition,
+            child_setup,
+            llm,
+            tools,
+            attach_tool_hooks,
+            _chat_connections(child_setup, user, response_id, own_links=True),
+        )
 
     return build

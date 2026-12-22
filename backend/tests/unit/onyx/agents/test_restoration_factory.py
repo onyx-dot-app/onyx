@@ -31,7 +31,7 @@ from onyx.agents.tools import (
 )
 from onyx.chat.agent import ChatFeature
 from onyx.chat.checkpoint import CheckpointVersionError
-from onyx.chat.models import PersonaPromptConfig
+from onyx.chat.models import DelegatedChild, PersonaPromptConfig
 from onyx.chat.prompt_utils import callable_tools
 from onyx.chat.restoration import restore_chat_agent
 from onyx.chat.run_store import RESUME_UPDATED_MESSAGE, resume_failure
@@ -313,6 +313,37 @@ def test_a_parked_agent_whose_type_is_gone_ends_as_updated() -> None:
             user_identity=None,
             subagent_factory=lambda _depth: pytest.fail("Not built"),
         )
+
+
+def test_a_restored_delegated_child_gets_its_agents_connections() -> None:
+    """The child loads the integrations that the user connects during its
+    task by its own agent's links, not by the root's."""
+    llm = ScriptedLLM([])
+    original = _chat_feature(llm)
+    checkpoint = _suspended(
+        original.agent(AgentState()),
+        original.capture_state().model_dump(mode="json"),
+    )
+    checkpoint.run_state.parent_run_id = "root-run"
+    connections = MagicMock()
+    child = DelegatedChild(
+        MagicMock(), MagicMock(agent_definitions=()), llm, [], None, connections
+    )
+
+    rebuilt = restore_chat_agent(
+        checkpoint,
+        1,
+        llm=llm,
+        tools=[EchoTool()],
+        user_identity=None,
+        subagent_factory=lambda _depth: pytest.fail("The owner builds children"),
+        connections=MagicMock(),
+        delegate=lambda _address: child,
+        delegated_owner=lambda _agent_id: "agent:5",
+    ).feature
+
+    assert isinstance(rebuilt, ChatFeature)
+    assert rebuilt._connections is connections
 
 
 def test_factory_rejects_checkpoint_without_supported_feature_state() -> None:

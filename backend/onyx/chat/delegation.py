@@ -6,10 +6,10 @@ in attachments/agents/<agent ID>/ for the rest of the turn."""
 
 from collections.abc import Callable, Sequence
 from functools import partial
-from typing import NamedTuple
 
 from sqlalchemy.orm import Session
 
+from onyx.agents.compaction import count_tokens
 from onyx.chat.files import (
     build_session_files_prompt,
     determine_search_params,
@@ -17,7 +17,13 @@ from onyx.chat.files import (
     resolve_context_user_files,
 )
 from onyx.chat.incognito import incognito_llm_request_policy
-from onyx.chat.models import ChatTurnSetup, PersonaPromptConfig, ReservedChatResponse
+from onyx.chat.models import (
+    ChatTurnSetup,
+    DelegatedChild,
+    DelegatedSetup,
+    PersonaPromptConfig,
+    ReservedChatResponse,
+)
 from onyx.chat.prompt_utils import calculate_reserved_tokens, combine_chat_instructions
 from onyx.configs.chat_configs import CODE_MODE_ENABLED
 from onyx.configs.constants import DEFAULT_PERSONA_ID
@@ -29,9 +35,9 @@ from onyx.db.user_file import capture_user_file_metadata
 from onyx.db.user_preferences import fetch_user_preferences
 from onyx.file_store.models import SessionFile, SessionFileSource
 from onyx.llm.factory import get_llm_for_persona, get_llm_token_counter
-from onyx.llm.interfaces import LLM
 from onyx.prompts.chat_prompts import (
     DELEGATED_AGENT_FILES_LINE,
+    DELEGATED_AGENTS_OMITTED_LINE,
     DELEGATED_AGENTS_PROMPT,
     SUBAGENT_SPAWN_LINE,
 )
@@ -43,7 +49,6 @@ from onyx.server.query_and_chat.token_limit import check_model_spend_limits
 from onyx.server.usage_limits import check_llm_cost_limit_for_provider
 from onyx.skills.models import AgentDefinition
 from onyx.skills.naming import DELEGATED_AGENT_PREFIX, delegated_persona_id
-from onyx.tools.interface import Tool
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.sandbox.models import VmChatFile
 from shared_configs.contextvars import get_current_tenant_id
@@ -53,56 +58,70 @@ class DelegatedAgentUnavailableError(ValueError):
     """Its message is written for the user and the model."""
 
 
-class DelegatedSetup(NamedTuple):
-    definition: AgentDefinition
-    setup: ChatTurnSetup
-    llm: LLM
-    # The agent's files for the chat's sandbox.
-    vm_chat_files: list[VmChatFile]
-
-
-class DelegatedChild(NamedTuple):
-    definition: AgentDefinition
-    setup: ChatTurnSetup
-    llm: LLM
-    tools: list[Tool]
-    attach_tool_hooks: Callable[[Sequence[Tool]], None] | None
-
-
 # Builds a child of the agent at this address (`agent:<id>`).
 DelegateBuilder = Callable[[str | None], DelegatedChild]
 
 
-# The creator writes the description, so Onyx reads only this much of it.
+# The creator writes the name and the description, so Onyx reads only this
+# much of them.
+MAX_DELEGATED_NAME_CHARS = 100
 MAX_DELEGATED_DESCRIPTION_CHARS = 300
+# The reminder goes into each request of an Onyx turn, also when no agent is
+# called, so the list of agents fits in this many tokens.
+DELEGATED_AGENTS_TOKEN_BUDGET = 2000
 
 
 def _definition(persona: Persona) -> AgentDefinition:
+    name = _capped(persona.name, MAX_DELEGATED_NAME_CHARS)
     return AgentDefinition(
         address=f"{DELEGATED_AGENT_PREFIX}{persona.id}",
         name=f"agent-{persona.id}",
         # A name right after the address made models send "agent:3: Name" as
         # the type.
-        description=f"{_capped(persona.description)} (The {persona.name} agent.)",
+        description=(
+            f"{_capped(persona.description, MAX_DELEGATED_DESCRIPTION_CHARS)}"
+            f" (The {name} agent.)"
+        ),
         prompt=SUBAGENT_SPAWN_LINE,
     )
 
 
-def _capped(text: str) -> str:
+def _capped(text: str, limit: int) -> str:
     text = " ".join(text.split())
-    if len(text) <= MAX_DELEGATED_DESCRIPTION_CHARS:
+    if len(text) <= limit:
         return text
-    return text[: MAX_DELEGATED_DESCRIPTION_CHARS - 1].rstrip() + "…"
+    return text[: limit - 1].rstrip() + "…"
 
 
 def delegated_agents_reminder(definitions: Sequence[AgentDefinition]) -> str | None:
-    """The reminder that lists the delegated agents among `definitions`."""
+    """The reminder that lists the delegated agents among `definitions`, in
+    order, as many as fit in `DELEGATED_AGENTS_TOKEN_BUDGET`. A last line
+    counts the agents that do not fit."""
     lines = [
         f"- {definition.address}: {definition.description}"
         for definition in definitions
         if delegated_persona_id(definition.address) is not None
     ]
-    return DELEGATED_AGENTS_PROMPT.format(agents="\n".join(lines)) if lines else None
+    if not lines:
+        return None
+    listed: list[str] = []
+    used = count_tokens(DELEGATED_AGENTS_PROMPT.format(agents=""))
+    # Room for the line that counts the agents left out.
+    reserve = count_tokens(
+        "\n" + DELEGATED_AGENTS_OMITTED_LINE.format(count=len(lines))
+    )
+    for index, line in enumerate(lines):
+        cost = count_tokens(("\n" if listed else "") + line)
+        is_last = index == len(lines) - 1
+        if used + cost + (0 if is_last else reserve) > DELEGATED_AGENTS_TOKEN_BUDGET:
+            break
+        listed.append(line)
+        used += cost
+    if len(listed) < len(lines):
+        listed.append(
+            DELEGATED_AGENTS_OMITTED_LINE.format(count=len(lines) - len(listed))
+        )
+    return DELEGATED_AGENTS_PROMPT.format(agents="\n".join(listed))
 
 
 def chat_can_delegate(persona_id: int, project_id: int | None) -> bool:

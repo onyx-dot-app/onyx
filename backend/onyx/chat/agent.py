@@ -1342,6 +1342,7 @@ def delegated_chat_agent(
         depth=depth,
         attach_tool_hooks=child.attach_tool_hooks,
         definition=definition,
+        connections=child.connections,
         owned=(delegate, owner) if owner is not None else None,
     )[0]
 

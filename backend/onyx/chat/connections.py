@@ -92,13 +92,19 @@ class ChatConnections:
         response_id: int,
         user: User,
         request: Callable[[Session], IntegrationChatRequest],
+        *,
+        own_links: bool = False,
     ) -> None:
         """`response_id`: the turn's root response; the agents read the
-        Connect answers since the chat's previous response started."""
+        Connect answers since the chat's previous response started.
+        `own_links`: the agent of `request` is not the chat's agent (a
+        delegated agent), so its own links and access pick the
+        integrations, not the chat's."""
         self._chat_session_id = chat_session_id
         self._response_id = response_id
         self._user = user
         self._request = request
+        self._own_links = own_links
 
     def recent(self) -> list[Connection]:
         """The Connect answers that an agent of the turn can still have to
@@ -115,8 +121,11 @@ class ChatConnections:
             chat_session = get_chat_session_by_id(
                 self._chat_session_id, self._user.id, db_session
             )
+            # `build_integration_chat_tools` selects by the request's agent.
             used = (
                 set(integration_ids)
+                if self._own_links
+                else set(integration_ids)
                 & chat_apps(db_session, self._user, chat_session).loaded
             )
             if not used:

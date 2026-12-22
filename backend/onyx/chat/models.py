@@ -1,7 +1,7 @@
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from datetime import datetime
 from enum import Enum
-from typing import Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal, NamedTuple
 from uuid import UUID
 
 from pydantic import (
@@ -116,6 +116,11 @@ from onyx.tools.tool_implementations.search.models import SearchContext
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.tools.tool_name import model_tool_name
 from onyx.utils.pydantic_util import OMITTED_WHEN_NONE
+
+if TYPE_CHECKING:
+    # These modules import this one.
+    from onyx.chat.connections import ChatConnections
+    from onyx.tools.interface import Tool
 
 MAX_DISCOVERED_AGENTS = 128
 _MESSAGE_ADAPTER = TypeAdapter(Message)
@@ -1444,3 +1449,26 @@ class ResponseReplayData(BaseModel):
     questions: dict[tuple[str, str], list[SavedToolQuestion]] = Field(
         default_factory=dict
     )
+
+
+class DelegatedSetup(NamedTuple):
+    """A delegated agent's child turn (`chat/delegation.py`)."""
+
+    definition: AgentDefinition
+    setup: ChatTurnSetup
+    llm: LLM
+    # The agent's files for the chat's sandbox.
+    vm_chat_files: list[VmChatFile]
+
+
+class DelegatedChild(NamedTuple):
+    """What an agent that a delegated agent owns runs with."""
+
+    definition: AgentDefinition
+    setup: ChatTurnSetup
+    llm: LLM
+    tools: "list[Tool]"
+    attach_tool_hooks: "Callable[[Sequence[Tool]], None] | None"
+    # Loads the integrations that the user connects during the task, by the
+    # agent's own links.
+    connections: "ChatConnections | None"
