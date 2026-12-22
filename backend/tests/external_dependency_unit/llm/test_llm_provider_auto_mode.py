@@ -194,6 +194,10 @@ def test_sync_keeps_a_model_that_only_changed_mode(
     with patch(_LISTED_PATH, return_value=None):
         _sync_with_catalog(["gpt-a"])
 
+    # The reads can disagree: a model in the chat list stays available.
+    with patch(_LISTED_PATH, return_value=["gpt-health"]):
+        _sync_with_catalog(["gpt-a"])
+
     assert _visibility(db_session, provider_name) == {
         "gpt-a": True,
         "gpt-health": True,

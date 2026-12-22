@@ -189,16 +189,19 @@ def _sync_catalog(
         kv_store.store(_seen_catalog_key(provider.id), catalog)
         return 0
 
+    # The two lists come from separate reads, so a model in either one is
+    # still available.
+    available = listed | set(catalog)
     changes = sync_auto_mode_models(
         db_session=db_session,
         provider=provider,
         released_model_names=[name for name in catalog if name not in seen],
-        retired_model_names=seen - listed,
+        retired_model_names=seen - available,
     )
     # Keep a model that only changed mode, so it is retired when the lab
     # later removes it.
     kv_store.store(
-        _seen_catalog_key(provider.id), sorted(set(catalog) | (seen & listed))
+        _seen_catalog_key(provider.id), sorted((seen & available) | set(catalog))
     )
     return changes
 
