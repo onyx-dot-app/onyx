@@ -1025,6 +1025,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_ID: ${{ needs.create-release.outputs.release-id }}
           ARCHIVE: ${{ github.workspace }}/${{ matrix.bundle-dir }}/macos/Onyx.app.tar.gz
+          # The ID of the public key in the v6.0.0 app.
+          V600_TRUSTED_SIGNER: ed25f015892153ac
           TAURI_SIGNING_PRIVATE_KEY: ${{ env.V600_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ env.V600_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
@@ -1046,8 +1048,8 @@ jobs:
           cp "${ARCHIVE}" "${RUNNER_TEMP}/${NAME}"
           bun run tauri signer sign --app-version "$(jq -r .version src-tauri/tauri.conf.json)" "${RUNNER_TEMP}/${NAME}"
           SIGNED=$(key_id < "${RUNNER_TEMP}/${NAME}.sig")
-          if [ "${SIGNED}" != "ed25f015892153ac" ]; then
-            echo "::error::The update for v6.0.0 is signed with key ${SIGNED}."
+          if [ "${SIGNED}" != "${V600_TRUSTED_SIGNER}" ]; then
+            echo "::error::The update for v6.0.0 is signed with key ${SIGNED}, but v6.0.0 trusts key ${V600_TRUSTED_SIGNER}."
             exit 1
           fi
 
