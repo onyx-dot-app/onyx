@@ -196,6 +196,12 @@ jobs:
               add_jobs smb smb "$root/connectors/smb" 1
               pool_paths="$pool_paths --ignore=$root/connectors/smb"
             fi
+            # The Azure Blob tests need Azurite, so they run alone too.
+            if [ "$dir" = file_store ]; then
+              azure_tests="$root/file_store/test_azure_blob_file_store.py"
+              add_jobs azure-blob azure-blob "$azure_tests" 1
+              pool_paths="$pool_paths --ignore=$azure_tests"
+            fi
           done
           if [ "$pool_dirs" -gt 0 ]; then
             # A PR that runs only a few directories does not need the whole pool.
@@ -334,6 +340,24 @@ jobs:
           done
           curl -sf "$ready" >/dev/null \
             || { echo "mock OIDC server never became ready"; exit 1; }
+
+      # The Azure Storage emulator. The Azure SDK can use a newer API version
+      # than the emulator knows, hence --skipApiVersionCheck. The tests fail
+      # when they cannot reach it.
+      - name: Start Azurite
+        if: matrix.test-dir.dir == 'azure-blob'
+        env:
+          AZURITE_IMAGE: mcr.microsoft.com/azure-storage/azurite:3.38.0@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec
+        run: |
+          docker run -d --name azurite -p 10000:10000 "$AZURITE_IMAGE" \
+            azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck
+          # Any HTTP reply, also an error status, means that it serves.
+          for _ in $(seq 1 30); do
+            curl -s -o /dev/null http://localhost:10000/ && break
+            sleep 1
+          done
+          curl -s -o /dev/null http://localhost:10000/ \
+            || { docker logs azurite; echo "Azurite never became ready"; exit 1; }
 
       # A file server and an Active Directory domain for the Windows file
       # share connector tests. Fail if it never becomes ready, otherwise the

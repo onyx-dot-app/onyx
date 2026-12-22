@@ -16,8 +16,8 @@ import yaml
 
 from tests.external_dependency_unit.craft_helm.rendering import (
     render_chart,
-    skip_or_fail,
 )
+from tests.utils.skip_or_fail import skip_or_fail
 
 _WAIT_CONTAINER = "wait-for-object-store"
 _HEALTH_URL = "http://onyx-object-store:8333/healthz"
