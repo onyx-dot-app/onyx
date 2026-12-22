@@ -51,6 +51,9 @@ export class ChatPage {
   readonly humanMessageBubbles: Locator;
   readonly aiMessages: Locator;
   readonly agentResultsFollowUps: Locator;
+  /** The cards that open a subagent. A card becomes a button, a new element,
+   * once the chat lists its agent. */
+  readonly subagentCards: Locator;
   /** The chat's activity menu, which opens when agents start. */
   readonly activityPanel: Locator;
   /** One Stop button per live agent in the activity menu. */
@@ -94,6 +97,7 @@ export class ChatPage {
     this.agentResultsFollowUps = this.scrollContainer.locator(
       "[data-agent-results]"
     );
+    this.subagentCards = page.locator("button[data-subagent-card]");
     this.activityPanel = page.getByRole("menu", { name: "Activity" });
     this.stopAgentButtons = this.activityPanel.getByRole("button", {
       name: /^Stop /,
@@ -693,6 +697,12 @@ export class ChatPage {
     return this.page.getByRole("button", { name: "Activity", exact: true });
   }
 
+  /** Clicks the Activity button. The button leaves when the chat has no more
+   * activity, so the click ends early and the caller's retry looks again. */
+  private async clickActivityButton(): Promise<void> {
+    await this.activityButton.click({ timeout: 2000 });
+  }
+
   /** Opens the activity menu when its button shows and it is closed. The
    * menu also opens by itself, so a caller retries around this. */
   private async showActivityMenu(): Promise<void> {
@@ -700,7 +710,7 @@ export class ChatPage {
       (await this.activityButton.isVisible()) &&
       !(await this.activityPanel.isVisible())
     )
-      await this.activityButton.click();
+      await this.clickActivityButton();
   }
 
   /** Closes the activity menu. Open, it covers the top messages of the
@@ -708,7 +718,7 @@ export class ChatPage {
   async hideActivityMenu(): Promise<void> {
     await expect(async () => {
       if (await this.activityPanel.isVisible())
-        await this.activityButton.click();
+        await this.clickActivityButton();
       await expect(this.activityPanel).toBeHidden({ timeout: 2000 });
     }).toPass({ timeout: 15000 });
   }
