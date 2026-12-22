@@ -522,9 +522,12 @@ jobs:
     # Fits all retry attempts of the test step (3 x 20 min) plus setup and log upload.
     timeout-minutes: 70
     # The GitHub suite changes the visibility of one live repository, so two
-    # runs at the same time would fail each other. The other jobs do not wait.
+    # runs at the same time would fail each other. All waiting runs keep their
+    # place: a cancelled one would fail its `required` check. The other jobs do
+    # not wait.
     concurrency:
       group: ${{ matrix.test-dir.name == 'connector-github' && 'integration-connector-github' || format('integration-{0}-{1}', github.run_id, strategy['job-index']) }}
+      queue: max
       cancel-in-progress: false
 
     strategy:
