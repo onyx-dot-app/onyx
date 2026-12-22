@@ -27,7 +27,7 @@ runners = [
   { files = 'tools/loadtest/tests/', ci = ".github/workflows/loadtest-harness-tests.yml", text = "pytest tests/ -q" },
   { files = 'web/tests/e2e/.*\.spec\.ts$', ci = ".github/workflows/pr-playwright-tests.yml", text = "bunx playwright test --project" },
   { files = 'widget/tests/', ci = ".github/workflows/pr-jest-tests.yml", text = "working-directory: ./widget run: bun run test" },
-  { files = '(?!tools/ods/integration/).*_test\.go$', ci = ".github/workflows/pr-golang-tests.yml", text = "find . -name 'go.mod'" },
+  { files = '(cli|microvm|terraform-provider-onyx|tools/ods(?!/integration/))/.*_test\.go$', ci = ".github/workflows/pr-golang-tests.yml", text = "find . -name 'go.mod'" },
 ]
 
 # Test files that no CI job runs, with the reason. Do not add a suite because it

@@ -11,7 +11,7 @@ _CONFIG = Path(__file__).resolve().parent / "test_runners.toml"
 # test_a.py, tests/a_test.py, a_test.go, a.tftest.hcl, a.test.ts, a.spec.jsx,
 # a.test.mjs and test-a.sh.
 _TEST_FILE = re.compile(
-    r"(^|/)test_[^/]*\.py$|/tests/(.*/)?[^/]*_test\.py$|_test\.go$|\.tftest\.hcl$"
+    r"(^|/)test_[^/]*\.py$|(^|/)tests/(.*/)?[^/]*_test\.py$|_test\.go$|\.tftest\.hcl$"
     r"|\.(test|spec)\.[cm]?[jt]sx?$|(^|/)test[-_][^/]*\.sh$"
 )
 # A web Jest testMatch line, such as "**/src/lib/**/*.test.ts".
@@ -73,8 +73,8 @@ def check(root: Path, config_path: Path, files: list[str]) -> list[str]:
 
 def main() -> int:
     files = subprocess.run(
-        ["git", "ls-files"], cwd=_ROOT, check=True, capture_output=True, text=True
-    ).stdout.splitlines()
+        ["git", "ls-files", "-z"], cwd=_ROOT, check=True, capture_output=True, text=True
+    ).stdout.split("\0")
     errors = check(_ROOT, _CONFIG, files)
     if errors:
         print("\n".join(errors))
