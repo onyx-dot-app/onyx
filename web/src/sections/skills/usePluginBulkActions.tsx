@@ -79,6 +79,9 @@ export function usePluginBulkActions({
   const toolbarActions = selectedItems.length > 0 && (
     <MoreMenu
       label={bulkCopy("moreActions")}
+      // The level submenu has a description on each row, as on a row menu.
+      width={60}
+      maxHeight="24rem"
       disabled={locked}
       items={[
         // As on a row: only an organization manager sets the install setting.

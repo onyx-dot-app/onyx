@@ -47,6 +47,7 @@ import type {
   IntegrationAvailability,
 } from "@/lib/integrations/types";
 import { setUpCatalogEntryHref } from "@/lib/customize/paths";
+import { sharedValue } from "@/lib/utils";
 import {
   canSetUpCatalogEntry,
   integrationDetailHref,
@@ -162,12 +163,6 @@ export default function IntegrationsPage() {
   const selected = integrations.filter((row) =>
     selectedIds.has(String(row.id))
   );
-  // As on a row: only an organization-wide manager sets the access, and
-  // only of an integration whose setup is done.
-  const canSetAccess = (integration: AdminIntegration) =>
-    isGlobalHolder &&
-    integration.can_manage &&
-    integration.setup_reason === null;
   // One table: every integration, then each catalog entry that the
   // organization has no shared integration of yet, as Needs setup. A
   // private one does not count. Browse the directory sets up an entry again.
@@ -255,21 +250,24 @@ export default function IntegrationsPage() {
     setBusy(false);
   }
 
-  const selectedState = selected.every(
-    (integration) => integration.state === selected[0]?.state
-  )
-    ? selected[0]?.state
-    : undefined;
+  const selectedState = sharedValue(
+    selected.map((integration) => integration.state)
+  );
+  // As on a row: the access of an integration waits for its setup.
+  const accessBlocked = selected.some(
+    (integration) => integration.setup_reason !== null
+  );
   const accessItem: DropdownMenuItem = {
     kind: "action",
     id: "access",
     icon: SvgUsers,
     title: accessCopy("title"),
-    description:
-      selectedState === undefined
+    description: accessBlocked
+      ? accessCopy("needsSetup")
+      : selectedState === undefined
         ? undefined
         : stateCopy.adminLabel(selectedState),
-    disabled: !selected.every(canSetAccess),
+    disabled: accessBlocked,
     onSelect: (views) =>
       views.push({
         items: [
@@ -301,17 +299,16 @@ export default function IntegrationsPage() {
         t("select", {
           name: row.integration ? row.integration.name : row.entry.name,
         }),
-      // A row is selectable for any bulk action it allows: Access or Delete.
+      // A row that can be deleted is one the user manages, so it also
+      // takes Access.
       selectDisabledReason: (row) =>
         !row.integration
           ? t("selectReason.catalogEntry")
-          : row.integration.can_delete || canSetAccess(row.integration)
+          : row.integration.can_delete
             ? null
-            : !row.integration.can_manage
-              ? t("selectReason.notManaged")
-              : isGlobalHolder
-                ? accessCopy("needsSetup")
-                : t("selectReason.onyxProvided"),
+            : row.integration.can_manage
+              ? t("selectReason.onyxProvided")
+              : t("selectReason.notManaged"),
     },
     {
       kind: "data",
@@ -499,6 +496,9 @@ export default function IntegrationsPage() {
               selected.length > 0 && (
                 <MoreMenu
                   label={moreCopy("moreActions")}
+                  // The level submenu has a description on each row, as on a row menu.
+                  width={60}
+                  maxHeight="24rem"
                   disabled={busy}
                   items={[
                     ...(isGlobalHolder ? [accessItem] : []),
@@ -511,9 +511,6 @@ export default function IntegrationsPage() {
                           icon: SvgTrash,
                           title: t("detail.overview.delete.label"),
                           danger: true,
-                          disabled: selected.some(
-                            (integration) => !integration.can_delete
-                          ),
                           onSelect: () => setConfirmUninstall(true),
                         },
                       ],

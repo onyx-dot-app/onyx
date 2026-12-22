@@ -48,10 +48,10 @@ Group or user restriction needs EE.
   header, the arrow of the sorted column always shown; ascending, descending,
   then the default order), the actions header has the sorting menu, and Name
   resizes against Access. Neither the sort nor the widths are saved. Integrations are deleted with
-  Delete. The bulk "…" menu has Access (Off, Available, Required) for an
-  organization-wide action manager, one `PUT .../availability` per selected
-  integration with no group or user change, and Delete. A row is selectable
-  when it can be deleted or its access set (setup done). The requested servers view `sections/integrations/RequestedIntegrations.tsx`
+  Delete. The bulk "…" menu has Access (Restricted (`off`), Available,
+  Required) for an organization-wide action manager, one
+  `PUT .../availability` per selected integration with no group or user
+  change, off while a selected integration needs setup, and Delete. The requested servers view `sections/integrations/RequestedIntegrations.tsx`
   lists `GET /admin/integrations/requested`, from
   `integrations/plugin_needs.py:requested_servers`: the not_added needs of the
   published versions of Organization library and company marketplace plugins,

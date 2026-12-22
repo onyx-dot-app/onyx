@@ -677,7 +677,7 @@ test("a plugin manager sets the installation of every selected row at once", asy
     screen.getByRole("checkbox", { name: "Select release-notes" })
   );
   await user.click(screen.getByRole("button", { name: "More actions" }));
-  // Both rows are Required, so the item shows it and the level has a check.
+  // Both rows are Required, so the item shows it.
   await user.click(
     screen.getByRole("menuitem", { name: /^Installation.*Required/ })
   );
@@ -688,6 +688,23 @@ test("a plugin manager sets the installation of every selected row at once", asy
     skill_ids: ["published", "owned-private"],
     sharing: { installation_policy: "AVAILABLE" },
   });
+});
+
+test("the bulk installation item shows no level when the selected rows differ", async () => {
+  const user = setupUser();
+  mockIsManager = true;
+  renderTable([published, { ...ownedPrivate, installation_policy: null }]);
+
+  await user.click(
+    screen.getByRole("checkbox", { name: "Select weekly-report" })
+  );
+  await user.click(
+    screen.getByRole("checkbox", { name: "Select release-notes" })
+  );
+  await user.click(screen.getByRole("button", { name: "More actions" }));
+  expect(
+    screen.getByRole("menuitem", { name: /^Installation/ })
+  ).not.toHaveTextContent("Required");
 });
 
 test("a member who is no plugin manager gets no installation in the bulk menu", async () => {

@@ -28,6 +28,7 @@ import {
   type PickerSession,
 } from "@/lib/skills/pickerSession";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { sharedValue } from "@/lib/utils";
 import type { PluginUsageResponse } from "@onyx-ai/shared/api";
 import { useFormatBytes } from "@/hooks/useFormatBytes";
 import { useTranslations } from "next-intl";
@@ -1031,11 +1032,6 @@ export function usePluginBulkSelection({
   };
 }
 
-/** The one value that every item has, or undefined when they differ. */
-function shared<T>(values: readonly T[]): T | undefined {
-  return values.every((value) => value === values[0]) ? values[0] : undefined;
-}
-
 interface InstallationMenuItemOptions {
   disabled?: boolean;
   onSelect: (policy: SkillInstallationPolicy | null) => void;
@@ -1051,14 +1047,16 @@ export function useInstallationMenuItem(): (
   const shareCopy = useTranslations("skills.modals.share");
   const policyCopy = useInstallationPolicyCopy();
   return (skills, { disabled, onSelect }) => {
-    const current = shared(skills.map((skill) => skill.installation_policy));
+    const current = sharedValue(
+      skills.map((skill) => skill.installation_policy)
+    );
     const inherit = {
       scope: "skill" as const,
       policy:
-        shared(skills.map((skill) => skill.default_installation_policy)) ??
+        sharedValue(skills.map((skill) => skill.default_installation_policy)) ??
         null,
     };
-    const effective = shared(
+    const effective = sharedValue(
       skills.map(
         (skill) =>
           skill.installation_policy ?? skill.default_installation_policy

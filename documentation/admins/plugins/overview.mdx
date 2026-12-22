@@ -110,8 +110,6 @@ A user who can see an integration but cannot manage it sees its access, group se
 
 While an integration shows **Needs setup**, you can only keep or take away access. A choice that gives more access is off. Point to it to see why. When you add an integration with one organization account that signs in after **Add**, **Required** is off for the organization and for each group. Finish the setup, then make it **Required**. When you finish the setup, the access that you chose when you added it applies.
 
-To set the access of several integrations together, select them in the table. Then open the **…** menu next to the search and select **Access**. Group settings and users stay the same. You can select an integration for **Access** only when its setup is done.
-
 | Access | Effect |
 | --- | --- |
 | **Required** | On for each user. Users cannot turn it off or disconnect it. |
@@ -119,6 +117,8 @@ To set the access of several integrations together, select them in the table. Th
 | **Restricted** | Only the user who added it, and the groups and the users that get it, can use it. |
 
 Only users with the organization-wide **Manage Actions** permission can change the organization access. You cannot disconnect the organization account of a **Required** integration, because users who must have the integration would lose it. Lower the access first. For other integrations, Onyx asks you to confirm before it disconnects the organization account, because each user loses the integration. When a user signs in to an integration with their own account, it turns on for that user, and it stays on when you later change it to **Available**.
+
+To set the organization access of several integrations together, select them in the table on **Admin Panel → Integrations**. Then open the **…** menu next to the search and select **Access**. Group settings and users stay the same. **Access** is available only when the setup of each selected integration is done.
 
 When an integration is **Required** and each user signs in with their own account, each user must connect it before they can use chat or the Chrome extension. Onyx shows a **Connect your work tools** page on the next page load, with a **Connect** button for each Required integration. **Continue** stays off until the user connects each one. If a connection fails or the user cancels it, the page stays, and the user can try again.
 

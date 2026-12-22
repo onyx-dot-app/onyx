@@ -99,6 +99,11 @@ export function transformLinkUri(href: string): string | null {
   }
 }
 
+/** The one value that every item has, or undefined when they differ. */
+export function sharedValue<T>(values: readonly T[]): T | undefined {
+  return values.every((value) => value === values[0]) ? values[0] : undefined;
+}
+
 export function isSubset(parent: string[], child: string[]): boolean {
   const parentSet = new Set(parent);
   return Array.from(new Set(child)).every((item) => parentSet.has(item));
