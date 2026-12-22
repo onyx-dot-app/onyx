@@ -1,9 +1,13 @@
-import { act, render, screen, within } from "@tests/setup/test-utils";
+import {
+  act,
+  render,
+  screen,
+  setupUser,
+  within,
+} from "@tests/setup/test-utils";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import type { Message } from "@/app/app/types";
-import { ValidSources } from "@/lib/connectors/types/source";
 import type { LlmManager } from "@/lib/hooks";
-import type { OnyxDocument } from "@/lib/search/types";
 import MessageToolbar from "@/lib/timeline/chat/message/messageComponents/MessageToolbar";
 
 jest.mock("@/lib/languageModels/hooks", () => ({
@@ -30,26 +34,6 @@ jest.mock("@/hooks/useVoiceStatus", () => ({
     error: undefined,
   }),
 }));
-
-const CITED: OnyxDocument = {
-  document_id: "doc-1",
-  semantic_identifier: "Pricing decision",
-  link: "",
-  source_type: ValidSources.File,
-  blurb: "",
-  boost: 0,
-  hidden: false,
-  score: 1,
-  chunk_ind: 0,
-  match_highlights: [],
-  metadata: {},
-  updated_at: null,
-  is_internet: false,
-};
-
-function sourcesPanel() {
-  return useChatSessionStore.getState().sessions.get("session")!.rightPanel;
-}
 
 const QUESTION: Message = {
   nodeId: 1,
@@ -103,11 +87,9 @@ function renderToolbar(
       currentMessageInd={undefined}
       getPreviousMessage={() => undefined}
       getNextMessage={() => undefined}
-      rawPackets={[]}
-      answerRefs={{ current: [] }}
+      getCopyContent={() => ({ html: "", text: "" })}
+      getSpokenText={() => ""}
       llmManager={null}
-      citations={[{ citation_num: 1, document_id: CITED.document_id }]}
-      documentMap={new Map([[CITED.document_id, CITED]])}
       {...props}
     />
   );
@@ -125,26 +107,7 @@ beforeEach(() => {
   useChatSessionStore.getState().setCurrentSession("session");
 });
 
-test("the Sources button keeps an answer's filters when it closes and opens that answer again", () => {
-  renderToolbar();
-  const sourcesButton = () => screen.getByRole("button", { name: "Sources" });
-
-  act(() => sourcesButton().click());
-  expect(sourcesButton()).toHaveAttribute("aria-expanded", "true");
-  act(() =>
-    useChatSessionStore
-      .getState()
-      .updateCurrentRightPanel({ type: "setSourcesSearch", search: "pricing" })
-  );
-
-  act(() => sourcesButton().click());
-  expect(sourcesButton()).toHaveAttribute("aria-expanded", "false");
-  act(() => sourcesButton().click());
-  expect(sourcesButton()).toHaveAttribute("aria-expanded", "true");
-  expect(sourcesPanel().sourcesSearch).toBe("pricing");
-});
-
-test("the regenerate button is the toolbar's last control, after Sources", () => {
+test("the regenerate button is the toolbar's last control", () => {
   renderToolbar({
     messageId: 2,
     parentMessage: QUESTION,
@@ -157,7 +120,6 @@ test("the regenerate button is the toolbar's last control, after Sources", () =>
   expect(buttons.at(-1)).toBe(regenerate);
   expect(regenerate).toHaveAccessibleName("Regenerate");
   expect(regenerate).not.toHaveTextContent("gpt-5");
-  expect(buttons.at(-2)).toBe(screen.getByRole("button", { name: "Sources" }));
 });
 
 test("the regenerate button regenerates the response in one click", () => {
@@ -180,10 +142,44 @@ test("the regenerate button regenerates the response in one click", () => {
   expect(screen.queryByRole("listbox")).toBeNull();
 });
 
-test("the read-only model label is the toolbar's last control, after Sources", () => {
+test("the read-only model label is the toolbar's last control", () => {
   renderToolbar({ currentModelName: "GPT-5" });
-  const buttons = toolbarButtons();
 
-  expect(buttons.at(-1)).toHaveTextContent("GPT-5");
-  expect(buttons.at(-2)).toBe(screen.getByRole("button", { name: "Sources" }));
+  expect(toolbarButtons().at(-1)).toHaveTextContent("GPT-5");
+});
+
+test("with no text-to-speech model, the toolbar has no read-aloud button", () => {
+  renderToolbar({ messageId: 2 });
+
+  expect(screen.queryByTestId("AgentMessage/tts-button")).toBeNull();
+});
+
+test("a read-only toolbar offers no feedback", () => {
+  renderToolbar({ messageId: 2, currentModelName: "GPT-5" });
+
+  expect(
+    screen.queryByRole("button", { name: "Good Response" })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Bad Response" })
+  ).not.toBeInTheDocument();
+  expect(screen.getByTestId("AgentMessage/copy-button")).toBeInTheDocument();
+});
+
+test("feedback exposes the saved vote and the branch endpoints disable only the unavailable direction", () => {
+  renderToolbar({
+    currentFeedback: "like",
+    llmManager: createLlmManager(),
+    includeMessageSwitcher: true,
+    currentMessageInd: 0,
+    otherMessagesCanSwitchTo: [2, 3],
+  });
+  expect(
+    screen.getByRole("button", { name: "Good Response", pressed: true })
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Bad Response", pressed: false })
+  ).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
 });

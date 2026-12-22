@@ -16,7 +16,6 @@ from typing import Any, NamedTuple
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, FastAPI, Query, Request, Response
-from fastapi.responses import JSONResponse
 from fastapi_users.password import PasswordHelper
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
@@ -29,11 +28,16 @@ from ee.onyx.db.license import (
 )
 from ee.onyx.db.scim import ScimDAL
 from ee.onyx.server.scim.auth import ScimAuthError, verify_scim_token
+from ee.onyx.server.scim.constants import (
+    RESOURCE_TYPES_PATH,
+    SCHEMAS_PATH,
+    SCIM_PREFIX,
+    SERVICE_PROVIDER_CONFIG_PATH,
+)
 from ee.onyx.server.scim.filtering import parse_scim_filter
 from ee.onyx.server.scim.models import (
     SCIM_LIST_RESPONSE_SCHEMA,
     ScimEmail,
-    ScimError,
     ScimGroupMember,
     ScimGroupResource,
     ScimListResponse,
@@ -55,6 +59,7 @@ from ee.onyx.server.scim.providers.base import (
     get_default_provider,
     serialize_emails,
 )
+from ee.onyx.server.scim.responses import ScimJSONResponse, scim_error_response
 from ee.onyx.server.scim.schema_definitions import (
     ENTERPRISE_USER_SCHEMA_DEF,
     GROUP_RESOURCE_TYPE,
@@ -63,15 +68,16 @@ from ee.onyx.server.scim.schema_definitions import (
     USER_RESOURCE_TYPE,
     USER_SCHEMA_DEF,
 )
+from ee.onyx.server.scim.tenant_membership import TenantMembership, tenant_membership
+from onyx.auth.invited_users import remove_user_from_invited_users
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import AccountType, GrantSource, Permission
 from onyx.db.models import ScimToken, ScimUserMapping, User, UserGroup
-from onyx.db.permissions import (
-    recompute_permissions_for_group__no_commit,
-    recompute_user_permissions__no_commit,
-)
+from onyx.db.permissions import lock_group_membership
 from onyx.db.users import assign_user_to_default_groups__no_commit, user_is_admin
 from onyx.db.utils import is_unique_violation
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.audit import (
     AuditAction,
     AuditActor,
@@ -79,6 +85,7 @@ from onyx.utils.audit import (
     emit_audit_event,
 )
 from onyx.utils.logger import setup_logger
+from shared_configs.configs import MULTI_TENANT
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
@@ -137,19 +144,13 @@ def _emit_scim_group_update(
 _RESERVED_GROUP_NAMES = frozenset({"Admin", "Basic"})
 
 
-class ScimJSONResponse(JSONResponse):
-    """JSONResponse with Content-Type: application/scim+json (RFC 7644 §3.1)."""
-
-    media_type = "application/scim+json"
-
-
 # NOTE: All URL paths in this router (/ServiceProviderConfig, /ResourceTypes,
 # /Schemas, /Users, /Groups) are mandated by the SCIM spec (RFC 7643/7644).
 # IdPs like Okta and Azure AD hardcode these exact paths, so they cannot be
 # changed to kebab-case.
 
 
-scim_router = APIRouter(prefix="/scim/v2", tags=["SCIM"])
+scim_router = APIRouter(prefix=SCIM_PREFIX, tags=["SCIM"])
 
 _pw_helper = PasswordHelper()
 
@@ -167,7 +168,7 @@ def register_scim_exception_handlers(app: FastAPI) -> None:
     async def _handle_scim_auth_error(
         _request: Request, exc: ScimAuthError
     ) -> ScimJSONResponse:
-        return _scim_error_response(exc.status_code, exc.detail)
+        return scim_error_response(exc.status_code, exc.detail)
 
 
 def _get_provider(
@@ -182,13 +183,13 @@ def _get_provider(
     return get_default_provider()
 
 
-@scim_router.get("/ServiceProviderConfig")
+@scim_router.get(SERVICE_PROVIDER_CONFIG_PATH)
 def get_service_provider_config() -> ScimServiceProviderConfig:
     """Advertise supported SCIM features (RFC 7643 §5)."""
     return SERVICE_PROVIDER_CONFIG
 
 
-@scim_router.get("/ResourceTypes")
+@scim_router.get(RESOURCE_TYPES_PATH)
 def get_resource_types() -> ScimJSONResponse:
     """List available SCIM resource types (RFC 7643 §6).
 
@@ -207,7 +208,7 @@ def get_resource_types() -> ScimJSONResponse:
     )
 
 
-@scim_router.get("/Schemas")
+@scim_router.get(SCHEMAS_PATH)
 def get_schemas() -> ScimJSONResponse:
     """Return SCIM schema definitions (RFC 7643 §7).
 
@@ -221,16 +222,6 @@ def get_schemas() -> ScimJSONResponse:
             "totalResults": len(schemas),
             "Resources": [s.model_dump(exclude_none=True) for s in schemas],
         }
-    )
-
-
-def _scim_error_response(status: int, detail: str) -> ScimJSONResponse:
-    """Build a SCIM-compliant error response (RFC 7644 §3.12)."""
-    logger.warning("SCIM error response: status=%s detail=%s", status, detail)
-    body = ScimError(status=str(status), detail=detail)
-    return ScimJSONResponse(
-        status_code=status,
-        content=body.model_dump(exclude_none=True),
     )
 
 
@@ -269,11 +260,118 @@ def _check_seat_availability(dal: ScimDAL) -> str | None:
     caller's write (committed via ``dal.commit()``) so that batched
     Okta / Azure AD provisioning requests cannot each pass the check
     and race past the seat cap.
+
+    Self-hosted only. Cloud bills the seat in ``_take_seat_or_error``.
     """
+    if MULTI_TENANT:
+        return None
     acquire_seat_lock(dal.session, get_current_tenant_id())
     result = check_seat_availability(dal.session, seats_needed=1)
     if not result.available:
         return result.error_message or "Seat limit reached"
+    return None
+
+
+def _begin_user_write(db_session: Session, token: ScimToken) -> ScimDAL:
+    """Requests of one token queue on its row, and that wait has no bound.
+    Take the row before the seat lock, whose wait is bounded, so a burst of
+    provisioning waits here and does not time out there."""
+    dal = ScimDAL(db_session)
+    dal.update_token_last_used(token.id)
+    dal.flush()
+    return dal
+
+
+def _take_seat_or_error(
+    dal: ScimDAL, membership: TenantMembership, user: User, join: bool
+) -> ScimJSONResponse | None:
+    """Cloud only. ``join`` says that the request made the user active, and
+    gives the user a membership row if it has none. Call it after the writes
+    that validate the request, so a request that fails validation bills no
+    seat."""
+    # An inactive user holds no seat, and the request that deactivated it
+    # gives the seat back.
+    if not user.is_active:
+        membership.release_freed_seats(dal.session, user_deactivated=True)
+        return None
+    try:
+        if join:
+            membership.join(user.email)
+        membership.bill_added_seats(dal.session, user_activated=join)
+    except OnyxError as e:
+        dal.rollback()
+        if e.error_code is OnyxErrorCode.SEAT_LIMIT_EXCEEDED:
+            return scim_error_response(403, e.detail)
+        return scim_error_response(503, e.detail)
+    except Exception:
+        dal.rollback()
+        logger.exception(
+            "Failed to take a seat for a SCIM user: tenant=%s", get_current_tenant_id()
+        )
+        return scim_error_response(500, "Failed to add the user to the workspace")
+    # A row that turned into a pending invitation frees the seat of a user
+    # that stays active.
+    membership.release_freed_seats(dal.session, user_deactivated=False)
+    return None
+
+
+def _oauth_identities(user: User) -> list[tuple[str, str]]:
+    return [(account.oauth_name, account.account_id) for account in user.oauth_accounts]
+
+
+def _follow_rename_or_error(
+    dal: ScimDAL, membership: TenantMembership, user: User, replaced_email: str
+) -> ScimJSONResponse | None:
+    """Call it after the rename, which holds the user row lock until the
+    commit, so two renames of one user move the membership row in order."""
+    try:
+        membership.move(replaced_email, user.email, _oauth_identities(user))
+    except OnyxError as e:
+        dal.rollback()
+        return scim_error_response(409, e.detail)
+    return None
+
+
+def _retire_invite_of_former_address(replaced_email: str | None) -> None:
+    """A consumed invite left under the former address would let that
+    address's next holder into an invite-only workspace. The store commits
+    apart from the request, so call it after the rename has committed. A
+    failure must not fail the request, whose rename has already landed."""
+    if not replaced_email:
+        return
+    try:
+        remove_user_from_invited_users(replaced_email)
+    except Exception:
+        logger.warning(
+            "Invite cleanup failed after a SCIM rename: tenant=%s",
+            get_current_tenant_id(),
+            exc_info=True,
+        )
+
+
+def _commit_or_conflict(
+    dal: ScimDAL,
+    membership: TenantMembership,
+    requested_username: str,
+    replaced_email: str | None = None,
+) -> ScimJSONResponse | None:
+    """Commit the tenant and then the catalog, turning a uniqueness race that
+    surfaces at the commit into a SCIM 409. ``replaced_email`` is the address
+    that the request renamed the user away from."""
+    try:
+        dal.commit()
+    except IntegrityError as e:
+        dal.rollback()
+        if any(is_unique_violation(e, c) for c in _PROVISIONING_RACE_CONSTRAINTS):
+            return scim_error_response(
+                409, f"User with userName {requested_username} already exists"
+            )
+        raise
+    # Between the commits: the rename is durable, and the seat lock still
+    # holds back an invite of the former address, which writes its catalog
+    # row under that lock before it records the invitation.
+    _retire_invite_of_former_address(replaced_email)
+    membership.commit()
     return None
 
 
@@ -341,7 +439,7 @@ def _primary_email_or_error(
     """
     value = _primary_email(emails)
     if value is None and emails:
-        return _scim_error_response(400, "emails must carry a non-empty value")
+        return scim_error_response(400, "emails must carry a non-empty value")
     return value
 
 
@@ -355,10 +453,10 @@ def _validate_username_change(
     would reject a duplicate at the write).
     """
     if not requested_username:
-        return _scim_error_response(400, "userName must not be empty")
+        return scim_error_response(400, "userName must not be empty")
     holder = dal.get_user_mapping_by_scim_username(requested_username)
     if holder and holder.user_id != user.id:
-        return _scim_error_response(
+        return scim_error_response(
             409, f"User with userName {requested_username} already exists"
         )
     return None
@@ -394,19 +492,19 @@ def _apply_email_change(
     other = dal.get_user_by_email(requested_email)
     if other and other.id != user.id:
         if dal.get_user_mapping_by_user_id(other.id):
-            return _scim_error_response(
+            return scim_error_response(
                 409, f"User with email {requested_email} already exists"
             )
         if other.account_type == AccountType.STANDARD:
             if _is_privileged_account(other):
-                return _scim_error_response(
+                return scim_error_response(
                     403, "Cannot adopt an admin or group manager account"
                 )
             # Adoption deactivates the source. An inactive privileged source
             # (deprovisioned, then restored elsewhere) may be adopted away,
             # but an active one must not be disabled through this side door.
             if user.is_active and _is_privileged_account(user):
-                return _scim_error_response(
+                return scim_error_response(
                     403, "Cannot move an admin or group manager address"
                 )
             mapping = dal.get_user_mapping_by_user_id(user.id)
@@ -423,9 +521,7 @@ def _apply_email_change(
             return _EmailChange(other, None, seat_freed)
 
     if _is_privileged_account(user):
-        return _scim_error_response(
-            403, "Cannot move an admin or group manager address"
-        )
+        return scim_error_response(403, "Cannot move an admin or group manager address")
 
     return _EmailChange(user, requested_email)
 
@@ -444,25 +540,26 @@ def _update_user_or_conflict(
     requested_username: str,
     user: User,
     **updates: object,
-) -> ScimJSONResponse | None:
+) -> str | None | ScimJSONResponse:
     """Update the user, turning a uniqueness race into a SCIM 409.
 
     An email change reconciles rows keyed by the address, which autoflushes
     the pending rename and can hit the email unique index there.
+
+    Returns the address that a rename replaced, as ``ScimDAL.update_user`` does.
     """
     try:
-        dal.update_user(user, **updates)  # ty: ignore[invalid-argument-type]
+        return dal.update_user(user, **updates)  # ty: ignore[invalid-argument-type]
     except IntegrityError as e:
         dal.rollback()
         if any(is_unique_violation(e, c) for c in _PROVISIONING_RACE_CONSTRAINTS):
-            return _scim_error_response(
+            return scim_error_response(
                 409, f"User with userName {requested_username} already exists"
             )
         raise
-    return None
 
 
-def _sync_and_commit_or_conflict(
+def _sync_or_conflict(
     dal: ScimDAL,
     user_id: UUID,
     external_id: str | None,
@@ -470,10 +567,10 @@ def _sync_and_commit_or_conflict(
     fields: ScimMappingFields,
     requested_username: str,
 ) -> ScimJSONResponse | None:
-    """Sync the mapping and commit, turning a uniqueness race into a SCIM 409.
+    """Sync the mapping, turning a uniqueness race into a SCIM 409.
 
-    A rename can slip past the non-locking lookups and hit a unique index at
-    the sync's autoflush or at commit, so both run inside one guard.
+    A rename can slip past the non-locking lookups and hit a unique index
+    here, so the flush runs inside the guard.
     """
     try:
         dal.sync_user_external_id(
@@ -482,11 +579,11 @@ def _sync_and_commit_or_conflict(
             scim_username=scim_username,
             fields=fields,
         )
-        dal.commit()
+        dal.flush()
     except IntegrityError as e:
         dal.rollback()
         if any(is_unique_violation(e, c) for c in _PROVISIONING_RACE_CONSTRAINTS):
-            return _scim_error_response(
+            return scim_error_response(
                 409, f"User with userName {requested_username} already exists"
             )
         raise
@@ -547,9 +644,9 @@ def _assign_default_groups_or_error(
                 "SCIM user %s already exists (concurrent provisioning); returning 409",
                 email,
             )
-            return _scim_error_response(409, f"User with email {email} already exists")
+            return scim_error_response(409, f"User with email {email} already exists")
         logger.exception("Failed to assign SCIM user %s to default groups", email)
-        return _scim_error_response(
+        return scim_error_response(
             500, f"Failed to assign user {email} to default group"
         )
     return None
@@ -560,10 +657,10 @@ def _fetch_user_or_404(user_id: str, dal: ScimDAL) -> User | ScimJSONResponse:
     try:
         uid = UUID(user_id)
     except ValueError:
-        return _scim_error_response(404, f"User {user_id} not found")
+        return scim_error_response(404, f"User {user_id} not found")
     user = dal.get_user(uid)
     if not user:
-        return _scim_error_response(404, f"User {user_id} not found")
+        return scim_error_response(404, f"User {user_id} not found")
     return user
 
 
@@ -689,12 +786,12 @@ def list_users(
     try:
         scim_filter = parse_scim_filter(filter)
     except ValueError as e:
-        return _scim_error_response(400, str(e))
+        return scim_error_response(400, str(e))
 
     try:
         users_with_mappings, total = dal.list_users(scim_filter, startIndex, count)
     except ValueError as e:
-        return _scim_error_response(400, str(e))
+        return scim_error_response(400, str(e))
 
     user_groups_map = dal.get_users_groups_batch([u.id for u, _ in users_with_mappings])
     resources: list[ScimUserResource | ScimGroupResource] = [
@@ -761,12 +858,21 @@ def create_user(
     db_session: Session = Depends(get_session),
 ) -> ScimUserResource | ScimJSONResponse:
     """Create a new user from a SCIM provisioning request."""
-    dal = ScimDAL(db_session)
-    dal.update_token_last_used(_token.id)
+    dal = _begin_user_write(db_session, _token)
+    with tenant_membership() as membership:
+        return _create_user(user_resource, dal, provider, db_session, membership)
 
+
+def _create_user(
+    user_resource: ScimUserResource,
+    dal: ScimDAL,
+    provider: ScimProvider,
+    db_session: Session,
+    membership: TenantMembership,
+) -> ScimUserResource | ScimJSONResponse:
     scim_username = user_resource.userName.strip()
     if not scim_username:
-        return _scim_error_response(400, "userName must not be empty")
+        return scim_error_response(400, "userName must not be empty")
     # The login email comes from the emails attribute. userName is only the
     # matching attribute and merely seeds the email when emails is absent.
     seed_email = _primary_email_or_error(user_resource.emails)
@@ -777,7 +883,7 @@ def create_user(
     fields: ScimMappingFields = _fields_from_resource(user_resource)
 
     if dal.get_user_mapping_by_scim_username(scim_username):
-        return _scim_error_response(
+        return scim_error_response(
             409, f"User with userName {scim_username} already exists"
         )
 
@@ -785,13 +891,14 @@ def create_user(
     if existing_user:
         existing_mapping = dal.get_user_mapping_by_user_id(existing_user.id)
         if existing_mapping:
-            return _scim_error_response(409, f"User with email {email} already exists")
+            return scim_error_response(409, f"User with email {email} already exists")
 
         promote = _is_ext_perm_user(existing_user)
-        if user_resource.active and (not existing_user.is_active or promote):
+        reactivating = not existing_user.is_active
+        if user_resource.active and (reactivating or promote):
             seat_error = _check_seat_availability(dal)
             if seat_error:
-                return _scim_error_response(403, seat_error)
+                return scim_error_response(403, seat_error)
 
         personal_name = _scim_name_to_str(user_resource.name)
         dal.update_user(
@@ -801,16 +908,6 @@ def create_user(
             **({"personal_name": personal_name} if personal_name else {}),
         )
 
-        # A promoted shadow user is now a real STANDARD account and must land
-        # in the Basic default group like any net-new SCIM user (the shadow
-        # EXT_PERM_USER role made this a no-op before).
-        if promote:
-            error = _assign_default_groups_or_error(
-                dal, db_session, existing_user, email
-            )
-            if error:
-                return error
-
         try:
             dal.create_user_mapping(
                 external_id=external_id,
@@ -818,12 +915,30 @@ def create_user(
                 scim_username=scim_username,
                 fields=fields,
             )
-            dal.commit()
         except IntegrityError:
             dal.rollback()
-            return _scim_error_response(
+            return scim_error_response(
                 409, f"User with email {email} already has a SCIM mapping"
             )
+
+        error = _take_seat_or_error(dal, membership, existing_user, join=True)
+        if error:
+            return error
+
+        # A promoted shadow user is now a real STANDARD account and must land
+        # in the Basic default group like any net-new SCIM user (the shadow
+        # EXT_PERM_USER role made this a no-op before). After the billing
+        # call, so the group membership lock is not held across it.
+        if promote:
+            error = _assign_default_groups_or_error(
+                dal, db_session, existing_user, email
+            )
+            if error:
+                return error
+
+        error = _commit_or_conflict(dal, membership, scim_username)
+        if error:
+            return error
 
         return _scim_resource_response(
             provider.build_user_resource(
@@ -835,11 +950,12 @@ def create_user(
             status_code=201,
         )
 
-    # Only enforce seat limit for net-new users — adopting a pre-existing
-    # user doesn't consume a new seat.
+    # Self-hosted checks the seat here only for a net-new user, because an
+    # adopted active user already holds one. Cloud counts a user only once it
+    # has a membership row, so there an adoption can take a seat too.
     seat_error = _check_seat_availability(dal)
     if seat_error:
-        return _scim_error_response(403, seat_error)
+        return scim_error_response(403, seat_error)
 
     personal_name = _scim_name_to_str(user_resource.name)
     user = User(
@@ -855,7 +971,7 @@ def create_user(
         dal.add_user(user)
     except IntegrityError:
         dal.rollback()
-        return _scim_error_response(409, f"User with email {email} already exists")
+        return scim_error_response(409, f"User with email {email} already exists")
 
     # Always create a SCIM mapping so that the user is marked as
     # SCIM-managed. externalId may be None (RFC 7643 says it's optional).
@@ -868,9 +984,15 @@ def create_user(
         )
     except IntegrityError:
         dal.rollback()
-        return _scim_error_response(
+        return scim_error_response(
             409, f"User with email {email} already has a SCIM mapping"
         )
+
+    # Before default group assignment, so the group membership lock is not held
+    # across the billing call.
+    error = _take_seat_or_error(dal, membership, user, join=True)
+    if error:
+        return error
 
     # Assign user to default group BEFORE commit so everything is atomic.
     # If this fails, the entire user creation rolls back and IdP can retry.
@@ -878,7 +1000,9 @@ def create_user(
     if error:
         return error
 
-    dal.commit()
+    error = _commit_or_conflict(dal, membership, scim_username)
+    if error:
+        return error
 
     return _scim_resource_response(
         provider.build_user_resource(
@@ -900,9 +1024,21 @@ def replace_user(
     db_session: Session = Depends(get_session),
 ) -> ScimUserResource | ScimJSONResponse:
     """Replace a user entirely (RFC 7644 §3.5.1)."""
-    dal = ScimDAL(db_session)
-    dal.update_token_last_used(_token.id)
+    dal = _begin_user_write(db_session, _token)
+    with tenant_membership() as membership:
+        return _replace_user(
+            user_id, user_resource, dal, provider, db_session, membership
+        )
 
+
+def _replace_user(
+    user_id: str,
+    user_resource: ScimUserResource,
+    dal: ScimDAL,
+    provider: ScimProvider,
+    db_session: Session,
+    membership: TenantMembership,
+) -> ScimUserResource | ScimJSONResponse:
     result = _fetch_user_or_404(user_id, dal)
     if isinstance(result, ScimJSONResponse):
         return result
@@ -930,17 +1066,18 @@ def replace_user(
     # Handle activation (need seat check) / deactivation. Promoting a shadow
     # EXT_PERM_USER also consumes a seat, so self-heal any that the IdP
     # re-syncs after being adopted while still in the shadow role. An adoption
-    # that deactivated an active source is seat-neutral, so no check.
+    # that deactivated an active source is seat-neutral on self-hosted, so no
+    # check. Cloud bills from the seat count after the write.
     promote = _is_ext_perm_user(user)
     is_reactivation = user_resource.active and not user.is_active
     if user_resource.active and (is_reactivation or promote) and not seat_freed:
         seat_error = _check_seat_availability(dal)
         if seat_error:
-            return _scim_error_response(403, seat_error)
+            return scim_error_response(403, seat_error)
 
     personal_name = _scim_name_to_str(user_resource.name)
 
-    error = _update_user_or_conflict(
+    replaced_email = _update_user_or_conflict(
         dal,
         scim_username,
         user,
@@ -949,11 +1086,27 @@ def replace_user(
         personal_name=personal_name,
         promote_to_standard=promote,
     )
+    if isinstance(replaced_email, ScimJSONResponse):
+        return replaced_email
+    if replaced_email:
+        error = _follow_rename_or_error(dal, membership, user, replaced_email)
+        if error:
+            return error
+
+    new_external_id = user_resource.externalId
+    fields = _fields_from_resource(user_resource)
+    error = _sync_or_conflict(
+        dal, user.id, new_external_id, scim_username, fields, scim_username
+    )
+    if error:
+        return error
+    error = _take_seat_or_error(dal, membership, user, join=is_reactivation or promote)
     if error:
         return error
 
     # Reconcile default-group membership on reactivation or promotion — a
     # promoted shadow user is now a real account and needs the Basic group.
+    # After the billing call, so the group membership lock is not held across it.
     if is_reactivation or promote:
         error = _assign_default_groups_or_error(
             dal, db_session, user, user.email, is_admin=user_is_admin(user)
@@ -961,11 +1114,7 @@ def replace_user(
         if error:
             return error
 
-    new_external_id = user_resource.externalId
-    fields = _fields_from_resource(user_resource)
-    error = _sync_and_commit_or_conflict(
-        dal, user.id, new_external_id, scim_username, fields, scim_username
-    )
+    error = _commit_or_conflict(dal, membership, scim_username, replaced_email)
     if error:
         return error
 
@@ -993,9 +1142,21 @@ def patch_user(
     This is the primary endpoint for user deprovisioning — Okta sends
     ``PATCH {"active": false}`` rather than DELETE.
     """
-    dal = ScimDAL(db_session)
-    dal.update_token_last_used(_token.id)
+    dal = _begin_user_write(db_session, _token)
+    with tenant_membership() as membership:
+        return _patch_user(
+            user_id, patch_request, dal, provider, db_session, membership
+        )
 
+
+def _patch_user(
+    user_id: str,
+    patch_request: ScimPatchRequest,
+    dal: ScimDAL,
+    provider: ScimProvider,
+    db_session: Session,
+    membership: TenantMembership,
+) -> ScimUserResource | ScimJSONResponse:
     result = _fetch_user_or_404(user_id, dal)
     if isinstance(result, ScimJSONResponse):
         return result
@@ -1019,7 +1180,7 @@ def patch_user(
             patch_request.Operations, current, provider.ignored_patch_paths
         )
     except ScimPatchError as e:
-        return _scim_error_response(e.status, e.detail)
+        return scim_error_response(e.status, e.detail)
 
     requested_username = patched.userName.strip()
     # Act only on attributes the PATCH itself carried. A patch touching other
@@ -1054,7 +1215,8 @@ def patch_user(
     # Apply changes back to the DB model. A seat is consumed when the user
     # becomes active (reactivation) or when a shadow EXT_PERM_USER is promoted
     # to a real STANDARD account on re-sync. An adoption that deactivated an
-    # active source is seat-neutral, so no check.
+    # active source is seat-neutral on self-hosted, so no check. Cloud bills
+    # from the seat count after the write.
     promote = _is_ext_perm_user(user)
     is_reactivation = patched.active and not user.is_active
     if (
@@ -1064,7 +1226,7 @@ def patch_user(
     ):
         seat_error = _check_seat_availability(dal)
         if seat_error:
-            return _scim_error_response(403, seat_error)
+            return scim_error_response(403, seat_error)
 
     # Record the userName on the mapping only when the PATCH carried it. A
     # nulled collision row must not re-collide via its email fallback.
@@ -1078,7 +1240,7 @@ def patch_user(
     else:
         personal_name = _scim_name_to_str(patched.name)
 
-    error = _update_user_or_conflict(
+    replaced_email = _update_user_or_conflict(
         dal,
         requested_username,
         user,
@@ -1087,15 +1249,10 @@ def patch_user(
         personal_name=personal_name,
         promote_to_standard=promote,
     )
-    if error:
-        return error
-
-    # Reconcile default-group membership on reactivation or promotion — a
-    # promoted shadow user is now a real account and needs the Basic group.
-    if is_reactivation or promote:
-        error = _assign_default_groups_or_error(
-            dal, db_session, user, user.email, is_admin=user_is_admin(user)
-        )
+    if isinstance(replaced_email, ScimJSONResponse):
+        return replaced_email
+    if replaced_email:
+        error = _follow_rename_or_error(dal, membership, user, replaced_email)
         if error:
             return error
 
@@ -1112,9 +1269,31 @@ def patch_user(
         ),
     )
 
-    error = _sync_and_commit_or_conflict(
-        dal, user.id, patched.externalId, new_scim_username, fields, requested_username
+    error = _sync_or_conflict(
+        dal,
+        user.id,
+        patched.externalId,
+        new_scim_username,
+        fields,
+        requested_username,
     )
+    if error:
+        return error
+    error = _take_seat_or_error(dal, membership, user, join=is_reactivation or promote)
+    if error:
+        return error
+
+    # Reconcile default-group membership on reactivation or promotion — a
+    # promoted shadow user is now a real account and needs the Basic group.
+    # After the billing call, so the group membership lock is not held across it.
+    if is_reactivation or promote:
+        error = _assign_default_groups_or_error(
+            dal, db_session, user, user.email, is_admin=user_is_admin(user)
+        )
+        if error:
+            return error
+
+    error = _commit_or_conflict(dal, membership, requested_username, replaced_email)
     if error:
         return error
 
@@ -1137,28 +1316,43 @@ def delete_user(
 ) -> Response | ScimJSONResponse:
     """Delete a user (RFC 7644 §3.6).
 
-    Deactivates the user and removes the SCIM mapping. Note that Okta
+    Deactivates the user and removes the SCIM mapping. On cloud it also
+    removes the workspace membership, as an admin delete does. Note that Okta
     typically uses PATCH active=false instead of DELETE.
     A second DELETE returns 404 per RFC 7644 §3.6.
     """
-    dal = ScimDAL(db_session)
-    dal.update_token_last_used(_token.id)
+    dal = _begin_user_write(db_session, _token)
+    with tenant_membership() as membership:
+        return _delete_user(user_id, dal, membership)
 
+
+def _delete_user(
+    user_id: str, dal: ScimDAL, membership: TenantMembership
+) -> Response | ScimJSONResponse:
     result = _fetch_user_or_404(user_id, dal)
     if isinstance(result, ScimJSONResponse):
         return result
     user = result
+    # A concurrent rename moves the membership row, so the address that this
+    # delete removes is read under the lock that the rename holds.
+    dal.lock_user(user)
 
     # If no SCIM mapping exists, the user was already deleted from
     # SCIM's perspective — return 404 per RFC 7644 §3.6.
     mapping = dal.get_user_mapping_by_user_id(user.id)
     if not mapping:
-        return _scim_error_response(404, f"User {user_id} not found")
+        return scim_error_response(404, f"User {user_id} not found")
 
     dal.deactivate_user(user)
     dal.delete_user_mapping(mapping.id)
+    dal.flush()
+    membership.leave(user.email, _oauth_identities(user))
+    membership.release_freed_seats(dal.session, user_deactivated=True)
 
+    # The tenant commit first: a second DELETE returns 404, so a membership
+    # removed without it could never be put back by a retry.
     dal.commit()
+    membership.commit()
 
     return Response(status_code=204)
 
@@ -1168,10 +1362,10 @@ def _fetch_group_or_404(group_id: str, dal: ScimDAL) -> UserGroup | ScimJSONResp
     try:
         gid = int(group_id)
     except ValueError:
-        return _scim_error_response(404, f"Group {group_id} not found")
+        return scim_error_response(404, f"Group {group_id} not found")
     group = dal.get_group(gid)
     if not group:
-        return _scim_error_response(404, f"Group {group_id} not found")
+        return scim_error_response(404, f"Group {group_id} not found")
     return group
 
 
@@ -1233,12 +1427,12 @@ def list_groups(
     try:
         scim_filter = parse_scim_filter(filter)
     except ValueError as e:
-        return _scim_error_response(400, str(e))
+        return scim_error_response(400, str(e))
 
     try:
         groups_with_ext_ids, total = dal.list_groups(scim_filter, startIndex, count)
     except ValueError as e:
-        return _scim_error_response(400, str(e))
+        return scim_error_response(400, str(e))
 
     resources: list[ScimUserResource | ScimGroupResource] = [
         provider.build_group_resource(group, dal.get_group_members(group.id), ext_id)
@@ -1297,20 +1491,24 @@ def create_group(
     """Create a new group from a SCIM provisioning request."""
     dal = ScimDAL(db_session)
     dal.update_token_last_used(_token.id)
+    # The token row before the membership lock, the order the user handlers
+    # take them in through default group assignment.
+    db_session.flush()
+    lock_group_membership(db_session)
 
     if group_resource.displayName in _RESERVED_GROUP_NAMES:
-        return _scim_error_response(
+        return scim_error_response(
             409, f"'{group_resource.displayName}' is a reserved group name."
         )
 
     if dal.get_group_by_name(group_resource.displayName):
-        return _scim_error_response(
+        return scim_error_response(
             409, f"Group with name '{group_resource.displayName}' already exists"
         )
 
     member_uuids, err = _validate_and_parse_members(group_resource.members, dal)
     if err:
-        return _scim_error_response(400, err)
+        return scim_error_response(400, err)
 
     db_group = UserGroup(
         name=group_resource.displayName,
@@ -1321,7 +1519,7 @@ def create_group(
         dal.add_group(db_group)
     except IntegrityError:
         dal.rollback()
-        return _scim_error_response(
+        return scim_error_response(
             409, f"Group with name '{group_resource.displayName}' already exists"
         )
 
@@ -1332,8 +1530,6 @@ def create_group(
     )
 
     dal.upsert_group_members(db_group.id, member_uuids)
-
-    recompute_user_permissions__no_commit(member_uuids, db_session)
 
     external_id = group_resource.externalId
     if external_id:
@@ -1373,6 +1569,10 @@ def replace_group(
     """Replace a group entirely (RFC 7644 §3.5.1)."""
     dal = ScimDAL(db_session)
     dal.update_token_last_used(_token.id)
+    # The token row before the membership lock, the order the user handlers
+    # take them in through default group assignment.
+    db_session.flush()
+    lock_group_membership(db_session)
 
     result = _fetch_group_or_404(group_id, dal)
     if isinstance(result, ScimJSONResponse):
@@ -1380,7 +1580,7 @@ def replace_group(
     group = result
 
     if group.name in _RESERVED_GROUP_NAMES and group_resource.displayName != group.name:
-        return _scim_error_response(
+        return scim_error_response(
             409, f"'{group.name}' is a reserved group name and cannot be renamed."
         )
 
@@ -1388,27 +1588,21 @@ def replace_group(
         group_resource.displayName in _RESERVED_GROUP_NAMES
         and group_resource.displayName != group.name
     ):
-        return _scim_error_response(
+        return scim_error_response(
             409, f"'{group_resource.displayName}' is a reserved group name."
         )
 
     member_uuids, err = _validate_and_parse_members(group_resource.members, dal)
     if err:
-        return _scim_error_response(400, err)
+        return scim_error_response(400, err)
 
-    # Capture old member IDs before replacing so we can recompute their
-    # permissions after they are removed from the group.
     old_member_ids = {uid for uid, _ in dal.get_group_members(group.id)}
 
     previous_name = group.name
 
     dal.update_group(group, name=group_resource.displayName)
-    dal.replace_group_members(group.id, member_uuids)
+    removed_ids = dal.replace_group_members(group.id, member_uuids)
     dal.sync_group_external_id(group.id, group_resource.externalId)
-
-    recompute_permissions_for_group__no_commit(group.id, db_session)
-    removed_ids = list(old_member_ids - set(member_uuids))
-    recompute_user_permissions__no_commit(removed_ids, db_session)
 
     dal.commit()
 
@@ -1442,6 +1636,10 @@ def patch_group(
     """
     dal = ScimDAL(db_session)
     dal.update_token_last_used(_token.id)
+    # The token row before the membership lock, the order the user handlers
+    # take them in through default group assignment.
+    db_session.flush()
+    lock_group_membership(db_session)
 
     result = _fetch_group_or_404(group_id, dal)
     if isinstance(result, ScimJSONResponse):
@@ -1459,23 +1657,22 @@ def patch_group(
             patch_request.Operations, current, provider.ignored_patch_paths
         )
     except ScimPatchError as e:
-        return _scim_error_response(e.status, e.detail)
+        return scim_error_response(e.status, e.detail)
 
     new_name = patched.displayName if patched.displayName != group.name else None
 
     if group.name in _RESERVED_GROUP_NAMES and new_name:
-        return _scim_error_response(
+        return scim_error_response(
             409, f"'{group.name}' is a reserved group name and cannot be renamed."
         )
 
     if new_name and new_name in _RESERVED_GROUP_NAMES:
-        return _scim_error_response(409, f"'{new_name}' is a reserved group name.")
+        return scim_error_response(409, f"'{new_name}' is a reserved group name.")
 
     previous_name = group.name
 
     dal.update_group(group, name=new_name)
 
-    affected_uuids: list[UUID] = []
     applied_added: list[UUID] = []
     applied_removed: list[UUID] = []
 
@@ -1484,21 +1681,17 @@ def patch_group(
         if add_uuids:
             missing = dal.validate_member_ids(add_uuids)
             if missing:
-                return _scim_error_response(
+                return scim_error_response(
                     400,
                     f"Member(s) not found: {', '.join(str(u) for u in missing)}",
                 )
             dal.upsert_group_members(group.id, add_uuids)
-            affected_uuids.extend(add_uuids)
             applied_added = add_uuids
 
     if removed_ids:
         remove_uuids = [UUID(mid) for mid in removed_ids if _is_valid_uuid(mid)]
         dal.remove_group_members(group.id, remove_uuids)
-        affected_uuids.extend(remove_uuids)
         applied_removed = remove_uuids
-
-    recompute_user_permissions__no_commit(affected_uuids, db_session)
 
     dal.sync_group_external_id(group.id, patched.externalId)
     dal.commit()
@@ -1527,6 +1720,10 @@ def delete_group(
     """Delete a group (RFC 7644 §3.6)."""
     dal = ScimDAL(db_session)
     dal.update_token_last_used(_token.id)
+    # The token row before the membership lock, the order the user handlers
+    # take them in through default group assignment.
+    db_session.flush()
+    lock_group_membership(db_session)
 
     result = _fetch_group_or_404(group_id, dal)
     if isinstance(result, ScimJSONResponse):
@@ -1534,10 +1731,7 @@ def delete_group(
     group = result
 
     if group.name in _RESERVED_GROUP_NAMES:
-        return _scim_error_response(409, f"'{group.name}' is a reserved group name.")
-
-    # Capture member IDs before deletion so we can recompute their permissions.
-    affected_user_ids = [uid for uid, _ in dal.get_group_members(group.id)]
+        return scim_error_response(409, f"'{group.name}' is a reserved group name.")
 
     mapping = dal.get_group_mapping_by_group_id(group.id)
     if mapping:
@@ -1545,10 +1739,7 @@ def delete_group(
 
     deleted_group_id = group.id
     group_name = group.name
-    dal.delete_group_with_members(group)
-
-    # Recompute permissions for users who lost this group membership.
-    recompute_user_permissions__no_commit(affected_user_ids, db_session)
+    affected_user_ids = dal.delete_group_with_members(group)
 
     dal.commit()
 

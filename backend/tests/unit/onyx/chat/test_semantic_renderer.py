@@ -39,16 +39,16 @@ from onyx.chat.models import (
 from onyx.chat.presentation import ResponsePresenter, project_response, replay_response
 from onyx.chat.renderer import (
     CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
+    RESEARCH_AGENT_TOOL_NAME,
     MessageRenderer,
     ResponseLayout,
     ToolRenderer,
 )
+from onyx.chat.research_models import ResearchAgentCallResult
 from onyx.chat.response import response_record
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import SearchDoc
 from onyx.db.models import StoredToolResult
-from onyx.deep_research.models import ResearchAgentCallResult
-from onyx.deep_research.tool_definitions import RESEARCH_AGENT_TOOL_NAME
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.model_response import (
@@ -186,12 +186,19 @@ def test_rendering_does_not_change_requests_transcript_or_execution() -> None:
 
     rendered = run(True)
     plain = run(False)
+    # Identities and send times differ between runs.
     for execution in (rendered, plain):
-        for message in execution.messages:
+        for message in [
+            *execution.messages,
+            *(
+                message
+                for request in execution.requests
+                for message in request.messages
+            ),
+        ]:
             message.id = None
-        for request in execution.requests:
-            for message in request.messages:
-                message.id = None
+            if isinstance(message, AssistantMessage):
+                message.request = None
     assert rendered == plain
 
 

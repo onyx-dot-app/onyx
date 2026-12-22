@@ -16,7 +16,6 @@ import pytest
 from fastapi import Response
 
 from ee.onyx.server.scim.api import (
-    ScimJSONResponse,
     create_user,
     delete_user,
     get_group,
@@ -47,6 +46,7 @@ from ee.onyx.server.scim.models import (
 )
 from ee.onyx.server.scim.providers.base import ScimProvider
 from ee.onyx.server.scim.providers.entra import EntraProvider
+from ee.onyx.server.scim.responses import ScimJSONResponse
 from tests.unit.onyx.server.scim.conftest import (
     make_db_group,
     make_db_user,

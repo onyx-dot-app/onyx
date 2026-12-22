@@ -23,13 +23,21 @@ on:
       - ".github/scripts/*browser*"
       - ".github/scripts/*playwright*"
       - ".github/scripts/base-image-ref.sh"
+      - ".github/scripts/*runtime-tags.sh"
+      - ".github/scripts/test-tag-sandbox-image.sh"
+      - ".github/scripts/check-sandbox-go.sh"
+      - ".github/scripts/promote-release.sh"
       - ".github/scripts/chrome-stable-version.sh"
       - ".github/scripts/test_base_image_ref.py"
+      - ".github/scripts/test_sandbox_images.py"
+      - ".github/scripts/test_cve_alerts.py"
+      - ".github/scripts/test_release_gate.py"
+      - "deployment/craft-fc/rootfs/build-rootfs.sh"
       - ".github/scripts/*supported*release*"
-      - ".github/scripts/update-sandbox-browser.sh"
-      - "backend/onyx/server/features/sandbox/image/Dockerfile"
-      - "backend/onyx/server/features/sandbox/image/install-browser.sh"
-      - "backend/onyx/server/features/sandbox/image/browser-cli.sh"
+      - "deployment/craft-runtime/Dockerfile"
+      - "deployment/craft-runtime/Dockerfile.dockerignore"
+      - "deployment/craft-runtime/docker-bake.hcl"
+      - "deployment/craft-runtime/install-*.sh"
   schedule:
     - cron: "0 9 * * *"
   workflow_dispatch:
@@ -161,21 +169,24 @@ jobs:
 
       - name: Test image resolver and gate failures
         run: |
+          bash .github/scripts/test-runtime-tags.sh
+          bash .github/scripts/test-tag-sandbox-image.sh
           python3 -m unittest discover -s .github/scripts -p test_base_image_ref.py -v
+          python3 -m unittest discover -s .github/scripts -p test_sandbox_images.py -v
+          python3 -m unittest discover -s .github/scripts -p test_cve_alerts.py -v
+          python3 -m unittest discover -s .github/scripts -p test_release_gate.py -v
           python3 -m unittest discover -s .github/scripts -p test_browser_update_pr.py -v
           python3 -m unittest discover -s .github/scripts -p test_backend_playwright_update.py -v
           python3 -m unittest discover -s .github/scripts -p test_supported_release_branches.py -v
 
       - name: Build browser OS stage
         run: >-
-          docker build --target os --build-arg ENABLE_SKILLS=false
-          --build-arg "BASE_IMAGE_REGISTRY=${BASE_IMAGE_REGISTRY}"
-          --tag onyx-sandbox-browser:audit
-          backend/onyx/server/features/sandbox/image
+          docker buildx bake -f deployment/craft-runtime/docker-bake.hcl
+          --set os.platform=linux/${{ matrix.arch }} --load os
 
       - name: Verify browser rendering and screenshots
         run: |
-          docker run --rm --network none onyx-sandbox-browser:audit bash -e -c '
+          docker run --rm --network none onyx-sandbox-os:audit bash -e -c '
             /opt/chrome/chrome --headless --no-sandbox --disable-dev-shm-usage \
               --dump-dom "data:text/html,<body><script>document.write(1+1)</script></body>" | grep -q "</script>2"
             /opt/chrome/chrome --headless --no-sandbox --disable-dev-shm-usage \
@@ -190,4 +201,4 @@ jobs:
 
       - name: Scan image and supplemental inventory through ODS
         working-directory: tools/ods
-        run: go run ./odsaudit image onyx-sandbox-browser:audit --sbom /opt/chrome/browser.cdx.json --sbom-only --strict
+        run: go run ./odsaudit image onyx-sandbox-os:audit --sbom /opt/chrome/browser.cdx.json --sbom-only --strict

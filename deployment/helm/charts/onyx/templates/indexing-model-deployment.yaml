@@ -36,6 +36,9 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
+      {{- with include "onyx.automountServiceAccountToken" (list . "indexCapability" .Values.indexCapability) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       {{- if .Values.indexCapability.podSecurityContext }}
       securityContext:
         {{- toYaml .Values.indexCapability.podSecurityContext | nindent 8 }}
@@ -58,7 +61,7 @@ spec:
       {{- end }}
       containers:
       - name: {{ .Values.indexCapability.name }}
-        image: "{{ .Values.indexCapability.image.repository }}:{{ .Values.indexCapability.image.tag | default .Values.global.version }}"
+        image: "{{ .Values.indexCapability.image.repository }}:{{ .Values.indexCapability.image.tag | default (include "onyx.appVersion" .) }}"
         imagePullPolicy: {{ .Values.global.pullPolicy }}
         command: [ "uvicorn", "model_server.main:app", "--host", "{{ .Values.global.host }}", "--port", "{{ .Values.indexCapability.containerPorts.server }}", "--limit-concurrency", "{{ .Values.indexCapability.limitConcurrency }}" ]
         ports:
@@ -71,7 +74,9 @@ spec:
         env:
           - name: INDEXING_ONLY
             value: "{{ default "True" .Values.indexCapability.indexingOnly }}"
-          {{- include "onyx.envSecrets" . | nindent 10}}
+          {{- with include "onyx.envSecretsNonBackend" . | trim }}
+          {{- . | nindent 10 }}
+          {{- end }}
           {{- with include "onyx.customCACerts.modelServerEnv" . }}
           {{- . | nindent 10 }}
           {{- end }}

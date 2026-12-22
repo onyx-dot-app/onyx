@@ -6,7 +6,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from fastmcp.exceptions import ToolError
-from mcp.types import CallToolResult, TextContent
+from mcp.types import TextContent
 
 from onyx.agents.tools import ToolInvocation, ToolResult, ToolUpdate
 from onyx.db.enums import IntegrationAuthMethod
@@ -19,6 +19,7 @@ from onyx.llm.cancellation import CancellationSignal
 from onyx.mcp_server.api import create_mcp_fastapi_app
 from onyx.mcp_server.auth import OnyxTokenVerifier
 from onyx.mcp_server.tools import search
+from onyx.server.features.mcp.models import MCPCallResult
 from onyx.server.features.mcp.oauth import MCPReauthenticationRequired
 from onyx.server.metrics import mcp_client, metrics_auth
 from onyx.server.metrics.mcp_common import MCPToolCallStatus
@@ -39,13 +40,24 @@ _NO_AUTH = CallCredentials(
 )
 
 
+@pytest.fixture(autouse=True)
+def _server_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.mcp.mcp_tool.mcp_server_problem",
+        lambda *_args: None,
+    )
+
+
 def _mcp_tool(credentials: CallCredentials = _NO_AUTH) -> MCPTool:
     return MCPTool(
+        mcp_server_id=3,
         integration_id=1,
         integration_name="Customer MCP",
-        integration_description=None,
+        namespace_description=None,
+        server_name="Customer MCP",
         server_url="https://mcp.example",
         transport=None,
+        action_id=1,
         tool_name="lookup",
         tool_description="Lookup",
         tool_definition={"type": "object", "properties": {}},
@@ -68,7 +80,7 @@ def test_client_records_success_once() -> None:
     with (
         patch(
             "onyx.tools.tool_implementations.mcp.mcp_tool.call_mcp_tool",
-            return_value=CallToolResult(
+            return_value=MCPCallResult(
                 content=[TextContent(type="text", text='{"ok": true}')]
             ),
         ),
@@ -194,7 +206,7 @@ def test_server_upstream_failure_is_recorded_once() -> None:
         patch.object(search, "require_access_token", return_value=MagicMock()),
         patch.object(
             search,
-            "_post_model",
+            "post_model",
             new=AsyncMock(return_value=failed_response),
         ),
         patch.object(search, "record_mcp_server_tool_outcome") as outcome,

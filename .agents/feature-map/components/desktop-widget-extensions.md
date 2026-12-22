@@ -2,8 +2,8 @@
 
 > Thin clients that bring Onyx outside the main web app: a Tauri desktop
 > shell, a chat widget that a site embeds, and a Chrome extension. None runs
-> product logic, and only the widget and the desktop launcher call the chat
-> endpoints themselves.
+> product logic, and only the widget, the desktop launcher and the example
+> widget proxy (`examples/widget-proxy/`) call the chat endpoints themselves.
 
 **Verified against:** `6bac4e012f` (2026-10-29)
 **Edition:** CE. JWT passthrough for the widget works on single-tenant
@@ -23,7 +23,11 @@ deployments only.
   box. Answers stream as in the main app. There is no login screen. The site
   owner either puts a scoped API key in the page, or gives the widget a
   `tokenProvider` function that returns the visitor's own IdP token, so each
-  visitor acts as their own Onyx user. The transcript survives a reload in the
+  visitor acts as their own Onyx user. A third option is the example proxy in
+  `examples/widget-proxy/`, which the site owner hosts: it checks the visitor
+  with the owner's auth code, calls Onyx with an API key that never reaches the
+  page, and can add per-visitor `additional_context` and `mcp_headers` to each
+  message. The transcript survives a reload in the
   same tab for 24 hours. The admin guide is
   `documentation/deployment/configuration/website_widget.mdx`.
 - **A Chrome user** gets a side panel with the full web app, a "select text
@@ -36,15 +40,14 @@ deployments only.
 - **A chat can use the user's Chrome** once an admin turns on "Use the User's
   Chrome" (off by default). Onyx asks per site with the normal tool
   approval card in the chat. The side panel chat uses its own Chrome, in the
-  panel's window; when that Chrome is not connected, or for incognito,
-  multi-model and Deep Research turns, it gets no browser. The panel hides
-  "Read this tab" except for multi-model turns; it shows in place of the
-  Deep Research button, so a Deep Research turn does not get it. The web chat uses Chrome while its "Your Chrome"
+  panel's window; when that Chrome is not connected, or for incognito and
+  multi-model turns, it gets no browser. The panel hides
+  "Read this tab" except for multi-model turns. The web chat uses Chrome while its "Your Chrome"
   switch in Actions is on; a new chat starts from the user's default
-  browser. The chat's activity card lists the agent's tab, with Show in
+  browser. The chat's activity menu lists the agent's tab, with Show in
   Chrome and Stop. Onyx streams no picture of the tab: the agent works in
   background tabs, which Chrome does not paint. The user stops it from the
-  activity card, the extension popup, Chrome's debugging bar, or by closing
+  activity menu, the extension popup, Chrome's debugging bar, or by closing
   the side panel.
 
 On failure: the widget shows the error text in the chat when the send fails,
@@ -218,6 +221,10 @@ request: the `tokenProvider` result, else the API key, else it throws. The
 widget reads a `tokenProvider` at request time because the host page often
 sets it after the element mounts. In passthrough mode the backend verifies the
 JWT (RS256) in `backend/onyx/auth/jwt.py:verify_jwt_token`.
+A host can also assign `headersProvider`; `ApiService.getHeaders` merges its
+headers into each request but keeps its own `Authorization` and
+`Content-Type`. The page controls these headers, so a tool that must trust a
+header value (such as a Pendo visitor ID) needs the proxy to set it.
 
 **Chrome extension.** The popup, options, welcome, side panel and new tab
 pages are React pages built with Opal (`extensions/chrome/src/ui/pages/`).
@@ -230,10 +237,12 @@ and `extensions/chrome/src/pages/onyx_home.js` for the iframe logic; their error
 `{domain}/nrf/side-panel`. The selection icon
 (`extensions/chrome/src/utils/selection-icon.js`, a content script on every
 page) sends an `OPEN_SIDE_PANEL_WITH_INPUT` message to the service worker,
-which opens the panel with a `user-prompt` URL. The keyboard command takes the
-same route through `extensions/chrome/service_worker.js:sendToOnyx`. When tab
-reading is on, the service worker sends the URL of the active tab to the
-panel, which passes it to the iframe. `extensions/chrome/src/utils/storage.js`
+which saves the selection in session storage under the sender's tab ID.
+`extensions/chrome/src/utils/panel.js:openTabPanel` configures and opens a
+separate panel for each tab. The panel consumes its selection as a
+`user-prompt` and watches only its own tab URL when reading is on.
+The embedded app reports its theme through `PREFERENCES_UPDATED`.
+`extensions/chrome/src/utils/storage.js`
 reads `chrome.storage.managed` (policy) before `chrome.storage.local`.
 
 **Chat browser control.** `extensions/chrome/src/browser/relay.js` keeps one
@@ -260,11 +269,12 @@ it skips the cursor. `detach` removes the cursor and the glow. The
 cursor hides after `CURSOR_IDLE_MS` without actions. `refreshGlows` keeps the
 glow for `GLOW_IDLE_MS` after the last call; without a refresh (Chrome's
 Cancel, a worker restart) the page removes both after `GLOW_TTL_MS`. The grant lives in `chrome.storage.session`. The side panel
-(`extensions/chrome/src/pages/panel.js`) sends its window and active tab to the app
-(`BROWSER_CONTEXT`) and holds a port (`onyx-side-panel`). The window's first port makes
-`extensions/chrome/src/browser/relay.js:onSidePanelOpened` put the active tab in an Onyx
-group; when the last port closes, the service worker ends that window's grant and
-`onSidePanelClosed` removes the panel's group. The backend half is `backend/onyx/browser_extension/relay.py` and
+(`extensions/chrome/src/pages/panel.js`) sends its window and owning tab to the app
+(`BROWSER_CONTEXT`) and holds a port (`onyx-side-panel`). The tab's first port makes
+`extensions/chrome/src/browser/relay.js:onSidePanelOpened` create a new Onyx
+group for the tab, even when the tab already has a group. When the tab's last port
+closes, `onSidePanelClosed` ends that panel's grant, removes its group and
+restores the previous group when possible. The backend half is `backend/onyx/browser_extension/relay.py` and
 `backend/onyx/server/query_and_chat/chrome_browser.py`.
 
 **Framed sign-in.** In an iframe,
@@ -305,7 +315,12 @@ panel picks up the new session when the user returns.
    can read the page.** The API key sits in an HTML attribute, or, for a
    self-hosted build, in the bundle (`widget/vite.config.ts` `define`). The
    widget keeps it in memory and never writes it to `sessionStorage`. Keep it
-   that way, and tell integrators to use a scoped key.
+   that way, and tell integrators to use a key with no groups, restricted to
+   the widget's agent and with chat history off
+   ([[auth-and-identity]] "API key chat scope"). With chat history off, the
+   key cannot list chats, but the widget still reloads its own chat by the ID
+   in `sessionStorage` (`get-chat-session`, `status`, `resume-stream`). Keep
+   the reload on those by-ID routes.
 6. `widget-transcript-scoped-by-identity` **The stored widget transcript is
    scoped by credential identity.**
    `widget/src/config/config.ts:deriveCredentialIdentity` uses the JWT `sub` or

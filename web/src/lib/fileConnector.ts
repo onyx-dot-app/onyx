@@ -1,4 +1,4 @@
-import type { ErrorResponseBody } from "@/lib/fetcher";
+import { FetchError, type ErrorResponseBody } from "@/lib/fetcher";
 
 export interface ConnectorFileInfo {
   file_id: string;
@@ -15,12 +15,6 @@ export interface ConnectorFilesResponse {
 
 /** Files per page wherever a connector's file list is listed. */
 export const CONNECTOR_FILES_PAGE_SIZE = 20;
-
-export interface FileUploadResponse {
-  file_paths: string[];
-  file_names: string[];
-  zip_metadata_file_id: string | null;
-}
 
 export async function updateConnectorFiles(
   connectorId: number,
@@ -45,10 +39,12 @@ export async function updateConnectorFiles(
 
   if (!response.ok) {
     const error: ErrorResponseBody = await response.json();
-    throw new Error(
+    throw new FetchError(
       `Failed to update connector files (${response.status}): ${
         error.detail || "Unknown error"
-      }`
+      }`,
+      response.status,
+      error
     );
   }
 }

@@ -1,6 +1,6 @@
 import json
 
-import httpx
+import httpx2
 
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 
@@ -15,7 +15,7 @@ def test_chat_can_answer_after_a_failed_code_mode_call() -> None:
         },
         {"placement": placement, "obj": {"type": "message_delta", "content": "Done"}},
     ]
-    response = httpx.Response(200, text="\n".join(map(json.dumps, packets)))
+    response = httpx2.Response(200, text="\n".join(map(json.dumps, packets)))
     chat = ChatSessionManager.analyze_response(response)
     assert chat.full_message == "Done"
     assert chat.error is None

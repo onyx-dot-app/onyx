@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { SERVER_SIDE_ONLY__AUTH_COOKIE_NAME } from "@/lib/constants";
-import { loginPath, ORIGINAL_PATH_HEADER } from "@/lib/auth/paths";
+import {
+  isAuthPath,
+  loginPath,
+  ORIGINAL_PATH_HEADER,
+  SIGNUP_CODE_COOKIE_NAME,
+  SIGNUP_CODE_PARAM,
+} from "@/lib/auth/paths";
 import {
   DESKTOP_HANDOFF_PATH,
   isDesktopOAuthCallback,
@@ -71,8 +77,9 @@ const CSP_HEADER = [
   // googletagmanager.com lets the optional GTM bootstrap (NEXT_PUBLIC_GTM_ENABLED)
   // load gtm.js; GTM-configured downstream tags may need extra origins added.
   strictCspEnabled ? "default-src 'self';" : "",
+  // app.cal.com serves the playground's Talk to sales booking embed.
   strictCspEnabled
-    ? "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com;"
+    ? "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://app.cal.com;"
     : "",
   strictCspEnabled
     ? `connect-src 'self'${sentryConnectSrc ? ` ${sentryConnectSrc}` : ""};`
@@ -80,7 +87,9 @@ const CSP_HEADER = [
   strictCspEnabled ? "img-src 'self' data: blob: https:;" : "",
   strictCspEnabled ? "media-src 'self' blob: data:;" : "",
   strictCspEnabled ? "worker-src 'self' blob:;" : "",
-  strictCspEnabled ? "frame-src 'self';" : "",
+  strictCspEnabled
+    ? "frame-src 'self' https://app.cal.com https://cal.com;"
+    : "",
 ]
   .filter(Boolean)
   .join(" ");
@@ -109,6 +118,9 @@ const EE_ROUTES = [
   "/admin/service-accounts",
   "/agents/stats",
 ];
+
+// Long enough to open a sign-up link today and finish the sign-up later.
+const SIGNUP_CODE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
 function withSecurityHeaders(response: NextResponse): NextResponse {
   response.headers.set("Content-Security-Policy", CSP_HEADER);
@@ -159,7 +171,21 @@ export async function proxy(request: NextRequest) {
     );
   }
 
-  return withSecurityHeaders(
-    NextResponse.next({ request: { headers: requestHeaders } })
-  );
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+
+  // A Cloud sign-up link. Set here, not by the page, so the cookie is there
+  // before the person can start a sign-up. Lax: it must come back with the
+  // IdP's redirect.
+  const signupCode = request.nextUrl.searchParams.get(SIGNUP_CODE_PARAM);
+  if (signupCode && isAuthPath(pathname)) {
+    response.cookies.set(SIGNUP_CODE_COOKIE_NAME, signupCode, {
+      path: "/",
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      maxAge: SIGNUP_CODE_MAX_AGE_SECONDS,
+    });
+  }
+
+  return withSecurityHeaders(response);
 }

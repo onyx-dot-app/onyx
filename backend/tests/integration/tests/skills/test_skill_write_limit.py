@@ -11,7 +11,7 @@ from collections.abc import Generator
 from typing import Any
 from uuid import UUID
 
-import httpx
+import httpx2
 import pytest
 from sqlalchemy import select, update
 
@@ -86,7 +86,7 @@ def _multipart_headers(user: DATestUser) -> dict[str, str]:
     return headers
 
 
-def _upload(user: DATestUser, bundle: bytes, name: str) -> httpx.Response:
+def _upload(user: DATestUser, bundle: bytes, name: str) -> httpx2.Response:
     return client.post(
         f"{API_SERVER_URL}/plugins/skill-bundle",
         files={
@@ -109,7 +109,7 @@ def _bundle(name: str, extra_bytes: int = 0) -> bytes:
     return buf.getvalue()
 
 
-def _assert_refused(response: httpx.Response) -> dict[str, Any]:
+def _assert_refused(response: httpx2.Response) -> dict[str, Any]:
     assert response.status_code == 413, response.text
     body = response.json()
     assert body["error_code"] == "SKILL_LIMIT_EXCEEDED"
@@ -265,7 +265,7 @@ def test_save_counts_for_the_author() -> None:
     skill = SkillManager.create_custom(author, name=name)
     filler = _fill(author, free_bytes=1 * _MB, free_files=100)
 
-    def save() -> httpx.Response:
+    def save() -> httpx2.Response:
         return client.put(
             f"{API_SERVER_URL}/plugins/{skill.id}/bundle",
             files={

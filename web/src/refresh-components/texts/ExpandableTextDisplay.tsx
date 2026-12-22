@@ -250,6 +250,10 @@ export default function ExpandableTextDisplay({
       10: "line-clamp-10",
     }[maxLines] ?? "line-clamp-8";
 
+  // The preview clips its content, so a code card in a step stays inside it.
+  const previewClipClass =
+    "overflow-hidden [--opal-code-panel-inset-start:0px] [--opal-code-panel-inset-end:0px]";
+
   // Single container for renderContent mode (both streaming and static)
   // Keeps scrollRef alive across the streaming → static transition
   const renderContentWithRef = () => {
@@ -269,7 +273,7 @@ export default function ExpandableTextDisplay({
           )}
           <div
             ref={scrollRef}
-            className="overflow-hidden"
+            className={previewClipClass}
             style={{ maxHeight: `calc(${maxLines} * 1.5rem)` }}
           >
             <div ref={contentInnerRef}>
@@ -281,7 +285,7 @@ export default function ExpandableTextDisplay({
     }
 
     return (
-      <div ref={scrollRef} className={cn("overflow-hidden", lineClampClass)}>
+      <div ref={scrollRef} className={cn(previewClipClass, lineClampClass)}>
         {renderContent!(textToDisplay, false)}
       </div>
     );

@@ -175,6 +175,8 @@ def test_content_disposition_names_an_empty_filename() -> None:
         ("chart", "image/png;base64", "chart.png"),
         ("Q3 Deck.pptx", PPTX_MIME_TYPE, "Q3 Deck.pptx"),
         ("notes.md", "text/plain", "notes.md"),
+        ("voice", "audio/wav", "voice.wav"),
+        ("voice", "audio/ogg; codecs=opus", "voice.ogg"),
         ("blob", "application/octet-stream", "blob"),
         ("blob", "application/x-onyx-unknown", "blob"),
     ],

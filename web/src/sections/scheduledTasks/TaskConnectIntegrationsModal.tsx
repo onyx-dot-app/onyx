@@ -1,26 +1,18 @@
 "use client";
 
 import { useReturnPath } from "@/lib/scheduledTasks/hooks";
-import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { useSWRConfig } from "swr";
-import {
-  Button,
-  Card,
-  EmptyMessageCard,
-  Modal,
-  Text,
-  TextButton,
-} from "@opal/components";
-import { toast } from "@opal/layouts";
-import { SvgPlug } from "@opal/icons";
+import { Button, Card, Modal, Text, TextButton } from "@opal/components";
+import { SvgUnPlugged } from "@opal/illustrations";
+import { IllustrationContent } from "@opal/layouts";
+import { richNodes } from "@opal/utils";
 import { customizeTabHref } from "@/lib/customize/paths";
-import { needsAdmin } from "@/lib/integrations/connect";
+import { connectStep } from "@/lib/integrations/connect";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
-import { setIntegrationEnabled } from "@/lib/integrations/svc";
 import type { MemberIntegration } from "@/lib/integrations/types";
-import { SWR_KEYS } from "@/lib/swr-keys";
 import { integrationLogo } from "@/sections/integrations/integrationLogo";
+import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
+import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 import PluginModalContent from "@/sections/plugins/PluginModalContent";
 import ActionPoliciesLoadError from "@/sections/scheduledTasks/ActionPoliciesLoadError";
@@ -36,7 +28,7 @@ interface TaskConnectIntegrationsModalProps {
   onClose: () => void;
 }
 
-/** Turn on or connect an integration without leaving the task form. */
+/** Connect an integration without leaving the task form. */
 export default function TaskConnectIntegrationsModal({
   listedIds,
   onReady,
@@ -46,13 +38,12 @@ export default function TaskConnectIntegrationsModal({
   const t = useTranslations("scheduledTasks.connectIntegrations");
   const tIntegrations = useTranslations("customize.integrations");
   const members = useMemberIntegrations();
-  // URL-pattern apps ("custom") have no chat tools, so a task cannot use them.
+  // Only the rows that Connect can fix are candidates.
   const candidates = (members.data ?? []).filter(
     (integration) =>
       !listedIds.has(integration.id) &&
-      integration.shape !== "custom" &&
-      (integration.access.state === "turn_on" ||
-        integration.access.state === "sign_in")
+      integration.access.state === "not_connected" &&
+      connectStep(integration) !== null
   );
 
   return (
@@ -68,7 +59,7 @@ export default function TaskConnectIntegrationsModal({
           description={t("description")}
           onClose={onClose}
         />
-        <Modal.Body>
+        <Modal.Body alignItems="stretch">
           {members.isLoading ? (
             <Text as="p" font="secondary-body" color="text-03">
               {t("loading")}
@@ -79,7 +70,11 @@ export default function TaskConnectIntegrationsModal({
               message={tIntegrations("loadFailed")}
             />
           ) : candidates.length === 0 ? (
-            <EmptyMessageCard icon={SvgPlug} title={t("empty")} />
+            <IllustrationContent
+              size="sm"
+              illustration={SvgUnPlugged}
+              title={t("empty")}
+            />
           ) : (
             <Card
               padding={1}
@@ -119,65 +114,42 @@ interface CandidateRowProps {
   integration: MemberIntegration;
   onReady: (integrationId: number) => void;
   onRedirect?: (integrationId: number) => boolean | void;
+  /** Replaces the line that says what Connect does. */
+  status?: string;
 }
 
-function CandidateRow({ integration, onReady, onRedirect }: CandidateRowProps) {
+/** An integration that Connect can turn on or sign in to. */
+export function CandidateRow({
+  integration,
+  onReady,
+  onRedirect,
+  status,
+}: CandidateRowProps) {
   const t = useTranslations("scheduledTasks.connectIntegrations");
-  const { mutate } = useSWRConfig();
   const returnPath = useReturnPath();
-  const [busy, setBusy] = useState(false);
-  const connected = integration.status.state === "connected";
-
-  async function turnOn() {
-    setBusy(true);
-    try {
-      const updated = await setIntegrationEnabled(integration.id, true);
-      await mutate(SWR_KEYS.integrations);
-      if (updated.status.state === "connected") onReady(integration.id);
-    } catch (error) {
-      toast.error(
-        error instanceof Error && error.message
-          ? error.message
-          : t("turnOnFailed", { name: integration.name })
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
+  const stateCopy = useIntegrationStateCopy();
 
   return (
     <IntegrationLine
       icon={integrationLogo(integration)}
       name={integration.name}
+      fullStatus={status !== undefined}
       status={
-        integration.access.state === "turn_on"
+        status ??
+        (connectStep(integration) === "turn_on"
           ? t("state.off")
-          : // An Onyx sign-in has no button here; the reason says what to do.
-            (integration.status.reason ?? t("state.signIn"))
+          : stateCopy.memberReason(integration.access) === null
+            ? t("state.signIn")
+            : richNodes(<MemberReasonText access={integration.access} />))
       }
     >
-      {integration.access.state === "turn_on" ? (
-        <Button
-          size="md"
-          prominence="secondary"
-          disabled={busy}
-          aria-label={t("turnOnLabel", { name: integration.name })}
-          onClick={() => void turnOn()}
-        >
-          {t("turnOn")}
-        </Button>
-      ) : needsAdmin(integration) ? (
-        <Text as="p" font="secondary-body" color="text-03">
-          {t("askAdmin")}
-        </Text>
-      ) : connected ? null : (
-        <IntegrationConnectButton
-          integration={integration}
-          returnPath={returnPath}
-          onConnected={() => onReady(integration.id)}
-          onRedirect={onRedirect && (() => onRedirect(integration.id))}
-        />
-      )}
+      <IntegrationConnectButton
+        integration={integration}
+        returnPath={returnPath}
+        hideReason
+        onConnected={() => onReady(integration.id)}
+        onRedirect={onRedirect && (() => onRedirect(integration.id))}
+      />
     </IntegrationLine>
   );
 }

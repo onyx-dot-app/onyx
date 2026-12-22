@@ -2,7 +2,8 @@ name: "Stack position"
 description: >-
   Decides if a pull request skips the slow suites. A draft PR skips them until
   it is ready for review. A PR with an open, ready child PR skips them, because
-  the stack tip tests every change below it. The merge queue accepts the
+  the stack tip tests every change below it. For a PR in a GitHub stack, only a
+  child in the same stack counts. The merge queue accepts the
   skipped PR only when a descendant's passing run contains its head (see
   .github/actions/check-tested-base).
 outputs:
@@ -38,10 +39,24 @@ runs:
         if [[ "$SAME_REPO" == "true" ]]; then
           HEAD_REF=$(jq -r .headRefName <<< "$pr")
           BASE_REF=$(jq -r .baseRefName <<< "$pr")
-          # A draft child does not test this PR, so it does not count.
+          # A draft child does not test this PR, so it does not count. In a
+          # GitHub stack, only a child in the same stack counts: the stack
+          # merges without PRs stacked on it from outside, so the top PR of
+          # the stack is the tip and runs the slow suites.
+          # shellcheck disable=SC2016 # GraphQL variables, not shell expansions.
+          stack=$(gh api graphql \
+            -f query='query($owner: String!, $name: String!, $number: Int!) {
+              repository(owner: $owner, name: $name) {
+                pullRequest(number: $number) { stack { entries(first: 100) { nodes { pullRequest { number } } } } }
+              }
+            }' \
+            -f owner="${REPO%%/*}" -f name="${REPO#*/}" -F number="$PR_NUMBER" \
+            --jq '[.data.repository.pullRequest.stack.entries.nodes[]?.pullRequest.number]')
           child=$(gh pr list --repo "$REPO" --base "$HEAD_REF" --state open \
             --json number,isCrossRepository,isDraft \
-            --jq '[.[] | select(.isCrossRepository == false and .isDraft == false) | .number] | first // empty')
+            | jq -r --argjson stack "$stack" \
+              '[.[] | select(.isCrossRepository == false and .isDraft == false)
+                    | select(($stack | length) == 0 or (.number | IN($stack[]))) | .number] | first // empty')
           root=$(gh pr list --repo "$REPO" --head "$BASE_REF" --state open \
             --json baseRefName,isCrossRepository \
             --jq '[.[] | select(.isCrossRepository == false) | .baseRefName] | first // empty')

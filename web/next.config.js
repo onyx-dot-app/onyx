@@ -8,6 +8,10 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 const nextConfig = {
   productionBrowserSourceMaps: false,
   poweredByHeader: false,
+  // React sends the page's preloads as a `Link` response header too, up to
+  // this length. Next's default of 6000 is more than the 4 KB that nginx
+  // reads a response's headers into by default, and nginx then answers 502.
+  reactMaxHeadersLength: 2000,
   output: "standalone",
   typescript: {
     ignoreBuildErrors: process.env.SKIP_TYPE_CHECK === "1",
@@ -18,8 +22,9 @@ const nextConfig = {
     useTypeScriptCli: true,
     // Next truncates larger bodies before they reach the API catch-all. This
     // applies when requests reach Next directly (local dev); nginx and the Helm
-    // ingress send /api to the backend. Skill uploads allow a 25 MiB ZIP.
-    proxyClientMaxBodySize: "32mb",
+    // ingress send /api to the backend. Browser file chooser uploads allow
+    // 50 MiB in all, plus the multipart overhead.
+    proxyClientMaxBodySize: "64mb",
   },
   transpilePackages: ["@onyx-ai/opal", "@onyx-ai/shared"],
   typedRoutes: true,
@@ -69,16 +74,20 @@ const nextConfig = {
           },
         ],
       },
+      // Chat visuals run in sandboxed frames with an opaque origin, which
+      // load the interface fonts and the icon font as cross-origin requests.
+      ...[
+        "/_next/static/media/:path*",
+        "/fonts/:path*",
+        "/widget-libs/:path*",
+      ].map((source) => ({
+        source,
+        headers: [{ key: "Access-Control-Allow-Origin", value: "*" }],
+      })),
     ];
   },
   async rewrites() {
     return [
-      // Integration OAuth apps are registered with this redirect URI, so it
-      // stays. Proxy still sees this path.
-      {
-        source: "/craft/v1/apps/oauth/callback",
-        destination: "/mcp/oauth/callback",
-      },
       // The chat browser's websocket: in dev the page's
       // origin passes the upgrade and the auth cookie on to the backend
       {
@@ -125,6 +134,20 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      // Scheduled tasks are now automations. Notifications and saved links
+      // still use the old pages; an automation keeps its id.
+      {
+        source: "/app/scheduled-tasks/:path*",
+        destination: "/app/automations/:path*",
+        permanent: false,
+      },
+      // A shared chat opens in the chat's page. Share links sent before the
+      // change keep working; the query (a file link's artifact) carries over.
+      {
+        source: "/app/shared/:chatId",
+        destination: "/app?sharedChatId=:chatId",
+        permanent: false,
+      },
       {
         source: "/chat",
         destination: "/app",
@@ -167,6 +190,12 @@ const nextConfig = {
       {
         source: "/admin/mcp-actions/:path*",
         destination: "/admin/integrations",
+        permanent: false,
+      },
+      // Sandbox status moved into Service Status.
+      {
+        source: "/admin/sandbox",
+        destination: "/admin/service-status",
         permanent: false,
       },
       {
@@ -229,28 +258,28 @@ const nextConfig = {
         destination: "/app/customize/integrations",
         permanent: false,
       },
-      // Craft was removed. Its task pages go to Scheduled Tasks (a task keeps
+      // Craft was removed. Its task pages go to Automations (a task keeps
       // its id), its skill and plugin pages to Customize, its app pages to
       // Integrations, its admin pages to Chat Preferences, and the rest to
-      // chat. The OAuth callback above is a rewrite and must not redirect.
+      // chat.
       {
         source: "/craft/v1/tasks",
-        destination: "/app/scheduled-tasks",
+        destination: "/app/automations",
         permanent: false,
       },
       {
         source: "/craft/v1/tasks/new",
-        destination: "/app/scheduled-tasks/new",
+        destination: "/app/automations/new",
         permanent: false,
       },
       {
         source: "/craft/v1/tasks/:taskId",
-        destination: "/app/scheduled-tasks/:taskId",
+        destination: "/app/automations/:taskId",
         permanent: false,
       },
       {
         source: "/craft/v1/tasks/:taskId/edit",
-        destination: "/app/scheduled-tasks/:taskId/edit",
+        destination: "/app/automations/:taskId/edit",
         permanent: false,
       },
       {
@@ -269,7 +298,7 @@ const nextConfig = {
         permanent: false,
       },
       {
-        source: "/craft/:path((?!v1/apps/oauth/callback$).*)",
+        source: "/craft/:path*",
         destination: "/app",
         permanent: false,
       },
@@ -492,6 +521,13 @@ module.exports = (phase) => {
                 destination: `${
                   process.env.MCP_INTERNAL_URL || "http://127.0.0.1:8090"
                 }/.well-known/oauth-protected-resource/:path*`,
+              },
+              // A deployment's reverse proxy sends /scim to the API server.
+              {
+                source: "/scim/:path*",
+                destination: `${
+                  process.env.INTERNAL_URL || "http://localhost:8080"
+                }/scim/:path*`,
               },
               ...(await nextConfig.rewrites()),
             ];

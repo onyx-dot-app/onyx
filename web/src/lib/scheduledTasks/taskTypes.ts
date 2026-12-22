@@ -1,9 +1,15 @@
-import type { ExternalAppType } from "@/lib/integrations/registry";
+import type {
+  AdvancedPayload,
+  ScheduledTaskListItem as TaskListView,
+  SchedulePreviewRequest,
+  ActionSettings,
+  TaskActionView,
+} from "@onyx-ai/shared/api";
 import type {
   ConnectionState,
   IntegrationKind,
   LinkValue,
-  PolicyValue,
+  EffectivePolicy,
 } from "@/lib/integrations/types";
 /**
  * Shared types for the Scheduled Tasks feature.
@@ -40,10 +46,6 @@ export interface DailyWeeklyPayload {
   weekdays: number[];
 }
 
-export interface AdvancedPayload {
-  cron: string;
-}
-
 export type EditorPayload =
   | IntervalPayload
   | DailyWeeklyPayload
@@ -73,7 +75,6 @@ export interface ScheduledRunSummary {
 export type TaskIntegrationProblemKind =
   | "needs_sign_in"
   | "needs_admin"
-  | "disabled"
   | "no_access"
   | "removed";
 
@@ -90,6 +91,7 @@ export interface TaskIntegrationProblem {
 export interface ScheduledTaskListItem {
   id: string;
   name: string;
+  prompt: string;
   /** The schedule in words, in the task time zone. */
   human_readable_schedule: string;
   /** RFC 5545 rule: a DTSTART line with a local time, then RRULE lines. */
@@ -101,11 +103,10 @@ export interface ScheduledTaskListItem {
   editor_mode: EditorMode;
   /** The editor mode and payload of the rule; null when the editor cannot
    * show it. */
-  editor_state: EditorState | null;
+  editor_state: TaskListView["editor_state"];
   status: ScheduledTaskStatus;
   next_run_at: string | null;
   last_run: ScheduledRunSummary | null;
-  integration_problems: TaskIntegrationProblem[];
   unviewed_run_count: number;
   created_at: string;
   updated_at: string;
@@ -130,6 +131,8 @@ export interface ScheduledTaskDetail {
   status: ScheduledTaskStatus;
   next_run_at: string | null;
   next_runs: string[];
+  /** When the dispatcher starts the next run; null when none is pending. */
+  pending_dispatch_at: string | null;
   last_run: ScheduledRunSummary | null;
   integration_problems: TaskIntegrationProblem[];
   integrations: TaskIntegrationLink[];
@@ -148,6 +151,11 @@ export interface ScheduledTaskCreateBody {
   integrations?: TaskIntegrationLink[];
 }
 
+export type SchedulePreviewBody = Omit<
+  SchedulePreviewRequest,
+  "editor_payload"
+> & { editor_payload: EditorPayload };
+
 export interface ScheduledTaskPatchBody {
   name?: string;
   prompt?: string;
@@ -162,14 +170,7 @@ export interface ScheduledTaskListResponse {
   items: ScheduledTaskListItem[];
 }
 
-export interface UnviewedTaskCountResponse {
-  count: number;
-}
-
-export interface TaskActionSettings {
-  default: LinkValue;
-  actions: Record<string, LinkValue>;
-}
+export type TaskActionSettings = Pick<ActionSettings, "default" | "actions">;
 
 /** An integration the task uses, with its action settings. */
 export interface TaskIntegrationLink {
@@ -177,16 +178,7 @@ export interface TaskIntegrationLink {
   action_settings: TaskActionSettings;
 }
 
-export interface TaskActionView {
-  key: string;
-  display_name: string;
-  description: string | null;
-  /** Null: the integration does not say. */
-  read_only: boolean | null;
-  integration_policy: PolicyValue;
-  /** A task Allow keeps the integration policy. */
-  locked: boolean;
-}
+export type { TaskActionView };
 
 /** An integration a task can use; mirrors ``TaskIntegrationView`` in the
  * backend. */
@@ -194,7 +186,6 @@ export interface TaskIntegrationView {
   id: number;
   name: string;
   kind: IntegrationKind;
-  app_type: ExternalAppType | null;
   status: {
     state: ConnectionState;
     reason: string | null;

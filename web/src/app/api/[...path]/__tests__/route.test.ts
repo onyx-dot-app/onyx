@@ -66,3 +66,59 @@ describe("API proxy route", () => {
     }
   );
 });
+
+describe("development fixture routing", () => {
+  const marketplace = "00000000-0000-0000-0000-000019861001";
+
+  beforeEach(() => {
+    jest.replaceProperty(process, "env", {
+      ...process.env,
+      NODE_ENV: "development",
+    });
+  });
+
+  it.each([marketplace, "9860000100", "dev-file-4"])(
+    "forwards browser downloads named %s",
+    async (filename) => {
+      const path = [
+        "chat",
+        "sessions",
+        "real",
+        "browser",
+        "downloads",
+        filename,
+      ];
+      const fetchSpy = jest
+        .spyOn(global, "fetch")
+        .mockResolvedValue(new Response("attachment"));
+      const response = await route.GET(
+        new NextRequest("http://localhost:3000/api/" + path.join("/")),
+        { params: Promise.resolve({ path }) }
+      );
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(await response.text()).toBe("attachment");
+    }
+  );
+
+  it.each([
+    `marketplaces/${marketplace}/sync`,
+    `plugins/${marketplace}/enabled`,
+    "chat/delete-chat-session/dev-chat-1",
+    "user/projects/file/dev-file-4",
+    "scheduled-tasks/dev-task-1/run-now",
+    "integrations/9860000010/configuration",
+    "persona/9860000020/share",
+  ])("keeps writes to %s local", async (endpoint) => {
+    const fetchSpy = jest
+      .spyOn(global, "fetch")
+      .mockResolvedValue(new Response());
+    const response = await route.POST(
+      new NextRequest("http://localhost:3000/api/" + endpoint, {
+        method: "POST",
+      }),
+      { params: Promise.resolve({ path: endpoint.split("/") }) }
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(response.status).toBe(409);
+  });
+});

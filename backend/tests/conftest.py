@@ -17,11 +17,6 @@ from contextlib import contextmanager  # noqa: E402
 
 import pytest  # noqa: E402
 
-from onyx.utils.variable_functionality import (  # noqa: E402
-    fetch_versioned_implementation,
-    global_version,
-)
-
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_runtestloop(session: pytest.Session) -> None:  # noqa: ARG001
@@ -33,6 +28,12 @@ def pytest_runtestloop(session: pytest.Session) -> None:  # noqa: ARG001
 def _ee_enabled() -> Generator[None, None, None]:
     """Enables EE mode, then restores the previous EE state and clears the
     versioned-implementation cache so state doesn't leak between tests."""
+    # Integration tests configure the server before app_configs loads.
+    from onyx.utils.variable_functionality import (
+        fetch_versioned_implementation,
+        global_version,
+    )
+
     was_ee = global_version.is_ee_version()
     global_version.set_ee()
     fetch_versioned_implementation.cache_clear()
@@ -64,7 +65,7 @@ def enterprise_audit(
     from ee.onyx.utils import tier
     from onyx.server.settings.models import Tier
 
-    monkeypatch.setattr(tier, "get_tier", lambda tenant_id=None: Tier.ENTERPRISE)  # noqa: ARG005
+    monkeypatch.setattr(tier, "get_tier", lambda: Tier.ENTERPRISE)
     monkeypatch.setattr(ee_audit, "record_event", lambda *_args: None)
     monkeypatch.setattr(ee_credential_audit, "record_event", lambda *_args: None)
     ee_audit._tier_cache.clear()

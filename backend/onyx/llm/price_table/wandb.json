@@ -65,8 +65,8 @@
       "attachment": true,
       "cost": {
         "cache_read": 0.15,
-        "input": 0.4,
-        "output": 3
+        "input": 0.2,
+        "output": 1.25
       },
       "family": "qwen",
       "limit": {
@@ -87,6 +87,35 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-08-14",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "Qwen/Qwen4-35B-A3B": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.003,
+        "input": 0.06,
+        "output": 0.36
+      },
+      "family": "qwen",
+      "limit": {
+        "context": 1048576,
+        "output": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Qwen4 35B A3B",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-04",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -115,6 +144,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2025-08-21",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -122,9 +152,9 @@
     "deepseek-ai/DeepSeek-V4-Flash-0731": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.05,
-        "input": 0.13,
-        "output": 0.27
+        "cache_read": 0.015,
+        "input": 0.06,
+        "output": 0.18
       },
       "family": "deepseek-flash",
       "limit": {
@@ -151,7 +181,7 @@
       "attachment": false,
       "cost": {
         "cache_read": 0.044,
-        "input": 1.31,
+        "input": 1.27,
         "output": 3.96
       },
       "family": "deepseek-pro",
@@ -209,7 +239,7 @@
       "cost": {
         "cache_read": 0.006,
         "input": 0.3,
-        "output": 1.2
+        "output": 0.6
       },
       "family": "deepseek-flash",
       "limit": {
@@ -229,6 +259,35 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-10-17",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "deepseek-ai/DeepSeek-V4.1-Flash-1214": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.003,
+        "input": 0.15,
+        "output": 0.6
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "DeepSeek V4.1 Flash 1214",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-14",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -461,6 +520,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-06-04",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -468,9 +528,9 @@
     "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.04,
-        "input": 0.07,
-        "output": 0.2
+        "cache_read": 0.01,
+        "input": 0.05,
+        "output": 0.16
       },
       "family": "nemotron-lightning",
       "limit": {
@@ -583,7 +643,7 @@
       "attachment": false,
       "cost": {
         "cache_read": 0.04,
-        "input": 0.3,
+        "input": 0.26,
         "output": 1
       },
       "family": "beam",
@@ -630,7 +690,7 @@
       "name": "GLM 5.2",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2026-06-13",
+      "release_date": "2026-06-16",
       "structured_output": true,
       "temperature": true,
       "tool_call": true

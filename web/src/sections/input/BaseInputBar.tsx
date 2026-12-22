@@ -16,13 +16,12 @@ import {
 import { useTranslations } from "next-intl";
 import { getPastedFilesIfNoText } from "@/lib/clipboard";
 import type { CaretText } from "@/lib/contentEditable";
-import PasteTilePopover from "@/sections/input/PasteTilePopover";
+import { PasteTiles, TaskBoxes } from "@/lib/chat/components";
 import { cn } from "@opal/utils";
 import { firstStrongTextDir } from "@/lib/rehypeDirection";
 import { Disabled } from "@opal/core";
-import { Button, Text } from "@opal/components";
+import { Button, Text, ShadowDiv } from "@opal/components";
 import { SvgArrowUp, SvgLoader, SvgStop } from "@opal/icons";
-import Keycap from "@/refresh-components/Keycap";
 import { useContentEditable } from "@/hooks/useContentEditable";
 import QueuedMessageBar from "@/sections/input/QueuedMessageBar";
 import { handleInputNavKeys } from "@/sections/input/inputBarKeys";
@@ -127,6 +126,10 @@ const BaseInputBar = memo(
       handleTileMouseDown,
       handleTileClick,
       handleTileKeyDown,
+      pasteTiles,
+      taskBoxes,
+      toggleTask,
+      removeTile,
       tilePopover,
       dismissTilePopover,
       updateTileText,
@@ -272,14 +275,28 @@ const BaseInputBar = memo(
         )}
         <div
           className={cn(
-            "w-full flex flex-col shadow-box-01 bg-background-neutral-00",
+            // The bar clips its content to its rounded box: the scroll shadow
+            // of the input is a rectangle.
+            "w-full flex flex-col shadow-box-01 bg-background-neutral-00 overflow-hidden",
             noBottomRounding ? "rounded-t-16 rounded-b-none" : "rounded-16"
           )}
         >
           {/* Slot owns its own padding so it can animate (e.g. collapse). */}
           {topSlot}
 
-          <div ref={inputWrapperRef} className="flex-1 overflow-hidden">
+          {/* The padding scrolls with the text, so a long message runs to
+              the edge of the bar and fades there. */}
+          <ShadowDiv
+            scrollContainerRef={inputWrapperRef}
+            variant={{ top: "shadow", bottom: "mask" }}
+            shadowHeight={4}
+            containerClassName="flex-1"
+            className="relative px-3 pb-2 pt-3 overscroll-contain"
+            style={{
+              scrollbarWidth: "thin",
+              scrollbarColor: "var(--border-02) transparent",
+            }}
+          >
             <div
               ref={inputRef}
               contentEditable={!disabled}
@@ -300,15 +317,10 @@ const BaseInputBar = memo(
               onFocus={onFocus}
               onBlur={() => queueNav.setHighlightedId(null)}
               className={cn(
-                "w-full h-full min-h-[44px] outline-hidden bg-transparent",
-                "whitespace-pre-wrap wrap-break-word overscroll-contain",
-                "overflow-y-auto px-3 pb-2 pt-3"
+                "w-full min-h-full h-fit outline-hidden bg-transparent",
+                "whitespace-pre-wrap wrap-break-word"
               )}
               tabIndex={disabled ? -1 : 0}
-              style={{
-                scrollbarWidth: "thin",
-                scrollbarColor: "var(--border-02) transparent",
-              }}
               role="textbox"
               aria-label={t("baseInputBar.input.ariaLabel")}
               aria-multiline={true}
@@ -321,28 +333,22 @@ const BaseInputBar = memo(
               onMouseDown={handleTileMouseDown}
               onClick={handleTileClick}
             />
-          </div>
+            <TaskBoxes
+              boxes={taskBoxes}
+              onToggle={toggleTask}
+              disabled={disabled}
+            />
+          </ShadowDiv>
 
           <div className="flex justify-between items-center w-full p-1 min-h-[40px]">
             <div className="flex flex-row items-center gap-2">
               {bottomLeftSlot}
-              {pasteExpandHintVisible ? (
+              {pasteExpandHintVisible && (
                 <div className="flex items-center gap-1 select-none">
                   <Text font="secondary-body" color="text-02">
                     {t("baseInputBar.pasteExpandHint.text")}
                   </Text>
                 </div>
-              ) : (
-                !message &&
-                queueEnabled &&
-                queue.length > 0 && (
-                  <div className="flex items-center gap-1 select-none">
-                    <Keycap>↑</Keycap>
-                    <Text font="secondary-body" color="text-02">
-                      {t("baseInputBar.queuedMessagesHint.text")}
-                    </Text>
-                  </div>
-                )
               )}
             </div>
             <div className="flex flex-row items-center gap-1">
@@ -393,15 +399,15 @@ const BaseInputBar = memo(
             </div>
           </div>
         </div>
-        {tilePopover && (
-          <PasteTilePopover
-            text={tilePopover.text}
-            tileElement={tilePopover.tile}
-            onDismiss={dismissTilePopover}
-            onTextChange={updateTileText}
-            onExpand={() => expandTile(tilePopover.tile)}
-          />
-        )}
+        <PasteTiles
+          tiles={pasteTiles}
+          openTile={tilePopover?.tile ?? null}
+          onRemove={removeTile}
+          onTextChange={updateTileText}
+          onExpand={expandTile}
+          onDismiss={dismissTilePopover}
+          disabled={disabled}
+        />
       </Disabled>
     );
   })

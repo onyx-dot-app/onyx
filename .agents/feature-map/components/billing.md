@@ -12,10 +12,30 @@ backends.
 
 ## User experience
 
-- **An admin with no subscription** opens Plans & Billing, picks Business or
-  Enterprise, and goes to Stripe checkout. On return, the page claims the license
-  and shows the plan, renewal date and seat use. A "manage subscription" link
-  opens the Stripe customer portal.
+- **A self-hosted admin with no subscription and no license** opens Plans &
+  Billing and sees the Enterprise plan with a Contact Sales button. The page
+  offers no checkout. Sales gives a license.
+- **An admin with a subscription** sees the Enterprise plan, renewal date and
+  seat use. "Manage Plan" opens the Stripe customer portal.
+- **A self-hosted admin whose Stripe-billed license expired** sees "Renew Plan"
+  (`web/src/lib/billing/types.ts:canRenewSubscription`). It opens a checkout form
+  for seats and billing period. On return from Stripe, the page claims the
+  license. The control plane refuses a tenant whose subscription ended more than
+  14 days ago, and the page shows its message. "Update Seats" is off until the
+  license is live again. Checkout needs a signed license that names a tenant:
+  the instance and the cloud proxy both refuse a request with none.
+- **A cloud tenant in a trial** sees Contact Sales and no "Update Seats". "Manage
+  Plan" shows only when a card is saved (`payment_method_enabled`), so the admin
+  can remove the card or cancel before Stripe charges it at trial end.
+- **A cloud tenant with no live subscription** gets `{subscribed: false}` from
+  the control plane, whether its subscription was cancelled, is past due or
+  unpaid, or its trial ended unpaid. The web cannot tell these apart
+  (`web/src/lib/billing/types.ts:mayResubscribe`), so the lock page shows
+  Resubscribe and Contact Sales, and the plans view shows "Renew Plan" and
+  Contact Sales. The control plane decides: a tenant that paid before gets a
+  checkout, the unpaid invoice or the card update page, and one that never paid
+  gets a 403 whose message the page shows. The lock page reads billing only for
+  an admin. Other members are told to ask one.
 - **An air-gapped admin** enters a signed license key in the activation card. The
   upload needs no network access.
 - **An admin who changes the seat count** cannot set it below the seats in use. A
@@ -33,10 +53,12 @@ backends.
   outside the allowlist get 402 `seat_limit_exceeded` until an admin removes
   users or buys seats. Adding a user past the limit fails.
 - **On cloud**, adding a user past the seat count bills one more seat through
-  Stripe. A declined card blocks the add. A trial tenant can end its trial early
-  once it has a payment method. A tenant whose subscription lapsed gets 402
+  Stripe. A declined card blocks the add. A trial tenant sees its trial end date
+  and a Contact Sales button. A tenant whose subscription lapsed gets 402
   `SUBSCRIPTION_INACTIVE` outside the allowed prefixes: auth, health, `/me`,
   settings and billing ([[#recovery-paths-reachable]]).
+  Its lock page offers Resubscribe and Contact Sales, and the control plane
+  refuses the checkout of a tenant that never paid.
 - **When a self-hosted instance cannot reach Stripe**, the page shows a "Connect
   to Stripe" retry. The page stops fetching billing information for an hour, or
   until the admin clicks the retry.
@@ -72,11 +94,10 @@ Its neighbours own:
 
 **Who talks to Stripe.** The control plane owns checkout, the portal and the
 webhooks. Self-hosted code never calls Stripe. Cloud code calls the Stripe SDK
-only to set the seat quantity: when a user is added
+only to set the seat quantity: up when a write takes a seat
 (`backend/ee/onyx/server/tenants/billing.py:attempt_seat_billing_increase`), and
-after an admin invites users or removes an invited user
-(`backend/ee/onyx/server/tenants/billing.py:register_tenant_users`, called from
-`backend/onyx/server/manage/users.py`).
+down when a member is deactivated or leaves
+(`backend/ee/onyx/server/tenants/billing.py:release_seats`).
 
 ```
 self-hosted  /admin/billing/* and /license/claim
@@ -122,18 +143,31 @@ renewal therefore lands with no admin action. `get_license_status` derives the
 status from `expires_at` and the grace end. `build_license_metadata` gives the
 cache entry a TTL that ends at the next status boundary.
 
-**Tier resolution.** `backend/ee/onyx/utils/tier.py:get_tier` returns:
-- self-hosted: the license `customer_tier`. No license, or `GATED_ACCESS`, is
+**Tier resolution.** `backend/ee/onyx/utils/tier.py:get_tier` returns
+`ENTERPRISE` for every paid deployment. The control plane and old licenses
+still send the `customer_tier` value `BUSINESS`, and it maps to `ENTERPRISE`.
+- self-hosted: `ENTERPRISE` with a license. No license, or `GATED_ACCESS`, is
   `COMMUNITY`.
-- cloud: the tier cached in Redis, or a lazy fetch from the control plane. The
-  public schema is `BUSINESS`.
+- cloud: `ENTERPRISE`, with no lookup. The control plane's tier push
+  (`/tenants/tier-update`) still writes the Redis entry for API pods of an
+  older version, and it drops the billing snapshot.
 
 **Seats.** `backend/ee/onyx/db/license.py:get_used_seats` counts live.
 Self-hosted counts active users except external-permission users, service
-accounts and the anonymous user. Cloud counts `UserTenantMapping` rows. User
-creation calls `backend/onyx/auth/users.py:enforce_seat_limit`. On self-hosted,
-it checks the license, and no license means no limit. On cloud,
-`enforce_cloud_seat_limit` bills the extra seat, and trial tenants skip it.
+accounts and the anonymous user. User creation calls
+`backend/onyx/auth/users.py:enforce_seat_limit`, which checks the license, and
+no license means no limit. On cloud a tenant holds one seat for each active
+user whose address has an active `UserTenantMapping` row
+(`backend/ee/onyx/db/user_tenant_mapping.py:get_tenant_count`). An invitation
+holds no seat, and inviting makes no billing call. The write that makes a
+person a member bills the seat: user creation
+(`backend/ee/onyx/server/tenants/billing.py:bill_new_user_seat`), an accepted
+invitation and a SCIM write
+(`backend/ee/onyx/server/scim/tenant_membership.py`), and a reactivation
+(`backend/ee/onyx/server/tenants/billing.py:bill_reactivated_seat`). A
+deactivation gives the seat back and keeps spare seats that were set on the
+billing page. Trial tenants are charged nothing and their Stripe quantity
+follows their seats. Billing that cannot be read refuses the seat.
 
 **Blocking a lapsed deployment.**
 
@@ -141,6 +175,7 @@ it checks the license, and no license means no limit. On cloud,
 |---|---|---|---|
 | Self-hosted | `license_enforcement_middleware` | `GATED_ACCESS`, or used seats above seats | `LICENSE_ENFORCEMENT_ALLOWED_PREFIXES` |
 | Cloud | `tenant_id_middleware` | tenant in the `gated_tenants` Redis set, which the control plane writes | `MULTI_TENANT_GATING_ALLOWED_PREFIXES` |
+| Playground, read-only week | `tenant_id_middleware` | tenant in the `read_only_tenants` Redis set, for any method but `GET`, `HEAD`, `OPTIONS` | `READ_ONLY_ALLOWED_WRITES` |
 
 The web client blocks pages separately, through
 `web/src/components/GatedContentWrapper.tsx:ALLOWED_GATED_PATHS`.
@@ -189,16 +224,14 @@ deletes the custom analytics script and both logo files.
    `backend/ee/onyx/server/settings/api.py:apply_license_status_to_settings`
    fails closed, so the UI hides paid features.
    `backend/ee/onyx/utils/tier.py:get_tier` returns `COMMUNITY` on a self-hosted
-   DB error and `BUSINESS`, the cloud floor, on a cloud Redis or control-plane
-   error. Cloud gating
+   DB error. Cloud gating
    (`backend/ee/onyx/server/tenants/product_gating.py:is_tenant_gated`) also
    fails open. Do not
    make a request blocker fail closed on a transient error.
 2. `no-tier-license-is-enterprise` **A license with no `customer_tier` resolves to
    `ENTERPRISE`.** `backend/ee/onyx/utils/tier.py:tier_from_license_metadata`
    does this for licenses issued
-   before the field existed. An unknown cloud tier resolves to `BUSINESS`
-   (`_cloud_tier`). The two defaults differ on purpose.
+   before the field existed.
 3. `recovery-paths-reachable` **Keep every recovery path reachable while
    gated.** The self-hosted
    `backend/ee/onyx/configs/license_enforcement_config.py:LICENSE_ENFORCEMENT_ALLOWED_PREFIXES`
@@ -222,9 +255,13 @@ deletes the custom analytics script and both logo files.
    `get_used_seats` query. Change both together.
 6. `seat-lock-before-write` **A check followed by a user write must hold the seat
    lock.** Call `backend/onyx/auth/users.py:enforce_seat_limit_locked` on the
-   session that writes the user. It takes
-   `backend/ee/onyx/db/license.py:acquire_seat_lock` until commit. Without it, two concurrent signups
-   can both pass the check.
+   session that writes the user. On self-hosted it takes
+   `backend/ee/onyx/db/license.py:acquire_seat_lock` on that session until
+   commit. Without it, two concurrent signups can both pass the check. On cloud
+   every seat write takes the lock on the catalog database, because the
+   tenant's own database can be another one: a catalog session takes
+   `acquire_seat_lock`, and a tenant session takes
+   `backend/ee/onyx/db/license.py:hold_seat_lock`.
 7. `paid-rows-join-downgrade` **A paid feature whose rows keep taking effect must
    join the downgrade.** After a downgrade, the tier gate refuses the feature's
    admin route, so an admin cannot turn off what is left. Add the rows to
@@ -282,9 +319,6 @@ deletes the custom analytics script and both logo files.
   `delete_license`, `refresh_license_cache_endpoint` and `downgrade_to_community`
   do not call `invalidate_billing_info_cache`. The admin page can show the old
   plan for up to 5 minutes.
-- **Cloud billing uses two API paths.** The web client calls `/api/tenants` on
-  cloud for most billing calls, but `end-trial` uses `/api/admin/billing`
-  (`web/src/lib/billing/svc.ts:endTrial`).
 
 ---
 
@@ -351,6 +385,6 @@ deletes the custom analytics script and both logo files.
 - Downgrade: the `test_community_downgrade*` tests in
   `backend/tests/external_dependency_unit/ee/onyx/db/`.
 - No Playwright test covers checkout. By hand: on a self-hosted build with no
-  license, open the billing page and start checkout. It must redirect to Stripe.
+  license, open the billing page. It must show Contact Sales and no checkout.
   Paste a license into the activation card and confirm that `GET /api/license`
   shows it.

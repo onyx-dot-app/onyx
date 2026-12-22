@@ -1,5 +1,5 @@
-"""The spending limits admin API end to end: cards round-trip, invalid cards are
-rejected, a group's per-member limit on one model blocks only that model in a
+"""The spending limits admin API end to end: limits are added, changed and
+removed one at a time, invalid limits are rejected, a group's per-member limit on one model blocks only that model in a
 chat turn, and the effective-limits view names where each budget comes from."""
 
 import os
@@ -13,9 +13,11 @@ from sqlalchemy import select
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import ModelConfiguration, UserUsage
 from onyx.llm.override_models import LLMOverride
-from tests.common.models import CI_OPENAI_MODEL
+from tests.integration.common_utils.constants import API_SERVER_URL
+from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
+from tests.integration.common_utils.managers.mock_llm import MOCK_LLM_MODEL_NAME
 from tests.integration.common_utils.managers.spending_limits import (
     SpendingLimitsManager,
 )
@@ -31,14 +33,16 @@ pytestmark = pytest.mark.skipif(
 # Drain thread flushes usage on a ~2s interval; give it generous headroom.
 _USAGE_TIMEOUT_SECONDS = 45
 _TINY_COST_CENTS = 0.001
-_SECOND_MODEL = "gpt-5-mini"
+_SECOND_MODEL = "mock-model-second"
 
 
 @pytest.fixture
 def clear_workspace_cards(admin_user: DATestUser) -> Generator[None, None, None]:
     yield
-    for path in ("workspace/pool", "workspace/per-user"):
-        SpendingLimitsManager.set_card(path, [], admin_user)
+    everything = SpendingLimitsManager.get_all(admin_user)
+    for card in (everything.workspace_pool, everything.workspace_per_user):
+        for limit in card.limits:
+            SpendingLimitsManager.delete_limit(limit.id, admin_user).raise_for_status()
 
 
 def _model_configuration_id(provider_id: int, name: str) -> int:
@@ -65,59 +69,86 @@ def _wait_for_model_usage(model_configuration_id: int) -> None:
     raise AssertionError("the usage recorder never landed a row for the model")
 
 
-def test_cards_round_trip_and_reject_invalid_limits(
+def test_limits_round_trip_and_reject_invalid_limits(
     admin_user: DATestUser,
     clear_workspace_cards: None,  # noqa: ARG001
 ) -> None:
     provider = LLMProviderManager.create(user_performing_action=admin_user)
     model_id = provider.model_configuration_ids[0]
+    path = "workspace/per-user"
 
-    card = SpendingLimitsManager.set_card(
-        "workspace/per-user",
-        [
-            {"period": "DAILY", "cost_budget_cents": 500},
-            {
-                "period": "MONTHLY",
-                "token_budget": 2_000,
-                "model_configuration_id": model_id,
-            },
-            {"period": "MONTHLY", "action": "ALERT_ONLY", "threshold_percent": 80},
-        ],
+    SpendingLimitsManager.add_limit(
+        path, {"period": "DAILY", "cost_budget_cents": 500}, admin_user
+    )
+    SpendingLimitsManager.add_limit(
+        path,
+        {
+            "period": "MONTHLY",
+            "token_budget": 2_000,
+            "model_configuration_ids": [model_id],
+        },
+        admin_user,
+    )
+    card = SpendingLimitsManager.add_limit(
+        path,
+        {"period": "MONTHLY", "action": "ALERT_ONLY", "threshold_percent": 80},
         admin_user,
     )
     assert card.enabled
-    assert {(limit.period, limit.model_configuration_id) for limit in card.limits} == {
-        ("DAILY", None),
-        ("MONTHLY", model_id),
-        ("MONTHLY", None),
-    }
-    model_limit = next(limit for limit in card.limits if limit.model_configuration_id)
-    assert model_limit.model_name is not None
+    assert sorted(
+        (limit.period, tuple(limit.model_configuration_ids)) for limit in card.limits
+    ) == [("DAILY", ()), ("MONTHLY", ()), ("MONTHLY", (model_id,))]
+    model_limit = next(limit for limit in card.limits if limit.model_names)
+    daily = next(limit for limit in card.limits if limit.period == "DAILY")
 
-    everything = SpendingLimitsManager.get_all(admin_user)
-    assert len(everything.workspace_per_user.limits) == 3
-
-    duplicate = SpendingLimitsManager.put_card(
-        "workspace/pool",
-        [
-            {"period": "DAILY", "cost_budget_cents": 500},
-            {"period": "DAILY", "token_budget": 10},
-        ],
-        admin_user,
+    changed = SpendingLimitsManager.patch_limit(
+        daily.id, {"period": "WEEKLY", "token_budget": 900}, admin_user
     )
-    assert duplicate.status_code == 422
+    changed.raise_for_status()
+    weekly = next(
+        limit for limit in changed.json()["limits"] if limit["id"] == daily.id
+    )
+    assert weekly["period"] == "WEEKLY"
+    assert weekly["cost_budget_cents"] is None
+    assert weekly["token_budget"] == 900
 
-    unknown_model = SpendingLimitsManager.put_card(
+    card = SpendingLimitsManager.set_card_enabled(path, False, admin_user)
+    assert not card.enabled
+    assert len(card.limits) == 3
+    assert SpendingLimitsManager.set_card_enabled(path, True, admin_user).enabled
+
+    SpendingLimitsManager.delete_limit(model_limit.id, admin_user).raise_for_status()
+    everything = SpendingLimitsManager.get_all(admin_user)
+    assert len(everything.workspace_per_user.limits) == 2
+
+    duplicate = SpendingLimitsManager.post_limit(
+        path, {"period": "WEEKLY", "cost_budget_cents": 10}, admin_user
+    )
+    assert duplicate.status_code == 409
+
+    unknown_model = SpendingLimitsManager.post_limit(
         "workspace/pool",
-        [{"period": "DAILY", "cost_budget_cents": 500, "model_configuration_id": -1}],
+        {"period": "DAILY", "token_budget": 500, "model_configuration_ids": [-1]},
         admin_user,
     )
     assert unknown_model.status_code == 400
 
-    percentage_block = SpendingLimitsManager.put_card(
+    # The mock model has no catalog price, so a cost budget on it can never trip.
+    assert model_id in everything.unpriced_model_configuration_ids
+    unpriced = SpendingLimitsManager.post_limit(
         "workspace/pool",
-        [{"period": "DAILY", "threshold_percent": 50}],
+        {
+            "period": "DAILY",
+            "cost_budget_cents": 500,
+            "model_configuration_ids": [model_id],
+        },
         admin_user,
+    )
+    assert unpriced.status_code == 400
+    assert "cost override" in unpriced.json()["detail"]
+
+    percentage_block = SpendingLimitsManager.post_limit(
+        "workspace/pool", {"period": "DAILY", "threshold_percent": 50}, admin_user
     )
     assert percentage_block.status_code == 422
 
@@ -128,7 +159,17 @@ def test_group_member_model_limit_blocks_only_that_model(
     provider = LLMProviderManager.create(
         user_performing_action=admin_user, model_names=[_SECOND_MODEL]
     )
-    limited_model = _model_configuration_id(provider.id, CI_OPENAI_MODEL)
+    limited_model = _model_configuration_id(provider.id, MOCK_LLM_MODEL_NAME)
+    # The mock model has no catalog price, so an admin price gives it a cost.
+    client.post(
+        f"{API_SERVER_URL}/admin/cost-overrides",
+        json={
+            "model_configuration_id": limited_model,
+            "input_cost_per_mtok": 1.0,
+            "output_cost_per_mtok": 1.0,
+        },
+        headers=admin_user.headers,
+    ).raise_for_status()
     member = UserManager.create(name=f"spending_limit_member_{uuid4().hex[:8]}")
     group = UserGroupManager.create(
         user_performing_action=admin_user, user_ids=[member.id]
@@ -136,15 +177,13 @@ def test_group_member_model_limit_blocks_only_that_model(
     UserGroupManager.wait_for_sync(
         user_performing_action=admin_user, user_groups_to_check=[group]
     )
-    SpendingLimitsManager.set_card(
+    SpendingLimitsManager.add_limit(
         f"groups/{group.id}/per-member",
-        [
-            {
-                "period": "DAILY",
-                "cost_budget_cents": _TINY_COST_CENTS,
-                "model_configuration_id": limited_model,
-            }
-        ],
+        {
+            "period": "DAILY",
+            "cost_budget_cents": _TINY_COST_CENTS,
+            "model_configuration_ids": [limited_model],
+        },
         admin_user,
     )
 
@@ -181,6 +220,6 @@ def test_group_member_model_limit_blocks_only_that_model(
 
     effective = SpendingLimitsManager.get_effective(member.id, admin_user)
     assert [
-        (limit.model_configuration_id, limit.scope, limit.user_group_id)
+        (limit.model_configuration_ids, limit.scope, limit.user_group_id)
         for limit in effective.allowances
-    ] == [(limited_model, "user_group_member", group.id)]
+    ] == [([limited_model], "user_group_member", group.id)]

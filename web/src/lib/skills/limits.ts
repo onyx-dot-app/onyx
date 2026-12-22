@@ -5,14 +5,10 @@
  * Pairs with `backend/onyx/skills/limits.py` and `backend/onyx/db/skill_limit.py`.
  */
 
+import type { SkillUsage } from "@onyx-ai/shared/api";
 import { FetchError } from "@/lib/fetcher";
 
 export const SKILL_LIMIT_EXCEEDED = "SKILL_LIMIT_EXCEEDED";
-
-export interface SkillUsage {
-  bytes: number;
-  files: number;
-}
 
 /** The `skill_limit` field of a 413 SKILL_LIMIT_EXCEEDED response: the acting
  * user's usage after the change and the limits. */

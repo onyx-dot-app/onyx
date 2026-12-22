@@ -1,10 +1,15 @@
 import json
-import os
 from typing import Any
 from uuid import uuid4
 
+from onyx.llm.constants import LlmProviderNames
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
+from tests.integration.common_utils.managers.mock_llm import (
+    MOCK_IMAGE_MODEL_NAME,
+    MOCK_LLM_API_KEY,
+    mock_llm_api_base,
+)
 from tests.integration.common_utils.test_models import DATestImageModel, DATestUser
 
 
@@ -27,8 +32,8 @@ class ImageModelManager:
     @staticmethod
     def create(
         user_performing_action: DATestUser,
-        model_name: str = "gpt-image-2.5-flare",
-        provider: str = "openai",
+        model_name: str = MOCK_IMAGE_MODEL_NAME,
+        provider: str = LlmProviderNames.OPENAI_COMPATIBLE,
         api_key: str | None = None,
         api_base: str | None = None,
         api_version: str | None = None,
@@ -37,7 +42,11 @@ class ImageModelManager:
         is_default: bool = False,
         provider_name: str | None = None,
     ) -> DATestImageModel:
-        """A new LLM provider whose only selected model is this image model."""
+        """A new LLM provider whose only selected model is this image model. By
+        default, the provider is the mock LLM server, which returns one fixed
+        image for each request."""
+        if api_base is None and provider == LlmProviderNames.OPENAI_COMPATIBLE:
+            api_base = mock_llm_api_base()
         response = client.put(
             f"{API_SERVER_URL}/admin/llm/provider?is_creation=true",
             json={
@@ -46,7 +55,7 @@ class ImageModelManager:
                 "api_key": (
                     api_key
                     if api_key is not None or custom_config is not None
-                    else os.environ["OPENAI_API_KEY"]
+                    else MOCK_LLM_API_KEY
                 ),
                 "api_key_changed": True,
                 "api_base": api_base,

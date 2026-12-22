@@ -38,7 +38,6 @@ const DEFAULT_API_BASE_OPENAI = "https://api.portkey.ai/v1";
 const DEFAULT_API_BASE_ANTHROPIC = "https://api.portkey.ai";
 const DEFAULT_API_MODE: PortkeyApiMode = "chat_completions";
 const PORTKEY_API_MODE_KEY = "portkey_api_mode";
-const DEFAULT_DISPLAY_NAME = "Portkey Gateway";
 
 const KNOWN_DEFAULT_BASES = new Set<string>([
   DEFAULT_API_BASE_OPENAI,
@@ -82,12 +81,10 @@ interface PortkeyModalValues extends BaseLLMFormValues {
 
 interface PortkeyModalInternalsProps {
   existingLlmProvider: LLMProviderView | undefined;
-  isOnboarding: boolean;
 }
 
 function PortkeyModalInternals({
   existingLlmProvider,
-  isOnboarding,
 }: PortkeyModalInternalsProps) {
   const t = useTranslations("admin.languageModels.modals");
   const formikProps = useFormikContext<PortkeyModalValues>();
@@ -181,12 +178,8 @@ function PortkeyModalInternals({
         subDescription={markdown(t("portkey.apiKeyField.description"))}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField />
 
       <InputDivider />
       <ModelSelectionField
@@ -195,12 +188,8 @@ function PortkeyModalInternals({
         emptyMessage={t("portkey.models.empty.description")}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </>
   );
 }
@@ -220,7 +209,6 @@ export default function PortkeyModal({
   const onClose = () => onOpenChange?.(false);
 
   const baseValues = useInitialValues(
-    isOnboarding,
     LLMProviderName.PORTKEY,
     existingLlmProvider
   ) as PortkeyModalValues;
@@ -235,10 +223,6 @@ export default function PortkeyModal({
     ...baseValues,
     custom_config: { [PORTKEY_API_MODE_KEY]: initialMode },
     api_base: baseValues.api_base || defaultBaseForMode(initialMode),
-    name:
-      !isOnboarding && !baseValues.name
-        ? DEFAULT_DISPLAY_NAME
-        : baseValues.name,
   };
 
   const validationSchema = buildValidationSchema(t, isOnboarding, {
@@ -280,10 +264,7 @@ export default function PortkeyModal({
         });
       }}
     >
-      <PortkeyModalInternals
-        existingLlmProvider={existingLlmProvider}
-        isOnboarding={isOnboarding}
-      />
+      <PortkeyModalInternals existingLlmProvider={existingLlmProvider} />
     </ModalWrapper>
   );
 }

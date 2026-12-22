@@ -375,7 +375,29 @@ export const CREDENTIAL_SPECS = {
   }),
   slack: defineCredentialSpec({
     brandName: "Slack",
-    fields: { slack_bot_token: secret("botToken") },
+    fields: {
+      slack_bot_token: secret("botToken"),
+      slack_admin_token: secret("orgAdminToken", {
+        hint: { key: "slackOrgAdminToken" },
+      }),
+    },
+    methods: [
+      {
+        value: "bot_token",
+        label: "botToken",
+        description: "slackBotToken",
+        fields: ["slack_bot_token"],
+      },
+      {
+        // Slack Enterprise Grid only: the admin token adds the bot to every
+        // private channel in scope.
+        value: "org_admin",
+        label: "botAndOrgAdminTokens",
+        description: "slackOrgAdmin",
+        showDescription: true,
+        fields: ["slack_bot_token", "slack_admin_token"],
+      },
+    ],
   }),
   bookstack: defineCredentialSpec({
     brandName: "Bookstack",
@@ -465,6 +487,15 @@ export const CREDENTIAL_SPECS = {
   linear: defineCredentialSpec({
     brandName: "Linear",
     fields: { linear_api_key: secret("apiToken") },
+  }),
+  dealcloud: defineCredentialSpec({
+    brandName: "DealCloud",
+    fields: {
+      dealcloud_client_id: text("clientId"),
+      dealcloud_api_key: secret("apiKey", {
+        hint: { key: "dealcloudApiKey" },
+      }),
+    },
   }),
   hubspot: defineCredentialSpec({
     brandName: "HubSpot",

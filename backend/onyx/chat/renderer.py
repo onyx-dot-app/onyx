@@ -24,16 +24,11 @@ from onyx.chat.models import (
     ToolApprovalDenial,
     ToolAutoApproval,
 )
+from onyx.chat.research_models import ResearchAgentCallResult
 from onyx.chat.response import tool_arguments_for_display
 from onyx.configs.app_configs import INTEGRATION_TESTS_MODE
 from onyx.context.search.models import SearchDocsResponse
 from onyx.db.enums import QuestionAnsweredVia, QuestionOutcome
-from onyx.deep_research.models import ResearchAgentCallResult
-from onyx.deep_research.tool_definitions import (
-    GENERATE_PLAN_TOOL_NAME,
-    GENERATE_REPORT_TOOL_NAME,
-    RESEARCH_AGENT_TOOL_NAME,
-)
 from onyx.llm.models import (
     AssistantMessage,
     GenerationContentEvent,
@@ -41,6 +36,7 @@ from onyx.llm.models import (
     TextDeltaEvent,
     ThinkingContent,
     ThinkingDeltaEvent,
+    ThinkingStartEvent,
     ToolCall,
     ToolCallEndEvent,
     ToolCallStartEvent,
@@ -53,6 +49,7 @@ from onyx.server.query_and_chat import streaming_models as packets
 from onyx.server.query_and_chat.placement import Placement
 from onyx.tools.constants import (
     PYTHON_TOOL_NAME,
+    SHOW_WIDGET_TOOL_NAME,
     SKILL_APPLY_PATCH_TOOL_NAME,
     SKILL_EDIT_TOOL_NAME,
     SKILL_WRITE_TOOL_NAME,
@@ -67,6 +64,7 @@ from onyx.tools.models import (
     LegacyMemoryResult,
     LlmPythonExecutionResult,
     MemoryResult,
+    MemoryStepCommand,
     ToolCallException,
     ToolExecutionError,
     ToolExecutionException,
@@ -87,16 +85,22 @@ from onyx.tools.tool_implementations.code_mode.shapes import (
     RUN_TOOL_NAMES,
     WAIT_TOOL_NAMES,
 )
+from onyx.tools.tool_implementations.connectors.models import OpenedConnectRequests
 from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileReaderTool
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool, memory_step
-from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
+from onyx.tools.tool_implementations.memory.bio_tool import MEMORY_TOOLS
+from onyx.tools.tool_implementations.memory.memory_tool import (
+    MEMORY_COMMAND_TOOL_NAME,
+    memory_step,
+)
+from onyx.tools.tool_implementations.memory.past_chat_tools import PAST_CHAT_TOOLS
 from onyx.tools.tool_implementations.open_url.open_url_tool import OPEN_URL_TOOL_NAMES
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
 from onyx.tools.tool_implementations.question.models import (
+    ElicitationPrompt,
     QuestionToolDetails,
     ToolQuestion,
 )
@@ -133,9 +137,20 @@ from onyx.tools.tool_implementations.sandbox.shapes import (
     SHELL_TOOL_NAMES,
 )
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
+from onyx.tools.tool_implementations.utils import truncate_output
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
+from onyx.tools.tool_implementations.widgets.models import (
+    ShowWidgetArguments,
+    WidgetGuideArguments,
+)
+from onyx.tools.tool_implementations.widgets.shapes import WIDGET_GUIDE_TOOL_NAMES
 from onyx.utils.logger import setup_logger
 from onyx.utils.streaming_json import appended_text, parse_partial_object
+
+# The tool names in saved deep research responses. No agent offers them.
+GENERATE_PLAN_TOOL_NAME = "generate_plan"
+GENERATE_REPORT_TOOL_NAME = "generate_report"
+RESEARCH_AGENT_TOOL_NAME = "research_agent"
 
 HIDDEN_TOOLS = frozenset(
     {
@@ -147,8 +162,24 @@ HIDDEN_TOOLS = frozenset(
 SPILLED_OUTPUT_NOTE = "Large output: the full result was saved to the sandbox."
 # Tools whose code argument streams to the browser while the model writes it.
 CODE_ARGUMENT_TOOLS = RUN_TOOL_NAMES
-# Tools whose prompt argument streams to the browser while the model writes it.
-PROMPT_ARGUMENT_TOOLS = frozenset({ImageGenerationTool.NAME})
+# Tools whose string arguments stream to the browser as appended text while
+# the model writes them.
+TEXT_ARGUMENT_TOOLS = frozenset({ImageGenerationTool.NAME, SHOW_WIDGET_TOOL_NAME})
+# The generic tool step shows each string argument up to this length, so a
+# long argument (a file's content, a visual's code) does not fill the step.
+MAX_DISPLAYED_ARGUMENT_CHARS = 2_000
+
+
+def displayed_argument(value: JsonValue) -> JsonValue:
+    """An argument as the generic tool step shows it: each string, also in
+    lists and objects, cut to MAX_DISPLAYED_ARGUMENT_CHARS."""
+    if isinstance(value, str):
+        return truncate_output(value, MAX_DISPLAYED_ARGUMENT_CHARS, "tool argument")
+    if isinstance(value, list):
+        return [displayed_argument(item) for item in value]
+    if isinstance(value, dict):
+        return {key: displayed_argument(item) for key, item in value.items()}
+    return value
 
 
 class FileToolArguments(NamedTuple):
@@ -195,6 +226,13 @@ _STRING = TypeAdapter(str)
 _OPTIONAL_STRING = TypeAdapter(str | None)
 # The name of the earlier single-entry memory tool, in saved chats.
 _LEGACY_MEMORY_TOOL_NAME = "add_memory"
+# The memory functions, by name; each shows its own memory step.
+_MEMORY_TOOLS = {tool.NAME: tool for tools in MEMORY_TOOLS.values() for tool in tools}
+# The memory step of each past-chat tool, by name. "search_chats" is the
+# earlier past-chat search tool, in saved chats.
+_PAST_CHAT_STEP_COMMANDS: dict[str, MemoryStepCommand] = {
+    tool.NAME: tool.STEP_COMMAND for tools in PAST_CHAT_TOOLS.values() for tool in tools
+} | {"search_chats": "search_chats"}
 _INT = TypeAdapter(int)
 _STRINGS = TypeAdapter(list[str])
 logger = setup_logger()
@@ -402,6 +440,22 @@ class MessageRenderer:
     def answer_started(self) -> bool:
         return bool(self.answer)
 
+    def _start_reasoning(self) -> list[packets.Packet]:
+        if (
+            self._reasoning_placement is not None
+            or self.settings.mode == PresentationMode.SILENT
+        ):
+            return []
+        self._last_tool_placement = None
+        result = self._close_answer()
+        self._reasoning_placement = self.layout.next_section(self.parent)
+        result.append(
+            packets.Packet(
+                placement=self._reasoning_placement, obj=packets.ReasoningStart()
+            )
+        )
+        return result
+
     def _append(self, text: str, *, thinking: bool = False) -> list[packets.Packet]:
         if not text or self.settings.mode == PresentationMode.SILENT:
             return []
@@ -409,22 +463,14 @@ class MessageRenderer:
         self._last_tool_placement = None
         if thinking:
             self.reasoning += text
-            result = []
-            if self._reasoning_placement is None:
-                result.extend(self._close_answer())
-                self._reasoning_placement = self.layout.next_section(self.parent)
+            result = self._start_reasoning()
+            if self._reasoning_placement is not None:
                 result.append(
                     packets.Packet(
                         placement=self._reasoning_placement,
-                        obj=packets.ReasoningStart(),
+                        obj=packets.ReasoningDelta(reasoning=text),
                     )
                 )
-            result.append(
-                packets.Packet(
-                    placement=self._reasoning_placement,
-                    obj=packets.ReasoningDelta(reasoning=text),
-                )
-            )
             return result
         self.answer += text
         result = []
@@ -496,6 +542,8 @@ class MessageRenderer:
         if isinstance(event, TextDeltaEvent):
             self._raw_text += event.text
             return result + self._content(event.text)
+        if isinstance(event, ThinkingStartEvent):
+            return result + self._start_reasoning()
         if isinstance(event, ThinkingDeltaEvent):
             self._raw_thinking += event.text
             return result + self._append(event.text, thinking=True)
@@ -503,7 +551,7 @@ class MessageRenderer:
             report: Literal["text"] | FileToolName | None = (
                 "text"
                 if event.tool_name in CODE_ARGUMENT_TOOLS
-                or event.tool_name in PROMPT_ARGUMENT_TOOLS
+                or event.tool_name in TEXT_ARGUMENT_TOOLS
                 else event.tool_name
                 if is_file_tool(event.tool_name)
                 else None
@@ -715,6 +763,13 @@ def question_resolved(
     question without an answer stopped waiting."""
     details = answer.result.details if answer and answer.result else None
     if (
+        isinstance(details, QuestionToolDetails)
+        and details.outcome == QuestionOutcome.DECLINED
+    ):
+        return packets.ToolQuestionResolved(
+            question_request_id=request_id, outcome="declined"
+        )
+    if (
         not isinstance(details, QuestionToolDetails)
         or details.outcome != QuestionOutcome.ANSWERED
         or details.answered_via is None
@@ -761,6 +816,9 @@ class ToolRenderer:
         # error result is that decision, not a failure.
         self._not_approved = False
         self._open_command_approvals: dict[str, None] = {}
+        # The call's run ended before the call recorded a result. Set before
+        # the start packets, so a stopped visual replays as its stop showed it.
+        self.ended_without_result = False
 
     def consume(
         self,
@@ -778,7 +836,7 @@ class ToolRenderer:
         if isinstance(event, ToolEndEvent):
             return self.complete(event.result)
         if not event.request.approval:
-            return self._connect_request(event)
+            return self._form_request(event)
         obj: packets.ToolApprovalRequest | packets.ToolApprovalResolved
         if isinstance(event, InputRequiredEvent):
             call = event.nested_call or self.call
@@ -798,21 +856,21 @@ class ToolRenderer:
             obj = self.approval_resolved(
                 event.request.request_id, approval_outcome(event.answer)
             )
-        return [packets.Packet(placement=self._approval_placement(event), obj=obj)]
+        return [packets.Packet(placement=self._request_placement(event), obj=obj)]
 
-    def _approval_placement(
+    def _request_placement(
         self,
         event: InputRequiredEvent | InputEndedEvent,  # noqa: ARG002
     ) -> Placement:
-        """Where the card of an approval request of the call shows."""
+        """Where an approval request or a question of the call shows."""
         return self.placement
 
-    def _connect_request(
+    def _form_request(
         self, event: InputRequiredEvent | InputEndedEvent
     ) -> list[packets.Packet]:
-        """The card of a call that waits for the user to connect its
-        integration (tool_questions.py:open_connect_request), which carries
-        its question. No other request of a tool's own has a card."""
+        """The card of a call that waits for the user's answer to its MCP
+        server's form, which carries its questions. No other request of a
+        tool's own has a card."""
         shown = event.request.display_arguments
         if event.request.mode != InputMode.RESULT or shown is None:
             return []
@@ -824,10 +882,13 @@ class ToolRenderer:
                 questions=TypeAdapter(list[ToolQuestion]).validate_python(
                     shown["questions"]
                 ),
+                elicitation=ElicitationPrompt.model_validate(shown["elicitation"])
+                if "elicitation" in shown
+                else None,
             )
         else:
             obj = question_resolved(event.request.request_id, event.answer)
-        return [packets.Packet(placement=self.placement, obj=obj)]
+        return [packets.Packet(placement=self._request_placement(event), obj=obj)]
 
     def approval_resolved(
         self,
@@ -885,7 +946,9 @@ class ToolRenderer:
                 packets.CustomToolArgs(
                     tool_name=name,
                     tool_args={
-                        key: value for key, value in args.items() if key != REQUEST_BODY
+                        key: displayed_argument(value)
+                        for key, value in args.items()
+                        if key != REQUEST_BODY
                     },
                 ),
             ]
@@ -984,15 +1047,18 @@ class ToolRenderer:
             ]
         elif name == FileReaderTool.NAME:
             objects = [packets.FileReaderStart()]
-        elif name == MemoryTool.NAME:
+        elif (memory_tool := _MEMORY_TOOLS.get(name)) is not None:
+            command, path = memory_tool.step(args)
+            objects = [packets.MemoryToolStart(command=command, path=path)]
+        elif name == MEMORY_COMMAND_TOOL_NAME:
             command, path = memory_step(args) or (None, None)
             objects = [packets.MemoryToolStart(command=command, path=path)]
         elif name == _LEGACY_MEMORY_TOOL_NAME:
             objects = [packets.MemoryToolStart(command="append", path="MEMORY.md")]
-        elif name == SearchChatsTool.NAME:
+        elif (step_command := _PAST_CHAT_STEP_COMMANDS.get(name)) is not None:
             objects = [
                 packets.MemoryToolStart(
-                    command="search_chats",
+                    command=step_command,
                     query=_OPTIONAL_STRING.validate_python(args.get("query")),
                 )
             ]
@@ -1000,6 +1066,27 @@ class ToolRenderer:
             objects = [packets.PostgresToolStart(query=args)]
         elif name == ImageGenerationTool.NAME:
             objects = [packets.ImageGenerationToolStart()]
+        elif name in WIDGET_GUIDE_TOOL_NAMES:
+            guide = parse_tool_arguments(WidgetGuideArguments, args)
+            objects = [packets.WidgetGuideStart(modules=list(guide.modules))]
+        elif name == SHOW_WIDGET_TOOL_NAME:
+            # A complete call shows only valid arguments, so a visual that
+            # the tool refused does not mount; a call whose run stopped
+            # before its result shows its code as stopped.
+            complete = self.call.arguments_complete and not self.ended_without_result
+            if complete:
+                widget = parse_tool_arguments(ShowWidgetArguments, args)
+                title, widget_code = widget.title, widget.widget_code
+            else:
+                title = _OPTIONAL_STRING.validate_python(args.get("title")) or ""
+                widget_code = (
+                    _OPTIONAL_STRING.validate_python(args.get("widget_code")) or ""
+                )
+            objects = [
+                packets.ShowWidgetStart(
+                    title=title, widget_code=widget_code, complete=complete
+                )
+            ]
         elif name == RESEARCH_AGENT_TOOL_NAME:
             objects = [
                 packets.ResearchAgentStart(
@@ -1077,6 +1164,30 @@ class ToolRenderer:
                         auto_reason=details.reason,
                     ),
                 )
+            ]
+        if isinstance(details, OpenedConnectRequests):
+            # Live only: replay shows the saved requests and their answers.
+            return [
+                *(
+                    packets.Packet(
+                        placement=self.placement,
+                        obj=packets.ToolQuestionResolved(
+                            question_request_id=request_id, outcome="cancelled"
+                        ),
+                    )
+                    for request_id in details.superseded
+                ),
+                *(
+                    packets.Packet(
+                        placement=self.placement,
+                        obj=packets.ToolQuestionRequest(
+                            question_request_id=request_id,
+                            tool_call_id=details.tool_call_id,
+                            questions=[question],
+                        ),
+                    )
+                    for request_id, question in details.requests.items()
+                ),
             ]
         if isinstance(details, CommandApprovalRequest):
             self._open_command_approvals[details.approval_id] = None
@@ -1178,9 +1289,15 @@ class ToolRenderer:
                     tool_name=details.tool_name,
                     tool_id=self.tool_id,
                     integration_id=details.integration_id,
+                    integration_kind=details.integration_kind,
                     response_type=details.response_type,
                     data=data,
-                    file_ids=files.file_ids if files else None,
+                    file_ids=files.file_ids
+                    if files
+                    else [file.file_id for file in details.files]
+                    if details.files
+                    else None,
+                    files=details.files,
                     error=packets.CustomToolErrorInfo(
                         is_auth_error=error.is_auth_error,
                         is_unreachable=error.is_unreachable,
@@ -1213,10 +1330,13 @@ class ToolRenderer:
                 WebSearchTool.NAME,
                 *OPEN_URL_TOOL_NAMES,
                 ImageGenerationTool.NAME,
-                MemoryTool.NAME,
+                *_MEMORY_TOOLS,
+                MEMORY_COMMAND_TOOL_NAME,
                 _LEGACY_MEMORY_TOOL_NAME,
-                SearchChatsTool.NAME,
+                *_PAST_CHAT_STEP_COMMANDS,
                 PostgresTool.NAME,
+                SHOW_WIDGET_TOOL_NAME,
+                *WIDGET_GUIDE_TOOL_NAMES,
             }
         ):
             objects.append(
@@ -1276,6 +1396,8 @@ class ToolRenderer:
         """
         if self._finished:
             return []
+        if result is None:
+            self.ended_without_result = True
         output = self.start()
         output.extend(self._result_packets(result))
         self._finished = True
@@ -1458,8 +1580,6 @@ class CodeModeRenderer(ToolRenderer):
         super().__init__(call, placement, tool_id, display_name)
         self._children: dict[int, ToolRenderer] = {}
         self._stdout = ""
-        # The approval requests this renderer showed on a program's call.
-        self._shown_requests: set[str] = set()
 
     def _start_objects(self, args: dict[str, JsonValue]) -> list[packets.PacketObj]:
         if self.call.name in WAIT_TOOL_NAMES:
@@ -1502,45 +1622,11 @@ class CodeModeRenderer(ToolRenderer):
         return []
 
     @override
-    def consume(
-        self,
-        event: ToolStartEvent
-        | ToolUpdateEvent
-        | ToolEndEvent
-        | InputRequiredEvent
-        | InputEndedEvent,
-    ) -> list[packets.Packet]:
-        """A request that ends on a program's call shows on the call first.
-        A response that continues a parked one replays a waiting request on
-        the program, since the call saved no result yet; the call then gets
-        the request again with its outcome."""
-        if (
-            isinstance(event, InputEndedEvent)
-            and event.request.approval
-            and event.request.request_id not in self._shown_requests
-            and self._approval_placement(event) != self.placement
-        ):
-            shown = super().consume(
-                InputRequiredEvent(
-                    run_id=event.run_id,
-                    message_id=event.message_id,
-                    step_index=event.step_index,
-                    tool_call=event.tool_call,
-                    request=event.request,
-                    nested_call=event.nested_call,
-                )
-            )
-            return shown + super().consume(event)
-        if isinstance(event, InputRequiredEvent) and event.request.approval:
-            self._shown_requests.add(event.request.request_id)
-        return super().consume(event)
-
-    @override
-    def _approval_placement(
+    def _request_placement(
         self, event: InputRequiredEvent | InputEndedEvent
     ) -> Placement:
-        """A program's call shows its own approval request, at the call's
-        index, as the saved request does on replay. The call's ID names the
+        """A program's call shows its own approval request or question, at the
+        call's index, as the saved request does on replay. The call's ID names the
         index, also when a wait call observes the program."""
         index = (
             None

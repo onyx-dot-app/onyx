@@ -1,8 +1,9 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { WEB_SEARCH_URL, findProviderCard, openProviderModal } from "./svc";
 
-test.describe("Web Search Provider Configuration", () => {
+// @exclusive: changes the workspace web search provider.
+test.describe("Web Search Provider Configuration @exclusive", () => {
   test.beforeEach(async ({ page }) => {
     // Log in as admin before each test
     await page.context().clearCookies();

@@ -499,7 +499,7 @@
       "tab": "Admins",
       "in_nav": true,
       "title": "Spending Limits",
-      "words": 1032,
+      "words": 1197,
       "last_commit": "2026-12-01",
       "components": [
         "editions-and-gating",
@@ -2978,7 +2978,7 @@
       "components": [
         "plugins",
         "mcp-and-custom-tools",
-        "craft-external-apps",
+        "sandbox-egress-proxy",
         "craft-scheduled-tasks"
       ],
       "images": []
@@ -2993,7 +2993,7 @@
       "components": [
         "plugins",
         "mcp-and-custom-tools",
-        "craft-external-apps",
+        "sandbox-egress-proxy",
         "craft-scheduled-tasks"
       ],
       "images": [
@@ -3008,10 +3008,6 @@
         {
           "src": "/assets/admins/plugins/integration_actions_tab.webp",
           "kind": "onyx-ui"
-        },
-        {
-          "src": "/assets/admins/plugins/integration_configuration_tab.webp",
-          "kind": "onyx-ui"
         }
       ]
     },
@@ -3025,7 +3021,7 @@
       "components": [
         "plugins",
         "mcp-and-custom-tools",
-        "craft-external-apps",
+        "sandbox-egress-proxy",
         "craft-scheduled-tasks"
       ],
       "images": [
@@ -3045,7 +3041,7 @@
       "components": [
         "plugins",
         "mcp-and-custom-tools",
-        "craft-external-apps",
+        "sandbox-egress-proxy",
         "craft-scheduled-tasks"
       ],
       "images": []
@@ -5483,10 +5479,6 @@
         {
           "src": "/assets/developers/llm_gateway_available_models.webp",
           "kind": "onyx-ui"
-        },
-        {
-          "src": "/assets/developers/llm_gateway_spending_limits.webp",
-          "kind": "onyx-ui"
         }
       ]
     },
@@ -5656,7 +5648,7 @@
         "mcp-and-custom-tools",
         "chat-frontend",
         "craft-scheduled-tasks",
-        "craft-external-apps",
+        "sandbox-egress-proxy",
         "skills"
       ],
       "images": [
@@ -5675,10 +5667,10 @@
       ]
     },
     {
-      "page": "overview/core_features/scheduled_tasks.mdx",
+      "page": "overview/core_features/automations.mdx",
       "tab": "Overview",
       "in_nav": true,
-      "title": "Scheduled Tasks",
+      "title": "Automations",
       "words": 2118,
       "last_commit": "2026-12-01",
       "components": [
@@ -6210,7 +6202,7 @@
       "last_commit": "2026-12-01",
       "components": [
         "craft-sandboxes",
-        "craft-external-apps",
+        "sandbox-egress-proxy",
         "auth-and-identity",
         "observability"
       ],
@@ -6327,16 +6319,6 @@
       "title": null,
       "words": 184,
       "last_commit": "2026-11-30",
-      "components": [],
-      "images": []
-    },
-    {
-      "page": "snippets/business-edition-info.mdx",
-      "tab": null,
-      "in_nav": false,
-      "title": null,
-      "words": 19,
-      "last_commit": "2026-10-28",
       "components": [],
       "images": []
     },

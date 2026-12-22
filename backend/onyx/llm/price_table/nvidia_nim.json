@@ -261,7 +261,7 @@
         "output": 0
       },
       "limit": {
-        "context": 128000,
+        "context": 8192,
         "output": 8192
       },
       "modalities": {
@@ -751,7 +751,7 @@
         "output": 0
       },
       "limit": {
-        "context": 262144,
+        "context": 131072,
         "output": 32768
       },
       "modalities": {
@@ -806,7 +806,7 @@
       },
       "family": "nemotron-safety",
       "limit": {
-        "context": 128000,
+        "context": 8192,
         "output": 4096
       },
       "modalities": {
@@ -1016,7 +1016,7 @@
       },
       "family": "nemotron-safety",
       "limit": {
-        "context": 128000,
+        "context": 131072,
         "output": 8192
       },
       "modalities": {
@@ -1044,8 +1044,8 @@
       },
       "family": "nemotron-lightning",
       "limit": {
-        "context": 262144,
-        "output": 262144
+        "context": 1048576,
+        "output": 1048576
       },
       "modalities": {
         "input": [
@@ -1073,7 +1073,7 @@
       "family": "nemotron-super",
       "limit": {
         "context": 1048576,
-        "output": 8192
+        "output": 131072
       },
       "modalities": {
         "input": [
@@ -1090,6 +1090,8 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-10-15",
+      "status": "beta",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },
@@ -1446,7 +1448,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-07-02",
-      "structured_output": false,
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },
@@ -1505,6 +1507,35 @@
       "temperature": false,
       "tool_call": false
     },
+    "qwen/qwen4-35b-a3b": {
+      "attachment": true,
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "family": "qwen",
+      "limit": {
+        "context": 1048576,
+        "output": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Qwen4 35B-A3B",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-04",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "ranking/nvidia/llama-3.2-nv-rerankqa-1b-v2": {
       "cost": {
         "input": 0.0,
@@ -1543,7 +1574,36 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-09-16",
+      "status": "beta",
       "structured_output": false,
+      "temperature": true,
+      "tool_call": true
+    },
+    "thinkingmachines/inkling-2-mini": {
+      "attachment": false,
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "family": "inkling-mini",
+      "limit": {
+        "context": 1048576,
+        "output": 65536
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Inkling 2 Mini",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-11-20",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },

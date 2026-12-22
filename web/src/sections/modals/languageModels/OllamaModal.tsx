@@ -44,14 +44,12 @@ interface OllamaModalValues extends BaseLLMFormValues {
 
 interface OllamaModalInternalsProps {
   existingLlmProvider: LLMProviderView | undefined;
-  isOnboarding: boolean;
   tab: Tab;
   setTab: Dispatch<SetStateAction<Tab>>;
 }
 
 function OllamaModalInternals({
   existingLlmProvider,
-  isOnboarding,
   tab,
   setTab,
 }: OllamaModalInternalsProps) {
@@ -121,12 +119,8 @@ function OllamaModalInternals({
         </Tabs.Content>
       </ModalTabs>
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField />
 
       <InputDivider />
       <ModelSelectionField
@@ -134,12 +128,8 @@ function OllamaModalInternals({
         onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </>
   );
 }
@@ -167,11 +157,7 @@ export default function OllamaModal({
   const onClose = () => onOpenChange?.(false);
 
   const initialValues: OllamaModalValues = {
-    ...useInitialValues(
-      isOnboarding,
-      LLMProviderName.OLLAMA_CHAT,
-      existingLlmProvider
-    ),
+    ...useInitialValues(LLMProviderName.OLLAMA_CHAT, existingLlmProvider),
     api_base: existingLlmProvider?.api_base ?? defaultApiBase,
   };
 
@@ -225,7 +211,6 @@ export default function OllamaModal({
     >
       <OllamaModalInternals
         existingLlmProvider={existingLlmProvider}
-        isOnboarding={isOnboarding}
         tab={tab}
         setTab={setTab}
       />

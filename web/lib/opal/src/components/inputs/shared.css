@@ -49,7 +49,22 @@
 .opal-input[data-variant="primary"]:focus-within:not(:active),
 .opal-input[data-variant="primary"][data-open] {
   border-color: var(--border-05);
-  box-shadow: inset 0px 0px 0px 2px var(--background-tint-04);
+  box-shadow: 0px 0px 0px 2px var(--background-tint-04);
+}
+
+/* md is the muted field (a panel's search): no border, a fill change on
+   hover, and the focus ring outside. */
+.opal-input[data-size="md"][data-variant="primary"],
+.opal-input[data-size="md"][data-variant="primary"]:is(
+  :hover,
+  :active,
+  :focus-within,
+  [data-open]
+) {
+  border-color: transparent;
+}
+.opal-input[data-size="md"][data-variant="primary"]:hover:not(:focus-within) {
+  background-color: var(--background-tint-02);
 }
 
 .opal-input[data-variant="internal"] {
@@ -64,7 +79,7 @@
 
 .opal-input[data-variant="error"]:focus-within:not(:active),
 .opal-input[data-variant="error"][data-open] {
-  box-shadow: inset 0px 0px 0px 2px var(--background-tint-04);
+  box-shadow: 0px 0px 0px 2px var(--background-tint-04);
 }
 
 .opal-input[data-variant="disabled"] {
@@ -99,6 +114,12 @@
 
 .opal-input[data-size="md"] .opal-input-row > .opal-input-field {
   @apply h-4;
+}
+
+/* A panel puts its row icons on one rail and their labels on another. The
+   md field's 12px glyph and its text sit on the same two rails. */
+.opal-input[data-size="md"] .opal-input-row:has(.opal-input-leading-icon) {
+  @apply ps-1.5 gap-1.5;
 }
 
 .opal-input-leading-icon {

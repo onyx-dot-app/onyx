@@ -3,10 +3,8 @@ library default, Not available, group settings, the Sharing setting, the
 response fields and name clashes."""
 
 from collections.abc import Generator
-from typing import Any
-from uuid import UUID
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.db.enums import PluginInstallationPolicy
@@ -20,16 +18,18 @@ from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.common_utils.managers.user_group import UserGroupManager
 from tests.integration.common_utils.test_models import DATestUser
 from tests.integration.tests.skills.conftest import (
+    listed_skills,
     promote_to_manager,
     share_skill,
     unique_name,
+    update_skill_sharing,
     visible_skill_ids,
 )
 
 _DEFAULT_ACCESS = f"{API_SERVER_URL}/plugins/organization-library/default-access"
 
 
-def _set_default(admin: DATestUser, policy: str) -> httpx.Response:
+def _set_default(admin: DATestUser, policy: str) -> httpx2.Response:
     return client.put(
         _DEFAULT_ACCESS, json={"installation_policy": policy}, headers=admin.headers
     )
@@ -176,16 +176,6 @@ def test_member_share_is_refused_while_sharing_is_off(
     assert skill.id in visible_skill_ids(viewer)
 
 
-def _listed(user: DATestUser) -> dict[UUID, SkillResponse]:
-    return {skill.id: skill for skill in SkillManager.list_for_user(user).customs}
-
-
-def _share(user: DATestUser, skill_id: UUID, body: dict[str, Any]) -> SkillResponse:
-    response = share_skill(user, skill_id, body)
-    response.raise_for_status()
-    return SkillResponse.model_validate(response.json())
-
-
 def test_explicit_available_overrides_a_not_available_default(
     admin_user: DATestUser,
 ) -> None:
@@ -195,25 +185,29 @@ def test_explicit_available_overrides_a_not_available_default(
     _set_default(admin_user, "NOT_AVAILABLE").raise_for_status()
     skill = SkillManager.create_custom(author, is_public=True)
 
-    shown = _listed(admin_user)[skill.id]
+    shown = listed_skills(admin_user)[skill.id]
     assert shown.installation_policy is None
     assert shown.default_installation_policy == PluginInstallationPolicy.NOT_AVAILABLE
-    assert skill.id not in _listed(other)
+    assert skill.id not in listed_skills(other)
 
-    explicit = _share(admin_user, skill.id, {"installation_policy": "AVAILABLE"})
+    explicit = update_skill_sharing(
+        admin_user, skill.id, {"installation_policy": "AVAILABLE"}
+    )
     assert explicit.installation_policy == PluginInstallationPolicy.AVAILABLE
-    other_view = _listed(other)[skill.id]
+    other_view = listed_skills(other)[skill.id]
     assert not other_view.enabled and other_view.can_toggle
     assert other_view.installation_policy == PluginInstallationPolicy.AVAILABLE
 
     # A save that leaves the setting out keeps it.
-    kept = _share(admin_user, skill.id, {"user_shares": []})
+    kept = update_skill_sharing(admin_user, skill.id, {"user_shares": []})
     assert kept.installation_policy == PluginInstallationPolicy.AVAILABLE
-    assert skill.id in _listed(other)
+    assert skill.id in listed_skills(other)
 
-    inherited = _share(admin_user, skill.id, {"installation_policy": None})
+    inherited = update_skill_sharing(
+        admin_user, skill.id, {"installation_policy": None}
+    )
     assert inherited.installation_policy is None
-    assert skill.id not in _listed(other)
+    assert skill.id not in listed_skills(other)
 
 
 def test_group_required_skill_permissions_through_the_api(

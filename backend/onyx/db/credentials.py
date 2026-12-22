@@ -23,6 +23,7 @@ from onyx.connectors.credential_families import (
 from onyx.connectors.credential_family_base import CredentialFamily
 from onyx.db.connector_alerts import clear_connector_alerts__no_commit
 from onyx.db.enums import (
+    AccessType,
     ConnectorCredentialPairStatus,
     Permission,
     PermissionAuthority,
@@ -337,7 +338,9 @@ def swap_cc_pair_credential__no_commit(
     """Moves the pair and its indexed documents to ``new_credential``. Rows
     are keyed by (connector, credential), so another pair of the connector
     that already uses the credential is a CONFLICT. Hierarchy rows follow the
-    pair by their ON UPDATE CASCADE key."""
+    pair by their ON UPDATE CASCADE key. When the credential owner changes on a
+    pair without perm sync, the documents are marked for metadata sync, because
+    their access holds the owner's email."""
     if (
         db_session.scalar(
             select(ConnectorCredentialPair.id).where(
@@ -353,6 +356,14 @@ def swap_cc_pair_credential__no_commit(
             f"Connector {cc_pair.connector_id} already uses credential "
             f"{new_credential.id} in another connection.",
         )
+    # onyx.db.document imports the pair module, which imports this one.
+    from onyx.db.document import mark_cc_pair_documents_for_sync__no_commit
+
+    # A perm-synced pair's access does not hold the owner's email.
+    owner_changed = (
+        cc_pair.access_type not in AccessType.perm_synced_types()
+        and cc_pair.credential.user_id != new_credential.user_id
+    )
     db_session.execute(
         update(DocumentByConnectorCredentialPair)
         .where(
@@ -366,6 +377,11 @@ def swap_cc_pair_credential__no_commit(
     )
     cc_pair.credential_id = new_credential.id
     cc_pair.credential = new_credential
+    # The email of the credential owner is in the access of each document.
+    if owner_changed:
+        # The helper finds the documents through the pair's credential.
+        db_session.flush()
+        mark_cc_pair_documents_for_sync__no_commit(db_session, [cc_pair.id])
 
 
 def swap_credentials_connector(

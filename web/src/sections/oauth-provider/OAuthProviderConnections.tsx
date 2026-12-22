@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR from "swr";
+import type { OAuthProviderGrantInfo } from "@onyx-ai/shared/api";
 import { Button, Card, Text, useCreateModal } from "@opal/components";
 import { SvgUnplug } from "@opal/icons";
 import {
@@ -15,7 +16,6 @@ import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
 import { useSettings } from "@/lib/settings/hooks";
 import { useUser } from "@/providers/UserProvider";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import type { OAuthProviderGrant } from "@/lib/oauth-provider/types";
 
 export default function OAuthProviderConnections() {
   const t = useTranslations("mcpOAuth");
@@ -23,16 +23,16 @@ export default function OAuthProviderConnections() {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const enabled = useSettings().oauth_provider_enabled;
   const { user } = useUser();
-  const [selected, setSelected] = useState<OAuthProviderGrant | null>(null);
+  const [selected, setSelected] = useState<OAuthProviderGrantInfo | null>(null);
   const disconnectModal = useCreateModal();
   const [revoking, setRevoking] = useState(false);
   const { data, error, isLoading, mutate } = useSWR<
-    OAuthProviderGrant[],
+    OAuthProviderGrantInfo[],
     FetchError
   >(
     enabled && user ? [SWR_KEYS.oauthProviderGrants, user.id] : null,
     ([url]: [string, string]) =>
-      errorHandlingFetcher<OAuthProviderGrant[]>(url),
+      errorHandlingFetcher<OAuthProviderGrantInfo[]>(url),
     { shouldRetryOnError: false }
   );
 
@@ -67,15 +67,15 @@ export default function OAuthProviderConnections() {
       <Card border="solid" rounding={4}>
         <Section height="fit" alignItems="stretch">
           {error ? (
-            <Text font="main-ui-body" color="text-04" role="alert">
+            <Text as="p" font="main-ui-body" color="text-04" role="alert">
               {t("connections.loadFailed")}
             </Text>
           ) : isLoading ? (
-            <Text font="main-ui-body" color="text-04" role="status">
+            <Text as="p" font="main-ui-body" color="text-04" role="status">
               {t("connections.loading")}
             </Text>
           ) : !data?.length ? (
-            <Text font="main-ui-body" color="text-03">
+            <Text as="p" font="main-ui-body" color="text-03">
               {t("connections.empty")}
             </Text>
           ) : (
@@ -90,13 +90,26 @@ export default function OAuthProviderConnections() {
               >
                 <Section width="auto" height="fit" alignItems="start" gap={1}>
                   <Text
+                    as="p"
                     font="main-content-emphasis"
                     color="text-05"
                     wordWrap="wrap-anywhere"
                   >
                     {grant.client_name}
                   </Text>
-                  <Text font="secondary-body" color="text-03">
+                  {grant.redirect_host && (
+                    <Text
+                      as="p"
+                      font="secondary-body"
+                      color="text-04"
+                      wordWrap="wrap-anywhere"
+                    >
+                      {t("connections.sendsAccessTo", {
+                        host: grant.redirect_host,
+                      })}
+                    </Text>
+                  )}
+                  <Text as="p" font="secondary-body" color="text-03">
                     {t("connections.expires", {
                       date: format.dateTime(new Date(grant.expires_at), {
                         dateStyle: "medium",
@@ -154,7 +167,7 @@ export default function OAuthProviderConnections() {
               </>
             }
           >
-            <Text font="main-ui-body" color="text-04">
+            <Text as="p" font="main-ui-body" color="text-04">
               {t("connections.confirmDescription")}
             </Text>
           </ConfirmationModalLayout>

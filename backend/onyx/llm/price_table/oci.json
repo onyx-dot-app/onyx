@@ -108,7 +108,7 @@
       "family": "llama",
       "limit": {
         "context": 128000,
-        "output": 128000
+        "output": 4000
       },
       "modalities": {
         "input": [
@@ -123,7 +123,6 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2024-12-06",
-      "status": "deprecated",
       "temperature": true,
       "tool_call": false
     },
@@ -136,7 +135,7 @@
       "family": "llama",
       "limit": {
         "context": 512000,
-        "output": 16384
+        "output": 4000
       },
       "modalities": {
         "input": [
@@ -164,7 +163,7 @@
       "family": "llama",
       "limit": {
         "context": 192000,
-        "output": 16384
+        "output": 4000
       },
       "modalities": {
         "input": [

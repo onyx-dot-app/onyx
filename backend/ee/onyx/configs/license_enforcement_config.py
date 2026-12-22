@@ -5,10 +5,8 @@ Two related concerns live here, both consumed by the `tier_gate` middleware:
 1. `LICENSE_ENFORCEMENT_ALLOWED_PREFIXES` — paths that bypass license
    enforcement entirely (auth, billing, health checks, etc.).
 2. `PATH_PREFIX_MIN_TIER` — minimum tier required to access a given path
-   prefix. `Tier.BUSINESS` = Business+. `Tier.ENTERPRISE` = Enterprise only.
-   Longest-prefix-wins, so a nested path can resolve to a stricter tier
-   than its parent (e.g. `/admin/enterprise-settings/scim` is ENTERPRISE
-   even though `/admin/enterprise-settings` is BUSINESS).
+   prefix. Longest-prefix-wins. Every entry is ENTERPRISE, so a prefix
+   covers its nested paths and none of them has an entry.
 
 Import these constants in both production code and tests to ensure
 consistency.
@@ -17,6 +15,7 @@ Multi-tenant cloud gating lives in `multi_tenant_gating_config.py` and is
 deliberately separate — cloud uses subscriptions, not licenses.
 """
 
+from ee.onyx.server.scim.constants import SCIM_DISCOVERY_PATHS
 from onyx.server.gateway.configs import GATEWAY_PATH_PREFIX, LLM_GATEWAY_MIN_TIER
 from onyx.server.settings.models import Tier
 
@@ -58,33 +57,26 @@ LICENSE_ENFORCEMENT_ALLOWED_PREFIXES: frozenset[str] = frozenset(
         "/manage/admin/delete-user",
         "/users",
         "/notifications",
-        # SCIM discovery is unauthenticated. A bearer-less cloud probe resolves
-        # to the default schema, which never reaches the /scim ENTERPRISE floor.
-        "/scim/v2/ServiceProviderConfig",
-        "/scim/v2/ResourceTypes",
-        "/scim/v2/Schemas",
+        *SCIM_DISCOVERY_PATHS,
     }
 )
 
 
 PATH_PREFIX_MIN_TIER: dict[str, Tier] = {
-    "/admin/chat-sessions": Tier.BUSINESS,
-    "/admin/chat-session-history": Tier.BUSINESS,
-    "/admin/query-history": Tier.BUSINESS,
-    "/admin/usage-report": Tier.BUSINESS,
-    "/admin/service-status": Tier.BUSINESS,  # OpenSearch cluster status
-    "/analytics/admin": Tier.BUSINESS,  # query/user/onyxbot/persona analytics
-    "/admin/api-key": Tier.BUSINESS,  # service-account keys (no user-bound variant)
-    "/admin/enterprise-settings": Tier.BUSINESS,  # admin writes; public /enterprise-settings stays open
-    "/manage/admin/user-group": Tier.BUSINESS,  # groups + RBAC (Curator roles, group-scoped access)
+    "/admin/chat-sessions": Tier.ENTERPRISE,
+    "/admin/chat-session-history": Tier.ENTERPRISE,
+    "/admin/query-history": Tier.ENTERPRISE,
+    "/admin/usage-report": Tier.ENTERPRISE,
+    "/admin/service-status": Tier.ENTERPRISE,  # OpenSearch cluster status
+    "/admin/api-key": Tier.ENTERPRISE,  # service-account keys (no user-bound variant)
+    "/admin/enterprise-settings": Tier.ENTERPRISE,  # admin writes; public /enterprise-settings stays open
+    "/manage/admin/user-group": Tier.ENTERPRISE,  # groups + RBAC (Curator roles, group-scoped access)
     GATEWAY_PATH_PREFIX: LLM_GATEWAY_MIN_TIER,  # external LLM gateway API
-    "/admin/enterprise-settings/custom-analytics-script": Tier.ENTERPRISE,  # JS injection
-    "/admin/enterprise-settings/scim": Tier.ENTERPRISE,  # SCIM token mgmt
     "/manage/admin/standard-answer": Tier.ENTERPRISE,
     "/admin/spending-limits": Tier.ENTERPRISE,
     "/admin/hooks": Tier.ENTERPRISE,  # outbound webhooks
     "/admin/log-export": Tier.ENTERPRISE,  # deployment-wide log export
-    "/analytics": Tier.ENTERPRISE,  # non-admin analytics (e.g. assistant stats)
+    "/analytics": Tier.ENTERPRISE,  # admin analytics and assistant stats
     "/evals": Tier.ENTERPRISE,
     "/scim": Tier.ENTERPRISE,  # SCIM protocol
 }

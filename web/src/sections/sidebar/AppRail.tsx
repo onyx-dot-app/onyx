@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { SidebarTab } from "@opal/components";
 import { SidebarLayouts, useSidebarState } from "@opal/layouts";
@@ -9,7 +10,7 @@ import {
   SvgBubbleText,
   SvgOnyxOctagon,
   SvgSettings,
-  SvgSliders,
+  SvgActions,
 } from "@opal/icons";
 import type { IconProps } from "@opal/types";
 import { AccountPopover, SidebarLogoMark } from "@/lib/app/components";
@@ -22,8 +23,9 @@ import {
   useSidebarWindow,
 } from "@/lib/sidebar/hooks";
 import { useUser } from "@/providers/UserProvider";
+import GettingStartedRailTab from "@/sections/playground-onboarding/GettingStartedRailTab";
 
-const RAIL_LOGO_SIZE_PX = 28;
+const RAIL_LOGO_SIZE_PX = 24;
 
 /** The clock with a dot for unseen results; the rail shows icons only. */
 function ScheduledUnseenIcon(props: IconProps) {
@@ -44,10 +46,14 @@ function ScheduledUnseenIcon(props: IconProps) {
 export default function AppRail() {
   const t = useTranslations("sidebar");
   const activeWindow = useSidebarWindow();
-  const { hasAdminAccess } = useUser();
+  const { hasAdminAccess, user } = useUser();
+  // Customize holds the user's own settings; an anonymous user has none.
+  const anonymous = !!user?.is_anonymous_user;
   const railLink = useRailLink();
   useRecordWindowPlace();
   const unviewedTaskCount = useUnviewedChatScheduledTaskCount();
+  // Folded, hovering the rail shows the shown window's sidebar. Another
+  // window's tab only shows its tooltip; clicking opens the sidebar.
   const { folded, setFolded } = useSidebarState();
   // A window's tab returns to the page the user last had in it. The tab of
   // the window shown goes to the window's home (Chats: a new session); while
@@ -69,13 +75,29 @@ export default function AppRail() {
     };
   };
 
+  // Only the shown window's tab peeks, and it peeks that window's sidebar.
+  // Each tab has the same wrapper, so a change of window does not mount the
+  // tabs again.
+  const peekTab = (windowName: SidebarWindow, child: ReactNode) => (
+    <SidebarLayouts.RailPeek
+      peekKey={windowName}
+      disabled={windowName !== activeWindow}
+      data-testid={`AppRail/${windowName}`}
+    >
+      {child}
+    </SidebarLayouts.RailPeek>
+  );
+
   return (
     <SidebarLayouts.Rail
       logo={<SidebarLogoMark size={RAIL_LOGO_SIZE_PX} />}
+      peekKey={activeWindow}
       footer={
         <>
-          {hasAdminAccess && (
-            <div data-testid="AppRail/admin">
+          <GettingStartedRailTab chatLink={tab("chat")} />
+          {hasAdminAccess &&
+            peekTab(
+              "admin",
               <SidebarTab
                 icon={SvgSettings}
                 {...tab("admin")}
@@ -83,13 +105,13 @@ export default function AppRail() {
               >
                 {t("appSidebar.adminPanel.label")}
               </SidebarTab>
-            </div>
-          )}
+            )}
           <AccountPopover />
         </>
       }
     >
-      <SidebarLayouts.RailPeek peekKey="chat" data-testid="AppRail/chat">
+      {peekTab(
+        "chat",
         <SidebarTab
           icon={SvgBubbleText}
           {...tab("chat")}
@@ -97,8 +119,9 @@ export default function AppRail() {
         >
           {t("appRail.chat.label")}
         </SidebarTab>
-      </SidebarLayouts.RailPeek>
-      <SidebarLayouts.RailPeek peekKey="agents" data-testid="AppRail/agents">
+      )}
+      {peekTab(
+        "agents",
         <SidebarTab
           icon={SvgOnyxOctagon}
           {...tab("agents")}
@@ -106,11 +129,9 @@ export default function AppRail() {
         >
           {t("appRail.agents.label")}
         </SidebarTab>
-      </SidebarLayouts.RailPeek>
-      <SidebarLayouts.RailPeek
-        peekKey="scheduled"
-        data-testid="AppRail/scheduled"
-      >
+      )}
+      {peekTab(
+        "scheduled",
         <SidebarTab
           icon={unviewedTaskCount > 0 ? ScheduledUnseenIcon : SvgClock}
           {...tab("scheduled")}
@@ -118,19 +139,18 @@ export default function AppRail() {
         >
           {t("appRail.scheduled.label")}
         </SidebarTab>
-      </SidebarLayouts.RailPeek>
-      <SidebarLayouts.RailPeek
-        peekKey="customize"
-        data-testid="AppRail/customize"
-      >
-        <SidebarTab
-          icon={SvgSliders}
-          {...tab("customize")}
-          selected={activeWindow === "customize"}
-        >
-          {t("appSidebar.customize.label")}
-        </SidebarTab>
-      </SidebarLayouts.RailPeek>
+      )}
+      {!anonymous &&
+        peekTab(
+          "customize",
+          <SidebarTab
+            icon={SvgActions}
+            {...tab("customize")}
+            selected={activeWindow === "customize"}
+          >
+            {t("appSidebar.customize.label")}
+          </SidebarTab>
+        )}
     </SidebarLayouts.Rail>
   );
 }

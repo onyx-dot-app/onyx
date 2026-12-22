@@ -1,5 +1,6 @@
 "use client";
 
+import "@/lib/answerText/styles.css";
 import { memo, useMemo } from "react";
 import type { Element } from "hast";
 import ReactMarkdown, {
@@ -7,7 +8,7 @@ import ReactMarkdown, {
   type ExtraProps,
 } from "react-markdown";
 import type { PluggableList } from "unified";
-import rehypeKatex from "rehype-katex";
+import { ANSWER_REHYPE_PLUGINS } from "@/lib/answerText/rehypePlugins";
 import "katex/dist/katex.min.css";
 import { useTranslations } from "next-intl";
 import { InputCheckbox } from "@opal/components";
@@ -26,10 +27,13 @@ import {
   MemoizedLink,
   MemoizedParagraph,
 } from "@/lib/timeline/chat/message/MemoizedTextComponents";
-import { ScrollableTable } from "@/lib/timeline/chat/message/messageComponents/markdownUtils";
-import { tableToCopyContent } from "@/lib/timeline/chat/message/tableCopyUtils";
+import {
+  DISPLAY_MATH_COMPONENT,
+  MarkdownTable,
+  MarkdownTableCell,
+  MarkdownTableHeaderCell,
+} from "@/lib/answerText/scrollableMarkdown";
 import { transformLinkUri } from "@/lib/utils";
-import { rehypeDirection } from "@/lib/rehypeDirection";
 import {
   RESPONSE_CURSOR_ANCHOR_ATTRIBUTE,
   rehypeStreamingCursor,
@@ -50,8 +54,6 @@ import {
   StreamingCodeContext,
   textOf,
 } from "@/lib/answerText/codeBlocks";
-
-const REHYPE_PLUGINS: PluggableList = [rehypeKatex, rehypeDirection];
 
 const CALLOUTS = {
   note: { icon: SvgInfo, color: "info", border: "border-theme-blue-05" },
@@ -214,6 +216,7 @@ function AnswerListItem({
 
 const BASE_COMPONENTS: Components = {
   a: MemoizedLink,
+  ...DISPLAY_MATH_COMPONENT,
   blockquote: AnswerBlockquote,
   details: AnswerDetails,
   summary: AnswerSummary,
@@ -224,17 +227,9 @@ const BASE_COMPONENTS: Components = {
   ),
   pre: AnswerCodeBlock,
   code: InlineCode,
-  table: ({ node, className, children, ...rest }) => (
-    <ScrollableTable
-      className={className}
-      getCopyContent={
-        node ? () => tableToCopyContent(node, () => null) : undefined
-      }
-      {...rest}
-    >
-      {children}
-    </ScrollableTable>
-  ),
+  table: MarkdownTable,
+  th: MarkdownTableHeaderCell,
+  td: MarkdownTableCell,
 };
 
 interface AnswerMarkdownBlockProps {
@@ -305,8 +300,11 @@ export function AnswerMarkdown({
   const lastBlockRehypePlugins = useMemo<PluggableList>(
     () =>
       cursor && !cursorHidden
-        ? [...REHYPE_PLUGINS, [rehypeStreamingCursor, { anchor: inResponse }]]
-        : REHYPE_PLUGINS,
+        ? [
+            ...ANSWER_REHYPE_PLUGINS,
+            [rehypeStreamingCursor, { anchor: inResponse }],
+          ]
+        : ANSWER_REHYPE_PLUGINS,
     [cursor, cursorHidden, inResponse]
   );
 
@@ -332,7 +330,7 @@ export function AnswerMarkdown({
             rehypePlugins={
               index === blocks.length - 1
                 ? lastBlockRehypePlugins
-                : REHYPE_PLUGINS
+                : ANSWER_REHYPE_PLUGINS
             }
           />
         ))}

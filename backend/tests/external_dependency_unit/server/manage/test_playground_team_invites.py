@@ -100,7 +100,7 @@ def test_cancelling_an_invite_frees_a_place(
     with patch.object(
         manage_users, "team_admission", wraps=usage_limits.team_admission
     ) as admission:
-        remove_invited_user(UserByEmail(user_email=first), admin, db_session)
+        remove_invited_user(UserByEmail(user_email=first), admin)
     admission.assert_called_once_with(get_current_tenant_id())
     bulk_invite_users([second], admin, db_session)
 
@@ -127,7 +127,8 @@ def test_an_address_off_the_team_domain_is_refused(
 
     assert refused.value.error_code == OnyxErrorCode.PLAYGROUND_RESTRICTED
     assert phrase in refused.value.detail
-    assert "talk to sales" in refused.value.detail.lower()
+    # The server states the fact; the web adds the way to sales.
+    assert "sales" not in refused.value.detail.lower()
     # The whole batch is refused.
     assert teammate not in get_invited_users()
 

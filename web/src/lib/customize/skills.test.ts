@@ -8,7 +8,7 @@ import type { Skill } from "@/lib/skills/types";
 const blocked = { enabled: false, can_toggle: false } as const;
 const rawName = (skill: Skill) => skill.name;
 
-test("the user's own skill that cannot be turned on is listed with no action", () => {
+test("a skill whose version has errors is listed with no action for anyone given it; one a manager was not given is left out", () => {
   const own = customFixture({
     id: "own",
     user_permission: "OWNER",
@@ -16,18 +16,29 @@ test("the user's own skill that cannot be turned on is listed with no action", (
   });
   const shared = customFixture({
     id: "shared",
+    user_permission: "EDITOR",
+    ...blocked,
+  });
+  const notGiven = customFixture({
+    id: "not-given",
     user_permission: "VIEWER",
+    member_visible: false,
     ...blocked,
   });
   expect(
     listSkills(
-      { builtins: [], customs: [own, shared], publish_action: "publish" },
+      {
+        builtins: [],
+        customs: [own, shared, notGiven],
+        publish_action: "publish",
+      },
       new Set(),
       rawName,
       "en"
     )
   ).toEqual([
     { type: "skill", skill: own, state: "unavailable", name: own.name },
+    { type: "skill", skill: shared, state: "unavailable", name: shared.name },
   ]);
 });
 
@@ -81,4 +92,35 @@ test("a built-in sorts by its shown name", () => {
       "en"
     ).map((item) => item.name)
   ).toEqual(["practice", "Presentations"]);
+});
+
+test("a built-in plugin gives one row for each of its skills, always on", () => {
+  const research = builtinFixture({
+    id: "research",
+    name: "deep-research",
+    kind: "plugin",
+    plugin: {
+      manifest: null,
+      needs: [],
+      hooks: [],
+      skills: [{ path: "skills/run", name: "run", description: "Research." }],
+    },
+  });
+  const [entry] = research.plugin?.skills ?? [];
+  expect(
+    listSkills(
+      { builtins: [research], customs: [], publish_action: "publish" },
+      new Set(["research"]),
+      rawName,
+      "en"
+    )
+  ).toEqual([
+    {
+      type: "pluginSkill",
+      plugin: research,
+      entry,
+      state: "alwaysOn",
+      name: "run",
+    },
+  ]);
 });

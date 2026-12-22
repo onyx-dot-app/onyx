@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-const LIST_PATH = "/app/scheduled-tasks";
-const DETAIL_PATH = /\/app\/scheduled-tasks\/(?!new(?:$|\?))[^/?]+(?:\?.*)?$/;
+const LIST_PATH = "/app/automations";
+const DETAIL_PATH = /\/app\/automations\/(?!new(?:$|\?))[^/?]+(?:\?.*)?$/;
 const RUN_TIMEOUT_MS = 120_000;
 /** The rail's unviewed count refresh (`UNVIEWED_COUNT_REFRESH_INTERVAL_MS`). */
 const RAIL_COUNT_REFRESH_MS = 30_000;
@@ -41,7 +41,7 @@ export class AppScheduledTasksPage {
     await this.page
       .getByTestId(`scheduled-task-template-${templateId}`)
       .click();
-    await this.page.waitForURL(/\/app\/scheduled-tasks\/new\?template=/);
+    await this.page.waitForURL(/\/app\/automations\/new\?template=/);
   }
 
   async expectForm(name: string, prompt: RegExp): Promise<void> {
@@ -55,6 +55,9 @@ export class AppScheduledTasksPage {
 
   async createAndRun(name: string, prompt: string): Promise<void> {
     await this.page.getByTestId("new-scheduled-task").first().click();
+    await this.page
+      .getByRole("menuitem", { name: /Start from scratch/ })
+      .click();
     await this.page.getByTestId("scheduled-task-name").fill(name);
     await this.page.getByTestId("scheduled-task-prompt").fill(prompt);
     const runButton = this.page.getByTestId("save-and-run-scheduled-task");
@@ -130,7 +133,7 @@ export class AppScheduledTasksPage {
   }
 
   async backToTask(): Promise<void> {
-    await this.runBanner.getByRole("link", { name: "View task" }).click();
+    await this.runBanner.getByRole("link", { name: "View automation" }).click();
     await this.page.waitForURL(DETAIL_PATH);
   }
 

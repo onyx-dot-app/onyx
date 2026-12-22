@@ -366,7 +366,7 @@ export function useAgentsFilters<T extends MinimalAgent>(
     <Dropdown align="end" onOpenChange={combinedOpen.onOpenChange}>
       <Dropdown.Trigger asChild>
         <Button
-          prominence="tertiary"
+          prominence="secondary"
           icon={SvgFilter}
           // Unset at rest, so an open list still shows on the button.
           interaction={filterActive ? "hover" : undefined}

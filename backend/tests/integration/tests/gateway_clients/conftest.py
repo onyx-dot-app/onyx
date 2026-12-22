@@ -6,7 +6,7 @@ tests/integration, the request is made by an external subprocess, not by this
 test process, so the in-process FastAPI TestClient the root conftest wires up
 (no real socket) cannot serve it. This directory instead requires a real,
 out-of-process api_server and swaps the shared `http_client` client for a raw
-`httpx.Client` for its duration, so the existing Manager helpers (which always
+`httpx2.Client` for its duration, so the existing Manager helpers (which always
 build full URLs) hit the real server too.
 """
 
@@ -19,12 +19,12 @@ from pathlib import Path
 from typing import Never
 from uuid import uuid4
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.db.enums import Permission
 from onyx.llm.constants import LlmProviderNames
-from tests.common.models import CI_OPENAI_MODEL
+from tests.common.models import CI_ANTHROPIC_MODEL, CI_OPENAI_MODEL
 from tests.integration.common_utils import http_client
 from tests.integration.common_utils.constants import API_SERVER_URL, GENERAL_HEADERS
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
@@ -43,8 +43,6 @@ from tests.utils.pytest_secrets import test_secrets as test_secrets
 from tests.utils.secret_names import TestSecret
 
 CLI_TIMEOUT_SECONDS = 120
-ANTHROPIC_MODEL_NAME = "claude-haiku-4-5"
-OPENAI_MODEL_NAME = CI_OPENAI_MODEL
 CLAUDE_CODE_PACKAGE = "@anthropic-ai/claude-code@2.1.221"
 CODEX_PACKAGE = "@openai/codex@0.146.0"
 
@@ -77,12 +75,12 @@ def _real_api_server() -> Generator[None, None, None]:
     the rest of tests/integration does not provide.
     """
     try:
-        response = httpx.get(f"{API_SERVER_URL}/health", timeout=5)
+        response = httpx2.get(f"{API_SERVER_URL}/health", timeout=5)
         response.raise_for_status()
         payload = response.json()
         if not isinstance(payload, dict) or payload.get("success") is not True:
             raise ValueError(f"unexpected health response: {payload!r}")
-    except (httpx.HTTPError, ValueError) as e:
+    except (httpx2.HTTPError, ValueError) as e:
         _skip_or_fail(
             f"No real api_server returned the Onyx health payload at "
             f"{API_SERVER_URL} ({e!r}); gateway client tests require an "
@@ -90,9 +88,9 @@ def _real_api_server() -> Generator[None, None, None]:
         )
 
     previous = http_client._test_client
-    real_client = httpx.Client(
+    real_client = httpx2.Client(
         transport=http_client.RetryingTransport(),
-        timeout=httpx.Timeout(60.0, connect=10.0),
+        timeout=httpx2.Timeout(60.0, connect=10.0),
     )
     http_client.set_test_client(real_client)
     try:
@@ -213,7 +211,7 @@ def anthropic_provider(
         name=f"gateway-client-test-anthropic-{uuid4()}",
         provider=LlmProviderNames.ANTHROPIC,
         api_key=api_key,
-        default_model_name=ANTHROPIC_MODEL_NAME,
+        default_model_name=CI_ANTHROPIC_MODEL,
         # Never touch the shared dev deployment's default model.
         set_as_default=False,
     )
@@ -237,7 +235,7 @@ def openai_provider(
         name=f"gateway-client-test-openai-{uuid4()}",
         provider=LlmProviderNames.OPENAI,
         api_key=api_key,
-        default_model_name=OPENAI_MODEL_NAME,
+        default_model_name=CI_OPENAI_MODEL,
         set_as_default=False,
     )
     try:

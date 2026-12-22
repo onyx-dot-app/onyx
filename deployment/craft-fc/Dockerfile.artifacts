@@ -12,8 +12,8 @@
 
 ARG BASE_IMAGE_REGISTRY=docker.io
 
-ARG KERNEL_TAG=kernel6.18-6.18.62-127.179.amzn2023
-ARG KERNEL_COMMIT=b7522fb67989bd879de78486e9e253fd2f21f1dd
+ARG KERNEL_TAG=kernel6.18-6.18.65-133.194.amzn2023
+ARG KERNEL_COMMIT=7201440c2ae0295ea489720b5328b52efe6e785d
 ARG KERNEL_REPO=https://github.com/amazonlinux/linux.git
 
 ARG FC_VERSION=v1.17.0
@@ -21,7 +21,7 @@ ARG FC_TARBALL_SHA256=06094a1108ae9e82aa4c23a775aa92758f53f1175d422270d9d6162cb9
 ARG FC_BASE_CONFIG=resources/guest_configs/microvm-kernel-ci-x86_64-6.18.config
 ARG FC_BASE_CONFIG_SHA256=ba22401a0c7292a4c024ebcd10a562d4a1f1bfd2faed671406d3b159c0cf5215
 
-FROM --platform=$BUILDPLATFORM ${BASE_IMAGE_REGISTRY}/library/ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b AS builder
+FROM --platform=$BUILDPLATFORM ${BASE_IMAGE_REGISTRY}/library/ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 AS builder
 ARG BUILDARCH
 ARG DEBIAN_FRONTEND=noninteractive
 RUN set -eux; \
@@ -72,7 +72,7 @@ COPY kernel/config-fragment /src/config-fragment
 
 # olddefconfig silently drops a fragment setting whose dependencies are not met,
 # so check that every fragment line is in the final .config.
-# LOCALVERSION is set but empty, so the release is 6.18.62, not 6.18.62+ (the
+# LOCALVERSION is set but empty, so the release is 6.18.65, not 6.18.65+ (the
 # "+" marks a git tree that is not at a release tag).
 FROM kernel-source AS kernel
 ARG BUILDARCH

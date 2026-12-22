@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "@tests/e2e/fixtures/base";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { ConnectorSetupPage } from "@tests/e2e/admin/connector/ConnectorSetupPage";
 
@@ -7,7 +7,8 @@ import { ConnectorSetupPage } from "@tests/e2e/admin/connector/ConnectorSetupPag
  * needs a credential, the configuration and Connect stay disabled until a
  * credential is selected and the credential-bound fields (for Confluence, the
  * site URL) form a valid combination with it, and the connector checks pass.
- * Once the required fields are filled, Connect enables.
+ * While the checks are the next step, the header offers Start Checks in place
+ * of Connect. Once the required fields are filled, Connect enables.
  *
  * Confluence is the source because it needs a credential and the credential
  * endpoint stores the JSON without contacting the source, so a placeholder
@@ -85,10 +86,18 @@ test.describe("Credentialed connector setup", () => {
     // credential, so index everything.
     await setupPage.selectTab(SCOPE_EVERYTHING);
     await expect(setupPage.startChecksButton).toBeEnabled({ timeout: 10_000 });
-    await expect(setupPage.createConnectorButton).toBeDisabled();
-    await setupPage.runChecks();
 
-    await expect(setupPage.createConnectorButton).toBeEnabled();
+    // The checks are the next step, so the header offers them in place of
+    // Create. Its button starts them and brings the checks card into view.
+    await expect(setupPage.createConnectorButton).toHaveCount(0);
+    await setupPage.scrollToEnd();
+    await setupPage.headerStartChecksButton.click();
+    await expect(setupPage.checksCard).toBeInViewport();
+
+    await expect(setupPage.createConnectorButton).toBeEnabled({
+      timeout: 10_000,
+    });
+    await expect(setupPage.headerStartChecksButton).toHaveCount(0);
   });
 
   test("an OAuth credential fills in its authorized site and locks it", async ({

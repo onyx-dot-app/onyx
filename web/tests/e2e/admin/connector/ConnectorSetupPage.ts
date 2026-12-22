@@ -14,7 +14,10 @@ import {
   type Page,
   type Request,
 } from "@playwright/test";
-import { CHECKS_CARD_ID } from "@/lib/connectors/checks/constants";
+import {
+  CHECKS_CARD_ID,
+  CHECKS_HEADER_START_ID,
+} from "@/lib/connectors/checks/constants";
 import { expectScreenshot } from "@tests/e2e/utils/visualRegression";
 import {
   type MockConnectorChecksOptions,
@@ -37,6 +40,8 @@ export class ConnectorSetupPage {
   readonly groupAccessPrompt: Locator;
   /** Starts the connector checks, which the configuration waits for. */
   readonly startChecksButton: Locator;
+  /** The header's Start Checks button, in place of Create while the checks hold it back. */
+  readonly headerStartChecksButton: Locator;
   /** The results card of the connector checks. */
   readonly checksCard: Locator;
   /** The advisory Create opens when a non-required check failed. */
@@ -60,6 +65,7 @@ export class ConnectorSetupPage {
       "Add groups to restrict access to this connector"
     );
     this.startChecksButton = startChecksButton(page);
+    this.headerStartChecksButton = page.getByTestId(CHECKS_HEADER_START_ID);
     this.checksCard = page.getByTestId(CHECKS_CARD_ID);
     this.failedChecksAdvisory = page.getByRole("dialog", {
       name: "Some content won't be indexed.",

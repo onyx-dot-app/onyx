@@ -36,11 +36,11 @@ from onyx.configs.app_configs import (
     VERTEXAI_DEFAULT_CREDENTIALS,
 )
 from onyx.configs.constants import (
-    DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN,
     DocumentSource,
     MilestoneRecordType,
 )
 from onyx.db import usage as tenant_usage_db
+from onyx.db.api_key_email import is_api_key_email_address
 from onyx.db.auth import get_live_user_emails
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ProcessingMode
@@ -64,6 +64,7 @@ from onyx.server.models import (
     LimitPolicyName,
     LimitScope,
     LimitWindow,
+    TrialDates,
     WindowAnchor,
 )
 from onyx.server.tenant_usage_limits import (
@@ -80,11 +81,7 @@ from onyx.utils.variable_functionality import (
 from shared_configs.configs import (
     IS_PLAYGROUND,
     MULTI_TENANT,
-    USAGE_LIMIT_API_CALLS_PAID,
-    USAGE_LIMIT_API_CALLS_TRIAL,
-    USAGE_LIMIT_CHUNKS_INDEXED_PAID,
     USAGE_LIMIT_CHUNKS_INDEXED_PLAYGROUND,
-    USAGE_LIMIT_CHUNKS_INDEXED_TRIAL,
     USAGE_LIMIT_CONNECTORS_PLAYGROUND,
     USAGE_LIMIT_CUSTOM_APIS_PLAYGROUND,
     USAGE_LIMIT_DEEP_RESEARCH_RUNS_PER_USER_PLAYGROUND,
@@ -94,8 +91,6 @@ from shared_configs.configs import (
     USAGE_LIMIT_LLM_COST_CENTS_TRIAL,
     USAGE_LIMIT_MCP_SERVERS_PLAYGROUND,
     USAGE_LIMIT_MESSAGES_PER_USER_PLAYGROUND,
-    USAGE_LIMIT_NON_STREAMING_CALLS_PAID,
-    USAGE_LIMIT_NON_STREAMING_CALLS_TRIAL,
     USAGE_LIMIT_STORAGE_MB_PLAYGROUND,
     USAGE_LIMIT_USERS_PLAYGROUND,
     USAGE_LIMIT_WINDOW_SECONDS,
@@ -168,16 +163,6 @@ CLOUD_TRIAL = LimitPolicy(
         UsageType.LLM_COST: _weekly_tenant_counter(
             USAGE_LIMIT_LLM_COST_CENTS_TRIAL, TenantUsageLimitKeys.LLM_COST_CENTS_TRIAL
         ),
-        UsageType.CHUNKS_INDEXED: _weekly_tenant_counter(
-            USAGE_LIMIT_CHUNKS_INDEXED_TRIAL, TenantUsageLimitKeys.CHUNKS_INDEXED_TRIAL
-        ),
-        UsageType.API_CALLS: _weekly_tenant_counter(
-            USAGE_LIMIT_API_CALLS_TRIAL, TenantUsageLimitKeys.API_CALLS_TRIAL
-        ),
-        UsageType.NON_STREAMING_API_CALLS: _weekly_tenant_counter(
-            USAGE_LIMIT_NON_STREAMING_CALLS_TRIAL,
-            TenantUsageLimitKeys.NON_STREAMING_CALLS_TRIAL,
-        ),
     },
 )
 
@@ -186,16 +171,6 @@ CLOUD_PAID = LimitPolicy(
     allowances={
         UsageType.LLM_COST: _weekly_tenant_counter(
             USAGE_LIMIT_LLM_COST_CENTS_PAID, TenantUsageLimitKeys.LLM_COST_CENTS_PAID
-        ),
-        UsageType.CHUNKS_INDEXED: _weekly_tenant_counter(
-            USAGE_LIMIT_CHUNKS_INDEXED_PAID, TenantUsageLimitKeys.CHUNKS_INDEXED_PAID
-        ),
-        UsageType.API_CALLS: _weekly_tenant_counter(
-            USAGE_LIMIT_API_CALLS_PAID, TenantUsageLimitKeys.API_CALLS_PAID
-        ),
-        UsageType.NON_STREAMING_API_CALLS: _weekly_tenant_counter(
-            USAGE_LIMIT_NON_STREAMING_CALLS_PAID,
-            TenantUsageLimitKeys.NON_STREAMING_CALLS_PAID,
         ),
     },
 )
@@ -306,6 +281,19 @@ def tenant_trial_start(tenant_id: str) -> datetime | None:  # noqa: ARG001
 def tenant_trial_start_fn(tenant_id: str) -> datetime | None:
     fn: Callable[[str], datetime | None] = fetch_versioned_implementation(
         "onyx.server.usage_limits", "tenant_trial_start"
+    )
+    return fn(tenant_id)
+
+
+def tenant_trial_dates(tenant_id: str) -> TrialDates:  # noqa: ARG001
+    """When the tenant's trial ends and when its data is deleted. The EE
+    version reads them from the control plane; without EE there is no trial."""
+    return TrialDates()
+
+
+def tenant_trial_dates_fn(tenant_id: str) -> TrialDates:
+    fn: Callable[[str], TrialDates] = fetch_versioned_implementation(
+        "onyx.server.usage_limits", "tenant_trial_dates"
     )
     return fn(tenant_id)
 
@@ -463,7 +451,7 @@ def limited_user_id(user: User) -> UUID | None:
     a service account (an API key, the Discord bot) and the anonymous user,
     the one row the Slack bot uses for a Slack user with no Onyx account.
     Their usage falls under the tenant's limits only."""
-    if user.is_anonymous or user.email.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN):
+    if user.is_anonymous or is_api_key_email_address(user.email):
         return None
     return user.id
 
@@ -767,33 +755,14 @@ def _refusal_detail(
     words when the limit opens again."""
     if policy.name is LimitPolicyName.PLAYGROUND:
         return _playground_refusal_detail(usage_type, e)
+    # LLM cost is the one limit of the cloud policies.
     user_type = "trial" if policy.name is LimitPolicyName.CLOUD_TRIAL else "paid"
-    if usage_type == UsageType.LLM_COST:
-        return (
-            f"LLM usage limit exceeded for {user_type} account. "
-            f"Current cost: ${e.current / 100:.2f}, "
-            f"Limit: ${e.limit / 100:.2f} per week. "
-            "Please use your own LLM API key, upgrade your plan,"
-            " or wait for the next billing period (1 week)."
-        )
-    if usage_type == UsageType.CHUNKS_INDEXED:
-        return (
-            f"Document indexing limit exceeded for {user_type} account. "
-            f"Indexed: {int(e.current)} chunks, Limit: {int(e.limit)} per week. "
-            "Please upgrade your plan or wait for the next billing period."
-        )
-    if usage_type == UsageType.API_CALLS:
-        if user_type == "trial" and e.limit == 0:
-            return "API access is not available on trial accounts. Please upgrade to a paid plan to use the API and chat widget."
-        return (
-            f"API call limit exceeded for {user_type} account. "
-            f"Calls: {int(e.current)}, Limit: {int(e.limit)} per week. "
-            "Please upgrade your plan or wait for the next billing period."
-        )
     return (
-        f"Non-streaming API call limit exceeded for {user_type} account. "
-        f"Calls: {int(e.current)}, Limit: {int(e.limit)} per week. "
-        "Please upgrade your plan or wait for the next billing period."
+        f"LLM usage limit exceeded for {user_type} account. "
+        f"Current cost: ${e.current / 100:.2f}, "
+        f"Limit: ${e.limit / 100:.2f} per week. "
+        "Please use your own LLM API key"
+        " or wait for the next billing period (1 week)."
     )
 
 
@@ -801,68 +770,56 @@ def _playground_refusal_detail(
     usage_type: UsageType, e: UsageLimitExceededError
 ) -> str:
     """Playground plan, section 13, "The messages when a limit fires". Each
-    carries "talk to sales"; the chat banner adds that it is a playground limit
-    and that the user's own Onyx has none. The chat limits show no numbers;
-    the data caps do, since those are shown before they are hit and their
-    refusals appear as plain toasts."""
+    states the fact; the web adds the way to sales for the user who sees it.
+    The chat limits show no numbers; the data caps do, since those are shown
+    before they are hit."""
     if usage_type == UsageType.LLM_COST:
         return (
             "Your team has used this trial week's allowance. Your messages are "
-            "not lost: chat opens again when the next trial week starts, or "
-            "talk to sales to lift it now."
+            "not lost: chat opens again when the next trial week starts."
         )
     if usage_type == UsageType.CHUNKS_INDEXED:
         return (
             "Your team has used the playground's indexing allowance for this "
-            "trial. What is already indexed stays searchable. Talk to sales to "
-            "raise it."
+            "trial. What is already indexed stays searchable."
         )
     if usage_type == UsageType.IMAGE_GENERATIONS:
-        return (
-            "You have used your image allowance for this trial. "
-            "Talk to sales to raise the limit."
-        )
+        return "You have used your image allowance for this trial."
     if usage_type == UsageType.MESSAGES:
-        return (
-            "You've reached the playground's message limit for this trial. "
-            "Talk to sales to raise it."
-        )
+        return "You've reached the playground's message limit for this trial."
     if usage_type == UsageType.DEEP_RESEARCH_RUNS:
-        return (
-            "You've reached the playground's deep research limit for this "
-            "trial. Talk to sales to raise it."
-        )
+        return "You've reached the playground's deep research limit for this trial."
     if usage_type == UsageType.CONNECTORS:
         return (
             f"Your team has reached the playground's limit of {int(e.limit)} "
-            "connectors. Remove one, or talk to sales to raise it."
+            "connectors. Remove one to add another."
         )
     if usage_type == UsageType.MCP_SERVERS:
         return (
             f"Your team has reached the playground's limit of {int(e.limit)} "
-            "MCP servers. Your own Onyx has no such limit. Remove one, or talk to "
-            "sales to raise it."
+            "MCP servers. Your own Onyx has no such limit. Remove one to add "
+            "another."
         )
     if usage_type == UsageType.CUSTOM_APIS:
         return (
             f"Your team has reached the playground's limit of {int(e.limit)} "
-            "custom APIs. Your own Onyx has no such limit. Remove one, or talk to "
-            "sales to raise it."
+            "custom APIs. Your own Onyx has no such limit. Remove one to add "
+            "another."
         )
     if usage_type == UsageType.STORAGE_BYTES:
         return (
             f"Your team has used the playground's {e.limit / _BYTES_PER_GB:g} GB "
-            "of file storage. Delete files, or talk to sales to raise it."
+            "of file storage. Delete files to add more."
         )
     if usage_type == UsageType.USERS:
         return (
             f"Your team has reached the playground's limit of {int(e.limit)} "
             "people, pending invites included. Your own Onyx has no such limit. "
-            "Remove a user or cancel an invite, or talk to sales to raise it."
+            "Remove a user or cancel an invite to add another."
         )
     return (
         f"You have reached the playground's {usage_type.value.replace('_', ' ')} "
-        "limit for this trial. Talk to sales to raise it."
+        "limit for this trial."
     )
 
 
@@ -872,8 +829,8 @@ def _refusal_fields(
     policy: LimitPolicy,
     reset_at: datetime | None,
 ) -> dict[str, object]:
-    """The machine-readable part of the 429 body, next to ``detail``. The chat
-    banner adds the sales link when ``policy`` is the playground's; ``reset_at``
+    """The machine-readable part of the 429 body, next to ``detail``. The web
+    adds the way to sales when ``policy`` is the playground's; ``reset_at``
     is for API clients, with the Retry-After header. The token budget 429
     (query_and_chat/token_limit.py) uses the same keys."""
     fields: dict[str, object] = {
@@ -1118,14 +1075,14 @@ def check_team_invites(
                 OnyxErrorCode.PLAYGROUND_RESTRICTED,
                 f"{email} is a personal address. On the playground, invites go "
                 f"only to work addresses on {team_domain}. Your own Onyx has no "
-                "such limit. Talk to sales to invite anyone.",
+                "such limit.",
             )
         if _email_domain(email) != team_domain:
             raise OnyxError(
                 OnyxErrorCode.PLAYGROUND_RESTRICTED,
                 f"{email} is not on {team_domain}. On the playground, a team is "
                 f"one company, so invites go only to {team_domain}. Your own Onyx "
-                "has no such limit. Talk to sales to invite anyone.",
+                "has no such limit.",
             )
     new_people = {email.lower() for email in emails} - _team_people(
         db_session, tenant_id

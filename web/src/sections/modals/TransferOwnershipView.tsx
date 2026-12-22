@@ -1,11 +1,12 @@
 "use client";
 
+import type { MinimalUserSnapshot } from "@onyx-ai/shared/api";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { InputSingleComboBox } from "@opal/components";
 import { MinimalUserGroupSnapshot } from "@/hooks/useShareableGroups";
 import { PersonaOwnerGroup } from "@/lib/agents/types";
-import { MinimalUserSnapshot } from "@/lib/types";
+
 import { Badge, Text } from "@opal/components";
 import { SvgUser, SvgUsers } from "@opal/icons";
 

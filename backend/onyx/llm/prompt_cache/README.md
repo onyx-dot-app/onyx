@@ -150,7 +150,9 @@ processed_prompt = process_with_prompt_cache(
 - **Caching Type**: Implicit, or explicit for models and endpoints that accept `prompt_cache_breakpoint`
 - **Behavior**: Implicit caching needs no parameters. With explicit caching, every request marks each
   user message of the cacheable prefix and every tool result. Later steps and later turns repeat those
-  markers, so they read the entries earlier requests wrote.
+  markers, so they read the entries earlier requests wrote. The adapter sends the leading system
+  prompt as a text part in `input`. This keeps it before the first breakpoint. GPT-6.2 and later
+  place top-level `instructions` after the cacheable prefix.
 - **Cache Lifetime**: GPT-5.6 and later default to at least 30 minutes, refreshed on each read. Older models
   keep `in_memory` entries for about 5 to 10 idle minutes, up to 1 hour, or 24 hours with `24h` retention.
 - **Cost Savings**: Read discounts and write charges depend on the model and cache mode.

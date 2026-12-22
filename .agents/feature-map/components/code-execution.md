@@ -22,7 +22,7 @@
   any. Every model gets the run tool `execute_code`; each tool family gets its
   own wait tool and argument shape
   (`backend/onyx/tools/tool_implementations/code_mode/shapes.py`): `wait` for
-  OpenAI and all other models, `poll` for Claude models. Deep research does not use code mode. A
+  OpenAI and all other models, `poll` for Claude models. A
   preferred Action that became a function is named as one in the reminder. One program can run
   several searches and MCP calls in parallel and print only what the answer
   needs. Each program runs in a cell. When the cell still runs after
@@ -36,7 +36,11 @@
   cells and wait calls stay hidden. A call that is still running when
   its cell yields shows as running until it ends or the response stops it.
   While a program works between calls, the timeline header reads "Working".
-  Images that a program generates show above the answer. Each program starts
+  Images that a program generates show above the answer. A program shows an
+  image to the model with `await image(ref)`: a chat file ID, such as an MCP
+  tool's `fileId` or a generated image's `file_id`, or a VM path. The images
+  of the tools that a program calls go to the model only through image().
+  Each program starts
   fresh; a program keeps JSON values for later programs of the chat, also in
   later messages, with `store()` and `load()`.
 - **Python runs only in the sandbox.** The Code Interpreter service, its
@@ -92,7 +96,9 @@
   browser tools (`browser_open`, `browser_navigate`, `browser_snapshot`,
   `browser_act`, `browser_wait_for`, `browser_evaluate`, `browser_status`,
   `browser_dialog`), which drive the chat's own tabs in the VM's one Chrome;
-  the user can watch the tabs live and take control of one.
+  the user can watch the tabs live and take control of one. In code mode
+  they are DEFERRED functions of the `browser` group, because the Chrome
+  switch and the extension's connection can change during a chat.
 
 ---
 
@@ -144,7 +150,8 @@ run / wait tools (code mode; a cell per program, a store per chat)
                                         shape's run tool is execute_code. OPENAI: run
                                         (code, yield_time_ms, max_output_tokens) / wait
                                         (cell_id, yield_time_ms, max_tokens, terminate),
-                                        tool_search(query, limit); token budgets convert to
+                                        tool_search(query, limit) -> {"tools": [...]} and
+                                        ALL_TOOLS, as Codex; token budgets convert to
                                         characters through tool_implementations/utils.py:
                                         output_chars_from_tokens. CLAUDE: run
                                         (code, timeout) / poll (cell_id, timeout,
@@ -176,8 +183,7 @@ run / wait tools (code mode; a cell per program, a store per chat)
                                         direct call of another shape's tool or program
                                         function, copied from history, gets a hint that
                                         names this shape's (chat/agent.py: ChatFeature's
-                                        unknown_tool_hint; the search only with deferred
-                                        functions)
+                                        unknown_tool_hint)
   CodeModeTool.operation_names          how the preference reminder names a preferred tool
                                         that became a function (prompt.py:
                                         program_function_operation)
@@ -186,16 +192,17 @@ run / wait tools (code mode; a cell per program, a store per chat)
                                         the shape's run name) when code mode applies; in
                                         both modes
                                         SearchTool._run, not the prompt, caps queries at 3
-  stubs.py:build_tool_stubs             function names `<namespace>__<name>` from
-                                        Tool.code_mode_function_name (MCP: server), as
+  stubs.py:build_tool_stubs             function names from Tool.code_mode_function_name
+                                        (its qualified_name, such as an MCP tool's model
+                                        name, else `<namespace>__<name>`), as
                                         methods of `class tools` (programs call
                                         `await tools.<name>(...)`);
                                         `listed_text` (no DEFERRED ones, in the description);
                                         `program_text(code)` types one program: the listed
                                         functions, the DEFERRED ones whose names the code
                                         uses, and the imported modules; the shape's search
-                                        function (tool_search.py, BM25) only when some are
-                                        DEFERRED, and its describe function, if any,
+                                        function (tool_search.py, BM25), also without
+                                        DEFERRED ones, and its describe function, if any,
                                         scoring the name, namespace and description plus
                                         PARAMETER_WEIGHT times a separate score of the
                                         argument schema's property names and descriptions
@@ -218,7 +225,9 @@ run / wait tools (code mode; a cell per program, a store per chat)
                                         MAX_CONCURRENT_TOOL_CALLS per cell and
                                         an equal share of MAX_TOOL_CALL_THREADS per process
                                         at once (the rest queue); store()/load()/yield_control() answered at
-                                        once; a sleep is a deadline in the run, no thread
+                                        once; image() (CodeCell._image) runs on a call thread
+                                        as a tool call does, not counted as one;
+                                        a sleep is a deadline in the run, no thread
         FutureSnapshot                  no call or sleep finished: keep the worker and wait on
                                         an event (a call ends, a thread frees up, the cell's
                                         cancellation, a waiting program claims this worker);
@@ -361,7 +370,33 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         ChromeBrowser.site_approval gives the per-site
                                         action `onyx:chrome.site:<origin>` (once: the
                                         grant's once_origins for the response; chat: a
-                                        session grant). Chrome offers
+                                        session grant). The sandbox asks the same way
+                                        (SANDBOX_SITE_APPROVAL, `onyx:browser.site:<origin>`,
+                                        separate grants) only after a live view takeover:
+                                        SandboxBrowser.site_approval makes one `site` call
+                                        (the service's takeover flag and the target's
+                                        origin, by WHATWG URL rules: the URL, the back or
+                                        forward destination, none for a blank new tab,
+                                        else the tab) and one grant read,
+                                        and keeps the sites that the call may use in the
+                                        cache for that tool call only (once: that call
+                                        only), keyed by chat, run ID, call ID and call
+                                        digest (`browser_call_key`): provider call IDs
+                                        repeat across runs. The call
+                                        sends them as `origins`; the service refuses
+                                        (site_not_allowed) a main frame on another site
+                                        before it acts, before and after navigate and an
+                                        open in the current tab (a new tab: after the load),
+                                        blocks the main frame's document requests to
+                                        another site during agent writes (a redirect
+                                        stops before its request; withSiteGuard),
+                                        and shows only the origin of such a tab, marked
+                                        `redacted: true` with a `redactedReason`. After a
+                                        takeover, it also refuses a call with no `origins`
+                                        unless the call sends `anySite`, which only a turn
+                                        that does not ask sends: a check from before the
+                                        takeover cannot run the call, also when the call
+                                        waited in the tab's queue during the takeover. Chrome offers
                                         no browser_evaluate and refuses upload and
                                         screenshot_path. A refusal (for example human_control:
                                         a human uses the tab) is a tool error with the
@@ -392,11 +427,11 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         token estimate counts each family's sandbox tool
                                         descriptions (and the browser tools') at their longest. In code mode
                                         every artifact function is deferred, so only the
-                                        deferred-groups note names its group (`library`,
+                                        deferred namespace message names its group (`library`,
                                         or `artifact` for Claude models), with the line
-                                        that _LibraryTool.CODE_MODE_NAMESPACE_DESCRIPTION
+                                        that _LibraryTool.code_mode_namespace_description
                                         or, for `artifact`,
-                                        ArtifactTool.CODE_MODE_NAMESPACE_DESCRIPTION
+                                        ArtifactTool.code_mode_namespace_description
                                         gives (what the group does, no tool names);
                                         immediate text
                                         (skills included) names the operation, such as
@@ -421,7 +456,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         call's sandbox/command_approvals.py:CommandApprovals
                                         shows the egress proxy's held Ask requests of the
                                         command as approval cards and keeps the call open
-                                        while one waits, [[craft-external-apps#source-ip-is-identity]]); each
+                                        while one waits, [[sandbox-egress-proxy#source-ip-is-identity]]); each
                                         ExecOutputDelta -> ToolProgress, which the tool
                                         stops at the call's character budget (the request
                                         of the shape's arguments: max_output_tokens x 4, or
@@ -1008,9 +1043,14 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         chat's uploads on every branch (the user
                                         messages' file descriptors,
                                         db/chat.py:get_chat_session_user_files) in
-                                        attachments/, and the project's and the
+                                        attachments/, the project's and the
                                         agent's files in attachments/project/ and
-                                        attachments/agent/. A name is the first 8 hex
+                                        attachments/agent/, and the files that
+                                        tools returned in earlier turns (file
+                                        descriptors with tool_output, from
+                                        db/chat.py:get_chat_session_file_descriptors)
+                                        in attachments/tools/, never cleaned up.
+                                        A name is the first 8 hex
                                         digits of the file store ID and the file's
                                         name (harness_base.chat_file_name: control
                                         and shell characters and `:` become `_`, as the
@@ -1021,7 +1061,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         the file messages of the branch name their
                                         paths in "In the VM:" lines
                                         (chat_utils.convert_chat_history). Each
-                                        copy lists the three directories, writes
+                                        copy lists the four directories, writes
                                         the files that are not there at their
                                         size, and deletes the project and agent
                                         files that left, never anything in
@@ -1034,8 +1074,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         (a background subagent's search), never
                                         the reverse.
                                         Agent-host turns copy too, so an agent
-                                        resumed on a restored VM has its files; deep
-                                        research has no sandbox. The module docstring
+                                        resumed on a restored VM has its files. The module docstring
                                         has the rules; its FileCopyPool holds the pod's
                                         threads, shared by the chats of each VM, and
                                         main.py stops it at API shutdown. The
@@ -1044,6 +1083,22 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         too; edits to
                                         attachments/ get ATTACHMENTS_NOT_SAVED_NOTE
                                         (sandbox_tools.py), and session saves skip it
+  TurnToolFiles (sandbox/file_copies)   SandboxTurn.tool_files: the turn's copies of
+                                        the files that tools returned (MCP
+                                        CustomToolCallSummary.files, also inside a
+                                        program) into attachments/tools/, shared
+                                        by the root and its subagents.
+                                        chat/agent.py:_after_step offers each
+                                        step's files; the offer only queues. In
+                                        the pod's copy slots, the intake lists
+                                        attachments/tools/ and writes the files
+                                        that are not in place, under the turn's
+                                        copy generation. No access check: the
+                                        files are stamped with the chat. No
+                                        result names the path; the layout text
+                                        (CHAT_FILES_LAYOUT) does. A turn without
+                                        sandbox tools has no SandboxTurn, so it
+                                        copies nothing
   TurnSearchFiles (sandbox/file_copies) SandboxTurn.search_files: the turn's copies
                                         of search result files into the chat's
                                         attachments/search/, shared by the root and
@@ -1086,8 +1141,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         deletes them with the working directory
   Agent.on_drained (root chat agent)    SandboxTurn.end: create_chat_agent passes it to a
                                         new root chat agent and bind_run_store to a
-                                        restored root, not to subagents or deep research
-                                        (which gets no sandbox tools). end_turn after each
+                                        restored root, not to subagents. end_turn after each
                                         finish or suspension of the root run, once its work
                                         (tool threads, program calls, foreground children)
                                         drains. A background child that outlives the root
@@ -1218,35 +1272,66 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     that waits for a child run (`Tool.result_from_children`) must be `DIRECT`.
     `tools/tool_implementations/code_mode/code_mode_tool.py:with_code_mode`
     raises otherwise. The code mode tools are `DIRECT` too. MCP functions are
-    named from `mcp__<server id>__<server>__<tool>`
-    (`MCPTool.code_mode_function_name`), converted to a Python identifier
-    that stays unique among the turn's functions. The description lists each
-    namespace of deferred functions on one line with the first line of its
-    description (`CodeModeFunctionName.namespace_description`, set by the
-    group's owner: a fixed line for a built-in group such as `library`, the
-    integration's description for an MCP server), cut to 250 characters.
-    Namespaces follow the tool order (`tools/ordering.py:tool_order`): by
-    the rank of their tools, then by namespace name, so built-in namespaces
-    come before those of integrations (rank `INTEGRATION`). The listed
-    functions follow the same order; the name order only gives repeated
-    names their suffixes. The lines fit 4 KiB: names
-    take the budget first, then descriptions in that order, so an MCP
-    server's description is cut before a built-in one. When the names alone
-    do not fit, the list keeps the first ones and counts the rest in a last
-    line. Deferred functions without a namespace (OpenAPI actions) get one
-    closing line
-    (`tools/tool_implementations/code_mode/prompt.py:_deferred_note`).
+    named by the tool's model name (`mcp__<server>__<tool>`, made unique in
+    the turn by `tools/tool_name.py:model_tool_names`;
+    `CodeModeFunctionName.qualified_name`), converted to a Python identifier;
+    the namespace `mcp__<integration>` groups an integration's functions.
+    The run tool's description never names a deferred function or namespace,
+    so it stays the same when they change; it says how to find deferred
+    functions, and programs always have the search function. The deferred
+    namespaces reach the model through the chat context snapshot
+    ([[context-assembly]], `chat/context_snapshot.py`): a system message
+    after the skills catalog lists them, and a user-turn `<system-reminder>`
+    tells of each change (`ToolStubs.deferred_namespaces`, rendered by
+    `tools/tool_implementations/code_mode/prompt.py:deferred_namespaces_text`
+    and `deferred_namespaces_change_text`). Each namespace has the first line
+    of its description (`CodeModeFunctionName.namespace_description`, set by
+    the group's owner: a fixed line for a built-in group such as `library`,
+    the integration's description for an MCP server), cut to 250 characters,
+    and its function names. The OpenAI shape (`codex_discovery`) names
+    namespaces: `Deferred tool namespaces:`, then `Added deferred tool
+    namespaces:` and `Removed deferred tool namespaces:`, with one closing
+    line for deferred functions in no namespace (OpenAPI actions) and a note
+    when new ones appear. The Claude shape lists up to
+    `MAX_LISTED_FUNCTIONS` functions under each namespace and counts the
+    rest (`The following deferred tools are now available ...`, `... no
+    longer available:`), and names an MCP or API app's connector id beside its
+    namespace (`(server_id: integration:<id>)`, `DeferredNamespace.server_id`),
+    which `SuggestConnectors` takes. Namespaces follow the tool order
+    (`tools/ordering.py:tool_order`): by the rank of their tools, then by
+    namespace name, so built-in namespaces come before those of
+    integrations (rank `INTEGRATION`). Each message fits 4 KiB: names (and
+    function names for Claude) take the budget first, then descriptions in
+    that order, so an MCP server's description is cut before a built-in
+    one. When the names do not fit, the message lists only namespace names
+    that fit and counts the rest in a last line. Removed namespaces take at
+    most half of a change message's budget. While a run goes on,
+    `ChatFeature.add_deferred_tools(tools)` (through
+    `CodeModeTool.add_deferred_tools`) makes more tools DEFERRED functions,
+    such as those of an integration that the user connects: programs that
+    start later can call and search them, and the next step's prompt tells
+    of the change. The tools join only that agent: each agent adds the
+    tools it should have, and a refused addition (not DEFERRED, or a changed
+    function name) changes nothing. `CodeModeTool.functions` holds the tools,
+    stubs and sequential call order together, so a program never pairs the
+    stubs of one set with the order of another.
     Programs call every function through the `tools` namespace,
     `await tools.f(...)`: a module that every program imports
     (`tools/tool_implementations/code_mode/sandbox.py:TOOLS_NAMESPACE`), which
     the program's stubs declare as `class tools`, so the type checker checks
     each call. Bare names stay free for the program's own functions, and a
     model does not read the functions as tools that it can call directly.
-    `store`, `load`, `yield_control`, the `ToolMatch` type and the shape's
+    `store`, `load`, `yield_control`, `image`, the `ToolMatch` type and the shape's
     search and describe functions (`tool_search` in the OpenAI shape;
     `search_tools` and `describe_tool` in the Claude shape) stay globals; a
     function can take one of their names, and only the result types that the
-    stubs declare avoid them (`tools/tool_implementations/code_mode/shapes.py:PROGRAM_SEARCH_NAMES`, every shape's). An explicit `import tools` or
+    stubs declare avoid them (`tools/tool_implementations/code_mode/shapes.py:PROGRAM_SEARCH_NAMES`, every shape's).
+    The OpenAI shape copies Codex (`CodeModeShape.codex_discovery`):
+    `tool_search` returns `{"tools": [{name, description}]}`, each description
+    ending with the function's stub, and programs also get the global
+    `ALL_TOOLS`, every function's name and description
+    (`ToolStubs.global_values`, which the sandbox gives at the name lookup).
+    The Claude shape returns a list of `{name, description, stub}`. An explicit `import tools` or
     `from tools import f` stops the program before it runs
     (`TOOLS_IMPORT_MESSAGE`). The system prompt's tool sections name each
     tool as the model calls it (`CodeModeTool.called_name`). A
@@ -1262,7 +1347,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     `revised_prompt`), and the user sees the images without the program
     printing them; the observation lists each image's `file_id` and revised
     prompt (`tools/tool_implementations/code_mode/prompt.py:images_note`), so
-    a later message can edit it. Action preferences are advisory:
+    a later message can edit it, and `image(file_id)` shows it to the model. Action preferences are advisory:
     `build_chat_prompt` asks each offered tool for `Tool.operation_names`, and
     `CodeModeTool` answers with its functions, so the reminder names a nested
     tool as a function of the run tool (`execute_code`).
@@ -1298,9 +1383,11 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     observation waited) or `CodeCells.continue_open` (no observation) row of
     the Architecture flow says: it takes a running-cell slot, waiting for one,
     and loads the dump on a new worker.
-    A dump from another Monty version stops the program with
+    A dump from another program version (the Monty version plus the host
+    interface version, `tools/tool_implementations/code_mode/cells.py:PROGRAM_VERSION`) stops the program with
     `tools/tool_implementations/code_mode/cells.py:PROGRAM_VERSION_MESSAGE`. An approved call runs then, unless its
-    tool is gone, its function name now names another tool, or its parameters
+    tool is gone, its function name now names another tool or another
+    integration action (`CodeModeCall.integration_action_id`), or its parameters
     changed (`UNAVAILABLE_CALL_MESSAGE`); a
     rejected call raises the rejection in the program. The program's lifetime
     counts the time it ran before it parked, not the wait. A run that ends
@@ -1316,8 +1403,16 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     the cells raises `agents/models.py:ReleaseFailed` from the run's finish or
     suspend hook, and the run fails. Nested calls run in the program's
     cancellation scope: the program's end, timeout or Stop cancels their model
-    work and the HTTP work of tools that observe cancellation. Calls to a sequential tool run one at a time, and the wait
-    for that lock is cancellable. Each `CodeModeCall` has a `state` (`ok`,
+    work and the HTTP work of tools that observe cancellation. Calls to a sequential tool, or sequence group, run one at
+    a time in the order the programs made them
+    (`tools/tool_implementations/code_mode/cells.py:SequentialCalls`, queued by the sandbox's
+    `on_call_queued`), as direct calls do: each prepares its arguments, asks
+    for approval and runs in its turn. A call that waits for input keeps the
+    turn: the later calls of its program wait for input too, so the program
+    can park, and a call of another program fails at once
+    (`OtherProgramWaitsForInput`). A call that still runs when its program
+    ends keeps the turn until it returns.
+    The wait for a turn is cancellable. Each `CodeModeCall` has a `state` (`ok`,
     `error`, `unfinished`, or `running` for a call that had not ended when an
     observation returned); `is_error` derives from it and is False for
     `running`. A program that does not complete
@@ -1325,14 +1420,33 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     effects, also the unfinished ones. Each tool owns what a program receives:
     `Tool.code_mode_result` (`tools/models.py:CodeModeResultSpec`) gives the
     stub return type, the conversion (`CodeModeResultKind`: a JSON object, text,
-    JSON when it parses, or an MCP result unwrapped from `{"tool_result": ...}`)
-    and whether the call takes a citation block. A program gets an MCP result
-    as the server's `structuredContent` when it sends one, else its text
-    (parsed when it is valid JSON); the model reads the text in
-    direct tool calls (`tools/tool_implementations/mcp/mcp_tool.py:_tool_result_value`).
-    `CustomToolCallSummary.structured_result` carries the server's structured
-    content live, and is not saved or streamed. A server-reported tool failure
-    (`isError`) is an error result. `CodeModeResultSpec.output_schema` carries the tool's
+    JSON when it parses, or an MCP CallToolResult)
+    and whether the call takes a citation block. As in Codex, a program gets
+    an MCP tool's whole CallToolResult as the server sent it: `content`,
+    `structuredContent` and `isError`. A server-reported failure (`isError`)
+    returns that result and does not raise; auth and transport failures still
+    raise. `structuredContent` can be any JSON value; a null stays and an
+    absent one stays out (`server/features/mcp/models.py:MCPCallResult`).
+    The MCP SDK checks a result against the schema of the negotiated version,
+    which before 2026-07-28 allows only an object. The client's read stream
+    (`server/features/mcp/client.py:_StructuredContentStash`) moves any other
+    value aside for that check, and `MCPCallResult` puts it back.
+    The model reads the typed result view in direct tool calls
+    (`tools/tool_implementations/mcp/results.py:result_view`, see
+    [[mcp-and-custom-tools]]).
+    `CustomToolCallSummary.call_result` carries the CallToolResult live, and is
+    not saved or streamed; `tool_result` and `files` keep what the chat shows.
+    It leaves out the bytes of image, audio and blob content
+    (`tools/tool_implementations/mcp/results.py:program_call_result`). In
+    their place, each such block has the saved file's ID in `fileId`, or in
+    `note` why Onyx did not save the file. `result_view` makes both, so
+    they agree. A program parked before a change to these values stops on
+    resume (`tools/tool_implementations/code_mode/cells.py:PROGRAM_VERSION`, Monty version plus
+    `_HOST_INTERFACE_VERSION`); bump that number with such a change.
+    The stub types an MCP function as `CallToolResult`,
+    or as its own copy whose `structuredContent` takes the type of the
+    tool's output schema
+    (`tools/tool_implementations/code_mode/stubs.py:_mcp_result_type`). `CodeModeResultSpec.output_schema` carries the tool's
     stored `outputSchema` (`Tool.mcp_output_schema`, saved when the server's
     tools sync). The stub declares it as a TypedDict when its top level is an
     object whose property names are Python names that NFKC does not change;
@@ -1345,7 +1459,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     stub declares the `SearchResult` and `SearchResults` TypedDicts from their
     source, and the result formatter builds those types; `tools/tool_implementations/code_mode/stubs.py` imports no other tool
     implementation. An error result raises
-    `RuntimeError` with the error text. Each `CodeModeCall` keeps its tool call id
+    `RuntimeError` with the error text, except an MCP tool's own `isError`
+    result, which the program gets as its CallToolResult. Each `CodeModeCall` keeps its tool call id
     (`<run call id>:<index>`, the same in traces, saved history and the
     UI), the tool row id (for reconnect cards) and a bounded copy of the text
     (`MAX_SAVED_CALL_CHARS`, `MAX_SAVED_EXECUTION_CHARS`). `chat/tool_results.py`
@@ -1355,6 +1470,28 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     `chat/tool_results.py:tool_result_parts` expands a result into its nested
     calls, so `ChatFeature` folds their search context and reads their
     artifacts as for direct calls.
+    `image(ref)` (`tools/tool_implementations/code_mode/cells.py:CodeCell._image`)
+    is a blocking host function: the sandbox runs it on a call thread as it
+    runs a tool call, and a program parks only after it returns. It calls
+    the `ImageResolver` that `CodeCells` gets: `ChatFeature` binds
+    `tools/tool_implementations/mcp/file_references.py:image_file` to the chat
+    ID and `MAX_MCP_IMAGE_BYTES`, and code mode gets no chat ID. `image_file`
+    checks a chat file ID with `chat_file_record`, the check of MCP file
+    arguments, so a program names only files of its chat. A ref with a `/` is
+    a VM path: it is read through `ToolContext.sandbox_read_file` and saved as
+    a chat output file. Both kinds are decoded with PIL, as
+    `chat/tool_images.py` decodes them. A missing file, a file that is not an
+    image and one over
+    `MAX_MCP_IMAGE_BYTES` raise ValueError in the program, and a stopped call
+    raises as a cancelled tool call does. The cell keeps each shown image
+    (`ProgramImage`, also in `SavedCodeCell.images`), once per file: a
+    repeated chat file ID reuses its image, and a VM path is read again each
+    time, as the program can draw it again. A program shows at most
+    `MAX_SHOWN_IMAGES`. Each observation and closing record lists the images
+    of its window (`CellWindow.images`); `chat/tool_images.py:tool_images`
+    gives them to the model with the cap, markers and placement of tool
+    images. The chat's delete deletes a file that image() saved from the VM
+    (`db/chat.py:_tool_result_file_ids`).
 15. `code-mode-citation-blocks` **Only citing calls take citation numbers.**
     `CitationAllocator` gives each in-flight search, web search or open URL
     call its own block of `CITATIONS_PER_TOOL_CALL` numbers, and compacts once
@@ -1508,8 +1645,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
 
 - **Code mode limits.** Monty's `asyncio.gather` takes no keyword arguments,
   so the tool description teaches a `try`/`except` wrapper instead of
-  `return_exceptions=True`. Parallel `internal_search` calls in one program
-  each run query expansion; direct calls are merged first. A checkout waits up
+  `return_exceptions=True`. Monty cannot suspend for an external tool call while
+  unpacking a generator into arguments. Use a list comprehension or
+  call `list()` first. Parallel `internal_search` calls in one program
+  each run query expansion. Onyx merges direct calls first. A checkout waits up
   to `CHECKOUT_TIMEOUT_SECONDS` (15 s) in steps of `CHECKOUT_POLL_SECONDS`
   (0.25 s), so it notices Stop; a new program that cannot get a worker fails
   with `BUSY_MESSAGE`, and a resumed one waits up to its lifetime. Each
@@ -1544,8 +1683,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
 
 - `investigate-python-not-run` **Investigate "the model never runs Python".** Python runs only
   through the sandbox shell tool. Check that the turn has the sandbox tools: a harness sandbox
-  runtime is on, and the turn is not anonymous, incognito, multi-model, deep research or a bot
-  turn (`chat/execution.py:construct_chat_tools`). The agent and per-message gates are in
+  runtime is on, and the turn is not anonymous, incognito, multi-model, a bot
+  turn or a restricted API key's turn (`chat/execution.py:construct_chat_tools`). The agent and per-message gates are in
   [[tools-framework#investigate-tool-not-called]].
 
 ---

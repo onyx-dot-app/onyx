@@ -25,6 +25,7 @@ from onyx.chat.models import (
 from onyx.chat.prompt_formatting import count_message_tokens
 from onyx.chat.response import restore_response_sources
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
+from onyx.db.api_key import require_api_key_session
 from onyx.db.chat import (
     create_chat_session,
     translate_db_search_doc_to_saved_search_doc,
@@ -95,6 +96,7 @@ def create_chat_session_from_request(
             raise ValueError("User does not have access to project")
 
     persona_id = chat_session_request.persona_id
+    require_api_key_session(db_session, user, persona_id, project_id)
     if persona_id != DEFAULT_PERSONA_ID:
         if not user_can_access_persona(
             db_session=db_session,
@@ -455,11 +457,3 @@ def convert_chat_history(
         input_start=input_start,
         all_injected_file_metadata=all_injected_file_metadata,
     )
-
-
-def is_last_assistant_message_clarification(chat_history: list[ChatMessage]) -> bool:
-    """Return whether the last assistant response requested clarification."""
-    for message in reversed(chat_history):
-        if message.message_type == MessageType.ASSISTANT:
-            return message.is_clarification
-    return False

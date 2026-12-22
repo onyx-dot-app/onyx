@@ -1,6 +1,6 @@
 from uuid import uuid4
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.server.query_and_chat.models import ChatSessionCreationRequest
@@ -27,7 +27,7 @@ def second_user(admin_user: DATestUser) -> DATestUser:  # noqa: ARG001
     # Ensure admin exists so this new user is created with BASIC role.
     try:
         return UserManager.create(name="second_basic_user")
-    except httpx.HTTPStatusError as e:
+    except httpx2.HTTPStatusError as e:
         response = e.response
         if response is None:
             raise
@@ -75,7 +75,7 @@ def _get_chat_session(
     user: DATestUser,
     is_shared: bool | None = None,
     include_deleted: bool | None = None,
-) -> httpx.Response:
+) -> httpx2.Response:
     params: dict[str, str] = {}
     if is_shared is not None:
         params["is_shared"] = str(is_shared).lower()
@@ -92,7 +92,7 @@ def _get_chat_session(
 
 def _set_sharing_status(
     chat_session_id: str, sharing_status: str, user: DATestUser
-) -> httpx.Response:
+) -> httpx2.Response:
     return client.patch(
         f"{API_SERVER_URL}/chat/chat-session/{chat_session_id}",
         json={"sharing_status": sharing_status},
@@ -111,7 +111,7 @@ def test_private_chat_session_access(
     assert response.status_code == 200
 
     response = _get_chat_session(str(chat_session.id), basic_user, is_shared=True)
-    assert response.status_code == 403
+    assert response.status_code == 404
 
     # Other users cannot access private sessions directly.
     response = _get_chat_session(str(chat_session.id), second_user)
@@ -119,7 +119,7 @@ def test_private_chat_session_access(
 
     # Other users also cannot access private sessions via share link.
     response = _get_chat_session(str(chat_session.id), second_user, is_shared=True)
-    assert response.status_code == 403
+    assert response.status_code == 404
 
 
 def test_public_shared_chat_session_access(
@@ -178,7 +178,7 @@ def test_chat_session_not_found_returns_404(basic_user: DATestUser) -> None:
     assert response.status_code == 404
 
 
-def _stop_chat_session(chat_session_id: str, user: DATestUser) -> httpx.Response:
+def _stop_chat_session(chat_session_id: str, user: DATestUser) -> httpx2.Response:
     return client.post(
         f"{API_SERVER_URL}/chat/stop-chat-session/{chat_session_id}",
         headers=user.headers,
@@ -315,3 +315,31 @@ def test_queue_routes_reject_deleted_and_incognito_sessions(
         client.put(
             security_url, json=previous, headers=admin_user.headers
         ).raise_for_status()
+
+
+def test_shared_chat_agents_access(
+    basic_user: DATestUser, second_user: DATestUser
+) -> None:
+    """A reader lists a chat's background agents only through its share link."""
+    chat_session = ChatSessionManager.create(user_performing_action=basic_user)
+    url = f"{API_SERVER_URL}/chat/chat-session/{chat_session.id}/agents"
+
+    def agents(user: DATestUser, is_shared: bool) -> httpx2.Response:
+        return client.get(
+            url,
+            params={"is_shared": "true"} if is_shared else {},
+            headers=user.headers,
+            cookies=user.cookies,
+        )
+
+    # A private chat has no shared readers.
+    assert agents(second_user, True).status_code == 404
+
+    response = _set_sharing_status(str(chat_session.id), "public", basic_user)
+    assert response.status_code == 200
+
+    # The share link does not make the reader an owner.
+    assert agents(second_user, False).status_code == 404
+    shared = agents(second_user, True)
+    assert shared.status_code == 200
+    assert shared.json() == []

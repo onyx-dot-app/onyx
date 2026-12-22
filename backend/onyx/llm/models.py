@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+from datetime import datetime
 from enum import Enum
 from typing import Annotated, Literal
 
@@ -137,6 +139,9 @@ class ImageContentPart(BaseModel):
     type: Literal["image_url"] = "image_url"
     image_url: ImageUrlDetail
     cache_control: dict[str, JsonValue] | None = None
+    # The text that replaces the image when the provider rejects image input
+    # (`without_fallback_images`). Never sent.
+    fallback_text: str | None = Field(default=None, exclude=True)
 
 
 ContentPart = TextContentPart | ImageContentPart
@@ -239,12 +244,27 @@ class UserMessage(BaseMessage):
         return content_text(self.content)
 
 
+class SentRequest(BaseModel):
+    """When the request that generated a message was sent, and to which
+    model."""
+
+    model_config = ConfigDict(frozen=True)
+
+    sent_at: datetime
+    provider: str
+    model: str
+    # The model's tool family (`LLMConfig.tool_family`).
+    tool_family: str
+
+
 class AssistantMessage(BaseMessage):
     role: Literal[MessageRole.ASSISTANT] = MessageRole.ASSISTANT
     content: list[AssistantContent] = Field(default_factory=list)
     stop_reason: str | None = None
     error_message: str | None = None
     usage: Usage | None = None
+    # Set by the agent runtime when it sends the request.
+    request: SentRequest | None = None
 
     @property
     def text(self) -> str:
@@ -295,12 +315,21 @@ class ToolResult(ToolResultFields):
     # (sandbox/spill.py). A recorded ToolResultMessage has no such field, so
     # it is never saved.
     full_value: str | BaseModel | None = Field(default=None, exclude=True, repr=False)
+    # The structured content of the CallToolResult that a code mode program
+    # receives from a tool whose result kind is CALL_TOOL_RESULT
+    # (code_mode/stubs.py:program_value). Live only, like `full_value`.
+    structured_content: dict[str, JsonValue] | None = Field(
+        default=None, exclude=True, repr=False
+    )
 
 
 class ToolResultMessage(ToolResultFields):
     role: Literal[MessageRole.TOOL_RESULT] = MessageRole.TOOL_RESULT
     tool_call_id: str
     tool_name: str
+    # Content after `content` in one model request, such as the images that
+    # the call returned. Prompt assembly sets it, so history never keeps it.
+    model_parts: list[ContentPart] | None = Field(default=None, exclude=True)
 
 
 Message = Annotated[
@@ -313,6 +342,52 @@ def content_text(content: str | list[ContentPart]) -> str:
     if isinstance(content, str):
         return content
     return "".join(part.text for part in content if isinstance(part, TextContentPart))
+
+
+def _parts_without_fallback_images(parts: list[ContentPart]) -> list[ContentPart]:
+    return [
+        TextContentPart(text=part.fallback_text)
+        if isinstance(part, ImageContentPart) and part.fallback_text is not None
+        else part
+        for part in parts
+    ]
+
+
+def _has_fallback_image(parts: list[ContentPart]) -> bool:
+    return any(
+        isinstance(part, ImageContentPart) and part.fallback_text is not None
+        for part in parts
+    )
+
+
+def without_fallback_images(messages: Sequence["Message"]) -> list["Message"] | None:
+    """The messages with each image that has a fallback text replaced by that
+    text, or None when no image has one."""
+    result: list[Message] = []
+    changed = False
+    for message in messages:
+        if (
+            isinstance(message, UserMessage)
+            and not isinstance(message.content, str)
+            and _has_fallback_image(message.content)
+        ):
+            message = message.model_copy(
+                update={"content": _parts_without_fallback_images(message.content)}
+            )
+            changed = True
+        elif (
+            isinstance(message, ToolResultMessage)
+            and message.model_parts
+            and _has_fallback_image(message.model_parts)
+        ):
+            message = message.model_copy(
+                update={
+                    "model_parts": _parts_without_fallback_images(message.model_parts)
+                }
+            )
+            changed = True
+        result.append(message)
+    return result if changed else None
 
 
 class ToolDefinition(BaseModel):
@@ -390,6 +465,11 @@ class TextDeltaEvent(GenerationTextEvent):
     type: Literal["text_delta"] = "text_delta"
 
 
+class ThinkingStartEvent(_Event):
+    type: Literal["thinking_start"] = "thinking_start"
+    content_index: int = Field(ge=0)
+
+
 class ThinkingDeltaEvent(GenerationTextEvent):
     blocks: list[AnyThinkingBlock] | None = None
     type: Literal["thinking_delta"] = "thinking_delta"
@@ -417,6 +497,7 @@ class ToolCallEndEvent(GenerationToolCallEvent):
 
 GenerationContentEvent = Annotated[
     TextDeltaEvent
+    | ThinkingStartEvent
     | ThinkingDeltaEvent
     | ToolCallStartEvent
     | ToolCallDeltaEvent
@@ -430,6 +511,7 @@ GenerationEvent = Annotated[
     | GenerationDoneEvent
     | GenerationErrorEvent
     | TextDeltaEvent
+    | ThinkingStartEvent
     | ThinkingDeltaEvent
     | ToolCallStartEvent
     | ToolCallDeltaEvent
@@ -445,7 +527,7 @@ def apply_generation_event(message: AssistantMessage, event: GenerationEvent) ->
     copied, so later message updates cannot alter the event. Copy the message
     before exposing it as a snapshot.
     """
-    if isinstance(event, GenerationStartEvent):
+    if isinstance(event, (GenerationStartEvent, ThinkingStartEvent)):
         return
     if isinstance(event, (GenerationDoneEvent, GenerationErrorEvent)):
         message.stop_reason = event.stop_reason

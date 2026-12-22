@@ -3,11 +3,11 @@ variable "BASE_IMAGE_REGISTRY" {
 }
 
 variable "NODE_IMAGE" {
-  default = "library/node:24-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4"
+  default = "library/node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6"
 }
 
 variable "PYTHON_IMAGE" {
-  default = "library/python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7"
+  default = "library/python:3.13-slim@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534"
 }
 
 variable "UV_IMAGE" {
@@ -15,11 +15,11 @@ variable "UV_IMAGE" {
 }
 
 variable "GO_IMAGE" {
-  default = "library/golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280"
+  default = "library/golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa"
 }
 
 variable "NPM_VERSION" {
-  default = "11.17.0"
+  default = "11.21.3"
 }
 
 variable "AGENT_BROWSER_VERSION" {
@@ -85,8 +85,24 @@ target "runtime" {
   }
 }
 
+target "os" {
+  inherits = ["runtime"]
+  target   = "audit"
+  tags     = ["onyx-sandbox-os:audit"]
+}
+
 target "container" {
   inherits = ["runtime"]
   target   = "container"
   tags     = ["${REGISTRY_IMAGE}:${TAG}-container"]
+}
+
+target "firecracker" {
+  context    = "deployment/craft-fc"
+  dockerfile = "Dockerfile.artifacts"
+  target     = "artifacts"
+  platforms  = ["linux/amd64"]
+  args = {
+    BASE_IMAGE_REGISTRY = BASE_IMAGE_REGISTRY
+  }
 }

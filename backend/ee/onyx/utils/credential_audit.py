@@ -29,6 +29,7 @@ from ee.onyx.utils.audit_stats import record_event
 from onyx.configs.app_configs import CACHE_BACKEND
 from onyx.configs.constants import CacheBackendType
 from onyx.utils.audit import AuditEventCategory
+from shared_configs.contextvars import get_optional_tenant_id
 
 # Dedicated audit logger. We intentionally use a plain ``logging.getLogger``
 # rather than ``setup_logger`` so the record message is exactly one clean JSON
@@ -43,15 +44,6 @@ _audit_logger.setLevel(logging.INFO)
 # Dedup window: emit at most one event per (tenant, credential_type, row, actor)
 # key within this many seconds. Keeps the chat hot path from flooding the log.
 _DEDUP_TTL_SECONDS = 600
-
-
-def _safe_get_tenant_id() -> str | None:
-    try:
-        from shared_configs.contextvars import get_current_tenant_id
-
-        return get_current_tenant_id()
-    except Exception:
-        return None
 
 
 def _safe_get_request_id() -> str | None:
@@ -131,7 +123,7 @@ def emit_credential_access(
     log is swallowed so the credential read path is never disrupted.
     """
     try:
-        tenant_id = _safe_get_tenant_id()
+        tenant_id = get_optional_tenant_id()
         if not audit_enabled_for_tenant(tenant_id) or not category_enabled(
             AuditEventCategory.CREDENTIAL_ACCESS
         ):

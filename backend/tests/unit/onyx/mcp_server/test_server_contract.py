@@ -17,9 +17,9 @@ async def test_every_other_tool_declares_a_typed_output_schema() -> None:
 
     for tool in tools:
         if tool.name in TEXT_ONLY_TOOLS:
-            assert tool.outputSchema is None, tool.name
+            assert tool.output_schema is None, tool.name
             continue
-        schema = tool.outputSchema
+        schema = tool.output_schema
         assert schema is not None, tool.name
         # A bare object schema gives a client no structure to type.
         assert schema.get("properties"), tool.name

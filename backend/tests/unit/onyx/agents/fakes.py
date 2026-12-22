@@ -2,7 +2,6 @@
 
 from collections.abc import (
     Callable,
-    Generator,
     Iterable,
     Iterator,
     Mapping,
@@ -30,23 +29,16 @@ from onyx.agents.models import (
 from onyx.agents.runtime import Agent, AgentBusy, Run
 from onyx.agents.tools import ToolInvocation
 from onyx.llm.cancellation import CancellationSignal
-from onyx.llm.interfaces import LLM, GenerationContext, LLMConfig
+from onyx.llm.interfaces import LLMConfig
+from onyx.llm.local import LocalLLM
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.model_request import ChatCompletionMessage
 from onyx.llm.model_response import Delta, ModelResponseStream, StreamingChoice
 from onyx.llm.models import (
     AssistantMessage,
-    GenerationDoneEvent,
     GenerationEvent,
     GenerationRequest,
-    GenerationStartEvent,
     Message,
-    TextContent,
-    TextDeltaEvent,
-    ThinkingContent,
-    ThinkingDeltaEvent,
-    ToolCallEndEvent,
-    ToolCallStartEvent,
     ToolDefinition,
     ToolResult,
     UserMessage,
@@ -254,44 +246,28 @@ class ScriptedLLM(LitellmLLM):
         )
 
 
-class FakeModelClient(LLM):
+class FakeModelClient(LocalLLM):
     """Canonical client for deterministic runtime tests."""
 
     def __init__(
         self,
         reply: Callable[[GenerationRequest, CancellationSignal], AssistantMessage],
         family: ToolFamily = ToolFamily.OPENAI,
+        # Small, so that a test of context limits needs little text.
+        max_input_tokens: int = 4096,
     ) -> None:
-        self.reply = reply
+        super().__init__(reply)
         self.family = family
+        self.max_input_tokens = max_input_tokens
 
     @property
     def config(self) -> LLMConfig:
         return LLMConfig(
             model_provider="openai",
             model_name=TEST_MODEL_NAMES[self.family],
-            max_input_tokens=4096,
+            max_input_tokens=self.max_input_tokens,
             temperature=0,
         )
-
-    def redact_error(self, text: str) -> str:
-        return text
-
-    def invoke(
-        self, request: GenerationRequest, context: GenerationContext | None = None
-    ) -> AssistantMessage:
-        signal = (
-            context.cancellation
-            if context and context.cancellation
-            else CancellationSignal()
-        )
-        signal.check()
-        return self.reply(request, signal)
-
-    def stream(
-        self, request: GenerationRequest, context: GenerationContext | None = None
-    ) -> Generator[GenerationEvent, None, None]:
-        yield from message_events(self.invoke(request, context))
 
 
 class EchoTool(Tool):
@@ -361,25 +337,6 @@ def run_agent(
             assert run.wait_for_idle(timeout=5)
 
     return execute()
-
-
-def message_events(message: AssistantMessage) -> Iterator[GenerationEvent]:
-    yield GenerationStartEvent()
-    for index, block in enumerate(message.content):
-        if isinstance(block, TextContent):
-            yield TextDeltaEvent(content_index=index, text=block.text)
-        elif isinstance(block, ThinkingContent):
-            yield ThinkingDeltaEvent(
-                content_index=index, text=block.text, blocks=block.blocks
-            )
-        else:
-            yield ToolCallStartEvent(
-                content_index=index, tool_call_id=block.id, tool_name=block.name
-            )
-            yield ToolCallEndEvent(
-                content_index=index, tool_call=block.model_copy(deep=True)
-            )
-    yield GenerationDoneEvent(usage=message.usage, stop_reason=message.stop_reason)
 
 
 def collect_generation(events: Iterable[GenerationEvent]) -> AssistantMessage:

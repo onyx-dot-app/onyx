@@ -1,11 +1,9 @@
 """Search tools for MCP server - document and web search."""
 
 import time
-from collections.abc import Iterable
 from datetime import datetime
 from typing import Any, Literal
 
-import httpx
 import pydantic_core
 from fastmcp.exceptions import ToolError
 from fastmcp.server.auth.auth import AccessToken
@@ -14,7 +12,6 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict
 
 from onyx.configs.app_configs import (
-    MCP_SERVER_API_REQUEST_TIMEOUT_SECONDS,
     MCP_SERVER_SEARCH_RETRIEVAL_ONLY,
     OPEN_URLS_MAX_URLS_PER_REQUEST,
 )
@@ -22,13 +19,19 @@ from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import Tag
 from onyx.mcp_server.api import mcp_server
 from onyx.mcp_server.models import QueryMetadataOutput, WebSearchOutput
+from onyx.mcp_server.tools.common import (
+    FilterError,
+    error_payload,
+    extract_error_detail,
+    post_model,
+    resolve_agent,
+    tool_error,
+    unknown_value_error,
+)
 from onyx.mcp_server.utils import (
-    AgentEntry,
     api_url,
     document_uri,
-    get_accessible_agents,
     get_accessible_document_sets,
-    get_http_client,
     get_indexed_sources,
     require_access_token,
 )
@@ -59,30 +62,11 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 
-async def _post_model(
-    url: str,
-    body: BaseModel,
-    access_token: AccessToken,
-) -> httpx.Response:
-    """POST a Pydantic model as JSON to the Onyx backend."""
-    return await get_http_client().post(
-        url,
-        content=body.model_dump_json(exclude_unset=True),
-        headers={
-            "Authorization": f"Bearer {access_token.token}",
-            "Content-Type": "application/json",
-        },
-        timeout=httpx.Timeout(
-            float(MCP_SERVER_API_REQUEST_TIMEOUT_SECONDS), connect=10.0
-        ),
-    )
-
-
 _READ_ONLY_CLOSED_WORLD = ToolAnnotations(
-    readOnlyHint=True, idempotentHint=True, openWorldHint=False
+    read_only_hint=True, idempotent_hint=True, open_world_hint=False
 )
 _READ_ONLY_OPEN_WORLD = ToolAnnotations(
-    readOnlyHint=True, idempotentHint=True, openWorldHint=True
+    read_only_hint=True, idempotent_hint=True, open_world_hint=True
 )
 
 
@@ -106,80 +90,11 @@ def _to_mcp_dict(result: SearchResult) -> dict[str, Any]:
     }
 
 
-def _extract_error_detail(response: httpx.Response) -> str:
-    """Extract a human-readable error message from a failed backend response.
-
-    The backend returns OnyxError responses as
-    ``{"error_code": "...", "detail": "..."}``.
-    """
-    try:
-        body = response.json()
-        if detail := body.get("detail"):
-            return str(detail)
-    except Exception as exc:
-        logger.debug("Onyx MCP Server: error body was not JSON (%s)", exc)
-    return f"Request failed with status {response.status_code}"
-
-
-def _error_payload(error: str) -> dict[str, Any]:
-    """Build the standard MCP error response envelope used by every tool."""
-    return {"error": error, "results": []}
-
-
-def _tool_error(payload: dict[str, Any]) -> ToolError:
-    """A failed call: the client gets isError with the error envelope as text."""
-    return ToolError(pydantic_core.to_json(payload, fallback=str).decode())
-
-
 def _as_tool_result(payload: dict[str, Any]) -> ToolResult:
     """Send the payload once, as text, instead of text plus structuredContent.
     For tools that return document or page text: each main client reads only
     one of the two, but a client that forwards the whole result pays twice."""
     return ToolResult(content=pydantic_core.to_json(payload, fallback=str).decode())
-
-
-# Listing the whole inventory duplicates the matching resource and costs tokens
-# on every failed call, so only name the alternatives while that is cheap.
-_MAX_NAMES_IN_ERROR = 10
-
-
-def _match_agents(agent: str, agents: list[AgentEntry]) -> list[AgentEntry]:
-    """Match an agent by name, preferring an exact hit over a case-fold one."""
-    exact = [entry for entry in agents if entry.name == agent]
-    if exact:
-        return exact
-    folded = agent.casefold()
-    return [entry for entry in agents if entry.name.casefold() == folded]
-
-
-def _unknown_value_error(
-    kind: str, supplied: str, available: Iterable[str], discover: str
-) -> str:
-    """Explain an unusable filter value, naming the alternatives while cheap.
-
-    The call fails rather than dropping the filter, because a silently widened
-    search is indistinguishable from a correctly scoped one.
-    """
-    names = sorted(available)
-    if not names:
-        return f"{kind} '{supplied}' not found. None are accessible to this user."
-
-    if len(names) <= _MAX_NAMES_IN_ERROR:
-        return f"{kind} '{supplied}' not found. Available: {', '.join(names)}."
-
-    return (
-        f"{kind} '{supplied}' not found — it may have been renamed or removed. "
-        f"{discover}"
-    )
-
-
-class _FilterError(Exception):
-    """A filter value the caller supplied that cannot be honoured.
-
-    Carries a caller-facing message that goes back verbatim. Anything else —
-    a failed lookup, an unexpected error — falls through to the tool's generic
-    handler instead, which is what makes this type worth distinguishing.
-    """
 
 
 class _ResolvedFilters(BaseModel):
@@ -193,27 +108,6 @@ class _NoIndexedSources(Exception):
     """Nothing is indexed and no agent supplied knowledge of its own."""
 
 
-async def _resolve_agent(agent: str, access_token: AccessToken) -> int:
-    """Resolve an agent name to its persona id."""
-    accessible_agents = await get_accessible_agents(access_token)
-    matches = _match_agents(agent, accessible_agents)
-    if not matches:
-        raise _FilterError(
-            _unknown_value_error(
-                "Agent",
-                agent,
-                (entry.name for entry in accessible_agents),
-                "Read the `agents` resource for the current list.",
-            )
-        )
-    if len(matches) > 1:
-        raise _FilterError(
-            f"Agent name '{agent}' is ambiguous: {len(matches)} accessible "
-            "agents share it. Ask the user which one they mean."
-        )
-    return matches[0].id
-
-
 def _resolve_source_types(
     source_types: list[str], available: set[str]
 ) -> list[DocumentSource]:
@@ -221,8 +115,8 @@ def _resolve_source_types(
     canonical = [source.lower() for source in source_types]
     unknown = sorted(set(canonical) - available)
     if unknown:
-        raise _FilterError(
-            _unknown_value_error(
+        raise FilterError(
+            unknown_value_error(
                 "Source type",
                 unknown[0],
                 available,
@@ -240,8 +134,8 @@ async def _validate_document_sets(
     available: set[str] = {entry.name for entry in accessible_sets}
     unknown = sorted(set(document_set_names) - available)
     if unknown:
-        raise _FilterError(
-            _unknown_value_error(
+        raise FilterError(
+            unknown_value_error(
                 "Document set",
                 unknown[0],
                 available,
@@ -265,7 +159,7 @@ async def _resolve_filters(
     # sets rather than narrow them, so honouring both would silently search
     # outside the agent's knowledge scope.
     if agent is not None and document_set_names is not None:
-        raise _FilterError(
+        raise FilterError(
             "Pass either `agent` or `document_set_names`, not both. Explicit "
             "document sets replace an agent's knowledge scope instead of "
             "narrowing it, so the results would not be scoped to the agent."
@@ -274,7 +168,7 @@ async def _resolve_filters(
     # Resolve the agent before the indexed-sources guard: a bad name deserves
     # its own actionable error, and an agent can carry attached documents even
     # when no connector has indexed anything.
-    persona_id = await _resolve_agent(agent, access_token) if agent else None
+    persona_id = await resolve_agent(agent, access_token) if agent else None
 
     indexed_sources: list[str] = []
     if agent is None or source_types is not None:
@@ -416,8 +310,8 @@ async def search_indexed_documents(
                 datetime.fromisoformat(time_cutoff) if time_cutoff is not None else None
             )
         except ValueError as err:
-            raise _tool_error(
-                _error_payload(
+            raise tool_error(
+                error_payload(
                     f"Invalid time_cutoff '{time_cutoff}'. Pass an ISO 8601 "
                     "timestamp such as 2025-11-24T00:00:00Z, or omit it."
                 )
@@ -429,14 +323,14 @@ async def search_indexed_documents(
                 document_set_names=document_set_names,
                 agent=agent,
             )
-        except _FilterError as err:
-            raise _tool_error(_error_payload(str(err))) from err
+        except FilterError as err:
+            raise tool_error(error_payload(str(err))) from err
         except _NoIndexedSources:
             logger.info("Onyx MCP Server: No indexed sources available for tenant")
             outcome = MCPToolCallStatus.SUCCESS
             result_count = 0
             return _as_tool_result(
-                _error_payload(
+                error_payload(
                     "No document sources are indexed yet. Add connectors or upload "
                     "data through Onyx before calling search_indexed_documents."
                 )
@@ -464,9 +358,9 @@ async def search_indexed_documents(
                 skip_query_expansion=skip_query_expansion,
                 persona_id=filters.persona_id,
             )
-        response = await _post_model(api_url(route), request, access_token)
+        response = await post_model(api_url(route), request, access_token)
         if not response.is_success:
-            raise _tool_error(_error_payload(_extract_error_detail(response)))
+            raise tool_error(error_payload(extract_error_detail(response)))
 
         payload = SearchResponse.model_validate_json(response.content)
         results = [_to_mcp_dict(result) for result in payload.results]
@@ -480,9 +374,7 @@ async def search_indexed_documents(
         raise
     except Exception as err:
         logger.error("Onyx MCP Server: Document search error: %s", err, exc_info=True)
-        raise _tool_error(
-            _error_payload(f"Document search failed: {str(err)}")
-        ) from err
+        raise tool_error(error_payload(f"Document search failed: {str(err)}")) from err
     finally:
         record_mcp_server_tool_outcome(tool, _start, outcome)
         if result_count is not None:
@@ -612,27 +504,27 @@ async def query_metadata(
     outcome = MCPToolCallStatus.ERROR
     try:
         try:
-            persona_id = await _resolve_agent(agent, access_token) if agent else None
-        except _FilterError as err:
-            raise _tool_error(_error_payload(str(err))) from err
+            persona_id = await resolve_agent(agent, access_token) if agent else None
+        except FilterError as err:
+            raise tool_error(error_payload(str(err))) from err
 
-        response = await _post_model(
+        response = await post_model(
             api_url("/search/postgres-query"),
             PostgresQueryRequest(arguments=arguments, persona_id=persona_id),
             access_token,
         )
         if not response.is_success:
-            raise _tool_error(_error_payload(_extract_error_detail(response)))
+            raise tool_error(error_payload(extract_error_detail(response)))
         payload = PostgresQueryResponse.model_validate_json(response.content)
         if payload.is_error:
-            raise _tool_error(_error_payload(payload.result))
+            raise tool_error(error_payload(payload.result))
         outcome = MCPToolCallStatus.SUCCESS
         return QueryMetadataOutput(result=payload.result)
     except ToolError:
         raise
     except Exception as err:
         logger.error("Onyx MCP Server: metadata query error: %s", err, exc_info=True)
-        raise _tool_error(_error_payload(f"Metadata query failed: {str(err)}")) from err
+        raise tool_error(error_payload(f"Metadata query failed: {str(err)}")) from err
     finally:
         record_mcp_server_tool_outcome(tool, _start, outcome)
 
@@ -666,15 +558,15 @@ async def search_web(
     result_count: int | None = None
 
     try:
-        response = await _post_model(
+        response = await post_model(
             api_url("/web-search/search-lite"),
             WebSearchToolRequest(queries=[query], max_results=limit),
             access_token,
         )
         if not response.is_success:
-            raise _tool_error(
+            raise tool_error(
                 {
-                    "error": _extract_error_detail(response),
+                    "error": extract_error_detail(response),
                     "results": [],
                     "query": query,
                 }
@@ -687,7 +579,7 @@ async def search_web(
         raise
     except Exception as e:
         logger.error("Onyx MCP Server: Web search error: %s", e, exc_info=True)
-        raise _tool_error(
+        raise tool_error(
             {
                 "error": f"Web search failed: {str(e)}",
                 "results": [],
@@ -730,19 +622,19 @@ async def open_urls(
 
     try:
         if len(urls) > OPEN_URLS_MAX_URLS_PER_REQUEST:
-            raise _tool_error(
-                _error_payload(
+            raise tool_error(
+                error_payload(
                     f"Too many URLs ({len(urls)}); pass at most "
                     f"{OPEN_URLS_MAX_URLS_PER_REQUEST} per call."
                 )
             )
-        response = await _post_model(
+        response = await post_model(
             api_url("/web-search/open-urls"),
             OpenUrlsToolRequest(urls=urls),
             access_token,
         )
         if not response.is_success:
-            raise _tool_error(_error_payload(_extract_error_detail(response)))
+            raise tool_error(error_payload(extract_error_detail(response)))
         payload = OpenUrlsToolResponse.model_validate_json(response.content)
         outcome = MCPToolCallStatus.SUCCESS
         return _as_tool_result(
@@ -752,6 +644,6 @@ async def open_urls(
         raise
     except Exception as err:
         logger.error("Onyx MCP Server: URL fetch error: %s", err, exc_info=True)
-        raise _tool_error(_error_payload(f"URL fetch failed: {str(err)}")) from err
+        raise tool_error(error_payload(f"URL fetch failed: {str(err)}")) from err
     finally:
         record_mcp_server_tool_outcome(tool, _start, outcome)

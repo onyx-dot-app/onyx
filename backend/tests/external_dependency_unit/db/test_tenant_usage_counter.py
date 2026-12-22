@@ -52,6 +52,7 @@ from onyx.db.usage import (
     count_generated_images,
     count_stored_upload_bytes,
     count_user_messages,
+    count_workspace_messages,
     get_usage,
     increment_usage,
 )
@@ -339,6 +340,7 @@ def test_counts_the_questions_in_the_users_own_chats(
     db_session: Session, users: tuple[User, User, list[str]]
 ) -> None:
     owner, other, _ = users
+    workspace_before = count_workspace_messages(db_session)
     first = create_chat_session__no_commit(db_session, None, owner.id, None)
     second = create_chat_session__no_commit(db_session, None, owner.id, None)
     others = create_chat_session__no_commit(db_session, None, other.id, None)
@@ -350,6 +352,7 @@ def test_counts_the_questions_in_the_users_own_chats(
 
     assert count_user_messages(db_session, owner.id) == 3
     assert count_user_messages(db_session, other.id) == 1
+    assert count_workspace_messages(db_session) - workspace_before == 4
 
 
 def test_an_agents_chat_does_not_count(

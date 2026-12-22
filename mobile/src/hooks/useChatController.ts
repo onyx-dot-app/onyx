@@ -77,38 +77,42 @@ interface ServerContext {
   queryClient: QueryClient;
 }
 
+export type SendResult = "accepted" | "refused" | "uncertain";
+
 async function answerQuestionsWithMessage(
   sessionId: string,
   questionRequestIds: string[],
   text: string,
   server: ServerContext,
   onAccepted?: () => void,
-): Promise<void> {
+): Promise<SendResult> {
   const { recordStatuses } = useToolQuestionUi.getState();
   let continuation: ChatStream | null = null;
+  let answeredIds: string[] = [];
   try {
     const response = await postQuestionAnswers(questionRequestIds[0]!, {
       message: text,
     });
     continuation = response.continuation;
+    answeredIds = response.answered_question_request_ids;
   } catch (error) {
     if (isApiError(error) && error.code === APPROVAL_PENDING_ERROR_CODE) {
       showPendingWait("Approve or reject the pending tool calls first.");
-      return;
+      return "refused";
     }
     if (isApiError(error) && (error.status === 404 || error.status === 409)) {
-      // The questions no longer wait; the saved session shows how they ended. The draft stays.
-      recordStatuses(questionRequestIds, CLOSED_QUESTION);
+      // The question no longer waits; the saved session shows how it ended. The draft stays.
+      recordStatuses([questionRequestIds[0]!], CLOSED_QUESTION);
       toast.warning("The question no longer waits for an answer.");
       followUserAnswer(sessionId, null, server.serverUrl, server.queryClient);
-      return;
+      return "refused";
     }
     console.warn("Could not send the answer", error);
     toast.error(getErrorMessage(error, "Could not send your answer."));
-    return;
+    return "uncertain";
   }
   onAccepted?.();
-  recordStatuses(questionRequestIds, {
+  recordStatuses(answeredIds, {
     outcome: "answered",
     answered_via: "message",
     message: text,
@@ -119,6 +123,7 @@ async function answerQuestionsWithMessage(
     server.serverUrl,
     server.queryClient,
   );
+  return "accepted";
 }
 
 async function nameNewSession(
@@ -177,7 +182,7 @@ async function runChatStream(
   controller: AbortController,
   server: ServerContext,
   isNewSession: boolean,
-  onAccepted?: () => void,
+  onDelivery: (result: SendResult) => void,
 ): Promise<void> {
   const store = useChatSessionStore;
   const signal = controller.signal;
@@ -187,9 +192,9 @@ async function runChatStream(
   let flushTimer: ReturnType<typeof setTimeout> | null = null;
   let sawStreaming = false;
   let hadError = false;
-  let accepted = false;
-  // Set when the server answered without saving the turn.
-  let rejection: string | null = null;
+  let delivery: SendResult = "uncertain";
+  let failureMessage =
+    "Could not confirm delivery. Check the chat before sending again.";
   let approvalPending = false;
   let streamId: number | null = null;
   let sawStop = false;
@@ -232,10 +237,11 @@ async function runChatStream(
     for await (const event of streamChatMessage(body, signal)) {
       if (signal.aborted || !stillOurs()) break;
       if (isMessageIdInfo(event)) {
-        accepted = true;
+        if (delivery !== "accepted") {
+          delivery = "accepted";
+          onDelivery("accepted");
+        }
         streamId = event.reserved_assistant_message_id;
-        onAccepted?.();
-        onAccepted = undefined;
         if (event.user_message_id != null) {
           store.getState().patchNode(sessionId, userNodeId, {
             messageId: event.user_message_id,
@@ -268,9 +274,12 @@ async function runChatStream(
           clearTimeout(flushTimer);
           flushTimer = null;
         }
-        if (!accepted) {
-          pending = [];
-          rejection = event.error;
+        if (delivery !== "accepted") {
+          failureMessage = event.error;
+          approvalPending = event.error_code === APPROVAL_PENDING_ERROR_CODE;
+          // These checks reject the question before the server reserves its IDs.
+          if (approvalPending || event.error_code === "QUERY_REJECTED")
+            delivery = "refused";
           break;
         }
         // Keep the partial answer that arrived before the error.
@@ -296,36 +305,36 @@ async function runChatStream(
       }
     }
   } catch (error) {
-    // Abort is the normal stop path. A lost connection does not end an accepted run, so the
-    // readiness check below decides whether to follow it; any other failure marks the node errored.
-    if (!signal.aborted && stillOurs() && !accepted) {
+    // A lost connection does not end an accepted run. Readiness decides whether to follow it.
+    if (!signal.aborted && stillOurs() && delivery !== "accepted") {
       hadError = true;
-      const message =
+      failureMessage =
         error instanceof Error ? error.message : "Something went wrong.";
       if (
         error instanceof StreamHttpError &&
         error.status < 500 &&
         error.status !== 408
       ) {
-        rejection = message;
+        delivery = "refused";
         approvalPending = error.code === APPROVAL_PENDING_ERROR_CODE;
-      } else {
-        store.getState().patchNode(sessionId, agentNodeId, {
-          type: "error",
-          message,
-        });
       }
     }
   } finally {
     if (flushTimer) clearTimeout(flushTimer);
-    flush();
-    if (stillOurs() && signal.aborted && !hadError) {
-      appendUserCancelledStop(sessionId, agentNodeId);
+    if (delivery === "accepted") {
+      flush();
+      if (stillOurs() && signal.aborted && !hadError)
+        appendUserCancelledStop(sessionId, agentNodeId);
+    } else {
+      // Only an acknowledgement or saved history can commit an optimistic turn.
+      if (stillOurs())
+        store.getState().updateSessionTree(sessionId, treeBeforeSend);
+      onDelivery(delivery);
     }
   }
   if (!stillOurs()) return;
-  // Delivery ended before the run's stop, and the run can go on without it.
-  const lost = accepted && !signal.aborted && !hadError && !sawStop;
+  const lost =
+    delivery === "accepted" && !signal.aborted && !hadError && !sawStop;
   const stoppedPackets = signal.aborted
     ? (store.getState().sessions.get(sessionId)?.messageTree.get(agentNodeId)
         ?.packets ?? [])
@@ -339,14 +348,12 @@ async function runChatStream(
       .getState()
       .patchNode(sessionId, agentNodeId, { streamingStartedAt: undefined });
   }
-  if (rejection !== null) {
-    // The turn does not belong in the tree; the composer still holds its text.
-    store.getState().updateSessionTree(sessionId, treeBeforeSend);
+  if (delivery !== "accepted" && !signal.aborted) {
     if (approvalPending)
       showPendingWait(
         "Answer the questions or decide the tool calls that wait first.",
       );
-    else toast.error(rejection);
+    else toast.error(failureMessage);
   }
   store.getState().updateChatState(sessionId, "settling");
   try {
@@ -362,6 +369,7 @@ async function runChatStream(
     if (
       wait.kind === "idle" &&
       isNewSession &&
+      delivery === "accepted" &&
       !signal.aborted &&
       sawStreaming &&
       !hadError
@@ -373,14 +381,17 @@ async function runChatStream(
       wait.kind === "idle"
         ? store.getState().takeQueuedFollow(sessionId)
         : null;
-    // An idle server still reloads the saved session when this device lacks what the server
-    // saved: a lost send's answer, the requests that refused this send, the outcomes a Stop
-    // gave, or approvals and responses that the chat does not show.
+    // A status read can span a commit and report idle with the previous response ID.
+    // Only saved history can settle a send that lost its acknowledgement.
     if (
       wait.kind === "stream" ||
       queued !== null ||
       (wait.kind === "idle" &&
-        (lost || approvalPending || unresolvedAfterStop || wait.stale))
+        (delivery === "uncertain" ||
+          lost ||
+          approvalPending ||
+          unresolvedAfterStop ||
+          wait.stale))
     ) {
       store.getState().setAbortController(sessionId, null);
       void recoverChatSession(
@@ -414,20 +425,50 @@ async function runChatStream(
   }
 }
 
+type SubmitOptions = {
+  toolOptions?: ChatToolOptions;
+} & (
+  | {
+      destination?: "composer";
+      files?: FileDescriptor[];
+      onAccepted?: () => void;
+      // Runs before navigation; onAccepted waits for the server's message ID.
+      onCreated?: () => void;
+    }
+  | {
+      destination: "next-message";
+      files?: never;
+      onAccepted?: never;
+      onCreated?: never;
+    }
+);
+
+// A visual can start a turn only in the conversation that still displays it.
+// A confirmation or a server status read can outlive that conversation.
+function sendTarget(
+  sessionId: string,
+  destination: SubmitOptions["destination"],
+): "refused" | "next-message" | string[] {
+  const store = useChatSessionStore.getState();
+  const session = store.sessions.get(sessionId);
+  const visual = destination === "next-message";
+  if (visual && (store.currentSessionId !== sessionId || !session))
+    return "refused";
+  const waiting = waitingQuestionIds(
+    getLatestMessageChain(session?.messageTree ?? new Map()),
+    useToolQuestionUi.getState().localStatuses,
+  );
+  if (waiting.length) return visual ? "refused" : waiting;
+  return session && (session.chatState !== "input" || session.abortController)
+    ? "refused"
+    : "next-message";
+}
+
 export interface ChatController {
   messages: ReturnType<typeof getLatestMessageChain>;
   chatState: ChatState;
-  // Clear the draft only after the server acknowledges the request.
-  // `toolOptions` carries the toolbar controls (deep research / preferred + allowed tools / sources);
-  // absent = backend defaults.
-  submit: (
-    text: string,
-    files?: FileDescriptor[],
-    onAccepted?: () => void,
-    toolOptions?: ChatToolOptions,
-    // Runs before navigation; onAccepted waits for the server's message ID.
-    onCreated?: () => void,
-  ) => void;
+  // Only a confirmed refusal is safe to retry. A lost connection can hide an accepted turn.
+  submit: (text: string, options?: SubmitOptions) => Promise<SendResult>;
   stop: () => void;
   // The selected reply shows a waiting question card, so a sent message answers it.
   answersQuestions: boolean;
@@ -495,42 +536,39 @@ export function useChatController(
   const submit = useCallback(
     async (
       overrideText: string,
-      files?: FileDescriptor[],
-      onAccepted?: () => void,
-      toolOptions?: ChatToolOptions,
-      onCreated?: () => void,
-    ) => {
+      {
+        files,
+        onAccepted,
+        toolOptions,
+        onCreated,
+        destination,
+      }: SubmitOptions = {},
+    ): Promise<SendResult> => {
       const text = overrideText.trim();
-      if (!text) return;
+      if (!text) return "refused";
       const fileDescriptors = files ?? [];
-      if (submittingRef.current) return;
+      if (submittingRef.current) return "refused";
       submittingRef.current = true;
       try {
         const isNewSession = sessionId == null;
         let activeId = sessionId;
+        if (isNewSession && destination === "next-message") return "refused";
         if (activeId != null) {
-          const current = useChatSessionStore.getState().sessions.get(activeId);
-          // While the selected reply shows a waiting question card, a sent message answers
-          // its questions instead of starting a turn.
-          const waiting = waitingQuestionIds(
-            getLatestMessageChain(current?.messageTree ?? new Map()),
-            useToolQuestionUi.getState().localStatuses,
-          );
-          if (waiting.length > 0) {
+          const target = sendTarget(activeId, destination);
+          if (target === "refused") return "refused";
+          if (Array.isArray(target)) {
             if (fileDescriptors.length > 0) {
               toast.warning("Remove the attachments to answer the question.");
-              return;
+              return "refused";
             }
-            await answerQuestionsWithMessage(
+            return await answerQuestionsWithMessage(
               activeId,
-              waiting,
+              target,
               text,
               { serverUrl, queryClient },
               onAccepted,
             );
-            return;
           }
-          if (current && current.chatState !== "input") return; // a run is already active
           try {
             if (
               (await getChatSessionStatus(activeId)).is_processing !== false
@@ -538,19 +576,16 @@ export function useChatController(
               toast.info(
                 "This conversation is still processing. Try again shortly.",
               );
-              return;
+              return "refused";
             }
           } catch {
             toast.error(
               "Could not confirm this conversation is ready. Try again.",
             );
-            return;
+            return "refused";
           }
-          if (
-            useChatSessionStore.getState().sessions.get(activeId)
-              ?.abortController
-          )
-            return;
+          if (sendTarget(activeId, destination) !== "next-message")
+            return "refused";
         }
         if (activeId == null) {
           activeId = await createChatSession(personaId, projectId);
@@ -634,17 +669,24 @@ export function useChatController(
           }
         }
 
-        void runChatStream(
-          activeId,
-          tree,
-          initialUserNode.nodeId,
-          initialAgentNode.nodeId,
-          body,
-          controller,
-          { serverUrl, queryClient },
-          isNewSession,
-          onAccepted,
-        );
+        // Return without awaiting. The session owns the run now, so the submit
+        // guard can release while this caller waits for the delivery result.
+        return new Promise<SendResult>((resolve) => {
+          void runChatStream(
+            body.chat_session_id,
+            tree,
+            initialUserNode.nodeId,
+            initialAgentNode.nodeId,
+            body,
+            controller,
+            { serverUrl, queryClient },
+            isNewSession,
+            (result) => {
+              resolve(result);
+              if (result === "accepted") onAccepted?.();
+            },
+          );
+        });
       } finally {
         submittingRef.current = false;
       }

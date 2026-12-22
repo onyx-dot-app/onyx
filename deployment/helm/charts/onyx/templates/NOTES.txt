@@ -1,4 +1,11 @@
-Onyx {{ .Values.global.version | default .Chart.AppVersion }} is deployed as release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
+Onyx {{ include "onyx.appVersion" . }} is deployed as release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
+{{- if has (trimSuffix "-dev" (include "onyx.appVersion" .)) (list "latest" "edge" "beta") }}
+
+WARNING: the Onyx image tag {{ include "onyx.appVersion" . | quote }} moves to new releases.
+A node that pulls it can start a different Onyx version and run its database
+migrations. Remove global.version to use the release of this chart, or set it to a
+release tag such as v6.0.0.
+{{- end }}
 {{- $pg := .Values.auth.postgresql }}
 {{- $redis := .Values.auth.redis }}
 {{- $pgDefault := and (ne (toString $pg.enabled) "false") (empty $pg.existingSecret) (eq (toString $pg.values.password) "postgres") }}

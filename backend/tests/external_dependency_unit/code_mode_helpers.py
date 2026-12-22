@@ -23,6 +23,7 @@ from onyx.llm.model_response import (
     ModelResponseStream,
     ResponseFunctionCall,
 )
+from onyx.llm.models import TextContentPart
 from onyx.server.query_and_chat.models import (
     AUTO_PLACE_AFTER_LATEST_MESSAGE,
     SendMessageRequest,
@@ -128,6 +129,8 @@ def send(
     parts: list[AnswerStreamPart] = []
     with (
         patch("onyx.chat.agent.CODE_MODE_ENABLED", code_mode),
+        patch("onyx.chat.execution.CODE_MODE_ENABLED", code_mode),
+        patch("onyx.chat.process_message.CODE_MODE_ENABLED", code_mode),
         patch("onyx.chat.process_message.get_llm_for_persona", return_value=llm),
         # The test MCP server listens on loopback, which only Disabled allows.
         patch(
@@ -159,7 +162,9 @@ def tool_text(prompt: Sequence[ChatCompletionMessage], call_id: str) -> str:
         if isinstance(message, ToolMessage) and message.tool_call_id == call_id
     ]
     content = message.content
-    return content if isinstance(content, str) else "".join(p.text for p in content)
+    if isinstance(content, str):
+        return content
+    return "".join(p.text for p in content if isinstance(p, TextContentPart))
 
 
 def last_tool_text(llm: ScriptedLLM, call_id: str) -> str:

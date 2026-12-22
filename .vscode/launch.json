@@ -210,8 +210,6 @@
         "--reload",
         "--reload-exclude",
         "${workspaceFolder}/backend/onyx/skills/builtin",
-        "--reload-exclude",
-        "${workspaceFolder}/backend/onyx/server/features/sandbox/image",
         "--port",
         "8080"
       ],
@@ -355,7 +353,8 @@
         "--concurrency=4",
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
-        "--hostname=primary@%n"
+        "--hostname=primary@%n",
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -385,7 +384,8 @@
         "--concurrency=64",
         "--prefetch-multiplier=8",
         "--loglevel=INFO",
-        "--hostname=light@%n"
+        "--hostname=light@%n",
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -415,7 +415,8 @@
         "--concurrency=4",
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
-        "--hostname=heavy@%n"
+        "--hostname=heavy@%n",
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -446,7 +447,8 @@
         "--concurrency=1",
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
-        "--hostname=monitoring@%n"
+        "--hostname=monitoring@%n",
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -476,7 +478,8 @@
         "--concurrency=2",
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
-        "--hostname=user_file_processing@%n"
+        "--hostname=user_file_processing@%n",
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -507,7 +510,8 @@
         "--concurrency=4",
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
-        "--hostname=scheduled_tasks@%n"
+        "--hostname=scheduled_tasks@%n",
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -537,7 +541,8 @@
         "--pool=threads",
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
-        "--hostname=docfetching@%n"
+        "--hostname=docfetching@%n",
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -567,7 +572,8 @@
         "--pool=threads",
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
-        "--hostname=docconversion@%n"
+        "--hostname=docconversion@%n",
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -598,7 +604,8 @@
         "--pool=threads",
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
-        "--hostname=docprocessing@%n"
+        "--hostname=docprocessing@%n",
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -655,7 +662,8 @@
         "--concurrency=4",
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
-        "--hostname=primary@%n"
+        "--hostname=primary@%n",
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -685,7 +693,8 @@
         "--concurrency=64",
         "--prefetch-multiplier=8",
         "--loglevel=INFO",
-        "--hostname=light@%n"
+        "--hostname=light@%n",
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -715,7 +724,8 @@
         "--concurrency=4",
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
-        "--hostname=heavy@%n"
+        "--hostname=heavy@%n",
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -746,7 +756,8 @@
         "--concurrency=1",
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
-        "--hostname=monitoring@%n"
+        "--hostname=monitoring@%n",
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -776,7 +787,8 @@
         "--concurrency=2",
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
-        "--hostname=user_file_processing@%n"
+        "--hostname=user_file_processing@%n",
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -807,7 +819,8 @@
         "--concurrency=4",
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
-        "--hostname=scheduled_tasks@%n"
+        "--hostname=scheduled_tasks@%n",
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -837,7 +850,8 @@
         "--pool=threads",
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
-        "--hostname=docfetching@%n"
+        "--hostname=docfetching@%n",
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -867,7 +881,8 @@
         "--pool=threads",
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
-        "--hostname=docconversion@%n"
+        "--hostname=docconversion@%n",
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -898,7 +913,8 @@
         "--pool=threads",
         "--prefetch-multiplier=1",
         "--loglevel=INFO",
-        "--hostname=docprocessing@%n"
+        "--hostname=docprocessing@%n",
+        "--without-gossip"
       ],
       "presentation": {
         "group": "2",
@@ -1175,23 +1191,6 @@
       "presentation": {
         "group": "4"
       }
-    },
-    {
-      "name": "Onyx OpenAPI Schema Generator",
-      "type": "debugpy",
-      "request": "launch",
-      "program": "backend/scripts/onyx_openapi_schema.py",
-      "cwd": "${workspaceFolder}",
-      "envFile": "${workspaceFolder}/.env",
-      "env": {
-        "PYTHONUNBUFFERED": "1",
-        "PYTHONPATH": "backend"
-      },
-      "args": [
-        "--filename",
-        "backend/generated/openapi.json",
-        "--generate-python-client"
-      ]
     },
     {
       "name": "Onyx DB Manager (Top Chunks)",

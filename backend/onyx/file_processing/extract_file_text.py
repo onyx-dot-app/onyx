@@ -6,6 +6,7 @@ import os
 import re
 import tempfile
 import time
+import unicodedata
 import zipfile
 from collections.abc import Callable, Iterator, Sequence
 from email.parser import Parser as EmailParser
@@ -53,6 +54,22 @@ from onyx.utils.process_isolation import IsolatedProcessError, run_in_isolated_p
 if TYPE_CHECKING:
     from markitdown import MarkItDown
 logger = setup_logger()
+
+# A PDF font without a Unicode map gives private use code points, not text.
+# Embedding models count these as many tokens, and search cannot match them.
+_MAX_PRIVATE_USE_RATIO = 0.5
+
+
+def _is_unmapped_glyph_text(text: str) -> bool:
+    visible = 0
+    private_use = 0
+    for char in text:
+        if char.isspace():
+            continue
+        visible += 1
+        if unicodedata.category(char) == "Co":
+            private_use += 1
+    return private_use > visible * _MAX_PRIVATE_USE_RATIO
 
 
 # A full collection costs about 0.1 s in a loaded worker. One follows every
@@ -326,6 +343,18 @@ def _read_pdf_pages(
                 pdfium_err,
             )
             pages = [page.extract_text() for page in pdf_reader.pages]
+
+        unmapped = [_is_unmapped_glyph_text(page) for page in pages]
+        if any(unmapped):
+            logger.warning(
+                "Dropping the text of %s of %s PDF pages: the fonts have no Unicode map",
+                sum(unmapped),
+                len(pages),
+            )
+            pages = [
+                "" if is_unmapped else page
+                for page, is_unmapped in zip(pages, unmapped, strict=True)
+            ]
 
         if extract_images:
             # Images are best-effort: a failure here must not discard the text.

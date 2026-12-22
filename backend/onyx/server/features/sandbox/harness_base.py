@@ -84,6 +84,7 @@ AGENT_FILES_DIR = f"{CHAT_FILES_DIR}/agent"
 # clean it up.
 ARTIFACT_FILES_DIR = f"{CHAT_FILES_DIR}/artifacts"
 SEARCH_FILES_DIR = f"{CHAT_FILES_DIR}/search"
+TOOL_FILES_DIR = f"{CHAT_FILES_DIR}/tools"
 # The longest file name, in UTF-8 bytes, of the VM's file system.
 _MAX_NAME_BYTES = 255
 _MAX_NAME_CHARS = 200
@@ -510,9 +511,11 @@ class HarnessSandbox(abc.ABC):
         a link out of the session and a link loop are reported, not raised."""
 
     @abc.abstractmethod
-    def delete_file(self, ref: HarnessSandboxRef, path: str) -> bool:
-        """Delete a file or a link (not a directory). False when nothing was
-        at the path."""
+    def delete_file(
+        self, ref: HarnessSandboxRef, path: str, *, recursive: bool = False
+    ) -> bool:
+        """Delete a file or a link, or a directory and its contents with
+        `recursive`. False when nothing was at the path."""
 
     @abc.abstractmethod
     def session_files(self, ref: HarnessSandboxRef) -> SessionFiles:
@@ -576,13 +579,30 @@ class HarnessSandbox(abc.ABC):
         params: dict[str, JsonValue],
         *,
         timeout_seconds: float,
+        upload_paths: list[str] | None = None,
     ) -> dict[str, JsonValue]:
         """One agent call to the browser service; returns its result. Starts
         the sandbox and the browser if needed; that startup has its own
         limits and does not count against `timeout_seconds`. Raises
         HarnessSandboxError when the service refuses the call or does not
         answer within `timeout_seconds`. A cancel of the
-        current signal ends the call and raises AgentCancelled."""
+        current signal ends the call and raises AgentCancelled.
+
+        `upload_paths` are chat files (relative to the chat session
+        directory) for an upload. The VM instance that serves the call stages
+        them (as browser_stage_upload) and their copies replace
+        `params["paths"]`: a copy is only on the instance that made it."""
+
+    @abc.abstractmethod
+    def browser_stage_upload(
+        self, ref: HarnessSandboxRef, paths: list[str], *, timeout_seconds: float
+    ) -> list[str]:
+        """Copy chat files (relative to the chat session directory) into a
+        folder that only the browser can open, and return the paths that an
+        upload in the browser service takes. The files may be readable only
+        by the command user; a path that leaves the chat directory fails.
+        At most BROWSER_UPLOAD_MAX_BYTES in all. Starts the sandbox and the
+        browser if needed. Raises HarnessSandboxError."""
 
     @abc.abstractmethod
     async def open_browser_stream(self, ref: HarnessSandboxRef) -> BrowserStream:

@@ -5,6 +5,7 @@ from onyx.prompts.constants import REMINDER_TAG_NO_HEADER
 DATETIME_REPLACEMENT_PAT = "{{CURRENT_DATETIME}}"
 CITATION_GUIDANCE_REPLACEMENT_PAT = "{{CITATION_GUIDANCE}}"
 REMINDER_TAG_REPLACEMENT_PAT = "{{REMINDER_TAG_DESCRIPTION}}"
+DIAGRAM_GUIDANCE_REPLACEMENT_PAT = "{{DIAGRAM_GUIDANCE}}"
 
 
 CONTENT_PENDING_NOTICE = (
@@ -33,14 +34,18 @@ Whenever there is any ambiguity around the user's query (or more information wou
 The current date is {DATETIME_REPLACEMENT_PAT}.{CITATION_GUIDANCE_REPLACEMENT_PAT}
 
 # Response Style
-You use different text styles, bolding, emojis (sparingly), block quotes, and other formatting to make your responses more readable and engaging.
+Answer directly in plain paragraphs. Use headings to organize longer answers and bold text sparingly.
 You use proper Markdown and LaTeX to format your responses for math, scientific, and chemical formulas, symbols, etc.: '$$\\n[expression]\\n$$' for standalone cases and '\\( [expression] \\)' when inline.
-For code you prefer to use Markdown and specify the language.
-You can use horizontal rules (---) to separate sections of your responses.
-You can use Markdown tables to format your responses for data, lists, and other structured information.
+Use inline code for identifiers and short commands. For code blocks, specify the language.
+Use tables when the reader needs to compare values.{DIAGRAM_GUIDANCE_REPLACEMENT_PAT}
 
 {REMINDER_TAG_REPLACEMENT_PAT}
 """.lstrip()
+
+
+# For a client that renders Mermaid code blocks, such as the web app.
+DIAGRAM_GUIDANCE = """
+A ```mermaid code block renders as a diagram. Use one for flowcharts, sequences, timelines, and state diagrams."""
 
 
 COMPANY_NAME_BLOCK = """
@@ -109,7 +114,7 @@ Here is some additional context which may be relevant to the user query:
 SESSION_FILES_PROMPT = """
 # Files in this chat
 Chat session ID: {chat_session_id}
-You can use the files below. Each line gives a file ID, the file name, and where the file comes from (chat, project or agent). When a tool asks for a chat session ID or a file ID, use these values.
+You can use the files below. Each line gives a file ID, the file name, and where the file comes from (chat, tool, project or agent). A tool file is a file that a tool returned, not a file from the user. When a tool asks for a chat session ID or a file ID, use these values.
 {file_lines}
 """.strip()
 
@@ -147,6 +152,22 @@ NON_VISION_IMAGE_MARKER = (
     "not support image input]"
 )
 
+# In place of the text of a user message that has none, such as files sent
+# with no text. Some providers refuse an empty text block or an empty message.
+NO_TEXT_USER_MESSAGE = "[The user sent no text with this message.]"
+
+# Before each image that a tool returned. The image is tool output, so it
+# must not read as an attachment from the user.
+TOOL_IMAGE_LABEL = (
+    "[The tool {tool_name} returned this image (file_id: {file_id}). It is tool "
+    "output, not a message from the user.]"
+)
+# In place of an image that a tool returned and that is not sent.
+TOOL_IMAGE_MARKER = (
+    "[The tool {tool_name} returned an image (file_id: {file_id}), not the user. "
+    "It is not shown: {reason}.]"
+)
+
 ADDITIONAL_INFO = "\n\nAdditional Information:\n\t- {datetime_info}."
 
 
@@ -161,14 +182,15 @@ IMPORTANT: DO NOT OUTPUT ANYTHING ASIDE FROM THE NAME. MAKE IT AS CONCISE AS POS
 
 
 CHAT_NAMING_REMINDER = """
-Provide a short name for the conversation. Refer to other messages in the conversation (not including this one) to determine the language of the name.
+Provide a short name for what the user asks you to do, in the words the user used to ask. Do not translate.
 
 IMPORTANT: DO NOT OUTPUT ANYTHING ASIDE FROM THE NAME. MAKE IT AS CONCISE AS POSSIBLE. NEVER USE MORE THAN 5 WORDS, LESS IS FINE.
 """.strip()
 # ruff: noqa: E501, W605 end
 
 
-SUBAGENT_INSTRUCTIONS = """You are an agent in a team of agents. Your parent agent gave you a task; you do not see the user's conversation. Your final answer goes to your parent.
+SUBAGENT_ROLE = "You are an agent in a team of agents. Your parent agent gave you a task; you do not see the user's conversation. Your final answer goes to your parent."
+SUBAGENT_INSTRUCTIONS = f"""{SUBAGENT_ROLE}
 You can start your own agents with the same tools. Their results arrive as messages before you give your final answer."""
 
 

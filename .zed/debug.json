@@ -50,8 +50,6 @@
       "--reload",
       "--reload-exclude",
       "$ZED_WORKTREE_ROOT/backend/onyx/skills/builtin",
-      "--reload-exclude",
-      "$ZED_WORKTREE_ROOT/backend/onyx/server/features/sandbox/image",
       "--port",
       "8080",
     ],
@@ -134,6 +132,7 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=primary@%n",
+      "--without-gossip",
     ],
     "env": {
       "LOG_LEVEL": "INFO",
@@ -162,6 +161,7 @@
       "--prefetch-multiplier=8",
       "--loglevel=INFO",
       "--hostname=light@%n",
+      "--without-gossip",
     ],
     "env": {
       "LOG_LEVEL": "INFO",
@@ -190,6 +190,7 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=heavy@%n",
+      "--without-gossip",
     ],
     "env": {
       "LOG_LEVEL": "INFO",
@@ -219,6 +220,7 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=monitoring@%n",
+      "--without-gossip",
     ],
     "env": {
       "LOG_LEVEL": "INFO",
@@ -247,6 +249,7 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=user_file_processing@%n",
+      "--without-gossip",
     ],
     "env": {
       "LOG_LEVEL": "INFO",
@@ -276,6 +279,7 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=scheduled_tasks@%n",
+      "--without-gossip",
     ],
     "env": {
       "LOG_LEVEL": "INFO",
@@ -304,6 +308,7 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=docfetching@%n",
+      "--without-gossip",
     ],
     "env": {
       "LOG_LEVEL": "DEBUG",
@@ -332,6 +337,7 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=docconversion@%n",
+      "--without-gossip",
     ],
     "env": {
       "LOG_LEVEL": "DEBUG",
@@ -360,6 +366,7 @@
       "--prefetch-multiplier=1",
       "--loglevel=INFO",
       "--hostname=docprocessing@%n",
+      "--without-gossip",
     ],
     "env": {
       "ENABLE_MULTIPASS_INDEXING": "false",

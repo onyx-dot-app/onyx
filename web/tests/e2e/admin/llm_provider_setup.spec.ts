@@ -1,9 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@tests/e2e/fixtures/base";
 import { CI_OPENAI_MODEL } from "@tests/e2e/constants";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import type { Locator, Page } from "@playwright/test";
 import { loginAs } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
+import { ChatPage } from "@tests/e2e/chat/ChatPage";
 
 const LLM_SETUP_URL = ADMIN_ROUTES.AI_PROVIDERS.path;
 const BASE_URL = process.env.BASE_URL || "http://localhost:3000";
@@ -195,32 +196,10 @@ async function getModelCountInChatSelector(
   page: Page,
   modelName: string
 ): Promise<number> {
-  const dialog = page.locator('[role="dialog"]').first();
-
-  // When used in expect.poll retries, a previous attempt may leave the
-  // popover open. Ensure a clean state before toggling it.
-  if (await dialog.isVisible()) {
-    await page.keyboard.press("Escape");
-    await dialog.waitFor({ state: "hidden", timeout: 5000 });
-  }
-
-  await page.getByTestId("model-selector").locator("button").first().click();
-  await dialog.waitFor({ state: "visible", timeout: 10000 });
-
-  await dialog.getByPlaceholder("Search models...").fill(modelName);
-  const optionButtons = dialog.getByRole("button");
-  const optionTexts = await optionButtons.allTextContents();
-  const uniqueOptionTexts = Array.from(
-    new Set(optionTexts.map((text) => text.trim()))
-  );
-  const count = uniqueOptionTexts.filter((text) =>
-    textMatchesModel(modelName, text)
-  ).length;
-
-  await page.keyboard.press("Escape");
-  await dialog.waitFor({ state: "hidden", timeout: 10000 });
-
-  return count;
+  const chatPage = new ChatPage(page);
+  const uniqueOptionTexts = await chatPage.getModelOptionTexts(modelName);
+  return uniqueOptionTexts.filter((text) => textMatchesModel(modelName, text))
+    .length;
 }
 
 async function getProviderByName(

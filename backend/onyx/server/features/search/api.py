@@ -50,6 +50,7 @@ from onyx.db.user_preferences import fetch_user_preferences
 from onyx.document_index.factory import get_default_document_index
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.llm.exceptions import ClassifiedLLMError
 from onyx.llm.factory import (
     get_default_llm,
     get_llm_for_persona,
@@ -73,7 +74,10 @@ from onyx.server.query_and_chat.token_limit import (
     check_token_rate_limits,
 )
 from onyx.server.settings.store import load_settings
-from onyx.server.usage_limits import check_llm_cost_limit_for_provider
+from onyx.server.usage_limits import (
+    check_llm_cost_limit_for_provider,
+    is_onyx_managed_provider,
+)
 from onyx.server.utils_vector_db import require_vector_db
 from onyx.tools.constants import SEARCH_TOOL_ID
 from onyx.tools.models import ChatMinimalTextMessage, ToolContext
@@ -423,6 +427,22 @@ def _run_search(
             tool_span.set_error(
                 SpanError(message=f"{type(e).__name__}: search failed", data=None)
             )
+            if isinstance(e, ClassifiedLLMError) and e.error_code == "AUTH_ERROR":
+                config = search_tool.llm.config
+                if is_onyx_managed_provider(
+                    provider=config.model_provider,
+                    api_key=config.api_key,
+                    custom_config=config.custom_config,
+                ):
+                    raise OnyxError(
+                        OnyxErrorCode.LLM_PROVIDER_ERROR,
+                        "The model provider rejected the credentials managed by Onyx.",
+                    ) from e
+                raise OnyxError(
+                    OnyxErrorCode.CREDENTIAL_INVALID,
+                    "The model provider rejected its credentials. Check the API key "
+                    "or other credentials in the model provider settings.",
+                ) from e
             raise
         tool_span.span_data.output = tool_response.text
 

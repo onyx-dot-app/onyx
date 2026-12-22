@@ -169,7 +169,7 @@ def test_never_raises_on_missing_context(
     def _boom() -> str:
         raise RuntimeError("no context")
 
-    monkeypatch.setattr(audit, "_safe_get_tenant_id", lambda: _boom())
+    monkeypatch.setattr(audit, "get_optional_tenant_id", lambda: _boom())
     monkeypatch.setattr(audit, "_safe_get_request_id", lambda: _boom())
     monkeypatch.setattr(audit, "_safe_get_endpoint", lambda: _boom())
     monkeypatch.setattr(audit, "_safe_get_client_ip", lambda: _boom())
@@ -301,7 +301,7 @@ def test_surface_is_a_noop_without_ee(caplog: pytest.LogCaptureFixture) -> None:
 
 @pytest.mark.parametrize(
     ("tier", "expected_events"),
-    [(Tier.ENTERPRISE, 1), (Tier.BUSINESS, 0), (Tier.COMMUNITY, 0)],
+    [(Tier.ENTERPRISE, 1), (Tier.COMMUNITY, 0)],
 )
 def test_only_the_enterprise_tier_emits(
     monkeypatch: pytest.MonkeyPatch,
@@ -309,7 +309,7 @@ def test_only_the_enterprise_tier_emits(
     tier: Tier,
     expected_events: int,
 ) -> None:
-    monkeypatch.setattr(tier_module, "get_tier", lambda tenant_id=None: tier)  # noqa: ARG005
+    monkeypatch.setattr(tier_module, "get_tier", lambda: tier)
 
     with caplog.at_level(logging.INFO, logger="onyx.audit"):
         emit_audit_event(AuditAction.LOGOUT, AuditOutcome.SUCCESS)
@@ -320,7 +320,7 @@ def test_only_the_enterprise_tier_emits(
 def test_a_dropped_event_claims_no_dedup_window(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(tier_module, "get_tier", lambda tenant_id=None: Tier.BUSINESS)  # noqa: ARG005
+    monkeypatch.setattr(tier_module, "get_tier", lambda: Tier.COMMUNITY)
     should_emit = MagicMock(return_value=True)
     monkeypatch.setattr(audit, "should_emit", should_emit)
 
@@ -488,3 +488,11 @@ def test_query_text_follows_both_settings(
     (event,) = audit_events(caplog)
     assert event["extra"]["retrieved_document_ids"] == ["d1"]
     assert event["extra"].get("query_text") == expected
+
+
+def test_cloud_audit_requires_a_workspace(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ee.onyx.utils import tier
+
+    monkeypatch.setattr(audit, "MULTI_TENANT", True)
+    monkeypatch.setattr(tier, "get_tier", lambda: pytest.fail("No tenant to look up"))
+    assert not audit.audit_enabled_for_tenant(None)

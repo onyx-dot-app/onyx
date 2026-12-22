@@ -6,10 +6,11 @@ import { useTranslations } from "next-intl";
 import { getModelIcon } from "@/lib/languageModels/utils";
 import {
   Button,
+  Dropdown,
   SelectButton,
-  Popover,
   Divider,
   Tooltip,
+  type DropdownVirtualAnchor,
 } from "@opal/components";
 import { SvgPlusCircle, SvgSparkle, SvgX } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
@@ -43,12 +44,10 @@ export interface MultiModelSelectorProps {
   /** See ModelSelectorProps. Powers the per-model detail pane. */
   temperatureManager?: TemperatureManager;
   reasoningManager?: ReasoningManager;
-}
-
-/** Floating UI virtual element behind Radix's virtualRef; `contextElement` gets the scroll, resize and layout observers. */
-interface PopoverAnchor {
-  getBoundingClientRect(): DOMRect;
-  readonly contextElement?: Element;
+  /** Shows the models, but no button opens a list or removes a model. */
+  disabled?: boolean;
+  /** Why the row is disabled, shown on hover. */
+  disabledTooltip?: string;
 }
 
 export default function MultiModelSelector({
@@ -58,6 +57,8 @@ export default function MultiModelSelector({
   onReplace,
   temperatureManager,
   reasoningManager,
+  disabled = false,
+  disabledTooltip,
 }: MultiModelSelectorProps) {
   const t = useTranslations("chat.modelSelector");
   const [open, setOpen] = useState(false);
@@ -75,9 +76,11 @@ export default function MultiModelSelector({
   const openerRef = useRef<HTMLElement | null>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const openerRectRef = useRef<DOMRect>(new DOMRect());
-  const anchorRef = useRef<PopoverAnchor>({
-    getBoundingClientRect: () => openerRectRef.current,
-  });
+  const [virtualAnchor, setVirtualAnchor] = useState<DropdownVirtualAnchor>(
+    () => ({
+      getBoundingClientRect: () => openerRectRef.current,
+    })
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -104,7 +107,7 @@ export default function MultiModelSelector({
   );
 
   // Mirror the data source used by `ModelSelectorContent` so the selector is
-  // disabled precisely when the popover would render "No models found".
+  // disabled precisely when the dropdown would render "No models found".
   const { llmProviders, isLoading } = useLanguageModelsForCurrentAgent();
   const noModelsToSelect = useMemo(
     () => !isLoading && buildLlmOptions(llmProviders).length === 0,
@@ -119,7 +122,9 @@ export default function MultiModelSelector({
   // labels itself, so an enabled row shows no tooltip outside the button.
   const selectorTooltip = noModelsToSelect
     ? t("multiModel.noModels.tooltip")
-    : undefined;
+    : disabled
+      ? disabledTooltip
+      : undefined;
 
   const selectedKeys = useMemo(
     () => new Set(selectedModels.map(llmOptionKey)),
@@ -157,7 +162,21 @@ export default function MultiModelSelector({
   const handleOpenChange = (nextOpen: boolean) => {
     if (nextOpen && noModelsToSelect) return;
     setOpen(nextOpen);
-    if (!nextOpen) setReplacingIndex(null);
+    if (!nextOpen) {
+      setReplacingIndex(null);
+      // With no Dropdown.Trigger, closing leaves focus on body or inside the
+      // closing list. Return focus to whatever held it before open unless the
+      // user already moved focus elsewhere.
+      const target = returnFocusRef.current;
+      returnFocusRef.current = null;
+      const active = document.activeElement;
+      if (
+        target?.isConnected &&
+        (active === document.body || active?.closest(".opal-dropdown"))
+      ) {
+        target.focus();
+      }
+    }
   };
 
   const handleSelect = (option: LLMOption) => {
@@ -202,10 +221,10 @@ export default function MultiModelSelector({
         ? focused
         : null;
     openerRectRef.current = element.getBoundingClientRect();
-    anchorRef.current = {
+    setVirtualAnchor({
       getBoundingClientRect: () => openerRectRef.current,
       contextElement: rowRef.current ?? undefined,
-    };
+    });
     setReplacingIndex(index);
     setMenuKey((key) => key + 1);
     setClosedByRemoval(false);
@@ -225,139 +244,126 @@ export default function MultiModelSelector({
     return !!lastIcon && target instanceof Node && lastIcon.contains(target);
   };
 
-  // Radix Popover runs its outside-pointerdown dismissal at the document click,
-  // after a + or pill onClick opened its menu; the row's buttons own their close instead.
-  const keepOpenForRowButton = (
-    event: CustomEvent<{ originalEvent: Event }>
-  ) => {
-    const target = event.target;
-    if (!(target instanceof Element)) return;
-    const button = target.closest("button");
-    if (!button || !rowRef.current?.contains(button)) return;
-    event.preventDefault();
-  };
-
-  // With no Popover.Trigger, Radix returns focus nowhere when the menu
-  // closes. Give it back unless the user already moved it.
-  const returnFocus = (event: Event) => {
-    const target = returnFocusRef.current;
-    if (!target?.isConnected || document.activeElement !== document.body) {
-      return;
-    }
-    event.preventDefault();
-    target.focus();
-  };
-
   return (
-    <Popover open={open} onOpenChange={handleOpenChange}>
-      <Tooltip tooltip={selectorTooltip} side="top">
-        <div
-          ref={rowRef}
-          data-testid="model-selector"
-          aria-disabled={noModelsToSelect || undefined}
-          className={cn(
-            "flex items-center justify-end gap-1 p-1",
-            noModelsToSelect &&
-              "cursor-not-allowed select-none opacity-50 [&>*]:pointer-events-none"
-          )}
-        >
-          {canAdd && (
-            <Button
-              data-model-picker-open={
-                isPresent && open && replacingIndex === null ? "" : undefined
-              }
-              prominence="tertiary"
-              icon={SvgPlusCircle}
-              size="sm"
-              tooltip={t("multiModel.addModelButton.label")}
-              aria-label={t("multiModel.addModelButton.label")}
-              onClick={(e: React.MouseEvent<HTMLElement>) =>
-                openPicker(e.currentTarget, null)
-              }
-            />
-          )}
-
-          {selectedModels.length > 0 && (
-            <>
+    <Dropdown
+      open={open}
+      onOpenChange={handleOpenChange}
+      virtualAnchor={virtualAnchor}
+      side="top"
+      align="end"
+      width={70}
+    >
+      <Dropdown.Anchor asChild>
+        <div className="flex items-center">
+          <Tooltip tooltip={selectorTooltip} side="top">
+            <div
+              ref={rowRef}
+              data-testid="model-selector"
+              aria-disabled={noModelsToSelect || disabled || undefined}
+              className={cn(
+                "flex items-center justify-end gap-1 p-1",
+                (noModelsToSelect || disabled) &&
+                  "cursor-not-allowed select-none [&>*]:pointer-events-none",
+                noModelsToSelect && "opacity-50"
+              )}
+            >
               {canAdd && (
-                <Divider
-                  orientation="vertical"
-                  paddingParallel={2}
-                  paddingPerpendicular={2}
+                <Button
+                  disabled={disabled}
+                  data-model-picker-open={
+                    isPresent && open && replacingIndex === null
+                      ? ""
+                      : undefined
+                  }
+                  prominence="tertiary"
+                  icon={SvgPlusCircle}
+                  interaction={
+                    isPresent && open && replacingIndex === null
+                      ? "hover"
+                      : undefined
+                  }
+                  tooltip={t("multiModel.addModelButton.label")}
+                  aria-label={t("multiModel.addModelButton.label")}
+                  onClick={(e: React.MouseEvent<HTMLElement>) =>
+                    openPicker(e.currentTarget, null)
+                  }
                 />
               )}
-              <div className="flex items-center shrink-0">
-                {selectedModels.map((model, index) => {
-                  const isAutoModel: boolean =
-                    routingEnabled &&
-                    model.modelConfigurationId === routingModelId;
-                  const ProviderIcon: IconFunctionComponent = isAutoModel
-                    ? SvgSparkle
-                    : getModelIcon(model.provider, model.modelName);
 
-                  return (
-                    <div
-                      key={llmOptionKey(model)}
-                      data-model-picker-open={
-                        isPresent && open && replacingIndex === index
-                          ? ""
-                          : undefined
-                      }
-                      data-model-picker-pill={
-                        isPresent && index === 0 ? "" : undefined
-                      }
-                      className="flex items-center"
-                    >
-                      {index > 0 && (
-                        <Divider
-                          orientation="vertical"
-                          paddingParallel={2}
-                          paddingPerpendicular={2}
-                        />
-                      )}
-                      <SelectButton
-                        icon={ProviderIcon}
-                        rightIcon={isMultiModel ? SvgX : undefined}
-                        state="empty"
-                        variant="select-input"
-                        size="lg"
-                        onClick={(e: React.MouseEvent<HTMLElement>) => {
-                          if (isRemoveIcon(e.currentTarget, e.target)) {
-                            removeModel(index);
-                            return;
+              {selectedModels.length > 0 && (
+                <>
+                  {canAdd && (
+                    <Divider
+                      orientation="vertical"
+                      paddingParallel={2}
+                      paddingPerpendicular={0}
+                    />
+                  )}
+                  <div className="flex items-center gap-1 shrink-0">
+                    {selectedModels.map((model, index) => {
+                      const isAutoModel: boolean =
+                        routingEnabled &&
+                        model.modelConfigurationId === routingModelId;
+                      const ProviderIcon: IconFunctionComponent = isAutoModel
+                        ? SvgSparkle
+                        : getModelIcon(model.provider, model.modelName);
+
+                      return (
+                        <div
+                          key={llmOptionKey(model)}
+                          data-model-picker-open={
+                            isPresent && open && replacingIndex === index
+                              ? ""
+                              : undefined
                           }
-                          openPicker(e.currentTarget, index);
-                        }}
-                      >
-                        {isAutoModel ? t("autoItem.label") : model.displayName}
-                      </SelectButton>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          )}
+                          data-model-picker-pill={
+                            isPresent && index === 0 ? "" : undefined
+                          }
+                          className="flex items-center gap-1"
+                        >
+                          <SelectButton
+                            disabled={disabled}
+                            state="empty"
+                            variant="select-light"
+                            icon={ProviderIcon}
+                            rightIcon={isMultiModel ? SvgX : undefined}
+                            interaction={
+                              isPresent && open && replacingIndex === index
+                                ? "hover"
+                                : undefined
+                            }
+                            onClick={(e: React.MouseEvent<HTMLElement>) => {
+                              if (isRemoveIcon(e.currentTarget, e.target)) {
+                                removeModel(index);
+                                return;
+                              }
+                              openPicker(e.currentTarget, index);
+                            }}
+                          >
+                            {isAutoModel
+                              ? t("autoItem.label")
+                              : model.displayName}
+                          </SelectButton>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          </Tooltip>
         </div>
-      </Tooltip>
-      <Popover.Anchor virtualRef={anchorRef} />
+      </Dropdown.Anchor>
 
       {!closedByRemoval && (
-        <Popover.Content
-          side="top"
-          align="end"
-          width={70}
-          onInteractOutside={keepOpenForRowButton}
-          onCloseAutoFocus={returnFocus}
-        >
-          <ModelSelectorContent
-            key={menuKey}
-            onSelect={handleSelect}
-            isSelected={isSelected}
-            isDisabled={isDisabled}
-            modelDetail={modelDetail}
-          />
-        </Popover.Content>
+        <ModelSelectorContent
+          key={menuKey}
+          onSelect={handleSelect}
+          isSelected={isSelected}
+          isDisabled={isDisabled}
+          modelDetail={modelDetail}
+        />
       )}
-    </Popover>
+    </Dropdown>
   );
 }

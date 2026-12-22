@@ -43,7 +43,7 @@ def test_is_sensitive_true(name: str) -> None:
 @pytest.mark.parametrize(
     "name",
     [
-        "AGENT_MAX_TOKENS_VALIDATION",
+        "GEN_AI_MAX_TOKENS",
         "GEN_AI_INPUT_TOKEN_SAFETY_MARGIN",
         "PASSWORD_MIN_LENGTH",
         "PASSWORD_REQUIRE_DIGIT",
@@ -78,12 +78,14 @@ def test_classify_category_axis() -> None:
     assert classify_var("DEV_MODE", set())[0] == "internal"
     assert classify_var("MOCK_CONNECTOR_FILE_PATH", set())[0] == "internal"
     assert classify_var("ONYX_EVAL_API_KEY", set())[0] == "internal"
-    assert classify_var("AGENT_MAX_QUERY_RETRIEVAL_RESULTS", set())[0] == "tunable"
+    assert (
+        classify_var("MAX_PRUNING_DOCUMENT_RETRIEVAL_PER_MINUTE", set())[0] == "tunable"
+    )
 
 
 def test_classify_retrieval_not_misread_as_eval() -> None:
     # "RETRIEVAL" contains the substring "EVAL" — must not be tagged internal.
-    cat, _ = classify_var("AGENT_MAX_QUERY_RETRIEVAL_RESULTS", set())
+    cat, _ = classify_var("MAX_PRUNING_DOCUMENT_RETRIEVAL_PER_MINUTE", set())
     assert cat == "tunable"
 
 

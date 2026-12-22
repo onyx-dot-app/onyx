@@ -78,8 +78,10 @@ export class AppearanceThemePage {
     }
   }
 
+  /** Fills the label and leaves the field, which shows the pair's error. */
   async fillCustomHelpLinkLabelOnly(label: string) {
     await this.customHelpLinkLabelInput.fill(label);
+    await this.customHelpLinkLabelInput.blur();
   }
 
   async clearCustomHelpLinkLabel() {
@@ -106,10 +108,9 @@ export class AppearanceThemePage {
     return putResponse;
   }
 
-  /** Click Apply Changes without waiting for a PUT — for validation failure paths. */
-  async clickSave() {
-    await expect(this.saveButton).toBeEnabled();
-    await this.saveButton.click();
+  /** The form is not valid, so it cannot be saved. */
+  async expectSaveDisabled() {
+    await expect(this.saveButton).toBeDisabled();
   }
 
   async expectSaveSuccessToast(timeoutMs = 5_000) {
@@ -147,8 +148,11 @@ export class AppearanceThemePage {
   }
 
   async expectPoweredByOnyxVisible() {
+    // The sidebar of each rail window stays mounted, so only one is shown.
     await expect(
-      this.page.getByText("Powered by Onyx", { exact: true })
+      this.page
+        .getByText("Powered by Onyx", { exact: true })
+        .filter({ visible: true })
     ).toBeVisible({ timeout: 5_000 });
   }
 

@@ -19,6 +19,11 @@ HOLDER_TYPE_USER = "user"
 HOLDER_TYPE_PROJECT_ROLE = "projectRole"
 HOLDER_TYPE_GROUP = "group"
 
+HOLDER_TYPE_REPORTER = "reporter"
+HOLDER_TYPE_ASSIGNEE = "assignee"
+HOLDER_TYPE_USER_CUSTOM_FIELD = "userCustomField"
+HOLDER_TYPE_GROUP_CUSTOM_FIELD = "groupCustomField"
+
 SUPPORTED_STATIC_HOLDER_TYPES = {
     HOLDER_TYPE_ANYONE,
     HOLDER_TYPE_APPLICATION_ROLE,
@@ -26,6 +31,17 @@ SUPPORTED_STATIC_HOLDER_TYPES = {
     HOLDER_TYPE_PROJECT_ROLE,
     HOLDER_TYPE_GROUP,
 }
+
+# Grants that Jira evaluates per issue: the users or groups in a field of each
+# issue can browse that issue.
+ISSUE_FIELD_HOLDER_TYPES = {
+    HOLDER_TYPE_REPORTER,
+    HOLDER_TYPE_ASSIGNEE,
+    HOLDER_TYPE_USER_CUSTOM_FIELD,
+    HOLDER_TYPE_GROUP_CUSTOM_FIELD,
+}
+
+MAPPABLE_HOLDER_TYPES = SUPPORTED_STATIC_HOLDER_TYPES | ISSUE_FIELD_HOLDER_TYPES
 
 # Jira DC/Server returns project-role actors flat with this `type` discriminator;
 # Jira Cloud v3 instead wraps them in nested `actorGroup` / `actorUser` objects.

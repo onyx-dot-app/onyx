@@ -26,7 +26,7 @@ from onyx.agents.compaction import (
     request_tokens,
     working_messages,
 )
-from onyx.agents.events import AgentEvent
+from onyx.agents.events import AgentEvent, AgentEventType
 from onyx.agents.models import (
     AgentState,
     CompactionCheckpoint,
@@ -72,6 +72,7 @@ from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.exceptions import LLMContextLimitError, LLMTimeoutError
 from onyx.llm.factory import get_llm_token_counter
 from onyx.llm.interfaces import LLM, GenerationContext, LLMConfig, LLMUserIdentity
+from onyx.llm.local import message_events
 from onyx.llm.models import (
     AssistantMessage,
     GenerationErrorEvent,
@@ -100,7 +101,7 @@ from onyx.prompts.compression_prompts import AGENT_COMPACTION_PROMPT
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.framework.traces import TraceContentMode
 from tests.unit.onyx.agents.checkpoint_storage import CheckpointStorage, SavedCheckpoint
-from tests.unit.onyx.agents.fakes import FakeModelClient, message_events
+from tests.unit.onyx.agents.fakes import FakeModelClient
 
 TASK = "Compare the evidence and preserve citations."
 
@@ -680,7 +681,7 @@ def test_provider_context_rejection_preserves_execution_settings(
             stall_timeout_s=23,
             total_timeout_s=71,
             user_identity=identity,
-            flow=LLMFlow.RESEARCH_AGENT,
+            flow=LLMFlow.CHAT_RESPONSE,
             content_mode=TraceContentMode.METADATA_ONLY,
         ),
         feature=RunHooks(prepare_step=prepare),
@@ -694,15 +695,17 @@ def test_provider_context_rejection_preserves_execution_settings(
     starts = [event for event in events if event.type == "message_start"]
     ends = [event for event in events if event.type == "message_end"]
     assert len(starts) == len(ends) == 1
+    # The chat shows the compaction that let the rejected request fit.
+    assert [event.type for event in events].count(AgentEventType.CONTEXT_COMPACTED) == 1
     assert starts[0].message_id == ends[0].message_id == result.output.id
     assert ends[0].status == ExecutionStatus.COMPLETE
     assert ends[0].message.error_message is None
     assert ends[0].message.thinking == ""
     assert prepared == [0]
     assert [context.flow for context in model.contexts] == [
-        LLMFlow.RESEARCH_AGENT,
+        LLMFlow.CHAT_RESPONSE,
         LLMFlow.CHAT_HISTORY_SUMMARIZATION,
-        LLMFlow.RESEARCH_AGENT,
+        LLMFlow.CHAT_RESPONSE,
     ]
     for context in model.contexts:
         assert context.cancellation is run.cancellation_signal
@@ -722,7 +725,7 @@ def test_provider_context_rejection_preserves_execution_settings(
 
     assert agent.generation_context.cancellation is default_signal
     assert agent.generation_context.stall_timeout_s == 23
-    assert agent.generation_context.flow == LLMFlow.RESEARCH_AGENT
+    assert agent.generation_context.flow == LLMFlow.CHAT_RESPONSE
 
 
 def test_step_timeout_override_does_not_change_later_steps() -> None:

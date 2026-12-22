@@ -66,7 +66,7 @@ func renderApprovalCard(card approvalCard, active, stoppable bool, width int) st
 		return approvalRecord(card.request, card.decided)
 	}
 	lines := []string{warnStyle.Render("● Approval requested: " + approval.Title(card.request))}
-	if agent := approval.AgentRequest(card.request); agent != "" {
+	if agent := approval.AgentRequest(card.request.AgentName, "to run "+approval.Title(card.request)); agent != "" {
 		lines = append(lines, dimInfoStyle.Render("    "+agent))
 	}
 	if deadline := approval.Deadline(card.request); deadline != "" {
@@ -219,6 +219,7 @@ func (m Model) showSavedRequests(approvalsVersion string, saved savedRequests) M
 			m.approvals = append(m.approvals, card)
 		}
 	}
+	m = m.syncQuestionDraft()
 	m.renderCards()
 	return m
 }
@@ -383,6 +384,7 @@ func (m Model) resolveApproval(index int, label string) Model {
 	m.resolvedRequests = resolved
 	m.viewport.setCard(id, approvalRecord(m.approvals[index].request, label))
 	m.approvals = append(m.approvals[:index:index], m.approvals[index+1:]...)
+	m = m.syncQuestionDraft()
 	m.renderCards()
 	return m
 }

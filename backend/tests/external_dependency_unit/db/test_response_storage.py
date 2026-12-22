@@ -75,6 +75,11 @@ from onyx.chat.models import (
 )
 from onyx.chat.presentation import ResponsePresenter, project_response, replay_response
 from onyx.chat.process_message import read_repaired_chat_inbox
+from onyx.chat.research_models import (
+    ResearchAgentCallResult,
+    ResearchMessageMetadata,
+    ResearchPhase,
+)
 from onyx.chat.response import response_record, response_snapshot
 from onyx.chat.run_store import ChatRunStore
 from onyx.chat.tool_results import tool_result_sources
@@ -93,6 +98,7 @@ from onyx.db.chat import (
     get_chat_messages_by_session,
     get_or_create_root_message,
     load_message_branch,
+    lock_agent,
     reserve_chat_response_ids,
     root_response_id,
     translate_db_message_to_chat_message_detail,
@@ -112,7 +118,6 @@ from onyx.db.chat_inputs import (
     enqueue_message,
     fail_inbox_start__no_commit,
     latest_agent_response,
-    lock_agent,
     pending_inputs,
     read_chat_inbox,
     read_run_inputs,
@@ -131,6 +136,7 @@ from onyx.db.chat_response import (
     save_chat_turn,
     save_response_content,
     save_response_record__no_commit,
+    waiting_approval_reply_ids,
     write_response_items,
 )
 from onyx.db.chat_subagents import (
@@ -139,7 +145,7 @@ from onyx.db.chat_subagents import (
     lookup_session_agent,
     read_agent_completions,
 )
-from onyx.db.enums import IncognitoRecordMode
+from onyx.db.enums import IncognitoRecordMode, IntegrationKind
 from onyx.db.models import (
     ChatInput,
     ChatMessage,
@@ -152,11 +158,7 @@ from onyx.db.models import (
 )
 from onyx.db.models import SearchDoc as StoredSearchDoc
 from onyx.db.models import ToolCall as StoredToolCall
-from onyx.deep_research.models import (
-    ResearchAgentCallResult,
-    ResearchMessageMetadata,
-    ResearchPhase,
-)
+from onyx.db.question_request import create_question_request__no_commit
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.models import ChatFileType, FileDescriptor
@@ -182,12 +184,14 @@ from onyx.server.query_and_chat.session_loading import (
 from onyx.server.query_and_chat.streaming_models import (
     AgentResponseDelta,
     CitationInfo,
+    CustomToolDelta,
     ImageGenerationFinal,
     MemoryToolDelta,
     Packet,
     PythonToolDelta,
     SearchToolDocumentsDelta,
     SearchToolQueriesDelta,
+    ToolQuestionRequest,
 )
 from onyx.tools.constants import PYTHON_TOOL_NAME
 from onyx.tools.models import (
@@ -198,6 +202,7 @@ from onyx.tools.models import (
     LlmPythonExecutionResult,
     MemoryResult,
     PythonExecutionFile,
+    ToolApprovalScope,
     ToolCallInfo,
     ToolExecutionError,
 )
@@ -205,7 +210,10 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
+from onyx.tools.tool_implementations.memory.memory_tool import (
+    MemoryAppendTool,
+    MemoryTool,
+)
 from onyx.tools.tool_implementations.sandbox.models import PublishedFile, PublishedFiles
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     LibraryCreateLibraryFileTool,
@@ -215,6 +223,10 @@ from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.utils.threadpool_concurrency import start_thread_future
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import MakeTestUser
+from tests.external_dependency_unit.integration_helpers import (
+    delete_integrations,
+    make_mcp_integration,
+)
 
 
 def _steps(
@@ -1966,7 +1978,7 @@ def test_old_rows_keep_the_legacy_reader(
         .where(ChatMessage.id == response.id)
         .values(
             request_params={
-                "model_name": "gpt-5-mini",
+                "model_name": "gpt-6-luna",
                 "model_provider": "openai",
                 "reasoning_effort": "auto",
                 "max_tokens": 1000,
@@ -1980,7 +1992,7 @@ def test_old_rows_keep_the_legacy_reader(
     detail = translate_db_message_to_chat_message_detail(response)
     assert detail.message == "Existing answer"
     assert detail.request_params is not None
-    assert detail.request_params.model_name == "gpt-5-mini"
+    assert detail.request_params.model_name == "gpt-6-luna"
     assert "stream" not in detail.request_params.model_dump()
     assert (
         execution.response
@@ -2605,11 +2617,11 @@ def test_completed_tool_display_matches_reload_without_duplicate_streamed_output
     else:
         call = ToolCall(
             id="call",
-            name=MemoryTool.NAME,
+            name=MemoryAppendTool.NAME,
             arguments={
-                "command": "append",
                 "path": "MEMORY.md",
                 "content": "- Prefers tea",
+                "if_version": "new",
             },
         )
         memory = MemoryResult(command="append", path="MEMORY.md")
@@ -3249,8 +3261,7 @@ def test_a_claimed_agent_response_replays_its_requests_from_the_root_chat(
             db_session,
             chat_session_id=root_id,
             chat_message_id=response.id,
-            integration_id=None,
-            action_id="acme",
+            scope=ToolApprovalScope(builtin_action="onyx:acme"),
             tool_call_id="gated",
             tool_name="acme",
             display_name="Acme",
@@ -3268,6 +3279,100 @@ def test_a_claimed_agent_response_replays_its_requests_from_the_root_chat(
         db_session.rollback()
         db_session.execute(delete(ChatSession).where(ChatSession.id == root_id))
         db_session.commit()
+
+
+@pytest.mark.parametrize("claimed", [False, True], ids=["reload", "claimed"])
+def test_a_foreground_agents_form_shows_on_its_call_as_its_approvals_do(
+    db_session: Session, conversation: ChatSession, claimed: bool
+) -> None:
+    """A form that a call of a foreground agent opened waits under the
+    agent's response. A reload of the chat and the stream of a claimed
+    continuation show it on that call."""
+    response = _response(db_session, conversation)
+    record = _record(response)
+    child = _child_record(db_session, record, uuid4(), "Child")
+    child.steps = _steps(
+        child.run_id,
+        [AssistantMessage(content=[ToolCall(id="send", name="send", arguments={})])],
+    )
+    _save(db_session, response, record)
+    response.response_status = RunStatus.RUNNING if claimed else RunStatus.SUSPENDED
+    question_id = uuid4()
+    create_question_request__no_commit(
+        db_session,
+        question_request_id=question_id,
+        chat_session_id=conversation.id,
+        chat_message_id=int(child.run_id),
+        tool_call_id="send",
+        questions=[
+            {
+                "id": "note",
+                "header": "Note",
+                "question": "Note",
+                "options": [],
+                "input": {"type": "string"},
+            }
+        ],
+    )
+    db_session.commit()
+    db_session.expire_all()
+
+    if claimed:
+        execution, replay = read_suspended_response_replay(
+            db_session, response.id, claimed=True
+        )
+        packets = replay_response(
+            execution.response,
+            replay.tools,
+            execution.presentation,
+            replay.documents,
+            questions=replay.questions,
+        )
+    else:
+        saved = db_session.get(ChatMessage, response.id)
+        assert saved is not None
+        packets = translate_assistant_message_to_packets(
+            saved,
+            load_session_tools([saved], db_session),
+            db_session,
+            load_chat_approvals(db_session, conversation.id, [saved.id]),
+            child_responses=load_child_responses(db_session, [saved]),
+        )
+        assert response.id in waiting_approval_reply_ids(db_session, conversation.id)
+
+    assert [
+        (packet.obj.question_request_id, packet.obj.tool_call_id)
+        for packet in packets
+        if isinstance(packet.obj, ToolQuestionRequest)
+    ] == [(str(question_id), "send")]
+
+
+def test_an_open_connect_card_does_not_hold_its_response(
+    db_session: Session, conversation: ChatSession
+) -> None:
+    """A connect card does not pause its response, so the chat's load reads
+    no approvals for it and its page does not reach back to it."""
+    response = _response(db_session, conversation)
+    response.response_status = RunStatus.COMPLETE
+    create_question_request__no_commit(
+        db_session,
+        question_request_id=uuid4(),
+        chat_session_id=conversation.id,
+        chat_message_id=response.id,
+        tool_call_id="offer",
+        questions=[
+            {
+                "id": "connect",
+                "header": "Connect",
+                "question": "Connect Linear?",
+                "options": [{"label": "Connect", "description": ""}],
+                "connect": {"integration_id": 1, "name": "Linear"},
+            }
+        ],
+    )
+    db_session.commit()
+
+    assert waiting_approval_reply_ids(db_session, conversation.id) == set()
 
 
 def test_public_message_read_does_not_fetch_response_items(
@@ -4132,6 +4237,55 @@ def test_replay_sources_include_tool_documents_and_preserve_root_versions(
             (reference.message_id, reference.tool_call_id)
         ].search_docs
     ] == ["tool version", "tool-only source"]
+
+
+def test_replay_gives_an_old_mcp_result_its_stored_integration_kind(
+    db_session: Session, conversation: ChatSession
+) -> None:
+    integration, _ = make_mcp_integration(db_session)
+    try:
+        response = _response(db_session, conversation)
+        record = _record(response)
+        record.steps = _steps(
+            record.run_id,
+            [
+                AssistantMessage(
+                    content=[ToolCall(id="call", name="mcp__x__hello", arguments={})]
+                ),
+                ToolResultMessage(
+                    tool_call_id="call",
+                    tool_name="mcp__x__hello",
+                    content="Hello",
+                    details=CustomToolCallSummary(
+                        tool_name="mcp__x__hello",
+                        response_type="json",
+                        tool_result={"greeting": "hello"},
+                        integration_id=integration.id,
+                    ),
+                ),
+                AssistantMessage(content=[TextContent(text="Answer")]),
+            ],
+        )
+        record.answer_step_index = 1
+        _save(db_session, response, record)
+        db_session.expire_all()
+
+        read = read_chat_execution(
+            response, load_child_responses(db_session, [response])
+        )
+        assert read is not None
+        execution, tool_calls = read
+        replay = read_response_replay_data(execution, tool_calls, response, db_session)
+        packets = replay_response(
+            execution.response, replay.tools, execution.presentation, replay.documents
+        )
+        [delta] = [
+            packet.obj for packet in packets if isinstance(packet.obj, CustomToolDelta)
+        ]
+        assert delta.integration_id == integration.id
+        assert delta.integration_kind is IntegrationKind.MCP
+    finally:
+        delete_integrations(db_session, [integration.id])
 
 
 @pytest.mark.parametrize("existing_checkpoint", [False, True])

@@ -17,20 +17,25 @@ limits are CE.
 - **A user over a token or cost budget** sees the message fail with a "Usage
   limit reached" banner. The banner names the scope that tripped (your account,
   your group allowance, your user group or your organization) and when the
-  budget resets. A limit on one model also says other models are still
-  available. It has no retry button, because a retry trips the same budget.
+  budget resets. A single-model refusal also says other models are still
+  available. The banner has no retry button, because a retry trips the same budget.
 - **An Enterprise admin** sets budgets at Admin > Spending Limits: cost or
-  thousands of tokens per day, week or month, on all models or one model, for
-  the workspace pool, each user, a group's pool or each member of a group. A
-  group manager edits their group's pool on the group page; per-member limits
-  are admin-only. A CE workspace has no such page.
-- **A cloud tenant** that passes its weekly LLM cost, indexed chunks or API calls
-  gets a 429 that names the metric and asks it to upgrade or wait. A trial has
-  lower limits than a paid tenant. Its own admin cannot raise the limit.
+  thousands of tokens per day, week or month. A budget applies to all models
+  or to a selection of configured models. The Workspace Limits tab shows the
+  workspace pool and per-user cards; the Group Limits tab shows each group's
+  pool and per-member card. A group manager edits their
+  group's pool on the group page. Admins set per-member limits. A CE workspace has no such page. On the playground the page,
+  the group page's budgets and `POST /admin/usage/reset` are locked
+  (`PlaygroundRestrictedFeature.SPENDING_LIMITS`): Onyx sets the playground's
+  limits, and the Usage page notes that Onyx pays for its models.
+- **A cloud tenant** that passes its weekly LLM cost gets a 429 that asks it to
+  use its own LLM API key or wait. A trial has a lower limit than a paid tenant.
+  Its own admin cannot raise the limit. Cloud does not limit indexed chunks or
+  API calls, on a trial or a paid tenant.
 - **A playground admin** sees the data caps, all but storage, before hitting
   them: the catalog,
   the connectors list and the add-connector form carry a "Playground limits"
-  notice with what is used of the 5 connectors and a "Talk to sales" link. At
+  notice with what is used of the 5 connectors and the way to sales. At
   the cap the notice turns to a warning and the create button is disabled; the
   server refuses a sixth either way, with a sentence that names the cap. The
   web connector's form shows the recursive crawl disabled, with the
@@ -51,9 +56,10 @@ limits are CE.
   in the trial, over all their chats and whichever way they send them. The 101st is refused: sent directly
   it is not saved; queued behind a running answer, it is saved and the
   refusal is its answer.
-  Anyone who hits a limit sees one sentence: what ran out, when it opens
-  again if it does, and "talk to sales". The chat banner adds that it is a
-  playground limit, that their own Onyx has none, and a "Talk to sales" link.
+  Anyone who hits a limit sees one sentence: what ran out, and when it opens
+  again if it does. The web adds the way to sales: Talk to sales for an
+  admin, "Contact your admin." for a member. The chat banner adds that it is
+  a playground limit and that their own Onyx has none.
   It shows no countdown and no count or amount: the only countdown on the
   playground is the trial's days left. A connector run stopped by the chunk
   cap shows the same sentence on its failed run.
@@ -61,9 +67,8 @@ limits are CE.
   minute for the team, outside Craft; past that a call is not made, and the
   AI is told to say it is a playground limit and to try again in a minute.
   Nothing shows this limit beforehand.
-- **An API key or PAT caller on cloud** has a weekly call allowance on the chat
-  and search routes. A trial tenant's allowance is zero by default, so its API
-  calls get a 429 that says the API needs a paid plan.
+- **An API key or PAT caller on cloud** has no call limit, on a trial or a paid
+  tenant. The calls are still counted.
 - **Signup and invite limits** are invisible in normal use. They stop scripted
   abuse, such as one IP creating many accounts.
 - **A playground team** is one company of up to 5 people, pending invites
@@ -81,10 +86,10 @@ which one you are touching before you change it.
 
 | Mechanism | Limits | Scope | Storage | Entry point |
 |---|---|---|---|---|
-| Token and cost budgets | LLM tokens or cents in a period, on all models or one, set by an admin | GLOBAL, USER, USER_GROUP, USER_GROUP_MEMBER | `user_usage` daily rollup | `check_token_rate_limits`, `check_model_spend_limits` |
-| Tenant usage limits | Weekly LLM cost, indexed chunks, API calls, non-streaming calls, set by the Onyx control plane | Tenant, trial or paid | `tenant_usage_counter`, one row per usage type per period | `check_usage_and_raise`, `check_llm_cost_limit_for_provider` |
-| API key and PAT call cap | One tenant usage limit, counted per request | Tenant | `tenant_usage_counter` row for `api_calls` | `check_api_key_usage` |
-| HTTP rate limits | Requests to the auth and OAuth provider routers, and to chat feedback | IP and User-Agent, or user | Redis (`fastapi_limiter`) | `get_auth_rate_limiters`, `get_feedback_rate_limiters` |
+| Token and cost budgets | LLM tokens or cents in a period, on all models or selected models, set by an admin | GLOBAL, USER, USER_GROUP, USER_GROUP_MEMBER | `user_usage` daily rollup | `check_token_rate_limits`, `check_model_spend_limits` |
+| Tenant usage limits | Weekly LLM cost on cloud. The playground also limits indexed chunks. Set by the Onyx control plane | Tenant, trial or paid | `tenant_usage_counter`, one row per usage type per period | `check_usage_and_raise`, `check_llm_cost_limit_for_provider` |
+| API key and PAT call count | Counted per request. No cloud policy limits it | Tenant | `tenant_usage_counter` row for `api_calls` | `check_api_key_usage` |
+| HTTP rate limits | Requests to the auth and OAuth provider routers, to chat feedback, and to the playground's Talk to sales leads | IP and User-Agent, or user | Redis (`fastapi_limiter`) | `get_auth_rate_limiters`, `get_user_scoped_rate_limiters` (feedback, Talk to sales) |
 | Signup and invite limits | Scripted abuse on cloud | IP, admin, tenant | Cache backend, plus `tenant_invite_counter` | `enforce_signup_rate_limit`, `enforce_invite_rate_limit` |
 | Sandbox fair-use limits | Starts of chat sandboxes on cloud, by the sandboxes already running ([[craft-sandboxes]]) | Tenant by billing tier; all non-paying tenants when the share is on | Cache backend sets | `sandbox_start_admission` |
 
@@ -108,9 +113,41 @@ indexing pipeline (`check_global_token_rate_limits`, GLOBAL scope, no user).
 
 **Token and cost budgets.** Each `token_rate_limit` row sets a token budget, a
 cost budget or both, for one period: a UTC calendar day, a week from Monday, or
-a calendar month (`TokenRateLimitPeriod`). A row applies to all models, or to
-one `model_configuration_id`. Only enabled `BLOCK` rows are enforced;
-`ALERT_ONLY` rows are stored for a future notification feature. The four scopes
+a calendar month (`TokenRateLimitPeriod`). An all-models row has
+`all_models = true`. A model budget has `all_models = false` and lists its
+configuration IDs in `token_rate_limit__model_configuration`; the models share
+the budget. Each ID identifies a model on one provider. Each path that deletes
+models (provider edit, provider removal, model sync) first calls
+`release_models_from_limits__no_commit`: it deletes a limit left with no
+models, clears the usage reset of a limit that lost some (its baselines counted
+the removed models), and merges limits on one card left with the same key into
+one with the smallest budgets. It first takes the card lock a save takes
+(`lock_limit_card`) on each card with a limit on those models, so no save adds
+a limit while it merges. Then it locks the model rows, so a save on another
+card that links one of those models either commits before it (and is seen) or
+waits and fails on the deleted model.
+Each check reads every enabled row. A `BLOCK` row stops usage. An
+`ALERT_ONLY` row never blocks: when reached, it notifies active admins, and a
+group limit's managers, once per recipient, limit, period and usage reset
+(`backend/onyx/server/query_and_chat/token_limit.py:notify_reached_alerts`).
+Every recipient gets one payload: the limit, its models, the user for a
+per-user limit (so each user who reaches it alerts once), the period and its
+start, the limit's usage reset when it has one (so a reset in the period can alert again), and a link (the group page for a group limit, else Spending Limits), so
+the notification's unique index dedupes concurrent sends, also when a manager
+becomes an admin. A process-local cache skips the whole check for
+5 minutes, so a recipient added during the period gets the alert soon after. A
+percentage alert (`threshold_percent`) takes its budgets from the card's
+`BLOCK` row for the same models and period, and has none without one. Its
+reset is that row's reset, so the reset route refuses it. Its budget is in whole micro-cents, rounded up, so a share
+of a tiny budget stays above zero. A check with no `BLOCK` limit (`alert_only`) logs a
+failed baseline or usage read and skips its alerts; a check with one raises.
+The card reports a percentage alert's usage from its `BLOCK` row's reset. In the per-user allowance
+(`resolve_member_allowance`), blocks and alerts each take the most specific
+row per slot, so an alert never replaces a block, and a percentage alert
+applies only while its `BLOCK` row is the one in effect. A threshold is part of
+an alert's slot: a 50% and an 80% alert on one block both apply. Alerts fire from the
+request-path check, so a reached alert notifies on the next request. The
+Usage tab budget counts only `BLOCK` rows. The four scopes
 combine like this
 (`backend/ee/onyx/server/query_and_chat/token_limit.py`):
 
@@ -119,13 +156,14 @@ combine like this
   of their groups with an applicable pool has room. Group pools never block
   across groups.
 - **USER_GROUP_MEMBER** and **USER**, the per-user allowance: for each
-  (period, unit) the largest group value among the user's groups wins, and the
-  workspace default (USER) fills each pair no group sets
+  (model selection, period, unit) the largest group value among the user's
+  groups wins, and the workspace default (USER) fills each bucket no group sets
   (`resolve_member_allowance`). Only the user's own usage counts.
 
 There are two entry points. `check_token_rate_limits` checks the all-models
-rows before a request runs. `check_model_spend_limits` checks the rows for one
-model, and runs where the user's chosen model is known: chat turns
+rows before a request runs. `check_model_spend_limits` checks each budget
+that includes the chosen model. It sums usage across that budget's selection.
+It runs where the user's chosen model is known: chat turns
 (`backend/onyx/chat/process_message.py:_select_models`), chat naming when it
 runs the chat's own model, the AI Gateway and the public search API. A chat override must name a configured model
 (`backend/onyx/llm/factory.py:_resolve_provider_and_model`), so every chat call
@@ -135,16 +173,30 @@ blocked only by all-models rows. Each check returns at once when a cached,
 per-tenant flag says the tenant has no enforced row of its kind. Otherwise it
 dispatches to the CE or EE `_check_spend_limits` through
 `fetch_versioned_implementation`. EE runs the three checks in parallel. Each
+check reads usage in one query, per day and model
+(`backend/onyx/db/user_usage.py:get_model_usage_buckets_since`), and each
+budget sums only its own models from those rows. Do not add a query per
+model selection or unit. Each
 raises at the latest reset among the budgets it exceeds, so a caller who waits
 until then does not trip a budget that clears later.
 
 **Spending limit admin API.** `/admin/spending-limits`
 (`backend/ee/onyx/server/spending_limits/api.py`) is shaped like the admin
 page's cards: the workspace pool, the workspace per-user default, and each
-group's pool and per-member allowance. A `PUT` replaces every row on one card in
-one transaction, so the page sends the rows it can't edit (ALERT_ONLY) back
-unchanged. The replace locks the card first: the `user_group` row (`NOT_FOUND`
+group's pool and per-member allowance. Each limit is its own resource:
+`POST /{card}/limits` adds one, `PATCH /limits/{limit_id}` changes one, and
+`DELETE /limits/{limit_id}` removes one. `PATCH /{card}` with `{enabled}`
+turns every limit on a card on or off and keeps the limits; a new limit takes
+the card's state. Responses include the selected model IDs and their labels.
+Duplicate budgets match on the exact model selection, period, action and
+threshold. Each write locks the card first: the `user_group` row (`NOT_FOUND`
 when the group does not exist), or an advisory lock for a workspace card. A
+cost budget on chosen models needs a price for each model, from an admin
+cost override or the catalog
+(`backend/onyx/llm/cost.py:has_effective_price`); otherwise the write fails
+with `INVALID_INPUT`, because usage could never reach it. The GET responses
+list `unpriced_model_configuration_ids` so the page can explain this before
+the admin saves. A
 card with any enabled row reads as enabled and lists only its enabled rows. A scoped `MANAGE_USER_GROUPS` holder can read their group's cards
 and edit its pool. Everything else needs full admin, including a group's
 per-member card: a group allowance beats the workspace default upward, so a
@@ -159,8 +211,10 @@ reaches the client as a `StreamingError` whose `details` carry the 429's
 snapshots what the current daily usage bucket holds. It does not delete usage
 rows, so history and exports stay. Every limit stores one
 `token_rate_limit_usage_baseline` row per user with usage in that bucket, every
-user, not only those it covers now. A per-user limit subtracts the user's own
-row. A pool subtracts the sum over the users it covers now
+user, not only those it covers now, plus one row with no user for usage with no
+user (system usage, and a deleted user's usage; deleting a user sets their rows'
+user to NULL). A per-user limit subtracts the user's own row. Only the
+workspace pool counts the rows with no user, as its usage query does. A pool subtracts the sum over the users it covers now
 (`backend/onyx/db/token_limit.py:fetch_pool_usage_baselines`), so the baseline
 always matches the pool's usage query when members join or leave. Deleting a
 user's usage (`POST /admin/usage/reset`) deletes their baselines for resets in
@@ -170,12 +224,12 @@ the reset day's bucket minus the baseline, clamped at 0. Earlier buckets drop ou
 the reset and baseline into enforcement, pool usage on the cards and the Usage
 tab budget. A per-user check without the user's baselines counts the whole
 reset day, so a missed lookup blocks too early, never too late. A reset in an
-earlier period changes nothing. Group managers reset their group's pool limits
-through `POST /groups/{group_id}/pool/limits/{limit_id}/reset-usage`; every
-other limit resets through the admin-only
-`POST /limits/{limit_id}/reset-usage`. The reset takes the card lock, and a
-card replace keeps a current reset and its baselines on the new row for the
-same bucket (`backend/ee/onyx/db/token_limit.py:replace_card_token_rate_limits`).
+earlier period changes nothing. Every limit resets through
+`POST /limits/{limit_id}/reset-usage`, with the same permission as an edit of
+that limit. The reset takes the card lock. A changed amount keeps a current
+reset and its baselines; a new period or model selection is a new budget, so
+it drops them
+(`backend/ee/onyx/db/token_limit.py:update_token_rate_limit`).
 
 **Tenant usage limits.** These are synchronous counters on `tenant_usage_counter`,
 one row per usage type per period (`backend/onyx/db/usage.py`). An add is one
@@ -310,9 +364,10 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   `USAGE_LIMIT_MCP_SERVERS_PLAYGROUND` (5) MCP servers and
   `USAGE_LIMIT_CUSTOM_APIS_PLAYGROUND` (5) custom APIs: `UsageType.MCP_SERVERS`
   and `CUSTOM_APIS`, `DERIVED` tenant allowances counted by
-  `backend/onyx/db/usage.py:count_mcp_servers` (integrations of kind MCP) and
-  `count_custom_apis` (kind API with an OpenAPI tool or a GraphQL app; catalog
-  presets, which point at an external app, do not count). Every add goes
+  `backend/onyx/db/usage.py:count_mcp_servers` (integrations of kind MCP whose
+  current server URLs are no catalog entry; an integration at catalog product URLs
+  does not count, also when an admin entered the URLs by hand) and
+  `count_custom_apis` (kind API with an OpenAPI tool or a GraphQL app). Every add goes
   through `backend/onyx/integrations/service.py:create_integration__no_commit`,
   which calls `backend/onyx/server/usage_limits.py:check_integration_cap` for
   the shapes in `_CAPPED_SHAPES` last, after every remote call (MCP discovery,
@@ -332,7 +387,7 @@ is no longer read or written ([TECH-DEBT](../TECH-DEBT.md)).
   `backend/onyx/tools/action_call_limit.py:count_action_call`, called by
   `Tool.run` (`backend/onyx/tools/interface.py`) before `_run` for tools with
   `counts_as_action_call` (`MCPTool`, `ApiTool` and so its REST and GraphQL
-  tools, `PresetActionTool`). Chat's runners all go through `Tool.run`
+  tools). Chat's runners all go through `Tool.run`
   (chat, agents, deep research, code mode); Craft's sandbox does not (see
   Known issues). The count is a cache `incr` per tenant
   per clock minute (`action_calls:<minute>`), atomic on Redis and Postgres,
@@ -479,9 +534,9 @@ rejected signup attempt still counts.
 3. `rate-limited-shape` **The 429 shape is a client contract.**
    `backend/onyx/server/query_and_chat/token_limit.py:raise_rate_limited` sends `OnyxErrorCode.RATE_LIMITED` with `scope`,
    `reset_at` and `retry_after_seconds` in the body (passed as `OnyxError`
-   `extra`) and a `Retry-After` header. A limit on one model adds `model`, the
-   model's display name. The chat client
-   (`web/src/app/app/services/lib.tsx`) matches `error_code` and turns it
+   `extra`) and a `Retry-After` header. A model budget adds `model`, the requested
+   model's display name. A shared model budget also sets `shared_model_budget`.
+   The chat client (`web/src/app/app/services/lib.tsx`) matches `error_code` and turns it
    into a usage banner with no retry. If you change the code or drop `reset_at`,
    it shows an opaque error. The HTTP limiters do not use this shape:
    `fastapi_limiter` sends a plain 429 with no `error_code`.
@@ -512,11 +567,14 @@ rejected signup attempt still counts.
    for many callers, such as every Slack user with no Onyx account, so a per-user
    budget would throttle them as one. A PAT resolves to its owner and gets all
    three scopes.
-9. `cost-and-token-scans-separate` **Cost and token budgets do not widen each
-   other's scans.** A cost-only budget skips the token query, and a long cost
-   window does not extend the token cutoff
-   (`backend/onyx/server/query_and_chat/token_limit.py:_user_is_rate_limited_by_global`).
-   Both kinds reset at the end of their calendar period
+9. `one-usage-query-per-check` **Each check reads usage once, for every
+   budget.** `usage_scope` takes the earliest period start and the union of the
+   models over all budgets of the check, both units, and one
+   `get_model_usage_buckets_since` query returns tokens and cents per day and
+   model. Each budget sums its own models and unit, rounded to the 6 decimals
+   usage is stored to
+   (`backend/onyx/server/query_and_chat/token_limit.py:BudgetWindow.used`).
+   Every budget resets at the end of its calendar period
    (`backend/onyx/db/user_usage.py:get_period_window_reset`).
 10. `cost-cap-managed-keys-only` **The cloud cost cap applies only to
     providers on Onyx's credentials.**
@@ -551,7 +609,7 @@ rejected signup attempt still counts.
   token budgets, and the gateway also checks the managed-key cost cap.
 - **The refusal sentence is written on the server, and names no date.** Five
   surfaces show the same text, so one function writes it; the web adds only the
-  playground line and the sales link. The sentence says when the limit opens
+  playground line and the way to sales, which depends on who reads it. The sentence says when the limit opens
   again in words ("when the next trial week starts"), so nobody reads a UTC
   date. `reset_at` and `Retry-After` are still sent for API clients, and the
   cloud token-budget banner keeps its countdown; a playground refusal shows
@@ -616,9 +674,9 @@ rejected signup attempt still counts.
   wins.** A user in several groups should not be stopped by one team's pool while
   another team pays for them, and a group exists to lift its members' limits.
   The costs, documented for admins: joining a group can add a limit for a
-  (period, unit) the user had none for, a group must set a pair to lift the
-  workspace default for it, and a group made for one user can't lower that
-  user below a more generous group they are in.
+  (model selection, period, unit) the user had none for. A group must set that
+  bucket to lift the workspace default. If the user is in several groups,
+  the group with the highest limit sets the user's budget.
 - **Budgets read a rollup, not a live counter.** Budgets reuse the usage data
   that tracing already records. The cost of this choice is the short lag in
   [[#budgets-lag-usage]].
@@ -687,12 +745,15 @@ rejected signup attempt still counts.
   `DERIVED` allowance with `scope=LimitScope.USER`, its count under
   `backend/onyx/db/`, and its check passes `user_id`.
 - `trip-budget-by-hand` **Trip a budget by hand.** Do this only on a
-  disposable test workspace: the PUT replaces every limit on the workspace
-  pool. On an EE build, `PUT
-  /admin/spending-limits/workspace/pool` with one DAILY limit of
-  `cost_budget_cents: 0.001`; one chat message spends more. Send a message, wait
-  2 s for the usage flush, and send another. The second gets the 429 and the
-  banner. A token budget is at least 1,000 tokens, more than one short message.
+  disposable test workspace, and delete the limit afterwards. On an EE build,
+  `POST /admin/spending-limits/workspace/pool/limits` with one DAILY limit of
+  `cost_budget_cents: 0.001`; one chat message spends more. The POST adds a row
+  and fails with `DUPLICATE_RESOURCE` if the card already has a DAILY
+  all-models `BLOCK` limit with no threshold, so delete that row first. The
+  card must be on: if it holds only disabled rows, the new row is disabled too,
+  so turn the card on (`PATCH /admin/spending-limits/workspace/pool`). Send a
+  message, wait 2 s for the usage flush, and send another. The second gets the
+  429 and the banner. A token budget is at least 1,000 tokens, more than one short message.
 - `investigate-limit-not-applied` **Investigate "my limit did not apply".** Check, in order: the entry point
   calls the check ([[#every-entry-point-checks]]); the call ran inside a root
   trace ([[#untraced-call-not-counted]]); the principal is not shared

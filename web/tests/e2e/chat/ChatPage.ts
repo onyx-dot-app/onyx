@@ -5,6 +5,7 @@
  * individual tests remain declarative.
  */
 
+import { onScreen } from "@tests/e2e/utils/locators";
 import {
   type Download,
   type Page,
@@ -12,7 +13,11 @@ import {
   expect,
 } from "@playwright/test";
 import { expectElementScreenshot } from "@tests/e2e/utils/visualRegression";
+import { ShareChatDialog } from "@tests/e2e/pages/ShareChatDialog";
 import { InputBar } from "@tests/e2e/chat/InputBar";
+
+/** Set on an element to tell later whether React kept it or mounted a new one. */
+const KEPT_ELEMENT_MARK = "data-e2e-kept";
 
 interface SavedChatMessage {
   message_type: string;
@@ -46,9 +51,9 @@ export class ChatPage {
   readonly humanMessageBubbles: Locator;
   readonly aiMessages: Locator;
   readonly agentResultsFollowUps: Locator;
-  /** The chat's activity card, which opens when agents start. */
+  /** The chat's activity menu, which opens when agents start. */
   readonly activityPanel: Locator;
-  /** One Stop button per live agent in the activity card. */
+  /** One Stop button per live agent in the activity menu. */
   readonly stopAgentButtons: Locator;
   /** One row per message; far from the viewport, an empty placeholder. */
   readonly messageRows: Locator;
@@ -75,7 +80,7 @@ export class ChatPage {
 
   readonly shareMenuButton: Locator;
   readonly shareMenu: Locator;
-  readonly shareDialog: Locator;
+  readonly shareDialog: ShareChatDialog;
 
   constructor(page: Page) {
     this.page = page;
@@ -89,7 +94,7 @@ export class ChatPage {
     this.agentResultsFollowUps = this.scrollContainer.locator(
       "[data-agent-results]"
     );
-    this.activityPanel = page.getByRole("region", { name: "Activity" });
+    this.activityPanel = page.getByRole("menu", { name: "Activity" });
     this.stopAgentButtons = this.activityPanel.getByRole("button", {
       name: /^Stop /,
     });
@@ -97,7 +102,9 @@ export class ChatPage {
     this.scrollToBottomButton = page.getByRole("button", {
       name: "Scroll to bottom",
     });
-    this.usageLimitBanner = page.getByText(/you've reached the usage budget/i);
+    this.usageLimitBanner = onScreen(
+      page.getByText(/you've reached the usage budget/i)
+    );
     this.errorBanners = page.getByTestId("chat-error-banner");
     this.editMessageBanner = page.getByTestId("edit-message-banner");
     this.rightPanelToggle = page.getByRole("button", {
@@ -114,7 +121,11 @@ export class ChatPage {
     this.modelPills = this.modelSelector.locator(
       "button:not([aria-label='Add Model'])"
     );
-    this.modelPopover = page.getByRole("dialog");
+    // The listbox keeps its name in every view; the search field is gone in
+    // the settings view.
+    this.modelPopover = page.locator(".opal-dropdown").filter({
+      has: page.getByRole("listbox", { name: "Search models..." }),
+    });
     this.modelSearchInput =
       this.modelPopover.getByPlaceholder("Search models...");
     this.modelOptions = this.modelPopover.locator("[data-interactive-state]");
@@ -125,8 +136,8 @@ export class ChatPage {
       '[data-interactive-state="empty"]'
     );
     this.shareMenuButton = page.getByTestId("share-chat-button");
-    this.shareMenu = page.getByRole("menu", { name: "Share or export" });
-    this.shareDialog = page.getByRole("dialog");
+    this.shareMenu = page.getByRole("menu", { name: "Share or Export" });
+    this.shareDialog = new ShareChatDialog(page);
   }
 
   humanMessage(index = 0): Locator {
@@ -135,6 +146,39 @@ export class ChatPage {
 
   aiMessage(index = 0): Locator {
     return this.aiMessages.nth(index);
+  }
+
+  private firstRunStep(): Locator {
+    return this.messageRows.last().locator("[data-run-step-id]").first();
+  }
+
+  /** Marks the first step card of the latest reply. */
+  async markFirstRunStep(): Promise<void> {
+    const step = this.firstRunStep();
+    await expect(step).toBeVisible();
+    await step.evaluate(
+      (element, mark) => element.setAttribute(mark, ""),
+      KEPT_ELEMENT_MARK
+    );
+  }
+
+  /** The first step card of the latest reply is the element that
+   * `markFirstRunStep` marked: the reply did not mount it again. */
+  async expectFirstRunStepKept(): Promise<void> {
+    await expect(this.firstRunStep()).toHaveAttribute(KEPT_ELEMENT_MARK, "");
+  }
+
+  /** Each step of the latest reply shows once. */
+  async expectRunStepsShownOnce(): Promise<void> {
+    const steps = this.messageRows.last().locator("[data-run-step-id]");
+    await expect
+      .poll(async () => {
+        const ids = await steps.evaluateAll((elements) =>
+          elements.map((element) => element.getAttribute("data-run-step-id"))
+        );
+        return ids.length > 0 && new Set(ids).size === ids.length;
+      })
+      .toBe(true);
   }
 
   /** Images a tool generated for an AI message, shown at the top of its answer. */
@@ -268,7 +312,7 @@ export class ChatPage {
   /** Opens an answer's sources in the right panel from its toolbar. */
   async openSources(index = 0): Promise<void> {
     await this.aiMessage(index)
-      .getByTestId("AgentMessage/toolbar")
+      .getByTestId("AgentMessage/footer")
       .getByRole("button", { name: "Sources" })
       .click();
   }
@@ -477,9 +521,9 @@ export class ChatPage {
     once = false
   ): Promise<PanelFrame[]> {
     await this.page.evaluate((once) => {
-      const panel = document.querySelector(
-        'aside[aria-label="Files"]'
-      )?.parentElement;
+      // The panel holds its content in a box of the content's full width.
+      const panel = document.querySelector('aside[aria-label="Files"]')
+        ?.parentElement?.parentElement;
       const row = panel?.parentElement?.parentElement?.parentElement;
       const pageColumn = document.querySelector("[data-app-page]");
       if (!panel || !row || !pageColumn)
@@ -614,6 +658,26 @@ export class ChatPage {
     if (skills) await this.waitForChatSkills();
   }
 
+  async goBackToSession(sessionId: string): Promise<void> {
+    await this.page.goBack();
+    await this.page.waitForURL(
+      (url) => url.searchParams.get("chatId") === sessionId
+    );
+  }
+
+  /** Shares the open chat with the organization and opens its shared view,
+   *  where the viewer only reads the chat. */
+  async openSharedView(): Promise<void> {
+    const sessionId = new URL(this.page.url()).searchParams.get("chatId");
+    if (!sessionId) throw new Error("No chat is open");
+    const shared = await this.page.request.patch(
+      `/api/chat/chat-session/${sessionId}`,
+      { data: { sharing_status: "public" } }
+    );
+    expect(shared.ok()).toBe(true);
+    await this.page.goto(`/app?sharedChatId=${sessionId}`);
+  }
+
   /** Opens a new chat with an agent and waits until the chat uses it. A
    * message sent sooner goes to the default agent. */
   async gotoAgent(agentId: number, name: string): Promise<void> {
@@ -625,7 +689,55 @@ export class ChatPage {
 
   /** With `skills`, also waits until the composer has the user's chat
    * skills, so that `/` opens the picker at once. */
-  /** Stops one live agent, by its name, from the activity card. */
+  private get activityButton(): Locator {
+    return this.page.getByRole("button", { name: "Activity", exact: true });
+  }
+
+  /** Opens the activity menu when its button shows and it is closed. The
+   * menu also opens by itself, so a caller retries around this. */
+  private async showActivityMenu(): Promise<void> {
+    if (
+      (await this.activityButton.isVisible()) &&
+      !(await this.activityPanel.isVisible())
+    )
+      await this.activityButton.click();
+  }
+
+  /** Closes the activity menu. Open, it covers the top messages of the
+   * chat, and their buttons take no click. */
+  async hideActivityMenu(): Promise<void> {
+    await expect(async () => {
+      if (await this.activityPanel.isVisible())
+        await this.activityButton.click();
+      await expect(this.activityPanel).toBeHidden({ timeout: 2000 });
+    }).toPass({ timeout: 15000 });
+  }
+
+  /** The activity menu lists a live agent. A press outside closes the
+   * menu, so this opens it first. */
+  async expectLiveAgents(): Promise<void> {
+    await expect(async () => {
+      await this.showActivityMenu();
+      await expect(this.stopAgentButtons.first()).toBeVisible({
+        timeout: 2000,
+      });
+    }).toPass({ timeout: 15000 });
+  }
+
+  /** The chat has no live agent. A closed menu shows no agent at all, so
+   * this reads the open menu, or a chat with no Activity button. */
+  async expectNoLiveAgents(): Promise<void> {
+    await expect(async () => {
+      await this.showActivityMenu();
+      // The menu can open by itself just before the click, which then
+      // closes it.
+      if (await this.activityButton.isVisible())
+        await expect(this.activityPanel).toBeVisible({ timeout: 2000 });
+      await expect(this.stopAgentButtons).toHaveCount(0, { timeout: 2000 });
+    }).toPass({ timeout: 15000 });
+  }
+
+  /** Stops one live agent, by its name, from the activity menu. */
   async stopAgent(name: string): Promise<void> {
     await this.activityPanel.getByText(name, { exact: true }).hover();
     await this.activityPanel
@@ -942,7 +1054,7 @@ export class ChatPage {
     await expect(failedRow).toContainText(partialText);
     await expect(failedRow.getByTestId("chat-error-banner")).toBeVisible();
     await expect(
-      failedRow.getByRole("button", { name: "Regenerate", exact: true })
+      failedRow.getByRole("button", { name: "Retry", exact: true })
     ).toHaveCount(canRegenerate ? 1 : 0);
   }
 
@@ -998,6 +1110,10 @@ export class ChatPage {
 
   async expectCompleteAnswers(count: number): Promise<void> {
     await expect(this.aiMessages).toHaveCount(count);
+    await expect(this.inputBar.container).toHaveAttribute(
+      "data-accepts-send",
+      "true"
+    );
     await expect(this.inputBar.sendButton).toBeDisabled();
   }
 
@@ -1053,8 +1169,10 @@ export class ChatPage {
 
   async openShareModal(): Promise<void> {
     await this.openShareMenu();
-    await this.shareMenu.getByRole("menuitem", { name: "Share…" }).click();
-    await expect(this.shareDialog).toBeVisible();
+    await this.shareMenu
+      .getByRole("menuitem", { name: "Share", exact: true })
+      .click();
+    await expect(this.shareDialog.dialog).toBeVisible();
   }
 
   /** Picks an export row of the share menu and returns the download. */
@@ -1137,6 +1255,19 @@ export class ChatPage {
     await expect(this.modelPopover).toBeHidden();
   }
 
+  /** Searches the model picker for `query`, returns unique trimmed option texts, and closes it. */
+  async getModelOptionTexts(query: string): Promise<string[]> {
+    if (await this.modelPopover.isVisible()) {
+      await this.closeModelPicker();
+    }
+    await this.openModelList(query);
+    const optionTexts = await this.modelPopover
+      .getByRole("option")
+      .allTextContents();
+    await this.closeModelPicker();
+    return Array.from(new Set(optionTexts.map((text) => text.trim())));
+  }
+
   /** The settings button shows only while its row is hovered. */
   async openModelSettings(modelName: string): Promise<void> {
     await this.modelPill(modelName).click();
@@ -1182,7 +1313,10 @@ export class ChatPage {
   }
 
   async selectPreviousHumanMessage(index = 0): Promise<void> {
-    await this.humanMessage(index)
+    // The message's actions show, and take clicks, only while it is hovered.
+    const message = this.humanMessage(index);
+    await message.hover();
+    await message
       .getByTestId("MessageSwitcher/container")
       .getByRole("button")
       .first()
@@ -1262,6 +1396,6 @@ export class ChatPage {
 
   async expectAccountUsageLimit(): Promise<void> {
     await expect(this.usageLimitBanner).toBeVisible();
-    await expect(this.page.getByText(/your account/i)).toBeVisible();
+    await expect(onScreen(this.page.getByText(/your account/i))).toBeVisible();
   }
 }

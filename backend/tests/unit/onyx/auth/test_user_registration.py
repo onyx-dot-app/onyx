@@ -20,7 +20,12 @@ from fastapi.security import OAuth2PasswordRequestForm
 from fastapi_users import exceptions
 
 from onyx.auth.schemas import UserCreate
-from onyx.auth.users import UserManager, _upgrade_placeholder_to_web_login__no_commit
+from onyx.auth.users import (
+    UserManager,
+    _get_request_redis_strategy,
+    _upgrade_placeholder_to_web_login__no_commit,
+)
+from onyx.configs.constants import SIGNUP_CODE_COOKIE_NAME
 from onyx.db.enums import AccountType
 from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -407,23 +412,25 @@ class TestSeatLimitEnforcement:
         ):
             enforce_seat_limit(MagicMock())  # should not raise
 
-    def test_cloud_locked_variant_forwards_session_to_billing(self) -> None:
+    @pytest.mark.parametrize("reactivated_email", ["back@example.com", None])
+    def test_cloud_locked_variant_bills_the_new_or_reactivated_user(
+        self, reactivated_email: str | None
+    ) -> None:
+        """An invitation holds no seat on cloud, so a new user row and a
+        reactivation both reach billing. Billing takes the seat lock on the
+        catalog database: a lock on the request's own session could be in
+        another database."""
         from onyx.auth.users import enforce_seat_limit_locked
 
         captured: dict = {}
+        fetched: list[str] = []
 
-        def fake_cloud_enforce(**kwargs: object) -> None:
+        def fake_bill(**kwargs: object) -> None:
             captured.update(kwargs)
 
-        def fake_acquire_lock(*_a: object, **_kw: object) -> None:
-            pass
-
         def fake_fetch(_module: str, name: str, _default: object) -> object:
-            if name == "acquire_seat_lock":
-                return fake_acquire_lock
-            if name == "enforce_cloud_seat_limit":
-                return fake_cloud_enforce
-            return _default
+            fetched.append(name)
+            return fake_bill
 
         db_session = MagicMock()
         with (
@@ -437,11 +444,20 @@ class TestSeatLimitEnforcement:
                 side_effect=fake_fetch,
             ),
         ):
-            enforce_seat_limit_locked(db_session, seats_needed=2)
+            enforce_seat_limit_locked(
+                db_session, seats_needed=2, reactivated_email=reactivated_email
+            )
 
-        assert captured["db_session"] is db_session
-        assert captured["tenant_id"] == "tenant_xyz"
-        assert captured["seats_needed"] == 2
+        if reactivated_email is None:
+            assert captured == {"db_session": db_session, "tenant_id": "tenant_xyz"}
+            assert fetched == ["bill_new_user_seat"]
+            return
+        assert captured == {
+            "db_session": db_session,
+            "tenant_id": "tenant_xyz",
+            "email": "back@example.com",
+        }
+        assert fetched == ["bill_reactivated_seat"]
 
 
 class TestCaseInsensitiveEmailMatching:
@@ -967,7 +983,16 @@ class TestOAuthNoAutoLinkExemptions:
         mock_session_manager.return_value = _AsyncSessionContextManager(
             mock_async_session
         )
-        mock_fetch_ee.return_value = AsyncMock(return_value="test_tenant")
+        membership = MagicMock(return_value=True)
+        implementations = {
+            "get_or_provision_tenant": AsyncMock(return_value="test_tenant"),
+            "rekey_user_mapping_email": MagicMock(),
+            "record_oauth_identity": MagicMock(),
+            "is_active_member": membership,
+        }
+        mock_fetch_ee.side_effect = lambda _module, name, _default: implementations[
+            name
+        ]
         mock_security_settings.return_value = _build_env_defaults().model_copy(
             update={"allow_same_provider_subject_relink": True}
         )
@@ -997,6 +1022,19 @@ class TestOAuthNoAutoLinkExemptions:
         assert update_dict["account_id"] == "new-sub"
         cast(AsyncMock, user_manager.user_db.add_oauth_account).assert_not_awaited()
         assert result is linked
+
+        # Only the subject authenticated by this callback can establish
+        # membership if the catalog still has the old email.
+        redis = AsyncMock()
+        redis.smembers.return_value = set()
+        with (
+            patch("onyx.auth.users.MULTI_TENANT", True),
+            patch("onyx.auth.users.get_async_redis_connection", return_value=redis),
+        ):
+            await _get_request_redis_strategy(user_manager).write_token(result)
+        membership.assert_called_once_with(
+            "test_tenant", result.email, ("entra", "new-sub")
+        )
 
 
 class TestPasswordAuthKillSwitch:
@@ -1264,7 +1302,7 @@ class TestStandardUpgradeVerification:
         sync_db: MagicMock = MagicMock()
         sync_db.query.return_value.filter.return_value.first.return_value = user
         with (
-            patch("onyx.auth.users.assign_user_to_default_groups__no_commit"),
+            patch("onyx.auth.users._assign_default_groups__no_commit"),
             patch("onyx.auth.users._upgrade_will_add_seat", return_value=False),
             patch("onyx.auth.users.get_session_with_current_tenant") as get_session,
         ):
@@ -1291,9 +1329,100 @@ class TestStandardUpgradeVerification:
                 password="SecurePassword123!",
                 is_verified=True,
             ),
-            is_admin=False,
+            is_first_user=False,
             safe=safe,
         )
 
         assert sync_user.is_verified is expected_verified
         assert sync_user.account_type == AccountType.STANDARD
+
+
+class TestCloudSignupCode:
+    """A sign-up link's code rides a cookie. Each sign-up path hands it to the
+    tenant step, which decides whether a new workspace is allowed."""
+
+    @staticmethod
+    def _refusing_tenant_step(mock_fetch_ee: MagicMock) -> AsyncMock:
+        """Stops the sign-up at the tenant step, where the code arrives."""
+        tenant_step = AsyncMock(
+            side_effect=OnyxError(
+                OnyxErrorCode.REGISTRATION_DISABLED, "CLOUD_SIGNUP_CODE_REQUIRED"
+            )
+        )
+        mock_fetch_ee.side_effect = lambda _module, attribute, _default: (
+            tenant_step if attribute == "get_or_provision_tenant" else MagicMock()
+        )
+        return tenant_step
+
+    @staticmethod
+    def _request(cookies: dict[str, str]) -> Any:
+        return SimpleNamespace(cookies=cookies, headers={}, state=SimpleNamespace())
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("cookies", "code"),
+        [
+            ({SIGNUP_CODE_COOKIE_NAME: "spring-launch"}, "spring-launch"),
+            # Next percent-encodes the cookie value. Starlette does not decode it.
+            ({SIGNUP_CODE_COOKIE_NAME: "partner%2Facme%2B2026"}, "partner/acme+2026"),
+            ({}, None),
+        ],
+        ids=["sign-up link", "code that the web encoded", "no link"],
+    )
+    @patch("onyx.auth.users.enforce_signup_rate_limit", new_callable=AsyncMock)
+    @patch("onyx.auth.users.verify_email_domain")
+    @patch("onyx.auth.users.get_security_settings")
+    @patch("onyx.auth.users.fetch_ee_implementation_or_noop")
+    async def test_password_sign_up_passes_the_code(
+        self,
+        mock_fetch_ee: MagicMock,
+        mock_get_settings: MagicMock,
+        mock_verify_domain: MagicMock,  # noqa: ARG002
+        mock_rate_limit: AsyncMock,  # noqa: ARG002
+        mock_user_create: UserCreate,
+        cookies: dict[str, str],
+        code: str | None,
+    ) -> None:
+        mock_get_settings.return_value = SimpleNamespace(
+            password_auth_enabled=True, valid_email_domains=()
+        )
+        tenant_step = self._refusing_tenant_step(mock_fetch_ee)
+        user_manager = UserManager(MagicMock())
+        _mock_user_manager_methods(user_manager)
+
+        with pytest.raises(OnyxError) as exc:
+            await user_manager.create(
+                mock_user_create, safe=True, request=self._request(cookies)
+            )
+
+        assert exc.value.detail == "CLOUD_SIGNUP_CODE_REQUIRED"
+        assert tenant_step.await_args is not None
+        assert tenant_step.await_args.kwargs["signup_code"] == code
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("cookies", "code"),
+        [({SIGNUP_CODE_COOKIE_NAME: "spring-launch"}, "spring-launch"), ({}, None)],
+        ids=["sign-up link", "no link"],
+    )
+    @patch("onyx.auth.users.fetch_ee_implementation_or_noop")
+    async def test_oauth_sign_up_passes_the_code(
+        self,
+        mock_fetch_ee: MagicMock,
+        cookies: dict[str, str],
+        code: str | None,
+    ) -> None:
+        tenant_step = self._refusing_tenant_step(mock_fetch_ee)
+
+        with pytest.raises(OnyxError) as exc:
+            await UserManager(MagicMock()).oauth_callback(
+                oauth_name="google",
+                access_token="token",
+                account_id="acct-123",
+                account_email="newuser@example.com",
+                request=self._request(cookies),
+            )
+
+        assert exc.value.detail == "CLOUD_SIGNUP_CODE_REQUIRED"
+        assert tenant_step.await_args is not None
+        assert tenant_step.await_args.kwargs["signup_code"] == code

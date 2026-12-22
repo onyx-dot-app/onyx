@@ -6,6 +6,7 @@
 import type { ErrorResponseBody } from "@/lib/fetcher";
 import { INTERNAL_URL, IS_DEV } from "@/lib/constants";
 import { fetchWebSocketToken } from "@/lib/websocketToken";
+import { meterAudio } from "@/lib/voice/levelMeter";
 
 /**
  * HTTPStreamingTTSPlayer - Uses HTTP streaming with MediaSource Extensions
@@ -17,6 +18,8 @@ export class HTTPStreamingTTSPlayer {
   private mediaSourceUrl: string | null = null;
   private sourceBuffer: SourceBuffer | null = null;
   private audioElement: HTMLAudioElement | null = null;
+  /** Releases the live waveform's tap on the audio element. */
+  private releaseMeter: () => void = () => {};
   private pendingChunks: Uint8Array[] = [];
   private isAppending: boolean = false;
   private isPlaying: boolean = false;
@@ -68,6 +71,7 @@ export class HTTPStreamingTTSPlayer {
     this.audioElement = new Audio();
     this.mediaSourceUrl = URL.createObjectURL(this.mediaSource);
     this.audioElement.src = this.mediaSourceUrl;
+    this.releaseMeter = meterAudio(this.audioElement);
     this.audioElement.muted = this.isMuted;
 
     this.audioElement.onplay = () => {
@@ -148,6 +152,7 @@ export class HTTPStreamingTTSPlayer {
         if (done) {
           this.streamComplete = true;
           this.finalizeStream();
+          if (firstChunk) this.onPlayingChange?.(false);
           break;
         }
 
@@ -160,7 +165,9 @@ export class HTTPStreamingTTSPlayer {
             firstChunk = false;
             // Small delay to buffer a bit before starting
             setTimeout(() => {
-              this.audioElement?.play().catch(() => {});
+              this.audioElement?.play().catch(() => {
+                if (this.audioElement) this.onError?.("Audio playback error");
+              });
             }, 100);
           }
         }
@@ -253,6 +260,7 @@ export class HTTPStreamingTTSPlayer {
     const audioUrl = URL.createObjectURL(blob);
 
     this.audioElement = new Audio(audioUrl);
+    this.releaseMeter = meterAudio(this.audioElement);
     this.audioElement.muted = this.isMuted;
 
     this.audioElement.onplay = () => {
@@ -302,6 +310,8 @@ export class HTTPStreamingTTSPlayer {
       this.mediaSourceUrl = null;
     }
 
+    this.releaseMeter();
+    this.releaseMeter = () => {};
     if (this.audioElement) {
       this.audioElement.onplay = null;
       this.audioElement.onended = null;
@@ -348,6 +358,8 @@ export class WebSocketStreamingTTSPlayer {
   private mediaSourceUrl: string | null = null;
   private sourceBuffer: SourceBuffer | null = null;
   private audioElement: HTMLAudioElement | null = null;
+  /** Releases the live waveform's tap on the audio element. */
+  private releaseMeter: () => void = () => {};
   private pendingChunks: Uint8Array[] = [];
   private isAppending: boolean = false;
   private isPlaying: boolean = false;
@@ -385,6 +397,7 @@ export class WebSocketStreamingTTSPlayer {
     this.audioElement = new Audio();
     this.mediaSourceUrl = URL.createObjectURL(this.mediaSource);
     this.audioElement.src = this.mediaSourceUrl;
+    this.releaseMeter = meterAudio(this.audioElement);
 
     this.audioElement.onplay = () => {
       if (!this.isPlaying) {
@@ -546,6 +559,8 @@ export class WebSocketStreamingTTSPlayer {
       this.mediaSourceUrl = null;
     }
 
+    this.releaseMeter();
+    this.releaseMeter = () => {};
     if (this.audioElement) {
       this.audioElement.onplay = null;
       this.audioElement.onended = null;

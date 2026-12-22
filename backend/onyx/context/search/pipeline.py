@@ -68,8 +68,7 @@ def _build_index_filters(
     hierarchy_node_ids: list[int] | None = None,
     acl_filters: UserAccessFilters | None = None,
     # Search UI only: the operator-forced document-set scope
-    # (get_forced_document_set_names), applied as a hard AND restriction. None for
-    # chat and every other caller, so they are unaffected.
+    # (get_forced_document_set_names), applied as a hard AND restriction.
     forced_document_set: list[str] | None = None,
 ) -> IndexFilters:
     base_filters = user_provided_filters or BaseFilters()
@@ -81,11 +80,25 @@ def _build_index_filters(
     if db_session is not None:
         require_document_set_access(db_session, base_filters.document_set, user)
 
-    document_set_filter = (
-        base_filters.document_set
-        if base_filters.document_set is not None
-        else persona_document_sets
+    # The request's document sets only narrow an agent that has its own
+    # knowledge. The index ORs the knowledge elements, so the request's sets
+    # cannot join them: they go into the AND clause.
+    requested_document_sets = base_filters.document_set or None
+    agent_has_knowledge = bool(
+        persona_document_sets
+        or attached_document_ids
+        or hierarchy_node_ids
+        or persona_id_filter is not None
     )
+    document_set_filter = persona_document_sets
+    if requested_document_sets is not None and not agent_has_knowledge:
+        document_set_filter = requested_document_sets
+    elif requested_document_sets is not None:
+        if forced_document_set is not None:
+            raise RuntimeError(
+                "Bug: only the Search UI forces document sets, and it has no agent"
+            )
+        forced_document_set = requested_document_sets
 
     updated_at_range = apply_search_start_floor(
         base_filters.updated_at_range, persona_time_cutoff

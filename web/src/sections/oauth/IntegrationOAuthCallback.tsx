@@ -11,6 +11,7 @@ import { completeIntegrationOAuth } from "@/lib/integrations/svc";
 import { leaveOAuthCallback, reportOAuthCallback } from "@/lib/oauth/launch";
 import { withDesktopOAuthHandoff } from "@/sections/oauth/DesktopOAuthHandoff";
 import { customizeTabHref } from "@/lib/customize/paths";
+import { fetchErrorDetail } from "@/lib/fetcher";
 
 const FALLBACK_PATH = customizeTabHref("integrations");
 
@@ -38,26 +39,24 @@ function IntegrationOAuthCallbackContent() {
     const attempt = searchParams.get("state");
     const providerError = searchParams.get("error");
 
-    if (providerError) {
-      const description =
-        searchParams.get("error_description") || t("cancelled");
-      if (
-        attempt &&
-        reportOAuthCallback(attempt, false, undefined, {
-          title: t("errorTitle"),
-          description,
-        })
-      )
-        return;
-      setState({ phase: "error", description });
+    // Without the attempt, the backend cannot check who sent a provider
+    // error, so its text is not shown.
+    if (providerError && !attempt) {
+      setState({ phase: "error", description: t("cancelled") });
       return;
     }
-    if (!code || !attempt) {
+    if (!attempt || (!code && !providerError)) {
       setState({ phase: "error", description: t("invalidLink") });
       return;
     }
 
-    completeIntegrationOAuth(code, attempt).then(
+    completeIntegrationOAuth({
+      state: attempt,
+      code,
+      iss: searchParams.get("iss"),
+      error: providerError,
+      error_description: searchParams.get("error_description"),
+    }).then(
       (result) => {
         const redirectPath =
           validateInternalRedirect(result.return_path) ?? FALLBACK_PATH;
@@ -66,8 +65,7 @@ function IntegrationOAuthCallbackContent() {
         leaveOAuthCallback(() => loadPage(redirectPath, { replace: true }));
       },
       (error: unknown) => {
-        const description =
-          error instanceof Error && error.message ? error.message : t("failed");
+        const description = fetchErrorDetail(error) ?? t("failed");
         if (
           reportOAuthCallback(attempt, false, undefined, {
             title: t("errorTitle"),

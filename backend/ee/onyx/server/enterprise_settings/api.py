@@ -36,6 +36,7 @@ from onyx.auth.users import (
     get_user_manager,
 )
 from onyx.db.engine.sql_engine import get_session
+from onyx.db.engine.tenant_utils import is_workspace_id
 from onyx.db.enums import Permission
 from onyx.db.models import User
 from onyx.db.users import get_user_by_oauth_account
@@ -44,13 +45,13 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.serving import resolve_inline_disposition
 from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
-from onyx.server.settings.models import Tier
+from onyx.server.settings.models import THEME_FIELDS, Tier
 from onyx.server.settings.tier_order import tier_at_least
 from onyx.server.utils import BasicAuthenticationError
 from onyx.utils.file import FileWithMimeType
 from onyx.utils.logger import setup_logger
-from shared_configs.configs import MULTI_TENANT, POSTGRES_DEFAULT_SCHEMA
-from shared_configs.contextvars import get_current_tenant_id
+from shared_configs.configs import MULTI_TENANT
+from shared_configs.contextvars import get_current_tenant_id, get_optional_tenant_id
 
 admin_router = APIRouter(
     prefix="/admin/enterprise-settings",
@@ -197,8 +198,8 @@ def admin_ee_put_settings(
     settings: EnterpriseSettings,
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
 ) -> None:
-    # Custom help link is Enterprise-only. Enforced here so a crafted request
-    # cannot bypass the disabled field in the UI.
+    # Enforced here so a crafted request cannot bypass the disabled fields in
+    # the UI.
     if not tier_at_least(get_tier(), Tier.ENTERPRISE):
         existing = load_settings()
         if (
@@ -209,16 +210,30 @@ def admin_ee_put_settings(
                 OnyxErrorCode.FEATURE_NOT_AVAILABLE,
                 "Custom help link requires the Enterprise plan.",
             )
+        if (
+            settings.model_dump(include=THEME_FIELDS)
+            != existing.model_dump(include=THEME_FIELDS)
+            or settings.allow_user_theme_colors != existing.allow_user_theme_colors
+        ):
+            raise OnyxError(
+                OnyxErrorCode.FEATURE_NOT_AVAILABLE,
+                "Theme settings require the Enterprise plan.",
+            )
 
     store_settings(settings)
 
 
+def _can_load_workspace_settings() -> bool:
+    if not MULTI_TENANT:
+        return True
+    tenant_id = get_optional_tenant_id()
+    return tenant_id is not None and is_workspace_id(tenant_id)
+
+
 @basic_router.get("")
 def ee_fetch_settings() -> EnterpriseSettings:
-    if MULTI_TENANT:
-        tenant_id = get_current_tenant_id()
-        if not tenant_id or tenant_id == POSTGRES_DEFAULT_SCHEMA:
-            raise BasicAuthenticationError(detail="User must authenticate")
+    if not _can_load_workspace_settings():
+        raise BasicAuthenticationError(detail="User must authenticate")
 
     return load_settings()
 
@@ -307,10 +322,8 @@ def upload_custom_analytics_script(
 
 @basic_router.get("/custom-analytics-script")
 def fetch_custom_analytics_script() -> str | None:
-    if MULTI_TENANT:
-        tenant_id = get_current_tenant_id()
-        if not tenant_id or tenant_id == POSTGRES_DEFAULT_SCHEMA:
-            return None
+    if not _can_load_workspace_settings():
+        return None
 
     return load_analytics_script()
 

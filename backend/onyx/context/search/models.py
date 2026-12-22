@@ -152,12 +152,10 @@ class AssistantKnowledgeFilters(BaseModel):
 
 
 class CCPairAccessMode(str, Enum):
-    # The cc-pair filter is off. It is built only to hide guarded pairs
-    # (SYNC_RESTRICTED, or awaiting a first permission sync) from the old ACL
-    # filter.
-    OFF = "off"
-    # Results use the old ACL filter; the cc-pair filter is only compared.
-    SHADOW = "shadow"
+    # Some chunks do not have cc_pair_ids yet, so results use the old ACL
+    # filter. The cc-pair filter is built only to hide guarded pairs
+    # (SYNC_RESTRICTED, or awaiting a first permission sync) from it.
+    BACKFILL_PENDING = "backfill_pending"
     ENFORCE = "enforce"
 
 
@@ -193,10 +191,10 @@ class IndexFilters(BaseFilters, UserFileFilters, AssistantKnowledgeFilters):
     # Only read when access_control_list is not None.
     cc_pair_access: CCPairAccessFilter | None = None
     tenant_id: str | None = None
-    # Operator-forced document-set scope (NAMES, not IDs). When set, retrieval is
-    # restricted to these sets via a standalone AND clause — distinct from
-    # `document_set` (a user/persona OR-scope). Set only on the Search UI path
-    # (from FORCED_DOCUMENT_SET_NAMES); None = no restriction.
+    # Document-set scope (NAMES, not IDs) applied as a standalone AND clause,
+    # distinct from `document_set` (a part of the OR-ed knowledge scope). The
+    # Search UI sets it from FORCED_DOCUMENT_SET_NAMES; chat sets it from the
+    # request's sets when the agent has its own knowledge. None = no restriction.
     forced_document_set: list[str] | None = None
 
 

@@ -30,6 +30,7 @@ from onyx.configs.app_configs import (
     OPENSEARCH_CLIENT_CERT,
     OPENSEARCH_CLIENT_KEY,
     OPENSEARCH_HOST,
+    OPENSEARCH_INDEX_PREFIX,
     OPENSEARCH_REST_API_PORT,
     OPENSEARCH_USE_SSL,
     OPENSEARCH_VERIFY_CERTS,
@@ -116,6 +117,7 @@ def vector_usage_percent(vector_bytes: int, file_cache_bytes: int) -> float:
 # One update-by-query can touch thousands of chunks, so it gets longer than the
 # client's default request timeout.
 _UPDATE_BY_QUERY_TIMEOUT_S = 5 * 60
+_DELETE_BY_QUERY_MAX_PASSES = 5
 # Set the logging level to WARNING to ignore INFO and DEBUG logs from
 # opensearch. By default it emits INFO-level logs for every request.
 # The opensearch-py library uses "opensearch" as the logger name for HTTP
@@ -615,7 +617,7 @@ class OpenSearchClient(AbstractContextManager):
         copy on disk for rescoring a few results, which reads little of it.
         """
         response: dict[str, Any] = self._client.indices.stats(
-            index=index_name,
+            index=None if index_name is None else OPENSEARCH_INDEX_PREFIX + index_name,
             metric="segments",
             params={
                 "level": "shards",
@@ -664,8 +666,10 @@ class OpenSearchClient(AbstractContextManager):
                 "request_timeout": RESOURCE_CHECK_TIMEOUT_SECONDS,
             },
         )
-        wanted: set[str] = set(index_names)
-        return {row["index"]: row for row in rows if row.get("index") in wanted}
+        wanted: dict[str, str] = {
+            OPENSEARCH_INDEX_PREFIX + name: name for name in index_names
+        }
+        return {wanted[row["index"]]: row for row in rows if row.get("index") in wanted}
 
     def __exit__(self, *_: Any) -> None:
         self.close()
@@ -695,7 +699,9 @@ class OpenSearchClient(AbstractContextManager):
         Raises:
             Exception: There was an error creating the search pipeline.
         """
-        response = self._client.search_pipeline.put(id=pipeline_id, body=pipeline_body)
+        response = self._client.search_pipeline.put(
+            id=OPENSEARCH_INDEX_PREFIX + pipeline_id, body=pipeline_body
+        )
         if not response.get("acknowledged", False):
             raise RuntimeError(f"Failed to create search pipeline {pipeline_id}.")
 
@@ -709,7 +715,9 @@ class OpenSearchClient(AbstractContextManager):
         Raises:
             Exception: There was an error deleting the search pipeline.
         """
-        response = self._client.search_pipeline.delete(id=pipeline_id)
+        response = self._client.search_pipeline.delete(
+            id=OPENSEARCH_INDEX_PREFIX + pipeline_id
+        )
         if not response.get("acknowledged", False):
             raise RuntimeError(f"Failed to delete search pipeline {pipeline_id}.")
 
@@ -738,22 +746,32 @@ class OpenSearchClient(AbstractContextManager):
     def list_index_names(self, pattern: str) -> list[str]:
         """Names of the indices matching a wildcard pattern, sorted. A pattern
         that matches nothing gives an empty list."""
-        response = self._client.cat.indices(index=pattern, format="json", h="index")
-        return sorted(row["index"] for row in response)
+        response = self._client.cat.indices(
+            index=OPENSEARCH_INDEX_PREFIX + pattern, format="json", h="index"
+        )
+        return sorted(
+            row["index"].removeprefix(OPENSEARCH_INDEX_PREFIX) for row in response
+        )
 
     @log_function_time(debug_only=True)
     def list_indices_with_info(self) -> list[IndexInfo]:
         """
         Lists the indices in the OpenSearch cluster with information about each
-        index.
+        index. With OPENSEARCH_INDEX_PREFIX, it lists only the indices of this
+        prefix, by their names without it.
 
         Returns:
             A list of IndexInfo objects for each index.
         """
-        response = self._client.cat.indices(format="json")
+        response = self._client.cat.indices(
+            index=OPENSEARCH_INDEX_PREFIX + "*" if OPENSEARCH_INDEX_PREFIX else None,
+            format="json",
+        )
         indices: list[IndexInfo] = [
             IndexInfo(
-                name=raw_index_info.get("index", ""),
+                name=raw_index_info.get("index", "").removeprefix(
+                    OPENSEARCH_INDEX_PREFIX
+                ),
                 health=raw_index_info.get("health", ""),
                 status=raw_index_info.get("status", ""),
                 num_primary_shards=raw_index_info.get("pri", ""),
@@ -789,7 +807,10 @@ class OpenSearchClient(AbstractContextManager):
         Returns:
             The raw cluster health response.
         """
-        return self._client.cluster.health(index=index, level=level)
+        return self._client.cluster.health(
+            index=None if index is None else OPENSEARCH_INDEX_PREFIX + index,
+            level=level,
+        )
 
     @log_function_time(debug_only=True, include_args=True)
     def cat_shards(
@@ -804,7 +825,8 @@ class OpenSearchClient(AbstractContextManager):
         https://docs.opensearch.org/latest/api-reference/cat/cat-shards/
 
         Args:
-            index: Optionally scope to a specific index. Defaults to None (all
+            index: Optionally scope to a specific index, by its name in the
+                cluster with any OPENSEARCH_INDEX_PREFIX. Defaults to None (all
                 indices).
             columns: Comma-separated list of columns to return. Maps to the
                 ``h`` query parameter.
@@ -937,7 +959,8 @@ class OpenSearchIndexClient(OpenSearchClient):
     search method, templated on the structure the caller can expect.
 
     Args:
-        index_name: The name of the index to interact with.
+        index_name: The name of the index to interact with. In the cluster,
+            OPENSEARCH_INDEX_PREFIX starts this name.
         host: The host of the OpenSearch cluster.
         port: The port of the OpenSearch cluster.
         auth: The basic-auth credentials for the OpenSearch cluster, a tuple of
@@ -995,7 +1018,7 @@ class OpenSearchIndexClient(OpenSearchClient):
             aws_region=aws_region,
             aws_service=aws_service,
         )
-        self._index_name = index_name
+        self._index_name = OPENSEARCH_INDEX_PREFIX + index_name
         self._emit_metrics = emit_metrics
         logger.debug(
             "OpenSearch client created successfully for index %s.",
@@ -1627,6 +1650,11 @@ class OpenSearchIndexClient(OpenSearchClient):
     ) -> int:
         """Deletes documents by a query.
 
+        A chunk that another writer changes while the delete runs (a version
+        conflict) is not deleted in that pass. The index is then refreshed and
+        the delete runs again, so a concurrent update cannot keep a chunk
+        alive.
+
         Args:
             query_body: The body of the query to delete documents by.
             refresh: Refresh the affected shards once the delete completes, so an
@@ -1637,7 +1665,8 @@ class OpenSearchIndexClient(OpenSearchClient):
                 match set; the caller re-runs until the match set is empty.
 
         Raises:
-            Exception: There was an error deleting the documents.
+            Exception: There was an error deleting the documents, or chunks
+                still conflicted after the last pass.
 
         Returns:
             The number of documents deleted.
@@ -1646,32 +1675,45 @@ class OpenSearchIndexClient(OpenSearchClient):
             "Trying to delete documents by query for index %s.",
             self._index_name,
         )
-        params: dict[str, Any] = {"index": self._index_name, "body": query_body}
+        params: dict[str, Any] = {
+            "index": self._index_name,
+            "body": query_body,
+            "conflicts": "proceed",
+        }
         if refresh:
             params["refresh"] = True
-        if max_docs is not None:
-            params["max_docs"] = max_docs
-        try:
-            result = self._client.delete_by_query(**params)
-        except TransportError as e:
-            _raise_summarized_by_query_error(e, self._index_name)
-        if result.get("timed_out", False):
+        num_deleted = 0
+        version_conflicts = 0
+        for _ in range(_DELETE_BY_QUERY_MAX_PASSES):
+            if max_docs is not None:
+                params["max_docs"] = max_docs - num_deleted
+            try:
+                result = self._client.delete_by_query(**params)
+            except TransportError as e:
+                _raise_summarized_by_query_error(e, self._index_name)
+            if result.get("timed_out", False):
+                raise RuntimeError(
+                    f"Delete by query timed out for index {self._index_name}."
+                )
+            if failures := result.get("failures"):
+                raise RuntimeError(
+                    f"Failed to delete some or all of the documents for index {self._index_name}: "
+                    f"{_summarize_write_errors(failures)}"
+                )
+            num_deleted += result.get("deleted", 0)
+            version_conflicts = result.get("version_conflicts", 0)
+            if not version_conflicts or (
+                max_docs is not None and num_deleted >= max_docs
+            ):
+                break
+            # The next pass searches only refreshed chunks, and must see the
+            # versions the concurrent writer left.
+            self.refresh_index()
+        else:
             raise RuntimeError(
-                f"Delete by query timed out for index {self._index_name}."
-            )
-        if failures := result.get("failures"):
-            raise RuntimeError(
-                f"Failed to delete some or all of the documents for index {self._index_name}: "
-                f"{_summarize_write_errors(failures)}"
-            )
-
-        num_deleted = result.get("deleted", 0)
-        num_processed = result.get("total", 0)
-        if num_deleted != num_processed:
-            raise RuntimeError(
-                f"Failed to delete some or all of the documents for index {self._index_name}. "
-                f"{num_deleted} documents were deleted out of {num_processed} documents that were "
-                "processed."
+                f"Delete by query for index {self._index_name} still had "
+                f"{version_conflicts} version conflicts after "
+                f"{_DELETE_BY_QUERY_MAX_PASSES} passes."
             )
 
         logger.debug(
@@ -2305,7 +2347,11 @@ class OpenSearchIndexClient(OpenSearchClient):
                 t0 = time.perf_counter()
                 result = self._client.search(
                     index=self._index_name,
-                    search_pipeline=search_pipeline_id,
+                    search_pipeline=(
+                        None
+                        if search_pipeline_id is None
+                        else OPENSEARCH_INDEX_PREFIX + search_pipeline_id
+                    ),
                     body=body,
                     params=params,
                 )

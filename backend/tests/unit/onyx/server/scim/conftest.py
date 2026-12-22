@@ -12,7 +12,6 @@ import pytest
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from ee.onyx.server.scim.api import ScimJSONResponse
 from ee.onyx.server.scim.models import (
     ScimGroupResource,
     ScimListResponse,
@@ -22,6 +21,7 @@ from ee.onyx.server.scim.models import (
 from ee.onyx.server.scim.providers.base import ScimProvider
 from ee.onyx.server.scim.providers.entra import EntraProvider
 from ee.onyx.server.scim.providers.okta import OktaProvider
+from ee.onyx.server.scim.responses import ScimJSONResponse
 from onyx.db.enums import AccountType
 from onyx.db.models import ScimToken, ScimUserMapping, User, UserGroup
 
@@ -57,6 +57,7 @@ def mock_dal() -> Generator[MagicMock, None, None]:
         dal = cls.return_value
         dal.get_user.return_value = None
         dal.get_user_by_email.return_value = None
+        dal.update_user.return_value = None
         dal.get_user_mapping_by_user_id.return_value = None
         dal.get_user_mapping_by_external_id.return_value = None
         dal.get_user_mapping_by_scim_username.return_value = None

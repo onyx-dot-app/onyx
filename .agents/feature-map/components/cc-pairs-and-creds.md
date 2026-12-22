@@ -71,8 +71,10 @@
   chart, hidden when its window has no indexing, and the run list. The Indexing
   tab stays disabled until the pair has an index attempt or indexed documents,
   a permission sync attempt or a group sync attempt, and `?tab=indexing` opens
-  the page on it. Manage Index offers Update Index and Full Re-index only once
-  the pair has an index attempt or indexed documents.
+  the page on it. Manage Index offers Update Index, Prune Docs Now and Full
+  Re-index only once the pair has an index attempt or indexed documents. Prune
+  Docs Now calls the manual prune route and is disabled while the latest prune
+  run is in progress.
 - **A user reuses a credential.** A user a credential is shared with can pair
   it. A source with account-bound settings, such as a site URL, accepts a
   shared credential only with the settings of a pair that already uses it.
@@ -218,18 +220,19 @@ status page reads the same builders across every pair the caller can read
    setting needs the same check. A pair-level setting goes on the pair.
 5. `delete-only-through-deleting` **Only the `DELETING` flow removes
    documents.** It keeps a document that another pair still indexes
-   ([[background-jobs]]). Two other routes delete rows with no index cleanup:
-   `backend/onyx/server/documents/connector.py:delete_connector_by_id` calls
-   `backend/onyx/db/connector.py:delete_connector`, and
+   ([[background-jobs]]).
+   `backend/onyx/server/documents/connector.py:delete_connector_by_id` deletes
+   only a connector with no pairs, through
+   `backend/onyx/db/connector.py:delete_connector_if_unpaired`, and answers 409
+   otherwise. The connector row lock makes a pair created at the same time
+   either block the delete or fail on the missing connector.
    `backend/onyx/server/documents/cc_pair.py:dissociate_credential_from_connector`
-   calls `backend/onyx/db/connector_credential_pair.py:remove_credential_from_connector`. Neither sets `DELETING` or starts a
-   cleanup task, and the chunks stay in the index. A connector delete cascades
-   to its pairs and, through the `connector_id` foreign key, to their
-   `document_by_connector_credential_pair` rows. The dissociate route deletes
-   only the pair row. Its document rows stay, because they key on the connector
-   and credential, which both still exist, so the documents still count the
-   deleted pair. Do not route an established pair's delete through either
-   route.
+   calls `backend/onyx/db/connector_credential_pair.py:remove_credential_from_connector`
+   with no index cleanup. It does not set `DELETING` or start a cleanup task,
+   and the chunks stay in the index. It deletes only the pair row. Its document
+   rows stay, because they key on the connector and credential, which both
+   still exist, so the documents still count the deleted pair. Do not route an
+   established pair's delete through it.
 6. `status-route-cannot-delete` **The status route accepts only `ACTIVE` and
    `PAUSED`.** `backend/onyx/server/documents/cc_pair.py:update_cc_pair_status` needs only
    operate access. Accepting `DELETING` there would
@@ -296,7 +299,9 @@ status page reads the same builders across every pair the caller can read
     `web/src/app/admin/connectors/[connector]/auth/callback/route.ts` accepts
     only `gmail` and `google-drive` and forwards to that source's backend
     callback. A shared Google credential returns scopes for both sources, so
-    never pick the source by searching the callback URL for `gmail`.
+    never pick the source by searching the callback URL for `gmail`. The
+    redirect back to the add page carries the validated
+    `connector_return_to_<connector>` cookie as `return_to` and clears it.
 
 **Who may act on a pair.** The levels come from
 `get_connector_credential_pair_from_id_for_user`; [[access-control]] owns how a

@@ -1,7 +1,7 @@
 import uuid
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.llm.api_surfaces import resolve_api_surface
@@ -44,7 +44,7 @@ def _get_provider_by_id(admin_user: DATestUser, provider_id: str) -> dict | None
 
 def assert_response_is_equivalent(
     admin_user: DATestUser,
-    response: httpx.Response,
+    response: httpx2.Response,
     model_configurations: list[ModelConfigurationUpsertRequest],
     api_key: str | None = None,
 ) -> None:

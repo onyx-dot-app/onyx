@@ -1,6 +1,6 @@
 {
-  "version": "1.37",
-  "updated_at": "2026-12-07T00:00:00Z",
+  "version": "1.41",
+  "updated_at": "2026-12-22T00:00:00Z",
   "providers": {
     "openai": {
       "default_model": "gpt-6.2-sol",
@@ -9,34 +9,34 @@
           "name": "gpt-6.2-sol"
         },
         {
-          "name": "gpt-6.2-astra"
-        },
-        {
           "name": "gpt-6.1-terra"
         },
         {
           "name": "gpt-6-luna"
+        },
+        {
+          "name": "gpt-6.3-astra"
         }
       ]
     },
     "anthropic": {
-      "default_model": "claude-opus-5-5",
+      "default_model": "claude-opus-5-6",
       "additional_visible_models": [
         {
-          "name": "claude-opus-5-5",
-          "display_name": "Claude Opus 5.5"
+          "name": "claude-opus-5-6",
+          "display_name": "Claude Opus 5.6"
         },
         {
-          "name": "claude-fable-5-2",
-          "display_name": "Claude Fable 5.2"
-        },
-        {
-          "name": "claude-sonnet-5-5",
-          "display_name": "Claude Sonnet 5.5"
+          "name": "claude-sonnet-5-6",
+          "display_name": "Claude Sonnet 5.6"
         },
         {
           "name": "claude-haiku-5-5",
           "display_name": "Claude Haiku 5.5"
+        },
+        {
+          "name": "claude-fable-5-2",
+          "display_name": "Claude Fable 5.2"
         }
       ]
     },
@@ -48,16 +48,20 @@
           "display_name": "Gemini 4 Argon"
         },
         {
-          "name": "gemini-4-carbon",
-          "display_name": "Gemini 4 Carbon"
+          "name": "gemini-helium",
+          "display_name": "Gemini Helium"
+        },
+        {
+          "name": "gemini-4-hydrogen",
+          "display_name": "Gemini 4 Hydrogen"
         },
         {
           "name": "gemini-4-neon",
           "display_name": "Gemini 4 Neon"
         },
         {
-          "name": "gemini-4-hydrogen",
-          "display_name": "Gemini 4 Hydrogen"
+          "name": "gemini-4-carbon",
+          "display_name": "Gemini 4 Carbon"
         }
       ]
     },
@@ -69,8 +73,12 @@
           "display_name": "GLM 5.4"
         },
         {
-          "name": "deepseek/deepseek-v4.1-flash-1017",
-          "display_name": "DeepSeek V4.1 Flash 1017"
+          "name": "deepseek/deepseek-v4.1-flash-1214",
+          "display_name": "DeepSeek V4.1 Flash 1214"
+        },
+        {
+          "name": "qwen/qwen4-35b-a3b",
+          "display_name": "Qwen4 35B A3B"
         },
         {
           "name": "qwen/qwen4-max",

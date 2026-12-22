@@ -1,8 +1,8 @@
 ### Reusable "agent performs a repo task and opens a reviewed PR" workflow.
 ###
-### A caller supplies a Python task or a trusted prompt for a coding harness,
-### plus an optional deterministic fallback. This workflow owns the shared machinery:
-### App credentials, checkout, the agent-vs-fallback dance, commit + PR
+### A caller supplies a Python task or a trusted prompt for a coding harness.
+### This workflow owns the shared machinery: App credentials, checkout,
+### running the task, commit + PR
 ### mechanics, and self-repair — when the caller's validation workflow fails
 ### on the task branch, the caller's workflow_run trigger re-invokes this
 ### workflow with the failing logs so the agent can fix its own output.
@@ -73,16 +73,6 @@ on:
         required: false
         type: string
         default: ""
-      fallback-script:
-        description: "Deterministic fallback script when the agent can't run"
-        required: false
-        type: string
-        default: ""
-      fallback-args:
-        description: "Args for the fallback script"
-        required: false
-        type: string
-        default: "--write"
       setup-uv:
         description: "Install the uv version of the uv-export pre-commit hooks"
         required: false
@@ -102,6 +92,11 @@ on:
         type: string
       reviewer:
         description: "GitHub username to request review from (empty = none)"
+        required: false
+        type: string
+        default: ""
+      co-author:
+        description: "Commit Co-authored-by value, e.g. 'Name <email>' (empty = none)"
         required: false
         type: string
         default: ""
@@ -135,8 +130,7 @@ on:
       CHERRY_PICK_APP_PRIVATE_KEY:
         description: "GitHub App private key for the PR token"
         required: true
-      # Any task not needing an agent call can omit it; empty → straight to
-      # the fallback script.
+      # Only script tasks that call the Responses API need it.
       OPENAI_API_KEY:
         description: "OpenAI API key for the agent call"
         required: false
@@ -332,8 +326,6 @@ jobs:
           wc -c /tmp/failure_context.txt
 
       - name: Run script task
-        id: script-task
-        continue-on-error: true
         if: >-
           inputs.task-runner == 'script' &&
           (github.event_name != 'workflow_run' ||
@@ -368,8 +360,6 @@ jobs:
             .github/scripts
 
       - name: Run coding harness task
-        id: harness-task
-        continue-on-error: true
         if: >-
           inputs.task-runner == 'claude-code' &&
           (github.event_name != 'workflow_run' ||
@@ -386,22 +376,6 @@ jobs:
           timeout-seconds: ${{ inputs.agent-timeout-seconds }}
           rationale-file: /tmp/agent_rationale.md
           failure-context-file: ${{ (github.event_name == 'workflow_run' || inputs.failure-run-id != '') && '/tmp/failure_context.txt' || '' }}
-
-      - name: Run deterministic fallback
-        if: >-
-          (github.event_name != 'workflow_run' ||
-           steps.repair-guard.outputs.proceed == 'true') &&
-          (steps.script-task.outcome == 'failure' ||
-           steps.harness-task.outcome == 'failure')
-        env:
-          FALLBACK_SCRIPT: ${{ inputs.fallback-script }}
-          FALLBACK_ARGS: ${{ inputs.fallback-args }}
-        run: |
-          if [ -z "${FALLBACK_SCRIPT}" ]; then
-            echo "::error::Agent task failed and no fallback is configured."
-            exit 1
-          fi
-          python3 ".task-source/${FALLBACK_SCRIPT}" ${FALLBACK_ARGS}
 
       - name: Validate task output
         if: >-
@@ -424,6 +398,7 @@ jobs:
           FAILED_SHA: ${{ github.event.workflow_run.head_sha }}
           PR_TITLE: ${{ inputs.pr-title }}
           REVIEWER: ${{ inputs.reviewer }}
+          CO_AUTHOR: ${{ inputs.co-author }}
           TASK_NAME: ${{ inputs.task-name }}
           DIFF_VALIDATOR: ${{ inputs.diff-validator != '' && format('.task-source/{0}', inputs.diff-validator) || '' }}
         # Git reads this config from the environment, so only this step can push.

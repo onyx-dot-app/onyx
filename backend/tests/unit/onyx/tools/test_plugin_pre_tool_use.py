@@ -9,7 +9,7 @@ from pydantic import JsonValue
 from onyx.agents.tools import ToolInvocation
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolDefinition, ToolResult
-from onyx.skills.models import ActivePluginHook, HookRun, PluginHook
+from onyx.skills.models import ActivePluginHook, HookRun, PluginHook, PluginServers
 from onyx.tools.constants import WRITE_STDIN_TOOL_NAME
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
@@ -140,24 +140,34 @@ def test_one_hook_changes_the_input_and_two_refuse_the_call() -> None:
         ("generate_image", None, {}, ["onyx__generate_image"]),
         (
             "linear_create_issue",
-            (7, "create_issue"),
-            {7: {"linear", "tracker"}},
+            (7, 70, "create_issue"),
+            {(7, 70): {"linear"}, (7, None): {"tracker"}},
             [
                 "mcp__linear__create_issue",
                 "mcp__tracker__create_issue",
                 "mcp__integration_7__create_issue",
             ],
         ),
-        ("x", (7, "create_issue"), {}, ["mcp__integration_7__create_issue"]),
+        ("x", (7, 70, "create_issue"), {}, ["mcp__integration_7__create_issue"]),
+        # Another server's name is not this server's.
+        (
+            "x",
+            (7, 71, "create_issue"),
+            {(7, 70): {"linear"}},
+            ["mcp__integration_7__create_issue"],
+        ),
     ],
 )
 def test_tools_get_their_claude_code_names(
     tool_name: str,
-    action: tuple[int, str] | None,
-    servers: dict[int, set[str]],
+    action: tuple[int, int | None, str] | None,
+    servers: dict[tuple[int, int | None], set[str]],
     expected: list[str],
 ) -> None:
-    assert claude_tool_names(tool_name, action, servers) == expected
+    named = PluginServers(
+        names={key: frozenset(value) for key, value in servers.items()}
+    )
+    assert claude_tool_names(tool_name, action, named) == expected
 
 
 class _Hooks(TurnPluginHooks):
@@ -276,6 +286,9 @@ class _GatedTool(Tool):
     def approval_details(
         self,
         arguments: dict[str, JsonValue],  # noqa: ARG002
+        *,
+        run_id: str,  # noqa: ARG002
+        call_id: str,  # noqa: ARG002
     ) -> ToolApprovalDetails | None:
         return None
 

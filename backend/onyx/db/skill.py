@@ -1,10 +1,10 @@
 """DB operations for skills.
 
-A built-in skill is a ``skill`` row with ``built_in_skill_id`` set. Every user
-gets it, subject to its availability and the app-skill rule
-(``onyx.db.app_skill``). A custom skill is a plugin (``onyx.db.plugin``) whose
-version holds one skill at the bundle root. Its id is the plugin id. Old custom
-``skill`` rows stay in the database for a rollback; no code reads them.
+A built-in skill is an entry of the code registry (``onyx.skills.built_in``)
+and has no row. Every user gets it, subject to its availability. A custom skill
+is a plugin (``onyx.db.plugin``) whose version holds one skill at the bundle
+root. Its id is the plugin id. Old ``skill`` rows stay in the database for a
+rollback; no code reads them.
 
 Management authorization:
 - ``fetch_skill`` and ``list_skills`` are the view policy: visible plugins,
@@ -49,7 +49,6 @@ from sqlalchemy.sql.elements import KeyedColumnElement
 
 from onyx.auth.permissions import has_global_permission
 from onyx.configs.constants import NotificationType
-from onyx.db.app_skill import built_in_app_skills
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     AccountType,
@@ -99,11 +98,11 @@ from onyx.db.plugin_access import (
     UserPluginState,
     holds_one_root_skill,
     load_user_plugin_states,
-    not_others_personal_marketplace,
     plugin_editable_by_user,
+    plugin_listed_for_user,
     plugin_required_for_anyone,
-    visible_plugin_ids,
 )
+from onyx.db.seeding.catalog_bundles import BUNDLE_PREFIX, delete_catalog_bundles
 from onyx.db.skill_limit import check_skill_limit, lock_user_skill_preferences
 from onyx.db.skill_models import (
     PluginRename,
@@ -119,8 +118,6 @@ from onyx.server.settings.store import load_settings
 from onyx.skills.built_in import (
     BUILT_IN_SKILLS,
     CHAT_BUILT_IN_SKILL_IDS,
-    EXTERNAL_APP_SKILL_ID_TO_APP_TYPE,
-    RETIRED_BUILT_IN_SKILL_IDS,
     BuiltInSkillDefinition,
 )
 from onyx.skills.ingest import IngestedBundle
@@ -140,7 +137,8 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-type StoredSkill = Skill | Plugin
+# A built-in skill, or the plugin of a custom skill.
+type StoredSkill = BuiltInSkillDefinition | Plugin
 
 
 class SkillValidityUpdate(BaseModel):
@@ -182,8 +180,6 @@ class RuntimeSkill(BaseModel):
     # Recorded size of the version; None for a built-in or a version with no
     # recorded size.
     usage: SkillUsage | None = None
-    # The external app whose settings render an app built-in; None otherwise.
-    external_app_id: int | None = None
 
 
 class SkillUserState(BaseModel):
@@ -213,7 +209,6 @@ class _UserSkillSelection(BaseModel):
     states: dict[UUID, UserPluginState]
     names: CustomSkillNames
     built_ins: list[RuntimeSkill]
-    built_in_app_skills: dict[str, int]
 
     def enabled(self, skill_id: UUID) -> bool:
         state = self.states.get(skill_id)
@@ -244,47 +239,54 @@ def _user_skill_selection(
             state.plugin_id: state
             for state in load_user_plugin_states([user.id], db_session)
         }
-    app_skills = built_in_app_skills(user.id, db_session)
+    built_ins = [
+        RuntimeSkill(
+            id=definition.id,
+            built_in_skill_id=definition.built_in_skill_id,
+            name=definition.name,
+            folders=_built_in_skill_folders(definition),
+        )
+        for definition in _built_in_skills(db_session, include_unavailable=False)
+    ]
     return _UserSkillSelection(
         states=states,
         names=name_custom_skills(states.values()),
-        built_ins=_runtime_built_in_skills(app_skills, db_session),
-        built_in_app_skills=app_skills,
+        built_ins=built_ins,
     )
 
 
-def _built_in_skill_select(
+def _built_in_skills(
     db_session: Session, *, include_unavailable: bool
-) -> Select[tuple[Skill]]:
-    """Built-in rows by name. ``include_unavailable`` keeps built-ins whose
-    codified ``is_available(db)`` returns False (admins see all rows)."""
-    stmt = (
-        select(Skill)
-        .where(
-            Skill.built_in_skill_id.is_not(None),
-            Skill.built_in_skill_id.notin_(RETIRED_BUILT_IN_SKILL_IDS),
-        )
-        .order_by(Skill.name, Skill.id)
+) -> list[BuiltInSkillDefinition]:
+    """The built-ins by name. ``include_unavailable`` keeps built-ins whose
+    codified ``is_available(db)`` returns False (admins see all of them)."""
+    return sorted(
+        (
+            definition
+            for definition in BUILT_IN_SKILLS.values()
+            if include_unavailable or definition.is_available(db_session)
+        ),
+        key=lambda definition: definition.name,
     )
-    if include_unavailable:
-        return stmt
-    unavailable = [
-        d.built_in_skill_id
-        for d in BUILT_IN_SKILLS.values()
-        if not d.is_available(db_session)
-    ]
-    if not unavailable:
-        return stmt
-    return stmt.where(Skill.built_in_skill_id.notin_(unavailable))
+
+
+def _built_in_skill_by_id(skill_id: UUID) -> BuiltInSkillDefinition | None:
+    return next(
+        (
+            definition
+            for definition in BUILT_IN_SKILLS.values()
+            if definition.id == skill_id
+        ),
+        None,
+    )
 
 
 def _visible_custom_skill_select(user: User) -> Select[tuple[Plugin]]:
-    stmt = select(Plugin)
-    if has_global_permission(user, Permission.MANAGE_PLUGINS):
-        stmt = stmt.where(not_others_personal_marketplace(user))
-    else:
-        stmt = stmt.where(Plugin.id.in_(visible_plugin_ids(user.id)))
-    return stmt.order_by(Plugin.name, Plugin.id)
+    return (
+        select(Plugin)
+        .where(plugin_listed_for_user(user))
+        .order_by(Plugin.name, Plugin.id)
+    )
 
 
 def get_group_ids_for_skill(skill_id: UUID, db_session: Session) -> list[int]:
@@ -303,12 +305,10 @@ def get_group_ids_for_skill(skill_id: UUID, db_session: Session) -> list[int]:
 def list_skills(*, db_session: Session, user: User) -> list[StoredSkill]:
     """The skills the user can view: built-ins, then custom skills, each by
     name."""
-    built_ins = db_session.scalars(
-        _built_in_skill_select(
-            db_session,
-            include_unavailable=has_global_permission(user, Permission.MANAGE_PLUGINS),
-        )
-    ).all()
+    built_ins = _built_in_skills(
+        db_session,
+        include_unavailable=has_global_permission(user, Permission.MANAGE_PLUGINS),
+    )
     customs = db_session.scalars(_visible_custom_skill_select(user)).all()
     return [*built_ins, *customs]
 
@@ -325,36 +325,6 @@ def _built_in_skill_folders(
         )
         for skill in definition.skills
     )
-
-
-def _runtime_built_in_skills(
-    app_skills: Mapping[str, int], db_session: Session
-) -> list[RuntimeSkill]:
-    """The available built-in skills. An app built-in only when it is in
-    ``app_skills``."""
-    runtime: list[RuntimeSkill] = []
-    for skill in db_session.scalars(
-        _built_in_skill_select(db_session, include_unavailable=False)
-    ):
-        built_in_skill_id = skill.built_in_skill_id or ""
-        if (
-            built_in_skill_id in EXTERNAL_APP_SKILL_ID_TO_APP_TYPE
-            and built_in_skill_id not in app_skills
-        ):
-            continue
-        definition = BUILT_IN_SKILLS.get(built_in_skill_id)
-        runtime.append(
-            RuntimeSkill(
-                id=skill.id,
-                built_in_skill_id=built_in_skill_id,
-                name=skill.name,
-                folders=_built_in_skill_folders(definition)
-                if definition is not None
-                else (),
-                external_app_id=app_skills.get(built_in_skill_id),
-            )
-        )
-    return runtime
 
 
 def list_runtime_skills_for_user(
@@ -437,45 +407,54 @@ def list_chat_built_in_skills(db_session: Session) -> list[RuntimeSkill]:
     into the VM. They do not depend on the user."""
     return [
         RuntimeSkill(
-            id=row.id,
-            built_in_skill_id=row.built_in_skill_id,
-            name=row.name,
-            folders=_built_in_skill_folders(
-                BUILT_IN_SKILLS[row.built_in_skill_id or ""]
-            ),
+            id=definition.id,
+            built_in_skill_id=definition.built_in_skill_id,
+            name=definition.name,
+            folders=_built_in_skill_folders(definition),
         )
-        for row in db_session.scalars(
-            _built_in_skill_select(db_session, include_unavailable=False).where(
-                Skill.built_in_skill_id.in_(CHAT_BUILT_IN_SKILL_IDS)
-            )
-        )
+        for definition in _built_in_skills(db_session, include_unavailable=False)
+        if definition.built_in_skill_id in CHAT_BUILT_IN_SKILL_IDS
     ]
 
 
+def _built_in_chat_skills(skill_id: UUID, built_in_skill_id: str) -> list[ChatSkill]:
+    """The chat skills of one built-in, whose id is ``skill_id``."""
+    chat_skills: list[ChatSkill] = []
+    for plugin_skill in BUILT_IN_SKILLS[built_in_skill_id].skills:
+        address = built_in_skill_address(
+            built_in_skill_id, plugin_skill.path, plugin_skill.name
+        )
+        chat_skills.append(
+            ChatSkill(
+                name=address.name,
+                folder=address.folder,
+                description=plugin_skill.description,
+                version_id=skill_id,
+                path=plugin_skill.path,
+                built_in_skill_id=built_in_skill_id,
+            )
+        )
+    return chat_skills
+
+
 def list_chat_skills(
-    db_session: Session, user: User, *, with_sandbox: bool
+    db_session: Session,
+    user: User,
+    *,
+    with_sandbox: bool,
 ) -> list[ChatSkill]:
-    """Built-ins only ``with_sandbox``: when the turn has the sandbox tools."""
+    """Without the sandbox tools (``with_sandbox`` False), only the built-ins
+    that need none. A built-in that requires a tool is listed too: an agent
+    keeps the skills it can use with ``skills_for_tools``. Sorted by name."""
     if user.is_anonymous:
         return []
     selection = _user_skill_selection(user, db_session)
     skills: list[ChatSkill] = []
-    for built_in in list_chat_built_in_skills(db_session) if with_sandbox else ():
+    for built_in in list_chat_built_in_skills(db_session):
         built_in_skill_id = built_in.built_in_skill_id or ""
-        for plugin_skill in BUILT_IN_SKILLS[built_in_skill_id].skills:
-            address = built_in_skill_address(
-                built_in_skill_id, plugin_skill.path, plugin_skill.name
-            )
-            skills.append(
-                ChatSkill(
-                    name=address.name,
-                    folder=address.folder,
-                    description=plugin_skill.description,
-                    version_id=built_in.id,
-                    path=plugin_skill.path,
-                    built_in_skill_id=built_in_skill_id,
-                )
-            )
+        definition = BUILT_IN_SKILLS[built_in_skill_id]
+        if with_sandbox or not definition.needs_sandbox:
+            skills += _built_in_chat_skills(built_in.id, built_in_skill_id)
     plugin_by_version = {
         state.version_id: state.plugin_id for state in selection.loaded()
     }
@@ -508,7 +487,11 @@ def list_chat_skills(
 
 
 def find_chat_skill(
-    name: str, db_session: Session, user: User, *, with_sandbox: bool
+    name: str,
+    db_session: Session,
+    user: User,
+    *,
+    with_sandbox: bool,
 ) -> ChatSkill | None:
     """The user's chat skill with this name (``onyx.skills.naming``), as
     ``list_chat_skills`` lists it."""
@@ -525,26 +508,21 @@ def find_chat_skill(
 def fetch_skill(
     skill_id: UUID, *, db_session: Session, user: User
 ) -> StoredSkill | None:
-    """The skill when the user can view it. An app built-in shows only to a
-    user who gets it."""
+    """The skill when the user can view it."""
     plugin = db_session.scalars(
         _visible_custom_skill_select(user).where(Plugin.id == skill_id)
     ).one_or_none()
     if plugin is not None:
         return plugin
-    skill = db_session.scalars(
-        _built_in_skill_select(
-            db_session,
-            include_unavailable=has_global_permission(user, Permission.MANAGE_PLUGINS),
-        ).where(Skill.id == skill_id)
-    ).one_or_none()
-    if (
-        skill is not None
-        and skill.built_in_skill_id in EXTERNAL_APP_SKILL_ID_TO_APP_TYPE
-        and skill.built_in_skill_id not in built_in_app_skills(user.id, db_session)
+    built_in = _built_in_skill_by_id(skill_id)
+    if built_in is None:
+        return None
+    if not (
+        has_global_permission(user, Permission.MANAGE_PLUGINS)
+        or built_in.is_available(db_session)
     ):
         return None
-    return skill
+    return built_in
 
 
 def fetch_editable_skill(
@@ -670,15 +648,6 @@ def fetch_chat_editable_skill(
     return db_session.scalars(
         select(Plugin).where(Plugin.id == skill_id, *_chat_editable_skill_filter(user))
     ).one_or_none()
-
-
-def add_new_skill__no_commit(
-    skill: Skill,
-    db_session: Session,
-) -> Skill:
-    db_session.add(skill)
-    db_session.flush()
-    return skill
 
 
 def enable_new_skill__no_commit(
@@ -916,16 +885,9 @@ def skill_user_states(
     if selection is None:
         selection = _user_skill_selection(user, db_session)
     states: dict[UUID, SkillUserState] = {}
-    for skill_id, built_in_skill_id in db_session.execute(
-        select(Skill.id, Skill.built_in_skill_id).where(
-            Skill.id.in_(requested_ids), Skill.built_in_skill_id.is_not(None)
-        )
-    ):
-        states[skill_id] = SkillUserState(
-            enabled=built_in_skill_id not in EXTERNAL_APP_SKILL_ID_TO_APP_TYPE
-            or built_in_skill_id in selection.built_in_app_skills,
-            can_toggle=False,
-        )
+    for skill_id in requested_ids:
+        if _built_in_skill_by_id(skill_id) is not None:
+            states[skill_id] = SkillUserState(enabled=True, can_toggle=False)
     for skill_id in requested_ids - states.keys():
         state = selection.states.get(skill_id)
         states[skill_id] = SkillUserState(
@@ -1136,7 +1098,10 @@ def delete_skill(skill: Plugin, db_session: Session) -> list[str]:
         delete(Skill).where(Skill.id == skill.id, Skill.built_in_skill_id.is_(None))
     )
     db_session.flush()
-    return sorted(bundle_file_ids)
+    local_ids = {key for key in bundle_file_ids if key.startswith(BUNDLE_PREFIX)}
+    if local_ids:
+        delete_catalog_bundles(db_session, local_ids)
+    return sorted(bundle_file_ids - local_ids)
 
 
 def persist_skill_validity(

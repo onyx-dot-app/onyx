@@ -495,7 +495,17 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
         params: dict[str, JsonValue],  # noqa: ARG002
         *,
         timeout_seconds: float,  # noqa: ARG002
+        upload_paths: list[str] | None = None,  # noqa: ARG002
     ) -> dict[str, JsonValue]:
+        raise HarnessSandboxError(_NO_BROWSER)
+
+    def browser_stage_upload(
+        self,
+        ref: HarnessSandboxRef,  # noqa: ARG002
+        paths: list[str],  # noqa: ARG002
+        *,
+        timeout_seconds: float,  # noqa: ARG002
+    ) -> list[str]:
         raise HarnessSandboxError(_NO_BROWSER)
 
     async def open_browser_stream(self, ref: HarnessSandboxRef) -> BrowserStream:  # noqa: ARG002

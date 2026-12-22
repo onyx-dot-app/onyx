@@ -29,7 +29,7 @@ import type { WidthConfig } from "@opal/components/table/hooks/useColumnWidths";
 import type { ColumnDef } from "@tanstack/react-table";
 import { cn } from "@opal/utils";
 import { useOpalStrings } from "@opal/strings";
-import { resolveColumn } from "@opal/components/table/columns";
+import { renderCell, resolveColumn } from "@opal/components/table/columns";
 import type {
   DataTableProps as BaseDataTableProps,
   DataTableFooterConfig,
@@ -42,6 +42,10 @@ import type {
 import type { TableSize } from "@opal/components/table/TableSizeContext";
 
 type SelectionBehavior = "no-select" | "single-select" | "multi-select";
+
+/** The elements in a row that take their own clicks. */
+const ROW_CONTROLS =
+  'a[href], button, input, select, textarea, label, [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="option"], [role="tab"]';
 
 export type DataTableProps<TData> = BaseDataTableProps<TData> & {
   /** Row selection behavior. @default "no-select" */
@@ -550,7 +554,18 @@ export function Table<TData>(props: DataTableProps<TData>) {
                         rowClick(row.original);
                       }
                     }}
-                    onClick={() => {
+                    onClick={(event) => {
+                      // A control in a cell acts on its own, and so does
+                      // content that it portals out, such as its modal.
+                      const target = event.target as Element;
+                      const control = target.closest(ROW_CONTROLS);
+                      if (
+                        !event.currentTarget.contains(target) ||
+                        (control !== null &&
+                          event.currentTarget.contains(control))
+                      ) {
+                        return;
+                      }
                       if (
                         hasDraggable &&
                         draggableReturn.wasDraggingRef.current
@@ -620,10 +635,7 @@ export function Table<TData>(props: DataTableProps<TData>) {
                             type="cell"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            {flexRender(
-                              cell.column.columnDef.cell,
-                              cell.getContext()
-                            )}
+                            {renderCell(cell)}
                           </ActionsContainer>
                         );
                       }
@@ -636,13 +648,12 @@ export function Table<TData>(props: DataTableProps<TData>) {
                             columnKindMap.get(cell.column.id)?.alignment
                           }
                           truncate={
-                            cellColDef?.kind === "data" && cellColDef.truncate
+                            (cellColDef?.kind === "data" ||
+                              cellColDef?.kind === "display") &&
+                            cellColDef.truncate
                           }
                         >
-                          {flexRender(
-                            cell.column.columnDef.cell,
-                            cell.getContext()
-                          )}
+                          {renderCell(cell)}
                         </TableCell>
                       );
                     })}

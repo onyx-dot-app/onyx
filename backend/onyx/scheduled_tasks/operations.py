@@ -9,18 +9,21 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from onyx.background.celery.versioned_apps.client import app as celery_app
+from onyx.configs.app_configs import SCHEDULED_TASK_MIN_INTERVAL_MINUTES
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
+    ScheduledTaskErrorClass,
     ScheduledTaskRunStatus,
     ScheduledTaskStatus,
     ScheduledTaskTriggerSource,
 )
 from onyx.db.integration_policy import (
     delete_removed_integration__no_commit,
-    list_task_integration_links,
+    list_task_link_settings,
 )
 from onyx.db.models import ScheduledTask, ScheduledTaskRun, User
 from onyx.db.scheduled_task import (
@@ -30,6 +33,7 @@ from onyx.db.scheduled_task import (
     has_in_flight_run_for_task,
     insert_run,
     latest_runs_for_tasks,
+    list_chat_runs_in_flight,
     list_scheduled_tasks_for_user,
     soft_delete_scheduled_task,
     unread_run_counts_for_user,
@@ -45,8 +49,12 @@ from onyx.integrations.craft import (
     task_integration_problems,
 )
 from onyx.integrations.models import ActionSettings
-from onyx.integrations.policy import parse_action_settings
 from onyx.microvm.availability import sandbox_tools_available
+from onyx.scheduled_tasks.cancel import (
+    TASK_PAUSED_FAILURE,
+    cancel_parked_runs__no_commit,
+    stop_runs_of_deleted_task__no_commit,
+)
 from onyx.scheduled_tasks.enqueue import send_scheduled_run
 from onyx.scheduled_tasks.models import (
     TASK_PROMPT_MAX_CHARS,
@@ -60,10 +68,12 @@ from onyx.scheduled_tasks.models import (
     ScheduledTaskDetail,
     ScheduledTaskListItem,
     ScheduledTaskResumeApproval,
+    SchedulePreview,
     TaskCreate,
     TaskUpdate,
 )
 from onyx.scheduled_tasks.schedule import (
+    EDITOR_PAYLOAD_MODELS,
     EditorMode,
     calendar_schedule_rrule,
     compile_to_rrule,
@@ -75,6 +85,7 @@ from onyx.scheduled_tasks.schedule import (
     validate_rrule,
 )
 from onyx.server.features.scheduled_tasks.models import TaskIntegrationView
+from onyx.skills.built_in import skills_for_tools
 from onyx.tools.models import IntegrationLinkConfiguration
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_tenant_id
@@ -132,12 +143,14 @@ def _detail(db_session: Session, task: ScheduledTask) -> ScheduledTaskDetail:
         ]
         if next_run is not None
         else [],
+        pending_dispatch_at=task.next_run_at,
         integrations=[
             IntegrationLinkConfiguration(
-                integration_id=link.integration_id,
-                action_settings=parse_action_settings(link.action_settings),
+                integration_id=integration_id, action_settings=settings
             )
-            for link in list_task_integration_links(db_session, task.id)
+            for integration_id, settings in list_task_link_settings(
+                db_session, task.id
+            ).items()
         ],
     )
 
@@ -201,11 +214,9 @@ def list_tasks(db_session: Session, user: User) -> list[ScheduledTaskListItem]:
     unviewed = unread_run_counts_for_user(db_session=db_session, user_id=user.id)
     task_ids = [task.id for task in tasks]
     last_runs = latest_runs_for_tasks(db_session, task_ids)
-    problems = task_integration_problems(db_session, user, task_ids)
     return [
         ScheduledTaskListItem(
             **_base_fields(task, last_runs.get(task.id)),
-            integration_problems=problems[task.id],
             unviewed_run_count=unviewed.get(task.id, 0),
         )
         for task in tasks
@@ -283,8 +294,35 @@ def update_task(
         now=now,
     )
     db_session.commit()
+    if request.status == ScheduledTaskStatus.PAUSED:
+        _cancel_parked_fires(db_session, user, task_id)
     db_session.refresh(task)
     return _detail(db_session, task)
+
+
+def _cancel_parked_fires(db_session: Session, user: User, task_id: UUID) -> None:
+    """Cancel the parked runs of fires of a paused task. A Pause that a
+    retry repeats cancels again. The task lock makes a Resume wait, so a
+    fire after the Resume is not cancelled. A run whose response runs, or
+    that an approval resumed, goes on to its end (`cancel_parked_response`).
+    A run whose status still says RUNNING is checked too: its response can
+    park before its status follows."""
+    task = get_scheduled_task(
+        db_session=db_session, task_id=task_id, user_id=user.id, lock=True
+    )
+    if task.status == ScheduledTaskStatus.PAUSED:
+        cancel_parked_runs__no_commit(
+            db_session,
+            get_current_tenant_id(),
+            list_chat_runs_in_flight(
+                db_session=db_session,
+                task_id=task.id,
+                trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+            ),
+            ScheduledTaskErrorClass.USER_CANCELLED,
+            TASK_PAUSED_FAILURE,
+        )
+    db_session.commit()
 
 
 def remove_deleted_integration(
@@ -297,9 +335,12 @@ def remove_deleted_integration(
 
 
 def delete_task(db_session: Session, user: User, task_id: UUID) -> None:
-    """Soft-delete a task; the task keeps its runs. A task that is deleted
-    already stays deleted."""
+    """Soft-delete a task and end its pending runs; the task keeps its runs.
+    A task that is deleted already stays deleted. The Stop requests go
+    before the commit: a delete that fails after them leaves the task, and
+    the owner can delete it again."""
     soft_delete_scheduled_task(db_session=db_session, task_id=task_id, user_id=user.id)
+    stop_runs_of_deleted_task__no_commit(db_session, get_current_tenant_id(), task_id)
     db_session.commit()
 
 
@@ -314,7 +355,7 @@ def run_task_now(db_session: Session, user: User, task_id: UUID) -> RunNowRespon
     )
     if has_in_flight_run_for_task(db_session=db_session, task_id=task.id):
         raise OnyxError(
-            OnyxErrorCode.CONFLICT, "A run of this task is already in progress"
+            OnyxErrorCode.CONFLICT, "A run of this automation is already in progress"
         )
     run = insert_run(
         db_session=db_session,
@@ -353,7 +394,6 @@ def _approval_lists(
             ApprovalIntegration(
                 id=view.id,
                 name=view.name,
-                app_type=view.app_type,
                 needs_sign_in=view.status.state
                 in (ConnectionState.NOT_CONNECTED, ConnectionState.NEEDS_RECONNECT),
             )
@@ -361,21 +401,73 @@ def _approval_lists(
         ]
         skills = [
             ApprovalSkill(
-                # A built-in's version is its Skill row; a custom skill is its
-                # plugin.
+                # A built-in's version is its id. A custom skill's is its plugin.
                 id=skill.version_id if skill.plugin_id is None else skill.plugin_id,
                 source="builtin" if skill.plugin_id is None else "custom",
                 name=skill.name,
                 description=clip_summary(skill.short_description or skill.description)
                 or None,
             )
-            for skill in list_chat_skills(
-                db_session, user, with_sandbox=sandbox_tools_available()
+            for skill in skills_for_tools(
+                list_chat_skills(
+                    db_session, user, with_sandbox=sandbox_tools_available()
+                ),
+                (),
             )
         ]
     except Exception:
         logger.exception("scheduled_task_approval_lookup_failed")
     return integrations, skills
+
+
+def _validation_message(error: ValidationError) -> str:
+    """The first problem of `error`, without the prefix that pydantic adds to
+    the message of a ValueError."""
+    first = error.errors()[0]
+    cause = first.get("ctx", {}).get("error")
+    return str(cause) if isinstance(cause, ValueError) else first["msg"]
+
+
+def preview_schedule(
+    mode: EditorMode, payload: dict[str, Any], timezone: str, now: datetime
+) -> SchedulePreview:
+    """What a save of the editor schedule at `now` would store: its
+    description and next fires, or the reason that a save refuses it."""
+    try:
+        rrule = validate_rrule(
+            compile_to_rrule(
+                EDITOR_PAYLOAD_MODELS[mode].model_validate(payload), timezone, now
+            ),
+            timezone,
+            now,
+        )
+    except ValidationError as e:
+        return _refused_preview(_validation_message(e))
+    except ValueError as e:
+        return _refused_preview(str(e))
+    first = next_fires(rrule, timezone, now, 1)
+    # The same search as `_detail`: the window of a sparse rule starts again
+    # at its first fire, so the preview shows the runs that a save shows.
+    return SchedulePreview(
+        human_readable_schedule=describe_rrule(rrule, timezone),
+        next_runs=[
+            *first,
+            *next_fires(rrule, timezone, first[0], NEXT_RUNS_PREVIEW_COUNT - 1),
+        ]
+        if first
+        else [],
+        error=None,
+        min_interval_minutes=SCHEDULED_TASK_MIN_INTERVAL_MINUTES,
+    )
+
+
+def _refused_preview(error: str) -> SchedulePreview:
+    return SchedulePreview(
+        human_readable_schedule=None,
+        next_runs=[],
+        error=error,
+        min_interval_minutes=SCHEDULED_TASK_MIN_INTERVAL_MINUTES,
+    )
 
 
 def _approval_schedule(rrule: str, timezone: str) -> dict[str, Any]:

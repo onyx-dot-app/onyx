@@ -2,7 +2,7 @@
 
 import asyncio
 
-import httpx
+import httpx2
 from mcp.client.auth import OAuthClientProvider
 from mcp.client.auth.utils import (
     build_protected_resource_metadata_discovery_urls,
@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict
 from onyx.db.enums import MCPTransport
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.server.features.mcp.client import initialize_mcp_client
+from onyx.server.features.mcp.client import connect_mcp_client
 from onyx.server.features.mcp.client_metadata import (
     is_mcp_oauth_cimd_client_id,
 )
@@ -28,12 +28,18 @@ from onyx.server.features.mcp.oauth import (
 )
 from onyx.server.features.mcp.oauth_discovery import authorization_request_accepted
 from onyx.server.features.mcp.ssrf import (
+    ResponseBudget,
+    bounded_mcp_ssrf_httpx_client_factory,
     mcp_oauth_challenge_httpx_client_factory,
     mcp_ssrf_httpx_client_factory,
 )
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
+
+# A member can start a sign-in to a server of their own, so its metadata and
+# client registration answers must not make Onyx read an unbounded body.
+MAX_SIGN_IN_DISCOVERY_BYTES = 5 * 1024 * 1024
 
 
 class OAuthAlreadyAuthenticated(BaseModel):
@@ -53,8 +59,9 @@ async def _start_oauth_from_well_known_metadata(
     oauth_provider: OAuthClientProvider,
     server_url: str,
     connection_headers: dict[str, str],
+    budget: ResponseBudget,
 ) -> None:
-    timeout = httpx.Timeout(OAUTH_HTTP_TIMEOUT_SECONDS)
+    timeout = httpx2.Timeout(OAUTH_HTTP_TIMEOUT_SECONDS)
     discovery_urls = build_protected_resource_metadata_discovery_urls(None, server_url)
     metadata_url: str | None = None
     excluded_headers = DENYLISTED_MCP_HEADERS | {"authorization"}
@@ -63,7 +70,7 @@ async def _start_oauth_from_well_known_metadata(
         for key, value in connection_headers.items()
         if key.lower() not in excluded_headers
     }
-    async with mcp_ssrf_httpx_client_factory(timeout=timeout) as client:
+    async with budget.attach(mcp_ssrf_httpx_client_factory(timeout=timeout)) as client:
         for url in discovery_urls:
             request = create_oauth_metadata_request(url)
             request.headers.update(discovery_headers)
@@ -80,11 +87,13 @@ async def _start_oauth_from_well_known_metadata(
             extra={"oauth_error": "discovery_failed"},
         )
 
-    async with mcp_oauth_challenge_httpx_client_factory(
-        server_url,
-        metadata_url,
-        oauth_provider,
-        timeout,
+    async with budget.attach(
+        mcp_oauth_challenge_httpx_client_factory(
+            server_url,
+            metadata_url,
+            oauth_provider,
+            timeout,
+        )
     ) as client:
         await client.get(server_url)
 
@@ -116,16 +125,22 @@ async def run_oauth_discovery(
     transport: MCPTransport,
     use_authenticated_connection: bool = False,
 ) -> OAuthStartResult:
-    """Probe a connection, then fall back to protected-resource discovery."""
+    """Probe a connection, then fall back to protected-resource discovery.
+    Every answer of the sign-in, such as metadata and a client registration,
+    shares one ``MAX_SIGN_IN_DISCOVERY_BYTES`` limit."""
+    budget = ResponseBudget(MAX_SIGN_IN_DISCOVERY_BYTES)
     try:
         async with asyncio.timeout(OAUTH_HTTP_TIMEOUT_SECONDS):
             try:
                 authorization = await run_with_authorization_handoff(
-                    initialize_mcp_client(
+                    connect_mcp_client(
                         server_url,
                         connection_headers=connection_headers,
                         transport=transport,
                         auth=oauth_provider,
+                        httpx_client_factory=bounded_mcp_ssrf_httpx_client_factory(
+                            budget
+                        ),
                     )
                 )
                 if authorization is not None:
@@ -155,6 +170,7 @@ async def run_oauth_discovery(
                     oauth_provider,
                     server_url,
                     connection_headers,
+                    budget,
                 )
             )
             if authorization is not None:

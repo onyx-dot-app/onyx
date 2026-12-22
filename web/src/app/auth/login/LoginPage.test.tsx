@@ -5,6 +5,11 @@ import { render, screen } from "@tests/setup/test-utils";
 import LoginPage from "@/app/auth/login/LoginPage";
 import type { AuthTypeMetadata } from "@/lib/auth/types";
 
+jest.mock("@/lib/constants", () => ({
+  ...jest.requireActual("@/lib/constants"),
+  NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED: true,
+}));
+
 function metadata(overrides: Partial<AuthTypeMetadata>): AuthTypeMetadata {
   return {
     multiTenant: false,
@@ -20,6 +25,9 @@ function metadata(overrides: Partial<AuthTypeMetadata>): AuthTypeMetadata {
     oauthEnabled: false,
     passwordAuthEnabled: true,
     magicLinkEnabled: false,
+    emailConfigured: false,
+    isPlayground: false,
+    signupCodeRequired: false,
     ssoProviders: [],
     ...overrides,
   };
@@ -70,5 +78,19 @@ describe("LoginPage with the magic link", () => {
       "id",
       "magicLinkEmail"
     );
+  });
+});
+
+describe("LoginPage password reset", () => {
+  test("offers a reset when the backend can send email", () => {
+    renderLogin(metadata({ multiTenant: true, emailConfigured: true }));
+
+    expect(screen.getByText("Reset Password")).toBeInTheDocument();
+  });
+
+  test("hides the reset when no email sender is configured", () => {
+    renderLogin(metadata({ multiTenant: true }));
+
+    expect(screen.queryByText("Reset Password")).not.toBeInTheDocument();
   });
 });

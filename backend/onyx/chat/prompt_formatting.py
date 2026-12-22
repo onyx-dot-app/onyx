@@ -5,6 +5,12 @@ from collections.abc import Callable, Sequence
 
 from onyx.agents.compaction import IMAGE_TOKEN_ESTIMATE
 from onyx.chat.models import PromptMetadata
+from onyx.chat.tool_images import (
+    ToolImage,
+    capped_positions,
+    tool_image_parts,
+    tool_images,
+)
 from onyx.configs.app_configs import ENABLE_AZURE_IMAGE_CAP
 from onyx.file_store.models import ChatFileType, ChatLoadedFile
 from onyx.llm.interfaces import LLMConfig
@@ -19,7 +25,11 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.llm.utils import model_supports_image_input
-from onyx.prompts.chat_prompts import IMAGE_DROP_REMINDER, NON_VISION_IMAGE_MARKER
+from onyx.prompts.chat_prompts import (
+    IMAGE_DROP_REMINDER,
+    NO_TEXT_USER_MESSAGE,
+    NON_VISION_IMAGE_MARKER,
+)
 from onyx.prompts.constants import SYSTEM_REMINDER_TAG_CLOSE, SYSTEM_REMINDER_TAG_OPEN
 from onyx.utils.b64 import get_image_type_from_bytes
 from onyx.utils.logger import setup_logger
@@ -128,12 +138,16 @@ def _format_user_message(
     token_counter: Callable[[str], int] | None = None,
 ) -> UserMessage:
     if isinstance(message.content, str) and not prompt_metadata(message).image_files:
-        return UserMessage(content=message.content)
+        return UserMessage(
+            content=message.content if message.content.strip() else NO_TEXT_USER_MESSAGE
+        )
     content: list[TextContentPart | ImageContentPart] = []
     image_tokens = 0
     for part_index, part in enumerate(_user_content_parts(message)):
         if isinstance(part, TextContentPart):
-            content.append(part.model_copy(deep=True))
+            # A message of images only has an empty text part.
+            if part.text.strip():
+                content.append(part.model_copy(deep=True))
             continue
         if keep_images is not None and (message_index, part_index) not in keep_images:
             continue
@@ -179,6 +193,8 @@ def _format_user_message(
                     error,
                     exc_info=True,
                 )
+    if not content:
+        content.append(TextContentPart(text=NO_TEXT_USER_MESSAGE))
     metadata = prompt_metadata(message)
     text_tokens = (
         max(0, metadata.token_count - metadata.image_token_count)
@@ -190,17 +206,40 @@ def _format_user_message(
     return UserMessage(content=content, estimated_tokens=text_tokens + image_tokens)
 
 
+def _result_tool_images(history: Sequence[Message]) -> dict[int, list[ToolImage]]:
+    """The images of each tool result, by the result's index. A result whose
+    call is not in the assistant message before it is left out, as
+    `messages_for_model` leaves it out."""
+    results: dict[int, list[ToolImage]] = {}
+    call_ids: set[str] = set()
+    for index, msg in enumerate(history):
+        if isinstance(msg, AssistantMessage):
+            call_ids = {call.id for call in msg.tool_calls}
+        elif not isinstance(msg, ToolResultMessage):
+            call_ids = set()
+        elif msg.tool_call_id in call_ids and (images := tool_images(msg)):
+            results[index] = images
+    return results
+
+
 def prepare_model_messages(  # noqa: C901
     history: Sequence[Message],
     llm_config: LLMConfig,
     *,
     token_counter: Callable[[str], int] | None = None,
 ) -> list[Message]:
-    """Resolve attachments and reminders into model messages; each is a new
-    message object whose nested content may be shared with `history`."""
+    """Resolve attachments, tool images and reminders into model messages;
+    each is a new message object whose nested content may be shared with
+    `history`. The images of a tool result go into that result when the
+    request route takes them (`LLMConfig.tool_results_take_images`). Other
+    routes take only text in a tool result, so the images of a step's results
+    go in one user message after the step's last result: a message between
+    results would end the step for `completed_tool_call_ids`."""
     messages: list[Message] = []
+    result_images = _result_tool_images(history)
+    images_in_results = bool(result_images) and llm_config.tool_results_take_images
     supports_image_input = True
-    if any(
+    if result_images or any(
         isinstance(msg, UserMessage)
         and not prompt_metadata(msg).is_reminder
         and any(
@@ -242,6 +281,14 @@ def prepare_model_messages(  # noqa: C901
                 dropped_count=dropped_image_count
             )
 
+    shown_tool_images = capped_positions(
+        [len(images) for images in result_images.values()]
+    )
+    result_numbers = {index: number for number, index in enumerate(result_images)}
+    # The image parts of the current step's results, for a separate message.
+    step_parts: list[TextContentPart | ImageContentPart] = []
+    step_tokens = 0
+
     for idx, msg in enumerate(history):
         if isinstance(msg, SystemMessage):
             messages.append(msg.model_copy(update={"metadata": None}))
@@ -280,6 +327,41 @@ def prepare_model_messages(  # noqa: C901
                 else prompt_metadata(msg).token_count
             )
         messages[-1].cacheable = msg.cacheable or prompt_metadata(msg).should_cache
+
+        if idx in result_images:
+            images = result_images[idx]
+            built = tool_image_parts(
+                images,
+                [
+                    (result_numbers[idx], n) in shown_tool_images
+                    for n in range(len(images))
+                ],
+                supports_images=supports_image_input,
+                token_counter=token_counter,
+            )
+            if images_in_results:
+                result_message = messages[-1]
+                if not isinstance(result_message, ToolResultMessage):
+                    raise RuntimeError("Bug: tool images without a tool result")
+                result_message.model_parts = list(built.parts)
+                result_message.estimated_tokens = (
+                    result_message.estimated_tokens or 0
+                ) + built.estimated_tokens
+            else:
+                step_parts.extend(built.parts)
+                step_tokens += built.estimated_tokens
+
+        following = history[idx + 1] if idx + 1 < len(history) else None
+        if step_parts and not isinstance(following, ToolResultMessage):
+            messages.append(
+                UserMessage(
+                    content=step_parts,
+                    estimated_tokens=step_tokens,
+                    cacheable=messages[-1].cacheable,
+                )
+            )
+            step_parts = []
+            step_tokens = 0
 
     # Tell the model when image limits removed content from the request.
     if image_drop_notice is not None:

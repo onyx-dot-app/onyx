@@ -27,9 +27,15 @@ files that broke a rule when it landed. Remove a file once it is clean. Never ad
   0.5rem (`Modal.Body padding={2}`), and a naked input adds 0.5rem with `InputPadder`
   (`InputDivider` between naked groups). Inputs grouped in a borderless `<Card padding={2}>` use
   their own padding and no `InputPadder`.
+- The action buttons of a `SelectCard` are the buttons at its top right. Each one aligns with the
+  card's title: a default-size `Button` at the top of `ContentAction`'s `rightChildren`. A button
+  that does what a click on the card does sets `tabIndex={-1}`, so the card is the tab stop. A
+  button that does something else does not set `tabIndex`.
 - Call `window.open("about:blank")` in the event handler, then set its `location` after the
   `await`. Popup blockers and the desktop app block a `window.open` after an `await`.
 - Fetch with `useSWR` in the component that needs the data, with a loader while pending.
+- Type a backend request or response with the generated types in `@onyx-ai/shared/api`
+  (`web/lib/shared/README.md`). Do not write a type for a backend model by hand.
 - Props interfaces live in the component file. Shared types go in a co-located `types.ts`.
   Rename an `interfaces.ts` when you touch it.
 - Feature hooks go in `web/src/lib/<feature>/hooks.ts`. UI hooks with no app knowledge go in Opal.

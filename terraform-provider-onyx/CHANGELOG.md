@@ -12,10 +12,14 @@ BREAKING CHANGES:
 * provider: this release supports Onyx v4.8.0 and later. On Onyx v4.7 and earlier, pin the
   provider to `~> 0.3.0`. (`~> 0.3` also allows 0.4.0.) This release reads by id and no longer resends agent attachments, so
   on older Onyx, resources can look deleted and agent attachments can be cleared.
-* resource/onyx_custom_tool: `enabled` now controls whether the action is available in
-  default Chat (`default_chat_enabled`). It no longer disables the action globally, and
+* resource/onyx_custom_tool: `enabled` now controls how the action reaches default Chat
+  (`default_chat_enabled`). `true` makes it Required: each member has it and cannot turn
+  it off. `false` makes it Available: each member can turn it on. For precise access, use
+  `availability` on `onyx_integration`. It no longer disables the action globally, and
   custom agents keep their own settings. `enabled = false` needs Onyx v5.0 or later. On
-  v5.0 and later, 0.3.0 failed to apply it.
+  v5.0 and later, 0.3.0 failed to apply it. After the upgrade, a configuration that leaves
+  `enabled` out (so true) can plan an existing custom tool from Available to Required:
+  review the plan, and set `enabled = false` to keep a tool Available.
 * resource/onyx_llm_provider: `model_configurations.display_name` is now the name the model
   shows, and an unset one keeps the name Onyx saved. `custom_display_name` is deprecated and
   sets the same name; move it to `display_name`.
@@ -26,7 +30,7 @@ FEATURES:
 
 * **New resource:** `onyx_integration` (Onyx v5.1+). It manages an MCP server or an OpenAPI
   app on the integrations API (`/admin/integrations`), with its sign-in, organization
-  credentials, switch and install setting.
+  credentials and availability.
 * **New resource:** `onyx_agent_label`.
 * **New data source:** `onyx_tools`. Use it to find built-in action ids for
   `onyx_agent.tool_ids`.

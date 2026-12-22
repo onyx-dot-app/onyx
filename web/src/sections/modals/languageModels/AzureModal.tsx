@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
 import { useFormikContext } from "formik";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import {
   Content,
   InputDivider,
@@ -17,6 +17,7 @@ import {
   LLMProviderFormProps,
   LLMProviderName,
   LLMProviderView,
+  ModelConfiguration,
 } from "@/lib/languageModels/types";
 import { fetchAzureModels } from "@/lib/languageModels/svc";
 import * as Yup from "yup";
@@ -100,6 +101,16 @@ interface AzureModelSelectionProps {
   existingLlmProvider: LLMProviderView | undefined;
 }
 
+function chatModel(name: string): ModelConfiguration {
+  return {
+    name,
+    is_enabled: true,
+    max_input_tokens: null,
+    supports_image_input: false,
+    supports_reasoning: false,
+  };
+}
+
 function AzureModelSelection({
   existingLlmProvider,
 }: AzureModelSelectionProps) {
@@ -110,11 +121,51 @@ function AzureModelSelection({
     !!targetUri &&
     isValidAzureTargetUri(targetUri) &&
     !isAzureSpeechEndpoint(targetUri);
-  // A Target URI that names a deployment sends every model to it, so listing
-  // the resource's other deployments does not apply.
-  const namesOneDeployment =
-    isValidEndpoint && !!parseAzureTargetUri(targetUri).deploymentName;
-  const canFetch = !!apiKey && isValidEndpoint && !namesOneDeployment;
+  const deployment = isValidEndpoint
+    ? parseAzureTargetUri(targetUri).deploymentName
+    : "";
+  const canFetch = !!apiKey && isValidEndpoint && !deployment;
+  const imageDeployment =
+    !!deployment && formikProps.values.deployment_serves_images;
+  // Keep an existing deployment alias, including its settings and default roles.
+  const initialModels = formikProps.initialValues.model_configurations;
+  const selected = initialModels.filter((m) => m.is_enabled);
+  const chatName =
+    selected.length === 1 && existingLlmProvider?.deployment_name === deployment
+      ? (selected[0]?.name ?? deployment)
+      : deployment;
+  const fixedChatModel = !deployment
+    ? undefined
+    : imageDeployment
+      ? null
+      : chatName;
+  const { setValues } = formikProps;
+  useEffect(() => {
+    if (fixedChatModel === undefined) return;
+    void setValues((values) => {
+      // Keep saved rows for default reassignment. Discard a temporary chat
+      // row if the admin changes the deployment or marks it as an image.
+      const models = values.model_configurations
+        .filter(
+          (model) =>
+            model.name === fixedChatModel ||
+            model.id !== undefined ||
+            initialModels.some((saved) => saved.name === model.name)
+        )
+        .map((model) => ({
+          ...model,
+          is_enabled: model.name === fixedChatModel,
+        }));
+      if (fixedChatModel && !models.some((m) => m.is_enabled)) {
+        models.push(chatModel(fixedChatModel));
+      }
+      return {
+        ...values,
+        model_configurations: models,
+        test_model_name: fixedChatModel ?? undefined,
+      };
+    });
+  }, [fixedChatModel, initialModels, setValues]);
   // The model names the deployments listing classifies as image generation.
   const { data: imageCatalog } = useSWR<ImageGenerationProviderModel[]>(
     SWR_KEYS.imageGenCatalog(LLMProviderName.AZURE),
@@ -134,49 +185,38 @@ function AzureModelSelection({
     return models;
   };
 
+  function addModel(name: string) {
+    if (imageDeployment || imageCatalog?.some((model) => model.name === name)) {
+      const candidates = formikProps.values.image_model_candidates ?? [];
+      if (candidates.some((candidate) => candidate.name === name)) return;
+      void formikProps.setFieldValue("image_model_candidates", [
+        ...candidates,
+        { name, base_model: null },
+      ]);
+      return;
+    }
+    const current = formikProps.values.model_configurations;
+    if (current.some((model) => model.name === name)) return;
+    void formikProps.setFieldValue("model_configurations", [
+      ...current,
+      chatModel(name),
+    ]);
+  }
+
   return (
     <ModelSelectionField
+      fixedChatModel={fixedChatModel}
       shouldShowAutoUpdateToggle={false}
       emptyMessage={
-        namesOneDeployment
+        deployment
           ? t("models.empty.addDescription")
           : t("azure.models.emptyNeedsCredentials")
       }
       description={
-        namesOneDeployment ? t("azure.models.singleDeployment") : undefined
+        fixedChatModel ? t("azure.models.singleDeployment") : undefined
       }
       onRefetch={canFetch ? handleFetchModels : undefined}
-      onAddModel={(modelName) => {
-        // A typed image model is an opt-in image row, as a fetched image
-        // deployment is. Without the catalog (loading or failed), a typed
-        // name is a chat model.
-        if (imageCatalog?.some((model) => model.name === modelName)) {
-          const candidates = formikProps.values.image_model_candidates ?? [];
-          if (candidates.some((c) => c.name === modelName)) return;
-          formikProps.setFieldValue("image_model_candidates", [
-            ...candidates,
-            // The name is the model, so it names no other model behind it.
-            { name: modelName, base_model: null },
-          ]);
-          return;
-        }
-        const current = formikProps.values.model_configurations;
-        if (current.some((m) => m.name === modelName)) return;
-        const updated = [
-          ...current,
-          {
-            name: modelName,
-            is_enabled: true,
-            max_input_tokens: null,
-            supports_image_input: false,
-            supports_reasoning: false,
-          },
-        ];
-        formikProps.setFieldValue("model_configurations", updated);
-        if (!formikProps.values.test_model_name) {
-          formikProps.setFieldValue("test_model_name", modelName);
-        }
-      }}
+      onAddModel={fixedChatModel ? undefined : addModel}
     />
   );
 }
@@ -222,11 +262,7 @@ export default function AzureModal({
   const onClose = () => onOpenChange?.(false);
 
   const initialValues: AzureModalValues = {
-    ...useInitialValues(
-      isOnboarding,
-      LLMProviderName.AZURE,
-      existingLlmProvider
-    ),
+    ...useInitialValues(LLMProviderName.AZURE, existingLlmProvider),
     target_uri: buildTargetUri(existingLlmProvider),
     deployment_serves_images:
       existingLlmProvider?.deployment_serves_images ?? false,
@@ -295,22 +331,14 @@ export default function AzureModal({
 
       <APIKeyField providerName="Azure" />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField />
 
       <InputDivider />
       <AzureModelSelection existingLlmProvider={existingLlmProvider} />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </ModalWrapper>
   );
 }

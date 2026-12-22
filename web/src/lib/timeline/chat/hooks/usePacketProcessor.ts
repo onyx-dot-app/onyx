@@ -10,12 +10,13 @@ import { CitationMap } from "@/app/app/types";
 import { OnyxDocument } from "@/lib/search/types";
 import {
   ProcessorState,
-  PlacedImage,
+  PlacedOutput,
   PlacedPublishedFile,
   GroupedPacket,
   createInitialState,
   processPackets,
 } from "@/lib/timeline/chat/hooks/packetProcessor";
+import { getToolKey } from "@/lib/timeline/chat/message/messageComponents/toolDisplayHelpers";
 import {
   expandCodeModeSteps,
   transformPacketGroups,
@@ -41,9 +42,12 @@ export interface UsePacketProcessorResult {
 
   stopPacketSeen: boolean;
   stopReason: StopReason | undefined;
+  /** The response summarized the chat's older messages while it ran. */
+  contextCompacted: boolean;
   /** Packets through the latest accepted user message. */
   acceptedPacketCount: number;
-  generatedImages: PlacedImage[];
+  /** Images and visuals, each placed at the call that made it. */
+  placedOutputs: PlacedOutput[];
   publishedFiles: PlacedPublishedFile[];
   /** The skills that each skill file tool call saved, in arrival order. */
   savedSkillIds: string[];
@@ -157,10 +161,17 @@ export function usePacketProcessor(
 
   const { toolTurnGroups, codeModeWorking } = useMemo(() => {
     const { steps, codeModeWorking } = expandCodeModeSteps(
-      transformPacketGroups(state.toolGroups)
+      transformPacketGroups(
+        state.toolGroups.filter(
+          (group) =>
+            !state.steplessGroupKeys.has(
+              getToolKey(group.turn_index, group.tab_index)
+            )
+        )
+      )
     );
     return { toolTurnGroups: groupStepsByTurn(steps), codeModeWorking };
-  }, [state.toolGroups]);
+  }, [state.toolGroups, state.steplessGroupKeys]);
 
   const onRenderComplete = useCallback(() => {
     if (stateRef.current.finalAnswerComing) {
@@ -184,8 +195,9 @@ export function usePacketProcessor(
 
     stopPacketSeen: state.stopPacketSeen,
     stopReason: state.stopReason,
+    contextCompacted: state.contextCompacted,
     acceptedPacketCount: state.acceptedPacketCount,
-    generatedImages: state.generatedImages,
+    placedOutputs: state.placedOutputs,
     publishedFiles: state.publishedFiles,
     savedSkillIds: state.savedSkillIds,
     finalAnswerComing: state.finalAnswerComing,

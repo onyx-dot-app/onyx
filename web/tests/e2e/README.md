@@ -109,6 +109,17 @@ cd deployment/docker_compose
 docker compose -f docker-compose.yml -f docker-compose.dev.yml -f docker-compose.mock-llm-test.yml up -d
 ```
 
+The integration catalog spec also needs the mock MCP vendor. Run it in one of two ways:
+
+- In Compose: add `-f docker-compose.mock-mcp-vendor-test.yml -f docker-compose.mock-vendor-catalog-test.yml` and
+  `--wait`, and set `MOCK_MCP_VENDOR_URL=http://host.docker.internal:8096` when you run the spec.
+- On the host: add only `-f docker-compose.mock-vendor-catalog-test.yml`, and leave `MOCK_MCP_VENDOR_URL` unset. The
+  spec starts the vendor on the host at port 8096 on all addresses, so do not set `MCP_TEST_SERVER_BIND_HOST` to a
+  loopback address.
+
+In both ways, the browser opens the vendor's sign-in at `host.docker.internal`. If that name does not resolve on your
+machine (as on Linux), add `127.0.0.1 host.docker.internal` to `/etc/hosts`, as CI does.
+
 You can also run it on the host with
 `cd backend && MOCK_LLM_SERVER_PORT=8095 python -m tests.integration.mock_services.mock_llm_server.server`.
 The runner reaches the server at `MOCK_LLM_SERVER_URL` (default `http://localhost:8095`), and the backend reaches it
@@ -154,3 +165,26 @@ oxlint enforces this. It rejects `waitForTimeout`, frame waits, `networkidle`, r
 timeouts and retries, and skips without a reason. Wait with a locator assertion, a specific
 response, or `expect.poll`. Give a conditional `test.skip` a reason as its second argument. Put
 `// Skip: <reason> <issue URL>` directly above a disabled test.
+
+Start a response or request wait before the action that sends the request. A wait that
+starts after the action can miss a fast response. oxlint rejects an awaited
+`waitForResponse` or `waitForRequest`.
+
+```typescript
+const saved = page.waitForResponse("**/api/admin/settings");
+await saveButton.click();
+expect((await saved).ok()).toBe(true);
+```
+
+## Shared fixtures and shared state
+
+Import `test` from `@tests/e2e/fixtures/base`, not from `@playwright/test`. oxlint enforces
+this. When a test ends, the base `test` removes the routes of the test's own context and its
+pages, so a route callback that is still running cannot fail the test. A context or page that
+a spec opens with `browser.newContext()` or `browser.newPage()` does not get this cleanup.
+Remove its routes before you close it.
+
+The `admin` project runs specs in parallel. A test that changes workspace-wide state (workspace
+settings, the default group, the default agent, the default LLM or web search provider) or the
+state of a user that other specs share (such as the admin user) puts `@exclusive` in its title.
+The `exclusive` project runs these tests one at a time.

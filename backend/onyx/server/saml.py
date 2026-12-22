@@ -11,8 +11,7 @@ from pydantic import BaseModel
 from onyx.auth.schemas import UserCreate
 from onyx.auth.users import get_user_manager
 from onyx.configs.app_configs import WEB_DOMAIN
-from onyx.db.auth import get_user_db
-from onyx.db.engine.async_sql_engine import get_async_session_context_manager
+from onyx.db.auth import get_auth_session, get_user_db
 from onyx.db.models import User
 from onyx.utils.logger import setup_logger
 
@@ -47,7 +46,7 @@ async def upsert_saml_user(email: str) -> User:
     get_user_db_context = contextlib.asynccontextmanager(get_user_db)
     get_user_manager_context = contextlib.asynccontextmanager(get_user_manager)
 
-    async with get_async_session_context_manager() as session:
+    async with contextlib.asynccontextmanager(get_auth_session)() as session:
         async with get_user_db_context(session) as user_db:
             async with get_user_manager_context(user_db) as user_manager:
                 try:

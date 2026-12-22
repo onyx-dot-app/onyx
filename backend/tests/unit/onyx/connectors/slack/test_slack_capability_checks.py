@@ -40,9 +40,10 @@ from onyx.connectors.exceptions import (
     RateLimitedValidationError,
 )
 from onyx.connectors.slack.capability_checks import (
-    _CHANNEL_SCAN_BOUND,
     _CHANNEL_SCAN_PAGE_LIMIT,
     _CHANNEL_SCAN_PAGE_SIZE,
+    _SCAN_SCOPE,
+    _TEAM_COUNT_PAGE_LIMIT,
     build_slack_doc_permission_sync_checks,
     build_slack_indexing_checks,
 )
@@ -51,6 +52,7 @@ from onyx.connectors.slack.source_operations import (
     SlackChannelsPage,
     SlackChannelVariant,
     SlackHistoryPage,
+    SlackResponseMetadata,
     SlackTeamsPage,
     SlackUsersPage,
 )
@@ -180,6 +182,7 @@ def test_public_channel_listing_missing_scope() -> None:
         variant=SlackChannelVariant.PUBLIC,
         channel_types=["public_channel"],
         exclude_archived=None,
+        team_id=None,
         limit=_CHANNEL_SCAN_PAGE_SIZE,
     )
 
@@ -228,6 +231,7 @@ def test_private_channel_listing_missing_scope_mentions_silent_skip() -> None:
         variant=SlackChannelVariant.PRIVATE,
         channel_types=["private_channel"],
         exclude_archived=None,
+        team_id=None,
         limit=_CHANNEL_SCAN_PAGE_SIZE,
     )
 
@@ -318,7 +322,7 @@ def test_private_channel_search_stops_at_the_bound() -> None:
     assert len(consumed) == _CHANNEL_SCAN_PAGE_LIMIT
     (message,) = _advisory_messages(output)
     assert "no private channel" in message
-    assert f"among the {_CHANNEL_SCAN_BOUND} scanned" in message
+    assert _SCAN_SCOPE in message
 
 
 def test_private_history_finds_a_private_channel_on_a_later_page() -> None:
@@ -344,6 +348,7 @@ def test_private_history_finds_a_private_channel_on_a_later_page() -> None:
         variant=SlackChannelVariant.PRIVATE,
         channel_types=["private_channel"],
         exclude_archived=True,
+        team_id=None,
         limit=_CHANNEL_SCAN_PAGE_SIZE,
     )
     gateway.fetch_channel_history.assert_called_once_with(
@@ -639,6 +644,179 @@ def test_user_profile_read_on_grid_passes_team_id() -> None:
     gateway.list_users.assert_called_once_with(limit=1, team_id="T1")
 
 
+def _grid_gateway() -> MagicMock:
+    """A Grid org gateway whose ``conversations.list`` fails without a
+    ``team_id``, as Slack does for an org-wide token."""
+    gateway = autospec_gateway()
+    gateway.check_auth.return_value = auth_response(enterprise_id="E123")
+    gateway.list_teams.side_effect = page_side_effect(
+        SlackTeamsPage(teams=[{"id": "T1"}])
+    )
+
+    def list_channels(**kwargs: Any) -> Any:
+        if kwargs.get("team_id") is None:
+            raise slack_error("missing_argument")
+        return iter([SlackChannelsPage(channels=[{"id": "C1", "name": "general"}])])
+
+    gateway.list_channels.side_effect = list_channels
+    return gateway
+
+
+@pytest.mark.parametrize(
+    "check_id",
+    [
+        "slack_public_channel_listing",
+        "slack_private_channel_listing",
+        "slack_message_history_read",
+    ],
+)
+def test_channel_checks_on_grid_pass_team_id(check_id: str) -> None:
+    """Verifies the channel checks list a workspace's channels on Grid, as
+    indexing does."""
+    gateway = _grid_gateway()
+    gateway.fetch_channel_history.side_effect = page_side_effect(
+        SlackHistoryPage(messages=[])
+    )
+
+    _run(check_id, _context(gateway))
+
+    assert gateway.list_channels.call_args.kwargs["team_id"] == "T1"
+
+
+def test_private_channel_listing_on_grid_scans_the_next_workspaces() -> None:
+    """Verifies that the bot's private channel in a later Grid workspace is
+    found when the first workspace has none."""
+    gateway = _grid_gateway()
+    gateway.list_teams.side_effect = page_side_effect(
+        SlackTeamsPage(teams=[{"id": "T1"}, {"id": "T2"}])
+    )
+
+    def list_channels(**kwargs: Any) -> Any:
+        channels = (
+            [{"id": "G2", "name": "secret"}] if kwargs.get("team_id") == "T2" else []
+        )
+        return iter([SlackChannelsPage(channels=channels)])
+
+    gateway.list_channels.side_effect = list_channels
+
+    output = _run("slack_private_channel_listing", _context(gateway))
+
+    assert output is not None
+    assert output.summary is not None
+    assert "secret" in output.summary
+    assert [
+        call.kwargs["team_id"] for call in gateway.list_channels.call_args_list
+    ] == [
+        "T1",
+        "T2",
+    ]
+
+
+def test_grid_workspace_lookup_follows_the_cursor_past_an_empty_page() -> None:
+    """Verifies that a workspace on a later ``auth.teams.list`` page is
+    scanned: an empty page can still point to a next page."""
+    gateway = _grid_gateway()
+    gateway.list_teams.side_effect = tracked_pages(
+        [
+            _empty_teams_page(next_cursor="next"),
+            SlackTeamsPage(teams=[{"id": "T2"}]),
+        ],
+        [],
+    )
+
+    def list_channels(**kwargs: Any) -> Any:
+        channels = (
+            [{"id": "G2", "name": "secret"}] if kwargs.get("team_id") == "T2" else []
+        )
+        return iter([SlackChannelsPage(channels=channels)])
+
+    gateway.list_channels.side_effect = list_channels
+
+    output = _run("slack_private_channel_listing", _context(gateway))
+
+    assert output is not None
+    assert output.summary == "Found private channel #secret"
+
+
+def _empty_teams_page(next_cursor: str = "") -> SlackTeamsPage:
+    return SlackTeamsPage(
+        teams=[], response_metadata=SlackResponseMetadata(next_cursor=next_cursor)
+    )
+
+
+# The checks that look up the Grid workspaces: a check that needs one
+# workspace, and the check that counts them.
+_WORKSPACE_LOOKUP_CHECK_IDS = [
+    "slack_private_channel_listing",
+    "slack_grid_workspace_listing",
+]
+
+
+@pytest.mark.parametrize("check_id", _WORKSPACE_LOOKUP_CHECK_IDS)
+def test_grid_workspace_lookup_beyond_its_page_bound_is_inconclusive(
+    check_id: str,
+) -> None:
+    """Verifies that a bounded lookup that found no workspace, while the last
+    page it read points to a next page, is not reported as an org without
+    workspaces, and does not read a page past its bound."""
+    gateway = _grid_gateway()
+    consumed: list[Any] = []
+    gateway.list_teams.side_effect = tracked_pages(
+        [_empty_teams_page(next_cursor="next") for _ in range(_TEAM_COUNT_PAGE_LIMIT)]
+        + [SlackTeamsPage(teams=[{"id": "T9"}])],
+        consumed,
+    )
+
+    with pytest.raises(InconclusiveValidationError, match="has more pages"):
+        _run(check_id, _context(gateway))
+    assert len(consumed) == _TEAM_COUNT_PAGE_LIMIT
+
+
+@pytest.mark.parametrize("check_id", _WORKSPACE_LOOKUP_CHECK_IDS)
+def test_grid_workspace_lookup_ending_on_an_empty_page_finds_no_workspace(
+    check_id: str,
+) -> None:
+    """Verifies that an empty last page without a cursor means that Slack
+    lists no workspace for the org."""
+    gateway = _grid_gateway()
+    gateway.list_teams.side_effect = tracked_pages(
+        [_empty_teams_page(next_cursor="next"), _empty_teams_page()], []
+    )
+
+    with pytest.raises(InconclusiveValidationError, match="no workspaces"):
+        _run(check_id, _context(gateway))
+
+
+def test_message_history_on_grid_samples_the_next_workspaces() -> None:
+    """Verifies that the public message sample scans the same Grid workspaces
+    as the listing check when the first workspace has no public channel."""
+    gateway = _grid_gateway()
+    gateway.list_teams.side_effect = page_side_effect(
+        SlackTeamsPage(teams=[{"id": "T1"}, {"id": "T2"}])
+    )
+
+    def list_channels(**kwargs: Any) -> Any:
+        channels = (
+            [{"id": "C2", "name": "later", "is_member": True}]
+            if kwargs.get("team_id") == "T2"
+            else []
+        )
+        return iter([SlackChannelsPage(channels=channels)])
+
+    gateway.list_channels.side_effect = list_channels
+    gateway.fetch_channel_history.side_effect = page_side_effect(
+        SlackHistoryPage(messages=[])
+    )
+
+    output = _run("slack_message_history_read", _context(gateway))
+
+    assert output is not None
+    assert output.summary == "Read #later; it has no messages"
+    gateway.fetch_channel_history.assert_called_once_with(
+        variant=SlackChannelVariant.PUBLIC, channel_id="C2", limit=1
+    )
+
+
 def test_user_profile_read_without_users_is_inconclusive() -> None:
     """Verifies an empty user page cannot pass: no profile was read."""
     gateway = autospec_gateway()
@@ -745,6 +923,7 @@ def test_perm_sync_channel_listing_missing_scope() -> None:
         variant=SlackChannelVariant.PUBLIC,
         channel_types=["public_channel"],
         exclude_archived=None,
+        team_id=None,
         limit=_CHANNEL_SCAN_PAGE_SIZE,
     )
 
@@ -1109,18 +1288,23 @@ def test_slack_registers_named_indexing_checks() -> None:
 
 
 _GRID_CHECK_IDS = ("slack_grid_workspace_listing", "slack_grid_public_channel_scoping")
+_ORG_ADMIN_CHECK_IDS = (
+    "slack_org_admin_token_auth",
+    "slack_org_private_channel_listing",
+)
 
 
 def _pop_off_grid_checks(
     results: list[CapabilityCheckResult],
     status_by_id: dict[str, CapabilityCheckStatus],
 ) -> None:
-    """Asserts the Grid-only checks do not apply off Grid, then drops them."""
+    """Asserts the Grid-only checks and the Org Admin checks do not apply off
+    Grid with a bot-only credential, then drops them."""
     not_applicable_ids = {
         result.check_id for result in results if not result.applicable
     }
-    assert not_applicable_ids == set(_GRID_CHECK_IDS)
-    for check_id in _GRID_CHECK_IDS:
+    assert not_applicable_ids == {*_GRID_CHECK_IDS, *_ORG_ADMIN_CHECK_IDS}
+    for check_id in (*_GRID_CHECK_IDS, *_ORG_ADMIN_CHECK_IDS):
         assert status_by_id.pop(check_id) == CapabilityCheckStatus.SKIPPED
 
 

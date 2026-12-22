@@ -26,7 +26,7 @@ const (
 	rdCurl = `curl -sS --max-time 30 https://example.com/ 2>&1; echo "rc=$?"`
 	rdPy   = `for p in /opt/onyx/python/bin/python3 /usr/local/bin/python3 /usr/bin/python3; do [ -x $p ] && exec $p -c 'import urllib.request; print(urllib.request.urlopen("https://pypi.org/", timeout=30).read().decode().strip())' 2>&1; done; echo no python`
 	rdNode = `node -e 'fetch("https://registry.npmjs.org/").then(r=>r.text()).then(t=>console.log(t.trim())).catch(e=>{console.log(String(e.cause||e));process.exit(1)})' 2>&1; echo "rc=$?"`
-	rdNSS  = `certutil -L -d sql:/home/sandbox/.pki/nssdb 2>&1 | grep -c craft-egress-ca; stat -c 'owner=%U' /home/sandbox/.pki/nssdb/cert9.db`
+	rdNSS  = `ls /home/onyx-browser 2>&1 | grep -c 'Permission denied'`
 	rdUser = `echo "uid=$(id -u) gid=$(id -g) home=$HOME user=$USER"; touch ws-probe && echo ws-ok; touch /tmp/probe && echo tmp-ok; touch /usr/local/share/ca-certificates/probe 2>/dev/null || echo ca-store-denied; pwd
 grep ' /tmp ' /proc/mounts | cut -d' ' -f3
 stat -c '%u:%g %a' /tmp/onyx /tmp/onyx/tool-results /tmp/onyx/artifacts | sort | uniq -c | sed 's/^ *//'
@@ -42,6 +42,9 @@ for d in tool-results artifacts; do touch /tmp/onyx/$d/p && rm /tmp/onyx/$d/p &&
 // Inputs: KVM_RD_IMAGE (the root drive image, Dockerfile.image), KVM_RD_DIR
 // (a work dir the agent container can mount), and the template build inputs
 // (KVM_AGENT_BIN, KVM_AGENT_IMAGE, KVM_DATA_DIR, KVM_ARTIFACTS_DIR).
+// KVM_RD_TEMPLATE_TAG (optional): the SANDBOX_FC_TEMPLATE value that
+// deployments of this drive use. The test fails when the API would not select
+// the built template with it (tplbuild.Selects).
 func TestRootfsDeliveryKVM(t *testing.T) {
 	e := loadEnv()
 	_ = newCommand(t, e)
@@ -174,11 +177,15 @@ func TestRootfsDeliveryKVM(t *testing.T) {
 	if tpl.GetCaFingerprint() != "" || !tpl.GetCompatible() {
 		t.Fatalf("template %v", tpl)
 	}
+	if want := os.Getenv("KVM_RD_TEMPLATE_TAG"); want != "" && !tplbuild.Selects(want, tpl.GetVersion()) {
+		t.Fatalf("template %s: SANDBOX_FC_TEMPLATE=%s does not select it (root drive source %s)",
+			tpl.GetVersion(), want, rf.Manifest.SourceImage.Ref)
+	}
 	v1 := createInit(tpl.GetVersion())
 	expect(v1, "curl, CA 1", rdCurl, "mitm-ok deployment-one example.com", true)
 	expect(v1, "python, CA 1", rdPy, "mitm-ok deployment-one pypi.org", true)
 	expect(v1, "node, CA 1", rdNode, "mitm-ok deployment-one registry.npmjs.org", true)
-	expect(v1, "NSS database", rdNSS, "1\nowner=sandbox", true)
+	expect(v1, "the browser user's NSS database is closed to commands", rdNSS, "1\n", true)
 	expect(v1, "curl again", rdCurl, "mitm-ok deployment-one", true)
 	sessionID := newUUID()
 	r, err := sd.Run(vmCtx(ctx, v1.id, v1.key), &sdpb.RunRequest{Command: &sdpb.Command{Argv: []string{"bash", "-c", rdUser}, SessionId: sessionID}})
@@ -215,7 +222,7 @@ func TestRootfsDeliveryKVM(t *testing.T) {
 	expect(v2, "VM 2 refuses CA 1", rdCurl, "mitm-ok", false)
 	mitm.SetCA(ca2)
 	expect(v2, "curl, CA 2", rdCurl, "mitm-ok deployment-two example.com", true)
-	expect(v2, "one egress CA in the stores", `grep -c BEGIN /usr/local/share/ca-certificates/craft-egress-ca.crt; `+rdNSS, "1\n1\nowner=sandbox", true)
+	expect(v2, "one egress CA in the anchor", `grep -c BEGIN /usr/local/share/ca-certificates/craft-egress-ca.crt`, "1\n", true)
 	stop(v2)
 	t.Logf("proxy answered %d HTTPS requests", mitm.Requests.Load())
 }

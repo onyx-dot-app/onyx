@@ -10,12 +10,15 @@ import json
 import threading
 from collections.abc import Generator
 from typing import Any, cast
+from unittest.mock import MagicMock
 
 import pytest
 from fastapi import Request
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from onyx.auth.schemas import UserCreate
+from onyx.auth.users import UserManager
 from onyx.configs.constants import (
     KV_ALLOW_RENAMED_ACCOUNT_CLAIM_KEY,
     KV_ALLOW_SAME_PROVIDER_SUBJECT_RELINK_KEY,
@@ -539,14 +542,61 @@ def test_audit_settings_default_to_the_categories_written_before() -> None:
     assert effective.audit_include_query_text is False
 
 
-@pytest.mark.parametrize("tier", [Tier.BUSINESS, Tier.COMMUNITY])
 def test_put_rejects_audit_settings_below_enterprise(
-    monkeypatch: pytest.MonkeyPatch, tier: Tier
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(security_api, "get_current_tier", lambda: tier)
+    monkeypatch.setattr(security_api, "get_current_tier", lambda: Tier.COMMUNITY)
 
     with pytest.raises(OnyxError) as exc_info:
         _put({"audit_include_query_text": True})
 
     assert exc_info.value.error_code == OnyxErrorCode.FEATURE_NOT_AVAILABLE
     assert _load_row_as_dict() is None
+
+
+# -----------------------------------------------------------------------------
+# PASSWORD_AUTH_ENABLED deploy-time pin
+# -----------------------------------------------------------------------------
+
+
+def test_password_auth_pin_wins_over_stored_override_and_refuses_signup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An admin-stored "on" cannot reopen password signup that the deployment
+    pinned off, and the DB-failure fallback keeps the pin too."""
+    _put({"password_auth_enabled": True})
+    monkeypatch.setattr(security_store._cfg, "PASSWORD_AUTH_ENABLED", False)
+    invalidate_security_cache(POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE)
+
+    assert security_store.get_security_settings().password_auth_enabled is False
+    assert _build_env_defaults().password_auth_enabled is False
+    user_create = UserCreate(
+        email="pinned-signup@example.com", password="Pinned-Pass-1!"
+    )
+    with pytest.raises(OnyxError) as exc_info:
+        asyncio.run(UserManager(MagicMock()).create(user_create, safe=True))
+    assert exc_info.value.error_code is OnyxErrorCode.REGISTRATION_DISABLED
+
+
+def test_put_rejects_password_auth_change_while_pinned(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(security_store._cfg, "PASSWORD_AUTH_ENABLED", False)
+
+    with pytest.raises(OnyxError) as exc_info:
+        _put({"password_auth_enabled": True})
+    assert exc_info.value.error_code is OnyxErrorCode.INSUFFICIENT_PERMISSIONS
+    assert _load_kv(KV_PASSWORD_AUTH_ENABLED_KEY) == "missing"
+    assert "password_auth_enabled" in get_pinned_fields_endpoint(_PLACEHOLDER_USER)
+
+
+def test_password_auth_pinned_off_keeps_other_saves_working(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The lockout guard is for admin edits; a pin is the operator's call."""
+    monkeypatch.setattr(security_store._cfg, "PASSWORD_AUTH_ENABLED", False)
+    _patch_enabled_providers(monkeypatch, [])
+
+    result = _put({"user_directory_admin_only": True})
+    assert result.user_directory_admin_only is True
+    assert result.password_auth_enabled is False

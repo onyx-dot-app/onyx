@@ -9,35 +9,40 @@ import {
   makeAccess,
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
-import { requestBody } from "@tests/setup/integrationTestUtils";
-import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
-import { useToolRequestUi } from "@/lib/chat/toolApprovals";
-import {
-  PENDING_QUESTION,
-  type ToolQuestionStatus,
-} from "@/lib/chat/toolQuestions";
-import {
-  PacketType,
-  type ConnectTarget,
-  type ToolQuestionRequest,
-} from "@/app/app/services/streamingModels";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { followChatStream } from "@/lib/chat/settleChatSession";
+import { useToolRequestUi } from "@/lib/chat/toolApprovals";
 import type { MemberIntegration } from "@/lib/integrations/types";
+import type {
+  ConnectTarget,
+  ToolQuestionRequest,
+} from "@/app/app/services/streamingModels";
+import {
+  keepUnsavedChrome,
+  unsavedChrome,
+} from "@/lib/chat/browser/chromeChoice";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import ToolConnectCard, {
+  ToolBrowserSwitchCard,
+} from "@/lib/timeline/chat/message/messageComponents/ToolConnectCard";
 
 jest.mock("@/lib/chat/settleChatSession", () => ({
   ...jest.requireActual("@/lib/chat/settleChatSession"),
   followChatStream: jest.fn(),
+  refreshChatSession: jest.fn(),
 }));
 jest.mock("@/lib/chat/sessionReadiness", () => ({
   fetchSettledChatSession: jest.fn(),
-  readChatSessionStatus: jest.fn(),
+  readChatSessionStatus: jest.fn().mockResolvedValue({ is_processing: false }),
   waitForChatResponseEnd: jest.fn(),
 }));
 
 const mockIntegrations: { current: MemberIntegration[] } = { current: [] };
 const mockReread: { current: () => void } = { current: () => {} };
 jest.mock("@/lib/integrations/hooks", () => ({
+  ...jest.requireActual<typeof import("@/lib/integrations/hooks")>(
+    "@/lib/integrations/hooks"
+  ),
   // The card reads the list again when `mockReread` runs, as after a sign-in.
   useMemberIntegrations: () => {
     const [, reread] = jest
@@ -56,115 +61,205 @@ jest.mock("@/lib/fetcher", () => ({
 }));
 // One function, as SWR gives: a new one each render would rerun the read.
 // As in SWR, a call with no read gives the cached list, also after a failure.
-const mockMutate = async (_key: string, read?: () => Promise<unknown>) =>
-  read ? read() : mockIntegrations.current;
+const mockMutate = jest.fn(
+  async (_key: string, read?: () => Promise<unknown>) =>
+    read ? read() : mockIntegrations.current
+);
 jest.mock("swr", () => ({
   ...jest.requireActual("swr"),
   useSWRConfig: () => ({ mutate: mockMutate }),
 }));
 
-const request: ToolQuestionRequest = {
-  type: PacketType.TOOL_QUESTION_REQUEST,
-  question_request_id: "connect-1",
-  tool_call_id: "call-1",
-  questions: [
-    {
-      id: "connect",
-      header: "Connect",
-      question: "Connect Linear to continue.",
-      options: [
-        { label: "Connect", description: "Sign in to Linear." },
-        { label: "Not now", description: "Continue without Linear." },
-      ],
-      multi_select: false,
-      connect: { integration_id: 1, name: "Linear" },
-    },
-  ],
-};
-
-function Harness({
-  ended,
-  connect,
-}: {
-  ended?: ToolQuestionStatus;
-  connect?: ConnectTarget;
-}) {
-  const status = useToolRequestUi((state) =>
-    state.localAnswers.get(request.question_request_id)
-  );
-  const [question] = request.questions;
-  return (
-    <ToolQuestionCard
-      question={{
-        turnIndex: 1,
-        request:
-          connect && question
-            ? { ...request, questions: [{ ...question, connect }] }
-            : request,
-        status: ended ?? status ?? PENDING_QUESTION,
-      }}
-    />
-  );
-}
-
-/** The answers that the card posted for the request. */
-function posted(fetchSpy: jest.SpyInstance): unknown {
-  return requestBody(
-    fetchSpy,
-    "POST",
-    "/api/chat/question-requests/connect-1/answers"
-  );
-}
-
-function answered() {
-  return jest.spyOn(global, "fetch").mockImplementation(
-    async () =>
-      new Response(
-        JSON.stringify({
-          question_request_id: "connect-1",
-          continuation: { stream_id: 900, response_ids: [82] },
-        }),
-        { status: 200 }
-      )
-  );
-}
-
+let fetchSpy: jest.SpyInstance;
 beforeEach(() => {
+  useToolRequestUi.setState({
+    submittingQuestions: new Set(),
+    questionErrors: new Map(),
+  });
   mockIntegrations.current = [makeMemberIntegration()];
   mockRead.current = async () => mockIntegrations.current;
-  useToolRequestUi.setState({
-    localStatuses: new Map(),
-    localAnswers: new Map(),
-    nudge: null,
-  });
   useChatSessionStore.setState({
     sessions: new Map(),
     currentSessionId: "session",
   });
   jest.mocked(followChatStream).mockReset();
+  fetchSpy = jest.spyOn(global, "fetch").mockImplementation(
+    async () =>
+      new Response(
+        JSON.stringify({
+          question_request_id: "offer-1",
+          answered_question_request_ids: ["offer-1"],
+          continuation: null,
+        }),
+        { status: 200 }
+      )
+  );
 });
 afterEach(() => jest.restoreAllMocks());
 
-test("a connect request shows the connect card, not the agent's options", async () => {
-  render(<Harness />);
-  expect(screen.getByText("Connect Linear to continue")).toBeInTheDocument();
+/** The card's visible title: the live region also announces its text. */
+function cardTitle(text: string): HTMLElement {
+  const [title, ...others] = screen
+    .getAllByText(text)
+    .filter((element) => !element.closest('[role="status"]'));
+  if (!title || others.length > 0) {
+    throw new Error(`Expected one visible title "${text}"`);
+  }
+  return title;
+}
+
+const LINEAR: ConnectTarget = {
+  integration_id: 1,
+  proactive: false,
+  name: "Linear",
+  needs_admin: false,
+  scopes: [],
+};
+
+function renderCard(target: ConnectTarget | "chrome" | "sandbox" = LINEAR) {
+  const browser = typeof target === "string";
+  const request: ToolQuestionRequest = {
+    type: "tool_question_request",
+    question_request_id: "offer-1",
+    tool_call_id: "call-1",
+    agent_name: null,
+    questions: [
+      {
+        id: browser ? "browser_switch" : "connect",
+        header: browser ? "Browser" : "Connect",
+        question: browser ? "Check the order." : `Connect ${target.name}?`,
+        options: [
+          { label: browser ? "Switch" : "Connect", description: "" },
+          { label: "Not now", description: "" },
+        ],
+        multi_select: false,
+        ...(browser ? { browser_switch: target } : { connect: target }),
+      },
+    ],
+  };
+  if (browser)
+    return render(<ToolBrowserSwitchCard request={request} target={target} />);
+  return render(<ToolConnectCard request={request} target={target} />);
+}
+
+/** The option labels of each answer that the card sent. */
+function sentAnswers(): string[][] {
+  return fetchSpy.mock.calls
+    .filter(([url]) => String(url).includes("/question-requests/offer-1/"))
+    .map(([, init]) =>
+      JSON.parse(String((init as RequestInit).body)).answers.map(
+        (answer: { option_labels: string[] }) => answer.option_labels
+      )
+    )
+    .flat();
+}
+
+const CONNECTED = {
+  status: {
+    state: "connected" as const,
+    reason: null,
+    uses_organization_connection: false,
+  },
+  access: makeAccess({ state: "connected", reason: null }),
+};
+
+test("the card answers Connect once it sees the sign-in", async () => {
+  renderCard();
+  expect(cardTitle("Onyx suggests connecting Linear")).toBeVisible();
   expect(
-    await screen.findByRole("button", { name: "Connect Linear" })
+    screen.getByText(
+      "Connect Linear to use it in this chat. The response goes on while you decide."
+    )
   ).toBeInTheDocument();
-  expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  await screen.findByRole("button", { name: "Connect Linear" });
+  expect(sentAnswers()).toEqual([]);
+  mockIntegrations.current = [makeMemberIntegration(CONNECTED)];
+  act(() => mockReread.current());
+  await waitFor(() => expect(sentAnswers()).toEqual([["Connect"]]));
 });
 
-test("a request that only an admin can fix offers no sign-in", async () => {
-  mockIntegrations.current = [
-    makeMemberIntegration({ access: makeAccess({ state: "turned_off" }) }),
-  ];
-  render(
-    <Harness
-      connect={{ integration_id: 1, name: "Linear", needs_admin: true }}
-    />
+test("an app that is connected when the card shows answers Connect on a click", async () => {
+  const user = setupUser();
+  mockIntegrations.current = [makeMemberIntegration(CONNECTED)];
+  renderCard();
+  const connect = await screen.findByRole("button", { name: "Connect" });
+  expect(sentAnswers()).toEqual([]);
+  await user.click(connect);
+  await waitFor(() => expect(sentAnswers()).toEqual([["Connect"]]));
+});
+
+test("Not now answers that the user did not connect the app", async () => {
+  const user = setupUser();
+  renderCard();
+  await user.click(await screen.findByRole("button", { name: "Not now" }));
+  await waitFor(() => expect(sentAnswers()).toEqual([["Not now"]]));
+});
+
+test("a refused answer shows its reason on the card", async () => {
+  const logged = jest.spyOn(console, "error").mockImplementation(() => {});
+  fetchSpy.mockImplementation(
+    async () =>
+      new Response(
+        JSON.stringify({ detail: "This chat does not use Linear" }),
+        {
+          status: 400,
+        }
+      )
   );
-  expect(screen.getByText("Linear needs an admin")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Not now" })).toBeInTheDocument();
+  renderCard();
+  await screen.findByRole("button", { name: "Connect Linear" });
+  mockIntegrations.current = [makeMemberIntegration(CONNECTED)];
+  act(() => mockReread.current());
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "This chat does not use Linear"
+  );
+  expect(logged).toHaveBeenCalled();
+});
+
+test("after a refused sign-in answer, Connect answers again", async () => {
+  jest.spyOn(console, "error").mockImplementation(() => {});
+  const accept = fetchSpy.getMockImplementation()!;
+  fetchSpy.mockImplementationOnce(
+    async () =>
+      new Response(JSON.stringify({ detail: "Another run is in progress" }), {
+        status: 400,
+      })
+  );
+  const user = setupUser();
+  renderCard();
+  await screen.findByRole("button", { name: "Connect Linear" });
+  mockIntegrations.current = [makeMemberIntegration(CONNECTED)];
+  act(() => mockReread.current());
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Another run is in progress"
+  );
+  fetchSpy.mockImplementation(accept);
+  await user.click(screen.getByRole("button", { name: "Connect" }));
+  await waitFor(() =>
+    expect(sentAnswers()).toEqual([["Connect"], ["Connect"]])
+  );
+});
+
+test("an offer that asks for more scopes names them", async () => {
+  renderCard({ ...LINEAR, scopes: ["issues:write", "comments:write"] });
+  await act(async () => {});
+  expect(
+    screen.getByText(
+      "Reconnect Linear so that it can also use: issues:write, comments:write. The response goes on while you decide."
+    )
+  ).toBeInTheDocument();
+});
+
+test("an offer of an app that only an admin can make available says so", async () => {
+  mockIntegrations.current = [
+    makeMemberIntegration({
+      access: makeAccess({ state: "not_available", reason: "no_access" }),
+    }),
+  ];
+  renderCard({ ...LINEAR, needs_admin: true });
+  expect(
+    screen.getByText("Ask your admin to make Linear available to you.")
+  ).toBeInTheDocument();
   // The status read that would show the sign-in button.
   await act(async () => {});
   expect(
@@ -172,235 +267,157 @@ test("a request that only an admin can fix offers no sign-in", async () => {
   ).not.toBeInTheDocument();
 });
 
-test("an admin card offers the sign-in once the integration needs only the user's", async () => {
-  // An admin turned it on again; the user's own sign-in is missing.
-  render(
-    <Harness
-      connect={{ integration_id: 1, name: "Linear", needs_admin: true }}
-    />
-  );
-  expect(
-    await screen.findByRole("button", { name: "Connect Linear" })
-  ).toBeInTheDocument();
-});
-
-test("a turned-off integration offers no Continue, though its sign-in works", async () => {
+test("an admin who manages an unavailable app gets Manage, not Ask your admin", async () => {
   mockIntegrations.current = [
     makeMemberIntegration({
-      status: { state: "connected", reason: null },
-      access: makeAccess({ state: "turned_off" }),
+      access: makeAccess({
+        state: "not_available",
+        reason: "no_access",
+        can_manage: true,
+      }),
     }),
   ];
-  render(
-    <Harness
-      connect={{ integration_id: 1, name: "Linear", needs_admin: true }}
-    />
+  renderCard({ ...LINEAR, needs_admin: true });
+  expect(await screen.findByRole("link", { name: "Manage" })).toHaveAttribute(
+    "href",
+    "/admin/integrations/1"
   );
-  await act(async () => {});
-  expect(screen.getByRole("button", { name: "Not now" })).toBeInTheDocument();
   expect(
-    screen.queryByRole("button", { name: "Continue" })
-  ).not.toBeInTheDocument();
+    screen.getByText("You manage Linear. Make it available in its settings.")
+  ).toBeInTheDocument();
 });
 
-/** The class that sets an Opal button's height. */
-function heightClass(button: HTMLElement): string | undefined {
-  return [...button.classList].find((name) => name.startsWith("h-"));
-}
-
-test("Connect has the height of Not now and the prominence of Continue", async () => {
-  render(<Harness />);
-  const connect = await screen.findByRole("button", { name: "Connect Linear" });
-  expect(heightClass(connect)).toBeDefined();
-  expect(heightClass(connect)).toBe(
-    heightClass(screen.getByRole("button", { name: "Not now" }))
-  );
-  expect(connect).toHaveAttribute("data-interactive-prominence", "primary");
-});
-
-test("Not now answers the request and follows the response", async () => {
-  const fetchSpy = answered();
-  const user = setupUser();
-  render(<Harness />);
-  await user.click(screen.getByRole("button", { name: "Not now" }));
-  await waitFor(() => expect(followChatStream).toHaveBeenCalled());
-  expect(posted(fetchSpy)).toEqual({
-    answers: [
-      { question_id: "connect", option_labels: ["Not now"], user_note: null },
-    ],
-  });
-  // The step says how the request ended, so the card shows nothing.
-  expect(screen.queryByTestId("tool-connect-card")).not.toBeInTheDocument();
-});
-
-test("the response continues once the integration becomes connected", async () => {
-  const fetchSpy = answered();
-  render(<Harness />);
-  await screen.findByRole("button", { name: "Connect Linear" });
-  // The status read after the card showed must land before the sign-in.
-  await act(async () => {});
+test("a shared sign-in that only an admin makes says so once and has no link", async () => {
   mockIntegrations.current = [
-    makeMemberIntegration({ status: { state: "connected", reason: null } }),
-  ];
-  act(() => mockReread.current());
-  await waitFor(() => expect(followChatStream).toHaveBeenCalledTimes(1));
-  expect(posted(fetchSpy)).toEqual({
-    answers: [
-      { question_id: "connect", option_labels: ["Connect"], user_note: null },
-    ],
-  });
-});
-
-test("a sign-in that already works waits for the user's Continue", async () => {
-  const fetchSpy = answered();
-  mockIntegrations.current = [
-    makeMemberIntegration({ status: { state: "connected", reason: null } }),
-  ];
-  const user = setupUser();
-  render(<Harness />);
-  const proceed = await screen.findByRole("button", { name: "Continue" });
-  expect(fetchSpy).not.toHaveBeenCalled();
-  await user.click(proceed);
-  await waitFor(() => expect(followChatStream).toHaveBeenCalledTimes(1));
-  expect(posted(fetchSpy)).toEqual({
-    answers: [
-      { question_id: "connect", option_labels: ["Connect"], user_note: null },
-    ],
-  });
-});
-
-test("a Continue that the server refuses reads the status again", async () => {
-  jest.spyOn(console, "error").mockImplementation(() => {});
-  jest.spyOn(global, "fetch").mockImplementation(
-    async () =>
-      new Response(JSON.stringify({ detail: "Linear is not connected" }), {
-        status: 400,
-      })
-  );
-  mockIntegrations.current = [
-    makeMemberIntegration({ status: { state: "connected", reason: null } }),
-  ];
-  const user = setupUser();
-  render(<Harness />);
-  const proceed = await screen.findByRole("button", { name: "Continue" });
-  // Only a new read shows that the sign-in stopped working.
-  mockRead.current = async () => {
-    mockIntegrations.current = [
-      makeMemberIntegration({
-        status: { state: "needs_reconnect", reason: "The sign-in expired." },
+    makeMemberIntegration({
+      auth_mode: "shared",
+      access: makeAccess({
+        state: "not_available",
+        reason: "organization_not_connected",
       }),
-    ];
-    return mockIntegrations.current;
-  };
-  await user.click(proceed);
+    }),
+  ];
+  renderCard({ ...LINEAR, needs_admin: true });
+  // The status read that would show the button's reason line.
+  await act(async () => {});
+  expect(
+    screen.getByText("Ask your admin to make Linear available to you.")
+  ).toBeInTheDocument();
+  expect(screen.queryByText("Ask your admin to fix this.")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Connect" })).toBeNull();
+});
+
+test("an offer to sign in again says Reconnect", async () => {
+  mockIntegrations.current = [
+    makeMemberIntegration({
+      access: makeAccess({ state: "not_connected", reason: "sign_in_expired" }),
+    }),
+  ];
+  renderCard();
   expect(
     await screen.findByRole("button", { name: "Reconnect Linear" })
+  ).toHaveTextContent("Reconnect");
+  expect(
+    screen.getByText(
+      "Reconnect Linear to use it in this chat. The response goes on while you decide."
+    )
   ).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
-  expect(screen.getByRole("alert")).toHaveTextContent(
-    "Linear is not connected"
-  );
-  expect(followChatStream).not.toHaveBeenCalled();
 });
 
-test("Not now does not wait for the status read after a refused Continue", async () => {
-  jest.spyOn(console, "error").mockImplementation(() => {});
-  jest.spyOn(global, "fetch").mockImplementation(
-    async () =>
-      new Response(JSON.stringify({ detail: "Linear is not connected" }), {
-        status: 400,
-      })
-  );
-  mockIntegrations.current = [
-    makeMemberIntegration({ status: { state: "connected", reason: null } }),
-  ];
-  const user = setupUser();
-  render(<Harness />);
-  const proceed = await screen.findByRole("button", { name: "Continue" });
-  // The read does not end.
-  mockRead.current = () => new Promise(() => {});
-  await user.click(proceed);
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Linear is not connected"
-  );
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Not now" })).toBeEnabled()
-  );
-});
-
-test("a sign-in that only an admin makes says so and has no link", async () => {
-  mockIntegrations.current = [makeMemberIntegration({ auth_mode: "shared" })];
-  render(<Harness />);
-  expect(await screen.findByText("Ask your admin")).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Connect" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Not now" })).toBeInTheDocument();
-});
-
-test("an integration that left the user's list links to its page", async () => {
+test("an app that left the user's list links to its page", async () => {
   mockIntegrations.current = [];
-  render(<Harness />);
+  renderCard();
   expect(await screen.findByRole("link", { name: "Connect" })).toHaveAttribute(
     "href",
     "/app/customize/integrations/1"
   );
 });
 
-test("a failed status read offers a retry, not a stale Continue", async () => {
-  mockIntegrations.current = [
-    makeMemberIntegration({ status: { state: "connected", reason: null } }),
-  ];
+test("a failed status read offers a retry", async () => {
   mockRead.current = async () => {
     throw new Error("offline");
   };
   const user = setupUser();
-  render(<Harness />);
+  renderCard();
   expect(
     await screen.findByText("Could not check the connection.")
   ).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
   mockRead.current = async () => mockIntegrations.current;
   await user.click(screen.getByRole("button", { name: "Try again" }));
   expect(
-    await screen.findByRole("button", { name: "Continue" })
+    await screen.findByRole("button", { name: "Connect Linear" })
   ).toBeInTheDocument();
 });
 
-test("a sign-in that lands while Not now is sent does not send Connect", async () => {
-  let finish: (response: Response) => void = () => {};
-  const fetchSpy = jest
-    .spyOn(global, "fetch")
-    .mockImplementation(
-      () => new Promise<Response>((resolve) => (finish = resolve))
-    );
+test.each([
+  ["chrome", "Switch and continue", "Switch", null],
+  ["sandbox", "Switch and continue", "Switch", "sandbox"],
+  ["chrome", "Not now", "Not now", "sandbox"],
+] as const)("%s offer sends %s once", async (target, name, label, saved) => {
   const user = setupUser();
-  render(<Harness />);
-  await screen.findByRole("button", { name: "Connect Linear" });
-  await act(async () => {});
-  await user.click(screen.getByRole("button", { name: "Not now" }));
-  mockIntegrations.current = [
-    makeMemberIntegration({ status: { state: "connected", reason: null } }),
-  ];
-  act(() => mockReread.current());
-  await act(async () => {});
-  expect(fetchSpy).toHaveBeenCalledTimes(1);
-  await act(async () =>
-    finish(
-      new Response(
-        JSON.stringify({
-          question_request_id: "connect-1",
-          continuation: null,
-        }),
-        { status: 200 }
-      )
+  mockMutate.mockClear();
+  keepUnsavedChrome("session", "sandbox");
+  renderCard(target);
+  expect(
+    cardTitle(
+      target === "chrome"
+        ? "Onyx wants to use your Chrome"
+        : "Onyx wants to use the sandbox browser"
     )
-  );
+  ).toBeVisible();
+  expect(screen.getByText("Check the order.")).toBeVisible();
+  await user.click(screen.getByRole("button", { name }));
+  expect(sentAnswers()).toEqual([[label]]);
+  expect(
+    JSON.parse(fetchSpy.mock.calls[0][1].body).answers[0].question_id
+  ).toBe("browser_switch");
+  expect(unsavedChrome("session")).toBe(saved);
+  expect(
+    mockMutate.mock.calls.some(
+      ([key]) => key === SWR_KEYS.chatChromeBrowser("session")
+    )
+  ).toBe(label === "Switch");
 });
 
-test("a request that ended shows no card and reads no integration statuses", async () => {
-  const read = jest.fn(async () => mockIntegrations.current);
-  mockRead.current = read;
-  const { container } = render(<Harness ended={{ kind: "cancelled" }} />);
-  expect(container).toBeEmptyDOMElement();
-  await act(async () => {});
-  expect(read).not.toHaveBeenCalled();
+test("a failed switch preserves the choice and allows a single retry", async () => {
+  const user = setupUser();
+  jest.spyOn(console, "error").mockImplementation(() => {});
+  keepUnsavedChrome("session", "sandbox");
+  fetchSpy.mockResolvedValueOnce(
+    new Response(JSON.stringify({ detail: "Chrome disconnected" }), {
+      status: 400,
+    })
+  );
+  const button = () =>
+    screen.getByRole("button", { name: "Switch and continue" });
+  const first = renderCard("chrome");
+  await user.click(button());
+  first.unmount();
+  const retry = renderCard("chrome");
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Chrome disconnected"
+  );
+  expect(unsavedChrome("session")).toBe("sandbox");
+  const { promise, resolve } = Promise.withResolvers<Response>();
+  fetchSpy.mockReturnValueOnce(promise);
+  await user.click(button());
+  retry.unmount();
+  renderCard("chrome");
+  expect(button()).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Not now" }));
+  resolve(new Response(JSON.stringify({ continuation: null })));
+  await waitFor(() => expect(unsavedChrome("session")).toBeNull());
+  expect(sentAnswers()).toEqual([["Switch"], ["Switch"]]);
+});
+
+test("an expired offer cannot discard a saved choice", async () => {
+  const user = setupUser();
+  keepUnsavedChrome("session", "sandbox");
+  fetchSpy.mockResolvedValueOnce(new Response("{}", { status: 409 }));
+  renderCard("chrome");
+  await user.click(screen.getByRole("button", { name: "Switch and continue" }));
+  expect(useToolRequestUi.getState().localAnswers.get("offer-1")?.kind).toBe(
+    "closed"
+  );
+  expect(unsavedChrome("session")).toBe("sandbox");
 });

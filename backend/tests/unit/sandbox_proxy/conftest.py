@@ -30,13 +30,14 @@ from mitmproxy.tools.dump import DumpMaster
 
 from onyx.cache.interface import CacheBackend
 from onyx.db.enums import ActionPolicy, IntegrationKind
-from onyx.external_apps.matching.engine import (
+from onyx.integrations.models import UsableIntegrationIds
+from onyx.sandbox_proxy import destination_policy
+from onyx.sandbox_proxy.credential_injection import CredentialResolver
+from onyx.sandbox_proxy.matching import (
     AllMatchedActions,
     GatedTarget,
     MatchedAction,
 )
-from onyx.integrations.models import ApiShape, UsableIntegrationIds
-from onyx.sandbox_proxy.credential_injection import CredentialResolver
 from onyx.sandbox_proxy.models import InjectionContext
 from onyx.sandbox_proxy.request_evaluator import RequestEvaluator
 from onyx.sandbox_proxy.resolvers.mcp_matching import (
@@ -242,7 +243,7 @@ def make_matched_actions(
     description: str = "Post a message to a channel or conversation.",
     payload: dict[str, Any] | None = None,
     policy: ActionPolicy = ActionPolicy.ASK,
-    external_app_id: int = 42,
+    integration_id: int = 42,
     app_name: str = "Slack",
 ) -> AllMatchedActions:
     """Factory for single-action `AllMatchedActions` test rows."""
@@ -256,10 +257,9 @@ def make_matched_actions(
             ),
         ),
         target=GatedTarget(
-            integration_id=external_app_id,
+            integration_id=integration_id,
             kind=IntegrationKind.API,
             app_name=app_name,
-            api_shape=ApiShape.PRESET,
         ),
         payload=payload if payload is not None else {},
     )
@@ -388,3 +388,11 @@ def bind_same_port(first: str, second: str) -> tuple[socket.socket, socket.socke
     finally:
         for sock in rejected:
             sock.close()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_onyx_addresses(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each test resolves the Onyx hosts with its own DNS stub."""
+    monkeypatch.setattr(
+        destination_policy, "onyx_addresses", destination_policy.OnyxAddresses()
+    )

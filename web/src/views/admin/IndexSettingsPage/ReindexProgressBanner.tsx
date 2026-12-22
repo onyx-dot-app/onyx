@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReindexProgress } from "@onyx-ai/shared/api";
 import { useTranslations } from "next-intl";
 import { cn, markdown } from "@opal/utils";
 import type { IconFunctionComponent } from "@opal/types";
@@ -21,7 +22,6 @@ import {
 } from "@opal/icons";
 import ReindexErrorsModal from "@/views/admin/IndexSettingsPage/ReindexErrorsModal";
 import { useReindexProgress } from "@/lib/searchSettings/hooks";
-import type { ReindexProgress } from "@/lib/searchSettings/types";
 
 interface ReindexProgressBannerProps {
   secondaryModelName?: string;

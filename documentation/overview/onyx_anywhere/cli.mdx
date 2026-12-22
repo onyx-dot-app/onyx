@@ -4,11 +4,12 @@ description: "Interact with Onyx from the command line"
 icon: "terminal"
 ---
 
-<img src="/assets/overview/cli/cli_hero.webp" alt="Onyx CLI terminal interface" />
+<img
+  src="/assets/overview/cli/cli_hero.webp"
+  alt="Onyx CLI terminal interface"
+/>
 
-The Onyx CLI is a terminal interface for chatting with your Onyx Agents and searching your knowledge base.
-It provides an interactive chat TUI for people and non-interactive commands for scripts and AI coding agents.
-The CLI is available on all editions.
+The Onyx CLI is a terminal interface for chatting with your Onyx Agents and searching your knowledge base. It provides an interactive chat TUI for people and non-interactive commands for scripts and AI coding agents. The CLI is available on all editions.
 
 ## Installation
 
@@ -30,8 +31,7 @@ pip install onyx-cli
 
 ### Standalone Binaries
 
-Standalone binaries for Linux, macOS, and Windows (amd64 and arm64)
-are attached to each [`cli/v*` GitHub release](https://github.com/onyx-dot-app/onyx/releases?q=cli%2Fv).
+Standalone binaries for Linux, macOS, and Windows (amd64 and arm64) are attached to each [`cli/v*` GitHub release](https://github.com/onyx-dot-app/onyx/releases?q=cli%2Fv).
 
 ### Build from Source
 
@@ -52,29 +52,34 @@ Launch the interactive chat TUI — on first run it guides you through setup:
 onyx-cli chat
 ```
 
-This prompts for your Onyx server URL and personal access token (PAT), tests the connection,
-and saves config to `~/.config/onyx-cli/config.json` (or `$XDG_CONFIG_HOME/onyx-cli/config.json` if set).
-To reconfigure later, use the `/configure` slash command inside the TUI.
+This prompts for your Onyx server URL and personal access token (PAT), tests the connection, and saves config to `~/.config/onyx-cli/config.json` (or `$XDG_CONFIG_HOME/onyx-cli/config.json` if set). To reconfigure later, use the `/configure` slash command inside the TUI.
 
 ### Generating an Access Token
 
-Navigate to **Settings > 3rd Party Access > Access Tokens** (`/app/settings/third-party-access`)
-and select **New Access Token** to create an access token for the CLI.
+Navigate to **Settings > 3rd Party Access > Access Tokens** (`/app/settings/third-party-access`) and select **New Access Token** to create an access token for the CLI.
 
 <Note>
   On Onyx Cloud, access tokens require an active paid subscription.
 </Note>
 
-<img src="/assets/overview/cli/access_tokens.webp" alt="The Access Tokens section in Settings > 3rd Party Access" width="600" />
+<img
+  src="/assets/overview/cli/access_tokens.webp"
+  alt="The Access Tokens section in Settings > 3rd Party Access"
+  width="600"
+/>
 
-<img src="/assets/overview/cli/create_access_token.webp" alt="Create Access Token modal with token name and expiration options" width="500" />
+<img
+  src="/assets/overview/cli/create_access_token.webp"
+  alt="Create Access Token modal with token name and expiration options"
+  width="500"
+/>
 
 ### Environment Variables
 
 Environment variables override config file values.
 
 | Variable | Required | Description |
-|----------|----------|-------------|
+| --- | --- | --- |
 | `ONYX_SERVER_URL` | No | Server base URL (default: `https://cloud.onyx.app`) |
 | `ONYX_API_PREFIX` | No | API path prefix (default: `/api`) |
 | `ONYX_PAT` | No | Personal access token for authentication (required if no config file) |
@@ -92,7 +97,7 @@ onyx-cli validate-config
 ## Commands
 
 | Command | Description |
-|---------|-------------|
+| --- | --- |
 | `onyx-cli chat` | Launch the interactive chat TUI (includes first-time setup) |
 | `onyx-cli ask` | Ask a one-shot question (non-interactive) |
 | `onyx-cli search` | Search company knowledge and return ranked documents |
@@ -113,16 +118,14 @@ Use `--version` to print the client and server versions, and `--debug` for verbo
 onyx-cli chat
 ```
 
-Use `--agent-id` or `--agent-name` to start the session with a specific Agent,
-and `--no-stream-markdown` to turn off progressive Markdown rendering.
+Use `--agent-id` or `--agent-name` to start the session with a specific Agent, and `--no-stream-markdown` to turn off progressive Markdown rendering.
 
 #### Tool approvals
 
-Some tool calls need your approval before they run, for example an MCP Action with the **Ask** policy.
-The chat shows a card with the tool name and its arguments. The request waits until you decide. It has no time limit.
+Some tool calls need your approval before they run, for example an MCP Action with the **Ask** policy. The chat shows a card with the tool name and its arguments. The request waits until you decide. It has no time limit.
 
 | Key | Action |
-|-----|--------|
+| --- | --- |
 | `y` | Approve once |
 | `a` | Approve for this chat, or for this command on a VM command's request. A request that asks each time has no `a`. |
 | `n` | Reject |
@@ -132,40 +135,25 @@ The chat shows a card with the tool name and its arguments. The request waits un
 
 The card shows at most 10 arguments and shortens long values. Press `d` to read every argument before you decide.
 
-The shortcuts work when the input is empty. After the decision, the card changes to a one-line record: **Approved**,
-**Approved for this chat**, **Approved for this command**, **Not approved**, **Disabled**, or **No longer waiting**.
-When the server continues the response, the chat shows the rest of it.
+The shortcuts work when the input is empty. After the decision, the card changes to a one-line record: **Approved**, **Approved for this chat**, **Approved for this command**, **Not approved**, **Disabled**, or **No longer waiting**. When the server continues the response, the chat shows the rest of it.
 
-While a request waits, the response is paused on the server. A paused response cannot be stopped,
-so `Escape` and `Ctrl+C` do nothing to it; decide each request instead.
-If you stop a running response while a request is open, Onyx rejects the request, and the record shows **Not approved**.
-You can quit the chat and decide later: if you open the session with `/resume`,
-the chat shows the response with its card. If you send a message while the response waits, Onyx refuses it:
-the chat keeps your message as a draft and shows the card. If the connection to a running response drops,
-the chat connects to it again.
+While a request waits, the response is paused on the server. A paused response cannot be stopped, so `Escape` and `Ctrl+C` do nothing to it; decide each request instead. If you stop a running response while a request is open, Onyx rejects the request, and the record shows **Not approved**. You can quit the chat and decide later: if you open the session with `/resume`, the chat shows the response with its card. If you send a message while the response waits, Onyx refuses it: the chat keeps your message as a draft and shows the card. If the connection to a running response drops, the chat connects to it again.
 
-A request from a background agent names the agent, for example `triage wants to run Create issue`.
-It does not pause the chat: you can send messages while it waits, and its card stays after the response ends or stops.
-After you decide, the chat shows the outcome and the agent's later requests.
+A request from a background agent names the agent, for example `triage wants to run Create issue`. It does not pause the chat: you can send messages while it waits, and its card stays after the response ends or stops. After you decide, the chat shows the outcome and the agent's later requests.
 
 #### Questions from the Agent
 
-The Agent can ask you 1 to 4 questions when your answer changes its work.
-The chat shows a card that asks each question in turn, with its choices and an **Other** row.
-The response waits until you answer. It has no time limit.
+The Agent can ask you 1 to 4 questions when your answer changes its work. The chat shows a card that asks each question in turn, with its choices and an **Other** row. The response waits until you answer. It has no time limit.
 
 | Key | Action |
-|-----|--------|
+| --- | --- |
 | `Up` / `Down`, `Enter` | Select and confirm a choice |
 | Type a choice's number, `Enter` | Choose that choice |
 | `Enter` on **Other** | Type your own answer in the input, then press `Enter` |
 | Type a reply, `Enter` | Answer every question of the response with your reply |
 | `Escape` | Go back from **Other** to the choices |
 
-After the last question, the chat sends your answers, and the card changes to a record of them.
-A reply that you type shows as your message under the record. If a tool call of the response also waits for approval,
-decide it first. If you stop a running response before you answer, the record shows **Not answered**. As with approvals,
-a waiting response cannot be stopped, and `/resume` shows the card again.
+After the last question, the chat sends your answers, and the card changes to a record of them. A reply that you type shows as your message under the record. If a tool call of the response also waits for approval, decide it first. If you stop a running response before you answer, the record shows **Not answered**. As with approvals, a waiting response cannot be stopped, and `/resume` shows the card again.
 
 ### One-Shot Questions
 
@@ -182,7 +170,7 @@ onyx-cli ask --agent-id 5 "Summarize our Q4 roadmap"
 ```
 
 | Flag | Description |
-|------|-------------|
+| --- | --- |
 | `--agent-id <int>` | Agent ID to use (overrides default) |
 | `--agent-name <string>` | Agent name to use (exact or unique substring) |
 | `--json` | Output NDJSON events instead of plain text |
@@ -193,15 +181,7 @@ onyx-cli ask --agent-id 5 "Summarize our Q4 roadmap"
 | `--questions <answer>` | Answer to the Agent's questions when `ask` cannot prompt: `fail` (default) or `skip` |
 
 When a tool call needs approval and stderr is a terminal, `ask` shows the request on stderr and prompts: `[y]
-approve once / [a] approve for this chat / [d] show all arguments / [N] reject`.
-The request shows at most 10 arguments and shortens long values. Answer `d` to show every argument in full,
-then answer the prompt again. If the server ends the request first,
-for example because the program that made the call ended, the prompt ends and `ask` shows the outcome.
-`ask` ignores input that you typed before the prompt showed. When the response continues after the answers,
-`ask` follows it and prints the rest of the answer. It does not print again the text, tool,
-or search lines that it already printed. If you interrupt `ask` at a prompt while the response waits,
-`ask` exits with code `11` without a decision. The request keeps waiting, and you can decide it in another client,
-for example with `/resume` in `onyx-cli chat`. An interrupt while the response still runs stops it.
+approve once / [a] approve for this chat / [d] show all arguments / [N] reject`. The request shows at most 10 arguments and shortens long values. Answer `d` to show every argument in full, then answer the prompt again. If the server ends the request first, for example because the program that made the call ended, the prompt ends and `ask` shows the outcome. `ask` ignores input that you typed before the prompt showed. When the response continues after the answers, `ask` follows it and prints the rest of the answer. It does not print again the text, tool, or search lines that it already printed. If you interrupt `ask` at a prompt while the response waits, `ask` exits with code `11` without a decision. The request keeps waiting, and you can decide it in another client, for example with `/resume` in `onyx-cli chat`. An interrupt while the response still runs stops it.
 
 Without a terminal, in CI, or with `--json`, `ask` does not wait for input. It uses `--approve` instead:
 
@@ -211,8 +191,7 @@ Without a terminal, in CI, or with `--json`, `ask` does not wait for input. It u
 
 If you set `--approve`, `ask` uses it on a terminal too.
 
-When the Agent asks questions and stderr is a terminal, `ask` shows each question with its numbered choices on stderr.
-Then it prompts for the answer. For a question with three choices, the prompt is:
+When the Agent asks questions and stderr is a terminal, `ask` shows each question with its numbered choices on stderr. Then it prompts for the answer. For a question with three choices, the prompt is:
 
 ```text
 [1-3] choose an option / type your own answer / [Enter] no answer
@@ -220,8 +199,7 @@ Then it prompts for the answer. For a question with three choices, the prompt is
 
 Type a number to choose, or type your own answer. An empty answer tells the Agent that you have no answer.
 
-Without a terminal, in CI, or with `--json`, `ask` uses `--questions` instead.
-Both values tell the Agent that no one can answer, so it continues with its own judgment:
+Without a terminal, in CI, or with `--json`, `ask` uses `--questions` instead. Both values tell the Agent that no one can answer, so it continues with its own judgment:
 
 - `fail` prints the rest of the answer and exits with code `12`.
 - `skip` prints the rest of the answer and exits normally.
@@ -239,7 +217,7 @@ onyx-cli search --document-set "Engineering Wiki" "on-call runbook"
 ```
 
 | Flag | Description |
-|------|-------------|
+| --- | --- |
 | `--source <list>` | Filter by source type (comma-separated, such as `slack,google_drive`) |
 | `--document-set <name>` | Filter by Document Set name (repeat the flag for more than one) |
 | `--days <int>` | Only return results from the last N days |
@@ -272,8 +250,7 @@ onyx-cli document-sets
 onyx-cli document-sets --json
 ```
 
-Prints the IDs, names, and descriptions of the Document Sets you can search.
-Use the names with `onyx-cli search --document-set`.
+Prints the IDs, names, and descriptions of the Document Sets you can search. Use the names with `onyx-cli search --document-set`.
 
 ### Serve over SSH
 
@@ -287,8 +264,7 @@ Users connect with `ssh your-host -p 2222` and paste their own personal access t
 
 ### Self-Hosted Deployment
 
-The `deploy` command group installs and manages a self-hosted Docker Compose deployment of Onyx — a guided installer
-plus `upgrade`, `status`, `logs`, `stop`, and `uninstall` commands:
+The `deploy` command group installs and manages a self-hosted Docker Compose deployment of Onyx — a guided installer plus `upgrade`, `status`, `logs`, `stop`, and `uninstall` commands:
 
 ```shell
 onyx-cli deploy install
@@ -301,7 +277,7 @@ onyx-cli deploy install
 ## Slash Commands (Interactive TUI)
 
 | Command | Description |
-|---------|-------------|
+| --- | --- |
 | `/help` | Show help message |
 | `/clear` or `/new` | Clear chat and start a new session |
 | `/agent` | List and switch Agents (by ID or name) |
@@ -316,9 +292,7 @@ onyx-cli deploy install
 
 ## Using as an AI Coding Assistant Skill
 
-The Onyx CLI can be used as a tool by AI coding assistants (such as Claude Code and Cursor)
-to query your knowledge base directly from within your development environment.
-Install the bundled skill file into your project so your coding agent can discover the CLI:
+The Onyx CLI can be used as a tool by AI coding assistants (such as Claude Code and Cursor) to query your knowledge base directly from within your development environment. Install the bundled skill file into your project so your coding agent can discover the CLI:
 
 ```shell
 onyx-cli install-skill
@@ -326,10 +300,7 @@ onyx-cli install-skill --global
 onyx-cli install-skill --agent claude-code
 ```
 
-The skill is written to `.agents/skills/onyx-cli/`. Use `--global` to install it in your home directory,
-`--copy` to copy files instead of symlinking, and `--agent` to target a specific agent's skill directory.
-You can also read it in the Onyx repository at
-[`cli/internal/embedded/SKILL.md`](https://github.com/onyx-dot-app/onyx/blob/main/cli/internal/embedded/SKILL.md).
+The skill is written to `.agents/skills/onyx-cli/`. Use `--global` to install it in your home directory, `--copy` to copy files instead of symlinking, and `--agent` to target a specific agent's skill directory. You can also read it in the Onyx repository at [`cli/internal/embedded/SKILL.md`](https://github.com/onyx-dot-app/onyx/blob/main/cli/internal/embedded/SKILL.md).
 
 ### When the skill is invoked
 
@@ -343,18 +314,11 @@ It is **not** used for general programming questions or questions about code in 
 
 ### Non-interactive behavior
 
-When the CLI runs without a terminal, for example from an AI agent or a pipe,
-it prints results to stdout and progress to stderr, uses no ANSI codes or prompts,
-and truncates long `ask` output at 50000 bytes (use `--max-output 0` to disable). Exit codes identify the failure:
-`3` not configured, `4` authentication failed, `5` server unreachable, `6` rate limited,
-`10` a tool call needed approval and `ask --approve=fail` rejected it,
-`11` `ask` was interrupted at an approval or question prompt and the request still waits,
-`12` the Agent asked questions and `ask --questions=fail` answered that no one can answer.
+When the CLI runs without a terminal, for example from an AI agent or a pipe, it prints results to stdout and progress to stderr, uses no ANSI codes or prompts, and truncates long `ask` output at 50000 bytes (use `--max-output 0` to disable). Exit codes identify the failure: `3` not configured, `4` authentication failed, `5` server unreachable, `6` rate limited, `10` a tool call needed approval and `ask --approve=fail` rejected it, `11` `ask` was interrupted at an approval or question prompt and the request still waits, `12` the Agent asked questions and `ask --questions=fail` answered that no one can answer.
 
 ### Configuration for agents
 
-Run `onyx-cli chat` once to complete first-time setup, or set environment variables,
-which override the config file and are useful for CI/CD or sandboxed environments:
+Run `onyx-cli chat` once to complete first-time setup, or set environment variables, which override the config file and are useful for CI/CD or sandboxed environments:
 
 ```shell
 export ONYX_SERVER_URL="https://your-onyx-server.com"
@@ -370,7 +334,7 @@ onyx-cli ask --json "List all active API integrations"
 ```
 
 | Event Type | Description |
-|------------|-------------|
+| --- | --- |
 | `message_delta` | Content token — concatenate all `content` fields for the full answer |
 | `stop` | Stream complete. With `stop_reason` `awaiting_user`, the response waits for the user, and its later events follow after them |
 | `error` | Error with `error` message field |
@@ -384,7 +348,7 @@ onyx-cli ask --json "List all active API integrations"
 ## Keyboard Shortcuts
 
 | Key | Action |
-|-----|--------|
+| --- | --- |
 | `Enter` | Send message |
 | `Escape`, `Ctrl+C` | Cancel current generation |
 | `y` / `a` / `n` | Approve once / approve for this chat or command / reject a tool call |

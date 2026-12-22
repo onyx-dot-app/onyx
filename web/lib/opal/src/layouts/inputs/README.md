@@ -31,6 +31,7 @@ Stacks title, description, input, error, and sub-description vertically.
 | `tag`             | `TagProps`                       | —       | Tag rendered beside the title                                                                                        |
 | `description`     | `string \| RichStr`              | —       | Section description                                                                                                  |
 | `subDescription`  | `string \| RichStr`              | —       | Text below the input                                                                                                 |
+| `mutedTitle`      | `boolean`                        | `false` | A small muted title (`secondary-body`, `text-03`), as on a row that shows a saved value                             |
 | `rightChildren`   | `string \| RichStr \| ReactNode` | —       | Right of the title row. Text or markdown renders as secondary text; any other node (e.g. a button) renders as given  |
 | `suffix`          | `"optional" \| string`           | —       | Suffix after the title                                                                                               |
 | `error`           | `string \| RichStr`              | —       | A red message under the input, for inputs outside Formik. Wins over `warning` and the Formik message.                |
@@ -66,8 +67,8 @@ Disable a labeled input on its row, not on the input or with a `Disabled` wrappe
 <InputHorizontal
   title="Search Mode"
   withLabel
-  disabled={!businessTier}
-  disabledTooltip="Available on the Business plan"
+  disabled={!enterpriseTier}
+  disabledTooltip="Available on the Enterprise plan"
 >
   <InputSwitch checked={enabled} onCheckedChange={save} />
 </InputHorizontal>

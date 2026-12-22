@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import useSWR from "swr";
-import { useNavigation } from "@opal/navigation";
 import {
   ConfirmationModalLayout,
   Content,
@@ -38,7 +37,6 @@ import { errorHandlingFetcher } from "@/lib/fetcher";
 import { getSourceMetadata } from "@/lib/connectors/utils";
 import { ValidSources } from "@/lib/connectors/types/source";
 import useFilter from "@/hooks/useFilter";
-import { useCloudSubscription } from "@/hooks/useCloudSubscription";
 import useFederatedOAuthStatus from "@/hooks/useFederatedOAuthStatus";
 import OAuthProviderConnections from "@/sections/oauth-provider/OAuthProviderConnections";
 import { PATModal, usePATCreation } from "@/views/settings/PATModal";
@@ -48,12 +46,10 @@ import type { PAT, PatScopeOption } from "@/views/settings/types";
 
 function PersonalAccessTokensSection() {
   const t = useTranslations("settings");
-  const navigation = useNavigation();
   const { permissions } = useUser();
   const [tokenToDelete, setTokenToDelete] = useState<PAT | null>(null);
   const revokeModal = useCreateModal();
 
-  const canCreateTokens = useCloudSubscription();
   const canCreatePAT = hasPermission(
     permissions,
     Permission.CREATE_USER_API_KEYS
@@ -75,11 +71,9 @@ function PersonalAccessTokensSection() {
 
   const { data: allScopeOptions = [], error: scopeOptionsError } = useSWR<
     PatScopeOption[]
-  >(
-    showTokensSection && canCreateTokens ? SWR_KEYS.userPatScopes : null,
-    errorHandlingFetcher,
-    { fallbackData: [] }
-  );
+  >(showTokensSection ? SWR_KEYS.userPatScopes : null, errorHandlingFetcher, {
+    fallbackData: [],
+  });
   const { tier: currentTier, appName } = useSettings();
   const scopeOptions = useMemo(
     () =>
@@ -206,151 +200,133 @@ function PersonalAccessTokensSection() {
           title={t("apiKeys.section.title")}
           width="full"
         />
-        {canCreateTokens ? (
-          <Card border="solid" padding={1} rounding={4}>
-            <Section alignItems="start" height="fit">
-              <Section gap={0}>
-                <Section flexDirection="row" padding={1} gap={2}>
-                  {pats.length === 0 ? (
-                    <Section
-                      padding={2}
-                      alignItems="start"
-                      data-testid="access-token-list-status"
-                    >
-                      <Text as="p" font="secondary-body" color="text-03">
-                        {isLoading
-                          ? t("apiKeys.list.loading")
-                          : t("apiKeys.list.empty")}
-                      </Text>
-                    </Section>
-                  ) : (
-                    <InputTypeIn
-                      placeholder={t("apiKeys.list.searchPlaceholder")}
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      icon="search"
-                      variant="internal"
-                    />
-                  )}
-                  <div className="shrink-0">
-                    <Button
-                      rightIcon={SvgPlusCircle}
-                      prominence="internal"
-                      interaction={
-                        tokenCreation.showCreateModal ? "active" : "rest"
-                      }
-                      onClick={tokenCreation.openTokenModal}
-                      disabled={!canCreatePAT}
-                      tooltip={
-                        !canCreatePAT
-                          ? t("apiKeys.list.noPermissionTooltip")
-                          : undefined
-                      }
-                    >
-                      {t("apiKeys.list.newTokenButton")}
-                    </Button>
-                  </div>
-                </Section>
+        <Card border="solid" padding={1} rounding={4}>
+          <Section alignItems="start" height="fit">
+            <Section gap={0}>
+              <Section flexDirection="row" padding={1} gap={2}>
+                {pats.length === 0 ? (
+                  <Section
+                    padding={2}
+                    alignItems="start"
+                    data-testid="access-token-list-status"
+                  >
+                    <Text as="p" font="secondary-body" color="text-03">
+                      {isLoading
+                        ? t("apiKeys.list.loading")
+                        : t("apiKeys.list.empty")}
+                    </Text>
+                  </Section>
+                ) : (
+                  <InputTypeIn
+                    placeholder={t("apiKeys.list.searchPlaceholder")}
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    icon="search"
+                    variant="internal"
+                  />
+                )}
+                <div className="shrink-0">
+                  <Button
+                    rightIcon={SvgPlusCircle}
+                    prominence="internal"
+                    interaction={
+                      tokenCreation.showCreateModal ? "active" : "rest"
+                    }
+                    onClick={tokenCreation.openTokenModal}
+                    disabled={!canCreatePAT}
+                    tooltip={
+                      !canCreatePAT
+                        ? t("apiKeys.list.noPermissionTooltip")
+                        : undefined
+                    }
+                  >
+                    {t("apiKeys.list.newTokenButton")}
+                  </Button>
+                </div>
+              </Section>
 
-                <Section gap={1}>
-                  {filteredPats.map((pat) => {
-                    const now = new Date();
-                    const createdDate = new Date(pat.created_at);
-                    const daysSinceCreation = Math.floor(
-                      (now.getTime() - createdDate.getTime()) /
+              <Section gap={1}>
+                {filteredPats.map((pat) => {
+                  const now = new Date();
+                  const createdDate = new Date(pat.created_at);
+                  const daysSinceCreation = Math.floor(
+                    (now.getTime() - createdDate.getTime()) /
+                      (1000 * 60 * 60 * 24)
+                  );
+
+                  let expiryText = t("apiKeys.list.neverExpires");
+                  if (pat.expires_at) {
+                    const expiresDate = new Date(pat.expires_at);
+                    const daysUntilExpiry = Math.ceil(
+                      (expiresDate.getTime() - now.getTime()) /
                         (1000 * 60 * 60 * 24)
                     );
-
-                    let expiryText = t("apiKeys.list.neverExpires");
-                    if (pat.expires_at) {
-                      const expiresDate = new Date(pat.expires_at);
-                      const daysUntilExpiry = Math.ceil(
-                        (expiresDate.getTime() - now.getTime()) /
-                          (1000 * 60 * 60 * 24)
-                      );
-                      expiryText = t("apiKeys.list.expiresIn", {
-                        count: daysUntilExpiry,
-                      });
-                    }
-
-                    const scopeText =
-                      pat.scopes === null
-                        ? t("apiKeys.createModal.permissions.fullAccessOption")
-                        : pat.scopes
-                            .map((scope) => scopeLabels.get(scope) ?? scope)
-                            .join(", ");
-
-                    const createdText =
-                      daysSinceCreation === 0
-                        ? t("apiKeys.list.createdToday")
-                        : t("apiKeys.list.createdDaysAgo", {
-                            count: daysSinceCreation,
-                          });
-
-                    const middleText = t("apiKeys.list.middleText", {
-                      created: createdText,
-                      expiry: expiryText,
-                      scope: scopeText,
+                    expiryText = t("apiKeys.list.expiresIn", {
+                      count: daysUntilExpiry,
                     });
+                  }
 
-                    return (
-                      <AttachmentItemButton
-                        key={pat.id}
-                        presentational
-                        prominence="secondary"
-                        icon={SvgKey}
-                        title={pat.name}
-                        description={pat.token_display}
-                        centerChildren={
-                          <Section alignItems="end">
-                            <Text
-                              as="p"
-                              font="secondary-body"
-                              color="text-03"
-                              maxLines={1}
-                            >
-                              {middleText}
-                            </Text>
-                          </Section>
-                        }
-                        rightChildren={
-                          <Button
-                            icon={SvgTrash}
-                            onClick={() => {
-                              setTokenToDelete(pat);
-                              revokeModal.toggle(true);
-                            }}
-                            prominence="tertiary"
-                            size="sm"
-                            aria-label={t("apiKeys.list.deleteTokenAriaLabel", {
-                              name: pat.name,
-                            })}
-                          />
-                        }
-                      />
-                    );
-                  })}
-                </Section>
+                  const scopeText =
+                    pat.scopes === null
+                      ? t("apiKeys.createModal.permissions.fullAccessOption")
+                      : pat.scopes
+                          .map((scope) => scopeLabels.get(scope) ?? scope)
+                          .join(", ");
+
+                  const createdText =
+                    daysSinceCreation === 0
+                      ? t("apiKeys.list.createdToday")
+                      : t("apiKeys.list.createdDaysAgo", {
+                          count: daysSinceCreation,
+                        });
+
+                  const middleText = t("apiKeys.list.middleText", {
+                    created: createdText,
+                    expiry: expiryText,
+                    scope: scopeText,
+                  });
+
+                  return (
+                    <AttachmentItemButton
+                      key={pat.id}
+                      presentational
+                      prominence="secondary"
+                      icon={SvgKey}
+                      title={pat.name}
+                      description={pat.token_display}
+                      centerChildren={
+                        <Section alignItems="end">
+                          <Text
+                            as="p"
+                            font="secondary-body"
+                            color="text-03"
+                            maxLines={1}
+                          >
+                            {middleText}
+                          </Text>
+                        </Section>
+                      }
+                      rightChildren={
+                        <Button
+                          icon={SvgTrash}
+                          onClick={() => {
+                            setTokenToDelete(pat);
+                            revokeModal.toggle(true);
+                          }}
+                          prominence="tertiary"
+                          size="sm"
+                          aria-label={t("apiKeys.list.deleteTokenAriaLabel", {
+                            name: pat.name,
+                          })}
+                        />
+                      }
+                    />
+                  );
+                })}
               </Section>
             </Section>
-          </Card>
-        ) : (
-          <Card border="solid" rounding={4}>
-            <Section alignItems="start" height="fit">
-              <Section flexDirection="row" justifyContent="between">
-                <Text as="p" font="secondary-body" color="text-03">
-                  {t("apiKeys.upsell.description")}
-                </Text>
-                <Button
-                  prominence="secondary"
-                  {...navigation.linkTo("/admin/billing")}
-                >
-                  {t("apiKeys.upsell.upgradeButton")}
-                </Button>
-              </Section>
-            </Section>
-          </Card>
-        )}
+          </Section>
+        </Card>
       </Section>
     </>
   );

@@ -74,7 +74,9 @@ carries the drop, reject and invalid counts.
   entry points in `chat/process_message.py`. `telemetry_query` wraps the search
   API and the EE search stream. A 4xx `OnyxError`, which includes a query that
   a query-processing hook rejects, sends no event, except the codes in
-  `_COUNTED_CLIENT_ERRORS` (rate, seat and subscription limits).
+  `_COUNTED_CLIENT_ERRORS` (rate, seat and subscription limits) and
+  `CREDENTIAL_INVALID` caused by a `ClassifiedLLMError`. The latter counts
+  as a failed query from the model provider.
   `chat/errors.py:chat_error` sets the private `StreamingError._from_llm` on
   LLM provider failures, so `QueryObservation.error_packet` reports
   `error_source=llm` and `llm_provider` for them. In a chat turn,

@@ -3,10 +3,15 @@ import { User } from "@/lib/types";
 import { getCurrentUserSS } from "@/lib/users/svcSS";
 import { getAuthTypeMetadataSS, getAuthUrlSS } from "@/lib/auth/svcSS";
 import { AuthTypeMetadata } from "@/lib/auth/types";
-import { validateInternalRedirect } from "@/lib/auth/utils";
+import {
+  showsPlaygroundCard,
+  validateInternalRedirect,
+} from "@/lib/auth/utils";
 import { SSO_AUTO_REDIRECT_PARAM } from "@/lib/auth/paths";
 import type { Route } from "next";
 import AuthFlowContainer from "@/components/auth/AuthFlowContainer";
+import PlaygroundSignInCard from "@/sections/auth/playground/PlaygroundSignInCard";
+import PlaygroundSignInForm from "@/sections/auth/playground/PlaygroundSignInForm";
 import LoginPage from "./LoginPage";
 
 export interface PageProps {
@@ -72,6 +77,18 @@ export default async function Page(props: PageProps) {
     } catch (e) {
       console.log(`Some fetch failed for the login page - ${e}`);
     }
+  }
+
+  if (showsPlaygroundCard(authTypeMetadata)) {
+    return (
+      <PlaygroundSignInCard>
+        <PlaygroundSignInForm
+          authUrl={authUrl}
+          nextUrl={nextUrl}
+          verified={verified}
+        />
+      </PlaygroundSignInCard>
+    );
   }
 
   return (

@@ -11,6 +11,7 @@ import pytest
 from onyx.agents.models import MessageDelivery, RunStatus
 from onyx.chat.models import PendingChatMessage
 from onyx.configs.constants import MessageType
+from onyx.integrations.models import ActionSettings
 from onyx.llm.override_models import LLMOverride
 from onyx.server.query_and_chat.models import (
     ChatSessionCreationRequest,
@@ -21,7 +22,7 @@ from onyx.server.query_and_chat.models import (
 )
 from onyx.tools.constants import SEND_MESSAGE_TOOL_NAME, SPAWN_AGENT_TOOL_NAME
 from onyx.tools.models import ToolOptions
-from onyx.tools.tool_name import normalize_external_tool_name
+from onyx.tools.tool_name import model_tool_name
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.integration_rows import link_persona
@@ -29,13 +30,13 @@ from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.integration import IntegrationManager
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
 from tests.integration.common_utils.managers.mock_llm import (
-    MockLLMManager,
     MockLLMScript,
     requires_code_mode,
 )
 from tests.integration.common_utils.managers.persona import PersonaManager
 from tests.integration.common_utils.test_models import DATestUser
 from tests.integration.mock_services.mock_llm_server.models import (
+    RecordedRequest,
     Reply,
     RequestConditions,
     ToolCall,
@@ -329,8 +330,11 @@ def test_background_agent_result_wakes_the_idle_chat(
         Reply(text=child_result, pause_after_first_chunk=child_task),
         conditions=RequestConditions(prompt_contains=[child_task]),
     )
-    chosen = MockLLMManager.create(
-        mock_llm.api_base, admin_user, model_name=CHOSEN_MODEL, make_default=False
+    chosen = LLMProviderManager.create(
+        admin_user,
+        api_base=mock_llm.api_base,
+        default_model_name=CHOSEN_MODEL,
+        set_as_default=False,
     )
     session = ChatSessionManager.create(user_performing_action=admin_user)
     try:
@@ -569,7 +573,6 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
     enabled, blocked = "Queued with the tool", "Queued without the tool"
     created = IntegrationManager.create(
         {
-            "for_organization": True,
             "name": f"options-{nonce}",
             "description": "Ping a service",
             "auth_mode": "none",
@@ -601,9 +604,14 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
         admin_user,
     )
     integration_id = created.id
-    tool_name = normalize_external_tool_name(f"custom__{integration_id}__ping")
+    [ping_id] = [
+        action.id
+        for action in IntegrationManager.get_actions(integration_id, admin_user).actions
+        if action.key == "ping"
+    ]
+    tool_name = model_tool_name(f"options-{nonce}", "ping")
     persona = PersonaManager.create(tool_ids=[], user_performing_action=admin_user)
-    link_persona(persona.id, integration_id, {})
+    link_persona(persona.id, integration_id, ActionSettings())
     mock_llm.conversation(
         nonce,
         Reply(text="Answer without the tool."),
@@ -636,7 +644,7 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
                     {
                         "type": "integration",
                         "integration_id": integration_id,
-                        "actions": ["ping"],
+                        "action_ids": [ping_id],
                     }
                 ],
                 "Answer with the tool.",
@@ -661,11 +669,28 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
     finally:
         assert PersonaManager.delete(persona, user_performing_action=admin_user)
         IntegrationManager.delete(integration_id, admin_user).raise_for_status()
-    assert [
-        tool_name in request.tools
-        or "tool_search(" in json.dumps(request.body.get("tools", []))
-        for request in mock_llm.requests_in(nonce)
-    ] == [False, True, False]
+    namespace = model_tool_name(f"options-{nonce}", "").removesuffix("__")
+
+    def offers_tool(request: RecordedRequest) -> bool:
+        # Code mode defers integration functions: the last namespace list
+        # that names the integration says whether the turn has it.
+        offered = tool_name in request.tools
+        heading = ""
+        for message in request.messages:
+            if message.role == "tool":
+                continue
+            for line in message.content.splitlines():
+                if line.endswith("namespaces:"):
+                    heading = line
+                elif line == f"- {namespace}" or line.startswith(f"- {namespace}: "):
+                    offered = not heading.startswith("Removed")
+        return offered
+
+    assert [offers_tool(request) for request in mock_llm.requests_in(nonce)] == [
+        False,
+        True,
+        False,
+    ]
 
 
 @pytest.fixture

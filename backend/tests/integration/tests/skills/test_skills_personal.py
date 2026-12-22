@@ -12,7 +12,7 @@ import io
 import zipfile
 from uuid import UUID, uuid4
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.db.enums import SkillSharePermission
@@ -190,11 +190,11 @@ def test_other_user_cannot_mutate_personal_skill(
     skill = SkillManager.create_personal(basic_user, name=name)
 
     new_bundle = build_minimal_bundle(name)
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.replace_personal_bundle(skill, new_bundle, other_basic_user)
     assert exc_info.value.response.status_code == 404
 
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.delete_personal(skill, other_basic_user)
     assert exc_info.value.response.status_code == 404
 
@@ -207,7 +207,7 @@ def test_create_personal_skill_rejects_the_onyx_name_and_takes_a_built_in_name(
     slack = SkillManager.create_personal(basic_user, name="slack")
     try:
         assert slack.name == "slack"
-        with pytest.raises(httpx.HTTPStatusError) as exc_info:
+        with pytest.raises(httpx2.HTTPStatusError) as exc_info:
             SkillManager.create_personal(basic_user, name="onyx")
         response = exc_info.value.response
         assert response.status_code == 400
@@ -360,7 +360,7 @@ def test_owner_can_toggle_personal_skill(
     assert own[0].enabled is False
 
     assert name not in _user_custom_names(other_basic_user)
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.set_enabled(skill, other_basic_user, True)
     assert exc_info.value.response.status_code == 404
 

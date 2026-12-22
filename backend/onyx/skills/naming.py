@@ -109,6 +109,16 @@ def skill_folder(name: str) -> str:
     return name.replace(_SEPARATOR, _FOLDER_SEPARATOR)
 
 
+def skill_name_path(name: str) -> str:
+    """The name as a ``/``-separated path, such as ``acme/plan`` for
+    ``acme:plan``. Each segment is a valid Agent Skills name."""
+    return name.replace(_SEPARATOR, "/")
+
+
+def skill_name_from_path(path: str) -> str:
+    return path.replace("/", _SEPARATOR)
+
+
 def _address(segments: Iterable[str], source: str | None = None) -> SkillAddress:
     name = _SEPARATOR.join(segments)
     return SkillAddress(name=name, folder=skill_folder(name), source=source)
@@ -122,6 +132,12 @@ def built_in_skill_address(
     if not skill_path:
         return _address((ONYX_NAMESPACE, built_in_name))
     return _address((ONYX_NAMESPACE, built_in_name, skill_name))
+
+
+def built_in_agent_address(built_in_name: str, agent_name: str) -> str:
+    """``onyx:<built-in>:<agent>``, the name of an agent definition that a
+    built-in ships."""
+    return _SEPARATOR.join((ONYX_NAMESPACE, built_in_name, agent_name))
 
 
 def _source(state: UserPluginState) -> tuple[str, str]:

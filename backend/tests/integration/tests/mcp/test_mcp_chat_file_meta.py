@@ -79,7 +79,7 @@ def test_mcp_call_meta_has_the_chats_files_when_the_server_wants_them(
         link_persona(
             persona.id,
             connected_mcp_server.integration_id,
-            only_actions(["echo_meta"]),
+            only_actions(connected_mcp_server.integration_id, ["echo_meta"]),
         )
         chat_session = ChatSessionManager.create(
             persona_id=persona.id, user_performing_action=admin_user
@@ -125,15 +125,16 @@ def _assert_meta(
 
     tool_result = requests[-1].tool_result("call_meta")
     assert tool_result is not None
-    meta = json.loads(tool_result)["tool_result"]
+    # echo_meta returns a string, which FastMCP also sends as structured
+    # content; the model reads either form.
+    payload = json.loads(tool_result)
+    echoed = payload.get("tool_result", payload.get("structured_content"))
+    meta = json.loads(echoed) if isinstance(echoed, str) else echoed
+    assert isinstance(meta, dict)
     if sends_chat_file_ids:
-        assert meta == {
-            "onyx": {
-                "chat_session_id": str(chat_session_id),
-                "files": [
-                    {"file_id": file_id, "filename": "notes.txt", "source": "chat"}
-                ],
-            }
+        assert meta["onyx"] == {
+            "chat_session_id": str(chat_session_id),
+            "files": [{"file_id": file_id, "filename": "notes.txt", "source": "chat"}],
         }
     else:
         assert "onyx" not in meta

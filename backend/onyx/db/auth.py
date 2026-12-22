@@ -11,18 +11,27 @@ from sqlalchemy.future import select
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import ANONYMOUS_USER_EMAIL, NO_AUTH_PLACEHOLDER_USER_EMAIL
-from onyx.db.api_key import get_api_key_email_pattern
-from onyx.db.engine.async_sql_engine import (
-    get_async_session,
-    get_async_session_context_manager,
-)
+from onyx.db.api_key_email import api_key_email_clause
+from onyx.db.engine.async_sql_engine import get_async_session_context_manager
 from onyx.db.enums import AccountType, Permission
 from onyx.db.models import AccessToken, OAuthAccount, User
+from onyx.db.permissions import holds_granted_permission
 from onyx.utils.variable_functionality import (
     fetch_versioned_implementation_with_fallback,
 )
+from shared_configs.contextvars import get_optional_tenant_id
 
 T = TypeVar("T", bound=tuple[Any, ...])
+
+
+async def lock_user_for_password_change(
+    db_session: AsyncSession, user_id: UUID
+) -> str | None:
+    """Lock the user before their PATs and return the current email, if present."""
+    users = User.__table__.c
+    return await db_session.scalar(
+        select(users.email).where(users.id == user_id).with_for_update()
+    )
 
 
 async def reload_user_oidc_expiry(db_session: AsyncSession, user: User) -> None:
@@ -54,9 +63,7 @@ def _add_live_user_count_where_clause(
     - System users (anonymous user, no-auth placeholder)
     - External permission users (unless only_admin_users is True)
     """
-    select_stmt = select_stmt.where(
-        ~User.email.endswith(get_api_key_email_pattern())  # ty: ignore[invalid-argument-type]
-    )
+    select_stmt = select_stmt.where(~api_key_email_clause(User.__table__.c.email))
 
     select_stmt = select_stmt.where(
         User.email != ANONYMOUS_USER_EMAIL  # ty: ignore[invalid-argument-type]
@@ -67,9 +74,7 @@ def _add_live_user_count_where_clause(
 
     if only_admin_users:
         return select_stmt.where(
-            User.effective_permissions.contains(
-                [Permission.FULL_ADMIN_PANEL_ACCESS.value]
-            )
+            holds_granted_permission(User.id, Permission.FULL_ADMIN_PANEL_ACCESS)
         )
 
     return select_stmt.where(
@@ -78,28 +83,14 @@ def _add_live_user_count_where_clause(
 
 
 def get_live_user_emails(db_session: Session) -> set[str]:
-    """The emails of the users ``get_live_users_count`` counts."""
+    """The emails of the live users: no API keys, system users or users
+    pulled in from external connectors."""
     select_stmt = _add_live_user_count_where_clause(
         # User.email is mistyped by ty, breaking the select() overload match.
         select(User.email),  # ty: ignore[no-matching-overload]
         False,
     )
     return set(db_session.scalars(select_stmt))
-
-
-def get_live_users_count(db_session: Session) -> int:
-    """
-    Returns the number of users in the system.
-    This does NOT include invited users, "users" pulled in
-    from external connectors, or API keys.
-    """
-    count_stmt = func.count(User.id)  # ty: ignore[invalid-argument-type]
-    select_stmt = select(count_stmt)
-    select_stmt_w_filters = _add_live_user_count_where_clause(select_stmt, False)
-    user_count = db_session.scalar(select_stmt_w_filters)
-    if user_count is None:
-        raise RuntimeError("Was not able to fetch the user count.")
-    return user_count
 
 
 async def get_user_count(only_admin_users: bool = False) -> int:
@@ -113,14 +104,26 @@ async def get_user_count(only_admin_users: bool = False) -> int:
         return user_count
 
 
+async def get_auth_session() -> AsyncGenerator[AsyncSession, None]:
+    # FastAPI Users constructs its user manager before login or registration
+    # resolves a workspace. An unbound session cannot issue SQL. The manager
+    # binds its user database once it resolves the workspace.
+    if get_optional_tenant_id() is None:
+        async with AsyncSession(expire_on_commit=False) as session:
+            yield session
+        return
+    async with get_async_session_context_manager() as session:
+        yield session
+
+
 async def get_user_db(
-    session: AsyncSession = Depends(get_async_session),
+    session: AsyncSession = Depends(get_auth_session),
 ) -> AsyncGenerator[SQLAlchemyUserDatabase, None]:
     yield SQLAlchemyUserDatabase(session, User, OAuthAccount)
 
 
 async def get_access_token_db(
-    session: AsyncSession = Depends(get_async_session),
+    session: AsyncSession = Depends(get_auth_session),
 ) -> AsyncGenerator[SQLAlchemyAccessTokenDatabase, None]:
     yield SQLAlchemyAccessTokenDatabase(session, AccessToken)
 

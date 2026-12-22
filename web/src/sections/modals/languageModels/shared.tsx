@@ -328,7 +328,7 @@ export function ModelAccessField() {
   const { agents } = useAgents();
   const { data: userGroups, isLoading: userGroupsIsLoading } = useUserGroups();
   const { data: usersData } = useUsers({ includeApiKeys: false });
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
 
   const adminCount = usersData?.accepted.filter((u) => u.is_admin).length ?? 0;
 
@@ -337,7 +337,7 @@ export function ModelAccessField() {
   const selectedAgentIds = formikProps.values.personas ?? [];
 
   const groupOptions =
-    businessTier && !userGroupsIsLoading && userGroups
+    enterpriseTier && !userGroupsIsLoading && userGroups
       ? userGroups.map((g) => ({
           value: `${GROUP_PREFIX}${g.id}`,
           title: g.name,
@@ -1073,6 +1073,8 @@ export function AddModelInput({ existingNames, onAdd }: AddModelInputProps) {
 }
 
 export interface ModelSelectionFieldProps {
+  /** A fixed endpoint accepts one chat model, or none for an image deployment. */
+  fixedChatModel?: string | null;
   shouldShowAutoUpdateToggle: boolean;
   /** Fetches the provider's models, which the list merges in (keeping the
    *  admin's edits) unless the fetch was cancelled. */
@@ -1094,7 +1096,13 @@ export function ModelSelectionField(props: ModelSelectionFieldProps) {
   return (
     <ModelSelectionList
       {...props}
-      models={values.model_configurations}
+      models={
+        props.fixedChatModel === undefined
+          ? values.model_configurations
+          : values.model_configurations.filter(
+              (model) => model.name === props.fixedChatModel
+            )
+      }
       providerId={values.id}
       imageModelChanges={values.image_model_changes}
       imageModelCandidates={values.image_model_candidates}
@@ -1120,6 +1128,7 @@ interface ModelSelectionListProps extends ModelSelectionFieldProps {
 /** The Models list. It reads the form only through its props, so it must
  *  not call `useFormikContext`. */
 const ModelSelectionList = React.memo(function ModelSelectionList({
+  fixedChatModel,
   shouldShowAutoUpdateToggle,
   onRefetch,
   onAddModel,
@@ -1275,16 +1284,18 @@ const ModelSelectionList = React.memo(function ModelSelectionList({
         description={description ?? t("models.field.description")}
         actions={
           <Section flexDirection="row" gap={0}>
-            <Button
-              disabled={!hasAnyModel}
-              prominence="tertiary"
-              size="md"
-              onClick={handleToggleSelectAll}
-            >
-              {allSelected
-                ? t("models.deselectAllButton.label")
-                : t("models.selectAllButton.label")}
-            </Button>
+            {fixedChatModel === undefined && (
+              <Button
+                disabled={!hasAnyModel}
+                prominence="tertiary"
+                size="md"
+                onClick={handleToggleSelectAll}
+              >
+                {allSelected
+                  ? t("models.deselectAllButton.label")
+                  : t("models.selectAllButton.label")}
+              </Button>
+            )}
             {refetch && (
               <RefetchButton
                 onRefetch={refetch}

@@ -156,7 +156,7 @@ def test_beat_backs_off_a_failing_pair_and_a_manual_sync_does_not(
     attempt_id = perm_tasks.try_creating_permissions_sync_task(
         MagicMock(), just_failed.id, TEST_TENANT_ID
     )
-    assert attempt_id is not None
+    assert isinstance(attempt_id, int)
     mark_doc_permission_sync_attempt_in_progress(attempt_id, db_session)
     complete_doc_permission_sync_attempt(
         db_session, attempt_id, total_docs_synced=0, docs_with_permission_errors=0

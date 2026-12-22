@@ -60,16 +60,6 @@ def test_residual_excludes_pre_batch_total_stages() -> None:
     assert residual.total_duration_ms == 900
 
 
-def test_residual_clamps_at_zero_when_components_exceed_total() -> None:
-    snaps = [
-        _snap(IndexAttemptStage.VECTOR_DB_WRITE, 5000),
-        _snap(IndexAttemptStage.BATCH_TOTAL, 1000),
-    ]
-    residual = synthesize_unaccounted(snaps)
-    assert residual is not None
-    assert residual.total_duration_ms == 0
-
-
 def test_residual_none_without_batch_total() -> None:
     snaps = [_snap(IndexAttemptStage.VECTOR_DB_WRITE, 100)]
     assert synthesize_unaccounted(snaps) is None
@@ -116,7 +106,7 @@ def test_residual_uses_component_totals_not_averages() -> None:
     assert residual.avg_duration_ms == 500 / 4
 
 
-def test_warn_log_fires_when_components_exceed_total(monkeypatch) -> None:
+def test_excess_components_clamp_residual_to_zero_and_warn(monkeypatch) -> None:
     import onyx.server.documents.models as models_module
 
     calls: list[tuple] = []

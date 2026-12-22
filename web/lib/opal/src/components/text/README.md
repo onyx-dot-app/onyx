@@ -198,3 +198,11 @@ Rules of thumb:
 - `RichNodes` is accepted **only** by `Text` and `TextButton` children. Props typed `string | RichStr`
   (`title`, `description`, `tooltip`, …) must stay plain-string-derivable for truncation and
   aria labels, so do not widen them.
+
+## Block markdown via `CompactMarkdown`
+
+`CompactMarkdown` renders sanitized block markdown (paragraphs, lists, tables, code) at compact
+sizes. Its `components` prop overrides the renderer of one element. `MarkdownLink` is the
+default link renderer: an app path or anchor goes through the router, and an `http(s)` URL
+opens in a new tab. An `a` override can return `<MarkdownLink {...props} />` for the links it
+does not handle itself.

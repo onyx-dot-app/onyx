@@ -11,11 +11,7 @@ from onyx.server.settings.tier_order import TIER_RANK, tier_at_least
 
 class TestTierOrdering:
     def test_rank_is_strictly_increasing(self) -> None:
-        assert (
-            TIER_RANK[Tier.COMMUNITY]
-            < TIER_RANK[Tier.BUSINESS]
-            < TIER_RANK[Tier.ENTERPRISE]
-        )
+        assert TIER_RANK[Tier.COMMUNITY] < TIER_RANK[Tier.ENTERPRISE]
 
     @pytest.mark.parametrize("tier", list(Tier))
     def test_reflexive(self, tier: Tier) -> None:
@@ -24,13 +20,8 @@ class TestTierOrdering:
     @pytest.mark.parametrize(
         "current,required,expected",
         [
-            (Tier.COMMUNITY, Tier.BUSINESS, False),
             (Tier.COMMUNITY, Tier.ENTERPRISE, False),
-            (Tier.BUSINESS, Tier.COMMUNITY, True),
-            (Tier.BUSINESS, Tier.BUSINESS, True),
-            (Tier.BUSINESS, Tier.ENTERPRISE, False),
             (Tier.ENTERPRISE, Tier.COMMUNITY, True),
-            (Tier.ENTERPRISE, Tier.BUSINESS, True),
             (Tier.ENTERPRISE, Tier.ENTERPRISE, True),
         ],
     )
@@ -41,20 +32,9 @@ class TestTierOrdering:
 
 
 class TestTierGateLongestPrefix:
-    def test_longest_prefix_wins_for_scim_under_enterprise_settings(self) -> None:
-        # /admin/enterprise-settings/scim is ENTERPRISE, while
-        # /admin/enterprise-settings (its parent) is BUSINESS — the
-        # nested SCIM path must resolve to ENTERPRISE.
-        assert _required_tier("/admin/enterprise-settings/scim/token") == (
-            Tier.ENTERPRISE
-        )
-
-    def test_business_path_resolves(self) -> None:
-        assert _required_tier("/admin/query-history/start-export") == Tier.BUSINESS
-
-    def test_gateway_requires_business_tier(self) -> None:
-        assert PATH_PREFIX_MIN_TIER[GATEWAY_PATH_PREFIX] is Tier.BUSINESS
-        assert _required_tier("/gateway/v1/models") is Tier.BUSINESS
+    def test_gateway_requires_enterprise_tier(self) -> None:
+        assert PATH_PREFIX_MIN_TIER[GATEWAY_PATH_PREFIX] is Tier.ENTERPRISE
+        assert _required_tier("/gateway/v1/models") is Tier.ENTERPRISE
 
     def test_enterprise_path_resolves(self) -> None:
         assert _required_tier("/admin/hooks/123") == Tier.ENTERPRISE

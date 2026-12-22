@@ -47,6 +47,7 @@ import {
   UserKnowledgeFilePacket,
 } from "@/app/app/types";
 import { StreamStopReason } from "@/lib/search/types";
+import { chatSendTarget, MOCK_CHAT_OPTIONS } from "@/lib/dev/chatPolicy";
 import { createChatSession, endIncognitoSession } from "@/app/app/services/lib";
 import {
   getFinalLLM,
@@ -115,8 +116,6 @@ const SYSTEM_MESSAGE_ID = -3;
 export interface OnSubmitProps extends ComposedMessage {
   currentMessageFiles: ProjectFile[];
 
-  deepResearch: boolean;
-
   messageIdToResend?: number;
   queryOverride?: string;
   isSeededChat?: boolean;
@@ -125,6 +124,14 @@ export interface OnSubmitProps extends ComposedMessage {
   additionalContext?: string;
   /** When 2+ models, triggers multi-model parallel generation via backend. */
   selectedModels?: SelectedModel[];
+  /**
+   * Text from outside the composer, such as a visual's message: the send
+   * leaves the composer as it is, and a send that fails before it starts
+   * gives the text back here instead of to the composer.
+   */
+  returnTo?: (unsent: UnsentMessage) => void;
+  /** Clear the composer only after the synchronous submission checks pass. */
+  onAccepted?: () => void;
 }
 
 interface RegenerationRequest {
@@ -155,6 +162,7 @@ export default function useChatController({
   restoreInputBar,
 }: UseChatControllerProps) {
   const t = useTranslations("chat.app");
+  const tDev = useTranslations("devMode");
   const searchFilters = useChatSearchFiltersRequest(
     activeAgent,
     toolConfiguration.filters
@@ -248,29 +256,8 @@ export default function useChatController({
     }
   };
 
-  const updateStatesWithNewSessionId = (
-    newSessionId: string,
-    incognito = false,
-    select = true
-  ) => {
-    const existingSession = sessions.get(newSessionId);
-    if (!existingSession) {
-      // Pinned here so vote suppression holds even before any backend
-      // session fetch stores the flag.
-      createSession(newSessionId, { incognito });
-    }
-
-    if (select) setCurrentSession(newSessionId);
-  };
-
   const handleNewSessionNavigation = (chatSessionId: string) => {
-    const newUrl = buildChatUrl(
-      searchParams,
-      chatSessionId,
-      null,
-      false,
-      true // skipReload
-    );
+    const newUrl = buildChatUrl(searchParams, chatSessionId, null);
 
     // Navigate immediately if still on chat page
     // For NRF pages (/chat/nrf, /chat/nrf/side-panel), don't navigate immediately
@@ -360,21 +347,45 @@ export default function useChatController({
     async ({
       message,
       currentMessageFiles,
-      deepResearch,
       mentions,
       messageIdToResend,
       queryOverride,
       isSeededChat,
       regenerationRequest,
       additionalContext,
-      selectedModels,
+      selectedModels: requestedModels,
+      returnTo,
+      onAccepted,
     }: OnSubmitProps) => {
       const submissionStore = useChatSessionStore.getState();
+      const target = chatSendTarget(
+        existingChatSessionId,
+        submissionStore.currentSessionId
+      );
+      if (
+        target === "blocked" ||
+        (target === "mock" && (currentMessageFiles.length || mentions.length))
+      ) {
+        if (target === "mock") toast.error(tDev("textOnly"));
+        (returnTo ?? restoreInputBar)({
+          message,
+          mentions,
+          files: currentMessageFiles,
+        });
+        return;
+      }
+      const isLive = target === "live";
+      const selectedModels = isLive ? requestedModels : undefined;
       if (
         (submissionStore.sessions.get(getCurrentSessionId())?.chatState ??
           "input") !== "input"
-      )
+      ) {
+        // A busy chat sends nothing; text from outside the composer goes
+        // back to its sender.
+        returnTo?.({ message, mentions, files: currentMessageFiles });
         return;
+      }
+      onAccepted?.();
       const newSessionAtSubmit = getNewSessionNavigation();
       const stillOnComposer = () =>
         getNewSessionNavigation() === newSessionAtSubmit;
@@ -394,7 +405,7 @@ export default function useChatController({
         };
         if (messageIdToResend !== undefined && !regenerationRequest)
           unsent.messageIdToResend = messageIdToResend;
-        restoreInputBar(unsent);
+        (returnTo ?? restoreInputBar)(unsent);
       };
       const isMultiModel =
         !regenerationRequest && (selectedModels?.length ?? 0) >= 2;
@@ -428,7 +439,8 @@ export default function useChatController({
       // The side panel's window and tab when the user sent, not after the
       // awaits below. A panel that has not reported yet takes its first
       // report, read again before the request goes out.
-      const inSidePanel = getExtensionContext().context === "side_panel";
+      const extension = isLive ? getExtensionContext() : null;
+      const inSidePanel = extension?.context === "side_panel";
       let sentChromeContext = inSidePanel ? getChromeContext() : null;
       let currChatSessionId: string;
       // A new chat's "Your Chrome" choice that its server switch lacks
@@ -448,10 +460,7 @@ export default function useChatController({
       if (isNewSession) {
         // The new chat's "Your Chrome" choice when the user sent; another
         // composer cannot change it during the awaits below.
-        newChatBrowser =
-          getExtensionContext().context === "side_panel"
-            ? null
-            : takeNewChatChrome();
+        newChatBrowser = inSidePanel ? null : takeNewChatChrome();
         // There is no incognito agent chat, so incognito pins the default
         // assistant regardless of any selected agent.
         // The caller already cleared the input bar, so a failure here must
@@ -555,33 +564,36 @@ export default function useChatController({
       // chat session, it is unexpected for that model to be used when they
       // return to this session the next day.
       const finalLLM = llmManager.currentLlm;
-      updateLlmOverrideForChatSession(
-        currChatSessionId,
-        structureValue(
-          finalLLM.name || "",
-          finalLLM.provider || "",
-          finalLLM.modelName || "",
-          finalLLM.modelConfigurationId
-        )
-      );
+      if (isLive)
+        updateLlmOverrideForChatSession(
+          currChatSessionId,
+          structureValue(
+            finalLLM.name || "",
+            finalLLM.provider || "",
+            finalLLM.modelName || "",
+            finalLLM.modelConfigurationId
+          )
+        );
 
-      updateStatesWithNewSessionId(
-        currChatSessionId,
-        incognito,
-        stillOnComposer()
-      );
-
-      // Navigate immediately for new sessions (before streaming starts)
-      if (isNewSession && stillOnComposer()) {
-        handleNewSessionNavigation(currChatSessionId);
+      // Publish the first send as a live session before the URL or the
+      // composer can observe it. There is no earlier history to load.
+      if (isNewSession) {
+        createSession(currChatSessionId, {
+          incognito,
+          isLoaded: true,
+          abortController: controller,
+          chatState: "loading",
+        });
+      } else if (submissionSessionId !== currChatSessionId) {
+        setAbortController(currChatSessionId, controller);
       }
+      if (stillOnComposer()) setCurrentSession(currChatSessionId);
 
       const shouldAutoNameChatSessionAfterResponse =
+        isLive &&
         !searchParamBasedChatSessionName &&
         !hadAnyUserMessagesBeforeSubmit &&
         !sessions.get(currChatSessionId)?.description;
-
-      setAbortController(currChatSessionId, controller);
 
       const messageToResend =
         messageIdToResend === undefined
@@ -630,7 +642,7 @@ export default function useChatController({
           originalFiles.get(file.id) ?? projectsFileToFileDescriptor(file)
       );
 
-      updateChatStateAction(frozenSessionId, "loading");
+      if (!isNewSession) updateChatStateAction(frozenSessionId, "loading");
 
       const currMessageHistory =
         messageToResendIndex !== null
@@ -783,7 +795,11 @@ export default function useChatController({
         completeMessageTreeOverride: currentMessageTreeLocal,
         chatSessionId: frozenSessionId,
       });
-      if (stillOnComposer() && !messageToResend) resetInputBar();
+      if (isNewSession && stillOnComposer()) {
+        handleNewSessionNavigation(currChatSessionId);
+      }
+      if (stillOnComposer() && !messageToResend && !returnTo && !onAccepted)
+        resetInputBar();
       // The server saved nothing for this turn: drop its nodes, restore the
       // links of the node they hung from, and give the text back for a retry.
       // Other live changes, such as a preference pick, stay.
@@ -1066,7 +1082,7 @@ export default function useChatController({
         // so the backend's session-row read during the send sees the current
         // selections. A failed write surfaces as a chat error and the next
         // send re-persists.
-        await llmManager.persistOverrides(currChatSessionId);
+        if (isLive) await llmManager.persistOverrides(currChatSessionId);
         if (controller.signal.aborted || !ownsStream()) return;
 
         // The send's mainline walk must see the assumed preference. An
@@ -1083,28 +1099,23 @@ export default function useChatController({
           }
         }
 
-        const effectivePreference = deepResearch
-          ? null
-          : effectiveChatPreference({
-              requestedToolId: toolConfiguration.preferredToolId,
-              requestedAction: toolConfiguration.preferredAction,
-              agent: activeAgent,
-              isIntegrationEnabled: toolConfiguration.isIntegrationEnabled,
-            });
-
-        const { isExtension, context: extensionContext } =
-          getExtensionContext();
-        const messageOrigin = isExtension ? "chrome_extension" : "webapp";
+        const effectivePreference = effectiveChatPreference({
+          requestedToolId: toolConfiguration.preferredToolId,
+          requestedAction: toolConfiguration.preferredAction,
+          agent: activeAgent,
+          isIntegrationEnabled: toolConfiguration.isIntegrationEnabled,
+        });
 
         // The sandbox proxy reads the saved options, so the turn waits for the
         // user's latest pick to be saved.
-        await flushToolOptions(currChatSessionId);
+        if (isLive) await flushToolOptions(currChatSessionId);
         if (controller.signal.aborted || !ownsStream()) return;
         if (inSidePanel && sentChromeContext === null)
           sentChromeContext = getChromeContext();
         // A choice that the chat's switch lacks goes with this message.
-        const browserChoice =
-          newChatBrowser ?? unsavedChrome(currChatSessionId);
+        const browserChoice = isLive
+          ? (newChatBrowser ?? unsavedChrome(currChatSessionId))
+          : null;
         stack = new CurrentMessageFIFO();
         useChatSessionStore.getState().updateSessionData(frozenSessionId, {
           sendAcknowledged: stack.acknowledged,
@@ -1120,6 +1131,7 @@ export default function useChatController({
           },
           () => {}
         );
+        const singleModel = isMultiModel ? undefined : finalLLM;
         updateCurrentMessageFIFO(stack, {
           signal: controller.signal,
           message: currMessage,
@@ -1135,39 +1147,42 @@ export default function useChatController({
             return parentId === SYSTEM_MESSAGE_ID ? null : parentId;
           })(),
           chatSessionId: currChatSessionId,
-          toolOptions: {
-            allowed: activeAgent ? toolConfiguration.allowed : null,
-            preferred: effectivePreference,
-            internal_search_filters: searchFilters,
-            approval_mode: toolConfiguration.approvalMode,
-          },
-          modelProvider: isMultiModel ? undefined : finalLLM.name || undefined,
-          modelVersion: isMultiModel
-            ? undefined
-            : finalLLM.modelName ||
-              searchParams?.get(SEARCH_PARAM_NAMES.MODEL_VERSION) ||
-              undefined,
-          modelConfigurationId: isMultiModel
-            ? undefined
-            : (finalLLM.modelConfigurationId ?? undefined),
-          // Only a chosen temperature is sent, zero included. Without one the
-          // backend resolves the admin default, then GEN_AI_TEMPERATURE.
-          temperature: llmManager.hasTemperatureOverride
-            ? llmManager.temperature
-            : undefined,
-          deepResearch,
-          origin: messageOrigin,
-          additionalContext,
-          chromeContext: sentChromeContext,
-          browser: browserChoice,
-          llmOverrides: isMultiModel
-            ? selectedModels!.map((m) => ({
-                model_provider: m.name,
-                model_version: m.modelName,
-                display_name: m.displayName,
-                model_configuration_id: m.modelConfigurationId ?? undefined,
-              }))
-            : undefined,
+          ...(isLive
+            ? {
+                toolOptions: {
+                  allowed: activeAgent ? toolConfiguration.allowed : null,
+                  preferred: effectivePreference,
+                  internal_search_filters: searchFilters,
+                  approval_mode: toolConfiguration.approvalMode,
+                },
+                modelProvider: singleModel?.name || undefined,
+                modelVersion: singleModel
+                  ? singleModel.modelName ||
+                    searchParams?.get(SEARCH_PARAM_NAMES.MODEL_VERSION) ||
+                    undefined
+                  : undefined,
+                modelConfigurationId:
+                  singleModel?.modelConfigurationId ?? undefined,
+                // Only a chosen temperature is sent, zero included. Without one the
+                // backend resolves the admin default, then GEN_AI_TEMPERATURE.
+                temperature: llmManager.hasTemperatureOverride
+                  ? llmManager.temperature
+                  : undefined,
+                origin: extension?.isExtension ? "chrome_extension" : "webapp",
+                additionalContext,
+                chromeContext: sentChromeContext,
+                browser: browserChoice,
+                llmOverrides: isMultiModel
+                  ? selectedModels!.map((m) => ({
+                      model_provider: m.name,
+                      model_version: m.modelName,
+                      display_name: m.displayName,
+                      model_configuration_id:
+                        m.modelConfigurationId ?? undefined,
+                    }))
+                  : undefined,
+              }
+            : MOCK_CHAT_OPTIONS),
         });
 
         const delay = (ms: number) => {
@@ -1218,6 +1233,11 @@ export default function useChatController({
             }
 
             if ((packet as MessageResponseIDInfo).user_message_id) {
+              // The server saved the follow-up, which moves its chat to the
+              // top of the sidebar. A new chat refreshes on navigation.
+              if (!isNewSession && newUserMessageId === null) {
+                void refreshChatSessions();
+              }
               newUserMessageId = (packet as MessageResponseIDInfo)
                 .user_message_id;
               // SAFETY: only ID info lines carry user_message_id.
@@ -1225,12 +1245,11 @@ export default function useChatController({
                 (packet as MessageResponseIDInfo).mentions ?? recordedMentions;
               userNodeDirty = true;
 
-              if (isExtension) {
+              if (extension?.isExtension) {
                 track(AnalyticsEvent.EXTENSION_CHAT_QUERY, {
-                  extension_context: extensionContext,
+                  extension_context: extension.context,
                   assistant_id: activeAgent?.id,
                   has_files: effectiveFileDescriptors.length > 0,
-                  deep_research: deepResearch,
                 });
               }
             }
@@ -1601,6 +1620,7 @@ export default function useChatController({
       restoreInputBar,
       showPendingRequest,
       t,
+      tDev,
       updateSelectedNodeForDocDisplay,
       currentMessageTree,
       tReadiness,
@@ -1615,6 +1635,14 @@ export default function useChatController({
 
   const handleMessageSpecificFileUpload = useCallback(
     async (acceptedFiles: File[]) => {
+      const target = chatSendTarget(
+        existingChatSessionId,
+        useChatSessionStore.getState().currentSessionId
+      );
+      if (target !== "live") {
+        if (target === "mock") toast.error(tDev("textOnly"));
+        return;
+      }
       const [_, llmModel] = getFinalLLM(
         llmManager.llmProviders || [],
         activeAgent || null,
@@ -1653,7 +1681,7 @@ export default function useChatController({
         updateChatStateAction(uploadSessionId, "input");
       }
     },
-    [activeAgent, beginUpload, llmManager, toolConfiguration]
+    [activeAgent, beginUpload, existingChatSessionId, llmManager, tDev]
   );
 
   useEffect(() => {

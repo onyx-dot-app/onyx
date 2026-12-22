@@ -327,7 +327,7 @@ async def test_results_are_sent_once_without_structured_content(stub: _Stub) -> 
         tools = {tool.name: tool for tool in await client.list_tools()}
         result = await client.call_tool("search_indexed_documents", {"query": "x"})
 
-    assert tools["search_indexed_documents"].outputSchema is None
+    assert tools["search_indexed_documents"].output_schema is None
     assert result.structured_content is None
     (block,) = result.content
     assert isinstance(block, TextContent)

@@ -21,11 +21,6 @@ MAX_LLM_CYCLES: int = int(os.environ.get("MAX_LLM_CYCLES") or 100)
 DOC_TIME_DECAY = float(
     os.environ.get("DOC_TIME_DECAY") or 0.5  # Hits limit at 2 years by default
 )
-# For the highest matching base size chunk, how many chunks above and below do we pull in by default
-# Note this is not in any of the deployment configs yet
-# Currently only applies to search flow not chat
-CONTEXT_CHUNKS_ABOVE = int(os.environ.get("CONTEXT_CHUNKS_ABOVE") or 1)
-CONTEXT_CHUNKS_BELOW = int(os.environ.get("CONTEXT_CHUNKS_BELOW") or 1)
 # Fairly long but this is to account for edge cases where the LLM pauses for much longer than usual
 # The alternative is to fail the request completely so this is intended to be fairly lenient.
 LLM_SOCKET_READ_TIMEOUT = int(
@@ -49,14 +44,13 @@ CONTEXTUAL_RAG_LLM_TIMEOUT = int(
 # Max silent gap before the chat stream emits a keepalive packet; must stay below
 # the smallest proxy idle timeout in front (ALBs default to 60s).
 CHAT_HEARTBEAT_INTERVAL_S = int(os.environ.get("CHAT_HEARTBEAT_INTERVAL_S") or "15")
-# Extra attempts when a streaming completion errors before its first chunk.
+# Extra attempts when a streaming completion errors before its first chunk
+# (timeout, connection, server error, outage or rate limit; a rate limit waits
+# for its Retry-After or a doubling backoff first).
 # Never retried after partial output.
 LLM_FIRST_CHUNK_MAX_RETRIES = max(
     0, int(os.environ.get("LLM_FIRST_CHUNK_MAX_RETRIES") or "2")
 )
-# Socket-read timeout for deep-research report calls — bounds inter-chunk gaps
-# (including a zero-chunk stall), not total generation time.
-DR_REPORT_LLM_TIMEOUT_S = int(os.environ.get("DR_REPORT_LLM_TIMEOUT_S") or "60")
 # Timeout for non-streaming secondary LLM flows (e.g. search section-relevance
 # classification and section-expansion selection). These are short, low-effort
 # calls; the bound exists so a stalled provider connection fails fast into the
@@ -81,13 +75,6 @@ CHAT_RESUME_POLL_INTERVAL_S = float(
 # the env outside of this range will be clipped to the respective end of the
 # range. Defaults to 0.5.
 HYBRID_ALPHA = max(0, min(1, float(os.environ.get("HYBRID_ALPHA") or 0.5)))
-# Weighting factor between Title and Content of documents during search, 1 for completely
-# Title based. Default heavily favors Content because Title is also included at the top of
-# Content. This is to avoid cases where the Content is very relevant but it may not be clear
-# if the title is separated out. Title is most of a "boost" than a separate field.
-TITLE_CONTENT_RATIO = max(
-    0, min(1, float(os.environ.get("TITLE_CONTENT_RATIO") or 0.10))
-)
 
 STOP_STREAM_PAT = os.environ.get("STOP_STREAM_PAT") or None
 
@@ -96,19 +83,6 @@ STOP_STREAM_PAT = os.environ.get("STOP_STREAM_PAT") or None
 # As opposed to soft deleting them, which just hides them from non-admin users
 HARD_DELETE_CHATS = os.environ.get("HARD_DELETE_CHATS", "").lower() == "true"
 
-NUM_INTERNET_SEARCH_RESULTS = int(os.environ.get("NUM_INTERNET_SEARCH_RESULTS") or 10)
-NUM_INTERNET_SEARCH_CHUNKS = int(os.environ.get("NUM_INTERNET_SEARCH_CHUNKS") or 50)
-
-USE_SEMANTIC_KEYWORD_EXPANSIONS_BASIC_SEARCH = (
-    os.environ.get("USE_SEMANTIC_KEYWORD_EXPANSIONS_BASIC_SEARCH", "false").lower()
-    == "true"
-)
-
-COMPRESSION_TRIGGER_RATIO = float(os.environ.get("COMPRESSION_TRIGGER_RATIO", "0.75"))
-
-SKIP_DEEP_RESEARCH_CLARIFICATION = (
-    os.environ.get("SKIP_DEEP_RESEARCH_CLARIFICATION", "false").lower() == "true"
-)
 
 # Bound execution separately from a caller waiting for its saved response.
 CHAT_EXECUTION_TIMEOUT_S = 3600

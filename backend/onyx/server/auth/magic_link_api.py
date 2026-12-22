@@ -40,6 +40,7 @@ from onyx.auth.users import (
     UserManager,
     auth_backend,
     get_user_manager,
+    signup_code_from_request,
     verify_email_domain,
 )
 from onyx.configs.app_configs import (
@@ -149,6 +150,8 @@ async def request_magic_link(
         start_new_team=payload.start_new_team,
         next_url=sanitize_next_url(payload.next_url),
         referral_source=request.cookies.get("referral_source"),
+        # Kept on the record: the link may be opened in another browser.
+        signup_code=signup_code_from_request(request),
         browser_hash=browser_hash,
     )
     token = await store_magic_link(record)
@@ -212,6 +215,7 @@ async def redeem_magic_link(
             request,
             start_new_team=record.start_new_team,
             referral_source=record.referral_source,
+            signup_code=record.signup_code,
         )
     except OnyxError as error:
         # Without EE the helper answers False: no refusal is a question.

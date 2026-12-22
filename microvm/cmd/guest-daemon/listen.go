@@ -65,7 +65,7 @@ func listen(c listenConfig) (net.Listener, []grpc.ServerOption, error) {
 	case c.Spec != "":
 		return nil, nil, fmt.Errorf("--listen must be unix:<path> or tcp:<addr>, got %q", c.Spec)
 	default:
-		ln, err := vsock.Listen(uint32(c.Port))
+		ln, err := vsock.ListenHost(uint32(c.Port))
 		return ln, nil, err
 	}
 }
@@ -89,8 +89,9 @@ func readKeyFile(path string) (string, error) {
 
 // containerDefaults turn off the VM-only parts: drives, the egress relay,
 // the balloon, the CA install (firewall-init installs the proxy CA), the
-// cgroup mount and the root-only user switch. Init skips the clock and
-// entropy.
+// cgroup mount and the root-only user switches. Init skips the clock and
+// entropy. Chrome runs without its sandbox: a container has no user
+// namespaces.
 var containerDefaults = map[string]string{
 	"attach-cmd":           "",
 	"relay-pidfile":        "",

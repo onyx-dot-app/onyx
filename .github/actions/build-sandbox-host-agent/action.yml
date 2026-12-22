@@ -1,0 +1,66 @@
+name: Build sandbox host-agent
+description: Stage an untagged image for the release audit.
+inputs:
+  version:
+    description: Onyx release tag or manual version.
+    required: true
+  test-run:
+    description: Stage the digest in the ephemeral ECR cache instead of Docker Hub.
+    required: false
+    default: "false"
+outputs:
+  digest:
+    description: Digest of the image to audit.
+    value: ${{ steps.push.outputs.digest }}
+runs:
+  using: composite
+  steps:
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
+
+    - id: versions
+      uses: ./.github/actions/validate-sandbox-host-agent
+
+    # A published agent must use a published artifacts image, never a local build.
+    - name: Require the published artifacts image
+      env:
+        ARTIFACTS_TAG: ${{ steps.versions.outputs.artifacts-tag }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        ref="docker.io/onyxdotapp/craft-fc-artifacts:${ARTIFACTS_TAG}"
+        if ! docker buildx imagetools inspect "${ref}" >/dev/null; then
+          echo "::error::${ref} is not published. Publish it with sandbox-artifacts.yml first."
+          exit 1
+        fi
+
+    - name: Resolve staging repository
+      id: target
+      env:
+        TEST_RUN: ${{ inputs.test-run }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ "${TEST_RUN}" = "true" ]; then
+          echo "repository=${RUNS_ON_ECR_CACHE:?Missing test registry}" >> "$GITHUB_OUTPUT"
+        else
+          echo "repository=onyxdotapp/craft-fc-host-agent" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Push host agent by digest
+      id: push
+      uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
+      with:
+        context: microvm
+        file: microvm/Dockerfile
+        platforms: linux/amd64
+        build-args: |
+          BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
+          ARTIFACTS_TAG=${{ steps.versions.outputs.artifacts-tag }}
+          VERSION=${{ inputs.version }}
+        labels: |
+          org.opencontainers.image.revision=${{ github.sha }}
+          org.opencontainers.image.version=${{ inputs.version }}
+          app.onyx.craft-fc-artifacts=${{ steps.versions.outputs.artifacts-tag }}
+        outputs: type=image,name=${{ steps.target.outputs.repository }},push-by-digest=true,name-canonical=true,push=true
+        cache-from: type=gha,scope=sandbox-host-agent

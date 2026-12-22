@@ -15,7 +15,7 @@ import base64
 import io
 from typing import NamedTuple
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -156,7 +156,7 @@ def test_upload_rejects_non_image_content(
     declared_type: str,
 ) -> None:
     user: DATestUser = UserManager.create(name="avatar_uploader")
-    response: httpx.Response = client.post(
+    response: httpx2.Response = client.post(
         f"{API_SERVER_URL}/admin/persona/upload-image",
         files={"file": (filename, io.BytesIO(content), declared_type)},
         headers={k: v for k, v in user.headers.items() if k.lower() != "content-type"},
@@ -176,7 +176,7 @@ def test_upload_stores_sniffed_type_not_declared_type(
         uploaded_image_id=file_id,
     )
 
-    avatar: httpx.Response = client.get(
+    avatar: httpx2.Response = client.get(
         f"{API_SERVER_URL}/persona/{persona_id}/avatar",
         headers=persona_avatar_setup.other_user.headers,
     )
@@ -201,7 +201,7 @@ def test_legacy_unsafe_avatar_is_served_as_attachment(
         uploaded_image_id=file_id,
     )
 
-    avatar: httpx.Response = client.get(
+    avatar: httpx2.Response = client.get(
         f"{API_SERVER_URL}/persona/{persona_id}/avatar",
         headers=persona_avatar_setup.other_user.headers,
     )

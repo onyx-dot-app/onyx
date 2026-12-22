@@ -1,98 +1,128 @@
 "use client";
 
-import { useFormatter, useTranslations } from "next-intl";
-import { MessageCard, Text } from "@opal/components";
+import { useTranslations } from "next-intl";
+import { Button, MessageCard, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import type { AdminIntegrationDetail } from "@/lib/integrations/types";
-import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
-import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
-import { useInstallationPolicyCopy } from "@/lib/skills/hooks";
+import type { IntegrationConfigurationSection } from "@/lib/integrations/utils";
+import {
+  useIntegrationLabels,
+  useIntegrationStateCopy,
+} from "@/sections/integrations/integrationLabels";
+import IntegrationDetailsSections from "@/sections/integrations/IntegrationDetailsSections";
+import DetailSection, {
+  DetailColumns,
+  DetailSectionRow,
+} from "@/sections/customize/DetailSection";
 import UsedByPlugins from "@/sections/plugins/UsedByPlugins";
 import LinkedServerUrls from "@/sections/integrations/LinkedServerUrls";
 
 interface IntegrationOverviewTabProps {
   integration: AdminIntegrationDetail;
+  onOpenConfiguration: (section: IntegrationConfigurationSection) => void;
 }
 
-/** The description beside the facts of the integration and the plugins
- * that use it. The header's Share holds its install setting and group
- * settings. */
+/** What the integration is: what its setup still needs, its URL,
+ * description and endpoints, which a manager edits in place, beside its
+ * facts, with links to the Configuration sections that change them. */
 export default function IntegrationOverviewTab({
   integration,
+  onOpenConfiguration,
 }: IntegrationOverviewTabProps) {
   const t = useTranslations("admin.integrations.detail.overview");
+  const access = useTranslations("admin.integrations.access");
+  const organizationCopy = useTranslations(
+    "admin.integrations.detail.configuration.organization"
+  );
   const labels = useIntegrationLabels();
-  const installation = useTranslations("admin.integrations.installation");
-  const groupCopy = useTranslations("skills.groups");
-  const policyCopy = useInstallationPolicyCopy();
-  const format = useFormatter();
+  const stateCopy = useIntegrationStateCopy();
+  const organizationState =
+    integration.auth_mode === "shared" && integration.auth_method !== null
+      ? (integration.organization_status?.state ?? "not_set_up")
+      : null;
+  // Each pencil opens the Configuration section that changes the fact.
+  const edit = (section: IntegrationConfigurationSection, label: string) =>
+    integration.can_manage
+      ? { label, onClick: () => onOpenConfiguration(section) }
+      : undefined;
 
   return (
     <Section gap={4} alignItems="stretch" height="auto">
-      {integration.config.shape === "custom" && (
-        <MessageCard
-          variant="warning"
-          title={t("urlPatternApp.title")}
-          description={t("urlPatternApp.description")}
-          bottomChildren={
-            <div className="px-2">
-              {integration.config.upstream_url_patterns.map((pattern) => (
-                <Text key={pattern} as="p" font="secondary-mono">
-                  {pattern}
-                </Text>
-              ))}
-            </div>
-          }
-        />
-      )}
       {!integration.can_manage && (
         <Text as="p" font="secondary-body" color="text-03">
           {t("readOnly")}
         </Text>
       )}
-      <DetailOverview
-        description={{ text: integration.description }}
-        facts={[
-          { label: t("signIn"), value: labels.signIn(integration) },
-          ...(integration.created_by_email &&
-          integration.created_by_email !== integration.access.owner_email
-            ? [{ label: t("createdBy"), value: integration.created_by_email }]
-            : []),
-          ...(integration.access.owner_email
-            ? [{ label: t("owner"), value: integration.access.owner_email }]
-            : []),
-          {
-            label: installation("title"),
-            value: policyCopy.label(
-              integration.needs_setup
-                ? "NOT_AVAILABLE"
-                : integration.installation_policy
-            ),
-          },
-          ...(integration.group_settings.length > 0
-            ? [
-                {
-                  label: groupCopy("title"),
-                  value: format.list(
-                    integration.group_settings.map((setting) =>
-                      groupCopy("entry", {
-                        name: setting.group_name,
-                        policy: policyCopy.label(setting.installation_policy),
-                      })
-                    )
-                  ),
-                },
-              ]
-            : []),
-          ...(integration.needs_setup
-            ? [
-                {
-                  label: t("needsSetup"),
-                  value: integration.setup_reason ?? t("needsSetupDefault"),
-                },
-              ]
-            : []),
-        ]}
+      {integration.setup_reason !== null && (
+        <MessageCard
+          variant="warning"
+          title={stateCopy.adminLabel(stateCopy.adminSetupState(integration))}
+          description={stateCopy.adminReason(integration) ?? undefined}
+          rightChildren={
+            integration.can_manage && (
+              <Button
+                prominence="secondary"
+                onClick={() =>
+                  onOpenConfiguration(
+                    integration.setup_reason === "tools_not_loaded" &&
+                      integration.config.shape === "mcp_server" &&
+                      !integration.config.catalog_key
+                      ? "advanced"
+                      : "signIn"
+                  )
+                }
+              >
+                {t("openConfiguration")}
+              </Button>
+            )
+          }
+        />
+      )}
+      <DetailColumns
+        main={
+          <IntegrationDetailsSections integration={integration} own={false} />
+        }
+        facts={
+          <DetailSection title={t("facts")}>
+            <DetailSectionRow label={t("type")}>
+              <Text font="main-ui-body">{labels.shape(integration)}</Text>
+            </DetailSectionRow>
+            <DetailSectionRow
+              label={t("signIn")}
+              edit={edit("signIn", t("editSignIn"))}
+            >
+              <Text font="main-ui-body">{labels.signIn(integration)}</Text>
+            </DetailSectionRow>
+            {organizationState !== null && (
+              // The words of the organization account row in Sign-in.
+              <DetailSectionRow label={organizationCopy("title")}>
+                <Text font="main-ui-body">
+                  {stateCopy.organizationLabel(organizationState)}
+                </Text>
+              </DetailSectionRow>
+            )}
+            <DetailSectionRow
+              label={access("title")}
+              edit={edit("access", access("edit"))}
+            >
+              <Text font="main-ui-body">
+                {access("summary", {
+                  state: stateCopy.adminLabel(integration.state),
+                  groups: integration.group_settings.length,
+                  users: integration.user_grants.length,
+                })}
+              </Text>
+            </DetailSectionRow>
+            {integration.created_by_email && (
+              <DetailSectionRow label={t("createdBy")}>
+                {/* An email breaks at any letter in a narrow column. */}
+                <Text font="main-ui-body" maxLines={1} overflowTooltip>
+                  {integration.created_by_email}
+                </Text>
+              </DetailSectionRow>
+            )}
+          </DetailSection>
+        }
       />
       <UsedByPlugins integrationId={integration.id} panel="admin" />
       <LinkedServerUrls integration={integration} />

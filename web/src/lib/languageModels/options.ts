@@ -1,3 +1,4 @@
+import type { DefaultModel } from "@onyx-ai/shared/api";
 import type { FunctionComponent } from "react";
 import { modelTitle } from "@/lib/languageModels/names";
 import type {
@@ -10,7 +11,6 @@ import { getModelIcon, getProvider } from "@/lib/languageModels/utils";
 import type { ProviderNames } from "@/lib/languageModels/useProviderNames";
 import { AGGREGATOR_PROVIDERS } from "@/lib/languageModels/svc";
 import type {
-  DefaultModel,
   FilterModelConfigurationsOptions,
   LLMOption,
   LLMOptionGroup,
@@ -154,7 +154,7 @@ export function buildLlmOptions(
 
 /**
  * Model identifier → provider slug map for icon resolution. Indexes by both
- * raw model name ("gpt-4.1") and display name ("GPT-4.1") so it resolves for
+ * raw model name ("gpt-6-luna") and display name ("GPT-6 Luna") so it resolves for
  * both live streaming and history reload, where only one of the two is known.
  */
 export function buildModelProviderLookup(
@@ -317,6 +317,8 @@ export function fromSelectValue(value: string): number | null {
 }
 
 export interface BuildModelSelectOptionsOptions {
+  /** Label each model with its provider, including in search results. */
+  showProviderName?: boolean;
   /** Offer models with any of these capabilities. Defaults to chat models. */
   capabilities?: readonly ModelCapability[];
   /**
@@ -341,6 +343,7 @@ export function buildModelSelectOptions(
   providers: ModelOptionProvider[],
   {
     grouped = true,
+    showProviderName = false,
     providerNames,
     capabilities = ["chat"],
   }: BuildModelSelectOptionsOptions = {}
@@ -365,9 +368,14 @@ export function buildModelSelectOptions(
               {
                 value: String(option.modelConfigurationId),
                 title: option.displayName,
+                suffix: showProviderName
+                  ? option.providerDisplayName
+                  : undefined,
                 // The raw model name is what admins type, and what a server
                 // name search matched, so it must also match here.
-                keywords: [option.modelName],
+                keywords: showProviderName
+                  ? [option.modelName, option.providerDisplayName]
+                  : [option.modelName],
                 icon: getModelIcon(option.provider, option.modelName),
               },
             ]

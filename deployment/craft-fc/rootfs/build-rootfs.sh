@@ -5,9 +5,14 @@
 # Usage (Linux, as root, with Docker):
 #   build-rootfs.sh --image onyxdotapp/craft-runtime:v5.2.0 [--ca egress-ca.crt] \
 #     --daemon-bin guest-daemon --relay-bin egress-relay [--daemon-cmd "<argv>"] \
-#     [--registry PREFIX] [--out DIR]
+#     [--registry PREFIX] [--out DIR] [--audit-image TAG]
 #
-#   --image       Sandbox image tag or digest. The build pins it to its digest.
+#   --image       Sandbox image with a tag (repo:tag or repo:tag@sha256:...).
+#                 The host agent names each template from that tag, and the
+#                 build pins the pulled image to its digest.
+#   --audit-image TAG  Convert a locally built image and tag its guest filesystem
+#                 for scanning. Skip the registry pull, ext4 export and manifest.
+#                 This mode does not require root.
 #   --registry    Pull the image through this registry prefix (for example an
 #                 ECR pull-through cache, <account>.dkr.ecr.<region>.amazonaws.com/docker-hub).
 #   --ca          Optional. PEM certificate of the egress proxy CA (public
@@ -26,15 +31,16 @@
 #
 # Host tools: Docker, GNU tar, e2fsprogs, OpenSSL, Python 3.9 or later.
 #
-# The sandbox image itself does not change. The pod runtime keeps using it.
+# Pod and Docker sandboxes use the separate container target.
 # The build fetches zstd and xvfb with apt (network at build time only).
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-image="" registry="" ca="" daemon_bin="" daemon_cmd="" relay_bin="" python_relay="" out="./out"
+image="" audit_image="" registry="" ca="" daemon_bin="" daemon_cmd="" relay_bin="" python_relay="" out="./out"
 while [ $# -gt 0 ]; do
   case "$1" in
     --image) image=$2 ;;
+    --audit-image) audit_image=$2 ;;
     --registry) registry=${2%/} ;;
     --ca) ca=$2 ;;
     --daemon-bin) daemon_bin=$2 ;;
@@ -54,14 +60,26 @@ while [ $# -gt 0 ]; do
   shift 2
 done
 [ -n "${image}" ] && [ -n "${daemon_bin}" ] || {
-  echo "usage: build-rootfs.sh --image IMAGE [--ca CA.pem] --daemon-bin F (--relay-bin F | --python-relay) [--daemon-cmd CMD] [--registry PREFIX] [--out DIR]" >&2
+  echo "usage: build-rootfs.sh --image IMAGE [--ca CA.pem] --daemon-bin F (--relay-bin F | --python-relay) [--daemon-cmd CMD] [--registry PREFIX] [--out DIR] [--audit-image TAG]" >&2
   exit 2
 }
-[ "$(id -u)" = 0 ] || {
-  echo "run as root: the root tree keeps its owners" >&2
-  exit 1
-}
-for tool in docker tar mkfs.ext4 e2fsck python3 openssl sha256sum file; do
+# The host agent names each template "<image tag>-<hash>" from source_image.ref.
+# Reject untagged or digest-only refs so a drive never falls back to "img-<hash>".
+image_without_digest="${image%%@*}"
+image_last_segment="${image_without_digest##*/}"
+if [[ "${image_last_segment}" != *:* ]] || ! [[ "${image_last_segment#*:}" =~ [A-Za-z0-9] ]]; then
+  echo "--image must include a tag (repo:tag or repo:tag@sha256:...): ${image}" >&2
+  exit 2
+fi
+tools=(docker file)
+if [ -z "${audit_image}" ]; then
+  [ "$(id -u)" = 0 ] || {
+    echo "run as root: the root tree keeps its owners" >&2
+    exit 1
+  }
+  tools+=(tar mkfs.ext4 e2fsck python3 openssl sha256sum)
+fi
+for tool in "${tools[@]}"; do
   command -v "${tool}" >/dev/null || {
     echo "missing tool: ${tool}" >&2
     exit 1
@@ -144,8 +162,6 @@ if [ -n "${ca}" ]; then
   ca_not_after=$(openssl x509 -in "${ca}" -noout -enddate | cut -d= -f2)
 fi
 
-mkdir -p "${out}"
-out="$(cd "${out}" && pwd)"
 work="$(mktemp -d)"
 cid="" iid=""
 cleanup() {
@@ -155,13 +171,19 @@ cleanup() {
 }
 trap cleanup EXIT
 
-pull_ref=${image}
-[ -n "${registry}" ] && pull_ref="${registry}/${image}"
-log "pull ${pull_ref}"
-docker pull --quiet --platform linux/amd64 "${pull_ref}" >/dev/null
-pinned=$(docker image inspect --format '{{index .RepoDigests 0}}' "${pull_ref}")
-digest=${pinned#*@}
-log "pinned ${pinned}"
+if [ -n "${audit_image}" ]; then
+  pinned="${image}"
+else
+  mkdir -p "${out}"
+  out="$(cd "${out}" && pwd)"
+  pull_ref=${image}
+  [ -n "${registry}" ] && pull_ref="${registry}/${image}"
+  log "pull ${pull_ref}"
+  docker pull --quiet --platform linux/amd64 "${pull_ref}" >/dev/null
+  pinned=$(docker image inspect --format '{{index .RepoDigests 0}}' "${pull_ref}")
+  digest=${pinned#*@}
+  log "pinned ${pinned}"
+fi
 
 # guest.env: the image's ENV (docker export drops it) plus the proxy settings.
 ctx="${work}/ctx"
@@ -186,7 +208,7 @@ cp "${here}/craft-init" "${here}/attach.sh" "${here}/init.conf" "${ctx}/"
 cp "${relay_bin}" "${ctx}/egress-relay"
 # With --ca the CA goes into the stores now. Without it, the guest daemon adds
 # the deployment CA at Init: the drive only gets the bundle link and an empty
-# NSS database that the sandbox user owns.
+# NSS database that the browser user (onyx-browser) owns.
 if [ -n "${ca}" ]; then
   cp "${ca}" "${ctx}/egress-ca.crt"
   ca_steps='COPY egress-ca.crt /usr/local/share/ca-certificates/craft-egress-ca.crt
@@ -214,11 +236,18 @@ RUN apt-get update \\
  && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb \\
  && rm -f /workspace/firewall-init.sh /workspace/sidecar-entrypoint.sh
 ${ca_steps}
-RUN install -d -m 0755 /etc/ssl/sandbox \\
+# onyx-browser (uid and gid 900) runs the browser service and Chrome, apart
+# from the commands, so no command can read the browser profile.
+RUN groupadd --system --gid 900 onyx-browser \\
+ && useradd --system --uid 900 --gid 900 --no-log-init --create-home --home-dir /home/onyx-browser \\
+      --shell /usr/sbin/nologin onyx-browser \\
+ && chmod 0700 /home/onyx-browser \\
+ && install -d -m 0755 /etc/ssl/sandbox \\
  && ln -sf /etc/ssl/certs/ca-certificates.crt ${bundle} \\
- && db=/home/sandbox/.pki/nssdb && mkdir -p "\${db}" \\
+ && db=/home/onyx-browser/.pki/nssdb && mkdir -p "\${db}" \\
  && { [ -f "\${db}/cert9.db" ] || certutil -d "sql:\${db}" -N --empty-password; } ${nss_add} \\
- && chown -R sandbox:sandbox /home/sandbox/.pki
+ && chown -R onyx-browser:onyx-browser /home/onyx-browser/.pki \\
+ && [ "\$(stat -c %u:%a /home/onyx-browser)" = 900:700 ]
 COPY craft-init /sbin/craft-init
 # /craft-fc: everything init starts. A top-level directory on the read-only
 # root, outside every overlay (/sbin is a link into the /usr overlay here).
@@ -232,14 +261,19 @@ RUN chown -R root:root /craft-fc \\
  && printf 'Acquire::http::Proxy "${proxy}";\nAcquire::https::Proxy "${proxy}";\n' >/etc/apt/apt.conf.d/80craft-egress-proxy \\
  && printf 'while IFS= read -r l; do case "\$l" in ""|"#"*) ;; *=*) export "\$l" ;; esac; done < /craft-fc/etc/guest.env\n' >/etc/profile.d/craft-guest-env.sh \\
  && install -d -m 0755 -o root -g root /mnt/scratch /mnt/user-uploads /mnt/spaces /var/lib/onyx /var/lib/onyx/skills \\
- && install -d -m 0755 -o sandbox -g sandbox /home/onyx /home/onyx/workspaces \\
+ && install -d -m 0755 -o root -g root /home/onyx /home/onyx/workspaces \\
  && dpkg-query -W libreoffice-writer zstd xvfb \\
  && for p in iptables gosu; do if dpkg -s "\$p" >/dev/null 2>&1; then echo "\$p is still installed"; exit 1; fi; done \\
  && [ ! -e /workspace/firewall-init.sh ] && [ ! -e /workspace/sidecar-entrypoint.sh ] \\
- && [ "\$(stat -c %U:%G /home/onyx /home/onyx/workspaces | sort -u)" = sandbox:sandbox ]
+ && [ "\$(stat -c %U:%G /home/onyx /home/onyx/workspaces | sort -u)" = root:root ]
 EOF
 
 log "convert"
+if [ -n "${audit_image}" ]; then
+  # The Docker context's own builder can resolve the locally loaded runtime.
+  docker build --builder "$(docker context show)" --platform linux/amd64 --tag "${audit_image}" "${ctx}"
+  exit 0
+fi
 # No tag: two builds on one Docker host must not share an image name. Export,
 # check and remove this build's own image ID.
 docker build --quiet --platform linux/amd64 --iidfile "${work}/iid" "${ctx}" >/dev/null

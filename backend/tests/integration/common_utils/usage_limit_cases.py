@@ -7,6 +7,7 @@ from collections.abc import Callable
 from uuid import uuid4
 
 import httpx
+import httpx2
 from pydantic import BaseModel, ConfigDict
 
 from onyx.configs.constants import DocumentSource
@@ -47,7 +48,9 @@ class LimitAttempt(BaseModel):
         return 200 <= self.status_code < 300 and self.error_code is None
 
     @classmethod
-    def from_response(cls, response: httpx.Response) -> "LimitAttempt":
+    def from_response(
+        cls, response: httpx.Response | httpx2.Response
+    ) -> "LimitAttempt":
         if response.is_success:
             return cls(status_code=response.status_code)
         body = response.json()
@@ -68,7 +71,8 @@ class LimitCase(BaseModel):
     fill: Callable[[DATestUser], None]
     # Tries one more.
     attempt: Callable[[DATestUser], LimitAttempt]
-    # Off the playground the attempt calls a real LLM, so that test skips it.
+    # Off the playground the attempt chats through the tenant's provisioned
+    # OpenAI provider, which has no usable key in CI, so that test skips it.
     calls_llm: bool = False
 
 
@@ -103,7 +107,6 @@ def _custom_api_body() -> dict[str, object]:
     }
     return {
         "name": f"limit-{uuid4().hex[:8]}",
-        "for_organization": True,
         "auth_mode": "none",
         "config": {"shape": "openapi", "openapi_document": json.dumps(spec)},
     }

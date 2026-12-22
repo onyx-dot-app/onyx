@@ -1,3 +1,4 @@
+import type { CustomToolErrorInfo } from "@onyx-ai/shared/api";
 import type { OnyxDocument } from "@/lib/search/types";
 import {
   expandCodeModeSteps,
@@ -14,7 +15,6 @@ import {
   CODE_MODE_TOOL_TYPE,
   type CodeModeStatus,
   CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
-  type CustomToolErrorInfo,
   type ExecEnd,
   Packet,
   PacketType,
@@ -165,13 +165,14 @@ function stepKeys(packets: Packet[]) {
 }
 
 test.each(["failed", "timed_out"] as const)(
-  "a program that ended as %s without a call is one failed step",
+  "a program that ended as %s without a call has no step",
   (status) => {
-    const { steps } = expandCodeModeSteps(
-      stepsOf(observation(0, 1, [], status))
+    expect(expandCodeModeSteps(stepsOf(observation(0, 1, [], status)))).toEqual(
+      {
+        steps: [],
+        codeModeWorking: false,
+      }
     );
-    expect(steps.map((step) => step.key)).toEqual(["0-0"]);
-    expect(toChatTimelineEntry(steps[0]!).status).toBe("error");
   }
 );
 
@@ -187,7 +188,7 @@ test("a failed program whose cell made a call has no step of its own", () => {
   ).toEqual([["0-0-0"]]);
 });
 
-test("a program that fails after it yielded shows where it failed", () => {
+test("a program that fails after a yield leaves only the intervening tool call", () => {
   expect(
     stepKeys([
       ...observation(0, 1, [], "running"),
@@ -195,7 +196,7 @@ test("a program that fails after it yielded shows where it failed", () => {
       { placement: at(1), obj: { type: PacketType.SECTION_END } },
       ...observation(2, 1, [], "failed"),
     ])
-  ).toEqual([["1-0"], ["2-0"]]);
+  ).toEqual([["1-0"]]);
 });
 
 test("a program works between calls until it returns", () => {
@@ -591,12 +592,9 @@ describe("research agent step status", () => {
   });
 });
 
-test.each([
-  ["approved", "error"],
-  ["rejected", "done"],
-] as const)(
+test.each(["approved", "rejected"] as const)(
   "a call that a wait call reports keeps its %s approval as one call",
-  (outcome, status) => {
+  (outcome) => {
     // The call asks while execute_code's card shows the program; a wait card
     // reports how it ended, with an error.
     const call = (turn: number): Packet => ({
@@ -669,8 +667,82 @@ test.each([
         (packet) => packet.obj.type === PacketType.TOOL_APPROVAL_RESOLVED
       )
     ).toHaveLength(1);
-    // An approved call that failed shows as failed; a rejected one did not
-    // run, so it ended without failing.
-    expect(runStatus(step!.packets, false, false)).toBe(status);
   }
 );
+
+test("a call that a wait call reports keeps its answered form as one call", () => {
+  const call = (turn: number): Packet => ({
+    placement: at(turn, 0, 0),
+    obj: {
+      type: PacketType.CUSTOM_TOOL_START,
+      tool_name: "create_event",
+      display_name: "Create event",
+    },
+  });
+  const { steps } = expandCodeModeSteps(
+    stepsOf([
+      ...observation(
+        0,
+        1,
+        [
+          call(0),
+          {
+            placement: at(0, 0, 0),
+            obj: {
+              type: PacketType.TOOL_QUESTION_REQUEST,
+              question_request_id: "form",
+              tool_call_id: "program",
+              agent_name: null,
+              elicitation: { server_name: "Calendar", message: "Book it" },
+              questions: [
+                {
+                  id: "start",
+                  header: "Start",
+                  question: "Start",
+                  options: [],
+                  multi_select: false,
+                  input: { type: "string" },
+                },
+              ],
+            },
+          },
+          {
+            placement: at(0, 0, 0),
+            obj: {
+              type: PacketType.TOOL_QUESTION_RESOLVED,
+              question_request_id: "form",
+              outcome: "declined",
+              answered_via: "card",
+              answers: null,
+            },
+          },
+        ],
+        "running"
+      ),
+      ...observation(
+        1,
+        1,
+        [
+          call(1),
+          { placement: at(1, 0, 0), obj: { type: PacketType.SECTION_END } },
+        ],
+        "completed"
+      ),
+    ])
+  );
+
+  const [step] = steps;
+  expect(steps).toHaveLength(1);
+  expect(
+    step!.packets
+      .filter(
+        (packet) =>
+          packet.obj.type === PacketType.TOOL_QUESTION_REQUEST ||
+          packet.obj.type === PacketType.TOOL_QUESTION_RESOLVED
+      )
+      .map((packet) => [packet.obj.type, packet.placement.turn_index])
+  ).toEqual([
+    [PacketType.TOOL_QUESTION_REQUEST, 1],
+    [PacketType.TOOL_QUESTION_RESOLVED, 1],
+  ]);
+});

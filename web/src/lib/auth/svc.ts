@@ -1,36 +1,12 @@
-import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
-import {
-  AuthTypeMetadata,
-  type MagicLinkRedeemed,
-  type SSOProviderType,
-} from "@/lib/auth/types";
+import type { AuthConfigResponse } from "@onyx-ai/shared/api";
+import { AuthTypeMetadata, type MagicLinkRedeemed } from "@/lib/auth/types";
+import { authTypeMetadataFromResponse } from "@/lib/auth/utils";
+import { OAUTH_ATTEMPT_PARAM, OAUTH_CALLBACK_PATH } from "@/lib/auth/paths";
 import {
   type ErrorResponseBody,
   FetchError,
   parseErrorDetail,
 } from "@/lib/fetcher";
-
-interface AuthTypeAPIResponse {
-  multi_tenant: boolean;
-  requires_verification: boolean;
-  anonymous_user_enabled: boolean | null;
-  password_min_length: number;
-  password_max_length: number;
-  password_require_uppercase: boolean;
-  password_require_lowercase: boolean;
-  password_require_digit: boolean;
-  password_require_special_char: boolean;
-  has_users: boolean;
-  oauth_enabled: boolean;
-  password_auth_enabled?: boolean;
-  magic_link_enabled?: boolean;
-  sso_providers?: {
-    name: string;
-    display_name: string;
-    provider_type: SSOProviderType;
-    authorize_url: string;
-  }[];
-}
 
 export async function fetchAuthTypeMetadata(
   url: string
@@ -40,29 +16,8 @@ export async function fetchAuthTypeMetadata(
     console.error(`fetchAuthTypeMetadata: ${res.status} ${res.statusText}`);
     throw new Error("Failed to fetch auth type metadata");
   }
-  const data: AuthTypeAPIResponse = await res.json();
-  const multiTenant = NEXT_PUBLIC_CLOUD_ENABLED ? true : data.multi_tenant;
-  return {
-    multiTenant,
-    requiresVerification: data.requires_verification,
-    anonymousUserEnabled: data.anonymous_user_enabled,
-    passwordMinLength: data.password_min_length,
-    passwordMaxLength: data.password_max_length,
-    passwordRequireUppercase: data.password_require_uppercase,
-    passwordRequireLowercase: data.password_require_lowercase,
-    passwordRequireDigit: data.password_require_digit,
-    passwordRequireSpecialChar: data.password_require_special_char,
-    hasUsers: data.has_users,
-    oauthEnabled: data.oauth_enabled,
-    passwordAuthEnabled: data.password_auth_enabled ?? true,
-    magicLinkEnabled: data.magic_link_enabled ?? false,
-    ssoProviders: (data.sso_providers ?? []).map((provider) => ({
-      name: provider.name,
-      displayName: provider.display_name,
-      providerType: provider.provider_type,
-      authorizeUrl: provider.authorize_url,
-    })),
-  };
+  const data: AuthConfigResponse = await res.json();
+  return authTypeMetadataFromResponse(data);
 }
 
 export async function forgotPassword(email: string): Promise<void> {
@@ -191,6 +146,13 @@ export interface MagicLinkRequestOptions {
   startNewTeam?: boolean;
 }
 
+/** Throws a `FetchError` whose message is the backend's `detail`, so the
+ * caller can route on the error code. */
+async function throwWithDetail(response: Response): Promise<never> {
+  const detail = await parseErrorDetail(response, "Request failed");
+  throw new FetchError(detail, response.status, { detail });
+}
+
 /**
  * Ask the backend to email a one-time sign-in link to `email`. Throws a
  * `FetchError` whose message is the backend's `detail`: a `MagicLinkRefusal`
@@ -209,10 +171,7 @@ export async function requestMagicLink(
       start_new_team: startNewTeam,
     }),
   });
-  if (!response.ok) {
-    const detail = await parseErrorDetail(response, "Request failed");
-    throw new FetchError(detail, response.status, { detail });
-  }
+  if (!response.ok) await throwWithDetail(response);
 }
 
 /**
@@ -230,9 +189,18 @@ export async function redeemMagicLink(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(email === undefined ? { token } : { token, email }),
   });
-  if (!response.ok) {
-    const detail = await parseErrorDetail(response, "Request failed");
-    throw new FetchError(detail, response.status, { detail });
-  }
+  if (!response.ok) await throwWithDetail(response);
   return response.json();
+}
+
+/** Runs the Google callback from the browser and returns where to go next.
+ * The answer sets the session cookie. */
+export async function finishOAuthSignIn(attempt: string): Promise<string> {
+  const query = new URLSearchParams({ [OAUTH_ATTEMPT_PARAM]: attempt });
+  const response = await fetch(`${OAUTH_CALLBACK_PATH}?${query}`, {
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) await throwWithDetail(response);
+  const answer: { location: string } = await response.json();
+  return answer.location;
 }

@@ -19,11 +19,10 @@ from __future__ import annotations
 import io
 import zipfile
 from datetime import datetime
-from typing import Any
 from uuid import UUID, uuid4
 
 from fastapi_users.password import PasswordHelper
-from sqlalchemy import delete, select, update
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -33,25 +32,15 @@ from onyx.db.enums import (
     AccountType,
     ConnectorCredentialPairStatus,
     ConnectorManageRole,
-    ExternalAppType,
-    IntegrationActionPolicyValue,
-    IntegrationAuthMode,
-    IntegrationOAuthProviderMode,
     MarketplaceKind,
     PluginInstallationPolicy,
     SandboxStatus,
     SkillSharePermission,
 )
-from onyx.db.integration_access import set_integration_preferences__no_commit
 from onyx.db.models import (
     Connector,
     ConnectorCredentialPair,
     Credential,
-    ExternalApp,
-    Integration,
-    Integration__User,
-    IntegrationActionPolicy,
-    IntegrationOAuthClient,
     Marketplace,
     Plugin,
     Plugin__User,
@@ -59,13 +48,11 @@ from onyx.db.models import (
     PluginSkill,
     PluginVersion,
     Sandbox,
-    Skill,
     User,
     User__UserGroup,
     UserGroup,
     UserGroup__ConnectorCredentialPair,
 )
-from onyx.db.permissions import recompute_user_permissions__no_commit
 from onyx.db.plugin import (
     free_plugin_name,
     get_or_create_organization_library__no_commit,
@@ -118,8 +105,8 @@ def make_user(
     if is_group_manager:
         _grant_manager_edge(db_session, user)
 
-    # The recompute updates the row in SQL, so re-read it or the caller gets stale permissions.
-    db_session.refresh(user)
+    db_session.flush()
+    db_session.refresh(user, ["effective_permissions", "is_group_manager"])
     return user
 
 
@@ -127,16 +114,15 @@ def _grant_manager_edge(db_session: Session, user: User) -> None:
     """Give *user* a real manager edge so ``is_group_manager`` is derived, not asserted.
 
     The group they manage is deliberately not the group a test shares resources
-    with. The route gate only reads the cached flag, while scope checks look for
-    a manager edge on that specific group, so tests that care about scope add
-    that edge themselves.
+    with. The route gate reads only the flag, while scope checks look for a
+    manager edge on that specific group, so tests that care about scope add that
+    edge themselves.
     """
     group = make_group(db_session, name=f"craft-managed-{uuid4().hex[:8]}")
     db_session.add(
         User__UserGroup(user_id=user.id, user_group_id=group.id, is_manager=True)
     )
     db_session.flush()
-    recompute_user_permissions__no_commit(user.id, db_session)
 
 
 def make_group(db_session: Session, name: str | None = None) -> UserGroup:
@@ -277,133 +263,6 @@ def set_plugin_created_at(
     timestamp, and the name order prefers the older plugin."""
     db_session.execute(
         update(Plugin).where(Plugin.id == plugin_id).values(created_at=created_at)
-    )
-    db_session.flush()
-
-
-def make_built_in_skill_row(
-    db_session: Session,
-    *,
-    built_in_skill_id: str,
-    name: str | None = None,
-    description: str = "test built-in",
-) -> Skill:
-    """Insert a built-in-style ``Skill`` row pointing at a
-    ``built_in_skill_id``. Name defaults to ``built_in_skill_id`` (the
-    default seeder convention), but can be overridden to test the
-    multi-row case where several skills share the same built-in id."""
-    skill = Skill(
-        id=uuid4(),
-        name=name or built_in_skill_id,
-        description=description,
-        built_in_skill_id=built_in_skill_id,
-    )
-    db_session.add(skill)
-    db_session.flush()
-    return skill
-
-
-def reset_built_in_skill_row(
-    db_session: Session,
-    *,
-    built_in_skill_id: str,
-    name: str | None = None,
-    description: str = "test built-in",
-) -> Skill:
-    """Idempotently (re)create a built-in row for ``built_in_skill_id``.
-
-    Deletes any existing row with the same name first, so tests stay
-    robust whether or not the migration-seeded canonical row is present
-    (it always is on a migrated DB, but another test's teardown may have
-    removed it). Returns the freshly inserted row.
-    """
-    target_name = name or built_in_skill_id
-    db_session.execute(delete(Skill).where(Skill.name == target_name))
-    return make_built_in_skill_row(
-        db_session,
-        built_in_skill_id=built_in_skill_id,
-        name=name,
-        description=description,
-    )
-
-
-def make_external_app(
-    db_session: Session,
-    *,
-    auth_template: dict[str, Any],
-    skill: Skill | Plugin | None = None,
-    name: str | None = None,
-    organization_credentials: dict[str, str] | None = None,
-    app_type: ExternalAppType = ExternalAppType.CUSTOM,
-    upstream_url_patterns: list[str] | None = None,
-    action_policies: dict[str, IntegrationActionPolicyValue] | None = None,
-    enabled: bool = True,
-) -> ExternalApp:
-    """Insert an ``ExternalApp`` row and its integration, plus the preset
-    OAuth client that holds ``organization_credentials`` and the admin rows
-    in ``action_policies`` (``{action_key: policy}``). ``skill`` gives the
-    default name."""
-    from tests.external_dependency_unit.integration_helpers import (
-        make_app_integration,
-    )
-
-    integration, app = make_app_integration(
-        db_session,
-        name=name or (skill.name if skill is not None else None),
-        app_type=app_type,
-        upstream_url_patterns=upstream_url_patterns,
-        auth_template=auth_template,
-        auth_mode=IntegrationAuthMode.INDIVIDUAL,
-        oauth_client=(
-            IntegrationOAuthClient(
-                provider_mode=IntegrationOAuthProviderMode.PRESET,
-                client_id=organization_credentials.get("client_id"),
-                client_secret=organization_credentials.get("client_secret"),
-                additional_params={
-                    key: value
-                    for key, value in organization_credentials.items()
-                    if key not in ("client_id", "client_secret")
-                },
-            )
-            if organization_credentials
-            else None
-        ),
-    )
-    app.enabled = enabled
-    integration.enabled = enabled
-    db_session.flush()
-    if action_policies:
-        db_session.add_all(
-            IntegrationActionPolicy(
-                integration_id=integration.id, action=action, policy=policy
-            )
-            for action, policy in action_policies.items()
-        )
-        db_session.flush()
-    return app
-
-
-def app_integration_id(db_session: Session, app: ExternalApp) -> int:
-    integration_id = db_session.scalar(
-        select(Integration.id).where(Integration.external_app_id == app.id)
-    )
-    assert integration_id is not None
-    return integration_id
-
-
-def give_app_to_user(
-    db_session: Session, *, app: ExternalApp, user: User, enabled: bool = True
-) -> None:
-    """Share the integration of ``app`` with ``user``, with the user's on/off
-    choice set to ``enabled``."""
-    integration_id = app_integration_id(db_session, app)
-    db_session.execute(
-        pg_insert(Integration__User)
-        .values(integration_id=integration_id, user_id=user.id)
-        .on_conflict_do_nothing()
-    )
-    set_integration_preferences__no_commit(
-        user.id, [integration_id], enabled, db_session
     )
     db_session.flush()
 

@@ -4,6 +4,10 @@ import {
   replaceFencedCodeBlocks,
 } from "@/lib/timeline/chat/message/codeUtils";
 
+// Hide a citation marker until its Markdown link finishes streaming.
+export const stripPartialCitations = (content: string): string =>
+  content.replace(/\[\[\d+\]\]\([^)]*$/, "").replace(/\[\[(?:\d+\]?\]?)?$/, "");
+
 // Private-use characters: no math or markdown rewrite matches them.
 const PLACEHOLDER_OPEN = "\uE000";
 const PLACEHOLDER_CLOSE = "\uE001";

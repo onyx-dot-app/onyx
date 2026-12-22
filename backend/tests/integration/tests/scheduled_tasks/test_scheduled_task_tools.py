@@ -11,7 +11,7 @@ from typing import Any
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-import httpx
+import httpx2
 import pytest
 from pydantic import JsonValue
 from sqlalchemy import delete, select, update
@@ -19,8 +19,8 @@ from tenacity import Retrying, retry_if_result, stop_before_delay, wait_fixed
 
 from onyx.agents.models import MessageDelivery
 from onyx.agents.tools import ToolInvocation
+from onyx.configs.chat_configs import CODE_MODE_ENABLED
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import PluginInstallationPolicy
 from onyx.db.models import ApprovalRequest, ScheduledTask
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
@@ -45,6 +45,11 @@ from onyx.server.query_and_chat.streaming_models import (
 )
 from onyx.tools.constants import SPAWN_AGENT_TOOL_NAME
 from onyx.tools.models import ToolContext
+from onyx.tools.tool_implementations.code_mode.models import nested_call_id
+from onyx.tools.tool_implementations.code_mode.shapes import (
+    CLAUDE_CODE_MODE,
+    OPENAI_CODE_MODE,
+)
 from onyx.tools.tool_implementations.scheduled_tasks.scheduled_task_tools import (
     LIST_MAX_TASKS,
     LIST_PROMPT_MAX_CHARS,
@@ -62,8 +67,13 @@ from tests.external_dependency_unit.integration_helpers import (
 )
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
+from tests.integration.common_utils.integration_rows import action_ids
 from tests.integration.common_utils.managers.chat import ChatSessionManager
-from tests.integration.common_utils.managers.mock_llm import MockLLMScript
+from tests.integration.common_utils.managers.mock_llm import (
+    MockLLMScript,
+    program_call_result,
+    tool_call_reply,
+)
 from tests.integration.common_utils.test_models import DATestLLMProvider, DATestUser
 from tests.integration.mock_services.mock_llm_server.models import (
     Reply,
@@ -72,13 +82,24 @@ from tests.integration.mock_services.mock_llm_server.models import (
 )
 
 LA = "America/Los_Angeles"
-CLAUDE_TOOLS = ["CronCreate", "CronList", "CronDelete"]
-OPENAI_TOOLS = [
-    "automations_create",
-    "automations_update",
-    "automations_peek",
-    "automations_run_now",
-]
+# Tools that only one family's turns offer. In code mode the scheduled task
+# tools are deferred functions, so the shape's wait tool tells the families
+# apart.
+CLAUDE_TOOLS = (
+    [CLAUDE_CODE_MODE.wait_name]
+    if CODE_MODE_ENABLED
+    else ["CronCreate", "CronList", "CronDelete"]
+)
+OPENAI_TOOLS = (
+    [OPENAI_CODE_MODE.wait_name]
+    if CODE_MODE_ENABLED
+    else [
+        "automations_create",
+        "automations_update",
+        "automations_peek",
+        "automations_run_now",
+    ]
+)
 
 _task_ids: list[UUID] = []
 
@@ -97,13 +118,13 @@ def _delete_tasks(_db_access: None) -> Generator[None, None, None]:  # noqa: ARG
             _task_ids.clear()
 
 
-def _http(streaming_api: str, user: DATestUser) -> httpx.Client:
-    return httpx.Client(
+def _http(streaming_api: str, user: DATestUser) -> httpx2.Client:
+    return httpx2.Client(
         base_url=streaming_api, headers=user.headers, cookies=user.cookies, timeout=60
     )
 
 
-def _packets(response: httpx.Response) -> Iterator[PacketObj]:
+def _packets(response: httpx2.Response) -> Iterator[PacketObj]:
     response.raise_for_status()
     for line in response.iter_lines():
         data = json.loads(line) if line else {}
@@ -112,7 +133,7 @@ def _packets(response: httpx.Response) -> Iterator[PacketObj]:
 
 
 def _send(
-    http: httpx.Client,
+    http: httpx2.Client,
     chat_session_id: UUID,
     message: str,
     *,
@@ -136,7 +157,7 @@ def _send(
 
 
 def _decide(
-    http: httpx.Client, chat_session_id: UUID, approval_id: str, decision: str
+    http: httpx2.Client, chat_session_id: UUID, approval_id: str, decision: str
 ) -> list[PacketObj]:
     """Decide an approval and read the stream that the decision continues."""
     decided = http.post(
@@ -152,7 +173,7 @@ def _decide(
         return list(_packets(response))
 
 
-def _saved(http: httpx.Client, chat_session_id: UUID) -> list[PacketObj]:
+def _saved(http: httpx2.Client, chat_session_id: UUID) -> list[PacketObj]:
     detail = http.get(f"/chat/get-chat-session/{chat_session_id}")
     detail.raise_for_status()
     return [
@@ -172,24 +193,24 @@ def _approvals(packets: list[PacketObj]) -> list[ToolApprovalRequest]:
 
 def _result(mock_llm: MockLLMScript, nonce: str, call_id: str) -> str:
     """The result of `call_id` that the model's last request read."""
-    result = mock_llm.requests_in(nonce)[-1].tool_result(call_id)
+    result = program_call_result(mock_llm.requests_in(nonce)[-1], call_id)
     assert result is not None
     return result
 
 
-def _tasks(http: httpx.Client) -> list[dict[str, Any]]:
+def _tasks(http: httpx2.Client) -> list[dict[str, Any]]:
     response = http.get("/scheduled-tasks")
     response.raise_for_status()
     return response.json()["items"]
 
 
-def _task(http: httpx.Client, task_id: str) -> dict[str, Any]:
+def _task(http: httpx2.Client, task_id: str) -> dict[str, Any]:
     response = http.get(f"/scheduled-tasks/{task_id}")
     response.raise_for_status()
     return response.json()
 
 
-def _create_task_through_api(http: httpx.Client, name: str) -> dict[str, Any]:
+def _create_task_through_api(http: httpx2.Client, name: str) -> dict[str, Any]:
     response = http.post(
         "/scheduled-tasks",
         json={
@@ -231,27 +252,27 @@ def test_cron_create_waits_for_approval_and_uses_the_chat_timezone(
     prompt = "Summarize my unread email\nPost the summary to the team."
     mock_llm.conversation(
         nonce,
-        Reply(
-            tool_calls=[
-                ToolCall(
-                    id="create-1",
-                    name="CronCreate",
-                    arguments={"cron": "0 9 * * 1-5", "prompt": prompt},
-                )
-            ],
+        tool_call_reply(
+            ToolCall(
+                id="create-1",
+                name="CronCreate",
+                arguments={"cron": "0 9 * * 1-5", "prompt": prompt},
+            ),
             conditions=RequestConditions(
                 offers=CLAUDE_TOOLS, does_not_offer=OPENAI_TOOLS
             ),
+            shape=CLAUDE_CODE_MODE,
+            print_results=True,
         ),
-        Reply(
-            tool_calls=[
-                ToolCall(
-                    id="create-2",
-                    name="CronCreate",
-                    arguments={"cron": "0 8 * * *", "prompt": "Check the deploy."},
-                )
-            ],
+        tool_call_reply(
+            ToolCall(
+                id="create-2",
+                name="CronCreate",
+                arguments={"cron": "0 8 * * *", "prompt": "Check the deploy."},
+            ),
             conditions=RequestConditions(has_results_for=["create-1"]),
+            shape=CLAUDE_CODE_MODE,
+            print_results=True,
         ),
         Reply(
             text="Scheduled it.",
@@ -273,7 +294,7 @@ def test_cron_create_waits_for_approval_and_uses_the_chat_timezone(
         assert _stops(first) == [AWAITING_USER]
         [asked] = _approvals(first)
         assert asked.tool_name == "CronCreate"
-        assert asked.display_name == "Create scheduled task"
+        assert asked.display_name == "Create automation"
         assert not asked.can_approve_for_chat
         card = ScheduledTaskCreateApproval.model_validate(asked.arguments)
         assert card.prompt == prompt
@@ -308,7 +329,10 @@ def test_cron_create_waits_for_approval_and_uses_the_chat_timezone(
             for card in _approvals(continued)
             if card.approval_id != asked.approval_id
         ]
-        assert (again.tool_call_id, again.can_approve_for_chat) == ("create-2", False)
+        assert (again.tool_call_id, again.can_approve_for_chat) == (
+            nested_call_id("create-2", 0) if CODE_MODE_ENABLED else "create-2",
+            False,
+        )
         rejected = _decide(http, session.id, again.approval_id, "reject")
         assert _stops(rejected)[-1] == "finished"
         # The date in the instructions is on the chat's clock, also after the
@@ -318,7 +342,7 @@ def test_cron_create_waits_for_approval_and_uses_the_chat_timezone(
         assert {task["id"] for task in _tasks(http)} == before | {created["id"]}
         assert created["schedule"] == "0 9 * * 1-5"
         assert created["default_timezone"] == LA
-        assert created["url"].endswith(f"/app/scheduled-tasks/{created['id']}")
+        assert created["url"].endswith(f"/app/automations/{created['id']}")
         task = _task(http, created["id"])
         assert (task["name"], task["timezone"], task["cron_expression"]) == (
             "Summarize my unread email",
@@ -343,14 +367,16 @@ def test_cron_list_and_delete(
         nonce = uuid4().hex
         mock_llm.conversation(
             nonce,
-            Reply(tool_calls=[ToolCall(id="list", name="CronList", arguments={})]),
-            Reply(
-                tool_calls=[
-                    ToolCall(
-                        id="delete", name="CronDelete", arguments={"id": task["id"]}
-                    )
-                ],
+            tool_call_reply(
+                ToolCall(id="list", name="CronList", arguments={}),
+                shape=CLAUDE_CODE_MODE,
+                print_results=True,
+            ),
+            tool_call_reply(
+                ToolCall(id="delete", name="CronDelete", arguments={"id": task["id"]}),
                 conditions=RequestConditions(has_results_for=["list"]),
+                shape=CLAUDE_CODE_MODE,
+                print_results=True,
             ),
             Reply(
                 text="Deleted it.",
@@ -397,43 +423,40 @@ def test_automations_create_takes_a_vevent_and_reports_unsupported_schedules(
     base = {"title": "Sync notes", "prompt": "Write the sync notes."}
     mock_llm.conversation(
         nonce,
-        Reply(
-            tool_calls=[
-                ToolCall(
-                    id="setpos",
-                    name="automations_create",
-                    arguments=base
-                    | {
-                        "schedule": "RRULE:FREQ=MONTHLY;BYDAY=FR;BYSETPOS=-1",
-                        "timing_mode": "exact_schedule",
-                    },
-                )
-            ],
+        tool_call_reply(
+            ToolCall(
+                id="setpos",
+                name="automations_create",
+                arguments=base
+                | {
+                    "schedule": "RRULE:FREQ=MONTHLY;BYDAY=FR;BYSETPOS=-1",
+                    "timing_mode": "exact_schedule",
+                },
+            ),
             conditions=RequestConditions(
                 offers=OPENAI_TOOLS, does_not_offer=CLAUDE_TOOLS
             ),
+            print_results=True,
         ),
-        Reply(
-            tool_calls=[
-                ToolCall(
-                    id="watch",
-                    name="automations_create",
-                    arguments=base
-                    | {"schedule": "FREQ=HOURLY", "timing_mode": "condition_watch"},
-                )
-            ],
+        tool_call_reply(
+            ToolCall(
+                id="watch",
+                name="automations_create",
+                arguments=base
+                | {"schedule": "FREQ=HOURLY", "timing_mode": "condition_watch"},
+            ),
             conditions=RequestConditions(has_results_for=["setpos"]),
+            print_results=True,
         ),
-        Reply(
-            tool_calls=[
-                ToolCall(
-                    id="create",
-                    name="automations_create",
-                    arguments=base
-                    | {"schedule": vevent, "timing_mode": "flexible_schedule"},
-                )
-            ],
+        tool_call_reply(
+            ToolCall(
+                id="create",
+                name="automations_create",
+                arguments=base
+                | {"schedule": vevent, "timing_mode": "flexible_schedule"},
+            ),
             conditions=RequestConditions(has_results_for=["watch"]),
+            print_results=True,
         ),
         Reply(
             text="Created it.",
@@ -484,27 +507,23 @@ def test_automations_update_peek_and_run_now(
         task_id = {"jawbone_id": task["id"]}
         mock_llm.conversation(
             nonce,
-            Reply(
-                tool_calls=[
-                    ToolCall(
-                        id="update",
-                        name="automations_update",
-                        arguments=task_id
-                        | {"title": "Weekly report", "is_enabled": False},
-                    )
-                ]
+            tool_call_reply(
+                ToolCall(
+                    id="update",
+                    name="automations_update",
+                    arguments=task_id | {"title": "Weekly report", "is_enabled": False},
+                ),
+                print_results=True,
             ),
-            Reply(
-                tool_calls=[
-                    ToolCall(id="peek", name="automations_peek", arguments=task_id)
-                ],
+            tool_call_reply(
+                ToolCall(id="peek", name="automations_peek", arguments=task_id),
                 conditions=RequestConditions(has_results_for=["update"]),
+                print_results=True,
             ),
-            Reply(
-                tool_calls=[
-                    ToolCall(id="run", name="automations_run_now", arguments=task_id)
-                ],
+            tool_call_reply(
+                ToolCall(id="run", name="automations_run_now", arguments=task_id),
                 conditions=RequestConditions(has_results_for=["peek"]),
+                print_results=True,
             ),
             Reply(
                 text="Started it.",
@@ -567,7 +586,13 @@ def test_automations_update_peek_and_run_now(
             ),
             stop=stop_before_delay(90),
             wait=wait_fixed(0.2),
-        )(lambda: http.get(f"/scheduled-tasks/{task['id']}/runs").json()["items"])
+        )(
+            lambda: (
+                http.get(f"/scheduled-tasks/{task['id']}/runs")
+                .raise_for_status()
+                .json()["items"]
+            )
+        )
         _send(http, UUID(run["chat_session_id"]), f"And the summary? {follow_nonce}")
         mock_llm.wait_for_requests(
             follow_nonce,
@@ -598,7 +623,10 @@ def test_agents_that_the_root_starts_get_no_scheduled_task_tools(
                 )
             ],
             conditions=RequestConditions(
-                offers=[SPAWN_AGENT_TOOL_NAME, "automations_create"]
+                offers=[
+                    SPAWN_AGENT_TOOL_NAME,
+                    *([] if CODE_MODE_ENABLED else ["automations_create"]),
+                ]
             ),
         ),
         Reply(
@@ -628,6 +656,13 @@ def test_agents_that_the_root_starts_get_no_scheduled_task_tools(
         nonce, 3, timeout=60, failure_message="the root never read the agent's result"
     )
     assert [request.error for request in mock_llm.requests_in(child_task)] == [None]
+    # In code mode the root's deferred namespaces name the scheduled tasks.
+    marker = "scheduled_tasks" if CODE_MODE_ENABLED else "automations_create"
+    assert marker in json.dumps(mock_llm.requests_in(nonce)[0].body)
+    assert all(
+        marker not in json.dumps(request.body)
+        for request in mock_llm.requests_in(child_task)
+    )
 
 
 def test_a_one_time_task_whose_time_passed_before_the_approval_is_not_created(
@@ -645,18 +680,18 @@ def test_a_one_time_task_whose_time_passed_before_the_approval_is_not_created(
     nonce = uuid4().hex
     mock_llm.conversation(
         nonce,
-        Reply(
-            tool_calls=[
-                ToolCall(
-                    id="once",
-                    name="CronCreate",
-                    arguments={
-                        "cron": f"{due.minute} {due.hour} {due.day} {due.month} *",
-                        "prompt": "Check the deploy.",
-                        "recurring": False,
-                    },
-                )
-            ]
+        tool_call_reply(
+            ToolCall(
+                id="once",
+                name="CronCreate",
+                arguments={
+                    "cron": f"{due.minute} {due.hour} {due.day} {due.month} *",
+                    "prompt": "Check the deploy.",
+                    "recurring": False,
+                },
+            ),
+            shape=CLAUDE_CODE_MODE,
+            print_results=True,
         ),
         Reply(
             text="Which time?", conditions=RequestConditions(has_results_for=["once"])
@@ -692,21 +727,45 @@ def test_a_turn_with_nobody_to_approve_gets_no_tool_that_asks(
     usage_only_incognito: None,  # noqa: ARG001
 ) -> None:
     """A usage-only incognito turn cannot wait for an approval, so it gets
-    the scheduled task tools that never ask, and no create or update tool."""
+    the scheduled task tools that never ask, and no create or update tool. In
+    code mode they are program functions: a program can call
+    automations_peek, and one that calls automations_create does not run."""
     nonce = uuid4().hex
+    answer = Reply(
+        text="Here are your tasks.",
+        conditions=RequestConditions(
+            offers=[]
+            if CODE_MODE_ENABLED
+            else ["automations_peek", "automations_run_now"],
+            does_not_offer=[
+                "automations_create",
+                "automations_update",
+                "CronCreate",
+            ],
+            has_results_for=["create"] if CODE_MODE_ENABLED else [],
+        ),
+    )
     mock_llm.conversation(
         nonce,
-        Reply(
-            text="Here are your tasks.",
-            conditions=RequestConditions(
-                offers=["automations_peek", "automations_run_now"],
-                does_not_offer=[
-                    "automations_create",
-                    "automations_update",
-                    "CronCreate",
-                ],
-            ),
+        *(
+            [
+                tool_call_reply(
+                    ToolCall(id="peek", name="automations_peek", arguments={}),
+                    print_results=True,
+                ),
+                tool_call_reply(
+                    ToolCall(
+                        id="create",
+                        name="automations_create",
+                        arguments={"title": "Check", "prompt": "Check."},
+                    ),
+                    conditions=RequestConditions(has_results_for=["peek"]),
+                ),
+            ]
+            if CODE_MODE_ENABLED
+            else []
         ),
+        answer,
         conditions=RequestConditions(prompt_contains=[nonce]),
     )
     created = client.post(
@@ -728,6 +787,10 @@ def test_a_turn_with_nobody_to_approve_gets_no_tool_that_asks(
     )
     sent.raise_for_status()
     assert sent.json()["answer"] == "Here are your tasks."
+    if CODE_MODE_ENABLED:
+        assert "automations" in json.loads(_result(mock_llm, nonce, "peek"))
+        create = mock_llm.requests_in(nonce)[-1].tool_result("create")
+        assert create is not None and "automations_create" in create
 
 
 def test_a_rejected_create_makes_no_task(
@@ -737,19 +800,18 @@ def test_a_rejected_create_makes_no_task(
     nonce = uuid4().hex
     mock_llm.conversation(
         nonce,
-        Reply(
-            tool_calls=[
-                ToolCall(
-                    id="create",
-                    name="automations_create",
-                    arguments={
-                        "title": "Deploy check",
-                        "prompt": "Check the deploy.",
-                        "schedule": "FREQ=DAILY;BYHOUR=8;BYMINUTE=0",
-                        "timing_mode": "exact_schedule",
-                    },
-                )
-            ]
+        tool_call_reply(
+            ToolCall(
+                id="create",
+                name="automations_create",
+                arguments={
+                    "title": "Deploy check",
+                    "prompt": "Check the deploy.",
+                    "schedule": "FREQ=DAILY;BYHOUR=8;BYMINUTE=0",
+                    "timing_mode": "exact_schedule",
+                },
+            ),
+            print_results=True,
         ),
         Reply(
             text="Not scheduled.",
@@ -777,29 +839,26 @@ def test_an_update_compiles_its_schedule_in_the_task_timezone(
         nonce = uuid4().hex
         mock_llm.conversation(
             nonce,
-            Reply(
-                tool_calls=[
-                    ToolCall(
-                        id="keep",
-                        name="automations_update",
-                        arguments=task_id
-                        | {"schedule": "FREQ=DAILY;BYHOUR=7;BYMINUTE=30"},
-                    )
-                ]
+            tool_call_reply(
+                ToolCall(
+                    id="keep",
+                    name="automations_update",
+                    arguments=task_id | {"schedule": "FREQ=DAILY;BYHOUR=7;BYMINUTE=30"},
+                ),
+                print_results=True,
             ),
-            Reply(
-                tool_calls=[
-                    ToolCall(
-                        id="move",
-                        name="automations_update",
-                        arguments=task_id
-                        | {
-                            "schedule": "DTSTART;TZID=Asia/Tokyo:20300101T060000\n"
-                            "RRULE:FREQ=DAILY"
-                        },
-                    )
-                ],
+            tool_call_reply(
+                ToolCall(
+                    id="move",
+                    name="automations_update",
+                    arguments=task_id
+                    | {
+                        "schedule": "DTSTART;TZID=Asia/Tokyo:20300101T060000\n"
+                        "RRULE:FREQ=DAILY"
+                    },
+                ),
                 conditions=RequestConditions(has_results_for=["keep"]),
+                print_results=True,
             ),
             Reply(
                 text="Updated.", conditions=RequestConditions(has_results_for=["move"])
@@ -839,24 +898,25 @@ def test_tools_give_an_error_for_a_task_of_another_user(
     openai, claude = uuid4().hex, uuid4().hex
     mock_llm.conversation(
         openai,
-        Reply(
-            tool_calls=[
+        tool_call_reply(
+            *[
                 ToolCall(id=call_id, name=name, arguments=arguments)
                 for call_id, (name, arguments) in calls.items()
-            ]
+            ],
+            print_results=True,
         ),
         Reply(
             text="Not found.",
-            conditions=RequestConditions(has_results_for=list(calls)),
+            conditions=RequestConditions(has_results_for=["update"]),
         ),
         conditions=RequestConditions(prompt_contains=[openai]),
     )
     mock_llm.conversation(
         claude,
-        Reply(
-            tool_calls=[
-                ToolCall(id="delete", name="CronDelete", arguments={"id": task["id"]})
-            ]
+        tool_call_reply(
+            ToolCall(id="delete", name="CronDelete", arguments={"id": task["id"]}),
+            shape=CLAUDE_CODE_MODE,
+            print_results=True,
         ),
         Reply(
             text="Not found.",
@@ -893,19 +953,18 @@ def test_a_create_saves_the_rule_of_its_card(
     nonce = uuid4().hex
     mock_llm.conversation(
         nonce,
-        Reply(
-            tool_calls=[
-                ToolCall(
-                    id="create",
-                    name="automations_create",
-                    arguments={
-                        "title": "Every five hours",
-                        "prompt": "Check the queue.",
-                        "schedule": "FREQ=HOURLY;INTERVAL=5",
-                        "timing_mode": "exact_schedule",
-                    },
-                )
-            ]
+        tool_call_reply(
+            ToolCall(
+                id="create",
+                name="automations_create",
+                arguments={
+                    "title": "Every five hours",
+                    "prompt": "Check the queue.",
+                    "schedule": "FREQ=HOURLY;INTERVAL=5",
+                    "timing_mode": "exact_schedule",
+                },
+            ),
+            print_results=True,
         ),
         Reply(text="Done.", conditions=RequestConditions(has_results_for=["create"])),
         conditions=RequestConditions(prompt_contains=[nonce]),
@@ -950,12 +1009,9 @@ def test_an_update_that_turns_a_paused_task_on_waits_for_approval(
         for nonce, call_id in ((rejected_nonce, "no"), (approved_nonce, "yes")):
             mock_llm.conversation(
                 nonce,
-                Reply(
-                    tool_calls=[
-                        ToolCall(
-                            id=call_id, name="automations_update", arguments=resume
-                        )
-                    ]
+                tool_call_reply(
+                    ToolCall(id=call_id, name="automations_update", arguments=resume),
+                    print_results=True,
                 ),
                 Reply(
                     text="Done.",
@@ -969,12 +1025,11 @@ def test_an_update_that_turns_a_paused_task_on_waits_for_approval(
         ):
             mock_llm.conversation(
                 nonce,
-                Reply(
-                    tool_calls=[
-                        ToolCall(
-                            id=call_id, name="automations_update", arguments=arguments
-                        )
-                    ]
+                tool_call_reply(
+                    ToolCall(
+                        id=call_id, name="automations_update", arguments=arguments
+                    ),
+                    print_results=True,
                 ),
                 Reply(
                     text="Done.",
@@ -986,7 +1041,7 @@ def test_an_update_that_turns_a_paused_task_on_waits_for_approval(
         session = ChatSessionManager.create(user_performing_action=admin_user)
         [asked] = _approvals(_send(http, session.id, f"Resume it. {rejected_nonce}"))
         assert asked.tool_name == "automations_update"
-        assert asked.display_name == "Resume scheduled task"
+        assert asked.display_name == "Resume automation"
         assert not asked.can_approve_for_chat
         card = ScheduledTaskResumeApproval.model_validate(asked.arguments)
         assert (card.task_id, card.prompt, card.timezone) == (
@@ -1032,10 +1087,9 @@ def _resume_conversation(
 ) -> None:
     mock_llm.conversation(
         nonce,
-        Reply(
-            tool_calls=[
-                ToolCall(id=call_id, name="automations_update", arguments=arguments)
-            ]
+        tool_call_reply(
+            ToolCall(id=call_id, name="automations_update", arguments=arguments),
+            print_results=True,
         ),
         Reply(text="Done.", conditions=RequestConditions(has_results_for=[call_id])),
         conditions=RequestConditions(prompt_contains=[nonce]),
@@ -1119,12 +1173,7 @@ def test_a_resume_with_no_approval_keeps_a_paused_task_paused(
         ).raise_for_status()
         shape = SCHEDULE_SHAPES[ToolFamily.OPENAI]
         assert shape.update is not None
-        tool = ScheduledTaskUpdateTool(
-            shape,
-            shape.update,
-            user_id=UUID(admin_user.id),
-            response_id=0,
-        )
+        tool = ScheduledTaskUpdateTool(shape, shape.update, user_id=UUID(admin_user.id))
         result = tool.run(
             ToolInvocation(
                 call_id="resume",
@@ -1162,15 +1211,15 @@ def test_a_queued_turn_uses_the_time_zone_of_the_turn_before_it(
     mock_llm.conversation(
         nonce,
         Reply(text="First answer.", pause_after_first_chunk=nonce),
-        Reply(
-            tool_calls=[
-                ToolCall(
-                    id="queued-create",
-                    name="CronCreate",
-                    arguments={"cron": "0 8 * * *", "prompt": "Plan my morning."},
-                )
-            ],
+        tool_call_reply(
+            ToolCall(
+                id="queued-create",
+                name="CronCreate",
+                arguments={"cron": "0 8 * * *", "prompt": "Plan my morning."},
+            ),
             conditions=RequestConditions(prompt_contains=[queued]),
+            shape=CLAUDE_CODE_MODE,
+            print_results=True,
         ),
         Reply(
             text="Scheduled it.",
@@ -1234,9 +1283,11 @@ def test_a_queued_turn_uses_the_time_zone_of_the_turn_before_it(
             stop=stop_before_delay(60),
             wait=wait_fixed(0.2),
         )(
-            lambda: http.get(f"/chat/get-chat-session/{session.id}").json()[
-                "is_processing"
-            ]
+            lambda: (
+                http.get(f"/chat/get-chat-session/{session.id}")
+                .raise_for_status()
+                .json()["is_processing"]
+            )
         )
         _decide(http, session.id, str(approval.id), "approve_once")
         created = json.loads(_result(mock_llm, nonce, "queued-create"))["task"]
@@ -1350,7 +1401,11 @@ def test_a_resume_after_an_integration_change_keeps_the_task_paused(
                 "integrations": [
                     {
                         "integration_id": task_integration,
-                        "action_settings": {"actions": {"send_report": "allow"}},
+                        "action_settings": {
+                            "actions": {
+                                action_ids(task_integration)["send_report"]: "allow"
+                            }
+                        },
                     }
                 ]
             },
@@ -1371,19 +1426,18 @@ def test_a_create_gets_only_the_integrations_of_its_card(
     nonce = uuid4().hex
     mock_llm.conversation(
         nonce,
-        Reply(
-            tool_calls=[
-                ToolCall(
-                    id="create",
-                    name="automations_create",
-                    arguments={
-                        "title": "Daily report",
-                        "prompt": "Write the report.",
-                        "schedule": "FREQ=DAILY;BYHOUR=9;BYMINUTE=0",
-                        "timing_mode": "exact_schedule",
-                    },
-                )
-            ]
+        tool_call_reply(
+            ToolCall(
+                id="create",
+                name="automations_create",
+                arguments={
+                    "title": "Daily report",
+                    "prompt": "Write the report.",
+                    "schedule": "FREQ=DAILY;BYHOUR=9;BYMINUTE=0",
+                    "timing_mode": "exact_schedule",
+                },
+            ),
+            print_results=True,
         ),
         Reply(text="Done.", conditions=RequestConditions(has_results_for=["create"])),
         conditions=RequestConditions(prompt_contains=[nonce]),
@@ -1404,8 +1458,8 @@ def test_a_create_gets_only_the_integrations_of_its_card(
             give_access(
                 db_session,
                 [later],
-                published=True,
-                installation_policy=PluginInstallationPolicy.DEFAULT,
+                for_everyone=True,
+                turned_on_for=[UUID(admin_user.id)],
             )
             later_id = later.id
         try:
@@ -1464,7 +1518,9 @@ def test_a_save_with_the_same_integrations_keeps_the_resume_card(
         "integrations": [
             {
                 "integration_id": task_integration,
-                "action_settings": {"actions": {"send_report": "allow"}},
+                "action_settings": {
+                    "actions": {action_ids(task_integration)["send_report"]: "allow"}
+                },
             }
         ]
     }

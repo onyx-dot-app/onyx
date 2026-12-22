@@ -9,7 +9,6 @@ import { hasPermission } from "@/lib/permissions/utils";
 import { Permission } from "@/lib/types";
 import { Settings } from "@/lib/settings/types";
 import type { PlaygroundRestrictedFeature } from "@/lib/playground/types";
-import { Tier } from "@/lib/tiers/types";
 import { tierAtLeast } from "@/lib/tiers/utils";
 
 export type { FeatureFlags } from "@/lib/admin-routes";
@@ -51,7 +50,6 @@ export type AdminNavItemId =
   | "tracing"
   | "exportLogs"
   | "serviceStatus"
-  | "sandboxStatus"
   | "upgradePlan";
 
 /**
@@ -109,7 +107,6 @@ export const NAV_ITEM_IDS: Record<
   QUERY_HISTORY: "queryHistory",
   TRACING: "tracing",
   EXPORT_LOGS: "exportLogs",
-  SANDBOX_STATUS: "sandboxStatus",
   SERVICE_STATUS: "serviceStatus",
   STANDARD_ANSWERS: null,
   DOCUMENTS: null,
@@ -184,7 +181,6 @@ export interface SidebarItemEntry {
   link: string;
   error?: boolean;
   disabled?: boolean;
-  requiredTier?: Tier | null;
   beta?: boolean;
   /** The page's feature key when the playground restricts it. The page stays reachable. */
   restrictedFeatureKey?: PlaygroundRestrictedFeature;
@@ -230,7 +226,6 @@ export function buildItems(
       link: route.path,
       sectionId: sectionIdFor(route.section),
       disabled,
-      requiredTier: route.requiredTier,
       beta: route.beta,
       restrictedFeatureKey,
     };

@@ -6,18 +6,22 @@ import {
   waitForHighlightedCode,
 } from "@tests/setup/test-utils";
 import userEvent from "@testing-library/user-event";
+import { CHAT_FIND_UNFOLD_EVENT } from "@/lib/chatFind/highlights";
 import { MAX_HIGHLIGHTED_CHARACTERS } from "@/lib/codeHighlight/hooks";
 import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
+import { RunStepOpenContext } from "@/lib/timeline/components/RunStep";
 
 const LONG_LINE = `curl -X POST https://api.example.com/v1/chat -d '${"x".repeat(200)}'`;
 
 function lines(container: HTMLElement): Element | null {
-  return container.querySelector(".opal-code-panel-lines");
+  return container.querySelector(".answer-code-source");
 }
 
 function shikiTokens(container: HTMLElement): Element[] {
   return Array.from(
-    container.querySelectorAll('.opal-code-panel-code span[style*="--shiki"]')
+    container.querySelectorAll(
+      '.answer-code-source code > span span[style*="--shiki"]'
+    )
   );
 }
 
@@ -55,10 +59,14 @@ test("a streaming block keeps its growing last line plain", async () => {
   );
 
   await waitFor(() => expect(shikiTokens(container).length).toBeGreaterThan(0));
-  const codeCells = container.querySelectorAll(".opal-code-panel-code");
-  expect(codeCells[1]?.querySelector("span[style]")).not.toBeNull();
-  expect(codeCells[2]?.querySelector("span[style]")).toBeNull();
-  expect(codeCells[2]).toHaveTextContent("const x");
+  const codeLines = container.querySelectorAll(
+    ".answer-code-source code > span"
+  );
+  expect(codeLines[1]?.querySelector("span[style]")).not.toBeNull();
+  expect(codeLines).toHaveLength(2);
+  expect(container.querySelector("pre code")?.lastChild?.textContent).toBe(
+    "\nconst x"
+  );
 });
 
 test("code that grows while streaming ends highlighted like finished code", async () => {
@@ -70,9 +78,9 @@ test("code that grows while streaming ends highlighted like finished code", asyn
   ];
   const finalCode = steps[steps.length - 1] ?? "";
   const linesHtml = (container: HTMLElement) =>
-    Array.from(container.querySelectorAll(".opal-code-panel-code")).map(
-      (cell) => cell.innerHTML
-    );
+    Array.from(
+      container.querySelectorAll(".answer-code-source code > span")
+    ).map((line) => line.innerHTML);
 
   const streamed = render(<CodeBlockBody code="" language="ts" streaming />);
   for (const step of steps) {
@@ -86,7 +94,9 @@ test("code that grows while streaming ends highlighted like finished code", asyn
   streamed.rerender(<CodeBlockBody code={finalCode} language="ts" />);
   await waitFor(() =>
     expect(
-      Array.from(streamed.container.querySelectorAll(".opal-code-panel-code"))
+      Array.from(
+        streamed.container.querySelectorAll(".answer-code-source code > span")
+      )
         .at(-1)
         ?.querySelector("span[style]")
     ).not.toBeNull()
@@ -125,16 +135,104 @@ test.each([
   await waitFor(() => expect(shikiTokens(container).length).toBeGreaterThan(0));
 });
 
-test("finished code above the highlight cap stays plain", async () => {
-  // Highlight a small block first, so the grammar is loaded and cached.
-  const small = render(<CodeBlockBody code="const a = 1;" language="ts" />);
-  await waitFor(() =>
-    expect(shikiTokens(small.container).length).toBeGreaterThan(0)
-  );
+test.each([false, true])(
+  "code above the highlight cap stays plain (streaming=%s)",
+  async (streaming) => {
+    // Highlight a small block first, so the grammar is loaded and cached.
+    const small = render(<CodeBlockBody code="const a = 1;" language="ts" />);
+    await waitFor(() =>
+      expect(shikiTokens(small.container).length).toBeGreaterThan(0)
+    );
 
-  const code = `const a = 1;\n${"// filler\n".repeat(MAX_HIGHLIGHTED_CHARACTERS / 9)}`;
-  expect(code.length).toBeGreaterThan(MAX_HIGHLIGHTED_CHARACTERS);
-  const { container } = render(<CodeBlockBody code={code} language="ts" />);
-  await act(async () => {});
-  expect(shikiTokens(container)).toHaveLength(0);
+    const code = `const a = 1;\n${"// filler\n".repeat(MAX_HIGHLIGHTED_CHARACTERS / 9)}`;
+    expect(code.length).toBeGreaterThan(MAX_HIGHLIGHTED_CHARACTERS);
+    const { container } = render(
+      <CodeBlockBody code={code} language="ts" streaming={streaming} />
+    );
+    // Only finished code folds.
+    if (!streaming) {
+      await userEvent.click(screen.getByRole("button", { name: "Show all" }));
+    }
+    await act(async () => {});
+    expect(shikiTokens(container)).toHaveLength(0);
+  }
+);
+
+test("long finished code shows its first lines until Show all", async () => {
+  const code = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join("\n");
+  const { container } = render(<CodeBlockBody code={code} />);
+  expect(lines(container)).toHaveTextContent("line 16");
+  expect(lines(container)).not.toHaveTextContent("line 17");
+  expect(screen.getByRole("button", { name: "Show all" })).toBeVisible();
+
+  await userEvent.click(screen.getByRole("button", { name: "Show all" }));
+  expect(container).toHaveTextContent("line 30");
+  expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
+
+  await userEvent.click(screen.getByRole("button", { name: "Show less" }));
+  expect(lines(container)).not.toHaveTextContent("line 17");
+  expect(screen.getByRole("button", { name: "Show all" })).toBeVisible();
+});
+
+test("find in chat opens folded code at a match below the fold", () => {
+  const code = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join("\n");
+  const { container } = render(<CodeBlockBody code={code} />);
+  const folded = container.querySelector('[data-chat-find-fold="closed"]');
+  expect(folded).toHaveTextContent("line 17");
+  expect(folded).toHaveTextContent("line 30");
+
+  act(() => {
+    folded?.dispatchEvent(new Event(CHAT_FIND_UNFOLD_EVENT));
+  });
+  expect(lines(container)).toHaveTextContent("line 30");
+  expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
+});
+
+test("streaming code never folds", () => {
+  const code = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join("\n");
+  render(<CodeBlockBody code={code} streaming />);
+  expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
+});
+
+test("answer code uses the main UI mono size; code in a run step stays small", async () => {
+  const answer = render(<CodeBlockBody code="x = 1" language="py" />);
+  await waitFor(() =>
+    expect(shikiTokens(answer.container).length).toBeGreaterThan(0)
+  );
+  expect(answer.container.querySelector(".opal-code-panel")).toHaveAttribute(
+    "data-code-font",
+    "main-ui-mono"
+  );
+  answer.unmount();
+
+  const nested = render(
+    <RunStepOpenContext.Provider
+      value={{ openIds: new Set(), setOpen: () => {} }}
+    >
+      <CodeBlockBody code="x = 1" language="py" />
+    </RunStepOpenContext.Provider>
+  );
+  await waitFor(() =>
+    expect(shikiTokens(nested.container).length).toBeGreaterThan(0)
+  );
+  expect(nested.container.querySelector(".opal-code-panel")).toHaveAttribute(
+    "data-code-font",
+    "secondary-mono"
+  );
+});
+
+test("in a run step, a block with controls keeps the title row that holds them", () => {
+  render(
+    <RunStepOpenContext.Provider
+      value={{ openIds: new Set(), setOpen: () => {} }}
+    >
+      <CodeBlockBody
+        code="graph TD; A-->B"
+        language="mermaid"
+        controls={<button type="button">Show source</button>}
+        view={<svg />}
+      />
+    </RunStepOpenContext.Provider>
+  );
+  expect(screen.getByRole("button", { name: "Show source" })).toBeVisible();
 });

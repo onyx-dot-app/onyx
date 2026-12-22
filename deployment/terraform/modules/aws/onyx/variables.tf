@@ -251,6 +251,12 @@ variable "waf_allowed_ip_cidrs" {
   default     = []
 }
 
+variable "waf_blocked_ip_cidrs" {
+  type        = list(string)
+  description = "Optional IPv4 CIDR ranges the WAF blocks before any other rule, including addresses on the allowlist. Leave empty to disable IP blocklisting."
+  default     = []
+}
+
 variable "waf_trust_vpc_nat_gateway_ips" {
   type        = bool
   description = "Add public IPs from Terraform-managed VPC NAT gateways to the WAF allowlist and rate-limit exemptions."
@@ -351,6 +357,12 @@ variable "main_node_max_size" {
   type        = number
   description = "Maximum number of nodes the main node group may scale up to. Null uses the t-shirt size default."
   default     = null
+}
+
+variable "node_imds_hop_limit" {
+  type        = number
+  description = "IMDSv2 PUT response hop limit on the main, document-index and GPU node groups. 1 (default) stops pods on the pod network from reaching the node IAM role; 2 lets them. A change rolls the nodes."
+  default     = 1
 }
 
 variable "enable_gpu_node" {

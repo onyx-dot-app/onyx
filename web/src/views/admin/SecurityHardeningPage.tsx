@@ -46,6 +46,7 @@ import type {
   SecuritySettings,
   SSRFProtectionLevel,
 } from "@/lib/types";
+import SalesActionButton from "@/sections/playground-sales/SalesActionButton";
 
 const route = ADMIN_ROUTES.SECURITY_HARDENING;
 
@@ -169,8 +170,7 @@ export default function SecurityHardeningPage() {
   const tInputSelect = useTranslations("common.inputSelect");
   const adminRouteTitle = useAdminRouteTitle();
   const isMultiTenant = NEXT_PUBLIC_CLOUD_ENABLED;
-  // Groups and perm sync are Business+, so the restriction is meaningless below.
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  // Groups and perm sync are Enterprise, so the restriction is meaningless below.
   const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const plans = usePlans();
   const { authTypeMetadata, isLoading: authTypeLoading } =
@@ -327,10 +327,11 @@ export default function SecurityHardeningPage() {
 
   if (settingsLoading || !draft) {
     return (
-      <SettingsLayouts.Root>
+      <SettingsLayouts.Root loading>
         <SettingsLayouts.Header
           icon={route.icon}
           title={adminRouteTitle(route)}
+          description={t("page.description")}
           divider
         />
         <SettingsLayouts.Body />
@@ -416,6 +417,14 @@ export default function SecurityHardeningPage() {
                   icon={SvgLock}
                   title={anonymousAccess.title}
                   description={anonymousAccess.description}
+                  rightChildren={
+                    anonymousAccess.action && (
+                      <SalesActionButton
+                        action={anonymousAccess.action}
+                        size="sm"
+                      />
+                    )
+                  }
                 />
               )}
               {anonymousAccess.known && (
@@ -494,13 +503,19 @@ export default function SecurityHardeningPage() {
                 </>
               )}
 
-              {showPasswordLockdown && (
+              {showPasswordLockdown && pinnedFields && (
                 <ToggleRow
                   title={t("authentication.passwordLockdown.title")}
                   description={t("authentication.passwordLockdown.description")}
                   checked={!draft.password_auth_enabled}
                   onCheckedChange={(checked) =>
                     void saveSettings({ password_auth_enabled: !checked })
+                  }
+                  disabled={pinnedFields.includes("password_auth_enabled")}
+                  disabledTooltip={
+                    pinnedFields.includes("password_auth_enabled")
+                      ? t("jwt.pinnedField.description")
+                      : undefined
                   }
                 />
               )}
@@ -899,7 +914,7 @@ export default function SecurityHardeningPage() {
                 </InputHorizontal>
               )}
 
-              {businessTier && (
+              {enterpriseTier && (
                 <ToggleRow
                   title={t("adminControls.connectorGroupRestrictions.title")}
                   description={t(

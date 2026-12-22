@@ -44,6 +44,10 @@ from shared_configs.contextvars import (
     get_current_tenant_id,
 )
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
+from tests.external_dependency_unit.permission_grants import (
+    delete_grant_group,
+    grant_through_group,
+)
 
 pytestmark = pytest.mark.usefixtures("tenant_context")
 
@@ -73,6 +77,7 @@ class _OAuthProviderRows:
     def __init__(self, db_session: Session) -> None:
         self.db_session = db_session
         self.users: list[User] = []
+        self.group_ids: list[int] = []
         self.client_ids: list[str] = []
 
     def create_user(
@@ -87,14 +92,14 @@ class _OAuthProviderRows:
             email_prefix,
             assign_default_group=False,
         )
-        user.effective_permissions = [
-            permission.value
-            for permission in (
-                permissions
-                if permissions is not None
-                else [Permission.READ_SEARCH, Permission.CREATE_USER_API_KEYS]
-            )
-        ]
+        group = grant_through_group(
+            self.db_session,
+            user,
+            permissions
+            if permissions is not None
+            else [Permission.BASIC_ACCESS, Permission.CREATE_USER_API_KEYS],
+        )
+        self.group_ids.append(group.id)
         user.is_active = is_active
         self.db_session.commit()
         self.db_session.refresh(user)
@@ -117,6 +122,7 @@ class _OAuthProviderRows:
             user_id=grant_user.id,
             client_id=grant_client_id,
             client_name="Storage test client",
+            redirect_host="127.0.0.1",
             resource=resource,
             scopes=list(OAUTH_PROVIDER_SCOPES),
             issue_refresh=issue_refresh,
@@ -151,6 +157,8 @@ class _OAuthProviderRows:
                         OAuthProviderGrant.id.in_(grant_ids)
                     )
                 )
+        for group_id in self.group_ids:
+            delete_grant_group(self.db_session, group_id)
         if self.users:
             delete_test_user(self.db_session, *self.users)
         self.db_session.commit()
@@ -643,6 +651,11 @@ async def test_access_token_does_not_resolve_in_other_tenant(
 @pytest.mark.parametrize(
     ("approved", "granted"),
     [
+        (
+            ["read:search", "read:chat", "write:chat"],
+            ("read:search", "read:chat", "write:chat"),
+        ),
+        # A consent page opened before write:chat was added.
         (["read:search", "read:chat"], ("read:search", "read:chat")),
         # A consent page opened before read:chat was added.
         (["read:search"], ("read:search",)),
@@ -664,6 +677,7 @@ def test_create_grant_keeps_the_approved_scopes(
         user_id=user.id,
         client_id=client_id,
         client_name="Storage test client",
+        redirect_host="127.0.0.1",
         resource=_RESOURCE,
         scopes=approved,
         issue_refresh=True,
@@ -676,7 +690,7 @@ def test_create_grant_keeps_the_approved_scopes(
 def test_create_grant_requires_user_api_key_permission(
     db_session: Session, oauth_provider_rows: _OAuthProviderRows
 ) -> None:
-    user = oauth_provider_rows.create_user(permissions=[Permission.READ_SEARCH])
+    user = oauth_provider_rows.create_user(permissions=[Permission.BASIC_ACCESS])
     client_id = f"oauth-provider-storage-denied-{uuid4().hex}"
     oauth_provider_rows.client_ids.append(client_id)
 
@@ -685,6 +699,7 @@ def test_create_grant_requires_user_api_key_permission(
         user_id=user.id,
         client_id=client_id,
         client_name="Storage test client",
+        redirect_host="127.0.0.1",
         resource=_RESOURCE,
         scopes=list(OAUTH_PROVIDER_SCOPES),
         issue_refresh=True,
@@ -705,7 +720,7 @@ def test_catalog_client_roundtrip_uses_catalog_and_restores_tenant_context() -> 
     token = CURRENT_TENANT_ID_CONTEXTVAR.set("nondefault_storage_tenant")
     try:
         try:
-            register_oauth_provider_client(_client_information(client_id))
+            register_oauth_provider_client(_client_information(client_id), source=None)
             stored = get_oauth_provider_client(client_id)
         finally:
             _delete_catalog_client(client_id)
@@ -722,7 +737,8 @@ def test_register_client_rejects_client_secret() -> None:
 
     with pytest.raises(ValueError, match="Only public OAuth provider clients"):
         register_oauth_provider_client(
-            _client_information(client_id, client_secret="not-supported")
+            _client_information(client_id, client_secret="not-supported"),
+            source=None,
         )
 
 
@@ -734,7 +750,8 @@ def test_register_client_rejects_non_none_auth_method() -> None:
             _client_information(
                 client_id,
                 token_endpoint_auth_method="client_secret_post",
-            )
+            ),
+            source=None,
         )
 
 
@@ -743,7 +760,7 @@ def test_register_client_rejects_overlong_name() -> None:
 
     with pytest.raises(ValueError, match="client name exceeds"):
         register_oauth_provider_client(
-            _client_information(client_id, client_name="x" * 257)
+            _client_information(client_id, client_name="x" * 257), source=None
         )
 
 

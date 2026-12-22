@@ -38,6 +38,7 @@ from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.integration_connection import delete_connection__no_commit
 from onyx.db.models import User
+from onyx.server.query_and_chat.dev_examples import router as dev_chat_router
 
 _HERE = Path(__file__).parent
 MANIFEST_PATH = _HERE / "route_contract_manifest.json"
@@ -68,6 +69,7 @@ GATE2_HELPERS: frozenset[str] = frozenset(
         "onyx.db.persona:can_edit_persona",
         "onyx.db.persona:persona_edit_within_scope",
         "onyx.integrations.service:manages_integration",
+        "onyx.integrations.service:managed_integration_ids",
     }
 )
 
@@ -275,6 +277,8 @@ def get_write_violations(app: FastAPI) -> set[str]:
 @pytest.fixture(scope="module")
 def app() -> Iterator[FastAPI]:
     # onyx.main must load before ee.onyx.main, or the import is circular.
+    from onyx.db.seeding import environment
+
     onyx_main = importlib.import_module("onyx.main")
     ee_main = importlib.import_module("ee.onyx.main")
 
@@ -286,6 +290,7 @@ def app() -> Iterator[FastAPI]:
         mp.setattr(onyx_main, "OAUTH_CLIENT_SECRET", "route-contract-value")
         mp.setattr(onyx_main, "OAUTH_PROVIDER_SETTINGS", MagicMock())
         mp.setattr(onyx_main, "ENABLE_PUBLIC_DOCS", False)
+        mp.setattr(environment, "LOCAL_SEEDING", False)
         mp.setattr(onyx_main, "APP_API_PREFIX", "")
         yield ee_main.get_application()
 
@@ -339,6 +344,16 @@ def test_allow_scope_handlers_reach_a_gate2_helper(app: FastAPI) -> None:
         SCOPE_SECTION,
         "allow_scope=True handlers that reach no GATE-2 helper",
     )
+
+
+def test_dev_chat_routes() -> None:
+    app = FastAPI()
+    app.include_router(dev_chat_router, prefix="/chat")
+    manifest = build_manifest(app)
+    assert manifest["GET /chat/dev/workspace"] == "write:chat"
+    assert manifest["POST /chat/dev/workspace"] == "write:chat"
+    assert not any("/dev/chats" in endpoint for endpoint in manifest)
+    assert not get_write_violations(app)
 
 
 def test_get_handlers_do_not_write(app: FastAPI) -> None:

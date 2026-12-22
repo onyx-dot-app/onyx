@@ -21,6 +21,9 @@ def configure_litellm_settings() -> None:
     # LiteLLM records must flow only through the app logging pipeline, not also
     # through the stream handler LiteLLM attaches at import.
     remove_litellm_native_log_handlers()
+    from onyx.llm.litellm_singleton.ssrf_guard import install_litellm_ssrf_guard
+
+    install_litellm_ssrf_guard()
 
 
 _INIT_LOCK = threading.Lock()

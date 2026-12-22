@@ -33,6 +33,12 @@ def _int_env(name: str, default: int) -> int | None:
         return None
 
 
+def _int_env_or_default(name: str, default: int) -> int:
+    """``_int_env``, with ``default`` for a value that is not an integer."""
+    value = _int_env(name, default)
+    return default if value is None else value
+
+
 def _non_negative_int_env(name: str, default: int) -> int:
     """Parse an int env var, falling back to ``default`` when unset or negative."""
     value = int(os.environ.get(name) or default)
@@ -348,7 +354,7 @@ MOBILE_SSO_CODE_TTL_SECONDS = int(os.environ.get("MOBILE_SSO_CODE_TTL_SECONDS") 
 if MOBILE_SSO_CODE_TTL_SECONDS < 1:
     raise ValueError("MOBILE_SSO_CODE_TTL_SECONDS must be >= 1")
 # Sign in with a link sent by email, next to the password form and SSO. Off by
-# default. Needs a working email sender (SMTP or SendGrid).
+# default. Needs a working email sender (SMTP, SendGrid or SES).
 MAGIC_LINK_ENABLED = os.environ.get("MAGIC_LINK_ENABLED", "").lower() == "true"
 # The emailed link carries a random token; the shared cache holds the token's
 # hash for this long. Long enough to open the inbox on another device, short
@@ -414,6 +420,30 @@ AUTH_COOKIE_EXPIRE_TIME_SECONDS = int(
 REQUIRE_EMAIL_VERIFICATION = (
     os.environ.get("REQUIRE_EMAIL_VERIFICATION", "").lower() == "true"
 )
+
+
+def _load_password_auth_enabled() -> bool | None:
+    # Multi-tenant has no password lockdown, so the pin is single-tenant only.
+    if MULTI_TENANT:
+        return None
+    raw = (os.environ.get("PASSWORD_AUTH_ENABLED") or "").strip().lower()
+    if not raw:
+        return None
+    if raw in ("true", "1", "yes"):
+        return True
+    if raw in ("false", "0", "no"):
+        return False
+    # Fail closed: a typo in a deploy-time lockdown must not reopen password auth.
+    logger.error(
+        "PASSWORD_AUTH_ENABLED=%r is not true or false; turning password login off",
+        raw,
+    )
+    return False
+
+
+# Single-tenant deploy-time pin for password login and password signup. Set, it
+# wins over the Admin > Security setting. Unset (or multi-tenant), admins control it there.
+PASSWORD_AUTH_ENABLED = _load_password_auth_enabled()
 SMTP_SERVER = os.environ.get("SMTP_SERVER") or ""
 SMTP_PORT = int(os.environ.get("SMTP_PORT") or "587")
 SMTP_USER = os.environ.get("SMTP_USER") or ""
@@ -431,7 +461,30 @@ EMAIL_ARCHIVE_BCC_ADDRESSES = tuple(
 )
 
 SENDGRID_API_KEY = os.environ.get("SENDGRID_API_KEY") or ""
-EMAIL_CONFIGURED = (bool(SMTP_SERVER) and bool(EMAIL_FROM)) or bool(SENDGRID_API_KEY)
+
+# "ses" sends through Amazon SES with the default AWS credential chain (IAM
+# role, IRSA), so no mail secret is stored. Unset keeps the older selection:
+# SendGrid when its key is set, otherwise SMTP.
+EMAIL_PROVIDER_SES = "ses"
+_EMAIL_PROVIDER_RAW = (os.environ.get("EMAIL_PROVIDER") or "").strip().lower()
+EMAIL_PROVIDER: str | None = _EMAIL_PROVIDER_RAW or None
+if EMAIL_PROVIDER is not None and EMAIL_PROVIDER != EMAIL_PROVIDER_SES:
+    logger.warning(
+        "EMAIL_PROVIDER=%r is not supported; using SendGrid or SMTP settings",
+        _EMAIL_PROVIDER_RAW,
+    )
+    EMAIL_PROVIDER = None
+# botocore reads AWS_DEFAULT_REGION but not AWS_REGION, so read it here. Unset
+# lets botocore use AWS_DEFAULT_REGION or the profile region.
+SES_REGION = os.environ.get("SES_REGION") or os.environ.get("AWS_REGION") or None
+SES_CONFIGURATION_SET = os.environ.get("SES_CONFIGURATION_SET") or None
+
+if EMAIL_PROVIDER == EMAIL_PROVIDER_SES:
+    EMAIL_CONFIGURED = bool(EMAIL_FROM)
+else:
+    EMAIL_CONFIGURED = (bool(SMTP_SERVER) and bool(EMAIL_FROM)) or bool(
+        SENDGRID_API_KEY
+    )
 
 # If set, Onyx will listen to the `expires_at` returned by the identity
 # provider (e.g. Okta, Google, etc.) and force the user to re-authenticate
@@ -445,10 +498,12 @@ TRACK_EXTERNAL_IDP_EXPIRY = (
 #####
 # DB Configs
 #####
-DOCUMENT_INDEX_NAME = "danswer_index"
 
 OPENSEARCH_HOST = os.environ.get("OPENSEARCH_HOST") or "localhost"
 OPENSEARCH_REST_API_PORT = int(os.environ.get("OPENSEARCH_REST_API_PORT") or 9200)
+# Starts the name of each index and search pipeline that Onyx uses, so that
+# several deployments can keep separate data in one cluster.
+OPENSEARCH_INDEX_PREFIX = os.environ.get("OPENSEARCH_INDEX_PREFIX", "")
 # TODO(andrei): 60 seconds is too much, we're just setting a high default
 # timeout for now to examine why queries are slow.
 # NOTE: This timeout applies to all requests the client makes, including bulk
@@ -1187,6 +1242,13 @@ SCHEDULED_TASK_FIRE_WINDOW_SECONDS = max(
     0, int(os.environ.get("SCHEDULED_TASK_FIRE_WINDOW_SECONDS") or 300)
 )
 
+# The shortest time between two fires of one task. A save of a schedule with
+# fires closer than this fails. 0 or a value that is not an integer turns the
+# check off. The limit is at most one day, which also bounds the check's work.
+SCHEDULED_TASK_MIN_INTERVAL_MINUTES = min(
+    24 * 60, max(0, _int_env("SCHEDULED_TASK_MIN_INTERVAL_MINUTES", 60) or 0)
+)
+
 # The maximum number of tasks that can be queued up to sync to the document index
 # in a single pass. Connector deletion queues cleanup for at most this many
 # documents per pass, so the broker holds at most one pass per cc_pair.
@@ -1841,9 +1903,6 @@ USER_USAGE_TRACKING_ENABLED = (
     os.environ.get("USER_USAGE_TRACKING_ENABLED", "true").lower() != "false"
 )
 
-CUSTOM_ANSWER_VALIDITY_CONDITIONS = json.loads(
-    os.environ.get("CUSTOM_ANSWER_VALIDITY_CONDITIONS", "[]")
-)
 
 SYSTEM_RECURSION_LIMIT = int(os.environ.get("SYSTEM_RECURSION_LIMIT") or "1000")
 
@@ -1879,11 +1938,6 @@ AUTO_LLM_CONFIG_URL = os.environ.get(
 # These environment variables will be deprecated soon.
 # To configure image generation, please visit the Image Generation page in the Admin Panel.
 #####
-# Azure Image Configurations
-AZURE_IMAGE_API_VERSION = os.environ.get("AZURE_IMAGE_API_VERSION")
-AZURE_IMAGE_API_KEY = os.environ.get("AZURE_IMAGE_API_KEY")
-AZURE_IMAGE_API_BASE = os.environ.get("AZURE_IMAGE_API_BASE")
-AZURE_IMAGE_DEPLOYMENT_NAME = os.environ.get("AZURE_IMAGE_DEPLOYMENT_NAME")
 
 IMAGE_MODEL_NAME = os.environ.get("IMAGE_MODEL_NAME", "gpt-image-2.5-flare")
 IMAGE_MODEL_PROVIDER = os.environ.get("IMAGE_MODEL_PROVIDER", "openai")
@@ -1898,6 +1952,14 @@ USER_DIRECTORY_ADMIN_ONLY = (
 
 # Limit on number of users a free trial tenant can invite (cloud only)
 NUM_FREE_TRIAL_USER_INVITES = int(os.environ.get("NUM_FREE_TRIAL_USER_INVITES", "10"))
+# Daily invite limits of a free trial tenant (cloud only). Each of the three
+# limits applies by itself, so raise them together. 0 turns a daily limit off.
+TRIAL_INVITES_PER_ADMIN_PER_DAY = _int_env_or_default(
+    "TRIAL_INVITES_PER_ADMIN_PER_DAY", 10
+)
+TRIAL_INVITES_PER_TENANT_PER_DAY = _int_env_or_default(
+    "TRIAL_INVITES_PER_TENANT_PER_DAY", 15
+)
 
 DATA_PLANE_SECRET = os.environ.get(
     "DATA_PLANE_SECRET", ""
@@ -1908,6 +1970,15 @@ EXPECTED_API_KEY = os.environ.get(
 
 CONTROL_PLANE_API_BASE_URL = os.environ.get(
     "CONTROL_PLANE_API_BASE_URL", "http://localhost:8082"
+)
+
+# Multi-tenant only. Codes that let a sign-up create a new workspace, comma
+# separated. A sign-up link carries one as `?signup_code=`. Empty keeps sign-up
+# open. Members and invited users of a workspace never need a code.
+CLOUD_SIGNUP_CODES = frozenset(
+    code.strip()
+    for code in os.environ.get("CLOUD_SIGNUP_CODES", "").split(",")
+    if code.strip()
 )
 
 OAUTH_SLACK_CLIENT_ID = os.environ.get("OAUTH_SLACK_CLIENT_ID", "")
@@ -1974,6 +2045,11 @@ DEV_MODE = os.environ.get("DEV_MODE", "").lower() == "true"
 
 INTEGRATION_TESTS_MODE = os.environ.get("INTEGRATION_TESTS_MODE", "").lower() == "true"
 
+# Tests only: the path of an integration catalog file that replaces the bundled
+# onyx/integrations/integration_catalog.json, so the catalog's products are the
+# servers of a mock MCP vendor. Never set it in a deployment.
+TEST_INTEGRATION_CATALOG_PATH = os.environ.get("TEST_INTEGRATION_CATALOG_PATH") or None
+
 #####
 # Captcha Configuration (for cloud signup protection)
 #####
@@ -2017,6 +2093,26 @@ MAX_EMBEDDING_RATE_LIMIT_PERIOD_SECONDS = 24 * 60 * 60
 
 TARGET_AVAILABLE_TENANTS = int(os.environ.get("TARGET_AVAILABLE_TENANTS", "5"))
 
+# Playground only: new workspaces per UTC day. A value that is not an integer
+# counts as 0. The API server refuses to start on the playground without a
+# positive value.
+PLAYGROUND_DAILY_SIGNUP_CAP = _int_env("PLAYGROUND_DAILY_SIGNUP_CAP", 0) or 0
+
+# The length of one day in lifecycle email ranges. A test of a shortened
+# trial sets it to an hour. A value that is not a positive integer gives one
+# day.
+_lifecycle_email_day_seconds = _int_env("LIFECYCLE_EMAIL_DAY_SECONDS", 24 * 60 * 60)
+LIFECYCLE_EMAIL_DAY_SECONDS = (
+    _lifecycle_email_day_seconds
+    if _lifecycle_email_day_seconds is not None and _lifecycle_email_day_seconds > 0
+    else 24 * 60 * 60
+)
+
+# Playground only: false stops every playground email.
+PLAYGROUND_EMAILS_ENABLED = (
+    os.environ.get("PLAYGROUND_EMAILS_ENABLED", "true").lower() == "true"
+)
+
 # Master switch for the tenant work-gating feature. Controls the `enabled`
 # axis only — flipping this True puts the feature in shadow mode (compute
 # the gate, log skip counts, but do not actually skip). The `enforce` axis
@@ -2024,14 +2120,6 @@ TARGET_AVAILABLE_TENANTS = int(os.environ.get("TARGET_AVAILABLE_TENANTS", "5"))
 # cannot cause real tenants to be skipped. Default off.
 ENABLE_TENANT_WORK_GATING = (
     os.environ.get("ENABLE_TENANT_WORK_GATING", "").lower() == "true"
-)
-
-# Master switch for query-time cc-pair access filtering. Controls the `enabled`
-# axis only: True puts the filter in shadow mode (search keeps the old ACL
-# filter and logs where the cc-pair filter disagrees). The `enforce` axis is
-# cache-only (Redis, or the Postgres cache) with a hard-coded default of False.
-ENABLE_CC_PAIR_ACCESS_FILTER = (
-    os.environ.get("ENABLE_CC_PAIR_ACCESS_FILTER", "").lower() == "true"
 )
 
 # Turns on behavior that needs the connector checks UI (today: the first index
@@ -2227,35 +2315,18 @@ AUTO_PROVISION_DEFAULT_LLM_PROVIDERS = (
     os.environ.get("AUTO_PROVISION_DEFAULT_LLM_PROVIDERS", "true").lower() == "true"
 )
 
-# Auto-create Onyx-managed built-in external app rows (disabled, Onyx-owned creds)
-# per tenant. Default False; set True on cloud so tenants can enable built-ins
-# without registering their own OAuth app.
-AUTO_PROVISION_DEFAULT_EXTERNAL_APPS = (
-    os.environ.get("AUTO_PROVISION_DEFAULT_EXTERNAL_APPS", "false").lower() == "true"
+# Onyx's own OAuth client for each vendor of the integration catalog, for
+# cloud (MULTI_TENANT) tenants that do not bring their own. Empty: tenants enter their own client.
+ONYX_OAUTH_GOOGLE_CLIENT_ID = os.environ.get("ONYX_OAUTH_GOOGLE_CLIENT_ID", "")
+ONYX_OAUTH_GOOGLE_CLIENT_SECRET = os.environ.get("ONYX_OAUTH_GOOGLE_CLIENT_SECRET", "")
+ONYX_OAUTH_SLACK_CLIENT_ID = os.environ.get("ONYX_OAUTH_SLACK_CLIENT_ID", "")
+ONYX_OAUTH_SLACK_CLIENT_SECRET = os.environ.get("ONYX_OAUTH_SLACK_CLIENT_SECRET", "")
+ONYX_OAUTH_GITHUB_CLIENT_ID = os.environ.get("ONYX_OAUTH_GITHUB_CLIENT_ID", "")
+ONYX_OAUTH_GITHUB_CLIENT_SECRET = os.environ.get("ONYX_OAUTH_GITHUB_CLIENT_SECRET", "")
+ONYX_OAUTH_HUBSPOT_CLIENT_ID = os.environ.get("ONYX_OAUTH_HUBSPOT_CLIENT_ID", "")
+ONYX_OAUTH_HUBSPOT_CLIENT_SECRET = os.environ.get(
+    "ONYX_OAUTH_HUBSPOT_CLIENT_SECRET", ""
 )
-
-EXT_APP_SLACK_CLIENT_ID = os.environ.get("EXT_APP_SLACK_CLIENT_ID", "")
-EXT_APP_SLACK_CLIENT_SECRET = os.environ.get("EXT_APP_SLACK_CLIENT_SECRET", "")
-EXT_APP_GMAIL_CLIENT_ID = os.environ.get("EXT_APP_GMAIL_CLIENT_ID", "")
-EXT_APP_GMAIL_CLIENT_SECRET = os.environ.get("EXT_APP_GMAIL_CLIENT_SECRET", "")
-EXT_APP_GOOGLE_CALENDAR_CLIENT_ID = os.environ.get(
-    "EXT_APP_GOOGLE_CALENDAR_CLIENT_ID", ""
-)
-EXT_APP_GOOGLE_CALENDAR_CLIENT_SECRET = os.environ.get(
-    "EXT_APP_GOOGLE_CALENDAR_CLIENT_SECRET", ""
-)
-EXT_APP_GOOGLE_DRIVE_CLIENT_ID = os.environ.get("EXT_APP_GOOGLE_DRIVE_CLIENT_ID", "")
-EXT_APP_GOOGLE_DRIVE_CLIENT_SECRET = os.environ.get(
-    "EXT_APP_GOOGLE_DRIVE_CLIENT_SECRET", ""
-)
-EXT_APP_LINEAR_CLIENT_ID = os.environ.get("EXT_APP_LINEAR_CLIENT_ID", "")
-EXT_APP_LINEAR_CLIENT_SECRET = os.environ.get("EXT_APP_LINEAR_CLIENT_SECRET", "")
-EXT_APP_GITHUB_CLIENT_ID = os.environ.get("EXT_APP_GITHUB_CLIENT_ID", "")
-EXT_APP_GITHUB_CLIENT_SECRET = os.environ.get("EXT_APP_GITHUB_CLIENT_SECRET", "")
-EXT_APP_HUBSPOT_CLIENT_ID = os.environ.get("EXT_APP_HUBSPOT_CLIENT_ID", "")
-EXT_APP_HUBSPOT_CLIENT_SECRET = os.environ.get("EXT_APP_HUBSPOT_CLIENT_SECRET", "")
-EXT_APP_NOTION_CLIENT_ID = os.environ.get("EXT_APP_NOTION_CLIENT_ID", "")
-EXT_APP_NOTION_CLIENT_SECRET = os.environ.get("EXT_APP_NOTION_CLIENT_SECRET", "")
 
 INSTANCE_TYPE = (
     "managed"

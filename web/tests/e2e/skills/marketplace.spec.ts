@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@tests/e2e/fixtures/base";
 import { MarketplacesPage } from "@tests/e2e/pages/MarketplacesPage";
 import { FakeMarketplacesApi } from "@tests/e2e/utils/marketplaces";
 
@@ -22,10 +22,13 @@ test.describe("GitHub marketplaces", () => {
       "review-kit",
       "Will install",
       "remote-kit",
-      "From acme/remote-kit",
+      "Checked during sync",
       "acme-plugins: 2 plugins to add",
     ]);
-    await marketplaces.showUnusable(1);
+    await marketplaces.expectEntryDetails("remote-kit", [
+      "From acme/remote-kit",
+    ]);
+    await marketplaces.filterByStatus("Cannot use (1)");
     await marketplaces.expectResolved([
       "npm-kit",
       "Not yet supported",

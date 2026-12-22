@@ -29,11 +29,9 @@ DISABLE_MODEL_SERVER = os.environ.get("DISABLE_MODEL_SERVER", "").lower() == "tr
 
 if DISABLE_MODEL_SERVER:
     MODEL_SERVER_HOST = "disabled"
-    MODEL_SERVER_ALLOWED_HOST = "disabled"
     INDEXING_MODEL_SERVER_HOST = "disabled"
 else:
     MODEL_SERVER_HOST = os.environ.get("MODEL_SERVER_HOST") or "localhost"
-    MODEL_SERVER_ALLOWED_HOST = os.environ.get("MODEL_SERVER_HOST") or "0.0.0.0"  # noqa: S104 — model server allowed-host default; intentional for containerized deployment
     INDEXING_MODEL_SERVER_HOST = (
         os.environ.get("INDEXING_MODEL_SERVER_HOST") or MODEL_SERVER_HOST
     )
@@ -52,16 +50,6 @@ DOC_EMBEDDING_CONTEXT_SIZE = 512
 
 ALT_INDEX_SUFFIX = "__danswer_alt_index"
 
-DEFAULT_CROSS_ENCODER_MODEL_NAME = (
-    os.environ.get("DEFAULT_CROSS_ENCODER_MODEL_NAME") or None
-)
-DEFAULT_CROSS_ENCODER_API_KEY = os.environ.get("DEFAULT_CROSS_ENCODER_API_KEY") or None
-DEFAULT_CROSS_ENCODER_PROVIDER_TYPE = (
-    os.environ.get("DEFAULT_CROSS_ENCODER_PROVIDER_TYPE") or None
-)
-DISABLE_RERANK_FOR_STREAMING = (
-    os.environ.get("DISABLE_RERANK_FOR_STREAMING", "").lower() == "true"
-)
 
 # Model server that has indexing only set will throw exception if used for reranking
 # or intent classification
@@ -272,25 +260,6 @@ USAGE_LIMIT_LLM_COST_CENTS_PAID = int(
     os.environ.get("USAGE_LIMIT_LLM_COST_CENTS_PAID", "6400")  # $64.00 default
 )
 
-# Per-week chunks indexed limits
-USAGE_LIMIT_CHUNKS_INDEXED_TRIAL = int(
-    os.environ.get("USAGE_LIMIT_CHUNKS_INDEXED_TRIAL", 400_000)
-)
-USAGE_LIMIT_CHUNKS_INDEXED_PAID = int(
-    os.environ.get("USAGE_LIMIT_CHUNKS_INDEXED_PAID", 4_000_000)
-)
-
-USAGE_LIMIT_API_CALLS_TRIAL = int(os.environ.get("USAGE_LIMIT_API_CALLS_TRIAL", "0"))
-USAGE_LIMIT_API_CALLS_PAID = int(os.environ.get("USAGE_LIMIT_API_CALLS_PAID", "40000"))
-
-# Per-week non-streaming API calls (more expensive, so lower limits)
-USAGE_LIMIT_NON_STREAMING_CALLS_TRIAL = int(
-    os.environ.get("USAGE_LIMIT_NON_STREAMING_CALLS_TRIAL", "0")
-)
-USAGE_LIMIT_NON_STREAMING_CALLS_PAID = int(
-    os.environ.get("USAGE_LIMIT_NON_STREAMING_CALLS_PAID", "160")
-)
-
 # Playground amounts (used only when IS_PLAYGROUND). Cost is per 7 days from the
 # tenant's trial start; chunks are for the whole trial.
 USAGE_LIMIT_LLM_COST_CENTS_PLAYGROUND = int(
@@ -343,6 +312,14 @@ PLAYGROUND_ACTION_CALLS_PER_MINUTE = max(
 PLAYGROUND_CONNECTOR_FILE_MAX_MB = int(
     os.environ.get("PLAYGROUND_CONNECTOR_FILE_MAX_MB", "100")
 )
+# The cal.com booking page the playground's "Talk to sales" panel embeds, as
+# cal.com's "<team or user>/<event>" link. Empty hides the call choice.
+PLAYGROUND_SALES_CAL_LINK = os.environ.get(
+    "PLAYGROUND_SALES_CAL_LINK", "team/onyx/demo"
+).strip()
+# Where the playground's "Talk to sales" leads are emailed. Empty hides the
+# email choice.
+PLAYGROUND_SALES_EMAIL = os.environ.get("PLAYGROUND_SALES_EMAIL", "").strip()
 
 # Playground model price limits, in USD per million output tokens (used only
 # when IS_PLAYGROUND). The playground offers a recommended model only if it costs

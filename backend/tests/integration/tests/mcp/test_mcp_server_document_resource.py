@@ -9,14 +9,12 @@ from uuid import uuid4
 
 import pytest
 from mcp import ClientSession
-from mcp.shared.exceptions import McpError
+from mcp.shared.exceptions import MCPError
 from mcp.types import TextResourceContents
-from pydantic import AnyUrl
 
 from onyx.db.enums import AccessType
 from onyx.mcp_server.utils import DOCUMENT_URI_PREFIX, document_uri
 from tests.integration.common_utils.constants import API_SERVER_URL
-from tests.integration.common_utils.document_index import DocumentIndexClient
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.api_key import APIKeyManager
 from tests.integration.common_utils.managers.cc_pair import CCPairManager
@@ -38,10 +36,10 @@ RESOURCE_NOT_FOUND = -32002
 def _read_document(headers: dict[str, str], uri: str) -> dict[str, Any]:
     async def _action(session: ClientSession) -> dict[str, Any]:
         await session.initialize()
-        result = await session.read_resource(AnyUrl(uri))
+        result = await session.read_resource(uri)
         (contents,) = result.contents
         assert isinstance(contents, TextResourceContents)
-        assert contents.mimeType == "application/json"
+        assert contents.mime_type == "application/json"
         return json.loads(contents.text)
 
     return run_with_mcp_session(headers, _action)
@@ -50,15 +48,15 @@ def _read_document(headers: dict[str, str], uri: str) -> dict[str, Any]:
 def _read_error_code(headers: dict[str, str], uri: str) -> int:
     async def _action(session: ClientSession) -> int:
         await session.initialize()
-        with pytest.raises(McpError) as error:
-            await session.read_resource(AnyUrl(uri))
+        with pytest.raises(MCPError) as error:
+            await session.read_resource(uri)
         return error.value.error.code
 
     return run_with_mcp_session(headers, _action)
 
 
 def test_search_result_uri_reads_the_whole_document(
-    admin_user: DATestUser, document_index_client: DocumentIndexClient
+    admin_user: DATestUser,
 ) -> None:
     # The search API needs a default LLM even when it calls none.
     LLMProviderManager.create(user_performing_action=admin_user)
@@ -73,7 +71,6 @@ def test_search_result_uri_reads_the_whole_document(
         api_key,
         document_id="https://wiki.example.com/space/Page One?id=7#top",
     )
-    document_index_client.refresh()
     headers = auth_headers(admin_user, "mcp-document-resource")
 
     async def _discover(session: ClientSession) -> Any:
@@ -89,10 +86,10 @@ def test_search_result_uri_reads_the_whole_document(
 
     (template,) = [
         entry
-        for entry in templates.resourceTemplates
-        if entry.uriTemplate == DOCUMENT_TEMPLATE
+        for entry in templates.resource_templates
+        if entry.uri_template == DOCUMENT_TEMPLATE
     ]
-    assert template.mimeType == "application/json"
+    assert template.mime_type == "application/json"
     # The metadata resources stay as they were.
     assert {str(entry.uri) for entry in resources.resources} >= {
         "resource://indexed_sources",
@@ -104,7 +101,7 @@ def test_search_result_uri_reads_the_whole_document(
     assert init.capabilities.resources is not None
     assert not init.capabilities.resources.subscribe
 
-    assert not search.isError, search
+    assert not search.is_error, search
     results = json.loads(search.content[0].text)["results"]
     (hit,) = [result for result in results if content in result["content"]]
 
@@ -126,14 +123,13 @@ def test_unknown_document_is_resource_not_found(admin_user: DATestUser) -> None:
 
 
 def test_long_document_is_cut_to_the_size_limit(
-    admin_user: DATestUser, document_index_client: DocumentIndexClient
+    admin_user: DATestUser,
 ) -> None:
     api_key = APIKeyManager.create(user_performing_action=admin_user)
     cc_pair = CCPairManager.create_from_scratch(user_performing_action=admin_user)
     document = DocumentManager.seed_doc_with_content(
         cc_pair, "lengthy " * 15_000, api_key
     )
-    document_index_client.refresh()
     headers = auth_headers(admin_user, "mcp-document-long")
 
     payload = _read_document(headers, document_uri(document.id))
@@ -156,7 +152,7 @@ def test_long_document_is_cut_to_the_size_limit(
     reason="User group permissions are Enterprise-only",
 )
 def test_document_resource_respects_acl(
-    admin_user: DATestUser, document_index_client: DocumentIndexClient
+    admin_user: DATestUser,
 ) -> None:
     member = UserManager.create(name=f"mcp-doc-acl-member-{uuid4().hex[:8]}")
     outsider = UserManager.create(name=f"mcp-doc-acl-outsider-{uuid4().hex[:8]}")
@@ -175,7 +171,6 @@ def test_document_resource_respects_acl(
     document = DocumentManager.seed_doc_with_content(
         private_cc_pair, "MCP private document resource text", api_key
     )
-    document_index_client.refresh()
     uri = document_uri(document.id)
     member_headers = auth_headers(member, "mcp-doc-acl-member")
     outsider_headers = auth_headers(outsider, "mcp-doc-acl-outsider")

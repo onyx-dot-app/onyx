@@ -98,7 +98,7 @@
         "type": "dimension"
       },
       "fontWeight": {
-        "value": "450",
+        "value": "400",
         "type": "fontWeight"
       },
       "lineHeight": {
@@ -142,7 +142,7 @@
         "type": "dimension"
       },
       "fontWeight": {
-        "value": "400",
+        "value": "350",
         "type": "fontWeight"
       },
       "lineHeight": {
@@ -376,7 +376,7 @@
     },
     "figure-keystroke": {
       "fontFamily": {
-        "value": "{font-sf-pro}",
+        "value": "{font-system-ui}",
         "type": "fontFamily"
       },
       "fontSize": {

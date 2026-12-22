@@ -4,16 +4,18 @@
 ### production config — deployments poll it from GitHub raw main — so changes
 ### always go through a human-reviewed PR, never a direct push.
 ###
-### The agent decides which models each vendor actually recommends today
-### (web search + OpenRouter catalog digest); the deterministic sibling script
-### is the fallback when the agent can't run. Each provider's default_model
-### must sit in the balanced family marked is_default_source in
-### update_recommended_models_rules.json (Sol, Opus, Gemini Pro/Argon, GLM); premium
-### tiers such as Astra or Fable cost too much to be the Auto-mode default.
-### All credentials / repair-loop / PR mechanics live in
-### reusable-agent-task-pr.yml — when the PR's provider chat tests fail on the
-### auto branch, the workflow_run trigger below re-invokes it with the failure
-### logs so the agent fixes its own picks.
+### The agent decides which models each vendor recommends today (web search +
+### OpenRouter catalog digest). There is no deterministic fallback: when the
+### agent output does not validate, the run fails and Slack is notified, and
+### the open PR keeps its last valid commit. Each provider's default_model must
+### match the balanced default_family in update_recommended_models_rules.json
+### (Sol, Opus, Gemini Pro/Argon, GLM); premium tiers such as Astra or Fable
+### cost too much to be the Auto-mode default.
+###
+### When the PR's provider chat tests fail on the auto branch, triage-failure
+### reruns the failed jobs while every error is transient (timeouts, rate
+### limits, 5xx) and waits for each attempt. Only a provider rejecting a model,
+### or a failure that outlasts the reruns, sends the logs back to the agent.
 
 name: Update Recommended Models
 
@@ -23,12 +25,12 @@ on:
   workflow_dispatch:
     inputs:
       agent_model:
-        description: "OpenAI model for the Responses API call (default: gpt-6-luna)"
+        description: "OpenAI model for the Responses API call (default: gpt-6.2-sol)"
         required: false
         default: ""
-  # Repair trigger: chat-test failure on the auto PR branch. Safe — the
-  # reusable job only proceeds for failures whose head_repository is this
-  # repo and whose sha is still the open PR's head.
+  # Repair trigger: chat-test failure on the auto PR branch. It is safe because
+  # the jobs only proceed for failures whose head_repository is this repo and
+  # whose sha is still the open PR's head.
   workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: ["Recommended LLM Models Chat Tests"]
     types: [completed]
@@ -41,8 +43,96 @@ permissions:
   contents: read
   actions: read
 
+env:
+  BRANCH: auto/update-recommended-models
+  # Total chat test attempts on one commit before a transient-looking failure
+  # goes to the agent.
+  MAX_CHAT_TEST_ATTEMPTS: 3
+
 jobs:
+  # Owns the whole retry loop for one failed chat test run: it reruns the
+  # failed jobs and waits for each attempt itself. A rerun started with
+  # GITHUB_TOKEN may not send a new workflow_run event, so later attempts do
+  # not start their own triage.
+  triage-failure:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: write # rerun the failed chat test jobs
+      pull-requests: read
+    outputs:
+      repair: ${{ steps.classify.outputs.repair }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: backend/scripts
+
+      - name: Rerun transient failures, else request a repair
+        id: classify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          FAILED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          stop_if_stale() {
+            pr_head="$(gh pr list --repo "${REPO}" --state open --head "${BRANCH}" \
+              --json headRefOid --jq '.[0].headRefOid // ""')"
+            if [ "${pr_head}" != "${FAILED_SHA}" ]; then
+              echo "::notice::Failed sha ${FAILED_SHA} is not the open PR head. Stopping."
+              echo "repair=false" >> "${GITHUB_OUTPUT}"
+              exit 0
+            fi
+          }
+
+          stop_if_stale
+          attempt=1
+          while true; do
+            gh run view "${RUN_ID}" --repo "${REPO}" --attempt "${attempt}" \
+              --log-failed > /tmp/failed.log || true
+            verdict="$(python3 backend/scripts/update_recommended_models_agent.py \
+              --classify-failure /tmp/failed.log)"
+            if [ "${verdict}" = "repair" ] || [ "${attempt}" -ge "${MAX_CHAT_TEST_ATTEMPTS}" ]; then
+              echo "::notice::Chat test failure needs a repair (verdict ${verdict}, attempt ${attempt})."
+              echo "repair=true" >> "${GITHUB_OUTPUT}"
+              exit 0
+            fi
+
+            stop_if_stale
+            echo "::notice::Transient chat test failure (attempt ${attempt}). Rerunning the failed jobs."
+            gh run rerun "${RUN_ID}" --repo "${REPO}" --failed
+            attempt=$((attempt + 1))
+            while true; do
+              sleep 60
+              state="$(gh run view "${RUN_ID}" --repo "${REPO}" --attempt "${attempt}" \
+                --json status,conclusion --jq '"\(.status) \(.conclusion)"' || true)"
+              read -r status conclusion <<< "${state}"
+              if [ "${status}" = "completed" ]; then
+                break
+              fi
+            done
+            if [ "${conclusion}" = "success" ]; then
+              echo "::notice::Chat tests passed on attempt ${attempt}."
+              echo "repair=false" >> "${GITHUB_OUTPUT}"
+              exit 0
+            fi
+          done
+
   update-recommended-models:
+    needs: [triage-failure]
+    if: >-
+      always() &&
+      (github.event_name != 'workflow_run' ||
+       needs.triage-failure.outputs.repair == 'true')
     uses: ./.github/workflows/reusable-agent-task-pr.yml
     secrets:
       CHERRY_PICK_APP_PRIVATE_KEY: ${{ secrets.CHERRY_PICK_APP_PRIVATE_KEY }}
@@ -52,20 +142,24 @@ jobs:
       task-name: recommended-models
       script: backend/scripts/update_recommended_models_agent.py
       script-args: --output backend/onyx/llm/well_known_providers/recommended-models.json
-      fallback-args: --write --output backend/onyx/llm/well_known_providers/recommended-models.json
-      fallback-script: backend/scripts/update_recommended_models.py
       files: backend/onyx/llm/well_known_providers/recommended-models.json
       branch: auto/update-recommended-models
       pr-title: "chore(llms): update recommended models"
       reviewer: rohoswagger
+      co-author: "roshan <38771624+rohoswagger@users.noreply.github.com>"
       slack-channel: C0C6T9W2U3X # #ai-pr-reviews
       slack-mention: rohoswagger
       agent-model: ${{ github.event.inputs.agent_model }}
 
   notify-slack-on-failure:
     needs:
+      - triage-failure
       - update-recommended-models
-    if: always() && needs.update-recommended-models.result == 'failure'
+    if: >-
+      always() &&
+      (needs.triage-failure.result == 'failure' ||
+       needs.triage-failure.result == 'cancelled' ||
+       needs.update-recommended-models.result == 'failure')
     runs-on: ubuntu-latest
     environment: ci-protected
     timeout-minutes: 10
@@ -81,4 +175,4 @@ jobs:
         with:
           webhook-url: ${{ secrets.MONITOR_DEPLOYMENTS_WEBHOOK }}
           title: "🚨 Update Recommended Models workflow failed"
-          details: "*The weekly recommended-models regeneration failed.* Check the run logs."
+          details: "*The recommended-models agent run failed.* The open PR, if any, keeps its last valid commit. Check the run logs."

@@ -8,8 +8,12 @@ import {
   startChatLoad,
 } from "@/lib/chat/publishedFiles";
 import { fetchSettledChatSession } from "@/lib/chat/sessionReadiness";
-import { readWaitingToolRequests } from "@/lib/chat/toolApprovals";
+import {
+  NO_LOCAL_DECISIONS,
+  readWaitingToolRequests,
+} from "@/lib/chat/toolApprovals";
 import type { ChatHistoryPage } from "@/lib/chat/types";
+import { markCompactedResponses } from "@/lib/chat/contextCompaction";
 
 /**
  * Keep loaded history when the latest page attaches to the selected branch.
@@ -28,7 +32,7 @@ export function mergeLatestChatPage(
   if (
     first?.parentNodeId == null ||
     !localChain.some((message) => message.messageId === first.parentNodeId) ||
-    readWaitingToolRequests(local).some(
+    readWaitingToolRequests(local, NO_LOCAL_DECISIONS).some(
       ({ response }) =>
         response.messageId != null && !saved.has(response.messageId)
     )
@@ -215,15 +219,40 @@ export async function reloadLatestChatPage(sessionId: string): Promise<void> {
       return;
     }
 
-    store.updateSessionMessageTree(
-      sessionId,
-      processRawChatHistory(page.messages, page.packets)
-    );
     store.applyLoadedSession(sessionId, page, chatLoad, {
+      messageTree: processRawChatHistory(page.messages, page.packets),
       hasOlderMessages: page.has_older_messages ?? false,
     });
   } catch (error) {
     console.error("Failed to reload the chat", { sessionId, error });
+  }
+}
+
+/**
+ * Loads the chat's latest page and marks the loaded responses that compacted
+ * since the chat loaded, as a background compaction of an idle chat does.
+ * Nothing else in the chat changes. A failed load changes nothing: the next
+ * check tries again. Returns whether the chat got its saved state.
+ */
+export async function loadCompactionMarks(sessionId: string): Promise<boolean> {
+  try {
+    const page = await fetchSettledChatSession(sessionId);
+    const store = useChatSessionStore.getState();
+    const session = store.sessions.get(sessionId);
+    if (!session || session.chatState !== "input") return false;
+    const messageTree = markCompactedResponses(
+      session.messageTree,
+      page.messages
+    );
+    if (messageTree !== session.messageTree)
+      store.updateSessionMessageTree(sessionId, messageTree);
+    return true;
+  } catch (error) {
+    console.warn("Could not check the chat for compaction", {
+      sessionId,
+      error,
+    });
+    return false;
   }
 }
 

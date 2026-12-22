@@ -20,7 +20,7 @@ access, hierarchy filtering and post-query censoring.
   message says "you cannot see this".
 - **An anonymous visitor** sees public documents only.
 - **An admin** controls visibility through connector access types (public,
-  private to groups, owner-only (`personal`, Business+), or synced from the
+  private to groups, owner-only (`personal`, Enterprise), or synced from the
   source), user groups, and document sets. `private` may have no groups, and
   owner-only is its own type: nothing converts one to the other, so the edit
   form shows what the admin saved. Data-access rows copy their pair's access type, and a composite
@@ -33,9 +33,9 @@ access, hierarchy filtering and post-query censoring.
   the next permission sync and index metadata update. Until then the user can
   see the old access. A change to a user's Onyx group membership applies on
   the next query.
-- **A self-hosted admin** can switch query-time connector filtering between
-  off, shadow and enforce on the Index Settings page. On cloud, operators
-  control this.
+- **Search filters by connector access** once every chunk of the index has its
+  cc-pair IDs. Until a background job adds them after an upgrade or an index
+  swap, search uses the document ACLs. Nobody can turn this off.
 
 ---
 
@@ -119,19 +119,15 @@ chunk in an ACL pair is visible when it is public or matches the user's
 `user_email:` or `external_group:` entries. Group access comes from open pairs,
 so this filter carries no `group:` entries. Hidden pairs grant nothing. Chunks
 with no cc-pair, such as user files, fall back to the ACL filter.
-`access/cc_pair_access.py:get_cc_pair_access_mode` picks the mode from two
-`OnyxRuntime` flags:
+`access/cc_pair_access.py:get_cc_pair_access_mode` picks the mode from the
+`cc_pair_ids` backfill
+(`document_index/opensearch/cc_pair_ids_backfill.py:is_cc_pair_ids_backfill_complete`):
 
-- off: only the guard that hides restricted pairs runs;
-- `SHADOW`: results use the ACL filter, and the cc-pair filter is compared and
-  logged;
-- `ENFORCE`: the cc-pair filter replaces the ACL clause. It needs the enforce
-  flag and a complete `cc_pair_ids` backfill
-  (`document_index/opensearch/cc_pair_ids_backfill.py:is_cc_pair_ids_backfill_complete`).
+- `BACKFILL_PENDING`: results use the ACL filter, and only the guard that hides
+  restricted pairs runs;
+- `ENFORCE`: the cc-pair filter replaces the ACL clause.
 
-`server/manage/search_settings.py:update_cc_pair_access_mode` refuses `ENFORCE`
-before the backfill ends, and refuses every change on multi-tenant
-deployments, because all tenants share the flags.
+There is no flag or admin setting for the mode.
 
 **Hidden pairs.** A `SYNC_RESTRICTED` pair grants nothing to a user outside its
 data-access groups. A pair that moves from `PUBLIC` or `PRIVATE` to a synced type
@@ -313,9 +309,9 @@ user who can read a folder but not the folder above it can still browse to it.
   and `PUBLIC` entries; add `group:` entries and prior emails by hand for an
   EE group case. If the `Document` row is right but chunks are wrong, the metadata
   sync has not run ([[#write-side-snapshot-lag]]). If the access mode is
-  `SHADOW`, the API server log shows the disagreements from
-  `document_index/opensearch/opensearch_document_index.py`. On EE, check
-  whether the source is censoring-only.
+  `ENFORCE`, check the chunk's `cc_pair_ids` and the user's cc-pair access
+  sets (`backend/onyx/db/connector_credential_pair.py:get_cc_pair_access_sets_for_user`).
+  On EE, check whether the source is censoring-only.
 
 ---
 

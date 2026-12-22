@@ -35,10 +35,7 @@ import {
 } from "@/lib/languageModels/hooks";
 import { useDebouncedValue } from "@opal/hooks";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
-import {
-  InputKeyValue as KeyValueInput,
-  type KeyValue,
-} from "@opal/components";
+import { InputKeyValueList, type KeyValue } from "@opal/components";
 import { InputSingleComboBox } from "@opal/components";
 import { InputTypeIn } from "@opal/components";
 import { InputSingleSelect } from "@opal/components";
@@ -294,7 +291,7 @@ function CustomConfigKeyValue() {
   const t = useTranslations("admin.languageModels.modals");
   const formikProps = useFormikContext<{ custom_config_list: KeyValue[] }>();
   return (
-    <KeyValueInput
+    <InputKeyValueList
       items={formikProps.values.custom_config_list}
       keyPlaceholder={t("custom.envVars.keyInput.placeholder")}
       onChange={(items) =>
@@ -359,11 +356,7 @@ export default function CustomModal({
   const onClose = () => onOpenChange?.(false);
 
   const initialValues = {
-    ...useInitialValues(
-      isOnboarding,
-      LLMProviderName.CUSTOM,
-      existingLlmProvider
-    ),
+    ...useInitialValues(LLMProviderName.CUSTOM, existingLlmProvider),
     provider: existingLlmProvider?.provider ?? "",
     // Custom providers must never be in auto mode: the backend's auto-mode
     // sync keys off the provider string, so a custom provider named e.g.
@@ -549,22 +542,14 @@ export default function CustomModal({
         </Section>
       </InputPadder>
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField required />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField required={!isOnboarding} />
 
       <InputDivider />
       <ModelConfigurationList />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </ModalWrapper>
   );
 }

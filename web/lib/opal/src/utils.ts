@@ -1,4 +1,10 @@
-import type { MutableRefObject, ReactNode, Ref, RefCallback } from "react";
+import type {
+  KeyboardEvent,
+  MutableRefObject,
+  ReactNode,
+  Ref,
+  RefCallback,
+} from "react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import copy from "copy-to-clipboard";
@@ -118,13 +124,27 @@ export function mergeRefs<T>(...refs: (Ref<T> | undefined)[]): RefCallback<T> {
   };
 }
 
-/**
- * Copies plain text to the clipboard.
- * Prefers the modern `navigator.clipboard` API and falls back to
- * `copy-to-clipboard` for environments where it is unavailable.
- */
-export async function copyText(text: string): Promise<void> {
-  if (navigator.clipboard) {
+/** Writes rich and plain text together when the clipboard accepts HTML. */
+export async function copyText(text: string, html?: string): Promise<void> {
+  if (
+    html !== undefined &&
+    navigator.clipboard?.write &&
+    typeof ClipboardItem !== "undefined"
+  ) {
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          // WebKit treats the first representation as the highest fidelity.
+          "text/html": new Blob([html], { type: "text/html" }),
+          "text/plain": new Blob([text], { type: "text/plain" }),
+        }),
+      ]);
+      return;
+    } catch {
+      // A clipboard policy may allow plain text only.
+    }
+  }
+  if (navigator.clipboard?.writeText) {
     await navigator.clipboard.writeText(text);
   } else if (!copy(text)) {
     throw new Error("Failed to copy to clipboard");
@@ -194,10 +214,33 @@ export function prefersReducedMotion(): boolean {
   );
 }
 
+/**
+ * Calls `onChange` when `prefersReducedMotion()` may have changed: the OS
+ * setting or the `data-motion` attribute. Returns the unsubscribe.
+ */
+export function subscribeReducedMotion(onChange: () => void): () => void {
+  const query =
+    typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)")
+      : null;
+  query?.addEventListener("change", onChange);
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-motion"],
+  });
+  return () => {
+    query?.removeEventListener("change", onChange);
+    observer.disconnect();
+  };
+}
+
 /** Where `smoothScroll` goes: to a scroll offset, or by a distance from here. */
 export type SmoothScrollTarget = { top: number } | { by: number };
 
 export interface SmoothScrollOptions {
+  /** Stop at the current position and resolve when interrupted. */
+  signal?: AbortSignal;
   /** How long the scroll takes, in ms. @default 300 */
   duration?: number;
 }
@@ -215,13 +258,13 @@ function easeOutCubic(progress: number): number {
 export function smoothScroll(
   container: Element | null,
   target: SmoothScrollTarget,
-  { duration = 300 }: SmoothScrollOptions = {}
+  { duration = 300, signal }: SmoothScrollOptions = {}
 ): Promise<void> {
   const scroller: Element =
     container ?? document.scrollingElement ?? document.documentElement;
   const from = scroller.scrollTop;
   const delta = "by" in target ? target.by : target.top - from;
-  if (Math.abs(delta) < 1) return Promise.resolve();
+  if (signal?.aborted || Math.abs(delta) < 1) return Promise.resolve();
   if (prefersReducedMotion() || duration <= 0) {
     scroller.scrollTop = from + delta;
     return Promise.resolve();
@@ -230,6 +273,7 @@ export function smoothScroll(
   return new Promise((resolve) => {
     const start = performance.now();
     function step(now: number) {
+      if (signal?.aborted) return resolve();
       const progress = Math.min((now - start) / duration, 1);
       scroller.scrollTop = from + delta * easeOutCubic(progress);
       if (progress < 1) requestAnimationFrame(step);
@@ -283,4 +327,36 @@ export function seededRandom(seed: string): () => number {
 
 export function pick<T>(items: NonEmpty<T>, random: () => number): T {
   return items[Math.floor(random() * items.length)] ?? items[0];
+}
+
+function scrollWithArrowKeys(event: KeyboardEvent<HTMLElement>) {
+  const element = event.currentTarget;
+  if (
+    event.target !== element ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    element.scrollWidth <= element.clientWidth
+  )
+    return;
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    event.preventDefault();
+    element.scrollLeft += event.key === "ArrowRight" ? 40 : -40;
+  }
+}
+
+/**
+ * Props for a box that scrolls sideways: a named keyboard stop that the
+ * arrow keys scroll, only while the reader can pan the content.
+ */
+export function horizontalScrollProps(overflows: boolean, label: string) {
+  return overflows
+    ? {
+        role: "group",
+        "aria-label": label,
+        tabIndex: 0,
+        onKeyDown: scrollWithArrowKeys,
+      }
+    : {};
 }

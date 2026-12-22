@@ -129,6 +129,9 @@ func runBackendService(name, port string, args ...string) error {
 		return err
 	}
 	target, err := resolveRuntimeTarget()
+	if err == nil {
+		err = requireOwnData(target)
+	}
 	if err != nil {
 		return fmt.Errorf("resolve backend target: %v", err)
 	}

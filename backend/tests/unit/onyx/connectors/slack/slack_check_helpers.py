@@ -47,6 +47,8 @@ def autospec_gateway() -> MagicMock:
     """An autospecced gateway; tests set per-operation returns as needed."""
     gateway = create_autospec(SlackSourceOperations, instance=True)
     gateway.check_auth.return_value = auth_response()
+    # A bot-only credential, unless a test sets an Org Admin token.
+    gateway.check_org_admin_auth.return_value = None
     return gateway
 
 

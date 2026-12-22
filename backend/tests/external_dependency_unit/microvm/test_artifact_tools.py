@@ -1465,7 +1465,7 @@ def test_a_program_finds_the_artifact_tools_with_tool_search(
                 OPENAI_CODE_MODE,
                 "code",
                 "matches = await tool_search('copy a published file')\n"
-                "print([match['name'] for match in matches])\n"
+                "print([match['name'] for match in matches['tools']])\n"
                 "r = await tools.library__prepare_materialize(\n"
                 f"    items=[{{'file_id': '{file_id}'}}]\n"
                 ")\n"
@@ -1481,10 +1481,14 @@ def test_a_program_finds_the_artifact_tools_with_tool_search(
         for tool in llm.requests[0]["tools"]
         if tool["function"]["name"] == "execute_code"
     ]
-    assert (
-        f"\n  - library: {LibraryListTool.CODE_MODE_NAMESPACE_DESCRIPTION}\n"
-        in description
+    # A system message lists the namespace; a model request may join the
+    # leading system messages into one.
+    system = "\n".join(
+        str(message.content)
+        for message in llm.requests[0]["prompt"]
+        if message.role == "system"
     )
+    assert f"\n- library: {LibraryListTool.code_mode_namespace_description}" in system
     assert "library__prepare_materialize" not in description
     text = last_tool_text(llm, "code")
     assert "'library__prepare_materialize'" in text
@@ -1504,7 +1508,7 @@ def test_a_program_finds_the_publish_tool_with_tool_search(
                 OPENAI_CODE_MODE,
                 "code",
                 "matches = await tool_search('publish a file for the user')\n"
-                "print([match['name'] for match in matches][:3])\n",
+                "print([match['name'] for match in matches['tools']][:3])\n",
             ),
             Delta(content="Done."),
         ]
@@ -2320,7 +2324,12 @@ def test_a_claude_program_finds_the_artifact_tool_and_publishes_with_it(
         for tool in llm.requests[0]["tools"]
         if tool["function"]["name"] == CLAUDE_CODE_MODE.run_name
     ]
-    assert "\n  - artifact: Give files from the VM to the user" in description
+    system = "\n".join(
+        str(message.content)
+        for message in llm.requests[0]["prompt"]
+        if message.role == "system"
+    )
+    assert "\n- artifact: Give files from the VM to the user" in system
     assert "artifact__artifact" not in description
     db_session.expire_all()
     [artifact] = db_session.scalars(
@@ -2643,10 +2652,11 @@ def test_a_delete_from_another_chat_asks_then_removes_every_version(
         "Delete report.pdf",
         {"Delete": ["report.pdf (2 versions) from chat \u201cQ3 planning\u201d"]},
     )
-    assert (request.integration_id, request.action_id) == (
-        None,
-        "onyx:artifacts.delete",
-    )
+    assert (
+        request.integration_id,
+        request.integration_action_id,
+        request.builtin_action,
+    ) == (None, None, "onyx:artifacts.delete")
     assert db_session.get(ChatArtifact, artifact_id) is not None
 
     _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)
@@ -3092,7 +3102,9 @@ def test_a_delete_of_the_version_that_an_earlier_update_makes_asks(
                     },
                 },
             ]
-        }
+        },
+        run_id="run",
+        call_id="call",
     )
 
     assert card is not None
@@ -3469,7 +3481,9 @@ def test_the_delete_card_lists_the_other_operations_of_the_call(
                     "version_number": 1,
                 },
             ]
-        }
+        },
+        run_id="run",
+        call_id="call",
     )
 
     assert details is not None

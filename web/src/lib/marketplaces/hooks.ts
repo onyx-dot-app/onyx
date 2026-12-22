@@ -1,5 +1,7 @@
 "use client";
 
+import { isFixtureId } from "@/lib/dev/fixtureIds";
+import { pendingExample, useSeedRows, useSeeds } from "@/lib/dev/hooks";
 import { useEffect, useRef } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
@@ -55,7 +57,11 @@ export function useMarketplaceTitle(): (
     });
 }
 
+/** The marketplace lists whose change already refreshed the plugins. */
+const refreshedFor = new WeakSet<MarketplaceList>();
+
 export function useMarketplaces(enabled = true) {
+  const examples = useSeeds().marketplaces;
   const refreshPluginLists = useRefreshPluginLists();
   const { data, error, isLoading, mutate } = useSWR<MarketplaceList, Error>(
     enabled ? SWR_KEYS.marketplaces : null,
@@ -78,15 +84,22 @@ export function useMarketplaces(enabled = true) {
     );
     const before = seen.current;
     seen.current = next;
+    // Every subscriber gets the same list, and one refresh serves them all.
     if (
       before &&
+      !refreshedFor.has(data) &&
       (before.size !== next.size ||
         Array.from(next).some(([id, key]) => before.get(id) !== key))
-    )
+    ) {
+      refreshedFor.add(data);
       refreshPluginLists();
+    }
   }, [data, refreshPluginLists]);
   return {
-    marketplaces: data?.marketplaces,
+    marketplaces: useSeedRows(
+      data?.marketplaces,
+      enabled ? examples : undefined
+    ),
     error,
     isLoading,
     refresh: mutate,
@@ -95,9 +108,23 @@ export function useMarketplaces(enabled = true) {
 
 export type MarketplacesState = ReturnType<typeof useMarketplaces>;
 
+/** A dialog can outlive a reset. Never send its example ID to the API. */
+export function useMarketplaceExample() {
+  const { marketplaceDemo } = useSeeds();
+  return (id: string) => {
+    if (!isFixtureId(id)) return;
+    if (!marketplaceDemo) throw new Error("Marketplace examples are off.");
+    return marketplaceDemo;
+  };
+}
+
 export function useMarketplace(marketplaceId: string | null) {
+  const seeds = useSeeds();
+  const example = seeds.marketplaces?.find((row) => row.id === marketplaceId);
   const { data, error, isLoading, mutate } = useSWR<MarketplaceDetail, Error>(
-    marketplaceId ? SWR_KEYS.marketplace(marketplaceId) : null,
+    marketplaceId && !isFixtureId(marketplaceId)
+      ? SWR_KEYS.marketplace(marketplaceId)
+      : null,
     errorHandlingFetcher,
     {
       refreshInterval: (latest) =>
@@ -107,7 +134,18 @@ export function useMarketplace(marketplaceId: string | null) {
       onErrorRetry: skipRetryOnAuthError,
     }
   );
-  return { marketplace: data, error, isLoading, refresh: mutate };
+  if (isFixtureId(marketplaceId) && !example) {
+    const pending = pendingExample(seeds, marketplaceId);
+    return {
+      marketplace: undefined,
+      error: pending
+        ? pending.error
+        : new FetchError("Unknown marketplace", 404, null),
+      isLoading: pending?.isLoading ?? false,
+      refresh: mutate,
+    };
+  }
+  return { marketplace: example ?? data, error, isLoading, refresh: mutate };
 }
 
 export function useMarketplaceAdded(): (
@@ -118,6 +156,7 @@ export function useMarketplaceAdded(): (
   const refreshPluginLists = useRefreshPluginLists();
   return (marketplace) => {
     toast.success(t("added", { name: marketplace.name }));
+    if (isFixtureId(marketplace.id)) return;
     // useMarketplaces refreshes the plugins only on a change after its first
     // response, and that response may already show this sync as finished.
     void mutate(SWR_KEYS.marketplaces).then(refreshPluginLists);

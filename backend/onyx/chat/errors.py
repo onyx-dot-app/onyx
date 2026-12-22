@@ -12,6 +12,9 @@ from onyx.llm.model_capabilities import is_true_openai_model
 from onyx.llm.models import AssistantMessage, ToolChoiceOptions
 from onyx.server.query_and_chat.streaming_models import StreamingError
 
+# An empty reply that the provider gave no reason for.
+EMPTY_LLM_RESPONSE_CODE = "EMPTY_LLM_RESPONSE"
+
 
 class EmptyLLMResponseError(ClassifiedLLMError):
     """Raised when the streamed LLM response completes without a usable answer."""
@@ -23,7 +26,7 @@ class EmptyLLMResponseError(ClassifiedLLMError):
         model: str,
         tool_choice: ToolChoiceOptions | None,
         client_error_msg: str,
-        error_code: str = "EMPTY_LLM_RESPONSE",
+        error_code: str = EMPTY_LLM_RESPONSE_CODE,
         is_retryable: bool = True,
         finish_reason: str | None = None,
     ) -> None:

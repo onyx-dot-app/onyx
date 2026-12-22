@@ -29,6 +29,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-06-09",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -527,6 +528,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-09-02",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -558,6 +560,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-10-13",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -651,6 +654,37 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-11-18",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "gemini-helium": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.075,
+        "input": 1.5,
+        "output": 7.5
+      },
+      "family": "gemini",
+      "limit": {
+        "context": 1048576,
+        "output": 65536
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Gemini Helium",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-18",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -1391,6 +1425,57 @@
       "temperature": false,
       "tool_call": true
     },
+    "gpt-6.3-astra": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.4,
+        "cache_write": 10,
+        "context_over_200k": {
+          "cache_read": 0.8,
+          "cache_write": 20,
+          "input": 16,
+          "output": 60
+        },
+        "input": 8,
+        "output": 40,
+        "tiers": [
+          {
+            "cache_read": 0.8,
+            "cache_write": 20,
+            "input": 16,
+            "output": 60,
+            "tier": {
+              "size": 272000,
+              "type": "context"
+            }
+          }
+        ]
+      },
+      "family": "gpt-astra",
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "responses",
+      "name": "GPT-6.3 Astra",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-11",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "grok-4.5": {
       "attachment": true,
       "cost": {
@@ -1481,6 +1566,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-08-12",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -1589,6 +1675,39 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-07-16",
+      "status": "deprecated",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "kimi-k3.1-pro": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.2,
+        "cache_write": 2.0,
+        "cache_write_above_1hr": 4.0,
+        "input": 2,
+        "output": 10
+      },
+      "family": "kimi-pro",
+      "limit": {
+        "context": 1048576,
+        "output": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Kimi K3.1 Pro",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-10-23",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -1628,9 +1747,9 @@
     "mai-code-2": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.025,
-        "input": 0.5,
-        "output": 2.5
+        "cache_read": 0.05,
+        "input": 1,
+        "output": 5
       },
       "family": "mai-code",
       "limit": {
@@ -1659,9 +1778,9 @@
     "mai-code-2-flash": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.005,
-        "input": 0.05,
-        "output": 0.25
+        "cache_read": 0.01,
+        "input": 0.1,
+        "output": 0.5
       },
       "family": "mai-code-flash",
       "limit": {

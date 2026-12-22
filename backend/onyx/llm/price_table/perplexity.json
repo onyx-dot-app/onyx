@@ -20,7 +20,7 @@
       "limit": {
         "context": 262144
       },
-      "mode": "evaluation",
+      "mode": "decisions",
       "name": "pplx-decider-flash-v1.2"
     },
     "pplx-decider-flash-v1.3": {
@@ -31,7 +31,7 @@
       "limit": {
         "context": 262144
       },
-      "mode": "evaluation",
+      "mode": "decisions",
       "name": "pplx-decider-flash-v1.3"
     },
     "pplx-decider-latest": {
@@ -53,7 +53,7 @@
       "limit": {
         "context": 262144
       },
-      "mode": "evaluation",
+      "mode": "decisions",
       "name": "pplx-decider-v1-27b"
     },
     "pplx-decider-v1.1-27b": {
@@ -64,7 +64,7 @@
       "limit": {
         "context": 262144
       },
-      "mode": "evaluation",
+      "mode": "decisions",
       "name": "pplx-decider-v1.1-27b"
     },
     "pplx-decider-v1.2": {
@@ -75,7 +75,7 @@
       "limit": {
         "context": 262144
       },
-      "mode": "evaluation",
+      "mode": "decisions",
       "name": "pplx-decider-v1.2"
     },
     "pplx-decider-v1.3": {
@@ -86,7 +86,7 @@
       "limit": {
         "context": 262144
       },
-      "mode": "evaluation",
+      "mode": "decisions",
       "name": "pplx-decider-v1.3"
     },
     "pplx-embed-context-v1-0.6b": {

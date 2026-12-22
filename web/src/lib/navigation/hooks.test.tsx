@@ -1,4 +1,10 @@
-import { fireEvent, render, renderHook, screen } from "@tests/setup/test-utils";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+} from "@tests/setup/test-utils";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 
@@ -33,13 +39,13 @@ test.each(["/app/customize", "/app/customize/skills/7"])(
   }
 );
 
-test.each(["/app/scheduled-tasks", "/app/scheduled-tasks/task-1/edit"])(
+test.each(["/app/automations", "/app/automations/task-1/edit"])(
   "recognizes %s as Scheduled Tasks",
   (pathname) => {
     mockPathname = pathname;
     const { result } = renderHook(() => useAppPosition());
     expect(result.current.isNewSession()).toBe(false);
-    expect(result.current.href()).toBe("/app/scheduled-tasks");
+    expect(result.current.href()).toBe("/app/automations");
   }
 );
 
@@ -49,6 +55,14 @@ test("keeps conversation routing separate from Customize", () => {
   expect(result.current.isCustomize()).toBe(false);
   expect(result.current.chat()).toBe("existing-chat");
   expect(result.current.href()).toBe("/app?chatId=existing-chat");
+});
+
+test("a shared chat is its own position, not the user's chat", () => {
+  mockParams = new URLSearchParams("sharedChatId=someone-elses");
+  const { result } = renderHook(() => useAppPosition());
+  expect(result.current.isSharedChat()).toBe(true);
+  expect(result.current.chat()).toBeNull();
+  expect(result.current.href()).toBe("/app?sharedChatId=someone-elses");
 });
 
 describe("going to a new session while a sent chat's URL is not rendered yet", () => {
@@ -80,10 +94,20 @@ describe("going to a new session while a sent chat's URL is not rendered yet", (
     expect(useChatSessionStore.getState().currentSessionId).toBeNull();
   });
 
+  test("a new-session link with a prompt also clears the sent chat", () => {
+    const { result } = renderHook(() => useAppPosition());
+    const link = result.current.linkToNewSession("Make a one-page PDF.");
+    render(<a {...link}>Make a file</a>);
+
+    expect(link.href).toBe("/app?user-prompt=Make+a+one-page+PDF.");
+    fireEvent.click(screen.getByText("Make a file"));
+    expect(useChatSessionStore.getState().currentSessionId).toBeNull();
+  });
+
   test("leaves a rendered chat to the page", () => {
     mockParams = new URLSearchParams("chatId=sent-chat");
     const { result } = renderHook(() => useAppPosition());
-    result.current.openNewSession();
+    act(() => result.current.openNewSession());
     expect(useChatSessionStore.getState().currentSessionId).toBe("sent-chat");
   });
 });

@@ -72,8 +72,7 @@ def synced_cc_pair(
 def _run_perm_sync(cc_pair_id: int, doc_sync_func: DocSyncFuncType) -> None:
     """Drive the generator task with a stand-in connector crawl.
 
-    MULTI_TENANT is patched on so the session factory takes its
-    checked-out-Connection branch, the one a held session would pin.
+    Force schema translation so each session holds its connection until it closes.
     """
     sync_config = SyncConfig(
         doc_sync_config=DocSyncConfig(
@@ -83,7 +82,9 @@ def _run_perm_sync(cc_pair_id: int, doc_sync_func: DocSyncFuncType) -> None:
         )
     )
     with (
-        patch("onyx.db.engine.sql_engine.MULTI_TENANT", True),
+        patch(
+            "onyx.db.engine.sql_engine.requires_schema_translation", return_value=True
+        ),
         patch.object(perm_tasks, "validate_ccpair_for_user", return_value=True),
         patch.object(
             perm_tasks, "get_source_perm_sync_config", return_value=sync_config

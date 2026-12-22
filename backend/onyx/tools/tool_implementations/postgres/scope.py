@@ -18,17 +18,28 @@ def build_document_scope(
         return DocumentScope(includes_user_files=True)
 
     filters = user_selected_filters or BaseFilters()
-    document_set_names = (
-        filters.document_set
-        if filters.document_set is not None
-        else (persona_search.document_set_names if persona_search else [])
+    document_set_names = persona_search.document_set_names if persona_search else []
+    attached_document_ids = (
+        persona_search.attached_document_ids if persona_search else []
     )
+    hierarchy_node_ids = persona_search.hierarchy_node_ids if persona_search else []
+    agent_has_knowledge = bool(
+        document_set_names
+        or attached_document_ids
+        or hierarchy_node_ids
+        or persona_id_filter is not None
+    )
+    requested_document_sets = filters.document_set or []
+    required_document_set_names: list[str] = []
+    if requested_document_sets and not agent_has_knowledge:
+        document_set_names = requested_document_sets
+    elif requested_document_sets:
+        required_document_set_names = requested_document_sets
     return DocumentScope(
         document_set_names=document_set_names,
-        attached_document_ids=(
-            persona_search.attached_document_ids if persona_search else []
-        ),
-        hierarchy_node_ids=persona_search.hierarchy_node_ids if persona_search else [],
+        required_document_set_names=required_document_set_names,
+        attached_document_ids=attached_document_ids,
+        hierarchy_node_ids=hierarchy_node_ids,
         includes_user_files=includes_user_files,
         source_types=filters.source_type,
         updated_at_range=apply_search_start_floor(

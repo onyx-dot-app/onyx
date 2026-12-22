@@ -23,7 +23,7 @@ export class AppShellPage {
     this.page = page;
     this.newSession = page.getByTestId("AppSidebar/new-session");
     this.exploreScheduledTasks = page.getByRole("link", {
-      name: "Explore Tasks",
+      name: "Explore Automations",
       exact: true,
     });
     this.integrationsLink = page.getByRole("link", {
@@ -76,10 +76,6 @@ export class AppShellPage {
   /** Moves the pointer onto the page, away from the rail and the sidebar. */
   async hoverPage(searchboxName: string): Promise<void> {
     await this.page.getByRole("searchbox", { name: searchboxName }).hover();
-  }
-
-  async hoverExploreAgents(): Promise<void> {
-    await this.exploreAgentsLink.hover();
   }
 
   async foldSidebar(): Promise<void> {

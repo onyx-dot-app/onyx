@@ -1,65 +1,74 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
-import { Button, MessageCard, Text } from "@opal/components";
+import { Button, Text } from "@opal/components";
 import { SvgArrowExchange } from "@opal/icons";
-import { Section } from "@opal/layouts";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import { cn } from "@opal/utils";
-import type { ConnectTarget } from "@/app/app/services/streamingModels";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
+import type {
+  ConnectTarget,
+  ToolQuestionRequest,
+} from "@/app/app/services/streamingModels";
 import { locationKey } from "@/lib/routes";
-import { useNudgedCard, useToolQuestionAnswers } from "@/lib/chat/hooks";
+import { useNudgedCard, useOffer } from "@/lib/chat/hooks";
 import {
-  CONNECT_QUESTION_ID,
+  SWITCH_LABEL,
   CONNECTED_LABEL,
   NOT_CONNECTED_LABEL,
-  type ToolQuestionCall,
 } from "@/lib/chat/toolQuestions";
 import { integrationHref } from "@/lib/customize/paths";
-import { errorHandlingFetcher, fetchErrorDetail } from "@/lib/fetcher";
+import { signsInAgain } from "@/lib/integrations/connect";
+import { integrationDetailHref } from "@/lib/integrations/utils";
+import { errorHandlingFetcher } from "@/lib/fetcher";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
+import { withChatAccess } from "@/lib/integrations/chat";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import ApprovalCard, {
+  type ApprovalCardProps,
+} from "@/sections/approvals/ApprovalCard";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 
 interface ToolConnectCardProps {
-  question: ToolQuestionCall;
+  request: ToolQuestionRequest;
   target: ConnectTarget;
+  /** Who asks, when not the chat's own agent. Defaults to Onyx. */
+  requester?: string;
 }
 
-/** A call that waits for the user to connect an integration. The response
- * continues once the integration shows as connected, from this card or from
- * another tab, or on "Not now". The call's step says how the request ended. */
+/** Only a sign-in observed while this card is open can answer automatically.
+ * If the app was already connected, the user must still choose Connect. */
 export default function ToolConnectCard({
-  question,
+  request,
   target,
+  requester,
 }: ToolConnectCardProps) {
-  const { request, status } = question;
   const t = useTranslations("chat.messages.toolConnect");
-  const tQuestion = useTranslations("chat.messages.toolQuestion");
   const tAuth = useTranslations("chat.messages.customToolAuth");
   const navigation = useNavigation();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { mutate } = useSWRConfig();
-  const {
-    ref: cardRef,
-    shaking,
-    onAnimationEnd,
-  } = useNudgedCard(request.question_request_id);
-  const sendAnswers = useToolQuestionAnswers(request.question_request_id);
+  const offer = useOffer(request, requester);
+  const { submitting, error, answer } = offer;
   const { data: integrations } = useMemberIntegrations();
-  const integration =
-    integrations?.find((item) => item.id === target.integration_id) ?? null;
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // The cached status can be older than the failed sign-in that opened this
-  // request, so only a status read after the card showed counts.
+  const listed = integrations?.find(
+    (item) => item.id === target.integration_id
+  );
+  const integration = listed ? withChatAccess(listed) : null;
+  // The cached status can be older than the offer, so only a status read
+  // after the card showed counts.
   const [fresh, setFresh] = useState(false);
   const [refreshFailed, setRefreshFailed] = useState(false);
-  const pending = status.kind === "pending";
 
   const refresh = useCallback(async () => {
     setRefreshFailed(false);
@@ -78,7 +87,6 @@ export default function ToolConnectCard({
     setRefreshFailed(!read);
   }, [refresh]);
   useEffect(() => {
-    if (!pending) return;
     let shown = true;
     void refresh().then((read) => {
       if (!shown) return;
@@ -88,138 +96,223 @@ export default function ToolConnectCard({
     return () => {
       shown = false;
     };
-  }, [refresh, pending]);
+  }, [refresh]);
 
-  const sending = useRef(false);
-  const continued = useRef(false);
-  async function answer(label: string) {
-    if (sending.current) return;
-    sending.current = true;
-    setSubmitting(true);
-    setError(null);
-    try {
-      await sendAnswers([
-        {
-          question_id: CONNECT_QUESTION_ID,
-          option_labels: [label],
-          user_note: null,
-        },
-      ]);
-    } catch (cause) {
-      console.error("Failed to continue after connect:", cause);
-      setError(fetchErrorDetail(cause) ?? tQuestion("submitError"));
-      // The server decides whether the sign-in works. After it refuses
-      // Connect, a new status read shows Reconnect for a sign-in that
-      // stopped working, and the next sign-in continues the response. The
-      // buttons do not wait for that read.
-      if (label === CONNECTED_LABEL) {
-        continued.current = false;
-        void recheck();
-      }
-    } finally {
-      sending.current = false;
-      setSubmitting(false);
-    }
-  }
-
-  // The response continues by itself only after this card saw the integration
-  // not connected and then connected. A sign-in that already works when the
-  // card shows gets a Continue button, so a call that keeps failing cannot loop.
-  // An integration that an admin turned off, or that the user cannot reach,
-  // does not work even with a sign-in.
-  const usable =
-    integration !== null &&
-    integration.access.state !== "turned_off" &&
-    integration.access.state !== "no_access";
-  const state = fresh ? (usable ? integration.status.state : "unusable") : null;
-  const connected = state === "connected";
+  // The state in the chat decides: an app that the user cannot use is not
+  // connected, even when its sign-in works. Only a sign-in that the card saw
+  // answers by itself, so that opening a chat starts no turn; it answers
+  // once; after a refusal the user can answer Connect again or Not now.
+  const connected =
+    fresh && integration !== null && integration.access.state === "connected";
   const [sawNotConnected, setSawNotConnected] = useState(false);
+  if (fresh && integration !== null && !connected && !sawNotConnected)
+    setSawNotConnected(true);
+  const answeredConnected = useRef(false);
   useEffect(() => {
-    if (state !== null && state !== "connected") setSawNotConnected(true);
-  }, [state]);
-  useEffect(() => {
-    if (!pending || !connected || !sawNotConnected || continued.current) return;
-    continued.current = true;
+    if (!connected || !sawNotConnected || answeredConnected.current) return;
+    answeredConnected.current = true;
     void answer(CONNECTED_LABEL);
-  }, [pending, connected, sawNotConnected]);
+  }, [connected, sawNotConnected]);
 
-  if (!pending) return null;
-  const name = integration?.name ?? target.name;
+  // Apps and requesters choose these names.
+  const name = stripBidiControls(integration?.name ?? target.name);
+  const title = t("offer.title", {
+    requester: offer.requester,
+    name,
+  });
+  const failure = refreshFailed && !error ? t("refresh.error") : error;
+  // Only an admin can make the integration available, and the user is one
+  // who manages it: the card opens its settings.
+  const manages =
+    integration?.access.state === "not_available" &&
+    integration.access.can_manage;
+  const scopes = target.scopes ?? [];
+  // The user signs in again: for more scopes, or to a sign-in that stopped
+  // working. The text and the button say so alike.
+  const reconnect =
+    scopes.length > 0 ||
+    (integration !== null && signsInAgain(integration.access));
+  const subtitle = manages
+    ? t("offer.manageDescription", { name })
+    : target.needs_admin
+      ? t("offer.adminDescription", { name })
+      : scopes.length > 0
+        ? t("offer.scopesDescription", { name, scopes: scopes.join(", ") })
+        : reconnect
+          ? t("offer.reconnectDescription", { name })
+          : t("offer.description", { name });
+  return (
+    <OfferCard
+      offer={offer}
+      actions={[{ id: String(target.integration_id), name }]}
+      body={null}
+      title={title}
+      subtitle={subtitle}
+      failure={failure}
+      testId="tool-connect-card"
+    >
+      {refreshFailed ? (
+        <Button prominence="primary" size="sm" onClick={() => void recheck()}>
+          {t("refresh.retry")}
+        </Button>
+      ) : !fresh ||
+        (connected && sawNotConnected && error === null) ? null : connected ? (
+        <Button
+          prominence="primary"
+          size="sm"
+          disabled={submitting}
+          onClick={() => void answer(CONNECTED_LABEL)}
+        >
+          {tAuth("connectButton.label")}
+        </Button>
+      ) : manages ? (
+        <Button
+          prominence="primary"
+          size="sm"
+          {...navigation.linkTo(integrationDetailHref(integration.id))}
+        >
+          {t("offer.manage.label")}
+        </Button>
+      ) : integration ? (
+        // The current state decides, not the card's saved one: an
+        // integration an admin gave access to again can need the user's
+        // sign-in, and a connection that lacks the requested scopes
+        // shows Reconnect. For a sign-in that only an admin makes, it
+        // says so.
+        <IntegrationConnectButton
+          integration={integration}
+          // The subtitle already says to ask an admin.
+          hideReason={target.needs_admin}
+          reconnect={reconnect}
+          returnPath={locationKey(pathname, searchParams.toString())}
+          size="sm"
+          prominence="primary"
+        />
+      ) : target.needs_admin ? null : (
+        // The integration left the user's list, so only its page can
+        // say why. The card answers once a status read shows it
+        // connected.
+        <Button
+          prominence="primary"
+          size="sm"
+          icon={SvgArrowExchange}
+          {...navigation.linkTo(integrationHref(target.integration_id))}
+        >
+          {tAuth("connectButton.label")}
+        </Button>
+      )}
+    </OfferCard>
+  );
+}
+
+interface OfferCardProps extends Pick<
+  ApprovalCardProps,
+  "actions" | "subtitle" | "body"
+> {
+  offer: ReturnType<typeof useOffer>;
+  title: string;
+  testId: string;
+  failure?: string | null;
+  children: ReactNode;
+}
+
+function OfferCard({
+  offer,
+  testId,
+  failure = offer.error,
+  children,
+  ...card
+}: OfferCardProps) {
+  const t = useTranslations("chat.messages.toolConnect");
+  const { request, submitting, answer } = offer;
+  const {
+    ref: cardRef,
+    shaking,
+    onAnimationEnd,
+  } = useNudgedCard(request.question_request_id);
   return (
     <div
       ref={cardRef}
-      data-testid="tool-connect-card"
+      data-testid={testId}
       className={cn(shaking && "motion-safe:animate-shake")}
       onAnimationEnd={onAnimationEnd}
     >
-      <MessageCard
-        outerPadding={1}
-        innerPadding={1}
-        title={t(target.needs_admin ? "card.adminTitle" : "card.title", {
-          name,
-        })}
-        description={t(
-          target.needs_admin ? "card.adminDescription" : "card.description"
-        )}
-        rightChildren={
-          <Section flexDirection="row" gap={2} width="fit" height="auto">
+      <ApprovalCard
+        {...card}
+        announcement={card.title}
+        // In the footer, so that a failure shows on a folded card too.
+        footerSummary={
+          failure && (
+            <Text
+              as="p"
+              role="alert"
+              font="secondary-body"
+              color="status-error-05"
+            >
+              {failure}
+            </Text>
+          )
+        }
+        decisions={
+          <>
             <Button
               prominence="secondary"
+              size="sm"
               disabled={submitting}
               onClick={() => void answer(NOT_CONNECTED_LABEL)}
             >
               {t("notNow.label")}
             </Button>
-            {refreshFailed ? (
-              <Button prominence="primary" onClick={() => void recheck()}>
-                {t("refresh.retry")}
-              </Button>
-            ) : connected ? (
-              <Button
-                prominence="primary"
-                disabled={submitting}
-                onClick={() => void answer(CONNECTED_LABEL)}
-              >
-                {t("continue.label")}
-              </Button>
-            ) : !fresh ? null : integration ? (
-              // The current state decides, not the card's saved one: an
-              // integration an admin turned on again can need the user's
-              // sign-in. For a sign-in that only an admin makes, it says so.
-              usable ? (
-                <IntegrationConnectButton
-                  integration={integration}
-                  returnPath={locationKey(pathname, searchParams.toString())}
-                  // The look of Continue and Try again, which take its place.
-                  size="lg"
-                  prominence="primary"
-                />
-              ) : null
-            ) : target.needs_admin ? null : (
-              // The integration left the user's list, so only its page can
-              // say why. The response continues when the status shows as
-              // connected.
-              <Button
-                prominence="primary"
-                icon={SvgArrowExchange}
-                {...navigation.linkTo(integrationHref(target.integration_id))}
-              >
-                {tAuth("connectButton.label")}
-              </Button>
-            )}
-          </Section>
+            {children}
+          </>
         }
       />
-      {refreshFailed && !error && (
-        <Text as="p" role="alert" font="secondary-body" color="status-error-05">
-          {t("refresh.error")}
-        </Text>
-      )}
-      {error && (
-        <Text as="p" role="alert" font="secondary-body" color="status-error-05">
-          {error}
-        </Text>
-      )}
     </div>
+  );
+}
+
+export function ToolBrowserSwitchCard({
+  request,
+  target,
+  requester,
+}: Omit<ToolConnectCardProps, "target"> & { target: "chrome" | "sandbox" }) {
+  const t = useTranslations("chat.browserSwitch");
+  const offer = useOffer(request, requester);
+  const title = t(target === "chrome" ? "chromeTitle" : "sandboxTitle", {
+    requester: offer.requester,
+  });
+  const reason = request.questions[0]?.question;
+  return (
+    <OfferCard
+      offer={offer}
+      actions={[{ id: target, name: title }]}
+      title={title}
+      subtitle={t(
+        target === "chrome" ? "chromeDescription" : "sandboxDescription"
+      )}
+      testId="tool-browser-switch-card"
+      body={
+        reason && (
+          <Text
+            as="p"
+            dir="auto"
+            font="secondary-body"
+            color="text-03"
+            wordWrap="wrap-anywhere"
+          >
+            {stripBidiControls(reason)}
+          </Text>
+        )
+      }
+    >
+      <Button
+        prominence="primary"
+        size="sm"
+        disabled={offer.submitting}
+        onClick={() => void offer.answer(SWITCH_LABEL)}
+      >
+        {t("switchButton")}
+      </Button>
+    </OfferCard>
   );
 }

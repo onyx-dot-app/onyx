@@ -3236,7 +3236,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "global.openai.gpt-5.6-sol": {
@@ -3285,7 +3285,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "global.openai.gpt-5.6-terra": {
@@ -3334,7 +3334,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "global.openai.gpt-6-astra": {
@@ -3453,7 +3453,7 @@
       "reasoning": true,
       "release_date": "2026-09-22",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "global.openai.gpt-6-sol": {
@@ -3502,7 +3502,7 @@
       "reasoning": true,
       "release_date": "2026-09-22",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "global.openai.gpt-6.1-sol": {
@@ -3600,7 +3600,7 @@
       "reasoning": true,
       "release_date": "2026-10-26",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "global.openai.gpt-6.2-astra": {
@@ -3697,6 +3697,55 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-11-17",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "global.openai.gpt-6.3-astra": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.4,
+        "cache_write": 10,
+        "context_over_200k": {
+          "cache_read": 0.8,
+          "cache_write": 20,
+          "input": 16,
+          "output": 60
+        },
+        "input": 8,
+        "output": 40,
+        "tiers": [
+          {
+            "cache_read": 0.8,
+            "cache_write": 20,
+            "input": 16,
+            "output": 60,
+            "tier": {
+              "size": 272000,
+              "type": "context"
+            }
+          }
+        ]
+      },
+      "family": "gpt-astra",
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GPT-6.3 Astra (Global)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-11",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -3884,6 +3933,37 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-08-14",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "global.zai.glm-5.4": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.26,
+        "cache_write": 1.75,
+        "input": 1.4,
+        "output": 4.4
+      },
+      "family": "glm",
+      "limit": {
+        "context": 1000000,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GLM-5.4 (Global)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-23",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -4098,6 +4178,49 @@
       "temperature": true,
       "tool_call": true
     },
+    "in.anthropic.claude-haiku-5-5": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.011,
+        "cache_write": 0.1375,
+        "input": 0.11,
+        "output": 0.55,
+        "tiers": [
+          {
+            "cache_read": 0.055,
+            "cache_write": 0.6875,
+            "input": 0.55,
+            "output": 2.75,
+            "tier": {
+              "size": 100000,
+              "type": "context"
+            }
+          }
+        ]
+      },
+      "family": "claude-haiku",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Haiku 5.5 (India)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-10-07",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "in.anthropic.claude-opus-5": {
       "attachment": true,
       "cost": {
@@ -4267,7 +4390,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "in.openai.gpt-5.6-terra": {
@@ -4317,7 +4440,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "jp.amazon.nova-2-lite-v1:0": {
@@ -4642,6 +4765,37 @@
       "reasoning": true,
       "release_date": "2026-06-30",
       "status": "deprecated",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "jp.anthropic.claude-sonnet-5-5": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.11,
+        "cache_write": 2.75,
+        "input": 2.2,
+        "output": 11
+      },
+      "family": "claude-sonnet",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Sonnet 5.5 (JP)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-09-28",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -5031,6 +5185,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2025-12-02",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -5059,6 +5214,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2025-12-02",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -5087,6 +5243,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2025-12-02",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -5371,6 +5528,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-01-27",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -6138,6 +6296,55 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-11-17",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "openai.gpt-6.3-astra": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.44,
+        "cache_write": 11,
+        "context_over_200k": {
+          "cache_read": 0.88,
+          "cache_write": 22,
+          "input": 17.6,
+          "output": 66
+        },
+        "input": 8.8,
+        "output": 44,
+        "tiers": [
+          {
+            "cache_read": 0.88,
+            "cache_write": 22,
+            "input": 17.6,
+            "output": 66,
+            "tier": {
+              "size": 272000,
+              "type": "context"
+            }
+          }
+        ]
+      },
+      "family": "gpt-astra",
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GPT-6.3 Astra",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-11",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -8624,17 +8831,20 @@
     },
     "us.openai.gpt-5.4": {
       "attachment": true,
+      "cost": {
+        "cache_read": 0.275,
+        "input": 2.75,
+        "output": 16.5
+      },
       "family": "gpt",
       "limit": {
         "context": 1050000,
-        "input": 922000,
         "output": 128000
       },
       "modalities": {
         "input": [
           "text",
-          "image",
-          "pdf"
+          "image"
         ],
         "output": [
           "text"
@@ -8645,22 +8855,25 @@
       "reasoning": true,
       "release_date": "2026-03-05",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "us.openai.gpt-5.5": {
       "attachment": true,
+      "cost": {
+        "cache_read": 0.55,
+        "input": 5.5,
+        "output": 33
+      },
       "family": "gpt",
       "limit": {
         "context": 1050000,
-        "input": 922000,
         "output": 128000
       },
       "modalities": {
         "input": [
           "text",
-          "image",
-          "pdf"
+          "image"
         ],
         "output": [
           "text"
@@ -8671,7 +8884,7 @@
       "reasoning": true,
       "release_date": "2026-04-23",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "us.openai.gpt-5.6-cyber": {
@@ -8746,7 +8959,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "us.openai.gpt-5.6-sol": {
@@ -8795,7 +9008,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "us.openai.gpt-5.6-terra": {
@@ -8844,7 +9057,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "us.openai.gpt-6-astra": {
@@ -8963,7 +9176,7 @@
       "reasoning": true,
       "release_date": "2026-09-22",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "us.openai.gpt-6-sol": {
@@ -9012,7 +9225,7 @@
       "reasoning": true,
       "release_date": "2026-09-22",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "us.openai.gpt-6.1-sol": {
@@ -9110,7 +9323,7 @@
       "reasoning": true,
       "release_date": "2026-10-26",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "us.openai.gpt-6.2-astra": {
@@ -9207,6 +9420,55 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-11-17",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "us.openai.gpt-6.3-astra": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.44,
+        "cache_write": 11,
+        "context_over_200k": {
+          "cache_read": 0.88,
+          "cache_write": 22,
+          "input": 17.6,
+          "output": 66
+        },
+        "input": 8.8,
+        "output": 44,
+        "tiers": [
+          {
+            "cache_read": 0.88,
+            "cache_write": 22,
+            "input": 17.6,
+            "output": 66,
+            "tier": {
+              "size": 272000,
+              "type": "context"
+            }
+          }
+        ]
+      },
+      "family": "gpt-astra",
+      "limit": {
+        "context": 1050000,
+        "input": 922000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GPT-6.3 Astra (US)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-11",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -9608,6 +9870,37 @@
       "temperature": true,
       "tool_call": true
     },
+    "us.zai.glm-5.4": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.286,
+        "cache_write": 1.925,
+        "input": 1.54,
+        "output": 4.84
+      },
+      "family": "glm",
+      "limit": {
+        "context": 1000000,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GLM-5.4 (US)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-23",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "writer.palmyra-vision-7b": {
       "attachment": true,
       "cost": {
@@ -9856,6 +10149,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-02-12",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true

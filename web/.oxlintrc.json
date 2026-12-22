@@ -92,8 +92,33 @@
       {
         "paths": [
           {
+            "name": "@/lib/answerText/codeFence",
+            "message": "Import from @onyx-ai/shared/utils."
+          },
+          {
+            "name": "@/lib/codeHighlight/language",
+            "message": "Import from @onyx-ai/shared/utils."
+          },
+          {
+            "name": "@/lib/widgets/document",
+            "message": "Import from @onyx-ai/shared/widgets."
+          },
+          {
+            "name": "@/lib/appearance/answerPalette",
+            "message": "Import from @onyx-ai/shared/widgets."
+          },
+          {
             "name": "lucide-react",
             "message": "Use icons from `@opal/icons`."
+          },
+          {
+            "name": "@opal/navigation",
+            "importNames": [
+              "useRoutePathname",
+              "useRouteSearchParams",
+              "RouteUrl"
+            ],
+            "message": "The rendered route follows a click late. Read the URL with `usePathname`, `useSearchParams` or `useUrl`: they follow the click at once. The rendered route is only for code that decides what is mounted for it."
           }
         ],
         "patterns": [
@@ -140,6 +165,12 @@
         "anti-slop/no-real-time-wait-in-tests": "error",
         "anti-slop/no-test-timeout-override": "error",
         "anti-slop/require-test-skip-reason": "error"
+      }
+    },
+    {
+      "files": ["tests/e2e/**"],
+      "rules": {
+        "anti-slop/no-late-network-wait-in-tests": "error"
       }
     },
     {
@@ -190,6 +221,7 @@
     {
       "files": ["src/**"],
       "rules": {
+        "style/no-duplicate-api-type": "error",
         "i18n/no-raw-jsx-text": "error"
       }
     },
@@ -270,7 +302,6 @@
         "src/lib/timeline/chat/message/MemoizedTextComponents.tsx",
         "src/lib/timeline/chat/message/errorHelpers.tsx",
         "src/lib/timeline/chat/message/messageComponents/toolDisplayHelpers.tsx",
-        "src/app/app/shared/[[]chatId]/SharedChatDisplay.tsx",
         "src/app/auth/forgot-password/page.tsx",
         "src/app/auth/impersonate/page.tsx",
         "src/app/auth/login/LoginPage.tsx",
@@ -321,8 +352,33 @@
           {
             "paths": [
               {
+                "name": "@/lib/answerText/codeFence",
+                "message": "Import from @onyx-ai/shared/utils."
+              },
+              {
+                "name": "@/lib/codeHighlight/language",
+                "message": "Import from @onyx-ai/shared/utils."
+              },
+              {
+                "name": "@/lib/widgets/document",
+                "message": "Import from @onyx-ai/shared/widgets."
+              },
+              {
+                "name": "@/lib/appearance/answerPalette",
+                "message": "Import from @onyx-ai/shared/widgets."
+              },
+              {
                 "name": "lucide-react",
                 "message": "Use icons from `@opal/icons`."
+              },
+              {
+                "name": "@opal/navigation",
+                "importNames": [
+                  "useRoutePathname",
+                  "useRouteSearchParams",
+                  "RouteUrl"
+                ],
+                "message": "The rendered route follows a click late. Read the URL with `usePathname`, `useSearchParams` or `useUrl`: they follow the click at once. The rendered route is only for code that decides what is mounted for it."
               }
             ],
             "patterns": [
@@ -382,7 +438,6 @@
         "src/app/admin/documents/sets/new/page.tsx",
         "src/app/admin/documents/sets/page.tsx",
         "src/app/admin/oauth-test/page.tsx",
-        "src/app/admin/systeminfo/page.tsx",
         "src/app/anonymous/[[]id]/AnonymousPage.tsx",
         "src/app/app/components/AppPopup.tsx",
         "src/lib/timeline/chat/message/FileDisplay.tsx",
@@ -404,7 +459,6 @@
         "src/app/app/settings/layout.tsx",
         "src/app/app/settings/usage/UsageSettings.tsx",
         "src/app/auth/create-account/page.tsx",
-        "src/app/auth/error/AuthErrorContent.tsx",
         "src/app/auth/forgot-password/page.tsx",
         "src/app/auth/impersonate/page.tsx",
         "src/app/auth/join/page.tsx",
@@ -467,7 +521,6 @@
         "src/refresh-components/tiles/FileTile.tsx",
         "src/sections/Suggestions.tsx",
         "src/sections/actions/PolicyEditor.tsx",
-        "src/sections/actions/PolicyToggle.tsx",
         "src/sections/admin/AdminListHeader.tsx",
         "src/sections/cards/FileCard.tsx",
         "src/lib/chatScroll/components/ChatScrollContainer.tsx",
@@ -478,7 +531,6 @@
         "src/sections/input/BaseInputBar.tsx",
         "src/sections/input/PasteTilePopover.tsx",
         "src/sections/input/QueuedMessageBar.tsx",
-        "src/sections/input/SharedAppInputBar.tsx",
         "src/sections/modals/AddPeoplePicker.tsx",
         "src/sections/modals/ConfirmEntityModal.tsx",
         "src/sections/modals/ShareAccessRow.tsx",
@@ -509,7 +561,6 @@
         "src/views/admin/GroupsPage/SharedGroupResources/index.tsx",
         "src/views/admin/GroupsPage/shared.tsx",
         "src/views/admin/ImageGenerationPage/forms/ImageGenFormWrapper.tsx",
-        "src/views/admin/IndexSettingsPage/CCPairIdsBackfillCard.tsx",
         "src/views/admin/IndexSettingsPage/ReindexErrorsModal.tsx",
         "src/views/admin/IndexSettingsPage/ReindexProgressBanner.tsx",
         "src/views/admin/IndexSettingsPage/index.tsx",
@@ -531,10 +582,7 @@
         "src/views/admin/connectors/AddConnectorPage/sections/AuthenticationAccountSection.tsx",
         "src/views/admin/connectors/CatalogPage.tsx",
         "src/views/admin/connectors/ConnectorDetailPage/InlineFileManagement.tsx",
-        "src/views/admin/connectors/ConnectorDetailPage/SharingSettingsSection.tsx",
-        "src/views/admin/connectors/FederatedDetailPage/index.tsx",
-        "src/views/admin/connectors/OAuthCallbackPage/index.tsx",
-        "src/views/admin/connectors/OAuthFinalizePage/index.tsx"
+        "src/views/admin/connectors/ConnectorDetailPage/SharingSettingsSection.tsx"
       ],
       "rules": {
         "opal/no-layout-div": "warn"
@@ -701,17 +749,13 @@
         "src/app/admin/documents/feedback/DocumentFeedbackTable.tsx",
         "src/app/admin/documents/feedback/page.tsx",
         "src/app/admin/documents/sets/page.tsx",
-        "src/app/admin/systeminfo/page.tsx",
         "src/app/anonymous/[[]id]/AnonymousPage.tsx",
         "src/app/app/components/AppPopup.tsx",
         "src/app/app/components/files/images/FullImageModal.tsx",
         "src/app/ee/admin/standard-answer/page.tsx",
         "src/lib/timeline/chat/message/Resubmit.tsx",
         "src/lib/timeline/chat/message/messageComponents/markdownUtils.tsx",
-        "src/views/admin/connectors/ConnectorDetailPage/InlineFileManagement.tsx",
-        "src/views/admin/connectors/FederatedDetailPage/index.tsx",
-        "src/views/admin/connectors/OAuthCallbackPage/index.tsx",
-        "src/views/admin/connectors/OAuthFinalizePage/index.tsx"
+        "src/views/admin/connectors/ConnectorDetailPage/InlineFileManagement.tsx"
       ],
       "rules": {
         "opal/no-theme-bypass-classes": "warn"
@@ -731,7 +775,6 @@
     },
     {
       "files": [
-        "lib/opal/src/components/buttons/avatar-button/components.tsx",
         "lib/opal/src/components/dropdown/list.tsx",
         "lib/opal/src/components/inputs/chrono/input-date-range-picker/components.tsx",
         "lib/opal/src/form/FieldMessage.tsx",
@@ -745,7 +788,6 @@
         "src/app/admin/documents/feedback/DocumentFeedbackTable.tsx",
         "src/app/admin/documents/sets/DocumentSetCreationForm.tsx",
         "src/app/admin/documents/sets/page.tsx",
-        "src/app/admin/systeminfo/page.tsx",
         "src/app/app/components/AppPopup.tsx",
         "src/app/app/components/files/images/InMessageImage.tsx",
         "src/app/auth/forgot-password/page.tsx",
@@ -824,6 +866,40 @@
       "rules": {
         "style/no-parent-import": "warn"
       }
+    },
+    {
+      // After the test overrides, which turn the app's import rules off.
+      "files": ["tests/e2e/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@/lib/answerText/codeFence",
+                "message": "Import from @onyx-ai/shared/utils."
+              },
+              {
+                "name": "@/lib/codeHighlight/language",
+                "message": "Import from @onyx-ai/shared/utils."
+              },
+              {
+                "name": "@/lib/widgets/document",
+                "message": "Import from @onyx-ai/shared/widgets."
+              },
+              {
+                "name": "@/lib/appearance/answerPalette",
+                "message": "Import from @onyx-ai/shared/widgets."
+              },
+              {
+                "name": "@playwright/test",
+                "importNames": ["test"],
+                "message": "Import `test` from `@tests/e2e/fixtures/base`. It removes the routes of the test context and its pages when the test ends."
+              }
+            ]
+          }
+        ]
+      }
     }
   ],
   "ignorePatterns": [
@@ -833,6 +909,7 @@
     "build",
     "public",
     "lib/opal/dist",
+    "lib/shared/src/api/openapi.ts",
     "tools/oxlint/anti-slop",
     "tools/oxlint/i18n",
     "tools/oxlint/opal",

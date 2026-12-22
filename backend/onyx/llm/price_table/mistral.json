@@ -366,7 +366,7 @@
       "name": "Magistral Medium (latest)",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2025-03-17",
+      "release_date": "2026-04-28",
       "status": "deprecated",
       "structured_output": true,
       "temperature": true,
@@ -651,6 +651,120 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2025-12-02",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "mistral-5-0-flash": {
+      "cost": {
+        "cache_read": 0.024999999999999998,
+        "input": 0.21,
+        "output": 0.6
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 256000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "mistral-5-0-flash",
+      "reasoning": true,
+      "structured_output": true,
+      "tool_call": true
+    },
+    "mistral-5-0-nano": {
+      "cost": {
+        "cache_read": 0.012499999999999999,
+        "input": 0.105,
+        "output": 0.3
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 256000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "mistral-5-0-nano",
+      "reasoning": true,
+      "structured_output": true,
+      "tool_call": true
+    },
+    "mistral-5-flash": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.025,
+        "input": 0.21,
+        "output": 0.6
+      },
+      "family": "mistral-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 256000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Mistral 5 Flash",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-17",
+      "status": "beta",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "mistral-5-nano": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.0125,
+        "input": 0.105,
+        "output": 0.3
+      },
+      "family": "mistral-nano",
+      "limit": {
+        "context": 1048576,
+        "output": 256000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Mistral 5 Nano",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-17",
+      "status": "beta",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -1816,7 +1930,7 @@
     "zai-glm-5-4": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.14,
+        "cache_read": 0.18,
         "input": 1.4,
         "output": 4.4
       },

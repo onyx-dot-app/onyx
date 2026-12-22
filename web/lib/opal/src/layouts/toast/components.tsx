@@ -8,6 +8,7 @@ import { SvgX } from "@opal/icons";
 import type { IconProps } from "@opal/types";
 import { useOpalStrings } from "@opal/strings";
 import useOverflow from "@opal/hooks/useOverflow";
+import useContainerCenter from "@opal/hooks/useContainerCenter";
 import {
   shownToasts,
   toast,
@@ -132,16 +133,26 @@ function ToastCard({
               {...shared}
               rightChildren={
                 <Section flexDirection="row" gap={0}>
-                  {action && (
-                    <Button
-                      icon={action.icon}
-                      prominence="internal"
-                      size="md"
-                      tooltip={action.label}
-                      aria-label={action.label}
-                      onClick={action.onClick}
-                    />
-                  )}
+                  {action &&
+                    (action.showLabel ? (
+                      <Button
+                        icon={action.icon}
+                        prominence="tertiary"
+                        size="md"
+                        onClick={action.onClick}
+                      >
+                        {action.label}
+                      </Button>
+                    ) : (
+                      <Button
+                        icon={action.icon}
+                        prominence="internal"
+                        size="md"
+                        tooltip={action.label}
+                        aria-label={action.label}
+                        onClick={action.onClick}
+                      />
+                    ))}
                   {truncated && (
                     <Button
                       icon={ToastChevronIcon}
@@ -230,12 +241,25 @@ function ToastContainer({ errorAppendix }: ToastContainerProps) {
     }
   }, []);
 
+  // Centered as modals are: on [data-main-container] (the content area
+  // beside the sidebar) when present, else on the viewport.
+  const { centerX, hasContainerCenter } = useContainerCenter();
+  const viewportStyle: React.CSSProperties | undefined = hasContainerCenter
+    ? {
+        left: centerX ?? undefined,
+        right: "auto",
+        width: "calc(100vw - 2rem)",
+        translate: "-50% 0",
+      }
+    : undefined;
+
   // Stays mounted while empty: a screen reader announces only changes to a
   // live region that already exists.
   return (
     <div
       data-testid="toast-container"
       className="opal-toast-viewport fixed inset-x-4 top-2 z-(--z-toast) mx-auto flex max-w-(--toast-width) flex-col items-center"
+      style={viewportStyle}
     >
       <div className="opal-toast-stack" aria-live="polite">
         {[...allToasts].reverse().map((t, index) => (
@@ -267,7 +291,7 @@ function ToastContainer({ errorAppendix }: ToastContainerProps) {
               color="default"
               size={6}
             />
-            <Button prominence="secondary" size="sm" onClick={toast.clearAll}>
+            <Button prominence="secondary" size="sm" onClick={toast.closeAll}>
               {strings.toastCloseAll}
             </Button>
           </Section>

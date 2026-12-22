@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from onyx.chat.citation_utils import extract_citation_order_from_text
 from onyx.chat.models import ChatApprovals
 from onyx.chat.presentation import replay_response
+from onyx.chat.renderer import displayed_argument
 from onyx.configs.constants import MessageType
 from onyx.context.search.models import SavedSearchDoc, SearchDoc
 from onyx.db.chat import (
@@ -19,10 +20,6 @@ from onyx.db.chat import (
 from onyx.db.chat_response import read_chat_execution, read_response_replay_data
 from onyx.db.models import ChatMessage, Tool, ToolCall
 from onyx.db.tools import get_tools_by_ids
-from onyx.deep_research.tool_definitions import (
-    RESEARCH_AGENT_IN_CODE_ID,
-    RESEARCH_AGENT_TASK_KEY,
-)
 from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.streaming_models import (
     AgentResponseDelta,
@@ -74,6 +71,10 @@ from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearch
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
+
+# The tool row and the argument of a research call in a saved deep research response.
+RESEARCH_AGENT_IN_CODE_ID = "ResearchAgent"
+RESEARCH_AGENT_TASK_KEY = "task"
 
 
 def create_message_packets(
@@ -375,7 +376,7 @@ def _saved_memory_delta(tool_call: ToolCall) -> MemoryToolDelta | None:
     if isinstance(details, (MemoryResult, LegacyMemoryResult)):
         return MemoryToolDelta.from_details(details)
     if isinstance(args.get("memory"), str):
-        return MemoryToolDelta(command="append", path="MEMORY.md")
+        return MemoryToolDelta(command="append", path="MEMORY.md", changed=True)
     step = memory_step(args)
     return None if step is None else MemoryToolDelta(command=step[0], path=step[1])
 
@@ -529,7 +530,6 @@ def translate_assistant_message_to_packets(
             execution.presentation,
             replay.documents,
             approvals=replay.approvals,
-            agent_approvals=replay.agent_approvals,
             questions=replay.questions,
         )
     packet_list: list[Packet] = []
@@ -705,7 +705,7 @@ def translate_assistant_message_to_packets(
                             custom_data = None
 
                         custom_args = {
-                            k: v
+                            k: displayed_argument(v)
                             for k, v in (tool_call.tool_call_arguments or {}).items()
                             if k != "requestBody"
                         }

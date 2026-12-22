@@ -7,8 +7,11 @@ import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { Button, SelectCard, useCreateModal } from "@opal/components";
 import LLMProviderCard from "@/lib/onboarding/components/LLMProviderCard";
 import { OnboardingActions, OnboardingState } from "@/lib/onboarding/types";
-import { WellKnownLLMProviderDescriptor } from "@/lib/languageModels/types";
-import { getProvider } from "@/lib/languageModels/utils";
+import {
+  LLMProviderPurpose,
+  WellKnownLLMProviderDescriptor,
+} from "@/lib/languageModels/types";
+import { getProvider, providerPurpose } from "@/lib/languageModels/utils";
 import {
   useAdminLanguageModel,
   useAdminLanguageModels,
@@ -27,6 +30,12 @@ import { CardLoader } from "@opal/loaders";
 import { ONBOARDING_LLM_PROVIDERS } from "@/lib/onboarding/constants";
 import { useLLMProviderOptions } from "@/lib/hooks/useLLMProviderOptions";
 import { useSettings } from "@/lib/settings/hooks";
+import { refreshLlmProviderCaches } from "@/lib/languageModels/cache";
+import { useSWRConfig } from "swr";
+
+function isChatProvider(provider: { purpose?: LLMProviderPurpose }): boolean {
+  return providerPurpose(provider) === "chat";
+}
 
 interface LLMStepProps {
   state: OnboardingState;
@@ -34,17 +43,14 @@ interface LLMStepProps {
   disabled?: boolean;
 }
 const LLMStep = memo(
-  ({
-    state: onboardingState,
-    actions: onboardingActions,
-    disabled,
-  }: LLMStepProps) => {
+  ({ actions: onboardingActions, disabled }: LLMStepProps) => {
     const t = useTranslations("onboarding");
     const providerNames = useProviderNames();
     const { appName } = useSettings();
     const navigation = useNavigation();
     const adminPanelLink = navigation.linkTo(ADMIN_ROUTES.AI_PROVIDERS.path);
-    const { llmProviderOptions, isLoading } = useLLMProviderOptions();
+    const { llmProviderOptions, isLoading: isLoadingOptions } =
+      useLLMProviderOptions();
     // The onboarding subset, in its order; the rest are in the admin panel.
     const onboardingProviders = ONBOARDING_LLM_PROVIDERS.flatMap((name) => {
       const descriptor = llmProviderOptions?.find(
@@ -56,11 +62,22 @@ const LLMStep = memo(
       navigation.go(ADMIN_ROUTES.AI_PROVIDERS.path);
     };
 
-    // A connected provider's settings open the same modal as Connect, on this
-    // page, in edit mode. The modal needs the full provider (every model),
-    // which loads on demand.
-    const { llmProviders: configuredProviders, refetch: refetchProviders } =
-      useAdminLanguageModels();
+    // The saved providers say which cards are connected. This page can open
+    // with a list cached before a change on the AI Providers page, so it
+    // loads the list again. A connected provider's settings open the same
+    // modal as Connect, on this page, in edit mode. The modal needs the full
+    // provider (every model), which loads on demand.
+    const { mutate } = useSWRConfig();
+    const {
+      llmProviders: savedProviders,
+      isLoading: isLoadingSaved,
+      refetch: refetchProviders,
+    } = useAdminLanguageModels({ revalidateIfStale: true });
+    // A card is Connect or Connected only when the saved providers are known.
+    const isLoading = isLoadingOptions || isLoadingSaved;
+    // This step connects chat models: a voice or decision row of the same
+    // type is not a chat connection.
+    const configuredProviders = savedProviders?.filter(isChatProvider);
     const [editingProviderId, setEditingProviderId] = useState<number | null>(
       null
     );
@@ -83,9 +100,9 @@ const LLMStep = memo(
       if (configuredId === undefined) {
         try {
           const fresh = await refetchProviders();
-          configuredId = fresh?.providers.find(
-            (provider) => provider.provider === name
-          )?.id;
+          configuredId = fresh?.providers
+            .filter(isChatProvider)
+            .find((provider) => provider.provider === name)?.id;
         } catch {
           toast.error(t("llmStep.providerCard.settingsLoadError"));
           return;
@@ -139,19 +156,12 @@ const LLMStep = memo(
               <setupModal.Provider>
                 <ProviderSetupModal
                   providerKey={selectedProvider ? providerName : null}
-                  shouldMarkAsDefault={
-                    (onboardingState?.data.llmProviders ?? []).length === 0
-                  }
+                  shouldMarkAsDefault={(configuredProviders ?? []).length === 0}
                   onboardingActions={onboardingActions}
                   onOpenChange={handleModalClose}
-                  onSuccess={() => {
-                    onboardingActions.updateData({
-                      llmProviders: [
-                        ...(onboardingState?.data.llmProviders ?? []),
-                        providerName,
-                      ],
-                    });
-                  }}
+                  // The saved providers are the one record of what is
+                  // connected, here and on the AI Providers page.
+                  onSuccess={() => refreshLlmProviderCaches(mutate)}
                 />
               </setupModal.Provider>
               <editModal.Provider>
@@ -178,8 +188,9 @@ const LLMStep = memo(
                       const { productName, companyName } =
                         providerNames(provider);
                       const isConnected =
-                        onboardingState.data.llmProviders?.includes(
-                          llmDescriptor.name
+                        configuredProviders?.some(
+                          (configured) =>
+                            configured.provider === llmDescriptor.name
                         ) ?? false;
                       return (
                         <LLMProviderCard

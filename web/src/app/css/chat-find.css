@@ -5,3 +5,11 @@
 ::highlight(onyx-chat-find-active) {
   background-color: var(--highlight-active);
 }
+
+.dark ::highlight(onyx-chat-find) {
+  color: var(--text-light-05);
+}
+
+.dark ::highlight(onyx-chat-find-active) {
+  color: var(--text-dark-05);
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ConnectorGroupRestrictionsStatus } from "@onyx-ai/shared/api";
 import type { CredentialRef } from "@/lib/credentials/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
@@ -192,10 +193,6 @@ export function useFederatedConnector(
     isLoading,
     error,
   };
-}
-
-interface ConnectorGroupRestrictionsStatus {
-  enabled: boolean;
 }
 
 /**

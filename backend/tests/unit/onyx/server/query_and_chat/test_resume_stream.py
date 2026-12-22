@@ -48,9 +48,15 @@ def test_resume_freezes_backlog_boundary_and_returns_cursors(
         cursor: int,
         *,
         max_chunks: int | None = None,
+        stop_at_replay_end: bool = False,
     ) -> StreamChunkRead | None:
         read = original_read(
-            cache, chat_session_id, stream_id, cursor, max_chunks=max_chunks
+            cache,
+            chat_session_id,
+            stream_id,
+            cursor,
+            max_chunks=max_chunks,
+            stop_at_replay_end=stop_at_replay_end,
         )
         if read is not None and read.chunk_count == initial_chunks:
             writer.append_line('{"content":"live"}\n')
@@ -164,6 +170,8 @@ def test_resume_is_not_found_when_the_cursor_cannot_be_served(gap: str) -> None:
 
 def _resume_after_release(
     on_read_after_release: Callable[[StreamBufferWriter, int], None],
+    *,
+    resumed: bool = False,
 ) -> list[dict[str, Any]]:
     """The records of a resume whose writer releases the chat after the
     reader's first check. `on_read_after_release` gets the writer and the
@@ -192,13 +200,19 @@ def _resume_after_release(
         cursor: int,
         *,
         max_chunks: int | None = None,
+        stop_at_replay_end: bool = False,
     ) -> StreamChunkRead | None:
         nonlocal reads_after_release
         if released:
             reads_after_release += 1
             on_read_after_release(writer, reads_after_release)
         return original_read(
-            cache, chat_session_id, stream_id, cursor, max_chunks=max_chunks
+            cache,
+            chat_session_id,
+            stream_id,
+            cursor,
+            max_chunks=max_chunks,
+            stop_at_replay_end=stop_at_replay_end,
         )
 
     app = FastAPI()
@@ -216,7 +230,7 @@ def _resume_after_release(
         patch.object(
             chat_backend,
             "get_processing_stream",
-            return_value=ProcessingStream(42, [], False),
+            return_value=ProcessingStream(42, [], resumed),
         ),
         patch.object(chat_backend, "is_chat_session_processing", writer_live),
         patch.object(chat_backend, "read_stream_chunks", side_effect=read),
@@ -257,3 +271,177 @@ def test_resume_ends_after_the_grace_when_the_writer_never_finishes() -> None:
     assert any(
         record.get("obj", {}).get("type") == "chat_heartbeat" for record in records
     )
+
+
+def test_a_resumed_stream_completes_its_replay_only_at_the_replay_end() -> None:
+    """The resume of a suspended response writes its replay of the saved
+    output after the stream is named. A reader that attaches first gets no
+    `replay_complete` until the buffer holds the end of the replay, and the
+    output after that end is live."""
+    cache = FakeCache()
+    session_id = uuid4()
+    writer = StreamBufferWriter(cache, session_id, 42)
+    writer.open()
+    reads = 0
+    original_read = chat_backend.read_stream_chunks
+
+    def read(
+        cache: FakeCache,
+        chat_session_id: UUID,
+        stream_id: int,
+        cursor: int,
+        *,
+        max_chunks: int | None = None,
+        stop_at_replay_end: bool = False,
+    ) -> StreamChunkRead | None:
+        nonlocal reads
+        reads += 1
+        if reads == 2:
+            writer.append_line('{"content":"saved"}\n')
+            writer.flush()
+            writer.end_replay('{"content":"replay end"}\n')
+            writer.append_line('{"content":"live"}\n')
+            writer.flush()
+        elif reads == 4:
+            writer.append_line('{"content":"stop"}\n')
+            writer.mark_done()
+        return original_read(
+            cache,
+            chat_session_id,
+            stream_id,
+            cursor,
+            max_chunks=max_chunks,
+            stop_at_replay_end=stop_at_replay_end,
+        )
+
+    app = FastAPI()
+
+    @app.get("/resume")
+    def resume() -> StreamingResponse:
+        return chat_backend.resume_chat_stream(
+            session_id, cursor=0, expected_stream_id=42, user=User(id=uuid4())
+        )
+
+    with (
+        patch.object(chat_backend, "get_session_with_current_tenant"),
+        patch.object(chat_backend, "get_chat_session_by_id"),
+        patch.object(chat_backend, "get_cache_backend", return_value=cache),
+        patch.object(
+            chat_backend,
+            "get_processing_stream",
+            return_value=ProcessingStream(42, [], True),
+        ),
+        patch.object(chat_backend, "is_chat_session_processing", return_value=True),
+        patch.object(chat_backend, "read_stream_chunks", side_effect=read),
+        patch.object(chat_backend, "CHAT_RESUME_POLL_INTERVAL_S", 0.01),
+        TestClient(app) as client,
+    ):
+        response = client.get("/resume")
+
+    records = [json.loads(line) for line in response.text.splitlines()]
+    order = [
+        record["content"]
+        if "content" in record
+        else ("complete" if record["replay_complete"] else "cursor")
+        for record in records
+        if "content" in record or "next_cursor" in record
+    ]
+    assert order == [
+        "cursor",
+        "saved",
+        "replay end",
+        "complete",
+        "live",
+        "complete",
+        "stop",
+        "complete",
+    ]
+
+
+def test_a_resumed_stream_that_ends_without_a_replay_end_completes_its_replay() -> None:
+    """A resume whose buffer ends before the end of its replay still completes
+    the replay, so a client shows what the stream held."""
+    cache = FakeCache()
+    session_id = uuid4()
+    writer = StreamBufferWriter(cache, session_id, 42)
+    writer.append_line('{"content":"saved"}\n')
+    writer.mark_done()
+    app = FastAPI()
+
+    @app.get("/resume")
+    def resume() -> StreamingResponse:
+        return chat_backend.resume_chat_stream(
+            session_id, cursor=0, expected_stream_id=42, user=User(id=uuid4())
+        )
+
+    with (
+        patch.object(chat_backend, "get_session_with_current_tenant"),
+        patch.object(chat_backend, "get_chat_session_by_id"),
+        patch.object(chat_backend, "get_cache_backend", return_value=cache),
+        patch.object(
+            chat_backend,
+            "get_processing_stream",
+            return_value=ProcessingStream(42, [], True),
+        ),
+        TestClient(app) as client,
+    ):
+        response = client.get("/resume")
+
+    records = [json.loads(line) for line in response.text.splitlines()]
+    cursors = [record for record in records if "next_cursor" in record]
+    assert _contents(records) == ["saved"]
+    assert [cursor["replay_complete"] for cursor in cursors] == [False, False, True]
+
+
+def test_a_resumed_stream_whose_writer_dies_completes_its_replay() -> None:
+    """A resume whose writer dies before the end of its replay still ends its
+    stream after the grace, with a cursor that completes the replay."""
+    records = _resume_after_release(lambda _writer, _reads: None, resumed=True)
+    cursors = [record for record in records if "next_cursor" in record]
+    assert _contents(records) == ["card"]
+    assert not cursors[0]["replay_complete"]
+    assert cursors[-1]["replay_complete"]
+
+
+def test_a_reader_that_reattaches_in_the_replay_reads_to_its_end_first() -> None:
+    """A reader that reattaches inside the replay reads to the end of the
+    replay, then the backlog after it, and completes the replay with the
+    backlog."""
+    cache = FakeCache()
+    session_id = uuid4()
+    writer = StreamBufferWriter(cache, session_id, 42)
+    writer.append_line('{"content":"saved a"}\n')
+    writer.flush()
+    writer.end_replay('{"content":"saved b"}\n')
+    writer.append_line('{"content":"live"}\n')
+    writer.mark_done()
+    app = FastAPI()
+
+    @app.get("/resume")
+    def resume() -> StreamingResponse:
+        return chat_backend.resume_chat_stream(
+            session_id, cursor=1, expected_stream_id=42, user=User(id=uuid4())
+        )
+
+    with (
+        patch.object(chat_backend, "get_session_with_current_tenant"),
+        patch.object(chat_backend, "get_chat_session_by_id"),
+        patch.object(chat_backend, "get_cache_backend", return_value=cache),
+        patch.object(
+            chat_backend,
+            "get_processing_stream",
+            return_value=ProcessingStream(42, [], True),
+        ),
+        TestClient(app) as client,
+    ):
+        response = client.get("/resume")
+
+    records = [json.loads(line) for line in response.text.splitlines()]
+    order = [
+        record["content"]
+        if "content" in record
+        else (record["next_cursor"], record["replay_complete"])
+        for record in records
+        if "content" in record or "next_cursor" in record
+    ]
+    assert order == [(1, False), "saved b", (2, False), "live", (3, True)]

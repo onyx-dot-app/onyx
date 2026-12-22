@@ -1,7 +1,7 @@
 "use client";
 
-import { IconLoader, PageLoader } from "@opal/loaders";
-import AdminSidebar from "@/sections/sidebar/AdminSidebar";
+import { IconLoader } from "@opal/loaders";
+import { AdminSimulation } from "@/sections/dev/AdminSimulation";
 import type { Route } from "next";
 import { useEffect, useState } from "react";
 import { useSettings } from "@/lib/settings/hooks";
@@ -28,8 +28,15 @@ import {
 } from "@/lib/permissions/utils";
 import LiteModeIndexingNotice from "@/sections/admin/LiteModeIndexingNotice";
 import PlaygroundRestrictedPage from "@/sections/admin/PlaygroundRestrictedPage";
+import { useRefreshPlaygroundTrial } from "@/lib/playground-trial/hooks";
+import ChromeHeaderEnd, {
+  useHasChromeHeaderEnd,
+} from "@/layouts/chromes/ChromeHeaderEnd";
 import { useTranslations } from "next-intl";
+import { AppChromeLoader } from "@/layouts/chromes/AppChromeLoader";
 import { AdminTopBarSlotContext } from "@/layouts/chromes/AdminTopBarSlot";
+import PlaygroundReadOnlyRegion from "@/sections/playground-trial/PlaygroundReadOnlyRegion";
+import ReadOnlyExplainer from "@/sections/playground-trial/ReadOnlyExplainer";
 
 export interface AdminChromeProps {
   children: React.ReactNode;
@@ -51,6 +58,8 @@ export default function AdminChrome({
   const routeRendering = useRouteRendering(base);
   const renderedPathname = useRenderedPathname(base);
   const { vectorDbEnabled, isLoading, application_status } = useSettings();
+  useRefreshPlaygroundTrial();
+  const hasHeaderEnd = useHasChromeHeaderEnd();
   useAdminDocumentTitle();
   const navigation = useNavigation();
   const { adminCapabilities: liveAdminCapabilities, isUserLoading } = useUser();
@@ -110,7 +119,7 @@ export default function AdminChrome({
   if (denied) return null;
 
   return (
-    <RootLayout.Root>
+    <>
       {application_status === ApplicationStatus.PAYMENT_REMINDER && (
         <div className="fixed top-2 left-1/2 -translate-x-1/2 bg-status-warning-01 p-4 rounded-lg shadow-lg z-50 max-w-md text-center">
           <Text font="main-ui-body" color="text-05">
@@ -124,10 +133,8 @@ export default function AdminChrome({
         </div>
       )}
 
-      <AdminSidebar />
-
       <RootLayout.App data-main-container>
-        {isMobile && (
+        {(isMobile || hasHeaderEnd) && (
           <RootLayout.Header>
             <Section
               flexDirection="row"
@@ -136,26 +143,39 @@ export default function AdminChrome({
               width="auto"
               padding={[2, 4]}
             >
-              <Button
-                prominence="internal"
-                icon={SvgSidebar}
-                aria-label={t("adminChrome.openSidebar.ariaLabel")}
-                onClick={() => setFolded(false)}
-              />
-              <div ref={setTopBarSlot} className="contents" />
+              {isMobile && (
+                <>
+                  <Button
+                    prominence="internal"
+                    icon={SvgSidebar}
+                    aria-label={t("adminChrome.openSidebar.ariaLabel")}
+                    onClick={() => setFolded(false)}
+                  />
+                  <div ref={setTopBarSlot} className="contents" />
+                </>
+              )}
+              <div className="ms-auto">
+                <ChromeHeaderEnd />
+              </div>
             </Section>
           </RootLayout.Header>
         )}
+        {process.env.NODE_ENV === "development" && (
+          <AdminSimulation key={renderedPathname} pathname={renderedPathname} />
+        )}
         <AdminTopBarSlotContext.Provider value={isMobile ? topBarSlot : null}>
           <RootLayout.MainContent>
-            <PendingRoute base={base} loader={<PageLoader />}>
-              <PlaygroundRestrictedPage featureKey={rendered?.featureKey}>
-                {content}
-              </PlaygroundRestrictedPage>
+            <PendingRoute base={base} loader={<AppChromeLoader chatFrame />}>
+              <PlaygroundReadOnlyRegion>
+                <PlaygroundRestrictedPage featureKey={rendered?.featureKey}>
+                  {content}
+                </PlaygroundRestrictedPage>
+              </PlaygroundReadOnlyRegion>
             </PendingRoute>
           </RootLayout.MainContent>
         </AdminTopBarSlotContext.Provider>
+        <ReadOnlyExplainer />
       </RootLayout.App>
-    </RootLayout.Root>
+    </>
   );
 }

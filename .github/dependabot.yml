@@ -58,16 +58,19 @@ updates:
     open-pull-requests-limit: 3
     labels:
       - "dependabot:javascript"
-  - package-ecosystem: "bun"
-    directory: "/backend/onyx/server/features/sandbox/image/templates/outputs/web"
-    schedule:
-      interval: "weekly"
-    cooldown:
-      default-days: 7
-    open-pull-requests-limit: 3
-    labels:
-      - "dependabot:javascript"
-      - "dependabot:sandbox"
+    # The major version of each Expo package is the Expo SDK version. A major
+    # bump of one package alone leaves it on a different SDK from `expo`.
+    # Upgrade the SDK for all packages together with
+    # `npx expo install expo@^<SDK> --fix`.
+    ignore:
+      - dependency-name: "expo"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "expo-*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "jest-expo"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "eslint-config-expo"
+        update-types: ["version-update:semver-major"]
   # backend/requirements/*.txt are exports of uv.lock, written by the uv-export
   # hooks. Security updates scan every manifest, so they treat these files as
   # pip manifests and bump one of them alone, which leaves it out of sync with

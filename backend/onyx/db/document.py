@@ -89,6 +89,11 @@ def check_docs_exist(db_session: Session) -> bool:
     return result.scalar() or False
 
 
+def count_documents(db_session: Session) -> int:
+    """How many documents the workspace has indexed."""
+    return db_session.scalar(select(func.count(DbDocument.id))) or 0
+
+
 def count_documents_by_needs_sync(session: Session) -> int:
     """Get the count of all documents where:
     1. last_modified is newer than last_synced
@@ -845,6 +850,54 @@ def get_document_source_types(
     }
 
 
+# OneDrive and SharePoint index the same drive items under the same ids.
+_SOURCES_SHARING_DOCUMENT_IDS: frozenset[DocumentSource] = frozenset(
+    {DocumentSource.ONEDRIVE, DocumentSource.SHAREPOINT}
+)
+
+
+def get_document_ids_claimed_by_other_sources(
+    db_session: Session,
+    document_ids: list[str],
+    connector_id: int,
+    credential_id: int,
+    source: DocumentSource,
+) -> set[str]:
+    """Ids that a pair of another source serves and this pair does not yet.
+
+    Indexing such an id would rewrite the other source's row and chunks and add
+    this pair's readers to them. Links that already exist are left alone.
+    """
+    if not document_ids:
+        return set()
+
+    allowed_sources = (
+        _SOURCES_SHARING_DOCUMENT_IDS
+        if source in _SOURCES_SHARING_DOCUMENT_IDS
+        else frozenset({source})
+    )
+    already_linked = select(DocumentByConnectorCredentialPair.id).where(
+        DocumentByConnectorCredentialPair.connector_id == connector_id,
+        DocumentByConnectorCredentialPair.credential_id == credential_id,
+        DocumentByConnectorCredentialPair.id.in_(document_ids),
+    )
+    return set(
+        db_session.scalars(
+            select(DocumentByConnectorCredentialPair.id)
+            .join(
+                Connector,
+                DocumentByConnectorCredentialPair.connector_id == Connector.id,
+            )
+            .where(
+                DocumentByConnectorCredentialPair.id.in_(document_ids),
+                Connector.source.not_in(allowed_sources),
+                DocumentByConnectorCredentialPair.id.not_in(already_linked),
+            )
+            .distinct()
+        )
+    )
+
+
 def get_document_connector_count(
     db_session: Session,
     document_id: str,
@@ -1031,31 +1084,6 @@ def count_documents_by_cc_pair_ids(
         .group_by(ConnectorCredentialPair.id)
     )
     return dict(db_session.execute(stmt).tuples().all())
-
-
-def count_documents_for_cc_pair_up_to(
-    db_session: Session, cc_pair_id: int, up_to_doc_id: str
-) -> int:
-    """Number of documents of the cc-pair whose ID is <= up_to_doc_id: the
-    documents a cursor scan in ID order has passed."""
-    stmt = (
-        select(func.count())
-        .select_from(DocumentByConnectorCredentialPair)
-        .join(
-            ConnectorCredentialPair,
-            and_(
-                DocumentByConnectorCredentialPair.connector_id
-                == ConnectorCredentialPair.connector_id,
-                DocumentByConnectorCredentialPair.credential_id
-                == ConnectorCredentialPair.credential_id,
-            ),
-        )
-        .where(
-            ConnectorCredentialPair.id == cc_pair_id,
-            DocumentByConnectorCredentialPair.id <= up_to_doc_id,
-        )
-    )
-    return db_session.scalar(stmt) or 0
 
 
 def get_document_counts_for_all_cc_pairs(
@@ -2040,14 +2068,15 @@ def delete_documents_complete(
     delete_files_best_effort(file_ids_to_delete)
 
 
-def delete_all_documents_for_connector_credential_pair(
+def delete_all_documents_for_connector_credential_pair__no_commit(
     db_session: Session,
     connector_id: int,
     credential_id: int,
     timeout: int = ONE_HOUR_IN_SECONDS,
-) -> None:
-    """Delete all documents for a given connector credential pair.
-    This will delete all documents and their associated data (chunks, feedback, tags, etc.)
+) -> list[str]:
+    """Delete all documents for a given connector credential pair, with their
+    associated data (chunks, feedback, tags, etc.). Returns the ids of their
+    attached files; the caller deletes those after its commit.
 
     NOTE: a bit inefficient, but it's not a big deal since this is done rarely - only during
     an index swap. If we wanted to make this more efficient, we could use a single delete
@@ -2055,6 +2084,7 @@ def delete_all_documents_for_connector_credential_pair(
     """
     batch_size = 1000
     start_time = time.monotonic()
+    file_ids: list[str] = []
 
     while True:
         stmt = (
@@ -2065,13 +2095,18 @@ def delete_all_documents_for_connector_credential_pair(
             )
             .limit(batch_size)
         )
-        document_ids = db_session.scalars(stmt).all()
+        document_ids = list(db_session.scalars(stmt).all())
 
         if not document_ids:
-            break
+            return file_ids
 
-        delete_documents_complete(
-            db_session=db_session, document_ids=list(document_ids)
+        file_ids.extend(
+            get_file_ids_for_document_ids(
+                db_session=db_session, document_ids=document_ids
+            )
+        )
+        delete_documents_complete__no_commit(
+            db_session=db_session, document_ids=document_ids
         )
 
         if time.monotonic() - start_time > timeout:

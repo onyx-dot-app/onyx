@@ -13,10 +13,7 @@ from onyx.integrations.oauth import (
     complete_integration_oauth,
     start_integration_oauth,
 )
-from onyx.integrations.service import (
-    get_viewable_integration,
-    load_unloaded_mcp_actions,
-)
+from onyx.integrations.service import get_viewable_integration
 from onyx.server.features.integrations.models import (
     IntegrationOAuthCallbackRequest,
     IntegrationOAuthStartRequest,
@@ -54,12 +51,13 @@ def oauth_callback(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> IntegrationOAuthCallbackResult:
-    result = complete_integration_oauth(
+    return complete_integration_oauth(
         request.code,
         request.state,
         user,
         db_session,
+        iss=request.iss,
+        error=request.error,
+        error_description=request.error_description,
         token_may_manage=token_allows(http_request, Permission.MANAGE_ACTIONS),
     )
-    load_unloaded_mcp_actions(result.integration_id, user, db_session)
-    return result

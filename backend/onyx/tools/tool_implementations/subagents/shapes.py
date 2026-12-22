@@ -14,6 +14,7 @@ from onyx.tools.constants import (
     SEND_MESSAGE_TOOL_NAME,
     SPAWN_AGENT_TOOL_NAME,
     WAIT_AGENT_TOOL_NAME,
+    WAIT_AGENTS_TOOL_NAME,
 )
 from onyx.tools.models import ToolArguments
 from onyx.tools.tool_implementations.subagents.models import (
@@ -29,6 +30,8 @@ class SpawnRequest(NamedTuple):
     name: str
     # The task, the agent's first message.
     instruction: str
+    # The name of the agent's definition. None: an agent like its parent.
+    agent_type: str | None = None
 
 
 class SpawnAgentArguments(ToolArguments[SpawnRequest]):
@@ -37,6 +40,20 @@ class SpawnAgentArguments(ToolArguments[SpawnRequest]):
 
     def request(self) -> SpawnRequest:
         return SpawnRequest(name=self.task_name, instruction=self.message)
+
+
+# The description of the argument that names an agent's type.
+AGENT_TYPE_DESCRIPTION = (
+    "The agent type to start, one of those this tool lists. Omit it for an "
+    "agent with your own tools."
+)
+
+
+class TypedSpawnAgentArguments(SpawnAgentArguments):
+    agent_type: str | None = Field(default=None, description=AGENT_TYPE_DESCRIPTION)
+
+    def request(self) -> SpawnRequest:
+        return super().request()._replace(agent_type=self.agent_type)
 
 
 class AgentArguments(ToolArguments[SpawnRequest]):
@@ -49,6 +66,13 @@ class AgentArguments(ToolArguments[SpawnRequest]):
         return SpawnRequest(
             name=self.description.replace("/", "-"), instruction=self.prompt
         )
+
+
+class TypedAgentArguments(AgentArguments):
+    subagent_type: str | None = Field(default=None, description=AGENT_TYPE_DESCRIPTION)
+
+    def request(self) -> SpawnRequest:
+        return super().request()._replace(agent_type=self.subagent_type)
 
 
 class SendRequest(NamedTuple):
@@ -89,13 +113,17 @@ class AgentShape(NamedTuple):
 
     spawn_name: str
     spawn_arguments: type[ToolArguments[SpawnRequest]]
+    # The spawn arguments of a chat that has agent definitions, and the
+    # argument that names one.
+    typed_spawn_arguments: type[ToolArguments[SpawnRequest]]
+    spawn_type_argument: str
     spawn_name_argument: str
     spawn_task_argument: str
     send_arguments: type[ToolArguments[SendRequest]]
     # The root's tool that ends its response until its agents finish
-    # (db/chat_inputs.py:agent_waits). None: the shape has none, and each
-    # result reaches the root as its agent finishes.
-    wait_name: str | None
+    # (db/chat_inputs.py:agent_waits). A root that ends its response without
+    # it reads each result as its agent finishes.
+    wait_name: str
     wait_line: str
 
 
@@ -103,6 +131,8 @@ AGENT_SHAPES: Mapping[ToolFamily, AgentShape] = {
     ToolFamily.OPENAI: AgentShape(
         spawn_name=SPAWN_AGENT_TOOL_NAME,
         spawn_arguments=SpawnAgentArguments,
+        typed_spawn_arguments=TypedSpawnAgentArguments,
+        spawn_type_argument="agent_type",
         spawn_name_argument="task_name",
         spawn_task_argument="message",
         send_arguments=SendMessageArguments,
@@ -112,16 +142,17 @@ AGENT_SHAPES: Mapping[ToolFamily, AgentShape] = {
     ToolFamily.CLAUDE: AgentShape(
         spawn_name=AGENT_TOOL_NAME,
         spawn_arguments=AgentArguments,
+        typed_spawn_arguments=TypedAgentArguments,
+        spawn_type_argument="subagent_type",
         spawn_name_argument="description",
         spawn_task_argument="prompt",
         send_arguments=SendMessageToArguments,
-        wait_name=None,
-        wait_line="End your response to wait; the next notification starts a new "
-        "response.",
+        wait_name=WAIT_AGENTS_TOOL_NAME,
+        wait_line=f"Call `{WAIT_AGENTS_TOOL_NAME}` to get their results together in "
+        "one new response. If you end your response without it, each result starts "
+        "a new response as its agent finishes.",
     ),
 }
 SPAWN_TOOL_NAMES = frozenset(shape.spawn_name for shape in AGENT_SHAPES.values())
 AGENT_START_TOOL_NAMES = SPAWN_TOOL_NAMES | {SEND_MESSAGE_TOOL_NAME}
-WAIT_AGENT_TOOL_NAMES = frozenset(
-    shape.wait_name for shape in AGENT_SHAPES.values() if shape.wait_name is not None
-)
+WAIT_AGENT_TOOL_NAMES = frozenset(shape.wait_name for shape in AGENT_SHAPES.values())

@@ -1,4 +1,5 @@
 import { act, render, screen } from "@tests/setup/test-utils";
+import { useCreateModal } from "@opal/components";
 import userEvent from "@testing-library/user-event";
 import { MemoizedAnchor } from "@/lib/timeline/chat/message/MemoizedTextComponents";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
@@ -28,6 +29,38 @@ const citedDoc: OnyxDocument = {
 };
 
 describe("MemoizedAnchor", () => {
+  test("an uploaded-file citation closes its dialog to show the document panel", async () => {
+    const updatePresentingDocument = jest.fn();
+    function TableDialog() {
+      const modal = useCreateModal();
+      return (
+        <>
+          <button onClick={() => modal.toggle(true)}>Expand table</button>
+          <modal.Provider>
+            <MemoizedAnchor
+              updatePresentingDocument={updatePresentingDocument}
+              docs={[
+                { ...citedDoc, link: "", source_type: ValidSources.UserFile },
+              ]}
+              citations={{ 1: citedDoc.document_id }}
+            >
+              [1]
+            </MemoizedAnchor>
+          </modal.Provider>
+        </>
+      );
+    }
+    render(<TableDialog />);
+    await userEvent.click(screen.getByRole("button", { name: "Expand table" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Quarterly Report" })
+    );
+    expect(updatePresentingDocument).toHaveBeenCalledWith(
+      expect.objectContaining({ document_id: citedDoc.document_id })
+    );
+    expect(screen.queryByText("Quarterly Report")).not.toBeInTheDocument();
+  });
+
   test("bold-labeled chat file link opens the file preview", async () => {
     const updatePresentingDocument = jest.fn();
     render(
@@ -65,21 +98,24 @@ describe("MemoizedAnchor", () => {
     expect(link).toHaveAttribute("href", "https://example.com/page");
   });
 
-  test("plain citation label still renders as a citation", () => {
-    render(
-      <MemoizedAnchor
-        href={citedDoc.link}
-        updatePresentingDocument={jest.fn()}
-        docs={[citedDoc]}
-        citations={{ 1: citedDoc.document_id }}
-      >
-        [1]
-      </MemoizedAnchor>
-    );
+  test.each([ValidSources.Web, ValidSources.File])(
+    "names a citation from %s by its document title",
+    (sourceType) => {
+      render(
+        <MemoizedAnchor
+          href={citedDoc.link}
+          updatePresentingDocument={jest.fn()}
+          docs={[{ ...citedDoc, source_type: sourceType }]}
+          citations={{ 1: citedDoc.document_id }}
+        >
+          [1]
+        </MemoizedAnchor>
+      );
 
-    expect(screen.getByText("Quarterly Report")).toBeInTheDocument();
-    expect(screen.queryByRole("link")).toBeNull();
-  });
+      expect(screen.getByText("Quarterly Report")).toBeInTheDocument();
+      expect(screen.queryByRole("link")).toBeNull();
+    }
+  );
 });
 
 describe("MemoizedAnchor citation labels", () => {

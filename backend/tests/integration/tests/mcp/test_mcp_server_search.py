@@ -8,12 +8,13 @@ import os
 from collections.abc import Awaitable, Callable
 from contextlib import ExitStack
 from typing import Any
+from uuid import uuid4
 
+import httpx2
 import pytest
 from mcp import ClientSession
-from mcp.client.streamable_http import streamablehttp_client
+from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult, TextContent
-from pydantic import AnyUrl
 
 from onyx.db.enums import AccessType, Permission
 from tests.integration.common_utils.constants import MCP_SERVER_URL
@@ -45,20 +46,24 @@ def run_with_mcp_session(
     """Run an async action with an MCP client session."""
 
     async def _runner() -> Any:
-        async with streamablehttp_client(STREAMABLE_HTTP_URL, headers=headers) as (
-            read,
-            write,
-            _,
+        async with (
+            httpx2.AsyncClient(
+                headers=headers, timeout=httpx2.Timeout(30, read=300)
+            ) as http_client,
+            streamable_http_client(STREAMABLE_HTTP_URL, http_client=http_client) as (
+                read,
+                write,
+            ),
+            ClientSession(read, write) as session,
         ):
-            async with ClientSession(read, write) as session:
-                return await action(session)
+            return await action(session)
 
     return asyncio.run(_runner())
 
 
 def _extract_tool_payload(result: CallToolResult) -> dict[str, Any]:
     """Extract JSON payload from MCP tool result."""
-    if result.isError:
+    if result.is_error:
         raise AssertionError(f"MCP tool returned error: {result}")
 
     text_blocks = [
@@ -72,9 +77,21 @@ def _extract_tool_payload(result: CallToolResult) -> dict[str, Any]:
     return json.loads(text_blocks[-1])
 
 
-def _extract_error_payload(result: CallToolResult) -> dict[str, Any]:
+def call_tool(
+    headers: dict[str, str], tool: str, arguments: dict[str, Any]
+) -> CallToolResult:
+    """Call one MCP tool in a fresh session."""
+
+    async def _action(session: ClientSession) -> CallToolResult:
+        await session.initialize()
+        return await session.call_tool(tool, arguments)
+
+    return run_with_mcp_session(headers, _action)
+
+
+def extract_error_payload(result: CallToolResult) -> dict[str, Any]:
     """Extract the JSON error body of a failed MCP tool call."""
-    assert result.isError, result
+    assert result.is_error, result
     (block,) = result.content
     assert isinstance(block, TextContent)
     return json.loads(block.text)
@@ -124,7 +141,7 @@ def test_mcp_document_search_flow(
     api_key = APIKeyManager.create(user_performing_action=admin_user)
     cc_pair = CCPairManager.create_from_scratch(user_performing_action=admin_user)
 
-    doc_text = "MCP happy path search document"
+    doc_text = f"MCP happy path search document {uuid4().hex}"
     DocumentManager.seed_doc_with_content(cc_pair, doc_text, api_key)
 
     headers = auth_headers(admin_user, name="mcp-search-flow")
@@ -237,7 +254,7 @@ def test_mcp_search_filters_by_document_set(
         user_performing_action=admin_user,
     )
 
-    shared_phrase = "document-set-filter-shared-phrase"
+    shared_phrase = f"document-set-filter-{uuid4().hex}"
     in_set_content = f"{shared_phrase} inside curated set"
     out_of_set_content = f"{shared_phrase} outside curated set"
 
@@ -262,7 +279,7 @@ def test_mcp_search_filters_by_document_set(
     async def _list_resources(session: ClientSession) -> Any:
         await session.initialize()
         resources = await session.list_resources()
-        contents = await session.read_resource(AnyUrl(DOCUMENT_SETS_RESOURCE_URI))
+        contents = await session.read_resource(DOCUMENT_SETS_RESOURCE_URI)
         return resources, contents
 
     resources_result, doc_sets_contents = run_with_mcp_session(headers, _list_resources)
@@ -299,7 +316,7 @@ def test_mcp_search_filters_by_document_set(
 
     # A name that does not resolve must fail with a usable hint rather than be
     # dropped, which would return a wider result set that looks scoped.
-    unknown_payload = _extract_error_payload(
+    unknown_payload = extract_error_payload(
         _call_search_tool(
             headers,
             shared_phrase,
@@ -339,7 +356,7 @@ def test_mcp_search_scopes_to_agent(
         user_performing_action=admin_user,
     )
 
-    shared_phrase = "agent-scope-shared-phrase"
+    shared_phrase = f"agent-scope-{uuid4().hex}"
     in_scope_content = f"{shared_phrase} inside the agent's knowledge"
     out_of_scope_content = f"{shared_phrase} outside the agent's knowledge"
 
@@ -369,7 +386,7 @@ def test_mcp_search_scopes_to_agent(
     async def _read_agents(session: ClientSession) -> Any:
         await session.initialize()
         resources = await session.list_resources()
-        contents = await session.read_resource(AnyUrl(AGENTS_RESOURCE_URI))
+        contents = await session.read_resource(AGENTS_RESOURCE_URI)
         return resources, contents
 
     resources_result, agents_contents = run_with_mcp_session(headers, _read_agents)
@@ -400,7 +417,7 @@ def test_mcp_search_scopes_to_agent(
 
     # An unresolvable agent must fail loudly and name the valid options, rather
     # than silently falling back to an unscoped search.
-    unknown_payload = _extract_error_payload(
+    unknown_payload = extract_error_payload(
         _call_search_tool(headers, shared_phrase, agent="no-such-agent")
     )
     assert unknown_payload["results"] == []
@@ -491,5 +508,5 @@ def _query_metadata_counts_and_lists_documents(
     )
     assert f"Test Document {doc.id}" in _extract_tool_payload(listing_result)["result"]
     assert (
-        "only to document listings" in _extract_error_payload(rejected_result)["error"]
+        "only to document listings" in extract_error_payload(rejected_result)["error"]
     )

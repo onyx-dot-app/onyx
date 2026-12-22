@@ -7,9 +7,11 @@ anywhere else would raise on every OAuth login, so the `MULTI_TENANT` guard is
 load-bearing rather than an optimization.
 """
 
+from collections.abc import Iterator
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import pytest
 from sqlalchemy.dialects import postgresql
 
 from ee.onyx.db.user_tenant_mapping import (
@@ -21,6 +23,14 @@ from ee.onyx.db.user_tenant_mapping import (
 )
 
 _MAPPING_MODULE = "ee.onyx.db.user_tenant_mapping"
+
+
+@pytest.fixture(autouse=True)
+def _seat_billing() -> Iterator[MagicMock]:
+    """Accepting and approving bill the seat from real sessions. These tests
+    mock the catalog session and assert on the rows only."""
+    with patch("ee.onyx.server.scim.tenant_membership.bill_accepted_seat") as bill:
+        yield bill
 
 
 def _run(

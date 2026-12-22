@@ -7,13 +7,10 @@ icon: "server"
 import NavigateToAiModels from "/snippets/navigate-to-ai-models.mdx";
 import StandardAiModelConfigs from "/snippets/standard-ai-model-configs.mdx";
 
-If Onyx does not list your provider, you can still connect it.
-Onyx offers two options under **Self-hosted & Custom** on the **Language Models** page:
+If Onyx does not list your provider, you can still connect it. Onyx offers two options under **Self-hosted & Custom** on the **Language Models** page:
 
-- **OpenAI-Compatible**: for any endpoint that implements the OpenAI Chat Completions API.
-  Onyx reads the model list from the endpoint. Use this option when possible.
-- **Custom Models**: for any provider that [LiteLLM](https://docs.litellm.ai/docs/providers) supports.
-  You enter the LiteLLM provider ID and list the models by hand.
+- **OpenAI-Compatible**: for any endpoint that implements the OpenAI Chat Completions API. Onyx reads the model list from the endpoint. Use this option when possible.
+- **Custom Models**: for any provider that [LiteLLM](https://docs.litellm.ai/docs/providers) supports. You enter the LiteLLM provider ID and list the models by hand.
 
 ## OpenAI-Compatible
 
@@ -61,7 +58,7 @@ Use this option for a provider that is not OpenAI-compatible but that LiteLLM su
     enter the provider ID as shown in the [LiteLLM provider list](https://docs.litellm.ai/docs/providers),
     for example `gemini` or `mistral`.
 
-    <img className="rounded-image" src="/assets/admins/ai_models/litellm_provider_name.webp" alt="Custom Models setup dialog with the Provider field"/>
+    <img className="rounded-image" src="/assets/admins/ai_models/litellm_provider_name.webp" alt="Custom Models setup dialog with the Provider field" />
   </Step>
 
   <Step title="Enter Credentials and Endpoint Details">
@@ -82,7 +79,7 @@ Use this option for a provider that is not OpenAI-compatible but that LiteLLM su
     The field then shows the value from the list, and you cannot change it.
     Put the pointer on the field to see why it is locked.
 
-    <img className="rounded-image" src="/assets/admins/ai_models/custom_models_input_type.webp" alt="Models table with a locked Input Type field for a known model and its hint"/>
+    <img className="rounded-image" src="/assets/admins/ai_models/custom_models_input_type.webp" alt="Models table with a locked Input Type field for a known model and its hint" />
   </Step>
 
   <Step title="Set Models Access">
@@ -90,7 +87,7 @@ Use this option for a provider that is not OpenAI-compatible but that LiteLLM su
 
     With **Named Groups & Agents**, only the groups and agents you add can use this provider.
     See [Language Model Access Controls](/admins/advanced_configs/llm_access_controls).
-    Group-based access requires the Business tier or higher.
+    Group-based access requires the Enterprise plan.
   </Step>
 
   <Step title="Connect">

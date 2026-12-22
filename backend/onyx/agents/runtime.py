@@ -40,6 +40,7 @@ from onyx.agents.events import (
     AgentEvent,
     AgentStartEvent,
     AgentSuspendedEvent,
+    ContextCompactedEvent,
     InputEndedEvent,
     InputRequiredEvent,
     MessageEndEvent,
@@ -104,6 +105,7 @@ from onyx.llm.cancellation import (
 from onyx.llm.exceptions import (
     ClassifiedLLMError,
     LLMContextLimitError,
+    LLMImageInputError,
     LLMRateLimitError,
     LLMTimeoutError,
     litellm_exception_to_safe_error,
@@ -117,6 +119,7 @@ from onyx.llm.models import (
     GenerationRequest,
     Message,
     NamedToolChoice,
+    SentRequest,
     ToolCall,
     ToolChoiceOptions,
     ToolDefinition,
@@ -124,6 +127,7 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
     apply_generation_event,
+    without_fallback_images,
 )
 from onyx.llm.token_budget import TokenBudget, resolve_token_budget
 from onyx.utils.logger import setup_logger
@@ -354,8 +358,10 @@ class Agent:
         `max_steps` bounds the steps, with one exception; see "Preparing and
         completing steps" in the agents README.
         """
-        AgentStep(index=0, limit=max_steps)
         hooks, tools = self._bind()
+        if hooks.step_limit is not None:
+            max_steps = min(max_steps, hooks.step_limit)
+        AgentStep(index=0, limit=max_steps)
         with self._lock:
             previous = self._latest_run
             if previous is not None:
@@ -439,8 +445,8 @@ class Agent:
             defaults=self._step_defaults(),
             tools=tools,
             tool_phases=self._tool_phases,
-            approval_required=frozenset(
-                name for tool in tools for name in tool.approval_required
+            approval_tools=tuple(
+                tool.approval_tool for tool in tools if tool.approval_tool is not None
             ),
             generation_context=self.generation_context.model_copy(
                 update={
@@ -483,6 +489,7 @@ class Agent:
                 input_messages=(),
                 messages=(),
                 step=AgentStep(index=0, limit=max_steps),
+                checkpoint=state.checkpoint,
             ),
         )
         request, _ = _working_request(
@@ -590,6 +597,9 @@ class Run:
         # clock of the provider's cache entry. Read after the run ends.
         self.last_request: GenerationRequest | None = None
         self.last_request_started_at: float | None = None
+        # Set when the provider rejected image input; later requests of the
+        # run send the fallback text of each image that has one.
+        self.images_rejected = False
         # Tool call IDs of the conversation and this run; built on the first step.
         self._tool_call_ids: set[str] | None = None
         self.cancellation_signal = cancellation_signal
@@ -1009,14 +1019,14 @@ class Run:
                     )
                 )
         approvals = self.approvals
-        if request.request.approval and approvals is not None:
+        if approvals is not None:
             try:
                 # The gate saves how the request ended; a gate that fails is
                 # logged, so the call still ends.
-                approvals.withdraw_approval(request_id)
+                approvals.withdraw_input(request.request)
             except Exception:
                 logger.exception(
-                    "Run %s could not withdraw approval request %s", self.id, request_id
+                    "Run %s could not withdraw input request %s", self.id, request_id
                 )
 
     def _input_waits(
@@ -1873,6 +1883,7 @@ def _advance_loop(
                     if progress.step_index > 0
                     else None,
                     received_inputs=tuple(received),
+                    checkpoint=run._state.checkpoint,
                 )
                 if run.config.hooks.prepare_step is not None
                 else None,
@@ -2049,11 +2060,20 @@ def _advance_step(
             "Agent run %s step %d: generation started", run._state.run_id, step.index
         )
         generation_started = time.monotonic()
-        run.last_request = request
-        run.last_request_started_at = time.time()
+        sent = _request_to_send(run, request)
+        sent_at = datetime.now(timezone.utc)
+        with run.execution_lock:
+            recorded_step.message.request = SentRequest(
+                sent_at=sent_at,
+                provider=llm.config.model_provider,
+                model=llm.config.model_name,
+                tool_family=llm.config.tool_family,
+            )
+        run.last_request = sent
+        run.last_request_started_at = sent_at.timestamp()
         completed = False
         try:
-            with closing(llm.stream(request, generation_context)) as events:
+            with closing(llm.stream(sent, generation_context)) as events:
                 for event in events:
                     cancellation_signal.check()
                     # Socket timeouts bound blocked reads; check the total budget between events.
@@ -2100,6 +2120,8 @@ def _advance_step(
 
     try:
         generate()
+    except LLMImageInputError as error:
+        _retry_with_images_as_text(run, llm, request, recorded_step, error, generate)
     except LLMContextLimitError:
         partial = recorded_step.message
         if partial.content:
@@ -2134,10 +2156,58 @@ def _advance_step(
             run.event_delivery.publish(ended)
         run._progress.options = execution_options
         run._progress.tools = list(definitions)
+        run._progress.tool_bindings = {
+            tool.name: tool.binding for tool in phase_tools if tool.binding is not None
+        }
         run._progress.allowed_tool_names = allowed
         run._progress.action = RunAction.TOOLS
         run._state.revision += 1
     return True
+
+
+def _request_to_send(run: Run, request: GenerationRequest) -> GenerationRequest:
+    """The request, with the fallback text of each image once the provider
+    rejected image input in this run."""
+    if not run.images_rejected:
+        return request
+    messages = without_fallback_images(request.messages)
+    return (
+        request
+        if messages is None
+        else request.model_copy(update={"messages": messages})
+    )
+
+
+def _retry_with_images_as_text(
+    run: Run,
+    llm: LLM,
+    request: GenerationRequest,
+    step: StepRecord,
+    error: LLMImageInputError,
+    generate: Callable[[], None],
+) -> None:
+    """Generate again after the provider rejected image input for a model that
+    Onyx thinks takes images. The rest of the run then sends the fallback text
+    of each image that has one. Raises `error` after output streamed, when no
+    image has a fallback text, and on a second rejection in the run."""
+    if (
+        run.images_rejected
+        or step.message.content
+        or without_fallback_images(request.messages) is None
+    ):
+        raise error
+    logger.warning(
+        "The provider rejected image input; sending tool images as text "
+        "markers for the rest of the run: provider=%s model=%s",
+        llm.config.model_provider,
+        llm.config.model_name,
+    )
+    run.images_rejected = True
+    with run.execution_lock:
+        step.message = AssistantMessage(
+            id=step.message.id, metadata=step.message.metadata
+        )
+    generate()
 
 
 def _compact_context(
@@ -2230,6 +2300,8 @@ def _compact_context(
     with run.execution_lock:
         cancellation_signal.check()
         run._state.checkpoint = selected_checkpoint
+    if run.event_delivery and selected_checkpoint != previous:
+        run.event_delivery.publish(ContextCompactedEvent(**run.event_context))
     return _limit_output(output, candidate_request, candidate_size)
 
 
@@ -2318,12 +2390,14 @@ def _execute_tools(run: Run) -> bool:
         }:
             raise ValueError("Restored tool permissions exceed the saved declarations")
         # A restored step runs only the tools whose parameters its calls were
-        # made with; descriptions and other tools can differ.
+        # made with, and that run what the step's tool ran (the same binding);
+        # descriptions and other tools can differ.
         run._step_tools = [
             tool
             for declaration in progress.tools
             if (tool := available.get(declaration.name)) is not None
             and tool.definition.parameters == declaration.parameters
+            and tool.binding == progress.tool_bindings.get(declaration.name)
             and (allowed is None or tool.name in allowed)
         ]
     recorded = [
@@ -2436,6 +2510,7 @@ def _complete_step(run: Run) -> None:
             progress.pending_tool_calls = {}
             progress.options = None
             progress.tools = []
+            progress.tool_bindings = {}
             progress.allowed_tool_names = None
         run._state.revision += 1
 

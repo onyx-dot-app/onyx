@@ -1,5 +1,6 @@
 import functools
 import ipaddress
+import os
 import socket
 import ssl
 import sys
@@ -68,6 +69,66 @@ _CLOUD_METADATA_NETWORKS: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, .
 )
 
 
+def unmap_ipv4(
+    ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address,
+) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
+    """The IPv4 address inside an IPv4-mapped IPv6 address (``::ffff:a.b.c.d``),
+    else ``ip_obj``. The kernel connects a mapped address to its IPv4 host."""
+    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped:
+        return ip_obj.ipv4_mapped
+    return ip_obj
+
+
+def _load_cluster_api_addresses() -> frozenset[
+    ipaddress.IPv4Address | ipaddress.IPv6Address
+]:
+    """The Kubernetes API service addresses that the kubelet sets in each pod's
+    environment. Empty outside Kubernetes."""
+    addresses: set[ipaddress.IPv4Address | ipaddress.IPv6Address] = set()
+    for env_var in ("KUBERNETES_SERVICE_HOST", "KUBERNETES_PORT_443_TCP_ADDR"):
+        raw = (os.environ.get(env_var) or "").strip().strip("[]")
+        if not raw:
+            continue
+        try:
+            addresses.add(unmap_ipv4(ipaddress.ip_address(raw)))
+        except ValueError:
+            logger.error("Ignoring %s=%r: not an IP address", env_var, raw)
+    return frozenset(addresses)
+
+
+# Always part of the targeted-block floor, at every SSRF protection level.
+CLUSTER_API_ADDRESSES = _load_cluster_api_addresses()
+
+
+def is_cluster_api_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return unmap_ipv4(ip_obj) in CLUSTER_API_ADDRESSES
+
+
+def _normalize_hostname(hostname: str) -> str:
+    return hostname.lower().rstrip(".")
+
+
+def is_always_blocked_hostname(hostname: str) -> bool:
+    """Cloud metadata names and the in-cluster Kubernetes API names
+    (``kubernetes``, ``kubernetes.default``, ``kubernetes.default.svc`` and
+    every cluster domain under it). No SSRF protection level allows them.
+    ``localhost`` is not included; it follows the loopback rules."""
+    name = _normalize_hostname(hostname)
+    if name == "localhost":
+        return False
+    return (
+        name in BLOCKED_HOSTNAMES
+        or name in ("kubernetes", "kubernetes.default")
+        or name.startswith("kubernetes.default.")
+    )
+
+
+def _is_blocked_hostname(hostname: str, *, loopback_allowed: bool) -> bool:
+    if _normalize_hostname(hostname) == "localhost":
+        return not loopback_allowed
+    return is_always_blocked_hostname(hostname)
+
+
 class SSRFException(Exception):
     """Exception raised when an SSRF attempt is detected."""
 
@@ -97,13 +158,14 @@ def _is_ip_private_or_reserved(ip_str: str) -> bool:
     - Reserved addresses
     - Multicast addresses
     - Unspecified addresses (0.0.0.0, ::)
+    - The Kubernetes API service address, which can be in a global range
     """
     try:
         ip = ipaddress.ip_address(ip_str)
         # is_global returns True only for globally routable unicast addresses
         # This excludes private, loopback, link-local, reserved, and unspecified
         # We also need to explicitly check multicast as it's not covered by is_global
-        return not ip.is_global or ip.is_multicast
+        return not ip.is_global or ip.is_multicast or is_cluster_api_ip(ip)
     except ValueError:
         # If we can't parse the IP, consider it unsafe
         return True
@@ -116,14 +178,15 @@ def _is_targeted_blocked_ip(
     block_link_local: bool,
 ) -> bool:
     """IP classes to reject even when private networks are allowed. Unspecified
-    (0.0.0.0, ::) and cloud metadata always — the kernel aliases unspecified to
-    loopback. Loopback and link-local per flag, so MCP opt-ins can permit
-    loopback while IMDS stays unreachable."""
+    (0.0.0.0, ::), cloud metadata, link-local and the Kubernetes API service
+    always — the kernel aliases unspecified to loopback. Loopback per flag, so
+    MCP opt-ins can permit loopback while IMDS stays unreachable."""
     if ip_obj.is_unspecified:
         return True
-    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped:
-        ip_obj = ip_obj.ipv4_mapped
+    ip_obj = unmap_ipv4(ip_obj)
     if any(ip_obj in network for network in _CLOUD_METADATA_NETWORKS):
+        return True
+    if ip_obj.is_link_local or ip_obj in CLUSTER_API_ADDRESSES:
         return True
     if block_loopback and ip_obj.is_loopback:
         return True
@@ -228,9 +291,7 @@ def _validate_and_resolve_url(url: str) -> tuple[str, str, int]:
     if not hostname:
         raise ValueError("URL must contain a hostname")
 
-    # Check for blocked hostnames
-    hostname_lower = hostname.lower()
-    if hostname_lower in BLOCKED_HOSTNAMES:
+    if _is_blocked_hostname(hostname, loopback_allowed=False):
         raise SSRFException(f"Access to hostname '{hostname}' is not allowed.")
 
     # Check for common SSRF bypass attempts
@@ -291,7 +352,7 @@ def _enforce_targeted_block(
             ip_obj, block_loopback=block_loopback, block_link_local=block_link_local
         ):
             raise SSRFException(
-                f"Access to loopback/unspecified/link-local IP "
+                f"Access to loopback/unspecified/link-local/cluster-internal IP "
                 f"'{display_host}' is not allowed."
             )
         return
@@ -305,7 +366,7 @@ def _enforce_targeted_block(
     if blocked_ip is not None:
         raise SSRFException(
             f"Hostname '{display_host}' resolves to loopback/"
-            f"unspecified/link-local IP '{blocked_ip}'. Access is not allowed."
+            f"unspecified/link-local/cluster-internal IP '{blocked_ip}'. Access is not allowed."
         )
 
 
@@ -359,20 +420,17 @@ def validate_outbound_http_url(
     # localhost names the loopback interface, so it is reachable wherever
     # loopback addresses are; the other blocked names never are.
     loopback_allowed = allow_private_network and not block_loopback
-    if hostname in BLOCKED_HOSTNAMES and not (
-        hostname == "localhost" and loopback_allowed
-    ):
+    if _is_blocked_hostname(hostname, loopback_allowed=loopback_allowed):
         raise SSRFException(f"Access to hostname '{parsed.hostname}' is not allowed.")
 
     if allow_private_network:
-        if block_loopback or block_link_local:
-            _enforce_targeted_block(
-                parsed.hostname,
-                hostname,
-                block_loopback=block_loopback,
-                block_link_local=block_link_local,
-                resolve_dns=resolve_dns,
-            )
+        _enforce_targeted_block(
+            parsed.hostname,
+            hostname,
+            block_loopback=block_loopback,
+            block_link_local=block_link_local,
+            resolve_dns=resolve_dns,
+        )
         return normalized_url
 
     try:
@@ -461,7 +519,7 @@ def _pinned_request(
         session.trust_env = trust_env
         if parsed.scheme == "https":
             session.mount("https://", _PinnedHostAdapter(hostname))
-        return session.request(
+        response = session.request(
             method,
             request_url,
             headers=request_headers,
@@ -469,6 +527,9 @@ def _pinned_request(
             allow_redirects=False,
             **kwargs,
         )
+    # The request went to the IP address; callers need the URL they asked for.
+    response.url = url
+    return response
 
 
 def _resolve_permissive_ip(

@@ -44,6 +44,10 @@ from tests.external_dependency_unit.craft.marketplace.helpers import (
     plugin_files,
     synced_plugins,
 )
+from tests.external_dependency_unit.permission_grants import (
+    delete_grant_group,
+    grant_only,
+)
 from tests.unit.onyx.skills.marketplace_fixtures import CLAUDE, skill_md
 
 
@@ -767,6 +771,38 @@ def test_sync_replace_login_and_delete(
             http_request(), marketplace_id, _fresh(db_session, manager), db_session
         )
     assert exc.value.error_code == OnyxErrorCode.NOT_FOUND
+
+
+def test_a_sync_and_a_login_change_need_create_plugins(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    enqueued: list[UUID],
+    enable_ee: None,  # noqa: ARG001 -- CE gives each user create:plugins
+) -> None:
+    owner, _, _ = users
+    fake_github.push(OWNER, REPO, plugin_files("alpha"))
+    personal_id = _create(db_session, owner, MarketplaceScope.PERSONAL)
+    group = grant_only(db_session, owner, [Permission.BASIC_ACCESS])
+    db_session.commit()
+    try:
+        # Both start a sync, and a sync can add plugins.
+        for route in (api.sync_marketplace_now, api.replace_marketplace_login):
+            with pytest.raises(OnyxError) as exc:
+                route(
+                    http_request(),
+                    personal_id,
+                    BackgroundTasks(),
+                    _fresh(db_session, owner),
+                    db_session,
+                )
+            assert exc.value.error_code == OnyxErrorCode.INSUFFICIENT_PERMISSIONS
+        assert enqueued == [personal_id]
+    finally:
+        db_session.rollback()
+        delete_grant_group(db_session, group.id)
+        db_session.commit()
 
 
 def test_delete_removes_bundle_files(

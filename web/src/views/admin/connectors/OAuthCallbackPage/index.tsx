@@ -3,7 +3,8 @@
 import { usePathname, useSearchParams } from "@opal/navigation";
 import { useEffect, useState } from "react";
 import { getSourceMetadata, isValidSource } from "@/lib/connectors/utils";
-import { AdminPageTitle } from "@/components/admin/Title";
+import { SettingsLayouts } from "@opal/layouts";
+import { Text } from "@opal/components";
 import { ValidSources } from "@/lib/connectors/types/source";
 import CardSection from "@/components/admin/CardSection";
 import { handleOAuthAuthorizationResponse } from "@/lib/oauth_utils";
@@ -124,19 +125,22 @@ function OAuthCallbackPageContent() {
   }, [code, state, connector, t]);
 
   return (
-    <div className="mx-auto h-screen flex flex-col">
-      <AdminPageTitle title={pageTitle} icon={SvgKey} />
-
-      <div className="flex-1 flex flex-col items-center justify-center">
-        <CardSection className="max-w-md w-[500px] h-[250px] p-8">
-          <h1 className="text-2xl font-bold mb-4">{statusMessage}</h1>
-          <p className="text-text-500">{statusDetails}</p>
+    <SettingsLayouts.Root width="sm">
+      <SettingsLayouts.Header icon={SvgKey} title={pageTitle} divider />
+      <SettingsLayouts.Body>
+        <CardSection>
+          <Text as="p" font="heading-section" color="text-05">
+            {statusMessage}
+          </Text>
+          <Text as="p" color="text-03">
+            {statusDetails}
+          </Text>
           {redirectUrl && !isError && (
             <div className="mt-4">
               <p className="text-sm">
                 {t.rich("oauthCallback.continue.message", {
                   link: (chunks) => (
-                    <a href={redirectUrl} className="text-blue-500 underline">
+                    <a href={redirectUrl} className="underline">
                       {chunks}
                     </a>
                   ),
@@ -145,8 +149,8 @@ function OAuthCallbackPageContent() {
             </div>
           )}
         </CardSection>
-      </div>
-    </div>
+      </SettingsLayouts.Body>
+    </SettingsLayouts.Root>
   );
 }
 

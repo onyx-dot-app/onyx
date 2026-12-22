@@ -1,6 +1,5 @@
 "use client";
 
-import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { useNavigation, useParams, usePathname } from "@opal/navigation";
 import { IconLoader } from "@opal/loaders";
 import { useMemo, useRef, useState } from "react";
@@ -8,7 +7,7 @@ import { useTranslations } from "next-intl";
 import { Button, MessageCard, Dropdown } from "@opal/components";
 import { IllustrationContent, Section } from "@opal/layouts";
 import SvgNoResult from "@opal/illustrations/no-result";
-import { SvgEdit, SvgPlus, SvgUploadCloud } from "@opal/icons";
+import { SvgEdit, SvgPlus, SvgSliders, SvgUploadCloud } from "@opal/icons";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import useOnMount from "@/hooks/useOnMount";
@@ -20,11 +19,12 @@ import AdminSkillsTable, {
 import CustomizeLayout from "@/sections/customize/CustomizeLayout";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import CustomizeSkillPage from "@/sections/customize/CustomizeSkillPage";
+import { CustomizeEmpty } from "@/sections/customize/CustomizeList";
 import SkillCreatePages from "@/sections/customize/SkillCreatePages";
 import SkillReviewRequests from "@/sections/skills/SkillReviewRequests";
 import SkillLimitUsersBanner from "@/sections/skills/SkillLimitUsersBanner";
-import SkillPublishingCard from "@/sections/skills/SkillPublishingCard";
-import type { CustomSkill } from "@/lib/skills/types";
+import { useSkillName } from "@/lib/customize/hooks";
+import type { CustomSkill, Skill } from "@/lib/skills/types";
 import { useSettings } from "@/lib/settings/hooks";
 import { usePluginEnablement, useRefreshPluginLists } from "@/lib/skills/hooks";
 import {
@@ -33,13 +33,14 @@ import {
   pluginSkillHref,
   newSkillHref,
   uploadSkillHref,
+  pluginAdminPageHref,
 } from "@/lib/customize/paths";
 
 export default function AdminSkillsPage() {
   const openId = useParams<{ id?: string }>().id;
   const creating = usePathname().endsWith("/new");
   const t = useTranslations("skills");
-  const bulkCopy = useTranslations("skills.bulk");
+  const policyCopy = useTranslations("plugins.policy");
   const { isGlobalHolder: canManageOrgSkills } = usePermissionAuthority(
     Permission.MANAGE_PLUGINS
   );
@@ -58,15 +59,14 @@ export default function AdminSkillsPage() {
     searchInputRef.current?.focus();
   });
 
+  const skillName = useSkillName();
   const [items, pluginRows] = useMemo(() => {
-    const rows = new Map<string, { plugin: CustomSkill; path: string }>();
-    const list: CustomSkill[] = [];
-    const customs = (data?.customs ?? []).filter(
-      (skill): skill is CustomSkill => skill.source === "custom"
-    );
-    for (const skill of customs) {
+    const rows = new Map<string, { plugin: Skill; path: string }>();
+    const list: Skill[] = [];
+    // The built-ins are in Onyx's marketplace. Their rows only open.
+    for (const skill of [...(data?.customs ?? []), ...(data?.builtins ?? [])]) {
       if (skill.kind !== "plugin") {
-        list.push(skill);
+        list.push({ ...skill, name: skillName(skill) });
         continue;
       }
       for (const entry of skill.plugin?.skills ?? []) {
@@ -86,7 +86,7 @@ export default function AdminSkillsPage() {
       a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
     );
     return [list, rows] as const;
-  }, [data]);
+  }, [data, skillName]);
   const hasAny = items.length > 0;
   const enablement = usePluginEnablement(refresh);
 
@@ -96,11 +96,21 @@ export default function AdminSkillsPage() {
 
   return (
     <CustomizeLayout
-      icon={ADMIN_ROUTES.SKILLS.icon}
       tab="skills"
       testId="SkillsPage/container"
-      description={bulkCopy("adminDescription")}
       controls={[
+        // The organization's skill and plugin settings are one Policy page,
+        // the one admin Plugins opens.
+        canManageOrgSkills && (
+          <Button
+            key="policy"
+            prominence="tertiary"
+            icon={SvgSliders}
+            onClick={() => navigation.go(pluginAdminPageHref("policy"))}
+          >
+            {policyCopy("button")}
+          </Button>
+        ),
         <Dropdown key="primary">
           <Dropdown.Trigger asChild>
             <Button icon={SvgPlus}>{t("page.createMenu.trigger.label")}</Button>
@@ -145,7 +155,22 @@ export default function AdminSkillsPage() {
         />
       )}
 
-      {!isLoading && !error && (
+      {!isLoading && !error && !hasAny && (
+        <CustomizeEmpty
+          illustration={SvgNoResult}
+          title={t("page.empty.noSkills.title")}
+          description={t("page.empty.noSkills.description")}
+          action={
+            <Button
+              icon={SvgEdit}
+              onClick={() => navigation.go(newSkillHref(undefined, "admin"))}
+            >
+              {t("page.createMenu.scratch.title")}
+            </Button>
+          }
+        />
+      )}
+      {!isLoading && !error && hasAny && (
         <Section height="auto" alignItems="stretch">
           <AdminSkillsTable
             skills={items}
@@ -175,24 +200,17 @@ export default function AdminSkillsPage() {
             emptyState={(filtered) => (
               <IllustrationContent
                 illustration={SvgNoResult}
-                title={
-                  hasAny
-                    ? t("page.empty.noMatches.title")
-                    : t("page.empty.noSkills.title")
-                }
+                title={t("page.empty.noMatches.title")}
                 description={
-                  !hasAny
-                    ? t("page.empty.noSkills.description")
-                    : filtered
-                      ? t("page.empty.noMatches.filterDescription")
-                      : t("page.empty.noMatches.description")
+                  filtered
+                    ? t("page.empty.noMatches.filterDescription")
+                    : t("page.empty.noMatches.description")
                 }
               />
             )}
           />
         </Section>
       )}
-      {canManageOrgSkills && <SkillPublishingCard />}
 
       {shareTarget && (
         <ShareSkillModal

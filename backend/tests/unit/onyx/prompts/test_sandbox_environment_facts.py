@@ -1,25 +1,11 @@
-"""The environment section's Python and font lines stay true for both sandbox
-images: the craft-runtime image and the pod sandbox image."""
+"""Check the sandbox prompt against the shared runtime image."""
 
 import re
 from pathlib import Path
 
-import pytest
-
 from onyx.prompts.sandbox_tools import ENVIRONMENT_SECTION
 
-_REPO_ROOT = Path(__file__).resolve().parents[5]
-_IMAGES = {
-    "craft-runtime": (
-        _REPO_ROOT / "deployment/craft-runtime/requirements.in",
-        _REPO_ROOT / "deployment/craft-runtime/Dockerfile",
-    ),
-    "pod sandbox": (
-        _REPO_ROOT
-        / "backend/onyx/server/features/sandbox/image/initial-requirements.in",
-        _REPO_ROOT / "backend/onyx/server/features/sandbox/image/Dockerfile",
-    ),
-}
+_RUNTIME = Path(__file__).resolve().parents[5] / "deployment/craft-runtime"
 
 
 def _section_line(label: str) -> str:
@@ -36,9 +22,8 @@ def _named_libraries() -> set[str]:
     return {name.strip() for name in re.split(r", | and ", has.group(1))}
 
 
-@pytest.mark.parametrize("image", list(_IMAGES))
-def test_the_named_python_libraries_are_in_the_image(image: str) -> None:
-    requirements, _ = _IMAGES[image]
+def test_the_named_python_libraries_are_in_the_image() -> None:
+    requirements = _RUNTIME / "requirements.in"
     installed = {
         line.split("[")[0].strip().lower()
         for line in requirements.read_text().splitlines()
@@ -47,8 +32,7 @@ def test_the_named_python_libraries_are_in_the_image(image: str) -> None:
     assert _named_libraries() <= installed
 
 
-@pytest.mark.parametrize("image", list(_IMAGES))
-def test_the_image_has_no_cjk_fonts(image: str) -> None:
-    _, dockerfile = _IMAGES[image]
+def test_the_image_has_no_cjk_fonts() -> None:
+    dockerfile = _RUNTIME / "Dockerfile"
     assert "Chinese, Japanese or Korean" in _section_line("Fonts")
     assert "cjk" not in dockerfile.read_text().lower()

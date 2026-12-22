@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@tests/e2e/fixtures/base";
 import { InputBar } from "@tests/e2e/chat/InputBar";
 import { CustomizePage } from "@tests/e2e/pages/CustomizePage";
 import { SkillsLibraryPage } from "@tests/e2e/pages/SkillsLibraryPage";
@@ -39,7 +39,7 @@ test.describe("Customize page", () => {
     }
   });
 
-  test("the owner's skill shows under Created by you, and Uninstall deletes it", async ({
+  test("the owner's skill shows under Your skills, and Delete removes it", async ({
     page,
   }) => {
     const name = uniqueSkillName("customize");
@@ -49,8 +49,8 @@ test.describe("Customize page", () => {
       const customize = new CustomizePage(page);
       await customize.openFromSidebar();
       await customize.openTab("Skills");
-      await customize.expectCreatedByYou("Skills", name);
-      await customize.deleteOwnSkillWithUninstall(name);
+      await customize.expectInSection(name, "Your skills");
+      await customize.deleteOwnSkill(name);
       deleted = true;
 
       await customize.openTab("Integrations");

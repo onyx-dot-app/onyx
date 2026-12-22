@@ -10,33 +10,29 @@ import type { Components } from "react-markdown";
 
 import { useTypewriter } from "@/hooks/useTypewriter";
 import { Text } from "@opal/components";
-import {
-  ChatPacket,
-  PacketType,
-  StopReason,
-} from "@/app/app/services/streamingModels";
+import { ChatPacket, StopReason } from "@/app/app/services/streamingModels";
 import {
   MessageRenderer,
   FullChatState,
 } from "@/lib/timeline/chat/message/messageComponents/types";
-import { isFinalAnswerComplete } from "@/app/app/services/packetUtils";
 import {
-  stripPartialCitations,
-  ScrollableTable,
+  getTextContent,
+  isFinalAnswerComplete,
+} from "@/app/app/services/packetUtils";
+import { stripPartialCitations } from "@/lib/answerText/utils";
+import {
   MarkdownImage,
   MarkdownLinkContent,
 } from "@/lib/timeline/chat/message/messageComponents/markdownUtils";
 import { BlinkingBar } from "../../BlinkingBar";
 import { useVoiceMode } from "@/providers/VoiceModeProvider";
 import { MemoizedAnchor } from "@/lib/timeline/chat/message/MemoizedTextComponents";
-import {
-  createCitationResolver,
-  tableToCopyContent,
-} from "@/lib/timeline/chat/message/tableCopyUtils";
+import { createCitationResolver } from "@/lib/timeline/chat/message/tableCopyUtils";
+import { MarkdownTable } from "@/lib/answerText/scrollableMarkdown";
 import { InMessageImage } from "@/app/app/components/files/images/InMessageImage";
 import { extractChatImageFileId } from "@/app/app/components/files/images/utils";
 import { useInResponse } from "@/lib/timeline/components/Response";
-import { ResponseCursorAnchor } from "@/lib/timeline/components/ResponseCursor";
+import { ResponseCursor } from "@/lib/timeline/components/ResponseCursor";
 import { AnswerMarkdown } from "@/lib/answerText/components";
 import { prefersReducedMotion } from "@opal/utils";
 import { useSmoothStreaming } from "@/hooks/useSmoothStreaming";
@@ -131,19 +127,10 @@ export const MessageTextRenderer: MessageRenderer<
     isAwaitingAutoPlaybackStart,
   } = useVoiceMode();
 
-  const fullContent = packets
-    .map((packet) => {
-      if (
-        packet.obj.type === PacketType.MESSAGE_DELTA ||
-        packet.obj.type === PacketType.MESSAGE_START
-      ) {
-        return packet.obj.content;
-      }
-      return "";
-    })
-    .join("");
+  const fullContent = getTextContent(packets);
 
   const shouldUseAutoPlaybackSync =
+    !state?.isReplay &&
     autoPlayback &&
     !voiceSyncTimedOut &&
     typeof messageNodeId === "number" &&
@@ -268,8 +255,8 @@ export const MessageTextRenderer: MessageRenderer<
   // One-way signal: stream done AND typewriter caught up. Do NOT derive
   // this from "typewriter currently behind" — it oscillates mid-stream
   // between packet bursts and would thrash the plugin pipeline.
-  const streamFullyDisplayed =
-    isStreamFinished && displayedContent.length >= content.length;
+  const hasBufferedText = displayedContent.length < content.length;
+  const streamFullyDisplayed = isStreamFinished && !hasBufferedText;
 
   // Capture `animate` at mount. `animate = !stopPacketSeen`, which only
   // ever goes true→false during a renderer's lifetime, so its mount-time
@@ -278,7 +265,9 @@ export const MessageTextRenderer: MessageRenderer<
   const wasEverAnimatingRef = useRef(animate);
 
   // Keep scroll-draining updates on the session that mounted this renderer.
-  const [sessionIdAtMount] = useState(currentChatSessionId);
+  const [sessionIdAtMount] = useState(
+    state?.isReplay ? null : currentChatSessionId
+  );
   useEffect(() => {
     if (streamFullyDisplayed) onComplete();
   }, [streamFullyDisplayed, onComplete]);
@@ -351,22 +340,11 @@ export const MessageTextRenderer: MessageRenderer<
           {children}
         </ol>
       ),
-      table: ({ node, className, children, ...rest }) => (
-        <ScrollableTable
-          className={className}
-          getCopyContent={
-            node
-              ? () =>
-                  tableToCopyContent(
-                    node,
-                    createCitationResolver(docs, citations)
-                  )
-              : undefined
-          }
-          {...rest}
-        >
-          {children}
-        </ScrollableTable>
+      table: (props) => (
+        <MarkdownTable
+          {...props}
+          resolveCitation={createCitationResolver(docs, citations)}
+        />
       ),
     }),
     [docs, citations]
@@ -391,14 +369,17 @@ export const MessageTextRenderer: MessageRenderer<
   const shouldShowCursor =
     displayedContent.length > 0 &&
     ((isStreamingAnimationEnabled && !streamFullyDisplayed) ||
-      (!isStreamingAnimationEnabled &&
-        (!stopPacketSeen || displayedContent.length < content.length)) ||
+      (!isStreamingAnimationEnabled && (!stopPacketSeen || hasBufferedText)) ||
       (shouldUseAutoPlaybackSync && content.length < fullContent.length));
 
-  // In a response, an empty answer marks the response's one cursor. Text
-  // keeps its marker while the turn works, so the cursor stays at the end of
-  // the text and not where the text ended when it was last placed.
+  // Keep the waiting slot until text gives the cursor a real baseline.
+  // A packet can contain only whitespace or an incomplete citation.
   const inResponse = useInResponse();
+  const hasText = inResponse
+    ? /\S/.test(processedContent)
+    : displayedContent.length > 0;
+  const waitingForText =
+    hasBufferedText || (!stopPacketSeen && !isStreamFinished);
   const showCursor = shouldShowCursor || (inResponse && !stopPacketSeen);
 
   return children([
@@ -412,7 +393,7 @@ export const MessageTextRenderer: MessageRenderer<
               {t("text.thinkingPlaceholder.text")}
             </Text>
           </div>
-        ) : displayedContent.length > 0 ? (
+        ) : hasText ? (
           <div
             data-chat-find-text={
               messageNodeId === undefined
@@ -428,7 +409,9 @@ export const MessageTextRenderer: MessageRenderer<
             />
           </div>
         ) : inResponse ? (
-          <ResponseCursorAnchor addMargin />
+          waitingForText ? (
+            <ResponseCursor />
+          ) : null
         ) : (
           <BlinkingBar addMargin />
         ),

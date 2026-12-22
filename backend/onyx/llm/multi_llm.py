@@ -35,22 +35,26 @@ from onyx.llm.api_surfaces import (
 from onyx.llm.cancellation import (
     AgentCancelled,
     CancellationSignal,
-    cancellation_scope,
     check_cancelled,
-    current_cancellation,
+    generation_scope,
     isolated_context,
+    wait_before_retry,
 )
 from onyx.llm.constants import MODEL_PREFIX_TO_VENDOR, LlmProviderNames
 from onyx.llm.custom_config_mapping import (
     UI_ONLY_CONFIG_KEYS,
+    is_injectable_env_key,
     map_custom_config_to_model_kwargs,
 )
 from onyx.llm.exceptions import (
     ClassifiedLLMError,
     LLMContextLimitError,
+    LLMImageInputError,
     LLMRateLimitError,
     LLMTimeoutError,
+    litellm_exception_to_error_msg,
     litellm_exception_to_safe_error,
+    rejects_image_input,
 )
 from onyx.llm.interfaces import (
     LLM,
@@ -62,7 +66,9 @@ from onyx.llm.model_capabilities import (
     OPENAI_API_PROVIDERS,
     PROVIDERS_WITHOUT_NONE_TOOL_CHOICE,
     ReasoningParamStyle,
+    anthropic_identity_binds_thinking_to_conversation,
     anthropic_identity_is_always_thinking,
+    anthropic_identity_streams_tool_input_eagerly,
     anthropic_identity_turns_thinking_off_between_tools,
     anthropic_omits_sampling_params,
     anthropic_supports_thinking,
@@ -71,6 +77,7 @@ from onyx.llm.model_capabilities import (
     find_model_obj,
     gemini_lowest_thinking_level_is_low,
     get_model_map,
+    glm_lowest_reasoning_level_is_low,
     is_claude_model,
     is_true_openai_model,
     model_is_reasoning_model,
@@ -124,7 +131,10 @@ from onyx.llm.prompt_cache.providers.openai import (
     without_cache_breakpoint_flags,
 )
 from onyx.llm.utils import build_litellm_passthrough_kwargs, collect_credential_values
-from onyx.llm.well_known_providers.constants import VERTEX_LOCATION_KWARG
+from onyx.llm.well_known_providers.constants import (
+    AZURE_AI_PROVIDER_NAME,
+    VERTEX_LOCATION_KWARG,
+)
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.llm_utils import (
     llm_generation_span,
@@ -136,6 +146,7 @@ from onyx.tracing.llm_utils import (
 from onyx.utils.encryption import mask_env_value_for_logging
 from onyx.utils.logger import setup_logger
 from onyx.utils.redaction import scrub_sensitive_values
+from onyx.utils.retry_after import parse_retry_after_seconds
 
 OPENAI_REASONING_EFFORT: dict[ReasoningEffort, str] = {
     ReasoningEffort.AUTO: "medium",  # Default to medium when auto is requested
@@ -361,36 +372,6 @@ def _event_with_request_params(
     )
 
 
-class _DeadlineCancellationSignal(CancellationSignal):
-    def __init__(self, parent: CancellationSignal, timeout: float) -> None:
-        super().__init__()
-        self.parent = parent
-        self.deadline = time.monotonic() + timeout
-
-    def check(self) -> None:
-        self.parent.check()
-        if time.monotonic() >= self.deadline:
-            raise LLMTimeoutError("Model generation exceeded its total timeout")
-        super().check()
-
-
-@contextmanager
-def _generation_scope(context: GenerationContext) -> Iterator[CancellationSignal]:
-    parent = context.cancellation or current_cancellation() or CancellationSignal()
-    if context.total_timeout_s is None:
-        with cancellation_scope(parent):
-            parent.check()
-            yield parent
-        return
-    signal = _DeadlineCancellationSignal(parent, context.total_timeout_s)
-    with (
-        parent.on_cancel(lambda: signal.cancel(parent.reason or "requested")),
-        cancellation_scope(signal),
-    ):
-        parent.check()
-        yield signal
-
-
 @contextmanager
 def _provider_scope(
     context: GenerationContext, llm: LLM
@@ -399,7 +380,7 @@ def _provider_scope(
     from openai import APIError
 
     try:
-        with _generation_scope(context) as signal:
+        with generation_scope(context) as signal:
             yield signal
     except ContextWindowExceededError as error:
         raise LLMContextLimitError("Model input exceeds its context limit") from error
@@ -409,7 +390,10 @@ def _provider_scope(
         raise LLMRateLimitError(str(error)) from error
     except APIError as error:
         info = litellm_exception_to_safe_error(error, llm)
-        raise ClassifiedLLMError(
+        error_type = (
+            LLMImageInputError if rejects_image_input(error) else ClassifiedLLMError
+        )
+        raise error_type(
             client_error_msg=info.message,
             error_code=info.error_code,
             is_retryable=info.is_retryable,
@@ -443,6 +427,44 @@ def _as_onyx_llm_error(error: Exception) -> Exception:
         return error
     mapped.__cause__ = cause
     return mapped
+
+
+# The wait before the retry after a rate limit, when the provider gives no
+# Retry-After: it doubles on each attempt. No wait is longer than the cap.
+RATE_LIMIT_BACKOFF_BASE_S = 2.0
+RATE_LIMIT_BACKOFF_MAX_S = 30.0
+
+
+def _rate_limit_backoff_s(rate_limit: LLMRateLimitError, attempt: int) -> float:
+    """The provider's Retry-After in seconds, or an exponential backoff."""
+    import httpx
+    from litellm.exceptions import RateLimitError
+
+    cause = rate_limit.__cause__
+    retry_after: str | None = None
+    if isinstance(cause, RateLimitError):
+        if isinstance(cause.response, httpx.Response):
+            retry_after = cause.response.headers.get("retry-after")
+        # Some LiteLLM mappings (Anthropic) raise without the provider
+        # response and set its headers on this attribute only.
+        provider_headers = getattr(  # ods: ignore[getattr]
+            cause, "litellm_response_headers", None
+        )
+        if retry_after is None and isinstance(provider_headers, Mapping):
+            retry_after = httpx.Headers(provider_headers).get("retry-after")
+    delay = parse_retry_after_seconds(retry_after)
+    if delay is None:
+        delay = RATE_LIMIT_BACKOFF_BASE_S * 2**attempt
+    return min(delay, RATE_LIMIT_BACKOFF_MAX_S)
+
+
+def _is_quota_error(rate_limit: LLMRateLimitError) -> bool:
+    """A 429 for an exhausted quota fails the same way on each try."""
+    # A display override of the message must not hide the quota code.
+    code = litellm_exception_to_error_msg(
+        rate_limit, None, custom_error_msg_mappings=None
+    )[1]
+    return code == "BUDGET_EXCEEDED"
 
 
 def _consume_stream_until_deadline[T](stream: Iterable[T], deadline: float) -> list[T]:
@@ -510,12 +532,42 @@ def _normalize_content(raw: JsonValue) -> str:
     return str(raw)
 
 
+# A bound thinking block whose earlier messages changed fails the request
+# unless it is dropped. Anthropic takes the setting only under the beta header.
+_DROP_MISMATCHED_THINKING = {"prefix_mismatch_behavior": "drop_block"}
+_THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01"
+_ANTHROPIC_BETA_HEADER = "anthropic-beta"
+
+
+def _with_anthropic_beta(headers: JsonValue, beta: str) -> dict[str, JsonValue]:
+    if not isinstance(headers, dict):
+        raise ValueError("Provider headers must be a JSON object")
+    betas = [
+        value.strip()
+        for value in str(headers.get(_ANTHROPIC_BETA_HEADER, "")).split(",")
+        if value.strip()
+    ]
+    if beta not in betas:
+        betas.append(beta)
+    return {**headers, _ANTHROPIC_BETA_HEADER: ",".join(betas)}
+
+
 # Providers not in this set forward the unknown `thinking_blocks` key verbatim,
 # so strip it for them.
 _THINKING_BLOCK_PROVIDERS = {
     LlmProviderNames.ANTHROPIC,
     LlmProviderNames.BEDROCK,
     LlmProviderNames.BEDROCK_CONVERSE,
+    LlmProviderNames.VERTEX_AI,
+}
+
+# The Claude platforms whose Messages API takes `eager_input_streaming` on a
+# tool of a model that supports it: the Claude API, Bedrock, Vertex AI and
+# Azure AI Foundry. Gateways that serve the Messages API are left out.
+# Bedrock's Converse route drops the field.
+_EAGER_INPUT_STREAMING_PROVIDERS = {
+    LlmProviderNames.ANTHROPIC,
+    LlmProviderNames.BEDROCK,
     LlmProviderNames.VERTEX_AI,
 }
 
@@ -577,7 +629,19 @@ def _strip_tool_content_from_messages(
 
         elif role == "tool":
             tool_call_id = msg.get("tool_call_id", "")
-            content = _normalize_content(msg.get("content"))
+            raw_content = msg.get("content")
+            parts = raw_content if isinstance(raw_content, list) else []
+            # The images of a tool result stay, after its text.
+            images: list[JsonValue] = [
+                part
+                for part in parts
+                if isinstance(part, dict) and part.get("type") == "image_url"
+            ]
+            content = _normalize_content(
+                [part for part in parts if part not in images]
+                if isinstance(raw_content, list)
+                else raw_content
+            )
             tool_result_text = f"[Tool Result] id={tool_call_id}\n{content}"
             # Merge into previous user message if it is also a converted
             # tool result to avoid consecutive user messages (Bedrock requires
@@ -590,7 +654,29 @@ def _strip_tool_content_from_messages(
                 and result[-1]["role"] == "user"
                 and "[Tool Result]" in previous_content
             ):
-                result[-1]["content"] = previous_content + "\n\n" + tool_result_text
+                previous = result[-1]["content"]
+                if isinstance(previous, str) and not images:
+                    result[-1]["content"] = previous + "\n\n" + tool_result_text
+                else:
+                    result[-1]["content"] = [
+                        *(
+                            previous
+                            if isinstance(previous, list)
+                            else [{"type": "text", "text": previous}]
+                        ),
+                        {"type": "text", "text": "\n\n" + tool_result_text},
+                        *images,
+                    ]
+            elif images:
+                result.append(
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": tool_result_text},
+                            *images,
+                        ],
+                    }
+                )
             else:
                 result.append({"role": "user", "content": tool_result_text})
 
@@ -966,13 +1052,26 @@ class LitellmLLM(LLM):
         # Keys with no LiteLLM kwarg equivalent. Injected into os.environ during
         # the call on deployments that allow it; dropped (with a warning at call
         # time) otherwise. UI-only form-state keys are neither injected nor
-        # warned about.
-        self._env_only_custom_config: dict[str, str] = {
+        # warned about. Only provider credential names are ever injected.
+        env_only_custom_config = {
             k: v
             for k, v in (custom_config or {}).items()
             if k not in custom_config_mapping.consumed_keys
             and k not in UI_ONLY_CONFIG_KEYS
         }
+        self._env_only_custom_config: dict[str, str] = {
+            k: v for k, v in env_only_custom_config.items() if is_injectable_env_key(k)
+        }
+        refused_env_keys = sorted(
+            env_only_custom_config.keys() - self._env_only_custom_config.keys()
+        )
+        if refused_env_keys:
+            logger.warning(
+                "Ignoring custom_config key(s) for provider %s that may not be "
+                "set as environment variables: %s",
+                model_provider,
+                refused_env_keys,
+            )
 
         # LM Studio: LiteLLM defaults to "fake-api-key" when no key is provided,
         # which LM Studio rejects. Ensure we always pass an explicit key (or empty
@@ -1032,6 +1131,13 @@ class LitellmLLM(LLM):
             )
 
         self._model_kwargs = copy.deepcopy(model_kwargs)
+        from onyx.llm.litellm_singleton.ssrf_guard import (
+            sends_to_configured_base_url,
+        )
+
+        self._guards_requests = bool(self._api_base) or sends_to_configured_base_url(
+            model_kwargs
+        )
         if supports_images is None:
             model_map: dict[str, dict[str, Any]] = get_model_map()
             identities: list[str] = resolve_model_identity_names(
@@ -1111,6 +1217,7 @@ class LitellmLLM(LLM):
         from litellm.exceptions import BadRequestError
 
         from onyx.llm.litellm_singleton import litellm
+        from onyx.llm.litellm_singleton.ssrf_guard import guard_litellm_requests
 
         # One snapshot of the setting for the whole call. A caller that made a
         # decision on it (invoke's stream choice) passes its own value so the
@@ -1281,6 +1388,7 @@ class LitellmLLM(LLM):
             model_identity_names,
             self._api_surface,
         )
+        drops_mismatched_thinking = False
 
         # Always-thinking Claude models accept no off spelling, so off there
         # means the least reasoning they take rather than the API's default.
@@ -1296,6 +1404,7 @@ class LitellmLLM(LLM):
             and reasoning_style is ReasoningParamStyle.LITELLM_EFFORT
             and any(
                 gemini_lowest_thinking_level_is_low(name)
+                or glm_lowest_reasoning_level_is_low(name)
                 for name in model_identity_names
             )
         ):
@@ -1366,7 +1475,21 @@ class LitellmLLM(LLM):
                     optional_kwargs["output_config"] = {
                         "effort": ANTHROPIC_ADAPTIVE_REASONING_EFFORT[reasoning_effort],
                     }
-                    optional_kwargs["thinking"] = {"type": "adaptive"}
+                    drops_mismatched_thinking = (
+                        self.config.model_provider == LlmProviderNames.ANTHROPIC
+                        and anthropic_identity_binds_thinking_to_conversation(
+                            model_identity_names
+                        )
+                    )
+                    # Newer Claude models hide both summaries and tool progress by default.
+                    optional_kwargs["thinking"] = {
+                        "type": "adaptive",
+                        "display": "summarized",
+                    }
+                    if drops_mismatched_thinking:
+                        optional_kwargs["thinking"]["block_binding"] = (
+                            _DROP_MISMATCHED_THINKING
+                        )
                 else:
                     budget_tokens: int | None = ANTHROPIC_REASONING_EFFORT_BUDGET.get(
                         reasoning_effort
@@ -1489,6 +1612,11 @@ class LitellmLLM(LLM):
             user_identity=user_identity,
         )
 
+        if drops_mismatched_thinking:
+            passthrough_kwargs["extra_headers"] = _with_anthropic_beta(
+                passthrough_kwargs.get("extra_headers") or {}, _THINKING_BINDING_BETA
+            )
+
         base_url = passthrough_kwargs.pop("base_url", self._api_base) or None
         # `include` is sent once: a configured list keeps its entries ahead of
         # the encrypted-reasoning entry, and joins the retry ladder with it.
@@ -1605,6 +1733,23 @@ class LitellmLLM(LLM):
             ):
                 tools = _gemini_compatible_tools(tools)
 
+            # Without the field, Claude's API holds a tool's input until it
+            # validates it, so the browser gets a visual's or a program's code
+            # in one piece at the end. Every request sends it, so a streaming
+            # and a non-streaming request share one cached tool prefix.
+            if (
+                tools
+                and anthropic_identity_streams_tool_input_eagerly(model_identity_names)
+                and (
+                    self._model_provider in _EAGER_INPUT_STREAMING_PROVIDERS
+                    or (
+                        self._model_provider == AZURE_AI_PROVIDER_NAME
+                        and self._anthropic_messages_route
+                    )
+                )
+            ):
+                tools = [{**tool, "eager_input_streaming": True} for tool in tools]
+
             # Only pass tool_choice when tools are present — some providers (e.g. Fireworks)
             # reject requests where tool_choice is explicitly null.
             if tools and tool_choice is not None:
@@ -1689,7 +1834,7 @@ class LitellmLLM(LLM):
                 selected_tools = tools
                 strict_attempt = False
                 try:
-                    with env_ctx:
+                    with env_ctx, guard_litellm_requests(self._guards_requests):
                         from litellm.integrations.anthropic_cache_control_hook import (
                             targets_openai_api,
                         )
@@ -1924,6 +2069,10 @@ class LitellmLLM(LLM):
         from litellm import HTTPHandler
         from litellm import ModelResponse as LiteLLMModelResponse
 
+        from onyx.llm.litellm_singleton.ssrf_guard import (
+            guard_litellm_requests,
+            litellm_http_client,
+        )
         from onyx.llm.model_response import (
             from_litellm_model_response,
             served_model_from_litellm_response,
@@ -1972,7 +2121,10 @@ class LitellmLLM(LLM):
 
         client = None
         if self._uses_isolated_client():
-            client = HTTPHandler(timeout=read_timeout)
+            client = HTTPHandler(
+                timeout=read_timeout,
+                client=litellm_http_client(read_timeout, guarded=self._guards_requests),
+            )
 
         try:
             raw_response = self._completion(
@@ -1996,9 +2148,10 @@ class LitellmLLM(LLM):
                 from litellm import CustomStreamWrapper as LiteLLMCustomStreamWrapper
                 from litellm import stream_chunk_builder
 
-                chunks = _consume_stream_until_deadline(
-                    cast(LiteLLMCustomStreamWrapper, raw_response), deadline
-                )
+                with guard_litellm_requests(self._guards_requests):
+                    chunks = _consume_stream_until_deadline(
+                        cast(LiteLLMCustomStreamWrapper, raw_response), deadline
+                    )
                 # stream_chunk_builder returns None for an empty stream. Without
                 # this the cast would hide it until an AttributeError downstream.
                 built = stream_chunk_builder(chunks)
@@ -2035,7 +2188,7 @@ class LitellmLLM(LLM):
             return model_response
         finally:
             if client is not None:
-                client.close()
+                client.client.close()
 
     def stream_raw(
         self,
@@ -2061,11 +2214,16 @@ class LitellmLLM(LLM):
         from litellm import HTTPHandler
         from litellm.exceptions import APIConnectionError as LiteLLMAPIConnectionError
         from litellm.exceptions import InternalServerError as LiteLLMInternalServerError
+        from litellm.exceptions import RateLimitError as LiteLLMRateLimitError
         from litellm.exceptions import (
             ServiceUnavailableError as LiteLLMServiceUnavailableError,
         )
         from litellm.exceptions import Timeout as LiteLLMTimeout
 
+        from onyx.llm.litellm_singleton.ssrf_guard import (
+            guard_litellm_requests,
+            litellm_http_client,
+        )
         from onyx.llm.model_response import from_litellm_model_response_stream
 
         retryable_exceptions = (
@@ -2073,6 +2231,9 @@ class LitellmLLM(LLM):
             LiteLLMAPIConnectionError,
             LiteLLMServiceUnavailableError,
             LiteLLMInternalServerError,
+            LiteLLMRateLimitError,
+            # _completion maps a 429 of the initial request to this error.
+            LLMRateLimitError,
         )
         max_attempts: int = 1 + LLM_FIRST_CHUNK_MAX_RETRIES
         yielded_any: bool = False
@@ -2111,7 +2272,12 @@ class LitellmLLM(LLM):
             check_cancelled()
             client = None
             if self._uses_isolated_client():
-                client = HTTPHandler(timeout=stall_timeout_s)
+                client = HTTPHandler(
+                    timeout=stall_timeout_s,
+                    client=litellm_http_client(
+                        stall_timeout_s, guarded=self._guards_requests
+                    ),
+                )
 
             try:
                 response = cast(
@@ -2147,7 +2313,8 @@ class LitellmLLM(LLM):
                 while True:
                     check_cancelled()
                     try:
-                        chunk = next(iterator)
+                        with guard_litellm_requests(self._guards_requests):
+                            chunk = next(iterator)
                     except StopIteration:
                         check_cancelled()
                         break
@@ -2198,8 +2365,14 @@ class LitellmLLM(LLM):
                         type(e).__name__,
                     )
                     return
-                if yielded_any or attempt >= max_attempts - 1:
-                    raise _as_onyx_llm_error(e)
+                mapped = _as_onyx_llm_error(e)
+                rate_limit = mapped if isinstance(mapped, LLMRateLimitError) else None
+                if (
+                    yielded_any
+                    or attempt >= max_attempts - 1
+                    or (rate_limit is not None and _is_quota_error(rate_limit))
+                ):
+                    raise mapped
                 logger.warning(
                     "Retrying pre-chunk stream for model %s after %s on attempt %d/%d",
                     self.config.model_name,
@@ -2207,9 +2380,11 @@ class LitellmLLM(LLM):
                     attempt + 1,
                     max_attempts,
                 )
+                if rate_limit is not None:
+                    wait_before_retry(_rate_limit_backoff_s(rate_limit, attempt))
             finally:
                 if client is not None:
-                    client.close()
+                    client.client.close()
 
     def _prepare_tools(
         self, request: GenerationRequest
@@ -2449,6 +2624,9 @@ def temporary_env_and_lock(
     concurrently with each other and only block while a writer has env vars
     injected.
     """
+    refused = sorted(key for key in env_variables if not is_injectable_env_key(key))
+    if refused:
+        raise RuntimeError(f"Bug: refusing to set environment variables {refused}")
     lock = _env_rwlock.gen_wlock() if env_variables else _env_rwlock.gen_rlock()
     timeout = -1 if deadline is None else max(0, deadline - time.monotonic())
     if not lock.acquire(timeout=timeout):

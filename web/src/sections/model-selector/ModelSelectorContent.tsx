@@ -2,30 +2,30 @@
 
 import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { useTranslations } from "next-intl";
-import * as SliderPrimitive from "@radix-ui/react-slider";
 import {
   Button,
-  Collapsible,
-  InputTypeIn,
+  Dropdown,
+  InputSlider,
   LineItemButton,
-  PopoverMenu,
   Text,
-  Tooltip,
+  useDropdownViews,
+  type DropdownCustom,
+  type DropdownItem,
+  type DropdownView,
+  type DropdownViews,
 } from "@opal/components";
 import {
   SvgBarChart,
   SvgCheck,
   SvgChevronLeft,
-  SvgChevronRight,
   SvgCode,
   SvgSliders,
   SvgSparkle,
   SvgThermometer,
 } from "@opal/icons";
-import { ContentAction, Section } from "@opal/layouts";
 import { cn } from "@opal/utils";
 import type { IconFunctionComponent, IconProps } from "@opal/types";
-import { Disabled, Hoverable, Interactive } from "@opal/core";
+import { Hoverable } from "@opal/core";
 import {
   GLOBAL_DEFAULT_LLM_OPTION,
   buildLlmOptions,
@@ -35,7 +35,6 @@ import {
 import { ReasoningEffortOverride } from "@/lib/languageModels/types";
 import {
   ALL_REASONING_STOPS,
-  PaneSlider,
   SettingRow,
   UNSET_REASONING_STOP,
   cappedReasoningStop,
@@ -54,12 +53,10 @@ import type {
   ModelPaging,
 } from "@/lib/languageModels/types";
 
-/** Scroll distance from the list bottom that pulls in the next model page. */
-const LOAD_MORE_THRESHOLD_PX = 48;
 /** Pause after the last keystroke before the unloaded models are searched. */
 const SERVER_SEARCH_DEBOUNCE_MS = 300;
-/** Windows loaded without a scroll event before the list is left short. */
-const AUTOFILL_CAP = 3;
+/** Max height of the model list scroll region. */
+const LIST_MAX_HEIGHT = "20rem";
 
 export interface TemperatureManager {
   temperature: number;
@@ -139,9 +136,6 @@ function initialTemperature(
   );
 }
 
-/** Fixed-height scroll box: the popover clips overflow instead of scrolling. */
-const DETAIL_PANE_HEIGHT_CLASS = "h-[352px]";
-
 function EmptyIconSlot(props: IconProps) {
   return <div {...(props as any)} />;
 }
@@ -163,12 +157,20 @@ function selectionIcon(selected: boolean): IconFunctionComponent {
 interface ModelDetailPaneProps {
   option: LLMOption;
   managers: ModelDetailManagers;
-  onBack: () => void;
 }
 
-function ModelDetailPane({ option, managers, onBack }: ModelDetailPaneProps) {
+function ModelDetailPane({ option, managers }: ModelDetailPaneProps) {
   const t = useTranslations("chat.modelSelector");
+  const tCommon = useTranslations("common");
+  const views = useDropdownViews();
   const { user } = useUser();
+  const paneRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    paneRef.current
+      ?.querySelector<HTMLButtonElement>("button")
+      ?.focus({ preventScroll: true });
+  }, []);
   // Backend pins temperature to 1 (or omits it) for reasoning models, so
   // the slider is locked at 1.
   const temperatureManager = managers.temperature;
@@ -228,11 +230,6 @@ function ModelDetailPane({ option, managers, onBack }: ModelDetailPaneProps) {
     reasoningStopLabels[ALL_REASONING_STOPS[localEffortStop] ?? "medium"];
 
   const maxTemperature = temperatureManager?.maxTemperature ?? 2;
-  const temperatureFraction =
-    maxTemperature > 0 ? displayTemperature / maxTemperature : 0;
-  let temperatureAnchor = 1;
-  if (temperatureFraction < 1 / 3) temperatureAnchor = 0;
-  else if (temperatureFraction > 2 / 3) temperatureAnchor = 2;
 
   const contextLabel =
     option.maxInputTokens != null && option.maxInputTokens > 0
@@ -240,18 +237,14 @@ function ModelDetailPane({ option, managers, onBack }: ModelDetailPaneProps) {
       : null;
 
   return (
-    <div
-      className={cn(
-        DETAIL_PANE_HEIGHT_CLASS,
-        "flex w-full flex-col gap-1 overflow-y-auto"
-      )}
-    >
+    <div ref={paneRef} className="flex w-full flex-col gap-1">
       <div className="flex flex-row items-center gap-1 p-1">
         <Button
           icon={SvgChevronLeft}
           prominence="tertiary"
           size="sm"
-          onClick={onBack}
+          aria-label={tCommon("backButton.label")}
+          onClick={() => views.pop()}
         />
         <div className="flex min-w-0 flex-1 flex-row items-baseline justify-between gap-2">
           <Text
@@ -291,32 +284,23 @@ function ModelDetailPane({ option, managers, onBack }: ModelDetailPaneProps) {
           disabled={!temperatureEnabled}
           disabledTooltip={t("unsupportedSetting.tooltip")}
         >
-          <PaneSlider
+          <InputSlider
+            aria-label={t("temperature.row.title")}
             value={displayTemperature}
             min={0}
             max={maxTemperature}
             step={0.01}
+            labels={[
+              t("temperature.deterministic.label"),
+              t("temperature.balanced.label"),
+              t("temperature.creative.label"),
+            ]}
             disabled={!temperatureEnabled}
             onValueChange={setLocalTemperature}
             onValueCommit={(value) =>
               temperatureManager?.updateTemperature(value)
             }
           />
-          <div className="flex flex-row items-center justify-between">
-            {[
-              t("temperature.deterministic.label"),
-              t("temperature.balanced.label"),
-              t("temperature.creative.label"),
-            ].map((label, index) => (
-              <Text
-                key={label}
-                font="figure-small-value"
-                color={index === temperatureAnchor ? "text-04" : "text-02"}
-              >
-                {label}
-              </Text>
-            ))}
-          </div>
         </SettingRow>
       )}
 
@@ -329,67 +313,94 @@ function ModelDetailPane({ option, managers, onBack }: ModelDetailPaneProps) {
           disabled={!reasoningEnabled}
           disabledTooltip={t("unsupportedSetting.tooltip")}
         >
-          <PaneSlider
-            value={localEffortStop}
-            min={0}
-            max={ALL_REASONING_STOPS.length - 1}
-            step={1}
-            disabled={!reasoningEnabled}
-            onValueChange={(value) => setLocalEffortStop(clampStop(value))}
-            onValueCommit={(value) => {
-              const effort = ALL_REASONING_STOPS[clampStop(value)];
-              if (effort) reasoningManager?.updateReasoningEffort(effort);
-            }}
-          />
-          <div className="relative h-4 w-full">
-            {ALL_REASONING_STOPS.map((stop, index) => {
-              const lastStop = ALL_REASONING_STOPS.length - 1;
-              return (
-                <div
-                  key={stop}
-                  className={cn(
-                    "absolute top-0",
-                    // rtl: the Radix slider mirrors, so labels position
-                    // from the inline start and negate their shift.
-                    index === lastStop
-                      ? "-translate-x-full rtl:translate-x-full"
-                      : index > 0 && "-translate-x-1/2 rtl:translate-x-1/2"
-                  )}
-                  style={{ insetInlineStart: `${(index / lastStop) * 100}%` }}
-                >
-                  <Disabled
-                    disabled={
-                      reasoningEnabled &&
-                      (index < minSupportedStop || index > maxSupportedStop)
-                    }
-                    tooltip={
-                      index < minSupportedStop || index > capabilityStop
-                        ? t("unsupportedSetting.tooltip")
-                        : t("adminLimitedSetting.tooltip")
-                    }
-                    tooltipSide="top"
-                  >
-                    <Text
-                      font="figure-small-value"
-                      color={
-                        reasoningEnabled && index === localEffortStop
-                          ? "text-04"
-                          : "text-02"
-                      }
-                      wordWrap="whitespace-nowrap"
-                    >
-                      {reasoningStopLabels[stop]}
-                    </Text>
-                  </Disabled>
-                </div>
-              );
+          <InputSlider
+            aria-label={t("reasoningLevel.row.title")}
+            options={ALL_REASONING_STOPS.map((stop, index) => {
+              const unavailable =
+                index < minSupportedStop || index > maxSupportedStop;
+              return {
+                value: stop,
+                label: reasoningStopLabels[stop],
+                disabled: unavailable,
+                tooltip:
+                  !reasoningEnabled || !unavailable
+                    ? undefined
+                    : index < minSupportedStop || index > capabilityStop
+                      ? t("unsupportedSetting.tooltip")
+                      : t("adminLimitedSetting.tooltip"),
+              };
             })}
-          </div>
+            value={ALL_REASONING_STOPS[localEffortStop] ?? "medium"}
+            disabled={!reasoningEnabled}
+            onValueChange={(effort) =>
+              setLocalEffortStop(clampStop(reasoningStopIndex(effort)))
+            }
+            onValueCommit={(effort) =>
+              reasoningManager?.updateReasoningEffort(effort)
+            }
+          />
         </SettingRow>
       )}
     </div>
   );
 }
+
+function ModelRowSettingsButton({
+  option,
+  disabled,
+  onOpenDetail,
+}: {
+  option: LLMOption;
+  disabled?: boolean;
+  onOpenDetail: (option: LLMOption, views: DropdownViews) => void;
+}) {
+  const t = useTranslations("chat.modelSelector");
+  const views = useDropdownViews();
+  return (
+    <Hoverable.Item group="model-row" variant="appear-on-hover">
+      <Button
+        disabled={disabled}
+        icon={SvgSliders}
+        prominence="tertiary"
+        size="sm"
+        aria-label={t("modelSettingsButton.ariaLabel", {
+          model: option.displayName,
+        })}
+        tooltip={t("modelSettingsButton.tooltip")}
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpenDetail(option, views);
+        }}
+      />
+    </Hoverable.Item>
+  );
+}
+
+function buildDetailView(
+  option: LLMOption,
+  managers: ModelDetailManagers
+): DropdownView {
+  return {
+    key: "detail",
+    // Size the detail pane to its content so it only scrolls when the
+    // viewport itself constrains the dropdown card.
+    maxHeight: "none",
+    items: [
+      {
+        kind: "custom",
+        id: `detail-${llmOptionKey(option)}`,
+        keepOpen: true,
+        render: ({ props }) => (
+          <div {...props}>
+            <ModelDetailPane option={option} managers={managers} />
+          </div>
+        ),
+      },
+    ],
+  };
+}
+
+const EMPTY_SELECTED_VALUES: ReadonlySet<string> = new Set();
 
 export interface ModelSelectorContentProps {
   currentModelName?: string;
@@ -408,7 +419,6 @@ export interface ModelSelectorContentProps {
   onSelect: (option: LLMOption) => void;
   isSelected: (option: LLMOption) => boolean;
   isDisabled?: (option: LLMOption) => boolean;
-  scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
   /** When true, a "Global Default Model" entry is prepended to the list. */
   includeGlobalDefault?: boolean;
   /** The global default label supplied by a host with explicit provider data. */
@@ -416,7 +426,7 @@ export interface ModelSelectorContentProps {
   /** When provided, model rows gain a drill-in settings pane. */
   modelDetail?: ModelDetailManagers;
   /** Opening a model's settings also selects it. Hosts pass their select
-   *  action WITHOUT closing the popover, so the pane stays visible. */
+   *  action WITHOUT closing the dropdown, so the pane stays visible. */
   onDetailSelect?: (option: LLMOption) => void;
 }
 
@@ -430,7 +440,6 @@ export default function ModelSelectorContent({
   onSelect,
   isSelected,
   isDisabled,
-  scrollContainerRef: externalScrollRef,
   includeGlobalDefault = false,
   globalDefaultDisplayName: globalDefaultDisplayNameProp,
   modelDetail,
@@ -455,8 +464,6 @@ export default function ModelSelectorContent({
   const modelPaging =
     providerOptions === undefined ? currentAgentModelPaging : modelPagingProp;
   const [searchQuery, setSearchQuery] = useState("");
-  const internalScrollRef = useRef<HTMLDivElement>(null);
-  const scrollContainerRef = externalScrollRef ?? internalScrollRef;
 
   const providerNames = useProviderNames();
   const llmOptions = useMemo(
@@ -480,94 +487,52 @@ export default function ModelSelectorContent({
     return { ...backing, displayName: t("autoItem.label"), isAuto: true };
   }, [llmOptions, modelRoutingEnabled, routingModelId, t]);
 
-  const filteredOptions = useMemo(() => {
+  const baseOptions = useMemo(() => {
     let result = llmOptions.filter((opt) => !opt.isRouter);
     if (requiresImageInput) {
       result = result.filter((opt) => opt.supportsImageInput);
     }
-    if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
-      result = result.filter(
-        (opt) =>
-          opt.displayName.toLowerCase().includes(query) ||
-          opt.modelName.toLowerCase().includes(query) ||
-          (opt.vendor && opt.vendor.toLowerCase().includes(query))
-      );
-    }
     return result;
-  }, [llmOptions, searchQuery, requiresImageInput]);
+  }, [llmOptions, requiresImageInput]);
 
   const groupedOptions = useMemo(
-    () => groupLlmOptions(filteredOptions),
-    [filteredOptions]
+    () => groupLlmOptions(baseOptions),
+    [baseOptions]
   );
 
-  const defaultGroupKey = useMemo(() => {
-    for (const group of groupedOptions) {
-      if (group.options.some((opt) => isSelected(opt))) {
-        return group.key;
-      }
-    }
-    return groupedOptions[0]?.key ?? "";
-  }, [groupedOptions, isSelected]);
-
-  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(
-    new Set([defaultGroupKey])
-  );
-
-  // Applied once the options first resolve, so a pick that moves the first
-  // selected group does not swap the expanded group while the menu fades out.
-  const defaultGroupAppliedRef = useRef(false);
-  useEffect(() => {
-    if (defaultGroupAppliedRef.current || groupedOptions.length === 0) return;
-    defaultGroupAppliedRef.current = true;
-    setExpandedGroups(new Set([defaultGroupKey]));
-  }, [defaultGroupKey, groupedOptions.length]);
-
-  const isSearching = searchQuery.trim().length > 0;
-
-  const toggleGroup = (key: string) => {
-    if (isSearching) return;
-    setExpandedGroups((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
-
-  const isGroupOpen = (key: string) => isSearching || expandedGroups.has(key);
+  const trimmedQuery = searchQuery.trim();
+  const hasLocalMatch = useMemo(() => {
+    if (!trimmedQuery) return true;
+    const query = trimmedQuery.toLowerCase();
+    return baseOptions.some(
+      (opt) =>
+        opt.displayName.toLowerCase().includes(query) ||
+        opt.modelName.toLowerCase().includes(query) ||
+        (opt.vendor && opt.vendor.toLowerCase().includes(query))
+    );
+  }, [baseOptions, trimmedQuery]);
 
   // A lone group needs no header, and an admin can drop them workspace-wide.
   const showFlatList = hideProviderGrouping || groupedOptions.length === 1;
   const isLoadingMore = !isLoading && (modelPaging?.isLoading ?? false);
-  // A search with no local hit may still be matching on the server.
-  const showEmpty = groupedOptions.length === 0 && !isLoadingMore;
 
-  // Providers whose remaining models scrolling may page in, in display order:
-  // every listed provider in a flat list, only the expanded groups otherwise.
-  // Providers sharing a display name share a group, so each group may hold
-  // several.
   const pageableProviderIds = useMemo(
     () => [
       ...new Set(
-        groupedOptions
-          .filter((group) => showFlatList || expandedGroups.has(group.key))
-          .flatMap((group) =>
-            group.options.flatMap((option) => option.providerId ?? [])
-          )
+        groupedOptions.flatMap((group) =>
+          group.options.flatMap((option) => option.providerId ?? [])
+        )
       ),
     ],
-    [groupedOptions, showFlatList, expandedGroups]
+    [groupedOptions]
   );
 
   // Server search only when nothing loaded matches. The query is remembered so
   // a merged page, which changes `modelPaging`, does not re-run it. A skipped
   // search stays unremembered and retries once the page load settles.
   const lastServerSearchRef = useRef("");
-  const trimmedQuery = searchQuery.trim();
   useEffect(() => {
-    if (!trimmedQuery || !modelPaging?.hasMore || filteredOptions.length > 0) {
+    if (!trimmedQuery || !modelPaging?.hasMore || hasLocalMatch) {
       return;
     }
     if (lastServerSearchRef.current === trimmedQuery) return;
@@ -580,14 +545,11 @@ export default function ModelSelectorContent({
         .catch(console.error);
     }, SERVER_SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(handle);
-  }, [trimmedQuery, modelPaging, filteredOptions]);
+  }, [trimmedQuery, modelPaging, hasLocalMatch]);
 
-  // Scrolling to the bottom pages the expanded providers, or the current
-  // server search's remaining matches. The list container remounts when the
-  // detail pane closes, so the listener re-attaches on that change too.
   const loadNextWindow = useCallback(() => {
     if (!modelPaging || modelPaging.isLoading) return;
-    if (isSearching) {
+    if (trimmedQuery) {
       if (
         lastServerSearchRef.current === trimmedQuery &&
         modelPaging.searchHasMore
@@ -599,39 +561,19 @@ export default function ModelSelectorContent({
     if (modelPaging.hasMore) {
       modelPaging.loadMore(pageableProviderIds).catch(console.error);
     }
-  }, [modelPaging, isSearching, trimmedQuery, pageableProviderIds]);
+  }, [modelPaging, trimmedQuery, pageableProviderIds]);
 
-  useEffect(() => {
-    const container = scrollContainerRef.current;
-    if (!container) return;
-    const onScroll = () => {
-      const remaining =
-        container.scrollHeight - container.scrollTop - container.clientHeight;
-      if (remaining <= LOAD_MORE_THRESHOLD_PX) loadNextWindow();
-    };
-    container.addEventListener("scroll", onScroll);
-    return () => container.removeEventListener("scroll", onScroll);
-  }, [scrollContainerRef, loadNextWindow, detailOption]);
+  const openDetail = useCallback(
+    (option: LLMOption, views: DropdownViews) => {
+      if (!modelDetail) return;
+      onDetailSelect?.(option);
+      setDetailOption(option);
+      views.push(buildDetailView(option, modelDetail));
+    },
+    [modelDetail, onDetailSelect]
+  );
 
-  // A page whose visible rows fit the box never scrolls (hidden or filtered
-  // rows, a short tail), so it keeps loading until the list overflows, up to
-  // a few windows per expansion.
-  const autofillCountRef = useRef(0);
-  const pageableKey = pageableProviderIds.join(",");
-  useEffect(() => {
-    autofillCountRef.current = 0;
-  }, [pageableKey, trimmedQuery]);
-  useEffect(() => {
-    const container = scrollContainerRef.current;
-    if (!container || isLoading || autofillCountRef.current >= AUTOFILL_CAP) {
-      return;
-    }
-    if (container.scrollHeight > container.clientHeight + 1) return;
-    autofillCountRef.current += 1;
-    loadNextWindow();
-  }, [scrollContainerRef, isLoading, loadNextWindow, groupedOptions]);
-
-  const renderModelItem = (option: LLMOption) => {
+  const buildModelRow = (option: LLMOption): DropdownCustom => {
     const selected = isSelected(option);
     const disabled = isDisabled?.(option) ?? false;
 
@@ -642,174 +584,154 @@ export default function ModelSelectorContent({
         ? option.modelName
         : undefined;
 
-    return (
-      <Disabled key={llmOptionKey(option)} disabled={disabled}>
+    const keywords = [
+      option.displayName,
+      option.modelName,
+      ...(option.vendor ? [option.vendor] : []),
+    ];
+
+    return {
+      kind: "custom",
+      id: llmOptionKey(option),
+      selected,
+      disabled,
+      pinned: option.isAuto || undefined,
+      keywords,
+      // Hosts own closing on pick (e.g. sole selected row in add list stays open).
+      keepOpen: true,
+      onActivate: () => onSelect(option),
+      onSecondary: modelDetail
+        ? (views) => openDetail(option, views)
+        : undefined,
+      render: ({ highlighted, props }) => (
         <Hoverable.Root group="model-row">
           <LineItemButton
+            presentational
             font="main-ui-action"
             selectVariant="select-heavy"
             state={selected ? "selected" : "empty"}
+            interaction={highlighted ? "hover" : "rest"}
+            disabled={disabled}
             icon={
               option.isAuto && !selected ? SvgSparkle : selectionIcon(selected)
             }
             title={option.displayName}
             description={description}
-            onClick={() => onSelect(option)}
             rightChildren={
               modelDetail ? (
-                <Hoverable.Item group="model-row" variant="appear-on-hover">
-                  <Button
-                    icon={SvgSliders}
-                    prominence="tertiary"
-                    size="sm"
-                    aria-label={t("modelSettingsButton.ariaLabel", {
-                      model: option.displayName,
-                    })}
-                    tooltip={t("modelSettingsButton.tooltip")}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDetailSelect?.(option);
-                      setDetailOption(option);
-                    }}
-                  />
-                </Hoverable.Item>
+                <ModelRowSettingsButton
+                  option={option}
+                  disabled={disabled}
+                  onOpenDetail={openDetail}
+                />
               ) : null
             }
             rounding={2}
+            {...props}
           />
         </Hoverable.Root>
-      </Disabled>
-    );
+      ),
+    };
   };
 
-  if (detailOption && modelDetail) {
-    return (
-      <ModelDetailPane
-        option={detailOption}
-        managers={modelDetail}
-        onBack={() => setDetailOption(null)}
-      />
-    );
+  const items: DropdownItem[] = [];
+
+  if (includeGlobalDefault && !isLoading) {
+    const selected = isSelected(GLOBAL_DEFAULT_LLM_OPTION);
+    items.push({
+      kind: "custom",
+      id: "global-default",
+      selected,
+      pinned: true,
+      keywords: [
+        GLOBAL_DEFAULT_LLM_OPTION.displayName,
+        ...(globalDefaultDisplayNameProp ? [globalDefaultDisplayNameProp] : []),
+      ],
+      keepOpen: true,
+      onActivate: () => onSelect(GLOBAL_DEFAULT_LLM_OPTION),
+      render: ({ highlighted, props }) => (
+        <LineItemButton
+          presentational
+          font="main-ui-action"
+          selectVariant="select-heavy"
+          state={selected ? "selected" : "empty"}
+          interaction={highlighted ? "hover" : "rest"}
+          icon={selectionIcon(selected)}
+          title={GLOBAL_DEFAULT_LLM_OPTION.displayName}
+          description={globalDefaultDisplayNameProp ?? undefined}
+          rounding={2}
+          {...props}
+        />
+      ),
+    });
   }
 
+  if (autoOption && !requiresImageInput && !isLoading) {
+    items.push(buildModelRow(autoOption));
+  }
+
+  if (!isLoading) {
+    if (showFlatList) {
+      const flatRows = groupedOptions
+        .flatMap((group) => group.options)
+        .map(buildModelRow);
+      if (items.length > 0 && flatRows.length > 0) {
+        items.push({ kind: "group", items: flatRows });
+      } else {
+        items.push(...flatRows);
+      }
+    } else {
+      for (const group of groupedOptions) {
+        items.push({
+          kind: "group",
+          title: group.displayName,
+          foldable: true,
+          items: group.options.map(buildModelRow),
+        });
+      }
+    }
+  }
+
+  if (isLoadingMore) {
+    items.push({
+      kind: "custom",
+      id: "loading-more",
+      disabled: true,
+      pinned: true,
+      render: ({ props }) => (
+        <div {...props} className="px-2 py-1">
+          <Text as="p" font="secondary-body" color="text-03">
+            {t("list.loadingMore.text")}
+          </Text>
+        </div>
+      ),
+    });
+  }
+
+  const views = useMemo<Record<string, DropdownView> | undefined>(() => {
+    if (!detailOption) return undefined;
+    // Keep the key registered when a setting withdraws the last control:
+    // otherwise Opal shows the pushed view, whose controls still write.
+    return { detail: buildDetailView(detailOption, modelDetail ?? {}) };
+  }, [detailOption, modelDetail]);
+
   return (
-    <Section gap={2}>
-      <InputTypeIn
-        icon="search"
-        variant="internal"
-        value={searchQuery}
-        onChange={(e) => setSearchQuery(e.target.value)}
-        placeholder={t("searchInput.placeholder")}
-      />
-
-      <PopoverMenu scrollContainerRef={scrollContainerRef}>
-        {[
-          ...(includeGlobalDefault && !isLoading
-            ? [
-                <LineItemButton
-                  font="main-ui-action"
-                  key="global-default"
-                  selectVariant="select-heavy"
-                  state={
-                    isSelected(GLOBAL_DEFAULT_LLM_OPTION) ? "selected" : "empty"
-                  }
-                  icon={selectionIcon(isSelected(GLOBAL_DEFAULT_LLM_OPTION))}
-                  title={GLOBAL_DEFAULT_LLM_OPTION.displayName}
-                  description={globalDefaultDisplayNameProp ?? undefined}
-                  onClick={() => onSelect(GLOBAL_DEFAULT_LLM_OPTION)}
-                  rounding={2}
-                />,
-              ]
-            : []),
-          ...(autoOption && !requiresImageInput && !isLoading
-            ? [renderModelItem(autoOption)]
-            : []),
-          null,
-          ...(isLoading
-            ? [
-                <Text key="loading" font="secondary-body" color="text-03">
-                  {t("list.loading.text")}
-                </Text>,
-              ]
-            : showEmpty
-              ? [
-                  <Text key="empty" font="secondary-body" color="text-03">
-                    {t("list.empty.text")}
-                  </Text>,
-                ]
-              : showFlatList
-                ? [
-                    <Section key="flat" gap={1} alignItems="stretch">
-                      {groupedOptions
-                        .flatMap((group) => group.options)
-                        .map(renderModelItem)}
-                    </Section>,
-                  ]
-                : groupedOptions.flatMap((group, groupIndex) => {
-                    const open = isGroupOpen(group.key);
-                    const collapsible = (
-                      <Collapsible.Root
-                        key={group.key}
-                        open={open}
-                        onOpenChange={() => toggleGroup(group.key)}
-                      >
-                        <Collapsible.Trigger asChild>
-                          <Interactive.Stateless prominence="tertiary">
-                            <Interactive.Container
-                              size="fit"
-                              rounding={2}
-                              width="full"
-                            >
-                              <div className="ps-2 pe-1 py-1 w-full rounded-08 bg-background-tint-01">
-                                <ContentAction
-                                  font="secondary-body"
-                                  titleColor="text-03"
-                                  icon={group.Icon}
-                                  title={group.displayName}
-                                  padding={0}
-                                  rightChildren={
-                                    <Section>
-                                      <Button
-                                        icon={(props) => (
-                                          <SvgChevronRight
-                                            {...props}
-                                            className={cn(
-                                              "transition-all",
-                                              open && "rotate-90",
-                                              props.className
-                                            )}
-                                          />
-                                        )}
-                                        prominence="tertiary"
-                                        size="sm"
-                                      />
-                                    </Section>
-                                  }
-                                  center
-                                />
-                              </div>
-                            </Interactive.Container>
-                          </Interactive.Stateless>
-                        </Collapsible.Trigger>
-
-                        <Collapsible.Content paddingTop={1}>
-                          <Section gap={1} alignItems="stretch">
-                            {group.options.map(renderModelItem)}
-                          </Section>
-                        </Collapsible.Content>
-                      </Collapsible.Root>
-                    );
-                    return groupIndex > 0 ? [null, collapsible] : [collapsible];
-                  })),
-          ...(isLoadingMore
-            ? [
-                <Text key="loading-more" font="secondary-body" color="text-03">
-                  {t("list.loadingMore.text")}
-                </Text>,
-              ]
-            : []),
-        ]}
-      </PopoverMenu>
-    </Section>
+    <Dropdown.Data
+      label={t("searchInput.placeholder")}
+      items={items}
+      values={EMPTY_SELECTED_VALUES}
+      closeOnSelect={false}
+      onSelect={() => {}}
+      search={{
+        placeholder: t("searchInput.placeholder"),
+        onChange: setSearchQuery,
+        "data-testid": "model-selector-search",
+      }}
+      maxHeight={LIST_MAX_HEIGHT}
+      emptyText={isLoading ? t("list.loading.text") : t("list.empty.text")}
+      noMatchText={t("list.empty.text")}
+      onReachEnd={modelPaging ? loadNextWindow : undefined}
+      views={views}
+    />
   );
 }

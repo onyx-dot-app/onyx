@@ -1,6 +1,6 @@
 """Tests for Slack bot gating and seat limit enforcement."""
 
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -45,15 +45,16 @@ def _make_license_metadata(
 def _ee_side_effect(
     is_gated: bool = False,
     metadata: Any = None,
-) -> list:
-    """Build fetch_ee_implementation_or_noop side_effect for gating tests.
-
-    Returns callables for: [is_tenant_gated, get_cached_license_metadata].
-    """
-    return [
-        lambda *_a, **_kw: is_gated,
-        lambda *_a, **_kw: metadata,
-    ]
+    read_only: bool = False,
+) -> Callable[[str, str, Any], Callable[..., Any]]:
+    """Build fetch_ee_implementation_or_noop side_effect for gating tests: the
+    implementation each looked-up function name resolves to."""
+    impls: dict[str, Callable[..., Any]] = {
+        "is_tenant_gated": lambda *_a, **_kw: is_gated,
+        "get_cached_license_metadata": lambda *_a, **_kw: metadata,
+        "is_tenant_read_only": lambda *_a, **_kw: read_only,
+    }
+    return lambda _module, name, _default: impls[name]
 
 
 def _make_message_info(email: str = "user@test.com") -> MagicMock:
@@ -110,6 +111,11 @@ class TestCheckTenantGated:
         with patch(f"{_LISTENER}.get_current_tenant_id", return_value="public"):
             yield
 
+    @pytest.fixture(autouse=True)
+    def _patch_bot_enabled(self) -> Any:
+        with patch(f"{_LISTENER}._slack_bot_enabled", return_value=True) as mock:
+            yield mock
+
     def _call(
         self,
         _mock_fetch_ee: MagicMock,
@@ -144,6 +150,96 @@ class TestCheckTenantGated:
         assert result is True
         mock_respond.assert_called_once()
         assert "subscription has expired" in mock_respond.call_args[1]["text"]
+
+    @patch(f"{_LISTENER}.respond_in_thread_or_channel")
+    @patch(f"{_LISTENER}.fetch_ee_implementation_or_noop")
+    def test_read_only_playground_blocks_with_its_own_notice(
+        self, mock_fetch_ee: MagicMock, mock_respond: MagicMock
+    ) -> None:
+        mock_fetch_ee.side_effect = _ee_side_effect(read_only=True)
+
+        with patch(f"{_LISTENER}.IS_PLAYGROUND", True):
+            result, _ = self._call(
+                mock_fetch_ee, event={"type": "app_mention", "channel": "C1", "ts": "1"}
+            )
+
+        assert result is True
+        mock_respond.assert_called_once()
+        assert "playground trial has ended" in mock_respond.call_args[1]["text"]
+
+    @pytest.mark.parametrize(
+        "event,notified",
+        [
+            ({"type": "app_mention", "channel": "C123", "ts": "1"}, True),
+            (
+                {"type": "message", "channel": "D123", "channel_type": "im", "ts": "1"},
+                True,
+            ),
+            (
+                {
+                    "type": "message",
+                    "channel": "C123",
+                    "channel_type": "channel",
+                    "ts": "1",
+                },
+                False,
+            ),
+        ],
+        ids=["mention", "direct message", "channel chatter"],
+    )
+    @patch(f"{_LISTENER}.respond_in_thread_or_channel")
+    @patch(f"{_LISTENER}.fetch_ee_implementation_or_noop")
+    def test_read_only_notice_only_for_messages_to_the_bot(
+        self,
+        mock_fetch_ee: MagicMock,
+        mock_respond: MagicMock,
+        event: dict,
+        notified: bool,
+    ) -> None:
+        mock_fetch_ee.side_effect = _ee_side_effect(read_only=True)
+
+        with patch(f"{_LISTENER}.IS_PLAYGROUND", True):
+            result, _ = self._call(mock_fetch_ee, event=event)
+
+        assert result is True
+        assert mock_respond.called is notified
+
+    @patch(f"{_LISTENER}.respond_in_thread_or_channel")
+    @patch(f"{_LISTENER}.fetch_ee_implementation_or_noop")
+    def test_a_disabled_bot_stays_silent_in_the_read_only_week(
+        self,
+        mock_fetch_ee: MagicMock,
+        mock_respond: MagicMock,
+        _patch_bot_enabled: MagicMock,
+    ) -> None:
+        mock_fetch_ee.side_effect = _ee_side_effect(read_only=True)
+        _patch_bot_enabled.return_value = False
+
+        with patch(f"{_LISTENER}.IS_PLAYGROUND", True):
+            result, _ = self._call(
+                mock_fetch_ee, event={"type": "app_mention", "channel": "C1", "ts": "1"}
+            )
+
+        assert result is True
+        mock_respond.assert_not_called()
+
+    @patch(f"{_LISTENER}.respond_in_thread_or_channel")
+    @patch(f"{_LISTENER}.fetch_ee_implementation_or_noop")
+    def test_read_only_notice_answers_a_slash_command(
+        self, mock_fetch_ee: MagicMock, mock_respond: MagicMock
+    ) -> None:
+        from onyx.onyxbot.slack.listener import _check_tenant_gated
+
+        mock_fetch_ee.side_effect = _ee_side_effect(read_only=True)
+        client = MagicMock()
+        request = _make_socket_request(req_type="slash_commands")
+        request.payload["user_id"] = "U42"
+        with patch(f"{_LISTENER}.IS_PLAYGROUND", True):
+            blocked = _check_tenant_gated(client, request)
+
+        assert blocked is True
+        # Only the user who ran the command sees the reply.
+        assert mock_respond.call_args.kwargs["receiver_ids"] == ["U42"]
 
     @patch(f"{_LISTENER}.respond_in_thread_or_channel")
     @patch(f"{_LISTENER}.fetch_ee_implementation_or_noop")

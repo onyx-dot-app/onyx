@@ -111,8 +111,6 @@ SLACK_PERMISSION_DOC_SYNC_FREQUENCY = int(
     os.environ.get("SLACK_PERMISSION_DOC_SYNC_FREQUENCY") or 5 * 60
 )
 
-NUM_PERMISSION_WORKERS = int(os.environ.get("NUM_PERMISSION_WORKERS") or 2)
-
 
 #####
 # Teams
@@ -173,6 +171,14 @@ LINEAR_PERMISSION_GROUP_SYNC_FREQUENCY = int(
 LINEAR_PERMISSION_DOC_SYNC_FREQUENCY = int(
     os.environ.get("LINEAR_PERMISSION_DOC_SYNC_FREQUENCY") or 60 * 60
 )
+
+#####
+# DealCloud
+#####
+
+# In seconds. A doc sync lists every entry id in scope, and a group sync reads
+# every user group.
+DEALCLOUD_PERMISSION_SYNC_FREQUENCY = 30 * 60
 
 #####
 # YouTrack
@@ -303,6 +309,8 @@ MARKETING_POSTHOG_API_KEY = os.environ.get("MARKETING_POSTHOG_API_KEY")
 HUBSPOT_TRACKING_URL = os.environ.get("HUBSPOT_TRACKING_URL")
 
 GATED_TENANTS_KEY = "gated_tenants"
+# Playground tenants in the read-only week after their trial.
+READ_ONLY_TENANTS_KEY = "read_only_tenants"
 
 # Cloud deletes a gated tenant only when its last chat message or Craft session
 # is older than this many days, or it has never had one.

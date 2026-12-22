@@ -156,15 +156,14 @@ test.describe("Appearance Theme Settings @exclusive", () => {
 
     const saveButton = page.getByRole("button", { name: "Apply Changes" });
     await expect(saveButton).toBeEnabled();
-    await saveButton.click();
-
-    const response = await page.waitForResponse(
+    const saved = page.waitForResponse(
       (r) =>
         r.url().includes("/api/admin/enterprise-settings") &&
         r.request().method() === "PUT",
       { timeout: 10000 }
     );
-    expect(response.status()).toBe(200);
+    await saveButton.click();
+    expect((await saved).status()).toBe(200);
 
     await expect(page.getByText(/successfully/i)).toBeVisible({
       timeout: 5000,
@@ -264,10 +263,10 @@ test.describe("Appearance Theme Settings @exclusive", () => {
       TEST_VALUES.customHelpLinkLabel
     );
 
-    await themePage.clickSave();
     await themePage.expectValidationMessage(
       "URL is required when a label is set"
     );
+    await themePage.expectSaveDisabled();
 
     // Clean up: clear the orphan label before afterEach runs
     await themePage.clearCustomHelpLinkLabel();

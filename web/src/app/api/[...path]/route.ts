@@ -1,3 +1,4 @@
+import { isFixtureRoute } from "@/lib/dev/fixtureIds";
 import {
   INTERNAL_URL,
   SERVER_SIDE_ONLY__AUTH_COOKIE_NAME,
@@ -78,6 +79,16 @@ async function handleRequest(request: NextRequest, path: string[]) {
           "This API is only available in development mode. In production, something else (e.g. nginx) should handle this.",
       },
       { status: 404 }
+    );
+  }
+
+  if (process.env.NODE_ENV === "development" && isFixtureRoute(path)) {
+    if (path.join("/") === "chat/file/dev-file-4" && request.method === "GET")
+      return NextResponse.redirect(new URL("/logo-dark.png", request.url));
+    const { fixtureResponse } = await import("@/lib/dev/fixtureRoutes");
+    return fixtureResponse(
+      "/api/" + path.join("/") + request.nextUrl.search,
+      request.method
     );
   }
 

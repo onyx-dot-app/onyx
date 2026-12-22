@@ -103,8 +103,8 @@ def explicit_cache_breakpoints(
     step. Tool output takes the marker on an ``input_text`` part; user content
     must stay chat-completions ``text``, which the patched Responses bridge
     converts with its marker
-    (`_patch_responses_bridge_keeps_breakpoints`). System messages become
-    ``instructions`` and assistant output does not accept a marker.
+    (`_patch_responses_bridge_keeps_breakpoints`). The leading system message shares the
+    first marked prefix. Assistant output does not accept a marker.
     """
     result = without_cache_breakpoint_flags(messages)
     marked = False
@@ -115,7 +115,10 @@ def explicit_cache_breakpoints(
             marked_content: JsonValue | None = [
                 _marked_text({"type": "input_text", "text": content})
             ]
-        elif role == "user" and original.get(CACHE_BREAKPOINT_FLAG) is True:
+        elif role == "tool" or (
+            role == "user" and original.get(CACHE_BREAKPOINT_FLAG) is True
+        ):
+            # A tool result with images converts like user content.
             marked_content = _marked_user_content(content)
         else:
             continue
@@ -123,7 +126,16 @@ def explicit_cache_breakpoints(
             continue
         result[index] = {**message, "content": marked_content}
         marked = True
-    return result, dict(EXPLICIT_CACHE_MODE) if marked else None
+    if not marked:
+        return result, None
+
+    # LiteLLM moves a string system prompt to top-level instructions, which
+    # GPT-6.2+ appends after all cache breakpoints. A text part stays in input.
+    first = result[0]
+    prompt = first.get("content")
+    if first.get("role") == "system" and isinstance(prompt, str) and prompt:
+        result[0] = {**first, "content": [{"type": "text", "text": prompt}]}
+    return result, dict(EXPLICIT_CACHE_MODE)
 
 
 def _mark_user_messages(

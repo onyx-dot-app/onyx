@@ -35,6 +35,11 @@ from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.microvm.configs import HARNESS_SANDBOX_ENABLED
 from onyx.oauth_provider.config import OAUTH_PROVIDER_SETTINGS
 from onyx.server.features.notifications.models import NotificationResponse
+from onyx.server.features.playground_trial.trial_settings import (
+    SALES_CAL_LINK,
+    SALES_EMAIL_ENABLED,
+    trial_dates,
+)
 from onyx.server.manage.llm.provider_cache import invalidate_provider_listing_cache
 from onyx.server.playground import (
     PLAYGROUND_RESTRICTED_MESSAGE,
@@ -46,6 +51,7 @@ from onyx.server.settings.build_info import get_build_info
 from onyx.server.settings.models import (
     DEFAULT_FILE_TOKEN_COUNT_THRESHOLD_K_NO_VECTOR_DB,
     DEFAULT_FILE_TOKEN_COUNT_THRESHOLD_K_VECTOR_DB,
+    DERIVED_SETTINGS_FIELDS,
     Settings,
     Tier,
     UserSettings,
@@ -98,7 +104,7 @@ def admin_patch_settings(
         merged = existing.model_copy(
             update={
                 field: getattr(settings, field)  # ods: ignore[getattr]
-                for field in settings.model_fields_set
+                for field in settings.model_fields_set - DERIVED_SETTINGS_FIELDS
             }
         )
 
@@ -134,15 +140,14 @@ def admin_patch_settings(
                 + PLAYGROUND_RESTRICTED_MESSAGE,
             )
 
-        # Search Mode is Business+, Chat Retention is Enterprise-only. Same error
-        # code (FEATURE_NOT_AVAILABLE / 402) the tier_gate middleware uses, so the
-        # FE has one shape to handle for tier-rejected writes.
+        # Same error code (FEATURE_NOT_AVAILABLE / 402) the tier_gate middleware
+        # uses, so the FE has one shape to handle for tier-rejected writes.
         if merged.search_ui_enabled != existing.search_ui_enabled and not tier_at_least(
-            current_tier, Tier.BUSINESS
+            current_tier, Tier.ENTERPRISE
         ):
             raise OnyxError(
                 OnyxErrorCode.FEATURE_NOT_AVAILABLE,
-                "Search Mode requires the Business or Enterprise plan.",
+                "Search Mode requires the Enterprise plan.",
             )
         if (
             merged.maximum_chat_retention_days != existing.maximum_chat_retention_days
@@ -152,14 +157,14 @@ def admin_patch_settings(
                 OnyxErrorCode.FEATURE_NOT_AVAILABLE,
                 "Chat history retention requires the Enterprise plan.",
             )
-        # The LLM gateway is Business+; keep the write gate aligned with the
-        # tier_gate middleware that rejects /api/gateway calls below it.
+        # Keep the write gate aligned with the tier_gate middleware that rejects
+        # /api/gateway calls below the tier.
         if merged.llm_gateway_enabled != existing.llm_gateway_enabled and (
-            not tier_at_least(current_tier, Tier.BUSINESS)
+            not tier_at_least(current_tier, Tier.ENTERPRISE)
         ):
             raise OnyxError(
                 OnyxErrorCode.FEATURE_NOT_AVAILABLE,
-                "The LLM gateway requires the Business or Enterprise plan.",
+                "The LLM gateway requires the Enterprise plan.",
             )
 
         routing_id = merged.model_routing_model_configuration_id
@@ -195,7 +200,9 @@ def admin_patch_settings(
         # Read back rather than returning `merged`, so the response matches what
         # the next GET reports: the store clamps some values and env vars
         # override others. Saves every caller a second round trip.
-        return load_settings(raise_on_error=True)
+        return load_settings(raise_on_error=True).model_copy(
+            update={"tier": current_tier}
+        )
 
 
 def apply_license_status_to_settings(settings: Settings) -> Settings:
@@ -213,6 +220,7 @@ def fetch_settings(
     """Settings and notifications are stuffed into this single endpoint to reduce number of
     Postgres calls"""
     general_settings = load_settings()
+    playground_dates = trial_dates()
     settings_notifications = get_settings_notifications(user, db_session)
 
     try:
@@ -232,6 +240,7 @@ def fetch_settings(
     resolved_tier = (
         general_settings.tier if global_version.is_ee_version() else Tier.COMMUNITY
     )
+    general_settings = general_settings.model_copy(update={"tier": resolved_tier})
 
     build_info = get_build_info()
     return UserSettings(
@@ -254,6 +263,10 @@ def fetch_settings(
         hooks_enabled=not MULTI_TENANT,
         is_playground=IS_PLAYGROUND,
         playground_restrictions=playground_restrictions(),
+        playground_trial_end=playground_dates.end,
+        playground_delete_at=playground_dates.delete_at,
+        playground_sales_cal_link=SALES_CAL_LINK,
+        playground_sales_email_enabled=SALES_EMAIL_ENABLED,
         version=onyx_version,
         commit=build_info.commit,
         commit_date=build_info.commit_date,

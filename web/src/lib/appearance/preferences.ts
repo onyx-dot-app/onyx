@@ -11,6 +11,13 @@
  * `user_preferences` column defaults.
  */
 
+import {
+  MAX_CONTRAST,
+  MIN_CONTRAST,
+  hexColorOrNull,
+  type ThemeColors,
+} from "@/lib/settings/themeColors";
+
 export const INTERFACE_FONTS = [
   "default",
   "system",
@@ -20,7 +27,7 @@ export const INTERFACE_FONTS = [
 export type InterfaceFont = (typeof INTERFACE_FONTS)[number];
 
 /** `match` follows the interface font; `default` keeps the default font. */
-export const RESPONSE_FONTS = ["match", "default"] as const;
+export const RESPONSE_FONTS = ["match", "default", "serif"] as const;
 export type ResponseFont = (typeof RESPONSE_FONTS)[number];
 
 /** `system` follows the OS reduced-motion setting; `reduced` always reduces. */
@@ -31,7 +38,7 @@ export type Motion = (typeof MOTIONS)[number];
 export const POPUP_DISMISSALS = ["auto_dismiss", "stay_on_screen"] as const;
 export type PopupDismissal = (typeof POPUP_DISMISSALS)[number];
 
-/** The preferences the appearance cookie carries for the first paint. */
+/** The fonts and motion the appearance cookie carries for the first paint. */
 export interface AppearancePreferences {
   interface_font: InterfaceFont;
   response_font: ResponseFont;
@@ -61,9 +68,9 @@ export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettings = {
 };
 
 /**
- * Set by the backend when the user saves an appearance preference and on
- * GET /me, so the server layout renders the saved fonts and motion on first
- * paint.
+ * Set by the backend when the user saves an appearance preference or theme
+ * colors and on GET /me, so the server layout renders the saved fonts, motion
+ * and theme colors on first paint.
  * Name must match APPEARANCE_COOKIE_NAME in backend/onyx/configs/constants.py.
  */
 export const APPEARANCE_COOKIE_NAME = "onyx_appearance";
@@ -87,6 +94,26 @@ export function parseAppearanceCookie(
     motion:
       MOTIONS.find((motion) => motion === fields.get("motion")) ??
       DEFAULT_APPEARANCE_PREFERENCES.motion,
+  };
+}
+
+/** A missing or invalid value is null, so it follows the workspace theme. */
+export function parseThemeColorsCookie(
+  cookie: string | undefined
+): ThemeColors {
+  const fields = new URLSearchParams(cookie);
+  const rawContrast = fields.get("theme_contrast");
+  const contrast = rawContrast === null ? null : Number(rawContrast);
+  return {
+    base: hexColorOrNull(fields.get("theme_base_color")),
+    accent: hexColorOrNull(fields.get("theme_accent_color")),
+    contrast:
+      contrast !== null &&
+      Number.isInteger(contrast) &&
+      contrast >= MIN_CONTRAST &&
+      contrast <= MAX_CONTRAST
+        ? contrast
+        : null,
   };
 }
 

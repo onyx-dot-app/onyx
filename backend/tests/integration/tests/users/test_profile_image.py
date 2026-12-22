@@ -8,7 +8,7 @@ import io
 from collections.abc import Callable
 from uuid import UUID
 
-import httpx
+import httpx2
 from PIL import Image
 
 from onyx.configs.constants import ANONYMOUS_USER_UUID
@@ -33,7 +33,7 @@ def _image_bytes(image_format: str, size: tuple[int, int] = (800, 600)) -> bytes
     return buffer.getvalue()
 
 
-def _upload(user: DATestUser, body: bytes, filename: str = "me.png") -> httpx.Response:
+def _upload(user: DATestUser, body: bytes, filename: str = "me.png") -> httpx2.Response:
     return client.post(
         f"{API_SERVER_URL}/user/profile-image",
         files={"file": (filename, io.BytesIO(body), "image/png")},
@@ -47,7 +47,7 @@ def _me(user: DATestUser) -> dict:
     return response.json()
 
 
-def _fetch_photo(viewer: DATestUser, owner_id: str) -> httpx.Response:
+def _fetch_photo(viewer: DATestUser, owner_id: str) -> httpx2.Response:
     return client.get(
         f"{API_SERVER_URL}/user/{owner_id}/profile-image", headers=viewer.headers
     )

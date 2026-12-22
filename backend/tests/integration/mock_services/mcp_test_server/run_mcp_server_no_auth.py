@@ -18,7 +18,9 @@ def hello(name: str) -> str:
     return f"Hello, {name}!"
 
 
-@mcp.tool
+# No output schema, so FastMCP sends only the JSON text and no
+# structuredContent wrapper.
+@mcp.tool(output_schema=None)
 def get_ticket(ticket_id: int) -> str:
     """Get a ticket. Returns JSON text, as many MCP servers do."""
     return json.dumps(
@@ -37,7 +39,7 @@ def echo_meta() -> str:
     """Return the MCP _meta of the call, for tests of what Onyx sends in it."""
     request_context = get_context().request_context
     meta = None if request_context is None else request_context.meta
-    return json.dumps({} if meta is None else meta.model_dump(exclude_none=True))
+    return json.dumps({} if meta is None else dict(meta))
 
 
 # A held call fails after this time if the test never releases it.

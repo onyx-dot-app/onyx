@@ -10,17 +10,19 @@ import pytest
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
-from httpx import Response
+from httpx2 import Response
 
 from ee.onyx.server.enterprise_settings import api as enterprise_settings_api
 from ee.onyx.server.features.hooks import api as hooks_api
 from ee.onyx.server.log_export import api as log_export_api
 from ee.onyx.server.manage import standard_answer
+from ee.onyx.server.spending_limits import api as spending_limits_api
 from ee.onyx.server.tenants import anonymous_users_api
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import register_onyx_exception_handlers
 from onyx.server import playground
 from onyx.server.api_key import api as api_key_api
+from onyx.server.features.usage import api as usage_api
 from onyx.server.manage import search_settings
 from onyx.server.manage.embedding import api as embedding_api
 from onyx.server.manage.image_generation import api as image_generation_api
@@ -253,6 +255,16 @@ ROUTER_FEATURES = [
         log_export_api.router, PlaygroundRestrictedFeature.LOG_EXPORT, id="export"
     ),
     pytest.param(hooks_api.router, PlaygroundRestrictedFeature.HOOKS, id="hooks"),
+    pytest.param(
+        spending_limits_api.router,
+        PlaygroundRestrictedFeature.SPENDING_LIMITS,
+        id="spending-limits",
+    ),
+    pytest.param(
+        usage_api.router,
+        PlaygroundRestrictedFeature.LLM_PROVIDERS,
+        id="cost-overrides",
+    ),
 ]
 
 
@@ -283,6 +295,17 @@ def test_anonymous_user_path_write_has_a_feature_and_the_read_does_not() -> None
     assert _route_features(read) == []
 
 
+def test_usage_reset_is_restricted_and_usage_reads_are_not() -> None:
+    """Clearing usage would also clear what the playground's limits count; the
+    Usage page's reads stay open."""
+    reset = _route(usage_api.admin_usage_router, "/admin/usage/reset", "POST")
+    system = _route(usage_api.admin_usage_router, "/admin/usage/system", "GET")
+
+    assert _route_features(reset) == [PlaygroundRestrictedFeature.SPENDING_LIMITS]
+    assert _route_features(system) == []
+    assert _router_features(usage_api.admin_usage_router) == []
+
+
 def test_personal_access_tokens_have_no_restriction() -> None:
     """Personal tokens stay on: only service-account keys are off."""
     assert _router_features(pat_api.router) == []
@@ -300,4 +323,21 @@ def test_anonymous_login_check_follows_the_restriction(
     monkeypatch.setattr("onyx.cache.factory.get_cache_backend", lambda **_k: cache)
     monkeypatch.setattr(playground, "IS_PLAYGROUND", playground_on)
 
-    assert users.anonymous_user_enabled() is not playground_on
+    assert users.anonymous_user_enabled(tenant_id="tenant_dev") is not playground_on
+
+
+def test_missing_anonymous_workspace_never_reads_the_current_workspace(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from onyx.auth import users
+    from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
+
+    cache = MagicMock()
+    monkeypatch.setattr("onyx.cache.factory.get_cache_backend", cache)
+    monkeypatch.setattr(playground, "IS_PLAYGROUND", False)
+    token = CURRENT_TENANT_ID_CONTEXTVAR.set("tenant_dev")
+    try:
+        assert not users.anonymous_user_enabled(tenant_id=None)
+        cache.assert_not_called()
+    finally:
+        CURRENT_TENANT_ID_CONTEXTVAR.reset(token)

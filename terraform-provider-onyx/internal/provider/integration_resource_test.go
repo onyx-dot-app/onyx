@@ -39,7 +39,7 @@ func testAccIntegrationMCPServer() (url, apiKey string) {
 
 const integrationLiteralHeader = "literal-team-header-value"
 
-func testAccIntegrationMCPConfig(name, description, policy string, enabled bool, version int) string {
+func testAccIntegrationMCPConfig(name, description, availability string, version int) string {
 	serverURL, apiKey := testAccIntegrationMCPServer()
 	return fmt.Sprintf(`
 resource "onyx_integration" "test" {
@@ -51,10 +51,9 @@ resource "onyx_integration" "test" {
   header_template                     = { Authorization = "Bearer {api_key}", "X-Team" = %q }
   organization_credentials_wo         = { api_key = %q }
   organization_credentials_wo_version = %d
-  installation_policy                 = %q
-  enabled                             = %t
+  availability                        = %q
 }
-`, name, description, serverURL, integrationLiteralHeader, apiKey, version, policy, enabled)
+`, name, description, serverURL, integrationLiteralHeader, apiKey, version, availability)
 }
 
 func TestAccIntegrationResource(t *testing.T) {
@@ -74,24 +73,23 @@ resource "onyx_integration" "test" {
 		CheckDestroy:             testAccCheckIntegrationDestroyed(t),
 		Steps: []resource.TestStep{
 			{
-				// Onyx creates an integration on and AVAILABLE, so a create
-				// must send the configured switch and install setting.
-				Config: testAccIntegrationMCPConfig(name, "Weather tools", "DEFAULT", false, 1),
+				// Onyx makes an integration available when the create does
+				// not say otherwise, so a create must send the availability.
+				Config: testAccIntegrationMCPConfig(name, "Weather tools", "off", 1),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("onyx_integration.test", "id"),
 					resource.TestCheckResourceAttr("onyx_integration.test", "kind", "mcp"),
 					resource.TestCheckResourceAttr("onyx_integration.test", "transport", "STREAMABLE_HTTP"),
-					resource.TestCheckResourceAttr("onyx_integration.test", "installation_policy", "DEFAULT"),
-					resource.TestCheckResourceAttr("onyx_integration.test", "enabled", "false"),
+					resource.TestCheckResourceAttr("onyx_integration.test", "availability", "off"),
 					resource.TestCheckResourceAttr("onyx_integration.test", "header_template.Authorization", "Bearer {api_key}"),
 					resource.TestCheckResourceAttr("onyx_integration.test", "header_template.X-Team", integrationLiteralHeader),
 					resource.TestCheckNoResourceAttr("onyx_integration.test", "organization_credentials_wo.%"),
 				),
 			},
 			{
-				// The switch, the install setting and the credentials use
-				// separate routes, so an update must reach each of them.
-				Config: testAccIntegrationMCPConfig(name, "Forecasts", "REQUIRED", true, 2),
+				// The availability and the credentials use separate routes, so
+				// an update must reach each of them.
+				Config: testAccIntegrationMCPConfig(name, "Forecasts", "required", 2),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{
 						plancheck.ExpectResourceAction("onyx_integration.test", plancheck.ResourceActionUpdate),
@@ -99,8 +97,7 @@ resource "onyx_integration" "test" {
 				},
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("onyx_integration.test", "description", "Forecasts"),
-					resource.TestCheckResourceAttr("onyx_integration.test", "installation_policy", "REQUIRED"),
-					resource.TestCheckResourceAttr("onyx_integration.test", "enabled", "true"),
+					resource.TestCheckResourceAttr("onyx_integration.test", "availability", "required"),
 					testAccCheckIntegrationConnected(t, "onyx_integration.test"),
 				),
 			},
@@ -160,9 +157,8 @@ resource "onyx_integration" "test" {
 				PreConfig: func() {
 					document := integrationOpenAPIDocument
 					created, err := testAccClient(t).CreateIntegration(context.Background(), client.IntegrationCreate{
-						ForOrganization: true,
-						Name:            name,
-						AuthMode:        "none",
+						Name:     name,
+						AuthMode: "none",
 						Config: client.IntegrationConfig{
 							Shape:           client.IntegrationShapeOpenAPI,
 							OpenAPIDocument: &document,
@@ -266,11 +262,11 @@ func testAccCheckIntegrationDestroyed(t *testing.T) resource.TestCheckFunc {
 	}
 }
 
-// A private integration is published in place by its install setting. Each
-// user connects, so Onyx does not call the server on create.
-func TestAccIntegrationResourcePrivate(t *testing.T) {
+// An integration that starts off is made available in place. Each user
+// connects, so Onyx does not call the server on create.
+func TestAccIntegrationResourceOff(t *testing.T) {
 	name := acctest.RandomWithPrefix("tf-acc-integration")
-	config := func(policy string) string {
+	config := func(availability string) string {
 		return fmt.Sprintf(`
 resource "onyx_integration" "test" {
   name                = %q
@@ -278,9 +274,9 @@ resource "onyx_integration" "test" {
   auth_mode           = "individual"
   auth_method         = "api_key"
   header_template     = { Authorization = "Bearer {api_key}" }
-  installation_policy = %q
+  availability        = %q
 }
-`, name, mcpServerURL, policy)
+`, name, mcpServerURL, availability)
 	}
 
 	resource.Test(t, resource.TestCase{
@@ -291,21 +287,21 @@ resource "onyx_integration" "test" {
 			{
 				// The resource cannot send OAuth client settings, so Onyx
 				// would refuse the integration after the plan.
-				Config:      strings.Replace(config("NOT_AVAILABLE"), `"api_key"`, `"oauth2"`, 1),
+				Config:      strings.Replace(config("off"), `"api_key"`, `"oauth2"`, 1),
 				ExpectError: regexp.MustCompile(`value must be one of`),
 			},
 			{
-				Config: config("NOT_AVAILABLE"),
-				Check:  resource.TestCheckResourceAttr("onyx_integration.test", "installation_policy", "NOT_AVAILABLE"),
+				Config: config("off"),
+				Check:  resource.TestCheckResourceAttr("onyx_integration.test", "availability", "off"),
 			},
 			{
-				Config: config("AVAILABLE"),
+				Config: config("available"),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{
 						plancheck.ExpectResourceAction("onyx_integration.test", plancheck.ResourceActionUpdate),
 					},
 				},
-				Check: resource.TestCheckResourceAttr("onyx_integration.test", "installation_policy", "AVAILABLE"),
+				Check: resource.TestCheckResourceAttr("onyx_integration.test", "availability", "available"),
 			},
 		},
 	})

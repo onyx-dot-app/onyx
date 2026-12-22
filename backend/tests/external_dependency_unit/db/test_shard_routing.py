@@ -9,7 +9,9 @@ routes per-DSN, not per-host, so a second database is a faithful stand-in for a
 second instance and keeps the tests self-contained.
 """
 
+import asyncio
 import os
+import threading
 from collections.abc import AsyncGenerator, Generator
 from typing import Any, cast
 from unittest import mock
@@ -22,6 +24,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.pool import QueuePool
 
+from ee.onyx.auth import workspace_tokens
 from onyx.configs.app_configs import POSTGRES_API_SERVER_POOL_SIZE, POSTGRES_DB
 from onyx.db.engine import shard_registry, shard_routing, shard_version
 from onyx.db.engine.shard_registry import (
@@ -861,3 +864,37 @@ async def test_async_engine_is_reused_per_shard(
     second = await get_async_engine_for_tenant(two_shards["tenant_b"])
     assert first is second
     assert first is not await get_async_engine_for_tenant(two_shards["tenant_a"])
+
+
+def test_catalog_timeout_does_not_route_to_default_or_poison_cache(
+    two_shards: dict[str, Any],
+) -> None:
+    tenant = two_shards["tenant_b"]
+    with get_catalog_engine().connect() as connection:
+        connection.execute(
+            text("LOCK TABLE public.tenant_shard IN ACCESS EXCLUSIVE MODE")
+        )
+        with pytest.raises(shard_routing.ShardLookupError, match="statement timeout"):
+            get_shard_for_tenant(tenant, statement_timeout_ms=100)
+    assert get_shard_for_tenant(tenant) == SECOND_SHARD
+
+
+@pytest.mark.asyncio
+async def test_cached_workspace_does_not_queue_behind_catalog_misses(
+    two_shards: dict[str, Any],
+) -> None:
+    tenant = two_shards["tenant_b"]
+    assert get_shard_for_tenant(tenant) == SECOND_SHARD
+    with mock.patch.object(
+        workspace_tokens, "pool_budget_for_shard", return_value=(4, 0)
+    ):
+        workspace_tokens._lookup_pool.cache_clear()
+        release = threading.Event()
+        try:
+            catalog = workspace_tokens._lookup_pool(DEFAULT_SHARD, routing=True)
+            catalog.submit(release.wait, 5)
+            async with asyncio.timeout(2):
+                await workspace_tokens.require_live_workspace(tenant)
+        finally:
+            release.set()
+            workspace_tokens._lookup_pool.cache_clear()

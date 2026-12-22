@@ -1,232 +1,174 @@
 import {
   LimitAction,
   PERIODS,
-  type Period,
+  spendingLimitModelIds,
   type SpendingLimit,
-  type SpendingLimitCard,
   type SpendingLimitRequest,
 } from "@/lib/spendingLimits/types";
 
 const CENTS_PER_DOLLAR = 100;
+/** Dollar decimals the cost input takes: the API's smallest budget is a
+ *  micro-cent. */
+export const COST_PRECISION = 8;
 /** The API's largest token budget, in thousands of tokens. */
 export const MAX_TOKEN_BUDGET_THOUSANDS = 1_000_000_000;
 
-/** One editable BLOCK limit. Budgets are in the units the inputs show:
- *  dollars, and thousands of tokens. */
+/** One limit being edited, in the units the inputs show: dollars and
+ *  thousands of tokens. `saved` is the stored limit it started from. */
 export interface DraftLimit {
-  key: number;
-  period: Period;
-  /** null on an all-models row; on a model row, null until a model is picked. */
-  modelConfigurationId: number | null;
-  isModelRow: boolean;
+  period: SpendingLimit["period"];
+  /** BLOCK stops usage; ALERT_ONLY notifies admins and usage continues. */
+  action: LimitAction;
+  /** Empty for a limit on all models. */
+  modelConfigurationIds: readonly number[];
   costDollars: number | null;
   tokenThousands: number | null;
-  /** The saved row, for its usage and next reset. */
   saved: SpendingLimit | null;
-}
-
-export interface CardDraft {
-  enabled: boolean;
-  limits: DraftLimit[];
-  /** Kept as loaded and sent back on save: the page can't edit them yet. */
-  alertLimits: SpendingLimit[];
 }
 
 export type DraftLimitError =
   | "budgetRequired"
-  | "budgetOutOfRange"
-  | "modelRequired"
-  | "duplicate";
+  | "costOutOfRange"
+  | "tokensOutOfRange"
+  | "duplicate"
+  | "unpriced";
 
-let nextKey = 0;
-
-export function newDraftKey(): number {
-  nextKey += 1;
-  return nextKey;
-}
-
-export function toCardDraft(card: SpendingLimitCard): CardDraft {
+export function toDraft(limit: SpendingLimit): DraftLimit {
   return {
-    enabled: card.enabled,
-    limits: card.limits
-      .filter((limit) => limit.action === LimitAction.BLOCK)
-      .map((limit) => ({
-        key: newDraftKey(),
-        period: limit.period,
-        modelConfigurationId: limit.model_configuration_id,
-        isModelRow: limit.model_configuration_id !== null,
-        costDollars:
-          limit.cost_budget_cents === null
-            ? null
-            : limit.cost_budget_cents / CENTS_PER_DOLLAR,
-        tokenThousands: limit.token_budget,
-        saved: limit,
-      })),
-    alertLimits: card.limits.filter(
-      (limit) => limit.action === LimitAction.ALERT_ONLY
-    ),
+    period: limit.period,
+    action:
+      limit.action === LimitAction.ALERT_ONLY
+        ? LimitAction.ALERT_ONLY
+        : LimitAction.BLOCK,
+    modelConfigurationIds: spendingLimitModelIds(limit),
+    costDollars:
+      limit.cost_budget_cents === null
+        ? null
+        : limit.cost_budget_cents / CENTS_PER_DOLLAR,
+    tokenThousands: limit.token_budget,
+    saved: limit,
   };
 }
 
-function savedBucketOf(limit: SpendingLimit): string {
-  return `${limit.model_configuration_id ?? "all"}:${limit.period}`;
-}
-
-/** Points each draft row at its row in a refetched card, so usage stays
- *  current while unsaved edits stay. A replace elsewhere gives the rows new
- *  ids, so a row is matched by id, then by bucket. Returns the same draft
- *  when nothing changed. */
-export function withSavedFrom(
-  draft: CardDraft,
-  card: SpendingLimitCard
-): CardDraft {
-  const blocks = card.limits.filter(
-    (limit) => limit.action === LimitAction.BLOCK
-  );
-  const byId = new Map(blocks.map((limit) => [limit.id, limit]));
-  const byBucket = new Map(
-    blocks.map((limit) => [savedBucketOf(limit), limit])
-  );
-  let changed = false;
-  const limits = draft.limits.map((limit) => {
-    const saved =
-      limit.saved === null
-        ? undefined
-        : (byId.get(limit.saved.id) ??
-          byBucket.get(savedBucketOf(limit.saved)));
-    if (saved === undefined || saved === limit.saved) return limit;
-    changed = true;
-    return { ...limit, saved };
-  });
-  return changed ? { ...draft, limits } : draft;
-}
-
-export function emptyDraftLimit(
-  isModelRow: boolean,
-  used: DraftLimit[]
-): DraftLimit {
-  // An all-models row takes the first period no other all-models row uses.
+/** The first period on which no other limit of the same kind has these
+ *  models. */
+export function freePeriod(
+  modelConfigurationIds: readonly number[],
+  action: LimitAction,
+  others: SpendingLimit[]
+): SpendingLimit["period"] {
   const taken = new Set(
-    used.filter((limit) => !limit.isModelRow).map((limit) => limit.period)
+    others.filter((l) => sameKind(l, action)).map((l) => savedBucket(l))
   );
-  const period = isModelRow
-    ? PERIODS[PERIODS.length - 1]!
-    : (PERIODS.find((p) => !taken.has(p)) ?? PERIODS[0]!);
+  return (
+    PERIODS.find((p) => !taken.has(bucket(modelConfigurationIds, p))) ??
+    PERIODS[0]!
+  );
+}
+
+/** A new all-models limit on the first free period. */
+export function newDraft(others: SpendingLimit[]): DraftLimit {
   return {
-    key: newDraftKey(),
-    period,
-    modelConfigurationId: null,
-    isModelRow,
+    period: freePeriod([], LimitAction.BLOCK, others),
+    action: LimitAction.BLOCK,
+    modelConfigurationIds: [],
     costDollars: null,
     tokenThousands: null,
     saved: null,
   };
 }
 
+function bucket(ids: readonly number[], period: string): string {
+  return `${[...ids].sort((a, b) => a - b).join(",")}:${period}`;
+}
+
+const savedBucket = (limit: SpendingLimit) =>
+  bucket(spendingLimitModelIds(limit), limit.period);
+
+/** A card holds one limit per models, period and action; a percentage alert
+ *  set through the API is a different kind. */
+const sameKind = (limit: SpendingLimit, action: LimitAction) =>
+  limit.action === action && limit.threshold_percent === null;
+
+/** Whether the draft has the limit's models and period, so the limit's usage
+ *  and reset apply to it. Pass the limit as it is now: another admin can
+ *  change it after the draft opens. */
+export function sharesBucket(
+  draft: DraftLimit,
+  limit: SpendingLimit | undefined
+): boolean {
+  return (
+    limit !== undefined &&
+    bucket(draft.modelConfigurationIds, draft.period) === savedBucket(limit)
+  );
+}
+
 /** The cents to send. An unedited budget goes back exactly as stored, so
  *  fractional cents survive a save. */
-function costCents(limit: DraftLimit): number | null {
-  if (limit.costDollars === null) return null;
-  const saved = limit.saved?.cost_budget_cents ?? null;
-  if (saved !== null && limit.costDollars === saved / CENTS_PER_DOLLAR) {
+function costCents(draft: DraftLimit): number | null {
+  if (draft.costDollars === null) return null;
+  const saved = draft.saved?.cost_budget_cents ?? null;
+  if (saved !== null && draft.costDollars === saved / CENTS_PER_DOLLAR) {
     return saved;
   }
-  return Math.round(limit.costDollars * CENTS_PER_DOLLAR);
+  // Keep the micro-cents the field accepts: a sub-cent budget stays exact.
+  const scale = 10 ** (COST_PRECISION - 2);
+  return Math.round(draft.costDollars * CENTS_PER_DOLLAR * scale) / scale;
 }
 
-/** Budgets the API would reject: cost that rounds to zero cents, or tokens
- *  outside its range. */
-function isBudgetOutOfRange(limit: DraftLimit): boolean {
-  const cents = costCents(limit);
-  const tokens = limit.tokenThousands;
-  return (
-    (cents !== null && cents <= 0) ||
-    (tokens !== null && (tokens < 1 || tokens > MAX_TOKEN_BUDGET_THOUSANDS))
-  );
-}
-
-function bucketOf(limit: DraftLimit): string {
-  return `${limit.modelConfigurationId ?? "all"}:${limit.period}`;
-}
-
-/** Errors keyed by draft key; an empty map means the card can be saved. */
-export function validateDraft(draft: CardDraft): Map<number, DraftLimitError> {
-  const errors = new Map<number, DraftLimitError>();
-  const seen = new Set<string>();
-  for (const limit of draft.limits) {
-    if (limit.isModelRow && limit.modelConfigurationId === null) {
-      errors.set(limit.key, "modelRequired");
-      continue;
-    }
-    if (limit.costDollars === null && limit.tokenThousands === null) {
-      errors.set(limit.key, "budgetRequired");
-      continue;
-    }
-    if (isBudgetOutOfRange(limit)) {
-      errors.set(limit.key, "budgetOutOfRange");
-      continue;
-    }
-    const bucket = bucketOf(limit);
-    if (seen.has(bucket)) {
-      errors.set(limit.key, "duplicate");
-      continue;
-    }
-    seen.add(bucket);
+/** The draft's models that Onyx has no price for. A cost budget on them can
+ *  never be reached. */
+export function unpricedModels(
+  draft: DraftLimit,
+  unpricedModelIds: readonly number[]
+): number[] {
+  if (draft.costDollars === null) return [];
+  // A change that keeps the saved cost budget and its models needs no price:
+  // the server takes it, so an admin can still adjust the token budget.
+  const saved = draft.saved;
+  if (
+    saved !== null &&
+    costCents(draft) === saved.cost_budget_cents &&
+    bucket(draft.modelConfigurationIds, "") ===
+      bucket(spendingLimitModelIds(saved), "")
+  ) {
+    return [];
   }
-  return errors;
-}
-
-function asRequest(limit: SpendingLimit): SpendingLimitRequest {
-  return {
-    period: limit.period,
-    model_configuration_id: limit.model_configuration_id,
-    token_budget: limit.token_budget,
-    cost_budget_cents: limit.cost_budget_cents,
-    action: limit.action,
-    threshold_percent: limit.threshold_percent,
-  };
-}
-
-export function toRequests(draft: CardDraft): SpendingLimitRequest[] {
-  return [
-    ...draft.limits.map((limit) => ({
-      period: limit.period,
-      model_configuration_id: limit.isModelRow
-        ? limit.modelConfigurationId
-        : null,
-      token_budget: limit.tokenThousands,
-      cost_budget_cents: costCents(limit),
-      action: LimitAction.BLOCK,
-      threshold_percent: null,
-    })),
-    ...draft.alertLimits.map(asRequest),
-  ];
-}
-
-/** What the card stores, without usage or reset times. It changes only when
- *  the stored limits change, not on every refetch. */
-export function cardSignature(card: SpendingLimitCard): string {
-  return JSON.stringify([card.enabled, card.limits.map(asRequest)]);
-}
-
-/** Whether saving the draft would change the card. */
-export function isDraftDirty(
-  draft: CardDraft,
-  card: SpendingLimitCard
-): boolean {
-  const asSent = (requests: SpendingLimitRequest[]) =>
-    JSON.stringify(
-      requests.map((request) => [
-        request.period,
-        request.model_configuration_id,
-        request.token_budget,
-        request.cost_budget_cents,
-        request.action,
-        request.threshold_percent,
-      ])
-    );
-  return (
-    draft.enabled !== card.enabled ||
-    asSent(toRequests(draft)) !== asSent(toRequests(toCardDraft(card)))
+  return draft.modelConfigurationIds.filter((id) =>
+    unpricedModelIds.includes(id)
   );
+}
+
+/** Why the API would reject the draft beside the card's other limits. */
+export function draftError(
+  draft: DraftLimit,
+  others: SpendingLimit[],
+  unpricedModelIds: readonly number[] = []
+): DraftLimitError | undefined {
+  const own = bucket(draft.modelConfigurationIds, draft.period);
+  if (others.some((l) => sameKind(l, draft.action) && savedBucket(l) === own)) {
+    return "duplicate";
+  }
+  const cents = costCents(draft);
+  const tokens = draft.tokenThousands;
+  if (cents === null && tokens === null) return "budgetRequired";
+  if (cents !== null && cents <= 0) return "costOutOfRange";
+  if (tokens !== null && (tokens < 1 || tokens > MAX_TOKEN_BUDGET_THOUSANDS)) {
+    return "tokensOutOfRange";
+  }
+  if (unpricedModels(draft, unpricedModelIds).length > 0) return "unpriced";
+  return undefined;
+}
+
+export function draftRequest(draft: DraftLimit): SpendingLimitRequest {
+  return {
+    period: draft.period,
+    model_configuration_ids: [...draft.modelConfigurationIds].sort(
+      (a, b) => a - b
+    ),
+    token_budget: draft.tokenThousands,
+    cost_budget_cents: costCents(draft),
+    action: draft.action,
+    threshold_percent: null,
+  };
 }

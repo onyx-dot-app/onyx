@@ -1,7 +1,8 @@
 """Synchronous ownership checks reject expired leases and retry transient cache failures."""
 
 import threading
-from contextlib import nullcontext
+from collections.abc import Iterator
+from contextlib import contextmanager, nullcontext
 from typing import Any, Literal
 from unittest.mock import MagicMock
 from uuid import uuid4
@@ -194,7 +195,7 @@ def test_saved_child_tool_calls_keep_their_tool_id_and_display_name(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     cache = MagicMock(spec=CacheBackend)
-    name = "mcp__3__my__srv__create_issue"
+    name = "mcp__my__srv__create_issue"
     tool = MagicMock(spec=Tool, id=7, approval=None)
     tool.name = name
     store = ChatRunStore(
@@ -239,11 +240,18 @@ def test_saved_child_tool_calls_keep_their_tool_id_and_display_name(
         raise RuntimeError("projected")
 
     monkeypatch.setattr(run_store, "project_response", capture)
+    monkeypatch.setattr(run_store, "_ownership_lock", lambda *_: nullcontext())
     lease = _OwnerLease(ResponseOwner(token=uuid4(), root_message_id=1))
+    cache.get.side_effect = lambda key: (
+        lease.owner.model_dump_json().encode()
+        if key == run_store._owner_key(2)
+        else None
+    )
     run = MagicMock(spec=Run)
     run.id = "2"
+    run.snapshot.return_value = snapshot
     with pytest.raises(RuntimeError, match="projected"):
-        store._save_output(_OwnedRun(run, lease), snapshot)
+        store._save_output(_OwnedRun(run, lease))
     [display] = projected
     assert [info.tool_id for info in display.tool_calls] == [7]
     assert display.response is not None
@@ -342,3 +350,158 @@ def test_the_agent_cap_counts_runs_of_a_later_turn_on_the_branch(
 
     assert not store._lock_background_capacity(MagicMock())
     assert counted == [[3, 1]]
+
+
+def test_concurrent_save_snapshots_inside_ownership_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A writer waiting on the ownership lock must snapshot after acquiring it,
+    not before, so it cannot overwrite a newer recorded tool result."""
+    cache = MagicMock(spec=CacheBackend)
+    store = ChatRunStore(
+        tenant_id="tenant",
+        chat_session_id=uuid4(),
+        response_id=1,
+        visible_response_ids=[],
+        cache=cache,
+        follow_up_steps=4,
+        control_cache=cache,
+        user=User(),
+        persona_id=0,
+    )
+    call = ModelToolCall(id="wait", name="wait_agent", arguments={})
+    before_result = RunState(
+        run_id="1",
+        agent_id="root",
+        status=RunStatus.RUNNING,
+        steps=[
+            StepRecord(
+                message=AssistantMessage(id="1:0", content=[call]),
+                generation_status=ExecutionStatus.COMPLETE,
+                tools={call.id: ToolExecutionRecord(status=ExecutionStatus.RUNNING)},
+            )
+        ],
+    )
+    after_result = RunState(
+        run_id="1",
+        agent_id="root",
+        status=RunStatus.RUNNING,
+        steps=[
+            StepRecord(
+                message=AssistantMessage(id="1:0", content=[call]),
+                generation_status=ExecutionStatus.COMPLETE,
+                tools={
+                    call.id: ToolExecutionRecord(
+                        status=ExecutionStatus.COMPLETE,
+                        result=ToolResultMessage(
+                            tool_call_id=call.id, tool_name="wait_agent", content="done"
+                        ),
+                    )
+                },
+            )
+        ],
+    )
+    current = [before_result]
+    run = MagicMock(spec=Run)
+    run.id = "1"
+    run.snapshot.side_effect = lambda **_: current[0]
+    lease = _OwnerLease(ResponseOwner(token=uuid4(), root_message_id=1))
+    cache.get.return_value = lease.owner.model_dump_json().encode()
+    store._leases[1] = lease
+    store._owned[1] = _OwnedRun(run, lease)
+
+    lock = threading.Lock()
+    waiting = threading.Event()
+    saved_results: list[ToolResultMessage | None] = []
+
+    @contextmanager
+    def fake_ownership_lock(_cache: object, _response_id: int) -> Iterator[None]:
+        waiting.set()
+        with lock:
+            yield
+
+    def fake_save_record(_session: object, _root_id: int, record: Any) -> None:
+        tool = record.steps[0].tools[call.id]
+        if tool.result is None:
+            raise ValueError("Response update cannot discard recorded results")
+        saved_results.append(tool.result)
+
+    monkeypatch.setattr(run_store, "_ownership_lock", fake_ownership_lock)
+    monkeypatch.setattr(
+        run_store, "get_session_with_tenant", lambda **_: nullcontext(MagicMock())
+    )
+    monkeypatch.setattr(run_store, "check_checkpoint_owner__no_commit", lambda *_: None)
+    monkeypatch.setattr(run_store, "save_response_record__no_commit", fake_save_record)
+
+    errors: list[BaseException] = []
+
+    def worker() -> None:
+        try:
+            store.save(run)
+        except BaseException as exc:
+            errors.append(exc)
+
+    with lock:
+        thread = threading.Thread(target=worker)
+        thread.start()
+        assert waiting.wait(5)
+        current[0] = after_result
+    thread.join(timeout=5)
+    assert not thread.is_alive()
+    assert not errors, f"Unexpected error: {errors[0]!r}"
+    assert len(saved_results) == 1
+    assert saved_results[0] is not None
+    assert saved_results[0].content == "done"
+
+
+def test_root_intermediate_save_keeps_checkpoint_for_root_response_finalization(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An intermediate `_save_output` on the root run must not delete the
+    checkpoint when `_root_response` owns finalization, even if the snapshot
+    taken inside `_ownership_lock` observes a terminal status."""
+    cache = MagicMock(spec=CacheBackend)
+    root_response = MagicMock()
+    store = ChatRunStore(
+        tenant_id="tenant",
+        chat_session_id=uuid4(),
+        response_id=1,
+        visible_response_ids=[],
+        cache=cache,
+        follow_up_steps=4,
+        control_cache=cache,
+        user=User(),
+        persona_id=0,
+        root_response=root_response,
+    )
+    terminal = RunState(
+        run_id="1",
+        agent_id="root",
+        status=RunStatus.COMPLETE,
+        steps=[
+            StepRecord(
+                message=AssistantMessage(id="1:0", content=[]),
+                generation_status=ExecutionStatus.COMPLETE,
+            )
+        ],
+    )
+    run = MagicMock(spec=Run)
+    run.id = "1"
+    run.snapshot.return_value = terminal
+    lease = _OwnerLease(ResponseOwner(token=uuid4(), root_message_id=1))
+    cache.get.return_value = lease.owner.model_dump_json().encode()
+    finished: list[int] = []
+    monkeypatch.setattr(run_store, "_ownership_lock", lambda *_: nullcontext())
+    monkeypatch.setattr(
+        run_store, "get_session_with_tenant", lambda **_: nullcontext(MagicMock())
+    )
+    monkeypatch.setattr(run_store, "check_checkpoint_owner__no_commit", lambda *_: None)
+    monkeypatch.setattr(
+        run_store,
+        "finish_checkpoint__no_commit",
+        lambda _session, response_id: finished.append(response_id) or [],
+    )
+    monkeypatch.setattr(run_store, "save_response_record__no_commit", lambda *_: None)
+
+    store._save_output(_OwnedRun(run, lease))
+    assert finished == []

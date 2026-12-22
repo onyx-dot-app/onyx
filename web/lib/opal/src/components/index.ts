@@ -12,12 +12,6 @@ export {
   type ButtonProps,
 } from "@opal/components/buttons/button/components";
 
-/* AvatarButton */
-export {
-  AvatarButton,
-  type AvatarButtonProps,
-} from "@opal/components/buttons/avatar-button/components";
-
 /* FilePickerButton */
 export {
   FilePickerButton,
@@ -53,6 +47,12 @@ export {
   LineItemButton,
   type LineItemButtonProps,
 } from "@opal/components/buttons/line-item-button/components";
+
+/* FileTree */
+export {
+  FileTree,
+  type FileTreeProps,
+} from "@opal/components/file-tree/components";
 
 /* SidebarTab */
 export {
@@ -93,9 +93,11 @@ export { default as InputAvatar } from "@opal/components/inputs/input-avatar/com
 
 /* InputKeyValue */
 export {
-  default as InputKeyValue,
+  InputKeyValue,
+  InputKeyValueList,
+  type InputKeyValueListProps,
+  type InputKeyValueProps,
   type KeyValue,
-  type KeyValueInputProps,
 } from "@opal/components/inputs/input-key-value/components";
 
 /* InputImage */
@@ -114,11 +116,24 @@ export {
   type CurrencyParts,
 } from "@opal/components/inputs/numbers/input-currency/currency";
 
+/* InputColor */
+export {
+  InputColor,
+  type InputColorProps,
+} from "@opal/components/inputs/input-color/components";
+
 /* InputNumber */
 export {
   default as InputNumber,
   type InputNumberProps,
 } from "@opal/components/inputs/numbers/input-number/components";
+
+/* InputSlider */
+export {
+  InputSlider,
+  type InputSliderProps,
+  type InputSliderOption,
+} from "@opal/components/inputs/numbers/input-slider/components";
 
 /* InputSingleUpload */
 export {
@@ -149,6 +164,7 @@ export {
 } from "@opal/components/text/components";
 export {
   default as CompactMarkdown,
+  MarkdownLink,
   type CompactMarkdownProps,
 } from "@opal/components/text/CompactMarkdown";
 
@@ -179,7 +195,14 @@ export {
   Fold,
   FOLD_OPEN_MS,
   type FoldProps,
+  type FoldScrollAreaProps,
 } from "@opal/components/fold/components";
+
+/* CometEdge */
+export {
+  CometEdge,
+  type CometEdgeProps,
+} from "@opal/components/comet-edge/components";
 
 /* Presence */
 export {
@@ -211,6 +234,15 @@ export {
   LogLine,
   type LogLineProps,
 } from "@opal/components/lines/log-line/components";
+
+/* Keycap */
+export {
+  Keycap,
+  KeyHints,
+  type KeycapProps,
+  type KeyHint,
+  type KeyHintsProps,
+} from "@opal/components/keycap/components";
 
 /* Divider */
 export {
@@ -470,6 +502,14 @@ export {
 
 /* Code */
 export { Code } from "@opal/components/code/components";
+
+/* DiagramPanel */
+export {
+  DiagramPanel,
+  type DiagramPanelProps,
+  type DiagramPanelHeaderProps,
+  type DiagramPanelViewProps,
+} from "@opal/components/diagram-panel/components";
 
 /* CodePanel */
 export {

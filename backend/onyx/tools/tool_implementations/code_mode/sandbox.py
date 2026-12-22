@@ -44,6 +44,7 @@ from pydantic_monty import (
 from onyx.llm.cancellation import CancellationSignal
 from onyx.server.metrics import code_mode as metrics
 from onyx.tools.tool_implementations.code_mode.models import (
+    HOST_CALL_INDEX,
     MAX_CPU_SECONDS,
     ExternalCall,
     ParkedProgram,
@@ -161,10 +162,19 @@ YIELD_CONTROL_FUNCTION = "yield_control"
 YIELD_CONTROL_STUB = '''def yield_control() -> None:
     """Return the output printed so far to the model now; the program keeps running."""
     ...'''
-# A host function of one program, answered at once on the driver thread: a plain
-# one such as store() returns its value, an async one returns it when
-# awaited. Its signature binds the program's arguments; TypeError and
-# ValueError are raised inside the program.
+IMAGE_FUNCTION = "image"
+IMAGE_STUB = '''async def image(ref: str) -> str:
+    """Show an image to you after this result, and return its chat file ID.
+    `ref` is the ID of a file of this chat, such as the `fileId` of an MCP
+    tool's image or the `file_id` of a generated image, or the path of an
+    image file in your VM."""
+    ...'''
+# A host function of one program. A plain one such as store() returns its value
+# at once on the driver thread, and an async one returns it there when awaited.
+# A blocking one, such as image(), which reads files, runs on a call thread as
+# a tool call does, and returns its value when awaited. Its signature binds
+# the program's arguments; TypeError and ValueError are raised inside the
+# program.
 HostFunction = Callable[..., object]
 
 # Standard library modules that every program has imported, as it has `tools`;
@@ -213,7 +223,7 @@ _SYNC_SLEEP = "system.sleep"
 # Global names the sandbox gives every program; the result types that the stubs
 # declare must not shadow them.
 SANDBOX_NAMES: frozenset[str] = frozenset(
-    {*IMPORTABLE_MODULES, TOOLS_NAMESPACE, YIELD_CONTROL_FUNCTION}
+    {*IMPORTABLE_MODULES, TOOLS_NAMESPACE, YIELD_CONTROL_FUNCTION, IMAGE_FUNCTION}
 )
 _IMPORT_STUBS = "import_stubs"
 _IMPORT_CALLS: frozenset[str] = frozenset({"import", _IMPORT_STUBS})
@@ -721,16 +731,26 @@ _worker_demand = _WorkerDemand(MAX_SANDBOX_PROCESSES)
 suspended_bytes = _SuspendedBytes(MAX_SUSPENDED_BYTES)
 
 
+def _bind_error(
+    name: str, signature: inspect.Signature, call: FunctionSnapshot
+) -> ExternalException | None:
+    """The TypeError that the program gets for arguments that do not bind."""
+    try:
+        signature.bind(*call.args, **call.kwargs)
+    except TypeError as error:
+        return ExternalException(exception=TypeError(f"{name}(): {error}"))
+    return None
+
+
 def _call_host(
     name: str,
     function: HostFunction,
     signature: inspect.Signature,
     call: FunctionSnapshot,
 ) -> ExternalReturnValue | ExternalException:
-    try:
-        signature.bind(*call.args, **call.kwargs)
-    except TypeError as error:
-        return ExternalException(exception=TypeError(f"{name}(): {error}"))
+    refused = _bind_error(name, signature, call)
+    if refused is not None:
+        return refused
     try:
         return ExternalReturnValue(return_value=function(*call.args, **call.kwargs))
     except (TypeError, ValueError) as error:
@@ -747,15 +767,19 @@ class _Run:
         function_names: Collection[str],
         plain_functions: Mapping[str, HostFunction],
         async_functions: Mapping[str, HostFunction],
+        blocking_functions: Mapping[str, HostFunction],
         handler: ExternalCallHandler,
         cancellation: CancellationSignal,
         on_print: Callable[[str], None],
         on_yield: Callable[[], None],
         on_call_started: Callable[[Future[object]], None] | None = None,
+        on_call_queued: Callable[[ExternalCall], None] | None = None,
         elapsed_seconds: float = 0.0,
+        global_values: Mapping[str, object] | None = None,
     ) -> None:
         self.limits = limits
         self.on_call_started = on_call_started
+        self.on_call_queued = on_call_queued
         self.function_names = frozenset(function_names)
         self.tenant_id = metrics.current_tenant_id()
 
@@ -774,9 +798,19 @@ class _Run:
             name: (function, inspect.signature(function))
             for name, function in async_functions.items()
         }
+        self.blocking_functions = {
+            name: (function, inspect.signature(function))
+            for name, function in blocking_functions.items()
+        }
         # Results of async host function calls, until the program awaits them.
         self.host_results: dict[int, ExternalSettledResult] = {}
-        self.host_names = frozenset(functions) | frozenset(async_functions)
+        self.host_names = (
+            frozenset(functions)
+            | frozenset(async_functions)
+            | frozenset(blocking_functions)
+        )
+        # Globals that hold data, such as `ALL_TOOLS`.
+        self.global_values = dict(global_values or {})
         # Every function a program can call, as the type checker names it; it
         # stops calls to these with wrong arguments.
         self.checked_names = self.host_names | frozenset(
@@ -841,11 +875,12 @@ class _Run:
             self.check()
             if isinstance(state, NameLookupSnapshot):
                 name = state.variable_name
-                state = (
-                    state.resume(value=_function_reference(name))
-                    if name in self.host_names
-                    else state.resume()
-                )
+                if name in self.host_names:
+                    state = state.resume(value=_function_reference(name))
+                elif name in self.global_values:
+                    state = state.resume(value=self.global_values[name])
+                else:
+                    state = state.resume()
             elif isinstance(state, FunctionSnapshot):
                 if state.is_os_function and state.function_name in _IMPORT_CALLS:
                     if (
@@ -889,6 +924,20 @@ class _Run:
                 name, *self.async_functions[name], call
             )
             return ExternalFuture(future=...)
+        if name in self.blocking_functions:
+            function, signature = self.blocking_functions[name]
+            refused = _bind_error(name, signature, call)
+            if refused is not None:
+                self.host_results[call.call_id] = refused
+                return ExternalFuture(future=...)
+            self.calls[call.call_id] = PendingCall(
+                external=ExternalCall(
+                    index=HOST_CALL_INDEX, function_name=name, kwargs=dict(call.kwargs)
+                ),
+                host=partial(function, *call.args, **call.kwargs),
+            )
+            self.start_queued()
+            return ExternalFuture(future=...)
         prefix, _, name = name.rpartition(".")
         if prefix != TOOLS_NAMESPACE or name not in self.function_names:
             hint = (
@@ -913,12 +962,15 @@ class _Run:
                     "tool calls per execution."
                 )
             )
-        self.calls[call.call_id] = PendingCall(
+        pending = PendingCall(
             external=ExternalCall(
                 index=self.tool_calls, function_name=name, kwargs=dict(call.kwargs)
             )
         )
+        self.calls[call.call_id] = pending
         self.tool_calls += 1
+        if self.on_call_queued is not None:
+            self.on_call_queued(pending.external)
         self.start_queued()
         return ExternalFuture(future=...)
 
@@ -953,6 +1005,8 @@ class _Run:
     def _call_thread(self, pending: PendingCall) -> object:
         external = pending.external
         try:
+            if pending.host is not None:
+                return pending.host()
             result = self.handler(external)
             # Before the future completes, so the driver sees it with the end.
             pending.awaits_input = result is AWAITS_INPUT
@@ -1015,6 +1069,8 @@ class _Run:
             if pending.awaits_input:
                 pending.future = None
                 pending.awaits_input = False
+                if self.on_call_queued is not None:
+                    self.on_call_queued(pending.external)
         self.start_queued()
 
     def parked(self, snapshot: bytes) -> ParkedProgram | None:
@@ -1119,7 +1175,8 @@ class _Run:
         return tuple(
             pending.external
             for pending in self.calls.values()
-            if pending.future is not None
+            if pending.host is None
+            and pending.future is not None
             and (not pending.future.done() or pending.awaits_input)
         )
 
@@ -1128,7 +1185,7 @@ class _Run:
         return tuple(
             pending.external
             for pending in self.calls.values()
-            if pending.future is None
+            if pending.host is None and pending.future is None
         )
 
     @property
@@ -1184,13 +1241,12 @@ def _watched(run: _Run, pid: int | None) -> Iterator[None]:
 def _start(
     session: MontySession, code: str, run: _Run
 ) -> SyncSnapshot | ProgramStopped:
-    """Import the allowed modules, then type-check and start the program.
+    """Type-check and start the program.
 
     Invalid syntax and type errors in calls stop it; other diagnostics become
     notes.
     """
     with metrics.PROGRAM_START_DURATION.time():
-        session.feed_run(_PRELUDE, skip_type_check=True)
         try:
             return session.feed_start(code, print_callback=run.print_callback)
         except MontyTypingError as error:
@@ -1434,12 +1490,15 @@ def execute_program(
     function_names: Collection[str],
     plain_functions: Mapping[str, HostFunction],
     async_functions: Mapping[str, HostFunction],
+    blocking_functions: Mapping[str, HostFunction],
     handler: ExternalCallHandler,
     cancellation: CancellationSignal,
     limits: SandboxLimits,
+    global_values: Mapping[str, object],
     on_print: Callable[[str], None],
     on_yield: Callable[[], None],
     on_call_started: Callable[[Future[object]], None] | None = None,
+    on_call_queued: Callable[[ExternalCall], None] | None = None,
     park: Callable[[ParkedProgram | None], bool] | None = None,
     parked: ParkedProgram | None = None,
     pool: Callable[[], Monty] = sandbox_pool,
@@ -1448,10 +1507,16 @@ def execute_program(
     worker. Raises the handler's BaseException.
 
     `stubs` types the program's functions and includes PRELUDE_STUBS.
+    `global_values` holds the data globals, such as `ALL_TOOLS`, that `stubs`
+    declares.
     `cancellation` stops the program at once, also while it computes or waits.
     `on_print` receives the printed text and `on_yield` each yield_control() call,
-    both on the driver thread. `on_call_started` receives the future of each
-    tool call thread, on the driver thread, as the thread starts. Nothing carries over from earlier programs; plain
+    both on the driver thread. `blocking_functions` run on call threads, as
+    tool calls do, and do not count as tool calls. `on_call_started` receives
+    the future of each call thread, on the driver thread, as the thread starts.
+    `on_call_queued` receives each tool call in the order that the program
+    makes it, on the driver thread, before its thread starts; the waiting
+    calls of a parked or refused program again before they run again. Nothing carries over from earlier programs; plain
     functions such as load() give a program outside state.
     The program waits at each await on unfinished tool calls or sleeps, and at
     each synchronous sleep. It keeps its worker while it waits, until another
@@ -1476,20 +1541,28 @@ def execute_program(
         function_names=function_names,
         plain_functions=plain_functions,
         async_functions=async_functions,
+        blocking_functions=blocking_functions,
         handler=handler,
         cancellation=cancellation,
         on_print=on_print,
         on_yield=on_yield,
         on_call_started=on_call_started,
+        on_call_queued=on_call_queued,
         elapsed_seconds=parked.state.elapsed_seconds if parked is not None else 0.0,
+        global_values=global_values,
     )
     if parked is not None:
         run.tool_calls = parked.state.tool_calls
         run.type_check_notes = parked.state.type_check_notes
         run.calls = {
             call_id: PendingCall(external=external)
-            for call_id, external in parked.state.waiting.items()
+            for call_id, external in sorted(
+                parked.state.waiting.items(), key=lambda item: item[1].index
+            )
         }
+        if on_call_queued is not None:
+            for pending in run.calls.values():
+                on_call_queued(pending.external)
         run.start_queued()
 
     def begin(session: MontySession) -> SyncSnapshot | ProgramStopped:
@@ -1596,8 +1669,11 @@ def _drive(
                     tools=tools,
                 ) as session:
                     run.start_clock()
-                    worker = _checked_out(session)
                     loading, suspended = suspended, None
+                    if loading is None and not resumed:
+                        with _watched(run, session.worker_pid):
+                            session.feed_run(_PRELUDE, skip_type_check=True)
+                    worker = _checked_out(session)
                     step = _segment(
                         session,
                         run,

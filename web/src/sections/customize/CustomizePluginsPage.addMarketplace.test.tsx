@@ -10,16 +10,22 @@ jest.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
+let mockCanCreate = true;
 jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: () => ({
-    isGlobalHolder: true,
+    isGlobalHolder: mockCanCreate,
     isScopedManager: false,
   }),
+}));
+jest.mock("@/sections/plugins/UploadPluginFlow", () => ({
+  __esModule: true,
+  default: () => <p>Upload flow</p>,
 }));
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
     user: { id: "user-me", email: "me@example.com" },
     isAdmin: true,
+    adminCapabilities: ["admin"],
   }),
 }));
 const mockRefreshSkillLists = jest.fn(() => Promise.resolve(true));
@@ -35,6 +41,7 @@ jest.mock("@/sections/marketplaces/AddMarketplaceForm", () => ({
 }));
 
 beforeEach(() => {
+  mockCanCreate = true;
   mockRefreshSkillLists.mockClear();
   mockFetch({
     "/api/plugins": { builtins: [], customs: [] },
@@ -46,7 +53,7 @@ async function addFromMenu(): Promise<void> {
   const user = setupUser();
   await user.click(await screen.findByRole("button", { name: "Add" }));
   await user.click(
-    await screen.findByRole("menuitem", { name: "Add marketplace" })
+    await screen.findByRole("menuitem", { name: /Add marketplace/ })
   );
   await user.click(screen.getByRole("button", { name: "Finish add" }));
 }
@@ -90,3 +97,20 @@ test("a marketplace added from the empty state refreshes the plugin list", async
 
   await waitFor(() => expect(mockRefreshSkillLists).toHaveBeenCalled());
 });
+
+test.each(["?create=", "?marketplaces=new"])(
+  "a saved %s link opens no creation view without create:plugins",
+  async (query) => {
+    mockCanCreate = false;
+    window.history.replaceState(null, "", `/app/customize/plugins${query}`);
+    render(<CustomizePluginsPage />);
+
+    expect(
+      await screen.findByRole("heading", { name: /Plugins|Marketplaces/ })
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Upload flow")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Finish add" })
+    ).not.toBeInTheDocument();
+  }
+);

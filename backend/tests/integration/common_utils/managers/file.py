@@ -3,7 +3,7 @@ import json
 import mimetypes
 from typing import IO, Any, List, Tuple, cast
 
-import httpx
+import httpx2
 
 from onyx.file_store.models import FileDescriptor
 from onyx.server.documents.models import FileUploadResponse
@@ -73,7 +73,7 @@ class FileManager:
         files: List[Tuple[str, bytes]],
         user_performing_action: DATestUser,
         content_type: str = "application/octet-stream",
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         """Raw response, so a permission test can assert a denial instead of raising."""
         headers = user_performing_action.headers.copy()
         headers.pop("Content-Type", None)
@@ -125,7 +125,7 @@ class FileManager:
     def list_connector_files(
         connector_id: int,
         user_performing_action: DATestUser,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         return client.get(
             f"{API_SERVER_URL}/manage/admin/connector/{connector_id}/files",
             headers=user_performing_action.headers,
@@ -139,7 +139,7 @@ class FileManager:
         file_ids_to_remove: List[str] | None = None,
         files: List[Tuple[str, bytes]] | None = None,
         content_type: str = "application/octet-stream",
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         headers = user_performing_action.headers.copy()
         headers.pop("Content-Type", None)
         # file_ids_to_remove rides in `files` as a plain part: httpx falls back to

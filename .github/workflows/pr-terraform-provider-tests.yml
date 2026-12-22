@@ -285,7 +285,7 @@ jobs:
           echo "ONYX_MODEL_SERVER_IMAGE=${BASE_IMAGE_REGISTRY}/onyxdotapp/onyx-model-server:${IMAGE_TAG}" \
             >> "$GITHUB_ENV"
 
-      # The provider manages Business-tier resources (API keys, user groups),
+      # The provider manages Enterprise resources (API keys, user groups),
       # which the license unlocks.
       - name: Setup test license
         uses: ./.github/actions/setup-test-license

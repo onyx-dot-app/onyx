@@ -12,6 +12,7 @@ import {
 import ConnectorDetailPage from "@/views/admin/connectors/ConnectorDetailPage";
 import { AdminTopBarSlotContext } from "@/layouts/chromes/AdminTopBarSlot";
 import { SvgLongWait } from "@opal/illustrations";
+import { toast } from "@opal/layouts";
 import {
   ConnectorCredentialPairStatus,
   type CCPairFullInfo,
@@ -107,12 +108,20 @@ const MENU = {
   syncPermissions: "admin.connector.manageMenu.syncPermissions.label",
   syncPermissionsDescription:
     "admin.connector.manageMenu.syncPermissions.description",
+  prune: "admin.connector.manageMenu.prune.label",
+  pruneRunning: "admin.connector.manageMenu.prune.tooltip.pruning",
   fullReindex: "admin.connector.manageMenu.fullReindex.label",
   pause: "admin.connector.manageMenu.toggleStatus.pause.label",
   resume: "admin.connector.manageMenu.toggleStatus.resume.label",
   delete: "admin.connector.manageMenu.delete.label",
   deleteDescription: "admin.connector.manageMenu.delete.description",
 };
+
+/** Parts of the Prune Docs Now description, an ICU select that `copy` cannot render. */
+const PRUNE_SUMMARY = "Remove indexed docs that are gone from the source";
+const SCHEDULE_NOTE =
+  "This also runs automatically on the connector's pruning schedule.";
+const ALREADY_RUNNING = "(already running)";
 
 function isoAgo(ms: number): string {
   return new Date(NOW - ms).toISOString();
@@ -270,6 +279,14 @@ interface Setup {
   allTimeRuns?: number;
   chartData?: boolean;
   query?: string;
+  /** The runs a prune-only read gets. Defaults to the prunes in `runs`. */
+  pruneRuns?: CCPairRun[];
+  /** The answer to a Prune Docs POST. */
+  pruneResponse?: Response;
+  /** The prune-only read never answers. */
+  pruneRunsPending?: boolean;
+  /** Prune-only reads after a Prune Docs POST never answer. */
+  pruneRereadPending?: boolean;
 }
 
 function jsonResponse(body: unknown): Response {
@@ -294,13 +311,31 @@ function stubApi({
   runs = [indexRun(1), indexRun(2)],
   allTimeRuns,
   chartData = true,
+  pruneRuns = runs.filter((run) => run.kind === "pruning"),
+  pruneResponse = jsonResponse({ success: true }),
+  pruneRunsPending = false,
+  pruneRereadPending = false,
 }: Setup) {
+  let pruneRequested = false;
   global.fetch = jest.fn((input: RequestInfo | URL) => {
     const url = new URL(String(input), "http://localhost");
     const path = url.pathname;
     const base = `/api/manage/admin/cc-pair/${CC_PAIR_ID}`;
     if (path === base && pair !== null) {
       return Promise.resolve(jsonResponse(pair));
+    }
+    if (path === `${base}/prune`) {
+      pruneRequested = true;
+      return Promise.resolve(pruneResponse);
+    }
+    if (
+      path === `${base}/runs` &&
+      url.searchParams.getAll("kinds").join() === "pruning"
+    ) {
+      if (pruneRunsPending || (pruneRereadPending && pruneRequested)) {
+        return new Promise<Response>(() => {});
+      }
+      return Promise.resolve(jsonResponse(runsResponse(pruneRuns)));
     }
     if (path === `${base}/runs`) {
       const windowed = url.searchParams.has("since");
@@ -699,12 +734,16 @@ function expectNoDisconnect(items: HTMLElement[]) {
 }
 
 describe("Manage Index menu by state", () => {
-  it("an active permission-synced pair reads Update Index, Sync Permissions, Full Re-index, Pause Indexing & Syncs, divider, Delete Connector", async () => {
+  // The Prune Docs Now tests spy on toast, and the config does not restore spies.
+  afterEach(() => jest.restoreAllMocks());
+
+  it("an active permission-synced pair reads Update Index, Sync Permissions, Prune Docs Now, Full Re-index, Pause Indexing & Syncs, divider, Delete Connector", async () => {
     await renderPage();
     const items = await openMenu();
     expectItems(items, [
       MENU.updateIndex,
       MENU.syncPermissions,
+      MENU.prune,
       MENU.fullReindex,
       MENU.pause,
       MENU.delete,
@@ -719,6 +758,7 @@ describe("Manage Index menu by state", () => {
     const items = await openMenu();
     expectItems(items, [
       MENU.updateIndex,
+      MENU.prune,
       MENU.fullReindex,
       MENU.pause,
       MENU.delete,
@@ -732,6 +772,7 @@ describe("Manage Index menu by state", () => {
     expectItems(items, [
       MENU.updateIndex,
       MENU.syncPermissions,
+      MENU.prune,
       MENU.fullReindex,
       MENU.pause,
       MENU.delete,
@@ -751,6 +792,7 @@ describe("Manage Index menu by state", () => {
     expectItems(items, [
       MENU.updateIndex,
       MENU.syncPermissions,
+      MENU.prune,
       MENU.fullReindex,
       MENU.pause,
       MENU.delete,
@@ -768,7 +810,7 @@ describe("Manage Index menu by state", () => {
     expectNoDisconnect(items);
   });
 
-  it("before the first index starts there is no Update Index or Full Re-index", async () => {
+  it("before the first index starts there is no Update Index, Prune Docs Now or Full Re-index", async () => {
     await renderPage({ pair: ccPair(NEVER_RUN), runs: [] });
     const items = await openMenu();
     expectItems(items, [MENU.syncPermissions, MENU.pause, MENU.delete]);
@@ -790,6 +832,146 @@ describe("Manage Index menu by state", () => {
     const items = await openMenu();
     expectItems(items, [MENU.startIndexing, MENU.pause, MENU.delete]);
     expectDeleteLast(items);
+  });
+
+  it("Prune Docs Now asks the server for a prune and says it waits for a worker", async () => {
+    const success = jest.spyOn(toast, "success").mockReturnValue("toast");
+    await renderPage();
+    const items = await openMenu();
+    const pruneItem = items.find((item) =>
+      item.textContent?.includes(copy(MENU.prune))
+    ) as HTMLElement;
+    await setupUser().click(pruneItem);
+    await waitFor(() =>
+      expect(success).toHaveBeenCalledWith(
+        copy("admin.connector.toasts.pruneQueued")
+      )
+    );
+    expect(global.fetch).toHaveBeenCalledWith(
+      `/api/manage/admin/cc-pair/${CC_PAIR_ID}/prune`,
+      { method: "POST" }
+    );
+  });
+
+  it("Prune Docs Now reads the latest prune again once the server takes the request", async () => {
+    jest.spyOn(toast, "success").mockReturnValue("toast");
+    await renderPage();
+    const items = await openMenu();
+    const pruneReads = () =>
+      (global.fetch as jest.Mock).mock.calls.filter(([input]) =>
+        String(input).includes("kinds=pruning")
+      ).length;
+    await waitFor(() => expect(pruneReads()).toBeGreaterThan(0));
+    const before = pruneReads();
+    const pruneItem = items.find((item) =>
+      item.textContent?.includes(copy(MENU.prune))
+    ) as HTMLElement;
+    await setupUser().click(pruneItem);
+    await waitFor(() => expect(pruneReads()).toBeGreaterThan(before));
+  });
+
+  it("Prune Docs Now stays disabled while the read after a request is pending", async () => {
+    const success = jest.spyOn(toast, "success").mockReturnValue("toast");
+    await renderPage({ pruneRereadPending: true });
+    const items = await openMenu();
+    const pruneItem = items.find((item) =>
+      item.textContent?.includes(copy(MENU.prune))
+    ) as HTMLElement;
+    const user = setupUser();
+    await user.click(pruneItem);
+    await waitFor(() => expect(success).toHaveBeenCalled());
+    await settle();
+    // The busy trigger shows a loader labeled Loading, which joins its accessible name.
+    await user.click(
+      screen.getByText(copy(MENU.trigger)).closest("button") as HTMLElement
+    );
+    const reopened = (await screen.findAllByRole("menuitem")).find((item) =>
+      item.textContent?.includes(copy(MENU.prune))
+    ) as HTMLElement;
+    expect(reopened).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("Prune Docs Now stays disabled until the latest prune is read", async () => {
+    await renderPage({ pruneRunsPending: true });
+    await loaded();
+    await settle();
+    const items = await openMenu();
+    const pruneItem = items.find((item) =>
+      item.textContent?.includes(copy(MENU.prune))
+    ) as HTMLElement;
+    expect(pruneItem).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("Prune Docs Now shows the server's reason when the server refuses", async () => {
+    const error = jest.spyOn(toast, "error").mockReturnValue("toast");
+    await renderPage({
+      pruneResponse: {
+        ok: false,
+        status: 409,
+        json: async () => ({ detail: "Pruning task already in progress." }),
+        text: async () =>
+          JSON.stringify({ detail: "Pruning task already in progress." }),
+      } as unknown as Response,
+    });
+    const items = await openMenu();
+    const pruneItem = items.find((item) =>
+      item.textContent?.includes(copy(MENU.prune))
+    ) as HTMLElement;
+    await setupUser().click(pruneItem);
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith("Pruning task already in progress.")
+    );
+  });
+
+  it("Prune Docs Now says pruning also runs on a schedule only when the connector has one", async () => {
+    await renderPage();
+    let items = await openMenu();
+    const scheduled = items.find((item) =>
+      item.textContent?.includes(copy(MENU.prune))
+    ) as HTMLElement;
+    expect(scheduled).toHaveTextContent(SCHEDULE_NOTE);
+    expect(scheduled).not.toHaveTextContent(ALREADY_RUNNING);
+    cleanup();
+
+    const pair = ccPair();
+    await renderPage({
+      pair: { ...pair, connector: { ...pair.connector, prune_freq: null } },
+    });
+    items = await openMenu();
+    const unscheduled = items.find((item) =>
+      item.textContent?.includes(copy(MENU.prune))
+    ) as HTMLElement;
+    expect(unscheduled).toHaveTextContent(PRUNE_SUMMARY);
+    expect(unscheduled).not.toHaveTextContent(SCHEDULE_NOTE);
+  });
+
+  it("Prune Docs Now is disabled and says (already running) while a prune runs", async () => {
+    const running: CCPairRun = {
+      kind: "pruning",
+      time_created: isoAgo(MINUTE_MS),
+      resolved_at: null,
+      superseded: false,
+      attempt: {
+        id: 31,
+        status: "in_progress",
+        docs_removed: 0,
+        docs_failed: 0,
+        error_message: null,
+        time_created: isoAgo(MINUTE_MS),
+        time_started: null,
+        time_finished: null,
+      },
+    } as CCPairRun;
+    await renderPage({ pruneRuns: [running] });
+    await loaded();
+    await settle();
+    const items = await openMenu();
+    const pruneItem = items.find((item) =>
+      item.textContent?.includes(copy(MENU.prune))
+    ) as HTMLElement;
+    expect(pruneItem).toHaveAttribute("aria-disabled", "true");
+    expect(pruneItem).toHaveTextContent(ALREADY_RUNNING);
+    expect(pruneItem).not.toHaveTextContent(SCHEDULE_NOTE);
   });
 
   it("the changed and new menu copy reads as the spec says", () => {
@@ -1246,13 +1428,19 @@ describe("connector page layout edges", () => {
     await waitFor(() => expect(line).toHaveAttribute("data-shadow", "none"));
   });
 
-  it("puts the back link in the admin top bar while there is one", async () => {
+  it("keeps the back link in the header while there is an admin top bar", async () => {
     const topBar = document.createElement("div");
     document.body.appendChild(topBar);
     await renderPage({ topBar });
+    await loaded();
     expect(
-      within(topBar).getByRole("link", { name: /All Connectors/ })
-    ).toBeInTheDocument();
+      within(topBar).queryByRole("link", { name: /All Connectors/ })
+    ).not.toBeInTheDocument();
+    expect(
+      screen
+        .getByRole("link", { name: /All Connectors/ })
+        .closest("[data-opal-settings-header]")
+    ).not.toBeNull();
     topBar.remove();
   });
 });
@@ -1412,6 +1600,41 @@ describe("connector page status cards", () => {
         name: copy("admin.connector.stageDetails.close"),
       })
     ).toBeInTheDocument();
+  });
+
+  it("shrinks the header and back link to the column width when the Activities panel is hidden", async () => {
+    const user = setupUser();
+    await renderPage();
+    await loaded();
+    await settle();
+
+    const hide = copy("admin.connector.statusCard.actions.hideActivities");
+    const show = copy("admin.connector.statusCard.actions.showActivities");
+    const header = screen
+      .getByLabelText("admin-page-title")
+      .closest("[data-opal-settings-header]");
+    expect(header).not.toBeNull();
+    const backLink = screen.getByRole("link", { name: /All Connectors/ });
+    const columnCap = "@min-[53rem]/settings-page:max-w-(--app-container-sm)";
+
+    expect(header).not.toHaveClass(columnCap);
+    expect(backLink.closest(`[class~="${columnCap}"]`)).toBeNull();
+
+    const [indexingCard] = await screen.findAllByTestId("status-card");
+    await user.click(within(indexingCard!).getByRole("button", { name: hide }));
+
+    await waitFor(() => expect(header).toHaveClass(columnCap));
+    expect(header).toHaveClass("mx-auto");
+    expect(backLink.closest(`[class~="${columnCap}"]`)).not.toBeNull();
+
+    await user.click(
+      within(screen.getAllByTestId("status-card")[0]!).getByRole("button", {
+        name: show,
+      })
+    );
+
+    await waitFor(() => expect(header).not.toHaveClass(columnCap));
+    expect(backLink.closest(`[class~="${columnCap}"]`)).toBeNull();
   });
 
   it("Back to the plain address returns to the default tab with no run open", async () => {

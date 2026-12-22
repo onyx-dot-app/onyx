@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
-import httpx
+import httpx2
 
 from onyx.configs.app_configs import POLL_CONNECTOR_OFFSET
 from onyx.configs.constants import DocumentSource
@@ -19,7 +19,7 @@ from tests.integration.common_utils.test_models import DATestUser
 
 
 def _setup_mock_connector(
-    mock_server_client: httpx.Client,
+    mock_server_client: httpx2.Client,
     admin_user: DATestUser,  # noqa: ARG001
 ) -> None:
     test_doc = create_test_document()
@@ -36,7 +36,7 @@ def _setup_mock_connector(
 
 
 def test_poll_connector_time_ranges(
-    mock_server_client: httpx.Client,
+    mock_server_client: httpx2.Client,
     admin_user: DATestUser,
 ) -> None:
     """

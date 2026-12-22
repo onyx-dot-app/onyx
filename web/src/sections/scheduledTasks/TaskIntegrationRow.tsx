@@ -5,12 +5,13 @@ import { useTranslations } from "next-intl";
 import { Button, InputSwitch, Text } from "@opal/components";
 import { ContentAction, Section } from "@opal/layouts";
 import { SvgShield } from "@opal/icons";
-import type { IconFunctionComponent } from "@opal/types";
+import type { IconFunctionComponent, RichNodes } from "@opal/types";
 import { richNodes } from "@opal/utils";
 import {
   useIntegrationViewProblem,
   useReturnPath,
 } from "@/lib/scheduledTasks/hooks";
+import { savedPolicy } from "@/lib/integrations/utils";
 import type { MemberIntegration, PolicyValue } from "@/lib/integrations/types";
 import type {
   TaskActionSettings,
@@ -20,21 +21,28 @@ import { taskActionPolicy } from "@/lib/scheduledTasks/utils";
 import { taskIntegrationLogo } from "@/sections/scheduledTasks/taskIntegrationLogo";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 
-interface IntegrationLineProps {
+type IntegrationLineProps = {
   icon: IconFunctionComponent;
   name: string;
-  status: string;
-  /** Shows the status as a warning. */
-  warning?: boolean;
+  /** Shows the whole status, on as many lines as it needs. */
+  fullStatus?: boolean;
   children?: ReactNode;
-}
+} & (
+  | { status: string | RichNodes; warning?: never }
+  | {
+      status: string;
+      /** Shows the status as a warning. */
+      warning: boolean;
+    }
+);
 
 /** One integration in a task's lists: logo, name, status and its controls. */
 export function IntegrationLine({
   icon,
   name,
   status,
-  warning = false,
+  warning,
+  fullStatus,
   children,
 }: IntegrationLineProps) {
   return (
@@ -49,8 +57,8 @@ export function IntegrationLine({
                 as="p"
                 font="secondary-body"
                 color="status-warning-05"
-                maxLines={2}
-                overflowTooltip
+                maxLines={fullStatus ? undefined : 2}
+                overflowTooltip={!fullStatus}
               >
                 {status}
               </Text>
@@ -58,7 +66,7 @@ export function IntegrationLine({
           : status
       }
       // Rich text clamps itself, so a long warning keeps its tooltip.
-      descriptionMaxLines={warning ? undefined : 2}
+      descriptionMaxLines={warning || fullStatus ? undefined : 2}
       rightChildren={
         <Section flexDirection="row" width="auto" height="auto" gap={1}>
           {children}
@@ -98,12 +106,12 @@ export default function TaskIntegrationRow({
   const returnPath = useReturnPath();
   const counts: Record<PolicyValue, number> = {
     allow: 0,
-    auto: 0,
     ask: 0,
     blocked: 0,
   };
   for (const action of integration.actions)
-    counts[taskActionPolicy(settings, action)]++;
+    if (action.available)
+      counts[savedPolicy(taskActionPolicy(settings, action))]++;
   const signInProblem = integration.status.state !== "connected";
   const problem = useIntegrationViewProblem()(integration);
 
@@ -116,7 +124,7 @@ export default function TaskIntegrationRow({
         problem ??
         (!enabled
           ? t("disabledForTask")
-          : member?.access.state === "turn_on"
+          : member?.access.state === "not_connected"
             ? t("taskPolicyCountsOffInChats", counts)
             : t("taskPolicyCounts", counts))
       }

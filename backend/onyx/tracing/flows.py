@@ -15,8 +15,6 @@ from enum import StrEnum
 
 class LLMFlow(StrEnum):
     CHAT_RESPONSE = "chat_response"
-    RESEARCH_AGENT = "research_agent"
-    DEEP_RESEARCH = "deep_research"
     CHAT_HISTORY_SUMMARIZATION = "chat_history_summarization"
     MODEL_VALIDATION = "model_validation"
 
@@ -32,6 +30,7 @@ class LLMFlow(StrEnum):
     CHAT_SESSION_NAMING = "chat_session_naming"
     MEMORY_UPDATE = "memory_update"
     MEMORY_DREAMING = "memory_dreaming"
+    MEMORY_REMEMBER = "memory_remember"
     SUGGESTED_QUESTIONS = "suggested_questions"
     AUTO_APPROVAL = "auto_approval"
 

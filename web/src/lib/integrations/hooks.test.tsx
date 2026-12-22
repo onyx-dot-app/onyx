@@ -1,12 +1,17 @@
+import { SeedContext } from "@/lib/dev/hooks";
 import type { ReactNode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import {
   useAgentChatIntegrations,
+  useMemberIntegrations,
   useToolIntegration,
 } from "@/lib/integrations/hooks";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
-import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
+import {
+  makeAccess,
+  makeMemberIntegration,
+} from "@tests/setup/memberIntegrationTestUtils";
 
 function wrapper({ children }: { children: ReactNode }) {
   return (
@@ -34,6 +39,49 @@ test("an agent's integrations come from the server list", async () => {
   expect(result.current.integrations.map((entry) => entry.name)).toEqual([
     "Linear",
     "Reports API",
+  ]);
+});
+
+test("an agent's integration is connected when its sign-in works, whatever the user's choice", async () => {
+  mockFetch({
+    "/api/integrations": [
+      makeMemberIntegration({
+        status: {
+          state: "connected",
+          reason: null,
+          uses_organization_connection: false,
+        },
+        access: makeAccess({
+          reason: "turned_off",
+          user_choice: false,
+          user_enabled: false,
+        }),
+      }),
+      makeMemberIntegration({
+        id: 2,
+        name: "Reports API",
+        access: makeAccess({
+          reason: "turned_off",
+          user_choice: false,
+          user_enabled: false,
+        }),
+      }),
+    ],
+    "/api/integrations/agents/8": [1, 2],
+  });
+  const { result } = renderHook(() => useAgentChatIntegrations(8), {
+    wrapper,
+  });
+  await waitFor(() => expect(result.current.integrations).toHaveLength(2));
+  expect(
+    result.current.integrations.map(({ name, access }) => [
+      name,
+      access.state,
+      access.reason,
+    ])
+  ).toEqual([
+    ["Linear", "connected", null],
+    ["Reports API", "not_connected", "never_connected"],
   ]);
 });
 
@@ -112,4 +160,20 @@ test("a tool call's integration comes from the call, then the tool list", async 
     integrationId: null,
     integration: null,
   });
+});
+
+test("integration examples do not mask account errors in connection dialogs", async () => {
+  mockFetch({ "/api/integrations": new Response(null, { status: 403 }) });
+  const { result } = renderHook(() => useMemberIntegrations(), {
+    wrapper: ({ children }) =>
+      wrapper({
+        children: (
+          <SeedContext.Provider value={{ integrations: [reports] }}>
+            {children}
+          </SeedContext.Provider>
+        ),
+      }),
+  });
+  await waitFor(() => expect(result.current.error).toBeDefined());
+  expect(result.current.data).toBeUndefined();
 });

@@ -1,9 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Collapsible, Text } from "@opal/components";
 import { Disabled } from "@opal/core";
-import { Section } from "@opal/layouts";
 import type { RichStr } from "@opal/types";
 import { PageLoader } from "@opal/loaders";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -14,11 +14,14 @@ import {
 import { Permission } from "@/lib/types";
 import { usePlans } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
+import LimitModal from "@/views/admin/SpendingLimitsPage/LimitModal";
 import {
+  GroupCard,
   GroupCardKind,
-  GroupLimitCard,
 } from "@/views/admin/SpendingLimitsPage/GroupLimitCards";
-import { withCardModels } from "@/views/admin/SpendingLimitsPage/modelOptions";
+import { usePlaygroundRestriction } from "@/lib/playground/hooks";
+import { PlaygroundRestrictedFeature } from "@/lib/playground/types";
+import { PlaygroundRestrictedNotice } from "@/sections/admin/PlaygroundRestrictedPage";
 
 interface GroupSpendingLimitsSectionProps {
   groupId: number;
@@ -39,42 +42,73 @@ export default function GroupSpendingLimitsSection({
   const { isGlobalHolder: isAdmin } = usePermissionAuthority(
     Permission.FULL_ADMIN_PANEL_ACCESS
   );
-  const { data, error, mutate } = useGroupSpendingLimits(
-    disabled ? null : groupId
+  // On the playground Onyx sets the limits, so the budgets give way to why.
+  // Nothing loads until the settings say whether that applies.
+  const restriction = usePlaygroundRestriction(
+    PlaygroundRestrictedFeature.SPENDING_LIMITS
   );
-  const baseModelOptions = useModelOptions();
+  const live = !disabled && restriction.known && !restriction.restricted;
+  const { data, error, mutate } = useGroupSpendingLimits(live ? groupId : null);
+  const modelOptions = useModelOptions();
+  const [adding, setAdding] = useState(false);
+
+  if (restriction.restricted) {
+    return (
+      <Collapsible
+        title={t("groupPage.title")}
+        description={t("groupPage.description")}
+      >
+        <PlaygroundRestrictedNotice
+          title={restriction.title}
+          description={restriction.description}
+          action={restriction.action}
+        />
+      </Collapsible>
+    );
+  }
 
   function body() {
-    if (disabled) return null;
+    if (!live) return null;
     if (error) {
       return <Text color="status-error-05">{t("page.loadFailed")}</Text>;
     }
     if (!data) return <PageLoader />;
-    const modelOptions = withCardModels(baseModelOptions, [
-      data.pool,
-      data.per_member,
-    ]);
+    const unpriced = data.unpriced_model_configuration_ids ?? [];
+    const hasLimits =
+      data.pool.limits.length > 0 || data.per_member.limits.length > 0;
     return (
-      <Section gap={2} alignItems="stretch" height="auto">
-        <GroupLimitCard
-          kind={GroupCardKind.POOL}
+      <>
+        <GroupCard
           groupId={groupId}
-          group={null}
-          card={data.pool}
+          cards={data}
+          title={t("groups.title")}
+          description={
+            hasLimits ? t("groupPage.description") : t("groups.empty")
+          }
+          canEditPerMember={isAdmin}
           modelOptions={modelOptions}
-          canEdit
+          unpricedModelIds={unpriced}
           onSaved={() => void mutate()}
+          onAdd={() => setAdding(true)}
         />
-        <GroupLimitCard
-          kind={GroupCardKind.PER_MEMBER}
-          groupId={groupId}
-          group={null}
-          card={data.per_member}
-          modelOptions={modelOptions}
-          canEdit={isAdmin}
-          onSaved={() => void mutate()}
-        />
-      </Section>
+        {adding && (
+          <LimitModal
+            target={{
+              kind: "group",
+              groups: [],
+              cardsOf: () => data,
+              groupId,
+              kinds: isAdmin
+                ? Object.values(GroupCardKind)
+                : [GroupCardKind.POOL],
+            }}
+            modelOptions={modelOptions}
+            unpricedModelIds={unpriced}
+            onClose={() => setAdding(false)}
+            onSaved={() => void mutate()}
+          />
+        )}
+      </>
     );
   }
 

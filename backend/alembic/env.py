@@ -79,6 +79,7 @@ target_metadata = [Base.metadata, ResultModelBase.metadata]
 # Without this filter, autogenerate proposes to drop them.
 _TABLES_KEPT_WITHOUT_MODEL = frozenset(
     {
+        "external_app",
         "external_app__skill",
         "external_app_user_credential",
         "mcp_server__user",
@@ -98,15 +99,33 @@ _TABLES_KEPT_WITHOUT_MODEL = frozenset(
 # Columns of a mapped table that stay in the database for rollback after they
 # left the model, and the indexes and constraints that use them.
 _COLUMNS_KEPT_WITHOUT_MODEL = frozenset(
-    ("skill", column)
-    for column in (
-        "bundle_file_id",
-        "bundle_sha256",
-        "is_valid",
-        "author_user_id",
-        "public_permission",
-        "installation_policy",
-    )
+    {
+        ("user", "role"),
+        ("user__user_group", "is_curator"),
+        *(
+            ("skill", column)
+            for column in (
+                "bundle_file_id",
+                "bundle_sha256",
+                "is_valid",
+                "author_user_id",
+                "public_permission",
+                "installation_policy",
+            )
+        ),
+        ("approval_request", "action_id"),
+        ("integration_action_policy", "action"),
+        ("persona__integration", "action_settings"),
+        ("scheduled_task__integration", "action_settings"),
+        # An MCP integration's servers point at it (mcp_server.integration_id).
+        ("integration", "mcp_server_id"),
+        # An integration has no group shares.
+        ("integration__user_group", "permission"),
+        ("integration", "external_app_id"),
+        ("gated_app", "external_app_id"),
+        ("user__external_user_group_id", "stale"),
+        ("public_external_user_group", "stale"),
+    }
 )
 # Kept indexes that the column rule above does not catch, for example one
 # that uses a kept column only in its predicate.

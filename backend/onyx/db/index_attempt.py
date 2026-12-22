@@ -262,6 +262,9 @@ def create_index_attempt__no_commit(
         ),
         is_backfill=backfill is not None,
         connector_config_override=config_override,
+        backfill_parent_raw_node_ids=(
+            backfill.parent_raw_node_ids if backfill else None
+        ),
         poll_range_start=backfill.window_start if backfill else None,
         poll_range_end=backfill.window_end if backfill else None,
         prune_after_reindex_requested_at=served_prune_after_reindex,
@@ -416,6 +419,10 @@ def get_all_index_attempts_by_status(
     return list(new_attempts.all())
 
 
+class IndexAttemptAlreadyStartedError(RuntimeError):
+    """Another delivery of the attempt's docfetching task started it first."""
+
+
 def transition_attempt_to_in_progress(
     index_attempt_id: int,
     db_session: Session,
@@ -434,7 +441,7 @@ def transition_attempt_to_in_progress(
             )
 
         if attempt.status != IndexingStatus.NOT_STARTED:
-            raise RuntimeError(
+            raise IndexAttemptAlreadyStartedError(
                 f"Indexing attempt with ID '{index_attempt_id}' is not in NOT_STARTED status. "
                 f"Current status is '{attempt.status}'."
             )

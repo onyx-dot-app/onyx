@@ -3,6 +3,7 @@ import {
   ChatPacket,
   isCodeInterpreterToolType,
   IMAGE_GENERATION_TOOL_TYPE,
+  MemoryToolPacket,
   Packet,
   PacketType,
   ReasoningPacket,
@@ -19,7 +20,6 @@ import {
 import { MessageTextRenderer } from "@/lib/timeline/chat/message/messageComponents/renderers/MessageTextRenderer";
 import { ImageToolRenderer } from "@/lib/timeline/chat/message/messageComponents/renderers/ImageToolRenderer";
 import { PythonToolRenderer } from "@/lib/timeline/chat/renderers/code/PythonToolRenderer";
-import { CodeModeRenderer } from "@/lib/timeline/chat/renderers/code/CodeModeRenderer";
 import {
   isCodeModePacket,
   NestedCall,
@@ -45,17 +45,33 @@ import {
   isBrowserToolPacket,
 } from "@/lib/timeline/chat/renderers/sandbox/BrowserToolRenderer";
 import {
+  ConnectorToolRenderer,
+  IntegrationConnectedRenderer,
+  isConnectorToolPacket,
+  isIntegrationConnectedPacket,
+} from "@/lib/timeline/chat/renderers/connectors/ConnectorToolRenderer";
+import {
   isScheduleToolPacket,
   ScheduledTaskToolRenderer,
 } from "@/lib/timeline/chat/renderers/scheduledTasks/ScheduledTaskToolRenderer";
 import { FileReaderToolRenderer } from "@/lib/timeline/chat/renderers/filereader/FileReaderToolRenderer";
 import { FetchToolRenderer } from "@/lib/timeline/chat/renderers/fetch/FetchToolRenderer";
 import { MemoryToolRenderer } from "@/lib/timeline/chat/renderers/memory/MemoryToolRenderer";
+import {
+  constructCurrentMemoryState,
+  isMemoryRead,
+  isMemoryWrite,
+  PAST_CHAT_COMMANDS,
+} from "@/lib/timeline/chat/renderers/memory/memoryStateUtils";
 import { PostgresToolRenderer } from "@/lib/timeline/chat/renderers/postgres/PostgresToolRenderer";
 import { DeepResearchPlanRenderer } from "@/lib/timeline/chat/renderers/deepresearch/DeepResearchPlanRenderer";
 import { ResearchAgentRenderer } from "@/lib/timeline/chat/renderers/deepresearch/ResearchAgentRenderer";
 import { WebSearchToolRenderer } from "@/lib/timeline/chat/renderers/search/WebSearchToolRenderer";
 import { InternalSearchToolRenderer } from "@/lib/timeline/chat/renderers/search/InternalSearchToolRenderer";
+import {
+  isQuestionPacket,
+  QuestionToolRenderer,
+} from "@/lib/timeline/chat/renderers/question/QuestionToolRenderer";
 
 interface GroupedPackets {
   packets: Packet[];
@@ -217,6 +233,12 @@ export function findRenderer(
   if (packets.some(isScheduleToolPacket)) {
     return ScheduledTaskToolRenderer;
   }
+  if (packets.some(isConnectorToolPacket)) {
+    return ConnectorToolRenderer;
+  }
+  if (packets.some(isIntegrationConnectedPacket)) {
+    return IntegrationConnectedRenderer;
+  }
   if (packets.some(isCustomToolPacket)) {
     return CustomToolRenderer;
   }
@@ -230,7 +252,12 @@ export function findRenderer(
     return PostgresToolRenderer;
   }
   if (packets.some(isCodeModePacket)) {
-    return CodeModeRenderer;
+    return null;
+  }
+  // A tool that asks the user from its own call keeps its renderer; this is
+  // the agent's own question call.
+  if (packets.some(isQuestionPacket)) {
+    return QuestionToolRenderer;
   }
   // SECTION_END and ERROR match here, so this check must stay last.
   if (packets.some(isReasoningPacket)) {
@@ -254,7 +281,9 @@ export type RunStepKind =
   | "skill"
   | "tool"
   | "image"
-  | "memory";
+  | "memory"
+  | "memoryRead"
+  | "pastChats";
 
 // Built on first use: a renderer that draws nested steps imports this
 // module, so not all renderers are defined while it loads.
@@ -279,6 +308,7 @@ function getRunStepKinds(): Map<MessageRenderer<any, any>, RunStepKind> {
     [ResearchAgentRenderer, "agent"],
     [SkillToolRenderer, "skill"],
     [CustomToolRenderer, "tool"],
+    [ConnectorToolRenderer, "tool"],
     [ImageToolRenderer, "image"],
     [MemoryToolRenderer, "memory"],
   ]);
@@ -286,7 +316,8 @@ function getRunStepKinds(): Map<MessageRenderer<any, any>, RunStepKind> {
 }
 
 /** The kind of a step, or null for one the summary leaves out: thinking, a
- *  research plan, a poll of a command that already runs, or a skill list. */
+ *  research plan, a poll of a command that already runs, or a skill list. A
+ *  memory step that reads past chats is a past-chat step. */
 export function runStepKind(packets: Packet[]): RunStepKind | null {
   const renderer = findRenderer({ packets });
   if (!renderer) return null;
@@ -297,6 +328,18 @@ export function runStepKind(packets: Packet[]): RunStepKind | null {
     return null;
   }
   if (renderer === SkillToolRenderer && isSkillListCall(packets)) return null;
+  if (renderer === MemoryToolRenderer) {
+    const state = constructCurrentMemoryState(packets as MemoryToolPacket[]);
+    if (state.command !== null && PAST_CHAT_COMMANDS.has(state.command)) {
+      return "pastChats";
+    }
+    // A finished call says whether it changed memory; a running one, or one
+    // saved before calls reported it, counts by its command.
+    const changed = state.change
+      ? isMemoryWrite(state.change)
+      : !isMemoryRead(state.command);
+    return changed ? "memory" : "memoryRead";
+  }
   return getRunStepKinds().get(renderer) ?? null;
 }
 

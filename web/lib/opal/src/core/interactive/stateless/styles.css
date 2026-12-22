@@ -30,8 +30,8 @@
 
 .interactive[data-interactive-variant="default"][data-interactive-prominence="primary"] {
   @apply bg-[var(--theme-primary-05)];
-  --interactive-foreground: var(--text-inverted-05);
-  --interactive-foreground-icon: var(--text-inverted-05);
+  --interactive-foreground: var(--theme-primary-foreground);
+  --interactive-foreground-icon: var(--theme-primary-foreground);
 }
 .interactive[data-interactive-variant="default"][data-interactive-prominence="primary"]:hover:not(
   [data-disabled],
@@ -98,9 +98,13 @@
   --interactive-foreground: var(--text-05);
   --interactive-foreground-icon: var(--text-05);
 }
+/* An `interaction` that the caller sets replaces the open look. */
 .interactive[data-interactive-variant="default"][data-interactive-prominence="secondary"][aria-haspopup]:not(
   [aria-haspopup="false"]
-):not([data-disabled]):is([data-state="open"], [aria-expanded="true"]) {
+):not([data-disabled], [data-interaction]):is(
+  [data-state="open"],
+  [aria-expanded="true"]
+) {
   @apply border-border-05;
   --interactive-foreground: var(--text-04);
   --interactive-foreground-icon: var(--text-04);

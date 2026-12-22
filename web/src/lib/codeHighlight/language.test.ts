@@ -1,5 +1,5 @@
 import { loadCodeHighlighter } from "@/lib/codeHighlight/highlighter";
-import { getLanguageFromPath } from "@/lib/codeHighlight/language";
+import { getLanguageFromPath } from "@onyx-ai/shared/utils";
 
 test.each(["main.go", "lib.rs", "Foo.java", "x.h", "script.py"])(
   "%s maps to a language the highlighter resolves",

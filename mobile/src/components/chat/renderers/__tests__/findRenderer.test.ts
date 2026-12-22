@@ -9,6 +9,7 @@ import { ReasoningRenderer } from "../ReasoningRenderer";
 
 // findRenderer transitively imports StreamingMarkdown, whose react-native-streamdown (worklets) crashes
 // under jest. Stub the leaf; dispatch still returns the real renderers.
+jest.mock("@/state/storage");
 jest.mock("@/components/chat/StreamingMarkdown", () => ({
   StreamingMarkdown: () => null,
 }));
@@ -95,6 +96,18 @@ describe("findRenderer", () => {
         ]),
       ).toBeNull();
     });
+  });
+
+  it("keeps a closed visual group out of reasoning", () => {
+    const start = makePacket({
+      type: "show_widget_start",
+      title: "sales_by_region",
+      widget_code: "<svg></svg>",
+      complete: true,
+    });
+    expect(
+      findRenderer([start, makePacket({ type: "section_end" })]),
+    ).toBeNull();
   });
 
   // With no tool slot claiming it, a bare section_end/error falls through to reasoning, which

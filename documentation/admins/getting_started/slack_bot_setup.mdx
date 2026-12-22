@@ -10,10 +10,13 @@ import HowToUseOnyxBot from "/snippets/how-to-use-onyxbot.mdx";
 
 Onyx can connect to your Slack workspace and answer questions.
 
-You can configure OnyxBot to respond to certain types of messages, in specific channels,
-and with selected data from your index.
+You can configure OnyxBot to respond to certain types of messages, in specific channels, and with selected data from your index.
 
-<img className="rounded-image" src="/assets/admins/slackbot/slackbot_response.webp" alt="Onyx Slack Bot"/>
+<img
+  className="rounded-image"
+  src="/assets/admins/slackbot/slackbot_response.webp"
+  alt="Onyx Slack Bot"
+/>
 
 ## Setup
 
@@ -23,12 +26,10 @@ and with selected data from your index.
 
 <Steps>
   <Step title="Create a new Slack App">
-    Navigate to the [Slack App Dashboard](https://api.slack.com/apps)
-    and click **Create New App** → **From a manifest**.
+    Navigate to the [Slack App Dashboard](https://api.slack.com/apps) and click **Create New App** → **From a manifest**.
 
     Select the workspace you want to connect to Onyx.
   </Step>
-
   <Step title="Use the YAML manifest">
     Click the **YAML** tab and paste the following manifest into the box:
 
@@ -93,16 +94,17 @@ and with selected data from your index.
 
     Click **Create**.
   </Step>
-
   <Step title="Generate an App Token">
     Scroll down to the **App-Level Tokens** section and click **Generate Token and Scopes**.
 
-    Give your token a name, add the `connections:write` scope to the app-level token and click **Generate**.
-    Save this token for later.
+    Give your token a name, add the `connections:write` scope to the app-level token and click **Generate**. Save this token for later.
 
-    <img className="rounded-image" src="/assets/admins/slackbot/slackbot_app_token.webp" alt="Onyx Slack Bot App Token"/>
+    <img
+      className="rounded-image"
+      src="/assets/admins/slackbot/slackbot_app_token.webp"
+      alt="Onyx Slack Bot App Token"
+    />
   </Step>
-
   <Step title="Install the Slack App">
     Navigate to the **OAuth & Permissions** tab and click **Install to Workspace**.
 
@@ -112,25 +114,31 @@ and with selected data from your index.
       Onyx does not currently support token rotation.
     </Note>
 
-    <img className="rounded-image" src="/assets/admins/slackbot/slackbot_bot_token.webp" alt="Onyx Slack Bot Bot Token"/>
+    <img
+      className="rounded-image"
+      src="/assets/admins/slackbot/slackbot_bot_token.webp"
+      alt="Onyx Slack Bot Bot Token"
+    />
   </Step>
-
   <Step title="Setup Onyx for the Slack Bot">
     Open **Admin Panel → Channels → Slack Bot** and click **New Slack Bot**.
 
-    Name the bot. Enter the **Slack Bot Token**, **Slack App Token**, and **Slack User Token** (optional, recommended)
-    and click **Create**. Onyx validates the tokens and connects to Slack over Socket Mode,
-    so your deployment does not need a public URL.
+    Name the bot. Enter the **Slack Bot Token**, **Slack App Token**, and **Slack User Token** (optional, recommended) and click **Create**. Onyx validates the tokens and connects to Slack over Socket Mode, so your deployment does not need a public URL.
 
-    <img className="rounded-image" src="/assets/admins/slackbot/slackbot_onyx_setup.webp" alt="Onyx Slack Bot Onyx Setup"/>
+    <img
+      className="rounded-image"
+      src="/assets/admins/slackbot/slackbot_onyx_setup.webp"
+      alt="Onyx Slack Bot Onyx Setup"
+    />
   </Step>
-
   <Step title="Configure the Slack Bot's Behavior">
-    The **Default Configuration** sets the bot's behavior for all channels and DMs.
-    By default the bot only answers when it is tagged or in a DM.
-    A **Channel Configuration** overrides the default configuration for that channel.
+    The **Default Configuration** sets the bot's behavior for all channels and DMs. By default the bot only answers when it is tagged or in a DM. A **Channel Configuration** overrides the default configuration for that channel.
 
-    <img className="rounded-image" src="/assets/admins/slackbot/slackbot_config.webp" alt="Onyx Slack Bot Configuration"/>
+    <img
+      className="rounded-image"
+      src="/assets/admins/slackbot/slackbot_config.webp"
+      alt="Onyx Slack Bot Configuration"
+    />
   </Step>
 </Steps>
 
@@ -138,31 +146,26 @@ and with selected data from your index.
 
 For the default configuration and for each channel, you can set:
 
-- **Agent**: the Agent that answers in the channel.
-  Use an Agent with a narrow knowledge scope so the bot does not answer from private data.
+- **Agent**: the Agent that answers in the channel. Use an Agent with a narrow knowledge scope so the bot does not answer from private data.
 - **Document Sets**: limit the search to selected [Document Sets](/admins/managing_features/document_sets).
 - **Respond to tags only**: answer only when a user tags @OnyxBot or sends a DM, instead of every message.
 - **Only respond if citations found**: stay silent when the answer has no supporting documents.
-- **Respond to user in a private (ephemeral) message**: show the answer only to the person who asked.
-  They can click **Show everyone** to share it.
+- **Respond to user in a private (ephemeral) message**: show the answer only to the person who asked. They can click **Show everyone** to share it.
 - **Respond to specific users or groups**: limit who can trigger the bot in the channel.
 - **Follow-up tags**: Slack users or groups to notify when a user asks for a human follow-up.
-- **Standard answer categories** (Business plan and higher): post a predefined answer when a message matches a keyword.
+- **Standard answer categories** (Enterprise plan): post a predefined answer when a message matches a keyword.
 
 <Tip>
-  Turn off the default configuration with **Disable Default Configuration** if the bot must only answer in configured
-  channels. The bot then also stops answering DMs.
+  Turn off the default configuration with **Disable Default Configuration** if the bot must only answer in configured channels. The bot then also stops answering DMs.
 </Tip>
 
 <HowToUseOnyxBot />
 
 ## Advanced Configuration (Self-Hosted)
 
-Self-hosted deployments can set environment variables on the background worker that runs the Slack bot to change its
-behavior.
+Self-hosted deployments can set environment variables on the background worker that runs the Slack bot to change its behavior.
 
-You can find the full list of configuration options [in the Onyx
-GitHub](https://github.com/onyx-dot-app/onyx/blob/main/backend/onyx/configs/onyxbot_configs.py).
+You can find the full list of configuration options [in the Onyx GitHub](https://github.com/onyx-dot-app/onyx/blob/main/backend/onyx/configs/onyxbot_configs.py).
 
 <AccordionGroup>
   <Accordion title="ONYX_BOT_NUM_RETRIES">
@@ -196,8 +199,7 @@ GitHub](https://github.com/onyx-dot-app/onyx/blob/main/backend/onyx/configs/onyx
   </Accordion>
 
   <Accordion title="ONYX_BOT_FEEDBACK_VISIBILITY">
-    Visibility for AI answer feedback submitted to OnyxBot. Options: `private` (only the clicking user),
-    `anonymous` (public but anonymous), `public` (public with username).
+    Visibility for AI answer feedback submitted to OnyxBot. Options: `private` (only the clicking user), `anonymous` (public but anonymous), `public` (public with username).
 
     Default: `private (str)`
   </Accordion>
@@ -245,10 +247,7 @@ GitHub](https://github.com/onyx-dot-app/onyx/blob/main/backend/onyx/configs/onyx
   </Accordion>
 
   <Accordion title="SLACK_API_URL">
-    The Slack cloud for all Slack features: the bot, the Slack connectors, and Slack OAuth.
-    Set it to `https://slack-gov.com/api/` for GovSlack. Set it on every Onyx service. Onyx uses only the host,
-    so `https://slack-gov.com` also selects GovSlack.
-    Onyx ignores a value that is not `https` on `slack.com` or `slack-gov.com` and uses commercial Slack.
+    The Slack cloud for all Slack features: the bot, the Slack connectors, and Slack OAuth. Set it to `https://slack-gov.com/api/` for GovSlack. Set it on every Onyx service. Onyx uses only the host, so `https://slack-gov.com` also selects GovSlack. Onyx ignores a value that is not `https` on `slack.com` or `slack-gov.com` and uses commercial Slack.
 
     Default: `https://slack.com/api/ (str)`
   </Accordion>

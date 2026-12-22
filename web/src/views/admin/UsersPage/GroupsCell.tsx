@@ -1,5 +1,6 @@
 "use client";
 
+import type { UserGroupInfo } from "@onyx-ai/shared/api";
 import {
   useState,
   useRef,
@@ -15,7 +16,7 @@ import { Button, Badge, Text, useCreateModal } from "@opal/components";
 import { Tooltip } from "@opal/components";
 import EditUserModal from "./EditUserModal";
 import { useCanManageGroups } from "@/lib/permissions/hooks";
-import type { UserRow, UserGroupInfo } from "./types";
+import type { UserRow } from "./types";
 
 interface GroupsCellProps {
   groups: UserGroupInfo[];
@@ -40,7 +41,7 @@ export default function GroupsCell({
   const t = useTranslations("admin.users");
   const editModal = useCreateModal();
   const [visibleCount, setVisibleCount] = useState<number | null>(null);
-  // below Business the editor is empty, so show pills but don't open it
+  // below Enterprise the editor is empty, so show pills but don't open it
   const canManageGroups = useCanManageGroups();
   const editable = Boolean(user.id) && canManageGroups;
   const containerRef = useRef<HTMLDivElement>(null);

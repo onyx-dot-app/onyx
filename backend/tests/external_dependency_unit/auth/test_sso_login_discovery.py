@@ -456,16 +456,16 @@ def test_is_active_member_only_for_a_current_active_membership(
     tenant_id = f"tenant_{uuid4().hex[:12]}"
     oauth_name, account_id = "oidc", uuid4().hex
     try:
-        assert is_active_member(tenant_id, email, oauth_name, account_id) is False
+        assert is_active_member(tenant_id, email, (oauth_name, account_id)) is False
 
         _add_mapping(catalog_with_oauth, email, tenant_id, active=False)
-        assert is_active_member(tenant_id, email, oauth_name, account_id) is False
+        assert is_active_member(tenant_id, email, (oauth_name, account_id)) is False
 
         catalog_with_oauth.execute(
             delete(UserTenantMapping).where(UserTenantMapping.email == email)
         )
         _add_mapping(catalog_with_oauth, email, tenant_id, active=True)
-        assert is_active_member(tenant_id, email, oauth_name, account_id) is True
+        assert is_active_member(tenant_id, email, (oauth_name, account_id)) is True
 
         # A subject linked to the active membership also identifies the member,
         # even after the provider renames their address.
@@ -478,9 +478,20 @@ def test_is_active_member_only_for_a_current_active_membership(
             )
         )
         catalog_with_oauth.commit()
-        assert (
-            is_active_member(tenant_id, "renamed@example.com", oauth_name, account_id)
-            is True
-        )
+        renamed = _new_email()
+        other = f"tenant_{uuid4()}"
+        _add_mapping(catalog_with_oauth, renamed, other, active=True)
+        try:
+            subject = (oauth_name, account_id)
+            assert is_active_member(tenant_id, renamed, subject)
+            assert not is_active_member(tenant_id, renamed)
+            assert not is_active_member(tenant_id, renamed, (oauth_name, "other"))
+            mapping = catalog_with_oauth.get(UserTenantMapping, (email, tenant_id))
+            assert mapping is not None
+            mapping.active = False
+            catalog_with_oauth.commit()
+            assert not is_active_member(tenant_id, renamed, subject)
+        finally:
+            _cleanup(catalog_with_oauth, renamed)
     finally:
         _cleanup(catalog_with_oauth, email)

@@ -39,12 +39,10 @@ interface NebiusTokenfactoryModalValues extends BaseLLMFormValues {
 
 interface NebiusTokenfactoryModalInternalsProps {
   existingLlmProvider: LLMProviderView | undefined;
-  isOnboarding: boolean;
 }
 
 function NebiusTokenfactoryModalInternals({
   existingLlmProvider,
-  isOnboarding,
 }: NebiusTokenfactoryModalInternalsProps) {
   const t = useTranslations("admin.languageModels.modals");
   const formikProps = useFormikContext<NebiusTokenfactoryModalValues>();
@@ -99,12 +97,8 @@ function NebiusTokenfactoryModalInternals({
         subDescription={markdown(t("nebius.apiKeyField.description"))}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField />
 
       <InputDivider />
       <ModelSelectionField
@@ -112,12 +106,8 @@ function NebiusTokenfactoryModalInternals({
         onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </>
   );
 }
@@ -137,7 +127,6 @@ export default function NebiusTokenfactoryModal({
   const onClose = () => onOpenChange?.(false);
 
   const baseValues = useInitialValues(
-    isOnboarding,
     LLMProviderName.NEBIUS_TOKENFACTORY,
     existingLlmProvider
   ) as NebiusTokenfactoryModalValues;
@@ -190,7 +179,6 @@ export default function NebiusTokenfactoryModal({
     >
       <NebiusTokenfactoryModalInternals
         existingLlmProvider={existingLlmProvider}
-        isOnboarding={isOnboarding}
       />
     </ModalWrapper>
   );

@@ -2,19 +2,27 @@
 
 // Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { useFormatter, useTranslations } from "next-intl";
-import { Button, LineItemButton, Text } from "@opal/components";
-import { Hoverable } from "@opal/core";
-import { Section } from "@opal/layouts";
 import {
-  SvgActivity,
+  Button,
+  Dropdown,
+  LineItemButton,
+  Text,
+  type DropdownMenuItem,
+  type DropdownMenuRow,
+  type DropdownRowState,
+} from "@opal/components";
+import { Hoverable } from "@opal/core";
+import { cn } from "@opal/utils";
+import {
   SvgAlertCircle,
   SvgBranch,
   SvgCheckCircle,
   SvgChevronDown,
   SvgChevronRight,
-  SvgHelpCircle,
+  SvgHandStop,
+  SvgBubbleQuestion,
+  SvgList,
   SvgSquare,
   SvgStopCircle,
   SvgXCircle,
@@ -24,20 +32,21 @@ import { formatDurationSeconds } from "@opal/time";
 import {
   useChatSessionStore,
   useCurrentChatState,
-  useCurrentMessageTree,
-  useRightPanelShown,
 } from "@/app/app/stores/useChatSessionStore";
-import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { useKeptPageShown } from "@opal/navigation";
 import { openPublishedFileInChat } from "@/sections/chat/ChatRightPanel";
-import { useChatSubagents, usePublishedFiles } from "@/lib/chat/hooks";
+import {
+  useChatSubagents,
+  usePublishedFiles,
+  useWaitingToolRequests,
+} from "@/lib/chat/hooks";
 import {
   SubagentLinksContext,
   useSubagentNavigation,
 } from "@/lib/chat/subagents";
 import {
-  readWaitingToolRequests,
   useToolRequestUi,
+  type WaitingToolRequest,
 } from "@/lib/chat/toolApprovals";
 import type { ChatSubagent, RunStatus } from "@/lib/chat/types";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
@@ -48,12 +57,16 @@ import {
   publishedFilePath,
 } from "@/lib/chat/publishedFiles";
 import { getFileIcon } from "@/lib/utils";
-import { useChromeBrowserState } from "@/lib/chat/browser/hooks";
+import {
+  useChromeActivityActions,
+  useChromeBrowserState,
+} from "@/lib/chat/browser/hooks";
 import { useSettings } from "@/lib/settings/hooks";
 import {
   ChromeActivityRow,
   ChromeMissingRow,
 } from "@/sections/chat/browser/ChromeActivityRow";
+import FrostedDiv from "@/refresh-components/FrostedDiv";
 import { useStreamingDuration } from "@/lib/timeline/useStreamingDuration";
 
 /** A live agent: the agent glyph with a small blue dot, as T3 Code's. */
@@ -104,29 +117,36 @@ const NEW_RUN_WINDOW_MS = 10_000;
 
 interface AgentRowProps {
   agent: ChatSubagent;
-  onStop: (agentId: string) => Promise<void>;
+  /** The dropdown's row state: its props go on the row's root. */
+  row: DropdownRowState;
+  /** Without it, the row has no Stop: a reader of a shared chat. */
+  onStop?: (agentId: string) => Promise<void>;
+}
+
+/** The agent's name as the rows show it. */
+function agentName(agent: ChatSubagent): string {
+  return agent.path.replace(/^\/root\//, "");
 }
 
 /**
  * One agent, as T3 Code's lineage rows: a live agent shows how long its run
- * has worked, which hover or focus swaps for its Stop; a finished agent shows
- * its outcome. The row opens the agent in the main view, on a page that
- * shows subagents there.
+ * has worked, which hover, focus or the keyboard's highlight swaps for its
+ * Stop; a finished agent shows its outcome.
  */
-function AgentRow({ agent, onStop }: AgentRowProps) {
+function AgentRow({ agent, row, onStop }: AgentRowProps) {
   const t = useTranslations("chat.activity.agents");
-  const opens = useContext(SubagentLinksContext);
-  const { open } = useSubagentNavigation();
   const finished = finishedState(agent);
-  const name = agent.path.replace(/^\/root\//, "");
+  const name = agentName(agent);
   const parsed = agent.started_at ? Date.parse(agent.started_at) : NaN;
   const startedAt =
     finished === null && !Number.isNaN(parsed) ? parsed : undefined;
   const elapsedSeconds = useStreamingDuration(finished === null, startedAt);
-  const row = (
+  const interaction = row.highlighted ? "hover" : "rest";
+  const item = (
     <LineItemButton
-      presentational={!opens}
-      onClick={opens ? () => open(agent) : undefined}
+      presentational
+      interaction={interaction}
+      {...row.props}
       icon={finished === null ? LiveAgentIcon : FINISHED_ICONS[finished]}
       title={name}
       titleMaxLines={1}
@@ -159,34 +179,38 @@ function AgentRow({ agent, onStop }: AgentRowProps) {
                 )}
               </div>
             </Hoverable.Item>
-            <div className="absolute end-0 top-1/2 -translate-y-1/2">
-              <Hoverable.Item
-                group="chatActivityAgent"
-                variant="appear-on-hover"
-              >
-                <Button
-                  icon={FilledSquare}
-                  variant="danger"
-                  prominence="tertiary"
-                  size="xs"
-                  tooltip={t("stopTooltip")}
-                  aria-label={t("stop", { name })}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void onStop(agent.id);
-                  }}
-                />
-              </Hoverable.Item>
-            </div>
+            {onStop && (
+              <div className="absolute end-0 top-1/2 -translate-y-1/2">
+                <Hoverable.Item
+                  group="chatActivityAgent"
+                  variant="appear-on-hover"
+                >
+                  <Button
+                    icon={FilledSquare}
+                    variant="danger"
+                    prominence="tertiary"
+                    size="xs"
+                    tooltip={t("stopTooltip")}
+                    aria-label={t("stop", { name })}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void onStop(agent.id);
+                    }}
+                  />
+                </Hoverable.Item>
+              </div>
+            )}
           </div>
         )
       }
     />
   );
   return finished === null ? (
-    <Hoverable.Root group="chatActivityAgent">{row}</Hoverable.Root>
+    <Hoverable.Root group="chatActivityAgent" interaction={interaction}>
+      {item}
+    </Hoverable.Root>
   ) : (
-    row
+    item
   );
 }
 
@@ -195,54 +219,63 @@ interface ChatActivityProps {
   // Lists the published files, each of which opens in the chat's output
   // panel; a page without that panel, such as the extension's, leaves them out
   showFiles?: boolean;
+  isSidePanel?: boolean;
+  frosted?: boolean;
+  // A shared chat, for a reader: its agents only. The requests, files and
+  // Chrome that the card reads otherwise are the reader's own chat's.
+  shared?: boolean;
 }
+
+const NO_WAITING: WaitingToolRequest[] = [];
 
 const NO_FILES: PublishedFile[] = [];
 
 /**
- * The chat's activity card, toggled from its header: what waits for the user,
- * the background agents with their run time and Stop, and the published
- * files. Agents that start open it; it stays open until its header button
- * closes it, and shows only once the chat has any of them. A waiting request
- * scrolls to its card; files open in the right panel. The card pins to the
- * chat region's top end, under its header, so the header's buttons stay in
- * place. With no output panel open and a workspace at least 60rem wide (a
- * 1280px screen beside the rail and sidebar), the chat's content narrows for
- * it; otherwise it floats over the chat's end.
+ * The chat's activity menu, a dropdown on its header button: what waits for
+ * the user, the background agents with their run time and Stop, and the
+ * published files. Agents that start open it; a press outside, Escape or the
+ * button closes it, and the button shows only once the chat has any of them.
+ * A waiting request scrolls to its card; an agent opens in the main view, on
+ * a page that shows subagents there; files open in the right panel.
  */
 export default function ChatActivity({
   sessionId,
   showFiles = true,
+  isSidePanel = false,
+  frosted = false,
+  shared = false,
 }: ChatActivityProps) {
   const t = useTranslations("chat.activity");
   const format = useFormatter();
   const [open, setOpen] = useState(false);
-  const tree = useCurrentMessageTree();
-  // Requests that this client already decided or answered leave at once, as
-  // their cards do, before the server's resolution arrives
-  const localStatuses = useToolRequestUi((state) => state.localStatuses);
-  const localAnswers = useToolRequestUi((state) => state.localAnswers);
+  const ownWaiting = useWaitingToolRequests();
+  // An app or browser that the agent offers waits only in the dock.
   const waiting = useMemo(
     () =>
-      (tree ? readWaitingToolRequests(tree) : []).filter((item) =>
-        item.kind === "approval"
-          ? (localStatuses.get(item.request.approval_id) ?? "pending") ===
-            "pending"
-          : (localAnswers.get(item.request.question_request_id)?.kind ??
-              "pending") === "pending"
-      ),
-    [tree, localStatuses, localAnswers]
+      shared ? NO_WAITING : ownWaiting.filter((item) => item.kind !== "offer"),
+    [shared, ownWaiting]
   );
   const { agents, loaded, stopAgent } = useChatSubagents(sessionId);
   const publishedFiles = usePublishedFiles("current");
-  const files = showFiles ? publishedFiles : NO_FILES;
+  const files = showFiles && !shared ? publishedFiles : NO_FILES;
   const sharingALabel = useMemo(() => filesSharingALabel(files), [files]);
   const [showFinished, setShowFinished] = useState(false);
   const finishedAgents = agents.filter(isFinished);
   const liveAgents = agents.filter((agent) => !isFinished(agent));
-  const agentRow = (agent: ChatSubagent) => (
-    <AgentRow key={agent.id} agent={agent} onStop={stopAgent} />
-  );
+  const opensAgents = useContext(SubagentLinksContext);
+  const { open: openAgent } = useSubagentNavigation();
+  const onStop = shared ? undefined : stopAgent;
+  const agentRow = (agent: ChatSubagent): DropdownMenuRow => ({
+    kind: "custom",
+    id: `agent-${agent.id}`,
+    keywords: [agentName(agent)],
+    // A row that opens nothing leaves the menu as it is.
+    keepOpen: !opensAgents,
+    onActivate: opensAgents ? () => openAgent(agent) : undefined,
+    onSecondary:
+      onStop && !isFinished(agent) ? () => void onStop(agent.id) : undefined,
+    render: (row) => <AgentRow agent={agent} row={row} onStop={onStop} />,
+  });
   // Agents that start while the chat shows open the card, once per run of
   // agents. In the first list, only runs that started just before the card
   // mounted count as new: a new chat's reply can start agents before that
@@ -274,7 +307,7 @@ export default function ChatActivity({
     (useSettings().chrome_browser_available ?? false) && !incognito;
   const replying = useCurrentChatState() !== "input";
   const chrome = useChromeBrowserState(
-    chromeAvailable ? sessionId : null,
+    chromeAvailable && !shared ? sessionId : null,
     replying
   );
   // A refusal (4xx other than 429) ends the access; a transient failure
@@ -315,9 +348,8 @@ export default function ChatActivity({
       (current) => current && { ...current, grant: null, use_chrome: false }
     );
   };
-  const activitySlot = useContext(AppWorkspaceElementsContext)?.activitySlot;
-  const docked = !useRightPanelShown();
-  // The slot is outside the chat page, so a hidden page must not fill it.
+  const chromeActions = useChromeActivityActions(sessionId, chromeEnded);
+  // The menu floats outside the chat page, so a hidden page must not show it.
   const pageShown = useKeptPageShown();
 
   if (
@@ -330,126 +362,174 @@ export default function ChatActivity({
 
   const nudge = (requestId: string) => () =>
     useToolRequestUi.getState().nudgeRequest(requestId);
-  return (
-    <>
+
+  const items: DropdownMenuItem[] = [];
+  if (chromeShown) {
+    items.push({
+      kind: "group",
+      title: t("chrome.title"),
+      items: [
+        {
+          kind: "custom",
+          id: "chrome",
+          keepOpen: true,
+          // The keyboard stays on the menu's button, so the row's buttons
+          // get their keys here: Enter shows the tab, and ArrowRight is the
+          // Stop or the Turn Off. A click on the row itself must not end
+          // the access, so neither of those is the row's own action.
+          onActivate:
+            chromeGrant &&
+            chromeGrant.tabs.some((tab) => tab.id === chromeGrant.current)
+              ? chromeActions.show
+              : undefined,
+          onSecondary: chromeGrant ? chromeActions.stop : chromeActions.turnOff,
+          render: ({ highlighted, props }) => (
+            <div
+              {...props}
+              className={cn(
+                "rounded-08",
+                highlighted && "bg-background-tint-02"
+              )}
+            >
+              {chromeGrant ? (
+                <ChromeActivityRow
+                  grant={chromeGrant}
+                  actions={chromeActions}
+                />
+              ) : (
+                <ChromeMissingRow actions={chromeActions} />
+              )}
+            </div>
+          ),
+        },
+      ],
+    });
+  }
+  if (waiting.length > 0) {
+    items.push({
+      kind: "group",
+      title: t("needsYou.title"),
+      items: waiting.map(
+        (item): DropdownMenuRow =>
+          item.kind === "approval"
+            ? {
+                kind: "action",
+                id: `approval-${item.request.approval_id}`,
+                icon: SvgHandStop,
+                title: t("needsYou.approval", {
+                  tool: item.request.display_name,
+                }),
+                description: item.request.agent_name ?? undefined,
+                onSelect: nudge(item.request.approval_id),
+              }
+            : {
+                kind: "action",
+                id: `question-${item.request.question_request_id}`,
+                icon: SvgBubbleQuestion,
+                title: t("needsYou.question"),
+                description: item.request.questions[0]?.question,
+                onSelect: nudge(item.request.question_request_id),
+              }
+      ),
+    });
+  }
+  if (agents.length > 0) {
+    items.push({
+      kind: "group",
+      title:
+        liveAgents.length > 0
+          ? t("agents.titleRunning", { count: liveAgents.length })
+          : t("agents.title"),
+      items: [
+        ...liveAgents.map(agentRow),
+        ...(finishedAgents.length > 0
+          ? [
+              {
+                kind: "custom",
+                id: "finished-agents",
+                keepOpen: true,
+                onActivate: () => setShowFinished((value) => !value),
+                render: ({ highlighted, props }) => (
+                  <LineItemButton
+                    presentational
+                    interaction={highlighted ? "hover" : "rest"}
+                    {...props}
+                    icon={showFinished ? SvgChevronDown : SvgChevronRight}
+                    title={t("agents.finished")}
+                    aria-expanded={showFinished}
+                    rightChildren={
+                      <Text font="secondary-body" color="text-03">
+                        {format.number(finishedAgents.length)}
+                      </Text>
+                    }
+                  />
+                ),
+              } satisfies DropdownMenuRow,
+            ]
+          : []),
+        ...(showFinished ? finishedAgents.map(agentRow) : []),
+      ],
+    });
+  }
+  if (files.length > 0) {
+    items.push({
+      kind: "group",
+      title: t("files.title"),
+      items: files.map(
+        (file): DropdownMenuRow => ({
+          kind: "action",
+          id: `file-${artifactKey(file)}`,
+          icon: getFileIcon(file.name),
+          title: sharingALabel.has(file.file_id)
+            ? publishedFilePath(file)
+            : publishedFileLabel(file),
+          onSelect: () => openPublishedFileInChat(file),
+        })
+      ),
+    });
+  }
+
+  const trigger = (
+    <Dropdown.Trigger asChild>
       <Button
-        icon={SvgActivity}
+        icon={SvgList}
         prominence="tertiary"
+        size="md"
         tooltip={t("trigger.label")}
         aria-label={t("trigger.label")}
-        aria-expanded={open}
-        aria-controls="chat-activity"
-        onClick={() => setOpen((value) => !value)}
       />
-      {open &&
-        pageShown &&
-        activitySlot &&
-        createPortal(
-          <div
-            id="chat-activity"
-            role="region"
-            aria-label={t("trigger.label")}
-            // Docked, it marks the workspace so the chat's content and
-            // footer make room for it (`AppChrome`)
-            data-activity-docked={docked ? "" : undefined}
-            className="absolute end-3 top-14 z-30 max-h-[calc(100%-4.25rem)] w-80 max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-12 border border-border-01 bg-background-neutral-00 p-2 shadow-box"
-          >
-            <Section gap={0.75} alignItems="stretch" height="auto">
-              {chromeShown && (
-                <Section gap={0.5} alignItems="stretch" height="auto">
-                  <Text as="p" font="secondary-action" color="text-03">
-                    {t("chrome.title")}
-                  </Text>
-                  {chromeGrant ? (
-                    <ChromeActivityRow
-                      sessionId={sessionId}
-                      grant={chromeGrant}
-                      onChange={chromeEnded}
-                    />
-                  ) : (
-                    <ChromeMissingRow
-                      sessionId={sessionId}
-                      onChange={chromeEnded}
-                    />
-                  )}
-                </Section>
-              )}
-              {waiting.length > 0 && (
-                <Section gap={0.5} alignItems="stretch" height="auto">
-                  <Text as="p" font="secondary-action" color="text-03">
-                    {t("needsYou.title")}
-                  </Text>
-                  {waiting.map((item) =>
-                    item.kind === "approval" ? (
-                      <LineItemButton
-                        key={item.request.approval_id}
-                        icon={SvgAlertCircle}
-                        title={t("needsYou.approval", {
-                          tool: item.request.display_name,
-                        })}
-                        description={item.request.agent_name ?? undefined}
-                        onClick={nudge(item.request.approval_id)}
-                      />
-                    ) : (
-                      <LineItemButton
-                        key={item.request.question_request_id}
-                        icon={SvgHelpCircle}
-                        title={t("needsYou.question")}
-                        description={item.request.questions[0]?.question}
-                        onClick={nudge(item.request.question_request_id)}
-                      />
-                    )
-                  )}
-                </Section>
-              )}
-              {agents.length > 0 && (
-                <Section gap={0.5} alignItems="stretch" height="auto">
-                  <Text as="p" font="secondary-action" color="text-03">
-                    {liveAgents.length > 0
-                      ? t("agents.titleRunning", { count: liveAgents.length })
-                      : t("agents.title")}
-                  </Text>
-                  {liveAgents.map(agentRow)}
-                  {finishedAgents.length > 0 && (
-                    <LineItemButton
-                      icon={showFinished ? SvgChevronDown : SvgChevronRight}
-                      title={t("agents.finished")}
-                      aria-expanded={showFinished}
-                      rightChildren={
-                        <Text font="secondary-body" color="text-03">
-                          {format.number(finishedAgents.length)}
-                        </Text>
-                      }
-                      onClick={() => setShowFinished((value) => !value)}
-                    />
-                  )}
-                  {showFinished && finishedAgents.map(agentRow)}
-                </Section>
-              )}
-              {files.length > 0 && (
-                <Section gap={0.5} alignItems="stretch" height="auto">
-                  <Text as="p" font="secondary-action" color="text-03">
-                    {t("files.title")}
-                  </Text>
-                  {files.map((file) => (
-                    <LineItemButton
-                      key={artifactKey(file)}
-                      icon={getFileIcon(file.name)}
-                      title={
-                        sharingALabel.has(file.file_id)
-                          ? publishedFilePath(file)
-                          : publishedFileLabel(file)
-                      }
-                      titleMaxLines={1}
-                      onClick={() => openPublishedFileInChat(file)}
-                    />
-                  ))}
-                </Section>
-              )}
-            </Section>
-          </div>,
-          activitySlot
-        )}
-    </>
+    </Dropdown.Trigger>
+  );
+
+  const menu = (
+    <Dropdown
+      open={open && pageShown}
+      onOpenChange={setOpen}
+      width={80}
+      align="end"
+    >
+      {isSidePanel ? (
+        <Dropdown.Anchor asChild>
+          <div className="-my-3 py-3">{trigger}</div>
+        </Dropdown.Anchor>
+      ) : (
+        trigger
+      )}
+      <Dropdown.Data
+        label={t("trigger.label")}
+        maxHeight="32rem"
+        items={items}
+      />
+    </Dropdown>
+  );
+
+  // Mount the header group with its trigger. WebKit can keep a group hidden
+  // by :has(> .relative:empty) after the button appears, leaving no anchor.
+  return frosted ? (
+    <FrostedDiv className="flex shrink flex-row items-center">
+      {menu}
+    </FrostedDiv>
+  ) : (
+    menu
   );
 }

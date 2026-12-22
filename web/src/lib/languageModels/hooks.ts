@@ -1,5 +1,10 @@
 "use client";
 
+import type {
+  CatalogModelCapabilities,
+  CustomProviderOption,
+  DefaultModel,
+} from "@onyx-ai/shared/api";
 import { usePathname } from "@opal/navigation";
 import { useCallback, useMemo, useRef, useState } from "react";
 import useSWR, { type KeyedMutator } from "swr";
@@ -16,9 +21,6 @@ import {
   WellKnownLLMProviderDescriptor,
 } from "@/lib/languageModels/types";
 import type {
-  CatalogModelCapabilities,
-  DefaultModel,
-  CustomProviderOption,
   DefaultLlmReference,
   LlmDefaults,
   ModelConfigurationPage,

@@ -1,6 +1,7 @@
 import { render } from "@tests/setup/test-utils";
 import { AnswerMarkdown } from "@/lib/answerText/components";
 import {
+  scrollRangeIntoView,
   collectChatFindRanges,
   revealFoldedMatch,
 } from "@/lib/chatFind/highlights";
@@ -75,4 +76,99 @@ test("a match never spans an inline image", () => {
   const paragraphs = root.querySelectorAll("p");
   expect(paragraphs).toHaveLength(2);
   expect(paragraphs[1]?.contains(range?.startContainer ?? null)).toBe(true);
+});
+
+test("find splits plain fenced code at source newlines and joins highlighted tokens on the same line", () => {
+  const { container } = render(
+    <div data-chat-find-text="user:1">
+      <pre>
+        <code>
+          {"before\r\nplain\n"}
+          <span>high</span>
+          <span>light</span>
+        </code>
+      </pre>
+    </div>
+  );
+  const matches = (query: string) =>
+    collectChatFindRanges(container, query)
+      .get("user:1")
+      ?.map((range) => range.toString());
+  expect(matches("before plain")).toEqual([]);
+  expect(matches("plain high")).toEqual([]);
+  expect(matches("highlight")).toEqual(["highlight"]);
+  expect(matches("plain")).toEqual(["plain"]);
+});
+
+test("find skips the fold row of long code", () => {
+  const code = Array.from({ length: 60 }, (_, line) => `line ${line}`).join(
+    "\n"
+  );
+  const root = renderAnswer("```text\n" + code + "\n```");
+  expect(root).toHaveTextContent("Show all");
+  expect(collectChatFindRanges(root, "show all").get("answer:2") ?? []).toEqual(
+    []
+  );
+});
+
+test("a match below a table's own scroll view scrolls the table to it", () => {
+  const rect = (top: number, bottom: number) =>
+    ({
+      top,
+      bottom,
+      left: 0,
+      right: 100,
+      width: 100,
+      height: bottom - top,
+    }) as DOMRect;
+  const container = document.createElement("div");
+  const table = document.createElement("div");
+  const cell = document.createElement("p");
+  cell.textContent = "match";
+  table.append(cell);
+  container.append(table);
+  document.body.append(container);
+  Object.defineProperty(table, "scrollHeight", { value: 900 });
+  Object.defineProperty(table, "clientHeight", { value: 384 });
+  table.getBoundingClientRect = () => rect(100, 484);
+  container.getBoundingClientRect = () => rect(0, 2000);
+  const range = document.createRange();
+  range.selectNodeContents(cell);
+  range.getBoundingClientRect = () => rect(700, 720);
+
+  scrollRangeIntoView(container, range, () => {});
+
+  expect(table.scrollTop).toBe(720 - 484 + 16);
+  container.remove();
+});
+
+test("a match in a table's pinned header row does not scroll the table", () => {
+  const rect = (top: number, bottom: number) =>
+    ({
+      top,
+      bottom,
+      left: 0,
+      right: 100,
+      width: 100,
+      height: bottom - top,
+    }) as DOMRect;
+  const container = document.createElement("div");
+  const scroller = document.createElement("div");
+  scroller.innerHTML = "<table><thead><tr><th>match</th></tr></thead></table>";
+  container.append(scroller);
+  document.body.append(container);
+  Object.defineProperty(scroller, "scrollHeight", { value: 900 });
+  Object.defineProperty(scroller, "clientHeight", { value: 384 });
+  scroller.scrollTop = 200;
+  scroller.getBoundingClientRect = () => rect(100, 484);
+  scroller.querySelector("thead")!.getBoundingClientRect = () => rect(100, 136);
+  container.getBoundingClientRect = () => rect(0, 2000);
+  const range = document.createRange();
+  range.selectNodeContents(scroller.querySelector("th")!);
+  range.getBoundingClientRect = () => rect(108, 128);
+
+  scrollRangeIntoView(container, range, () => {});
+
+  expect(scroller.scrollTop).toBe(200);
+  container.remove();
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { createContext, useCallback, useContext, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -76,7 +77,7 @@ export function AgentRow({
     () => pinnedAgents.some((pinnedAgent) => pinnedAgent.id === agent.id),
     [agent.id, pinnedAgents]
   );
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const shareAgentModal = useCreateModal();
 
   // A failed pin write reverts the pin; say so rather than fail silently.
@@ -135,7 +136,7 @@ export function AgentRow({
           },
         ]
       : []),
-    ...(can(agent, "view_stats") && businessTier
+    ...(can(agent, "view_stats") && enterpriseTier
       ? [
           {
             kind: "action" as const,
@@ -157,6 +158,7 @@ export function AgentRow({
       )}
       <Hoverable.Root group="AgentRow" data-testid="AgentRow">
         <LineItemButton
+          data-customize-item=""
           icon={(props) => <AgentAvatar agent={agent} {...props} />}
           title={agent.name}
           titleMaxLines={1}
@@ -188,7 +190,7 @@ export function AgentRow({
                     size="sm"
                     icon={RotatingPinIcon}
                     prominence="tertiary"
-                    disabled={!canWritePins}
+                    disabled={!canWritePins || isFixtureId(agent.id)}
                     onClick={noProp(() => void setPinned(!pinned))}
                     aria-label={
                       pinned ? t("card.unpin.tooltip") : t("card.pin.tooltip")

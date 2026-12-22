@@ -1,12 +1,4 @@
-"""Group summaries in the Skills list, group settings from the share and bulk
-dialogs, the explicit company Available and app skills (G6)."""
-
-from collections.abc import Generator
-from typing import Any
-from uuid import UUID
-
-import httpx
-import pytest
+"""Group summaries and group settings in the share and bulk dialogs."""
 
 from onyx.db.enums import (
     PluginInstallationPolicy,
@@ -14,7 +6,6 @@ from onyx.db.enums import (
 )
 from onyx.server.features.skill.models import (
     SkillGroupSummary,
-    SkillResponse,
 )
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
@@ -22,35 +13,12 @@ from tests.integration.common_utils.managers.skill import SkillManager
 from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.common_utils.managers.user_group import UserGroupManager
 from tests.integration.common_utils.test_models import DATestUser
-from tests.integration.tests.skills.conftest import promote_to_manager, unique_name
-
-_DEFAULT_ACCESS = f"{API_SERVER_URL}/plugins/organization-library/default-access"
-
-
-@pytest.fixture(autouse=True)
-def _reset_default(admin_user: DATestUser) -> Generator[None, None, None]:
-    yield
-    _set_default(admin_user, "AVAILABLE").raise_for_status()
-
-
-def _set_default(admin: DATestUser, policy: str) -> httpx.Response:
-    return client.put(
-        _DEFAULT_ACCESS, json={"installation_policy": policy}, headers=admin.headers
-    )
-
-
-def _share(user: DATestUser, skill_id: UUID, body: dict[str, Any]) -> SkillResponse:
-    response = client.patch(
-        f"{API_SERVER_URL}/plugins/{skill_id}/share",
-        json=body,
-        headers=user.headers,
-    )
-    response.raise_for_status()
-    return SkillResponse.model_validate(response.json())
-
-
-def _listed(user: DATestUser) -> dict[UUID, SkillResponse]:
-    return {skill.id: skill for skill in SkillManager.list_for_user(user).customs}
+from tests.integration.tests.skills.conftest import (
+    listed_skills,
+    promote_to_manager,
+    unique_name,
+    update_skill_sharing,
+)
 
 
 def _summaries(
@@ -78,7 +46,7 @@ def test_group_summaries_follow_the_share_details_rule(
     promote_to_manager(manager.id, managed.id)
 
     skill = SkillManager.create_custom(author)
-    saved = _share(
+    saved = update_skill_sharing(
         admin_user,
         skill.id,
         {
@@ -101,10 +69,10 @@ def test_group_summaries_follow_the_share_details_rule(
     # The setting-only row is not a share.
     assert {share.group_id for share in saved.group_shares} == {managed.id, other.id}
 
-    assert _summaries(_listed(author)[skill.id].group_summaries) == expected
-    assert _summaries(_listed(admin_user)[skill.id].group_summaries) == expected
-    assert _listed(member)[skill.id].group_summaries == []
-    manager_view = _listed(manager)[skill.id]
+    assert _summaries(listed_skills(author)[skill.id].group_summaries) == expected
+    assert _summaries(listed_skills(admin_user)[skill.id].group_summaries) == expected
+    assert listed_skills(member)[skill.id].group_summaries == []
+    manager_view = listed_skills(manager)[skill.id]
     assert manager_view.user_permission == "VIEWER"
     assert _summaries(manager_view.group_summaries) == {
         managed.id: expected[managed.id]
@@ -112,7 +80,7 @@ def test_group_summaries_follow_the_share_details_rule(
 
     # In managed scope the manager may edit, but still sees only their groups.
     scoped = SkillManager.create_custom(author)
-    _share(
+    update_skill_sharing(
         admin_user,
         scoped.id,
         {
@@ -122,7 +90,7 @@ def test_group_summaries_follow_the_share_details_rule(
             ],
         },
     )
-    scoped_view = _listed(manager)[scoped.id]
+    scoped_view = listed_skills(manager)[scoped.id]
     assert scoped_view.user_permission == "EDITOR"
     assert _summaries(scoped_view.group_summaries) == {
         managed.id: (SkillSharePermission.VIEWER, None)
@@ -142,7 +110,7 @@ def test_group_settings_from_the_share_dialog(
     first = SkillManager.create_custom(author, is_public=True)
     second = SkillManager.create_custom(author, is_public=True)
 
-    hidden = _share(
+    hidden = update_skill_sharing(
         admin_user,
         first.id,
         {
@@ -154,15 +122,15 @@ def test_group_settings_from_the_share_dialog(
     assert _summaries(hidden.group_summaries) == {
         group.id: (None, PluginInstallationPolicy.NOT_AVAILABLE)
     }
-    assert first.id not in _listed(member)
+    assert first.id not in listed_skills(member)
 
-    cleared = _share(
+    cleared = update_skill_sharing(
         admin_user,
         first.id,
         {"group_settings": [{"group_id": group.id, "installation_policy": None}]},
     )
     assert cleared.group_summaries == []
-    assert first.id in _listed(member)
+    assert first.id in listed_skills(member)
 
     # Group settings are set one skill at a time; the bulk dialog has none.
     response = client.post(
@@ -180,43 +148,13 @@ def test_group_settings_from_the_share_dialog(
     )
     assert response.status_code == 422
 
-    _share(
+    update_skill_sharing(
         admin_user,
         first.id,
         {"group_settings": [{"group_id": group.id, "installation_policy": "REQUIRED"}]},
     )
-    listed = _listed(member)
+    listed = listed_skills(member)
     assert listed[first.id].enabled and not listed[first.id].can_toggle
-    assert _summaries(_listed(admin_user)[first.id].group_summaries) == {
+    assert _summaries(listed_skills(admin_user)[first.id].group_summaries) == {
         group.id: (None, PluginInstallationPolicy.REQUIRED)
     }
-
-
-def test_explicit_available_overrides_a_not_available_default(
-    admin_user: DATestUser,
-) -> None:
-    """AVAILABLE is the skill's own setting; null follows Default Access."""
-    author = UserManager.create(name=unique_name("ea_author"))
-    other = UserManager.create(name=unique_name("ea_other"))
-    _set_default(admin_user, "NOT_AVAILABLE").raise_for_status()
-    skill = SkillManager.create_custom(author, is_public=True)
-
-    shown = _listed(admin_user)[skill.id]
-    assert shown.installation_policy is None
-    assert shown.default_installation_policy == PluginInstallationPolicy.NOT_AVAILABLE
-    assert skill.id not in _listed(other)
-
-    explicit = _share(admin_user, skill.id, {"installation_policy": "AVAILABLE"})
-    assert explicit.installation_policy == PluginInstallationPolicy.AVAILABLE
-    other_view = _listed(other)[skill.id]
-    assert not other_view.enabled and other_view.can_toggle
-    assert other_view.installation_policy == PluginInstallationPolicy.AVAILABLE
-
-    # A save that leaves the setting out keeps it.
-    kept = _share(admin_user, skill.id, {"user_shares": []})
-    assert kept.installation_policy == PluginInstallationPolicy.AVAILABLE
-    assert skill.id in _listed(other)
-
-    inherited = _share(admin_user, skill.id, {"installation_policy": None})
-    assert inherited.installation_policy is None
-    assert skill.id not in _listed(other)

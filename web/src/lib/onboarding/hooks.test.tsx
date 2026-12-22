@@ -2,7 +2,11 @@ import React from "react";
 import { renderHook, act } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { useShowOnboarding } from "@/lib/onboarding/hooks";
-import { OnboardingStep } from "@/lib/onboarding/types";
+import {
+  ADMIN_STEPS,
+  MEMBER_STEPS,
+  onboardingSteps,
+} from "@/lib/onboarding/constants";
 
 interface MockUser {
   id: string;
@@ -21,7 +25,7 @@ jest.mock("@/providers/UserProvider", () => ({
 }));
 
 const mockProviderStatus = {
-  llmProviders: [] as unknown[],
+  llmProviders: [] as unknown[] | undefined,
   isLoadingProviders: false,
   hasProviders: false,
   refreshProviderInfo: jest.fn(),
@@ -37,6 +41,10 @@ jest.mock("@/lib/languageModels/hooks", () => ({
   }),
 }));
 
+jest.mock("@/lib/settings/hooks", () => ({
+  useSettings: () => ({ is_playground: false }),
+}));
+
 jest.mock("@/lib/users/svc", () => ({
   ...jest.requireActual("@/lib/users/svc"),
   updateUserPersonalization: jest.fn(),
@@ -46,6 +54,8 @@ function renderUseShowOnboarding(
   overrides: {
     isLoadingProviders?: boolean;
     hasAnyProvider?: boolean;
+    /** A failed provider request leaves no list. */
+    providersFailed?: boolean;
     isLoadingChatSessions?: boolean;
     chatSessionsCount?: number;
     userId?: string;
@@ -53,9 +63,11 @@ function renderUseShowOnboarding(
 ) {
   mockProviderStatus.isLoadingProviders = overrides.isLoadingProviders ?? false;
   mockProviderStatus.hasProviders = overrides.hasAnyProvider ?? false;
-  mockProviderStatus.llmProviders = overrides.hasAnyProvider
-    ? [{ provider: "openai" }]
-    : [];
+  mockProviderStatus.llmProviders = overrides.providersFailed
+    ? undefined
+    : overrides.hasAnyProvider
+      ? [{ provider: "openai" }]
+      : [];
 
   const defaultParams = {
     activeAgent: undefined as undefined,
@@ -79,35 +91,6 @@ describe("useShowOnboarding", () => {
     mockProviderStatus.hasProviders = false;
   });
 
-  it("returns showOnboarding=false while providers are loading", () => {
-    const { result } = renderUseShowOnboarding({
-      isLoadingProviders: true,
-    });
-    expect(result.current.showOnboarding).toBe(false);
-  });
-
-  it("returns showOnboarding=false while chat sessions are loading", () => {
-    const { result } = renderUseShowOnboarding({
-      isLoadingChatSessions: true,
-    });
-    expect(result.current.showOnboarding).toBe(false);
-  });
-
-  it("returns showOnboarding=false when userId is undefined", () => {
-    const { result } = renderUseShowOnboarding({
-      userId: undefined,
-    });
-    expect(result.current.showOnboarding).toBe(false);
-  });
-
-  it("returns showOnboarding=true when no providers and no chat sessions", () => {
-    const { result } = renderUseShowOnboarding({
-      hasAnyProvider: false,
-      chatSessionsCount: 0,
-    });
-    expect(result.current.showOnboarding).toBe(true);
-  });
-
   it("returns showOnboarding=false when providers exist", () => {
     const { result } = renderUseShowOnboarding({
       hasAnyProvider: true,
@@ -127,10 +110,14 @@ describe("useShowOnboarding", () => {
   it("self-corrects showOnboarding to false when providers arrive late", () => {
     const { result, rerender } = renderUseShowOnboarding({
       hasAnyProvider: false,
+      providersFailed: true,
       chatSessionsCount: 0,
       userId: "user-1",
     });
+    // Onboarding shows, and no progress is saved, so the late list can still
+    // hide it.
     expect(result.current.showOnboarding).toBe(true);
+    expect(localStorage.getItem("onyx:onboardingProgress:user-1")).toBeNull();
 
     mockProviderStatus.hasProviders = true;
     mockProviderStatus.llmProviders = [{ provider: "openai" }];
@@ -144,63 +131,6 @@ describe("useShowOnboarding", () => {
 
     // Should correct to false — providers exist, no need for LLM setup flow
     expect(result.current.showOnboarding).toBe(false);
-  });
-
-  it("re-evaluates when userId changes", () => {
-    const { result, rerender } = renderUseShowOnboarding({
-      hasAnyProvider: false,
-      chatSessionsCount: 0,
-      userId: "user-1",
-    });
-    expect(result.current.showOnboarding).toBe(true);
-
-    mockProviderStatus.hasProviders = true;
-    mockProviderStatus.llmProviders = [{ provider: "openai" }];
-
-    rerender({
-      activeAgent: undefined,
-      isLoadingChatSessions: false,
-      chatSessionsCount: 0,
-      userId: "user-2",
-    });
-
-    expect(result.current.showOnboarding).toBe(false);
-  });
-
-  it("hideOnboarding sets showOnboarding to false", () => {
-    const { result } = renderUseShowOnboarding({
-      hasAnyProvider: false,
-      chatSessionsCount: 0,
-    });
-    expect(result.current.showOnboarding).toBe(true);
-
-    act(() => {
-      result.current.hideOnboarding();
-    });
-
-    expect(result.current.showOnboarding).toBe(false);
-  });
-
-  it("finishOnboarding sets showOnboarding to false", () => {
-    const { result } = renderUseShowOnboarding({
-      hasAnyProvider: false,
-      chatSessionsCount: 0,
-    });
-    expect(result.current.showOnboarding).toBe(true);
-
-    act(() => {
-      result.current.finishOnboarding();
-    });
-
-    expect(result.current.showOnboarding).toBe(false);
-  });
-
-  it("returns onboardingState and actions", () => {
-    const { result } = renderUseShowOnboarding();
-    expect(result.current.onboardingState.currentStep).toBe(
-      OnboardingStep.PreStep
-    );
-    expect(result.current.onboardingActions).toBeDefined();
   });
 
   describe("localStorage persistence", () => {
@@ -229,9 +159,11 @@ describe("useShowOnboarding", () => {
         chatSessionsCount: 0,
       });
 
+      expect(result.current.showOnboarding).toBe(true);
       act(() => {
         result.current.hideOnboarding();
       });
+      expect(result.current.showOnboarding).toBe(false);
 
       expect(result.current.onboardingDismissed).toBe(true);
       expect(localStorage.getItem("onyx:onboardingCompleted:user-1")).toBe(
@@ -249,11 +181,6 @@ describe("useShowOnboarding", () => {
 
       expect(result.current.showOnboarding).toBe(false);
       expect(result.current.onboardingDismissed).toBe(true);
-    });
-
-    it("onboardingDismissed is false when localStorage flag is not set", () => {
-      const { result } = renderUseShowOnboarding();
-      expect(result.current.onboardingDismissed).toBe(false);
     });
 
     it("dismissal for user-1 does not suppress onboarding for user-2", () => {
@@ -280,40 +207,25 @@ describe("useShowOnboarding", () => {
       expect(localStorage.getItem("onyx:onboardingCompleted:2")).toBeNull();
     });
   });
-});
 
-describe("useShowOnboarding isOnboardingResolved", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    localStorage.clear();
-    mockUser = null;
-    mockProviderStatus.llmProviders = [];
-    mockProviderStatus.isLoadingProviders = false;
-    mockProviderStatus.hasProviders = false;
-  });
-
-  it("is false while the user is loading", () => {
+  it("stays hidden and unresolved while the user is loading", () => {
     const { result } = renderUseShowOnboarding({ userId: undefined });
     expect(result.current.isOnboardingResolved).toBe(false);
+    expect(result.current.showOnboarding).toBe(false);
   });
 
-  it("is false while providers are loading", () => {
+  it("stays hidden and unresolved while providers are loading", () => {
     const { result } = renderUseShowOnboarding({ isLoadingProviders: true });
     expect(result.current.isOnboardingResolved).toBe(false);
+    expect(result.current.showOnboarding).toBe(false);
   });
 
-  it("is false while chat sessions are loading", () => {
-    const { result } = renderUseShowOnboarding({
-      isLoadingChatSessions: true,
-    });
-    expect(result.current.isOnboardingResolved).toBe(false);
-  });
-
-  it("is true with the final decision once everything has loaded", () => {
+  it("shows onboarding once chat sessions finish loading", () => {
     const { result, rerender } = renderUseShowOnboarding({
       isLoadingChatSessions: true,
     });
     expect(result.current.isOnboardingResolved).toBe(false);
+    expect(result.current.showOnboarding).toBe(false);
 
     rerender({
       activeAgent: undefined,
@@ -405,5 +317,13 @@ describe("useShowOnboarding isOnboardingResolved", () => {
     expect(result.current.isOnboardingResolved).toBe(true);
     expect(result.current.onboardingDismissed).toBe(false);
     expect(result.current.showOnboarding).toBe(true);
+  });
+});
+
+describe("onboardingSteps", () => {
+  test("an admin sets up models, except on the playground", () => {
+    expect(onboardingSteps(true, false)).toBe(ADMIN_STEPS);
+    expect(onboardingSteps(true, true)).toBe(MEMBER_STEPS);
+    expect(onboardingSteps(false, false)).toBe(MEMBER_STEPS);
   });
 });

@@ -25,7 +25,7 @@ from onyx.configs.constants import (
     OnyxCeleryQueues,
     OnyxCeleryTask,
 )
-from onyx.db.chat import get_owned_chat_session
+from onyx.db.chat import get_owned_chat_session, lock_live_chat_session
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission, UserFileStatus
 from onyx.db.incognito import mark_incognito_user_files_deleting
@@ -43,12 +43,14 @@ from onyx.db.projects import (
     get_owned_user_project,
     get_project_token_count,
     get_user_projects,
+    set_user_project_order__no_commit,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.projects.models import (
     CategorizedFilesSnapshot,
     ChatSessionRequest,
+    ProjectOrderRequest,
     TokenCountResponse,
     UserFileSnapshot,
     UserProjectSnapshot,
@@ -165,6 +167,32 @@ def get_projects(
 ) -> list[UserProjectSnapshot]:
     user_id = user.id
     projects = get_user_projects(user_id, db_session)
+    return [UserProjectSnapshot.from_model(project) for project in projects]
+
+
+@router.put("/order", tags=PUBLIC_API_TAGS)
+def set_project_order(
+    body: ProjectOrderRequest,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> list[UserProjectSnapshot]:
+    """Replace the order of your projects, and get them back in the new order.
+
+    Send the ids of all your projects, first to last. A project that the list
+    leaves out loses its place: it comes after the listed ones, oldest first.
+    An empty list clears the order. Onyx never changes the order by itself, and
+    a new project comes last.
+
+    A repeated id, or the id of a project that is not yours, returns 400 and
+    changes nothing.
+    """
+    try:
+        projects = set_user_project_order__no_commit(
+            body.project_ids, user.id, db_session
+        )
+    except ValueError as e:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e))
+    db_session.commit()
     return [UserProjectSnapshot.from_model(project) for project in projects]
 
 
@@ -606,9 +634,9 @@ def move_chat_session(
     db_session: Session = Depends(get_session),
 ) -> Response:
     user_id = user.id
-    chat_session = get_owned_chat_session(body.chat_session_id, user_id, db_session)
-    if chat_session is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Chat session not found")
+    chat_session = lock_live_chat_session(
+        db_session, body.chat_session_id, owner_id=user_id
+    )
     if not check_project_ownership(project_id, user_id, db_session):
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Project not found")
     chat_session.project_id = project_id
@@ -623,9 +651,9 @@ def remove_chat_session(
     db_session: Session = Depends(get_session),
 ) -> Response:
     user_id = user.id
-    chat_session = get_owned_chat_session(body.chat_session_id, user_id, db_session)
-    if chat_session is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Chat session not found")
+    chat_session = lock_live_chat_session(
+        db_session, body.chat_session_id, owner_id=user_id
+    )
     chat_session.project_id = None
     db_session.commit()
     return Response(status_code=204)

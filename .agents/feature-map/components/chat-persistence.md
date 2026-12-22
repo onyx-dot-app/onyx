@@ -13,7 +13,10 @@
 
 ## User experience
 
-- **A user** sees the chats they own in the sidebar, newest update first.
+- **A user** sees the chats they own in the sidebar, by last activity: a new
+  user message, sent or queued, moves a chat up (`ChatSession.time_updated`,
+  set by `update_chat_session_updated_at_timestamp`); a rename or a new title
+  does not. The sidebar refetches when the server saves the message.
   Incognito sessions, `onyxbot_flow` sessions, and sessions that hold only
   the root row five minutes after creation do not appear
   (`db/chat.py:get_chat_sessions_by_user`). Opening a chat replays it as it
@@ -110,7 +113,8 @@ GET /chat/get-chat-session/{id}
   get_chat_message_page_ids                with `limit`: one page of the current
                                            branch and the children of its messages;
                                            the latest page reaches back to each
-                                           waiting card's reply
+                                           waiting card's reply, not to an open
+                                           connect card's
                                            (db/chat_response.py:waiting_approval_reply_ids)
   get_chat_messages_by_session             that page, or all branches without
                                            `limit`; two ToolCall levels
@@ -170,7 +174,7 @@ also name their model but never carry it. The chat shows panels only when 2+ ans
 question carry it, and then shows every answer of that question as a panel. Otherwise
 regenerations are versions (`web/src/lib/timeline/chat/message/multiModel.ts:getMultiModelChildren`).
 
-**Child sessions.** When a research or background subagent runs in a
+**Child sessions.** When a background subagent runs in a
 content-persisting chat, `reserve_child_response__no_commit` creates a
 `ChatSession` with `spawned_by_message_id` set to the parent response. It
 copies the root's user, agent, Slack flag and record mode. A child session has
@@ -187,7 +191,7 @@ its original invocation. It creates no user-message row. An ancestor can request
 a grandchild's next run without changing the grandchild's session ancestry.
 `db/chat_response.py:_ResponseWriter.store`
 refuses a run tree deeper than 8 or larger than 512 runs, and a run with more
-than 8192 messages, so a very large research turn fails its save. Hard delete and
+than 8192 messages, so a very large turn fails its save. Hard delete and
 retention treat the root and its descendants as one conversation
 (`db/chat.py:session_descendants`). A failed child start deletes the unused
 question, response and empty child session
@@ -257,9 +261,10 @@ finished results wake a recipient only while its queue is not paused and its
 latest run did not fail; an agent's queue pauses when its latest run was
 stopped (`db/chat_inputs.py:wakes_for_results`).
 
-The root's `wait_agent` call ends its turn when it is the step's only call and a named
-agent, or any agent, still runs. A shape without a wait tool (`AgentShape.wait_name` is
-None, the Claude shape) holds no results: each finished result wakes the idle root at once.
+The root's wait call (`AgentShape.wait_name`: `wait_agent`, or `wait_agents` in the Claude
+shape) ends its turn when it is the step's only call and a named agent, or any agent, still
+runs. A root that ends its turn without one holds no results: each finished result wakes the
+idle root at once.
 An agent reads each result as an `<agent_notification>` user message whose JSON holds the
 agent's path, status, answer, error when it failed, and `still_running`: the paths of the
 agents that it started and that still run (`chat/run_store.py:agent_result_message`, from the
@@ -314,7 +319,22 @@ its spawner but records `STOPPED_BY_USER`, so it wakes no agent either; the spaw
 reads it as a notice at its next step. A child that finishes, or reaches its deadline, after the route
 returns and before its owner's control poll reads the Stop, records the Stop too:
 `ChatRunStore._save_output` reads the Stop key before it saves a terminal child. Agent messages to the root have no target run; a root run
-reads them at its next step, and dispatch never starts a root run for them. The runtime suspends a subagent before
+reads them at its next step, and dispatch never starts a root run for them.
+A Connect answer on a connect card writes no inbox row: each agent tells
+its model of it with a step input of its own (`InputSource.CONNECTION`, ID
+`connection:<question request ID>`), which `consume_inputs__no_commit` does
+not look up ([[mcp-and-custom-tools]]). When the selected response has ended
+and the chat has a Connect answer that came after the response started,
+after a Stop of it (`chat_session.queue_paused_at`) and before a response of
+another turn started, that no step of the turn's responses told its model of
+(the response items' `inputs`), the chat's next
+turn starts as a hidden follow-up under an `AGENT_RESULTS` question
+(`db/chat_connections.py:follow_up_due`, from `next_queued_turn` and from
+`read_chat_inbox` in a chat without inbox rows). The follow-up response starts
+after the answer, so it starts no other. The transcript shows no user
+message for it: the step that told the model shows a "Connected <App>" line
+before it (`chat/presentation.py:user_message_packets`, `IntegrationConnected`;
+the name comes from the input's `CONNECTED_NOTICE` text). The runtime suspends a subagent before
 completion while its unread results include running children
 (`RunOwnership.delegated_runs`).
 Cancelled and failed parents do not restart automatically.
@@ -445,6 +465,11 @@ or thumbnail: this chat's versions are gone by then, so it belongs to another
 chat's artifact that a replace from this chat versioned, and that chat's
 delete deletes it (one query per message batch). Deleting the owning chat
 deletes such a version, and the other chat's card then gets not-found. Then
+the files that saved tool results list (`CustomToolCallSummary.files`, the
+media of an MCP result, also inside code mode cells,
+`_tool_result_file_ids`). The answer of their turn lists them too
+(`tool_output` descriptors); the Slack thread copy drops those, so no other
+chat lists them. Then
 the checkpoint blobs by file ID prefix under the root
 session ID, then messages (tool calls,
 response items and checkpoints cascade), then `SearchDoc` rows no message links
@@ -541,9 +566,9 @@ Community downgrade clears it ([[billing]]).
    (`db/chat.py:not_a_scheduled_run_chat`, [[craft-scheduled-tasks#run-link-hides-chat]]). A new list,
    search or export query that omits one of these leaks rows. Search applies
    the incognito filter to both halves of its union
-   (`db/chat_search.py:search_chat_sessions`). The `search_chats` tool
-   (`db/chat_search.py:search_past_messages`) shares those filters through
-   `_searchable_sessions`. Usage exports keep child
+   (`db/chat_search.py:search_chat_sessions`). The past-chat tools
+   (`db/chat_search.py:search_past_messages` and `read_chat_turns`) share those
+   filters through `_searchable_sessions`. Usage exports keep child
    sessions on purpose, because sub-agents spend tokens.
 6. `summary-rows-not-messages` **Summary rows sit in the tree but are not
    messages.** `db/chat_response.py:_ResponseWriter.store` adds a `SUMMARY` row
@@ -569,7 +594,9 @@ Community downgrade clears it ([[billing]]).
    caller. Tool approval records replay from `approval_request` rows through
    the stream's outcome mapping, `chat/renderer.py:approval_outcome`, and
    tool questions from `question_request` rows through
-   `chat/renderer.py:question_resolved`
+   `chat/renderer.py:question_resolved`. A connection offer's requests show
+   live from the call's progress (`OpenedConnectRequests`) and on replay from
+   their rows only
    ([[mcp-and-custom-tools#chat-approval-records-replay]]).
    Runtime replay uses `chat/presentation.py:overall_stop`: a `CANCELLED`
    response with a `DEADLINE` failure gets `timed_out`, and one with an
@@ -807,5 +834,6 @@ Community downgrade clears it ([[billing]]).
   `backend/tests/external_dependency_unit/chat/` and
   `backend/tests/external_dependency_unit/db/`.
 - By hand: send, edit, switch branches, and reload. The same branch, tool
-  steps and citations must show, and the session has one root row. Run a deep
-  research turn and reload: the sub-agent steps show inside the research tool.
+  steps and citations must show, and the session has one root row. Open a chat with a
+  saved deep research response from an earlier version: the sub-agent steps
+  show inside the research tool.

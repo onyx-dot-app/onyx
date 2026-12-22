@@ -3,14 +3,13 @@ tools share (operations.py)."""
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal, NamedTuple
 from uuid import UUID
 
 from pydantic import BaseModel, StringConstraints
 
 from onyx.db.enums import (
-    ExternalAppType,
     ScheduledTaskRunStatus,
     ScheduledTaskStatus,
     ScheduledTaskTriggerSource,
@@ -47,11 +46,14 @@ class EditorSchedule(NamedTuple):
 
 
 class CronSchedule(NamedTuple):
-    """A 5-field cron in the task time zone."""
+    """A 5-field cron in the task time zone. A recurring schedule can stop
+    after its last fire on the date ``until`` or after ``count`` fires."""
 
     cron: str
     # False: one run, at the first match.
     recurring: bool
+    until: date | None = None
+    count: int | None = None
 
 
 class CalendarSchedule(NamedTuple):
@@ -141,7 +143,6 @@ class _ScheduledTaskBase(BaseModel):
     status: ScheduledTaskStatus
     next_run_at: datetime | None
     last_run: RunSummary | None
-    integration_problems: list[TaskIntegrationProblem]
     created_at: datetime
     updated_at: datetime
 
@@ -156,7 +157,23 @@ class ScheduledTaskDetail(_ScheduledTaskBase):
     """One task with its next fires and integrations."""
 
     next_runs: list[datetime]
+    # When the dispatcher starts the next run: the first of next_runs plus
+    # the task's offset. Null when no run is pending.
+    pending_dispatch_at: datetime | None
+    # The integrations of the task that a run cannot use now, for the editor.
+    integration_problems: list[TaskIntegrationProblem]
     integrations: list[IntegrationLinkConfiguration]
+
+
+class SchedulePreview(BaseModel):
+    """An editor schedule that is not saved: its description and next fires,
+    or the reason that a save would refuse it."""
+
+    human_readable_schedule: str | None
+    next_runs: list[datetime]
+    error: str | None
+    # The shortest time between two runs that a save allows; 0 means no limit.
+    min_interval_minutes: int
 
 
 class RunNowResponse(BaseModel):
@@ -169,14 +186,16 @@ class ApprovalIntegration(BaseModel):
 
     id: int
     name: str
-    app_type: ExternalAppType | None
+    # Always null. Released mobile builds refuse a view without the key
+    # (TECH-DEBT.md#app-type-null-in-task-views).
+    app_type: None = None
     # The user must sign in (again) before a run can use it.
     needs_sign_in: bool
 
 
 class ApprovalSkill(BaseModel):
-    """A skill as the Customize page names it: a built-in by its Skill row
-    id, a custom skill by its plugin id."""
+    """A skill as the Customize page names it: a built-in by its id, a custom
+    skill by its plugin id."""
 
     id: UUID
     source: Literal["builtin", "custom"]

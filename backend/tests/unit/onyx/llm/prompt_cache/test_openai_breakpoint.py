@@ -107,7 +107,6 @@ def _tool_contents(sent: Mapping[str, Any]) -> list[Any]:
 @pytest.mark.parametrize(
     ("provider", "model", "api_base"),
     [
-        ("openai", "gpt-4.1", None),
         ("openai", "gpt-5.5", None),
         ("anthropic", "claude-sonnet-5", None),
         # An OpenAI-compatible server may reject the extra keys.
@@ -226,8 +225,24 @@ def test_marking_a_text_part_keeps_its_fields() -> None:
     ]
 
 
+def test_a_tool_result_with_images_marks_its_last_text_part() -> None:
+    text: dict[str, JsonValue] = {"type": "text", "text": "Result"}
+    image: dict[str, JsonValue] = {
+        "type": "image_url",
+        "image_url": {"url": "data:image/png;base64,AAAA"},
+    }
+    marked, options = explicit_cache_breakpoints(
+        [{"role": "tool", "tool_call_id": "c1", "content": [text, image]}]
+    )
+    assert options == {"mode": "explicit"}
+    assert marked[0]["content"] == [
+        {**text, "prompt_cache_breakpoint": {"mode": "explicit"}},
+        image,
+    ]
+
+
 def test_prefix_mark_stays_off_requests_without_explicit_caching() -> None:
-    sent = _sent("openai", "gpt-4.1", _turn([], cacheable=True))
+    sent = _sent("openai", "gpt-5.5", _turn([], cacheable=True))
     assert "prompt_cache_options" not in sent
     assert _user_contents(sent)[0] == "Question"
     assert all("cache_breakpoint" not in message for message in sent["messages"])
@@ -313,7 +328,7 @@ def test_endpoint_gate_waits_for_other_requests_environment(
     monkeypatch.setattr(multi_llm, "temporary_env_and_lock", observed_lock)
     with patch("litellm.completion", return_value=_RESPONSE) as completion:
         with ThreadPoolExecutor(max_workers=1) as pool:
-            with lock({"OPENAI_BASE_URL": "https://api.openai.com/v1"}):
+            with lock({"OTHER_REQUEST_API_KEY": "other"}):
                 future = pool.submit(client.invoke, GenerationRequest(messages=_turn()))
                 assert waiting.wait(10)
             future.result(timeout=10)
@@ -325,19 +340,19 @@ def test_endpoint_gate_waits_for_other_requests_environment(
 def test_cache_retry_releases_environment_lock_and_keeps_caching_disabled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("CACHE_LOCK_TEST", raising=False)
+    monkeypatch.delenv("CACHE_LOCK_TEST_TOKEN", raising=False)
     monkeypatch.setattr(multi_llm, "_env_injection_enabled", lambda: True)
     primary = get_llm(
         provider="openai",
         model="gpt-5.6-luna",
         deployment_name=None,
         max_input_tokens=100_000,
-        custom_config={"CACHE_LOCK_TEST": "primary"},
+        custom_config={"CACHE_LOCK_TEST_TOKEN": "primary"},
         model_kwargs={"prompt_cache_options": {"ttl": "30m"}},
     )
     other = get_llm(
         provider="openai",
-        model="gpt-4.1",
+        model="gpt-5.5",
         deployment_name=None,
         max_input_tokens=100_000,
     )
@@ -357,9 +372,9 @@ def test_cache_retry_releases_environment_lock_and_keeps_caching_disabled(
     ) -> LiteLLMModelResponse | Iterator[ModelResponseStream]:
         nonlocal concurrent
         if not kwargs["stream"]:
-            assert "CACHE_LOCK_TEST" not in os.environ
+            assert "CACHE_LOCK_TEST_TOKEN" not in os.environ
             return _RESPONSE
-        assert os.environ["CACHE_LOCK_TEST"] == "primary"
+        assert os.environ["CACHE_LOCK_TEST_TOKEN"] == "primary"
         attempts.append(kwargs)
         if len(attempts) == 1:
             concurrent = pool.submit(
@@ -406,7 +421,7 @@ def test_cache_retry_releases_environment_lock_and_keeps_caching_disabled(
         primary_traces[0]["prompt_cache_options"] == attempts[0]["prompt_cache_options"]
     )
     assert "prompt_cache_options" not in primary_traces[1]
-    assert "CACHE_LOCK_TEST" not in os.environ
+    assert "CACHE_LOCK_TEST_TOKEN" not in os.environ
 
 
 @pytest.mark.parametrize("provider", ["openai", "azure"])
@@ -496,6 +511,7 @@ def test_real_bridge_preserves_breakpoints_in_responses_body(
     )
     with patch("onyx.llm.multi_llm._env_injection_enabled", return_value=False):
         request = GenerationRequest(
+            system_prompt="Stable instructions",
             messages=_turn(cacheable=True),
             options=GenerationOptions(reasoning_effort=ReasoningEffort.HIGH),
         )
@@ -515,6 +531,7 @@ def test_real_bridge_preserves_breakpoints_in_responses_body(
         assert bodies[-1]["reasoning"] == bodies[0]["reasoning"]
         assert bodies[-1]["reasoning"]["effort"] == "high"
         assert bodies[-1].get("temperature") == bodies[0].get("temperature")
+        assert bodies[-1]["instructions"] == "Stable instructions"
         assert "prompt_cache_options" not in bodies[-1]
         assert [
             item["output"]
@@ -540,7 +557,13 @@ def test_real_bridge_preserves_breakpoints_in_responses_body(
         for text in _RESULTS
     ]
 
-    assert bodies[0]["input"][0]["content"] == [
+    assert "instructions" not in bodies[0]
+    assert bodies[0]["input"][0] == {
+        "type": "message",
+        "role": "system",
+        "content": [{"type": "input_text", "text": "Stable instructions"}],
+    }
+    assert bodies[0]["input"][1]["content"] == [
         {**_MARKED_QUESTION[0], "type": "input_text"}
     ]
     assert bodies[0]["input"][-1]["content"] == [

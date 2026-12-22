@@ -82,6 +82,16 @@ function isUnder(pathname: string, base: string): boolean {
   return pathname === base || pathname.startsWith(`${base}/`);
 }
 
+/** Whether a path is a page of the app or of the admin panel, which have the
+ * rail and the sidebar beside them. */
+export function hasSidebar(pathname: string): boolean {
+  return (
+    isUnder(pathname, "/app") ||
+    isUnder(pathname, "/admin") ||
+    isUnder(pathname, "/ee/admin")
+  );
+}
+
 /** The rail window a path belongs to. Paths outside the others are Chat. */
 export function sidebarWindow(pathname: string): SidebarWindow {
   if (isUnder(pathname, "/admin") || isUnder(pathname, "/ee/admin"))

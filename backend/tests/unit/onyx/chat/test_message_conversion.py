@@ -34,43 +34,6 @@ from onyx.llm.well_known_providers.constants import (
 )
 from onyx.prompts.chat_prompts import IMAGE_DROP_REMINDER
 from onyx.prompts.constants import SYSTEM_REMINDER_TAG_CLOSE, SYSTEM_REMINDER_TAG_OPEN
-from onyx.utils.postgres_sanitization import sanitize_string
-
-
-class TestSanitizeLlmOutput:
-    """Tests for the sanitize_string function."""
-
-    def test_removes_null_bytes(self) -> None:
-        """Test that NULL bytes are removed from strings."""
-        assert sanitize_string("hello\x00world") == "helloworld"
-        assert sanitize_string("\x00start") == "start"
-        assert sanitize_string("end\x00") == "end"
-        assert sanitize_string("\x00\x00\x00") == ""
-
-    def test_removes_surrogates(self) -> None:
-        """Test that UTF-16 surrogates are removed from strings."""
-        assert sanitize_string("hello\ud800world") == "helloworld"
-        assert sanitize_string("hello\udfffworld") == "helloworld"
-        assert sanitize_string("test\uda00value") == "testvalue"
-
-    def test_removes_mixed_bad_characters(self) -> None:
-        """Test removal of both NULL bytes and surrogates together."""
-        assert sanitize_string("a\x00b\ud800c\udfffd") == "abcd"
-
-    def test_preserves_valid_unicode(self) -> None:
-        """Test that valid Unicode characters are preserved."""
-        assert sanitize_string("hello 👋 world") == "hello 👋 world"
-        assert sanitize_string("你好世界") == "你好世界"
-        assert sanitize_string("Hello мир 世界") == "Hello мир 世界"
-
-    def test_empty_string(self) -> None:
-        """Test that empty strings are handled correctly."""
-        assert sanitize_string("") == ""
-
-    def test_normal_ascii(self) -> None:
-        """Test that normal ASCII strings pass through unchanged."""
-        assert sanitize_string("hello world") == "hello world"
-        assert sanitize_string('{"key": "value"}') == '{"key": "value"}'
 
 
 class TestExtractToolCallsFromResponseText:

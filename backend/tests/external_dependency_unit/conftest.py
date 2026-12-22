@@ -2,6 +2,7 @@ import hashlib
 import logging
 import math
 import re
+import time
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from typing import Protocol
@@ -10,7 +11,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi_users.password import PasswordHelper
-from sqlalchemy import create_engine, delete, event, or_, select, update
+from sqlalchemy import create_engine, delete, event, or_, select, text, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
@@ -33,6 +34,7 @@ from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
     ChatSession,
+    Integration,
     MCPServer,
     MCPServer__UserGroup,
     Persona,
@@ -211,6 +213,15 @@ def direct_tools_for_scripted_chats() -> Generator[None, None, None]:
         yield
 
 
+@pytest.fixture(scope="session", autouse=True)
+def litellm_imported() -> None:
+    """A deployment imports LiteLLM at its first model call. A scripted chat
+    makes none, so the first background turn that reads a prompt cache
+    setting imports it: thousands of modules, which take more than 30 seconds
+    on a loaded machine, inside a test's wait for that turn."""
+    import onyx.llm.litellm_singleton  # noqa: F401
+
+
 @pytest.fixture(params=[False, True], ids=["direct", "code_mode"])
 def code_mode(request: pytest.FixtureRequest) -> Generator[bool, None, None]:
     """Run the test with CODE_MODE_ENABLED off and on, for chat flows whose
@@ -292,6 +303,25 @@ def create_test_user(
     db_session.commit()
     db_session.refresh(user)
     return user
+
+
+def wait_for_lock_waiter(
+    observer: Session, holder_pid: int | None = None, timeout: float = 10.0
+) -> int:
+    """Return the PID of a backend waiting on the holder (defaulting to the observer)."""
+    deadline = time.monotonic() + timeout
+    while True:
+        waiter = observer.scalar(
+            text(
+                "SELECT pid FROM pg_locks WHERE NOT granted "
+                "AND COALESCE(:holder, pg_backend_pid()) = ANY(pg_blocking_pids(pid))"
+            ),
+            {"holder": holder_pid},
+        )
+        if waiter is not None:
+            return int(waiter)
+        assert time.monotonic() < deadline, "no session waited on the held lock"
+        time.sleep(0.05)  # test-flakes: allow Postgres has no lock-wait notification
 
 
 def create_processing_user_file(db_session: Session, user_id: UUID) -> UserFile:
@@ -379,7 +409,15 @@ def delete_test_users_and_owned_rows(
             MCPServer__UserGroup.mcp_server_id.in_(server_ids)
         )
     )
+    server_integration_ids = list(
+        db_session.scalars(
+            select(MCPServer.integration_id).where(MCPServer.owner.in_(emails))
+        )
+    )
     db_session.execute(delete(MCPServer).where(MCPServer.owner.in_(emails)))
+    db_session.execute(
+        delete(Integration).where(Integration.id.in_(server_integration_ids))
+    )
     db_session.execute(delete(Tool).where(Tool.user_id.in_(user_ids)))
     project_ids = select(UserProject.id).where(UserProject.user_id.in_(user_ids))
     file_ids = select(UserFile.id).where(UserFile.user_id.in_(user_ids))

@@ -11,7 +11,9 @@ export type SortDirection = "none" | "ascending" | "descending";
 
 /**
  * A table header cell with optional sort controls and a resize handle indicator.
- * Renders as a `<th>` element with Figma-matched typography and spacing.
+ * Renders as a `<th>` element with Figma-matched typography and spacing. A
+ * sortable header sets `aria-sort`, and its sort button is named after the
+ * column. The arrow of the sorted column stays shown; the others show on hover.
  */
 interface TableHeadCustomProps {
   /** Header label content. */
@@ -80,10 +82,13 @@ export default function TableHead({
   const resolvedSize = useTableSize();
   const isSmall = resolvedSize === 2.25;
   const strings = useOpalStrings();
+  const label = children ? String(children) : undefined;
+  const isSorted = sorted !== undefined && sorted !== "none";
   return (
     <th
       {...thProps}
       scope="col"
+      aria-sort={onSort ? (sorted ?? "none") : undefined}
       style={width != null ? { width } : undefined}
       className={cn("table-head group", alignmentThClass[alignment])}
       data-size={resolvedSize}
@@ -102,19 +107,21 @@ export default function TableHead({
             color="text-04"
             maxLines={1}
           >
-            {children ? String(children) : undefined}
+            {label}
           </Text>
         </div>
         <div
           className={cn(
-            "table-head-sort",
-            "opacity-0 group-hover:opacity-100 no-hover:opacity-100 transition-opacity"
+            "table-head-sort transition-opacity",
+            !isSorted &&
+              "opacity-0 group-hover:opacity-100 no-hover:opacity-100"
           )}
         >
           {onSort && (
             <Button
               icon={iconFn(sorted ?? "none")}
               onClick={onSort}
+              aria-label={label ? strings.sortColumn(label) : strings.sort}
               tooltip={strings.sort}
               tooltipSide="top"
               prominence="internal"

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID, uuid4
 
-import httpx
+import httpx2
 import pytest
 
 from onyx.db.enums import SkillAccessLevel, SkillSharePermission
@@ -248,7 +248,7 @@ def test_org_wide_editor_permission_is_refused(
     _assert_edit_hidden(skill_id, other_user)
 
     # Editors are named users and groups. The organization can only view.
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.share(
             skill,
             basic_user,
@@ -279,7 +279,7 @@ def test_published_skill_cannot_be_made_private(
     SkillManager.share(skill, basic_user, is_public=True)
     assert SkillManager.get_for_user(str(skill_id), unshared_user).id == skill_id
 
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.share(
             skill,
             basic_user,
@@ -362,7 +362,7 @@ def test_sharee_cannot_transfer_ownership(
         ],
     )
 
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.transfer_ownership(skill, target.id, sharee)
 
     assert exc_info.value.response.status_code == 403
@@ -393,7 +393,7 @@ def test_transfer_rejects_missing_and_inactive_targets(
     )
     assert missing_response.status_code == 404
 
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.transfer_ownership(skill, inactive_target.id, basic_user)
 
     assert exc_info.value.response.status_code == 400
@@ -410,7 +410,7 @@ def test_admin_transfers_vacant_skill_but_not_owned_skill(
     )
     owned_skill_id = _skill_id(owned_skill)
 
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
         SkillManager.transfer_ownership(owned_skill, target.id, admin_user)
     assert exc_info.value.response.status_code == 403
 

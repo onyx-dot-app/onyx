@@ -8,7 +8,7 @@ import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-import httpx
+import httpx2
 import pytest
 from sqlalchemy import select
 
@@ -50,7 +50,7 @@ def _user(prefix: str) -> DATestUser:
 
 def _patch(
     user: DATestUser, skill_id: UUID | str, body: dict[str, Any]
-) -> httpx.Response:
+) -> httpx2.Response:
     return client.patch(
         f"{API_SERVER_URL}/plugins/{skill_id}",
         json=body,
@@ -71,7 +71,7 @@ def _transfer(
     skill_id: UUID | str,
     new_owner_id: str,
     name: str | None = None,
-) -> httpx.Response:
+) -> httpx2.Response:
     body: dict[str, str] = {"new_owner_user_id": new_owner_id}
     if name is not None:
         body["name"] = name
@@ -82,7 +82,7 @@ def _transfer(
     )
 
 
-def _delete(user: DATestUser, skill_id: UUID | str) -> httpx.Response:
+def _delete(user: DATestUser, skill_id: UUID | str) -> httpx2.Response:
     return client.delete(f"{API_SERVER_URL}/plugins/{skill_id}", headers=user.headers)
 
 

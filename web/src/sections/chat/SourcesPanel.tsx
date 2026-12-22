@@ -1,6 +1,13 @@
 "use client";
 
-import { memo, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  memo,
+  useContext,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   Button,
@@ -19,8 +26,16 @@ import {
   useCurrentMessageTree,
   useCurrentSourcesFilters,
   useSelectedNodeForDocDisplay,
+  useSourcesShown,
 } from "@/app/app/stores/useChatSessionStore";
 import type { MinimalOnyxDocument, OnyxDocument } from "@/lib/search/types";
+import type { Message } from "@/app/app/types";
+import {
+  RIGHT_PANEL_SOURCES_TAB,
+  showsSources,
+  type ChatRightPanelAction,
+  type ChatRightPanelState,
+} from "@/lib/chat/rightPanel";
 import type { RichStr } from "@opal/types";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { getSourceMetadata } from "@/lib/connectors/utils";
@@ -91,21 +106,105 @@ const SourceRow = memo(function SourceRow({
 });
 
 interface SourcesSectionProps {
-  title: string | RichStr;
+  // Without it, the rows stand alone
+  title?: string | RichStr;
   children: ReactNode;
 }
 
 function SourcesSection({ title, children }: SourcesSectionProps) {
   return (
     <Section gap={0.25} alignItems="stretch" height="auto">
-      <div className="px-2 pt-1">
-        <Text as="p" font="secondary-action" color="text-03">
-          {title}
-        </Text>
-      </div>
+      {/* A section title; it starts on the rows' icon edge. */}
+      {title !== undefined && (
+        <div className="px-2.5 pt-2">
+          <Text as="p" font="main-ui-action" color="text-03">
+            {title}
+          </Text>
+        </div>
+      )}
       {children}
     </Section>
   );
+}
+
+/**
+ * The Sources of a chat that has no chat store entry, such as a shared chat:
+ * its messages, the answer whose sources show, and its own right panel.
+ * Without it, the Sources button and panel use the open chat in the store.
+ */
+export interface SourcesSelection {
+  tree: Map<number, Message> | null;
+  nodeId: number | null;
+  panel: ChatRightPanelState;
+  dispatch: (action: ChatRightPanelAction) => void;
+  selectNode: (nodeId: number) => void;
+}
+
+export const SourcesSelectionContext = createContext<SourcesSelection | null>(
+  null
+);
+
+/** The answer whose sources show, its chat's messages and the panel's
+ * filters, from the selection that the page provides or else the store. */
+function useSources() {
+  const selection = useContext(SourcesSelectionContext);
+  const storeNodeId = useSelectedNodeForDocDisplay();
+  const storeTree = useCurrentMessageTree();
+  const storeFilters = useCurrentSourcesFilters();
+  const storeShown = useSourcesShown();
+  if (!selection)
+    return {
+      nodeId: storeNodeId,
+      tree: storeTree,
+      filters: storeFilters,
+      shown: storeShown,
+      dispatch: useChatSessionStore.getState().updateCurrentRightPanel,
+      selectNode:
+        useChatSessionStore.getState().updateCurrentSelectedNodeForDocDisplay,
+    };
+  return {
+    nodeId: selection.nodeId,
+    tree: selection.tree ?? undefined,
+    filters: {
+      search: selection.panel.sourcesSearch,
+      connectors: selection.panel.sourcesConnectors,
+      updated: selection.panel.sourcesUpdated,
+    },
+    shown: showsSources(selection.panel),
+    dispatch: selection.dispatch,
+    selectNode: selection.selectNode,
+  };
+}
+
+/** The Sources button's state and actions for one answer. It reads only the
+ * selected answer and whether the panel shows: a button that read the
+ * message tree would render again on each streamed packet of another answer. */
+export function useSourcesToggle(nodeId: number) {
+  const selection = useContext(SourcesSelectionContext);
+  const storeNodeId = useSelectedNodeForDocDisplay();
+  const storeShown = useSourcesShown();
+  const selectedNodeId = selection ? selection.nodeId : storeNodeId;
+  const panelShown = selection ? showsSources(selection.panel) : storeShown;
+  const shown = selectedNodeId === nodeId && panelShown;
+  const dispatch =
+    selection?.dispatch ??
+    useChatSessionStore.getState().updateCurrentRightPanel;
+  const selectNode =
+    selection?.selectNode ??
+    useChatSessionStore.getState().updateCurrentSelectedNodeForDocDisplay;
+  return {
+    shown,
+    toggle: () => {
+      // Closing keeps the answer selected, so opening it again keeps its
+      // filters
+      if (shown) {
+        dispatch({ type: "hideSources" });
+      } else {
+        selectNode(nodeId);
+        dispatch({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
+      }
+    },
+  };
 }
 
 interface SourcesPanelProps {
@@ -127,8 +226,7 @@ export const SourcesPanel = memo(function SourcesPanel({
 }: SourcesPanelProps) {
   const t = useTranslations("chat.sourcesPanel");
   const locale = useLocale();
-  const nodeId = useSelectedNodeForDocDisplay();
-  const tree = useCurrentMessageTree();
+  const { nodeId, tree, filters, dispatch } = useSources();
   const answer = nodeId === null ? undefined : tree?.get(nodeId);
   const packetCount = answer?.packets.length;
 
@@ -149,8 +247,6 @@ export const SourcesPanel = memo(function SourcesPanel({
     // Packets stream into the same array, so their count marks a change
   }, [answer?.documents, answer?.packets, packetCount]);
 
-  const filters = useCurrentSourcesFilters();
-  const dispatch = useChatSessionStore.getState().updateCurrentRightPanel;
   const search = filters.search.trim().toLocaleLowerCase();
   const time = filters.updated;
   const [sourcesOpen, setSourcesOpen] = useState(false);
@@ -214,10 +310,16 @@ export const SourcesPanel = memo(function SourcesPanel({
       id={id}
       className={cn(
         "h-full w-full overflow-y-auto",
+        !onClose && "px-2 pb-2",
         onClose && "bg-background-neutral-00 border-s"
       )}
     >
-      <Section gap={1} alignItems="stretch" height="auto" padding={2}>
+      <Section
+        gap={1}
+        alignItems="stretch"
+        height="auto"
+        padding={onClose ? 2 : 0}
+      >
         {onClose && (
           <Section
             flexDirection="row"
@@ -239,88 +341,96 @@ export const SourcesPanel = memo(function SourcesPanel({
           </Section>
         )}
         {available.length > 0 && (
-          <Section
-            flexDirection="row"
-            justifyContent="start"
-            gap={0.5}
-            height="auto"
-          >
-            <Dropdown open={sourcesOpen} onOpenChange={setSourcesOpen}>
-              <Dropdown.Trigger asChild>
-                <SelectButton
-                  variant="select-filter"
-                  chevron
-                  size="md"
-                  icon={
-                    singleSource
-                      ? getSourceMetadata(singleSource).icon
-                      : SvgFilter
+          // The filters' icons line up with the search icon and the rows' icons.
+          <div className="ps-1">
+            {/* Filters sit 4px apart */}
+            <Section
+              flexDirection="row"
+              justifyContent="start"
+              gap={1}
+              height="auto"
+            >
+              <Dropdown open={sourcesOpen} onOpenChange={setSourcesOpen}>
+                <Dropdown.Trigger asChild>
+                  <SelectButton
+                    variant="select-filter"
+                    // tint-00 on the panel's tint-01
+                    prominence="secondary"
+                    chevron
+                    size="md"
+                    icon={
+                      singleSource
+                        ? getSourceMetadata(singleSource).icon
+                        : SvgFilter
+                    }
+                    state={sources.size > 0 ? "selected" : "empty"}
+                    onClear={() =>
+                      dispatch({ type: "setSourcesConnectors", connectors: [] })
+                    }
+                  >
+                    {sources.size === 0
+                      ? t("sourceFilter.all")
+                      : singleSource
+                        ? getSourceMetadata(singleSource).displayName
+                        : t("sourceFilter.count", { count: sources.size })}
+                  </SelectButton>
+                </Dropdown.Trigger>
+                <Dropdown.Data
+                  label={t("sourceFilter.all")}
+                  values={sources}
+                  onSelect={(option) => {
+                    const next = new Set(sources);
+                    if (!next.delete(option.value)) next.add(option.value);
+                    dispatch({
+                      type: "setSourcesConnectors",
+                      connectors: [...next],
+                    });
+                  }}
+                  items={available.map((source) => ({
+                    kind: "option",
+                    value: source,
+                    icon: getSourceMetadata(source).icon,
+                    title: getSourceMetadata(source).displayName,
+                  }))}
+                />
+              </Dropdown>
+              <Dropdown open={timeOpen} onOpenChange={setTimeOpen}>
+                <Dropdown.Trigger asChild>
+                  <SelectButton
+                    variant="select-filter"
+                    // tint-00 on the panel's tint-01
+                    prominence="secondary"
+                    chevron
+                    size="md"
+                    icon={SvgClock}
+                    state={time ? "selected" : "empty"}
+                    onClear={() =>
+                      dispatch({ type: "setSourcesUpdated", updated: null })
+                    }
+                  >
+                    {t(`timeFilter.${time ?? "all"}`)}
+                  </SelectButton>
+                </Dropdown.Trigger>
+                <Dropdown.Data
+                  label={t("timeFilter.all")}
+                  value={time ?? ""}
+                  onSelect={(option) =>
+                    dispatch({
+                      type: "setSourcesUpdated",
+                      updated:
+                        UPDATED_OPTIONS.find((o) => o === option.value) ?? null,
+                    })
                   }
-                  state={sources.size > 0 ? "selected" : "empty"}
-                  onClear={() =>
-                    dispatch({ type: "setSourcesConnectors", connectors: [] })
-                  }
-                >
-                  {sources.size === 0
-                    ? t("sourceFilter.all")
-                    : singleSource
-                      ? getSourceMetadata(singleSource).displayName
-                      : t("sourceFilter.count", { count: sources.size })}
-                </SelectButton>
-              </Dropdown.Trigger>
-              <Dropdown.Data
-                label={t("sourceFilter.all")}
-                values={sources}
-                onSelect={(option) => {
-                  const next = new Set(sources);
-                  if (!next.delete(option.value)) next.add(option.value);
-                  dispatch({
-                    type: "setSourcesConnectors",
-                    connectors: [...next],
-                  });
-                }}
-                items={available.map((source) => ({
-                  kind: "option",
-                  value: source,
-                  icon: getSourceMetadata(source).icon,
-                  title: getSourceMetadata(source).displayName,
-                }))}
-              />
-            </Dropdown>
-            <Dropdown open={timeOpen} onOpenChange={setTimeOpen}>
-              <Dropdown.Trigger asChild>
-                <SelectButton
-                  variant="select-filter"
-                  chevron
-                  size="md"
-                  icon={SvgClock}
-                  state={time ? "selected" : "empty"}
-                  onClear={() =>
-                    dispatch({ type: "setSourcesUpdated", updated: null })
-                  }
-                >
-                  {t(`timeFilter.${time ?? "all"}`)}
-                </SelectButton>
-              </Dropdown.Trigger>
-              <Dropdown.Data
-                label={t("timeFilter.all")}
-                value={time ?? ""}
-                onSelect={(option) =>
-                  dispatch({
-                    type: "setSourcesUpdated",
-                    updated:
-                      UPDATED_OPTIONS.find((o) => o === option.value) ?? null,
-                  })
-                }
-                items={UPDATED_OPTIONS.map((option) => ({
-                  kind: "option",
-                  value: option,
-                  icon: SvgClock,
-                  title: t(`timeFilter.${option}`),
-                }))}
-              />
-            </Dropdown>
-          </Section>
+                  items={UPDATED_OPTIONS.map((option) => ({
+                    kind: "option",
+                    value: option,
+                    icon: SvgClock,
+                    title: t(`timeFilter.${option}`),
+                  }))}
+                />
+              </Dropdown>
+            </Section>
+          </div>
         )}
         {shownCited.length > 0 && (
           <SourcesSection title={t("cited")}>
@@ -329,7 +439,14 @@ export const SourcesPanel = memo(function SourcesPanel({
         )}
         {shownOthers.length > 0 && (
           <SourcesSection
-            title={shownCited.length > 0 ? t("alsoFound") : t("found")}
+            // A panel with one group of documents needs no title
+            title={
+              shownCited.length > 0
+                ? t("alsoFound")
+                : attached.length > 0
+                  ? t("found")
+                  : undefined
+            }
           >
             {shownOthers.map(row)}
           </SourcesSection>

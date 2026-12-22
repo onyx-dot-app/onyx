@@ -4,8 +4,8 @@ source is called, and the validation has a time limit.
 
 On multi-tenant, a request session is bound to one checked-out Connection, so
 a transaction left open across the validation keeps the connection and its
-snapshot for as long as the source takes. The tests patch MULTI_TENANT on so
-the session factory takes that branch.
+snapshot for as long as the source takes. Force schema translation to keep the
+request on one connection while using the single-tenant test tables.
 """
 
 import threading
@@ -151,7 +151,9 @@ def test_no_transaction_is_open_while_the_source_is_called(
 ) -> None:
     states: list[str] = []
     with (
-        patch("onyx.db.engine.sql_engine.MULTI_TENANT", True),
+        patch(
+            "onyx.db.engine.sql_engine.requires_schema_translation", return_value=True
+        ),
         get_session_with_current_tenant() as request_session,
     ):
         backend_pid = request_session.scalar(text("SELECT pg_backend_pid()"))

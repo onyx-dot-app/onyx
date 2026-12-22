@@ -16,7 +16,10 @@ const submit = jest.mocked(submitOAuthProviderConsent);
 const requestId = "a".repeat(43);
 const details = {
   client_name: "Onyx test client",
-  redirect_origin: "http://127.0.0.1:9876",
+  registration: "dynamic_registration",
+  verified: false,
+  redirect_host: "127.0.0.1",
+  client_id_host: null,
   account_email: "user@example.com",
   workspace_name: "Onyx workspace",
   scopes: ["read:search"],
@@ -40,7 +43,9 @@ test.each(["allow", "deny"] as const)(
 
     render(<OAuthProviderConsent requestId={requestId} userId="owner" />);
 
-    await screen.findByText("Allow Onyx test client to search Onyx?");
+    await screen.findByText(
+      "Allow the unverified app Onyx test client to search Onyx?"
+    );
     expect(submit).not.toHaveBeenCalled();
     await user.click(
       screen.getByRole("button", {
@@ -111,6 +116,45 @@ test("renders client-supplied names as text", async () => {
     <OAuthProviderConsent requestId={requestId} userId="owner" />
   );
 
-  await screen.findByText("Allow <img src=x onerror=alert(1)> to search Onyx?");
+  await screen.findByText(
+    "Allow the unverified app <img src=x onerror=alert(1)> to search Onyx?"
+  );
   expect(container.querySelector("img")).toBeNull();
 });
+
+test.each([
+  [details, "The app gave itself this name."],
+  [
+    {
+      ...details,
+      client_name: "Claude",
+      registration: "client_id_metadata_document",
+      redirect_host: "receiver.example",
+      client_id_host: "client.example",
+    },
+    "The app name comes from client.example.",
+  ],
+])(
+  "marks the app as unverified and names where access goes",
+  async (consent, nameSource) => {
+    jest
+      .spyOn(global, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify(consent)));
+
+    render(<OAuthProviderConsent requestId={requestId} userId="owner" />);
+
+    await screen.findByText(
+      `Allow the unverified app ${consent.client_name} to search Onyx?`
+    );
+    expect(
+      screen.getByText("This app is not verified by Onyx")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Only allow it if you started this connection yourself.")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(`Sends access to: ${consent.redirect_host}`)
+    ).toBeInTheDocument();
+    expect(screen.getByText(nameSource)).toBeInTheDocument();
+  }
+);
