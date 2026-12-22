@@ -282,6 +282,7 @@ class StorelessAutoApprovals(ToolApprovals):
                     description=tool.description,
                     read_only=scope.read_only,
                     arguments=call.arguments,
+                    approval_details=details.payload,
                 ),
             )
         finally:

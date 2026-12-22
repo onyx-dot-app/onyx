@@ -949,6 +949,15 @@ def prepare_chat_turn(
                 and sandbox_browser
             ):
                 browser_target = BrowserTarget.SANDBOX
+            # As tool construction reads it (tool_constructor.py): the saved
+            # options, else the turn's for a chat that saves none.
+            approval_options = (
+                chat_session.tool_options
+                if record_mode_persists_content(chat_session.incognito_record_mode)
+                and chat_session.tool_options is not None
+                else new_msg_req.tool_options
+            )
+            chat_auto = approval_options is not None and approval_options.chat_auto()
             # The root agent can ask the user questions where approval
             # requests can wait: a signed-in user's saved, single-model turn.
             # Its run parks while it waits. An
@@ -1532,6 +1541,7 @@ def prepare_chat_turn(
             sandbox_tools=sandbox_tools,
             browser_target=browser_target,
             browser_switch=browser_switch,
+            chat_auto=chat_auto,
             vm_chat_files=[] if placed_chat_files is None else placed_chat_files.files,
             copy_vm_chat_files=placed_chat_files is not None,
             question_tool=question_tool,

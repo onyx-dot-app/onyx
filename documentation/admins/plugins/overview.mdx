@@ -228,9 +228,9 @@ In **Auto**, these calls always show an approval card:
 - A call of an action that always asks, such as **Any other request**.
 - A call of an action with the **Ask** policy from the admin or from the Agent, when **Users Can Save Always Allow** is off. A user's own **Ask** on an action that the admin and the Agent leave at **Allow** still goes to the Auto Approval Model.
 
-The approval mode also applies to the requests of the commands that the agent runs in the chat. A safe request runs without a card. Each [Automation](/overview/core_features/automations) run uses **Auto**, and an Automation has no approval mode setting. The Slack and Discord bots do not use the approval mode.
+The approval mode also applies to the requests of the commands that the agent runs in the chat, and to the site approvals of the Sandbox Browser. A safe request runs without a card. The site approvals of Your Chrome always show a card. Each [Automation](/overview/core_features/automations) run uses **Auto**, and an Automation has no approval mode setting. The Slack and Discord bots do not use the approval mode.
 
-The Auto Approval Model is a decision model that an admin selects in the **Decisions** section of [Default Models](/admins/ai_models/overview). The picker lists each model that can make decisions: the models of a decision provider, and chat models that can also make decisions. The model reads the tool name, the description, and the arguments of the call. Onyx tells the model that these values can be false. The model gives no reason, and a call runs only when the model is very sure that it is safe. Onyx saves each approval of the model.
+The Auto Approval Model is a decision model that an admin selects in the **Decisions** section of [Default Models](/admins/ai_models/overview). The picker lists each model that can make decisions: the models of a decision provider, and chat models that can also make decisions. The model reads the tool name, the description, and the arguments of the call. For a Sandbox Browser call, it also reads the site, the page, and the element that the call acts on. Onyx tells the model that these values can be false. The model gives no reason, and a call runs only when the model is very sure that it is safe. Onyx saves each approval of the model.
 
 ## Next steps
 

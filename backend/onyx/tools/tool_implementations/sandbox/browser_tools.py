@@ -15,7 +15,6 @@ import abc
 import base64
 import hashlib
 import json
-from typing import ClassVar
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -123,7 +122,7 @@ class BrowserBackend(abc.ABC):
 
     target: BrowserTarget
     # The approval scope of the browser's sites; None asks for no site.
-    site_scope: ClassVar[ToolApprovalScope | None] = None
+    site_scope: ToolApprovalScope | None = None
 
     @abc.abstractmethod
     def call(
@@ -187,12 +186,14 @@ class SandboxBrowser(BrowserBackend):
     the call reads them: an approval can wait in another process."""
 
     target = BrowserTarget.SANDBOX
-    site_scope = SANDBOX_SITE_APPROVAL
 
-    def __init__(self, turn: SandboxTurn, *, asks_sites: bool) -> None:
+    def __init__(self, turn: SandboxTurn, *, asks_sites: bool, auto: bool) -> None:
         self._turn = turn
         # False when the turn runs without asking: no call is checked.
         self._asks_sites = asks_sites
+        # In a chat in the Auto mode, the Auto Approve Model decides each
+        # site call first.
+        self.site_scope = SANDBOX_SITE_APPROVAL.model_copy(update={"auto": auto})
 
     def _checked_key(
         self, call_key: str, method: str, params: dict[str, JsonValue]
@@ -207,7 +208,7 @@ class SandboxBrowser(BrowserBackend):
         cache = get_cache_backend(tenant_id=self._turn.tenant_id)
         key = self._checked_key(call_key, method, params)
         try:
-            origin, allowed = self._check(method, params)
+            origin, allowed, acts_on = self._check(method, params)
             usable = (
                 None if allowed is None else allowed | ({origin} if origin else set())
             )
@@ -235,15 +236,16 @@ class SandboxBrowser(BrowserBackend):
             return None
         return ToolApprovalDetails(
             display_name=f"Sandbox browser actions on {urlsplit(origin).netloc}",
-            payload={"site": origin},
+            payload={"site": origin, **acts_on},
             builtin_action=f"{SANDBOX_SITE_ACTION_PREFIX}{origin}",
         )
 
     def _check(
         self, method: str, params: dict[str, JsonValue]
-    ) -> tuple[str | None, set[str] | None]:
-        """The site that the call acts on, and the chat's approved sites;
-        None for those when the profile holds no sign-in."""
+    ) -> tuple[str | None, set[str] | None, dict[str, JsonValue]]:
+        """The site that the call acts on, the chat's approved sites (None for
+        those when the profile holds no sign-in), and the page and element
+        that the call acts on, as the browser names them."""
         site_params: dict[str, JsonValue] = {}
         url = params.get("url")
         tab = params.get("tab")
@@ -256,6 +258,9 @@ class SandboxBrowser(BrowserBackend):
             # The service names the page that back or forward goes to.
             if method == "navigate" and history in ("back", "forward"):
                 site_params["history"] = history
+            for key in ("ref", "selector"):
+                if isinstance(params.get(key), str):
+                    site_params[key] = params[key]
         site = self._turn.sandbox.browser_call(
             self._turn.start_call(),
             "site",
@@ -263,7 +268,7 @@ class SandboxBrowser(BrowserBackend):
             timeout_seconds=_SITE_CHECK_SECONDS,
         )
         if site.get("signedIn") is not True:
-            return None, None
+            return None, None, {}
         origin = site.get("origin")
         # Status reads no page, and a new tab with no URL opens a blank page.
         if (
@@ -277,7 +282,10 @@ class SandboxBrowser(BrowserBackend):
             self._turn.chat_session_id,
             SANDBOX_SITE_ACTION_PREFIX,
         )
-        return origin, allowed
+        acts_on = {
+            key: site[key] for key in ("page", "target") if site.get(key) is not None
+        }
+        return origin, allowed, acts_on
 
     def _checked_origins(
         self, call_key: str, method: str, params: dict[str, JsonValue]

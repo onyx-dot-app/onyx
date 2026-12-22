@@ -1716,6 +1716,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 description=tool.description,
                 read_only=scope.read_only,
                 arguments=call.arguments,
+                approval_details=details.payload,
             )
             # No database session is open while the model decides.
             decision = self._with_tenant(

@@ -105,6 +105,17 @@ const targetLocator = (page: Page, input: Target): Locator | null => {
 
 const describeTarget = (input: Target) => JSON.stringify(input.ref ?? input.selector);
 
+const TARGET_LABEL_MS = 1_000;
+const TARGET_LABEL_CHARS = 300;
+
+/** The role and name of the element that a call acts on, as the aria snapshot shows it. */
+export const targetLabel = async (page: Page, input: Target): Promise<string | null> => {
+  const locator = targetLocator(page, input);
+  if (locator === null) return null;
+  const label = await locator.first().ariaSnapshot({ timeout: TARGET_LABEL_MS });
+  return label.slice(0, TARGET_LABEL_CHARS);
+};
+
 export type PointerReporter = (point: Point, phase: "move" | "click") => Promise<void>;
 const noPointer: PointerReporter = async () => {};
 

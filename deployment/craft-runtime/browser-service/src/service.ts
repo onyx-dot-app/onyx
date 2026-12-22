@@ -1119,7 +1119,13 @@ export class BrowserService {
     } catch {
       // The call that follows reports the bad URL or the closed tab.
     }
-    return { signedIn: this.signedIn, origin };
+    if (!this.signedIn || tab === undefined) return { signedIn: this.signedIn, origin };
+    // What the call acts on, for the Auto Approve Model and the approval card.
+    const { url: pageUrl, title } = this.tabJson(tab);
+    const ref = optString(params, "ref");
+    const selector = optString(params, "selector");
+    const target = await BrowserPage.targetLabel(tab.page, { ref, selector }).catch(() => null);
+    return { signedIn: this.signedIn, origin, page: { url: pageUrl, title }, target };
   }
 
   /** The origin of the page that a navigation goes to, before it starts; null when there is none. */

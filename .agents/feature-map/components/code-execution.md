@@ -384,7 +384,12 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         (the service's takeover flag and the target's
                                         origin, by WHATWG URL rules: the URL, the back or
                                         forward destination, none for a blank new tab,
-                                        else the tab) and one grant read,
+                                        else the tab; after a takeover also the page URL
+                                        and title, and the role and name of a ref or
+                                        selector target, which the card payload and
+                                        the Auto Approve Model get) and one grant read;
+                                        the scope is `auto` in an Auto chat
+                                        (ChatTurnSetup.chat_auto),
                                         and keeps the sites that the call may use in the
                                         cache for that tool call only (once: that call
                                         only), keyed by chat, run ID, call ID and call

@@ -540,7 +540,21 @@ describe("browser service", () => {
     await ok(own.socketPath, chat, "open", { url: `${site.crossUrl}/form` });
     await takeOverOnce(own.socketPath, chat);
     await NodeFSP.access(own.signInMarker);
-    assert.deepEqual(await ok(own.socketPath, chat, "site", {}), { signedIn: true, origin: site.crossUrl });
+    assert.deepEqual(await ok(own.socketPath, chat, "site", {}), {
+      signedIn: true,
+      origin: site.crossUrl,
+      page: { url: `${site.crossUrl}/form`, title: "Form page" },
+      target: null,
+    });
+    // The site check names the element that a call acts on.
+    assert.equal((await ok(own.socketPath, chat, "site", { selector: "#btn" })).target, '- button "Press me"');
+    const observed = await ok(own.socketPath, chat, "navigate", {
+      url: `${site.crossUrl}/form`,
+      observe: true,
+      origins: [site.crossUrl],
+    });
+    const pressRef = refFor(observed.text as string, 'button "Press me"');
+    assert.equal((await ok(own.socketPath, chat, "site", { ref: pressRef })).target, '- button "Press me"');
 
     // A call checked before the takeover has neither origins nor anySite, so it does not run.
     assert.equal(errorCode(await call(own.socketPath, chat, "snapshot", {}, { raw: true })), "site_not_allowed");
@@ -1467,6 +1481,8 @@ describe("browser service", () => {
     assert.deepEqual(await ok(own.socketPath, chat, "site", { history: "back" }), {
       signedIn: true,
       origin: site.url,
+      page: { url: `${site.crossUrl}/second`, title: "Second page" },
+      target: null,
     });
     const onlyCross = [site.crossUrl];
     assert.equal(
