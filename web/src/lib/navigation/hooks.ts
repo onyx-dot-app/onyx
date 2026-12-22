@@ -371,6 +371,9 @@ export function appPositionOf(
   ) {
     return { location: "automations" };
   }
+  if (pathname === "/app/library" || pathname.startsWith("/app/library/")) {
+    return { location: "library" };
+  }
   if (pathname.startsWith("/app/agents")) return { location: "more-agents" };
   const sharedChatId = searchParams.get(SEARCH_PARAM_NAMES.SHARED_CHAT_ID);
   if (sharedChatId) return { location: "shared-chat", id: sharedChatId };
