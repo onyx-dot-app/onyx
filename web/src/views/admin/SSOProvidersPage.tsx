@@ -1,10 +1,8 @@
 "use client";
 
-import type { SsoProviderHandoffResponse } from "@onyx-ai/shared/api";
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useDeferredValue, useState } from "react";
 import { useTranslations } from "next-intl";
-import useSWR from "swr";
 import {
   Button,
   CopyButton,
@@ -12,6 +10,7 @@ import {
   InputSwitch,
   SelectCard,
   Text,
+  useCreateModal,
 } from "@opal/components";
 import { Hoverable } from "@opal/core";
 import { useSearchableGrid } from "@opal/hooks";
@@ -26,15 +25,14 @@ import {
 } from "@opal/layouts";
 import { escapeMarkdown, markdown, richNodes } from "@opal/utils";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
-import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
+import { FetchError } from "@/lib/fetcher";
 import { useSettings } from "@/lib/settings/hooks";
 import { Tier } from "@/lib/tiers/types";
 import type { SSOProviderResponse } from "@/lib/sso/types";
 import { tierAtLeast } from "@/lib/tiers/utils";
+import { useSSOProviderHandoff, useSSOProviders } from "@/lib/sso/hooks";
 import { deleteSSOProvider, setSSOProviderEnabled } from "@/lib/sso/svc";
 import { SSO_PROVIDER_DETAILS } from "@/lib/sso/utils";
-import { SWR_KEYS } from "@/lib/swr-keys";
-import { useCreateModal } from "@opal/components";
 import { SSOProviderModal } from "@/sections/modals/sso/SSOProviderModal";
 
 const route = ADMIN_ROUTES.SSO_PROVIDERS;
@@ -83,62 +81,254 @@ function Shell({
   );
 }
 
-export default function SSOProvidersPage() {
+interface SSOProviderCardProps {
+  provider: SSOProviderResponse;
+}
+
+/** One provider: its switch, its settings modal and its delete confirmation. */
+function SSOProviderCard({ provider }: SSOProviderCardProps) {
   const t = useTranslations("admin.ssoProviders");
-  const [editProvider, setEditProvider] = useState<SSOProviderResponse | null>(
-    null
-  );
-  // Saves for different providers can overlap; each keeps its own spinner.
-  const [pendingProviderIds, setPendingProviderIds] = useState<
-    ReadonlySet<number>
-  >(() => new Set());
-
-  function markPending(providerId: number, pending: boolean) {
-    setPendingProviderIds((current) => {
-      const next = new Set(current);
-      if (pending) next.add(providerId);
-      else next.delete(providerId);
-      return next;
-    });
-  }
-  // The switch shows the value being saved at once, and goes back if the
-  // save fails.
-  const [savingEnabled, setSavingEnabled] = useState<
-    ReadonlyMap<number, boolean>
-  >(() => new Map());
-
-  function markSavingEnabled(providerId: number, enabled: boolean | null) {
-    setSavingEnabled((current) => {
-      const next = new Map(current);
-      if (enabled === null) next.delete(providerId);
-      else next.set(providerId, enabled);
-      return next;
-    });
-  }
-  const [deleteTarget, setDeleteTarget] = useState<SSOProviderResponse | null>(
-    null
-  );
-  const setupModal = useCreateModal();
+  const { mutate } = useSSOProviders();
+  const editModal = useCreateModal();
   const deleteModal = useCreateModal();
-  const settings = useSettings();
-  const {
-    data: providers,
-    error,
-    isLoading,
-    mutate,
-  } = useSWR<SSOProviderResponse[]>(
-    SWR_KEYS.adminSsoProviders,
-    errorHandlingFetcher
-  );
-  // Counts for the delete confirmation, fetched only while a target is picked.
+  // The switch shows the value being saved at once, and goes back if the
+  // save fails. `null` when no save runs.
+  const [savingEnabled, setSavingEnabled] = useState<boolean | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const isPending = savingEnabled !== null || deleting;
+  // The counts for the delete confirmation, fetched only while it is open.
   const {
     data: handoff,
     error: handoffError,
     isLoading: handoffLoading,
-  } = useSWR<SsoProviderHandoffResponse>(
-    deleteTarget ? SWR_KEYS.adminSsoProviderHandoff(deleteTarget.id) : null,
-    errorHandlingFetcher
+  } = useSSOProviderHandoff(deleteModal.isOpen ? provider.id : null);
+  // The card keeps its hover look while one of its modals is open.
+  const modalOpen = editModal.isOpen || deleteModal.isOpen;
+
+  function showError(error: unknown) {
+    toast.error(
+      error instanceof Error ? error.message : t("toasts.unexpectedError")
+    );
+  }
+
+  async function handleEnabledChange(enabled: boolean): Promise<void> {
+    // A flip made while a save runs is ignored: two enable writes must not
+    // land out of order.
+    if (isPending) return;
+    setSavingEnabled(enabled);
+    try {
+      await setSSOProviderEnabled(provider.id, enabled);
+      await mutate();
+    } catch (error) {
+      showError(error);
+    } finally {
+      setSavingEnabled(null);
+    }
+  }
+
+  async function handleDelete(): Promise<void> {
+    setDeleting(true);
+    try {
+      await deleteSSOProvider(provider.id);
+      await mutate();
+      deleteModal.toggle(false);
+    } catch (error) {
+      showError(error);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <>
+      <editModal.Provider>
+        <SSOProviderModal
+          provider={provider}
+          onSaved={async () => {
+            await mutate();
+          }}
+        />
+      </editModal.Provider>
+
+      <deleteModal.Provider>
+        <ConfirmationModalLayout
+          icon={SvgTrash}
+          title={markdown(
+            t("modals.deleteProvider.title", {
+              name: escapeMarkdown(provider.display_name),
+            })
+          )}
+          submit={
+            <Button
+              variant="danger"
+              disabled={deleting || !handoff}
+              tooltip={
+                handoff
+                  ? undefined
+                  : handoffError
+                    ? t("modals.deleteProvider.countsError")
+                    : t("modals.deleteProvider.countsLoading")
+              }
+              onClick={() => {
+                void handleDelete();
+              }}
+            >
+              {t("modals.deleteProvider.submit.label")}
+            </Button>
+          }
+        >
+          <Section gap={2} alignItems="start">
+            <Text as="p" color="text-03">
+              {t("modals.deleteProvider.description", {
+                name: provider.display_name,
+              })}
+            </Text>
+            {handoffLoading && (
+              <Text as="p" color="text-03">
+                {t("modals.deleteProvider.countsLoading")}
+              </Text>
+            )}
+            {handoffError && (
+              <Text as="p" color="text-03">
+                {t("modals.deleteProvider.countsError")}
+              </Text>
+            )}
+            {handoff && (
+              <Text as="p" color="text-03">
+                {t("modals.deleteProvider.linkedUsers", {
+                  count: handoff.linked_users,
+                  name: provider.display_name,
+                })}
+              </Text>
+            )}
+            {handoff && handoff.renamed_users > 0 && (
+              <Text as="p" color="text-03">
+                {t("modals.deleteProvider.renamedUsers", {
+                  count: handoff.renamed_users,
+                })}
+              </Text>
+            )}
+          </Section>
+        </ConfirmationModalLayout>
+      </deleteModal.Provider>
+
+      <Hoverable.Root
+        group="SSOProviderCard"
+        interaction={modalOpen ? "hover" : "rest"}
+      >
+        <SelectCard
+          state="filled"
+          interaction={modalOpen ? "hover" : undefined}
+          padding={2}
+          rounding={4}
+          aria-label={provider.display_name}
+          // Lets the search field find the first card to focus.
+          data-sso-provider-card=""
+          onClick={(event) => {
+            // The controls inside the card do their own work.
+            if (
+              event.target instanceof Element &&
+              event.target.closest("[data-sso-card-actions]")
+            )
+              return;
+            editModal.toggle(true);
+          }}
+        >
+          <ContentAction
+            font="main-ui-action"
+            icon={SSO_PROVIDER_DETAILS[provider.provider_type].icon}
+            title={provider.display_name}
+            suffix={SSO_PROVIDER_DETAILS[provider.provider_type].label}
+            // The copy button is beside the URI that it copies.
+            description={richNodes(
+              <Section
+                data-sso-card-actions=""
+                flexDirection="row"
+                justifyContent="start"
+                width="fit"
+                height="fit"
+                gap={1}
+              >
+                <Text font="secondary-body" color="inherit" maxLines={1}>
+                  {provider.redirect_uri}
+                </Text>
+                <CopyButton
+                  size="xs"
+                  tooltip={t("copyRedirectUri.tooltip")}
+                  disabled={isPending}
+                  getCopyText={() => provider.redirect_uri}
+                />
+              </Section>
+            )}
+            titleMaxLines={1}
+            padding={2}
+            rightChildren={
+              <Section
+                data-sso-card-actions=""
+                width="fit"
+                height="fit"
+                alignItems="end"
+                gap={0}
+              >
+                <Section
+                  // In line with the title, 0.5rem inside the card.
+                  flexDirection="row"
+                  width="fit"
+                  height="fit"
+                  padding={2}
+                >
+                  <InputSwitch
+                    checked={savingEnabled ?? provider.enabled}
+                    loading={savingEnabled !== null}
+                    onCheckedChange={(enabled) => {
+                      void handleEnabledChange(enabled);
+                    }}
+                  />
+                </Section>
+                <Section
+                  flexDirection="row"
+                  justifyContent="end"
+                  width="fit"
+                  height="fit"
+                  gap={0}
+                >
+                  <Hoverable.Item
+                    group="SSOProviderCard"
+                    variant="appear-on-hover"
+                  >
+                    <Button
+                      icon={SvgTrash}
+                      prominence="tertiary"
+                      tooltip={t("deleteProvider.tooltip")}
+                      disabled={isPending}
+                      onClick={() => deleteModal.toggle(true)}
+                    />
+                  </Hoverable.Item>
+                  <Button
+                    icon={SvgSettings}
+                    prominence="tertiary"
+                    // Does what a click on the card does, so the card is the
+                    // tab stop.
+                    tabIndex={-1}
+                    tooltip={t("editProvider.tooltip")}
+                    disabled={isPending}
+                    onClick={() => editModal.toggle(true)}
+                  />
+                </Section>
+              </Section>
+            }
+          />
+        </SelectCard>
+      </Hoverable.Root>
+    </>
   );
+}
+
+export default function SSOProvidersPage() {
+  const t = useTranslations("admin.ssoProviders");
+  const createModal = useCreateModal();
+  const settings = useSettings();
+  const { data: providers, error, isLoading, mutate } = useSSOProviders();
 
   // Mirrors the backend gate: below Enterprise, adding is blocked only while
   // another provider is enabled (new providers are created enabled).
@@ -167,54 +357,7 @@ export default function SSOProvidersPage() {
   );
 
   function openCreateModal() {
-    setEditProvider(null);
-    setupModal.toggle(true);
-  }
-
-  function openEditModal(provider: SSOProviderResponse) {
-    setEditProvider(provider);
-    setupModal.toggle(true);
-  }
-
-  async function handleEnabledChange(
-    provider: SSOProviderResponse,
-    enabled: boolean
-  ): Promise<void> {
-    markPending(provider.id, true);
-    markSavingEnabled(provider.id, enabled);
-
-    try {
-      await setSSOProviderEnabled(provider.id, enabled);
-      await mutate();
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : t("toasts.unexpectedError")
-      );
-    } finally {
-      markPending(provider.id, false);
-      markSavingEnabled(provider.id, null);
-    }
-  }
-
-  function openDeleteModal(provider: SSOProviderResponse) {
-    setDeleteTarget(provider);
-    deleteModal.toggle(true);
-  }
-
-  async function handleDelete(provider: SSOProviderResponse): Promise<void> {
-    markPending(provider.id, true);
-
-    try {
-      await deleteSSOProvider(provider.id);
-      await mutate();
-      deleteModal.toggle(false);
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : t("toasts.unexpectedError")
-      );
-    } finally {
-      markPending(provider.id, false);
-    }
+    createModal.toggle(true);
   }
 
   if (error) {
@@ -256,214 +399,21 @@ export default function SSOProvidersPage() {
           emptyDescription={t("empty.description")}
         >
           <Section ref={gridRef} gap={2} alignItems="stretch" height="fit">
-            {visibleProviders.map((provider) => {
-              const isPending = pendingProviderIds.has(provider.id);
-              // The card keeps its hover look while one of its modals is open.
-              const modalOpen =
-                (setupModal.isOpen && editProvider?.id === provider.id) ||
-                (deleteModal.isOpen && deleteTarget?.id === provider.id);
-
-              return (
-                <Hoverable.Root
-                  key={provider.id}
-                  group="SSOProviderCard"
-                  interaction={modalOpen ? "hover" : "rest"}
-                >
-                  <SelectCard
-                    state="filled"
-                    interaction={modalOpen ? "hover" : undefined}
-                    padding={2}
-                    rounding={4}
-                    aria-label={provider.display_name}
-                    // Lets the search field find the first card to focus.
-                    data-sso-provider-card=""
-                    onClick={(event) => {
-                      // The controls inside the card do their own work.
-                      if (
-                        event.target instanceof Element &&
-                        event.target.closest("[data-sso-card-actions]")
-                      )
-                        return;
-                      openEditModal(provider);
-                    }}
-                  >
-                    <ContentAction
-                      font="main-ui-action"
-                      icon={SSO_PROVIDER_DETAILS[provider.provider_type].icon}
-                      title={provider.display_name}
-                      suffix={
-                        SSO_PROVIDER_DETAILS[provider.provider_type].label
-                      }
-                      // The copy button is beside the URI that it copies.
-                      description={richNodes(
-                        <Section
-                          data-sso-card-actions=""
-                          flexDirection="row"
-                          justifyContent="start"
-                          width="fit"
-                          height="fit"
-                          gap={1}
-                        >
-                          <Text
-                            font="secondary-body"
-                            color="inherit"
-                            maxLines={1}
-                          >
-                            {provider.redirect_uri}
-                          </Text>
-                          <CopyButton
-                            size="xs"
-                            tooltip={t("copyRedirectUri.tooltip")}
-                            disabled={isPending}
-                            getCopyText={() => provider.redirect_uri}
-                          />
-                        </Section>
-                      )}
-                      titleMaxLines={1}
-                      padding={2}
-                      rightChildren={
-                        <Section
-                          data-sso-card-actions=""
-                          width="fit"
-                          height="fit"
-                          alignItems="end"
-                          gap={0}
-                        >
-                          <Section
-                            // In line with the title, 0.5rem inside the card.
-                            flexDirection="row"
-                            width="fit"
-                            height="fit"
-                            padding={2}
-                          >
-                            <InputSwitch
-                              checked={
-                                savingEnabled.get(provider.id) ??
-                                provider.enabled
-                              }
-                              // A spinner while this provider saves. A flip made
-                              // meanwhile is ignored: two enable writes must not
-                              // land out of order.
-                              loading={isPending}
-                              onCheckedChange={(enabled) => {
-                                if (isPending) return;
-                                void handleEnabledChange(provider, enabled);
-                              }}
-                            />
-                          </Section>
-                          <Section
-                            flexDirection="row"
-                            justifyContent="end"
-                            width="fit"
-                            height="fit"
-                            gap={0}
-                          >
-                            <Hoverable.Item
-                              group="SSOProviderCard"
-                              variant="appear-on-hover"
-                            >
-                              <Button
-                                icon={SvgTrash}
-                                prominence="tertiary"
-                                tooltip={t("deleteProvider.tooltip")}
-                                disabled={isPending}
-                                onClick={() => openDeleteModal(provider)}
-                              />
-                            </Hoverable.Item>
-                            <Button
-                              icon={SvgSettings}
-                              prominence="tertiary"
-                              // Does what a click on the card does, so the card
-                              // is the tab stop.
-                              tabIndex={-1}
-                              tooltip={t("editProvider.tooltip")}
-                              disabled={isPending}
-                              onClick={() => openEditModal(provider)}
-                            />
-                          </Section>
-                        </Section>
-                      }
-                    />
-                  </SelectCard>
-                </Hoverable.Root>
-              );
-            })}
+            {visibleProviders.map((provider) => (
+              <SSOProviderCard key={provider.id} provider={provider} />
+            ))}
           </Section>
         </SearchableListBody>
       </Shell>
 
-      <setupModal.Provider>
+      <createModal.Provider>
         <SSOProviderModal
-          provider={editProvider}
+          provider={null}
           onSaved={async () => {
             await mutate();
           }}
         />
-      </setupModal.Provider>
-
-      {deleteTarget && (
-        <deleteModal.Provider>
-          <ConfirmationModalLayout
-            icon={SvgTrash}
-            title={markdown(
-              t("modals.deleteProvider.title", {
-                name: escapeMarkdown(deleteTarget.display_name),
-              })
-            )}
-            submit={
-              <Button
-                variant="danger"
-                disabled={pendingProviderIds.has(deleteTarget.id) || !handoff}
-                tooltip={
-                  handoff
-                    ? undefined
-                    : handoffError
-                      ? t("modals.deleteProvider.countsError")
-                      : t("modals.deleteProvider.countsLoading")
-                }
-                onClick={() => {
-                  void handleDelete(deleteTarget);
-                }}
-              >
-                {t("modals.deleteProvider.submit.label")}
-              </Button>
-            }
-          >
-            <Section gap={2} alignItems="start">
-              <Text as="p" color="text-03">
-                {t("modals.deleteProvider.description", {
-                  name: deleteTarget.display_name,
-                })}
-              </Text>
-              {handoffLoading && (
-                <Text as="p" color="text-03">
-                  {t("modals.deleteProvider.countsLoading")}
-                </Text>
-              )}
-              {handoffError && (
-                <Text as="p" color="text-03">
-                  {t("modals.deleteProvider.countsError")}
-                </Text>
-              )}
-              {handoff && (
-                <Text as="p" color="text-03">
-                  {t("modals.deleteProvider.linkedUsers", {
-                    count: handoff.linked_users,
-                    name: deleteTarget.display_name,
-                  })}
-                </Text>
-              )}
-              {handoff && handoff.renamed_users > 0 && (
-                <Text as="p" color="text-03">
-                  {t("modals.deleteProvider.renamedUsers", {
-                    count: handoff.renamed_users,
-                  })}
-                </Text>
-              )}
-            </Section>
-          </ConfirmationModalLayout>
-        </deleteModal.Provider>
-      )}
+      </createModal.Provider>
     </>
   );
 }

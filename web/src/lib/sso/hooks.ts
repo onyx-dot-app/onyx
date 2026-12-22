@@ -1,8 +1,11 @@
-import type { SsoProviderRedirectUriTemplatesResponse } from "@onyx-ai/shared/api";
+import type {
+  SsoProviderHandoffResponse,
+  SsoProviderRedirectUriTemplatesResponse,
+} from "@onyx-ai/shared/api";
 import useSWR from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import type { SSOProviderType } from "@/lib/sso/types";
+import type { SSOProviderResponse, SSOProviderType } from "@/lib/sso/types";
 import { CREATABLE_SSO_PROVIDER_TYPES } from "@/lib/sso/utils";
 
 interface SupportedSSOProviderTypes {
@@ -48,4 +51,23 @@ export function useNewSSOProviderRedirectUri(
   const template = data?.templates[providerType];
   if (!trimmed || !data || !template) return undefined;
   return template.replaceAll(data.name_placeholder, trimmed);
+}
+
+/** Every SSO provider of the workspace, for the admin page. */
+export function useSSOProviders() {
+  return useSWR<SSOProviderResponse[]>(
+    SWR_KEYS.adminSsoProviders,
+    errorHandlingFetcher
+  );
+}
+
+/**
+ * How many users signed in with a provider, for its delete confirmation.
+ * Pass `null` to fetch nothing, as while the confirmation is closed.
+ */
+export function useSSOProviderHandoff(providerId: number | null) {
+  return useSWR<SsoProviderHandoffResponse>(
+    providerId === null ? null : SWR_KEYS.adminSsoProviderHandoff(providerId),
+    errorHandlingFetcher
+  );
 }
