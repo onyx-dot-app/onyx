@@ -54,6 +54,8 @@ You can connect a decision model provider in the **Add Provider** section of the
 
 The system prompt is the base instruction set for chats, [Agents](/admins/agents/overview), and projects.
 
+To name a Skill in the system prompt or in **Team Context**, type **/** and pick it. Onyx saves the name as `/name` text. The model loads the Skill when a request needs it, if the user of the chat has that Skill. A tile shows a warning when some users do not have the Skill. For those users, the name does nothing. To give the Skill to all users, publish it to the organization and set it to **Required** or **Installed by default**.
+
 <Warning>
   Changes to this prompt affect answer quality and behavior across your workspace.
 </Warning>

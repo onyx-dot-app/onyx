@@ -102,7 +102,11 @@ jest.mock("@/lib/skills/hooks", () => {
     useChatSkills: (options: { builtIns: boolean }) =>
       mockChatSkills === null
         ? actual.useChatSkills(options)
-        : { entries: mockChatSkills, onInputFocus: () => undefined },
+        : {
+            entries: mockChatSkills,
+            onInputFocus: () => undefined,
+            loaded: true,
+          },
   };
 });
 let mockIncognitoEnabled = false;
@@ -1270,6 +1274,7 @@ describe("`/` skill mentions", () => {
           path: "",
           built_in_skill_id: null,
           plugin_id: null,
+          for_everyone: true,
         },
       ];
       // The composer takes focus after each send, so a focus within a minute
@@ -1390,6 +1395,7 @@ describe("`/` skill mentions", () => {
                 path: "",
                 built_in_skill_id: null,
                 plugin_id: null,
+                for_everyone: true,
               } satisfies ChatSkill,
             ])
           )
@@ -1482,6 +1488,7 @@ describe("`/` skill mentions", () => {
         path: "",
         built_in_skill_id: null,
         plugin_id: null,
+        for_everyone: true,
       },
       {
         name: "commit-message",
@@ -1492,6 +1499,7 @@ describe("`/` skill mentions", () => {
         path: "",
         built_in_skill_id: null,
         plugin_id: null,
+        for_everyone: true,
       },
     ];
     const fetchSpy = jest
@@ -1527,6 +1535,7 @@ describe("`/` skill mentions", () => {
         path: "",
         built_in_skill_id: null,
         plugin_id: "p1",
+        for_everyone: true,
       },
       {
         name: "review-kit:plan",
@@ -1537,6 +1546,7 @@ describe("`/` skill mentions", () => {
         path: "",
         built_in_skill_id: null,
         plugin_id: "p2",
+        for_everyone: true,
       },
     ];
     const fetchSpy = jest
@@ -1576,6 +1586,7 @@ describe("`/` skill mentions", () => {
           path: "",
           built_in_skill_id: "pptx",
           plugin_id: null,
+          for_everyone: true,
         },
         {
           name: "plan",
@@ -1586,6 +1597,7 @@ describe("`/` skill mentions", () => {
           path: "",
           built_in_skill_id: null,
           plugin_id: null,
+          for_everyone: true,
         },
       ];
       const fetchSpy = jest

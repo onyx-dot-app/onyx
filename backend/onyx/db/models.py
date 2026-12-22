@@ -9451,6 +9451,13 @@ class ScheduledTask(Base):
     )
     name: Mapped[str] = mapped_column(String, nullable=False)
     prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    # What the owner picked with `/` in the prompt. Each run sends them with
+    # the prompt, as a chat message does.
+    mentions: Mapped[list[Mention]] = mapped_column(
+        PydanticListType(Mention),
+        default=list,
+        server_default=text("'[]'::jsonb"),
+    )
 
     # RFC 5545 recurrence: a DTSTART line with a local time in `timezone`
     # and no TZID, then one or more RRULE lines that form one set.

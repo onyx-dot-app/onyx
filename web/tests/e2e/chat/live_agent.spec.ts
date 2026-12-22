@@ -42,10 +42,8 @@ test.describe("Live Agent Tests", () => {
     await page
       .locator('textarea[name="description"]')
       .fill("Test Assistant Description");
-    await page.locator('textarea[name="instructions"]').click();
-    await page
-      .locator('textarea[name="instructions"]')
-      .fill("Test Assistant Instructions");
+    await page.locator("#instructions").click();
+    await page.locator("#instructions").fill("Test Assistant Instructions");
     await page.getByRole("button", { name: "Create" }).click();
 
     await verifyAgentIsChosen(page, "Test Assistant");

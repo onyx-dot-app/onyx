@@ -48,7 +48,7 @@ export class AppScheduledTasksPage {
     await expect(this.page.getByTestId("scheduled-task-name")).toHaveValue(
       name
     );
-    await expect(this.page.getByTestId("scheduled-task-prompt")).toHaveValue(
+    await expect(this.page.getByTestId("scheduled-task-prompt")).toHaveText(
       prompt
     );
   }

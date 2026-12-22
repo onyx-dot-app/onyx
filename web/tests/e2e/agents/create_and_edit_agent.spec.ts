@@ -11,10 +11,8 @@ import {
 const getNameInput = (page: Page) => page.locator('input[name="name"]');
 const getDescriptionInput = (page: Page) =>
   page.locator('textarea[name="description"]');
-const getInstructionsTextarea = (page: Page) =>
-  page.locator('textarea[name="instructions"]');
-const getReminderTextarea = (page: Page) =>
-  page.locator('textarea[name="reminders"]');
+const getInstructionsTextarea = (page: Page) => page.locator("#instructions");
+const getReminderTextarea = (page: Page) => page.locator("#reminders");
 const getKnowledgeToggle = (page: Page) =>
   page.locator('button[role="switch"][name="enable_knowledge"]');
 
@@ -316,11 +314,11 @@ test.describe("Assistant Creation and Edit Verification", () => {
 
       await expect(getNameInput(page)).toHaveValue(agentName);
       await expect(getDescriptionInput(page)).toHaveValue(agentDescription);
-      await expect(getInstructionsTextarea(page)).toHaveValue(
+      await expect(getInstructionsTextarea(page)).toHaveText(
         assistantInstructions
       );
 
-      await expect(getReminderTextarea(page)).toHaveValue(assistantReminder);
+      await expect(getReminderTextarea(page)).toHaveText(assistantReminder);
       // Knowledge toggle should be enabled since we have a connector
       await expect(getKnowledgeToggle(page)).toHaveAttribute(
         "aria-checked",
@@ -365,11 +363,11 @@ test.describe("Assistant Creation and Edit Verification", () => {
       await expect(getDescriptionInput(page)).toHaveValue(
         editedAssistantDescription
       );
-      await expect(getInstructionsTextarea(page)).toHaveValue(
+      await expect(getInstructionsTextarea(page)).toHaveText(
         editedAssistantInstructions
       );
 
-      await expect(getReminderTextarea(page)).toHaveValue(
+      await expect(getReminderTextarea(page)).toHaveText(
         editedAssistantReminder
       );
       await expect(getKnowledgeToggle(page)).toHaveAttribute(

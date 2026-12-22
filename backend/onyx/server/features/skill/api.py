@@ -40,6 +40,7 @@ from onyx.db.plugin import (
 from onyx.db.plugin_access import (
     get_version_user_runs,
     get_versions_user_runs,
+    plugins_on_for_everyone,
 )
 from onyx.db.skill import (
     SkillSharingChange,
@@ -166,7 +167,7 @@ from onyx.skills.limits import SKILL_WRITE_MAX_BYTES, SKILL_WRITE_MAX_FILES
 from onyx.skills.metadata import parse_skill_document
 from onyx.skills.models import (
     GITHUB_SKILL_MAX_COUNT,
-    ChatSkill,
+    ChatSkillOption,
     FileChange,
     PluginActivityEvent,
     PluginBundle,
@@ -374,12 +375,23 @@ def list_skills_for_current_user(
 def list_chat_skills_for_current_user(
     user: User = Depends(require_permission(Permission.READ_CHAT)),
     db_session: Session = Depends(get_session),
-) -> list[ChatSkill]:
+) -> list[ChatSkillOption]:
     """The skills that the user's chat agents get, for the `/` picker. The
     built-ins that need the sandbox are in it when the deployment has chat VMs."""
-    return skills_for_tools(
+    skills = skills_for_tools(
         list_chat_skills(db_session, user, with_sandbox=sandbox_tools_available()), ()
     )
+    for_everyone = plugins_on_for_everyone(
+        (skill.plugin_id for skill in skills if skill.plugin_id is not None),
+        db_session,
+    )
+    return [
+        ChatSkillOption(
+            **skill.model_dump(),
+            for_everyone=skill.plugin_id is None or skill.plugin_id in for_everyone,
+        )
+        for skill in skills
+    ]
 
 
 @plugin_router.get("/chat-skills/files")

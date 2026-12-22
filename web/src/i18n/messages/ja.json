@@ -12231,7 +12231,9 @@
         "mentionTile": {
           "removeButton": {
             "ariaLabel": "{name} を削除"
-          }
+          },
+          "missingSkill": "このスキルはありません。削除するか、管理者にアクセスを依頼してください。",
+          "skillNotForEveryone": "このスキルを持っていない人がいます。その人には、このテキストは何もしません。"
         },
         "pasteTile": {
           "ariaLabel": "貼り付けたテキスト: {preview}、{meta}",

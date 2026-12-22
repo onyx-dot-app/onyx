@@ -524,6 +524,15 @@ class ChatSkill(BaseModel):
         return (" ".join(value.split()) or None) if value is not None else None
 
 
+class ChatSkillOption(ChatSkill):
+    """A chat skill as the `/` menu offers it."""
+
+    # Every user of the organization has this skill: a built-in, or a plugin
+    # that ``plugins_on_for_everyone`` keeps. A shared prompt that names
+    # another skill does nothing for the users who lack it.
+    for_everyone: bool
+
+
 class SkillAddress(BaseModel):
     model_config = ConfigDict(frozen=True)
 

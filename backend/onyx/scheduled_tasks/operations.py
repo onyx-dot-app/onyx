@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from onyx.background.celery.versioned_apps.client import app as celery_app
+from onyx.chat.mention_models import Mention
 from onyx.configs.app_configs import SCHEDULED_TASK_MIN_INTERVAL_MINUTES
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
@@ -117,6 +118,7 @@ def _base_fields(
         "editor_mode": task.editor_mode,
         "editor_state": decode_editor_state(task.rrule, task.editor_mode),
         "prompt": task.prompt,
+        "mentions": task.mentions,
         "status": task.status,
         "next_run_at": next_run,
         "last_run": RunSummary.from_model(last_run) if last_run is not None else None,
@@ -167,6 +169,16 @@ def _new_task_integrations(
     ]
 
 
+def _mentions_in_prompt(prompt: str, mentions: list[Mention]) -> list[Mention]:
+    """The mentions whose `/name` the prompt holds: a prompt edit that
+    removes the name also removes the pick."""
+    return [
+        mention
+        for mention in mentions
+        if mention.name is not None and f"/{mention.name}" in prompt
+    ]
+
+
 def create_task(
     db_session: Session, user: User, request: TaskCreate
 ) -> ScheduledTaskDetail:
@@ -178,6 +190,7 @@ def create_task(
         user_id=user.id,
         name=request.name,
         prompt=request.prompt,
+        mentions=_mentions_in_prompt(request.prompt, request.mentions),
         rrule=request.rrule,
         timezone=request.timezone,
         editor_mode=request.editor_mode,
@@ -281,11 +294,20 @@ def update_task(
         rrule, timezone, editor_mode = _updated_schedule(task, request, now)
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
+    mentions = (
+        None
+        if request.prompt is None and request.mentions is None
+        else _mentions_in_prompt(
+            request.prompt or task.prompt,
+            task.mentions if request.mentions is None else request.mentions,
+        )
+    )
     task = update_scheduled_task(
         db_session=db_session,
         task=task,
         name=request.name,
         prompt=request.prompt,
+        mentions=mentions,
         rrule=rrule,
         timezone=timezone,
         editor_mode=editor_mode,

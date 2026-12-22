@@ -33,6 +33,7 @@ from onyx.background.celery.tasks.scheduled_tasks.tasks import (
 )
 from onyx.cache.factory import get_cache_backend
 from onyx.chat.execution import chat_turn_work
+from onyx.chat.mention_models import Mention, SkillMention
 from onyx.chat.presentation import overall_stop
 from onyx.chat.run_store import _owner_key, _stop_key
 from onyx.configs.constants import (
@@ -1044,6 +1045,60 @@ def test_a_run_sends_its_turn_in_the_task_time_zone(
         run_scheduled_task_logic(run.id)
 
     assert [request.timezone for request in sent] == ["America/Los_Angeles"]
+
+
+def test_a_run_sends_the_picks_of_its_prompt(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    task.prompt = "Use /pptx for the weekly deck."
+    picks: list[Mention] = [SkillMention(name="pptx")]
+    task.mentions = picks
+    run = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.MANUAL_RUN_NOW,
+    )
+    db_session.commit()
+    sent: list[SendMessageRequest] = []
+
+    def capture_turn(new_msg_req: SendMessageRequest, **_kwargs: object) -> None:
+        sent.append(new_msg_req)
+
+    with patch("onyx.scheduled_tasks.executor.run_chat_turn", capture_turn):
+        run_scheduled_task_logic(run.id)
+
+    assert [request.mentions for request in sent] == [[SkillMention(name="pptx")]]
+
+
+def test_a_run_whose_pick_the_owner_lacks_fails_with_the_skill_name(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+    default_llm_provider: None,  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    task.prompt = "Use /no-such-skill for the weekly deck."
+    picks: list[Mention] = [SkillMention(name="no-such-skill")]
+    task.mentions = picks
+    run = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.MANUAL_RUN_NOW,
+    )
+    db_session.commit()
+
+    run_scheduled_task_logic(run.id)
+
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.FAILED
+    assert run.error_detail == (
+        "The skill /no-such-skill is not available to you. Remove it, or ask an "
+        "admin for access."
+    )
+    assert _notifications(db_session, owner) == [NotificationType.SCHEDULED_TASK_FAILED]
 
 
 def test_a_run_of_a_deactivated_owner_fails_before_its_chat(

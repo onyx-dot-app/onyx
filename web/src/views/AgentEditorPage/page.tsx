@@ -21,6 +21,7 @@ import { Formik, Form, FieldArray } from "formik";
 import * as Yup from "yup";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 import InputTextAreaField from "@/refresh-components/form/InputTextAreaField";
+import PromptInputField from "@/sections/input/PromptInputField";
 import InsertUserVariableMenu from "@/sections/agents/InsertUserVariableMenu";
 import InputTypeInElementField from "@/refresh-components/form/InputTypeInElementField";
 import InputDatePickerField from "@/refresh-components/form/InputDatePickerField";
@@ -1164,14 +1165,18 @@ export default function AgentEditorPage({
                             "editor.prompts.instructions.description"
                           )}
                         >
-                          <InputTextAreaField
+                          <PromptInputField
                             name="instructions"
+                            shared={sharingStatus !== "PRIVATE"}
                             placeholder={t(
                               "editor.prompts.instructions.placeholder"
                             )}
                             rightSection={
                               <InsertUserVariableMenu fieldName="instructions" />
                             }
+                            integrationIds={values.integrations.map(
+                              (integration) => integration.integration_id
+                            )}
                           />
                         </InputVertical>
 
@@ -1471,14 +1476,18 @@ export default function AgentEditorPage({
                               title={t("editor.advanced.reminders.title")}
                               suffix={t("editor.suffix.optional")}
                             >
-                              <InputTextAreaField
+                              <PromptInputField
                                 name="reminders"
+                                shared={sharingStatus !== "PRIVATE"}
                                 placeholder={t(
                                   "editor.advanced.reminders.placeholder"
                                 )}
                                 rightSection={
                                   <InsertUserVariableMenu fieldName="reminders" />
                                 }
+                                integrationIds={values.integrations.map(
+                                  (integration) => integration.integration_id
+                                )}
                               />
                             </InputVertical>
                             <Text font="secondary-body" color="text-03">

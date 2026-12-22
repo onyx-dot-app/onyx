@@ -497,7 +497,32 @@
   dismissed. A paste, a drop and any other caret move, such as a click or an arrow key, close it,
   and a word that matches no skill closes it. Esc hides it until the user deletes the
   `/`. A pick replaces the whole word with a mention tile that reads `/name`
-  (`lib/skills/hooks.tsx:useEntryPicker`). The tiles are the mentions: only a pick
+  (`lib/skills/hooks.tsx:useEntryPicker`).
+  Every prompt input has this menu: one editable element
+  (`web/src/sections/input/RichPromptEditable.tsx`) with one menu hook
+  (`lib/chat/hooks.ts:useMentionMenu`) serves the chat input, `BaseInputBar`
+  (no menu) and the form field `web/src/sections/input/PromptInput.tsx` (Formik:
+  `web/src/sections/input/PromptInputField.tsx`). The field's menu offers the integrations whose ids
+  the form passes. Do not put the field in an `InputVertical` with
+  `withLabel={true}`: the implicit label sends a click in the text to the
+  first button of the row. The automation prompt saves its picks
+  (`scheduled_task.mentions`), and each run sends them as the message's
+  mentions (`scheduled_tasks/executor.py`); a prompt edit drops a pick whose
+  `/name` the prompt no longer holds (`operations._mentions_in_prompt`).
+  Agent instructions and reminders, project instructions, the admin system
+  prompt and Team Context keep only text: the tiles come back from each
+  `/name` of a known entry that is a whole word
+  (`lib/chat/mentions.ts:textMentions`), and the model reads the name as a
+  hint and reads the skill itself
+  (`backend/onyx/tools/tool_implementations/skills/skill_tools.py`).
+  Each `GET /api/plugins/chat-skills` entry has `for_everyone`: a built-in,
+  or a published plugin that is Required or Installed by default with no
+  group setting that lowers it (`db/plugin_access.py:plugins_on_for_everyone`).
+  `PromptInput` marks a skill tile (`lib/richInputTile.ts:setMentionTileWarning`)
+  when the user lacks the skill, and, with `shared` (shared agents, the
+  admin system prompt, Team Context), when `for_everyone` is false. A run
+  whose pick the owner lacks fails with the reason from
+  `skills/chat.py:require_skill_picks`. The tiles are the mentions: only a pick
   mentions a skill, so typed or pasted `/name` text does not. Removing a tile
   by delete or cut removes its mention, and undo brings it back. A draft,
   a failed send's restore and voice input keep each tile where it was, also

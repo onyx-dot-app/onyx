@@ -33,6 +33,7 @@ from sqlalchemy.engine.cursor import CursorResult
 from sqlalchemy.orm import Session, aliased, selectinload
 
 from onyx.agents.models import RunFailure, RunFailureKind, RunStatus
+from onyx.chat.mention_models import Mention
 from onyx.configs.constants import MessageType, NotificationType
 from onyx.db.chat import get_selected_branch
 from onyx.db.chat_connections import follow_up_due, unmet_needs
@@ -90,6 +91,7 @@ def create_scheduled_task(
     rrule: str,
     timezone: str,
     editor_mode: EditorMode,
+    mentions: list[Mention] | None = None,
     status: ScheduledTaskStatus = ScheduledTaskStatus.ACTIVE,
     integrations: list[IntegrationLinkConfiguration] | None = None,
     now: datetime | None = None,
@@ -116,6 +118,7 @@ def create_scheduled_task(
         user_id=user_id,
         name=name,
         prompt=prompt,
+        mentions=mentions or [],
         rrule=rrule,
         timezone=timezone,
         editor_mode=editor_mode,
@@ -186,6 +189,7 @@ def update_scheduled_task(
     task: ScheduledTask,
     name: str | None = None,
     prompt: str | None = None,
+    mentions: list[Mention] | None = None,
     rrule: str | None = None,
     timezone: str | None = None,
     editor_mode: EditorMode | None = None,
@@ -224,6 +228,8 @@ def update_scheduled_task(
         task.name = name
     if prompt is not None:
         task.prompt = prompt
+    if mentions is not None:
+        task.mentions = mentions
     if editor_mode is not None:
         task.editor_mode = editor_mode
     if new_rrule is not None:

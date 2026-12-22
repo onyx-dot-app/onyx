@@ -99,6 +99,8 @@ Write **Instructions** in clear, direct sentences. Examples:
 - Quote directly from source documents instead of paraphrasing.
 - Flag information from documents last updated more than 90 days ago.
 
+To name a [Skill](/overview/core_features/skills) or an integration of the Agent, type **/** in **Instructions** or **Reminders** and pick it. The name shows as a tile, and Onyx saves it as `/name` text. The model reads the name and loads the Skill when the request needs it. A name in the instructions does not load the Skill on each turn. When the Agent is shared, a tile shows a warning if some users do not have the Skill. For those users, the name does nothing.
+
 See the [default system prompt](/admins/managing_features/chat#system-prompt) for workspace-wide instructions. Leave **Overwrite System Prompt** off unless you need to replace the base prompt completely, because turning it on removes built-in formatting and citation guidance.
 
 Use **Reminders** in **Advanced Options** for short rules that the model should re-read on every turn in long chats.

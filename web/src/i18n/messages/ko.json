@@ -12231,7 +12231,9 @@
         "mentionTile": {
           "removeButton": {
             "ariaLabel": "{name} 제거"
-          }
+          },
+          "missingSkill": "이 스킬이 없습니다. 제거하거나 관리자에게 접근 권한을 요청하세요.",
+          "skillNotForEveryone": "일부 사용자에게는 이 스킬이 없습니다. 그 사용자에게는 이 텍스트가 아무 효과가 없습니다."
         },
         "pasteTile": {
           "ariaLabel": "붙여넣은 텍스트: {preview}, {meta}",

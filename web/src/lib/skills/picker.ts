@@ -13,6 +13,8 @@ export interface PickerSkill {
   pluginId?: string | null;
   /** The id of a built-in skill. */
   builtInSkillId?: string | null;
+  /** False when some users of the organization do not have the skill. */
+  forEveryone?: boolean;
 }
 
 /** A connected integration of the agent. */

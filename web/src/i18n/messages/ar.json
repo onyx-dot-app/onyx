@@ -12231,7 +12231,9 @@
         "mentionTile": {
           "removeButton": {
             "ariaLabel": "إزالة {name}"
-          }
+          },
+          "missingSkill": "ليست لديك هذه المهارة. أزلها، أو اطلب الوصول من مسؤول.",
+          "skillNotForEveryone": "بعض الأشخاص ليست لديهم هذه المهارة. بالنسبة لهم، لا يفعل هذا النص شيئًا."
         },
         "pasteTile": {
           "ariaLabel": "نص ملصق: {preview}، {meta}",

@@ -69,6 +69,8 @@ If the integration is connected and turned on in **Customize → Integrations**,
 <Steps>
   <Step title="Name the automation and write a self-contained prompt">
     Enter a **Name**. In **Prompt**, specify what to inspect, the time window, what qualifies for inclusion, the output format, and where to deliver it. If you want help drafting it, select **Build with Onyx** under **Prompt**.
+
+    To make each run use a [Skill](/overview/core_features/skills) or an integration, type **/** in **Prompt** and pick it, as in a chat message. The menu shows your Skills and the connected integrations that are on for the automation. The pick shows as a tile, and the automation saves it. Each run loads the Skill in the same way as a pick in a chat. If you delete the tile, the run does not load the Skill. If you no longer have a picked Skill, its tile shows a warning, and each run fails with the reason "The skill /name is not available to you." Remove the tile, or ask an admin for access.
   </Step>
   <Step title="Choose a schedule">
     Select a **Frequency**: **Every hour**, **Every day**, **Every weekday**, **On chosen days**, **Custom interval**, or **Cron expression**. The form then shows only the fields that the frequency needs: a time, the days of the week, a number of hours, or a five-field cron expression. A line under the fields shows the next three runs and the time zone that the times are in. If Onyx cannot run the schedule, for example a cron expression with a day of week of `8`, the line shows the reason, and **Save** stays off until you correct it. A new automation starts with **Every weekday** at 09:00.

@@ -40,7 +40,9 @@ export class ChatPreferencesPage {
   }
 
   private get promptTextarea(): Locator {
-    return this.promptDialog.getByPlaceholder("Enter your system prompt...");
+    return this.promptDialog.getByRole("textbox", {
+      name: "Enter your system prompt...",
+    });
   }
 
   async openModifyPrompt(): Promise<void> {
@@ -65,7 +67,7 @@ export class ChatPreferencesPage {
   }
 
   async expectSystemPromptValue(text: string): Promise<void> {
-    await expect(this.promptTextarea).toHaveValue(text);
+    await expect(this.promptTextarea).toHaveText(text);
   }
 
   /** Resolves with the next PATCH to `pathname`; start it before the action. */

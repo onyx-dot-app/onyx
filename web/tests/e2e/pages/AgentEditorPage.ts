@@ -21,7 +21,7 @@ export class AgentEditorPage {
   constructor(page: Page) {
     this.page = page;
     this.nameInput = page.locator('input[name="name"]');
-    this.instructionsInput = page.locator('textarea[name="instructions"]');
+    this.instructionsInput = page.locator("#instructions");
     this.descriptionInput = page.locator('textarea[name="description"]');
     this.createButton = page.getByRole("button", { name: "Create" });
     // The Default Model picker is a select inside its labelled row; its

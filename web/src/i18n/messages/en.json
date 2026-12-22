@@ -12231,7 +12231,9 @@
         "mentionTile": {
           "removeButton": {
             "ariaLabel": "Remove {name}"
-          }
+          },
+          "missingSkill": "You do not have this skill. Remove it, or ask an admin for access.",
+          "skillNotForEveryone": "Some people do not have this skill. For them, this text does nothing."
         },
         "pasteTile": {
           "ariaLabel": "Pasted text: {preview}, {meta}",

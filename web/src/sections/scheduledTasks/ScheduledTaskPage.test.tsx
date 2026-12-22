@@ -35,6 +35,7 @@ function task(status: ScheduledTaskDetail["status"]): ScheduledTaskDetail {
     id: "task",
     name: "Digest",
     prompt: "Summarize",
+    mentions: [],
     rrule: "DTSTART:20260105T090000\nRRULE:FREQ=DAILY;UNTIL=20260105T090000",
     timezone: "UTC",
     cron_expression: null,

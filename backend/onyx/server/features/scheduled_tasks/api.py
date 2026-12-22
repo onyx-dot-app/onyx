@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
+from onyx.chat.mention_models import Mentions
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import (
     Permission,
@@ -114,6 +115,7 @@ class ScheduledTaskCreate(_Forbid):
     status: RequestedTaskStatus = ScheduledTaskStatus.ACTIVE
     run_immediately: bool = False
     integrations: list[IntegrationLinkConfiguration] | None = None
+    mentions: Mentions = Field(default_factory=list)
 
     _dispatch = model_validator(mode="before")(_dispatch_editor_payload)
 
@@ -132,6 +134,7 @@ class ScheduledTaskPatch(_Forbid):
     timezone: TimezoneName | None = None
     status: RequestedTaskStatus | None = None
     integrations: list[IntegrationLinkConfiguration] | None = None
+    mentions: Mentions | None = None
 
     _dispatch = model_validator(mode="before")(_dispatch_editor_payload)
 
@@ -294,6 +297,7 @@ def create_task(
             status=request.status,
             run_immediately=request.run_immediately,
             integrations=request.integrations,
+            mentions=request.mentions,
         ),
     )
 
@@ -332,6 +336,7 @@ def patch_task(
             timezone=request.timezone,
             status=request.status,
             integrations=request.integrations,
+            mentions=request.mentions,
         ),
     )
 

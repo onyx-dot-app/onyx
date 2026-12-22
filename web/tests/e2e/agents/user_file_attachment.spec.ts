@@ -16,8 +16,7 @@ import {
 const getNameInput = (page: Page) => page.locator('input[name="name"]');
 const getDescriptionInput = (page: Page) =>
   page.locator('textarea[name="description"]');
-const getInstructionsTextarea = (page: Page) =>
-  page.locator('textarea[name="instructions"]');
+const getInstructionsTextarea = (page: Page) => page.locator("#instructions");
 const getKnowledgeToggle = (page: Page) =>
   page.locator('button[role="switch"][name="enable_knowledge"]');
 const getCreateSubmitButton = (page: Page) =>

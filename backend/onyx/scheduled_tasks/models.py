@@ -7,8 +7,9 @@ from datetime import date, datetime
 from typing import Annotated, Literal, NamedTuple
 from uuid import UUID
 
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 
+from onyx.chat.mention_models import Mention, Mentions
 from onyx.db.enums import (
     ScheduledTaskRunStatus,
     ScheduledTaskStatus,
@@ -76,6 +77,7 @@ class TaskCreate(BaseModel):
     status: RequestedTaskStatus = ScheduledTaskStatus.ACTIVE
     run_immediately: bool = False
     integrations: list[IntegrationLinkConfiguration] | None = None
+    mentions: Mentions = Field(default_factory=list)
 
 
 class TaskUpdate(BaseModel):
@@ -88,6 +90,8 @@ class TaskUpdate(BaseModel):
     timezone: str | None = None
     status: RequestedTaskStatus | None = None
     integrations: list[IntegrationLinkConfiguration] | None = None
+    # None keeps the mentions whose `/name` the prompt still holds.
+    mentions: Mentions | None = None
 
 
 class RunSummary(BaseModel):
@@ -132,6 +136,7 @@ class _ScheduledTaskBase(BaseModel):
     id: str
     name: str
     prompt: str
+    mentions: list[Mention]
     human_readable_schedule: str
     rrule: str
     timezone: str

@@ -27,7 +27,7 @@ export async function createAgent(page: Page, params: AgentParams) {
   if (description) {
     await page.locator('textarea[name="description"]').fill(description);
   }
-  await page.locator('textarea[name="instructions"]').fill(instructions);
+  await page.locator("#instructions").fill(instructions);
 
   await page.getByRole("button", { name: "Create" }).click();
 

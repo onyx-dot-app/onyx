@@ -26,6 +26,11 @@
   user-select: none;
 }
 
+/* A mention tile that `setMentionTileWarning` marks. */
+.rich-input-tile[data-tile-warning] {
+  border-color: var(--status-warning-02);
+}
+
 .rich-input-tile-selected,
 .rich-input-tile-in-selection {
   box-shadow: inset 0 0 0 1.5px var(--action-selection-02);

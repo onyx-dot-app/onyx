@@ -61,6 +61,7 @@ def _create_task(
     run_immediately: bool = False,
     integrations: list[dict[str, Any]] | None = None,
     timezone: str | None = None,
+    mentions: list[dict[str, Any]] | None = None,
 ) -> httpx2.Response:
     body: dict[str, Any] = {
         "name": name or f"task-{uuid4().hex[:8]}",
@@ -74,6 +75,8 @@ def _create_task(
         body["integrations"] = integrations
     if timezone is not None:
         body["timezone"] = timezone
+    if mentions is not None:
+        body["mentions"] = mentions
     response = client.post(
         _url(),
         json=body,
@@ -556,6 +559,33 @@ def test_a_task_saved_with_a_longer_prompt_can_still_be_edited(
 
     assert kept.status_code == 200
     assert changed.status_code == 400
+
+
+def test_a_task_keeps_the_picks_whose_name_its_prompt_holds(
+    admin_user: DATestUser,
+) -> None:
+    skill = {"type": "skill", "name": "pptx"}
+    response = _create_task(
+        admin_user,
+        prompt="Make the deck with /pptx.",
+        mentions=[skill, {"type": "skill", "name": "docx"}],
+    )
+    response.raise_for_status()
+    task_id = UUID(response.json()["id"])
+
+    created = response.json()["mentions"]
+    renamed = _patch_task(admin_user, task_id, {"name": "Deck"}).json()["mentions"]
+    kept = _patch_task(
+        admin_user, task_id, {"prompt": "Make the slides with /pptx."}
+    ).json()["mentions"]
+    removed = _patch_task(admin_user, task_id, {"prompt": "Make the slides."}).json()[
+        "mentions"
+    ]
+
+    assert created == [skill]
+    assert renamed == [skill]
+    assert kept == [skill]
+    assert removed == []
 
 
 def test_delete_of_a_missing_task_is_not_found(admin_user: DATestUser) -> None:

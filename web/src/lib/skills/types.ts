@@ -148,6 +148,9 @@ export interface ChatSkill {
   built_in_skill_id: string | null;
   /** The plugin of a custom skill. Null for a built-in. */
   plugin_id: string | null;
+  /** Every user of the organization has this skill: a built-in, or a
+   * published plugin that is Required or Installed by default for all. */
+  for_everyone: boolean;
 }
 
 export interface SkillsList {

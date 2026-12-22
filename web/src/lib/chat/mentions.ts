@@ -164,6 +164,54 @@ export function placeMentions(
   return placed.sort((a, b) => a.index - b.index);
 }
 
+/** The mentions that saved instructions name: each `/name` of an entry that
+ * starts a word and ends one, at its place in `text`. Instructions keep only
+ * their text, so their tiles come back from it. Longer names go first, so
+ * `/code` never takes the start of `/code-review`. */
+export function textMentions(
+  text: string,
+  entries: PickerSections
+): PlacedMention[] {
+  const candidates: Mention[] = [
+    ...entries.skills.map(
+      (skill): Mention => ({ type: "skill", name: skill.name })
+    ),
+    ...entries.integrations.map(
+      ({ integration }): Mention => ({
+        type: "integration",
+        integration_id: integration.id,
+        name: integration.name,
+      })
+    ),
+  ].sort((a, b) => b.name.length - a.name.length);
+  const placed: PlacedMention[] = [];
+  const taken = (start: number, end: number) =>
+    placed.some(
+      (tile) =>
+        start < tile.index + MENTION_TRIGGER.length + tile.name.length &&
+        tile.index < end
+    );
+  for (const mention of candidates) {
+    if (!mention.name) continue;
+    const token = MENTION_TRIGGER + mention.name;
+    for (
+      let at = text.indexOf(token);
+      at !== -1;
+      at = text.indexOf(token, at + 1)
+    ) {
+      const end = at + token.length;
+      const before = text.charAt(at - 1);
+      const after = text.charAt(end);
+      if (at > 0 && !/\s/.test(before) && !WORD_OPENERS.includes(before))
+        continue;
+      if (after && !/[\s.,;:!?)\]}"'”’]/.test(after)) continue;
+      if (taken(at, end)) continue;
+      placed.push({ ...bareMention(mention), index: at });
+    }
+  }
+  return placed.sort((a, b) => a.index - b.index);
+}
+
 /** The mentions a request sends: each one once, in order, without its
  * place in the text, and only the first `MAX_MENTIONS_PER_MESSAGE`. The send
  * and pending-message requests call it, so every entry path is bounded. */

@@ -103,10 +103,12 @@ describe("ChatPreferencesPage", () => {
     const user = setupUser();
     render(<ChatPreferencesPage />);
     await user.click(screen.getByText("Modify Prompt"));
-    await screen.findByDisplayValue("Custom prompt");
-    const dialog = within(screen.getByRole("dialog"));
+    const dialog = within(await screen.findByRole("dialog"));
+    await waitFor(() =>
+      expect(dialog.getByRole("textbox")).toHaveTextContent("Custom prompt")
+    );
     await user.click(dialog.getByLabelText("Restore default"));
-    expect(screen.getByDisplayValue("Built-in prompt")).toBeInTheDocument();
+    expect(dialog.getByRole("textbox")).toHaveTextContent("Built-in prompt");
     await user.click(dialog.getByText("Save"));
     await waitFor(() =>
       expect(global.fetch).toHaveBeenCalledWith(

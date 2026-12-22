@@ -311,6 +311,47 @@ def plugin_required_for_anyone(
     )
 
 
+def plugins_on_for_everyone(
+    plugin_ids: Iterable[UUID], db_session: Session
+) -> set[UUID]:
+    """The plugins of ``plugin_ids`` that every user of the organization sees
+    and has on at first: published to the organization, Required or Installed
+    by default, and no group setting that turns them off for its members."""
+    ids = sorted(set(plugin_ids))
+    if not ids:
+        return set()
+    lowered = (
+        select(Plugin__UserGroup.plugin_id)
+        .where(
+            Plugin__UserGroup.plugin_id == Plugin.id,
+            Plugin__UserGroup.installation_policy.in_(
+                [
+                    PluginInstallationPolicy.AVAILABLE,
+                    PluginInstallationPolicy.NOT_AVAILABLE,
+                ]
+            ),
+        )
+        .correlate_except(Plugin__UserGroup)
+    )
+    return set(
+        db_session.scalars(
+            select(Plugin.id)
+            .join(Marketplace, Marketplace.id == Plugin.marketplace_id)
+            .where(
+                Plugin.id.in_(ids),
+                seen_by_organization(Marketplace),
+                company_installation_policy(Plugin, Marketplace).in_(
+                    [
+                        PluginInstallationPolicy.REQUIRED,
+                        PluginInstallationPolicy.DEFAULT,
+                    ]
+                ),
+                ~lowered.exists(),
+            )
+        )
+    )
+
+
 def plugin_ids_in_managed_scope(
     plugin_ids: Iterable[UUID], manager: User, db_session: Session
 ) -> set[UUID]:
