@@ -1,0 +1,103 @@
+import type { PlaceholderCheck } from "@/lib/richInputMarks";
+import { USER_PLACEHOLDERS } from "@/lib/agents/userPlaceholders";
+
+/** The tokens that the backend fills in a system prompt and in agent and
+ * project instructions, as typed: `onyx/prompts/chat_prompts.py`
+ * `*_REPLACEMENT_PAT`. */
+const SYSTEM_PLACEHOLDER_TOKENS: ReadonlySet<string> = new Set([
+  "{{CURRENT_DATETIME}}",
+  "{{CITATION_GUIDANCE}}",
+  "{{REMINDER_TAG_DESCRIPTION}}",
+  "{{DIAGRAM_GUIDANCE}}",
+]);
+
+const USER_PLACEHOLDER_KEYS: ReadonlySet<string> = new Set(
+  USER_PLACEHOLDERS.map((placeholder) => placeholder.key)
+);
+
+// As `onyx/prompts/prompt_utils.py:_USER_PLACEHOLDER_RE` reads it.
+const USER_PLACEHOLDER_TOKEN = /^\{\{\s*user\.([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}$/;
+
+/** The placeholders that a prompt gets. Agent instructions, agent reminders
+ * and project instructions get the user and the system ones; the admin
+ * system prompt gets only the system ones. */
+export type PlaceholderScope = "agent" | "system";
+
+const FILLED_BY: Record<PlaceholderScope, (token: string) => boolean> = {
+  system: (token) => SYSTEM_PLACEHOLDER_TOKENS.has(token),
+  agent: (token) =>
+    SYSTEM_PLACEHOLDER_TOKENS.has(token) ||
+    USER_PLACEHOLDER_KEYS.has(USER_PLACEHOLDER_TOKEN.exec(token)?.[1] ?? ""),
+};
+
+/** The marks check of a prompt in `scope`. With the caller's `values`, a
+ * placeholder that has no value for the caller now is `empty`; while they
+ * load, it is `filled`. */
+export function placeholderCheck(
+  scope: PlaceholderScope,
+  values: Readonly<Record<string, string>> | undefined
+): PlaceholderCheck {
+  return (token) => {
+    if (!FILLED_BY[scope](token)) return "unknown";
+    if (values === undefined) return "filled";
+    return previewPlaceholder(token, values).kind === "empty"
+      ? "empty"
+      : "filled";
+  };
+}
+
+const WEEKDAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** What a known placeholder becomes in the caller's chat now. */
+export type PlaceholderPreview =
+  | { kind: "value"; value: string }
+  | { kind: "empty" }
+  | { kind: "guidance" };
+
+/** The preview of `token`, a placeholder that its prompt fills in. `values`
+ * are the caller's `{{user.<key>}}` values; undefined while they load. */
+export function previewPlaceholder(
+  token: string,
+  values: Readonly<Record<string, string>> | undefined,
+  now: Date = new Date()
+): PlaceholderPreview {
+  const key = USER_PLACEHOLDER_TOKEN.exec(token)?.[1];
+  if (key !== undefined) {
+    const value = values?.[key];
+    return value ? { kind: "value", value } : { kind: "empty" };
+  }
+  if (token === "{{CURRENT_DATETIME}}") {
+    // The model reads the English text of
+    // `onyx/prompts/prompt_utils.py:get_current_llm_day_time`, so the preview
+    // is that text in the browser's time zone, not a translated date.
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const day = String(now.getDate()).padStart(2, "0");
+    const value =
+      `${WEEKDAYS[now.getDay()]} ${MONTHS[now.getMonth()]} ${day}, ` +
+      `${now.getFullYear()} (${timeZone})`;
+    return { kind: "value", value };
+  }
+  return { kind: "guidance" };
+}

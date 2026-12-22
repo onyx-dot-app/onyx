@@ -132,3 +132,27 @@ def test_preferred_name_is_separate_from_full_name(
     me = _get_me(headers, cookies)
     assert me["personalization"]["preferred_name"] == ""
     assert me["personalization"]["name"] == "Jonathan Smith"
+
+
+def test_placeholder_values_are_what_the_users_chats_fill_in(
+    user_factory: Callable[[], DATestUser],
+) -> None:
+    user = user_factory()
+    headers, cookies = _get_auth_headers(user)
+    _patch_personalization(
+        headers,
+        cookies,
+        {"name": "Jonathan Smith", "preferred_name": "Jon", "role": "Engineering"},
+    )
+
+    response = client.get(
+        f"{API_SERVER_URL}/user/placeholder-values", headers=headers, cookies=cookies
+    )
+    response.raise_for_status()
+
+    # The addressed name: the preferred name when one is set.
+    assert response.json() == {
+        "email": user.email,
+        "name": "Jon",
+        "role": "Engineering",
+    }

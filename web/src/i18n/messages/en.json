@@ -11325,11 +11325,6 @@
         "placeholder": "Search agents"
       }
     },
-    "userVariables": {
-      "insert": {
-        "tooltip": "Insert user variable"
-      }
-    },
     "row": {
       "source": {
         "mine": "by you",
@@ -12243,6 +12238,11 @@
         },
         "taskBox": {
           "ariaLabel": "Task: {text}"
+        },
+        "placeholderMark": {
+          "emptyTooltip": "You have no value for this now. Onyx leaves it empty.",
+          "guidanceTooltip": "Onyx puts its own guidance here.",
+          "unknownTooltip": "Onyx does not fill in this placeholder here. It stays as text."
         }
       },
       "queuedMessageBar": {

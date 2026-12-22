@@ -61,20 +61,29 @@ def supported_language_or_none(code: str | None) -> SupportedLanguage | None:
         return None
 
 
+def _with_identity(user: User, placeholders: dict[str, str]) -> dict[str, str]:
+    """`{{user.<key>}}` placeholder values: the IdP directory profile plus
+    basic identity. Identity keys use setdefault so a directory field never
+    gets clobbered (they don't overlap today, but keeps precedence explicit)."""
+    if user.email:
+        placeholders.setdefault("email", user.email)
+    if user.addressed_name:
+        placeholders.setdefault("name", user.addressed_name)
+    if user.personal_role:
+        placeholders.setdefault("role", user.personal_role)
+    return placeholders
+
+
+def get_user_placeholder_values(user: User) -> dict[str, str]:
+    """The values that `{{user.<key>}}` takes in this user's chats now."""
+    return _with_identity(user, get_idp_profile(user.email).placeholders)
+
+
 def get_memories(
     user: User, preferences: UserPreferences, db_session: Session
 ) -> UserMemoryContext:
-    # `{{user.<key>}}` placeholder values: IdP directory profile plus basic
-    # identity. Identity keys use setdefault so a directory field never gets
-    # clobbered (they don't overlap today, but keeps precedence explicit).
     profile_views = get_idp_profile(user.email)
-    placeholder_values = profile_views.placeholders
-    if user.email:
-        placeholder_values.setdefault("email", user.email)
-    if user.addressed_name:
-        placeholder_values.setdefault("name", user.addressed_name)
-    if user.personal_role:
-        placeholder_values.setdefault("role", user.personal_role)
+    placeholder_values = _with_identity(user, profile_views.placeholders)
 
     user_info = UserInfo(
         name=user.addressed_name,

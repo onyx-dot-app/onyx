@@ -310,6 +310,7 @@ export const SWR_KEYS = {
 
   userSkills: "/api/plugins",
   chatSkills: "/api/plugins/chat-skills",
+  userPlaceholderValues: "/api/user/placeholder-values",
   userSkill: (skillId: string) => `/api/plugins/${skillId}`,
   userSkillPreview: (skillId: string, path?: string) =>
     `/api/plugins/${skillId}/preview${path ? `?path=${encodeURIComponent(path)}` : ""}`,

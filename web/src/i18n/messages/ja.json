@@ -11325,11 +11325,6 @@
         "placeholder": "エージェントを検索"
       }
     },
-    "userVariables": {
-      "insert": {
-        "tooltip": "ユーザー変数を挿入"
-      }
-    },
     "row": {
       "source": {
         "mine": "作成者: 自分",
@@ -12243,6 +12238,11 @@
         },
         "taskBox": {
           "ariaLabel": "タスク: {text}"
+        },
+        "placeholderMark": {
+          "emptyTooltip": "現在、これに値はありません。Onyx は空のままにします。",
+          "guidanceTooltip": "Onyx はここに独自のガイダンスを入れます。",
+          "unknownTooltip": "Onyx はここではこのプレースホルダーを埋めません。テキストのまま残ります。"
         }
       },
       "queuedMessageBar": {

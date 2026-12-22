@@ -836,6 +836,7 @@ export default function ChatPreferencesPage() {
                         <PromptInputField
                           name="system_prompt"
                           shared
+                          placeholders="system"
                           placeholder={t("systemPrompt.modal.placeholder")}
                           rows={8}
                           maxRows={20}

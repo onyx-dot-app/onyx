@@ -2,7 +2,9 @@
 
 import "@opal/components/inputs/texts/input-type-in/styles.css";
 import "@opal/components/inputs/texts/input-text-area/styles.css";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Text } from "@opal/components";
 import { useTranslations } from "next-intl";
 import { InputContainer } from "@opal/components/inputs/container";
 import { useInputDisabled } from "@opal/components/inputs/disabled";
@@ -14,6 +16,13 @@ import type { ComposedMention, Mention, PlacedMention } from "@/lib/chat/types";
 import { useIntegrationsById } from "@/lib/integrations/hooks";
 import { useMentionMenu } from "@/lib/chat/hooks";
 import { setMentionTileWarning, tileMention } from "@/lib/richInputTile";
+import {
+  placeholderCheck,
+  previewPlaceholder,
+  type PlaceholderPreview,
+  type PlaceholderScope,
+} from "@/lib/agents/promptPlaceholders";
+import { usePlaceholderValues } from "@/lib/agents/hooks";
 import RichPromptEditable from "@/sections/input/RichPromptEditable";
 
 // The line height of `.opal-input-field` text, and its padding above and
@@ -22,6 +31,33 @@ const LINE_HEIGHT_PX = 20;
 const FIELD_PADDING_Y_PX = 4;
 
 const NO_INTEGRATION_IDS: readonly number[] = [];
+// The gap between a placeholder and its tooltip, as an Opal `Tooltip` keeps.
+const TOOLTIP_OFFSET_PX = 4;
+
+/** The marks of the placeholder that holds `mark`, from `{{` to `}}`. */
+function placeholderMarks(mark: HTMLElement): HTMLElement[] {
+  const isMark = (node: Node | null): node is HTMLElement =>
+    node instanceof HTMLElement && node.matches('[data-md~="placeholder"]');
+  const opens = (node: HTMLElement) =>
+    node.matches('[data-md~="edge"]') && node.textContent === "{{";
+  const closes = (node: HTMLElement) =>
+    node.matches('[data-md~="edge"]') && node.textContent === "}}";
+  let first = mark;
+  while (!opens(first)) {
+    const previous = first.previousSibling;
+    if (!isMark(previous)) break;
+    first = previous;
+  }
+  const marks = [first];
+  let last = first;
+  while (!closes(last) || last === first) {
+    const next = last.nextSibling;
+    if (!isMark(next)) break;
+    marks.push(next);
+    last = next;
+  }
+  return marks;
+}
 
 export interface PromptInputProps {
   value: string;
@@ -38,6 +74,9 @@ export interface PromptInputProps {
   /** Other people's chats use this prompt. A skill tile warns when some
    * users of the organization do not have the skill. */
   shared?: boolean;
+  /** Marks each `{{name}}` token that this prompt fills in, and warns on
+   * the others. Without it, `{{name}}` is plain text. */
+  placeholders?: PlaceholderScope;
   /** The integrations the `/` menu offers after the skills, by id. */
   integrationIds?: readonly number[];
   variant?: InputVariants;
@@ -63,6 +102,7 @@ export default function PromptInput({
   placeholder,
   ariaLabel,
   shared = false,
+  placeholders,
   integrationIds = NO_INTEGRATION_IDS,
   variant: variantProp = "primary",
   rows = 4,
@@ -76,6 +116,11 @@ export default function PromptInput({
     : variantProp;
   const disabled = variant === "disabled" || variant === "readOnly";
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const placeholderValues = usePlaceholderValues(placeholders !== undefined);
+  const checkPlaceholder = useMemo(
+    () => placeholders && placeholderCheck(placeholders, placeholderValues),
+    [placeholders, placeholderValues]
+  );
   const editor = useContentEditable({
     wrapperRef,
     minHeight: rows * LINE_HEIGHT_PX + FIELD_PADDING_Y_PX,
@@ -83,6 +128,7 @@ export default function PromptInput({
     pasteTilesEnabled: false,
     disabled,
     autoFocus: false,
+    placeholders: checkPlaceholder,
   });
   const integrations = useIntegrationsById(integrationIds);
   const menu = useMentionMenu({
@@ -93,6 +139,7 @@ export default function PromptInput({
   });
   const [focused, setFocused] = useState(false);
   const t = useTranslations("chat.input.richTile.mentionTile");
+  const tMark = useTranslations("chat.input.richTile.placeholderMark");
 
   // The text the editor holds, to tell its own edits from a new `value`.
   const heldRef = useRef<string | null>(null);
@@ -185,6 +232,54 @@ export default function PromptInput({
       });
   }, [message, editor.mentions, menu.entries, menu.skillsLoaded, shared, t]);
 
+  // The placeholder under the pointer: its marks get a hover background and
+  // a tooltip with what it becomes in the user's chat now.
+  const hoveredRef = useRef<HTMLElement[]>([]);
+  const [placeholderTip, setPlaceholderTip] = useState<{
+    text: string;
+    left: number;
+    top: number;
+  } | null>(null);
+  const clearHover = () => {
+    for (const mark of hoveredRef.current) {
+      mark.removeAttribute("data-placeholder-hover");
+    }
+    hoveredRef.current = [];
+    setPlaceholderTip(null);
+  };
+  const onPointerOver = (event: React.PointerEvent<HTMLDivElement>) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const mark = target?.closest<HTMLElement>('[data-md~="placeholder"]');
+    if (!mark) return clearHover();
+    if (hoveredRef.current.includes(mark)) return;
+    clearHover();
+    const marks = placeholderMarks(mark);
+    const token = marks.map((part) => part.textContent ?? "").join("");
+    const text = mark.matches('[data-md~="unknown"]')
+      ? tMark("unknownTooltip")
+      : placeholderTitle(previewPlaceholder(token, placeholderValues));
+    for (const part of marks) part.setAttribute("data-placeholder-hover", "");
+    hoveredRef.current = marks;
+    // Above the part under the pointer: a token can wrap onto two lines.
+    const rect = mark.getBoundingClientRect();
+    setPlaceholderTip({
+      text,
+      left: rect.left + rect.width / 2,
+      top: rect.top - TOOLTIP_OFFSET_PX,
+    });
+  };
+  const placeholderTitle = (preview: PlaceholderPreview): string =>
+    preview.kind === "value"
+      ? preview.value
+      : preview.kind === "empty"
+        ? tMark("emptyTooltip")
+        : tMark("guidanceTooltip");
+  // An edit can rebuild the marks; the hover starts again on the next move.
+  useEffect(() => {
+    hoveredRef.current = [];
+    setPlaceholderTip(null);
+  }, [message]);
+
   return (
     <InputContainer
       className="opal-input-textarea"
@@ -199,6 +294,8 @@ export default function PromptInput({
       <div
         ref={wrapperRef}
         className="relative flex-1 min-w-0 overflow-y-auto overscroll-contain"
+        onPointerOver={placeholders ? onPointerOver : undefined}
+        onPointerLeave={placeholders ? clearHover : undefined}
       >
         <RichPromptEditable
           editor={editor}
@@ -219,6 +316,24 @@ export default function PromptInput({
       {rightSection && (
         <div className="opal-input-textarea-right">{rightSection}</div>
       )}
+      {placeholderTip &&
+        createPortal(
+          // The look of an Opal `Tooltip`, which needs a React trigger; the
+          // placeholder marks are the editor's DOM.
+          // The outer box places the tooltip; the tooltip's own animation
+          // sets its `transform`.
+          <div
+            className="fixed z-tooltip -translate-x-1/2 -translate-y-full pointer-events-none"
+            style={{ left: placeholderTip.left, top: placeholderTip.top }}
+          >
+            <div role="tooltip" className="opal-tooltip dark" data-side="top">
+              <Text font="secondary-body" color="inherit" as="p">
+                {placeholderTip.text}
+              </Text>
+            </div>
+          </div>,
+          document.body
+        )}
     </InputContainer>
   );
 }

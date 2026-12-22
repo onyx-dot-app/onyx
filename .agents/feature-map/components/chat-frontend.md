@@ -128,7 +128,18 @@
   typed source. `decorateMarks` only wraps
   text in `<span data-md>`; it never hides or moves a character, so a caret
   offset means one place. Keep those spans free of inline padding, margin
-  and border (`app/css/content-editable.css`). Ctrl/Cmd+B, I, U and Shift+X
+  and border (`app/css/content-editable.css`). With a `placeholders` check
+  (`useContentEditable` option), each `{{name}}` token is marked
+  `placeholder`, plus `unknown` when the prompt does not fill it in or
+  `empty` when it does but the caller has no value now
+  (`PlaceholderState`); its `{{` and `}}` also get `edge`. `PromptInput` takes the check by scope
+  from `lib/agents/promptPlaceholders.ts` (agent and project instructions:
+  user and system placeholders; admin system prompt: system only). On hover
+  it marks the whole token (`data-placeholder-hover`) and sets a tooltip
+  with its value for the caller now (`GET /api/user/placeholder-values`,
+  `previewPlaceholder`). Authors are not offered placeholders any more: the
+  model reads the user's details from the user details block, which goes
+  out even without the base prompt (`chat/prompt_utils.py:build_user_details_prompt`). Ctrl/Cmd+B, I, U and Shift+X
   toggle delimiters around the selection. Shift+Enter in a list item starts
   the next item, from any number, and an empty item leaves the list, one
   level at a time. Tab and Shift+Tab move a list item one level in or out,

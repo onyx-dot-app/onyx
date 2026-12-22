@@ -535,3 +535,16 @@ export function useDefaultAssistantConfiguration() {
   };
   return { ...result, isSaving, canEdit: isGlobalHolder, updateTools };
 }
+
+/** The value of each `{{user.<key>}}` placeholder in the caller's chats now,
+ * by key. Fetched only while `enabled`. */
+export function usePlaceholderValues(
+  enabled: boolean
+): Readonly<Record<string, string>> | undefined {
+  const { data } = useSWR<Record<string, string>>(
+    enabled ? SWR_KEYS.userPlaceholderValues : null,
+    errorHandlingFetcher,
+    { revalidateOnFocus: false }
+  );
+  return data;
+}

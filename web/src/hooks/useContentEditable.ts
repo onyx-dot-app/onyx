@@ -56,6 +56,7 @@ import {
   selectedTaskBoxes,
   toggleMark,
   toggleTaskBox,
+  type PlaceholderCheck,
   type TaskBox,
 } from "@/lib/richInputMarks";
 import {
@@ -100,6 +101,9 @@ export interface UseContentEditableOptions {
   disabled?: boolean;
   /** Focus the input on mount. A form field leaves the focus where it is. */
   autoFocus?: boolean;
+  /** Marks each `{{name}}` token, and the ones this check does not know.
+   * Without it, `{{name}}` is plain text. */
+  placeholders?: PlaceholderCheck;
 }
 
 export interface UseContentEditableReturn {
@@ -162,6 +166,7 @@ export function useContentEditable({
   onContentChange,
   disabled = false,
   autoFocus = true,
+  placeholders,
 }: UseContentEditableOptions): UseContentEditableReturn {
   const t = useTranslations("chat.input.richTile");
   const ref = useRef<HTMLDivElement>(null);
@@ -171,6 +176,7 @@ export function useContentEditable({
   const [mentions, setMentionsState] = useState<PlacedMention[]>([]);
   const isComposingRef = useRef(false);
   const onContentChangeRef = useRef(onContentChange);
+  const placeholdersRef = useRef(placeholders);
   const rafRef = useRef<number | null>(null);
   const wrapperPaddingYRef = useRef(0);
   const selectedTileRef = useRef<HTMLElement | null>(null);
@@ -216,6 +222,12 @@ export function useContentEditable({
     measureTaskBoxes();
   }, [message, measureTaskBoxes]);
   const [pasteExpandHintVisible, setPasteExpandHintVisible] = useState(false);
+
+  // A new check marks the text again.
+  useEffect(() => {
+    placeholdersRef.current = placeholders;
+    if (ref.current) decorateMarks(ref.current, placeholders);
+  }, [placeholders]);
 
   useEffect(() => {
     onContentChangeRef.current = onContentChange;
@@ -360,7 +372,7 @@ export function useContentEditable({
     ) {
       el.innerHTML = "";
     }
-    if (!isComposingRef.current) decorateMarks(el);
+    if (!isComposingRef.current) decorateMarks(el, placeholdersRef.current);
 
     const { text, tiles } = readContent(el);
     messageRef.current = text;
@@ -787,7 +799,7 @@ export function useContentEditable({
       }
       el.append(text.slice(textStart));
       el.normalize();
-      decorateMarks(el);
+      decorateMarks(el, placeholdersRef.current);
       message += text.slice(textStart);
       messageRef.current = message;
       setMessageState(message);

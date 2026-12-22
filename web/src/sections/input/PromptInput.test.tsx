@@ -42,12 +42,14 @@ function Field({
   picks,
   savedPicks = [],
   shared,
+  placeholders,
 }: {
   initial: string;
   /** Pass picks, as a form that saves them does. */
   picks?: boolean;
   savedPicks?: PlacedMention[];
   shared?: boolean;
+  placeholders?: "agent" | "system";
 }) {
   const [value, setValue] = useState(initial);
   const [mentions, setMentions] = useState<PlacedMention[]>(savedPicks);
@@ -55,6 +57,7 @@ function Field({
     <PromptInput
       value={value}
       shared={shared}
+      placeholders={placeholders}
       mentions={picks ? mentions : undefined}
       onChange={(text, next) => {
         changes.push({ text, mentions: next });
@@ -264,4 +267,63 @@ it("keeps the tile of a skill that the user no longer has", () => {
       .querySelector('[data-mention-type="skill"]')
       ?.getAttribute("aria-description")
   ).toBe("You do not have this skill. Remove it, or ask an admin for access.");
+});
+
+jest.mock("@/lib/agents/hooks", () => ({
+  usePlaceholderValues: (enabled: boolean) =>
+    enabled ? { name: "Dana" } : undefined,
+}));
+
+/** Each placeholder token, and the tooltip a hover over its name shows. */
+function hoverPlaceholders() {
+  const input = screen.getByRole("textbox");
+  const names = Array.from(
+    input.querySelectorAll<HTMLElement>(
+      '[data-md~="placeholder"]:not([data-md~="edge"])'
+    )
+  );
+  return names.map((name) => {
+    fireEvent.pointerOver(name);
+    const token = Array.from(
+      input.querySelectorAll("[data-placeholder-hover]"),
+      (mark) => mark.textContent
+    ).join("");
+    return [token, screen.getByRole("tooltip").textContent];
+  });
+}
+
+const UNKNOWN =
+  "Onyx does not fill in this placeholder here. It stays as text.";
+
+it("marks the placeholders that each prompt fills in, with their values", () => {
+  const text =
+    "Hi {{user.name}}, {{user.city}}, {{user.nmae}} at {{CITATION_GUIDANCE}}.";
+  const { unmount } = render(<Field initial={text} placeholders="agent" />);
+  expect(hoverPlaceholders()).toEqual([
+    ["{{user.name}}", "Dana"],
+    ["{{user.city}}", "You have no value for this now. Onyx leaves it empty."],
+    ["{{user.nmae}}", UNKNOWN],
+    ["{{CITATION_GUIDANCE}}", "Onyx puts its own guidance here."],
+  ]);
+  // Filled in for each user, but empty for the caller now: gray.
+  expect(
+    screen
+      .getByRole("textbox")
+      .querySelector('[data-md~="empty"]:not([data-md~="edge"])')
+  ).toHaveTextContent("user.city");
+  unmount();
+
+  // The admin system prompt fills in no user placeholder.
+  const system = render(<Field initial={text} placeholders="system" />);
+  expect(hoverPlaceholders().map(([, title]) => title)).toEqual([
+    UNKNOWN,
+    UNKNOWN,
+    UNKNOWN,
+    "Onyx puts its own guidance here.",
+  ]);
+  system.unmount();
+
+  render(<Field initial={text} />);
+  expect(hoverPlaceholders()).toEqual([]);
+  expect(changes).toEqual([]);
 });

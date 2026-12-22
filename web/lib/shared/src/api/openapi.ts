@@ -2000,6 +2000,27 @@ export interface paths {
         patch: operations["update_user_assistant_visibility_api"];
         trace?: never;
     };
+    "/user/placeholder-values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Placeholder Values For User
+         * @description The values that each `{{user.<key>}}` placeholder takes in the
+         *     caller's chats now, by key. A key with no value is left out.
+         */
+        get: operations["get_placeholder_values_for_user"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/user/assistant/preferences": {
         parameters: {
             query?: never;
@@ -33242,6 +33263,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_placeholder_values_for_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
         };

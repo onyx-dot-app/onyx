@@ -22,7 +22,6 @@ import * as Yup from "yup";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 import InputTextAreaField from "@/refresh-components/form/InputTextAreaField";
 import PromptInputField from "@/sections/input/PromptInputField";
-import InsertUserVariableMenu from "@/sections/agents/InsertUserVariableMenu";
 import InputTypeInElementField from "@/refresh-components/form/InputTypeInElementField";
 import InputDatePickerField from "@/refresh-components/form/InputDatePickerField";
 import { Content, InputHorizontal, InputVertical } from "@opal/layouts";
@@ -1167,13 +1166,11 @@ export default function AgentEditorPage({
                         >
                           <PromptInputField
                             name="instructions"
+                            placeholders="agent"
                             shared={sharingStatus !== "PRIVATE"}
                             placeholder={t(
                               "editor.prompts.instructions.placeholder"
                             )}
-                            rightSection={
-                              <InsertUserVariableMenu fieldName="instructions" />
-                            }
                             integrationIds={values.integrations.map(
                               (integration) => integration.integration_id
                             )}
@@ -1478,13 +1475,11 @@ export default function AgentEditorPage({
                             >
                               <PromptInputField
                                 name="reminders"
+                                placeholders="agent"
                                 shared={sharingStatus !== "PRIVATE"}
                                 placeholder={t(
                                   "editor.advanced.reminders.placeholder"
                                 )}
-                                rightSection={
-                                  <InsertUserVariableMenu fieldName="reminders" />
-                                }
                                 integrationIds={values.integrations.map(
                                   (integration) => integration.integration_id
                                 )}

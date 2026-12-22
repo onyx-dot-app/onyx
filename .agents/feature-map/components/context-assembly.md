@@ -454,12 +454,14 @@ request again with those markers, and the rest of the run does the same.
    two callers.** `ChatFeature` and the prompt visualizer
    (`backend/scripts/prompt_visualizer/preview.py`) call it. Check both after
    you change the signature or order.
-9. `replace-base-drops-user-block` **Replacing the base prompt drops the
-   per-user block.** With `replace_base_system_prompt`, or with an empty default
-   prompt, `build_chat_prompt` builds no user-information message, so memories
-   and preferences do not reach the model. `prompt_utils.prompt_has_user_info`
-   is that gate; `ChatFeature` also uses it to leave MEMORY.md out of the
-   chat context snapshot.
+9. `replace-base-drops-user-block` **Replacing the base prompt keeps only
+   the user's details.** With `replace_base_system_prompt`, or with an empty
+   default prompt, `build_chat_prompt` sends `build_user_details_prompt` as
+   the user-information message: name, email, role and directory profile,
+   which instructions name in plain words. Memories and preferences do not
+   reach the model. `prompt_utils.prompt_has_user_info` is that gate;
+   `ChatFeature` also uses it to leave MEMORY.md out of the chat context
+   snapshot.
 10. `prompt-change-needs-eval` **Prompt wording and position change behaviour a
     lot.** Moving one sentence in the system prompt changed
     instruction-following from about 30% to about 90% (`chat/README.md`,

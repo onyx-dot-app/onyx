@@ -11325,11 +11325,6 @@
         "placeholder": "البحث عن الوكلاء"
       }
     },
-    "userVariables": {
-      "insert": {
-        "tooltip": "إدراج متغير مستخدم"
-      }
-    },
     "row": {
       "source": {
         "mine": "بواسطتك",
@@ -12243,6 +12238,11 @@
         },
         "taskBox": {
           "ariaLabel": "مهمة: {text}"
+        },
+        "placeholderMark": {
+          "emptyTooltip": "ليست لديك قيمة لهذا الآن. يتركه Onyx فارغًا.",
+          "guidanceTooltip": "يضع Onyx هنا إرشاداته الخاصة.",
+          "unknownTooltip": "لا يملأ Onyx هذا العنصر النائب هنا. يبقى نصًا."
         }
       },
       "queuedMessageBar": {

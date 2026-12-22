@@ -11325,11 +11325,6 @@
         "placeholder": "Rechercher des agents"
       }
     },
-    "userVariables": {
-      "insert": {
-        "tooltip": "Insérer une variable utilisateur"
-      }
-    },
     "row": {
       "source": {
         "mine": "par vous",
@@ -12243,6 +12238,11 @@
         },
         "taskBox": {
           "ariaLabel": "Tâche : {text}"
+        },
+        "placeholderMark": {
+          "emptyTooltip": "Vous n’avez pas de valeur pour ceci maintenant. Onyx le laisse vide.",
+          "guidanceTooltip": "Onyx place ici ses propres consignes.",
+          "unknownTooltip": "Onyx ne remplit pas cet espace réservé ici. Il reste du texte."
         }
       },
       "queuedMessageBar": {

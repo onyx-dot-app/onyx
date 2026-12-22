@@ -11325,11 +11325,6 @@
         "placeholder": "에이전트 검색"
       }
     },
-    "userVariables": {
-      "insert": {
-        "tooltip": "사용자 변수 삽입"
-      }
-    },
     "row": {
       "source": {
         "mine": "작성자: 나",
@@ -12243,6 +12238,11 @@
         },
         "taskBox": {
           "ariaLabel": "작업: {text}"
+        },
+        "placeholderMark": {
+          "emptyTooltip": "현재 이 항목에 값이 없습니다. Onyx는 비워 둡니다.",
+          "guidanceTooltip": "Onyx가 여기에 자체 안내를 넣습니다.",
+          "unknownTooltip": "Onyx는 여기에서 이 자리 표시자를 채우지 않습니다. 텍스트로 남습니다."
         }
       },
       "queuedMessageBar": {

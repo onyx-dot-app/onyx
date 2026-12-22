@@ -11325,11 +11325,6 @@
         "placeholder": "搜索智能体"
       }
     },
-    "userVariables": {
-      "insert": {
-        "tooltip": "插入用户变量"
-      }
-    },
     "row": {
       "source": {
         "mine": "由你创建",
@@ -12243,6 +12238,11 @@
         },
         "taskBox": {
           "ariaLabel": "任务：{text}"
+        },
+        "placeholderMark": {
+          "emptyTooltip": "你当前没有此项的值。Onyx 会留空。",
+          "guidanceTooltip": "Onyx 会在这里放入自己的指引。",
+          "unknownTooltip": "Onyx 不会在这里填入此占位符。它保留为文本。"
         }
       },
       "queuedMessageBar": {
