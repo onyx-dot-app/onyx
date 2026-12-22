@@ -130,19 +130,36 @@ func (s *Server) BrowserStageUpload(_ context.Context, req *pb.BrowserStageUploa
 	return &pb.BrowserStageUploadResponse{Paths: paths}, nil
 }
 
+const blankBrowserDir = "/run/onyx-blank-browser"
+
+// RecoverWarmBrowser saves a profile that an earlier daemon process adopted
+// from the blank template and did not save.
+func (s *Server) RecoverWarmBrowser() error {
+	if s.cfg.Browser == nil {
+		return errNoBrowser
+	}
+	return s.cfg.Browser.RecoverAdopted(blankBrowserDir)
+}
+
 // WarmBrowser runs before the template health probe, with no session or user data.
 func (s *Server) WarmBrowser(ctx context.Context) error {
-	const dir = "/run/onyx-blank-browser"
+	const dir = blankBrowserDir
 	b := s.cfg.Browser
 	c := b.Credential()
 	if c == nil {
 		return errNoBrowser
 	}
 	if err := os.Mkdir(dir, 0700); err != nil {
-		if os.IsExist(err) && s.state.Initialized {
-			return nil
+		if !os.IsExist(err) || s.state.Initialized {
+			return err
 		}
-		return err
+		// An earlier daemon process before Init left only a blank profile.
+		if err := os.RemoveAll(dir); err != nil {
+			return err
+		}
+		if err := os.Mkdir(dir, 0700); err != nil {
+			return err
+		}
 	}
 	if err := os.Chown(dir, int(c.Uid), int(c.Gid)); err != nil {
 		return err

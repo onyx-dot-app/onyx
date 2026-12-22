@@ -138,13 +138,20 @@ class SandboxTurn:
             raise RuntimeError("The turn has no copy generation")
         return CopyTarget(self._resolve(), self.sandbox, self._generation)
 
+    def start_warm_up_call(self) -> HarnessSandboxRef:
+        """`start_call` for the browser warm-up, which must not renew the
+        mark after `end`. Calls that resume after an approval, and background
+        agents, still call after `end`."""
+        with self._lock:
+            if self._ended:
+                raise RuntimeError("The turn ended before the browser warm-up")
+        return self.start_call()
+
     def start_call(self) -> HarnessSandboxRef:
         """The sandbox reference for one call, with the turn mark renewed.
         The first call starts the copy of the chat's files."""
         ref = self._resolve()
         with self._lock:
-            if self._ended:
-                raise RuntimeError("The turn ended")
             first = not self._called
             self._called = True
         # The mark expires on its own, so a failed renewal only lets a

@@ -125,6 +125,10 @@ type running struct {
 	source  string
 }
 
+// adoptedFile, beside a blank-template profile, names the session profile
+// that adopted it.
+const adoptedFile = "adopted"
+
 // New returns a Browser with the defaults for zero fields.
 func New(cfg Config) *Browser {
 	if cfg.Binary == "" {
@@ -211,6 +215,11 @@ func (b *Browser) startLocked(ctx context.Context, profileDir string, env []stri
 		}
 		// A saved profile can arrive between placement and session restore.
 		if _, err := os.Lstat(profileDir); errors.Is(err, os.ErrNotExist) {
+			// A restarted daemon reads this to save the profile it cannot track.
+			marker := filepath.Join(filepath.Dir(r.profile), adoptedFile)
+			if err := os.WriteFile(marker, []byte(profileDir), 0o600); err != nil {
+				return false, fmt.Errorf("record the adopted profile: %w", err)
+			}
 			r.warm = false
 			r.source, r.profile = r.profile, profileDir
 			return false, nil
@@ -295,6 +304,30 @@ func (b *Browser) stopLocked() error {
 // filesystems. Publish only a complete copy, as the browser user.
 // Keep the source for a later Stop if the disk was full.
 func (b *Browser) saveProfileLocked(r *running) error {
+	if err := b.copyProfile(r.source, r.profile); err != nil {
+		b.run = r
+		return err
+	}
+	b.run = nil
+	return nil
+}
+
+// RecoverAdopted saves a blank-template profile that an earlier daemon
+// process adopted under dir and did not save.
+func (b *Browser) RecoverAdopted(dir string) error {
+	dest, err := os.ReadFile(filepath.Join(dir, adoptedFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.copyProfile(filepath.Join(dir, "chrome"), string(dest))
+}
+
+func (b *Browser) copyProfile(source, dest string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "/bin/sh", "-ec", `
@@ -303,14 +336,15 @@ func (b *Browser) saveProfileLocked(r *running) error {
  cp -a "$1/." "$stage/"
  mv -Tn "$stage" "$2"
  test ! -d "$stage"
- rm -rf "$1" || true`, "save-browser", r.source, r.profile)
+ rm -rf "$1" || true`, "save-browser", source, dest)
 	cmd.Env = []string{"PATH=/usr/bin:/bin"}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: b.cfg.Credential}
-	if saveErr := cmd.Run(); saveErr != nil {
-		b.run = r
-		return fmt.Errorf("save browser profile: %w", saveErr)
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("save browser profile: %w", err)
 	}
-	b.run = nil
+	if err := os.Remove(filepath.Join(filepath.Dir(source), adoptedFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	return nil
 }
 

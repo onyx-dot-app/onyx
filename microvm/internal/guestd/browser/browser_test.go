@@ -283,3 +283,32 @@ func TestFailedProfileSaveKeepsTheBlankProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRestartedDaemonSavesTheAdoptedProfile(t *testing.T) {
+	b, env, profile := newFake(t, browsertest.ModeServe)
+	dir := t.TempDir()
+	warm := filepath.Join(dir, "chrome")
+	if err := b.Warm(t.Context(), warm, env); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Start(t.Context(), profile, env, &Prep{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(warm, "Cookies"), []byte("signed in"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A new daemon process knows nothing about the adoption.
+	restarted, _, _ := newFake(t, browsertest.ModeServe)
+	if err := restarted.RecoverAdopted(dir); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(profile, "Cookies")); err != nil || string(got) != "signed in" {
+		t.Fatalf("profile not saved: %q %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "adopted")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("adoption still recorded: %v", err)
+	}
+	if err := restarted.RecoverAdopted(dir); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -45,7 +45,7 @@ class BrowserStart:
             try:
                 # The site's normal sign-in check also starts the VM and Chrome.
                 turn.sandbox.browser_call(
-                    turn.start_call(), "site", {}, timeout_seconds=15
+                    turn.start_warm_up_call(), "site", {}, timeout_seconds=15
                 )
             except Exception:
                 logger.debug("Browser warm-up failed", exc_info=True)

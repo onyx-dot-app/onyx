@@ -207,9 +207,10 @@ func (b *Builder) ensure(ctx context.Context, r *Rootfs, browser bool) (Result, 
 
 func (b *Builder) gc(standard string) ([]string, error) {
 	removed, err := b.Store.GC(b.Keep, func() map[string]bool {
-		keep := b.Slots.TemplatesInUse()
-		keep[standard] = true
-		keep[BrowserName(standard)] = true
+		keep := map[string]bool{standard: true, BrowserName(standard): true}
+		for name, used := range b.Slots.TemplatesInUse() {
+			keep[name] = keep[name] || used
+		}
 		return keep
 	})
 	if len(removed) > 0 {

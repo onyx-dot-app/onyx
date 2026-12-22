@@ -1154,10 +1154,34 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
     // A newly opened tab has joined the grant in storage. This call still has the original copy.
     const target = { ...grant, current: tabId };
     try {
-      if (params.waitForText != null)
-        await call(target, "waitFor", { text: params.waitForText }, hooks, deadline);
+      let timedOut = false;
+      if (params.waitForText != null) {
+        // Keep part of the action's budget for evidence when the text never appears.
+        const remaining = deadline - Date.now();
+        const waitUntil = deadline - Math.min(2_000, Math.floor(remaining / 4));
+        try {
+          await call(
+            target,
+            "waitFor",
+            { text: params.waitForText, timeoutMs: Math.max(1, waitUntil - Date.now()) },
+            hooks,
+            waitUntil
+          );
+        } catch (error) {
+          if (error?.code !== "timeout") throw error;
+          timedOut = true;
+        }
+      }
       const snapshot = await call(target, "snapshot", {}, hooks, deadline);
-      return { ...reply, ...snapshot };
+      if (!timedOut) return { ...reply, ...snapshot };
+      return {
+        ...reply,
+        ...snapshot,
+        observationStatus: "condition_timeout",
+        expectedTextFound: false,
+        observationError:
+          "Action completed. The wait expired. Check the current page below before acting. Do not repeat a write to get confirmation.",
+      };
     } catch {
       return { ...reply, observationError: "Action completed. Check the page with browser_snapshot before acting again." };
     }

@@ -150,3 +150,40 @@ test("open observes the newly granted tab and withholds a snapshot after a site 
   assert.equal(acted.text, undefined);
   assert.match(acted.observationError, /completed/);
 });
+
+test("a text wait that expires still returns the page after the action", async (t) => {
+  const tabId = 4;
+  const url = "https://example.com";
+  globalThis.chrome = {
+    tabs: { get: async () => ({ id: tabId, url, status: "complete" }) },
+    debugger: {
+      attach: async () => {},
+      async sendCommand(_, method, params) {
+        if (method === "Runtime.evaluate" && params.expression.includes('"Receipt"'))
+          return { result: { value: false } };
+        if (method === "Runtime.evaluate" && params.expression === "document.readyState")
+          return { result: { value: "complete" } };
+        if (method === "Page.getFrameTree") return { frameTree: { frame: { id: "main", url } } };
+        if (method === "Page.createIsolatedWorld") return { executionContextId: 1 };
+        if (method === "Accessibility.getFullAXTree")
+          return { nodes: [{ nodeId: "1", role: { value: "alert" }, name: { value: "Check the address" }, backendDOMNodeId: 1 }] };
+        return { result: { value: true } };
+      },
+    },
+  };
+  t.after(() => {
+    forgetTab(tabId);
+    delete globalThis.chrome;
+  });
+  const grant = { current: tabId, tabs: [tabId], origins: [url], expires_at: Date.now() / 1000 + 60 };
+  const hooks = { setCurrent: async () => {} };
+  const acted = await call(
+    grant,
+    "act",
+    { action: "press", key: "Enter", waitForText: "Receipt", timeoutMs: 1500 },
+    hooks
+  );
+  assert.equal(acted.observationStatus, "condition_timeout");
+  assert.equal(acted.expectedTextFound, false);
+  assert.match(acted.text, /alert "Check the address"/);
+});

@@ -54,6 +54,7 @@ def _turn(result: dict[str, JsonValue] | Exception) -> tuple[MagicMock, MagicMoc
     turn = MagicMock(spec=SandboxTurn)
     turn.shell = SHELL_SHAPES[ToolFamily.OPENAI]
     turn.start_call.return_value = ref
+    turn.start_warm_up_call.return_value = ref
     turn.sandbox = sandbox
     return turn, sandbox
 
@@ -739,3 +740,14 @@ def test_a_warm_up_after_the_turn_ended_takes_no_turn(
     turn.browser_start._future.result(timeout=10)
     sandbox.begin_turn.assert_not_called()
     sandbox.browser_call.assert_not_called()
+
+
+def test_a_call_after_the_turn_ended_still_runs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Approval resumes and background agents keep using the turn after `end`.
+    sandbox = MagicMock(spec=HarnessSandbox)
+    turn = _real_turn(monkeypatch, sandbox)
+    turn.end()
+    turn.start_call()
+    sandbox.begin_turn.assert_called_once()

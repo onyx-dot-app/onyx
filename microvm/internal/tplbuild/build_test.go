@@ -102,6 +102,10 @@ func (s *fakeSlots) BuildSlot(id string, _ uint32) (uint32, func(bool), error) {
 func (s *fakeSlots) TemplatesInUse() map[string]bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Like the node's slots, report no use as a nil map.
+	if len(s.inUse) == 0 {
+		return nil
+	}
 	out := map[string]bool{}
 	for k, v := range s.inUse {
 		out[k] = v

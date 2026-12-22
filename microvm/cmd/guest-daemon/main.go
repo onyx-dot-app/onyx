@@ -324,9 +324,13 @@ func run(log *slog.Logger, sys guestd.System, managed *guestd.ManagedConfig, rec
 	defer stop()
 	go reclaimer.Run(ctx)
 	if br != nil {
-		if args, err := os.ReadFile("/proc/cmdline"); lc.Spec == "" && err == nil && slices.Contains(strings.Fields(string(args)), "onyx.warm=1") {
-			if err := srv.WarmBrowser(ctx); err != nil {
-				return fmt.Errorf("warm template browser: %w", err)
+		if args, err := os.ReadFile("/proc/cmdline"); err == nil && slices.Contains(strings.Fields(string(args)), "onyx.warm=1") {
+			if lc.Spec == "" {
+				if err := srv.WarmBrowser(ctx); err != nil {
+					return fmt.Errorf("warm template browser: %w", err)
+				}
+			} else if err := srv.RecoverWarmBrowser(); err != nil {
+				log.Error("save the adopted template browser profile", "err", err)
 			}
 		}
 		go br.SweepUploadStages(ctx, browser.StageSweepInterval)
