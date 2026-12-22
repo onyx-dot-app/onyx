@@ -54,6 +54,7 @@ from onyx.db.persona import (
     get_persona_snapshots_paginated,
     get_personas_by_ids,
     is_persona_editable_by_user,
+    lock_persona_for_share__no_commit,
     mark_persona_as_deleted,
     mark_persona_as_not_deleted,
     mark_persona_user_files_for_sync,
@@ -403,6 +404,8 @@ def bulk_update_agents(
 def _share_one_agent(
     persona_id: int, sharing: AgentBulkSharing, user: User, db_session: Session
 ) -> None:
+    # The merge below reads the shares; a share added meanwhile must stay.
+    lock_persona_for_share__no_commit(persona_id, db_session)
     persona = fetch_persona_by_id_for_user(
         db_session=db_session, persona_id=persona_id, user=user, get_editable=True
     )

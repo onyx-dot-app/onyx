@@ -15,7 +15,7 @@ from ee.onyx.server.enterprise_settings.models import (
 from ee.onyx.server.enterprise_settings.store import store_analytics_script, upload_logo
 from ee.onyx.server.enterprise_settings.store import store_settings as store_ee_settings
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import ModelRole, PluginInstallationPolicy
+from onyx.db.enums import ModelRole
 from onyx.db.llm import (
     fetch_existing_llm_provider_by_name_and_type,
     set_role_model,
@@ -25,7 +25,7 @@ from onyx.db.models import Tool
 from onyx.db.persona import upsert_persona
 from onyx.db.persona_access import check_agent_installation_policy
 from onyx.db.tools import add_tool__no_commit
-from onyx.server.features.persona.models import PersonaUpsertRequest
+from onyx.server.features.persona.models import PersonaSeed
 from onyx.server.manage.llm.models import LLMProviderUpsertRequest, LLMProviderView
 from onyx.server.settings.models import Settings
 from onyx.server.settings.store import store_settings as store_base_settings
@@ -52,11 +52,6 @@ class NavigationItemSeed(BaseModel):
     title: str
     # NOTE: SVG at this path must not have a width / height specified
     svg_path: str
-
-
-class PersonaSeed(PersonaUpsertRequest):
-    # The API sets this through its own route; a seed sets it on the row.
-    installation_policy: PluginInstallationPolicy | None = None
 
 
 class SeedConfiguration(BaseModel):

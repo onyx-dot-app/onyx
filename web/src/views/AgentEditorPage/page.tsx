@@ -61,7 +61,7 @@ import {
 import CustomAgentAvatar from "@/refresh-components/avatars/CustomAgentAvatar";
 import AgentAvatarPicker from "@/sections/agents/AgentAvatarPicker";
 import { InputAvatar } from "@opal/components";
-import { useAgents, useAgentLabels } from "@/lib/agents/hooks";
+import { useAgentLabels, useRefreshAgentLists } from "@/lib/agents/hooks";
 import { createAgent, updateAgent, uploadFile } from "@/lib/agents/svc";
 import { mutate } from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -333,7 +333,8 @@ export default function AgentEditorPage({
   const panel = usePanel();
   const agentsCrumb = useListCrumb("agents");
   const listPath = customizeListPath("agents", panel);
-  const { refresh: refreshAgents } = useAgents();
+  // Every agent list, the admin table among them, shows the change.
+  const refreshAgents = useRefreshAgentLists();
   const shareAgentModal = useCreateModal();
   const deleteAgentModal = useCreateModal();
   const { permissions } = useUser();

@@ -47,7 +47,7 @@ test("an admin edits another user's agent without leaving the admin panel", asyn
     await editor.saveButton.click();
 
     await expect(page).toHaveURL(new RegExp(`/admin/agents/${agentId}$`));
-    await expect(page.getByText("After the admin edit")).toBeVisible();
+    await agents.expectDescription("After the admin edit");
     expect((await api.getAssistant(agentId)).description).toBe(
       "After the admin edit"
     );

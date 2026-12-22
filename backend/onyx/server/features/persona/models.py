@@ -589,3 +589,10 @@ class AgentBulkFailure(BaseModel):
 class AgentBulkResponse(BaseModel):
     succeeded: list[int]
     failed: list[AgentBulkFailure]
+
+
+class PersonaSeed(PersonaUpsertRequest):
+    """An agent in an EE seed file."""
+
+    # The API sets this through its own route; a seed sets it on the row.
+    installation_policy: PluginInstallationPolicy | None = None

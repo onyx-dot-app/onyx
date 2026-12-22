@@ -60,6 +60,13 @@ export class AdminAgentsPage {
     return this.page.getByRole("link", { name: "Edit Agent", exact: true });
   }
 
+  /** An agent page's description, in its Overview. */
+  async expectDescription(text: string): Promise<void> {
+    await expect(
+      this.page.getByRole("region", { name: "Description" }).getByText(text)
+    ).toBeVisible();
+  }
+
   /** The Activity tab of an agent's page. */
   get activityTab(): Locator {
     return this.page.getByRole("tab", { name: "Activity", exact: true });

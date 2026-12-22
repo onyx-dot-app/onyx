@@ -722,6 +722,20 @@ def create_update_persona(
     return snapshot
 
 
+def lock_persona_for_share__no_commit(persona_id: int, db_session: Session) -> None:
+    """Lock the agent row before a caller reads its shares to merge them, so a
+    concurrent share cannot land between the read and the write. Loaded share
+    rows are dropped, so the next read sees the state after the lock."""
+    persona = db_session.execute(
+        select(Persona)
+        .where(Persona.id == persona_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one_or_none()
+    if persona is not None:
+        db_session.expire(persona, ["user_shares", "group_shares"])
+
+
 def update_persona_shared(
     persona_id: int,
     user_ids: list[UUID] | None,

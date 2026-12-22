@@ -4896,6 +4896,24 @@ export interface paths {
         patch: operations["update_channel_request"];
         trace?: never;
     };
+    "/persona/{persona_id}/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Persona Avatar */
+        get: operations["get_persona_avatar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Persona Avatar */
+        patch: operations["patch_persona_avatar"];
+        trace?: never;
+    };
     "/persona/{persona_id}/public": {
         parameters: {
             query?: never;
@@ -5056,23 +5074,6 @@ export interface paths {
          * @description Add or disable an agent for the user. Disable also unpins it.
          */
         put: operations["set_agent_preference"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/persona/{persona_id}/avatar": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Persona Avatar */
-        get: operations["get_persona_avatar"];
-        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -22077,6 +22078,16 @@ export interface components {
          * @enum {string}
          */
         PersonaAccessLevel: "OWNER" | "EDITOR" | "VIEWER";
+        /**
+         * PersonaAvatarRequest
+         * @description An uploaded image, or an icon; neither is the default avatar.
+         */
+        PersonaAvatarRequest: {
+            /** Uploaded Image Id */
+            uploaded_image_id?: string | null;
+            /** Icon Name */
+            icon_name?: string | null;
+        };
         /** PersonaGroupShare */
         PersonaGroupShare: {
             /** Group Id */
@@ -29708,6 +29719,7 @@ export type Permission = components['schemas']['Permission'];
 export type PermissionRegistryEntry = components['schemas']['PermissionRegistryEntry'];
 export type PermissionSyncStatus = components['schemas']['PermissionSyncStatus'];
 export type PersonaAccessLevel = components['schemas']['PersonaAccessLevel'];
+export type PersonaAvatarRequest = components['schemas']['PersonaAvatarRequest'];
 export type PersonaGroupShare = components['schemas']['PersonaGroupShare'];
 export type PersonaGroupShareRequest = components['schemas']['PersonaGroupShareRequest'];
 export type PersonaIntegrationLink = components['schemas']['PersonaIntegrationLink'];
@@ -38640,6 +38652,72 @@ export interface operations {
             };
         };
     };
+    get_persona_avatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                persona_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_persona_avatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                persona_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaAvatarRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     patch_user_persona_public_status: {
         parameters: {
             query?: never;
@@ -39025,37 +39103,6 @@ export interface operations {
                 "application/json": components["schemas"]["AgentPreferenceRequest"];
             };
         };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_persona_avatar: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                persona_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
