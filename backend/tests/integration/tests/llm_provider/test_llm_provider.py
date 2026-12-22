@@ -7,6 +7,7 @@ import pytest
 from onyx.llm.api_surfaces import resolve_api_surface
 from onyx.llm.capabilities import static_capabilities
 from onyx.llm.constants import LlmProviderNames
+from onyx.llm.cost import default_context_tier
 from onyx.llm.model_capabilities import (
     catalog_model_supports_image_input,
     get_max_input_tokens,
@@ -92,6 +93,9 @@ def assert_response_is_equivalent(
                     resolve_api_surface(provider_name, None),
                 )
             ],
+            "long_context_threshold": default_context_tier(
+                model_identity_names(req.name, None)[0], provider_name
+            ),
             "is_recommended_default": req.name
             == fetch_default_model_for_provider(provider_name),
             # A model saved without a name stores none and shows its
