@@ -23,8 +23,10 @@ from sqlalchemy.orm import Session
 
 from ee.onyx.db.hierarchy import (
     UserPairNodeClaim,
+    get_fail_closed_node_ids,
     get_outright_granted_node_ids,
     get_pair_ids_claiming_node,
+    get_sync_check_node_claims,
     get_user_pair_node_claims,
 )
 from ee.onyx.db.personal_index_recheck import get_connectors_for_recheck
@@ -47,8 +49,12 @@ from ee.onyx.personal_index.recheck.run import (
     recheck_document_ids,
     report_rejected_targets,
     run_source_checks,
+    target_token_source,
 )
-from ee.onyx.personal_index.recheck.selection import select_check_targets
+from ee.onyx.personal_index.recheck.selection import (
+    connection_target,
+    select_check_targets,
+)
 from ee.onyx.personal_index.revocation import (
     handle_revoked_hierarchy_nodes,
     recheck_node_cache_key,
@@ -58,10 +64,10 @@ from onyx.cache.factory import get_cache_backend
 from onyx.connectors.interfaces import PermissionRecheckConnector
 from onyx.connectors.personal_index.build import build_recheck_connector
 from onyx.connectors.personal_index.models import AccessResult
-from onyx.connectors.personal_index.token_source import ConnectionTokenSource
 from onyx.context.search.models import RecheckNotice, RecheckNoticeReason
 from onyx.db.enums import HierarchyNodeType
 from onyx.db.hierarchy import get_hierarchy_node_by_id
+from onyx.db.integration_connection import get_connection
 from onyx.db.models import Connector, HierarchyNode, User
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_tenant_id
@@ -134,47 +140,83 @@ class _NodeDecisions(BaseModel):
             )
 
 
-def _claims_to_check(
+def _targets_to_check(
     db_session: Session, user: User, nodes: list[HierarchyNode]
-) -> list[UserPairNodeClaim]:
-    """The user's own user pair claims on nodes that nothing else grants."""
-    # Most users have no user pair: this query is the only cost for them, and
-    # for the anonymous user.
-    claims = get_user_pair_node_claims(db_session, [node.id for node in nodes], user.id)
-    if not claims:
-        return []
+) -> tuple[dict[int, tuple[CheckTarget, str]], set[int]]:
+    """The nodes that the re-check decides (``get_fail_closed_node_ids``) and
+    that nothing grants the user outright, as for documents:
+
+    - node id -> (target, raw node id) when a grant needs the source: the
+      user's own user pair claims the node (USER_PAIR, or HIDDEN), or only a
+      synced node ACL through connectors with a search-time check grants it
+      (SYNC_CHECK; HIDDEN for the anonymous user);
+    - the ids of the other such nodes: no pair grants them to the user now
+      (for example a stale ACL, or the user's own pair is DELETING). The
+      caller hides them with no call (fail closed, as
+      ``CheckSelection.ungranted``).
+
+    A node in neither keeps the access that the hierarchy filter gave it."""
+    # Most users have no user pair and most deployments no search-time
+    # check: this query is then the only cost.
+    decided = get_fail_closed_node_ids(db_session, {node.id for node in nodes}, user.id)
+    if not decided:
+        return {}, set()
+    external_group_ids = get_user_external_group_ids(db_session, user)
     outright_node_ids = get_outright_granted_node_ids(
-        db_session,
-        {claim.hierarchy_node_id for claim in claims},
-        user.id,
-        user.email,
-        get_user_external_group_ids(db_session, user),
+        db_session, decided, user.id, user.email, external_group_ids
     )
-    return [
-        claim for claim in claims if claim.hierarchy_node_id not in outright_node_ids
-    ]
+    targets = _node_targets(
+        [
+            claim
+            for claim in get_user_pair_node_claims(db_session, decided, user.id)
+            if claim.hierarchy_node_id not in outright_node_ids
+        ]
+    )
+    rest = decided - outright_node_ids - targets.keys()
+    kind = CheckKind.HIDDEN if user.is_anonymous else CheckKind.SYNC_CHECK
+    for sync_claim in get_sync_check_node_claims(
+        db_session, rest, user.id, user.email, external_group_ids
+    ):
+        if sync_claim.hierarchy_node_id in targets:
+            continue
+        targets[sync_claim.hierarchy_node_id] = (
+            connection_target(kind, sync_claim.connector_id, sync_claim.integration_id),
+            sync_claim.raw_node_id,
+        )
+    return targets, rest - targets.keys()
 
 
 def _build_node_connectors(
-    connectors: dict[int, Connector], targets: set[CheckTarget], tenant_id: str
-) -> dict[CheckTarget, PermissionRecheckConnector]:
-    """One re-check connector per checked target. A target whose connector
-    cannot be built is left out: its nodes are UNKNOWN."""
+    db_session: Session,
+    connectors: dict[int, Connector],
+    targets: set[CheckTarget],
+    user_id: UUID,
+    tenant_id: str,
+) -> tuple[dict[CheckTarget, PermissionRecheckConnector], set[CheckTarget]]:
+    """One re-check connector per checked target, and the SYNC_CHECK targets
+    whose integration the user has no connection on. A target whose
+    connector cannot be built is left out: its nodes are UNKNOWN."""
     built: dict[CheckTarget, PermissionRecheckConnector] = {}
+    not_connected: set[CheckTarget] = set()
     for target in targets:
-        if target.kind == CheckKind.HIDDEN or target.credential_id is None:
+        if target.kind == CheckKind.HIDDEN or target.connector_id not in connectors:
+            continue
+        if target.kind == CheckKind.SYNC_CHECK and (
+            get_connection(db_session, target.integration_id, user_id) is None
+        ):
+            not_connected.add(target)
             continue
         try:
             built[target] = build_recheck_connector(
                 connectors[target.connector_id],
-                ConnectionTokenSource(tenant_id, target.credential_id),
+                target_token_source(target, user_id, tenant_id),
             )
         except Exception:
             logger.exception(
                 "Personal index node re-check: could not build the re-check connector for connector %s",
                 target.connector_id,
             )
-    return built
+    return built, not_connected
 
 
 def _plan_batches(
@@ -267,32 +309,41 @@ def recheck_hierarchy_nodes(
     - Credential error: hide every node of that pair, also cached ones,
       CREDENTIAL_ERROR notice.
     - Only the user's hidden pairs claim the node: hide, no call, no notice.
+    - A synced node ACL that only connectors with a search-time check grant
+      (SYNC_CHECK) is checked the same way, with the user's own connection;
+      no connection hides it with a NOT_CONNECTED notice.
+    - The user's own user pair, a content pair or a pair of a connector with
+      a search-time check claims the node, and no pair grants it to the user
+      now: hide, no call, no notice.
 
     Other nodes are kept. Keeps the input order. A notice counts nodes, not
     documents.
 
     The personal-index flag does not gate this, as it does not gate the
-    retrieval re-check: with no user pair, nothing is checked."""
+    retrieval re-check."""
     if not nodes:
         return nodes, []
-    claims = _claims_to_check(db_session, user, nodes)
-    if not claims:
+    node_targets, ungranted = _targets_to_check(db_session, user, nodes)
+    if not node_targets and not ungranted:
         return nodes, []
     tenant_id = get_current_tenant_id()
-    node_targets = _node_targets(claims)
     targets = {target for target, _ in node_targets.values()}
     connectors = get_connectors_for_recheck(
         db_session, {target.connector_id for target in targets}
     )
-    recheck_connectors = _build_node_connectors(connectors, targets, tenant_id)
+    recheck_connectors, not_connected = _build_node_connectors(
+        db_session, connectors, targets, user.id, tenant_id
+    )
 
-    decisions = _NodeDecisions()
+    decisions = _NodeDecisions(hidden_node_ids=set(ungranted))
     # target -> node id -> (cache key, raw node id)
     checked: dict[CheckTarget, dict[int, tuple[str, str]]] = defaultdict(dict)
     for node_id, (target, raw_node_id) in node_targets.items():
         if target.kind == CheckKind.HIDDEN or target.connector_id not in connectors:
             # A connector deleted during the request has no name for a notice.
             decisions.hide(node_id, target, None)
+        elif target in not_connected:
+            decisions.hide(node_id, target, RecheckNoticeReason.NOT_CONNECTED)
         elif target not in recheck_connectors:
             decisions.hide(node_id, target, RecheckNoticeReason.UNKNOWN)
         else:
@@ -390,8 +441,9 @@ def hidden_node_document_ids(
       parent can be a folder this user cannot read. Listing the document
       under it would show the user that folder;
     - documents that still need the source's answer (a user-pair-only
-      document inside a folder the source confirmed) and that the retrieval
-      re-check does not keep. Appends its notices to ``notices``."""
+      document inside a folder the source confirmed, or a synced grant of a
+      connector with a search-time check) and that the retrieval re-check
+      does not keep. Appends its notices to ``notices``."""
     if not document_ids:
         return set()
     excluded = set(get_excluded_document_ids_for_search(user) or []).intersection(
@@ -422,7 +474,11 @@ def hidden_node_document_ids(
             document_id
             for document_id, target in selection.targets.items()
             if target.kind == CheckKind.HIDDEN
-            or (needs_claim and target.cc_pair_id not in claiming_pair_ids)
+            or (
+                target.kind == CheckKind.USER_PAIR
+                and needs_claim
+                and target.cc_pair_id not in claiming_pair_ids
+            )
         }
     )
     to_check = [
