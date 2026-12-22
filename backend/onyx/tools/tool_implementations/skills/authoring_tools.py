@@ -58,7 +58,6 @@ from onyx.tools.interface import (
     tool_definition_from_arguments,
 )
 from onyx.tools.models import (
-    DIRECT_CALL,
     CodeModeExposure,
     CodeModeResultKind,
     CodeModeResultSpec,
@@ -145,7 +144,7 @@ class _SkillAuthoringTool(Tool):
 
     @property
     def description(self) -> str:
-        return self.describe(DIRECT_CALL)
+        return self.describe(self.call_style)
 
     def describe(self, call: ToolCallStyle) -> str:
         called_name = call.called_name

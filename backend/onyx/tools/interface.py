@@ -27,6 +27,7 @@ from onyx.tools.argument_overrides import (
 )
 from onyx.tools.models import (
     DEFAULT_CODE_MODE_RESULT,
+    DIRECT_CALL,
     CapabilityEntry,
     ChatMinimalTextMessage,
     CodeModeExposure,
@@ -299,6 +300,9 @@ class Tool(abc.ABC):
     # The arguments that the agent sets for this tool; the model does not
     # see them. See onyx/tools/argument_overrides.py.
     argument_overrides: ResolvedArgumentOverrides | None = None
+    # How `description` names the other tools. Code mode sets it on the DIRECT
+    # tools beside its programs, which name program functions as `tools.<name>`.
+    call_style: ToolCallStyle = DIRECT_CALL
     # The code mode namespace that groups the tool for the deferred functions'
     # list, and the line that describes the namespace there
     # (`code_mode_function_name`).
@@ -404,7 +408,7 @@ class Tool(abc.ABC):
         its called name, such as its code mode function, and the tool itself
         as `call.this`. None: the definition's description, which names no
         tool. A tool whose description names tools overrides it, and its
-        `description` is `describe(DIRECT_CALL)`."""
+        `description` is `describe(self.call_style)`."""
         return None
 
     @classmethod

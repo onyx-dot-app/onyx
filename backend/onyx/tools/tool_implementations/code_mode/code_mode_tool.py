@@ -22,6 +22,7 @@ from onyx.tools.interface import (
 from onyx.tools.models import (
     CodeModeExposure,
     ToolCallException,
+    ToolCallStyle,
     ToolContext,
     ToolPreference,
 )
@@ -391,6 +392,15 @@ class WaitCodeTool(Tool):
         )
 
 
+def _sequence_groups(tools: Sequence[Tool]) -> set[str]:
+    return {
+        tool.sequence_group
+        for tool in tools
+        if tool.sequence_group is not None
+        and tool.execution_mode == ToolExecutionMode.SEQUENTIAL
+    }
+
+
 def with_code_mode(
     tools: list[Tool],
     shape: CodeModeShape,
@@ -429,6 +439,16 @@ def with_code_mode(
         limits=SandboxLimits(),
         direct_tools=frozenset(tool.name for tool in direct),
     )
+    for tool in direct:
+        tool.call_style = ToolCallStyle(called_name=code_tool.called_name)
+    # A program takes turns with the DIRECT calls of a step that share an
+    # order with its functions, such as a publish of the files it writes.
+    shared = _sequence_groups(direct) & _sequence_groups(inner)
+    if len(shared) > 1:
+        raise ValueError(
+            f"Programs can take turns with one sequence group only: {shared}."
+        )
+    code_tool.sequence_group = next(iter(shared), None)
     return [
         *direct,
         code_tool,

@@ -183,10 +183,10 @@ def test_code_mode_defers_the_artifact_tools_in_their_group() -> None:
 def test_no_immediate_text_names_an_artifact_function_in_code_mode(
     family: ToolFamily, group: str
 ) -> None:
-    """Every artifact function but the listed one (create_library_file) is
-    deferred in its family's group: the deferred namespace message
-    names the group, and no listed function, tool description or system
-    prompt names a function of it."""
+    """Every artifact function but create_library_file, a tool of its own,
+    and the listed edit is deferred in its family's group: the deferred
+    namespace message names the group, and no tool description but
+    create_library_file's, and no system prompt, names a function of it."""
     turn = _mock_turn(family)
     tools: list[Tool] = [tool(turn) for tool in SANDBOX_TOOLS[family].tools]
     artifact_functions = [
@@ -213,7 +213,14 @@ def test_no_immediate_text_names_an_artifact_function_in_code_mode(
     ]
     immediate = [
         reduce(lambda text, stub: text.replace(stub, ""), listed, text)
-        for text in (prompt, *(tool.tool_definition().description for tool in offered))
+        for text in (
+            prompt,
+            *(
+                tool.tool_definition().description
+                for tool in offered
+                if not isinstance(tool, LibraryCreateLibraryFileTool)
+            ),
+        )
     ]
     [code_tool] = [tool for tool in offered if isinstance(tool, CodeModeTool)]
     listing = deferred_namespaces_text(

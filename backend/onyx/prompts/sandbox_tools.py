@@ -60,9 +60,8 @@ SHELL_FILE_WRITE_GUIDANCE = (
     "If a step that writes a file fails, say so. Do not say that the file is "
     "complete until you checked it."
 )
-# Follows SHELL_FILE_WRITE_GUIDANCE. The publish tool is a deferred code mode
-# function, so its description is not in the prompt; GPT-5.1 put a requested
-# Python file in its reply and made no file.
+# Follows SHELL_FILE_WRITE_GUIDANCE. GPT-5.1 put a requested Python file in
+# its reply and made no file.
 CODE_FILE_GUIDANCE = (
     "When the user asks for a file of code, such as a script, a program or a "
     "config file, make the file: write it in the VM, run it with {shell} if it "

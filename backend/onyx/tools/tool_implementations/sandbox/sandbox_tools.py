@@ -73,7 +73,6 @@ from onyx.tools.interface import (
     tool_definition_from_arguments,
 )
 from onyx.tools.models import (
-    DIRECT_CALL,
     CodeModeExposure,
     CodeModeResultKind,
     CodeModeResultSpec,
@@ -336,7 +335,7 @@ class SandboxTool(Tool):
 
     @property
     def description(self) -> str:
-        return self.describe(DIRECT_CALL)
+        return self.describe(self.call_style)
 
     def describe(self, call: ToolCallStyle) -> str:
         return self.describe_in(self._turn.shell, call)
@@ -999,9 +998,11 @@ class LibraryCreateLibraryFileTool(_LibrarySaveTool, _FileTool):
     DESCRIPTION = LIBRARY_CREATE_LIBRARY_FILE_DESCRIPTION
     arguments = LibraryCreateLibraryFileArguments
     display_name = "Publish Files"
-    # Listed: a model that did not search saved a memory note and said that
-    # it was in the Library.
-    code_mode_exposure = CodeModeExposure.IMMEDIATE
+    # DIRECT beside library_write, library_list and library_read: with
+    # publish only in programs, a model that had made a deck looked for a
+    # way to deliver it among those tools, polled library_list and wrote
+    # placeholder documents.
+    code_mode_exposure = CodeModeExposure.DIRECT
 
 
 class LibraryReplaceLibraryFileTool(_LibrarySaveTool, _FileTool):
@@ -1036,7 +1037,8 @@ class LibraryEditTool(_LibrarySaveTool):
 
     NAME = "library_edit"
     code_mode_function = "edit"
-    # Listed, for the reason of library_create_library_file.
+    # Listed: a model that did not search saved a memory note and said that
+    # it was in the Library.
     code_mode_exposure = CodeModeExposure.IMMEDIATE
     DESCRIPTION = LIBRARY_EDIT_DESCRIPTION
     arguments = LibraryEditArguments
