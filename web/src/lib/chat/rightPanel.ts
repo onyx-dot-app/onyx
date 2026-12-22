@@ -153,10 +153,12 @@ export type ChatRightPanelAction =
   // Opens the browser, which already has pages, and shows it on `show`
   | { type: "resumeBrowser"; show: boolean }
   | { type: "showFiles" }
-  | ({ type: "openFile" } & ChatFileTab)
+  // Opens a file's tab and shows it; in the background, only adds the tab
+  | ({ type: "openFile"; background?: boolean } & ChatFileTab)
   | ({ type: "openDocument" } & ChatDocumentTab)
-  // Opens the tab of a document that the model writes, and shows it
-  | ({ type: "openDraft" } & ChatDraftTab)
+  // Opens the tab of a document that the model writes, and shows it; in the
+  // background, only adds the tab
+  | ({ type: "openDraft"; background?: boolean } & ChatDraftTab)
   // The draft's write ended: the tab of its saved Library file takes the
   // draft's place, or, with no file saved, the draft's tab closes
   | { type: "settleDraft"; draftId: string; file: PublishedFile | null }
@@ -211,6 +213,17 @@ function activate(
   };
 }
 
+/** Adds `target` at the end, unless it is open, and shows nothing new. */
+function addTab(
+  state: ChatRightPanelState,
+  target: ChatContentTab
+): ChatRightPanelState {
+  const id = idOf(target);
+  return state.tabs.some((tab) => idOf(tab) === id)
+    ? state
+    : { ...state, tabs: [...state.tabs, target] };
+}
+
 function markSeen(
   state: ChatRightPanelState,
   fileIds: string[]
@@ -258,6 +271,8 @@ export function rightPanelReducer(
         openTab(state.history[0]) ?? RIGHT_PANEL_FILES_TAB
       );
     case "openFile": {
+      if (action.background)
+        return addTab(state, { file: action.file, pinned: action.pinned });
       const seen = markSeen(state, [action.file.file_id]);
       return activate(
         open || seen.tabs.includes(RIGHT_PANEL_FILES_TAB)
@@ -276,7 +291,9 @@ export function rightPanelReducer(
         },
       });
     case "openDraft":
-      return activate(state, { draft: action.draft });
+      return action.background
+        ? addTab(state, { draft: action.draft })
+        : activate(state, { draft: action.draft });
     case "settleDraft": {
       const draftId = `${DRAFT_TAB_PREFIX}${action.draftId}`;
       if (openTab(draftId) === undefined) return state;

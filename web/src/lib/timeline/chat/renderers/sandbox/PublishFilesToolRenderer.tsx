@@ -19,10 +19,7 @@ import { PublishedFilesPanelContext } from "@/lib/chat/filesPanel";
 import { getFileIcon } from "@/lib/utils";
 import { useSandboxCallStatus } from "@/lib/sandbox/hooks";
 import { publishedFileLabel } from "@/lib/chat/publishedFiles";
-import {
-  readPublishCall,
-  useDocumentDraftInPanel,
-} from "@/lib/chat/documentDrafts";
+import { readPublishCall } from "@/lib/chat/documentDrafts";
 
 type PublishFilesToolRendererProps = ComponentProps<
   MessageRenderer<PublishFilesToolPacket, {}>
@@ -130,8 +127,6 @@ export function PublishFilesToolRenderer({
                 : t("header.publishingFiles.label");
 
   const panel = useContext(PublishedFilesPanelContext);
-
-  useDocumentDraftInPanel(panel, packets, call, isComplete, stopPacketSeen);
 
   const content = (
     <SandboxCallContent renderType={renderType}>

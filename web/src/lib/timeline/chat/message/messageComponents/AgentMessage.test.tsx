@@ -22,6 +22,10 @@ import { useToolRequestUi } from "@/lib/chat/toolApprovals";
 import { FullChatState } from "@/lib/timeline/chat/message/messageComponents/types";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { ValidSources } from "@/lib/connectors/types/source";
+import {
+  PublishedFilesPanelContext,
+  type PublishedFilesPanel,
+} from "@/lib/chat/filesPanel";
 
 const mockStreamTTS = jest.fn();
 const mockStopTTS = jest.fn();
@@ -2862,6 +2866,54 @@ describe("published files", () => {
       expect(
         screen.getByText("A quick answer.").compareDocumentPosition(card)
       ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test("a live run that folds into its run card still opens its file", async () => {
+    seedSessionAwaitingAnswer();
+    const searches: Packet[] = Array.from({ length: 6 }, (_, turn) => [
+      {
+        placement: { turn_index: turn },
+        obj: { type: "search_tool_start", is_internet_search: false },
+      },
+      {
+        placement: { turn_index: turn },
+        obj: { type: PacketType.SECTION_END },
+      },
+    ]).flat() as Packet[];
+    const publish = publishStep.map((packet) => ({
+      ...packet,
+      placement: { turn_index: 6 },
+    }));
+    const panel: PublishedFilesPanel = {
+      chatId: SESSION_ID,
+      openFile: jest.fn(),
+      showFiles: jest.fn(),
+      showDraft: jest.fn(() => true),
+      settleDraft: jest.fn(),
+      addFile: jest.fn(),
+    };
+    const answerFor = (packets: Packet[]) => (
+      <PublishedFilesPanelContext.Provider value={panel}>
+        <AgentMessage
+          rawPackets={packets}
+          chatState={chatState}
+          nodeId={NEW_ANSWER_NODE_ID}
+          llmManager={null}
+          hideFooter
+          disableTTS
+        />
+      </PublishedFilesPanelContext.Provider>
+    );
+    // A run that grows past its step cards folds into the run card
+    const view = render(answerFor(searches.slice(0, 4)));
+    try {
+      view.rerender(answerFor(searches));
+      view.rerender(answerFor([...searches, ...publish]));
+      await waitFor(() => expect(panel.openFile).toHaveBeenCalledWith(file));
+      expect(panel.addFile).not.toHaveBeenCalled();
     } finally {
       view.unmount();
     }

@@ -130,13 +130,18 @@ export function readPublishCall(
   return call;
 }
 
+// The turns, by chat and message, whose first file took the panel's focus
+const focusedTurns = new Set<string>();
+
 /**
- * A live document write shows its text in the panel while it streams; when
- * the call ends, the saved file takes the draft's tab, and a call that saved
- * no file (no new version, a failure, a Stop) closes it. A saved chat opens
- * nothing. The text goes only when the write ends: a card that unmounts, as
- * when its timeline folds, leaves the panel's draft as it was, and a card
- * that mounts again continues it from its packets.
+ * A live turn's files come to the panel: a document write shows its text
+ * while it streams; when the call ends, the saved file takes the draft's
+ * tab, and a call that saved no file (no new version, a failure, a Stop)
+ * closes it. A publish shows its file when it ends. Only the turn's first
+ * file opens the panel and shows; later files only add their tabs, so the
+ * panel does not jump, and a panel that the user closed stays closed. A
+ * saved chat opens nothing. The message keeps one of these per call
+ * (TurnFilesInPanel), whether or not the timeline shows the call's card.
  */
 export function useDocumentDraftInPanel(
   panel: PublishedFilesPanel | null,
@@ -152,6 +157,7 @@ export function useDocumentDraftInPanel(
   }:${firstPlacement?.tab_index ?? 0}:${firstPlacement?.sub_turn_index ?? ""}`;
   // null: this card has not shown the draft, though an earlier mount can have.
   const draftShown = useRef<boolean | null>(null);
+  const turn = `${panel?.chatId ?? ""}:${messageNodeId ?? ""}`;
   const showDraft = panel?.showDraft;
   const settleDraft = panel?.settleDraft;
   useEffect(() => {
@@ -160,12 +166,15 @@ export function useDocumentDraftInPanel(
     const fileId = written.file.trim() || null;
     if (name === null && fileId === null) return;
     setDocumentDraft(draftId, { name: name ?? "", text: written.content });
-    if (draftShown.current === null)
-      draftShown.current = showDraft({ id: draftId, name, fileId });
-  }, [ended, written, showDraft, draftId]);
+    if (draftShown.current !== null) return;
+    const focus = !focusedTurns.has(turn);
+    draftShown.current = showDraft({ id: draftId, name, fileId, focus });
+    if (draftShown.current && focus) focusedTurns.add(turn);
+  }, [ended, written, showDraft, draftId, turn]);
   const savedFile = end?.files[0] ?? null;
   const savedShown = useRef(false);
   const openFile = panel?.openFile;
+  const addFile = panel?.addFile;
   useEffect(() => {
     if (!ended) return;
     dropDocumentDraft(draftId);
@@ -173,9 +182,9 @@ export function useDocumentDraftInPanel(
     draftShown.current = false;
     if (shown !== false) settleDraft?.(draftId, savedFile);
     if (shown) return;
-    // A short document can stream and save in one render, and a new version
-    // of a file that the panel cannot name shows no draft: a live turn then
-    // opens the saved file.
+    // A publish, a short document that streams and saves in one render, and
+    // a new version of a file that the panel cannot name show no draft: a
+    // live turn then opens the saved file.
     if (
       stopPacketSeen ||
       savedShown.current ||
@@ -185,6 +194,11 @@ export function useDocumentDraftInPanel(
     )
       return;
     savedShown.current = true;
+    if (focusedTurns.has(turn)) {
+      addFile?.(savedFile);
+      return;
+    }
+    focusedTurns.add(turn);
     openFile(savedFile);
   }, [
     ended,
@@ -194,5 +208,7 @@ export function useDocumentDraftInPanel(
     stopPacketSeen,
     showDraft,
     openFile,
+    addFile,
+    turn,
   ]);
 }
