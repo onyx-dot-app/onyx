@@ -7,7 +7,8 @@
 runners = [
   { files = '\.agents/tests/', ci = ".github/workflows/pr-agent-tooling-tests.yml", text = "auto .agents/tests" },
   { files = 'backend/tests/unit/', ci = ".github/workflows/pr-python-tests.yml", text = "auto backend/tests/unit" },
-  { files = 'backend/tests/external_dependency_unit/[^/]+/', ci = ".github/workflows/pr-external-dependency-unit-tests.yml", text = 'find "$root" -mindepth 1 -maxdepth 1 -type d' },
+  { files = 'backend/tests/external_dependency_unit/(?!file_store/test_azure_blob_file_store\.py$)[^/]+/', ci = ".github/workflows/pr-external-dependency-unit-tests.yml", text = 'find "$root" -mindepth 1 -maxdepth 1 -type d' },
+  { files = 'backend/tests/external_dependency_unit/file_store/test_azure_blob_file_store\.py$', ci = ".github/workflows/pr-external-dependency-unit-tests.yml", text = 'add_jobs azure-blob azure-blob "$azure_tests"' },
   { files = 'backend/tests/integration/tests/(?!(no_vectordb|migrations|gateway_clients|reindex_port)/)[^/]+/', ci = ".github/workflows/pr-integration-tests.yml", text = '! -name "__pycache__" ! -name "no_vectordb" ! -name "migrations" ! -name "gateway_clients" ! -name "reindex_port" -exec' },
   { files = 'backend/tests/integration/tests/no_vectordb/', ci = ".github/workflows/pr-integration-tests.yml", text = "-rs tests/integration/tests/no_vectordb" },
   { files = 'backend/tests/integration/tests/migrations/test_alembic_(main|tenants)\.py$', ci = ".github/workflows/pr-database-tests.yml", text = "pytest --durations=10 tests/integration/tests/migrations/test_alembic_main.py tests/integration/tests/migrations/test_alembic_tenants.py" },
