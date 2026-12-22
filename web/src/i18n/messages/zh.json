@@ -593,9 +593,6 @@
       },
       "totalUniqueUsers": {
         "label": "独立用户总数"
-      },
-      "unknownError": {
-        "message": "发生未知错误"
       }
     },
     "agents": {
@@ -618,9 +615,6 @@
           "description": "此操作不会改变谁可以访问该智能体。"
         }
       },
-      "newAgentButton": {
-        "label": "新建智能体"
-      },
       "reorderError": {
         "message": "更新智能体排序失败"
       },
@@ -639,9 +633,6 @@
         },
         "shareItem": {
           "title": "共享"
-        },
-        "statsItem": {
-          "title": "统计"
         },
         "unlistItem": {
           "title": "取消列出智能体"
@@ -10609,9 +10600,6 @@
       },
       "unpin": {
         "tooltip": "从侧边栏取消固定"
-      },
-      "viewStats": {
-        "tooltip": "查看智能体统计"
       }
     },
     "editor": {
@@ -11046,6 +11034,9 @@
       "avatar": {
         "change": "更改头像",
         "saveFailed": "无法保存头像。请重试。"
+      },
+      "tabs": {
+        "activity": "活动"
       }
     }
   },

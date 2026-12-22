@@ -14,15 +14,20 @@ Onyx Agents are customized AI assistants with their own instructions, knowledge,
 
 Open **Admin Panel > Agents** to see all Agents in your organization.
 
-Use the search box and the filters to find Agents. You can filter by owner, by group, and by access (**Organization**, **Shared**, **Private**, or **Unlisted**). Drag a row to change the order of Agents in **Customize → Agents**. Click an Agent to open its page.
+Use the search box and the filters to find Agents. You can filter by owner, by group, and by access (**Organization**, **Shared**, **Private**, or **Unlisted**). Drag a row to change the order of Agents in **Customize → Agents**. Click an Agent to open its page. Click **Add** to create an Agent.
 
 From the menu of an Agent, you can:
 
 - **Edit** the Agent.
 - **Share** an Agent and set its availability. See [Agent Availability](#agent-availability).
 - **Unlist** or **Relist** an Agent. Unlisted Agents do not appear in **Customize → Agents**, but users who have the link can still use them.
-- Open its usage statistics (Business, Enterprise, and Cloud).
 - **Delete** the Agent.
+
+The editor and the Agent's page stay in the Admin Panel. An admin with the **Manage Agents** permission for the whole organization can edit every Agent, also the Agents of other users. After you save, the Agent's page opens.
+
+### Agent activity
+
+On Business, Enterprise, and Cloud, the **Activity** tab of an Agent's page shows the number of messages and unique users for each day. Select a date range above the chart. The tab shows only to users who can see the statistics of the Agent. Users with the **View Agent Analytics** permission see it for the Agents they own. Users with **Manage Agents** see it for every Agent.
 
 ### Change many Agents at once
 
@@ -75,7 +80,7 @@ When a user is in more than one group, the most open setting applies. **Required
 
 <Steps>
   <Step title="Name and Prompt your Agent">
-    Open **Customize → Agents** and click **Add**. Write the Agent's **Instructions** and add **Conversation Starters** to show users example prompts for this Agent.
+    Open **Customize → Agents** or **Admin Panel > Agents** and click **Add**. Write the Agent's **Instructions** and add **Conversation Starters** to show users example prompts for this Agent.
 
     <img
       className="rounded-image"
@@ -173,7 +178,7 @@ The **Result** column shows the setting that applies to each action, for example
 
 Users can pick **Always allow** only when the integration lets them save it. See [Approvals](/admins/plugins/overview#approvals).
 
-After you save the Agent, users find it in **Customize → Agents**. **Your agents** lists the user's own Agents and the Agents that are on for the user. **From your organization** lists the other Agents that are shared with them, and **From Onyx** lists the Agents that Onyx provides. Users call any Agent that they can access in a chat with **@**, also when the Agent is not on. On Enterprise and Onyx Cloud, users with the **View Agent Analytics** permission can open usage statistics for the Agents they own. Users with **Manage Agents** can open them for every Agent.
+After you save the Agent, users find it in **Customize → Agents**. **Your agents** lists the user's own Agents and the Agents that are on for the user. **From your organization** lists the other Agents that are shared with them, and **From Onyx** lists the Agents that Onyx provides. Users call any Agent that they can access in a chat with **@**, also when the Agent is not on. On Enterprise and Onyx Cloud, the [Activity tab](#agent-activity) of an Agent's page shows its usage.
 
 <img
   className="rounded-image"

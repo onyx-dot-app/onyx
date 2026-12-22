@@ -5,7 +5,6 @@ import { useTranslations } from "next-intl";
 import { useCreateModal, type DropdownMenuItem } from "@opal/components";
 import { toast } from "@opal/layouts";
 import {
-  SvgBarChart,
   SvgBubbleText,
   SvgEdit,
   SvgPinned,
@@ -21,8 +20,8 @@ import { isFixtureId } from "@/lib/dev/fixtureIds";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { can } from "@/lib/permissions/resource-actions";
-import { useTierAtLeast } from "@/lib/tiers/hooks";
-import { Tier } from "@/lib/tiers/types";
+import { usePanel } from "@/lib/customize/hooks";
+import { agentEditorHref } from "@/lib/customize/paths";
 import type { Placement } from "@/lib/customize/placement";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import { RowControl } from "@/sections/customize/PlacementRow";
@@ -42,14 +41,13 @@ export function useAgentActions(
   const pending = saving || isFixtureId(agent.id);
   const required = placement?.notes.some((note) => note.kind === "required");
   const appPosition = useAppPosition();
-  const navigation = useNavigation();
+  const panel = usePanel();
   const pins = usePinnedAgents();
   const { pinnedAgents, togglePinnedAgent } = pins;
   const canWritePins = pins.canWritePins && !isFixtureId(agent.id);
   const pinned = pinnedAgents.some(
     (pinnedAgent) => pinnedAgent.id === agent.id
   );
-  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const shareModal = useCreateModal();
 
   // A failed pin write reverts the pin; say so rather than fail silently.
@@ -129,16 +127,8 @@ export function useAgentActions(
           disabled: pending,
         }
       : null,
-    edit: can(agent, "edit")
-      ? (`/app/customize/agents/${agent.id}/edit` as const)
-      : null,
+    edit: can(agent, "edit") ? agentEditorHref(panel, agent.id) : null,
     share: can(agent, "share") ? () => shareModal.toggle(true) : null,
-    stats:
-      can(agent, "view_stats") && enterpriseTier
-        ? action("stats", SvgBarChart, t("card.viewStats.tooltip"), () =>
-            navigation.go(`/ee/agents/stats/${agent.id}`)
-          )
-        : null,
     modal: shareModal.isOpen && (
       <shareModal.Provider>
         <ShareAgentModal agentId={agent.id} />
@@ -179,7 +169,6 @@ export function AgentRowControl({
         title: t("card.share.tooltip"),
         onSelect: share,
       } satisfies DropdownMenuItem),
-    actions.stats,
     actions.disable,
   ].filter((item): item is DropdownMenuItem => Boolean(item));
   return (

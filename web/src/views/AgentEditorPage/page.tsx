@@ -53,7 +53,6 @@ import {
   SvgEye,
   SvgEyeOff,
   SvgLock,
-  SvgOnyxOctagon,
   SvgOrganization,
   SvgTag,
   SvgUsers,
@@ -61,7 +60,6 @@ import {
 } from "@opal/icons";
 import CustomAgentAvatar from "@/refresh-components/avatars/CustomAgentAvatar";
 import AgentAvatarPicker from "@/sections/agents/AgentAvatarPicker";
-import { agentHref } from "@/lib/customize/paths";
 import { InputAvatar } from "@opal/components";
 import { useAgents, useAgentLabels } from "@/lib/agents/hooks";
 import { createAgent, updateAgent, uploadFile } from "@/lib/agents/svc";
@@ -79,6 +77,12 @@ import {
   toIntegrationInput,
   type AgentIntegrationDraft,
 } from "@/lib/agents/integrations";
+import { usePanel } from "@/lib/customize/hooks";
+import { agentPageHref } from "@/lib/customize/paths";
+import {
+  customizeListPath,
+  useListCrumb,
+} from "@/sections/customize/useListCrumb";
 import { isDateInFuture } from "@/lib/dateUtils";
 import {
   deleteAgent,
@@ -326,6 +330,9 @@ export default function AgentEditorPage({
 }: AgentEditorPageProps) {
   const t = useTranslations("agents");
   const navigation = useNavigation();
+  const panel = usePanel();
+  const agentsCrumb = useListCrumb("agents");
+  const listPath = customizeListPath("agents", panel);
   const { refresh: refreshAgents } = useAgents();
   const shareAgentModal = useCreateModal();
   const deleteAgentModal = useCreateModal();
@@ -679,7 +686,7 @@ export default function AgentEditorPage({
         refreshAgent();
       }
 
-      navigation.go(agentHref(agent.id));
+      navigation.go(agentPageHref(agent.id, panel), { replace: true });
     } catch (error) {
       console.error("Submit error:", error);
       toast.error(t("editor.toasts.genericError", { error: String(error) }));
@@ -695,7 +702,7 @@ export default function AgentEditorPage({
       toast.success(t("editor.toasts.deleted"));
       deleteAgentModal.toggle(false);
       await refreshAgents();
-      navigation.go("/app/customize/agents");
+      navigation.go(listPath, { replace: true });
     } catch (e) {
       console.error("Delete agent error:", e);
       toast.error(
@@ -971,15 +978,29 @@ export default function AgentEditorPage({
                 </deleteAgentModal.Provider>
 
                 <Form className="h-full w-full">
-                  <SettingsLayouts.Root>
+                  <SettingsLayouts.Root width="lg">
                     <SettingsLayouts.Header
-                      icon={SvgOnyxOctagon}
+                      trail={
+                        existingAgent
+                          ? [
+                              agentsCrumb,
+                              {
+                                label: existingAgent.name,
+                                href: agentPageHref(existingAgent.id, panel),
+                              },
+                            ]
+                          : [agentsCrumb]
+                      }
                       title={
                         existingAgent
                           ? t("editor.header.editTitle")
                           : t("editor.header.createTitle")
                       }
-                      cancel
+                      cancel={
+                        existingAgent
+                          ? agentPageHref(existingAgent.id, panel)
+                          : listPath
+                      }
                       actions={[
                         <Tooltip
                           key="save"

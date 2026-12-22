@@ -7,7 +7,6 @@ export type AgentRowAction =
   | "List Agent"
   | "Unlist Agent"
   | "Share"
-  | "Stats"
   | "Delete";
 
 /** Admin → Agents (/admin/agents): the agents table, its bulk actions and
@@ -15,13 +14,14 @@ export type AgentRowAction =
 export class AdminAgentsPage {
   readonly page: Page;
   readonly container: Locator;
-  readonly newAgentLink: Locator;
+  /** The header's Add link, which opens the admin agent editor. */
+  readonly addAgentLink: Locator;
   readonly searchInput: Locator;
 
   constructor(page: Page) {
     this.page = page;
     this.container = page.getByTestId("AdminAgentsPage/container");
-    this.newAgentLink = page.getByRole("link", { name: "New Agent" });
+    this.addAgentLink = page.getByRole("link", { name: "Add", exact: true });
     this.searchInput = page.getByRole("searchbox", {
       name: "Search agents...",
     });
@@ -43,6 +43,26 @@ export class AdminAgentsPage {
     return this.page
       .getByRole("row", label)
       .or(this.page.getByRole("button", label));
+  }
+
+  /** Opens an agent's admin page from its row. */
+  async openAgent(name: string, agentId: number): Promise<void> {
+    await this.search(name);
+    await this.row(name).click();
+    await expect(this.page).toHaveURL(new RegExp(`/admin/agents/${agentId}$`));
+    await expect(
+      this.page.getByRole("heading", { level: 1, name })
+    ).toBeVisible();
+  }
+
+  /** The gear of an agent's admin page, which opens its editor. */
+  get editAgentLink(): Locator {
+    return this.page.getByRole("link", { name: "Edit Agent", exact: true });
+  }
+
+  /** The Activity tab of an agent's page. */
+  get activityTab(): Locator {
+    return this.page.getByRole("tab", { name: "Activity", exact: true });
   }
 
   rowMenuTrigger(name: string): Locator {

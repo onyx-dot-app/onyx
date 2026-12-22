@@ -10,12 +10,30 @@ import messages from "@/i18n/messages/en.json";
 
 const copy = messages.agents.page;
 
+let mockPathname = "/app/customize/agents/7";
+let mockSearch = "";
+const mockReplace = jest.fn();
+let mockBusinessTier = true;
+
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
     "@tests/setup/mocks/nextNavigation"
   ).nextNavigationMock,
-  usePathname: () => "/app/customize/agents/7",
-  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => mockPathname,
+  useSearchParams: () => new URLSearchParams(mockSearch),
+  useRouter: () => ({
+    push: jest.fn(),
+    replace: mockReplace,
+    back: jest.fn(),
+    forward: jest.fn(),
+    refresh: jest.fn(),
+    prefetch: jest.fn(),
+  }),
+}));
+
+jest.mock("@/lib/tiers/hooks", () => ({
+  ...jest.requireActual("@/lib/tiers/hooks"),
+  useTierAtLeast: () => mockBusinessTier,
 }));
 
 const agent = {
@@ -40,7 +58,13 @@ const agent = {
   ],
 };
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  mockPathname = "/app/customize/agents/7";
+  mockSearch = "";
+  mockBusinessTier = true;
+  mockReplace.mockReset();
+  jest.restoreAllMocks();
+});
 
 test("names the agent's integrations the viewer cannot use", async () => {
   mockFetch({
@@ -165,3 +189,132 @@ test.each([
     expect(screen.getByText(label)).toBeVisible();
   }
 );
+
+const STATS_PATH = "/api/analytics/assistant/7/stats";
+
+/** The agent's routes, and the stats of any date range. */
+function mockAgentAndStats(over: Record<string, unknown> = {}) {
+  const routes = mockFetch({
+    "/api/persona/7": { ...agent, ...over },
+    "/api/integrations": linear,
+  });
+  const routed = routes.getMockImplementation();
+  routes.mockImplementation(async (input, init) => {
+    if (String(input).startsWith(`${STATS_PATH}?`))
+      return new Response(
+        JSON.stringify({
+          // No days, so the chart shows its empty state: jsdom cannot
+          // measure a drawn chart.
+          daily_stats: [],
+          total_messages: 1234,
+          total_unique_users: 5,
+        })
+      );
+    return routed!(input, init);
+  });
+  return routes;
+}
+
+const statsCopy = messages.admin.agentStats;
+
+test("shows the agent's stats on its Activity tab", async () => {
+  mockSearch = "tab=activity";
+  const fetchMock = mockAgentAndStats({ permissions: { view_stats: true } });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  expect(
+    await screen.findByRole("tab", { name: copy.tabs.activity, selected: true })
+  ).toBeVisible();
+  expect(await screen.findByText("1,234")).toBeVisible();
+  expect(screen.getByText(statsCopy.totalMessages.label)).toBeVisible();
+  expect(
+    fetchMock.mock.calls.some(([input]) =>
+      String(input).startsWith(`${STATS_PATH}?start=`)
+    )
+  ).toBe(true);
+});
+
+test("a tab change puts the tab in the URL of the agent's page", async () => {
+  mockAgentAndStats({ permissions: { view_stats: true } });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  await userEvent.click(
+    await screen.findByRole("tab", { name: copy.tabs.activity })
+  );
+  expect(mockReplace).toHaveBeenCalledWith(
+    "/app/customize/agents/7?tab=activity",
+    expect.anything()
+  );
+});
+
+test("the admin panel's Activity tab stays in the admin panel", async () => {
+  mockPathname = "/admin/agents/7";
+  mockAgentAndStats({ permissions: { view_stats: true } });
+  render(<CustomizeAgentPage agentId={7} from="admin" />);
+
+  await userEvent.click(
+    await screen.findByRole("tab", { name: copy.tabs.activity })
+  );
+  expect(mockReplace).toHaveBeenCalledWith(
+    "/admin/agents/7?tab=activity",
+    expect.anything()
+  );
+});
+
+test.each([
+  ["without permission to view the stats", { edit: true }, true],
+  ["below the business tier", { view_stats: true }, false],
+])(
+  "has no Activity tab %s",
+  async (_case, permissions: Record<string, boolean>, businessTier) => {
+    mockBusinessTier = businessTier;
+    mockSearch = "tab=activity";
+    const fetchMock = mockAgentAndStats({ permissions });
+    render(<CustomizeAgentPage agentId={7} />);
+
+    expect(
+      await screen.findByRole("tab", { name: "Overview", selected: true })
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("tab", { name: copy.tabs.activity })
+    ).not.toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([input]) =>
+        String(input).startsWith(STATS_PATH)
+      )
+    ).toBe(false);
+  }
+);
+
+test("the admin menu has no stats item", async () => {
+  mockPathname = "/admin/agents/7";
+  mockAgentAndStats({
+    is_listed: true,
+    permissions: { view_stats: true, list: true },
+  });
+  render(<CustomizeAgentPage agentId={7} from="admin" />);
+
+  await userEvent.click(
+    await screen.findByRole("button", {
+      name: `More actions for ${agent.name}`,
+    })
+  );
+  expect(
+    await screen.findByRole("menuitem", {
+      name: messages.admin.agents.rowActions.unlistItem.title,
+    })
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("menuitem", { name: /stats/i })
+  ).not.toBeInTheDocument();
+});
+
+test("the admin page's gear opens the admin editor", async () => {
+  mockPathname = "/admin/agents/7";
+  mockAgentAndStats({ permissions: { edit: true } });
+  render(<CustomizeAgentPage agentId={7} from="admin" />);
+
+  expect(
+    await screen.findByRole("link", { name: messages.agents.card.edit.tooltip })
+  ).toHaveAttribute("href", "/admin/agents/7/edit");
+});

@@ -100,8 +100,8 @@ test("old /app/agents URLs redirect to Customize → Agents", async ({
   const shell = new AppShellPage(page);
   await shell.goto("/app/agents");
   await expect(page).toHaveURL(/\/app\/customize\/agents$/);
-  await shell.goto("/app/agents/create?admin=true");
-  await expect(page).toHaveURL(/\/app\/customize\/agents\/new\?admin=true$/);
+  await shell.goto("/app/agents/create");
+  await expect(page).toHaveURL(/\/app\/customize\/agents\/new$/);
   const client = new OnyxApiClient(page.request);
   const agentId = await client.createAgent(`Redirect agent ${Date.now()}`);
   try {

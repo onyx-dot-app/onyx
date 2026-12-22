@@ -31,6 +31,41 @@ export function agentPageHref(
   return panel === "admin" ? adminAgentHref(agentId) : agentHref(agentId);
 }
 
+/** The agent editor page of a panel's agents list: a new agent, or the
+ * agent with `agentId`. */
+export function agentEditorHref(
+  panel: CustomizePanel,
+  agentId?: number
+):
+  | "/admin/agents/new"
+  | "/app/customize/agents/new"
+  | `/admin/agents/${number}/edit`
+  | `/app/customize/agents/${string}/edit` {
+  if (agentId === undefined)
+    return panel === "admin"
+      ? "/admin/agents/new"
+      : "/app/customize/agents/new";
+  return `${agentPageHref(agentId, panel)}/edit`;
+}
+
+/** An agent's page under the agents list of a panel, on one of its tabs. */
+export function agentPageTabHref(
+  agentId: number,
+  panel: CustomizePanel,
+  tab: AgentPageTab
+):
+  | ReturnType<typeof agentPageHref>
+  | `${ReturnType<typeof agentPageHref>}?tab=${AgentPageTab}` {
+  const path = agentPageHref(agentId, panel);
+  return tab === "overview" ? path : `${path}?tab=${tab}`;
+}
+
+export type AgentPageTab = "overview" | "activity";
+
+export function parseAgentPageTab(value: string | null): AgentPageTab {
+  return value === "activity" ? value : "overview";
+}
+
 export function skillHref(skillId: string): `/app/customize/skills/${string}` {
   return `/app/customize/skills/${skillId}`;
 }

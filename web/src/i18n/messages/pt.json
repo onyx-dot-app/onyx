@@ -593,9 +593,6 @@
       },
       "totalUniqueUsers": {
         "label": "Total de usuários únicos"
-      },
-      "unknownError": {
-        "message": "Ocorreu um erro desconhecido"
       }
     },
     "agents": {
@@ -618,9 +615,6 @@
           "description": "Isso não altera quem pode acessar este agente."
         }
       },
-      "newAgentButton": {
-        "label": "Novo agente"
-      },
       "reorderError": {
         "message": "Falha ao atualizar a ordem dos agentes"
       },
@@ -639,9 +633,6 @@
         },
         "shareItem": {
           "title": "Compartilhar"
-        },
-        "statsItem": {
-          "title": "Estatísticas"
         },
         "unlistItem": {
           "title": "Remover agente da lista"
@@ -10609,9 +10600,6 @@
       },
       "unpin": {
         "tooltip": "Desafixar da barra lateral"
-      },
-      "viewStats": {
-        "tooltip": "Ver estatísticas do agente"
       }
     },
     "editor": {
@@ -11046,6 +11034,9 @@
       "avatar": {
         "change": "Alterar avatar",
         "saveFailed": "Não foi possível salvar o avatar. Tente novamente."
+      },
+      "tabs": {
+        "activity": "Atividade"
       }
     }
   },

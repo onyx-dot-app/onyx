@@ -5,7 +5,7 @@ import { useSWRConfig } from "swr";
 import { Button, Text } from "@opal/components";
 import { toast } from "@opal/layouts";
 import { SvgBubbleText, SvgShare } from "@opal/icons";
-import { useNavigation } from "@opal/navigation";
+import { useNavigation, useSearchParams } from "@opal/navigation";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { useAgent, useAgentStates } from "@/lib/agents/hooks";
 import {
@@ -15,18 +15,24 @@ import {
 } from "@/lib/agents/svc";
 import type { FullAgent } from "@/lib/agents/types";
 import { checkUserOwnsAgent } from "@/lib/agents/utils";
+import {
+  agentPageTabHref,
+  parseAgentPageTab,
+  type AgentPageTab,
+} from "@/lib/customize/paths";
 import { placeItem } from "@/lib/customize/placement";
+import { can } from "@/lib/permissions/resource-actions";
+import { useTierAtLeast } from "@/lib/tiers/hooks";
+import { Tier } from "@/lib/tiers/types";
 import { useUser } from "@/providers/UserProvider";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import { useAgentActions } from "@/sections/agents/AgentActions";
 import AgentAvatarPicker from "@/sections/agents/AgentAvatarPicker";
+import AgentStats from "@/sections/agents/AgentStats";
 import { useAgentBulkActions } from "@/sections/agents/useAgentBulkActions";
-import {
-  adminAgentEditHref,
-  useAdminAgentMenu,
-} from "@/sections/agents/useAdminAgentMenu";
+import { useAdminAgentMenu } from "@/sections/agents/useAdminAgentMenu";
 import CustomizePanel from "@/sections/customize/CustomizePanel";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import DetailSection, {
@@ -114,6 +120,8 @@ function AgentPanel({
   const skillsCopy = useTranslations("skills");
   const crumb = useListCrumb("agents");
   const navigation = useNavigation();
+  const searchParams = useSearchParams();
+  const businessTier = useTierAtLeast(Tier.BUSINESS);
   const { user } = useUser();
   const { stateOf, guest } = useAgentStates();
   const placement = placeItem({
@@ -152,6 +160,13 @@ function AgentPanel({
     : [];
   const list = (names: string[]) => (names.length ? names.join(", ") : none);
   const starters = agent.starter_messages ?? [];
+  const showActivity = businessTier && can(agent, "view_stats");
+  function showTab(next: AgentPageTab): void {
+    navigation.go(agentPageTabHref(agent.id, from, next), {
+      replace: true,
+      scroll: false,
+    });
+  }
 
   return (
     <CustomizePanel
@@ -274,12 +289,23 @@ function AgentPanel({
             </DetailOverview>
           ),
         },
+        ...(showActivity
+          ? [
+              {
+                value: "activity" as const,
+                label: t("page.tabs.activity"),
+                content: <AgentStats agentId={agent.id} />,
+              },
+            ]
+          : []),
       ]}
+      tab={parseAgentPageTab(searchParams.get("tab"))}
+      onTabChange={showTab}
       header={{
         edit: actions.edit
           ? {
               label: t("card.edit.tooltip"),
-              href: admin ? adminAgentEditHref(agent.id) : actions.edit,
+              href: actions.edit,
             }
           : undefined,
         secondary: actions.share
@@ -301,15 +327,10 @@ function AgentPanel({
         overflow: {
           label: catalogCopy("state.menuLabel", { name: agent.name }),
           items: (admin
-            ? [
-                actions.stats,
-                adminMenu.visibility(agent),
-                adminMenu.remove(agent),
-              ]
+            ? [adminMenu.visibility(agent), adminMenu.remove(agent)]
             : [
                 actions.enable ? actions.chat : null,
                 actions.pin,
-                actions.stats,
                 actions.disable,
               ]
           ).filter((item) => item !== null),

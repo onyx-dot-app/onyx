@@ -129,17 +129,15 @@ test.describe("Permission gating: MANAGE_AGENTS", () => {
       await page.waitForLoadState("networkidle");
 
       expect(page.url()).toContain(ADMIN_ROUTES.AGENTS.path);
-      await expect(page.getByRole("link", { name: "New Agent" })).toBeVisible({
-        timeout: 10000,
-      });
       const agentsPage = new AdminAgentsPage(page);
+      await expect(agentsPage.addAgentLink).toBeVisible({ timeout: 10000 });
       await agentsPage.search(agentName);
       await expect(agentsPage.row(agentName)).toBeVisible();
 
       // Row controls come from the server-stamped affordance map; a wrong projection
       // empties the overflow menu instead of erroring, so assert the items.
       await agentsPage.expectActions(agentName, {
-        visible: ["Edit Agent", "Share", "Stats", "Delete"],
+        visible: ["Edit Agent", "Share", "Delete"],
         hidden: [],
       });
 

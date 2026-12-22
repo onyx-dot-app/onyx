@@ -12,7 +12,6 @@ import {
 import { ConfirmationModalLayout, Section, toast } from "@opal/layouts";
 import {
   SvgArrowUpRight,
-  SvgBarChart,
   SvgEdit,
   SvgEye,
   SvgEyeOff,
@@ -25,16 +24,8 @@ import { ShareAgentModal } from "@/lib/agents/components/ShareAgentModal";
 import { useRefreshAgentLists } from "@/lib/agents/hooks";
 import { toggleAgentListed } from "@/lib/agents/svc";
 import type { MinimalAgent } from "@/lib/agents/types";
+import { agentEditorHref } from "@/lib/customize/paths";
 import { can } from "@/lib/permissions/resource-actions";
-import { useTierAtLeast } from "@/lib/tiers/hooks";
-import { Tier } from "@/lib/tiers/types";
-
-/** The admin editor of an agent. */
-export function adminAgentEditHref(
-  agentId: number
-): `/app/customize/agents/${number}/edit?admin=true` {
-  return `/app/customize/agents/${agentId}/edit?admin=true`;
-}
 
 interface AdminAgentMenuOptions<T extends MinimalAgent> {
   onOpen: (agent: T) => void;
@@ -48,7 +39,6 @@ export interface AdminAgentMenu<T extends MinimalAgent> {
   edit: MenuItem<T>;
   share: MenuItem<T>;
   visibility: MenuItem<T>;
-  stats: MenuItem<T>;
   remove: MenuItem<T>;
   /** The "…" menu of an agent's row. */
   menu: (agent: T) => DropdownMenuItem[];
@@ -56,7 +46,7 @@ export interface AdminAgentMenu<T extends MinimalAgent> {
 }
 
 /** The admin actions of an agent, for its row's "…" menu and its admin
- * page: open, edit, share, list or unlist, stats and delete. */
+ * page: open, edit, share, list or unlist, and delete. */
 export function useAdminAgentMenu<T extends MinimalAgent>({
   onOpen,
   onDelete,
@@ -64,7 +54,6 @@ export function useAdminAgentMenu<T extends MinimalAgent>({
   const t = useTranslations("admin.agents");
   const tableCopy = useTranslations("skills.adminTable");
   const navigation = useNavigation();
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
   const refreshLists = useRefreshAgentLists();
   const shareModal = useCreateModal();
   const unlistModal = useCreateModal();
@@ -106,7 +95,7 @@ export function useAdminAgentMenu<T extends MinimalAgent>({
           id: "edit",
           icon: SvgEdit,
           title: t("rowActions.editAgentButton.label"),
-          onSelect: () => navigation.go(adminAgentEditHref(agent.id)),
+          onSelect: () => navigation.go(agentEditorHref("admin", agent.id)),
         }
       : null;
   const share: MenuItem<T> = (agent) =>
@@ -142,16 +131,6 @@ export function useAdminAgentMenu<T extends MinimalAgent>({
           },
         }
       : null;
-  const stats: MenuItem<T> = (agent) =>
-    businessTier && can(agent, "view_stats")
-      ? {
-          kind: "action",
-          id: "stats",
-          icon: SvgBarChart,
-          title: t("rowActions.statsItem.title"),
-          onSelect: () => navigation.go(`/ee/agents/stats/${agent.id}`),
-        }
-      : null;
   const remove: MenuItem<T> = (agent) =>
     !agent.builtin_persona && can(agent, "delete")
       ? {
@@ -165,7 +144,7 @@ export function useAdminAgentMenu<T extends MinimalAgent>({
       : null;
 
   function menu(agent: T): DropdownMenuItem[] {
-    const items: DropdownMenuItem[] = [open, edit, share, visibility, stats]
+    const items: DropdownMenuItem[] = [open, edit, share, visibility]
       .map((item) => item(agent))
       .filter((item) => item !== null);
     const deleteItem = remove(agent);
@@ -214,5 +193,5 @@ export function useAdminAgentMenu<T extends MinimalAgent>({
     </>
   );
 
-  return { open, edit, share, visibility, stats, remove, menu, modals };
+  return { open, edit, share, visibility, remove, menu, modals };
 }

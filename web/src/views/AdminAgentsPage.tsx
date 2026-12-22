@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { useNavigation, useParams } from "@opal/navigation";
+import { useNavigation, useParams, usePathname } from "@opal/navigation";
 import { Button, MessageCard } from "@opal/components";
 import { IllustrationContent, Section, toast } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
@@ -12,7 +12,10 @@ import useOnMount from "@/hooks/useOnMount";
 import { useAdminAgents } from "@/lib/agents/hooks";
 import { updateAgentDisplayPriorities } from "@/lib/agents/svc";
 import type { Agent } from "@/lib/agents/types";
-import { adminAgentHref } from "@/lib/customize/paths";
+import { adminAgentHref, agentEditorHref } from "@/lib/customize/paths";
+import { hasPermission } from "@/lib/permissions/utils";
+import { Permission } from "@/lib/types";
+import { useUser } from "@/providers/UserProvider";
 import { can } from "@/lib/permissions/resource-actions";
 import CustomizeLayout from "@/sections/customize/CustomizeLayout";
 import CustomizeAgentPage from "@/sections/customize/CustomizeAgentPage";
@@ -21,6 +24,8 @@ import AdminAgentsTable, {
   NO_ADMIN_AGENTS_FILTERS,
   type AdminAgentsFilters,
 } from "@/sections/agents/AdminAgentsTable";
+import AgentEditorPage from "@/views/AgentEditorPage/page";
+import EditAgentPage from "@/views/AgentEditorPage/EditAgentPage";
 
 /** Matches the server's order: display_priority (nulls last), then |id|. */
 function compareAgentOrder(a: Agent, b: Agent): number {
@@ -57,13 +62,17 @@ export function buildDisplayPriorityMap(
   return changed;
 }
 
-/** Admin → Agents: the organization's agents in the admin table, or one
- * agent's page. It stays mounted across both, so its search and filters
- * stay. */
+/** Admin → Agents: the organization's agents in the admin table, one
+ * agent's page, or the editor of a new or existing agent. It stays mounted
+ * across all of them, so its search and filters stay. */
 export default function AdminAgentsPage() {
   const openId = useParams<{ id?: string }>().id;
+  const pathname = usePathname();
+  const { permissions } = useUser();
+  const canCreate = hasPermission(permissions, Permission.ADD_AGENTS);
   const t = useTranslations("admin.agents");
   const listCopy = useTranslations("customize.agents");
+  const agentsCopy = useTranslations("agents");
   const navigation = useNavigation();
   const { agents, error, isLoading, refresh } = useAdminAgents();
   const [searchQuery, setSearchQuery] = useState("");
@@ -113,21 +122,24 @@ export default function AdminAgentsPage() {
   }
 
   const agentId = openId === undefined ? NaN : Number(openId);
+  if (pathname.endsWith("/new")) return <AgentEditorPage />;
+  // The layout keeps this page mounted, so the key gives each agent a new form.
+  if (pathname.endsWith("/edit"))
+    return <EditAgentPage key={openId} agentId={agentId} />;
   if (openId !== undefined)
     return <CustomizeAgentPage key={openId} agentId={agentId} from="admin" />;
+
+  const addButton = (
+    <Button icon={SvgPlus} {...navigation.linkTo(agentEditorHref("admin"))}>
+      {agentsCopy("navigation.newAgent.label")}
+    </Button>
+  );
 
   return (
     <CustomizeLayout
       tab="agents"
       testId="AdminAgentsPage/container"
-      controls={
-        <Button
-          {...navigation.linkTo("/app/customize/agents/new?admin=true")}
-          icon={SvgPlus}
-        >
-          {t("newAgentButton.label")}
-        </Button>
-      }
+      controls={canCreate && addButton}
     >
       {isLoading && <IconLoader />}
 
@@ -140,6 +152,7 @@ export default function AdminAgentsPage() {
           illustration={SvgNoResult}
           title={listCopy("empty.title")}
           description={t("emptyState.noAgents")}
+          action={canCreate && addButton}
         />
       )}
       {!isLoading && !error && ordered.length > 0 && (

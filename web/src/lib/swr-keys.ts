@@ -336,6 +336,11 @@ export const SWR_KEYS = {
     }`,
   pluginUsage: "/api/plugins/usage",
   pluginActivity: (pluginId: string) => `/api/plugins/${pluginId}/activity`,
+  agentStats: (agentId: number, start: Date, end: Date) =>
+    `/api/analytics/assistant/${agentId}/stats?${new URLSearchParams({
+      start: start.toISOString(),
+      end: end.toISOString(),
+    })}`,
   pluginVersionFile: (pluginId: string, versionId: string, path: string) =>
     `/api/plugins/${pluginId}/versions/${versionId}/file?path=${encodeURIComponent(path)}`,
   marketplaces: "/api/marketplaces",

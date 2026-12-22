@@ -1408,6 +1408,7 @@ export class OnyxApiClient {
 
   async getAssistant(agentId: number): Promise<{
     id: number;
+    description: string;
     is_public: boolean;
     icon_name: string | null;
     installation_policy: "REQUIRED" | "DEFAULT" | "AVAILABLE" | "NOT_AVAILABLE";

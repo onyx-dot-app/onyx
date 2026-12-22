@@ -1,16 +1,16 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@opal/components";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { SvgPlus } from "@opal/icons";
 import { useNavigation, useParams, usePathname } from "@opal/navigation";
 import type { IconProps } from "@opal/types";
-import { useAgent, useAgentStates, useAgents } from "@/lib/agents/hooks";
+import { useAgentStates, useAgents } from "@/lib/agents/hooks";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { checkUserOwnsAgent } from "@/lib/agents/utils";
-import { agentHref } from "@/lib/customize/paths";
+import { agentEditorHref, agentHref } from "@/lib/customize/paths";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { placeItem } from "@/lib/customize/placement";
 import { hasPermission } from "@/lib/permissions/utils";
@@ -26,21 +26,11 @@ import {
   type PlacedCard,
 } from "@/sections/customize/CustomizeList";
 import AgentEditorPage from "@/views/AgentEditorPage/page";
-import AgentEditorLoading from "@/views/AgentEditorPage/loading";
+import EditAgentPage from "@/views/AgentEditorPage/EditAgentPage";
 
 // Tests find the header's button by this label, so the empty state's button
 // leaves it out.
 const NEW_AGENT_BUTTON_ARIA_LABEL = "AgentsPage/new-agent-button";
-
-function AgentEditor({ agentId }: { agentId: number }) {
-  const navigation = useNavigation();
-  const { agent, isLoading, refresh } = useAgent(agentId);
-  useEffect(() => {
-    if (!isLoading && !agent) navigation.go("/app/customize/agents");
-  }, [isLoading, agent, navigation]);
-  if (!agent) return <AgentEditorLoading />;
-  return <AgentEditorPage agent={agent} refreshAgent={refresh} />;
-}
 
 /** The Agents tab of Customize: the catalog, an agent's page, or the editor
  * of a new or existing agent, from the path. */
@@ -67,7 +57,7 @@ export default function CustomizeAgentsPage() {
   if (pathname.endsWith("/new")) return <AgentEditorPage />;
   // The layout keeps this page mounted, so the key gives each agent a new form.
   if (pathname.endsWith("/edit"))
-    return <AgentEditor key={openId} agentId={openId} />;
+    return <EditAgentPage key={openId} agentId={openId} />;
   if (params.id) return <CustomizeAgentPage key={openId} agentId={openId} />;
 
   const rows = items.flatMap((agent): PlacedCard[] => {
@@ -108,7 +98,7 @@ export default function CustomizeAgentsPage() {
     <Button
       icon={SvgPlus}
       aria-label={NEW_AGENT_BUTTON_ARIA_LABEL}
-      {...navigation.linkTo("/app/customize/agents/new")}
+      {...navigation.linkTo(agentEditorHref("customize"))}
     >
       {agentsCopy("navigation.newAgent.label")}
     </Button>
@@ -129,7 +119,7 @@ export default function CustomizeAgentsPage() {
             canCreate && (
               <Button
                 icon={SvgPlus}
-                {...navigation.linkTo("/app/customize/agents/new")}
+                {...navigation.linkTo(agentEditorHref("customize"))}
               >
                 {agentsCopy("navigation.newAgent.label")}
               </Button>

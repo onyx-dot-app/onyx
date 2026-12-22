@@ -111,10 +111,19 @@ and per-agent usage stats.
   through `lib/agents/svc.ts:updateAgentAvatar` and its own route
   `PATCH /persona/{id}/avatar`: a whole-agent save would clear fields the
   viewer cannot read, such as a model they cannot use. The editor
-  (`web/src/views/AgentEditorPage/page.tsx`) renders in place at `/new` and
-  `/<id>/edit`; a save opens the agent's page. The tab's layout
-  stays mounted across agents, so the editor is keyed by agent id: without the
-  key, Formik keeps the last agent's values and saves them onto the next.
+  (`web/src/views/AgentEditorPage/page.tsx`; an existing agent loads through
+  `web/src/views/AgentEditorPage/EditAgentPage.tsx`) renders in place at `/new` and `/<id>/edit` of both
+  panels, and reads its panel from the path (`lib/customize/hooks.ts:usePanel`):
+  its trail, Cancel and Delete return to that panel's list or agent page. A save
+  opens the agent's page in that panel. The tab's layout stays mounted across agents, so the
+  editor is keyed by agent id: without the key, Formik keeps the last agent's
+  values and saves them onto the next.
+- **Activity tab.** The agent page shows an Activity tab
+  (`web/src/sections/agents/AgentStats.tsx`: daily messages and unique users
+  from `GET /analytics/assistant/{id}/stats`) only on the business tier and
+  with the agent's `view_stats` permission. `?tab=activity` keeps the tab
+  (`lib/customize/paths.ts:agentPageTabHref`). The old `/ee/agents/stats/<id>`
+  URL redirects to the tab in Customize.
 - **Pins.** Each user pins agents in their own order. Pins are separate from
   the on state: a new pin adds the agent, and Disable removes the pin. A new
   account has no pins. Pins drive the Chat sidebar's Pinned Agents
@@ -130,13 +139,16 @@ and per-agent usage stats.
   agent, and needs global `MANAGE_AGENTS` only to set availability. The selection core is `web/src/hooks/useBulkSelection.ts` and the
   toolbar is `web/src/sections/customize/useBulkActions.tsx`, shared with
   skills and plugins. `/admin/agents/<id>` renders the Customize agent page in
-  admin mode.
+  admin mode, and `/admin/agents/new` and `/admin/agents/<id>/edit` render the
+  editor in the admin panel; no admin control links to `/app/customize`. A
+  global `MANAGE_AGENTS` holder can edit every agent: the persona endpoints
+  stamp `edit` and `PATCH /persona/{id}` skips the user filter for them.
 - **Admins** unlist, reorder, delete and restore agents, and set the install
   setting in the agent's Share dialog
   (`web/src/lib/agents/components/ShareAgentModal.tsx`): Required, On by
   default or Available for a public agent, and a setting for each shared
   group. Mobile lists Required and On by default agents as Recommended. EE
-  shows daily messages and unique users for each agent.
+  shows daily messages and unique users for each agent on its Activity tab.
 - **The default "Assistant"** is the agent for every chat that names no agent.
   An admin edits only its system prompt and tools, at Admin > Chat
   Preferences. Nobody can delete it.

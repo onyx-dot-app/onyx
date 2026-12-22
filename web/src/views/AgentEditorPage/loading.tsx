@@ -11,9 +11,10 @@ export default function AgentEditorLoading() {
   const pathname = usePathname();
   return (
     <SettingsLayouts.Loading
+      width="lg"
       icon={SvgOnyxOctagon}
       title={
-        pathname === "/app/customize/agents/new"
+        pathname.endsWith("/agents/new")
           ? t("editor.header.createTitle")
           : t("editor.header.editTitle")
       }

@@ -593,9 +593,6 @@
       },
       "totalUniqueUsers": {
         "label": "Total Unique Users"
-      },
-      "unknownError": {
-        "message": "An unknown error occurred"
       }
     },
     "agents": {
@@ -618,9 +615,6 @@
           "description": "This does not change who can access this agent."
         }
       },
-      "newAgentButton": {
-        "label": "New Agent"
-      },
       "reorderError": {
         "message": "Failed to update agent order"
       },
@@ -639,9 +633,6 @@
         },
         "shareItem": {
           "title": "Share"
-        },
-        "statsItem": {
-          "title": "Stats"
         },
         "unlistItem": {
           "title": "Unlist Agent"
@@ -10609,9 +10600,6 @@
       },
       "unpin": {
         "tooltip": "Unpin from Sidebar"
-      },
-      "viewStats": {
-        "tooltip": "View Agent Stats"
       }
     },
     "editor": {
@@ -11046,6 +11034,9 @@
       "avatar": {
         "change": "Change avatar",
         "saveFailed": "Couldn't save the avatar. Try again."
+      },
+      "tabs": {
+        "activity": "Activity"
       }
     }
   },
