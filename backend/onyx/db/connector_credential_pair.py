@@ -18,6 +18,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.engine.time_utils import get_db_current_time
 from onyx.db.enums import (
     AccessType,
+    CCPairRole,
     ConnectorCredentialPairStatus,
     ConnectorManageRole,
     IndexingMode,
@@ -888,6 +889,15 @@ def get_connector_credential_pair_from_id(
 
     result = db_session.execute(stmt)
     return result.scalar_one_or_none()
+
+
+def fetch_cc_pair_role(db_session: Session, cc_pair_id: int) -> CCPairRole | None:
+    """The pair's role, or None when the pair does not exist."""
+    return db_session.scalar(
+        select(ConnectorCredentialPair.role).where(
+            ConnectorCredentialPair.id == cc_pair_id
+        )
+    )
 
 
 def lock_connector_credential_pair_row(
