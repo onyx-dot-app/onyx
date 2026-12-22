@@ -341,6 +341,15 @@ function TaskForm({ task, draft }: TaskFormProps) {
       (task ? composedMentions(task.mentions) : draft?.mentions) ??
       []
   );
+  // The picks a save would send, as the form mounted; where a tile sits is
+  // no change.
+  const [basePicks] = useState(() =>
+    JSON.stringify(
+      requestMentions(
+        (task ? composedMentions(task.mentions) : draft?.mentions) ?? []
+      )
+    )
+  );
   const [mode, setMode] = useState<EditorMode>(start.mode);
   const [payload, setPayload] = useState<EditorPayload>(start.payload);
   const [integrations, setIntegrations] = useState<
@@ -411,6 +420,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
     restored !== null ||
     name !== baseName ||
     scheduleChanged ||
+    JSON.stringify(requestMentions(promptMentions)) !== basePicks ||
     JSON.stringify(integrations) !== JSON.stringify(initialIntegrations);
   const dirty = editsBesidesPrompt || prompt !== basePrompt;
   const placeholders = promptPlaceholders(prompt);

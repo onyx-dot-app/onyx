@@ -169,14 +169,45 @@ def _new_task_integrations(
     ]
 
 
+# As `web/src/lib/chat/mentions.ts:textMentions` reads a `/name`: it starts
+# the text, or follows a space or one of these, and ends the text, or comes
+# before a space or one of the closers.
+_MENTION_OPENERS = "([{\"'\u201c\u2018"
+_MENTION_CLOSERS = " \t\n\r.,;:!?)]}\"'\u201d\u2019"
+
+
 def _mentions_in_prompt(prompt: str, mentions: list[Mention]) -> list[Mention]:
-    """The mentions whose `/name` the prompt holds: a prompt edit that
-    removes the name also removes the pick."""
-    return [
-        mention
-        for mention in mentions
-        if mention.name is not None and f"/{mention.name}" in prompt
-    ]
+    """The mentions whose `/name` the prompt holds as a whole word: a prompt
+    edit that removes the name also removes the pick. Longer names claim their
+    text first, so `/review-weekly` keeps no `/review` pick."""
+    taken: list[tuple[int, int]] = []
+    kept: set[int] = set()
+    by_length = sorted(
+        range(len(mentions)), key=lambda index: -len(mentions[index].name or "")
+    )
+    for index in by_length:
+        name = mentions[index].name
+        if not name:
+            continue
+        token = f"/{name}"
+        at = prompt.find(token)
+        while at != -1:
+            end = at + len(token)
+            starts = (
+                at == 0
+                or prompt[at - 1].isspace()
+                or (prompt[at - 1] in _MENTION_OPENERS)
+            )
+            ends = end == len(prompt) or prompt[end] in _MENTION_CLOSERS
+            if (
+                starts
+                and ends
+                and not any(at < stop and start < end for start, stop in taken)
+            ):
+                taken.append((at, end))
+                kept.add(index)
+            at = prompt.find(token, at + 1)
+    return [mention for index, mention in enumerate(mentions) if index in kept]
 
 
 def create_task(

@@ -33,7 +33,7 @@ from onyx.background.celery.tasks.scheduled_tasks.tasks import (
 )
 from onyx.cache.factory import get_cache_backend
 from onyx.chat.execution import chat_turn_work
-from onyx.chat.mention_models import Mention, SkillMention
+from onyx.chat.mention_models import IntegrationMention, Mention, SkillMention
 from onyx.chat.presentation import overall_stop
 from onyx.chat.run_store import _owner_key, _stop_key
 from onyx.configs.constants import (
@@ -105,6 +105,7 @@ from onyx.db.scheduled_task import (
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations.access import mentionable_integrations
 from onyx.integrations.connection_models import ConnectionSecret
 from onyx.integrations.models import (
     ActionSettings,
@@ -1099,6 +1100,65 @@ def test_a_run_whose_pick_the_owner_lacks_fails_with_the_skill_name(
         "admin for access."
     )
     assert _notifications(db_session, owner) == [NotificationType.SCHEDULED_TASK_FAILED]
+
+
+def test_a_run_chat_accepts_picks_of_the_task_integrations(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],
+) -> None:
+    """A run's integration picks follow the task's links, not Default Chat."""
+    linked, _ = make_mcp_integration(
+        db_session,
+        server_url=f"https://linked-{uuid4().hex[:8]}.example.com/mcp",
+        name=f"linked-{uuid4().hex[:8]}",
+        tools=("send_report",),
+    )
+    other, _ = make_mcp_integration(
+        db_session,
+        server_url=f"https://other-{uuid4().hex[:8]}.example.com/mcp",
+        name=f"other-{uuid4().hex[:8]}",
+        tools=("search",),
+    )
+    cleanup += [linked.id, other.id]
+    # On for Default Chat: only `other`. The task links only `linked`.
+    give_access(
+        db_session, [linked], installation_policy=PluginInstallationPolicy.AVAILABLE
+    )
+    give_access(
+        db_session, [other], installation_policy=PluginInstallationPolicy.REQUIRED
+    )
+    task = _task(
+        db_session,
+        owner,
+        integrations=[
+            IntegrationLinkConfiguration(
+                integration_id=linked.id,
+                action_settings=ActionSettings(
+                    actions={
+                        stored_action_id(
+                            db_session, linked.id, "send_report"
+                        ): LinkValue.ALLOW
+                    }
+                ),
+            )
+        ],
+    )
+    run, _ = _run_with_response(db_session, task, RunStatus.RUNNING)
+    picks: list[Mention] = [
+        IntegrationMention(integration_id=linked.id),
+        IntegrationMention(integration_id=other.id),
+    ]
+
+    accepted = mentionable_integrations(
+        owner,
+        DEFAULT_PERSONA_ID,
+        [picks],
+        db_session,
+        chat_session_id=run.chat_session_id,
+    )
+
+    assert set(accepted) == {linked.id}
 
 
 def test_a_run_of_a_deactivated_owner_fails_before_its_chat(

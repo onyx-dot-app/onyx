@@ -1,3 +1,4 @@
+import { AgentEditorPage } from "@tests/e2e/pages/AgentEditorPage";
 import { test, expect, Page, Browser } from "@tests/e2e/fixtures/base";
 import { loginAs, loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
@@ -11,8 +12,10 @@ import {
 const getNameInput = (page: Page) => page.locator('input[name="name"]');
 const getDescriptionInput = (page: Page) =>
   page.locator('textarea[name="description"]');
-const getInstructionsTextarea = (page: Page) => page.locator("#instructions");
-const getReminderTextarea = (page: Page) => page.locator("#reminders");
+const getInstructionsTextarea = (page: Page) =>
+  new AgentEditorPage(page).instructionsInput;
+const getReminderTextarea = (page: Page) =>
+  new AgentEditorPage(page).remindersInput;
 const getKnowledgeToggle = (page: Page) =>
   page.locator('button[role="switch"][name="enable_knowledge"]');
 

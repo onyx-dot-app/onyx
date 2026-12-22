@@ -1,3 +1,4 @@
+import { AgentEditorPage } from "@tests/e2e/pages/AgentEditorPage";
 import { test, expect, Page } from "@tests/e2e/fixtures/base";
 import { loginAsRandomUser } from "@tests/e2e/utils/auth";
 import {
@@ -16,7 +17,8 @@ import {
 const getNameInput = (page: Page) => page.locator('input[name="name"]');
 const getDescriptionInput = (page: Page) =>
   page.locator('textarea[name="description"]');
-const getInstructionsTextarea = (page: Page) => page.locator("#instructions");
+const getInstructionsTextarea = (page: Page) =>
+  new AgentEditorPage(page).instructionsInput;
 const getKnowledgeToggle = (page: Page) =>
   page.locator('button[role="switch"][name="enable_knowledge"]');
 const getCreateSubmitButton = (page: Page) =>

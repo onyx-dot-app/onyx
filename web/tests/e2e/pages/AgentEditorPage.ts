@@ -13,6 +13,7 @@ export class AgentEditorPage {
   readonly page: Page;
   readonly nameInput: Locator;
   readonly instructionsInput: Locator;
+  readonly remindersInput: Locator;
   readonly descriptionInput: Locator;
   readonly createButton: Locator;
   readonly defaultModelTrigger: Locator;
@@ -22,6 +23,7 @@ export class AgentEditorPage {
     this.page = page;
     this.nameInput = page.locator('input[name="name"]');
     this.instructionsInput = page.locator("#instructions");
+    this.remindersInput = page.locator("#reminders");
     this.descriptionInput = page.locator('textarea[name="description"]');
     this.createButton = page.getByRole("button", { name: "Create" });
     // The Default Model picker is a select inside its labelled row; its

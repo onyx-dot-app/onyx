@@ -311,13 +311,16 @@ def plugin_required_for_anyone(
     )
 
 
-def plugins_on_for_everyone(
-    plugin_ids: Iterable[UUID], db_session: Session
-) -> set[UUID]:
-    """The plugins of ``plugin_ids`` that every user of the organization sees
-    and has on at first: published to the organization, Required or Installed
-    by default, and no group setting that turns them off for its members."""
-    ids = sorted(set(plugin_ids))
+def skills_on_for_everyone(
+    skills: Iterable[tuple[UUID, str]], db_session: Session
+) -> set[tuple[UUID, str]]:
+    """The skills of ``skills``, as (plugin id, folder path), that every user of
+    the organization has at first: the plugin is published to the
+    organization, Required or Installed by default, with no group setting that
+    turns it off for its members, and the version those users run (the
+    published one, ``_version_for``) holds the skill."""
+    wanted = set(skills)
+    ids = sorted({plugin_id for plugin_id, _ in wanted})
     if not ids:
         return set()
     lowered = (
@@ -333,23 +336,24 @@ def plugins_on_for_everyone(
         )
         .correlate_except(Plugin__UserGroup)
     )
-    return set(
-        db_session.scalars(
-            select(Plugin.id)
-            .join(Marketplace, Marketplace.id == Plugin.marketplace_id)
-            .where(
-                Plugin.id.in_(ids),
-                seen_by_organization(Marketplace),
-                company_installation_policy(Plugin, Marketplace).in_(
-                    [
-                        PluginInstallationPolicy.REQUIRED,
-                        PluginInstallationPolicy.DEFAULT,
-                    ]
-                ),
-                ~lowered.exists(),
-            )
+    runs = func.coalesce(Plugin.published_version_id, Plugin.current_version_id)
+    rows = db_session.execute(
+        select(Plugin.id, PluginSkill.path)
+        .join(Marketplace, Marketplace.id == Plugin.marketplace_id)
+        .join(PluginSkill, PluginSkill.plugin_version_id == runs)
+        .where(
+            Plugin.id.in_(ids),
+            seen_by_organization(Marketplace),
+            company_installation_policy(Plugin, Marketplace).in_(
+                [
+                    PluginInstallationPolicy.REQUIRED,
+                    PluginInstallationPolicy.DEFAULT,
+                ]
+            ),
+            ~lowered.exists(),
         )
     )
+    return {(plugin_id, path) for plugin_id, path in rows} & wanted
 
 
 def plugin_ids_in_managed_scope(

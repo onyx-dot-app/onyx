@@ -9,11 +9,11 @@ import { useInputDisabled } from "@opal/components/inputs/disabled";
 import type { InputVariants } from "@opal/types";
 import { cn } from "@opal/utils";
 import { useContentEditable } from "@/hooks/useContentEditable";
-import { textMentions } from "@/lib/chat/mentions";
-import type { ComposedMention, PlacedMention } from "@/lib/chat/types";
+import { mentionKey, textMentions, wordMentions } from "@/lib/chat/mentions";
+import type { ComposedMention, Mention, PlacedMention } from "@/lib/chat/types";
 import { useIntegrationsById } from "@/lib/integrations/hooks";
 import { useMentionMenu } from "@/lib/chat/hooks";
-import { setMentionTileWarning } from "@/lib/richInputTile";
+import { setMentionTileWarning, tileMention } from "@/lib/richInputTile";
 import RichPromptEditable from "@/sections/input/RichPromptEditable";
 
 // The line height of `.opal-input-field` text, and its padding above and
@@ -96,44 +96,76 @@ export default function PromptInput({
 
   // The text the editor holds, to tell its own edits from a new `value`.
   const heldRef = useRef<string | null>(null);
-  // Text that `setMessage` put in the editor and that its state does not
-  // show yet. It is no edit of the user, so it is not reported.
-  const settingRef = useRef<string | null>(null);
-  const { message, setMessage } = editor;
+  // The text and tiles last set or reported. Content that the field set
+  // itself is no edit of the user, so it is not reported; a change of either
+  // the text or the tiles is.
+  const reportedRef = useRef<string | null>(null);
+  // Content that `setMessage` put in the editor and that its state does not
+  // show yet.
+  const pendingRef = useRef<string | null>(null);
+  const { message, setMessage, ref } = editor;
+  const contentKey = (text: string, tiles: readonly Mention[]) =>
+    `${tiles.map(mentionKey).join(",")}|${text}`;
   const setContent = (text: string, tiles: readonly ComposedMention[]) => {
     heldRef.current = text;
-    settingRef.current = text === message ? null : text;
     setMessage(text, tiles, { focus: false });
+    const placed = Array.from(
+      ref.current?.querySelectorAll("[data-mention-type]") ?? [],
+      tileMention
+    ).filter((tile): tile is Mention => tile !== null);
+    const key = contentKey(text, placed);
+    reportedRef.current = key;
+    pendingRef.current =
+      key === contentKey(message, editor.mentions) ? null : key;
   };
 
-  // A new `value` from outside the field sets the content; the picks and the
-  // entries of that moment place its tiles.
+  // A new `value` from outside the field sets the content. A form that saves
+  // its picks gets a tile on each `/name` of a pick, as the backend keeps a
+  // pick while its name is in the prompt.
   useEffect(() => {
     if (value === heldRef.current) return;
-    setContent(value, mentions ?? textMentions(value, menu.entries));
+    setContent(
+      value,
+      mentions
+        ? wordMentions(value, mentions)
+        : textMentions(value, menu.entries)
+    );
   }, [value, setMessage]);
 
-  // Skills can arrive after the text. Until the user edits, a text-only field
-  // shows the tiles of the names it now knows.
+  // Skills can arrive after the text. While the user is not editing, a
+  // text-only field shows the tiles of the names it now knows, and keeps the
+  // tiles whose skill is gone, so they can warn.
   useEffect(() => {
     if (mentions || focused || heldRef.current === null) return;
-    const tiles = textMentions(heldRef.current, menu.entries);
+    const tiles = wordMentions(heldRef.current, [
+      ...textMentions(heldRef.current, menu.entries),
+      ...editor.mentions,
+    ]);
     if (tiles.length === editor.mentions.length) return;
     setContent(heldRef.current, tiles);
-  }, [menu.entries]);
+  }, [menu.entries, focused]);
 
   useEffect(() => {
-    if (settingRef.current !== null) {
-      if (message === settingRef.current) settingRef.current = null;
+    const key = contentKey(message, editor.mentions);
+    if (pendingRef.current !== null) {
+      if (key === pendingRef.current) pendingRef.current = null;
       return;
     }
-    if (message === heldRef.current) return;
+    if (key === reportedRef.current) return;
     heldRef.current = message;
+    reportedRef.current = key;
     onChange(message, editor.mentions);
   }, [message, editor.mentions, onChange]);
 
+  // The browser would paste rich HTML, whose table cells and list numbers the
+  // text loses; the field takes the plain text, as the chat input does.
+  const handlePaste = (event: React.ClipboardEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const text = event.clipboardData.getData("text/plain");
+    if (text) editor.pasteText(text);
+  };
+
   // After the effects that place tiles, so it marks the tiles they made.
-  const { ref } = editor;
   useEffect(() => {
     const root = ref.current;
     if (!root || !menu.skillsLoaded) return;
@@ -177,6 +209,7 @@ export default function PromptInput({
           id={id}
           data-testid={testId}
           onFocus={() => setFocused(true)}
+          onPaste={disabled ? undefined : handlePaste}
           className={cn(
             "opal-input-field opal-input-textarea-field h-fit",
             "whitespace-pre-wrap wrap-break-word"

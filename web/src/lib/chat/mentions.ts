@@ -166,13 +166,12 @@ export function placeMentions(
 
 /** The mentions that saved instructions name: each `/name` of an entry that
  * starts a word and ends one, at its place in `text`. Instructions keep only
- * their text, so their tiles come back from it. Longer names go first, so
- * `/code` never takes the start of `/code-review`. */
+ * their text, so their tiles come back from it. */
 export function textMentions(
   text: string,
   entries: PickerSections
 ): PlacedMention[] {
-  const candidates: Mention[] = [
+  return wordMentions(text, [
     ...entries.skills.map(
       (skill): Mention => ({ type: "skill", name: skill.name })
     ),
@@ -183,7 +182,21 @@ export function textMentions(
         name: integration.name,
       })
     ),
-  ].sort((a, b) => b.name.length - a.name.length);
+  ]);
+}
+
+/** Each `/name` of `mentions` in `text` that starts a word and ends one, at
+ * its place: every occurrence, as the backend keeps a pick while its name is
+ * in the prompt (`scheduled_tasks/operations.py:_mentions_in_prompt`).
+ * Longer names go first, so `/code` never takes the start of
+ * `/code-review`. */
+export function wordMentions(
+  text: string,
+  mentions: readonly Mention[]
+): PlacedMention[] {
+  const candidates = [...mentions].sort(
+    (a, b) => b.name.length - a.name.length
+  );
   const placed: PlacedMention[] = [];
   const taken = (start: number, end: number) =>
     placed.some(

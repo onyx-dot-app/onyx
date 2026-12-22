@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { act, render, screen, setupUser } from "@tests/setup/test-utils";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  setupUser,
+} from "@tests/setup/test-utils";
 import type { PlacedMention } from "@/lib/chat/types";
 import type { PickerSections } from "@/lib/skills/picker";
 import PromptInput from "@/sections/input/PromptInput";
@@ -17,12 +23,13 @@ const SKILLS: PickerSections = {
   })),
   integrations: [],
 };
+let mockSkills = SKILLS;
 jest.mock("@/lib/skills/hooks", () => ({
   ...jest.requireActual<typeof import("@/lib/skills/hooks")>(
     "@/lib/skills/hooks"
   ),
   useChatSkills: () => ({
-    entries: SKILLS,
+    entries: mockSkills,
     onInputFocus: () => undefined,
     loaded: true,
   }),
@@ -81,6 +88,7 @@ afterAll(() => {
 
 beforeEach(() => {
   changes = [];
+  mockSkills = SKILLS;
 });
 
 it("shows the skills that saved instructions name as tiles", () => {
@@ -190,4 +198,70 @@ it("warns on a saved pick of a skill that the user no longer has", () => {
     gone: "You do not have this skill. Remove it, or ask an admin for access.",
     pptx: null,
   });
+});
+
+it("reports a tile that identical plain text replaced", () => {
+  render(
+    <Field
+      initial="Use /pptx now"
+      picks
+      savedPicks={[{ type: "skill", name: "pptx", index: 4 }]}
+    />
+  );
+  const input = screen.getByRole("textbox");
+  const tile = input.querySelector('[data-mention-type="skill"]');
+  if (!tile) throw new Error("No tile");
+
+  // A paste of the same text over the selected tile.
+  tile.replaceWith(document.createTextNode("/pptx"));
+  fireEvent.input(input);
+
+  expect(changes.at(-1)).toEqual({ text: "Use /pptx now", mentions: [] });
+});
+
+it("shows a tile on each `/name` of a saved pick", () => {
+  render(
+    <Field
+      initial="Compare /pptx with /pptx"
+      picks
+      savedPicks={[{ type: "skill", name: "pptx", index: 19 }]}
+    />
+  );
+
+  expect(skillTiles()).toEqual(["pptx", "pptx"]);
+});
+
+it("pastes the plain text of a rich clipboard", async () => {
+  const user = setupUser();
+  render(<Field initial="" picks />);
+  const input = screen.getByRole("textbox");
+  await user.click(input);
+
+  const paste = fireEvent.paste(input, {
+    clipboardData: {
+      getData: (type: string) =>
+        type === "text/plain"
+          ? "Team\tRegion"
+          : "<table><tr><td>Team</td><td>Region</td></tr></table>",
+    },
+  });
+
+  expect(paste).toBe(false);
+  expect(changes.at(-1)?.text).toBe("Team\tRegion");
+});
+
+it("keeps the tile of a skill that the user no longer has", () => {
+  const { rerender } = render(<Field initial="Use /code-review." />);
+  expect(skillTiles()).toEqual(["code-review"]);
+
+  mockSkills = { ...SKILLS, skills: SKILLS.skills.slice(0, 1) };
+  rerender(<Field initial="Use /code-review." />);
+
+  expect(skillTiles()).toEqual(["code-review"]);
+  expect(
+    screen
+      .getByRole("textbox")
+      .querySelector('[data-mention-type="skill"]')
+      ?.getAttribute("aria-description")
+  ).toBe("You do not have this skill. Remove it, or ask an admin for access.");
 });

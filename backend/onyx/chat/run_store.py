@@ -793,7 +793,11 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                         (),
                     ),
                     mentionable_integrations(
-                        self._user, self._persona_id, picks, session
+                        self._user,
+                        self._persona_id,
+                        picks,
+                        session,
+                        chat_session_id=self.chat_session_id,
                     ),
                     self._user.id,
                     session,

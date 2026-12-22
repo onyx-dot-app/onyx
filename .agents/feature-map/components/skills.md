@@ -508,7 +508,9 @@
   first button of the row. The automation prompt saves its picks
   (`scheduled_task.mentions`), and each run sends them as the message's
   mentions (`scheduled_tasks/executor.py`); a prompt edit drops a pick whose
-  `/name` the prompt no longer holds (`operations._mentions_in_prompt`).
+  `/name` the prompt no longer holds as a whole word, longer names first
+  (`operations._mentions_in_prompt`, the rule of `lib/chat/mentions.ts:wordMentions`,
+  which also shows a saved pick as a tile on each such `/name`).
   Agent instructions and reminders, project instructions, the admin system
   prompt and Team Context keep only text: the tiles come back from each
   `/name` of a known entry that is a whole word
@@ -517,7 +519,7 @@
   (`backend/onyx/tools/tool_implementations/skills/skill_tools.py`).
   Each `GET /api/plugins/chat-skills` entry has `for_everyone`: a built-in,
   or a published plugin that is Required or Installed by default with no
-  group setting that lowers it (`db/plugin_access.py:plugins_on_for_everyone`).
+  group setting that lowers it (`db/plugin_access.py:skills_on_for_everyone`; the skill must be in the version other users run).
   `PromptInput` marks a skill tile (`lib/richInputTile.ts:setMentionTileWarning`)
   when the user lacks the skill, and, with `shared` (shared agents, the
   admin system prompt, Team Context), when `for_everyone` is false. A run
@@ -706,9 +708,9 @@ mentions in `SendMessageRequest.mentions`, or in
 the pending message. The server never parses message text. A message's
 picks are accepted once, by `skills/chat.py:accept_picks`, in picked order.
 An integration pick is kept when the integration is one that chat tool
-construction gives the user for the agent
-(`integrations/access.py:mentionable_integrations`, read only when a message
-picks one), and is recorded as `RecordedIntegrationMention` (id, name, kind
+construction gives the user for the chat (`integrations/access.py:mentionable_integrations`
+through `chat_integrations`, so a scheduled run's chat takes its task's links;
+read only when a message picks one), and is recorded as `RecordedIntegrationMention` (id, name, kind
 and, for an MCP integration, the names of its servers). It stores no message:
 `chat/models.py:mention_messages` builds its `<integration>` message
 (`prompts/skill_prompts.py:MENTIONED_INTEGRATION_PROMPT`, the integration's name

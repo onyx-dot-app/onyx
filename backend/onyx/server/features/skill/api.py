@@ -40,7 +40,7 @@ from onyx.db.plugin import (
 from onyx.db.plugin_access import (
     get_version_user_runs,
     get_versions_user_runs,
-    plugins_on_for_everyone,
+    skills_on_for_everyone,
 )
 from onyx.db.skill import (
     SkillSharingChange,
@@ -381,14 +381,19 @@ def list_chat_skills_for_current_user(
     skills = skills_for_tools(
         list_chat_skills(db_session, user, with_sandbox=sandbox_tools_available()), ()
     )
-    for_everyone = plugins_on_for_everyone(
-        (skill.plugin_id for skill in skills if skill.plugin_id is not None),
+    for_everyone = skills_on_for_everyone(
+        (
+            (skill.plugin_id, skill.path)
+            for skill in skills
+            if skill.plugin_id is not None
+        ),
         db_session,
     )
     return [
         ChatSkillOption(
             **skill.model_dump(),
-            for_everyone=skill.plugin_id is None or skill.plugin_id in for_everyone,
+            for_everyone=skill.plugin_id is None
+            or (skill.plugin_id, skill.path) in for_everyone,
         )
         for skill in skills
     ]

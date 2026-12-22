@@ -33,6 +33,7 @@ from onyx.integrations.connections import integration_status
 from onyx.integrations.policy import (
     agent_integration_ids,
     card_chat_integrations,
+    chat_integrations,
 )
 from onyx.server.features.integrations.models import (
     IntegrationAccessScope,
@@ -65,21 +66,27 @@ def mentionable_integrations(
     persona_id: int | None,
     picks: Collection[Collection[Mention]],
     db_session: Session,
+    *,
+    chat_session_id: UUID | None,
 ) -> dict[int, RecordedIntegrationMention]:
     """The records that integration picks of a chat of the agent accept: the
-    integrations that chat tool construction gives the user, by id. Reads
-    nothing when no message picked an integration. A chat with no agent has
-    none."""
+    integrations that chat tool construction gives the user, by id. The chat
+    of a scheduled run has its task's integrations (``chat_integrations``).
+    Reads nothing when no message picked an integration. A chat with no agent
+    has none."""
     if persona_id is None or not any(
         mention.type == "integration" for mentions in picks for mention in mentions
     ):
         return {}
-    ids = agent_integration_ids(
-        db_session,
-        user.id,
-        persona_id,
-        list_persona_link_settings(db_session, persona_id),
-        for_everyone_only=user.is_anonymous,
+    ids = sorted(
+        chat_integrations(
+            db_session,
+            user.id,
+            persona_id,
+            list_persona_link_settings(db_session, persona_id),
+            chat_session_id,
+            for_everyone_only=user.is_anonymous,
+        )
     )
     servers = list_mcp_servers_by_integration(ids, db_session)
     return {

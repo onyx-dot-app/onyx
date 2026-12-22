@@ -96,6 +96,7 @@ function chatSkill(over: Partial<ChatSkill>): ChatSkill {
     built_in_skill_id: null,
     plugin_id: null,
     for_everyone: true,
+    folder: "",
     ...over,
   };
 }

@@ -1,3 +1,4 @@
+import { AgentEditorPage } from "@tests/e2e/pages/AgentEditorPage";
 import { Page } from "@playwright/test";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { expect } from "@playwright/test";
@@ -27,7 +28,7 @@ export async function createAgent(page: Page, params: AgentParams) {
   if (description) {
     await page.locator('textarea[name="description"]').fill(description);
   }
-  await page.locator("#instructions").fill(instructions);
+  await new AgentEditorPage(page).instructionsInput.fill(instructions);
 
   await page.getByRole("button", { name: "Create" }).click();
 
