@@ -17669,6 +17669,11 @@
         "login": "同期ユーザー",
         "noLogin": "なし。再度同期するにはログインを置き換えてください。",
         "lastSync": "最終同期",
+        "syncOnPush": "プッシュ時に同期",
+        "syncOnPushOn": "オン",
+        "syncOnPushOff": "オフ。リポジトリの管理者アクセス権を持つ GitHub ログインだけがオンにできます。ログインを置き換えて、もう一度お試しください。",
+        "syncOnPushWaiting": "GitHub が Onyx に到達するのを待っています。",
+        "syncOnPushUnreachable": "オフ。GitHub がこの Onyx デプロイに到達できないため、プッシュで同期は開始されません。スケジュールされた同期は引き続きこのマーケットプレイスを更新します。",
         "entries": "エントリ · {count}",
         "noEntries": "前回の同期ではエントリが見つかりませんでした。",
         "close": "閉じる"

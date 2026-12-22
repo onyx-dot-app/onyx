@@ -1,7 +1,9 @@
 from collections.abc import Iterator
+from unittest.mock import patch
 from uuid import UUID
 
 import pytest
+from fastapi import BackgroundTasks
 from sqlalchemy.orm import Session
 
 from onyx.cache.factory import get_cache_backend
@@ -16,7 +18,7 @@ from onyx.file_store.file_store import FileStore, get_default_file_store
 from onyx.server.features.skill import marketplace_api
 from onyx.skills import ingest
 from onyx.skills.ingest import delete_bundle_blob
-from onyx.skills.marketplace import sync
+from onyx.skills.marketplace import push_webhook, sync
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.craft.db_helpers import make_user
 from tests.external_dependency_unit.craft.fake_github import (
@@ -27,6 +29,20 @@ from tests.external_dependency_unit.craft.marketplace.helpers import Connections
 
 
 @pytest.fixture
+def enqueued(marketplace_ids: list[UUID]) -> Iterator[list[UUID]]:
+    ids: list[UUID] = []
+
+    def run_now(marketplace_id: UUID, _tasks: BackgroundTasks) -> None:
+        ids.append(marketplace_id)
+        if marketplace_id not in marketplace_ids:
+            marketplace_ids.append(marketplace_id)
+        sync.run_marketplace_sync(marketplace_id, full=True)
+
+    with patch.object(sync, "enqueue_marketplace_sync", run_now):
+        yield ids
+
+
+@pytest.fixture
 def fake_github(monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
     return install_fake_github(monkeypatch)
 
@@ -34,7 +50,7 @@ def fake_github(monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
 @pytest.fixture
 def connections(monkeypatch: pytest.MonkeyPatch) -> Connections:
     connections = Connections()
-    for module in (sync, marketplace_api):
+    for module in (sync, marketplace_api, push_webhook):
         monkeypatch.setattr(
             module, "github_authorization_for", connections.authorization_for
         )

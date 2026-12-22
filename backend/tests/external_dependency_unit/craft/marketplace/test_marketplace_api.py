@@ -1,8 +1,6 @@
 import hashlib
 import json
-from collections.abc import Iterator
 from typing import Any
-from unittest.mock import patch
 from uuid import UUID
 
 import pytest
@@ -49,20 +47,6 @@ from tests.external_dependency_unit.permission_grants import (
     grant_only,
 )
 from tests.unit.onyx.skills.marketplace_fixtures import CLAUDE, skill_md
-
-
-@pytest.fixture
-def enqueued(marketplace_ids: list[UUID]) -> Iterator[list[UUID]]:
-    ids: list[UUID] = []
-
-    def run_now(marketplace_id: UUID, _tasks: BackgroundTasks) -> None:
-        ids.append(marketplace_id)
-        if marketplace_id not in marketplace_ids:
-            marketplace_ids.append(marketplace_id)
-        sync.run_marketplace_sync(marketplace_id, full=True)
-
-    with patch.object(sync, "enqueue_marketplace_sync", run_now):
-        yield ids
 
 
 @pytest.fixture

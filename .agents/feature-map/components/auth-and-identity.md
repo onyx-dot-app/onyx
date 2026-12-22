@@ -451,7 +451,9 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
   A personal GitHub marketplace of the user is removed with its plugins
   (copies of the repository); `delete_user_from_db__no_commit` returns a
   `UserDeleteCleanup` that `finish_user_delete` runs after the commit
-  ([[skills#github-marketplaces]]).
+  ([[skills#github-marketplaces]]). The cleanup also deletes each GitHub push
+  webhook with the GitHub authorization read before the delete, because the
+  delete removes the user's GitHub connection.
 - **Anonymous access can turn itself off.** `auth/users.py` reads
   `anonymous_user_enabled` from the same cache key as the settings store, and
   the key expires ([[chat-preferences]] Known issues).

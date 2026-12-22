@@ -107,6 +107,8 @@ PUBLIC_ENDPOINT_SPECS = [
     # Firecracker host agents; the handler checks a JWT from the node's key.
     ("/microvm/node/state", {"POST"}),
     ("/microvm/node/deregister", {"POST"}),
+    # GitHub's push webhook; the handler checks the marketplace's signature.
+    ("/marketplaces/github-push/{tenant_id}/{marketplace_id}", {"POST"}),
 ]
 
 

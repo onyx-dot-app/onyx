@@ -24,6 +24,7 @@ export function summaryFixture(
     last_synced_revision: "a".repeat(40),
     last_error: null,
     syncing: false,
+    sync_on_push: "off",
     created_at: "2026-10-01T10:00:00Z",
     ...over,
   };

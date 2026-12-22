@@ -625,6 +625,7 @@
   "POST /manage/credential/private-key": "manage:connectors +scope",
   "POST /manage/users/test-upsert-user": "admin",
   "POST /marketplaces": "basic",
+  "POST /marketplaces/github-push/{tenant_id}/{marketplace_id}": "none",
   "POST /marketplaces/preview": "basic",
   "POST /marketplaces/{marketplace_id}/replace-login": "basic",
   "POST /marketplaces/{marketplace_id}/sync": "basic",

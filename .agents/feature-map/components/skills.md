@@ -1557,7 +1557,22 @@ publishes.
     the deployment's `MARKETPLACE_RESYNC_INTERVAL_HOURS` (default 24) and that
     is not syncing. Invalid values disable scheduled syncs. Onyx Lite has no
     worker for scheduled syncs. `request_marketplace_sync` (add, Sync now, login
-    replacement) also queues a `full` run. Only budget continuations are not
+    replacement, a GitHub push) also queues a `full` run. Add and login
+    replacement call `backend/onyx/server/features/skill/marketplace_api.py:_add_push_webhook`, which
+    creates a `push` webhook with the login's GitHub sign-in (GitHub accepts
+    only a repository admin). `sync_on_push` is `off` (no webhook), `waiting`,
+    `unreachable` (no signed delivery within `_PING_WAIT` of
+    `webhook_created_at`; GitHub pings a new webhook at once) or `on` (the
+    route set `webhook_reached_at`). The
+    public route `POST /marketplaces/github-push/{tenant_id}/{marketplace_id}`
+    checks the tenant and the workspace gate itself (the API gate cannot see
+    its workspace), then the signature, and syncs only a `push` to the
+    marketplace's ref (`backend/onyx/skills/marketplace/push_webhook.py`). A push also sets
+    `marketplace_sync_rerun:{id}`; a run reads it after it releases the lock
+    and then queues a `full` run, because the push's own task can find the
+    lock held and quit. Deletes (the route, and a user delete for personal
+    marketplaces) read the login's GitHub authorization first and delete the
+    hook after the commit. Only budget continuations are not
     `full`. A `full` run makes every entry eligible for the read within
     `SYNC_BUDGET`, because a remote that tracks a branch can change at the
     same commit. `db/marketplace.py:apply_marketplace_sync__no_commit` then
@@ -1582,8 +1597,8 @@ publishes.
     bundles. One sync runs at a time per
     marketplace (cache lock `marketplace_sync:{id}`); a sync that finds the
     lock held does nothing. `skills/marketplace/sync.py:marketplace_syncing`
-    is true while `marketplace_sync_queued:{id}` (task expiry TTL; a failed
-    send deletes it) or `marketplace_syncing:{id}` (lock TTL, 5 minutes) is
+    is true while `marketplace_sync_queued:{id}` (5 minutes, so a task no
+    worker takes stops blocking; a failed send deletes it) or `marketplace_syncing:{id}` (lock TTL, 5 minutes) is
     set. The run deletes the running key only while it still holds the lock.
     A running sync extends the lock and the key between steps (read, each
     batch of other repositories, each entry, apply) and every

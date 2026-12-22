@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from contextlib import nullcontext
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -104,6 +105,74 @@ def test_sync_now_during_a_sync_does_nothing(
     ).syncing
 
 
+@pytest.mark.parametrize(
+    ("push_at", "more", "fails", "fulls"),
+    [
+        # During a run: the run queues a full sync when it ends.
+        ("sync", False, False, [True]),
+        # Just after the run reads the push flag: the push queues its own sync.
+        ("getdel", False, False, [True]),
+        # While the run holds the lock, the push's own task would quit, so the
+        # run queues a full sync too.
+        ("delete", False, False, [True, True]),
+        # During a run that continues: the continuation is full.
+        ("sync", True, False, [True]),
+        # During a run that fails: no rerun, and nothing stays queued.
+        ("sync", False, True, []),
+    ],
+)
+def test_a_push_near_the_end_of_a_sync_gets_a_full_sync(
+    db_session: Session,
+    users: tuple[User, User, User],
+    marketplace_ids: list[Any],
+    send_task: MagicMock,
+    push_at: str,
+    more: bool,
+    fails: bool,
+    fulls: list[bool],
+) -> None:
+    owner = users[0]
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    cache = get_cache_backend()
+    real_getdel, real_delete = cache.getdel, cache.delete
+
+    def push(at: str) -> None:
+        if at == push_at:
+            sync.request_marketplace_sync_after_push(marketplace.id, BackgroundTasks())
+
+    def getdel(key: str) -> bytes | None:
+        value = real_getdel(key)
+        push("getdel")
+        return value
+
+    def delete(key: str) -> None:
+        real_delete(key)
+        if key == f"marketplace_syncing:{marketplace.id}":
+            push("delete")
+
+    def run(*_args: Any, **_kwargs: Any) -> MarketplaceSyncResult:
+        push("sync")
+        if fails:
+            raise RuntimeError("sync broke")
+        return MarketplaceSyncResult(
+            status=MarketplaceSyncStatus.APPLIED, more_to_store=more
+        )
+
+    with (
+        patch.object(sync, "sync_marketplace", run),
+        patch.object(cache, "getdel", getdel),
+        patch.object(cache, "delete", delete),
+        patch.object(sync, "get_cache_backend", return_value=cache),
+        pytest.raises(RuntimeError) if fails else nullcontext(),
+    ):
+        sync.run_marketplace_sync(marketplace.id, full=not more)
+
+    assert [call.kwargs["kwargs"]["full"] for call in send_task.call_args_list] == fulls
+    assert sync.marketplace_syncing(marketplace.id) is not fails
+
+
 def test_syncing_flag_lives_as_long_as_the_lock_lease(
     db_session: Session,
     users: tuple[User, User, User],
@@ -151,6 +220,25 @@ def test_sync_now_sends_one_task_until_it_runs(
         (OnyxCeleryTask.SYNC_MARKETPLACE,)
     ]
     assert send_task.call_args.kwargs["kwargs"]["marketplace_id"] == str(marketplace.id)
+
+
+def test_a_queued_sync_that_no_worker_takes_stops_blocking_soon(
+    db_session: Session,
+    users: tuple[User, User, User],
+    marketplace_ids: list[Any],
+    send_task: MagicMock,
+) -> None:
+    owner = users[0]
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    api.sync_marketplace_now(
+        http_request(), marketplace.id, BackgroundTasks(), owner, db_session
+    )
+    assert send_task.call_count == 1
+    queued_ttl = get_cache_backend().ttl(f"marketplace_sync_queued:{marketplace.id}")
+    assert 0 < queued_ttl <= 5 * 60
+    assert send_task.call_args.kwargs["expires"] == sync.SYNC_TASK_EXPIRES_SECONDS
 
 
 def test_sync_now_after_a_failed_send_sends_again(

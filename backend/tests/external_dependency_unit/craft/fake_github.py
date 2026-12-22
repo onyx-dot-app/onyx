@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 import threading
+from typing import Any
 from urllib.parse import unquote, urlparse
 
 import pytest
@@ -55,6 +56,10 @@ class FakeGitHub:
         self.in_flight = 0
         self.max_in_flight = 0
         self._lock = threading.Lock()
+        # Repository webhooks by id. ``hook_create_status`` other than 201
+        # refuses a new one, as GitHub does for a login that is not an admin.
+        self.hooks: dict[int, dict[str, Any]] = {}
+        self.hook_create_status = 201
 
     def push(
         self,
@@ -191,10 +196,29 @@ class FakeGitHub:
             with self._lock:
                 self.in_flight -= 1
 
+    def request(
+        self, url: str, headers: dict[str, str], method: str, **kwargs: Any
+    ) -> requests.Response:
+        """The repository hooks API: POST /repos/{o}/{r}/hooks and DELETE
+        /repos/{o}/{r}/hooks/{id}."""
+        if headers.get("Authorization") != GOOD_TOKEN:
+            return self._response(401)
+        _, owner, repo, _, *hook = urlparse(url).path.strip("/").split("/")
+        with self._lock:
+            if method == "DELETE" and hook:
+                found = self.hooks.pop(int(hook[0]), None) is not None
+                return self._response(204 if found else 404)
+            if self.hook_create_status != 201:
+                return self._response(self.hook_create_status)
+            hook_id = len(self.hooks) + 1
+            self.hooks[hook_id] = {"repository": f"{owner}/{repo}", **kwargs["json"]}
+            return self._response(201, json.dumps({"id": hook_id}).encode())
+
 
 def install_fake_github(monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
     fake = FakeGitHub()
     monkeypatch.setattr(github, "ssrf_safe_get", fake.get)
+    monkeypatch.setattr(github, "ssrf_safe_request", fake.request)
     monkeypatch.setattr(github, "GITHUB_API_BASE_URL", API)
     monkeypatch.setattr(github, "GITHUB_ARCHIVE_BASE_URL", ARCHIVE)
     return fake

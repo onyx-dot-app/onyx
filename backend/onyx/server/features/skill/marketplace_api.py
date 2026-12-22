@@ -1,10 +1,13 @@
 """Every route authorizes before any GitHub call."""
 
+import secrets
+from datetime import datetime, timedelta, timezone
 from time import monotonic
 from typing import Final
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import (
@@ -12,7 +15,12 @@ from onyx.auth.permissions import (
     require_permission,
     token_allows,
 )
-from onyx.db.engine.sql_engine import get_session
+from onyx.db.engine.sql_engine import (
+    get_session,
+    get_session_with_current_tenant,
+    is_valid_schema_name,
+)
+from onyx.db.engine.tenant_utils import is_workspace_id, tenant_schema_exists
 from onyx.db.enums import Permission, PluginInstallationPolicy
 from onyx.db.marketplace import (
     create_github_marketplace__no_commit,
@@ -21,6 +29,7 @@ from onyx.db.marketplace import (
     list_github_marketplaces,
     list_marketplace_plugins,
     replace_marketplace_login__no_commit,
+    set_marketplace_webhook__no_commit,
     source_added_for,
 )
 from onyx.db.models import Marketplace, User
@@ -49,8 +58,10 @@ from onyx.server.features.skill.marketplace_models import (
     MarketplaceScope,
     MarketplaceSourceRequest,
     MarketplaceSummary,
+    SyncOnPush,
 )
 from onyx.server.models import MinimalUserSnapshot
+from onyx.server.utils import read_bounded_body
 from onyx.skills.marketplace.compare import entry_result
 from onyx.skills.marketplace.models import (
     CompleteMarketplace,
@@ -67,22 +78,39 @@ from onyx.skills.marketplace.provider import (
     GitHubMarketplaceAdapter,
     marketplace_config,
 )
+from onyx.skills.marketplace.push_webhook import (
+    PUSH_MAX_BODY_BYTES,
+    push_hook_cleanup,
+    push_matches_ref,
+    push_webhook_url,
+    signature_valid,
+)
 from onyx.skills.marketplace.reader import build_entries, read_marketplace_archive
 from onyx.skills.marketplace.sync import (
     marketplace_syncing,
     request_marketplace_sync,
+    request_marketplace_sync_after_push,
 )
 from onyx.skills.models import PluginNeed
 from onyx.utils.github import (
+    GitHubHookCleanup,
     GitHubRevision,
     GitHubSource,
+    create_github_push_hook,
     github_default_branch,
     resolve_github_revision,
+)
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
+from shared_configs.configs import MULTI_TENANT, POSTGRES_DEFAULT_SCHEMA
+from shared_configs.contextvars import (
+    CURRENT_TENANT_ID_CONTEXTVAR,
+    get_current_tenant_id,
 )
 
 router = APIRouter(prefix="/marketplaces")
 
 _MARKETPLACE_CLEANUP = "marketplace delete cleanup"
+_PING_WAIT: Final = timedelta(minutes=1)
 # A catalog of many large local entries cannot hold a request for long; the
 # sync reads the entries past this.
 PREVIEW_BUDGET: Final = ReadBudget(max_bytes=64 * 1024 * 1024, seconds=20)
@@ -158,6 +186,7 @@ def _summary(
         last_synced_revision=marketplace.last_synced_revision,
         last_error=marketplace.last_error,
         syncing=marketplace_syncing(marketplace.id),
+        sync_on_push=_sync_on_push(marketplace),
         created_at=marketplace.created_at,
     )
 
@@ -211,6 +240,50 @@ def _request_sync(
 ) -> None:
     db_session.commit()
     request_marketplace_sync(marketplace_id, background_tasks)
+
+
+def _sync_on_push(marketplace: Marketplace) -> SyncOnPush:
+    """GitHub pings a new webhook at once, so a webhook that no delivery has
+    reached after _PING_WAIT points at a URL that GitHub cannot reach."""
+    if marketplace.webhook_id is None:
+        return SyncOnPush.OFF
+    if marketplace.webhook_reached_at is not None:
+        return SyncOnPush.ON
+    created = marketplace.webhook_created_at
+    if created is not None and datetime.now(timezone.utc) - created < _PING_WAIT:
+        return SyncOnPush.WAITING
+    return SyncOnPush.UNREACHABLE
+
+
+def _add_push_webhook(marketplace_id: UUID, db_session: Session) -> None:
+    """Best effort: GitHub lets only a repository admin add a webhook, and
+    the timed sync keeps a marketplace without one current."""
+    marketplace = get_github_marketplace(marketplace_id, db_session)
+    if (
+        marketplace is None
+        or marketplace.webhook_id is not None
+        or marketplace.login_user_id is None
+    ):
+        return
+    config = marketplace_config(marketplace)
+    repository = GitHubSource(owner=config.owner, repo=config.repo)
+    authorization = github_authorization_for(marketplace.login_user_id, db_session)
+    # End the read transaction before the GitHub calls.
+    db_session.commit()
+    if authorization is None:
+        return
+    secret = secrets.token_urlsafe(32)
+    url = push_webhook_url(get_current_tenant_id(), marketplace_id)
+    hook_id = create_github_push_hook(repository, authorization, url=url, secret=secret)
+    if hook_id is None:
+        return
+    if set_marketplace_webhook__no_commit(marketplace_id, hook_id, secret, db_session):
+        db_session.commit()
+        return
+    db_session.rollback()
+    GitHubHookCleanup(
+        source=repository, hook_id=hook_id, authorization=authorization
+    ).delete()
 
 
 def _source_config(
@@ -362,6 +435,7 @@ def create_marketplace(
     )
     marketplace_id = marketplace.id
     _request_sync(marketplace_id, background_tasks, db_session)
+    _add_push_webhook(marketplace_id, db_session)
     return _detail(
         _authorized_marketplace(marketplace_id, user, manager, db_session),
         manager,
@@ -462,6 +536,7 @@ def replace_marketplace_login(
     assert_can_create_plugins(user)
     replace_marketplace_login__no_commit(marketplace_id, user.id, db_session)
     _request_sync(marketplace_id, background_tasks, db_session)
+    _add_push_webhook(marketplace_id, db_session)
     return _detail(
         _authorized_marketplace(marketplace_id, user, manager, db_session),
         manager,
@@ -477,7 +552,81 @@ def delete_marketplace(
     db_session: Session = Depends(get_session),
 ) -> None:
     manager = _is_manager(user, http_request)
-    _authorized_marketplace(marketplace_id, user, manager, db_session)
+    marketplace = _authorized_marketplace(marketplace_id, user, manager, db_session)
+    hook = push_hook_cleanup(marketplace, db_session)
     file_ids = delete_github_marketplace__no_commit(marketplace_id, db_session)
     db_session.commit()
     delete_files_best_effort(file_ids, _MARKETPLACE_CLEANUP)
+    if hook is not None:
+        hook.delete()
+
+
+def _known_tenant(tenant_id: str) -> bool:
+    if not MULTI_TENANT:
+        return tenant_id == POSTGRES_DEFAULT_SCHEMA
+    return (
+        is_workspace_id(tenant_id)
+        and is_valid_schema_name(tenant_id)
+        and tenant_schema_exists(tenant_id)
+    )
+
+
+def _handle_github_push(
+    tenant_id: str,
+    marketplace_id: UUID,
+    body: bytes,
+    signature: str | None,
+    event: str | None,
+    background_tasks: BackgroundTasks,
+) -> None:
+    if not _known_tenant(tenant_id):
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Marketplace not found.")
+    # The API gate finds no workspace for this public route, so a gated or
+    # read-only workspace is refused here.
+    if MULTI_TENANT and any(
+        fetch_ee_implementation_or_noop(
+            "onyx.server.tenants.product_gating", check, False
+        )(tenant_id)
+        for check in ("is_tenant_gated", "is_tenant_read_only")
+    ):
+        raise OnyxError(
+            OnyxErrorCode.SUBSCRIPTION_INACTIVE, "This workspace syncs no pushes."
+        )
+    token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
+    try:
+        with get_session_with_current_tenant() as db_session:
+            marketplace = get_github_marketplace(marketplace_id, db_session)
+            if marketplace is None or marketplace.webhook_secret is None:
+                raise OnyxError(OnyxErrorCode.NOT_FOUND, "Marketplace not found.")
+            secret = marketplace.webhook_secret.get_value(apply_mask=False)
+            if not signature_valid(secret, body, signature):
+                raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "Invalid signature.")
+            ref = marketplace.ref
+            if marketplace.webhook_reached_at is None:
+                marketplace.webhook_reached_at = datetime.now(timezone.utc)
+                db_session.commit()
+        if event == "push" and push_matches_ref(body, ref):
+            request_marketplace_sync_after_push(marketplace_id, background_tasks)
+    finally:
+        CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
+
+
+@router.post("/github-push/{tenant_id}/{marketplace_id}", status_code=204)
+async def receive_github_push(
+    tenant_id: str,
+    marketplace_id: UUID,
+    request: Request,
+    background_tasks: BackgroundTasks,
+) -> None:
+    """GitHub's push webhook. Public: the signature made with the
+    marketplace's secret is the only authentication."""
+    body = await read_bounded_body(request, PUSH_MAX_BODY_BYTES)
+    await run_in_threadpool(
+        _handle_github_push,
+        tenant_id,
+        marketplace_id,
+        body,
+        request.headers.get("X-Hub-Signature-256"),
+        request.headers.get("X-GitHub-Event"),
+        background_tasks,
+    )

@@ -17669,6 +17669,11 @@
         "login": "Sincroniza como",
         "noLogin": "Ninguno. Reemplace el inicio de sesión para volver a sincronizar.",
         "lastSync": "Última sincronización",
+        "syncOnPush": "Sincronizar al hacer push",
+        "syncOnPushOn": "Activada",
+        "syncOnPushOff": "Desactivada. Solo un inicio de sesión de GitHub con acceso de administrador al repositorio puede activarla. Reemplaza el inicio de sesión para intentarlo de nuevo.",
+        "syncOnPushWaiting": "Esperando a que GitHub llegue a Onyx.",
+        "syncOnPushUnreachable": "Desactivada. GitHub no puede llegar a esta implementación de Onyx, así que los pushes no inician una sincronización. Las sincronizaciones programadas siguen actualizando este marketplace.",
         "entries": "Entradas · {count}",
         "noEntries": "La última sincronización no encontró entradas.",
         "close": "Cerrar"

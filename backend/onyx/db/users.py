@@ -70,6 +70,7 @@ from onyx.server.features.sandbox.snapshot_manager import (
     delete_sandbox_blobs_best_effort,
 )
 from onyx.server.models import UserGroupInfo
+from onyx.utils.github import GitHubHookCleanup
 from onyx.utils.logger import setup_logger
 from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 
@@ -1084,6 +1085,7 @@ class UserDeleteCleanup(BaseModel):
 
     file_ids: list[str] = []
     chat_artifact_ids: list[UUID] = []
+    push_hooks: list[GitHubHookCleanup] = []
 
 
 def finish_user_delete(cleanup: UserDeleteCleanup) -> None:
@@ -1091,6 +1093,8 @@ def finish_user_delete(cleanup: UserDeleteCleanup) -> None:
 
     delete_chat_artifacts_from_index(cleanup.chat_artifact_ids)
     delete_files_best_effort(cleanup.file_ids, "user delete cleanup")
+    for hook in cleanup.push_hooks:
+        hook.delete()
 
 
 def delete_user_from_db__no_commit(
@@ -1103,6 +1107,7 @@ def delete_user_from_db__no_commit(
     from onyx.db.chat import lock_chat_artifact_version_files
     from onyx.db.marketplace import delete_github_marketplace__no_commit
     from onyx.db.plugin import private_plugins_blocking_user_delete
+    from onyx.skills.marketplace.push_webhook import push_hook_cleanup
 
     # A private plugin lives in its owner's "My uploads". Published plugins stay
     # in the Organization library with no author.
@@ -1151,16 +1156,19 @@ def delete_user_from_db__no_commit(
     if user_to_delete.profile_image_file_id:
         cleanup.file_ids.append(user_to_delete.profile_image_file_id)
     # A personal marketplace holds only copies of its repository.
-    for marketplace_id in db_session.scalars(
-        select(Marketplace.id)
+    for marketplace in db_session.scalars(
+        select(Marketplace)
         .where(
             Marketplace.kind == MarketplaceKind.GITHUB,
             Marketplace.owner_user_id == user_to_delete.id,
         )
         .order_by(Marketplace.id)
     ).all():
+        hook = push_hook_cleanup(marketplace, db_session)
+        if hook is not None:
+            cleanup.push_hooks.append(hook)
         cleanup.file_ids.extend(
-            delete_github_marketplace__no_commit(marketplace_id, db_session)
+            delete_github_marketplace__no_commit(marketplace.id, db_session)
         )
     for oauth_account in user_to_delete.oauth_accounts:
         db_session.delete(oauth_account)

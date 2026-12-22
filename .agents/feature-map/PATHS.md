@@ -358,7 +358,7 @@ covers new files that match it.
 | `web/src/app/admin/plugins/` | plugins, skills |
 | `web/src/sections/integrations/`, `web/src/lib/integrations/`, `web/src/sections/oauth/IntegrationOAuthCallback.tsx` | plugins |
 | `web/src/sections/plugins/`, `web/src/lib/plugins/`, `web/src/sections/modals/plugins/` | plugins |
-| `web/src/sections/marketplaces/`, `web/src/lib/marketplaces/` | skills, plugins |
+| `web/src/sections/marketplaces/`, `web/src/lib/marketplaces/`, `web/src/lib/dev/marketplaceExamples.ts` | skills, plugins |
 | `web/src/sections/actions/`, `web/src/lib/mcp/`, `web/src/app/mcp/oauth/` | plugins, mcp-and-custom-tools |
 | `web/src/app/mcp/[[...path]]/` | mcp-server |
 | `web/src/app/admin/bots/`, `web/src/lib/updateSlackBotField.ts` | slack-bot |
