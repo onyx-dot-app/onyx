@@ -10,13 +10,17 @@ import { EXPECTED_SKIPS } from "../expectedSkips";
 
 const E2E_DIR = `${__dirname}/..`;
 
-/** Undefined when no test.skip or test.fixme ran, for example after a failure in a serial group. */
+/**
+ * Reads the last attempt, because Playwright calls a test that fails and then
+ * skips on retry flaky, and passes. Undefined when no test.skip or test.fixme
+ * ran, for example after a failure in a serial group.
+ */
 function skipReason(test: TestCase): string | undefined {
-  if (test.outcome() !== "skipped") return undefined;
-  const annotation = [
-    ...test.annotations,
-    ...test.results.flatMap((result) => result.annotations),
-  ].find(({ type }) => type === "skip" || type === "fixme");
+  const last = test.results.at(-1);
+  if (last?.status !== "skipped") return undefined;
+  const annotation = [...test.annotations, ...last.annotations].find(
+    ({ type }) => type === "skip" || type === "fixme"
+  );
   return annotation && (annotation.description ?? "no reason");
 }
 
