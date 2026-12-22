@@ -393,3 +393,28 @@ it("clears the hover background when an edit keeps the placeholder", () => {
   expect(changes.at(-1)?.text).toBe("Hi {{user.name}}!");
   expect(input.querySelector("[data-placeholder-hover]")).toBeNull();
 });
+
+it("offers the placeholders that the prompt fills in after `{{`", async () => {
+  const user = setupUser();
+  render(<Field initial="" placeholders="agent" />);
+
+  // `{{` types one literal `{` in user-event.
+  await user.type(screen.getByRole("textbox"), "Hi {{{{user.na");
+  const menu = await screen.findByTestId("skill-picker-popover");
+  expect(menu).toHaveTextContent("{{user.name}}");
+  expect(menu).toHaveTextContent("Dana");
+  await user.keyboard("{Enter}");
+
+  expect(changes.at(-1)?.text).toBe("Hi {{user.name}}");
+});
+
+it("offers only the system placeholders in the system prompt", async () => {
+  const user = setupUser();
+  render(<Field initial="" placeholders="system" />);
+
+  await user.type(screen.getByRole("textbox"), "{{{{");
+  const menu = await screen.findByTestId("skill-picker-popover");
+
+  expect(menu).toHaveTextContent("{{DIAGRAM_GUIDANCE}}");
+  expect(menu).not.toHaveTextContent("{{user.name}}");
+});

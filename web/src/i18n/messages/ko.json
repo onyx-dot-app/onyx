@@ -1466,7 +1466,8 @@
             "citationNote": "검색 도구를 사용할 때만 포함됩니다.",
             "currentDatetime": "`{token}` - 사람이 읽을 수 있는 형식의 현재 날짜와 요일입니다.",
             "intro": "프롬프트에서 다음 자리 표시자를 사용할 수 있습니다:",
-            "reminderTag": "`{token}` - 사용자 메시지의 시스템 알림을 해석하는 방법에 대한 지침입니다."
+            "reminderTag": "`{token}` - 사용자 메시지의 시스템 알림을 해석하는 방법에 대한 지침입니다.",
+            "diagramGuidance": "`{token}` - 웹 앱이 Mermaid 코드 블록을 다이어그램으로 표시한다는 것. Slack 및 다른 앱에서는 비어 있습니다."
           },
           "restoreTooltip": "기본값 복원",
           "saveButton": {
@@ -12187,6 +12188,12 @@
         },
         "manageSkills": {
           "label": "스킬 관리"
+        },
+        "placeholdersGroup": {
+          "label": "자리 표시자"
+        },
+        "placeholderRow": {
+          "description": "{description}: {value}"
         }
       },
       "microphoneButton": {
@@ -12298,6 +12305,12 @@
             "description": "승인이 필요한 모든 작업을 직접 승인합니다."
           }
         }
+      },
+      "placeholders": {
+        "currentDatetime": "오늘 날짜와 요일",
+        "citationGuidance": "검색 도구가 사실을 찾을 때의 인용 규칙",
+        "reminderTag": "시스템 알림을 읽는 방법",
+        "diagramGuidance": "웹 앱이 Mermaid 다이어그램을 표시한다는 것"
       }
     },
     "messages": {

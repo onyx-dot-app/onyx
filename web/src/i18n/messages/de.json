@@ -1466,7 +1466,8 @@
             "citationNote": "Nur enthalten, wenn Suchtools verwendet werden.",
             "currentDatetime": "`{token}` - Aktuelles Datum und Wochentag in einem lesbaren Format.",
             "intro": "Sie können die folgenden Platzhalter in Ihrem Prompt verwenden:",
-            "reminderTag": "`{token}` - Anweisungen zur Auslegung von System-Erinnerungen in Benutzernachrichten."
+            "reminderTag": "`{token}` - Anweisungen zur Auslegung von System-Erinnerungen in Benutzernachrichten.",
+            "diagramGuidance": "`{token}` - Dass die Web-App Mermaid-Codeblöcke als Diagramme anzeigt. Leer in Slack und anderen Apps."
           },
           "restoreTooltip": "Standard wiederherstellen",
           "saveButton": {
@@ -12187,6 +12188,12 @@
         },
         "manageSkills": {
           "label": "Skills verwalten"
+        },
+        "placeholdersGroup": {
+          "label": "Platzhalter"
+        },
+        "placeholderRow": {
+          "description": "{description}: {value}"
         }
       },
       "microphoneButton": {
@@ -12298,6 +12305,12 @@
             "description": "Sie genehmigen jede Aktion, die nachfragt."
           }
         }
+      },
+      "placeholders": {
+        "currentDatetime": "Heutiges Datum und Wochentag",
+        "citationGuidance": "Zitierregeln, wenn ein Such-Tool Fakten findet",
+        "reminderTag": "Wie Systemerinnerungen zu lesen sind",
+        "diagramGuidance": "Dass die Web-App Mermaid-Diagramme anzeigt"
       }
     },
     "messages": {

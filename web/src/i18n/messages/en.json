@@ -1466,7 +1466,8 @@
             "citationNote": "Only included when search tools are used.",
             "currentDatetime": "`{token}` - Current date and day of the week in a human-readable format.",
             "intro": "You can use the following placeholders in your prompt:",
-            "reminderTag": "`{token}` - Instructions for how to interpret system reminders in user messages."
+            "reminderTag": "`{token}` - Instructions for how to interpret system reminders in user messages.",
+            "diagramGuidance": "`{token}` - That the web app shows Mermaid code blocks as diagrams. Empty in Slack and other apps."
           },
           "restoreTooltip": "Restore default",
           "saveButton": {
@@ -12187,6 +12188,12 @@
         },
         "manageSkills": {
           "label": "Manage skills"
+        },
+        "placeholdersGroup": {
+          "label": "Placeholders"
+        },
+        "placeholderRow": {
+          "description": "{description}: {value}"
         }
       },
       "microphoneButton": {
@@ -12298,6 +12305,12 @@
             "description": "You approve each action that asks."
           }
         }
+      },
+      "placeholders": {
+        "currentDatetime": "Today's date and weekday",
+        "citationGuidance": "Citation rules, when a search tool finds facts",
+        "reminderTag": "How to read system reminders",
+        "diagramGuidance": "That the web app shows Mermaid diagrams"
       }
     },
     "messages": {

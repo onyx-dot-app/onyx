@@ -1,15 +1,20 @@
 import type { PlaceholderCheck } from "@/lib/richInputMarks";
+import type { PickerPlaceholder } from "@/lib/skills/picker";
 import { USER_PLACEHOLDERS } from "@/lib/agents/userPlaceholders";
 
 /** The tokens that the backend fills in a system prompt and in agent and
  * project instructions, as typed: `onyx/prompts/chat_prompts.py`
  * `*_REPLACEMENT_PAT`. */
-const SYSTEM_PLACEHOLDER_TOKENS: ReadonlySet<string> = new Set([
+const SYSTEM_PLACEHOLDERS = [
   "{{CURRENT_DATETIME}}",
   "{{CITATION_GUIDANCE}}",
   "{{REMINDER_TAG_DESCRIPTION}}",
   "{{DIAGRAM_GUIDANCE}}",
-]);
+] as const;
+export type SystemPlaceholder = (typeof SYSTEM_PLACEHOLDERS)[number];
+const SYSTEM_PLACEHOLDER_TOKENS: ReadonlySet<string> = new Set(
+  SYSTEM_PLACEHOLDERS
+);
 
 const USER_PLACEHOLDER_KEYS: ReadonlySet<string> = new Set(
   USER_PLACEHOLDERS.map((placeholder) => placeholder.key)
@@ -102,4 +107,31 @@ export function previewPlaceholder(
     return { kind: "value", value };
   }
   return { kind: "guidance" };
+}
+
+/** The `{{` menu entries of a prompt in `scope`: the user placeholders (agent
+ * scope) and the system ones, each with its value for the caller now. */
+export function placeholderEntries(
+  scope: PlaceholderScope,
+  values: Readonly<Record<string, string>> | undefined,
+  describe: Readonly<Record<SystemPlaceholder, string>>,
+  now: Date = new Date()
+): PickerPlaceholder[] {
+  const entry = (token: string, description: string): PickerPlaceholder => {
+    const preview = previewPlaceholder(token, values, now);
+    return {
+      kind: "placeholder",
+      token,
+      description,
+      value: preview?.kind === "value" ? preview.value : undefined,
+    };
+  };
+  return [
+    ...(scope === "agent"
+      ? USER_PLACEHOLDERS.map((placeholder) =>
+          entry(`{{user.${placeholder.key}}}`, placeholder.label)
+        )
+      : []),
+    ...SYSTEM_PLACEHOLDERS.map((token) => entry(token, describe[token])),
+  ];
 }

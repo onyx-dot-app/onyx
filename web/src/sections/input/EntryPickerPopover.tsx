@@ -190,9 +190,15 @@ function EntryPickerPopover({
             onSelect,
             onHover: setSelectedIndex,
             trigger,
+            withValue: (description: string, value: string) =>
+              t("entryPickerPopover.placeholderRow.description", {
+                description,
+                value,
+              }),
             groupLabels: {
               skills: t("entryPickerPopover.skillsGroup.label"),
               integrations: t("entryPickerPopover.integrationsGroup.label"),
+              placeholders: t("entryPickerPopover.placeholdersGroup.label"),
             },
           })}
         </Popover.Menu>
@@ -208,8 +214,10 @@ interface BuildMenuChildrenArgs {
   onSelect: (entry: PickerEntry) => void;
   onHover: (idx: number) => void;
   trigger: string;
+  /** A placeholder row's description with its value now, translated. */
+  withValue: (description: string, value: string) => string;
   /** Translated copy: this helper is not a component, so it cannot call `t`. */
-  groupLabels: { skills: string; integrations: string };
+  groupLabels: { skills: string; integrations: string; placeholders: string };
 }
 
 function buildMenuChildren({
@@ -218,6 +226,7 @@ function buildMenuChildren({
   onSelect,
   onHover,
   trigger,
+  withValue,
   groupLabels,
 }: BuildMenuChildrenArgs): ReactNode[] {
   // Groups must stay in `flattenSections` order — keyboard nav indexes into that
@@ -228,6 +237,11 @@ function buildMenuChildren({
       key: "integrations",
       label: groupLabels.integrations,
       entries: sections.integrations,
+    },
+    {
+      key: "placeholders",
+      label: groupLabels.placeholders,
+      entries: sections.placeholders ?? [],
     },
   ];
 
@@ -256,6 +270,18 @@ function buildMenuChildren({
             description={entry.description}
             source={entry.source ?? null}
             testId={`skill-picker-row-${entry.name}`}
+          />
+        ) : entry.kind === "placeholder" ? (
+          <EntryRow
+            key={pickerEntryKey(entry)}
+            {...rowProps}
+            title={entry.token}
+            description={
+              entry.value
+                ? withValue(entry.description, entry.value)
+                : entry.description
+            }
+            testId={`placeholder-picker-row-${entry.token}`}
           />
         ) : (
           <EntryRow

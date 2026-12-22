@@ -137,9 +137,12 @@
   user and system placeholders; admin system prompt: system only). On hover
   it marks the whole token (`data-placeholder-hover`) and sets a tooltip
   with its value for the caller now (`GET /api/user/placeholder-values`,
-  `previewPlaceholder`). Authors are not offered placeholders any more: the
-  model reads the user's details from the user details block, which goes
-  out even without the base prompt (`chat/prompt_utils.py:build_user_details_prompt`). Ctrl/Cmd+B, I, U and Shift+X
+  `previewPlaceholder`). Typing `{{` opens the placeholder menu
+  (`lib/chat/hooks.ts:usePlaceholderMenu`, a second `useEntryPicker` whose
+  entries come from `lib/agents/promptPlaceholders.ts:placeholderEntries`); a pick
+  inserts the token as text. Plain words also work: the model reads the
+  user's details from the user details block, which goes out even without
+  the base prompt (`chat/prompt_utils.py:build_user_details_prompt`). Ctrl/Cmd+B, I, U and Shift+X
   toggle delimiters around the selection. Shift+Enter in a list item starts
   the next item, from any number, and an empty item leaves the list, one
   level at a time. Tab and Shift+Tab move a list item one level in or out,

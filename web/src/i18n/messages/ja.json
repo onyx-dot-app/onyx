@@ -1466,7 +1466,8 @@
             "citationNote": "検索ツールを使用する場合にのみ含まれます。",
             "currentDatetime": "`{token}` - 人が読める形式の現在の日付と曜日です。",
             "intro": "プロンプトでは次のプレースホルダーを使用できます：",
-            "reminderTag": "`{token}` - ユーザーメッセージ内のシステムリマインダーを解釈する方法の指示です。"
+            "reminderTag": "`{token}` - ユーザーメッセージ内のシステムリマインダーを解釈する方法の指示です。",
+            "diagramGuidance": "`{token}` - Web アプリが Mermaid のコードブロックを図として表示すること。Slack などのアプリでは空です。"
           },
           "restoreTooltip": "既定値に戻す",
           "saveButton": {
@@ -12187,6 +12188,12 @@
         },
         "manageSkills": {
           "label": "スキルを管理"
+        },
+        "placeholdersGroup": {
+          "label": "プレースホルダー"
+        },
+        "placeholderRow": {
+          "description": "{description}：{value}"
         }
       },
       "microphoneButton": {
@@ -12298,6 +12305,12 @@
             "description": "承認が必要なアクションはすべてあなたが承認します。"
           }
         }
+      },
+      "placeholders": {
+        "currentDatetime": "今日の日付と曜日",
+        "citationGuidance": "検索ツールが事実を見つけたときの引用ルール",
+        "reminderTag": "システムリマインダーの読み方",
+        "diagramGuidance": "Web アプリが Mermaid 図を表示すること"
       }
     },
     "messages": {

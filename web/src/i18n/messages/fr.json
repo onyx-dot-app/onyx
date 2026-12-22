@@ -1466,7 +1466,8 @@
             "citationNote": "Inclus uniquement quand des outils de recherche sont utilisés.",
             "currentDatetime": "`{token}` - Date et jour de la semaine actuels, dans un format lisible.",
             "intro": "Vous pouvez utiliser les espaces réservés suivants dans votre prompt :",
-            "reminderTag": "`{token}` - Instructions sur la façon d'interpréter les rappels système dans les messages des utilisateurs."
+            "reminderTag": "`{token}` - Instructions sur la façon d'interpréter les rappels système dans les messages des utilisateurs.",
+            "diagramGuidance": "`{token}` - Que l’app web affiche les blocs de code Mermaid sous forme de diagrammes. Vide dans Slack et les autres apps."
           },
           "restoreTooltip": "Rétablir la valeur par défaut",
           "saveButton": {
@@ -12187,6 +12188,12 @@
         },
         "manageSkills": {
           "label": "Gérer les compétences"
+        },
+        "placeholdersGroup": {
+          "label": "Espaces réservés"
+        },
+        "placeholderRow": {
+          "description": "{description} : {value}"
         }
       },
       "microphoneButton": {
@@ -12298,6 +12305,12 @@
             "description": "Vous approuvez chaque action qui demande une approbation."
           }
         }
+      },
+      "placeholders": {
+        "currentDatetime": "Date et jour de la semaine",
+        "citationGuidance": "Règles de citation, quand un outil de recherche trouve des faits",
+        "reminderTag": "Comment lire les rappels système",
+        "diagramGuidance": "Que l’app web affiche les diagrammes Mermaid"
       }
     },
     "messages": {

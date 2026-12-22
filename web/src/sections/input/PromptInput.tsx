@@ -21,10 +21,11 @@ import { useContentEditable } from "@/hooks/useContentEditable";
 import { mentionKey, textMentions, wordMentions } from "@/lib/chat/mentions";
 import type { ComposedMention, Mention, PlacedMention } from "@/lib/chat/types";
 import { useIntegrationsById } from "@/lib/integrations/hooks";
-import { useMentionMenu } from "@/lib/chat/hooks";
+import { useMentionMenu, usePlaceholderMenu } from "@/lib/chat/hooks";
 import { setMentionTileWarning, tileMention } from "@/lib/richInputTile";
 import {
   placeholderCheck,
+  placeholderEntries,
   previewPlaceholder,
   type PlaceholderScope,
 } from "@/lib/agents/promptPlaceholders";
@@ -140,6 +141,24 @@ export default function PromptInput({
     insertMentionTile: editor.insertMentionTile,
     integrations,
     builtIns: true,
+  });
+  const tPlaceholders = useTranslations("chat.input.placeholders");
+  const placeholderList = useMemo(
+    () =>
+      placeholders
+        ? placeholderEntries(placeholders, placeholderValues, {
+            "{{CURRENT_DATETIME}}": tPlaceholders("currentDatetime"),
+            "{{CITATION_GUIDANCE}}": tPlaceholders("citationGuidance"),
+            "{{REMINDER_TAG_DESCRIPTION}}": tPlaceholders("reminderTag"),
+            "{{DIAGRAM_GUIDANCE}}": tPlaceholders("diagramGuidance"),
+          })
+        : [],
+    [placeholders, placeholderValues, tPlaceholders]
+  );
+  const placeholderMenu = usePlaceholderMenu({
+    placeholders: placeholderList,
+    deleteToken: editor.deleteToken,
+    insertText: editor.pasteText,
   });
   const [focused, setFocused] = useState(false);
   const t = useTranslations("chat.input.richTile.mentionTile");
@@ -351,6 +370,9 @@ export default function PromptInput({
         <RichPromptEditable
           editor={editor}
           menu={disabled ? undefined : menu}
+          placeholderMenu={
+            disabled || !placeholders ? undefined : placeholderMenu
+          }
           disabled={disabled}
           placeholder={placeholder}
           ariaLabel={ariaLabel ?? placeholder}

@@ -29,7 +29,11 @@ import {
 import { MAX_MENTIONS_PER_MESSAGE } from "@/lib/chat/types";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import type { CaretText } from "@/lib/contentEditable";
-import type { PickerEntry, PickerSections } from "@/lib/skills/picker";
+import type {
+  PickerEntry,
+  PickerPlaceholder,
+  PickerSections,
+} from "@/lib/skills/picker";
 import {
   useChatSkills,
   useEntryPicker,
@@ -2287,6 +2291,7 @@ export function useMentionMenu({
   }, [all, mentions]);
   const onSelect = useCallback(
     (entry: PickerEntry, token: CaretText) => {
+      if (entry.kind === "placeholder") return;
       insertMentionTile(
         entry.kind === "skill"
           ? { type: "skill", name: entry.name }
@@ -2311,5 +2316,59 @@ export function useMentionMenu({
     entries: all,
     onInputFocus: chatSkills.onInputFocus,
     skillsLoaded: chatSkills.loaded,
+  };
+}
+
+interface UsePlaceholderMenuOptions {
+  /** The placeholders that the prompt fills in, with their values now. */
+  placeholders: readonly PickerPlaceholder[];
+  deleteToken: (token: CaretText) => boolean;
+  insertText: (text: string) => void;
+}
+
+/** The `{{` menu of a prompt input: the placeholders that the prompt fills
+ * in. A pick replaces the typed `{{query` with the whole token, as text. */
+export function usePlaceholderMenu({
+  placeholders,
+  deleteToken,
+  insertText,
+}: UsePlaceholderMenuOptions): UseEntryPickerResult {
+  const entries = useMemo(
+    (): PickerSections => ({
+      skills: [],
+      integrations: [],
+      placeholders: [...placeholders],
+    }),
+    [placeholders]
+  );
+  const onSelect = useCallback(
+    (entry: PickerEntry, token: CaretText) => {
+      if (entry.kind !== "placeholder" || !deleteToken(token)) return;
+      insertText(entry.token);
+    },
+    [deleteToken, insertText]
+  );
+  return useEntryPicker({
+    trigger: PLACEHOLDER_TRIGGER,
+    entries,
+    filter: filterPlaceholderEntries,
+    onSelect,
+  });
+}
+
+const PLACEHOLDER_TRIGGER = "{{";
+
+/** The placeholders whose name holds the query, ignoring case. */
+function filterPlaceholderEntries(
+  sections: PickerSections,
+  query: string
+): PickerSections {
+  const wanted = query.replace(/[{}\s]/g, "").toLowerCase();
+  return {
+    skills: [],
+    integrations: [],
+    placeholders: (sections.placeholders ?? []).filter((entry) =>
+      entry.token.toLowerCase().includes(wanted)
+    ),
   };
 }
