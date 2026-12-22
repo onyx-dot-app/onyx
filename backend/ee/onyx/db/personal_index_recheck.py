@@ -258,6 +258,53 @@ def get_personal_only_document_ids(
     return personal - shared
 
 
+def _window_user_pair_exists(user_id: UUID) -> ColumnElement[bool]:
+    """The user has a user pair on ConnectorCredentialPair.connector_id that
+    is in its window before the first listing: it may grant (not DELETING),
+    is not hidden from chat, and has no successful listing yet."""
+    user_pair = aliased(ConnectorCredentialPair)
+    user_credential = aliased(Credential)
+    return (
+        select(1)
+        .select_from(user_pair)
+        .join(user_credential, user_credential.id == user_pair.credential_id)
+        .where(
+            user_pair.connector_id == ConnectorCredentialPair.connector_id,
+            user_pair.role == CCPairRole.USER,
+            user_credential.user_id == user_id,
+            user_pair.status != ConnectorCredentialPairStatus.DELETING,
+            user_pair.hidden_from_chat.is_(False),
+            user_pair.last_successful_index_time.is_(None),
+        )
+        .exists()
+    )
+
+
+def get_window_content_pair_ids(
+    db_session: Session,
+    user_id: UUID,
+    connector_ids: Collection[int] | None = None,
+) -> dict[int, int]:
+    """Personal index, stack B: connector id -> content pair id, for each
+    template where the user's user pair has not finished its first listing.
+    Every document of such a content pair is a candidate for the user until
+    then: the index query returns it and the re-check asks the source.
+    Only content pairs that may grant (personal_index_granting_clause). With
+    ``connector_ids``, only those connectors."""
+    stmt = select(
+        ConnectorCredentialPair.connector_id, ConnectorCredentialPair.id
+    ).where(
+        ConnectorCredentialPair.role == CCPairRole.CONTENT,
+        personal_index_granting_clause(),
+        _window_user_pair_exists(user_id),
+    )
+    if connector_ids is not None:
+        if not connector_ids:
+            return {}
+        stmt = stmt.where(ConnectorCredentialPair.connector_id.in_(list(connector_ids)))
+    return dict(db_session.execute(stmt).tuples().all())
+
+
 def get_connectors_for_recheck(
     db_session: Session, connector_ids: Collection[int]
 ) -> dict[int, Connector]:
