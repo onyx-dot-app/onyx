@@ -301,3 +301,23 @@ def test_answer_continues_when_the_card_update_fails(dm: _Dm) -> None:
     )
 
     assert "done" in _posted_text(continued)
+
+
+def test_a_deactivated_owners_reply_does_not_answer(dm: _Dm) -> None:
+    asked = _slack_client()
+    assert _send(dm, asked, "Email the team", dm.thread_ts) is False
+    value = _option_buttons(asked)[0].value
+    assert value is not None
+    question_request_id = UUID(value.rsplit(":", 1)[0])
+
+    with get_session_with_current_tenant() as session:
+        session.get_one(User, dm.owner.id).is_active = False
+        session.commit()
+    try:
+        _send(dm, _slack_client(), "Just my manager", "1800000000.000002")
+    finally:
+        with get_session_with_current_tenant() as session:
+            session.get_one(User, dm.owner.id).is_active = True
+            session.commit()
+
+    assert _question(question_request_id).outcome is None

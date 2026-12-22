@@ -441,6 +441,15 @@ class ApprovalDecisionResponse(BaseModel):
     continuation: CurrentStreamInfo | None = None
 
 
+class AnsweredQuestions(BaseModel):
+    """What one saved answer ended: the questions that it answered, in the
+    response that they hold up."""
+
+    chat_session_id: UUID
+    response_id: int
+    answered_question_request_ids: list[UUID]
+
+
 class ChatQuestionAnswersRequest(BaseModel):
     """The user's answers to a question request's questions, from its card, or
     a message that the user typed in the chat instead, which answers the

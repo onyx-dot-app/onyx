@@ -55,17 +55,20 @@ ONLY_ASKER_CAN_APPROVE = "Only the person who asked can approve this."
 ALREADY_DECIDED = "This request was already decided or no longer waits."
 
 
+def may_answer(user: User | None) -> bool:
+    """The same check as the decision and answer routes: an active user who
+    may chat."""
+    return (
+        user is not None
+        and user.is_active
+        and has_permission(user, Permission.WRITE_CHAT) is PermissionAuthority.GLOBAL
+    )
+
+
 def slack_chat_user(db_session: Session, email: str | None) -> User | None:
-    """The Onyx user of a Slack click, if they may answer: the same check as
-    the decision routes, an active user who may chat."""
+    """The Onyx user of a Slack click, if they may answer."""
     user = get_user_by_email(email, db_session) if email else None
-    if (
-        user is None
-        or not user.is_active
-        or has_permission(user, Permission.WRITE_CHAT) is not PermissionAuthority.GLOBAL
-    ):
-        return None
-    return user
+    return user if may_answer(user) else None
 
 
 def decide_slack_approval(

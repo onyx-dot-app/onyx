@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from pydantic import BaseModel, JsonValue
+from pydantic import JsonValue
 from sqlalchemy.orm import Session
 
 from onyx.browser_extension.relay import connected_installations, end_grant
@@ -29,19 +29,16 @@ from onyx.db.question_request import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.microvm.availability import browser_tools_available, sandbox_tools_available
-from onyx.server.query_and_chat.models import ChatQuestionAnswersRequest
+from onyx.server.query_and_chat.models import (
+    AnsweredQuestions,
+    ChatQuestionAnswersRequest,
+)
 from onyx.server.settings.store import load_browser_enabled
 from onyx.tools.tool_implementations.mcp.elicitation import elicitation_content
 from onyx.tools.tool_implementations.question.models import SWITCH_LABEL
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.utils.postgres_sanitization import sanitize_string
 from shared_configs.contextvars import get_current_tenant_id
-
-
-class AnsweredQuestions(BaseModel):
-    chat_session_id: UUID
-    response_id: int
-    answered_question_request_ids: list[UUID]
 
 
 def answer_questions__no_commit(

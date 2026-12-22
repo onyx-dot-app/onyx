@@ -18,6 +18,7 @@ from onyx.onyxbot.slack.blocks import build_tool_question_blocks
 from onyx.onyxbot.slack.formatting import escape_slack_specials
 from onyx.onyxbot.slack.handlers.handle_tool_approval import (
     card_thread,
+    may_answer,
     slack_chat_user,
     start_card_delivery,
 )
@@ -27,11 +28,11 @@ from onyx.onyxbot.slack.utils import (
     bot_user_info_fetcher,
     respond_in_thread_or_channel,
 )
-from onyx.server.query_and_chat.models import ChatQuestionAnswersRequest
-from onyx.server.query_and_chat.question_answers import (
+from onyx.server.query_and_chat.models import (
     AnsweredQuestions,
-    answer_questions__no_commit,
+    ChatQuestionAnswersRequest,
 )
+from onyx.server.query_and_chat.question_answers import answer_questions__no_commit
 from onyx.server.query_and_chat.streaming_models import ToolQuestionRequest
 from onyx.tools.tool_implementations.question.models import ToolQuestionAnswer
 from onyx.utils.logger import setup_logger
@@ -93,7 +94,7 @@ def answer_with_reply(
             db_session, chat_session_id, user_id
         )
         user = fetch_user_by_id(db_session, user_id)
-        if question_request_id is None or user is None:
+        if question_request_id is None or user is None or not may_answer(user):
             return None
         try:
             answered = answer_questions__no_commit(
