@@ -306,16 +306,36 @@ def _open_error_counts(
         db_session,
         [latest[cc_pair.id].id for cc_pair in cc_pairs if cc_pair.id in latest],
     )
-    open_runs = count_runs_by_pair(
-        db_session,
-        _OPEN_ERROR_RUN_KINDS,
-        open_level_filters(
-            CCPairRunsResolveMatchingRequest(),
-            [cc_pair.id for cc_pair in cc_pairs],
-            None,
-            _shared_group_sync_sources(),
-        ),
+    shared_sources = _shared_group_sync_sources()
+    filters = open_level_filters(
+        CCPairRunsResolveMatchingRequest(),
+        [cc_pair.id for cc_pair in cc_pairs],
+        None,
+        shared_sources,
     )
+    open_runs = count_runs_by_pair(db_session, _OPEN_ERROR_RUN_KINDS, filters)
+    shared_group_extra: dict[int, int] = {}
+    perm_shared_pairs = [
+        cc_pair
+        for cc_pair in cc_pairs
+        if cc_pair.access_type.is_perm_synced()
+        and cc_pair.connector.source in shared_sources
+    ]
+    if perm_shared_pairs:
+        group_runs = count_runs_by_pair(
+            db_session, [CCPairRunKind.GROUP_SYNC], filters
+        )
+        pair_source = {cc_pair.id: cc_pair.connector.source for cc_pair in cc_pairs}
+        source_totals: dict[DocumentSource, int] = {}
+        for pair_id, run_count in group_runs.items():
+            src = pair_source.get(pair_id)
+            if src is not None and src in shared_sources:
+                source_totals[src] = source_totals.get(src, 0) + run_count
+        for cc_pair in perm_shared_pairs:
+            total_for_source = source_totals.get(cc_pair.connector.source, 0)
+            missing = total_for_source - group_runs[cc_pair.id]
+            if missing > 0:
+                shared_group_extra[cc_pair.id] = missing
     counts: dict[int, tuple[OpenErrorCounts, int]] = {}
     for cc_pair in cc_pairs:
         attempt = latest.get(cc_pair.id)
@@ -324,7 +344,12 @@ def _open_error_counts(
             if attempt is None
             else attempt_counts.get(attempt.id, OpenErrorCounts())
         )
-        counts[cc_pair.id] = (open_errors, open_errors.total + open_runs[cc_pair.id])
+        counts[cc_pair.id] = (
+            open_errors,
+            open_errors.total
+            + open_runs[cc_pair.id]
+            + shared_group_extra.get(cc_pair.id, 0),
+        )
     return counts
 
 
