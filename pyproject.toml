@@ -415,8 +415,6 @@ known-first-party = ["onyx", "ee", "tests", "shared_configs", "model_server"]
 # A deliberate exception goes on the line: `# noqa: S101 - <reason>`.
 # Scope the assert, timeout, datetime, and dataclass checks to application code.
 "!backend/{onyx,ee,shared_configs,model_server}/**" = ["S101", "S113", "DTZ", "TID251"]
-# pytest files that live in the application tree.
-"backend/onyx/connectors/salesforce/shelve_stuff/*test_salesforce_shelves.py" = ["S101"]
 # Vendored skill scripts; they run in the sandbox, not in the backend.
 "backend/onyx/skills/builtin/pptx/**" = ["S101"]
 # Vendored sandbox scripts use stdlib dataclasses.
