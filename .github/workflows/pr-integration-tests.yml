@@ -286,24 +286,28 @@ jobs:
           # use the mock LLM server. Its job gets the provider keys and runs
           # with its own api_server.
           real_llm_dirs="gateway_clients"
-          declare -A splits=([indexing]=5 [reindex_port]=6)
+          declare -A splits=([indexing]=3 [reindex_port]=4)
           # The other suites run as one pool, and the code mode suites as a
           # second pool. pytest-split cuts each pool into jobs of equal
-          # duration with backend/tests/integration/.test_durations.
-          pool_jobs=45
+          # duration with backend/tests/integration/.test_durations. A pool
+          # keeps the test order, because many modules share a slow module
+          # fixture. The solo suites in `splits` have no module fixtures, so
+          # they use least_duration, which fills the jobs evenly.
+          pool_jobs=34
           code_mode_pool_jobs=6
 
           all_dirs=""
           # Args: job name, pytest paths, job count, code mode, real LLM
-          # (default false).
+          # (default false), pytest-split algorithm.
           add_jobs() {
             local real_llm="${5:-false}"
+            local algorithm="${6:-duration_based_chunks}"
             if [ "$3" -eq 1 ]; then
               all_dirs="$all_dirs{\"path\":\"$2\",\"name\":\"$1\",\"code_mode\":$4,\"real_llm\":$real_llm},"
               return
             fi
             for group in $(seq 1 "$3"); do
-              all_dirs="$all_dirs{\"path\":\"$2\",\"name\":\"$1-$group\",\"splits\":$3,\"group\":$group,\"code_mode\":$4,\"real_llm\":$real_llm},"
+              all_dirs="$all_dirs{\"path\":\"$2\",\"name\":\"$1-$group\",\"splits\":$3,\"group\":$group,\"algorithm\":\"$algorithm\",\"code_mode\":$4,\"real_llm\":$real_llm},"
             done
           }
 
@@ -314,7 +318,7 @@ jobs:
               if [[ " $real_llm_dirs " == *" $dir "* ]]; then
                 real_llm=true
               fi
-              add_jobs "tests-$dir" "tests/integration/tests/$dir" "${splits[$dir]:-1}" false "$real_llm"
+              add_jobs "tests-$dir" "tests/integration/tests/$dir" "${splits[$dir]:-1}" false "$real_llm" least_duration
             else
               pool="$pool tests/integration/tests/$dir"
             fi
@@ -665,7 +669,7 @@ jobs:
             if [ "${{ matrix.test-dir.code_mode }}" != "true" ]; then
               DURATIONS="$DURATIONS --store-durations --clean-durations"
             fi
-            RUN_CMD="uv run --no-sync pytest -v --durations=5 --tb=short -rs ${{ matrix.test-dir.path }} ${{ matrix.test-dir.splits && format('--splits {0} --group {1}', matrix.test-dir.splits, matrix.test-dir.group) || '' }} $DURATIONS"
+            RUN_CMD="uv run --no-sync pytest -v --durations=5 --tb=short -rs ${{ matrix.test-dir.path }} ${{ matrix.test-dir.splits && format('--splits {0} --group {1} --splitting-algorithm {2}', matrix.test-dir.splits, matrix.test-dir.group, matrix.test-dir.algorithm) || '' }} $DURATIONS"
             if [ "${{ matrix.test-dir.real_llm }}" = "true" ]; then
               GATEWAY_CLIENTS_STRICT="true"
               RUN_CMD="bash tests/integration/tests/gateway_clients/run_with_server.sh"
