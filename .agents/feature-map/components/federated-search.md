@@ -210,7 +210,9 @@ both.
   narrow by `exclude_channels`. With a channel list, the query leaves out an
   excluded channel that the list names. Results
   outside the configured channels are still dropped, but only after Slack has
-  applied the message limit, so a search can return fewer results. With
+  applied the message limit, so a search can return fewer results. A Slack
+  message URL in the question skips this check: `_fetch_thread_from_url` can
+  return a thread from an excluded channel. With
   `search_all_channels`, a web user's token returns every channel type that the
   token can read. With a channel list, `is_match_in_channel_scope` still
   applies `include_dm` and `include_group_dm`. The registry path
