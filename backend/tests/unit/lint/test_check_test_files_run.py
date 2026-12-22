@@ -1,3 +1,5 @@
+import re
+import shutil
 from pathlib import Path
 
 import pytest
@@ -26,6 +28,7 @@ def repo(tmp_path: Path) -> Path:
     (tmp_path / "web").mkdir()
     (tmp_path / "web/jest.config.js").write_text(
         '        "**/src/lib/**/*.test.ts",\n        // "**/src/off/**/*.test.ts",\n'
+        '        "x", // "**/src/trailing/**/*.test.ts",\n'
     )
     (tmp_path / "runners.toml").write_text(_CONFIG)
     return tmp_path
@@ -53,6 +56,7 @@ def test_selected_and_excused_files_pass(repo: Path) -> None:
         "other/test_a.py",
         "web/src/lib/a.test.tsx",
         "web/src/off/a.test.ts",
+        "web/src/trailing/a.test.ts",
         ".github/scripts/test_unnamed.py",
         ".github/scripts/test-unnamed.sh",
         "module/tests/module.tftest.hcl",
@@ -67,7 +71,10 @@ def test_stale_excuse_fails(repo: Path) -> None:
     assert _check(repo) == ["Remove the stale not_run entry: manual/"]
 
 
-@pytest.mark.parametrize("step", ["run: pytest elsewhere\n", "# run: pytest suite\n"])
+@pytest.mark.parametrize(
+    "step",
+    ["run: pytest elsewhere\n", "# run: pytest suite\n", "run: true # pytest suite\n"],
+)
 def test_removed_ci_command_fails(repo: Path, step: str) -> None:
     (repo / ".github/workflows/suite.yml").write_text(step)
     assert _check(repo, _MANUAL) == [
@@ -81,3 +88,31 @@ def test_web_tests_need_the_jest_step(repo: Path) -> None:
     )
     file = "web/src/lib/a.test.ts"
     assert _check(repo, _MANUAL, file) == [f"{file}: no CI job runs this test file"]
+
+
+@pytest.mark.parametrize(
+    ("workflow", "step"),
+    [
+        ("pr-database-tests.yml", "Run pytest-alembic tests"),
+        ("pr-database-tests.yml", "Run Database Tests"),
+        ("pr-python-connector-tests.yml", "Run HubSpot Connector Tests"),
+        ("pr-python-connector-tests.yml", "Run Zoom Connector Tests"),
+    ],
+)
+def test_ignore_arguments_do_not_stand_in_for_a_removed_step(
+    tmp_path: Path, workflow: str, step: str
+) -> None:
+    root = Path(__file__).resolve().parents[4]
+    shutil.copytree(root / ".github/workflows", tmp_path / ".github/workflows")
+    (tmp_path / "web").mkdir()
+    for name in ("web/jest.config.js", ".pre-commit-config.yaml"):
+        shutil.copy(root / name, tmp_path / name)
+    path = tmp_path / ".github/workflows" / workflow
+    text, removed = re.subn(
+        rf"      - name: {step}\n(?:(?!      - ).*\n)*", "", path.read_text()
+    )
+    assert removed == 1
+    path.write_text(text)
+
+    errors = check(tmp_path, root / "backend/lint/test_runners.toml", [])
+    assert [error for error in errors if "no longer contains" in error]

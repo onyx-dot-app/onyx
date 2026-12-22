@@ -3,20 +3,26 @@
 
 # `files` is a regex for the start of a test file path. `text` is the part of
 # the CI file `ci` that selects those files. The check fails when it is gone. It
-# ignores comment lines and compares text with each run of whitespace as a space.
+# ignores comments and compares text with each run of whitespace as a space.
 runners = [
   { files = '\.agents/tests/', ci = ".github/workflows/pr-agent-tooling-tests.yml", text = "auto .agents/tests" },
   { files = 'backend/tests/unit/', ci = ".github/workflows/pr-python-tests.yml", text = "auto backend/tests/unit" },
   { files = 'backend/tests/external_dependency_unit/[^/]+/', ci = ".github/workflows/pr-external-dependency-unit-tests.yml", text = 'find "$root" -mindepth 1 -maxdepth 1 -type d' },
   { files = 'backend/tests/integration/tests/(?!(mcp|no_vectordb|migrations|gateway_clients|reindex_port)/)[^/]+/', ci = ".github/workflows/pr-integration-tests.yml", text = '! -name "mcp" ! -name "no_vectordb" ! -name "migrations" ! -name "gateway_clients" ! -name "reindex_port" -exec' },
   { files = 'backend/tests/integration/tests/no_vectordb/', ci = ".github/workflows/pr-integration-tests.yml", text = "-rs tests/integration/tests/no_vectordb" },
-  { files = 'backend/tests/integration/tests/migrations/', ci = ".github/workflows/pr-database-tests.yml", text = "test_alembic_tenants.py tests/integration/tests/migrations/" },
+  { files = 'backend/tests/integration/tests/migrations/test_alembic_(main|tenants)\.py$', ci = ".github/workflows/pr-database-tests.yml", text = "pytest --durations=10 tests/integration/tests/migrations/test_alembic_main.py tests/integration/tests/migrations/test_alembic_tenants.py" },
+  { files = 'backend/tests/integration/tests/migrations/(?!test_alembic_(main|tenants)\.py$)', ci = ".github/workflows/pr-database-tests.yml", text = "--ignore=tests/integration/tests/migrations/test_alembic_tenants.py tests/integration/tests/migrations/" },
   { files = 'backend/tests/integration/tests/gateway_clients/', ci = ".github/workflows/pr-integration-tests.yml", text = 'tests_dirs="$tests_dirs gateway_clients"' },
   { files = 'backend/tests/integration/tests/reindex_port/', ci = ".github/workflows/pr-integration-tests.yml", text = 'tests_dirs="$tests_dirs reindex_port"' },
   { files = 'backend/tests/integration/connector_job_tests/[^/]+/', ci = ".github/workflows/pr-integration-tests.yml", text = "find backend/tests/integration/connector_job_tests -mindepth 1" },
   { files = 'backend/tests/integration/multitenant_tests/', ci = ".github/workflows/pr-integration-tests.yml", text = "tests/integration/multitenant_tests" },
   { files = 'backend/tests/integration/playground_tests/', ci = ".github/workflows/pr-integration-tests.yml", text = "tests/integration/playground_tests" },
-  { files = 'backend/tests/daily/connectors/(?!coda/)', ci = ".github/workflows/pr-python-connector-tests.yml", text = "--ignore backend/tests/daily/connectors/coda" },
+  { files = 'backend/tests/daily/connectors/(?!(hubspot|salesforce|github|coda|egnyte|zoom)/)', ci = ".github/workflows/pr-python-connector-tests.yml", text = '\ backend/tests/daily/connectors \ --ignore backend/tests/daily/connectors/hubspot \ --ignore backend/tests/daily/connectors/salesforce \ --ignore backend/tests/daily/connectors/github \ --ignore backend/tests/daily/connectors/coda \ --ignore backend/tests/daily/connectors/egnyte \ --ignore backend/tests/daily/connectors/zoom' },
+  { files = 'backend/tests/daily/connectors/hubspot/', ci = ".github/workflows/pr-python-connector-tests.yml", text = '\ backend/tests/daily/connectors/hubspot' },
+  { files = 'backend/tests/daily/connectors/salesforce/', ci = ".github/workflows/pr-python-connector-tests.yml", text = '\ backend/tests/daily/connectors/salesforce' },
+  { files = 'backend/tests/daily/connectors/github/', ci = ".github/workflows/pr-python-connector-tests.yml", text = '\ backend/tests/daily/connectors/github' },
+  { files = 'backend/tests/daily/connectors/egnyte/', ci = ".github/workflows/pr-python-connector-tests.yml", text = '\ backend/tests/daily/connectors/egnyte' },
+  { files = 'backend/tests/daily/connectors/zoom/', ci = ".github/workflows/pr-python-connector-tests.yml", text = '\ backend/tests/daily/connectors/zoom' },
   { files = 'backend/tests/daily/embedding/', ci = ".github/workflows/pr-python-model-tests.yml", text = "--ff backend/tests/daily/embedding" },
   { files = 'backend/tests/evals/connector_filter_eval/test_filter_extraction_regression\.py$', ci = ".github/workflows/pr-connector-filter-eval.yml", text = "backend/tests/evals/connector_filter_eval/test_filter_extraction_regression.py" },
   { files = 'backend/tests/airgap/test_default_model_server_embeddings_are_finite\.py$', ci = ".github/workflows/pr-playwright-tests.yml", text = "< ../../backend/tests/airgap/test_default_model_server_embeddings_are_finite.py" },
@@ -37,7 +43,6 @@ runners = [
 'backend/tests/api/' = "Dead suite, to delete."
 'backend/tests/daily/connectors/coda/' = "The connector job ignores it. To run or delete."
 'backend/tests/daily/targeted_reindex/' = "No job selects it. To run or delete."
-'backend/tests/external_dependency_unit/[^/]+$' = "The job selects only directories. To move."
 'backend/tests/integration/common_utils/' = "Helper modules that contain no tests."
 'backend/tests/integration/tests/mcp/' = "The integration matrix excludes it. To run."
 'backend/tests/manual/' = "Manual checks against live embedding providers."

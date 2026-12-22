@@ -14,6 +14,8 @@ _TEST_FILE = re.compile(
     r"(^|/)test_[^/]*\.py$|(^|/)tests/(.*/)?[^/]*_test\.py$|_test\.go$|\.tftest\.hcl$"
     r"|\.(test|spec)\.[cm]?[jt]sx?$|(^|/)test[-_][^/]*\.sh$"
 )
+# A comment line or a trailing comment, but not the "//" of a URL.
+_COMMENT = re.compile(r"(?:^|(?<=\s))(?:#|//).*", re.MULTILINE)
 # A web Jest testMatch line, such as "**/src/lib/**/*.test.ts".
 _JEST_MATCH = re.compile(r'"\*\*/([^"*]+/)\*\*/\*(\.test\.tsx?)"')
 _WEB_JEST_COMMAND = "working-directory: ./web run: bun run test"
@@ -25,10 +27,9 @@ _SCRIPT_TEST = re.compile(
 
 
 def _active_text(file: Path) -> str:
-    """The file without comment lines, with each run of whitespace as a space."""
-    lines = file.read_text(encoding="utf-8").splitlines()
-    active = [line for line in lines if not line.lstrip().startswith(("#", "//"))]
-    return " ".join(" ".join(active).split())
+    """The file without comments, with each run of whitespace as a space."""
+    active = _COMMENT.sub("", file.read_text(encoding="utf-8"))
+    return " ".join(active.split())
 
 
 def _patterns_from_ci(root: Path) -> list[str]:
