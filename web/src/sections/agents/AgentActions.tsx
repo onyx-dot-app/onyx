@@ -36,7 +36,7 @@ export function useAgentActions(agent: MinimalAgent) {
   const pinned = pinnedAgents.some(
     (pinnedAgent) => pinnedAgent.id === agent.id
   );
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const shareModal = useCreateModal();
 
   // A failed pin write reverts the pin; say so rather than fail silently.
@@ -82,7 +82,7 @@ export function useAgentActions(agent: MinimalAgent) {
       : null,
     share: can(agent, "share") ? () => shareModal.toggle(true) : null,
     stats:
-      can(agent, "view_stats") && businessTier
+      can(agent, "view_stats") && enterpriseTier
         ? action("stats", SvgBarChart, t("card.viewStats.tooltip"), () =>
             navigation.go(`/ee/agents/stats/${agent.id}`)
           )
