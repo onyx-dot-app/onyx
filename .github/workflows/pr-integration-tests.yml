@@ -136,7 +136,8 @@ jobs:
               - 'backend/tests/integration/tests/gateway_clients/**'
             # The live connector suites call real third-party APIs, so they are
             # slow and share rate limits across all CI runs. PRs run each one
-            # only for related changes. Main and tag runs include all of them.
+            # only for related changes. Main runs leave out the slowest ones (see
+            # the "Pick live connector suites" step).
             connector_shared: &connector_shared
               - 'backend/onyx/connectors/*.py'
               - 'backend/onyx/connectors/capability_checks/**'
@@ -209,8 +210,14 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           FILTER_OUTPUTS: ${{ toJSON(steps.filter.outputs) }}
+          IS_MAIN_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: |
           skipped=""
+          # These suites are the slowest jobs of a main run.
+          # The daily run and tag runs always include them.
+          if [[ "$IS_MAIN_PUSH" == "true" ]]; then
+            skipped="azure_datalake onedrive"
+          fi
           if [[ "$EVENT_NAME" == "pull_request" ]]; then
             for suite in azure_datalake github jira onedrive sharepoint slack; do
               if [[ "$(jq -r --arg suite "$suite" '.[$suite] // "false"' <<< "$FILTER_OUTPUTS")" != "true" ]]; then
@@ -265,7 +272,7 @@ jobs:
           # The daily run covers only the suites that PRs skip by default.
           if [[ "$EVENT_NAME" == "schedule" || "$EVENT_NAME" == "workflow_dispatch" ]]; then
             tests_dirs="reindex_port"
-            connector_dirs="$daily_connector_dirs"
+            connector_dirs="$daily_connector_dirs azure_datalake onedrive"
             code_mode_dirs=""
           fi
 
