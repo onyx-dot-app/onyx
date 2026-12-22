@@ -7228,6 +7228,13 @@
     },
     "scim": {
       "card": {
+        "baseUrl": {
+          "copy": {
+            "tooltip": "نسخ عنوان URL الأساسي لـ SCIM"
+          },
+          "description": "أدخل هذا العنوان في إعدادات SCIM لدى موفر الهوية.",
+          "title": "عنوان URL الأساسي لـ SCIM"
+        },
         "connected": {
           "label": "متصل"
         },

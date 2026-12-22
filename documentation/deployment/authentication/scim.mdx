@@ -35,7 +35,7 @@ To replace the token, click **Regenerate Token**. The old token stops working at
 
 Use these values in the identity provider's SCIM settings:
 
-- **Base URL / Tenant URL**: `https://<your-onyx-domain>/scim/v2`
+- **Base URL / Tenant URL**: `https://<your-onyx-domain>/scim/v2`. Copy it from **SCIM Base URL** at **Admin Panel > Permissions > SCIM**.
 - **Authentication**: Bearer token (Okta: **HTTP Header**; Entra ID: **Secret Token**), with the token from the previous step.
 - **Unique identifier**: `userName` (email).
 
