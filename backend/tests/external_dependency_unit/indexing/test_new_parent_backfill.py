@@ -166,6 +166,7 @@ def _persist(
         connector_id=pair.cc_pair.connector_id,
         credential_id=pair.cc_pair.credential_id,
         new_parent_backfill=backfill,
+        claim_only=False,
     )
 
 

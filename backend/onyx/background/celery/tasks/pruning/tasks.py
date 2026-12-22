@@ -62,6 +62,7 @@ from onyx.db.document import (
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     AccessType,
+    CCPairRole,
     ConnectorCredentialPairStatus,
     SyncStatus,
     SyncType,
@@ -719,6 +720,9 @@ def connector_pruning_generator_task(
             connector_source = cc_pair.connector.source
             connector_type = connector_source.value
             is_connector_public = cc_pair.access_type == AccessType.PUBLIC
+            # A user's listing sees only part of the tree: it adds claims and
+            # never moves a stored node or document.
+            claim_only = cc_pair.role == CCPairRole.USER
             # A scheduled prune also removes documents older than the indexing
             # start, where the listing can filter by it. Same conversion as
             # the indexing run.
@@ -807,6 +811,7 @@ def connector_pruning_generator_task(
                     connector_id=connector_id,
                     credential_id=credential_id,
                     is_connector_public=is_connector_public,
+                    claim_only=claim_only,
                     commit=False,
                     new_parent_backfill=new_parent_backfill,
                 )
@@ -829,12 +834,13 @@ def connector_pruning_generator_task(
 
             # Resolve parent_hierarchy_raw_node_id → parent_hierarchy_node_id
             # and bulk-update documents, mirroring the docfetching resolution
-            _resolve_and_update_document_parents(
-                db_session=db_session,
-                redis_client=redis_client,
-                source=source,
-                raw_id_to_parent=all_connector_doc_ids,
-            )
+            if not claim_only:
+                _resolve_and_update_document_parents(
+                    db_session=db_session,
+                    redis_client=redis_client,
+                    source=source,
+                    raw_id_to_parent=all_connector_doc_ids,
+                )
 
             # Backfill source creation time collected during enumeration.
             backfill_docs_created_at__no_commit(
