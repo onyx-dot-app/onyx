@@ -2279,7 +2279,7 @@ def _compact_context(
             previous,
             budget,
             partial(count_tokens, cached_counts=run._token_counts),
-            request_size=original_size,
+            request_for=partial(prepared.generation_request, tools=tools),
             input_start=input_start,
         )
         if size is None or size * scale > tier:

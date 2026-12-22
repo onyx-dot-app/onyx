@@ -603,26 +603,21 @@ def compacted_size(
     budget: ContextBudget,
     token_counter: Callable[[str], int],
     *,
-    request_size: int,
+    request_for: Callable[[list[Message]], GenerationRequest],
     input_start: int | None = None,
 ) -> int | None:
-    """The estimated size of a request of `request_size` tokens after
-    compaction: the request's working messages become those that the new
-    cutoff keeps, with a summary that replaces any previous one. None when
-    no history can be summarized."""
+    """The estimated size of the request after compaction: `request_for`
+    builds it, through the same assembly as the current request, from the
+    messages that the new cutoff keeps, and a summary replaces any previous
+    one. None when no history can be summarized."""
     try:
         _, cutoff = compaction_range(
             history, previous, budget, token_counter, input_start=input_start
         )
     except ContextLimitError:
         return None
-
-    def size(messages: list[Message]) -> int:
-        return sum(message_tokens(message, token_counter) for message in messages)
-
-    current = working_messages(history, previous, input_start=input_start)
     kept = messages_after_compaction(history, cutoff, summary="")
-    return request_size - size(current) + size(kept) + budget.summary
+    return request_tokens(request_for(kept), token_counter) + budget.summary
 
 
 def _last_output(messages: Sequence[Message]) -> int | None:

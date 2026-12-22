@@ -2223,8 +2223,8 @@ def test_a_chat_does_not_compact_when_the_summary_cannot_reach_below_the_tier() 
 SMALL_TAIL = ContextBudget(input_limit=LIMIT, trigger=LIMIT, recent=1000, summary=2048)
 
 
-def _size(messages: list[Message]) -> int:
-    return sum(message_tokens(message, count_tokens) for message in messages)
+def _request(messages: list[Message]) -> GenerationRequest:
+    return GenerationRequest(messages=messages)
 
 
 def test_the_compacted_size_keeps_the_user_task() -> None:
@@ -2244,12 +2244,52 @@ def test_the_compacted_size_keeps_the_user_task() -> None:
         AssistantMessage(id="second", content=[TextContent(text="Done")]),
     ]
 
-    size = compacted_size(
-        history, None, SMALL_TAIL, count_tokens, request_size=_size(history)
-    )
+    size = compacted_size(history, None, SMALL_TAIL, count_tokens, request_for=_request)
 
     assert size is not None
     assert size >= count_tokens(question) + SMALL_TAIL.summary
+
+
+def test_the_compacted_size_counts_the_assembled_request() -> None:
+    """Assembly drops an earlier answer's thinking, so the summary does not
+    save those tokens again."""
+    task = "Evidence " * 20_000
+    history: list[Message] = [
+        UserMessage(id="q1", content="First question"),
+        AssistantMessage(
+            id="a1",
+            content=[
+                ThinkingContent(text="Reasoning " * 40_000),
+                TextContent(text="First answer"),
+            ],
+        ),
+        UserMessage(id="q2", content=task),
+        AssistantMessage(id="a2", content=[TextContent(text="Done")]),
+    ]
+
+    def without_thinking(messages: list[Message]) -> GenerationRequest:
+        return GenerationRequest(
+            messages=[
+                AssistantMessage(
+                    id=message.id,
+                    content=[
+                        block
+                        for block in message.content
+                        if not isinstance(block, ThinkingContent)
+                    ],
+                )
+                if isinstance(message, AssistantMessage)
+                else message
+                for message in messages
+            ]
+        )
+
+    size = compacted_size(
+        history, None, SMALL_TAIL, count_tokens, request_for=without_thinking
+    )
+
+    assert size is not None
+    assert size >= count_tokens(task) + SMALL_TAIL.summary
 
 
 def test_the_compacted_size_replaces_the_previous_summary() -> None:
@@ -2264,10 +2304,8 @@ def test_the_compacted_size_replaces_the_previous_summary() -> None:
     previous = CompactionCheckpoint(
         summary="Summary " * 10_000, covered_through_message_id="a1"
     )
-    request_size = _size(working_messages(history, previous))
-
     size = compacted_size(
-        history, previous, SMALL_TAIL, count_tokens, request_size=request_size
+        history, previous, SMALL_TAIL, count_tokens, request_for=_request
     )
 
     # The new summary replaces the 10K-token one.
