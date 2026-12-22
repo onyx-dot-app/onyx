@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
 import pytest
+from pydantic import ValidationError
 
 from onyx.chat.models import ChatFullResponse
 from onyx.onyxbot.discord.api_client import OnyxAPIClient
@@ -17,6 +18,7 @@ from onyx.onyxbot.discord.exceptions import (
     APIResponseError,
     APITimeoutError,
 )
+from onyx.server.query_and_chat.models import MessageOrigin
 
 
 class MockAsyncContextManager:
@@ -35,6 +37,27 @@ class MockAsyncContextManager:
 
     async def __aexit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
         pass
+
+
+def _response_body(**overrides: Any) -> dict[str, Any]:
+    return {
+        "answer": "Test response",
+        "answer_citationless": "Test response",
+        "top_documents": [],
+        "citation_info": [],
+        "message_id": 42,
+        **overrides,
+    }
+
+
+def _session_returning(body: dict[str, Any]) -> MagicMock:
+    response = MagicMock()
+    response.status = 200
+    response.json = AsyncMock(return_value=body)
+
+    session = MagicMock()
+    session.post = MagicMock(return_value=MockAsyncContextManager(response))
+    return session
 
 
 class TestClientLifecycle:
@@ -100,65 +123,46 @@ class TestSendChatMessage:
     """Tests for send_chat_message functionality."""
 
     @pytest.mark.asyncio
-    async def test_send_message_success(self) -> None:
-        """Valid request returns ChatFullResponse."""
+    @pytest.mark.parametrize("persona_id, sent_persona_id", [(5, 5), (None, 0)])
+    async def test_send_message_request(
+        self, persona_id: int | None, sent_persona_id: int
+    ) -> None:
+        """The message, the persona and the API key go to the chat endpoint."""
         client = OnyxAPIClient()
+        client._session = _session_returning(_response_body())
 
-        response_data = {
-            "answer": "Test response",
-            "citations": [],
-            "error_msg": None,
-        }
+        await client.send_chat_message("Hello", "api_key_123", persona_id=persona_id)
 
-        mock_response = MagicMock()
-        mock_response.status = 200
-        mock_response.json = AsyncMock(return_value=response_data)
-
-        mock_session = MagicMock()
-        mock_session.post = MagicMock(
-            return_value=MockAsyncContextManager(return_value=mock_response)
-        )
-
-        client._session = mock_session
-
-        with patch.object(
-            ChatFullResponse,
-            "model_validate",
-            return_value=MagicMock(answer="Test response", error_msg=None),
-        ):
-            result = await client.send_chat_message("Hello", "api_key_123")
-
-        assert result is not None
+        client._session.post.assert_called_once()
+        call = client._session.post.call_args
+        assert call.args == (f"{client._base_url}/chat/send-chat-message",)
+        assert call.kwargs["headers"]["Authorization"] == "Bearer api_key_123"
+        body = call.kwargs["json"]
+        assert body["message"] == "Hello"
+        assert body["stream"] is False
+        assert body["origin"] == MessageOrigin.DISCORDBOT.value
+        assert body["chat_session_info"]["persona_id"] == sent_persona_id
 
     @pytest.mark.asyncio
-    async def test_send_message_with_persona(self) -> None:
-        """persona_id is passed to API."""
+    async def test_send_message_parses_the_response(self) -> None:
+        """The JSON body becomes a ChatFullResponse."""
         client = OnyxAPIClient()
-
-        response_data = {"answer": "Response", "citations": [], "error_msg": None}
-
-        mock_response = MagicMock()
-        mock_response.status = 200
-        mock_response.json = AsyncMock(return_value=response_data)
-
-        mock_session = MagicMock()
-        mock_post = MagicMock(
-            return_value=MockAsyncContextManager(return_value=mock_response)
+        client._session = _session_returning(
+            _response_body(
+                answer="Test response [1]",
+                citation_info=[{"citation_number": 1, "document_id": "doc1"}],
+            )
         )
-        mock_session.post = mock_post
 
-        client._session = mock_session
+        result = await client.send_chat_message("Hello", "api_key")
 
-        with patch.object(
-            ChatFullResponse,
-            "model_validate",
-            return_value=MagicMock(answer="Response", error_msg=None),
-        ):
-            await client.send_chat_message("Hello", "api_key", persona_id=5)
-
-        call_args = mock_post.call_args
-        json_data = call_args.kwargs.get("json") or call_args[1].get("json")
-        assert json_data is not None
+        assert isinstance(result, ChatFullResponse)
+        assert result.answer == "Test response [1]"
+        assert result.message_id == 42
+        assert [
+            (citation.citation_number, citation.document_id)
+            for citation in result.citation_info
+        ] == [(1, "doc1")]
 
     @pytest.mark.asyncio
     async def test_send_message_401_error(self) -> None:
@@ -346,67 +350,31 @@ class TestResponseParsing:
             await client.send_chat_message("Hello", "api_key")
 
     @pytest.mark.asyncio
-    async def test_response_with_error_msg(self) -> None:
-        """200 status but error_msg present - warning logged, response returned."""
+    async def test_response_missing_required_fields(self) -> None:
+        """A body that is not a chat response raises an exception."""
         client = OnyxAPIClient()
+        client._session = _session_returning({"answer": "Only an answer"})
 
-        response_data = {
-            "answer": "Partial response",
-            "citations": [],
-            "error_msg": "Some warning",
-        }
-
-        mock_response = MagicMock()
-        mock_response.status = 200
-        mock_response.json = AsyncMock(return_value=response_data)
-
-        mock_session = MagicMock()
-        mock_session.post = MagicMock(
-            return_value=MockAsyncContextManager(return_value=mock_response)
-        )
-
-        client._session = mock_session
-
-        mock_result = MagicMock()
-        mock_result.answer = "Partial response"
-        mock_result.error_msg = "Some warning"
-
-        with patch.object(ChatFullResponse, "model_validate", return_value=mock_result):
-            result = await client.send_chat_message("Hello", "api_key")
-
-        assert result is not None
+        with pytest.raises(ValidationError):
+            await client.send_chat_message("Hello", "api_key")
 
     @pytest.mark.asyncio
-    async def test_response_empty_answer(self) -> None:
-        """answer field is empty string - handled gracefully."""
+    @pytest.mark.parametrize(
+        "answer, error_msg", [("Partial response", "Some warning"), ("", None)]
+    )
+    async def test_response_with_error_msg_or_empty_answer(
+        self, answer: str, error_msg: str | None
+    ) -> None:
+        """A 200 response is returned to the caller as it is."""
         client = OnyxAPIClient()
-
-        response_data = {
-            "answer": "",
-            "citations": [],
-            "error_msg": None,
-        }
-
-        mock_response = MagicMock()
-        mock_response.status = 200
-        mock_response.json = AsyncMock(return_value=response_data)
-
-        mock_session = MagicMock()
-        mock_session.post = MagicMock(
-            return_value=MockAsyncContextManager(return_value=mock_response)
+        client._session = _session_returning(
+            _response_body(answer=answer, error_msg=error_msg)
         )
 
-        client._session = mock_session
+        result = await client.send_chat_message("Hello", "api_key")
 
-        mock_result = MagicMock()
-        mock_result.answer = ""
-        mock_result.error_msg = None
-
-        with patch.object(ChatFullResponse, "model_validate", return_value=mock_result):
-            result = await client.send_chat_message("Hello", "api_key")
-
-        # Should return response even with empty answer
-        assert result is not None
+        assert result.answer == answer
+        assert result.error_msg == error_msg
 
 
 class TestClientConfiguration:
