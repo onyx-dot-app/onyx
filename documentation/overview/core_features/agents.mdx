@@ -36,9 +36,7 @@ Open **Customize → Agents** from the rail to see the Agents that you can use. 
 
 ### Pin Agents to your sidebar
 
-Click **\+** on an Agent in **Customize → Agents** to pin it to your sidebar. Each user manages their own pinned Agents.
-
-New accounts start with admin-featured Agents pinned automatically. Featuring an Agent later does not change existing users' pins.
+Open an Agent's **…** menu in **Customize → Agents** and click **Pin to Sidebar**. Pinned Agents show at the top of the **Chats** sidebar. Each user manages their own pinned Agents.
 
 ### Run an Agent
 
@@ -60,7 +58,7 @@ Click **\+** on an Agent to turn it on. To turn an Agent off, open its **…** m
 
 Pins are separate from **Your agents**. Click **Pin to Sidebar** in an Agent's **…** menu to pin it. Pinned Agents show at the top of the **Chats** sidebar. Click one to start a chat with it, and drag one to change the order. A pin also turns the Agent on, and **Disable** removes the pin.
 
-Click an Agent to open its page. When the Agent is off, the header shows **Enable**, which turns it on. When the Agent is on, **Chat** starts a chat with it. The gear opens the editor. If you can edit the Agent, click its avatar beside the name to upload an image or pick an icon. The change saves at once. On Business, Enterprise, and Cloud, the **Activity** tab shows the Agent's messages and unique users for each day, if you can see its statistics. See [Agent activity](/admins/agents/overview#agent-activity). The **Summary** shows the **Agent ID** and the **Chat link**, such as `/app?agentId=12`, each with a copy button. To make the Agent answer API chats, set `chat_session_info.persona_id` to that ID in `POST /api/chat/send-chat-message`. See [Send a Message to Onyx](/developers/guides/chat_new_guide).
+Click an Agent to open its page. When the Agent is off, the header shows **Enable**, which turns it on. When the Agent is on, **Chat** starts a chat with it. The gear opens the editor. If you can edit the Agent, click its avatar beside the name to upload an image or pick an icon. The change saves at once. On Enterprise and Onyx Cloud, the **Activity** tab shows the Agent's messages and unique users for each day, if you can see its statistics. See [Agent activity](/admins/agents/overview#agent-activity). The **Summary** shows the **Agent ID** and the **Chat link**, such as `/app?agentId=12`, each with a copy button. To make the Agent answer API chats, set `chat_session_info.persona_id` to that ID in `POST /api/chat/send-chat-message`. See [Send a Message to Onyx](/developers/guides/chat_new_guide).
 
 <Note>
   In Community Edition, every user can create Agents. On **Enterprise** or Onyx Cloud, admins can limit Agent creation to specific users or groups. Admins manage all Agents at **Admin Panel → Agents** and configure the default Agent at **Admin Panel → Chat Preferences**.
@@ -73,14 +71,13 @@ Click an Agent to open its page. When the Agent is off, the header shows **Enabl
   <Step title="Write Instructions and Conversation Starters">
     In **Instructions**, write plain-language rules for how the Agent should answer. Select the `{}` icon to insert user variables such as `{{user.name}}`, `{{user.email}}`, `{{user.department}}`, or `{{user.job_title}}`, which Onyx fills from each user's profile at chat time.
 
-| Section | What to set |
-| --- | --- |
-| **Instructions** | The system prompt that controls the Agent's behavior. |
-| **Conversation Starters** | Example prompts shown when a user opens the Agent. |
-| **Knowledge** | Connectors, Document Sets, and uploaded files the Agent can search. |
-| **Actions** | Built-in actions, and the plugins the Agent can use with a setting for each action. |
-| **Advanced Options** | Reminders that Onyx repeats to the model, the option to overwrite the default system prompt, and [tool argument overrides](#tool-argument-overrides). |
-| **Share** | Who can use the Agent. Admins can also add labels and set the Agent's [availability](/admins/agents/overview#agent-availability). |
+    Add optional **Conversation Starters** so users see example prompts when they open the Agent.
+  </Step>
+  <Step title="Attach Knowledge">
+    Turn on **Knowledge** to limit what the Agent searches. Attach [Connectors](/overview/core_features/connectors), Document Sets, specific folders, individual documents, or uploaded files.
+  </Step>
+  <Step title="Configure Actions and Integrations">
+    Under **Actions**, turn on the built-in capabilities the Agent needs: **Web Search**, **Open URL**, and **Image Generation**.
 
     Under **Integrations**, select **Add an integration** to link connected MCP, OpenAPI, or GraphQL [integrations](/overview/core_features/integrations). Set **Default for Other Actions** and per-action policies (**Use the agent default**, **Use the integration setting**, **Allow**, **Ask**, or **Blocked**).
   </Step>
@@ -88,7 +85,7 @@ Click an Agent to open its page. When the Agent is off, the header shows **Enabl
     Expand **Advanced Options** to pick a **Default Model**, set a **Knowledge Cutoff Date**, add **Reminders** appended to each turn, toggle **Overwrite System Prompt**, or add [Tool Argument Overrides](#tool-argument-overrides).
   </Step>
   <Step title="Share and create">
-    Under **Share Agent**, choose who can view or edit the Agent, then select **Create** (or **Save** when updating an existing Agent).
+    Under **Share Agent**, choose who can view or edit the Agent, then select **Create** (or **Save** when updating an existing Agent). Admins can also add labels and set the Agent's [availability](/admins/agents/overview#agent-availability).
   </Step>
 </Steps>
 

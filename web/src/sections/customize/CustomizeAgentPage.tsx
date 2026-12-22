@@ -121,7 +121,7 @@ function AgentPanel({
   const crumb = useListCrumb("agents");
   const navigation = useNavigation();
   const searchParams = useSearchParams();
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const { user } = useUser();
   const { stateOf, guest } = useAgentStates();
   const placement = placeItem({
@@ -160,7 +160,7 @@ function AgentPanel({
     : [];
   const list = (names: string[]) => (names.length ? names.join(", ") : none);
   const starters = agent.starter_messages ?? [];
-  const showActivity = businessTier && can(agent, "view_stats");
+  const showActivity = enterpriseTier && can(agent, "view_stats");
   function showTab(next: AgentPageTab): void {
     navigation.go(agentPageTabHref(agent.id, from, next), {
       replace: true,

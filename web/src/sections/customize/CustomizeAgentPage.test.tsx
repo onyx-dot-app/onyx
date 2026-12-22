@@ -13,7 +13,7 @@ const copy = messages.agents.page;
 let mockPathname = "/app/customize/agents/7";
 let mockSearch = "";
 const mockReplace = jest.fn();
-let mockBusinessTier = true;
+let mockEnterpriseTier = true;
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
@@ -33,7 +33,7 @@ jest.mock("next/navigation", () => ({
 
 jest.mock("@/lib/tiers/hooks", () => ({
   ...jest.requireActual("@/lib/tiers/hooks"),
-  useTierAtLeast: () => mockBusinessTier,
+  useTierAtLeast: () => mockEnterpriseTier,
 }));
 
 const agent = {
@@ -61,7 +61,7 @@ const agent = {
 afterEach(() => {
   mockPathname = "/app/customize/agents/7";
   mockSearch = "";
-  mockBusinessTier = true;
+  mockEnterpriseTier = true;
   mockReplace.mockReset();
   jest.restoreAllMocks();
 });
@@ -268,11 +268,11 @@ test("the admin panel's Activity tab stays in the admin panel", async () => {
 
 test.each([
   ["without permission to view the stats", { edit: true }, true],
-  ["below the business tier", { view_stats: true }, false],
+  ["below the enterprise tier", { view_stats: true }, false],
 ])(
   "has no Activity tab %s",
-  async (_case, permissions: Record<string, boolean>, businessTier) => {
-    mockBusinessTier = businessTier;
+  async (_case, permissions: Record<string, boolean>, enterpriseTier) => {
+    mockEnterpriseTier = enterpriseTier;
     mockSearch = "tab=activity";
     const fetchMock = mockAgentAndStats({ permissions });
     render(<CustomizeAgentPage agentId={7} />);
