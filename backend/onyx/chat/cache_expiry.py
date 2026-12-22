@@ -13,6 +13,7 @@ sees this one.
 """
 
 import time
+from collections.abc import Callable, Sequence
 from contextlib import nullcontext
 from datetime import UTC, datetime
 from functools import partial
@@ -25,19 +26,21 @@ from onyx.agents.compaction import (
     cached_summary_source_tokens,
     context_budget,
     count_tokens,
+    is_input_context,
     message_tokens,
     request_tokens,
 )
 from onyx.agents.models import ContextBudget, RunStatus
 from onyx.agents.runtime import Run
 from onyx.chat.models import ChatResponseOutcome, ChatTurnSetup, PersistenceStatus
+from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
 from onyx.configs.constants import OnyxCeleryPriority, OnyxCeleryQueues, OnyxCeleryTask
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.llm.cost import compute_cost_cents
 from onyx.llm.interfaces import LLM, LLMConfig
 from onyx.llm.model_request import prompt_cache_digest
-from onyx.llm.models import Usage, UserMessage
+from onyx.llm.models import Message, Usage, UserMessage
 from onyx.llm.prompt_cache.providers.factory import get_provider_adapter
 from onyx.prompts.compression_prompts import AGENT_COMPACTION_PROMPT
 from onyx.server.query_and_chat.models import MessageOrigin
@@ -89,6 +92,23 @@ def provider_token_scale(run: Run, usage: Usage) -> float:
     scale = usage.prompt_tokens / max(counted, 1)
     low, high = PROVIDER_TOKEN_SCALE_RANGE
     return scale if low <= scale <= high else 1.0
+
+
+def follow_up_tokens(
+    messages: Sequence[Message], token_counter: Callable[[str], int]
+) -> int:
+    """The estimated counted size of what the next turn adds to the
+    request: a user message the size of this turn's question, and a new
+    reminder the size of this turn's last one."""
+    question = reminder = 0
+    for message in reversed(messages):
+        if not isinstance(message, UserMessage) or is_input_context(message):
+            continue
+        if prompt_metadata(message).is_reminder:
+            reminder = reminder or message_tokens(message, token_counter)
+        elif not question:
+            question = message_tokens(message, token_counter)
+    return question + reminder
 
 
 def compaction_before_expiry_pays(
@@ -192,15 +212,6 @@ def schedule_compaction_before_expiry(
         if lifetime is None:
             return
         scale = provider_token_scale(run, usage)
-        # The user's next message is estimated by the message of this turn.
-        question = next(
-            (
-                message
-                for message in reversed(run.last_request.messages)
-                if isinstance(message, UserMessage)
-            ),
-            None,
-        )
         counter = partial(count_tokens, cached_counts=run.token_counts)
         budget = context_budget(
             llm, prompt_tokens=usage.prompt_tokens, token_scale=scale
@@ -217,10 +228,8 @@ def schedule_compaction_before_expiry(
                 )
                 * scale
             ),
-            follow_up_tokens=(
-                0
-                if question is None
-                else int(message_tokens(question, counter) * scale)
+            follow_up_tokens=int(
+                follow_up_tokens(run.last_request.messages, counter) * scale
             ),
         )
         # The summary replaces at most the cached prefix: a turn that does not

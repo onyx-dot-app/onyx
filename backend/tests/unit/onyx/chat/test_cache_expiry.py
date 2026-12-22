@@ -5,16 +5,25 @@ from contextlib import contextmanager
 
 import pytest
 
+from onyx.agents.compaction import count_tokens, message_tokens
 from onyx.agents.models import ContextBudget
 from onyx.agents.runtime import Run
 from onyx.chat import cache_expiry
 from onyx.chat.cache_expiry import (
     compaction_before_expiry_pays,
+    follow_up_tokens,
     provider_token_scale,
 )
+from onyx.chat.models import PromptMetadata
 from onyx.llm.cost import context_tier_below
 from onyx.llm.interfaces import LLMConfig
-from onyx.llm.models import GenerationRequest, Usage
+from onyx.llm.models import (
+    AssistantMessage,
+    GenerationRequest,
+    TextContent,
+    Usage,
+    UserMessage,
+)
 from onyx.llm.prompt_cache.providers.factory import get_provider_adapter
 
 BUDGET = ContextBudget(
@@ -356,3 +365,20 @@ def test_the_summary_is_priced_at_its_longest_accepted_length() -> None:
     # At the 2048-token target the request would be 99_048, but compaction
     # accepts a summary of up to 3072 tokens, which makes it 100_072.
     assert not compaction_before_expiry_pays(config, usage, BUDGET, 23_000)
+
+
+def test_the_follow_up_is_the_question_and_a_new_reminder() -> None:
+    """The step's reminder comes after the question; it does not stand in
+    for the user's next message, but the next turn sends one too."""
+    question = "Question " * 300
+    reminder = "Remember " * 20
+    messages = [
+        UserMessage(content="Earlier question " * 1000),
+        AssistantMessage(content=[TextContent(text="Earlier answer")]),
+        UserMessage(content=question),
+        AssistantMessage(content=[TextContent(text="Searching")]),
+        UserMessage(content=reminder, metadata=PromptMetadata(is_reminder=True)),
+    ]
+    assert follow_up_tokens(messages, count_tokens) == message_tokens(
+        UserMessage(content=question), count_tokens
+    ) + message_tokens(UserMessage(content=reminder), count_tokens)
