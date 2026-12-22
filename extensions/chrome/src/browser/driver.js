@@ -1136,8 +1136,8 @@ async function watchChange(tabId, deadline) {
   return handle;
 }
 
-/** A quoted tree value without its quotes and escapes. */
-const unquote = (text) => (/^"(?:[^"\\]|\\.)*"$/.test(text) ? text.slice(1, -1).replace(/\\(.)/g, "$1") : text);
+/** A quoted tree value without its quotes. `quote` escapes only quote marks. */
+const unquote = (text) => (/^"(?:[^"\\]|\\.)*"$/.test(text) ? text.slice(1, -1).replace(/\\"/g, '"') : text);
 
 /** The names and text of a snapshot's page tree, without its header, roles, attributes and properties. */
 const pageTreeText = (snapshot) =>

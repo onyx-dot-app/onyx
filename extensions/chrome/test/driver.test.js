@@ -557,3 +557,35 @@ test("bracketed text that only the snapshot shows counts as found", async (t) =>
   );
   assert.equal(acted.observationStatus, "observed");
 });
+
+test("a backslash in page text is kept before the match", async (t) => {
+  const tabId = 16;
+  const url = "https://example.com";
+  globalThis.chrome = {
+    tabs: { get: async () => ({ id: tabId, url, status: "complete" }) },
+    debugger: {
+      attach: async () => {},
+      async sendCommand(_, method, params) {
+        if (method === "Runtime.evaluate" && params.expression.includes('"Saved"')) return { result: { value: false } };
+        if (method === "Page.getFrameTree") return { frameTree: { frame: { id: "main", url } } };
+        if (method === "Page.createIsolatedWorld") return { executionContextId: 1 };
+        if (method === "Accessibility.getFullAXTree")
+          return { nodes: [{ nodeId: "1", role: { value: "StaticText" }, name: { value: "Sa\\ved" }, backendDOMNodeId: 1 }] };
+        return { result: { value: true } };
+      },
+    },
+  };
+  t.after(() => {
+    forgetTab(tabId);
+    delete globalThis.chrome;
+  });
+  const grant = { current: tabId, tabs: [tabId], origins: [url], expires_at: Date.now() / 1000 + 60 };
+  const acted = await call(
+    grant,
+    "act",
+    { action: "press", key: "Tab", waitForText: "Saved", timeoutMs: 1500 },
+    { setCurrent: async () => {} }
+  );
+  assert.match(acted.text, /Sa\\ved/);
+  assert.equal(acted.observationStatus, "condition_timeout");
+});
