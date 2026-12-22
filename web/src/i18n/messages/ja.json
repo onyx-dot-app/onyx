@@ -11236,6 +11236,10 @@
         },
         "ownerOption": {
           "disabledTooltip": "オーナーの共有は解除できません。"
+        },
+        "scopeDescription": {
+          "private": "アクセス権のあるユーザーだけが使用できます。",
+          "public": "組織の全員がこのエージェントを使用できます。"
         }
       },
       "viewer": {
@@ -16831,9 +16835,9 @@
         },
         "header": {
           "transferTitle": "*{name}* を譲渡",
-          "title": "{name} を共有",
-          "moveTitle": "{name} を組織に移動",
-          "requestTitle": "{name} の組織への追加をリクエスト"
+          "title": "*{name}* を共有",
+          "moveTitle": "*{name}* を組織に移動",
+          "requestTitle": "*{name}* の組織への追加をリクエスト"
         },
         "loading": {
           "message": "共有設定を読み込み中..."

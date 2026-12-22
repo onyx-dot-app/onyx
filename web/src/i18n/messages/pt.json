@@ -11236,6 +11236,10 @@
         },
         "ownerOption": {
           "disabledTooltip": "Não é possível remover o compartilhamento do proprietário."
+        },
+        "scopeDescription": {
+          "private": "Somente as pessoas com acesso podem usá-lo.",
+          "public": "Todos na organização podem usar este agente."
         }
       },
       "viewer": {
@@ -16831,9 +16835,9 @@
         },
         "header": {
           "transferTitle": "Transferir *{name}*",
-          "title": "Compartilhar {name}",
-          "moveTitle": "Mover {name} para sua organização",
-          "requestTitle": "Solicitar {name} para sua organização"
+          "title": "Compartilhar *{name}*",
+          "moveTitle": "Mover *{name}* para sua organização",
+          "requestTitle": "Solicitar *{name}* para sua organização"
         },
         "loading": {
           "message": "Carregando os detalhes de compartilhamento..."

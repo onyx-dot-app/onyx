@@ -72,7 +72,7 @@ import {
   SvgUserManage,
   SvgUsers,
 } from "@opal/icons";
-import { markdown } from "@opal/utils";
+import { escapeMarkdown, markdown } from "@opal/utils";
 import useUserSkills from "@/hooks/useUserSkills";
 import {
   useInstallationPolicyCopy,
@@ -796,6 +796,7 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
                 }}
                 options={scopeOptions}
                 showTriggerIcon={false}
+                width="fit"
                 value={effectiveState.isPublic ? "PUBLIC" : "PRIVATE"}
                 layout="row"
               />
@@ -966,18 +967,22 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
               ? t("share.accessTitle")
               : !skill
                 ? props.fallbackTitle
-                : view === "transfer"
-                  ? markdown(
-                      t("share.header.transferTitle", { name: skill.name })
-                    )
-                  : toOrganization
-                    ? t(
-                        publishAction === "review"
-                          ? "share.header.requestTitle"
-                          : "share.header.moveTitle",
-                        { name: skill.name }
-                      )
-                    : t("share.header.title", { name: skill.name })
+                : markdown(
+                    view === "transfer"
+                      ? t("share.header.transferTitle", {
+                          name: escapeMarkdown(skill.name),
+                        })
+                      : toOrganization
+                        ? t(
+                            publishAction === "review"
+                              ? "share.header.requestTitle"
+                              : "share.header.moveTitle",
+                            { name: escapeMarkdown(skill.name) }
+                          )
+                        : t("share.header.title", {
+                            name: escapeMarkdown(skill.name),
+                          })
+                  )
           }
           description={
             view === "share" && props.mode === "create"

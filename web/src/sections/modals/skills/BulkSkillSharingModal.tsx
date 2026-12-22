@@ -253,6 +253,7 @@ export default function BulkSkillSharingModal({
                     ariaLabel={shareCopy("accessTitle")}
                     disabled={saving || !canChangeOrgAccess}
                     showTriggerIcon={false}
+                    width="fit"
                     options={[
                       {
                         value: "KEEP",

@@ -268,6 +268,7 @@ export default function IntegrationAccessFields({
               disabledReason: scopeReasons[option.value],
             }))}
             showTriggerIcon={false}
+            width="fit"
             value={shownPolicy === "off" ? "PRIVATE" : "PUBLIC"}
             layout="row"
           />

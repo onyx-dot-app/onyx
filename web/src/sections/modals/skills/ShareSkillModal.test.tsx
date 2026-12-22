@@ -956,7 +956,9 @@ describe("ShareSkillModal", () => {
           toOrganization
         />
       );
-      expect(await screen.findByText(title)).toBeInTheDocument();
+      expect(
+        await screen.findByRole("dialog", { name: title })
+      ).toBeInTheDocument();
       expect(
         screen.getByRole("button", { name: confirmLabel })
       ).toBeInTheDocument();

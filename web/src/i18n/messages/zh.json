@@ -11236,6 +11236,10 @@
         },
         "ownerOption": {
           "disabledTooltip": "无法取消与所有者的共享。"
+        },
+        "scopeDescription": {
+          "private": "只有拥有访问权限的人可以使用。",
+          "public": "组织中的每个人都可以使用此智能体。"
         }
       },
       "viewer": {
@@ -16831,9 +16835,9 @@
         },
         "header": {
           "transferTitle": "转移 *{name}*",
-          "title": "共享 {name}",
-          "moveTitle": "将 {name} 移至你的组织",
-          "requestTitle": "申请将 {name} 加入你的组织"
+          "title": "共享 *{name}*",
+          "moveTitle": "将 *{name}* 移至你的组织",
+          "requestTitle": "申请将 *{name}* 加入你的组织"
         },
         "loading": {
           "message": "正在加载共享详情…"

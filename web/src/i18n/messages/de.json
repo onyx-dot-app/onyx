@@ -11236,6 +11236,10 @@
         },
         "ownerOption": {
           "disabledTooltip": "Die Freigabe für den Eigentümer kann nicht aufgehoben werden."
+        },
+        "scopeDescription": {
+          "private": "Nur Personen mit Zugriff können ihn verwenden.",
+          "public": "Alle in der Organisation können diesen Agenten verwenden."
         }
       },
       "viewer": {
@@ -16831,9 +16835,9 @@
         },
         "header": {
           "transferTitle": "*{name}* übertragen",
-          "title": "{name} teilen",
-          "moveTitle": "{name} in Ihre Organisation verschieben",
-          "requestTitle": "{name} für Ihre Organisation anfragen"
+          "title": "*{name}* teilen",
+          "moveTitle": "*{name}* in Ihre Organisation verschieben",
+          "requestTitle": "*{name}* für Ihre Organisation anfragen"
         },
         "loading": {
           "message": "Freigabedetails werden geladen..."

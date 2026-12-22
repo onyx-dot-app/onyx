@@ -11236,6 +11236,10 @@
         },
         "ownerOption": {
           "disabledTooltip": "Impossible de retirer le partage au propriétaire."
+        },
+        "scopeDescription": {
+          "private": "Seules les personnes ayant accès peuvent l’utiliser.",
+          "public": "Tout le monde dans l’organisation peut utiliser cet agent."
         }
       },
       "viewer": {
@@ -16831,9 +16835,9 @@
         },
         "header": {
           "transferTitle": "Transférer *{name}*",
-          "title": "Partager {name}",
-          "moveTitle": "Déplacer {name} vers votre organisation",
-          "requestTitle": "Demander {name} pour votre organisation"
+          "title": "Partager *{name}*",
+          "moveTitle": "Déplacer *{name}* vers votre organisation",
+          "requestTitle": "Demander *{name}* pour votre organisation"
         },
         "loading": {
           "message": "Chargement des détails de partage..."

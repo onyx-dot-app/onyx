@@ -11236,6 +11236,10 @@
         },
         "ownerOption": {
           "disabledTooltip": "لا يمكن إلغاء مشاركة المالك."
+        },
+        "scopeDescription": {
+          "private": "يمكن فقط للأشخاص الذين لديهم حق الوصول استخدامه.",
+          "public": "يمكن لكل من في المؤسسة استخدام هذا الوكيل."
         }
       },
       "viewer": {
@@ -16831,9 +16835,9 @@
         },
         "header": {
           "transferTitle": "نقل *{name}*",
-          "title": "مشاركة {name}",
-          "moveTitle": "نقل {name} إلى مؤسستك",
-          "requestTitle": "طلب إضافة {name} إلى مؤسستك"
+          "title": "مشاركة *{name}*",
+          "moveTitle": "نقل *{name}* إلى مؤسستك",
+          "requestTitle": "طلب إضافة *{name}* إلى مؤسستك"
         },
         "loading": {
           "message": "جارٍ تحميل تفاصيل المشاركة..."

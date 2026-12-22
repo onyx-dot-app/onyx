@@ -515,17 +515,8 @@ export function ShareAgentModal({
   }
 
   function renderShareRows() {
-    // Public → organization, anything shared (rows or group ownership) →
-    // users, otherwise lock
-    const hasAnyShare =
-      effectiveState.userShares.length > 0 ||
-      effectiveState.groupShares.length > 0 ||
-      Boolean(agent?.owner_group);
-    const scopeIcon = effectiveState.isPublic
-      ? SvgOrganization
-      : hasAnyShare
-        ? SvgUsers
-        : SvgLock;
+    // The same icons as the scope menu's options.
+    const scopeIcon = effectiveState.isPublic ? SvgOrganization : SvgLock;
 
     // The owner level opens the transfer view when the viewer may transfer,
     // and is static otherwise. RowAction keeps one box either way, so it
@@ -675,6 +666,7 @@ export function ShareAgentModal({
                 // Stays visible so the current scope still reads; only changing it is gated.
                 disabled={!canEditShares || !canPublish}
                 showTriggerIcon={false}
+                width="fit"
                 onChange={(scope) => {
                   setDraftState((currentDraftState) => ({
                     ...currentDraftState,
@@ -685,6 +677,11 @@ export function ShareAgentModal({
                 value={effectiveState.isPublic ? "PUBLIC" : "PRIVATE"}
                 layout="row"
               />
+            }
+            description={
+              effectiveState.isPublic
+                ? t("shareAgent.scopeDescription.public")
+                : t("shareAgent.scopeDescription.private")
             }
             accessMenu={
               effectiveState.isPublic ? (

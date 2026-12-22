@@ -140,7 +140,7 @@ export function ShareScopeRow({
         </Section>
         <Section
           height="auto"
-          alignItems="stretch"
+          alignItems="start"
           gap={0}
           className="min-w-0 flex-1"
         >

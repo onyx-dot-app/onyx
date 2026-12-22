@@ -11236,6 +11236,10 @@
         },
         "ownerOption": {
           "disabledTooltip": "소유자의 공유는 해제할 수 없습니다."
+        },
+        "scopeDescription": {
+          "private": "액세스 권한이 있는 사용자만 사용할 수 있습니다.",
+          "public": "조직의 모든 사용자가 이 에이전트를 사용할 수 있습니다."
         }
       },
       "viewer": {
@@ -16831,9 +16835,9 @@
         },
         "header": {
           "transferTitle": "*{name}* 이전",
-          "title": "{name} 공유",
-          "moveTitle": "{name}을(를) 조직으로 이동",
-          "requestTitle": "{name}을(를) 조직에 요청"
+          "title": "*{name}* 공유",
+          "moveTitle": "*{name}*을(를) 조직으로 이동",
+          "requestTitle": "*{name}*을(를) 조직에 요청"
         },
         "loading": {
           "message": "공유 정보를 불러오는 중..."

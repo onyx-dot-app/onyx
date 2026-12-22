@@ -11236,6 +11236,10 @@
         },
         "ownerOption": {
           "disabledTooltip": "Owner cannot be unshared."
+        },
+        "scopeDescription": {
+          "private": "Only the people with access can use it.",
+          "public": "Everyone in the organization can use this agent."
         }
       },
       "viewer": {
@@ -16831,9 +16835,9 @@
         },
         "header": {
           "transferTitle": "Transfer *{name}*",
-          "title": "Share {name}",
-          "moveTitle": "Move {name} to your organization",
-          "requestTitle": "Request {name} for your organization"
+          "title": "Share *{name}*",
+          "moveTitle": "Move *{name}* to your organization",
+          "requestTitle": "Request *{name}* for your organization"
         },
         "loading": {
           "message": "Loading sharing details..."
