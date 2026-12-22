@@ -39,6 +39,7 @@ from onyx.db.document import (
 )
 from onyx.db.document_set import (
     delete_document_set,
+    fetch_document_set_template_ids,
     fetch_document_sets,
     fetch_document_sets_for_document,
     get_document_set_by_id,
@@ -421,12 +422,15 @@ def monitor_document_set_taskset(
         )
         return
 
+    # The row lock: a template delete marks the set under the same lock, so
+    # it cannot commit between the membership reads and the synced write.
     document_set = cast(
         DocumentSet,
         get_document_set_by_id(
             db_session=db_session,
             document_set_id=document_set_id,
             prefetch_relationships=True,
+            for_update=True,
         ),
     )  # casting since we "know" a document set with this ID exists
     if document_set:
@@ -436,7 +440,17 @@ def monitor_document_set_taskset(
             getattr(document_set, "federated_connectors", [])  # ods: ignore[getattr]
         )
 
-        if not has_connector_pairs and not has_federated_connectors:
+        # A personal index template keeps the set alive before any user
+        # connects (no user pairs yet).
+        has_templates = bool(
+            fetch_document_set_template_ids(db_session, document_set_id)
+        )
+
+        if (
+            not has_connector_pairs
+            and not has_federated_connectors
+            and not has_templates
+        ):
             # If there are no connectors of any kind, delete the document set.
             delete_document_set(document_set_row=document_set, db_session=db_session)
             task_logger.info(

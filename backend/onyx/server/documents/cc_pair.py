@@ -43,6 +43,7 @@ from onyx.db.cc_pair_runs import (
 from onyx.db.cc_pair_runs_models import CCPairRunFilter
 from onyx.db.connector import fetch_connector_by_id, set_connector_check_frequency
 from onyx.db.connector_credential_pair import (
+    TEMPLATE_PAIRING_REFUSAL,
     CCPairAccessLevel,
     add_credential_to_connector,
     get_cc_pair_groups_for_ids,
@@ -113,6 +114,7 @@ from onyx.db.permission_sync_attempt import (
     lock_open_doc_permission_sync_attempt__no_commit,
     shared_group_sync_sources,
 )
+from onyx.db.personal_index import is_template
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.sync_record import fetch_latest_sync_record
 from onyx.db.usage import UsageLimitExceededError, counts_as_connector
@@ -1424,6 +1426,8 @@ def associate_credential_to_connector(
             OnyxErrorCode.CONNECTOR_NOT_FOUND,
             f"Connector {connector_id} does not exist",
         )
+    if is_template(connector):
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, TEMPLATE_PAIRING_REFUSAL)
     validate_pairing_access(
         db_session,
         user=user,

@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from typing import Any
 
 from sqlalchemy import exists, select, update
 from sqlalchemy.orm import Session
@@ -8,12 +9,18 @@ from onyx.configs.constants import DocumentSource
 from onyx.connectors.event_inbox.source_registry import webhook_source_for
 from onyx.connectors.event_inbox.sources import load_event_sources
 from onyx.connectors.models import InputType
-from onyx.db.enums import IndexingMode
+from onyx.db.enums import (
+    CCPairRole,
+    ConnectorCredentialPairStatus,
+    IndexingMode,
+    PairingMode,
+)
 from onyx.db.models import (
     Connector,
     ConnectorCredentialPair,
     DocumentByConnectorCredentialPair,
     FederatedConnector,
+    User,
 )
 from onyx.server.documents.models import ConnectorBase, ObjectCreationIdResponse
 from onyx.utils.logger import setup_logger
@@ -214,6 +221,121 @@ def set_connector_check_frequency(
     connector.check_freq = seconds
     connector.validate_check_freq()
     db_session.commit()
+
+
+def fetch_template_names_for_integration(
+    db_session: Session, integration_id: int
+) -> list[str]:
+    """The personal index templates on the integration, deleted ones too:
+    their row stays until their last pair is gone."""
+    return list(
+        db_session.scalars(
+            select(Connector.name)
+            .where(
+                Connector.integration_id == integration_id,
+                Connector.pairing_mode == PairingMode.PER_USER,
+            )
+            .order_by(Connector.id)
+        )
+    )
+
+
+def write_template_settings__no_commit(
+    connector: Connector,
+    *,
+    connector_specific_config: dict[str, Any],
+    indexing_start: datetime | None,
+    name: str,
+    refresh_freq: int | None,
+    prune_freq: int | None,
+    check_freq: int | None,
+) -> None:
+    """Writes an edited template. Every user pair reads these values from the
+    one connector row.
+
+    Raises:
+        ValueError: A frequency is below its minimum.
+    """
+    connector.name = name
+    connector.connector_specific_config = connector_specific_config
+    connector.indexing_start = (
+        indexing_start.astimezone(timezone.utc).replace(tzinfo=None)
+        if indexing_start is not None
+        else None
+    )
+    connector.refresh_freq = refresh_freq
+    connector.prune_freq = prune_freq
+    connector.check_freq = check_freq
+    connector.validate_refresh_freq()
+    connector.validate_prune_freq()
+    connector.validate_check_freq()
+
+
+def fetch_template(
+    db_session: Session, connector_id: int, *, for_update: bool = False
+) -> Connector | None:
+    """The template, also when an admin deleted it. None when the connector
+    does not exist or is not a template. ``for_update`` row-locks it: connect,
+    template delete and settings changes take this lock, so a delete never
+    misses a pair that a connect creates."""
+    stmt = select(Connector).where(
+        Connector.id == connector_id,
+        Connector.pairing_mode == PairingMode.PER_USER,
+    )
+    if for_update:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    return db_session.scalars(stmt).one_or_none()
+
+
+def fetch_live_template_pairs(
+    db_session: Session, connector_id: int
+) -> list[ConnectorCredentialPair]:
+    """The template's live user pairs: ACTIVE pairs that are not in an error
+    state first, the most recently indexed first. A template edit validates
+    on the first few, so one user's broken sign-in rarely decides it."""
+    healthy_first = (
+        (ConnectorCredentialPair.status == ConnectorCredentialPairStatus.ACTIVE)
+        & ~ConnectorCredentialPair.in_repeated_error_state
+    ).desc()
+    return list(
+        db_session.scalars(
+            select(ConnectorCredentialPair)
+            .where(
+                ConnectorCredentialPair.connector_id == connector_id,
+                ConnectorCredentialPair.role == CCPairRole.USER,
+                ConnectorCredentialPair.status
+                != ConnectorCredentialPairStatus.DELETING,
+            )
+            .order_by(
+                healthy_first,
+                ConnectorCredentialPair.last_successful_index_time.desc().nulls_last(),
+                ConnectorCredentialPair.id,
+            )
+        )
+    )
+
+
+def rename_template_user_pairs__no_commit(
+    db_session: Session, connector_id: int, template_name: str
+) -> None:
+    """Names each live user pair after the template and its user. A
+    DELETING pair keeps its name: the edit does not lock it, and the deletion
+    task holds its row."""
+    rows = db_session.execute(
+        select(ConnectorCredentialPair, User.email)  # ty: ignore[no-matching-overload]
+        .outerjoin(User, User.id == ConnectorCredentialPair.creator_id)
+        .where(
+            ConnectorCredentialPair.connector_id == connector_id,
+            ConnectorCredentialPair.role == CCPairRole.USER,
+            ConnectorCredentialPair.status != ConnectorCredentialPairStatus.DELETING,
+        )
+    ).all()
+    for cc_pair, email in rows:
+        cc_pair.name = user_pair_name(template_name, email)
+
+
+def user_pair_name(template_name: str, user_email: str | None) -> str:
+    return f"{template_name} ({user_email})" if user_email else template_name
 
 
 def delete_connector_row__no_commit(db_session: Session, connector: Connector) -> None:

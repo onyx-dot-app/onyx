@@ -136,6 +136,7 @@ covers new files that match it.
 | `backend/onyx/server/manage/administrative.py` | cc-pairs-and-creds, indexing-pipeline |
 | `backend/ee/onyx/server/oauth/` | cc-pairs-and-creds |
 | `backend/ee/onyx/server/documents/`, `backend/ee/onyx/db/connector_credential_pair.py` | cc-pairs-and-creds, permission-sync |
+| `backend/onyx/connectors/personal_index/`, `backend/ee/onyx/personal_index/`, `backend/ee/onyx/server/personal_index/`, `backend/ee/onyx/db/personal_index_templates.py` | cc-pairs-and-creds, access-control |
 | `backend/ee/onyx/db/cc_pair_data_access.py`, `backend/ee/onyx/db/connector_manage_access.py` | cc-pairs-and-creds, access-control |
 | `backend/onyx/db/document.py`, `backend/onyx/db/chunk.py`, `backend/onyx/db/tag.py` | indexing-pipeline, document-index |
 | `backend/onyx/file_processing/`, `backend/onyx/file_store/`, `backend/onyx/db/file_record.py`, `backend/onyx/db/file_content.py`, `backend/onyx/db/user_file.py` | file-store-and-user-files |

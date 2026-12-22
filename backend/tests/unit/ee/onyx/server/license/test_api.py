@@ -262,9 +262,11 @@ class TestClaimUsesTheCheckoutSession:
 
 
 _DOWNGRADE_STEPS: list[str] = [
+    "delete_all_personal_index_data__no_commit",
     "make_all_cc_pairs_public__no_commit",
     "remove_custom_user_groups__no_commit",
     "disable_paid_features__no_commit",
+    "send_connector_deletion_check",
     "finish_user_delete",
     "invalidate_provider_listing_cache",
     "reset_enterprise_settings",
@@ -284,6 +286,7 @@ def downgrade_steps() -> Generator[MagicMock, None, None]:
             steps.attach_mock(mock, name)
         steps.make_all_cc_pairs_public__no_commit.return_value = [1, 2]
         steps.remove_custom_user_groups__no_commit.return_value = 3
+        steps.delete_all_personal_index_data__no_commit.return_value = True
         yield steps
 
 
@@ -320,10 +323,12 @@ class TestDowngradeToCommunity:
         assert response.connectors_made_public == 2
         assert response.user_groups_removed == 3
         assert [call[0] for call in downgrade_steps.mock_calls] == [
+            "delete_all_personal_index_data__no_commit",
             "make_all_cc_pairs_public__no_commit",
             "remove_custom_user_groups__no_commit",
             "disable_paid_features__no_commit",
             "commit",
+            "send_connector_deletion_check",
             "finish_user_delete",
             "invalidate_provider_listing_cache",
             "reset_enterprise_settings",

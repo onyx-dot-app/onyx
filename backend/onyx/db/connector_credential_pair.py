@@ -43,6 +43,7 @@ from onyx.db.models import (
     UserGroup__ConnectorCredentialPair,
 )
 from onyx.db.permissions import SKIP_USER_PERMISSIONS
+from onyx.db.personal_index import is_template
 from onyx.db.scoped_permissions import scoped_group_ids_subquery
 from onyx.db.usage import (
     UsageLimitExceededError,
@@ -1025,18 +1026,31 @@ def _update_connector_credential_pair(
     if net_docs is not None:
         cc_pair.total_docs_indexed += net_docs
     if status is not None:
-        if (
-            cc_pair.status == ConnectorCredentialPairStatus.INVALID
-            and status != ConnectorCredentialPairStatus.INVALID
-        ):
-            clear_connector_alerts__no_commit(
-                db_session=db_session,
-                cc_pair_id=cc_pair.id,
-                notif_type=NotificationType.CONNECTOR_INVALID,
-            )
-        cc_pair.status = status
+        set_cc_pair_status__no_commit(db_session, cc_pair, status)
 
     db_session.commit()
+
+
+def set_cc_pair_status__no_commit(
+    db_session: Session,
+    cc_pair: ConnectorCredentialPair,
+    status: ConnectorCredentialPairStatus,
+) -> None:
+    """Sets the pair's status, and clears its invalid-connector alert when
+    the pair leaves INVALID. Flushes; the caller commits. Lock the row first
+    (``lock_connector_credential_pair_row``) when the change must not race
+    another status change."""
+    if (
+        cc_pair.status == ConnectorCredentialPairStatus.INVALID
+        and status != ConnectorCredentialPairStatus.INVALID
+    ):
+        clear_connector_alerts__no_commit(
+            db_session=db_session,
+            cc_pair_id=cc_pair.id,
+            notif_type=NotificationType.CONNECTOR_INVALID,
+        )
+    cc_pair.status = status
+    db_session.flush()
 
 
 def update_connector_credential_pair_from_id(
@@ -1244,6 +1258,12 @@ def reserve_connector_slot__no_commit(db_session: Session, connector_cap: int) -
         )
 
 
+TEMPLATE_PAIRING_REFUSAL = (
+    "This connector is a personal index template. Users connect it with their "
+    "own sign-in; a credential cannot be added to it."
+)
+
+
 def add_credential_to_connector(
     db_session: Session,
     user: User,
@@ -1281,6 +1301,8 @@ def add_credential_to_connector(
 
     if connector is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Connector does not exist")
+    if is_template(connector):
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, TEMPLATE_PAIRING_REFUSAL)
 
     if credential is None:
         error_msg = (

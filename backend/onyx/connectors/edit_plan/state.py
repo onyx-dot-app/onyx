@@ -5,6 +5,7 @@ from onyx.connectors.factory import assert_user_can_use_credential
 from onyx.db.connector_credential_pair import get_connector_credential_pair_from_id
 from onyx.db.credentials import credential_usable_for_source, fetch_credential_by_id
 from onyx.db.models import Credential, User, UserGroup
+from onyx.db.personal_index import is_template
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
@@ -24,6 +25,12 @@ def fetch_current_pair_state(db_session: Session, cc_pair_id: int) -> CurrentPai
         raise OnyxError(
             OnyxErrorCode.CONNECTOR_NOT_FOUND,
             f"Connector-credential pair {cc_pair_id} does not exist.",
+        )
+    if is_template(cc_pair.connector):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            f"Connector-credential pair {cc_pair_id} is a user pair of a personal "
+            "index template. Edit the template.",
         )
     data_access_groups: list[UserGroup] = fetch_ee_implementation_or_noop(
         "onyx.db.cc_pair_data_access",

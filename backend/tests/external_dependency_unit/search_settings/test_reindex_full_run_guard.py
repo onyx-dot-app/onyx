@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from onyx.background.celery.tasks.docprocessing.tasks import (
     _kickoff_indexing_tasks,
 )
-from onyx.connectors.edit_plan.apply import _ensure_no_full_run_during_reindex
+from onyx.connectors.edit_plan.apply import ensure_no_full_run_during_reindex
 from onyx.connectors.edit_plan.models import EditStep, EditStepKind
 from onyx.db.backfill_models import BackfillSpec
 from onyx.db.connector_edit_requests import request_backfills__no_commit
@@ -92,12 +92,12 @@ def test_edit_steps_that_recrawl_are_refused_during_a_port_flow_reindex(
         EditStepKind.WINDOW_BACKFILL,
     ):
         with pytest.raises(OnyxError):
-            _ensure_no_full_run_during_reindex(
+            ensure_no_full_run_during_reindex(
                 db_session, [_step(EditStepKind.PRUNE), _step(kind)]
             )
 
     # Incremental and metadata-only steps go through.
-    _ensure_no_full_run_during_reindex(
+    ensure_no_full_run_during_reindex(
         db_session,
         [
             _step(EditStepKind.RESTART_ATTEMPT),

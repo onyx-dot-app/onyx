@@ -3,6 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from onyx.db.enums import CCPairRole
 from onyx.db.models import DocumentSet as DocumentSetDBModel
 from onyx.db.models import FederatedConnector__DocumentSet
 from onyx.server.documents.models import (
@@ -54,6 +55,9 @@ class DocumentSetCreationRequest(BaseModel):
     name: str
     description: str
     cc_pair_ids: list[int]
+    # Personal index templates. Each user pair of a template joins the set,
+    # also the pairs of users who connect later.
+    template_connector_ids: list[int] = Field(default_factory=list)
     is_public: bool
     users: list[UUID] = Field(default_factory=list)
     groups: list[int] = Field(default_factory=list)
@@ -65,6 +69,9 @@ class DocumentSetUpdateRequest(BaseModel):
     name: str
     description: str
     cc_pair_ids: list[int]
+    # See DocumentSetCreationRequest.template_connector_ids. None keeps the
+    # set's current templates.
+    template_connector_ids: list[int] | None = None
     is_public: bool
     users: list[UUID]
     groups: list[int]
@@ -122,6 +129,8 @@ class DocumentSet(BaseModel):
                     access_type=cc_pair.access_type,
                 )
                 for cc_pair in document_set_model.connector_credential_pairs
+                # A user pair's name holds its user's email.
+                if cc_pair.role != CCPairRole.USER
             ],
             is_up_to_date=document_set_model.is_up_to_date,
             is_public=document_set_model.is_public,
@@ -160,11 +169,16 @@ class DocumentSetSummary(BaseModel):
         document_set: DocumentSetDBModel,
         *,
         permissions: dict[str, bool] | None = None,
+        include_user_pairs: bool = False,
     ) -> "DocumentSetSummary":
         """Create a summary from a DocumentSet database model. ``permissions`` defaults to
         an empty (fail-closed) map — the document-set list endpoint stamps the real one;
         summaries embedded in other snapshots (e.g. a persona's attached sets) carry no
-        affordances since there is no per-user edit surface there."""
+        affordances since there is no per-user edit surface there.
+
+        A personal index user pair's name holds its user's email, so only
+        callers that pass ``include_user_pairs`` (document set admins) list
+        them."""
         return cls(
             permissions=permissions or {},
             id=document_set.id,
@@ -178,6 +192,7 @@ class DocumentSetSummary(BaseModel):
                     access_type=cc_pair.access_type,
                 )
                 for cc_pair in document_set.connector_credential_pairs
+                if include_user_pairs or cc_pair.role != CCPairRole.USER
             ],
             is_up_to_date=document_set.is_up_to_date,
             is_public=document_set.is_public,

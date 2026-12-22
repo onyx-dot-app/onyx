@@ -27,7 +27,11 @@ from onyx.configs.constants import (
     OnyxRedisLocks,
     OnyxRedisSignals,
 )
-from onyx.db.connector import delete_connector_row__no_commit, fetch_connector_by_id
+from onyx.db.connector import (
+    delete_connector_row__no_commit,
+    fetch_connector_by_id,
+    fetch_template,
+)
 from onyx.db.connector_credential_pair import (
     add_deletion_failure_message,
     delete_connector_credential_pair__no_commit,
@@ -39,7 +43,10 @@ from onyx.db.document import (
     delete_all_documents_by_connector_credential_pair__no_commit,
     without_connector_owned_files,
 )
-from onyx.db.document_set import delete_document_set_cc_pair_relationship__no_commit
+from onyx.db.document_set import (
+    delete_document_set_cc_pair_relationship__no_commit,
+    mark_template_document_sets_dirty__no_commit,
+)
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     ConnectorCredentialPairStatus,
@@ -49,6 +56,7 @@ from onyx.db.enums import (
 )
 from onyx.db.hierarchy import cleanup_unowned_hierarchy_nodes
 from onyx.db.index_attempt import delete_index_attempts, get_recent_attempts_for_cc_pair
+from onyx.db.models import Connector
 from onyx.db.permission_sync_attempt import (
     cancel_open_doc_permission_sync_attempt,
     cancel_open_external_group_sync_attempt,
@@ -57,6 +65,7 @@ from onyx.db.permission_sync_attempt import (
     get_open_doc_permission_sync_attempt,
     get_open_external_group_sync_attempt,
 )
+from onyx.db.personal_index import is_template
 from onyx.db.port_attempt import get_active_port_attempt, request_port_cancel
 from onyx.db.search_settings import get_all_search_settings
 from onyx.db.sync_record import (
@@ -91,6 +100,13 @@ from onyx.utils.variable_functionality import (
 class TaskDependencyError(RuntimeError):
     """Raised to the caller to indicate dependent tasks are running that would interfere
     with connector deletion."""
+
+
+def connector_goes_with_last_pair(connector: Connector) -> bool:
+    """Whether the deletion of a connector's last pair deletes the connector.
+    A personal index template stays when its last user disconnects; only an
+    admin's template delete (``deleting_at``) removes it."""
+    return not is_template(connector) or connector.deleting_at is not None
 
 
 def revoke_tasks_blocking_deletion(
@@ -548,6 +564,15 @@ def monitor_connector_deletion_taskset(
                 cc_pair_id=cc_pair_id,
             )
 
+            if is_template(cc_pair.connector):
+                # The template row goes with its links when this was its last
+                # pair: the next sync deletes a set left empty. Document set
+                # rows lock before their pair links and the template row, the
+                # order of the sync monitor and of a document set edit. A set
+                # of a template that stays only syncs again.
+                mark_template_document_sets_dirty__no_commit(
+                    db_session, [cc_pair.connector_id]
+                )
             delete_document_set_cc_pair_relationship__no_commit(
                 db_session=db_session,
                 connector_id=cc_pair.connector_id,
@@ -607,9 +632,25 @@ def monitor_connector_deletion_taskset(
                 db_session=db_session,
                 connector_id=connector_id_to_delete,
             )
+            if connector is not None and is_template(connector):
+                # The template row lock, as a template delete takes it: a
+                # delete that ran meanwhile has committed deleting_at, or
+                # sees this pair gone and deletes the row itself.
+                connector = fetch_template(
+                    db_session, connector_id_to_delete, for_update=True
+                )
+                # A set that an edit linked before the template lock.
+                mark_template_document_sets_dirty__no_commit(
+                    db_session, [connector_id_to_delete]
+                )
             if not connector:
                 task_logger.info(
                     "Connector deletion - Connector already deleted, skipping connector cleanup"
+                )
+            elif not connector_goes_with_last_pair(connector):
+                task_logger.info(
+                    "Connector deletion - Keeping personal index template %s",
+                    connector.id,
                 )
             elif not len(connector.credentials):
                 task_logger.info(

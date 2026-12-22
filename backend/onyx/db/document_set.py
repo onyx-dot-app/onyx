@@ -1,8 +1,9 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import cast
 from uuid import UUID
 
 from sqlalchemy import Select, and_, delete, func, or_, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, aliased, joinedload, selectinload
 
 from onyx.auth.permissions import has_global_permission
@@ -11,7 +12,13 @@ from onyx.db.connector_credential_pair import (
     get_cc_pair_groups_for_ids,
     get_connector_credential_pairs,
 )
-from onyx.db.enums import AccessType, ConnectorCredentialPairStatus, Permission
+from onyx.db.enums import (
+    AccessType,
+    CCPairRole,
+    ConnectorCredentialPairStatus,
+    PairingMode,
+    Permission,
+)
 from onyx.db.federated import create_federated_connector_document_set_mapping__no_commit
 from onyx.db.models import (
     Connector,
@@ -19,6 +26,7 @@ from onyx.db.models import (
     Credential,
     Document,
     DocumentByConnectorCredentialPair,
+    DocumentSet__Connector,
     DocumentSet__ConnectorCredentialPair,
     DocumentSet__UserGroup,
     FederatedConnector__DocumentSet,
@@ -360,6 +368,10 @@ def check_if_cc_pairs_are_owned_by_groups(
             ids=missing_cc_pair_ids,
         )
         for cc_pair in cc_pairs:
+            # A personal index user pair grants only its own user, so a group
+            # gets nothing more from it than its members already have.
+            if cc_pair.role == CCPairRole.USER:
+                continue
             if cc_pair.access_type in (AccessType.PRIVATE, AccessType.PERSONAL):
                 raise ValueError(
                     f"Connector Credential Pair with ID: '{cc_pair.id}' is not owned by the specified groups"
@@ -376,6 +388,177 @@ def _check_federated_connectors_are_distinct(
         raise ValueError("A federated connector can only be attached once")
 
 
+def _document_set_pair_ids(
+    db_session: Session, cc_pair_ids: list[int], template_connector_ids: list[int]
+) -> list[int]:
+    """The pairs a document set holds: the requested pairs and every live user
+    pair of the requested personal index templates. A user pair joins only
+    through its template, so a requested user pair must be the pair of a
+    requested template.
+
+    Raises:
+        ValueError: A template ID is not a template, or an admin deleted it;
+            or a requested user pair's template is not requested.
+    """
+    template_ids = sorted(set(template_connector_ids))
+    if template_ids:
+        # FOR SHARE: a connect holds the template row FOR UPDATE until its new
+        # pair has joined the linked sets, so the pair list read below has it.
+        found = set(
+            db_session.scalars(
+                select(Connector.id)
+                .where(
+                    Connector.id.in_(template_ids),
+                    Connector.pairing_mode == PairingMode.PER_USER,
+                    Connector.deleting_at.is_(None),
+                )
+                .order_by(Connector.id)
+                .with_for_update(read=True)
+            )
+        )
+        missing = [
+            connector_id for connector_id in template_ids if connector_id not in found
+        ]
+        if missing:
+            raise ValueError(f"Connectors {missing} are not personal index templates")
+    requested_user_pairs = db_session.execute(
+        select(
+            ConnectorCredentialPair.id,
+            ConnectorCredentialPair.connector_id,
+            ConnectorCredentialPair.status,
+        ).where(
+            ConnectorCredentialPair.id.in_(cc_pair_ids),
+            ConnectorCredentialPair.role == CCPairRole.USER,
+        )
+    ).all()
+    stray = [
+        cc_pair_id
+        for cc_pair_id, connector_id, _status in requested_user_pairs
+        if connector_id not in template_ids
+    ]
+    if stray:
+        raise ValueError(
+            f"Connector credential pairs {sorted(stray)} are personal index user "
+            "pairs. Add their template to the document set instead."
+        )
+    deleting = [
+        cc_pair_id
+        for cc_pair_id, _connector_id, status in requested_user_pairs
+        if status == ConnectorCredentialPairStatus.DELETING
+    ]
+    if deleting:
+        raise ValueError(
+            f"Connector credential pairs {sorted(deleting)} are personal index user "
+            "pairs that are being deleted."
+        )
+    child_pair_ids = (
+        db_session.scalars(
+            select(ConnectorCredentialPair.id).where(
+                ConnectorCredentialPair.connector_id.in_(template_ids),
+                ConnectorCredentialPair.role == CCPairRole.USER,
+                ConnectorCredentialPair.status
+                != ConnectorCredentialPairStatus.DELETING,
+            )
+        ).all()
+        if template_ids
+        else []
+    )
+    return sorted(set(cc_pair_ids) | set(child_pair_ids))
+
+
+def fetch_document_set_template_ids(
+    db_session: Session, document_set_id: int
+) -> list[int]:
+    """The personal index templates the document set links."""
+    return sorted(
+        db_session.scalars(
+            select(DocumentSet__Connector.connector_id).where(
+                DocumentSet__Connector.document_set_id == document_set_id
+            )
+        ).all()
+    )
+
+
+def mark_template_document_sets_dirty__no_commit(
+    db_session: Session, connector_ids: Collection[int]
+) -> None:
+    """Call before a template row is deleted: its document set links cascade
+    with it. The next sync of each set that linked it deletes a set with no
+    pair and no template left. Locks the sets in id order."""
+    if DISABLE_VECTOR_DB or not connector_ids:
+        return
+    document_set_ids = sorted(
+        set(
+            db_session.scalars(
+                select(DocumentSet__Connector.document_set_id).where(
+                    DocumentSet__Connector.connector_id.in_(list(connector_ids))
+                )
+            )
+        )
+    )
+    for document_set in get_document_sets_by_ids(
+        db_session, document_set_ids, for_update=True
+    ):
+        document_set.is_up_to_date = False
+
+
+def _replace_document_set_templates__no_commit(
+    db_session: Session, document_set_id: int, template_connector_ids: list[int]
+) -> None:
+    """Template links have no index state of their own (the user pairs carry
+    it), so they are replaced at once and every row is current."""
+    db_session.execute(
+        delete(DocumentSet__Connector).where(
+            DocumentSet__Connector.document_set_id == document_set_id
+        )
+    )
+    db_session.add_all(
+        DocumentSet__Connector(
+            document_set_id=document_set_id, connector_id=connector_id, is_current=True
+        )
+        for connector_id in sorted(set(template_connector_ids))
+    )
+
+
+def add_user_pair_to_template_document_sets__no_commit(
+    db_session: Session, connector_id: int, cc_pair_id: int
+) -> list[int]:
+    """Adds a new user pair to every document set that links its template,
+    and marks those sets not up to date. Returns the document set IDs."""
+    document_set_ids = list(
+        db_session.scalars(
+            select(DocumentSet__Connector.document_set_id)
+            .where(
+                DocumentSet__Connector.connector_id == connector_id,
+                DocumentSet__Connector.is_current.is_(True),
+            )
+            .order_by(DocumentSet__Connector.document_set_id)
+        )
+    )
+    if not document_set_ids:
+        return []
+    db_session.execute(
+        pg_insert(DocumentSet__ConnectorCredentialPair)
+        .values(
+            [
+                {
+                    "document_set_id": document_set_id,
+                    "connector_credential_pair_id": cc_pair_id,
+                    "is_current": True,
+                }
+                for document_set_id in document_set_ids
+            ]
+        )
+        .on_conflict_do_nothing()
+    )
+    if not DISABLE_VECTOR_DB:
+        for document_set in get_document_sets_by_ids(
+            db_session, document_set_ids, for_update=True
+        ):
+            document_set.is_up_to_date = False
+    return document_set_ids
+
+
 def insert_document_set(
     document_set_creation_request: DocumentSetCreationRequest,
     user_id: UUID | None,
@@ -383,6 +566,7 @@ def insert_document_set(
 ) -> tuple[DocumentSetDBModel, list[DocumentSet__ConnectorCredentialPair]]:
     if (
         not document_set_creation_request.cc_pair_ids
+        and not document_set_creation_request.template_connector_ids
         and not document_set_creation_request.federated_connectors
     ):
         raise ValueError("Cannot create a document set with no connectors")
@@ -390,11 +574,16 @@ def insert_document_set(
     _check_federated_connectors_are_distinct(
         document_set_creation_request.federated_connectors
     )
+    cc_pair_ids = _document_set_pair_ids(
+        db_session,
+        document_set_creation_request.cc_pair_ids,
+        document_set_creation_request.template_connector_ids,
+    )
 
     if not document_set_creation_request.is_public:
         check_if_cc_pairs_are_owned_by_groups(
             db_session=db_session,
-            cc_pair_ids=document_set_creation_request.cc_pair_ids,
+            cc_pair_ids=cc_pair_ids,
             group_ids=document_set_creation_request.groups or [],
         )
 
@@ -418,9 +607,14 @@ def insert_document_set(
                 connector_credential_pair_id=cc_pair_id,
                 is_current=True,
             )
-            for cc_pair_id in document_set_creation_request.cc_pair_ids
+            for cc_pair_id in cc_pair_ids
         ]
         db_session.add_all(ds_cc_pairs)
+        _replace_document_set_templates__no_commit(
+            db_session,
+            new_document_set_row.id,
+            document_set_creation_request.template_connector_ids,
+        )
 
         for fc_config in document_set_creation_request.federated_connectors:
             create_federated_connector_document_set_mapping__no_commit(
@@ -459,8 +653,15 @@ def update_document_set(
     That will be processed via Celery in check_for_vespa_sync_task
     and trigger a long running background sync to the document index.
     """
+    # None keeps the links: clients that predate templates do not send them.
+    template_connector_ids = (
+        document_set_update_request.template_connector_ids
+        if document_set_update_request.template_connector_ids is not None
+        else fetch_document_set_template_ids(db_session, document_set_update_request.id)
+    )
     if (
         not document_set_update_request.cc_pair_ids
+        and not template_connector_ids
         and not document_set_update_request.federated_connectors
     ):
         raise ValueError("Cannot update a document set with no connectors")
@@ -468,11 +669,14 @@ def update_document_set(
     _check_federated_connectors_are_distinct(
         document_set_update_request.federated_connectors
     )
+    cc_pair_ids = _document_set_pair_ids(
+        db_session, document_set_update_request.cc_pair_ids, template_connector_ids
+    )
 
     if not document_set_update_request.is_public:
         check_if_cc_pairs_are_owned_by_groups(
             db_session=db_session,
-            cc_pair_ids=document_set_update_request.cc_pair_ids,
+            cc_pair_ids=cc_pair_ids,
             group_ids=document_set_update_request.groups,
         )
 
@@ -520,9 +724,12 @@ def update_document_set(
                 connector_credential_pair_id=cc_pair_id,
                 is_current=True,
             )
-            for cc_pair_id in document_set_update_request.cc_pair_ids
+            for cc_pair_id in cc_pair_ids
         ]
         db_session.add_all(ds_cc_pairs)
+        _replace_document_set_templates__no_commit(
+            db_session, document_set_row.id, template_connector_ids
+        )
 
         # Update federated connector mappings
         # Delete existing federated connector mappings for this document set
@@ -602,6 +809,8 @@ def mark_document_set_as_to_be_deleted(
         _delete_document_set_cc_pairs__no_commit(
             db_session=db_session, document_set_id=document_set_id
         )
+        # so a user who connects a template later does not join the set
+        _replace_document_set_templates__no_commit(db_session, document_set_id, [])
 
         # delete all federated connector mappings so the cleanup task can fully
         # remove the document set once the document index sync completes
