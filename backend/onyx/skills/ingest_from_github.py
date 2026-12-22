@@ -24,9 +24,11 @@ from onyx.skills.bundle import (
 )
 
 GITHUB_ARCHIVE_MAX_BYTES: Final[int] = 25 * 1024 * 1024
-# Counts files and links, not folders. Git keeps no empty folders, so the
-# files bound the folders, and folder paths count toward the unpacked limit.
+# Counts files and links, not folders.
 _ARCHIVE_MAX_FILES: Final[int] = 10_000
+# Counts folders too. Deep paths can make many folders for few files, and
+# each one costs a parse.
+_ARCHIVE_MAX_ENTRIES: Final[int] = 50_000
 # Each file is read up to the bundle file limit plus one byte, so a plugin
 # with a larger file is refused by the bundle limits, not by this read. The
 # limit counts each file's full size, since the stream decompresses all of
@@ -70,7 +72,12 @@ def read_repository_archive(archive_bytes: bytes) -> RepositoryArchive:
             stream=True,
         ) as archive:
             file_count = 0
-            for member in archive:
+            for entry_count, member in enumerate(archive, start=1):
+                if entry_count > _ARCHIVE_MAX_ENTRIES:
+                    raise OnyxError(
+                        OnyxErrorCode.PAYLOAD_TOO_LARGE,
+                        f"Repository archive contains more than {_ARCHIVE_MAX_ENTRIES:,} files and folders. Use a smaller repository.",
+                    )
                 # tarfile decodes each byte that is not UTF-8 as a surrogate.
                 # The escaped text names it in paths and reasons instead. A
                 # literal backslash is doubled, so no two texts escape alike.

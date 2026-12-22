@@ -41,7 +41,7 @@ def test_repository_archive_records_links_and_refuses_too_many_entries(
         read_repository_archive(tar_archive({"a": b"a", "b": b"b"}))
 
 
-def test_repository_archive_counts_files_and_links_not_folders(
+def test_repository_archive_limits_files_and_all_entries(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     out = io.BytesIO()
@@ -64,6 +64,11 @@ def test_repository_archive_counts_files_and_links_not_folders(
 
     monkeypatch.setattr(ingest_from_github, "_ARCHIVE_MAX_FILES", 1)
     with pytest.raises(OnyxError, match="more than 1 files"):
+        read_repository_archive(out.getvalue())
+
+    monkeypatch.setattr(ingest_from_github, "_ARCHIVE_MAX_FILES", 2)
+    monkeypatch.setattr(ingest_from_github, "_ARCHIVE_MAX_ENTRIES", 5)
+    with pytest.raises(OnyxError, match="more than 5 files and folders"):
         read_repository_archive(out.getvalue())
 
 

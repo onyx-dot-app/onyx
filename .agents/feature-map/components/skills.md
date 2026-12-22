@@ -1687,7 +1687,7 @@ publishes.
 ## Known issues
 
 - **A marketplace sync checks a plugin's shape, not its content.** The sync
-  enforces archive size and file limits (folders do not count), path safety, the bundle limits
+  enforces archive size, file (`_ARCHIVE_MAX_FILES`, no folders) and entry (`_ARCHIVE_MAX_ENTRIES`) limits, path safety, the bundle limits
   and frontmatter rules. Nothing
   inspects the instructions or bundled scripts. A harmful skill is contained
   only by the sandbox and its egress proxy ([[craft-sandboxes]],
