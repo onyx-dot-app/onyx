@@ -607,24 +607,11 @@
           "ariaLabel": "Expand section"
         }
       },
-      "deleteModal": {
-        "confirmation": {
-          "description": "Are you sure you want to delete <emphasis>{name}</emphasis>? This action cannot be undone."
-        },
-        "header": {
-          "title": "Delete Agent"
-        },
-        "submitButton": {
-          "label": "Delete"
-        }
-      },
       "emptyState": {
         "description": "No agents match the current search.",
-        "title": "No agents found"
-      },
-      "header": {
-        "description": "Customize AI behavior and knowledge with agents. Manage agents in your organization.",
-        "title": "Agents"
+        "title": "No agents found",
+        "filterDescription": "No agents match these filters. Try a different filter or search.",
+        "noAgents": "Create an agent to add it to your organization."
       },
       "modals": {
         "accessNote": {
@@ -649,12 +636,6 @@
         },
         "listItem": {
           "title": "List Agent"
-        },
-        "menuButton": {
-          "ariaLabel": "Agent actions"
-        },
-        "relistAgentButton": {
-          "label": "Re-list Agent"
         },
         "shareItem": {
           "title": "Share"
@@ -690,19 +671,14 @@
         "accessColumn": {
           "header": "Access"
         },
-        "createdBy": {
-          "system": {
-            "label": "System"
-          }
-        },
         "createdByColumn": {
           "header": "Created By"
         },
-        "descriptionColumn": {
-          "header": "Description"
-        },
         "nameColumn": {
           "header": "Name"
+        },
+        "selectReason": {
+          "noEditAccess": "You can only select agents that you can share or delete."
         }
       },
       "unlistModal": {
@@ -715,6 +691,33 @@
         "submitButton": {
           "label": "Unlist"
         }
+      },
+      "bulk": {
+        "updated": "{count, plural, one {# agent updated} other {# agents updated}}",
+        "failed": "Could not update agents. Try again.",
+        "partialFailure": "{count, plural, one {# agent could not be updated} other {# agents could not be updated}}",
+        "deleted": "{count, plural, one {# agent deleted} other {# agents deleted}}",
+        "deleteFailure": "{count, plural, one {# agent could not be deleted} other {# agents could not be deleted}}",
+        "deleteTitle": "{count, plural, one {Delete # agent?} other {Delete # agents?}}",
+        "deleteDescription": "{count, plural, one {This removes the selected agent for everyone who has access. This cannot be undone.} other {This removes all # selected agents for everyone who has access. This cannot be undone.}}",
+        "deleteOneTitle": "Delete {name}?",
+        "deleteOneDescription": "This removes the agent for everyone who has access. This cannot be undone.",
+        "shareTitle": "{count, plural, one {Update Access for # Agent} other {Update Access for # Agents}}",
+        "shareDescription": "Apply these changes to every selected agent. Settings left unchanged keep their current values.",
+        "availabilityDescription": "Choose how members get the selected agents. This applies when everyone in the organization can access an agent.",
+        "addAccessDescription": "Add these people and groups to every selected agent. People and groups you list get the chosen permission. Everyone else keeps their current access.",
+        "apply": "{count, plural, one {Apply to # agent} other {Apply to # agents}}"
+      },
+      "ownerFilter": {
+        "label": "Filter by owner",
+        "all": "All owners",
+        "groups": "Groups",
+        "people": "People",
+        "none": "No owner"
+      },
+      "accessFilter": {
+        "label": "Filter by access",
+        "all": "All access"
       }
     },
     "analytics": {
@@ -10872,42 +10875,6 @@
       "dangerZone": {
         "title": "Danger Zone",
         "description": "Hide this agent from the agent list, or delete it."
-      }
-    },
-    "filters": {
-      "actions": {
-        "all": {
-          "label": "All Actions"
-        },
-        "multiple": {
-          "label": "{count} selected"
-        },
-        "search": {
-          "placeholder": "Filter actions..."
-        },
-        "title": "Actions"
-      },
-      "creator": {
-        "all": {
-          "label": "Everyone"
-        },
-        "me": {
-          "description": "Me"
-        },
-        "multiple": {
-          "label": "{count} people"
-        },
-        "search": {
-          "placeholder": "Created by..."
-        },
-        "single": {
-          "label": "By {email}"
-        },
-        "title": "Created by"
-      },
-      "label": "Filter",
-      "search": {
-        "placeholder": "Search people and actions"
       }
     },
     "modals": {

@@ -1410,6 +1410,7 @@ export class OnyxApiClient {
     id: number;
     is_public: boolean;
     icon_name: string | null;
+    installation_policy: "REQUIRED" | "DEFAULT" | "AVAILABLE" | "NOT_AVAILABLE";
     users: Array<{ id: string }>;
     groups: number[];
     tools: Array<{

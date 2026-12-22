@@ -607,24 +607,11 @@
           "ariaLabel": "توسيع القسم"
         }
       },
-      "deleteModal": {
-        "confirmation": {
-          "description": "هل أنت متأكد من رغبتك في حذف <emphasis>{name}</emphasis>؟ لا يمكن التراجع عن هذا الإجراء."
-        },
-        "header": {
-          "title": "حذف الوكيل"
-        },
-        "submitButton": {
-          "label": "حذف"
-        }
-      },
       "emptyState": {
         "description": "لا يوجد وكلاء مطابقون للبحث الحالي.",
-        "title": "لم يتم العثور على وكلاء"
-      },
-      "header": {
-        "description": "خصص سلوك الذكاء الاصطناعي ومعرفته باستخدام الوكلاء. أدر الوكلاء في مؤسستك.",
-        "title": "الوكلاء"
+        "title": "لم يتم العثور على وكلاء",
+        "filterDescription": "لا يوجد وكلاء يطابقون عوامل التصفية هذه. جرّب عامل تصفية أو بحثًا مختلفًا.",
+        "noAgents": "أنشئ وكيلًا لإضافته إلى مؤسستك."
       },
       "modals": {
         "accessNote": {
@@ -649,12 +636,6 @@
         },
         "listItem": {
           "title": "إدراج الوكيل"
-        },
-        "menuButton": {
-          "ariaLabel": "إجراءات الوكيل"
-        },
-        "relistAgentButton": {
-          "label": "إعادة إدراج الوكيل"
         },
         "shareItem": {
           "title": "مشاركة"
@@ -690,19 +671,14 @@
         "accessColumn": {
           "header": "الوصول"
         },
-        "createdBy": {
-          "system": {
-            "label": "النظام"
-          }
-        },
         "createdByColumn": {
           "header": "أنشأه"
         },
-        "descriptionColumn": {
-          "header": "الوصف"
-        },
         "nameColumn": {
           "header": "الاسم"
+        },
+        "selectReason": {
+          "noEditAccess": "يمكنك تحديد الوكلاء الذين يمكنك مشاركتهم أو حذفهم فقط."
         }
       },
       "unlistModal": {
@@ -715,6 +691,33 @@
         "submitButton": {
           "label": "إلغاء الإدراج"
         }
+      },
+      "bulk": {
+        "updated": "{count, plural, one {تم تحديث وكيل واحد} other {تم تحديث # وكيل}}",
+        "failed": "تعذر تحديث الوكلاء. حاول مرة أخرى.",
+        "partialFailure": "{count, plural, one {تعذر تحديث وكيل واحد} other {تعذر تحديث # وكيل}}",
+        "deleted": "{count, plural, one {تم حذف وكيل واحد} other {تم حذف # وكيل}}",
+        "deleteFailure": "{count, plural, one {تعذر حذف وكيل واحد} other {تعذر حذف # وكيل}}",
+        "deleteTitle": "{count, plural, one {حذف وكيل واحد؟} other {حذف # وكيل؟}}",
+        "deleteDescription": "{count, plural, one {يؤدي هذا إلى إزالة الوكيل المحدد لكل من لديه حق الوصول. لا يمكن التراجع عن ذلك.} other {يؤدي هذا إلى إزالة جميع الوكلاء المحددين البالغ عددهم # لكل من لديه حق الوصول. لا يمكن التراجع عن ذلك.}}",
+        "deleteOneTitle": "حذف {name}؟",
+        "deleteOneDescription": "يؤدي هذا إلى إزالة الوكيل لكل من لديه حق الوصول. لا يمكن التراجع عن ذلك.",
+        "shareTitle": "{count, plural, one {تحديث الوصول لوكيل واحد} other {تحديث الوصول لـ # وكيل}}",
+        "shareDescription": "طبّق هذه التغييرات على كل وكيل محدد. تحتفظ الإعدادات التي لم تتغير بقيمها الحالية.",
+        "availabilityDescription": "اختر كيف يحصل الأعضاء على الوكلاء المحددين. ينطبق هذا عندما يمكن لكل من في المؤسسة الوصول إلى الوكيل.",
+        "addAccessDescription": "أضف هؤلاء الأشخاص والمجموعات إلى كل وكيل محدد. يحصل الأشخاص والمجموعات المدرجون على الإذن المختار. ويحتفظ الآخرون بوصولهم الحالي.",
+        "apply": "{count, plural, one {تطبيق على وكيل واحد} other {تطبيق على # وكيل}}"
+      },
+      "ownerFilter": {
+        "label": "التصفية حسب المالك",
+        "all": "كل المالكين",
+        "groups": "المجموعات",
+        "people": "الأشخاص",
+        "none": "بلا مالك"
+      },
+      "accessFilter": {
+        "label": "التصفية حسب الوصول",
+        "all": "كل أنواع الوصول"
       }
     },
     "analytics": {
@@ -10872,42 +10875,6 @@
       "dangerZone": {
         "title": "منطقة الخطر",
         "description": "إخفاء هذا الوكيل من قائمة الوكلاء أو حذفه."
-      }
-    },
-    "filters": {
-      "actions": {
-        "all": {
-          "label": "جميع الإجراءات"
-        },
-        "multiple": {
-          "label": "{count} محدد"
-        },
-        "search": {
-          "placeholder": "تصفية الإجراءات..."
-        },
-        "title": "الإجراءات"
-      },
-      "creator": {
-        "all": {
-          "label": "الجميع"
-        },
-        "me": {
-          "description": "أنا"
-        },
-        "multiple": {
-          "label": "{count} أشخاص"
-        },
-        "search": {
-          "placeholder": "أنشأه..."
-        },
-        "single": {
-          "label": "بواسطة {email}"
-        },
-        "title": "أنشأه"
-      },
-      "label": "تصفية",
-      "search": {
-        "placeholder": "البحث عن الأشخاص والإجراءات"
       }
     },
     "modals": {

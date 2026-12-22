@@ -607,24 +607,11 @@
           "ariaLabel": "セクションを展開"
         }
       },
-      "deleteModal": {
-        "confirmation": {
-          "description": "<emphasis>{name}</emphasis> を削除してもよろしいですか？この操作は取り消せません。"
-        },
-        "header": {
-          "title": "エージェントを削除"
-        },
-        "submitButton": {
-          "label": "削除"
-        }
-      },
       "emptyState": {
         "description": "現在の検索条件に一致するエージェントはありません。",
-        "title": "エージェントが見つかりません"
-      },
-      "header": {
-        "description": "エージェントで AI の動作と知識をカスタマイズします。組織内のエージェントを管理します。",
-        "title": "エージェント"
+        "title": "エージェントが見つかりません",
+        "filterDescription": "これらのフィルターに一致するエージェントはありません。別のフィルターまたは検索をお試しください。",
+        "noAgents": "エージェントを作成して組織に追加してください。"
       },
       "modals": {
         "accessNote": {
@@ -649,12 +636,6 @@
         },
         "listItem": {
           "title": "エージェントを一覧に表示"
-        },
-        "menuButton": {
-          "ariaLabel": "エージェントの操作"
-        },
-        "relistAgentButton": {
-          "label": "エージェントを再表示"
         },
         "shareItem": {
           "title": "共有"
@@ -690,19 +671,14 @@
         "accessColumn": {
           "header": "アクセス"
         },
-        "createdBy": {
-          "system": {
-            "label": "システム"
-          }
-        },
         "createdByColumn": {
           "header": "作成者"
         },
-        "descriptionColumn": {
-          "header": "説明"
-        },
         "nameColumn": {
           "header": "名前"
+        },
+        "selectReason": {
+          "noEditAccess": "共有または削除できるエージェントのみ選択できます。"
         }
       },
       "unlistModal": {
@@ -715,6 +691,33 @@
         "submitButton": {
           "label": "一覧から外す"
         }
+      },
+      "bulk": {
+        "updated": "{count, plural, one {# 件のエージェントを更新しました} other {# 件のエージェントを更新しました}}",
+        "failed": "エージェントを更新できませんでした。もう一度お試しください。",
+        "partialFailure": "{count, plural, one {# 件のエージェントを更新できませんでした} other {# 件のエージェントを更新できませんでした}}",
+        "deleted": "{count, plural, one {# 件のエージェントを削除しました} other {# 件のエージェントを削除しました}}",
+        "deleteFailure": "{count, plural, one {# 件のエージェントを削除できませんでした} other {# 件のエージェントを削除できませんでした}}",
+        "deleteTitle": "{count, plural, one {# 件のエージェントを削除しますか？} other {# 件のエージェントを削除しますか？}}",
+        "deleteDescription": "{count, plural, =1 {選択したエージェントを、アクセス権を持つ全員から削除します。この操作は元に戻せません。} other {選択した # 件のエージェントを、アクセス権を持つ全員から削除します。この操作は元に戻せません。}}",
+        "deleteOneTitle": "{name} を削除しますか？",
+        "deleteOneDescription": "このエージェントを、アクセス権を持つ全員から削除します。この操作は元に戻せません。",
+        "shareTitle": "{count, plural, one {# 件のエージェントのアクセスを更新} other {# 件のエージェントのアクセスを更新}}",
+        "shareDescription": "選択した各エージェントにこれらの変更を適用します。変更しない設定は現在の値のままです。",
+        "availabilityDescription": "選択したエージェントをメンバーがどのように利用するかを選びます。組織の全員がアクセスできるエージェントに適用されます。",
+        "addAccessDescription": "選択した各エージェントにこれらのユーザーとグループを追加します。一覧のユーザーとグループには選択した権限が付与されます。その他のユーザーは現在のアクセス権のままです。",
+        "apply": "{count, plural, one {# 件のエージェントに適用} other {# 件のエージェントに適用}}"
+      },
+      "ownerFilter": {
+        "label": "所有者で絞り込む",
+        "all": "すべての所有者",
+        "groups": "グループ",
+        "people": "ユーザー",
+        "none": "所有者なし"
+      },
+      "accessFilter": {
+        "label": "アクセスで絞り込む",
+        "all": "すべてのアクセス"
       }
     },
     "analytics": {
@@ -10872,42 +10875,6 @@
       "dangerZone": {
         "title": "危険な操作",
         "description": "このエージェントをエージェント一覧から非表示にするか、削除します。"
-      }
-    },
-    "filters": {
-      "actions": {
-        "all": {
-          "label": "すべてのアクション"
-        },
-        "multiple": {
-          "label": "{count} 件選択中"
-        },
-        "search": {
-          "placeholder": "アクションを絞り込み..."
-        },
-        "title": "アクション"
-      },
-      "creator": {
-        "all": {
-          "label": "全員"
-        },
-        "me": {
-          "description": "自分"
-        },
-        "multiple": {
-          "label": "{count} 人"
-        },
-        "search": {
-          "placeholder": "作成者..."
-        },
-        "single": {
-          "label": "{email} が作成"
-        },
-        "title": "作成者"
-      },
-      "label": "フィルター",
-      "search": {
-        "placeholder": "ユーザーとアクションを検索"
       }
     },
     "modals": {

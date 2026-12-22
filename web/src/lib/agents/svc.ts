@@ -1,4 +1,7 @@
 import type {
+  AgentBulkActionRequest,
+  AgentBulkResponse,
+  AgentBulkShareRequest,
   AgentInstallationPolicyRequest,
   PersonaAvatarRequest,
 } from "@onyx-ai/shared/api";
@@ -323,6 +326,24 @@ export async function toggleAgentListed(
   if (!res.ok) {
     throw new Error(await parseErrorDetail(res, "Failed to toggle visibility"));
   }
+}
+
+/** Changes the access of many agents, or deletes them. The server changes
+ * each agent on its own and reports each one that failed. Throws when the
+ * request fails as a whole. */
+export async function bulkUpdateAgents(
+  request: AgentBulkShareRequest | AgentBulkActionRequest
+): Promise<AgentBulkResponse> {
+  const res = await fetch("/api/admin/agents/bulk", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorDetail(res, "Failed to update agents"));
+  }
+  return (await res.json()) as AgentBulkResponse;
 }
 
 /**

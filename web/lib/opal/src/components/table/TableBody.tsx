@@ -57,6 +57,11 @@ function TableBody({
         onDragStart={dndContextProps.onDragStart}
         onDragEnd={dndContextProps.onDragEnd}
         onDragCancel={dndContextProps.onDragCancel}
+        // Its screen-reader text is a <div>, which a <table> cannot hold.
+        accessibility={{
+          container:
+            typeof document === "undefined" ? undefined : document.body,
+        }}
       >
         <SortableContext
           items={sortableItems}

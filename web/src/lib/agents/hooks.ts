@@ -20,7 +20,11 @@ import type { AgentUserState } from "@onyx-ai/shared/api";
 import { toast } from "@opal/layouts";
 import { errorHandlingFetcher, parseErrorDetail } from "@/lib/fetcher";
 import { buildApiPath } from "@/lib/urlBuilder";
-import { pinAgents } from "@/lib/agents/svc";
+import { bulkUpdateAgents, pinAgents } from "@/lib/agents/svc";
+import type { AgentBulkSharing } from "@onyx-ai/shared/api";
+import { useTranslations } from "next-intl";
+import { can } from "@/lib/permissions/resource-actions";
+import { useBulkSelection, type BulkSelection } from "@/hooks/useBulkSelection";
 import type { ChatSession } from "@/app/app/types";
 import { useUser } from "@/providers/UserProvider";
 import type { UserResolution } from "@/providers/UserProvider";
@@ -125,6 +129,108 @@ export function useAdminAgents(
       : agents.length;
 
   return { agents, totalItems, error, isLoading, refresh: mutate };
+}
+
+function isAgentListKey(key: string): boolean {
+  return (
+    key.startsWith(SWR_KEYS.agents) ||
+    key.startsWith(SWR_KEYS.adminPersona) ||
+    key.startsWith(SWR_KEYS.adminAgents)
+  );
+}
+
+/** Loads every agent list and agent page again, as after a change of an
+ * agent's access. */
+export function useRefreshAgentLists(): () => Promise<void> {
+  const { mutate } = useSWRConfig();
+  return useCallback(async () => {
+    await mutate((key) => typeof key === "string" && isAgentListKey(key));
+  }, [mutate]);
+}
+
+export interface AgentBulkSelection extends Omit<
+  BulkSelection<Agent, AgentBulkSharing>,
+  "failedAction"
+> {
+  failuresTitle: string;
+}
+
+/** Selection plus bulk share and delete requests for the admin table of
+ * agents. `onDeleted` gets the ids of the deleted agents. */
+export function useAgentBulkSelection({
+  items,
+  onDeleted,
+}: {
+  items: readonly Agent[];
+  onDeleted?: (ids: ReadonlySet<string>) => void;
+}): AgentBulkSelection {
+  const t = useTranslations("admin.agents.bulk");
+  const listCopy = useTranslations("customize.agents");
+  const { mutate, cache } = useSWRConfig();
+  const refreshLists = useRefreshAgentLists();
+  const { failedAction, ...selection } = useBulkSelection<
+    Agent,
+    AgentBulkSharing
+  >({
+    items,
+    adapter: {
+      async send(action, targets, sharing) {
+        const persona_ids = targets.map((agent) => agent.id);
+        const result = await bulkUpdateAgents(
+          action === "share"
+            ? {
+                action,
+                persona_ids,
+                sharing: sharing ?? { user_shares: [], group_shares: [] },
+              }
+            : { action, persona_ids }
+        );
+        return {
+          succeeded: result.succeeded,
+          failed: result.failed.map((failure) => ({
+            id: failure.persona_id,
+            detail: failure.detail,
+          })),
+        };
+      },
+      async dropDeleted(deleted) {
+        onDeleted?.(deleted);
+        await mutate<Agent[]>(
+          (key) =>
+            typeof key === "string" && key.startsWith(SWR_KEYS.adminPersona),
+          (current) =>
+            Array.isArray(current)
+              ? current.filter((agent) => !deleted.has(String(agent.id)))
+              : current,
+          { revalidate: false }
+        );
+      },
+      async refresh() {
+        await refreshLists();
+        return [...cache.keys()]
+          .filter((key) => key.startsWith(SWR_KEYS.adminPersona))
+          .every((key) => cache.get(key)?.error === undefined);
+      },
+      canShare: (agent) => can(agent, "share"),
+      copy: {
+        done: (action, count) =>
+          t(action === "delete" ? "deleted" : "updated", { count }),
+        failure: (action, count) =>
+          t(action === "delete" ? "deleteFailure" : "partialFailure", {
+            count,
+          }),
+        failed: t("failed"),
+        refreshFailed: listCopy("loadFailed"),
+      },
+    },
+  });
+  return {
+    ...selection,
+    failuresTitle: t(
+      failedAction === "delete" ? "deleteFailure" : "partialFailure",
+      { count: selection.failures.length }
+    ),
+  };
 }
 
 /** The agents the user can add, by id, with whether each is on. A guest

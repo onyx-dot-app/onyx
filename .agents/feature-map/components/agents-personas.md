@@ -121,6 +121,15 @@ and per-agent usage stats.
   ([[chat-frontend]]), the mobile agent sidebar, and `useSessionAgent` when
   the default assistant is off. `@` in the composer lists every agent the user
   can read, on or off.
+- **Admin → Agents** (`web/src/views/AdminAgentsPage.tsx`,
+  `web/src/sections/agents/AdminAgentsTable.tsx`) uses the shared
+  `AdminTable` like Admin → Skills and Plugins: search, owner, group and
+  access filters, drag reorder, and multi-select with bulk Edit sharing and
+  Delete through `POST /admin/agents/bulk` (each failure is reported, the rest
+  apply). The selection core is `web/src/hooks/useBulkSelection.ts` and the
+  toolbar is `web/src/sections/customize/useBulkActions.tsx`, shared with
+  skills and plugins. `/admin/agents/<id>` renders the Customize agent page in
+  admin mode.
 - **Admins** unlist, reorder, delete and restore agents, and set the install
   setting in the agent's Share dialog
   (`web/src/lib/agents/components/ShareAgentModal.tsx`): Required, On by

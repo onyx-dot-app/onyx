@@ -607,24 +607,11 @@
           "ariaLabel": "Développer la section"
         }
       },
-      "deleteModal": {
-        "confirmation": {
-          "description": "Voulez-vous vraiment supprimer <emphasis>{name}</emphasis> ? Cette action est irréversible."
-        },
-        "header": {
-          "title": "Supprimer l'agent"
-        },
-        "submitButton": {
-          "label": "Supprimer"
-        }
-      },
       "emptyState": {
         "description": "Aucun agent ne correspond à la recherche actuelle.",
-        "title": "Aucun agent trouvé"
-      },
-      "header": {
-        "description": "Personnalisez le comportement et les connaissances de l'IA avec des agents. Gérez les agents de votre organisation.",
-        "title": "Agents"
+        "title": "Aucun agent trouvé",
+        "filterDescription": "Aucun agent ne correspond à ces filtres. Essayez un autre filtre ou une autre recherche.",
+        "noAgents": "Créez un agent pour l'ajouter à votre organisation."
       },
       "modals": {
         "accessNote": {
@@ -649,12 +636,6 @@
         },
         "listItem": {
           "title": "Lister l'agent"
-        },
-        "menuButton": {
-          "ariaLabel": "Actions de l'agent"
-        },
-        "relistAgentButton": {
-          "label": "Remettre l'agent dans la liste"
         },
         "shareItem": {
           "title": "Partager"
@@ -690,19 +671,14 @@
         "accessColumn": {
           "header": "Accès"
         },
-        "createdBy": {
-          "system": {
-            "label": "Système"
-          }
-        },
         "createdByColumn": {
           "header": "Créé par"
         },
-        "descriptionColumn": {
-          "header": "Description"
-        },
         "nameColumn": {
           "header": "Nom"
+        },
+        "selectReason": {
+          "noEditAccess": "Vous pouvez seulement sélectionner les agents que vous pouvez partager ou supprimer."
         }
       },
       "unlistModal": {
@@ -715,6 +691,33 @@
         "submitButton": {
           "label": "Retirer de la liste"
         }
+      },
+      "bulk": {
+        "updated": "{count, plural, one {# agent mis à jour} other {# agents mis à jour}}",
+        "failed": "Impossible de mettre à jour les agents. Réessayez.",
+        "partialFailure": "{count, plural, one {# agent n'a pas pu être mis à jour} other {# agents n'ont pas pu être mis à jour}}",
+        "deleted": "{count, plural, one {# agent supprimé} other {# agents supprimés}}",
+        "deleteFailure": "{count, plural, one {# agent n'a pas pu être supprimé} other {# agents n'ont pas pu être supprimés}}",
+        "deleteTitle": "{count, plural, one {Supprimer # agent ?} other {Supprimer # agents ?}}",
+        "deleteDescription": "{count, plural, one {Cela supprime l'agent sélectionné pour toutes les personnes qui y ont accès. Cette action est irréversible.} other {Cela supprime les # agents sélectionnés pour toutes les personnes qui y ont accès. Cette action est irréversible.}}",
+        "deleteOneTitle": "Supprimer {name} ?",
+        "deleteOneDescription": "Cela supprime l'agent pour toutes les personnes qui y ont accès. Cette action est irréversible.",
+        "shareTitle": "{count, plural, one {Mettre à jour l'accès de # agent} other {Mettre à jour l'accès de # agents}}",
+        "shareDescription": "Appliquez ces modifications à chaque agent sélectionné. Les paramètres inchangés conservent leurs valeurs actuelles.",
+        "availabilityDescription": "Choisissez comment les membres obtiennent les agents sélectionnés. Cela s'applique quand tout le monde dans l'organisation peut accéder à un agent.",
+        "addAccessDescription": "Ajoutez ces personnes et groupes à chaque agent sélectionné. Les personnes et groupes listés obtiennent l'autorisation choisie. Les autres conservent leur accès actuel.",
+        "apply": "{count, plural, one {Appliquer à # agent} other {Appliquer à # agents}}"
+      },
+      "ownerFilter": {
+        "label": "Filtrer par propriétaire",
+        "all": "Tous les propriétaires",
+        "groups": "Groupes",
+        "people": "Personnes",
+        "none": "Aucun propriétaire"
+      },
+      "accessFilter": {
+        "label": "Filtrer par accès",
+        "all": "Tous les accès"
       }
     },
     "analytics": {
@@ -10872,42 +10875,6 @@
       "dangerZone": {
         "title": "Zone de danger",
         "description": "Masquez cet agent de la liste des agents, ou supprimez-le."
-      }
-    },
-    "filters": {
-      "actions": {
-        "all": {
-          "label": "Toutes les actions"
-        },
-        "multiple": {
-          "label": "{count} sélectionnées"
-        },
-        "search": {
-          "placeholder": "Filtrer les actions..."
-        },
-        "title": "Actions"
-      },
-      "creator": {
-        "all": {
-          "label": "Tout le monde"
-        },
-        "me": {
-          "description": "Moi"
-        },
-        "multiple": {
-          "label": "{count} personnes"
-        },
-        "search": {
-          "placeholder": "Créé par..."
-        },
-        "single": {
-          "label": "Par {email}"
-        },
-        "title": "Créé par"
-      },
-      "label": "Filtrer",
-      "search": {
-        "placeholder": "Rechercher des personnes et des actions"
       }
     },
     "modals": {

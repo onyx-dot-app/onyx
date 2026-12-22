@@ -607,24 +607,11 @@
           "ariaLabel": "Abschnitt ausklappen"
         }
       },
-      "deleteModal": {
-        "confirmation": {
-          "description": "Möchten Sie <emphasis>{name}</emphasis> wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden."
-        },
-        "header": {
-          "title": "Agent löschen"
-        },
-        "submitButton": {
-          "label": "Löschen"
-        }
-      },
       "emptyState": {
         "description": "Keine Agenten entsprechen der aktuellen Suche.",
-        "title": "Keine Agenten gefunden"
-      },
-      "header": {
-        "description": "Passen Sie das Verhalten und das Wissen der KI mit Agenten an. Verwalten Sie die Agenten in Ihrer Organisation.",
-        "title": "Agenten"
+        "title": "Keine Agenten gefunden",
+        "filterDescription": "Keine Agenten entsprechen diesen Filtern. Versuchen Sie einen anderen Filter oder eine andere Suche.",
+        "noAgents": "Erstellen Sie einen Agenten, um ihn Ihrer Organisation hinzuzufügen."
       },
       "modals": {
         "accessNote": {
@@ -649,12 +636,6 @@
         },
         "listItem": {
           "title": "Agent listen"
-        },
-        "menuButton": {
-          "ariaLabel": "Agentenaktionen"
-        },
-        "relistAgentButton": {
-          "label": "Agent erneut listen"
         },
         "shareItem": {
           "title": "Teilen"
@@ -690,19 +671,14 @@
         "accessColumn": {
           "header": "Zugriff"
         },
-        "createdBy": {
-          "system": {
-            "label": "System"
-          }
-        },
         "createdByColumn": {
           "header": "Erstellt von"
         },
-        "descriptionColumn": {
-          "header": "Beschreibung"
-        },
         "nameColumn": {
           "header": "Name"
+        },
+        "selectReason": {
+          "noEditAccess": "Sie können nur Agenten auswählen, die Sie teilen oder löschen können."
         }
       },
       "unlistModal": {
@@ -715,6 +691,33 @@
         "submitButton": {
           "label": "Nicht listen"
         }
+      },
+      "bulk": {
+        "updated": "{count, plural, one {# Agent aktualisiert} other {# Agenten aktualisiert}}",
+        "failed": "Agenten konnten nicht aktualisiert werden. Versuchen Sie es erneut.",
+        "partialFailure": "{count, plural, one {# Agent konnte nicht aktualisiert werden} other {# Agenten konnten nicht aktualisiert werden}}",
+        "deleted": "{count, plural, one {# Agent gelöscht} other {# Agenten gelöscht}}",
+        "deleteFailure": "{count, plural, one {# Agent konnte nicht gelöscht werden} other {# Agenten konnten nicht gelöscht werden}}",
+        "deleteTitle": "{count, plural, one {# Agent löschen?} other {# Agenten löschen?}}",
+        "deleteDescription": "{count, plural, one {Dadurch wird der ausgewählte Agent für alle mit Zugriff entfernt. Dies kann nicht rückgängig gemacht werden.} other {Dadurch werden alle # ausgewählten Agenten für alle mit Zugriff entfernt. Dies kann nicht rückgängig gemacht werden.}}",
+        "deleteOneTitle": "{name} löschen?",
+        "deleteOneDescription": "Dadurch wird der Agent für alle mit Zugriff entfernt. Dies kann nicht rückgängig gemacht werden.",
+        "shareTitle": "{count, plural, one {Zugriff für # Agent aktualisieren} other {Zugriff für # Agenten aktualisieren}}",
+        "shareDescription": "Wenden Sie diese Änderungen auf jeden ausgewählten Agenten an. Unveränderte Einstellungen behalten ihre aktuellen Werte.",
+        "availabilityDescription": "Wählen Sie, wie Mitglieder die ausgewählten Agenten erhalten. Dies gilt, wenn alle in der Organisation auf einen Agenten zugreifen können.",
+        "addAccessDescription": "Fügen Sie diese Personen und Gruppen zu jedem ausgewählten Agenten hinzu. Die aufgeführten Personen und Gruppen erhalten die gewählte Berechtigung. Alle anderen behalten ihren aktuellen Zugriff.",
+        "apply": "{count, plural, one {Auf # Agent anwenden} other {Auf # Agenten anwenden}}"
+      },
+      "ownerFilter": {
+        "label": "Nach Eigentümer filtern",
+        "all": "Alle Eigentümer",
+        "groups": "Gruppen",
+        "people": "Personen",
+        "none": "Kein Eigentümer"
+      },
+      "accessFilter": {
+        "label": "Nach Zugriff filtern",
+        "all": "Jeder Zugriff"
       }
     },
     "analytics": {
@@ -10872,42 +10875,6 @@
       "dangerZone": {
         "title": "Gefahrenzone",
         "description": "Diesen Agenten aus der Agentenliste ausblenden oder löschen."
-      }
-    },
-    "filters": {
-      "actions": {
-        "all": {
-          "label": "Alle Aktionen"
-        },
-        "multiple": {
-          "label": "{count} ausgewählt"
-        },
-        "search": {
-          "placeholder": "Aktionen filtern..."
-        },
-        "title": "Aktionen"
-      },
-      "creator": {
-        "all": {
-          "label": "Alle"
-        },
-        "me": {
-          "description": "Ich"
-        },
-        "multiple": {
-          "label": "{count} Personen"
-        },
-        "search": {
-          "placeholder": "Erstellt von..."
-        },
-        "single": {
-          "label": "Von {email}"
-        },
-        "title": "Erstellt von"
-      },
-      "label": "Filtern",
-      "search": {
-        "placeholder": "Personen und Aktionen suchen"
       }
     },
     "modals": {

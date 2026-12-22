@@ -134,15 +134,12 @@ test.describe("Permission gating: MANAGE_AGENTS", () => {
       });
       const agentsPage = new AdminAgentsPage(page);
       await agentsPage.search(agentName);
-      await expect(page.getByText(agentName)).toBeVisible();
+      await expect(agentsPage.row(agentName)).toBeVisible();
 
       // Row controls come from the server-stamped affordance map; a wrong projection
       // empties the overflow menu instead of erroring, so assert the items.
-      await expect(agentsPage.editButton(agentId)).toBeVisible({
-        timeout: 10000,
-      });
-      await agentsPage.expectActions(agentId, {
-        visible: ["Share", "Stats", "Delete"],
+      await agentsPage.expectActions(agentName, {
+        visible: ["Edit Agent", "Share", "Stats", "Delete"],
         hidden: [],
       });
 

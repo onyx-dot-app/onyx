@@ -607,24 +607,11 @@
           "ariaLabel": "섹션 펼치기"
         }
       },
-      "deleteModal": {
-        "confirmation": {
-          "description": "<emphasis>{name}</emphasis>을(를) 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다."
-        },
-        "header": {
-          "title": "에이전트 삭제"
-        },
-        "submitButton": {
-          "label": "삭제"
-        }
-      },
       "emptyState": {
         "description": "현재 검색과 일치하는 에이전트가 없습니다.",
-        "title": "에이전트를 찾을 수 없음"
-      },
-      "header": {
-        "description": "에이전트로 AI 동작과 지식을 사용자 지정하세요. 조직의 에이전트를 관리합니다.",
-        "title": "에이전트"
+        "title": "에이전트를 찾을 수 없음",
+        "filterDescription": "이 필터와 일치하는 에이전트가 없습니다. 다른 필터나 검색을 사용해 보세요.",
+        "noAgents": "에이전트를 만들어 조직에 추가하세요."
       },
       "modals": {
         "accessNote": {
@@ -649,12 +636,6 @@
         },
         "listItem": {
           "title": "에이전트 목록에 표시"
-        },
-        "menuButton": {
-          "ariaLabel": "에이전트 작업"
-        },
-        "relistAgentButton": {
-          "label": "에이전트 다시 목록에 표시"
         },
         "shareItem": {
           "title": "공유"
@@ -690,19 +671,14 @@
         "accessColumn": {
           "header": "접근 권한"
         },
-        "createdBy": {
-          "system": {
-            "label": "시스템"
-          }
-        },
         "createdByColumn": {
           "header": "만든 사람"
         },
-        "descriptionColumn": {
-          "header": "설명"
-        },
         "nameColumn": {
           "header": "이름"
+        },
+        "selectReason": {
+          "noEditAccess": "공유하거나 삭제할 수 있는 에이전트만 선택할 수 있습니다."
         }
       },
       "unlistModal": {
@@ -715,6 +691,33 @@
         "submitButton": {
           "label": "목록에서 숨기기"
         }
+      },
+      "bulk": {
+        "updated": "{count, plural, one {에이전트 #개를 업데이트했습니다} other {에이전트 #개를 업데이트했습니다}}",
+        "failed": "에이전트를 업데이트할 수 없습니다. 다시 시도하세요.",
+        "partialFailure": "{count, plural, one {에이전트 #개를 업데이트할 수 없습니다} other {에이전트 #개를 업데이트할 수 없습니다}}",
+        "deleted": "{count, plural, one {에이전트 #개를 삭제했습니다} other {에이전트 #개를 삭제했습니다}}",
+        "deleteFailure": "{count, plural, one {에이전트 #개를 삭제할 수 없습니다} other {에이전트 #개를 삭제할 수 없습니다}}",
+        "deleteTitle": "{count, plural, one {에이전트 #개를 삭제할까요?} other {에이전트 #개를 삭제할까요?}}",
+        "deleteDescription": "{count, plural, =1 {선택한 에이전트를 액세스 권한이 있는 모든 사람에게서 제거합니다. 이 작업은 되돌릴 수 없습니다.} other {선택한 에이전트 #개를 액세스 권한이 있는 모든 사람에게서 제거합니다. 이 작업은 되돌릴 수 없습니다.}}",
+        "deleteOneTitle": "{name}을(를) 삭제할까요?",
+        "deleteOneDescription": "이 에이전트를 액세스 권한이 있는 모든 사람에게서 제거합니다. 이 작업은 되돌릴 수 없습니다.",
+        "shareTitle": "{count, plural, one {에이전트 #개의 액세스 업데이트} other {에이전트 #개의 액세스 업데이트}}",
+        "shareDescription": "선택한 모든 에이전트에 이 변경 사항을 적용합니다. 변경하지 않은 설정은 현재 값을 유지합니다.",
+        "availabilityDescription": "멤버가 선택한 에이전트를 받는 방법을 선택하세요. 조직의 모든 사람이 액세스할 수 있는 에이전트에 적용됩니다.",
+        "addAccessDescription": "선택한 모든 에이전트에 이 사용자와 그룹을 추가합니다. 목록의 사용자와 그룹은 선택한 권한을 받습니다. 다른 사람은 현재 액세스를 유지합니다.",
+        "apply": "{count, plural, one {에이전트 #개에 적용} other {에이전트 #개에 적용}}"
+      },
+      "ownerFilter": {
+        "label": "소유자로 필터링",
+        "all": "모든 소유자",
+        "groups": "그룹",
+        "people": "사용자",
+        "none": "소유자 없음"
+      },
+      "accessFilter": {
+        "label": "액세스로 필터링",
+        "all": "모든 액세스"
       }
     },
     "analytics": {
@@ -10872,42 +10875,6 @@
       "dangerZone": {
         "title": "위험 구역",
         "description": "이 에이전트를 에이전트 목록에서 숨기거나 삭제합니다."
-      }
-    },
-    "filters": {
-      "actions": {
-        "all": {
-          "label": "모든 액션"
-        },
-        "multiple": {
-          "label": "{count}개 선택됨"
-        },
-        "search": {
-          "placeholder": "액션 필터링..."
-        },
-        "title": "액션"
-      },
-      "creator": {
-        "all": {
-          "label": "모든 사용자"
-        },
-        "me": {
-          "description": "나"
-        },
-        "multiple": {
-          "label": "{count}명"
-        },
-        "search": {
-          "placeholder": "만든 사람..."
-        },
-        "single": {
-          "label": "작성자: {email}"
-        },
-        "title": "작성자"
-      },
-      "label": "필터",
-      "search": {
-        "placeholder": "사용자 및 액션 검색"
       }
     },
     "modals": {

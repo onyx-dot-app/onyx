@@ -19,6 +19,18 @@ export function agentHref(agentId: number): `/app/customize/agents/${string}` {
   return `/app/customize/agents/${agentId}`;
 }
 
+export function adminAgentHref(agentId: number): `/admin/agents/${number}` {
+  return `/admin/agents/${agentId}`;
+}
+
+/** An agent's page under the agents list of a panel. */
+export function agentPageHref(
+  agentId: number,
+  panel: CustomizePanel
+): `/admin/agents/${number}` | `/app/customize/agents/${string}` {
+  return panel === "admin" ? adminAgentHref(agentId) : agentHref(agentId);
+}
+
 export function skillHref(skillId: string): `/app/customize/skills/${string}` {
   return `/app/customize/skills/${skillId}`;
 }

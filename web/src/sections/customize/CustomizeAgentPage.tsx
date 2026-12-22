@@ -22,6 +22,11 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import { useAgentActions } from "@/sections/agents/AgentActions";
 import AgentAvatarPicker from "@/sections/agents/AgentAvatarPicker";
+import { useAgentBulkActions } from "@/sections/agents/useAgentBulkActions";
+import {
+  adminAgentEditHref,
+  useAdminAgentMenu,
+} from "@/sections/agents/useAdminAgentMenu";
 import CustomizePanel from "@/sections/customize/CustomizePanel";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import DetailSection, {
@@ -93,7 +98,16 @@ function HeaderAvatar({
   );
 }
 
-function AgentPanel({ agent }: { agent: FullAgent }) {
+/** The panel whose agents list the page sits under. */
+type AgentPageFrom = "customize" | "admin";
+
+function AgentPanel({
+  agent,
+  from,
+}: {
+  agent: FullAgent;
+  from: AgentPageFrom;
+}) {
   const t = useTranslations("agents");
   const tabCopy = useTranslations("customize.skillPage.tabs");
   const catalogCopy = useTranslations("customize.catalog");
@@ -110,6 +124,15 @@ function AgentPanel({ agent }: { agent: FullAgent }) {
     guest,
   });
   const actions = useAgentActions(agent, placement);
+  const admin = from === "admin";
+  const bulk = useAgentBulkActions({
+    items: [agent],
+    onDeleted: () => navigation.go("/admin/agents", { replace: true }),
+  });
+  const adminMenu = useAdminAgentMenu({
+    onOpen: () => undefined,
+    onDelete: () => bulk.confirmDelete([agent]),
+  });
   const chatHref = `/app?${SEARCH_PARAM_NAMES.AGENT_ID}=${agent.id}` as const;
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   const none = t("page.none");
@@ -254,7 +277,10 @@ function AgentPanel({ agent }: { agent: FullAgent }) {
       ]}
       header={{
         edit: actions.edit
-          ? { label: t("card.edit.tooltip"), href: actions.edit }
+          ? {
+              label: t("card.edit.tooltip"),
+              href: admin ? adminAgentEditHref(agent.id) : actions.edit,
+            }
           : undefined,
         secondary: actions.share
           ? {
@@ -263,34 +289,56 @@ function AgentPanel({ agent }: { agent: FullAgent }) {
               onClick: actions.share,
             }
           : undefined,
-        primary: actions.enable
-          ? { on: false, onClick: actions.enable, pending: actions.pending }
-          : {
-              label: t("modals.viewer.links.chat"),
-              onClick: actions.startChat,
-            },
+        // The admin page manages the agent for the organization, so it has
+        // no personal add, pin or disable.
+        primary:
+          actions.enable && !admin
+            ? { on: false, onClick: actions.enable, pending: actions.pending }
+            : {
+                label: t("modals.viewer.links.chat"),
+                onClick: actions.startChat,
+              },
         overflow: {
           label: catalogCopy("state.menuLabel", { name: agent.name }),
-          items: [
-            actions.enable ? actions.chat : null,
-            actions.pin,
-            actions.stats,
-            actions.disable,
-          ].filter((item) => item !== null),
+          items: (admin
+            ? [
+                actions.stats,
+                adminMenu.visibility(agent),
+                adminMenu.remove(agent),
+              ]
+            : [
+                actions.enable ? actions.chat : null,
+                actions.pin,
+                actions.stats,
+                actions.disable,
+              ]
+          ).filter((item) => item !== null),
         },
       }}
     >
       {actions.modal}
+      {admin && bulk.failures}
+      {admin && bulk.modals}
+      {admin && adminMenu.modals}
     </CustomizePanel>
   );
 }
 
-/** An agent's page under Customize → Agents. */
-export default function CustomizeAgentPage({ agentId }: { agentId: number }) {
+interface CustomizeAgentPageProps {
+  agentId: number;
+  /** The panel whose agents list the page sits under. */
+  from?: AgentPageFrom;
+}
+
+/** An agent's page under Customize → Agents or Admin → Agents. */
+export default function CustomizeAgentPage({
+  agentId,
+  from = "customize",
+}: CustomizeAgentPageProps) {
   const t = useTranslations("customize.detail");
   const crumb = useListCrumb("agents");
   const { agent, isLoading, error } = useAgent(agentId);
-  if (agent) return <AgentPanel agent={agent} />;
+  if (agent) return <AgentPanel agent={agent} from={from} />;
   return (
     <CustomizePanel
       trail={[crumb]}

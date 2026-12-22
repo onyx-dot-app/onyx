@@ -1,24 +1,35 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-/** Items in an agent row's overflow menu, keyed by the affordance that renders them. */
+/** Items in an agent row's "…" menu, keyed by the affordance that renders them. */
 export type AgentRowAction =
+  | "View details"
+  | "Edit Agent"
   | "List Agent"
   | "Unlist Agent"
   | "Share"
   | "Stats"
   | "Delete";
 
+/** Admin → Agents (/admin/agents): the agents table, its bulk actions and
+ * each row's "…" menu. */
 export class AdminAgentsPage {
   readonly page: Page;
+  readonly container: Locator;
   readonly newAgentLink: Locator;
   readonly searchInput: Locator;
 
   constructor(page: Page) {
     this.page = page;
+    this.container = page.getByTestId("AdminAgentsPage/container");
     this.newAgentLink = page.getByRole("link", { name: "New Agent" });
     this.searchInput = page.getByRole("searchbox", {
       name: "Search agents...",
     });
+  }
+
+  async goto(): Promise<void> {
+    await this.page.goto("/admin/agents");
+    await expect(this.searchInput).toBeVisible();
   }
 
   /** The table pages its rows, so find an agent by name first. */
@@ -26,48 +37,85 @@ export class AdminAgentsPage {
     await this.searchInput.fill(name);
   }
 
-  async goto(): Promise<void> {
-    await this.page.goto("/admin/agents");
-    await this.page.waitForLoadState("networkidle");
+  /** A row that drags (the user can reorder) is a button; others are rows. */
+  row(name: string): Locator {
+    const label = { name: `Open ${name}`, exact: true };
+    return this.page
+      .getByRole("row", label)
+      .or(this.page.getByRole("button", label));
   }
 
-  rowActions(agentId: number): Locator {
-    return this.page.getByTestId(`agent-row-actions-${agentId}`);
-  }
-
-  /** Outside the overflow menu, and only for an editable agent. */
-  editButton(agentId: number): Locator {
-    return this.page.getByTestId(`edit-agent-${agentId}`);
-  }
-
-  overflowTrigger(agentId: number): Locator {
-    return this.rowActions(agentId).getByRole("button", {
-      name: "Agent actions",
+  rowMenuTrigger(name: string): Locator {
+    return this.page.getByRole("button", {
+      name: `More actions for ${name}`,
+      exact: true,
     });
   }
 
-  async openOverflow(agentId: number): Promise<void> {
-    const trigger = this.overflowTrigger(agentId);
-    await expect(trigger).toBeVisible({ timeout: 10_000 });
+  async select(name: string): Promise<void> {
+    await this.page.getByRole("checkbox", { name: `Select ${name}` }).check();
+  }
+
+  async expectSelectedCount(count: number): Promise<void> {
+    await expect(this.page.getByText(`${count} selected`)).toBeVisible();
+  }
+
+  /** Opens the bulk sharing dialog of the selected agents. */
+  async openBulkSharing(): Promise<Locator> {
+    await this.page
+      .getByRole("button", { name: "More actions", exact: true })
+      .click();
+    await this.page.getByRole("menuitem", { name: "Edit sharing" }).click();
+    const dialog = this.page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    return dialog;
+  }
+
+  /** Sets Availability in the open bulk dialog and applies it. */
+  async applyBulkAvailability(
+    availability: "Required" | "On by default" | "Available",
+    count: number
+  ): Promise<void> {
+    const dialog = this.page.getByRole("dialog");
+    await dialog.getByRole("combobox", { name: "Availability" }).click();
+    await this.page
+      .getByRole("option", { name: new RegExp(`^${availability}`) })
+      .click();
+    const saved = this.page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/admin/agents/bulk") &&
+        response.request().method() === "POST"
+    );
+    await dialog
+      .getByRole("button", { name: `Apply to ${count} agents` })
+      .click();
+    expect((await saved).ok()).toBe(true);
+    await expect(dialog).toBeHidden();
+  }
+
+  async openRowMenu(name: string): Promise<Locator> {
+    const trigger = this.rowMenuTrigger(name);
+    await expect(trigger).toBeVisible();
     await trigger.click();
+    return this.page.getByRole("menu", { name: `More actions for ${name}` });
   }
 
   async expectActions(
-    agentId: number,
+    name: string,
     expected: { visible: AgentRowAction[]; hidden: AgentRowAction[] }
   ): Promise<void> {
     // a closing menu stays mounted for its exit animation; settle first
     await expect(this.page.getByRole("menu")).toHaveCount(0);
-    await this.openOverflow(agentId);
-
-    const menu = this.page.getByRole("menu", { name: "Agent actions" });
+    const menu = await this.openRowMenu(name);
     for (const action of expected.visible) {
-      await expect(menu.getByRole("menuitem", { name: action })).toBeVisible({
-        timeout: 10_000,
-      });
+      await expect(
+        menu.getByRole("menuitem", { name: action, exact: true })
+      ).toBeVisible();
     }
     for (const action of expected.hidden) {
-      await expect(menu.getByRole("menuitem", { name: action })).toHaveCount(0);
+      await expect(
+        menu.getByRole("menuitem", { name: action, exact: true })
+      ).toHaveCount(0);
     }
     // Close so the next row's menu isn't shadowed.
     await this.page.keyboard.press("Escape");

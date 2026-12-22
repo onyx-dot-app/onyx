@@ -607,24 +607,11 @@
           "ariaLabel": "展开此部分"
         }
       },
-      "deleteModal": {
-        "confirmation": {
-          "description": "确定要删除 <emphasis>{name}</emphasis> 吗？此操作无法撤销。"
-        },
-        "header": {
-          "title": "删除智能体"
-        },
-        "submitButton": {
-          "label": "删除"
-        }
-      },
       "emptyState": {
         "description": "没有与当前搜索匹配的智能体。",
-        "title": "未找到智能体"
-      },
-      "header": {
-        "description": "用智能体自定义 AI 的行为和知识。管理您组织中的智能体。",
-        "title": "智能体"
+        "title": "未找到智能体",
+        "filterDescription": "没有与这些筛选条件匹配的智能体。请尝试其他筛选条件或搜索。",
+        "noAgents": "创建一个智能体以将其添加到你的组织。"
       },
       "modals": {
         "accessNote": {
@@ -649,12 +636,6 @@
         },
         "listItem": {
           "title": "列出智能体"
-        },
-        "menuButton": {
-          "ariaLabel": "智能体操作"
-        },
-        "relistAgentButton": {
-          "label": "重新列出智能体"
         },
         "shareItem": {
           "title": "共享"
@@ -690,19 +671,14 @@
         "accessColumn": {
           "header": "访问权限"
         },
-        "createdBy": {
-          "system": {
-            "label": "系统"
-          }
-        },
         "createdByColumn": {
           "header": "创建者"
         },
-        "descriptionColumn": {
-          "header": "描述"
-        },
         "nameColumn": {
           "header": "名称"
+        },
+        "selectReason": {
+          "noEditAccess": "你只能选择可以共享或删除的智能体。"
         }
       },
       "unlistModal": {
@@ -715,6 +691,33 @@
         "submitButton": {
           "label": "取消列出"
         }
+      },
+      "bulk": {
+        "updated": "{count, plural, one {已更新 # 个智能体} other {已更新 # 个智能体}}",
+        "failed": "无法更新智能体。请重试。",
+        "partialFailure": "{count, plural, one {# 个智能体无法更新} other {# 个智能体无法更新}}",
+        "deleted": "{count, plural, one {已删除 # 个智能体} other {已删除 # 个智能体}}",
+        "deleteFailure": "{count, plural, one {# 个智能体无法删除} other {# 个智能体无法删除}}",
+        "deleteTitle": "{count, plural, one {删除 # 个智能体？} other {删除 # 个智能体？}}",
+        "deleteDescription": "{count, plural, =1 {这会为所有有访问权限的人移除所选智能体。此操作无法撤销。} other {这会为所有有访问权限的人移除所选的 # 个智能体。此操作无法撤销。}}",
+        "deleteOneTitle": "删除 {name}？",
+        "deleteOneDescription": "这会为所有有访问权限的人移除该智能体。此操作无法撤销。",
+        "shareTitle": "{count, plural, one {更新 # 个智能体的访问权限} other {更新 # 个智能体的访问权限}}",
+        "shareDescription": "将这些更改应用到每个所选智能体。未更改的设置保留当前值。",
+        "availabilityDescription": "选择成员如何获得所选智能体。适用于组织中所有人都可访问的智能体。",
+        "addAccessDescription": "将这些人员和群组添加到每个所选智能体。列出的人员和群组获得所选权限。其他人保留当前访问权限。",
+        "apply": "{count, plural, one {应用到 # 个智能体} other {应用到 # 个智能体}}"
+      },
+      "ownerFilter": {
+        "label": "按所有者筛选",
+        "all": "所有所有者",
+        "groups": "群组",
+        "people": "人员",
+        "none": "无所有者"
+      },
+      "accessFilter": {
+        "label": "按访问权限筛选",
+        "all": "所有访问权限"
       }
     },
     "analytics": {
@@ -10872,42 +10875,6 @@
       "dangerZone": {
         "title": "危险区域",
         "description": "在智能体列表中隐藏此智能体，或将其删除。"
-      }
-    },
-    "filters": {
-      "actions": {
-        "all": {
-          "label": "所有操作"
-        },
-        "multiple": {
-          "label": "已选择 {count} 项"
-        },
-        "search": {
-          "placeholder": "筛选操作..."
-        },
-        "title": "操作"
-      },
-      "creator": {
-        "all": {
-          "label": "所有人"
-        },
-        "me": {
-          "description": "我"
-        },
-        "multiple": {
-          "label": "{count} 人"
-        },
-        "search": {
-          "placeholder": "创建者..."
-        },
-        "single": {
-          "label": "由 {email} 创建"
-        },
-        "title": "创建者"
-      },
-      "label": "筛选",
-      "search": {
-        "placeholder": "搜索人员和操作"
       }
     },
     "modals": {
