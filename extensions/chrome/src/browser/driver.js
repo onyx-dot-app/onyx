@@ -1158,7 +1158,7 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
     const target = { ...grant, current: tabId };
     // The relay ends the command at `deadline`; the result must reach it first.
     const observeBy = deadline - OBSERVATION_RETURN_MS;
-    try {
+    const observe = async () => {
       let timedOut = false;
       if (params.waitForText != null) {
         // Keep part of the action's budget for evidence when the text never appears.
@@ -1177,14 +1177,7 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
           timedOut = true;
         }
       }
-      // A page that stops answering must not turn the completed action into an error.
-      let timer;
-      const expired = new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new OperationError("timeout", "")), Math.max(0, observeBy - Date.now()));
-      });
-      const snapshot = await Promise.race([call(target, "snapshot", {}, hooks, observeBy), expired]).finally(() =>
-        clearTimeout(timer)
-      );
+      const snapshot = await call(target, "snapshot", {}, hooks, observeBy);
       if (!timedOut) return { ...reply, ...snapshot };
       return {
         ...reply,
@@ -1194,8 +1187,18 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
         observationError:
           "Action completed. The wait expired. Check the current page below before acting. Do not repeat a write to get confirmation.",
       };
+    };
+    // A page that stops answering must not turn the completed action into an error.
+    let timer;
+    const expired = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new OperationError("timeout", "")), Math.max(0, observeBy - Date.now()));
+    });
+    try {
+      return await Promise.race([observe(), expired]);
     } catch {
       return { ...reply, observationError: "Action completed. Check the page with browser_snapshot before acting again." };
+    } finally {
+      clearTimeout(timer);
     }
   };
   switch (method) {

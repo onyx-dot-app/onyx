@@ -296,13 +296,15 @@ func (b *Browser) stopLocked() error {
 			err = errors.Join(err, fmt.Errorf("browser service pid %d did not exit in %v", r.pid, stopTimeout))
 		}
 	}
-	ended := errors.Join(r.group.Kill(), r.group.Close())
-	err = errors.Join(err, ended)
+	killErr := r.group.Kill()
+	closeErr := r.group.Close()
+	err = errors.Join(err, killErr, closeErr)
 	if r.source == "" {
 		return err
 	}
 	// Publish the profile only after its writer is gone; retry the kill later.
-	if ended != nil {
+	// A kill of a group that is already gone is no sign of a writer.
+	if closeErr != nil || (killErr != nil && !errors.Is(killErr, os.ErrNotExist)) {
 		b.run = r
 		return err
 	}
