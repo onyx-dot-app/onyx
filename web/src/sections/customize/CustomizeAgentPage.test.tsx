@@ -1,5 +1,6 @@
-import { render, screen } from "@tests/setup/test-utils";
-import { mockFetch } from "@tests/setup/integrationTestUtils";
+import { render, screen, waitFor, within } from "@tests/setup/test-utils";
+import userEvent from "@testing-library/user-event";
+import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
 import {
   makeAccess,
   makeMemberIntegration,
@@ -27,6 +28,7 @@ const agent = {
   owner: { id: "user-1", email: "owner@example.com" },
   owner_group: null,
   document_sets: [],
+  tools: [],
   user_file_ids: [],
   hierarchy_nodes: [],
   attached_documents: [],
@@ -72,4 +74,55 @@ test("shows no warning when the viewer can use every integration", async () => {
 
   expect(await screen.findByText("Linear, Jira")).toBeVisible();
   expect(screen.queryByText(copy.unusable.label)).not.toBeInTheDocument();
+});
+
+const linear = [makeMemberIntegration({ id: 1, name: "Linear" })];
+
+test("has no API tab", async () => {
+  mockFetch({ "/api/persona/7": agent, "/api/integrations": linear });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  expect(await screen.findByRole("tab", { name: "Overview" })).toBeVisible();
+  expect(
+    screen.queryByRole("tab", { name: "Use with the API" })
+  ).not.toBeInTheDocument();
+});
+
+test("shows the avatar read-only to a user who cannot edit the agent", async () => {
+  mockFetch({ "/api/persona/7": agent, "/api/integrations": linear });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  const title = await screen.findByLabelText("admin-page-title");
+  // The default avatar shows the name's first letter.
+  expect(within(title).getByText("S")).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: copy.avatar.change })
+  ).not.toBeInTheDocument();
+});
+
+test("an editor picks an icon in the header and it saves at once", async () => {
+  const fetchMock = mockFetch({
+    "/api/persona/7": { ...agent, permissions: { edit: true } },
+    "/api/integrations": linear,
+    "PATCH /api/persona/7": { ...agent, icon_name: "Info" },
+  });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  await userEvent.click(
+    await screen.findByRole("button", { name: copy.avatar.change })
+  );
+  await userEvent.click(await screen.findByRole("button", { name: "Info" }));
+
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PATCH", "/api/persona/7")).toMatchObject({
+      name: "Support agent",
+      icon_name: "Info",
+      uploaded_image_id: null,
+      remove_image: true,
+      integrations: [
+        { integration_id: 1, action_settings: {} },
+        { integration_id: 2, action_settings: {} },
+      ],
+    })
+  );
 });

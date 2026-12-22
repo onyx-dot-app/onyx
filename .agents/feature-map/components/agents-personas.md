@@ -99,7 +99,11 @@ adds group shares, group ownership and per-agent usage stats.
   leads its section. An
   agent's page (`web/src/sections/customize/CustomizeAgentPage.tsx`, a
   `CustomizePanel`) has Chat, the editor gear, Share, the Agent ID and chat link
-  (`/app?agentId=<id>`) with copy buttons, and an API example. The editor
+  (`/app?agentId=<id>`) with copy buttons, and the avatar before the title.
+  An editor clicks the avatar to open the editor's avatar list
+  (`web/src/sections/agents/AgentAvatarPicker.tsx`); a pick saves at once
+  through `lib/agents/svc.ts:updateAgentAvatar`, which resends the whole agent
+  as saved, because `PATCH /persona/{id}` takes the whole agent. The editor
   (`web/src/views/AgentEditorPage/page.tsx`) renders in place at `/new` and
   `/<id>/edit`; a save still opens a chat with the agent. The tab's layout
   stays mounted across agents, so the editor is keyed by agent id: without the

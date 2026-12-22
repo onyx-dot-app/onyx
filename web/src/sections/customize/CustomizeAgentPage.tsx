@@ -1,17 +1,23 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Button, Code, LinkButton, Text } from "@opal/components";
-import { Section } from "@opal/layouts";
+import { useSWRConfig } from "swr";
+import { Button, Text } from "@opal/components";
+import { toast } from "@opal/layouts";
 import { SvgBubbleText, SvgShare } from "@opal/icons";
-import { useNavigation, useSearchParams } from "@opal/navigation";
+import { useNavigation } from "@opal/navigation";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { useAgent } from "@/lib/agents/hooks";
+import {
+  updateAgentAvatar,
+  uploadFile,
+  type AgentAvatarChange,
+} from "@/lib/agents/svc";
 import type { FullAgent } from "@/lib/agents/types";
-import { DOCS_BASE_URL } from "@/lib/constants";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
-import { agentHref } from "@/lib/customize/paths";
+import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import { useAgentActions } from "@/sections/agents/AgentActions";
+import AgentAvatarPicker from "@/sections/agents/AgentAvatarPicker";
 import CustomizePanel from "@/sections/customize/CustomizePanel";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import DetailSection, {
@@ -19,13 +25,75 @@ import DetailSection, {
 } from "@/sections/customize/DetailSection";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 
+/** The headline's icon size: one line less 4px, as the trail's chevrons. */
+const HEADER_AVATAR_PX = 32;
+
+/** The agent's avatar in the page header. An editor clicks it to pick a new
+ * one, which saves at once. */
+function HeaderAvatar({
+  agent,
+  editable,
+}: {
+  agent: FullAgent;
+  editable: boolean;
+}) {
+  const t = useTranslations("agents");
+  const { mutate } = useSWRConfig();
+  const avatar = <AgentAvatar agent={agent} size={HEADER_AVATAR_PX} />;
+  if (!editable) return avatar;
+
+  async function save(change: AgentAvatarChange): Promise<boolean> {
+    try {
+      await updateAgentAvatar(agent, change);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : t("page.avatar.saveFailed")
+      );
+      return false;
+    }
+    // The agent and every list that shows its avatar.
+    await mutate(
+      (key) =>
+        typeof key === "string" &&
+        (key.startsWith("/api/persona") || key.startsWith("/api/admin/persona"))
+    );
+    return true;
+  }
+
+  return (
+    <AgentAvatarPicker
+      name={agent.name}
+      iconName={agent.icon_name ?? null}
+      hasImage={!!agent.uploaded_image_id}
+      onUpload={async (file) => {
+        const fileId = await uploadFile(file);
+        if (!fileId) {
+          toast.error(t("page.avatar.saveFailed"));
+          return false;
+        }
+        return save({ uploaded_image_id: fileId, icon_name: null });
+      }}
+      onPickIcon={(iconName) =>
+        void save({ uploaded_image_id: null, icon_name: iconName })
+      }
+    >
+      <Button
+        prominence="tertiary"
+        size="lg"
+        aria-label={t("page.avatar.change")}
+        tooltip={t("page.avatar.change")}
+        icon={() => avatar}
+      />
+    </AgentAvatarPicker>
+  );
+}
+
 function AgentPanel({ agent }: { agent: FullAgent }) {
   const t = useTranslations("agents");
   const tabCopy = useTranslations("customize.skillPage.tabs");
   const catalogCopy = useTranslations("customize.catalog");
   const crumb = useListCrumb("agents");
   const navigation = useNavigation();
-  const tab = useSearchParams().get("tab") === "api" ? "api" : "overview";
   const actions = useAgentActions(agent);
   const chatHref = `/app?${SEARCH_PARAM_NAMES.AGENT_ID}=${agent.id}` as const;
   const origin = typeof window === "undefined" ? "" : window.location.origin;
@@ -46,14 +114,11 @@ function AgentPanel({ agent }: { agent: FullAgent }) {
     : [];
   const list = (names: string[]) => (names.length ? names.join(", ") : none);
   const starters = agent.starter_messages ?? [];
-  const apiExample = `POST /api/chat/send-chat-message\n${JSON.stringify({
-    message: "Hello",
-    chat_session_info: { persona_id: agent.id },
-  })}`;
 
   return (
     <CustomizePanel
       trail={[crumb]}
+      avatar={<HeaderAvatar agent={agent} editable={!!actions.edit} />}
       title={agent.name}
       badge={
         agent.is_featured
@@ -168,33 +233,7 @@ function AgentPanel({ agent }: { agent: FullAgent }) {
             </DetailOverview>
           ),
         },
-        {
-          value: "api",
-          label: t("page.api"),
-          content: (
-            <DetailSection title={t("page.api")}>
-              <Section gap={2} alignItems="start" height="auto">
-                <Code>{apiExample}</Code>
-                <LinkButton
-                  href={`${DOCS_BASE_URL}/developers/guides/chat_new_guide`}
-                  target="_blank"
-                >
-                  {t("modals.viewer.links.apiDocs")}
-                </LinkButton>
-              </Section>
-            </DetailSection>
-          ),
-        },
       ]}
-      tab={tab}
-      onTabChange={(next) =>
-        navigation.go(
-          next === "api"
-            ? `${agentHref(agent.id)}?tab=api`
-            : agentHref(agent.id),
-          { replace: true, scroll: false }
-        )
-      }
       header={{
         edit: actions.edit
           ? { label: t("card.edit.tooltip"), href: actions.edit }

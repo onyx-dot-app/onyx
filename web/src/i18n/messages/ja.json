@@ -10710,6 +10710,9 @@
         },
         "uploadImage": {
           "label": "画像をアップロード"
+        },
+        "default": {
+          "label": "デフォルトのアバター"
         }
       },
       "delete": {
@@ -11071,14 +11074,13 @@
         "links": {
           "chat": "チャット",
           "copyLink": "リンクをコピー",
-          "copyAgentId": "エージェント ID をコピー",
-          "apiDocs": "API ドキュメント"
+          "copyAgentId": "エージェント ID をコピー"
         }
       }
     },
     "navigation": {
       "newAgent": {
-        "label": "新規",
+        "label": "追加",
         "noPermission": {
           "tooltip": "エージェントを作成する権限がありません。アクセスをリクエストするには管理者に連絡してください。"
         }
@@ -11101,7 +11103,10 @@
       },
       "agentId": "エージェント ID",
       "link": "チャットリンク",
-      "api": "API で使用"
+      "avatar": {
+        "change": "アバターを変更",
+        "saveFailed": "アバターを保存できませんでした。もう一度お試しください。"
+      }
     }
   },
   "auth": {

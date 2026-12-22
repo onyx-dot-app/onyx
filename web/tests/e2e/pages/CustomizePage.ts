@@ -323,14 +323,12 @@ export class CustomizePage {
     await this.page.getByRole("button", { name: action, exact: true }).click();
   }
 
-  async expectAgentApiExample(agentId: number): Promise<void> {
-    await this.page.getByRole("tab", { name: "Use with the API" }).click();
-    const api = this.page.getByRole("region", { name: "Use with the API" });
-    await expect(api.locator("code")).toContainText(`"persona_id":${agentId}`);
-    await expect(api.getByRole("link", { name: "API docs" })).toHaveAttribute(
-      "href",
-      /\/developers\/guides\/chat_new_guide$/
-    );
+  /** Picks an icon in the avatar list of the agent page's header. */
+  async pickAgentAvatarIcon(iconName: string): Promise<void> {
+    await this.page.getByRole("button", { name: "Change avatar" }).click();
+    await this.page
+      .getByRole("button", { name: iconName, exact: true })
+      .click();
   }
 
   async search(query: string): Promise<void> {

@@ -122,8 +122,10 @@ type CustomizePanelProps<T extends string> = (
        * GitHub. The title row reads Plugins > GitHub > title, with no icon. */
       trail: SettingsTrailItem[];
       icon?: never;
+      /** The item's image before the title, such as an agent's avatar. */
+      avatar?: ReactNode;
     }
-  | { trail?: undefined; icon?: IconFunctionComponent }
+  | { trail?: undefined; icon?: IconFunctionComponent; avatar?: never }
 ) & {
   /** In place of a trail, a link back to the parent page. It asks
    * `canLeave` before it opens. */
@@ -163,6 +165,7 @@ export default function CustomizePanel<T extends string = string>({
   trail,
   back,
   icon,
+  avatar,
   title,
   onTitleSave,
   description,
@@ -316,6 +319,7 @@ export default function CustomizePanel<T extends string = string>({
                   else item.onClick?.(event);
                 },
               })),
+              avatar,
             }
           : { icon })}
         actions={actions.length > 0 ? actions : undefined}

@@ -10710,6 +10710,9 @@
         },
         "uploadImage": {
           "label": "上传图片"
+        },
+        "default": {
+          "label": "默认头像"
         }
       },
       "delete": {
@@ -11071,14 +11074,13 @@
         "links": {
           "chat": "聊天",
           "copyLink": "复制链接",
-          "copyAgentId": "复制智能体 ID",
-          "apiDocs": "API 文档"
+          "copyAgentId": "复制智能体 ID"
         }
       }
     },
     "navigation": {
       "newAgent": {
-        "label": "新建",
+        "label": "添加",
         "noPermission": {
           "tooltip": "您没有创建智能体的权限。请联系管理员申请访问权限。"
         }
@@ -11101,7 +11103,10 @@
       },
       "agentId": "智能体 ID",
       "link": "聊天链接",
-      "api": "通过 API 使用"
+      "avatar": {
+        "change": "更改头像",
+        "saveFailed": "无法保存头像。请重试。"
+      }
     }
   },
   "auth": {

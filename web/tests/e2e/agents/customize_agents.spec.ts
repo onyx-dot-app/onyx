@@ -38,7 +38,19 @@ test("Customize → Agents creates, lists, edits and shares an agent", async ({
     await customize.copyAgentFact("Copy link", agentId);
     const origin = new URL(page.url()).origin;
     await chat.expectClipboardText(`${origin}/app?agentId=${agentId}`);
-    await customize.expectAgentApiExample(agentId);
+    // The page has no API tab; an editor changes the avatar in its header.
+    await expect(
+      page.getByRole("tab", { name: "Use with the API" })
+    ).toHaveCount(0);
+    const saved = page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/api/persona/${agentId}`) &&
+        response.request().method() === "PATCH"
+    );
+    await customize.pickAgentAvatarIcon("Info");
+    expect(
+      ((await (await saved).json()) as { icon_name: string }).icon_name
+    ).toBe("Info");
     await customize.chatWithAgent();
     await expect(page).toHaveURL(new RegExp(`/app\\?agentId=${agentId}$`));
   } finally {

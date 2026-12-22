@@ -10710,6 +10710,9 @@
         },
         "uploadImage": {
           "label": "이미지 업로드"
+        },
+        "default": {
+          "label": "기본 아바타"
         }
       },
       "delete": {
@@ -11071,14 +11074,13 @@
         "links": {
           "chat": "채팅",
           "copyLink": "링크 복사",
-          "copyAgentId": "에이전트 ID 복사",
-          "apiDocs": "API 문서"
+          "copyAgentId": "에이전트 ID 복사"
         }
       }
     },
     "navigation": {
       "newAgent": {
-        "label": "새로 만들기",
+        "label": "추가",
         "noPermission": {
           "tooltip": "에이전트를 생성할 권한이 없습니다. 관리자에게 문의하여 액세스를 요청하세요."
         }
@@ -11101,7 +11103,10 @@
       },
       "agentId": "에이전트 ID",
       "link": "채팅 링크",
-      "api": "API로 사용"
+      "avatar": {
+        "change": "아바타 변경",
+        "saveFailed": "아바타를 저장할 수 없습니다. 다시 시도하세요."
+      }
     }
   },
   "auth": {

@@ -8,7 +8,6 @@ import {
   Button,
   Card,
   Divider,
-  Dropdown,
   InputTypeInTag,
   MessageCard,
   Tooltip,
@@ -55,7 +54,6 @@ import { ChatFileType } from "@/app/app/types";
 import {
   SvgEye,
   SvgEyeOff,
-  SvgImage,
   SvgLock,
   SvgOnyxOctagon,
   SvgOrganization,
@@ -63,13 +61,11 @@ import {
   SvgUsers,
   SvgTrash,
 } from "@opal/icons";
-import CustomAgentAvatar, {
-  agentAvatarIconMap,
-} from "@/refresh-components/avatars/CustomAgentAvatar";
+import CustomAgentAvatar from "@/refresh-components/avatars/CustomAgentAvatar";
+import AgentAvatarPicker from "@/sections/agents/AgentAvatarPicker";
 import { InputAvatar } from "@opal/components";
-import SquareButton from "@/refresh-components/buttons/SquareButton";
 import { useAgents, useAgentLabels } from "@/lib/agents/hooks";
-import { createAgent, updateAgent } from "@/lib/agents/svc";
+import { createAgent, updateAgent, uploadFile } from "@/lib/agents/svc";
 import { AgentUpsertParameters } from "@/lib/agents/types";
 import { useAvailableTools } from "@/lib/tools/hooks";
 import AgentIntegrationsSection from "@/sections/agents/AgentIntegrationsSection";
@@ -141,46 +137,26 @@ function AgentIconEditor({ existingAgent }: AgentIconEditorProps) {
   const [uploadedImagePreview, setUploadedImagePreview] = useState<
     string | null
   >(null);
-  const [popoverOpen, setPopoverOpen] = useState(false);
-  const iconGridRef = useRef<HTMLDivElement>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  async function handleImageUpload(file: File): Promise<boolean> {
     setUploadedImagePreview(null);
-
     setFieldValue("icon_name", null);
     setFieldValue("remove_image", false);
 
     const reader = new FileReader();
     reader.onloadend = () => {
-      setUploadedImagePreview(reader.result as string);
+      if (typeof reader.result === "string")
+        setUploadedImagePreview(reader.result);
     };
     reader.readAsDataURL(file);
 
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-      const response = await fetch("/api/admin/persona/upload-image", {
-        method: "POST",
-        body: formData,
-      });
-
-      if (!response.ok) {
-        console.error("Failed to upload image");
-        setUploadedImagePreview(null);
-        return;
-      }
-
-      const { file_id }: { file_id: string } = await response.json();
-      setFieldValue("uploaded_image_id", file_id);
-      setPopoverOpen(false);
-    } catch (error) {
-      console.error("Upload error:", error);
+    const fileId = await uploadFile(file);
+    if (!fileId) {
       setUploadedImagePreview(null);
+      return false;
     }
+    setFieldValue("uploaded_image_id", fileId);
+    return true;
   }
 
   const imageSrc = uploadedImagePreview
@@ -200,107 +176,35 @@ function AgentIconEditor({ existingAgent }: AgentIconEditorProps) {
     setFieldValue("uploaded_image_id", null);
     setFieldValue("remove_image", true);
     setUploadedImagePreview(null);
-    setPopoverOpen(false);
-
-    // Reset the file input so the same file can be uploaded again later
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
   }
 
   return (
-    <>
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        onChange={handleImageUpload}
-        className="hidden"
-      />
-
-      <Dropdown open={popoverOpen} onOpenChange={setPopoverOpen}>
-        <Dropdown.Trigger asChild>
-          <Hoverable.Root group="inputAvatar" width="fit">
-            <InputAvatar className="relative flex flex-col items-center justify-center h-30 w-30">
-              <CustomAgentAvatar
-                size={imageSrc ? 7.5 * 16 : 40}
-                src={imageSrc}
-                iconName={values.icon_name ?? undefined}
-                name={values.name}
-              />
-              {/* TODO(@raunakab): migrate to opal Button once className/iconClassName is resolved */}
-              <div className="absolute bottom-0 left-1/2 -translate-x-1/2 mb-2">
-                <Hoverable.Item group="inputAvatar" variant="appear-on-hover">
-                  <Button prominence="secondary" size="md">
-                    {t("editor.avatar.edit.label")}
-                  </Button>
-                </Hoverable.Item>
-              </div>
-            </InputAvatar>
-          </Hoverable.Root>
-        </Dropdown.Trigger>
-        <Dropdown.Data
-          label={t("editor.avatar.edit.label")}
-          items={[
-            {
-              kind: "action",
-              id: "upload-image",
-              icon: SvgImage,
-              title: t("editor.avatar.uploadImage.label"),
-              onSelect: () => fileInputRef.current?.click(),
-            },
-            {
-              kind: "group",
-              items: [
-                // The icon grid is one row with its own controls; a pick
-                // closes the list itself.
-                {
-                  kind: "custom",
-                  id: "icon-grid",
-                  keepOpen: true,
-                  // ArrowRight steps into the grid; its buttons take the
-                  // keyboard from there.
-                  onSecondary: () =>
-                    iconGridRef.current?.querySelector("button")?.focus(),
-                  render: ({ props }) => (
-                    <div
-                      {...props}
-                      role="menuitem"
-                      tabIndex={-1}
-                      ref={iconGridRef}
-                      className="grid grid-cols-4 gap-1"
-                      // Escape from a focused icon closes the list.
-                      onKeyDown={(e) => {
-                        if (e.key === "Escape") setPopoverOpen(false);
-                      }}
-                    >
-                      <SquareButton
-                        key="default-icon"
-                        icon={() => (
-                          <CustomAgentAvatar name={values.name} size={30} />
-                        )}
-                        onClick={() => handleIconClick(null)}
-                        transient={!imageSrc && values.icon_name === null}
-                      />
-                      {Object.keys(agentAvatarIconMap).map((iconName) => (
-                        <SquareButton
-                          key={iconName}
-                          onClick={() => handleIconClick(iconName)}
-                          icon={() => (
-                            <CustomAgentAvatar iconName={iconName} size={30} />
-                          )}
-                          transient={values.icon_name === iconName}
-                        />
-                      ))}
-                    </div>
-                  ),
-                },
-              ],
-            },
-          ]}
-        />
-      </Dropdown>
-    </>
+    <AgentAvatarPicker
+      name={values.name}
+      iconName={values.icon_name}
+      hasImage={!!imageSrc}
+      onUpload={handleImageUpload}
+      onPickIcon={handleIconClick}
+    >
+      <Hoverable.Root group="inputAvatar" width="fit">
+        <InputAvatar className="relative flex flex-col items-center justify-center h-30 w-30">
+          <CustomAgentAvatar
+            size={imageSrc ? 7.5 * 16 : 40}
+            src={imageSrc}
+            iconName={values.icon_name ?? undefined}
+            name={values.name}
+          />
+          {/* TODO(@raunakab): migrate to opal Button once className/iconClassName is resolved */}
+          <div className="absolute bottom-0 left-1/2 -translate-x-1/2 mb-2">
+            <Hoverable.Item group="inputAvatar" variant="appear-on-hover">
+              <Button prominence="secondary" size="md">
+                {t("editor.avatar.edit.label")}
+              </Button>
+            </Hoverable.Item>
+          </div>
+        </InputAvatar>
+      </Hoverable.Root>
+    </AgentAvatarPicker>
   );
 }
 
