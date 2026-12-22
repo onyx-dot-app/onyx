@@ -1806,7 +1806,9 @@ and a traffic-light row wherever its style tag is present; the row scales by `--
 The Chat sidebar starts with Pinned Agents
 (`web/src/sections/sidebar/PinnedAgentsSection.tsx`): the user's pins, then the
 current agent when it is not pinned (never the Assistant, id 0). A row links to
-`/app?agentId=…` and pins the agent; dragging reorders the pins through
+`/app?agentId=…`, pins the agent and starts its new chat again (no `@`
+choice stays). The highlighted row is the current agent (`useActiveAgent`),
+the agent of the greeting and the chip; dragging reorders the pins through
 `usePinnedAgents().updatePinnedAgents` in its own `DndContext`, and a refused
 write shows a toast. With no pins and no current agent the section is hidden.
 

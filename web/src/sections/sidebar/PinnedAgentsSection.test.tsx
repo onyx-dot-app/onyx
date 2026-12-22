@@ -34,6 +34,7 @@ jest.mock("@opal/layouts", () => ({
 }));
 
 jest.mock("@/lib/agents/hooks", () => ({
+  resetNewChatChip: jest.fn(),
   useActiveAgent: () => mockActive,
   usePinnedAgents: () => ({
     pinnedAgents: mockPinned,
@@ -46,7 +47,6 @@ jest.mock("@/lib/agents/hooks", () => ({
 
 jest.mock("@/lib/navigation/hooks", () => ({
   useAppPosition: () => ({
-    agent: () => null,
     isAgent: () => false,
     isNewSession: () => true,
     isChat: () => false,

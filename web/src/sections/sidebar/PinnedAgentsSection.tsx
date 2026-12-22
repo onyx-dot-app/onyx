@@ -22,7 +22,11 @@ import { SvgX } from "@opal/icons";
 import { SidebarLayouts, toast } from "@opal/layouts";
 import { SidebarLoader } from "@opal/loaders";
 import useOnMount from "@/hooks/useOnMount";
-import { useActiveAgent, usePinnedAgents } from "@/lib/agents/hooks";
+import {
+  resetNewChatChip,
+  useActiveAgent,
+  usePinnedAgents,
+} from "@/lib/agents/hooks";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useAppPosition } from "@/lib/navigation/hooks";
@@ -70,6 +74,8 @@ function PinnedAgentRow({
           href={link.href}
           onClick={(event) => {
             link.onClick(event);
+            // A click on the open agent chat's row starts it again.
+            if (event.defaultPrevented) resetNewChatChip();
             if (!pinned && canWritePins) togglePin(agent, true);
           }}
           selected={selected}
@@ -133,7 +139,6 @@ export default function PinnedAgentsSection({
   ].filter((agent) => agent.id !== 0);
   const ids = visibleAgents.map((agent) => agent.id);
 
-  const urlAgentId = appPosition.agent();
   const highlightable =
     appPosition.isAgent() ||
     appPosition.isNewSession() ||
@@ -191,10 +196,7 @@ export default function PinnedAgentsSection({
                   agent={agent}
                   pinned={agent !== unpinnedCurrent}
                   current={agent.id === activeAgent?.id}
-                  selected={
-                    highlightable &&
-                    (urlAgentId ?? activeAgent?.id) === agent.id
-                  }
+                  selected={highlightable && activeAgent?.id === agent.id}
                   canWritePins={canWritePins}
                   togglePin={togglePin}
                 />

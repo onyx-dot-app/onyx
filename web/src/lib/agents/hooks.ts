@@ -549,7 +549,7 @@ export function setAgentChip(key: string | null, agentId: number | null) {
 /** Removes the choice of a new chat's chip (the chat that `key` names, or
  * any new chat), so the chip starts again from the URL's agent. A sent chat
  * keeps its choice. */
-function resetNewChatChip(key?: string) {
+export function resetNewChatChip(key?: string) {
   const stored = useAgentChipStore.getState();
   if (!stored.key?.startsWith("new:")) return;
   if (key !== undefined && stored.key !== key) return;
