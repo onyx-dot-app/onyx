@@ -1438,11 +1438,12 @@ def upsert_documents(
 
 def upsert_document_by_connector_credential_pair(
     db_session: Session, connector_id: int, credential_id: int, document_ids: list[str]
-) -> None:
-    """NOTE: this function is Postgres specific. Not all DBs support the ON CONFLICT clause."""
+) -> list[str]:
+    """Returns the IDs that got a new row.
+    NOTE: this function is Postgres specific. Not all DBs support the ON CONFLICT clause."""
     if not document_ids:
         logger.info("`document_ids` is empty. Skipping.")
-        return
+        return []
 
     insert_stmt = insert(DocumentByConnectorCredentialPair).values(
         [
@@ -1474,6 +1475,7 @@ def upsert_document_by_connector_credential_pair(
             .values(last_modified=later_last_modified())
         )
     db_session.commit()
+    return inserted_document_ids
 
 
 def mark_document_as_indexed_for_cc_pair__no_commit(
@@ -1558,8 +1560,10 @@ def add_pair_rows_for_unchanged__no_commit(
     connector_id: int,
     credential_id: int,
     document_ids: Collection[str],
-) -> None:
-    """Adds this pair's row, as indexed, for documents that another pair
+) -> list[str]:
+    """Returns the IDs whose row is new or was not indexed before.
+
+    Adds this pair's row, as indexed, for documents that another pair
     indexed at the listed version (`get_unchanged_document_ids` with
     `match_any_pair`). A new row, or a row of an earlier attempt that did not
     finish, bumps `last_modified`, as upsert_document_by_connector_credential_pair
@@ -1567,7 +1571,7 @@ def add_pair_rows_for_unchanged__no_commit(
     Hold each document's write lock: a cleanup between its plan and its delete
     would remove the new row with the document."""
     if not document_ids:
-        return
+        return []
     insert_stmt = insert(DocumentByConnectorCredentialPair).values(
         [
             {
@@ -1594,6 +1598,7 @@ def add_pair_rows_for_unchanged__no_commit(
             .where(DbDocument.id.in_(changed_ids))
             .values(last_modified=later_last_modified())
         )
+    return changed_ids
 
 
 def update_docs_updated_at__no_commit(

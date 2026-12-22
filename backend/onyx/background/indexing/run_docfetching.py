@@ -157,7 +157,10 @@ from onyx.utils.postgres_sanitization import (
     sanitize_document_for_postgres,
     sanitize_hierarchy_nodes_for_postgres,
 )
-from onyx.utils.variable_functionality import global_version
+from onyx.utils.variable_functionality import (
+    fetch_ee_implementation_or_noop,
+    global_version,
+)
 from shared_configs.configs import MULTI_TENANT
 from shared_configs.contextvars import (
     INDEX_ATTEMPT_INFO_CONTEXTVAR,
@@ -694,7 +697,7 @@ def _add_rows_for_documents_of_other_pairs(
                     {doc_id: listed[doc_id] for doc_id in candidates},
                     match_any_pair=True,
                 )
-                add_pair_rows_for_unchanged__no_commit(
+                new_row_ids = add_pair_rows_for_unchanged__no_commit(
                     db_session, connector_id, credential_id, matched
                 )
                 resolve_index_attempt_errors_for_documents__no_commit(
@@ -702,6 +705,11 @@ def _add_rows_for_documents_of_other_pairs(
                 )
                 confirm_held()
                 db_session.commit()
+                # Personal index: see forget_revoked_answers_for_new_rows.
+                fetch_ee_implementation_or_noop(
+                    "onyx.personal_index.revocation",
+                    "forget_revoked_answers_for_new_rows",
+                )(db_session, connector_id, credential_id, new_row_ids)
     except (CacheLockAcquisitionError, CacheLockLostError):
         logger.warning(
             "Document write locks busy; downloading %s listed documents that another pair indexed: connector=%s credential=%s",
