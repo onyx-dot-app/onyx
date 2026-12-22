@@ -418,3 +418,18 @@ it("offers only the system placeholders in the system prompt", async () => {
   expect(menu).toHaveTextContent("{{DIAGRAM_GUIDANCE}}");
   expect(menu).not.toHaveTextContent("{{user.name}}");
 });
+
+it("previews a placeholder whose braces hold a line break", () => {
+  render(<Field initial="Hi {{user.name}}" placeholders="agent" />);
+  const input = screen.getByRole("textbox");
+  const name = input.querySelector<HTMLElement>(
+    '[data-md~="placeholder"]:not([data-md~="edge"])'
+  );
+  if (!name) throw new Error("No placeholder");
+  // A browser line break inside the braces, as a `<br>` between marks.
+  name.after(document.createElement("br"));
+
+  fireEvent.pointerOver(name);
+
+  expect(screen.getByRole("tooltip")).toHaveTextContent("Dana");
+});

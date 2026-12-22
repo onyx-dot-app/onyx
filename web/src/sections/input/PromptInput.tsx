@@ -41,22 +41,30 @@ const NO_INTEGRATION_IDS: readonly number[] = [];
 // The gap between a placeholder and its tooltip, as an Opal `Tooltip` keeps.
 const TOOLTIP_OFFSET_PX = 4;
 
-/** The marks of the placeholder that holds `mark`, from `{{` to `}}`. */
+/** The marks of the placeholder that holds `mark`, from `{{` to `}}`. A line
+ * break inside the braces is a `<br>` between two marks. */
 function placeholderMarks(mark: HTMLElement): HTMLElement[] {
   const isMark = (node: Node | null): node is HTMLElement =>
     node instanceof HTMLElement && node.matches('[data-md~="placeholder"]');
+  const step = (node: Node, forward: boolean): Node | null => {
+    let next = forward ? node.nextSibling : node.previousSibling;
+    while (next instanceof HTMLBRElement) {
+      next = forward ? next.nextSibling : next.previousSibling;
+    }
+    return next;
+  };
   const opens = (node: HTMLElement) => node.matches('[data-md~="open"]');
   const closes = (node: HTMLElement) => node.matches('[data-md~="close"]');
   let first = mark;
   while (!opens(first)) {
-    const previous = first.previousSibling;
+    const previous = step(first, false);
     if (!isMark(previous)) break;
     first = previous;
   }
   const marks = [first];
   let last = first;
   while (!closes(last) || last === first) {
-    const next = last.nextSibling;
+    const next = step(last, true);
     if (!isMark(next)) break;
     marks.push(next);
     last = next;

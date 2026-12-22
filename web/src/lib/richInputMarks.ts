@@ -41,7 +41,9 @@ const PLACEHOLDER_CLOSE = 1 << 20;
 const EMPTY_PLACEHOLDER = 1 << 19;
 // Whitespace, line breaks included, may pad the name, as
 // `onyx/prompts/prompt_utils.py:_USER_PLACEHOLDER_RE` reads it.
-const PLACEHOLDER_TOKEN = /\{\{\s*[^{}\s]*\s*\}\}|\{\{[^{}\n]*\}\}/g;
+// The name group is optional as a whole, so the two runs of whitespace never
+// compete for the same characters: the scan stays linear.
+const PLACEHOLDER_TOKEN = /\{\{\s*(?:[^{}\s]+\s*)?\}\}|\{\{[^{}\n]*\}\}/g;
 
 /** What a `{{name}}` token, as typed, becomes: `filled` by the prompt,
  * filled but `empty` for the caller now, or `unknown` to the prompt. */
