@@ -1255,6 +1255,10 @@ class ChatTurnSetup(BaseModel):
     agent_definitions: tuple[AgentDefinition, ...] = ()
     # The agents that the root can call as subagents (`chat/delegation.py`).
     delegated_agents: tuple[AgentDefinition, ...] = ()
+    # Whether the root can call agents at all (`chat_can_delegate`), with or
+    # without `delegated_agents`. The spawn tool keeps its typed schema for
+    # such a chat, so the schema does not change when an agent is added.
+    can_delegate: bool = False
     cache: CacheBackend
     admission: ChatTurnAdmission
     slack_context: SlackContext | None

@@ -187,6 +187,42 @@ def test_onyx_is_offered_only_the_agents_that_turn_on_delegation(
     assert refused.value.response.status_code == 400
 
 
+def _spawn_parameters(request: RecordedRequest) -> Any:
+    return next(
+        tool["function"]["parameters"]
+        for tool in request.body["tools"]
+        if tool["function"]["name"] == "spawn_agent"
+    )
+
+
+def test_the_spawn_schema_stays_when_onyx_gets_its_first_agent(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+    basic_user: DATestUser,
+    mock_llm: MockLLMScript,
+) -> None:
+    """The spawn tool takes an agent type in an Onyx chat also while no agent
+    can be called, so adding the first agent keeps the tool schema and the
+    prompt cache."""
+    nonce = uuid4().hex
+    mock_llm.conversation(
+        nonce,
+        Reply(text="First."),
+        Reply(text="Second."),
+        conditions=RequestConditions(prompt_contains=[nonce]),
+    )
+    chat = ChatSessionManager.create(user_performing_action=basic_user)
+    _send(basic_user, chat.id, f"First turn {nonce}")
+    agent = _agent(admin_user)
+    _send(basic_user, chat.id, f"Second turn {nonce}")
+
+    first, second = mock_llm.requests_in(nonce)
+    assert f"agent:{agent.id}" not in first.prompt_text
+    assert f"agent:{agent.id}" in second.prompt_text
+    assert "agent_type" in _spawn_parameters(first)["properties"]
+    assert _spawn_parameters(first) == _spawn_parameters(second)
+
+
 @pytest.mark.skipif(
     os.environ.get("RUN_EE_TESTS", "").lower() != "true",
     reason="The private document needs a user group, which is enterprise only",

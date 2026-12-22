@@ -150,6 +150,7 @@ def restore_chat_agent(
     with_subagents: bool = True,
     delegate: DelegateBuilder = _no_delegate,
     delegated_owner: Callable[[str], str | None] = lambda _agent_id: None,
+    can_delegate: bool = False,
 ) -> Agent:
     """Build feature code and resources; Agent.resume restores saved execution state.
 
@@ -248,6 +249,7 @@ def restore_chat_agent(
         )
         else None,
         agent_types=agent_types(depth + 1) if with_subagents else (),
+        typed_spawn=is_root and can_delegate,
         definition=definition,
         can_spawn=depth < MAX_CHILD_DEPTH,
         question_tool=partial(question_tool, int(snapshot.run_id))

@@ -107,14 +107,19 @@ class SpawnAgentTool(_SubagentTool):
         *,
         max_steps: int,
         agent_types: Sequence[AgentType] = (),
+        typed: bool = False,
     ) -> None:
+        """`typed`: take the agent type argument also when `agent_types` is
+        empty, for a chat whose callable agents change between turns."""
         self.create_agent = create_agent
         self.shape = shape
         self.agent_types = {
             agent_type.definition.address: agent_type for agent_type in agent_types
         }
         self._spawn_arguments = (
-            shape.typed_spawn_arguments if agent_types else shape.spawn_arguments
+            shape.typed_spawn_arguments
+            if agent_types or typed
+            else shape.spawn_arguments
         )
         self.arguments = self._spawn_arguments
         self._description = self._DESCRIPTION

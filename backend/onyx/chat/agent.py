@@ -257,6 +257,7 @@ class ChatFeature(AgentFeature):
         chat_session_id: UUID | None = None,
         connections: ChatConnections | None = None,
         has_unread_agent_result: Callable[[], bool] | None = None,
+        typed_spawn: bool = False,
     ) -> None:
         """`messages` is the history that the agent starts with. Only a root
         agent gets a question tool and the scheduled task tools:
@@ -446,6 +447,7 @@ class ChatFeature(AgentFeature):
                             agent_shape,
                             max_steps=self.max_steps,
                             agent_types=agent_types,
+                            typed=typed_spawn,
                         )
                     ]
                     if can_spawn
@@ -1182,6 +1184,8 @@ def build_chat_agent(
     feature = ChatFeature(
         create_subagent=create_subagent if with_subagents else None,
         agent_types=agent_types if with_subagents else (),
+        # Only a root gets `delegate`.
+        typed_spawn=delegate is not None and setup.can_delegate,
         definition=definition,
         chat_session_id=setup.chat_session_id,
         can_spawn=depth < MAX_CHILD_DEPTH,

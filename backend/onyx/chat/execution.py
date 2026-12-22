@@ -1167,6 +1167,7 @@ def bind_run_store(
             ),
             delegate=delegate,
             delegated_owner=_delegated_owner,
+            can_delegate=setup.can_delegate,
         ),
     )
     for info in store.list_agents():

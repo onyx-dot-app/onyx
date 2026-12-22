@@ -105,11 +105,16 @@ def delegated_agents_reminder(definitions: Sequence[AgentDefinition]) -> str | N
     return DELEGATED_AGENTS_PROMPT.format(agents="\n".join(lines)) if lines else None
 
 
+def chat_can_delegate(persona_id: int, project_id: int | None) -> bool:
+    """Only an Onyx turn outside a project can delegate. This is fixed for a
+    chat, so the spawn tool's schema can depend on it."""
+    return persona_id == DEFAULT_PERSONA_ID and project_id is None
+
+
 def delegated_agent_definitions(
     db_session: Session, user: User, persona_id: int, project_id: int | None
 ) -> tuple[AgentDefinition, ...]:
-    """Only an Onyx turn outside a project can delegate."""
-    if persona_id != DEFAULT_PERSONA_ID or project_id is not None:
+    if not chat_can_delegate(persona_id, project_id):
         return ()
     return tuple(
         _definition(persona)
