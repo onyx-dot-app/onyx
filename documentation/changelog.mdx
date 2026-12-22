@@ -24,9 +24,7 @@ rss: true
     - **Onyx CLI:** `--include-craft` is retired. Run `onyx-cli deploy install --include-sandbox` to keep chat sandboxes. Install and upgrade remove the old Craft overlay for you. See [Deploy with the Onyx CLI](/deployment/local/onyx_cli).
     - **Kubernetes:** the old Craft sandbox pods stay after the upgrade, and no Onyx service removes them. See [Kubernetes](/deployment/local/kubernetes) for how to remove them.
   - **The Code Interpreter service is removed.** Helm and Docker Compose no longer run it, and the Python tool is gone. Python now runs in [chat sandboxes](/overview/core_features/code_and_files), so no separate Code Interpreter configuration is needed.
-  - **One paid plan: Enterprise.** The Business plan is removed. Each Business subscription is now an Enterprise subscription, and every feature that needed Business is in Enterprise. Self-serve checkout is removed from the billing page. To get Enterprise or Onyx Cloud, [contact sales](https://www.onyx.app/contact-sales). See [Plans & Billing](/admins/billing/overview).
   - **Chat sandboxes on every platform.** Kubernetes nodes with KVM run sandboxes in Firecracker microVMs, and other Kubernetes nodes and Docker Compose run them as containers. Pick a runtime with [Choose your setup](/deployment/getting_started/choose_your_setup), and see [Firecracker](/deployment/kubernetes/craft-firecracker) for KVM nodes. The Onyx Terraform modules turn on a KVM sandbox pool by default.
-  - **Built-in Apps are set up again from the catalog.** The upgrade deletes the built-in Apps of earlier releases (such as Slack, Gmail and Zendesk) and URL-pattern custom Apps, with their sign-ins, OAuth clients and action policies. Set up each app again in **Admin Panel → Integrations** and ask users to connect again. See [Apps](/admins/plugins/apps).
   - **API changes.**
     - Plugin and skill routes are served under `/api/plugins`. `/api/skills` is removed.
     - Model configurations use `is_enabled`. The API still accepts and returns `is_visible`.
@@ -227,7 +225,10 @@ rss: true
   - [@1932819331hy-debug](https://github.com/1932819331hy-debug) made **MCP source discovery include documents from the Ingestion API**.
   - [@kimnamu](https://github.com/kimnamu) fixed **GPT-6 and GPT-5.6 on Amazon Bedrock**, so requests no longer send an unsupported temperature.
   - [@vrpatel01](https://github.com/vrpatel01) made the **Slack bot forms show an error** when the server returns a non-JSON response.
-  - [@sauganash](https://github.com/sauganash) fixed **`.xlsm` text extraction in Box documents**.
+  - [@sauganash](https://github.com/sauganash) fixed **`.xlsm` text extraction in Box documents**, with Tao Zou.
+  - [@Kulraj69](https://github.com/Kulraj69) fixed **Box permission sync crashing on co-owner collaborators**.
+  - [@AnalyticETH](https://github.com/AnalyticETH) updated **NGINX to fix HTTP/2 CVEs** and turned off HTTP/2 on the bundled ingress controller.
+  - [@viliamgonda](https://github.com/viliamgonda) fixed **nginx failing to start** when the MCP or webhook include files are missing.
 
   ## Additional Improvements
 
