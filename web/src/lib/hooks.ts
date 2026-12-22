@@ -39,6 +39,7 @@ import { DEFAULT_AGENT_ID, NEXT_PUBLIC_CLOUD_ENABLED } from "./constants";
 import { useUser } from "@/providers/UserProvider";
 import { SEARCH_TOOL_ID } from "@/lib/tools/constants";
 import {
+  updateLongContextForChatSession,
   updateReasoningEffortForChatSession,
   updateTemperatureOverrideForChatSession,
 } from "@/app/app/services/lib";
@@ -47,6 +48,7 @@ import {
   useLanguageModelsForAgent,
 } from "@/lib/languageModels/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { patchCachedChatSession } from "@/hooks/useChatSessions";
 import { userGroupListUrl } from "@/hooks/useGroups";
 
 const buildReactedDocsUrl = (ascending: boolean, limit: number) => {
@@ -215,6 +217,10 @@ export interface LlmManager {
   temperatureExplicitlySet: boolean;
   reasoningEffort: ReasoningEffortOverride | null;
   updateReasoningEffort: (effort: ReasoningEffortOverride | null) => void;
+  /** True when the chat may use the model's full context window, above its
+   * long-context price tier. */
+  longContext: boolean;
+  updateLongContext: (enabled: boolean) => void;
   /** True when updates persist to a session row at selection time. */
   hasBoundSession: boolean;
   /** Ensure the session row reflects the local override selections. No-op
@@ -566,7 +572,14 @@ export function useLlmManager(
     useState<ReasoningEffortOverride | null>(
       currentChatSession?.current_reasoning_effort_override ?? null
     );
+  const [longContext, setLongContext] = useState<boolean>(
+    currentChatSession?.current_long_context ?? false
+  );
   const [temperatureExplicitlySet, setTemperatureExplicitlySet] =
+    useState(false);
+  // A chosen mode is written even when it is Default, so a send never keeps
+  // a Long Context that the session stored before.
+  const [longContextExplicitlySet, setLongContextExplicitlySet] =
     useState(false);
 
   // A selection bumps selectionGen alongside its value, and a confirmed
@@ -588,6 +601,21 @@ export function useLlmManager(
     []
   );
 
+  // Queue an override write, and copy a saved value into the cached Recents
+  // row, which the session identity reset reads when the chat opens again.
+  const saveOverride = useCallback(
+    async (
+      sessionId: string,
+      write: () => Promise<Response>,
+      saved: Partial<ChatSession>
+    ): Promise<Response> => {
+      const response = await enqueueOverrideWrite(write);
+      if (response.ok) patchCachedChatSession(sessionId, saved);
+      return response;
+    },
+    [enqueueOverrideWrite]
+  );
+
   // Session persisted while unbound. Its placeholder snapshot has no
   // overrides, so adopting it would wipe the selections just written to it.
   const handedOffSessionIdRef = useRef<string | null>(null);
@@ -607,10 +635,12 @@ export function useLlmManager(
       return;
     }
     setTemperatureExplicitlySet(false);
+    setLongContextExplicitlySet(false);
     persistedGenRef.current = selectionGen;
     setReasoningEffort(
       currentChatSession?.current_reasoning_effort_override ?? null
     );
+    setLongContext(currentChatSession?.current_long_context ?? false);
   }, [currentChatSession]);
 
   const maxTemperature = useMemo(() => {
@@ -665,8 +695,10 @@ export function useLlmManager(
     setSelectionGen((generation) => generation + 1);
     const sessionId = chatSession?.id;
     if (sessionId) {
-      void enqueueOverrideWrite(() =>
-        updateTemperatureOverrideForChatSession(sessionId, boundedChoice)
+      void saveOverride(
+        sessionId,
+        () => updateTemperatureOverrideForChatSession(sessionId, boundedChoice),
+        { current_temperature_override: boundedChoice }
       );
     }
   };
@@ -676,8 +708,24 @@ export function useLlmManager(
     setSelectionGen((generation) => generation + 1);
     const sessionId = chatSession?.id;
     if (sessionId) {
-      void enqueueOverrideWrite(() =>
-        updateReasoningEffortForChatSession(sessionId, effort)
+      void saveOverride(
+        sessionId,
+        () => updateReasoningEffortForChatSession(sessionId, effort),
+        { current_reasoning_effort_override: effort }
+      );
+    }
+  };
+
+  const updateLongContext = (enabled: boolean) => {
+    setLongContext(enabled);
+    setLongContextExplicitlySet(true);
+    setSelectionGen((generation) => generation + 1);
+    const sessionId = chatSession?.id;
+    if (sessionId) {
+      void saveOverride(
+        sessionId,
+        () => updateLongContextForChatSession(sessionId, enabled),
+        { current_long_context: enabled }
       );
     }
   };
@@ -686,6 +734,8 @@ export function useLlmManager(
   // ref instead of its closure.
   const latestSelection = {
     reasoningEffort,
+    longContext,
+    longContextExplicitlySet,
     temperature: boundedTemperature,
     temperatureExplicitlySet,
     selectionGen,
@@ -708,21 +758,37 @@ export function useLlmManager(
       const writes: Promise<Response>[] = [];
       if (selection.reasoningEffort) {
         writes.push(
-          enqueueOverrideWrite(() =>
-            updateReasoningEffortForChatSession(
-              sessionId,
-              selection.reasoningEffort
-            )
+          saveOverride(
+            sessionId,
+            () =>
+              updateReasoningEffortForChatSession(
+                sessionId,
+                selection.reasoningEffort
+              ),
+            { current_reasoning_effort_override: selection.reasoningEffort }
+          )
+        );
+      }
+      if (selection.longContext || selection.longContextExplicitlySet) {
+        writes.push(
+          saveOverride(
+            sessionId,
+            () =>
+              updateLongContextForChatSession(sessionId, selection.longContext),
+            { current_long_context: selection.longContext }
           )
         );
       }
       if (selection.temperatureExplicitlySet) {
         writes.push(
-          enqueueOverrideWrite(() =>
-            updateTemperatureOverrideForChatSession(
-              sessionId,
-              selection.temperature
-            )
+          saveOverride(
+            sessionId,
+            () =>
+              updateTemperatureOverrideForChatSession(
+                sessionId,
+                selection.temperature
+              ),
+            { current_temperature_override: selection.temperature }
           )
         );
       }
@@ -742,7 +808,7 @@ export function useLlmManager(
         selection.selectionGen
       );
     },
-    [enqueueOverrideWrite]
+    [saveOverride]
   );
 
   // Track if any provider exists for the current persona context.
@@ -759,6 +825,8 @@ export function useLlmManager(
     temperatureExplicitlySet,
     reasoningEffort,
     updateReasoningEffort,
+    longContext,
+    updateLongContext,
     hasBoundSession: chatSession != null,
     persistOverrides,
     imageFilesPresent,

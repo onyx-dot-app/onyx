@@ -50,6 +50,9 @@ export interface ModelConfiguration {
   reasoning_effort_max?: ReasoningEffortOverride | null;
   reasoning_effort_default?: ReasoningEffortOverride | null;
   temperature_default?: number | null;
+  /** Prompt size in tokens above which the model bills the whole request at
+   *  higher rates. Null means the model has one price. */
+  long_context_threshold?: number | null;
   /** Display-only metadata surfaced in the model picker (Nebius TokenFactory). */
   quantization?: string | null;
   country_code?: string | null;
@@ -433,6 +436,8 @@ export interface LLMOption {
   reasoningEffortMax?: ReasoningEffortOverride | null;
   reasoningEffortDefault?: ReasoningEffortOverride | null;
   temperatureDefault?: number | null;
+  /** See ModelConfiguration.long_context_threshold. */
+  longContextThreshold?: number | null;
   supportsImageInput?: boolean;
   /** See ModelConfiguration.is_router. */
   isRouter?: boolean;

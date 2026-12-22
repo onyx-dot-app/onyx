@@ -68,6 +68,7 @@ export interface ChatSessionSummary {
   current_alternate_model: string | null;
   current_temperature_override: number | null;
   current_reasoning_effort_override: ReasoningEffortOverride | null;
+  current_long_context: boolean;
   highlights?: string[];
 }
 
@@ -143,6 +144,7 @@ export interface ChatSession {
   current_alternate_model: string;
   current_temperature_override: number | null;
   current_reasoning_effort_override: ReasoningEffortOverride | null;
+  current_long_context: boolean;
 }
 
 export interface SearchSession {
@@ -229,6 +231,7 @@ export interface BackendChatSession {
   shared_status: ChatSessionSharedStatus;
   current_temperature_override: number | null;
   current_reasoning_effort_override: ReasoningEffortOverride | null;
+  current_long_context: boolean;
   current_alternate_model?: string;
 
   owner_name: string | null;
@@ -261,6 +264,7 @@ export function toChatSession(backend: BackendChatSession): ChatSession {
     current_temperature_override: backend.current_temperature_override,
     current_reasoning_effort_override:
       backend.current_reasoning_effort_override,
+    current_long_context: backend.current_long_context,
   };
 }
 

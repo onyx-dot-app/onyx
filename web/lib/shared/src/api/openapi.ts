@@ -96,6 +96,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/update-chat-session-long-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Chat Session Long Context */
+        put: operations["update_chat_session_long_context"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/update-chat-session-model": {
         parameters: {
             query?: never;
@@ -14921,6 +14938,11 @@ export interface components {
             /** Current Reasoning Effort Override */
             current_reasoning_effort_override: string | null;
             /**
+             * Current Long Context
+             * @default false
+             */
+            current_long_context: boolean;
+            /**
              * Deleted
              * @default false
              */
@@ -14976,6 +14998,11 @@ export interface components {
             current_temperature_override?: number | null;
             /** Current Reasoning Effort Override */
             current_reasoning_effort_override?: string | null;
+            /**
+             * Current Long Context
+             * @default false
+             */
+            current_long_context: boolean;
         };
         /** ChatSessionGroup */
         ChatSessionGroup: {
@@ -15094,6 +15121,11 @@ export interface components {
             current_temperature_override?: number | null;
             /** Current Reasoning Effort Override */
             current_reasoning_effort_override?: string | null;
+            /**
+             * Current Long Context
+             * @default false
+             */
+            current_long_context: boolean;
         };
         /** ChatSessionUpdateRequest */
         ChatSessionUpdateRequest: {
@@ -20996,6 +21028,8 @@ export interface components {
             supports_reasoning: boolean;
             /** Supported Reasoning Efforts */
             supported_reasoning_efforts?: components["schemas"]["ReasoningEffort"][];
+            /** Long Context Threshold */
+            long_context_threshold?: number | null;
             reasoning_effort_max?: components["schemas"]["ReasoningEffort"] | null;
             reasoning_effort_default?: components["schemas"]["ReasoningEffort"] | null;
             /** Temperature Default */
@@ -27030,6 +27064,16 @@ export interface components {
             /** Count */
             count: number;
         };
+        /** UpdateChatSessionLongContextRequest */
+        UpdateChatSessionLongContextRequest: {
+            /**
+             * Chat Session Id
+             * Format: uuid
+             */
+            chat_session_id: string;
+            /** Long Context */
+            long_context: boolean;
+        };
         /** UpdateChatSessionReasoningRequest */
         UpdateChatSessionReasoningRequest: {
             /**
@@ -29822,6 +29866,7 @@ export type TwoStepRow = components['schemas']['TwoStepRow'];
 export type TypeSafeModelsRequest = components['schemas']['TypeSafeModelsRequest'];
 export type UnstructuredApiKeyRequest = components['schemas']['UnstructuredApiKeyRequest'];
 export type UnviewedTaskCountResponse = components['schemas']['UnviewedTaskCountResponse'];
+export type UpdateChatSessionLongContextRequest = components['schemas']['UpdateChatSessionLongContextRequest'];
 export type UpdateChatSessionReasoningRequest = components['schemas']['UpdateChatSessionReasoningRequest'];
 export type UpdateChatSessionTemperatureRequest = components['schemas']['UpdateChatSessionTemperatureRequest'];
 export type UpdateChatSessionThreadRequest = components['schemas']['UpdateChatSessionThreadRequest'];
@@ -30075,6 +30120,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateChatSessionReasoningRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_chat_session_long_context: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateChatSessionLongContextRequest"];
             };
         };
         responses: {

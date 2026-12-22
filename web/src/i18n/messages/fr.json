@@ -13758,6 +13758,18 @@
       "autoItem": {
         "label": "Modèle automatique",
         "description": "Choisit le meilleur modèle pour chaque message"
+      },
+      "longContext": {
+        "default": {
+          "label": "Par défaut"
+        },
+        "long": {
+          "label": "Contexte long"
+        },
+        "row": {
+          "caption": "Par défaut compacte la conversation sous {threshold} jetons quand c'est possible. Contexte long utilise toute la fenêtre de {window}. Les requêtes au-delà de {threshold} jetons coûtent plus cher dans les deux modes.",
+          "title": "Mode de contexte"
+        }
       }
     },
     "nrf": {

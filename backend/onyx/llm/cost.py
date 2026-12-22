@@ -258,6 +258,25 @@ def context_tier_below(
     )
 
 
+# A chat without long context keeps at least this much context. A smaller
+# price tier would make it compact on almost every turn.
+MIN_DEFAULT_CONTEXT_TOKENS = 100_000
+
+
+def default_context_tier(model: str, provider: str | None) -> int | None:
+    """The price threshold, in provider tokens, that a chat without long
+    context stays below: the smallest one at or above
+    MIN_DEFAULT_CONTEXT_TOKENS. None when the model has no such tier."""
+    return min(
+        (
+            size
+            for size in _tier_sizes(model, provider)
+            if size >= MIN_DEFAULT_CONTEXT_TOKENS
+        ),
+        default=None,
+    )
+
+
 def _catalog_cost_cents(
     cost: dict[str, Any],
     prompt_tokens: int,

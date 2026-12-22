@@ -16,11 +16,13 @@ from uuid import uuid4
 from pydantic import JsonValue, TypeAdapter
 
 from onyx.agents.compaction import (
+    PROVIDER_TOKEN_SCALE_RANGE,
     CheckpointMismatchError,
     ContextLimitError,
     cached_request_tokens,
     checkpoint_covers_any,
     compact_history,
+    compacted_size,
     context_budget,
     count_tokens,
     history_boundaries,
@@ -102,6 +104,7 @@ from onyx.llm.cancellation import (
     cancellation_scope,
     current_cancellation,
 )
+from onyx.llm.cost import default_context_tier
 from onyx.llm.exceptions import (
     ClassifiedLLMError,
     LLMContextLimitError,
@@ -110,7 +113,7 @@ from onyx.llm.exceptions import (
     LLMTimeoutError,
     litellm_exception_to_safe_error,
 )
-from onyx.llm.interfaces import LLM, GenerationContext
+from onyx.llm.interfaces import LLM, GenerationContext, LLMConfig
 from onyx.llm.models import (
     AssistantMessage,
     GenerationDoneEvent,
@@ -2068,6 +2071,14 @@ def _advance_step(
                 provider=llm.config.model_provider,
                 model=llm.config.model_name,
                 tool_family=llm.config.tool_family,
+                # Only a request that compaction counted: a short request
+                # does not load the tokenizer.
+                counted_tokens=request_tokens(
+                    sent,
+                    lambda text: count_tokens(text, cached_counts=run._token_counts),
+                )
+                if run._token_counts
+                else None,
             )
         run.last_request = sent
         run.last_request_started_at = sent_at.timestamp()
@@ -2233,6 +2244,7 @@ def _compact_context(
     cancellation_signal.check()
     budget = context_budget(llm)
     output = resolve_token_budget(llm)
+    config = llm.config
     if not force and not run._token_counts:
         # Each cl100k token consumes at least one byte. UTF-8 uses at most
         # four bytes per character, and one for ASCII.
@@ -2245,8 +2257,43 @@ def _compact_context(
         ):
             return _limit_output(output, request, upper_bound)
     original_size = cached_request_tokens(request, run._token_counts)
+    # A chat without long context compacts below the model's default price
+    # tier, which the provider counts in its own tokens.
+    tier = (
+        None
+        if config.long_context
+        else default_context_tier(config.catalog_model, config.model_provider)
+    )
+    scale = 1.0
+    if tier is not None:
+        scale = (
+            _history_token_scale(
+                working_messages(source, applied, input_start=input_start), config
+            )
+            or 1.0
+        )
+        budget = context_budget(llm, token_scale=scale)
     if not force and original_size <= budget.trigger:
         return _limit_output(output, request, original_size)
+    if tier is not None and not force and original_size <= budget.input_limit:
+        # A summary that cannot bring the request below the tier costs more
+        # than it saves, and the next step would try again.
+        size = compacted_size(
+            source,
+            previous,
+            budget,
+            partial(count_tokens, cached_counts=run._token_counts),
+            request_for=partial(prepared.generation_request, tools=tools),
+            input_start=input_start,
+        )
+        if (
+            size is None
+            or size * scale > tier
+            # Below the tier the request already costs the lower rates; a
+            # summary that leaves it above the trigger repeats on each step.
+            or (original_size * scale <= tier and size > budget.trigger)
+        ):
+            return _limit_output(output, request, original_size)
 
     selected_checkpoint = None
     try:
@@ -2262,6 +2309,7 @@ def _compact_context(
             step_request=None
             if force
             else _limit_output(output, request, original_size),
+            budget=budget,
         )
         cancellation_signal.check()
     except Exception:
@@ -2303,6 +2351,31 @@ def _compact_context(
     if run.event_delivery and selected_checkpoint != previous:
         run.event_delivery.publish(ContextCompactedEvent(**run.event_context))
     return _limit_output(output, candidate_request, candidate_size)
+
+
+def _history_token_scale(
+    messages: Sequence[Message], config: LLMConfig
+) -> float | None:
+    """The provider's prompt tokens per counted token on the last request
+    that has usage, in this run or an earlier one. None when that request
+    went to another model, has no counted size, or has a ratio outside
+    PROVIDER_TOKEN_SCALE_RANGE."""
+    for message in reversed(messages):
+        if not isinstance(message, AssistantMessage):
+            continue
+        sent = message.request
+        if (
+            message.usage is None
+            or message.usage.prompt_tokens <= 0
+            or sent is None
+            or not sent.counted_tokens
+            or (sent.provider, sent.model) != (config.model_provider, config.model_name)
+        ):
+            return None
+        scale = message.usage.prompt_tokens / sent.counted_tokens
+        low, high = PROVIDER_TOKEN_SCALE_RANGE
+        return scale if low <= scale <= high else None
+    return None
 
 
 def _working_request(

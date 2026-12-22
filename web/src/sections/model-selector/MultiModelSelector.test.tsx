@@ -13,6 +13,7 @@ import MultiModelSelector, {
   type SelectedModel,
 } from "@/sections/model-selector/MultiModelSelector";
 import type {
+  LongContextManager,
   ReasoningManager,
   TemperatureManager,
 } from "@/sections/model-selector/ModelSelectorContent";
@@ -22,8 +23,11 @@ import type { LLMProviderDescriptor } from "@/lib/languageModels/types";
 import { makeProvider } from "@tests/setup/llmProviderTestUtils";
 
 // Stable across renders, so memoized option lists don't churn.
-const mockT = (key: string, values?: Record<string, unknown>) =>
-  values?.model ? `${key}:${values.model}` : key;
+const mockT = (key: string, values?: Record<string, unknown>) => {
+  if (values?.model) return `${key}:${values.model}`;
+  if (values?.window) return `${key}:${values.window}/${values.threshold}`;
+  return key;
+};
 jest.mock("next-intl", () => ({ useTranslations: () => mockT }));
 
 const DEFAULT_SETTINGS = {
@@ -72,13 +76,23 @@ interface ModelFixture {
   configId: number;
   /** Defaults to true; a non-reasoning model enables the temperature slider. */
   reasoning?: boolean;
+  /** Defaults to 128K. */
+  maxInputTokens?: number;
+  /** Defaults to null: one price, so no long-context switch. */
+  longContextThreshold?: number;
 }
 
 const PROVIDER = { id: 1, name: "Provider", provider: "openai" };
 const OTHER_PROVIDER = { id: 2, name: "Provider Two", provider: "anthropic" };
 
 const MODELS: Record<string, ModelFixture> = {
-  "Model A": { provider: PROVIDER, modelName: "model-1", configId: 1 },
+  "Model A": {
+    provider: PROVIDER,
+    modelName: "model-1",
+    configId: 1,
+    maxInputTokens: 1_000_000,
+    longContextThreshold: 100_000,
+  },
   "Model B": { provider: PROVIDER, modelName: "model-2", configId: 2 },
   "Model C": { provider: PROVIDER, modelName: "model-3", configId: 3 },
   "Model D": { provider: PROVIDER, modelName: "model-4", configId: 4 },
@@ -103,7 +117,8 @@ const mockProviders: LLMProviderDescriptor[] = [PROVIDER, OTHER_PROVIDER].map(
           id: model.configId,
           name: model.modelName,
           is_enabled: true,
-          max_input_tokens: 128000,
+          max_input_tokens: model.maxInputTokens ?? 128000,
+          long_context_threshold: model.longContextThreshold ?? null,
           supports_image_input: false,
           supports_reasoning: model.reasoning ?? true,
           display_name: displayName,
@@ -143,10 +158,12 @@ function Harness({
   initial,
   callbacks,
   temperatureManager,
+  longContextManager,
 }: {
   initial: SelectedModel[];
   callbacks?: Callbacks;
   temperatureManager?: TemperatureManager;
+  longContextManager?: LongContextManager;
 }) {
   const [models, setModels] = useState(initial);
   return (
@@ -171,6 +188,7 @@ function Harness({
       }}
       temperatureManager={temperatureManager}
       reasoningManager={reasoningManager}
+      longContextManager={longContextManager}
     />
   );
 }
@@ -790,6 +808,71 @@ describe("MultiModelSelector", () => {
       expect(callbacks.onAdd).toHaveBeenCalledTimes(1);
       expect(callbacks.onRemove).not.toHaveBeenCalled();
       expect(pillNames()).toEqual(["Model C", "Model A"]);
+    });
+  });
+
+  describe("long context", () => {
+    function renderWithLongContext(names: string[]): jest.Mock {
+      const updateLongContext = jest.fn();
+      render(
+        <Harness
+          initial={names.map(selected)}
+          longContextManager={{ longContext: false, updateLongContext }}
+        />
+      );
+      return updateLongContext;
+    }
+
+    function queryLongTab(): HTMLElement | null {
+      return within(openPopper()).queryByRole("tab", {
+        name: "longContext.long.label",
+      });
+    }
+
+    test("a model with one price shows no context mode", async () => {
+      const user = setupUser();
+      renderWithLongContext(["Model B"]);
+
+      await openFromAdd(user);
+      await user.click(settingsButton("Model B"));
+
+      expectPane("Model B");
+      expect(queryLongTab()).toBeNull();
+    });
+
+    test("a model with a price tier shows the window and tier, and Long Context saves it", async () => {
+      const user = setupUser();
+      const updateLongContext = renderWithLongContext(["Model A"]);
+
+      await openFromAdd(user);
+      await user.click(settingsButton("Model A"));
+
+      expectPane("Model A");
+      expect(
+        within(openPopper()).getByText("longContext.row.caption:1M/100K")
+      ).toBeInTheDocument();
+      expect(
+        within(openPopper()).getByRole("tab", {
+          name: "longContext.default.label",
+        })
+      ).toHaveAttribute("aria-selected", "true");
+      const longTab = queryLongTab();
+      if (!longTab) throw new Error("Long Context tab is not shown");
+      expect(longTab).toHaveAttribute("aria-selected", "false");
+
+      await user.click(longTab);
+      expect(updateLongContext).toHaveBeenCalledWith(true);
+    });
+
+    test("a compare run shows no context mode", async () => {
+      const user = setupUser();
+      renderWithLongContext(["Model A", "Model B"]);
+
+      await openFromPill(user, "Model A");
+      await user.click(settingsButton("Model A"));
+
+      expectPane("Model A");
+      expect(queryLongTab()).toBeNull();
     });
   });
 

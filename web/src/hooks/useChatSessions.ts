@@ -7,11 +7,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import useSWRInfinite from "swr/infinite";
+import { mutate as mutateCache } from "swr";
+import useSWRInfinite, { unstable_serialize } from "swr/infinite";
 import { ChatSession, ChatSessionSharedStatus } from "@/app/app/types";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { MinimalAgent } from "@/lib/agents/types";
+import type { Project } from "@/lib/projects/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useAgents } from "@/lib/agents/hooks";
 import { useActiveProject } from "@/lib/projects/hooks";
@@ -25,6 +27,58 @@ const MIN_LOADING_DURATION_MS = 500;
 interface ChatSessionsResponse {
   sessions: ChatSession[];
   has_more: boolean;
+}
+
+function getKey(
+  pageIndex: number,
+  previousPageData: ChatSessionsResponse | null
+): string | null {
+  if (previousPageData && !previousPageData.has_more) return null;
+
+  // First page — no cursor
+  if (pageIndex === 0) {
+    return `${SWR_KEYS.chatSessions}?page_size=${PAGE_SIZE}`;
+  }
+
+  const lastSession =
+    previousPageData!.sessions[previousPageData!.sessions.length - 1];
+  if (!lastSession) return null;
+
+  const params = new URLSearchParams({
+    page_size: PAGE_SIZE.toString(),
+    before: lastSession.time_updated,
+  });
+  return `${SWR_KEYS.chatSessions}?${params.toString()}`;
+}
+
+/** Patch a session row in the cached Recents feed, the pending new chats
+ * and the project lists, the lists that the open chat reads its session from, without a refetch, after
+ * the server saved the change. */
+export function patchCachedChatSession(
+  sessionId: string,
+  patch: Partial<ChatSession>
+): void {
+  const patchRows = (sessions: ChatSession[]) =>
+    sessions.map((session) =>
+      session.id === sessionId ? { ...session, ...patch } : session
+    );
+  void mutateCache<ChatSessionsResponse[]>(
+    unstable_serialize(getKey),
+    (pages) =>
+      pages?.map((page) => ({ ...page, sessions: patchRows(page.sessions) })),
+    { revalidate: false }
+  );
+  const pending = pendingSessionsStore.sessions.get(sessionId);
+  if (pending) pendingSessionsStore.add({ ...pending, ...patch });
+  void mutateCache<Project[]>(
+    SWR_KEYS.userProjects,
+    (projects) =>
+      projects?.map((project) => ({
+        ...project,
+        chat_sessions: patchRows(project.chat_sessions),
+      })),
+    { revalidate: false }
+  );
 }
 
 export interface PendingChatSessionParams {
@@ -128,28 +182,6 @@ function useFindAgentForCurrentChatSession(
 }
 
 export default function useChatSessions(): UseChatSessionsOutput {
-  const getKey = (
-    pageIndex: number,
-    previousPageData: ChatSessionsResponse | null
-  ): string | null => {
-    if (previousPageData && !previousPageData.has_more) return null;
-
-    // First page — no cursor
-    if (pageIndex === 0) {
-      return `${SWR_KEYS.chatSessions}?page_size=${PAGE_SIZE}`;
-    }
-
-    const lastSession =
-      previousPageData!.sessions[previousPageData!.sessions.length - 1];
-    if (!lastSession) return null;
-
-    const params = new URLSearchParams({
-      page_size: PAGE_SIZE.toString(),
-      before: lastSession.time_updated,
-    });
-    return `${SWR_KEYS.chatSessions}?${params.toString()}`;
-  };
-
   const { data, error, setSize, mutate } = useSWRInfinite<ChatSessionsResponse>(
     getKey,
     errorHandlingFetcher,
@@ -266,6 +298,7 @@ export default function useChatSessions(): UseChatSessionsOutput {
         current_alternate_model: "",
         current_temperature_override: null,
         current_reasoning_effort_override: null,
+        current_long_context: false,
       });
     },
     []

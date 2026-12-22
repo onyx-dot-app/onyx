@@ -138,6 +138,11 @@ class UpdateChatSessionReasoningRequest(BaseModel):
     reasoning_effort_override: str | None = None
 
 
+class UpdateChatSessionLongContextRequest(BaseModel):
+    chat_session_id: UUID
+    long_context: bool
+
+
 class ChatSessionCreationRequest(BaseModel):
     persona_id: int = 0
     description: str | None = None
@@ -495,6 +500,7 @@ class ChatSessionDetails(BaseModel):
     current_alternate_model: str | None = None
     current_temperature_override: float | None = None
     current_reasoning_effort_override: str | None = None
+    current_long_context: bool = False
 
     @classmethod
     def from_model(cls, model: ChatSession) -> "ChatSessionDetails":
@@ -508,6 +514,7 @@ class ChatSessionDetails(BaseModel):
             current_alternate_model=model.current_alternate_model,
             current_temperature_override=model.temperature_override,
             current_reasoning_effort_override=model.reasoning_effort_override,
+            current_long_context=model.long_context,
         )
 
 
@@ -626,6 +633,7 @@ class ChatSessionDetailResponse(BaseModel):
     current_alternate_model: str | None
     current_temperature_override: float | None
     current_reasoning_effort_override: str | None
+    current_long_context: bool = False
     deleted: bool = False
     owner_name: str | None = None
     packets: list[list[Packet]]
@@ -665,6 +673,7 @@ class ChatSessionSummary(BaseModel):
     current_alternate_model: str | None = None
     current_temperature_override: float | None = None
     current_reasoning_effort_override: str | None = None
+    current_long_context: bool = False
 
 
 class ChatSessionGroup(BaseModel):

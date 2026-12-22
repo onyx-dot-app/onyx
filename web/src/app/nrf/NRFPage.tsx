@@ -577,6 +577,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                         onReplace={multiModel.replaceModel}
                         temperatureManager={llmManager}
                         reasoningManager={llmManager}
+                        longContextManager={llmManager}
                       />
                     )}
                   </Section>
@@ -610,6 +611,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                       onReplace={multiModel.replaceModel}
                       temperatureManager={llmManager}
                       reasoningManager={llmManager}
+                      longContextManager={llmManager}
                     />
                   </div>
                 )}

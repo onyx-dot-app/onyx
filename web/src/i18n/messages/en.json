@@ -13758,6 +13758,18 @@
       "autoItem": {
         "label": "Auto Model",
         "description": "Picks the best model for each message"
+      },
+      "longContext": {
+        "default": {
+          "label": "Default"
+        },
+        "long": {
+          "label": "Long Context"
+        },
+        "row": {
+          "caption": "Default compacts the chat below {threshold} tokens when possible. Long Context uses the full {window} window. Requests above {threshold} tokens cost more in both modes.",
+          "title": "Context Mode"
+        }
       }
     },
     "nrf": {

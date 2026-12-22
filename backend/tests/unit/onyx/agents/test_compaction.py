@@ -2,6 +2,7 @@
 
 import threading
 from collections.abc import Callable, Generator, Sequence
+from datetime import datetime, timezone
 from functools import partial
 from unittest.mock import Mock, patch
 from uuid import uuid4
@@ -19,6 +20,7 @@ from onyx.agents.compaction import (
     cached_summary_source_tokens,
     checkpoint_covers_any,
     compact_history,
+    compacted_size,
     context_budget,
     count_tokens,
     history_boundaries,
@@ -31,6 +33,7 @@ from onyx.agents.models import (
     AgentState,
     CompactionCheckpoint,
     CompactionMetadata,
+    ContextBudget,
     ExecutionStatus,
     InputMessageMetadata,
     InputSource,
@@ -84,6 +87,7 @@ from onyx.llm.models import (
     Message,
     NamedToolChoice,
     ReasoningEffort,
+    SentRequest,
     SystemMessage,
     TextContent,
     ThinkingBlock,
@@ -95,6 +99,7 @@ from onyx.llm.models import (
     ToolDefinition,
     ToolResult,
     ToolResultMessage,
+    Usage,
     UserMessage,
 )
 from onyx.llm.token_budget import TokenBudget, resolve_token_budget
@@ -117,7 +122,9 @@ class ContextModel(LLM):
         model_provider: str = "openai",
         model_name: str = "test",
         summary_replies: Sequence[AssistantMessage | Exception] = (),
+        long_context: bool = False,
     ) -> None:
+        self.long_context = long_context
         self.model_provider = model_provider
         self.model_name = model_name
         self.tool_rounds = tool_rounds
@@ -137,6 +144,7 @@ class ContextModel(LLM):
             model_name=self.model_name,
             max_input_tokens=self.max_input_tokens,
             temperature=0,
+            long_context=self.long_context,
         )
 
     def redact_error(self, text: str) -> str:
@@ -2128,34 +2136,274 @@ def test_compaction_retains_the_user_task_instead_of_an_agent_result(
     ]
 
 
+def _fill_tokens(history: list[Message], fills: dict[str, int]) -> list[Message]:
+    """Set the tool results named in `fills` to about that many tokens."""
+    unit = "Evidence "
+    per_hundred = count_tokens(unit * 100)
+    return [
+        message.model_copy(
+            update={"content": unit * (fills[message.id] // per_hundred * 100)}
+        )
+        if message.id in fills
+        else message
+        for message in history
+    ]
+
+
 # Haiku's input limit after the safety margin.
 LIMIT = int(1_000_000 * (1 - GEN_AI_INPUT_TOKEN_SAFETY_MARGIN))
 
 
-@pytest.mark.parametrize(
-    ("prompt_tokens", "token_scale", "recent"),
-    [
-        # Below the tier the tail is 20% of the limit; above it, 20% of the
-        # tier, so the compacted request costs the base rates.
-        (50_000, 1.0, int(LIMIT * 0.2)),
-        (130_000, 1.0, 20_000),
-        # At 1.2 provider tokens per counted token, the 100K tier is 83_333
-        # counted tokens.
-        (130_000, 1.2, 16_666),
-    ],
-)
-def test_context_budget_of_a_model_with_a_price_tier(
-    prompt_tokens: int, token_scale: float, recent: int
-) -> None:
+def _haiku(*, long_context: bool = False) -> ContextModel:
     # Claude Haiku 5.5 bills a whole request above 100K prompt tokens at 5x.
-    model = ContextModel(
+    return ContextModel(
         max_input_tokens=1_000_000,
         model_provider="anthropic",
         model_name="claude-haiku-5-5",
+        long_context=long_context,
     )
-    budget = context_budget(model, prompt_tokens=prompt_tokens, token_scale=token_scale)
+
+
+def _fit_haiku(model: ContextModel, source: list[Message]) -> tuple[Run, int]:
+    """Fit the step request; the run and the size of the request it sends."""
+    run = Run(
+        RunState(run_id="run", agent_id="agent", status=RunStatus.RUNNING),
+        CancellationSignal(),
+    )
+    request = _compact_context(
+        run,
+        model,
+        source,
+        CACHED_PREFIX_STEP,
+        GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        tools=CACHED_PREFIX_TOOLS,
+    )
+    return run, request_tokens(request)
+
+
+def test_a_chat_without_long_context_compacts_below_the_price_tier() -> None:
+    model = _haiku()
+    source = _fill_tokens(_cached_history(), {"result": 90_000})
+
+    run, size = _fit_haiku(model, source)
+
+    assert len(model.summaries) == 1
+    assert run.snapshot().checkpoint is not None
+    assert size < 100_000
+
+
+def test_a_chat_with_long_context_sends_the_request_above_the_tier() -> None:
+    model = _haiku(long_context=True)
+    source = _fill_tokens(_cached_history(), {"result": 130_000})
+
+    run, size = _fit_haiku(model, source)
+
+    assert model.summaries == []
+    assert run.snapshot().checkpoint is None
+    assert size > 100_000
+
+
+def test_a_chat_does_not_compact_when_the_summary_cannot_reach_below_the_tier() -> None:
+    """The new task alone is above the tier. A summary of the old turn costs
+    a request and leaves the next one above the tier, so the step sends the
+    request as it is."""
+    model = _haiku()
+    source = _fill_tokens(_cached_history(), {"result": 5_000})
+    source[-1] = source[-1].model_copy(
+        update={"content": _fill_tokens([source[2]], {"result": 120_000})[0].text}
+    )
+
+    run, size = _fit_haiku(model, source)
+
+    assert model.summaries == []
+    assert run.snapshot().checkpoint is None
+    assert size > 100_000
+
+
+def test_a_chat_below_the_tier_does_not_compact_when_the_task_stays_above_the_trigger() -> (
+    None
+):
+    """The request is above the 85K trigger and below the 100K tier, and the
+    task alone is above the trigger. A summary saves no tier premium and
+    leaves the request above the trigger, so each step would repeat it."""
+    model = _haiku()
+    source = _fill_tokens(_cached_history(), {"result": 5_000})
+    source[-1] = source[-1].model_copy(
+        update={"content": _fill_tokens([source[2]], {"result": 88_000})[0].text}
+    )
+
+    run, size = _fit_haiku(model, source)
+
+    assert model.summaries == []
+    assert run.snapshot().checkpoint is None
+    assert 85_000 < size < 100_000
+
+
+SMALL_TAIL = ContextBudget(input_limit=LIMIT, trigger=LIMIT, recent=1000, summary=2048)
+
+
+def _request(messages: list[Message]) -> GenerationRequest:
+    return GenerationRequest(messages=messages)
+
+
+def test_the_compacted_size_keeps_the_user_task() -> None:
+    """The run's question is in the summarized range, but compaction keeps
+    it, so the estimate stays above it."""
+    question = "Evidence " * 20_000
+    history: list[Message] = [
+        UserMessage(id="question", content=question),
+        AssistantMessage(id="first", content=[TextContent(text="Working")]),
+        UserMessage(
+            id="delivery",
+            content="Findings " * 5000,
+            metadata=InputMessageMetadata(
+                source=InputSource.AGENT_RESULT, source_run_id="child"
+            ),
+        ),
+        AssistantMessage(id="second", content=[TextContent(text="Done")]),
+    ]
+
+    size = compacted_size(history, None, SMALL_TAIL, count_tokens, request_for=_request)
+
+    assert size is not None
+    assert size >= count_tokens(question) + SMALL_TAIL.summary
+
+
+def test_the_compacted_size_counts_the_assembled_request() -> None:
+    """Assembly drops an earlier answer's thinking, so the summary does not
+    save those tokens again."""
+    task = "Evidence " * 20_000
+    history: list[Message] = [
+        UserMessage(id="q1", content="First question"),
+        AssistantMessage(
+            id="a1",
+            content=[
+                ThinkingContent(text="Reasoning " * 40_000),
+                TextContent(text="First answer"),
+            ],
+        ),
+        UserMessage(id="q2", content=task),
+        AssistantMessage(id="a2", content=[TextContent(text="Done")]),
+    ]
+
+    def without_thinking(messages: list[Message]) -> GenerationRequest:
+        return GenerationRequest(
+            messages=[
+                AssistantMessage(
+                    id=message.id,
+                    content=[
+                        block
+                        for block in message.content
+                        if not isinstance(block, ThinkingContent)
+                    ],
+                )
+                if isinstance(message, AssistantMessage)
+                else message
+                for message in messages
+            ]
+        )
+
+    size = compacted_size(
+        history, None, SMALL_TAIL, count_tokens, request_for=without_thinking
+    )
+
+    assert size is not None
+    assert size >= count_tokens(task) + SMALL_TAIL.summary
+
+
+def test_the_compacted_size_replaces_the_previous_summary() -> None:
+    history: list[Message] = [
+        UserMessage(id="q1", content="First question"),
+        AssistantMessage(id="a1", content=[TextContent(text="First answer")]),
+        UserMessage(id="q2", content="Second question"),
+        AssistantMessage(id="a2", content=[TextContent(text="Second answer")]),
+        UserMessage(id="q3", content="Third question"),
+        AssistantMessage(id="a3", content=[TextContent(text="Third answer")]),
+    ]
+    previous = CompactionCheckpoint(
+        summary="Summary " * 10_000, covered_through_message_id="a1"
+    )
+    size = compacted_size(
+        history, previous, SMALL_TAIL, count_tokens, request_for=_request
+    )
+
+    # The new summary replaces the 10K-token one.
+    assert size is not None
+    assert size < SMALL_TAIL.summary + 100
+
+
+@pytest.mark.parametrize(
+    ("scale", "model_name", "compacts"),
+    [
+        (None, "claude-haiku-5-5", False),
+        (1.7, "claude-haiku-5-5", True),
+        # The usage of another model says nothing about this one's tokens.
+        (1.7, "claude-sonnet-5-5", False),
+    ],
+)
+def test_the_tier_trigger_uses_the_provider_token_count(
+    scale: float | None, model_name: str, compacts: bool
+) -> None:
+    """60K counted tokens are below 85% of the tier, but Claude counts code
+    at about 1.7 tokens per counted token: 102K of its own tokens."""
+    model = _haiku()
+    source = _fill_tokens(_cached_history(), {"result": 60_000})
+    if scale is not None:
+        counted = 50_000
+        prompt = int(counted * scale)
+        source[3] = source[3].model_copy(
+            update={
+                "usage": Usage(
+                    prompt_tokens=prompt,
+                    completion_tokens=10,
+                    total_tokens=prompt + 10,
+                    cache_read_input_tokens=0,
+                    cache_creation_input_tokens=0,
+                ),
+                "request": SentRequest(
+                    sent_at=datetime.now(timezone.utc),
+                    provider="anthropic",
+                    model=model_name,
+                    tool_family="anthropic",
+                    counted_tokens=counted,
+                ),
+            }
+        )
+
+    _fit_haiku(model, source)
+
+    assert bool(model.summaries) is compacts
+
+
+@pytest.mark.parametrize(
+    ("long_context", "prompt_tokens", "token_scale", "trigger", "recent"),
+    [
+        # Without long context, the default tier sets the trigger and the tail.
+        (False, 50_000, 1.0, 85_000, 20_000),
+        (False, 130_000, 1.0, 85_000, 20_000),
+        # With it, the trigger is 85% of the input limit. Below the tier the
+        # tail is 20% of the limit; above it, 20% of the tier.
+        (True, 50_000, 1.0, int(LIMIT * 0.85), int(LIMIT * 0.2)),
+        (True, 130_000, 1.0, int(LIMIT * 0.85), 20_000),
+        # At 1.2 provider tokens per counted token, the 100K tier is 83_333
+        # counted tokens.
+        (True, 130_000, 1.2, int(LIMIT * 0.85), 16_666),
+    ],
+)
+def test_context_budget_of_a_model_with_a_price_tier(
+    long_context: bool,
+    prompt_tokens: int,
+    token_scale: float,
+    trigger: int,
+    recent: int,
+) -> None:
+    budget = context_budget(
+        _haiku(long_context=long_context),
+        prompt_tokens=prompt_tokens,
+        token_scale=token_scale,
+    )
     assert (budget.input_limit, budget.trigger, budget.recent) == (
         LIMIT,
-        int(LIMIT * 0.85),
+        trigger,
         recent,
     )

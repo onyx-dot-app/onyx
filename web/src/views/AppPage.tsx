@@ -1241,6 +1241,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                         onReplace={multiModel.replaceModel}
                         temperatureManager={llmManager}
                         reasoningManager={llmManager}
+                        longContextManager={llmManager}
                       />
                     )
                   )

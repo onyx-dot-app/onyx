@@ -31,8 +31,12 @@
   Project images stay beside project text in the fixed preamble. A project that is too
   large is searched instead ([[projects]]).
 - **Long chats** keep working. When a request reaches about 85% of the model's
-  usable input, older history is summarized before the model call. Subagents
-  do the same. The user sees a "Context compacted" divider, not the summary.
+  usable input, older history is summarized before the model call. On a model
+  with a long-context price tier, a chat in the picker's Default mode uses 85%
+  of that tier instead, and compacts only when the request then fits below the
+  tier (`agents/README.md`, "Long-context price tiers").
+  Subagents do the same. The user sees a "Context compacted" divider, not the
+  summary.
 - **Admins** can override the built-in system prompt on the default assistant.
   A null `system_prompt` inherits the built-in prompt. An empty string is an explicit
   override. An agent can replace the base prompt fully.

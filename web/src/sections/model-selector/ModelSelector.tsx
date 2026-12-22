@@ -13,6 +13,7 @@ import {
   useLanguageModelsForAgent,
 } from "@/lib/languageModels/hooks";
 import ModelSelectorContent, {
+  LongContextManager,
   ReasoningManager,
   TemperatureManager,
   useModelDetailManagers,
@@ -54,6 +55,12 @@ export interface ModelSelectorProps {
    */
   reasoningManager?: ReasoningManager;
 
+  /**
+   * When provided, a long-context switch shows in the per-model detail pane
+   * for models with a long-context price tier.
+   */
+  longContextManager?: LongContextManager;
+
   disabled?: boolean;
   /**
    * When true, a "Global Default Model" entry is prepended to the list.
@@ -76,6 +83,7 @@ export default function ModelSelector({
   renderTrigger,
   temperatureManager,
   reasoningManager,
+  longContextManager,
   disabled = false,
   includeGlobalDefault = false,
   side = "top",
@@ -170,7 +178,8 @@ export default function ModelSelector({
 
   const modelDetail = useModelDetailManagers(
     temperatureManager,
-    reasoningManager
+    reasoningManager,
+    longContextManager
   );
 
   const triggerIcon = isAutoSelected

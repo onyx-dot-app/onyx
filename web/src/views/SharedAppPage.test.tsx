@@ -132,6 +132,7 @@ function sharedChat(
     shared_status: ChatSessionSharedStatus.Public,
     current_temperature_override: null,
     current_reasoning_effort_override: null,
+    current_long_context: false,
     owner_name: null,
     packets: [
       [

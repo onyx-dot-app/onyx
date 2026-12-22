@@ -255,6 +255,9 @@ class SentRequest(BaseModel):
     model: str
     # The model's tool family (`LLMConfig.tool_family`).
     tool_family: str
+    # The request's cl100k count, which converts the provider's usage into
+    # its tokens per counted token.
+    counted_tokens: int | None = None
 
 
 class AssistantMessage(BaseMessage):

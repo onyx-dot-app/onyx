@@ -18,6 +18,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.api_surfaces import resolve_api_surface, resolve_serving_provider
 from onyx.llm.capabilities import static_capabilities
 from onyx.llm.constants import DYNAMIC_LLM_PROVIDERS, LlmProviderNames
+from onyx.llm.cost import default_context_tier
 from onyx.llm.model_capabilities import (
     anthropic_supports_thinking,
     catalog_model_supports_image_input,
@@ -585,6 +586,9 @@ class ModelConfigurationView(EnabledModelFields):
     # supports_reasoning: an empty list on a reasoning model means the model
     # takes no effort parameter. The model picker offers exactly these.
     supported_reasoning_efforts: list[ReasoningEffort] = Field(default_factory=list)
+    # The prompt size, in provider tokens, above which the model costs more.
+    # The model picker offers long context only for such a model.
+    long_context_threshold: int | None = None
     reasoning_effort_max: ReasoningEffort | None = None
     reasoning_effort_default: ReasoningEffort | None = None
     temperature_default: float | None = None
@@ -628,6 +632,9 @@ class ModelConfigurationView(EnabledModelFields):
             resolve_api_surface(serving_provider, custom_config),
         )
 
+        long_context_threshold = default_context_tier(
+            model_identity_names[0], serving_provider
+        )
         flows = model_configuration_model.llm_model_flow_types
         # The same lookup `llm_model_flow_types` resolves with.
         capabilities_from_catalog = (
@@ -715,6 +722,7 @@ class ModelConfigurationView(EnabledModelFields):
                     )
                 ),
                 supported_reasoning_efforts=reasoning_efforts,
+                long_context_threshold=long_context_threshold,
                 reasoning_effort_max=model_configuration_model.reasoning_effort_max,
                 reasoning_effort_default=model_configuration_model.reasoning_effort_default,
                 temperature_default=model_configuration_model.temperature_default,
@@ -789,6 +797,7 @@ class ModelConfigurationView(EnabledModelFields):
                 )
             ),
             supported_reasoning_efforts=reasoning_efforts,
+            long_context_threshold=long_context_threshold,
             reasoning_effort_max=model_configuration_model.reasoning_effort_max,
             reasoning_effort_default=model_configuration_model.reasoning_effort_default,
             temperature_default=model_configuration_model.temperature_default,

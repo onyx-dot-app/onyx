@@ -73,6 +73,9 @@ class LLMConfig(BaseModel):
     reasoning_effort_max: ReasoningEffort | None = None
     supports_reasoning: bool = False
     model_configuration_id: int | None = None
+    # The chat opted in to prompts above the model's first long-context price
+    # tier. Without it, compaction keeps requests below that tier.
+    long_context: bool = False
     model_config = ConfigDict(protected_namespaces=())
 
     @property
@@ -120,6 +123,10 @@ class LLMConfig(BaseModel):
 
 class LLM(abc.ABC):
     """Generate assistant messages from shared messages and tool definitions."""
+
+    # The chat's long-context opt-in (`LLMConfig.long_context`), which chat
+    # sets on the model it selects for a turn.
+    long_context: bool = False
 
     @property
     @abc.abstractmethod
