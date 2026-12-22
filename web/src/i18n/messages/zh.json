@@ -8150,13 +8150,13 @@
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "使用 Google 作为身份提供方。"
+          "description": "使用 Google 作为身份提供方"
         },
         "oidc": {
-          "description": "连接通用的 OpenID Connect 提供方。"
+          "description": "连接通用的 OpenID Connect 提供方"
         },
         "saml": {
-          "description": "连接 SAML 身份提供方。"
+          "description": "连接 SAML 身份提供方"
         }
       },
       "configFields": {

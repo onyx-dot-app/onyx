@@ -8150,13 +8150,13 @@
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "Google を ID プロバイダーとして使用します。"
+          "description": "Google を ID プロバイダーとして使用します"
         },
         "oidc": {
-          "description": "汎用の OpenID Connect プロバイダーを接続します。"
+          "description": "汎用の OpenID Connect プロバイダーを接続します"
         },
         "saml": {
-          "description": "SAML ID プロバイダーを接続します。"
+          "description": "SAML ID プロバイダーを接続します"
         }
       },
       "configFields": {

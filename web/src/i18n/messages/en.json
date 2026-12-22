@@ -8150,13 +8150,13 @@
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "Use Google as the identity provider."
+          "description": "Use Google as the identity provider"
         },
         "oidc": {
-          "description": "Connect a generic OpenID Connect provider."
+          "description": "Connect a generic OpenID Connect provider"
         },
         "saml": {
-          "description": "Connect a SAML identity provider."
+          "description": "Connect a SAML identity provider"
         }
       },
       "configFields": {
