@@ -41,6 +41,13 @@ class TemplateCreateRequest(BaseModel):
     # not read access: each user reads only their own documents.
     connect_group_ids: list[int] = []
     connect_enabled: bool = True
+    # Stack B: an admin credential of the same source that fetches each
+    # document's content one time (the content pair). Each user's pair then
+    # lists only document IDs with the user's own sign-in. Fixed at creation.
+    content_credential_id: int | None = None
+    # Seconds between the listings of a user pair when the template has a
+    # content credential. None: one day.
+    relist_freq: int | None = None
 
 
 class ConnectSettingsUpdateRequest(BaseModel):
@@ -76,6 +83,18 @@ class TemplateChild(BaseModel):
     in_repeated_error_state: bool
 
 
+class TemplateContentPair(BaseModel):
+    """The template's content pair: it fetches content with the admin
+    credential and grants no one."""
+
+    cc_pair_id: int
+    credential_id: int
+    status: ConnectorCredentialPairStatus
+    last_successful_index_time: datetime | None
+    docs_indexed: int
+    in_repeated_error_state: bool
+
+
 class TemplateDetail(TemplateSummary):
     input_type: InputType
     connector_specific_config: dict[str, Any]
@@ -88,6 +107,9 @@ class TemplateDetail(TemplateSummary):
     # Set when an admin deleted the template and its user pairs are being
     # deleted.
     deleting_at: datetime | None
+    # Stack B. None when the template has no content credential.
+    relist_freq: int | None
+    content_pair: TemplateContentPair | None
     # Every user pair, DELETING ones too.
     children: list[TemplateChild]
 

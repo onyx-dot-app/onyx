@@ -330,7 +330,10 @@ downloaded file with
    of a template) holds no secret: the connector must be an
    `IntegrationTokenConnector`, and it gets an `IntegrationTokenSource`
    (`connectors/personal_index/token_source.py`) that reads the user's
-   integration connection through `ensure_fresh_connection`. A connector that implements the provider
+   integration connection through `ensure_fresh_connection`. A template's content
+   pair (stack B, `role = CONTENT`) has an ordinary admin credential and takes
+   the `load_credentials` path, so a source that takes a content credential
+   (`supports_listing_only`) implements both. A connector that implements the provider
    path makes `load_credentials` raise `NotImplementedError`, as Confluence and
    Slack do. Entering the provider takes its lock. When the provider's
    `is_dynamic()` is true, wrap each renewal in `with <provider>:`, or

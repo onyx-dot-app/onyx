@@ -305,16 +305,19 @@ status page reads the same builders across every pair the caller can read
     redirect back to the add page carries the validated
     `connector_return_to_<connector>` cookie as `return_to` and clears it.
 15. `personal-index-template` **A personal index template is a connector with
-    `pairing_mode = PER_USER` and many user pairs (Enterprise).** Full admins
+    `pairing_mode = PER_USER`, many user pairs and at most one content pair
+    (Enterprise).** Full admins
     manage it through `/manage/admin/personal-index/templates`
     (`ee/onyx/server/personal_index/admin_api.py`,
     `ee/onyx/personal_index/templates.py`). One edit plan applies to every live
-    user pair (`connectors/edit_plan/template.py`). Three ordinary routes
+    pair of the template: the user pairs and, when it has one, the content
+    pair (`connectors/edit_plan/template.py`). Three ordinary routes
     refuse a template: the connector update (`PATCH
     /admin/connector/{connector_id}`), each route that pairs a credential to a
     connector, and the credential swap. The cc-pair routes act on one user
     pair, as on any pair. The connector delete route removes a template only
-    when it has no pairs. A template delete sets every user pair to DELETING.
+    when it has no pairs. A template delete sets every user pair and the
+    content pair to DELETING.
     A document set can name a template; the set then holds the pairs of every
     user who connects it.
 

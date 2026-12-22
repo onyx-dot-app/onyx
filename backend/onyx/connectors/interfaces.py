@@ -375,9 +375,26 @@ class PermissionRecheckConnector(IntegrationTokenConnector):
     # The eligibility flag: True only when every reader sees the same content
     # for a document, so two users can share one indexed copy.
     same_content_for_every_reader: ClassVar[bool] = False
+    # The connector can run a listing-only attempt
+    # (CheckpointedSlimConnector) with the user's token.
+    supports_listing_only: ClassVar[bool] = False
     # Largest batch the framework sends in one call. The framework splits
     # larger sets.
     recheck_batch_size: ClassVar[int] = 100
+    # Template create refuses the source without an admin content
+    # credential: its user pairs cannot download the content with each
+    # user's token.
+    requires_content_credential: ClassVar[bool] = False
+
+    def personal_index_workspace(self) -> str | None:
+        """The workspace that the connector's credential reads (a Notion
+        workspace, a Slack team), as an opaque string. Template create stores
+        it for the admin content credential, and a user pair's listing is
+        refused when the user's sign-in reads another workspace: that listing
+        would match nothing the content pair indexed. May call the source.
+        Default: None, the source has no workspace or does not say. Called
+        only on a class that overrides it."""
+        return None
 
     def set_personal_index_role(self, role: CCPairRole) -> None:  # noqa: ARG002
         """``instantiate_connector`` calls this for a USER or CONTENT pair of
