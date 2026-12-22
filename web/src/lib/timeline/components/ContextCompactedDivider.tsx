@@ -1,7 +1,6 @@
 "use client";
 
 import { Text } from "@opal/components";
-import { SvgFold } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { useTranslations } from "next-intl";
 
@@ -10,6 +9,9 @@ import { useTranslations } from "next-intl";
 export function ContextCompactedDivider() {
   const t = useTranslations("chat.messages.agentMessage.contextCompacted");
   const label = t("text");
+  // The top padding comes after the answer's action row and the bottom one
+  // before the chat's message gap, so the label sits as far from the answer
+  // above as from the message below, like two messages.
   return (
     <Section
       role="separator"
@@ -19,21 +21,12 @@ export function ContextCompactedDivider() {
       alignItems="center"
       height="fit"
       gap={3}
-      padding={[3, 0]}
+      padding={[8, 0]}
     >
       <span aria-hidden className="h-px flex-1 bg-border-01" />
-      <Section
-        flexDirection="row"
-        alignItems="center"
-        width="fit"
-        height="fit"
-        gap={0.5}
-      >
-        <SvgFold aria-hidden className="h-4 w-4 shrink-0 stroke-text-03" />
-        <Text font="secondary-body" color="text-03">
-          {label}
-        </Text>
-      </Section>
+      <Text font="secondary-body" color="text-03">
+        {label}
+      </Text>
       <span aria-hidden className="h-px flex-1 bg-border-01" />
     </Section>
   );
