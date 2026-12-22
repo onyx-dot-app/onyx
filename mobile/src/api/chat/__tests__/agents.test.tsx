@@ -33,7 +33,7 @@ describe("useAgents", () => {
     apiFetchMock.mockReset();
   });
 
-  it("lists no agents until the user's states load", async () => {
+  it("is not ready for a new chat until the user's states load", async () => {
     let resolveStates: (states: unknown) => void = () => undefined;
     apiFetchMock.mockImplementation((path) =>
       path === "/persona/states"
@@ -51,7 +51,8 @@ describe("useAgents", () => {
     await waitFor(() =>
       expect(apiFetchMock).toHaveBeenCalledWith("/persona", expect.anything()),
     );
-    expect(result.current.agents).toEqual([]);
+    // A saved chat still finds its agent in the list.
+    await waitFor(() => expect(result.current.agents).toHaveLength(2));
     expect(result.current.agentsReady).toBe(false);
 
     await act(async () => {

@@ -40,8 +40,9 @@ def set_pinned_personas(
     db_session: Session,
     user: User,
     persona_ids: list[int],
-) -> None:
-    """Replace the user's pins with `persona_ids`, in the order given.
+) -> list[int]:
+    """Replace the user's pins with `persona_ids`, in the order given, and
+    return the saved pins.
 
     Ids the user cannot access are dropped rather than rejected. A foreign key
     stops a *nonexistent* agent from being pinned but says nothing about
@@ -120,3 +121,4 @@ def set_pinned_personas(
         ]
     )
     db_session.commit()
+    return accepted

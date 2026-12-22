@@ -33,23 +33,19 @@ export function useAgents() {
       apiFetch<AgentUserState[]>("/persona/states", { signal }),
     refetchInterval: 60_000,
   });
+  const agents = useMemo(
+    () =>
+      query.data && states.data
+        ? withUserPolicies(query.data, states.data)
+        : (query.data ?? []),
+    [query.data, states.data],
+  );
   // Without the user's states, the organization's settings would pick an
-  // agent the user turned off; wait for them unless they fail to load.
+  // agent the user turned off, so a new chat waits for them (unless they
+  // fail). A saved chat already has its agent and uses the list at once.
   const statesPending = statesEnabled && !states.data && !states.isError;
-  const agents = useMemo(() => {
-    if (statesPending) return [];
-    return query.data && states.data
-      ? withUserPolicies(query.data, states.data)
-      : (query.data ?? []);
-  }, [query.data, states.data, statesPending]);
-  // A new chat can pick its agent: the list and the states have loaded or failed.
   const agentsReady = (!!query.data || query.isError) && !statesPending;
-  return {
-    ...query,
-    isLoading: query.isLoading || statesPending,
-    agents,
-    agentsReady,
-  };
+  return { ...query, agents, agentsReady };
 }
 
 // Sidebar rail agents (see resolvePinnedAgents) + an auto-pin action.

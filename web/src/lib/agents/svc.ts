@@ -1,3 +1,4 @@
+import type { PinnedAssistantsResponse } from "@onyx-ai/shared/api";
 import type {
   AgentBulkActionRequest,
   AgentBulkResponse,
@@ -369,7 +370,8 @@ export async function updateAgentDisplayPriorities(
  * Replaces the user's full ordered list of pinned agents. The order of the
  * array determines sidebar display order. Throws on failure.
  */
-export async function pinAgents(pinnedAgentIds: number[]): Promise<void> {
+/** Saves the pins and resolves to the ids the server kept. */
+export async function pinAgents(pinnedAgentIds: number[]): Promise<number[]> {
   const res = await fetch(`/api/user/pinned-assistants`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
@@ -378,4 +380,6 @@ export async function pinAgents(pinnedAgentIds: number[]): Promise<void> {
   if (!res.ok) {
     throw new Error("Failed to update pinned assistants");
   }
+  const saved: PinnedAssistantsResponse = await res.json();
+  return saved.ordered_assistant_ids;
 }

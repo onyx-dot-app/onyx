@@ -348,10 +348,9 @@ export function usePinnedAgents() {
         () => undefined
       );
       try {
-        await write;
-        // Keep the saved list in the cached user, so a failed refresh does
-        // not show the old pins.
-        const ids = list.map((agent) => agent.id);
+        // The server drops pins the user cannot make; cache what it kept, so
+        // a failed refresh shows neither the old pins nor a rejected one.
+        const ids = await write;
         await mutate<User | null>(
           SWR_KEYS.me,
           (current) =>

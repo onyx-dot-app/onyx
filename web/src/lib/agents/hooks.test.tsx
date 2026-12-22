@@ -79,11 +79,11 @@ describe("usePinnedAgents", () => {
 
   it("runs the writes one at a time, each on the newest list", async () => {
     signedIn("resolved", [1]);
-    const first = deferred<void>();
+    const first = deferred<number[]>();
     jest
       .mocked(pinAgents)
       .mockReturnValueOnce(first.promise)
-      .mockResolvedValueOnce(undefined);
+      .mockResolvedValueOnce([]);
     const { result } = renderHook(() => usePinnedAgents());
 
     const writes: Promise<void>[] = [];
@@ -123,11 +123,11 @@ describe("usePinnedAgents", () => {
 
   it("shares one queue across callers", async () => {
     signedIn("resolved", [1, 2]);
-    const first = deferred<void>();
+    const first = deferred<number[]>();
     jest
       .mocked(pinAgents)
       .mockReturnValueOnce(first.promise)
-      .mockResolvedValueOnce(undefined);
+      .mockResolvedValueOnce([]);
     const { result } = renderHook(() => ({
       sidebar: usePinnedAgents(),
       composer: usePinnedAgents(),
@@ -142,15 +142,16 @@ describe("usePinnedAgents", () => {
       writes.push(result.current.composer.togglePinnedAgent(agents[2]!, true));
     });
     await act(async () => {
-      first.resolve();
+      first.resolve([]);
       await Promise.all(writes);
     });
     expect(jest.mocked(pinAgents).mock.calls).toEqual([[[1]], [[1, 3]]]);
   });
 
-  it("keeps a saved pin in the cached user when the refresh fails", async () => {
+  it("caches the pins the server kept, so a failed refresh shows them", async () => {
     signedIn("resolved", [1]);
-    jest.mocked(pinAgents).mockResolvedValue(undefined);
+    // The server drops agent 1 (disabled elsewhere) and keeps agent 2.
+    jest.mocked(pinAgents).mockResolvedValue([2]);
     const { result } = renderHook(() => usePinnedAgents());
 
     await act(() => result.current.togglePinnedAgent(agents[1]!, true));
@@ -161,7 +162,7 @@ describe("usePinnedAgents", () => {
     const update = cacheWrite?.[1] as (user: unknown) => unknown;
     expect(
       update({ id: "user-1", preferences: { pinned_assistants: [1] } })
-    ).toEqual({ id: "user-1", preferences: { pinned_assistants: [1, 2] } });
+    ).toEqual({ id: "user-1", preferences: { pinned_assistants: [2] } });
   });
 
   it("writes the full list once the user's pins are in", async () => {

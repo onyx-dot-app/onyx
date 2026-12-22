@@ -52,12 +52,14 @@ def _set_policy(
     ).raise_for_status()
 
 
-def _pin(user: DATestUser, persona_ids: list[int]) -> None:
-    client.patch(
+def _pin(user: DATestUser, persona_ids: list[int]) -> list[int]:
+    response = client.patch(
         f"{API_SERVER_URL}/user/pinned-assistants",
         json={"ordered_assistant_ids": persona_ids},
         headers=user.headers,
-    ).raise_for_status()
+    )
+    response.raise_for_status()
+    return response.json()["ordered_assistant_ids"]
 
 
 def _pins(user: DATestUser) -> list[int]:
@@ -155,8 +157,9 @@ def test_pin_adds_and_disable_unpins(
     assert _pins(user) == [second.id]
     assert _states(user)[first.id]["active"] is False
 
-    # A list sent before the Disable does not bring the agent back.
-    _pin(user, [first.id, second.id])
+    # A list sent before the Disable does not bring the agent back, and the
+    # response names the pins the server kept.
+    assert _pin(user, [first.id, second.id]) == [second.id]
     assert _pins(user) == [second.id]
     assert _states(user)[first.id]["active"] is False
 

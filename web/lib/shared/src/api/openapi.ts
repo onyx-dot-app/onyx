@@ -22365,6 +22365,14 @@ export interface components {
             user_preferences?: string | null;
         };
         /**
+         * PinnedAssistantsResponse
+         * @description The saved pins: the request's ids less the ones the user cannot pin.
+         */
+        PinnedAssistantsResponse: {
+            /** Ordered Assistant Ids */
+            ordered_assistant_ids: number[];
+        };
+        /**
          * Placement
          * @description Coordinates that identify where a streaming packet belongs in the UI.
          *
@@ -29719,6 +29727,7 @@ export type PersonaUpsertRequest = components['schemas']['PersonaUpsertRequest']
 export type PersonaUserShare = components['schemas']['PersonaUserShare'];
 export type PersonaUserShareRequest = components['schemas']['PersonaUserShareRequest'];
 export type PersonalizationUpdateRequest = components['schemas']['PersonalizationUpdateRequest'];
+export type PinnedAssistantsResponse = components['schemas']['PinnedAssistantsResponse'];
 export type Placement = components['schemas']['Placement'];
 export type PlanType = components['schemas']['PlanType'];
 export type PlaygroundCaps = components['schemas']['PlaygroundCaps'];
@@ -33412,7 +33421,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["PinnedAssistantsResponse"];
                 };
             };
             /** @description Validation Error */
