@@ -12,8 +12,8 @@ from fastmcp.server.auth.ssrf import SSRFError, SSRFFetchError, SSRFFetchRespons
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.oauth_provider.models import OAuthProviderSettings
 from onyx.server.oauth_provider import protocol
+from onyx.server.oauth_provider.protocol import _METADATA_FETCH_FAILURES
 from onyx.server.oauth_provider.provider import (
-    _METADATA_FETCH_FAILURES,
     OAuthClientMetadataUnavailable,
     OnyxOAuthProvider,
     _cimd_fetcher,
@@ -164,9 +164,6 @@ async def test_metadata_fetch_outage_is_not_invalid_client(
     with pytest.raises(OAuthClientMetadataUnavailable) as caught:
         await OnyxOAuthProvider(SETTINGS).get_client(CLIENT_ID)
     assert caught.value.error_code == OnyxErrorCode.SERVICE_UNAVAILABLE
-    with pytest.raises(OAuthClientMetadataUnavailable):
-        await OnyxOAuthProvider(SETTINGS).get_client(CLIENT_ID)
-    fetch.assert_awaited_once()
 
 
 def _authorize(params: dict[str, str]) -> tuple[int, dict[str, str]]:
@@ -203,6 +200,16 @@ def test_authorize_answers_alike_for_unreachable_and_blocked_metadata(
         fetch.assert_awaited_once()
     assert results[0] == results[1]
     assert results[0][0] == 400
+
+
+def test_repeated_authorize_reuses_a_fetch_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(protocol, "require_oauth_provider_settings", lambda: SETTINGS)
+    fetch = AsyncMock(side_effect=SSRFFetchError("HTTP 404"))
+    monkeypatch.setattr(cimd, "ssrf_safe_fetch_response", fetch)
+    assert _authorize(_AUTHORIZE_PARAMS) == _authorize(_AUTHORIZE_PARAMS)
+    fetch.assert_awaited_once()
 
 
 def test_malformed_authorize_request_fetches_metadata_once(

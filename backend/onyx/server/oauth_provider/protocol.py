@@ -7,6 +7,7 @@ import time
 from http import HTTPStatus
 from urllib.parse import parse_qsl, urlencode
 
+from cachetools import TTLCache
 from fastapi import APIRouter, Request
 from fastmcp.server.auth.auth import TokenHandler
 from mcp.server.auth.handlers.authorize import (
@@ -68,6 +69,10 @@ _CORS = {
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, MCP-Protocol-Version",
 }
+# Repeated authorization requests reuse a failure to load a client's document.
+# Consent and token exchange always fetch again: they consume one-time requests
+# and codes, so a stale failure would end a sign-in that could succeed.
+_METADATA_FETCH_FAILURES: TTLCache[str, bool] = TTLCache(maxsize=1024, ttl=30)
 _UNAVAILABLE_ERRORS = (
     *OAUTH_PROVIDER_STORAGE_ERRORS,
     RedisError,
@@ -277,10 +282,12 @@ async def _authorization_provider(
     provider = OnyxOAuthProvider(settings)
     if not client_id:
         return provider
-    try:
-        client = await provider.get_client(client_id)
-    except OAuthClientMetadataFetchFailed:
-        client = None
+    client = None
+    if client_id not in _METADATA_FETCH_FAILURES:
+        try:
+            client = await provider.get_client(client_id)
+        except OAuthClientMetadataFetchFailed:
+            _METADATA_FETCH_FAILURES[client_id] = True
     return OnyxOAuthProvider(
         settings,
         authorization_client=AuthorizationClientSnapshot(

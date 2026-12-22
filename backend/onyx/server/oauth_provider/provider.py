@@ -5,7 +5,6 @@ from collections.abc import Callable
 from functools import lru_cache
 from urllib.parse import urlencode, urlsplit
 
-from cachetools import TTLCache
 from fastmcp.server.auth import OAuthProvider
 from fastmcp.server.auth.auth import AccessToken
 from fastmcp.server.auth.cimd import CIMDFetcher, CIMDFetchError, CIMDValidationError
@@ -90,9 +89,6 @@ CLIENT_LIMIT_MESSAGE = (
     " use, or try again later."
 )
 _HTTPS_PORT = 443
-# Repeated requests for a document that failed to load reuse the failure. The
-# lifetime is short, so a client recovers soon after its host does.
-_METADATA_FETCH_FAILURES: TTLCache[str, bool] = TTLCache(maxsize=1024, ttl=30)
 _UNSUPPORTED_SCOPE = "Only read:search, read:chat and write:chat access are supported"
 
 
@@ -342,8 +338,6 @@ class OnyxOAuthProvider(OAuthProvider):
             if urlsplit(client_id).port not in (None, _HTTPS_PORT):
                 logger.warning("OAuth client metadata URL must use port 443")
                 return None
-            if client_id in _METADATA_FETCH_FAILURES:
-                raise OAuthClientMetadataFetchFailed()
             document = await _cimd_fetcher(client_id).fetch(client_id)
             if str(document.client_id) != client_id:
                 return None
@@ -370,7 +364,6 @@ class OnyxOAuthProvider(OAuthProvider):
             validate_public_oauth_client(client)
             return client
         except CIMDFetchError as error:
-            _METADATA_FETCH_FAILURES[client_id] = True
             logger.warning(
                 "Could not fetch OAuth client metadata from %s: %s",
                 oauth_url_host(client_id),

@@ -46,11 +46,9 @@ from onyx.server.auth_check import check_router_auth
 from onyx.server.oauth_provider import api as oauth_api
 from onyx.server.oauth_provider import provider as oauth_provider
 from onyx.server.oauth_provider.api import router as user_router
+from onyx.server.oauth_provider.protocol import _METADATA_FETCH_FAILURES
 from onyx.server.oauth_provider.protocol import router as protocol_router
-from onyx.server.oauth_provider.provider import (
-    _METADATA_FETCH_FAILURES,
-    _cimd_fetcher,
-)
+from onyx.server.oauth_provider.provider import _cimd_fetcher
 from onyx.utils.audit import (
     AuditAction,
     AuditOutcome,
@@ -836,6 +834,57 @@ async def test_consent_rejects_redirect_removed_from_client_metadata(
         assert approval.status_code == 400, approval.text
         assert "redirect_url" not in approval.json()
     finally:
+        _cimd_fetcher.cache_clear()
+
+
+async def test_open_consent_completes_after_a_metadata_fetch_failure(
+    protocol_client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client_id = "https://client.example/recovering.json"
+    document = SSRFFetchResponse(
+        content=json.dumps(
+            {
+                "client_id": client_id,
+                "redirect_uris": [_REDIRECT],
+                "token_endpoint_auth_method": "none",
+            }
+        ).encode(),
+        status_code=200,
+        headers={"Cache-Control": "no-store"},
+    )
+    fetch = AsyncMock(return_value=document)
+    monkeypatch.setattr(cimd, "ssrf_safe_fetch_response", fetch)
+    _cimd_fetcher.cache_clear()
+    try:
+        handle, verifier = await _begin_authorization(protocol_client, client_id)
+        details = await protocol_client.get(
+            "/oauth-provider/consent", params={"request": handle}
+        )
+        assert details.status_code == 200, details.text
+
+        fetch.side_effect = SSRFFetchError("metadata host unavailable")
+        failed = await protocol_client.get(
+            "/oauth-provider/authorize", params={"client_id": client_id}
+        )
+        assert failed.status_code == 400, failed.text
+        assert client_id in _METADATA_FETCH_FAILURES
+        fetch.side_effect = None
+
+        approval = await protocol_client.post(
+            "/oauth-provider/consent",
+            headers={"Origin": _ORIGIN},
+            json={
+                "request_id": handle,
+                "csrf_token": details.json()["csrf_token"],
+                "decision": "allow",
+            },
+        )
+        assert approval.status_code == 200, approval.text
+        code = parse_qs(urlsplit(approval.json()["redirect_url"]).query)["code"][0]
+        exchange = await _exchange(protocol_client, client_id, code, verifier)
+        assert exchange.status_code == 200, exchange.text
+    finally:
+        _METADATA_FETCH_FAILURES.clear()
         _cimd_fetcher.cache_clear()
 
 
