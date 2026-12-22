@@ -332,6 +332,12 @@ func TestProfileCopyRetryAcceptsOnlyItsOwnCopy(t *testing.T) {
 	if err := b.copyProfile(source, profile, "second"); err == nil {
 		t.Fatal("accepted a profile that another copy published")
 	}
+	if _, err := os.Stat(profile + ".tmp.second"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("left the stage of a failed copy: %v", err)
+	}
+	if _, err := os.Stat(source); err != nil {
+		t.Fatalf("removed the source of a failed copy: %v", err)
+	}
 }
 
 func TestFailedRecoveryStaysPendingUntilStop(t *testing.T) {

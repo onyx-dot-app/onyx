@@ -1,5 +1,5 @@
 import json
-from threading import Event
+from threading import Event, Thread
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -762,3 +762,32 @@ def test_a_cancelled_warm_up_does_not_fail_a_later_call() -> None:
     BrowserOpenTool(browser).prepare_browser("Use the browser", ended)
     browser.call("status", {}, call_key="call", timeout_seconds=10)
     assert [c.args[1] for c in sandbox.browser_call.call_args_list] == ["status"]
+
+
+def test_turn_end_does_not_wait_for_the_warm_up_lookup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sandbox = MagicMock(spec=HarnessSandbox)
+    turn = _real_turn(monkeypatch, sandbox)
+    ref = turn._ref
+    looking = Event()
+    release = Event()
+
+    def slow_lookup() -> HarnessSandboxRef:
+        looking.set()
+        assert release.wait(10)
+        assert ref is not None
+        return ref
+
+    monkeypatch.setattr(turn, "_resolve", slow_lookup)
+    SandboxBrowser(turn, asks_sites=False).prepare_browser(
+        "Use the browser", CancellationSignal()
+    )
+    assert looking.wait(10)
+    ended = Event()
+    Thread(target=lambda: (turn.end(), ended.set()), daemon=True).start()
+    assert ended.wait(5)
+    release.set()
+    assert turn.browser_start is not None
+    turn.browser_start._future.result(timeout=10)
+    sandbox.begin_turn.assert_not_called()

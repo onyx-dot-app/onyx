@@ -144,6 +144,8 @@ class SandboxTurn:
         """`start_call` for the browser warm-up, which must not renew the
         mark after `end`. Calls that resume after an approval, and background
         agents, still call after `end`."""
+        # Read the row first: `end` waits on this lock only for the mark.
+        self._resolve()
         with self._warm_up_lock:
             with self._lock:
                 if self._ended:

@@ -296,8 +296,14 @@ func (b *Browser) stopLocked() error {
 			err = errors.Join(err, fmt.Errorf("browser service pid %d did not exit in %v", r.pid, stopTimeout))
 		}
 	}
-	err = errors.Join(err, r.group.Kill(), r.group.Close())
+	ended := errors.Join(r.group.Kill(), r.group.Close())
+	err = errors.Join(err, ended)
 	if r.source == "" {
+		return err
+	}
+	// Publish the profile only after its writer is gone; retry the kill later.
+	if ended != nil {
+		b.run = r
 		return err
 	}
 	r.group = nil
@@ -341,18 +347,24 @@ func (b *Browser) copyProfile(source, dest, token string) error {
 	defer cancel()
 	// The token makes a retry after a published copy succeed, and never
 	// accepts an unrelated profile at dest.
+	// The source must be gone before the adoption ends: a clear deletes only
+	// the session copy.
+	stage := dest + ".tmp." + token
 	cmd := exec.CommandContext(ctx, "/bin/sh", "-ec", `
- if [ "$(cat "$2/.onyx-adoption" 2>/dev/null)" = "$3" ]; then rm -rf "$1" || true; exit 0; fi
- stage=$(mktemp -d "$2.tmp.XXXXXXXX")
- trap 'rm -rf "$stage"' EXIT
- cp -a "$1/." "$stage/"
- printf %s "$3" >"$stage/.onyx-adoption"
- mv -Tn "$stage" "$2"
- test ! -d "$stage"
- rm -rf "$1" || true`, "save-browser", source, dest, token)
+ if [ "$(cat "$2/.onyx-adoption" 2>/dev/null)" = "$3" ]; then rm -rf "$1"; exit 0; fi
+ rm -rf "$4"
+ mkdir -m 0700 "$4"
+ cp -a "$1/." "$4/"
+ printf %s "$3" >"$4/.onyx-adoption"
+ mv -Tn "$4" "$2"
+ test ! -d "$4"
+ rm -rf "$1"`, "save-browser", source, dest, token, stage)
 	cmd.Env = []string{"PATH=/usr/bin:/bin"}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: b.cfg.Credential}
+	// A timeout kills the whole copy, not only the shell.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: b.cfg.Credential, Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	if err := cmd.Run(); err != nil {
+		_ = os.RemoveAll(stage)
 		return fmt.Errorf("save browser profile: %w", err)
 	}
 	if err := os.Remove(filepath.Join(filepath.Dir(source), adoptedFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
