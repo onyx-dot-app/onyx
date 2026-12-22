@@ -994,56 +994,58 @@ def _classify_sync_failure(
     return "failed_transient"
 
 
-_SYNC_HEALTH_RANK: dict[SyncHealthState, int] = {
-    "syncing": 3,
-    "failed_repeated": 2,
-    "failed_transient": 1,
-}
+def _consecutive_group_failure_counts_by_source(
+    sources: set[DocumentSource],
+    db_session: Session,
+) -> dict[DocumentSource, int]:
+    """Per shared group-sync source, how many consecutive FAILED terminal
+    attempts sit at the head of the source's combined attempt history across all
+    its pairs, so a newer SUCCESS on any sibling clears an older recorder's
+    failure streak."""
+    if not sources:
+        return {}
+    ranked = (
+        select(
+            Connector.source.label("source"),
+            ExternalGroupPermissionSyncAttempt.status.label("status"),
+            func.row_number()
+            .over(
+                partition_by=Connector.source,
+                order_by=(
+                    ExternalGroupPermissionSyncAttempt.time_created.desc(),
+                    ExternalGroupPermissionSyncAttempt.id.desc(),
+                ),
+            )
+            .label("rn"),
+        )
+        .join(
+            ConnectorCredentialPair,
+            ConnectorCredentialPair.id
+            == ExternalGroupPermissionSyncAttempt.connector_credential_pair_id,
+        )
+        .join(ConnectorCredentialPair.connector)
+        .where(
+            Connector.source.in_(sources),
+            ExternalGroupPermissionSyncAttempt.status.in_(_SYNC_OUTCOME_STATUSES),
+        )
+        .subquery()
+    )
+    rows = db_session.execute(
+        select(ranked.c.source, ranked.c.status)
+        .where(ranked.c.rn <= REPEATED_SYNC_FAILURE_THRESHOLD)
+        .order_by(ranked.c.source, ranked.c.rn)
+    ).all()
 
-
-def _propagate_shared_group_sync_states(
-    perm_pairs: list[ConnectorCredentialPair],
-    shared_source_pair_ids: dict[DocumentSource, list[int]],
-    group_running: set[int],
-    group_streaks: dict[int, int],
-    group_states: dict[int, SyncHealthState],
-) -> None:
-    source_state: dict[DocumentSource, SyncHealthState] = {}
-    for source, sibling_ids in shared_source_pair_ids.items():
-        best: SyncHealthState | None = None
-        for sid in sibling_ids:
-            candidate: SyncHealthState | None = None
-            if sid in group_running:
-                candidate = "syncing"
-            elif sid in group_states:
-                candidate = group_states[sid]
-            else:
-                streak = group_streaks.get(sid, 0)
-                if streak >= REPEATED_SYNC_FAILURE_THRESHOLD:
-                    candidate = "failed_repeated"
-                elif streak > 0:
-                    candidate = "failed_transient"
-            if candidate is not None and (
-                best is None or _SYNC_HEALTH_RANK[candidate] > _SYNC_HEALTH_RANK[best]
-            ):
-                best = candidate
-        if best is not None:
-            source_state[source] = best
-
-    for cc_pair in perm_pairs:
-        shared = source_state.get(cc_pair.connector.source)
-        if shared is None:
+    streaks: dict[DocumentSource, int] = {}
+    stopped: set[DocumentSource] = set()
+    for source, status in rows:
+        if source is None or source in stopped:
             continue
-        # If this pair itself has never synced groups and its shared source failed,
-        # treat even a single failure as initial failure (failed_repeated).
-        if (
-            shared == "failed_transient"
-            and cc_pair.last_time_external_group_sync is None
-        ):
-            shared = "failed_repeated"
-        current = group_states.get(cc_pair.id)
-        if current is None or _SYNC_HEALTH_RANK[shared] > _SYNC_HEALTH_RANK[current]:
-            group_states[cc_pair.id] = shared
+        if status == PermissionSyncStatus.FAILED:
+            streaks[source] = streaks.get(source, 0) + 1
+        else:
+            stopped.add(source)
+    return streaks
 
 
 def get_sync_health_by_pair(
@@ -1053,8 +1055,9 @@ def get_sync_health_by_pair(
 ) -> tuple[dict[int, SyncHealthState], dict[int, SyncHealthState]]:
     """Per perm-synced pair, its current doc permission sync state and external
     group sync state (`syncing`, `failed_transient`, or `failed_repeated`).
-    Shared group-sync sources (Confluence, Jira) propagate running and failed
-    group-sync states across every perm-synced pair of that source."""
+    Shared group-sync sources (Confluence, Jira) evaluate running and consecutive
+    failure state across the source's combined history so recovery on a new
+    recorder clears stale failures on previous recorders."""
     perm_pairs = [p for p in cc_pairs if p.access_type.is_perm_synced()]
     if not perm_pairs:
         return {}, {}
@@ -1072,24 +1075,30 @@ def get_sync_health_by_pair(
         for p in perm_pairs
         if p.connector.source in shared_group_sync_sources
     }
-    shared_source_pair_ids: dict[DocumentSource, list[int]] = {}
-    extra_group_pair_ids: set[int] = set()
-    if shared_sources_present:
-        rows = db_session.execute(
-            select(ConnectorCredentialPair.id, Connector.source)
-            .join(ConnectorCredentialPair.connector)
-            .where(Connector.source.in_(shared_sources_present))
-        ).all()
-        for pair_id, source in rows:
-            shared_source_pair_ids.setdefault(source, []).append(pair_id)
-            extra_group_pair_ids.add(pair_id)
+    shared_sources_running: set[DocumentSource] = set()
+    if shared_sources_present and group_running:
+        shared_sources_running = set(
+            db_session.scalars(
+                select(Connector.source)
+                .join(ConnectorCredentialPair.connector)
+                .where(
+                    ConnectorCredentialPair.id.in_(group_running),
+                    Connector.source.in_(shared_sources_present),
+                )
+            )
+        )
 
     doc_streaks = _consecutive_failure_counts_by_pair(
         DocPermissionSyncAttempt, perm_pair_ids, db_session
     )
-    group_query_ids = sorted(set(perm_pair_ids) | extra_group_pair_ids)
+    per_pair_group_ids = [
+        p.id for p in perm_pairs if p.connector.source not in shared_sources_present
+    ]
     group_streaks = _consecutive_failure_counts_by_pair(
-        ExternalGroupPermissionSyncAttempt, group_query_ids, db_session
+        ExternalGroupPermissionSyncAttempt, per_pair_group_ids, db_session
+    )
+    shared_group_streaks = _consecutive_group_failure_counts_by_source(
+        shared_sources_present, db_session
     )
 
     doc_states: dict[int, SyncHealthState] = {}
@@ -1105,25 +1114,27 @@ def get_sync_health_by_pair(
         if doc_state is not None:
             doc_states[cc_pair.id] = doc_state
 
-        group_state = (
-            "syncing"
-            if cc_pair.id in group_running
-            else _classify_sync_failure(
-                group_streaks.get(cc_pair.id, 0),
-                cc_pair.last_time_external_group_sync,
+        source = cc_pair.connector.source
+        if source in shared_sources_present:
+            group_state: SyncHealthState | None = (
+                "syncing"
+                if source in shared_sources_running
+                else _classify_sync_failure(
+                    shared_group_streaks.get(source, 0),
+                    cc_pair.last_time_external_group_sync,
+                )
             )
-        )
+        else:
+            group_state = (
+                "syncing"
+                if cc_pair.id in group_running
+                else _classify_sync_failure(
+                    group_streaks.get(cc_pair.id, 0),
+                    cc_pair.last_time_external_group_sync,
+                )
+            )
         if group_state is not None:
             group_states[cc_pair.id] = group_state
-
-    if shared_sources_present:
-        _propagate_shared_group_sync_states(
-            perm_pairs,
-            shared_source_pair_ids,
-            group_running,
-            group_streaks,
-            group_states,
-        )
 
     return doc_states, group_states
 
