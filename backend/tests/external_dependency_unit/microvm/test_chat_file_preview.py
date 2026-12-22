@@ -833,11 +833,12 @@ def test_a_link_while_a_delete_holds_the_version_lock_waits_and_links_nothing(
             delete_chat_artifact_files([published.file_id])
         else:
             # The user delete calls it after its read of the versions'
-            # files, before the cascade.
+            # files, before the cascade. Later calls start no other link.
             real_fetch = users_db.fetch_ee_implementation_or_noop
 
             def fetch_while_a_link_waits(*args: str) -> Callable[..., object]:
-                link_meanwhile()
+                if not links:
+                    link_meanwhile()
                 return real_fetch(*args)
 
             monkeypatch.setattr(

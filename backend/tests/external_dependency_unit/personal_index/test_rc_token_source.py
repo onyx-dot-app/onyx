@@ -15,6 +15,7 @@ from onyx.configs.constants import DocumentSource
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
     CredentialExpiredError,
+    CredentialInvalidError,
 )
 from onyx.connectors.factory import instantiate_connector
 from onyx.connectors.models import InputType
@@ -22,7 +23,11 @@ from onyx.connectors.personal_index.build import build_recheck_connector
 from onyx.connectors.personal_index.models import AccessResult, DocumentAccessCheck
 from onyx.connectors.personal_index.token_source import (
     ConnectionTokenSource,
+    RejectedTokenKind,
+    TokenRefreshPendingError,
     UserTokenSource,
+    rejected_token_kind,
+    report_rejected_token,
     uses_integration_token,
 )
 from onyx.db.enums import IntegrationConnectionStatus
@@ -35,6 +40,7 @@ from onyx.db.models import (
 )
 from onyx.integrations.connection_models import ConnectionSecret, RefreshedGrant
 from onyx.integrations.connections import (
+    _RefreshPermanentError,
     _RefreshTemporaryError,
 )
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
@@ -216,6 +222,70 @@ def test_expired_token_after_a_failed_refresh_is_a_credential_error(
         ConnectionTokenSource(
             TENANT_ID, setup.alice_pair.credential_id
         ).get_access_token()
+
+
+def _alice_status(setup: Setup, db_session: Session) -> IntegrationConnectionStatus:
+    db_session.expire_all()
+    connection = db_session.get_one(IntegrationConnection, setup.alice_connection.id)
+    return connection.status
+
+
+def test_a_refused_token_with_a_revoked_grant_needs_a_reconnect(
+    setup: Setup, db_session: Session
+) -> None:
+    """The source refuses a token that has not expired (the user revoked
+    the grant). The refresh is refused with invalid_grant, so the
+    connection shows Reconnect and Connect starts a new sign-in."""
+    with patch(
+        "onyx.integrations.connections._request_refreshed_grant",
+        side_effect=_RefreshPermanentError("invalid_grant"),
+    ):
+        report_rejected_token(
+            TENANT_ID,
+            RejectedTokenKind.EXPIRED,
+            connection_id=setup.alice_connection.id,
+        )
+
+    assert (
+        _alice_status(setup, db_session) is IntegrationConnectionStatus.NEEDS_RECONNECT
+    )
+
+
+def test_a_refused_token_with_a_short_refresh_error_stays_connected(
+    setup: Setup, db_session: Session
+) -> None:
+    with patch(
+        "onyx.integrations.connections._request_refreshed_grant",
+        side_effect=_RefreshTemporaryError("503"),
+    ):
+        report_rejected_token(
+            TENANT_ID,
+            RejectedTokenKind.EXPIRED,
+            connection_id=setup.alice_connection.id,
+        )
+
+    assert _alice_status(setup, db_session) is IntegrationConnectionStatus.CONNECTED
+
+
+def test_a_missing_permission_needs_a_reconnect(
+    setup: Setup, db_session: Session
+) -> None:
+    report_rejected_token(
+        TENANT_ID,
+        RejectedTokenKind.INVALID,
+        connection_id=setup.alice_connection.id,
+    )
+
+    assert (
+        _alice_status(setup, db_session) is IntegrationConnectionStatus.NEEDS_RECONNECT
+    )
+
+
+def test_rejected_token_kind() -> None:
+    assert rejected_token_kind(TokenRefreshPendingError("x")) is None
+    assert rejected_token_kind(CredentialExpiredError("x")) is RejectedTokenKind.EXPIRED
+    assert rejected_token_kind(CredentialInvalidError("x")) is RejectedTokenKind.INVALID
+    assert rejected_token_kind(ValueError("x")) is None
 
 
 def test_uses_integration_token(setup: Setup, db_session: Session) -> None:
