@@ -6,6 +6,8 @@ import type { ContentColor } from "@opal/layouts/content/components";
 import { Button, Modal, Text, type TextColor } from "@opal/components";
 import { useModalClose } from "@opal/components/modal/context";
 
+type ModalBodyProps = React.ComponentProps<typeof Modal.Body>;
+
 interface ConfirmationModalProps {
   icon: IconFunctionComponent;
   /** Colour mode of the header icon and title, as on `Content`. */
@@ -35,6 +37,15 @@ interface ConfirmationModalProps {
 
   /** Gray body background separating it from the header and footer. */
   twoTone?: boolean;
+
+  /**
+   * The body's padding. Set `2` with `gap={0}` for a body built from the
+   * input layouts (`InputPadder`, a borderless `Card`). @default 4
+   */
+  padding?: ModalBodyProps["padding"];
+
+  /** The space between the body's children. @default 4 */
+  gap?: ModalBodyProps["gap"];
 }
 
 /**
@@ -56,6 +67,8 @@ function ConfirmationModalLayout(props: ConfirmationModalProps) {
     hideCancel,
     onClose: externalOnClose,
     twoTone = true,
+    padding = 4,
+    gap = 4,
   } = props;
   const ownerClose = useModalClose();
   // `onClose={undefined}` (e.g. while busy) means "not closable", so only an
@@ -87,7 +100,7 @@ function ConfirmationModalLayout(props: ConfirmationModalProps) {
           description={description}
           onClose={canClose ? onClose : undefined}
         />
-        <Modal.Body twoTone={twoTone}>
+        <Modal.Body twoTone={twoTone} padding={padding} gap={gap}>
           {typeof children === "string" ? (
             <Text as="p" color="text-03">
               {children}

@@ -8043,14 +8043,16 @@
       "modals": {
         "deleteProvider": {
           "title": "Supprimer *{name}*",
-          "description": "Les utilisateurs qui se sont connectés avec {name} conservent leur compte. Leur prochaine connexion via un autre fournisseur avec la même adresse e-mail ouvre le même compte. Ajoutez le fournisseur de remplacement avant de supprimer celui-ci.",
+          "description": "Les utilisateurs qui se sont connectés avec *{name}* conservent leur compte. Leur prochaine connexion via un autre fournisseur avec la même adresse e-mail ouvre le même compte.",
           "countsError": "Impossible de charger les utilisateurs connectés avec ce fournisseur. Fermez et réessayez.",
           "countsLoading": "Chargement des utilisateurs connectés avec ce fournisseur…",
-          "linkedUsers": "{count, plural, =0 {Aucun utilisateur ne s'est connecté avec {name}.} one {# utilisateur s'est connecté avec {name}.} other {# utilisateurs se sont connectés avec {name}.}}",
           "renamedUsers": "{count, plural, one {# d'entre eux a été renommé et a besoin de la fenêtre de réclamation des comptes renommés dans le Renforcement de la sécurité pour se connecter via un autre fournisseur.} other {# d'entre eux ont été renommés et ont besoin de la fenêtre de réclamation des comptes renommés dans le Renforcement de la sécurité pour se connecter via un autre fournisseur.}}",
           "submit": {
             "label": "Supprimer"
-          }
+          },
+          "usersLabel": "Nombre d'utilisateurs",
+          "renamedLabel": "Utilisateurs renommés",
+          "replacementNote": "Ajoutez le fournisseur de remplacement avant de supprimer celui-ci."
         },
         "domainVerification": {
           "description": "Un domaine connecte automatiquement les utilisateurs de votre espace de travail seulement après que vous avez prouvé qu'il vous appartient. Ajoutez l'enregistrement DNS ci-dessous, puis vérifiez.",
@@ -8224,7 +8226,8 @@
       },
       "search": {
         "item": "fournisseurs"
-      }
+      },
+      "lastSignInTooltip": "La connexion par mot de passe est désactivée et ce fournisseur est le seul activé. Activez d'abord la connexion par mot de passe dans Sécurité et renforcement."
     },
     "standardAnswers": {
       "categoryBubble": {

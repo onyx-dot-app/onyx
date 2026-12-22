@@ -5,7 +5,9 @@ import { useDeferredValue, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   Button,
+  Card,
   CopyButton,
+  MessageCard,
   InputSwitch,
   SelectCard,
   Text,
@@ -18,6 +20,8 @@ import { SvgPlus, SvgSettings, SvgTrash } from "@opal/icons";
 import {
   ConfirmationModalLayout,
   ContentAction,
+  InputPadder,
+  KeyValue,
   Section,
   SettingsLayouts,
   toast,
@@ -29,7 +33,11 @@ import { useSettings } from "@/lib/settings/hooks";
 import { Tier } from "@/lib/tiers/types";
 import type { SSOProviderResponse } from "@/lib/sso/types";
 import { tierAtLeast } from "@/lib/tiers/utils";
-import { useSSOProviderHandoff, useSSOProviders } from "@/lib/sso/hooks";
+import {
+  useSSOProviderHandoff,
+  useSSOProviderLocks,
+  useSSOProviders,
+} from "@/lib/sso/hooks";
 import { deleteSSOProvider, setSSOProviderEnabled } from "@/lib/sso/svc";
 import { SSO_PROVIDER_DETAILS } from "@/lib/sso/utils";
 import { SSOProviderModal } from "@/sections/modals/sso/SSOProviderModal";
@@ -105,6 +113,11 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
     error: handoffError,
     isLoading: handoffLoading,
   } = useSSOProviderHandoff(deleteModal.isOpen ? provider.id : null);
+  const { enabledLock, deleteLock } = useSSOProviderLocks(provider);
+  const lockTooltips = {
+    lastSignIn: t("lastSignInTooltip"),
+    tier: t("addProvider.gatedTooltip"),
+  };
   // The card keeps its hover look while one of its modals is open.
   const modalOpen = editModal.isOpen || deleteModal.isOpen;
 
@@ -155,6 +168,8 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
 
       <deleteModal.Provider>
         <ConfirmationModalLayout
+          padding={2}
+          gap={0}
           icon={SvgTrash}
           title={markdown(
             t("modals.deleteProvider.title", {
@@ -180,38 +195,53 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
             </Button>
           }
         >
-          <Section gap={2} alignItems="start">
-            <Text as="p" color="text-03">
-              {t("modals.deleteProvider.description", {
-                name: provider.display_name,
-              })}
-            </Text>
-            {handoffLoading && (
+          <InputPadder>
+            <Section gap={2} alignItems="stretch" height="fit">
               <Text as="p" color="text-03">
-                {t("modals.deleteProvider.countsLoading")}
+                {markdown(
+                  t("modals.deleteProvider.description", {
+                    name: escapeMarkdown(provider.display_name),
+                  })
+                )}
               </Text>
-            )}
-            {handoffError && (
               <Text as="p" color="text-03">
-                {t("modals.deleteProvider.countsError")}
+                {t("modals.deleteProvider.replacementNote")}
               </Text>
-            )}
-            {handoff && (
-              <Text as="p" color="text-03">
-                {t("modals.deleteProvider.linkedUsers", {
-                  count: handoff.linked_users,
-                  name: provider.display_name,
-                })}
-              </Text>
-            )}
-            {handoff && handoff.renamed_users > 0 && (
+            </Section>
+          </InputPadder>
+          {handoffError ? (
+            <InputPadder>
+              <MessageCard
+                variant="error"
+                title={t("modals.deleteProvider.countsError")}
+              />
+            </InputPadder>
+          ) : (
+            <Card color="background-tint-00" border="none" padding={2}>
+              <Section gap={3} alignItems="stretch" height="fit">
+                <KeyValue
+                  label={t("modals.deleteProvider.usersLabel")}
+                  value={String(handoff?.linked_users ?? "")}
+                  loading={!handoff}
+                />
+                {handoff && handoff.renamed_users > 0 && (
+                  <KeyValue
+                    label={t("modals.deleteProvider.renamedLabel")}
+                    value={String(handoff.renamed_users)}
+                  />
+                )}
+              </Section>
+            </Card>
+          )}
+          {handoff && handoff.renamed_users > 0 && (
+            <InputPadder>
               <Text as="p" color="text-03">
                 {t("modals.deleteProvider.renamedUsers", {
                   count: handoff.renamed_users,
                 })}
               </Text>
-            )}
-          </Section>
+            </InputPadder>
+          )}
         </ConfirmationModalLayout>
       </deleteModal.Provider>
 
@@ -268,6 +298,10 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
                   <InputSwitch
                     checked={savingEnabled ?? provider.enabled}
                     loading={savingEnabled !== null}
+                    disabled={enabledLock !== null}
+                    tooltip={
+                      enabledLock ? lockTooltips[enabledLock] : undefined
+                    }
                     onClick={(event) => event.stopPropagation()}
                     onCheckedChange={(enabled) => {
                       void handleEnabledChange(enabled);
@@ -288,8 +322,12 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
                     <Button
                       icon={SvgTrash}
                       prominence="tertiary"
-                      tooltip={t("deleteProvider.tooltip")}
-                      disabled={isPending}
+                      tooltip={
+                        deleteLock
+                          ? lockTooltips[deleteLock]
+                          : t("deleteProvider.tooltip")
+                      }
+                      disabled={isPending || deleteLock !== null}
                       onClick={(event) => {
                         event.stopPropagation();
                         deleteModal.toggle(true);

@@ -8043,14 +8043,16 @@
       "modals": {
         "deleteProvider": {
           "title": "*{name}* löschen",
-          "description": "Benutzer, die sich mit {name} angemeldet haben, behalten ihre Konten. Bei der nächsten Anmeldung über einen anderen Anbieter mit derselben E-Mail-Adresse öffnet sich dasselbe Konto. Fügen Sie den neuen Anbieter hinzu, bevor Sie diesen löschen.",
+          "description": "Benutzer, die sich mit *{name}* angemeldet haben, behalten ihre Konten. Bei der nächsten Anmeldung über einen anderen Anbieter mit derselben E-Mail-Adresse öffnet sich dasselbe Konto.",
           "countsError": "Wir konnten nicht laden, wer sich mit diesem Anbieter angemeldet hat. Schließen Sie das Fenster und versuchen Sie es erneut.",
           "countsLoading": "Lädt, wer sich mit diesem Anbieter angemeldet hat…",
-          "linkedUsers": "{count, plural, =0 {Kein Benutzer hat sich mit {name} angemeldet.} one {# Benutzer hat sich mit {name} angemeldet.} other {# Benutzer haben sich mit {name} angemeldet.}}",
           "renamedUsers": "{count, plural, one {# davon wurde umbenannt und braucht das Übernahmefenster für umbenannte Konten in der Sicherheitshärtung, um sich über einen anderen Anbieter anzumelden.} other {# davon wurden umbenannt und brauchen das Übernahmefenster für umbenannte Konten in der Sicherheitshärtung, um sich über einen anderen Anbieter anzumelden.}}",
           "submit": {
             "label": "Löschen"
-          }
+          },
+          "usersLabel": "Anzahl der Benutzer",
+          "renamedLabel": "Umbenannte Benutzer",
+          "replacementNote": "Fügen Sie den neuen Anbieter hinzu, bevor Sie diesen löschen."
         },
         "domainVerification": {
           "description": "Eine Domain meldet die Benutzer Ihres Arbeitsbereichs erst dann automatisch an, wenn Sie nachweisen, dass sie Ihnen gehört. Fügen Sie den folgenden DNS-Eintrag hinzu und verifizieren Sie ihn dann.",
@@ -8224,7 +8226,8 @@
       },
       "search": {
         "item": "Anbieter"
-      }
+      },
+      "lastSignInTooltip": "Die Passwortanmeldung ist deaktiviert, und dies ist der einzige aktivierte Anbieter. Aktivieren Sie zuerst die Passwortanmeldung unter „Sicherheit & Härtung“."
     },
     "standardAnswers": {
       "categoryBubble": {

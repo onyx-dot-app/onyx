@@ -8043,14 +8043,16 @@
       "modals": {
         "deleteProvider": {
           "title": "Eliminar *{name}*",
-          "description": "Los usuarios que iniciaron sesión con {name} conservan sus cuentas. Su próximo inicio de sesión con otro proveedor y el mismo correo electrónico abre la misma cuenta. Añada el proveedor de reemplazo antes de eliminar este.",
+          "description": "Los usuarios que iniciaron sesión con *{name}* conservan sus cuentas. Su próximo inicio de sesión con otro proveedor y el mismo correo electrónico abre la misma cuenta.",
           "countsError": "No pudimos cargar quién inició sesión con este proveedor. Cierre e inténtelo de nuevo.",
           "countsLoading": "Cargando quién inició sesión con este proveedor…",
-          "linkedUsers": "{count, plural, =0 {Ningún usuario ha iniciado sesión con {name}.} one {# usuario inició sesión con {name}.} other {# usuarios iniciaron sesión con {name}.}}",
           "renamedUsers": "{count, plural, one {# de ellos fue renombrado y necesita la ventana de reclamación de cuentas renombradas en Refuerzo de seguridad para iniciar sesión con otro proveedor.} other {# de ellos fueron renombrados y necesitan la ventana de reclamación de cuentas renombradas en Refuerzo de seguridad para iniciar sesión con otro proveedor.}}",
           "submit": {
             "label": "Eliminar"
-          }
+          },
+          "usersLabel": "Número de usuarios",
+          "renamedLabel": "Usuarios renombrados",
+          "replacementNote": "Añada el proveedor de reemplazo antes de eliminar este."
         },
         "domainVerification": {
           "description": "Un dominio inicia la sesión de los usuarios de tu espacio de trabajo automáticamente solo después de que verifiques que te pertenece. Añade el registro DNS de abajo y luego verifícalo.",
@@ -8224,7 +8226,8 @@
       },
       "search": {
         "item": "proveedores"
-      }
+      },
+      "lastSignInTooltip": "El inicio de sesión con contraseña está desactivado y este es el único proveedor habilitado. Active primero el inicio de sesión con contraseña en Seguridad y protección."
     },
     "standardAnswers": {
       "categoryBubble": {

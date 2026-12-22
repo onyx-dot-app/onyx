@@ -7,6 +7,10 @@ import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { SSOProviderResponse, SSOProviderType } from "@/lib/sso/types";
 import { CREATABLE_SSO_PROVIDER_TYPES } from "@/lib/sso/utils";
+import { useSettings } from "@/lib/settings/hooks";
+import { Tier } from "@/lib/tiers/types";
+import { tierAtLeast } from "@/lib/tiers/utils";
+import type { SecuritySettings } from "@/lib/types";
 
 interface SupportedSSOProviderTypes {
   providerTypes: SSOProviderType[];
@@ -70,4 +74,51 @@ export function useSSOProviderHandoff(providerId: number | null) {
     providerId === null ? null : SWR_KEYS.adminSsoProviderHandoff(providerId),
     errorHandlingFetcher
   );
+}
+
+/** Why the backend refuses a change to a provider. */
+export type SSOProviderLock = "lastSignIn" | "tier";
+
+interface SSOProviderLocks {
+  /** Set when the backend refuses to flip the provider's enabled switch. */
+  enabledLock: SSOProviderLock | null;
+  /** Set when the backend refuses to delete the provider. */
+  deleteLock: SSOProviderLock | null;
+}
+
+/**
+ * The backend's rules for one provider, so its controls can show as disabled
+ * before a click. Mirrors `_reject_removing_last_sign_in` and
+ * `_require_enterprise_tier_for_additional_enabled_provider` in
+ * backend/onyx/server/manage/sso/api.py. Nothing is locked until the data
+ * loads; the backend still checks each request.
+ */
+export function useSSOProviderLocks(
+  provider: SSOProviderResponse
+): SSOProviderLocks {
+  const settings = useSettings();
+  const { data: providers } = useSSOProviders();
+  const { data: security } = useSWR<
+    Pick<SecuritySettings, "password_auth_enabled">
+  >(SWR_KEYS.adminSecuritySettings, errorHandlingFetcher);
+
+  const otherEnabled = Boolean(
+    providers?.some((other) => other.id !== provider.id && other.enabled)
+  );
+  // With password login off, the last enabled provider is the only way in.
+  const lastSignIn =
+    provider.enabled &&
+    providers !== undefined &&
+    security?.password_auth_enabled === false &&
+    !otherEnabled;
+  // Below Enterprise, one provider can be enabled.
+  const tierBlocksEnable =
+    !provider.enabled &&
+    otherEnabled &&
+    !tierAtLeast(settings?.tier, Tier.ENTERPRISE);
+
+  return {
+    enabledLock: lastSignIn ? "lastSignIn" : tierBlocksEnable ? "tier" : null,
+    deleteLock: lastSignIn ? "lastSignIn" : null,
+  };
 }
