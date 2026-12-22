@@ -17,7 +17,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from ee.onyx.configs.app_configs import PERSONAL_INDEX_RECHECK_BUDGET_S
-from ee.onyx.db.personal_index_recheck import get_connectors_for_recheck
+from ee.onyx.db.personal_index_recheck import (
+    get_connectors_for_recheck,
+    get_window_content_pair_ids,
+)
 from ee.onyx.personal_index.check_target import CheckKind, CheckTarget
 from ee.onyx.personal_index.recheck.cache import cache_results, get_cached_results
 from ee.onyx.personal_index.recheck.notices import (
@@ -50,6 +53,8 @@ from onyx.context.search.models import (
     RecheckNoticeReason,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.enums import IntegrationConnectionStatus
+from onyx.db.integration_connection import get_connection
 from onyx.db.models import User
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
@@ -181,6 +186,12 @@ class _Decisions(BaseModel):
         reason: RecheckNoticeReason | None,
     ) -> None:
         self.dropped_document_ids.update(document_ids)
+        if target.kind == CheckKind.CONTENT_WINDOW:
+            # In the window every content-pair document that matches the
+            # query is a candidate, also the ones the user cannot read. A
+            # notice from them would tell the user that, or how many, such
+            # documents match. window_notices reports the window instead.
+            reason = None
         if reason is not None:
             self.noticed.extend(
                 DroppedDocument(target=target, reason=reason, document_id=document_id)
@@ -318,7 +329,8 @@ def recheck_document_ids(
     6. GRANTED: keep, cache. REVOKED (also cached): drop, cache,
        handle_revoked, notice.
        UNKNOWN or past the budget: drop, notice. Credential error: drop every
-       document of the target, CREDENTIAL_ERROR notice.
+       document of the target, CREDENTIAL_ERROR notice. CONTENT_WINDOW
+       targets: no notice (see window_notices).
     The anonymous user loses every document that has a target. Appends the
     notices to ``notices`` when it is not None.
 
@@ -381,6 +393,45 @@ def recheck_document_ids(
     return set(unique_ids) - decisions.dropped_document_ids
 
 
+def window_notices(db_session: Session, user: User) -> list[RecheckNotice]:
+    """Stack B: one FIRST_LISTING notice per template where the user is in
+    the window before their first listing, and a CREDENTIAL_ERROR notice
+    when the user's connection on its integration is gone or needs a
+    reconnect. No count. They come from the user's window state, not from
+    the results, so they are the same for every search of the user and do
+    not tell whether a document the user cannot read matched."""
+    if user.is_anonymous:
+        return []
+    window = get_window_content_pair_ids(db_session, user.id)
+    connectors = get_connectors_for_recheck(db_session, window.keys())
+    notices: list[RecheckNotice] = []
+    for connector_id in sorted(window):
+        connector = connectors[connector_id]
+        if connector.integration_id is None:
+            raise RuntimeError(
+                f"Bug: template {connector_id} has a content pair but no integration"
+            )
+        reasons = [RecheckNoticeReason.FIRST_LISTING]
+        connection = get_connection(db_session, connector.integration_id, user.id)
+        if (
+            connection is None
+            or connection.status != IntegrationConnectionStatus.CONNECTED
+        ):
+            reasons.append(RecheckNoticeReason.CREDENTIAL_ERROR)
+        notices.extend(
+            RecheckNotice(
+                source=connector.source,
+                connector_id=connector_id,
+                connector_name=connector.name,
+                integration_id=connector.integration_id,
+                reason=reason,
+                document_count=None,
+            )
+            for reason in reasons
+        )
+    return notices
+
+
 def run_personal_index_recheck(
     chunks: list[InferenceChunk],
     user: User,
@@ -388,7 +439,11 @@ def run_personal_index_recheck(
 ) -> list[InferenceChunk]:
     """recheck_document_ids for the chunks' connector documents. Chunks of
     user files, chat artifacts and federated results pass through: they have
-    no pair rows by design. Keeps the input order."""
+    no pair rows by design. Keeps the input order. With ``notices``, also
+    appends window_notices, also when there are no chunks."""
+    if notices is not None and not user.is_anonymous:
+        with get_session_with_current_tenant() as db_session:
+            notices.extend(window_notices(db_session, user))
     document_ids = [
         chunk.document_id for chunk in chunks if _has_pairs_by_design(chunk)
     ]

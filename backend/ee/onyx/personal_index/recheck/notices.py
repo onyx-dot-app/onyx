@@ -4,8 +4,17 @@ re-check left out.
 A notice names the connector, the reason and how many documents. It never
 holds a title, link or text: the source did not confirm that the user may read
 those documents, and a title alone can tell a user what a document they lost
-access to is about. The count is safe, because the documents are in the
-user's own index."""
+access to is about. The count is safe only for documents in the user's own
+index (USER_PAIR) or granted to the user in Postgres (SYNC_CHECK).
+
+A CONTENT_WINDOW document (stack B) is a candidate because the template's
+content pair holds it, not because the user had access. A count of such
+documents tells the user how many documents that match the query exist, also
+the ones they cannot read. Whether any window document matched is a leak
+too. So a window target gives no notice at all. The search instead gets
+notices from the user's window state, on every search and with no count
+(run.py, window_notices): FIRST_LISTING per window connector, and
+CREDENTIAL_ERROR when the user's connection needs a reconnect."""
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping

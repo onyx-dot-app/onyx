@@ -28,6 +28,7 @@ from onyx.context.search.models import (
     RecheckNotice,
     RecheckNoticeReason,
 )
+from onyx.db.enums import IntegrationConnectionStatus
 from tests.unit.fakes import FakeCache
 
 _MODULE = "ee.onyx.personal_index.recheck.run"
@@ -110,16 +111,20 @@ class Env:
     select: MagicMock
     handle_revoked: MagicMock
     user: MagicMock
+    get_window: MagicMock
+    get_connection: MagicMock
 
     def selection(
         self,
         *doc_ids: str,
         kind: CheckKind = CheckKind.USER_PAIR,
         unlinked: frozenset[str] = frozenset(),
+        ungranted: frozenset[str] = frozenset(),
     ) -> None:
         target = _TARGET.model_copy(update={"kind": kind})
         self.select.return_value = CheckSelection(
             unlinked=set(unlinked),
+            ungranted=set(ungranted),
             targets=dict.fromkeys(doc_ids, target),
             checks={
                 doc_id: DocumentAccessCheck(document_id=doc_id) for doc_id in doc_ids
@@ -136,6 +141,7 @@ def env() -> Generator[Env, None, None]:
     connector_row = MagicMock()
     connector_row.name = "Team Drive"
     connector_row.source = DocumentSource.MOCK_CONNECTOR
+    connector_row.integration_id = 7
     cache = FakeCache()
     user = MagicMock()
     user.id = uuid4()
@@ -151,11 +157,21 @@ def env() -> Generator[Env, None, None]:
         ),
         patch(f"{_MODULE}.get_cache_backend", return_value=cache),
         patch(f"{_MODULE}.handle_revoked") as handle_revoked,
+        patch(f"{_MODULE}.get_window_content_pair_ids", return_value={}) as get_window,
+        patch(f"{_MODULE}.get_connection") as get_connection,
     ):
-        yield Env(cache=cache, select=select, handle_revoked=handle_revoked, user=user)
+        get_connection.return_value.status = IntegrationConnectionStatus.CONNECTED
+        yield Env(
+            cache=cache,
+            select=select,
+            handle_revoked=handle_revoked,
+            user=user,
+            get_window=get_window,
+            get_connection=get_connection,
+        )
 
 
-def _notice(reason: RecheckNoticeReason, count: int) -> RecheckNotice:
+def _notice(reason: RecheckNoticeReason, count: int | None) -> RecheckNotice:
     return RecheckNotice(
         source=DocumentSource.MOCK_CONNECTOR,
         connector_id=1,
@@ -480,3 +496,85 @@ def test_recheck_document_ids_selects_on_the_callers_session(env: Env) -> None:
 def test_recheck_document_ids_with_no_ids_runs_no_query(env: Env) -> None:
     assert recheck_document_ids(env.user, [], []) == set()
     env.select.assert_not_called()
+
+
+def _search(env: Env, *doc_ids: str) -> list[RecheckNotice]:
+    notices: list[RecheckNotice] = []
+    run_personal_index_recheck(
+        [_chunk(doc_id) for doc_id in doc_ids], env.user, notices
+    )
+    return notices
+
+
+def test_window_notices_do_not_depend_on_the_results(env: Env) -> None:
+    """Stack B: in the window every content-pair document that matches the
+    query is a candidate. A notice that depends on the window documents of
+    the results (their count, or that there are any) tells the user that
+    documents they cannot read match the query. The notices come from the
+    user's window state only."""
+    env.get_window.return_value = {1: 5}
+
+    env.selection()
+    no_results = _search(env)
+    only_granted = _search(env, "public")
+
+    env.selection("a", "b", "c", kind=CheckKind.CONTENT_WINDOW)
+    _Source.answers = {"a": AccessResult.REVOKED, "b": AccessResult.GRANTED}
+    one_revoked = _search(env, "a", "b", "c")
+
+    env.selection("d", "e", kind=CheckKind.CONTENT_WINDOW)
+    _Source.answers = {"d": AccessResult.REVOKED, "e": AccessResult.REVOKED}
+    two_revoked = _search(env, "d", "e")
+
+    expected = [_notice(RecheckNoticeReason.FIRST_LISTING, None)]
+    assert no_results == only_granted == one_revoked == two_revoked == expected
+
+
+@pytest.mark.parametrize("status", [None, IntegrationConnectionStatus.NEEDS_RECONNECT])
+def test_window_credential_error_comes_from_the_connection(
+    env: Env, status: IntegrationConnectionStatus | None
+) -> None:
+    env.get_window.return_value = {1: 5}
+    if status is None:
+        env.get_connection.return_value = None
+    else:
+        env.get_connection.return_value.status = status
+
+    env.selection()
+    no_results = _search(env)
+    env.selection("a", "b", kind=CheckKind.CONTENT_WINDOW)
+    _Source.raise_error = CredentialExpiredError("expired")
+    window_results = _search(env, "a", "b")
+
+    assert (
+        no_results
+        == window_results
+        == [
+            _notice(RecheckNoticeReason.FIRST_LISTING, None),
+            _notice(RecheckNoticeReason.CREDENTIAL_ERROR, None),
+        ]
+    )
+
+
+def test_no_window_notice_without_a_collector_or_for_the_anonymous_user(
+    env: Env,
+) -> None:
+    env.get_window.return_value = {1: 5}
+    env.selection()
+    run_personal_index_recheck([], env.user, None)
+    env.user.is_anonymous = True
+    assert _search(env) == []
+    env.get_window.assert_not_called()
+
+
+def test_an_ungranted_document_drops_with_no_call(env: Env) -> None:
+    env.selection(ungranted=frozenset({"stale"}))
+    notices: list[RecheckNotice] = []
+
+    result = run_personal_index_recheck(
+        [_chunk("kept"), _chunk("stale")], env.user, notices
+    )
+
+    assert [chunk.document_id for chunk in result] == ["kept"]
+    assert notices == []
+    assert _Source.calls == []

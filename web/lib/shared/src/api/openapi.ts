@@ -23292,13 +23292,13 @@ export interface components {
             integration_id: number;
             reason: components["schemas"]["RecheckNoticeReason"];
             /** Document Count */
-            document_count: number;
+            document_count: number | null;
         };
         /**
          * RecheckNoticeReason
          * @enum {string}
          */
-        RecheckNoticeReason: "UNKNOWN" | "CREDENTIAL_ERROR" | "REVOKED" | "NOT_CONNECTED";
+        RecheckNoticeReason: "UNKNOWN" | "CREDENTIAL_ERROR" | "REVOKED" | "NOT_CONNECTED" | "FIRST_LISTING";
         /**
          * ReconciliationChoice
          * @description Opaque scope changes: the plan has no recommendation, so the admin must

@@ -125,6 +125,8 @@ def _build_index_filters(
         tags=base_filters.tags,
         access_control_list=user_access_filters.access_control_list,
         cc_pair_access=user_access_filters.cc_pair_access,
+        recheck_candidate_cc_pair_ids=user_access_filters.recheck_candidate_cc_pair_ids
+        or None,
         tenant_id=get_current_tenant_id() if MULTI_TENANT else None,
         attached_document_ids=attached_document_ids,
         hierarchy_node_ids=hierarchy_node_ids,
