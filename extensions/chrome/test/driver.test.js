@@ -361,3 +361,55 @@ test("an observed action selects its tab once and its observation selects none",
   assert.match(acted.text, /button "Save"/);
   assert.deepEqual(selected, [tabId]);
 });
+
+for (const pendingRequest of [false, true]) {
+  test(`a settled outcome ${pendingRequest ? "waits for a pending request" : "ends a text wait early"}`, async (t) => {
+    const tabId = 9;
+    const url = "https://example.com";
+    const sent = [];
+    globalThis.chrome = {
+      tabs: { get: async () => ({ id: tabId, url, status: "complete" }) },
+      debugger: {
+        attach: async () => {},
+        async sendCommand(_, method, params) {
+          sent.push(method);
+          if (method === "Runtime.evaluate" && params.expression.includes('"Receipt"'))
+            return { result: { value: false } };
+          if (method === "Runtime.evaluate" && params.expression.startsWith("(navigated =>"))
+            return { result: { objectId: "outcome" } };
+          if (method === "Runtime.callFunctionOn" && params.objectId === "outcome")
+            return { result: { value: params.functionDeclaration.includes("this(false)") } };
+          if (method === "Page.getFrameTree") return { frameTree: { frame: { id: "main", url } } };
+          if (method === "Page.createIsolatedWorld") return { executionContextId: 1 };
+          if (method === "Accessibility.getFullAXTree")
+            return { nodes: [{ nodeId: "1", role: { value: "alert" }, name: { value: "Card declined" }, backendDOMNodeId: 1 }] };
+          if (method === "Input.dispatchKeyEvent" && params.type === "keyDown" && pendingRequest)
+            handleEvent({ tabId }, "Network.requestWillBeSent", { requestId: "r1", type: "Fetch" });
+          return { result: { value: true } };
+        },
+      },
+    };
+    t.after(() => {
+      forgetTab(tabId);
+      delete globalThis.chrome;
+    });
+    const grant = { current: tabId, tabs: [tabId], origins: [url], expires_at: Date.now() / 1000 + 60 };
+    const started = Date.now();
+    const acted = await call(
+      grant,
+      "act",
+      { action: "press", key: "Enter", waitForText: "Receipt", timeoutMs: 1500 },
+      { setCurrent: async () => {} }
+    );
+    assert.equal(acted.expectedTextFound, false);
+    assert.match(acted.text, /Card declined/);
+    if (pendingRequest) {
+      assert.equal(acted.observationStatus, "condition_timeout");
+    } else {
+      assert.equal(acted.observationStatus, "page_changed");
+      assert.ok(Date.now() - started < 1000);
+    }
+    assert.equal(sent.filter((method) => method === "Network.enable").length, 1);
+    assert.ok(sent.includes("Network.disable"));
+  });
+}
