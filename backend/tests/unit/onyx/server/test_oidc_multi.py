@@ -330,6 +330,16 @@ def test_callback_uri_parametric_by_default() -> None:
     )
 
 
+def test_new_callback_uri_matches_the_saved_provider() -> None:
+    from onyx.db.sso_provider import new_sso_login_callback_uri, sso_login_callback_uri
+
+    for provider_type in SSOProviderType:
+        provider = _provider(name="okta", provider_type=provider_type)
+        assert new_sso_login_callback_uri(
+            provider_type, "okta", "https://onyx.example"
+        ) == sso_login_callback_uri(provider, {}, "https://onyx.example")
+
+
 def test_callback_uri_legacy_oidc() -> None:
     provider = _provider()
     config: dict[str, object] = {**_OIDC_CONFIG, "legacy_callback": True}

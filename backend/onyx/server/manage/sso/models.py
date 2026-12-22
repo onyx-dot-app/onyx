@@ -54,6 +54,13 @@ class SSOProviderHandoffResponse(BaseModel):
     renamed_users: int
 
 
+class SSOProviderRedirectUriTemplatesResponse(BaseModel):
+    # The redirect URI of a new provider of each type, with `name_placeholder`
+    # where the provider's name goes. The client fills it in as the admin types.
+    name_placeholder: str
+    templates: dict[SSOProviderType, str]
+
+
 class SSOProviderResponse(BaseModel):
     id: int
     name: str

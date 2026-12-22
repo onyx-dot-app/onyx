@@ -135,6 +135,8 @@ export const SWR_KEYS = {
   adminSsoProviderHandoff: (providerId: number) =>
     `/api/admin/sso/provider/${providerId}/handoff`,
   adminSsoProviderTypes: "/api/admin/sso/provider-type",
+  adminSsoProviderRedirectUriTemplates:
+    "/api/admin/sso/provider-redirect-uri-template",
   adminSsoDomains: "/api/admin/sso/domain",
   // Cache key for the POST /records lookup, keyed by the domains being configured.
   adminSsoDomainRecords: (domains: string[]) => [

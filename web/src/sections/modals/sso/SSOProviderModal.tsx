@@ -11,11 +11,13 @@ import {
   Card,
   CopyButton,
   InputTypeInTag,
+  Presence,
   type TagItem,
   Text,
 } from "@opal/components";
 
 import {
+  InputDivider,
   InputErrorText,
   InputHorizontal,
   InputPadder,
@@ -29,7 +31,10 @@ import type {
   SSOProviderType,
   SSOProviderUpdateRequest,
 } from "@/lib/sso/types";
-import { useSupportedSSOProviderTypes } from "@/lib/sso/hooks";
+import {
+  useNewSSOProviderRedirectUri,
+  useSupportedSSOProviderTypes,
+} from "@/lib/sso/hooks";
 import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
 import { createSSOProvider, updateSSOProvider } from "@/lib/sso/svc";
 import SSODomainVerification from "@/sections/modals/sso/SSODomainVerification";
@@ -254,6 +259,62 @@ function ConfigInput({ field }: { field: SSOConfigField }) {
   return <InputTypeInField name={name} placeholder={placeholder} />;
 }
 
+interface RedirectUriFieldProps {
+  provider: SSOProviderResponse | null;
+}
+
+/**
+ * The URI to allowlist at the identity provider. A saved provider has its
+ * own. A new one shows the URI that its type and name give, from the first
+ * character of the name.
+ */
+function RedirectUriField({ provider }: RedirectUriFieldProps) {
+  const t = useTranslations("admin.ssoProviders");
+  const { values } = useFormikContext<SSOProviderFormValues>();
+  const preview = useNewSSOProviderRedirectUri(
+    values.provider_type,
+    provider ? "" : values.name
+  );
+  const uri = provider?.redirect_uri ?? preview;
+  // The last URI stays in place while the field animates out.
+  const [shownUri, setShownUri] = useState(uri);
+  if (uri && uri !== shownUri) setShownUri(uri);
+
+  const label =
+    values.provider_type === "SAML"
+      ? t("modals.provider.redirectField.acsLabel")
+      : t("modals.provider.redirectField.redirectUriLabel");
+
+  return (
+    <Presence show={!!uri} grow appear={!provider}>
+      <InputVertical
+        title={label}
+        subDescription={t("modals.provider.redirectField.description")}
+        withLabel
+      >
+        <Section
+          flexDirection="row"
+          alignItems="center"
+          justifyContent="between"
+          height="fit"
+          gap={2}
+        >
+          <div className="min-w-0 break-all">
+            <Text font="main-ui-mono" color="text-04" as="span">
+              {shownUri}
+            </Text>
+          </div>
+          <CopyButton
+            getCopyText={() => shownUri ?? ""}
+            size="sm"
+            tooltip={t("modals.provider.redirectField.copyTooltip", { label })}
+          />
+        </Section>
+      </InputVertical>
+    </Presence>
+  );
+}
+
 export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
   const t = useTranslations("admin.ssoProviders");
   const onClose = useModalClose();
@@ -304,11 +365,6 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
       setSubmitting(false);
     }
   }
-
-  const redirectLabel =
-    provider?.provider_type === "SAML"
-      ? t("modals.provider.redirectField.acsLabel")
-      : t("modals.provider.redirectField.redirectUriLabel");
 
   return (
     <Modal open onOpenChange={onClose}>
@@ -391,7 +447,13 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
                           })}
                         />
                       </InputVertical>
+                    </Section>
+                  </InputPadder>
 
+                  {/* What identifies the provider, and the URI that its
+                      name gives. */}
+                  <Card color="background-tint-00" border="none" padding={2}>
+                    <Section gap={4} alignItems="stretch" height="fit">
                       <InputVertical
                         title={t("modals.provider.nameField.title")}
                         subDescription={t(
@@ -411,6 +473,8 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
                         />
                       </InputVertical>
 
+                      <RedirectUriField provider={provider} />
+
                       <InputVertical
                         title={t("modals.provider.displayNameField.title")}
                         subDescription={t(
@@ -426,7 +490,9 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
                         />
                       </InputVertical>
                     </Section>
-                  </InputPadder>
+                  </Card>
+
+                  <InputDivider />
 
                   {/* The provider's own settings are one group. The card and
                       its inputs give 0.5rem each, as InputPadder does for the
@@ -463,6 +529,8 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
                     </Section>
                   </Card>
 
+                  <InputDivider />
+
                   <InputPadder>
                     <Section gap={4} alignItems="stretch" height="fit">
                       <InputVertical
@@ -495,44 +563,6 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
                         <SSODomainVerification
                           domains={values.allowed_email_domains}
                         />
-                      )}
-
-                      {provider?.redirect_uri && (
-                        <InputVertical
-                          title={redirectLabel}
-                          subDescription={t(
-                            "modals.provider.redirectField.description"
-                          )}
-                          withLabel
-                        >
-                          <Card border="solid" rounding={3}>
-                            <Section
-                              flexDirection="row"
-                              alignItems="center"
-                              justifyContent="between"
-                              height="fit"
-                              gap={2}
-                            >
-                              <div className="min-w-0 break-all">
-                                <Text
-                                  font="main-ui-mono"
-                                  color="text-04"
-                                  as="span"
-                                >
-                                  {provider.redirect_uri}
-                                </Text>
-                              </div>
-                              <CopyButton
-                                getCopyText={() => provider.redirect_uri}
-                                size="sm"
-                                tooltip={t(
-                                  "modals.provider.redirectField.copyTooltip",
-                                  { label: redirectLabel }
-                                )}
-                              />
-                            </Section>
-                          </Card>
-                        </InputVertical>
                       )}
                     </Section>
                   </InputPadder>

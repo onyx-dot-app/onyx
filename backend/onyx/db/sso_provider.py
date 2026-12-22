@@ -139,20 +139,30 @@ def validate_sso_config(
         raise ValueError(f"invalid {provider_type.value} provider config: {e}") from e
 
 
+def new_sso_login_callback_uri(
+    provider_type: SSOProviderType, name: str, web_domain: str
+) -> str:
+    """The redirect URI of a provider made now with this type and name. The admin
+    UI shows it before the row exists, so the operator can allowlist it first."""
+    if provider_type is SSOProviderType.SAML:
+        return f"{web_domain}/auth/saml/callback"
+    # The IdP redirects the browser, so route through /api to reach FastAPI.
+    return f"{web_domain}/api/auth/oidc/{name}/callback"
+
+
 def sso_login_callback_uri(
     provider: SSOProvider, config: dict[str, Any], web_domain: str
 ) -> str:
     """The redirect URI this row's login flow sends, which is also the URL an
     operator must allowlist at the IdP. Rows migrated from single-provider env
     config keep the legacy URI their IdP client already allowlists."""
-    if provider.provider_type is SSOProviderType.SAML:
-        return f"{web_domain}/auth/saml/callback"
-    if config.get("legacy_callback"):
+    if provider.provider_type is not SSOProviderType.SAML and config.get(
+        "legacy_callback"
+    ):
         if provider.provider_type is SSOProviderType.GOOGLE_OAUTH:
             return f"{web_domain}/auth/oauth/callback"
         return f"{web_domain}/auth/oidc/callback"
-    # The IdP redirects the browser, so route through /api to reach FastAPI.
-    return f"{web_domain}/api/auth/oidc/{provider.name}/callback"
+    return new_sso_login_callback_uri(provider.provider_type, provider.name, web_domain)
 
 
 # Keep in sync with the router prefixes in oidc_multi.py and saml_multi.py.

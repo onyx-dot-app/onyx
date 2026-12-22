@@ -1,3 +1,4 @@
+import type { SsoProviderRedirectUriTemplatesResponse } from "@onyx-ai/shared/api";
 import useSWR from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -27,4 +28,24 @@ export function useSupportedSSOProviderTypes(): SupportedSSOProviderTypes {
     isLoading,
     error,
   };
+}
+
+/**
+ * The redirect URI that a new provider with this type and name gets.
+ * `undefined` with no name, and until the templates load. The backend sends
+ * one template per type, one time; the name goes into it here, so the URI
+ * follows each character with no request.
+ */
+export function useNewSSOProviderRedirectUri(
+  providerType: SSOProviderType,
+  name: string
+): string | undefined {
+  const { data } = useSWR<SsoProviderRedirectUriTemplatesResponse>(
+    SWR_KEYS.adminSsoProviderRedirectUriTemplates,
+    errorHandlingFetcher
+  );
+  const trimmed = name.trim();
+  const template = data?.templates[providerType];
+  if (!trimmed || !data || !template) return undefined;
+  return template.replaceAll(data.name_placeholder, trimmed);
 }

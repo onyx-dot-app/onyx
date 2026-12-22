@@ -20,6 +20,7 @@ from onyx.db.sso_provider import (
     fetch_sso_provider_by_id,
     fetch_sso_providers,
     is_valid_email_domain,
+    new_sso_login_callback_uri,
     normalize_email_domains,
     set_sso_provider_enabled,
     sso_provider_type_supported,
@@ -37,6 +38,7 @@ from onyx.server.manage.sso.models import (
     SSOProviderCreateRequest,
     SSOProviderEnabledRequest,
     SSOProviderHandoffResponse,
+    SSOProviderRedirectUriTemplatesResponse,
     SSOProviderResponse,
     SSOProviderUpdateRequest,
 )
@@ -54,6 +56,9 @@ from shared_configs.configs import MULTI_TENANT
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
+
+# Not a valid provider name, so it cannot collide with one.
+_REDIRECT_URI_NAME_PLACEHOLDER = "{name}"
 
 
 def _reject_unsupported_provider_type(provider_type: SSOProviderType) -> None:
@@ -174,6 +179,23 @@ def list_supported_sso_provider_types(
     """Provider types this deployment can serve, so the admin UI never offers a
     type the create endpoint would reject."""
     return supported_sso_provider_types()
+
+
+@admin_router.get("/provider-redirect-uri-template")
+def list_sso_provider_redirect_uri_templates(
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+) -> SSOProviderRedirectUriTemplatesResponse:
+    """The redirect URI a new provider of each type gets, with a placeholder for
+    its name, so the admin UI can show it before the provider exists."""
+    return SSOProviderRedirectUriTemplatesResponse(
+        name_placeholder=_REDIRECT_URI_NAME_PLACEHOLDER,
+        templates={
+            provider_type: new_sso_login_callback_uri(
+                provider_type, _REDIRECT_URI_NAME_PLACEHOLDER, WEB_DOMAIN
+            )
+            for provider_type in supported_sso_provider_types()
+        },
+    )
 
 
 @admin_router.get("/provider")
