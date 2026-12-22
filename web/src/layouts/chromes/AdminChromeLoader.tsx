@@ -1,6 +1,8 @@
 "use client";
 
+import { Button } from "@opal/components";
 import { SettingsLayouts } from "@opal/layouts";
+import { GridSearchInputFrame } from "@/lib/common/components";
 import { PageLoader } from "@opal/loaders";
 import { usePathname } from "@opal/navigation";
 import { matchAdminRoute } from "@/lib/admin-routes";
@@ -32,6 +34,22 @@ export function AdminChromeLoader() {
       divider={frame.divider}
       width={frame.width}
       headerWidth={frame.headerWidth}
-    />
+      // The page's own buttons and search field, with no behavior: the page
+      // that gives them one has not loaded yet.
+      actions={frame.actions?.map((action) => (
+        <Button
+          key={action.label}
+          icon={action.icon}
+          prominence={action.prominence}
+          tabIndex={-1}
+        >
+          {action.label}
+        </Button>
+      ))}
+    >
+      {frame.searchItem !== undefined && (
+        <GridSearchInputFrame item={frame.searchItem} />
+      )}
+    </SettingsLayouts.Loading>
   );
 }
