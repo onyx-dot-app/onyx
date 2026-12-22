@@ -16,14 +16,24 @@ public pairs and public documents, the pairs open to the user (credential
 owner, personal creator, data-access groups) and the ACL pairs with the
 document's user emails, external groups, public external groups, or a
 censoring-only source (the index opens it; the censor runs before this). So
-a document that the index returns legitimately always has a grant here."""
+a document that the index returns legitimately always has a grant here.
+
+Stack B: a template's content pair grants no one. Before the first listing
+of a user's user pair, every document of the content pair is checked for
+the user (CONTENT_WINDOW). Outside the window, a content-pair document
+with no other grant is ``ungranted``."""
 
 from collections import defaultdict
+from collections.abc import Collection
 
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ee.onyx.db.personal_index_recheck import DocumentGrantRow, get_document_grant_rows
+from ee.onyx.db.personal_index_recheck import (
+    DocumentGrantRow,
+    get_document_grant_rows,
+    get_window_content_pair_ids,
+)
 from ee.onyx.external_permissions.sync_params import get_censoring_only_sources
 from ee.onyx.personal_index.check_target import CheckKind, CheckTarget
 from onyx.access.hierarchy_access import get_user_external_group_ids
@@ -66,9 +76,14 @@ def _grants_outright(row: DocumentGrantRow) -> bool:
     return row.is_acl and row.document_acl_match and not row.search_time_check
 
 
-def _conditional_target(rows: list[DocumentGrantRow], user: User) -> CheckTarget | None:
+def _conditional_target(
+    rows: list[DocumentGrantRow],
+    user: User,
+    window_connector_ids: Collection[int] = frozenset(),
+) -> CheckTarget | None:
     """Rule 2: the first conditional grant, or None (no grant: the caller
-    drops the document)."""
+    drops the document). ``window_connector_ids``: the templates where the
+    user's user pair has not finished its first listing (stack B)."""
     if user.is_anonymous:
         # Contracts 6.8: the anonymous user has no user pair and no
         # connection, so it never gets a conditional grant.
@@ -85,6 +100,15 @@ def _conditional_target(rows: list[DocumentGrantRow], user: User) -> CheckTarget
     # F13 (CONTENT_WINDOW) and F15 (SYNC_CHECK) add their branches here, before
     # HIDDEN: a hidden user pair hides only documents with no other
     # conditional grant.
+    window_rows = [
+        row
+        for row in rows
+        if row.role == CCPairRole.CONTENT
+        and row.is_granting
+        and row.connector_id in window_connector_ids
+    ]
+    if window_rows:
+        return _content_target(CheckKind.CONTENT_WINDOW, window_rows[0])
     if own_rows:
         # HIDDEN: drop with no source call (hidden from chat, or the user's
         # own pair is not granting). A pair that is DELETING or awaiting a
@@ -92,6 +116,22 @@ def _conditional_target(rows: list[DocumentGrantRow], user: User) -> CheckTarget
         # user's access until the index is written, so it drops (fail closed).
         return _user_pair_target(CheckKind.HIDDEN, (granting_rows or own_rows)[0])
     return None
+
+
+def _content_target(kind: CheckKind, row: DocumentGrantRow) -> CheckTarget:
+    """A target with no pair: the window asks the source with the user's
+    connection token (no user pair holds the document yet)."""
+    if row.integration_id is None:
+        raise RuntimeError(
+            f"Bug: content pair {row.cc_pair_id} is on connector {row.connector_id}, which has no integration"
+        )
+    return CheckTarget(
+        kind=kind,
+        connector_id=row.connector_id,
+        integration_id=row.integration_id,
+        cc_pair_id=None,
+        credential_id=None,
+    )
 
 
 def _user_pair_target(kind: CheckKind, row: DocumentGrantRow) -> CheckTarget:
@@ -110,7 +150,9 @@ def _user_pair_target(kind: CheckKind, row: DocumentGrantRow) -> CheckTarget:
 
 
 def select_check_targets(
-    db_session: Session, user: User, document_ids: list[str]
+    db_session: Session,
+    user: User,
+    document_ids: list[str],
 ) -> CheckSelection:
     """The check target of each document that needs one, in one query. A
     document whose pairs grant this user nothing is in ``ungranted``. A
@@ -135,13 +177,22 @@ def select_check_targets(
     ):
         rows_by_document[row.document_id].append(row)
 
+    # Only documents with no outright grant need the window; most searches
+    # have none, and skip the query.
+    window_connector_ids: set[int] = set()
+    if user_id is not None and any(
+        not any(_grants_outright(row) for row in rows)
+        for rows in rows_by_document.values()
+    ):
+        window_connector_ids = set(get_window_content_pair_ids(db_session, user_id))
+
     targets: dict[str, CheckTarget] = {}
     checks: dict[str, DocumentAccessCheck] = {}
     ungranted: set[str] = set()
     for document_id, rows in rows_by_document.items():
         if any(_grants_outright(row) for row in rows):
             continue
-        target = _conditional_target(rows, user)
+        target = _conditional_target(rows, user, window_connector_ids)
         if target is None:
             ungranted.add(document_id)
             continue

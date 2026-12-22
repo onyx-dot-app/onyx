@@ -112,8 +112,10 @@ promoted while the port still fills it.
 one OpenSearch `hybrid` query with a vector subquery and a keyword subquery. A
 search pipeline normalizes and combines their scores, not application code
 (`get_normalization_pipeline_name_and_config`). Every retrieval query compiles
-its filters in one place, `DocumentQuery._get_search_filters`: ACL, the cc-pair
-access filter, sources, tags, document sets, projects, personas, time ranges,
+its filters in one place, `DocumentQuery._get_search_filters`: ACL, or a chunk
+of a re-check candidate pair (`recheck_candidate_cc_pair_ids`, the content
+pairs of templates in a user's first-listing window; the re-check decides on
+those chunks), the cc-pair access filter, sources, tags, document sets, projects, personas, time ranges,
 hierarchy nodes, excluded document ids (the personal index exclusion set)
 and tenant. `document_index/opensearch/README.md` explains why
 time decay and boosts cannot be applied inside the hybrid query.
