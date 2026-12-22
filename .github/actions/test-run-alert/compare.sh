@@ -29,7 +29,7 @@ failed_jobs() {
 # is empty and a failure posts.
 runs=""
 if workflow_id="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}" --jq '.workflow_id')"; then
-  # With 98 earlier failures, every later run is a third one and posts.
+  # The count stops at 99. After that, each failed run posts.
   runs="$(gh api "repos/${REPO}/actions/workflows/${workflow_id}/runs?event=${EVENT}&branch=${BRANCH}&status=completed&per_page=98" \
     --jq ".workflow_runs[] | select(.id < ${RUN_ID}) | select(.conclusion == \"success\" or .conclusion == \"failure\") | \"\(.conclusion) \(.id)\"")" || runs=""
 fi
@@ -41,6 +41,8 @@ while read -r conclusion _; do
   streak=$((streak + 1))
 done <<<"$runs"
 
+[ "$streak" -lt 99 ] || streak="99 or more"
+
 title=""
 details=""
 if [ "$RESULT" = success ] && [ "$previous" = failure ]; then
@@ -49,9 +51,11 @@ elif [ "$RESULT" = failure ]; then
   failed="$(failed_jobs "$RUN_ID")" || failed=""
   if [ "$previous" != failure ]; then
     title="🚨 ${NAME} failed!"
-  elif previous_failed="$(failed_jobs "$previous_id")" && [ -n "$(comm -23 <(echo "$failed") <(echo "$previous_failed"))" ]; then
+  elif ! previous_failed="$(failed_jobs "$previous_id")" || [ -z "$failed" ]; then
+    title="🚨 ${NAME} failed: ${streak} runs in a row, failed jobs not known"
+  elif [ -n "$(comm -23 <(echo "$failed") <(echo "$previous_failed"))" ]; then
     title="🚨 ${NAME}: new failure, ${streak} failed runs in a row"
-  elif [ $((streak % REMIND_EVERY)) -eq 0 ]; then
+  elif [ "$streak" = "99 or more" ] || [ $((streak % REMIND_EVERY)) -eq 0 ]; then
     title="🚨 ${NAME} still fail: ${streak} runs in a row"
   fi
   if [ -n "$title" ] && [ -n "$failed" ]; then
