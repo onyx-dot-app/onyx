@@ -55,6 +55,9 @@ export default function SkillPublishingCard() {
     mutate: reloadDefaultAccess,
   } = useAnnouncedOrganizationLibraryDefault(true);
   const [isSaving, setIsSaving] = useState(false);
+  // The switch shows the value being saved at once, and goes back if the
+  // save fails. `null` when it is not the control that saves.
+  const [savingSharing, setSavingSharing] = useState<boolean | null>(null);
   const defaultAccessOptions = usePolicyOptions({
     levels: ORGANIZATION_LIBRARY_POLICIES,
   });
@@ -97,10 +100,16 @@ export default function SkillPublishingCard() {
   }
 
   async function saveSharing(next: boolean) {
-    await saveSetting(
-      () => updateAdminSettings({ plugin_sharing: next }),
-      SWR_KEYS.settings
-    );
+    if (isSaving) return;
+    setSavingSharing(next);
+    try {
+      await saveSetting(
+        () => updateAdminSettings({ plugin_sharing: next }),
+        SWR_KEYS.settings
+      );
+    } finally {
+      setSavingSharing(null);
+    }
   }
 
   const descriptions = {
@@ -175,8 +184,11 @@ export default function SkillPublishingCard() {
           withLabel
         >
           <InputSwitch
-            checked={sharing}
-            disabled={isSaving}
+            checked={savingSharing ?? sharing}
+            // Its own save shows in the switch. A save of another setting
+            // disables it, as it does the other controls.
+            loading={savingSharing !== null}
+            disabled={isSaving && savingSharing === null}
             onCheckedChange={(checked: boolean) => void saveSharing(checked)}
           />
         </InputHorizontal>
