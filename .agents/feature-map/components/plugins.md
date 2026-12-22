@@ -284,9 +284,9 @@ Group or user restriction needs EE.
   If sign-in fails or is cancelled, the tools stay off.
 - **A member** opens Customize from the rail. It links directly to Skills
   (`/app/customize/skills`) or returns to the last page in Customize.
-  `/app/customize` still redirects to Skills. `/app/plugins`, `/app/plugins/[id]`
+  `/app/customize` redirects to Agents. `/app/plugins`, `/app/plugins/[id]`
   and `/craft/v1/plugins` keep their query on redirect in `web/next.config.js`.
-  Customize has four catalog tabs: Skills, Integrations, Plugins and Agents
+  Customize has four catalog tabs: Agents, Skills, Integrations and Plugins
   ([[agents-personas]]). Each tab has a loading boundary so Next can
   prefetch the layout that renders the list and its loader.
   The sidebar is navigation only: one link per tab

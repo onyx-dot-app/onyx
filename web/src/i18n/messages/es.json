@@ -10631,7 +10631,7 @@
         "message": "No se pudo actualizar el anclaje. Inténtalo de nuevo."
       },
       "share": {
-        "tooltip": "Compartir el agente"
+        "tooltip": "Compartir"
       },
       "unpin": {
         "tooltip": "Quitar de la barra lateral"

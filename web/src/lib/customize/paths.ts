@@ -1,8 +1,8 @@
 export const CUSTOMIZE_TABS = [
+  "agents",
   "skills",
   "integrations",
   "plugins",
-  "agents",
 ] as const;
 
 export type CustomizeTab = (typeof CUSTOMIZE_TABS)[number];

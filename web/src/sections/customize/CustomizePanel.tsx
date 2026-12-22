@@ -100,10 +100,10 @@ export interface DetailHeader {
     /** The open list's width. @default 40 */
     width?: DropdownWidth;
   };
-  /** One labeled button, such as Share or Test connection. Labeled buttons
-   * have no icon: only the icon buttons do. */
+  /** One labeled button, such as Share or Test connection. */
   secondary?: {
     label: string | RichStr;
+    icon?: IconFunctionComponent;
     ariaLabel?: string;
     onClick: () => void;
     disabled?: boolean;
@@ -261,6 +261,7 @@ export default function CustomizePanel<T extends string = string>({
       <Button
         key="secondary"
         prominence="secondary"
+        icon={header.secondary.icon}
         aria-label={header.secondary.ariaLabel}
         disabled={header.secondary.disabled}
         onClick={header.secondary.onClick}

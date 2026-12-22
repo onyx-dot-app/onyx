@@ -10631,7 +10631,7 @@
         "message": "Não foi possível atualizar a fixação. Tente novamente."
       },
       "share": {
-        "tooltip": "Compartilhar agente"
+        "tooltip": "Compartilhar"
       },
       "unpin": {
         "tooltip": "Desafixar da barra lateral"

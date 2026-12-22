@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { Button, Code, LinkButton, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
-import { SvgBubbleText } from "@opal/icons";
+import { SvgBubbleText, SvgShare } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { useAgent } from "@/lib/agents/hooks";
@@ -200,7 +200,11 @@ function AgentPanel({ agent }: { agent: FullAgent }) {
           ? { label: t("card.edit.tooltip"), href: actions.edit }
           : undefined,
         secondary: actions.share
-          ? { label: t("card.share.tooltip"), onClick: actions.share }
+          ? {
+              label: t("card.share.tooltip"),
+              icon: SvgShare,
+              onClick: actions.share,
+            }
           : undefined,
         primary: {
           label: t("modals.viewer.links.chat"),

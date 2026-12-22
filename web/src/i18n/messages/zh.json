@@ -10631,7 +10631,7 @@
         "message": "无法更新固定状态，请重试。"
       },
       "share": {
-        "tooltip": "分享智能体"
+        "tooltip": "分享"
       },
       "unpin": {
         "tooltip": "从侧边栏取消固定"

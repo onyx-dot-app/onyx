@@ -58,8 +58,14 @@ test("the sidebar is navigation only: one link per tab, the open one selected", 
     "href",
     "/app/customize/plugins"
   );
-  // No item of the tab is listed.
-  expect(await screen.findAllByRole("link")).toHaveLength(4);
+  // No item of the tab is listed, and Agents comes first.
+  const links = await screen.findAllByRole("link");
+  expect(links.map((link) => link.getAttribute("href"))).toEqual([
+    "/app/customize/agents",
+    "/app/customize/skills",
+    "/app/customize/integrations",
+    "/app/customize/plugins",
+  ]);
   expect(
     screen.queryByRole("link", { name: "meeting-notes" })
   ).not.toBeInTheDocument();
