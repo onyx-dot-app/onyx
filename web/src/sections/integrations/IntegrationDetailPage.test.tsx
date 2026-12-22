@@ -240,11 +240,11 @@ type Queries = Pick<
   | "findByPlaceholderText"
 >;
 
-/** The scope menu of Access: Only those invited (Restricted) or Anyone in
+/** The scope cards of Access: Only those invited (Restricted) or Anyone in
  * your organization. */
 const SCOPE = "Access of Linear";
-/** The level for everyone, beside the scope while it is not Restricted. */
-const LEVEL = "Access of Linear for everyone";
+/** The level for everyone, under the cards while it is not Restricted. */
+const LEVEL = messages.admin.integrations.access.everyoneLevel;
 const PRIVATE = messages.chat.modals.share.scope.invitedOnly.label;
 const PUBLIC = messages.chat.modals.share.scope.organization.label;
 const REMOVE = messages.chat.modals.share.permissionMenu.removeAccess.label;
@@ -253,30 +253,38 @@ const rowMenu = (name: string) => `Setting for ${name}`;
 /** A menu's open list carries its label too: match only the trigger. */
 const TRIGGER = { selector: ":not([role=listbox])" };
 
-/** The access for everyone, as Restricted, Available or Required. */
-function accessValue(view: Queries = screen): string {
-  const scope = view.getByLabelText(SCOPE, TRIGGER);
-  if (scope.textContent === PRIVATE) return "Restricted";
-  return view.getByLabelText(LEVEL, TRIGGER).textContent ?? "";
+/** One scope card of Access. */
+function scopeCard(label: string, view: Queries = screen): HTMLElement {
+  return within(view.getByRole("radiogroup", { name: SCOPE })).getByRole(
+    "radio",
+    { name: label }
+  );
 }
 
-/** Sets the access for everyone through the scope and level menus. */
+const isPicked = (card: HTMLElement) =>
+  card.getAttribute("aria-checked") === "true";
+
+/** The access for everyone, as Restricted, Available or Required. */
+function accessValue(view: Queries = screen): string {
+  if (isPicked(scopeCard(PRIVATE, view))) return "Restricted";
+  return (view.getByRole("combobox", { name: LEVEL }) as HTMLInputElement)
+    .value;
+}
+
+/** Sets the access for everyone through the scope cards and the level. */
 async function setAccess(
   u: ReturnType<typeof user>,
   value: "Restricted" | "Available" | "Required",
   view: Queries = screen
 ) {
   if (value === "Restricted") {
-    await u.click(view.getByRole("button", { name: SCOPE }));
-    await u.click(screen.getByRole("option", { name: PRIVATE }));
+    await u.click(scopeCard(PRIVATE, view));
     return;
   }
-  if (!view.queryByRole("button", { name: LEVEL })) {
-    await u.click(view.getByRole("button", { name: SCOPE }));
-    await u.click(screen.getByRole("option", { name: PUBLIC }));
-  }
+  if (!isPicked(scopeCard(PUBLIC, view)))
+    await u.click(scopeCard(PUBLIC, view));
   if (accessValue(view) === value) return;
-  await u.click(view.getByRole("button", { name: LEVEL }));
+  await u.click(view.getByRole("combobox", { name: LEVEL }));
   await u.click(screen.getByRole("option", { name: new RegExp(`^${value}`) }));
 }
 
@@ -331,12 +339,12 @@ test("Configuration holds who gets the integration, and Save stores it in one re
   open("configuration");
   const view = await inPanel();
 
-  await u.click(await view.findByRole("button", { name: SCOPE }));
   expect(
-    (await screen.findAllByRole("option")).map((option) => option.textContent)
+    within(await view.findByRole("radiogroup", { name: SCOPE }))
+      .getAllByRole("radio")
+      .map((card) => card.getAttribute("aria-label"))
   ).toEqual([PRIVATE, PUBLIC]);
-  await u.keyboard("{Escape}");
-  await u.click(view.getByRole("button", { name: LEVEL }));
+  await u.click(view.getByRole("combobox", { name: LEVEL }));
   expect(
     (await screen.findAllByRole("option")).map((option) => option.textContent)
   ).toEqual([
@@ -456,9 +464,9 @@ test("a scoped manager changes only the groups and users in scope, and reads the
   ).toEqual([
     `Sales${messages.chat.modals.share.addPeople.groupSuggestion.description}`,
   ]);
-  // The access for everyone reads as text, with no menu.
-  expect(view.getByLabelText(SCOPE, TRIGGER)).toHaveTextContent(PRIVATE);
-  expect(view.queryByRole("button", { name: SCOPE })).not.toBeInTheDocument();
+  // The access for everyone reads as the picked card; the other is off.
+  expect(isPicked(scopeCard(PRIVATE, view))).toBe(true);
+  expect(scopeCard(PUBLIC, view)).toHaveAttribute("aria-disabled", "true");
   await u.click(screen.getByRole("option", { name: /^Sales/ }));
   await setRow(u, "Sales", "Available", view);
   await u.click(view.getByRole("button", { name: "Save the access" }));
@@ -837,8 +845,7 @@ test("picking the organization scope again keeps Required", async () => {
   render(
     <IntegrationAccessSection integration={makeDetail({ state: "required" })} />
   );
-  await u.click(screen.getByRole("button", { name: SCOPE }));
-  await u.click(screen.getByRole("option", { name: PUBLIC }));
+  await u.click(scopeCard(PUBLIC));
   expect(accessValue()).toBe("Required");
 });
 
@@ -898,7 +905,7 @@ test("the overview sums up the access, and Edit access opens the Access section"
     jest.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)
   ).toBe(accessRegion());
   expect(
-    configuration.getByRole("button", { name: SCOPE })
+    configuration.getByRole("radiogroup", { name: SCOPE })
   ).toBeInTheDocument();
 });
 
@@ -1171,7 +1178,7 @@ test.each([
         })}
       />
     );
-    const level = await screen.findByRole("button", { name: LEVEL });
+    const level = await screen.findByRole("combobox", { name: LEVEL });
 
     expect(
       screen.queryByText("You can give more access after the setup is done.")
@@ -1184,12 +1191,7 @@ test.each([
       copy.access.needsSetup
     );
     await u.keyboard("{Escape}");
-    const restricted = await accessOption(
-      u,
-      screen.getByRole("button", { name: SCOPE }),
-      new RegExp(`^${PRIVATE}`)
-    );
-    expect(restricted).not.toHaveAttribute("aria-disabled", "true");
+    expect(scopeCard(PRIVATE)).not.toHaveAttribute("aria-disabled", "true");
   }
 );
 
@@ -1202,7 +1204,7 @@ test("after the setup, every access choice is on", async () => {
       integration={makeDetail({ state: "available", setup_reason: null })}
     />
   );
-  const level = await screen.findByRole("button", { name: LEVEL });
+  const level = await screen.findByRole("combobox", { name: LEVEL });
 
   const required = await accessOption(u, level, /^Required/);
   expect(required).not.toHaveAttribute("aria-disabled", "true");
@@ -1350,12 +1352,9 @@ test("while setup is not done, an organization setting that would give a removed
   await removeRow(u, "Sales");
 
   // Without its own setting, Sales would get Available.
-  const organization = await accessOption(
-    u,
-    screen.getByRole("button", { name: SCOPE }),
-    new RegExp(`^${PUBLIC}`)
-  );
+  const organization = scopeCard(PUBLIC);
   expect(organization).toHaveAttribute("aria-disabled", "true");
+  expect(organization).toHaveTextContent(copy.access.needsSetup);
 });
 
 test("deletes the integration after a confirmation", async () => {

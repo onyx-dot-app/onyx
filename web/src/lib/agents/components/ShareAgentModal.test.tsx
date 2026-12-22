@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { render, screen } from "@tests/setup/test-utils";
+import { render, screen, waitFor } from "@tests/setup/test-utils";
 import {
   ShareAgentModal,
   type ShareAgentModalProps,
@@ -129,10 +129,18 @@ describe("ShareAgentModal", () => {
 
     renderShareAgentModal();
 
+    await waitFor(() =>
+      expect(
+        screen.getByRole("radio", { name: "Anyone in your organization" })
+      ).toHaveAttribute("aria-checked", "true")
+    );
     expect(
-      await screen.findByText("Anyone in your organization")
+      screen.getByRole("radio", { name: "Only those invited" })
+    ).toHaveAttribute("aria-checked", "false");
+    // The organization's level shows once the organization has access.
+    expect(
+      screen.getByRole("combobox", { name: "Everyone in the organization" })
     ).toBeInTheDocument();
-    expect(screen.queryByText("Only those invited")).not.toBeInTheDocument();
   });
 
   it("renders the new share view", async () => {
@@ -169,9 +177,11 @@ describe("ShareAgentModal", () => {
   it("shows the organization access level only when the organization has access", async () => {
     renderShareAgentModal();
 
-    expect(await screen.findByText("Only those invited")).toBeInTheDocument();
     expect(
-      screen.queryByLabelText("Change organization permission")
+      await screen.findByRole("radio", { name: "Only those invited" })
+    ).toHaveAttribute("aria-checked", "true");
+    expect(
+      screen.queryByRole("combobox", { name: "Everyone in the organization" })
     ).not.toBeInTheDocument();
   });
 

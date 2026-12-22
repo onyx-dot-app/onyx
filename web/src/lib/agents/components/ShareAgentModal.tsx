@@ -45,10 +45,7 @@ import {
 import { escapeMarkdown, markdown } from "@opal/utils";
 import { useModal } from "@opal/components";
 import { SharePermissionMenu } from "@/lib/permissions/components";
-import {
-  useSharePermissionOptions,
-  useShareScopeOptions,
-} from "@/sections/modals/shareAccessConstants";
+import { useSharePermissionOptions } from "@/sections/modals/shareAccessConstants";
 import {
   applyStagedShares,
   serializeDraftState,
@@ -60,7 +57,8 @@ import {
 } from "@/sections/modals/TransferOwnershipView";
 import {
   ShareAccessTable,
-  ShareScopeRow,
+  ShareLevelField,
+  ShareScopeCards,
   type ShareAccessTableRow,
 } from "@/sections/modals/ShareAccessTable";
 import { SharePeoplePicker } from "@/sections/modals/SharePeoplePicker";
@@ -143,7 +141,6 @@ export function ShareAgentModal({
   const tShare = useTranslations("chat.modals.share");
   const shareAgentModal = useModal();
   const permissionOptions = useSharePermissionOptions();
-  const scopeOptions = useShareScopeOptions();
   const { agent, refresh: refreshAgent } = useAgent(agentId ?? null);
   const { data: shareableUsersData } = useShareableUsers({
     includeApiKeys: true,
@@ -515,9 +512,6 @@ export function ShareAgentModal({
   }
 
   function renderShareRows() {
-    // The same icons as the scope menu's options.
-    const scopeIcon = effectiveState.isPublic ? SvgOrganization : SvgLock;
-
     // The owner level opens the transfer view when the viewer may transfer,
     // and is static otherwise. RowAction keeps one box either way, so it
     // lines up with the permission menus below it.
@@ -657,57 +651,62 @@ export function ShareAgentModal({
               onRemoveGroup={removeGroupShare}
             />
           ) : null}
-
-          <ShareScopeRow
-            icon={scopeIcon}
-            scopeMenu={
-              <SharePermissionMenu
-                ariaLabel={t("shareAgent.scopeMenu.ariaLabel")}
-                // Stays visible so the current scope still reads; only changing it is gated.
-                disabled={!canEditShares || !canPublish}
-                showTriggerIcon={false}
-                width="fit"
-                onChange={(scope) => {
-                  setDraftState((currentDraftState) => ({
-                    ...currentDraftState,
-                    isPublic: scope === "PUBLIC",
-                  }));
-                }}
-                options={scopeOptions}
-                value={effectiveState.isPublic ? "PUBLIC" : "PRIVATE"}
-                layout="row"
-              />
-            }
-            description={
-              effectiveState.isPublic
-                ? t("shareAgent.scopeDescription.public")
-                : t("shareAgent.scopeDescription.private")
-            }
-            accessMenu={
-              effectiveState.isPublic ? (
-                <SharePermissionMenu
-                  ariaLabel={t("shareAgent.publicPermissionMenu.ariaLabel")}
-                  disabled={!canEditShares || !canPublish}
-                  onChange={(permission) => {
-                    setDraftState((currentDraftState) => ({
-                      ...currentDraftState,
-                      publicPermission: permission,
-                    }));
-                  }}
-                  options={permissionOptions}
-                  value={effectiveState.publicPermission}
-                  layout="row"
-                />
-              ) : undefined
-            }
-          />
-
-          <Divider paddingParallel={0} paddingPerpendicular={0} />
-
           <ShareAccessTable
             label={t("shareAgent.people.label")}
             rows={tableRows}
           />
+
+          <Divider paddingParallel={0} paddingPerpendicular={0} />
+
+          <ShareScopeCards
+            label={t("shareAgent.scopeMenu.ariaLabel")}
+            value={effectiveState.isPublic ? "PUBLIC" : "PRIVATE"}
+            onChange={
+              canEditShares && canPublish
+                ? (scope) =>
+                    setDraftState((currentDraftState) => ({
+                      ...currentDraftState,
+                      isPublic: scope === "PUBLIC",
+                    }))
+                : undefined
+            }
+            options={[
+              {
+                value: "PRIVATE",
+                title: tShare("scope.invitedOnly.label"),
+                description: t("shareAgent.scopeDescription.private"),
+                icon: SvgLock,
+              },
+              {
+                value: "PUBLIC",
+                title: tShare("scope.organization.label"),
+                description: t("shareAgent.scopeDescription.public"),
+                icon: SvgOrganization,
+              },
+            ]}
+          />
+          {effectiveState.isPublic && (
+            <ShareLevelField
+              title={t("shareAgent.organizationAccess.title")}
+              value={effectiveState.publicPermission}
+              options={permissionOptions.map((option) => ({
+                value: option.value,
+                title: option.label,
+                icon: option.icon,
+              }))}
+              disabled={!canEditShares || !canPublish}
+              onChange={(permission) => {
+                const next = permissionOptions.find(
+                  (option) => option.value === permission
+                );
+                if (!next) return;
+                setDraftState((currentDraftState) => ({
+                  ...currentDraftState,
+                  publicPermission: next.value,
+                }));
+              }}
+            />
+          )}
         </Section>
       </Card>
     );

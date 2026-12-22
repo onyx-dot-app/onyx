@@ -75,9 +75,8 @@ function privateSkill(
 }
 
 async function publish(user: ReturnType<typeof setupUser>) {
-  await user.click(screen.getByRole("button", { name: "Who can access" }));
-  fireEvent.click(
-    screen.getByRole("option", { name: "Everyone in the organization" })
+  await user.click(
+    screen.getByRole("radio", { name: "Everyone in the organization" })
   );
 }
 
@@ -96,9 +95,8 @@ function nextDefaultAccess() {
 }
 
 async function pickInstallation(name: RegExp) {
-  const user = setupUser();
-  await user.click(screen.getByRole("button", { name: "Installation" }));
-  await user.click(screen.getByRole("option", { name }));
+  fireEvent.click(screen.getByRole("combobox", { name: "Installation" }));
+  fireEvent.click(screen.getByRole("option", { name }));
 }
 
 describe("BulkSkillSharingModal", () => {
@@ -141,9 +139,8 @@ describe("BulkSkillSharingModal", () => {
           onSave={jest.fn()}
         />
       );
-      await user.click(screen.getByRole("button", { name: "Who can access" }));
       fireEvent.click(
-        screen.getByRole("option", { name: "Everyone in the organization" })
+        screen.getByRole("radio", { name: "Everyone in the organization" })
       );
 
       expect(await screen.findByText(description)).toBeInTheDocument();
@@ -171,9 +168,8 @@ describe("BulkSkillSharingModal", () => {
           onSave={jest.fn()}
         />
       );
-      await user.click(screen.getByRole("button", { name: "Who can access" }));
       fireEvent.click(
-        screen.getByRole("option", { name: "Everyone in the organization" })
+        screen.getByRole("radio", { name: "Everyone in the organization" })
       );
 
       expect(
@@ -219,9 +215,8 @@ describe("BulkSkillSharingModal", () => {
         onSave={jest.fn()}
       />
     );
-    await user.click(screen.getByRole("button", { name: "Who can access" }));
     fireEvent.click(
-      screen.getByRole("option", { name: "Everyone in the organization" })
+      screen.getByRole("radio", { name: "Everyone in the organization" })
     );
 
     expect(
@@ -270,13 +265,12 @@ describe("BulkSkillSharingModal", () => {
     expect(
       screen.getByRole("button", { name: "Apply to 80 skills" })
     ).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Who can access" }));
     // Publishing is one-way: bulk cannot make skills private.
     expect(
-      screen.queryByRole("option", { name: "Invited people and groups" })
+      screen.queryByRole("radio", { name: "Only those invited" })
     ).not.toBeInTheDocument();
     fireEvent.click(
-      screen.getByRole("option", { name: "Everyone in the organization" })
+      screen.getByRole("radio", { name: "Everyone in the organization" })
     );
     expect(
       await screen.findByText("Publishing cannot be undone")
@@ -300,7 +294,7 @@ describe("BulkSkillSharingModal", () => {
         onSave={onSave}
       />
     );
-    await user.click(screen.getByRole("button", { name: "Installation" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Installation" }));
     expect(
       screen.getByRole("option", { name: /^Default access/ })
     ).toBeInTheDocument();
@@ -328,18 +322,16 @@ describe("BulkSkillSharingModal", () => {
         onSave={jest.fn()}
       />
     );
-    await user.click(screen.getByRole("button", { name: "Installation" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Installation" }));
     expect(screen.getByRole("option", { name: /^Available/ })).toBeVisible();
     expect(
       screen.queryByRole("option", { name: /^Not available/ })
     ).not.toBeInTheDocument();
     await user.keyboard("{Escape}");
-
-    await user.click(screen.getByRole("button", { name: "Who can access" }));
     fireEvent.click(
-      screen.getByRole("option", { name: "Everyone in the organization" })
+      screen.getByRole("radio", { name: "Everyone in the organization" })
     );
-    await user.click(screen.getByRole("button", { name: "Installation" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Installation" }));
     fireEvent.click(screen.getByRole("option", { name: /^Not available/ }));
     expect(
       await screen.findByText(HIDDEN_WARNING("2 of them are"))
@@ -475,9 +467,8 @@ describe("BulkSkillSharingModal", () => {
       onSave: jest.fn(),
     };
     const { rerender } = render(<BulkSkillSharingModal open {...props} />);
-    await user.click(screen.getByRole("button", { name: "Who can access" }));
     fireEvent.click(
-      screen.getByRole("option", { name: "Everyone in the organization" })
+      screen.getByRole("radio", { name: "Everyone in the organization" })
     );
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalled();
@@ -507,9 +498,8 @@ describe("BulkSkillSharingModal", () => {
     const { rerender } = render(
       <BulkSkillSharingModal items={owned(2)} {...props} />
     );
-    await user.click(screen.getByRole("button", { name: "Who can access" }));
     fireEvent.click(
-      screen.getByRole("option", { name: "Everyone in the organization" })
+      screen.getByRole("radio", { name: "Everyone in the organization" })
     );
     rerender(
       <BulkSkillSharingModal

@@ -170,11 +170,13 @@ Group or user restriction needs EE.
   (Available for a global manager, Off for a scoped one), and Required, for
   everyone and for each group, is off while one organization account signs
   in after Add. It uses the share dialogs' layout (`SharePeoplePicker`,
-  `ShareScopeRow`, `ShareAccessTable` in `web/src/sections/modals/`): one add
-  field for groups and users, the access for everyone as the general-access
-  row (Only those invited is Off; Anyone in your organization has an
-  Available or Required menu; read-only unless
-  `access_scope.can_set_company_access`), then one row for each group setting
+  `ShareScopeCards`, `ShareLevelField`, `ShareAccessTable` in
+  `web/src/sections/modals/`): the access for everyone as two scope cards
+  (`ShareScopeCards`: Only those invited is Off; with Anyone in your
+  organization, a `ShareLevelField` "For everyone" picks Available or
+  Required; read-only unless
+  `access_scope.can_set_company_access`), then one add field for groups and
+  users and one row for each group setting
   (a menu of Restricted, Available and Required, and Remove Access, which drops
   the setting) and each user grant (Remove Access only). The groups that
   `access_scope.group_ids` allows, from

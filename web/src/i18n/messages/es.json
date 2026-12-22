@@ -10514,7 +10514,7 @@
         "title": "Acceso",
         "description": "Quién de la organización puede conectar esta integración.",
         "select": "Acceso de {name}",
-        "availability": "Acceso a {name} para todos",
+        "everyoneLevel": "Para todos",
         "saved": "Se guardó el acceso de {name}.",
         "saveFailed": "No se pudo guardar el acceso.",
         "off": "Solo los grupos y usuarios que añada pueden conectarlo.",
@@ -11202,9 +11202,6 @@
             "label": "Propietario"
           }
         },
-        "publicPermissionMenu": {
-          "ariaLabel": "Cambiar el permiso de la organización"
-        },
         "row": {
           "updateAccess": {
             "ariaLabel": "Actualizar el acceso de {name}"
@@ -11240,6 +11237,9 @@
         "scopeDescription": {
           "private": "Solo las personas con acceso pueden usarlo.",
           "public": "Todos en la organización pueden usar este agente."
+        },
+        "organizationAccess": {
+          "title": "Todos en la organización"
         }
       },
       "viewer": {
@@ -13513,6 +13513,9 @@
           "trailingButton": {
             "tooltip": "Transferir propiedad"
           }
+        },
+        "generalAccess": {
+          "title": "Acceso general"
         }
       },
       "unsavedChanges": {
@@ -16876,7 +16879,7 @@
         },
         "installation": {
           "title": "Instalación",
-          "defaultShort": "Predeterminado ({policy})"
+          "description": "Elige cómo se instala esta habilidad para quienes tienen acceso."
         },
         "description": "Elige quién puede usar esta habilidad y cómo se instala.",
         "accessTitle": "Quién puede acceder",
@@ -16931,6 +16934,9 @@
           },
           "publishOff": {
             "description": "Un administrador desactivó la publicación en la organización. Pide a un administrador que publique este plugin."
+          },
+          "installation": {
+            "description": "Elige cómo se instala este plugin para todos los que tienen acceso."
           }
         },
         "groupsLoadFailed": "Onyx no pudo cargar tus grupos, así que no se pueden cambiar los accesos de grupo.",
@@ -17112,8 +17118,9 @@
       "shareTitle": "{count, plural, one {Actualizar acceso para # habilidad} other {Actualizar acceso para # habilidades}}",
       "shareDescription": "Aplica estos cambios a cada habilidad seleccionada. Los ajustes que no cambies conservan sus valores actuales.",
       "unchanged": "Mantener sin cambios",
-      "installUnchanged": "Instalación: sin cambios",
+      "keepDescription": "Cada uno mantiene su acceso actual.",
       "everyone": "Todos en la organización",
+      "everyoneDescription": "Todos pueden usarlos después de aplicar.",
       "addAccessDescription": "Añade estas personas y grupos a cada habilidad seleccionada. Las personas y grupos que indiques reciben el permiso elegido. El resto conserva su acceso actual.",
       "apply": "{count, plural, one {Aplicar a # habilidad} other {Aplicar a # habilidades}}",
       "moreActions": "Más acciones",

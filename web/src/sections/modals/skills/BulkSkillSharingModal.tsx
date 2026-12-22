@@ -36,7 +36,8 @@ import SharingOffNotice from "@/sections/modals/skills/SharingOffNotice";
 import { SharePeoplePicker } from "@/sections/modals/SharePeoplePicker";
 import {
   ShareAccessTable,
-  ShareScopeRow,
+  ShareLevelField,
+  ShareScopeCards,
 } from "@/sections/modals/ShareAccessTable";
 import { useSharePermissionOptions } from "@/sections/modals/shareAccessConstants";
 import type {
@@ -244,109 +245,8 @@ export default function BulkSkillSharingModal({
                 onRemoveUser={removeUser}
                 onRemoveGroup={removeGroup}
               />
-              <ShareScopeRow
-                icon={scope === "PUBLIC" ? SvgOrganization : SvgUsers}
-                scopeMenu={
-                  <SharePermissionMenu
-                    value={scope}
-                    onChange={setScope}
-                    ariaLabel={shareCopy("accessTitle")}
-                    disabled={saving || !canChangeOrgAccess}
-                    showTriggerIcon={false}
-                    width="fit"
-                    options={[
-                      {
-                        value: "KEEP",
-                        label: bulkCopy("unchanged"),
-                        icon: SvgUsers,
-                      },
-                      {
-                        value: "PUBLIC",
-                        label: bulkCopy("everyone"),
-                        icon: SvgOrganization,
-                      },
-                    ]}
-                    layout="row"
-                  />
-                }
-                accessMenu={
-                  isOrganizationManager ? (
-                    <SharePermissionMenu
-                      value={policy}
-                      onChange={(value) => {
-                        if (value === KEEP || isPolicyChoice(value))
-                          setPolicy(value);
-                      }}
-                      ariaLabel={shareCopy("installation.title")}
-                      disabled={saving}
-                      options={[
-                        {
-                          value: KEEP,
-                          label: bulkCopy("unchanged"),
-                          shortLabel: bulkCopy("installUnchanged"),
-                        },
-                        ...companyOptions.map((option) => ({
-                          value: option.value,
-                          label: option.title,
-                          description: option.description,
-                        })),
-                      ]}
-                      layout="row"
-                    />
-                  ) : undefined
-                }
-              />
-              {scope === "PUBLIC" && publishOff && (
-                <MessageCard
-                  variant="error"
-                  outerPadding={1}
-                  innerPadding={1}
-                  title={shareCopy("publishOff.title")}
-                  description={nounCopy("publishOff.description")}
-                />
-              )}
-              {hiddenCount === null && libraryDefaultError ? (
-                <MessageCard
-                  variant="error"
-                  outerPadding={1}
-                  innerPadding={1}
-                  title={defaultAccessCopy("loadFailed")}
-                  description={shareCopy("defaultAccessError.description")}
-                  rightChildren={
-                    <Button
-                      prominence="secondary"
-                      onClick={() => void refreshLibraryDefault()}
-                    >
-                      {defaultAccessCopy("retry")}
-                    </Button>
-                  }
-                />
-              ) : (
-                scope === "PUBLIC" &&
-                !publishOff &&
-                publishWarning && (
-                  <MessageCard
-                    variant="warning"
-                    outerPadding={1}
-                    innerPadding={1}
-                    title={bulkCopy("publishWarning.title")}
-                    description={
-                      hiddenCount === null
-                        ? shareCopy("loading.message")
-                        : hiddenCount > 0 &&
-                            publishWarning === "publishWarning.description"
-                          ? nounCopy("publishWarning.hiddenDescription", {
-                              count: hiddenCount,
-                            })
-                          : nounCopy(publishWarning)
-                    }
-                  />
-                )
-              )}
-
               {(userShares.length > 0 || groupShares.length > 0) && (
                 <>
-                  <Divider paddingParallel={0} paddingPerpendicular={0} />
                   <ShareAccessTable
                     label={shareCopy("peopleTitle")}
                     rows={[
@@ -409,6 +309,90 @@ export default function BulkSkillSharingModal({
               <Text as="p" font="secondary-body" color="text-03">
                 {nounCopy("addAccessDescription")}
               </Text>
+              <Divider paddingParallel={0} paddingPerpendicular={0} />
+              <ShareScopeCards
+                label={shareCopy("accessTitle")}
+                value={scope}
+                disabled={saving}
+                onChange={canChangeOrgAccess ? setScope : undefined}
+                options={[
+                  {
+                    value: "KEEP",
+                    title: bulkCopy("unchanged"),
+                    description: bulkCopy("keepDescription"),
+                    icon: SvgUsers,
+                  },
+                  {
+                    value: "PUBLIC",
+                    title: bulkCopy("everyone"),
+                    description: bulkCopy("everyoneDescription"),
+                    icon: SvgOrganization,
+                  },
+                ]}
+              />
+              {isOrganizationManager && (
+                <ShareLevelField
+                  title={shareCopy("installation.title")}
+                  value={policy}
+                  defaultOption={KEEP}
+                  disabled={saving}
+                  options={[
+                    { value: KEEP, title: bulkCopy("unchanged") },
+                    ...companyOptions,
+                  ]}
+                  onChange={(value) => {
+                    if (value === KEEP || isPolicyChoice(value))
+                      setPolicy(value);
+                  }}
+                />
+              )}
+              {scope === "PUBLIC" && publishOff && (
+                <MessageCard
+                  variant="error"
+                  outerPadding={1}
+                  innerPadding={1}
+                  title={shareCopy("publishOff.title")}
+                  description={nounCopy("publishOff.description")}
+                />
+              )}
+              {hiddenCount === null && libraryDefaultError ? (
+                <MessageCard
+                  variant="error"
+                  outerPadding={1}
+                  innerPadding={1}
+                  title={defaultAccessCopy("loadFailed")}
+                  description={shareCopy("defaultAccessError.description")}
+                  rightChildren={
+                    <Button
+                      prominence="secondary"
+                      onClick={() => void refreshLibraryDefault()}
+                    >
+                      {defaultAccessCopy("retry")}
+                    </Button>
+                  }
+                />
+              ) : (
+                scope === "PUBLIC" &&
+                !publishOff &&
+                publishWarning && (
+                  <MessageCard
+                    variant="warning"
+                    outerPadding={1}
+                    innerPadding={1}
+                    title={bulkCopy("publishWarning.title")}
+                    description={
+                      hiddenCount === null
+                        ? shareCopy("loading.message")
+                        : hiddenCount > 0 &&
+                            publishWarning === "publishWarning.description"
+                          ? nounCopy("publishWarning.hiddenDescription", {
+                              count: hiddenCount,
+                            })
+                          : nounCopy(publishWarning)
+                    }
+                  />
+                )
+              )}
             </Section>
           </Card>
         </Modal.Body>

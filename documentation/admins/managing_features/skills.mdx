@@ -216,7 +216,7 @@ Admins create Skills through the same personal creation flow as other users. Pub
     Review the name, description, rendered instructions, and supporting-file tree.
   </Step>
   <Step title="Choose who can use it">
-    Click **Edit sharing**. Add specific users or groups in the field at the top. Each one gets **Can use**, which you can change in its row. To publish to the organization, choose **Anyone in your organization** in the row below the field. Before you publish, the dialog tells you that you cannot undo it. Grant **Can edit** only to people who maintain the Skill. In the same row, the menu at the right sets how the Skill is installed for everyone with access.
+    Click **Edit sharing**. Add specific users or groups in the field at the top. Each one gets **Can use**, which you can change in its row. To publish to the organization, select the **Anyone in your organization** card under **General access**. Before you publish, the dialog tells you that you cannot undo it. Grant **Can edit** only to people who maintain the Skill. Under the cards, **Installation** sets how the Skill is installed for everyone with access.
 
     <img
       className="rounded-image"
@@ -317,12 +317,12 @@ A save on a published Skill does not reach the organization at once. The organiz
   Publish a Skill to the organization for broad use, and give **Can edit** to a small maintainer group.
 </Tip>
 
-A published Skill shows **Anyone in your organization** in the sharing dialog. It has no option to make it private again.
+A published Skill has the **Anyone in your organization** card selected in the sharing dialog. It has no option to make it private again.
 
 <img
   className="rounded-image"
   src="/assets/admins/skills/published_skill_sharing.webp"
-  alt="The sharing dialog of a published Skill shows Anyone in your organization with its installation setting"
+  alt="The sharing dialog of a published Skill with the Anyone in your organization card selected and its Installation setting"
 />
 
 If another published Skill has the same name, Onyx refuses the publish. Transferring a private Skill to a person who has a Skill with the same name is also refused. The **Share** dialog then asks for a different name for the Skill of the new owner. A transfer of all private Skills during a user delete is not refused. It gives the moved Skill the next free plugin name.
@@ -341,9 +341,9 @@ Admins set how a shared Skill is installed for everyone with access. Open the Sk
 
 **Not available** shows for a published Skill, for a Skill that you publish in the same save, and for a private Skill that already has it. A private Skill reaches only the people and groups that it is shared with, and they always get at least **Available**, so **Not available** has no effect on it.
 
-When a published Skill is **Not available**, from its own policy or from **Default Access**, the organization row of the Share dialog shows **Hidden from the organization**. Only the people and groups with access, and groups with a more open group setting, can use it. The row also shows this before you publish such a Skill. When you publish many Skills together and they need no review, the warning tells you how many of them stay hidden.
+When a published Skill is **Not available**, from its own policy or from **Default Access**, the **Anyone in your organization** card of the Share dialog shows **Hidden from the organization**. Only the people and groups with access, and groups with a more open group setting, can use it. The card also shows this before you publish such a Skill. When you publish many Skills together and they need no review, the warning tells you how many of them stay hidden.
 
-A publish moves a private Skill to the **Organization library**, so a Skill with no policy of its own then uses the **Default Access** of that library. If Onyx cannot load it, choose a policy in the install menu of the organization row, or try again.
+A publish moves a private Skill to the **Organization library**, so a Skill with no policy of its own then uses the **Default Access** of that library. If Onyx cannot load it, choose a policy under **Installation**, or try again.
 
 A policy of the Skill's own replaces **Default Access**. For example, with **Default Access** set to **Not available**, choose **Available** to show one Skill to every member. The policy follows the current audience; changing who can access the Skill does not reset it.
 
@@ -453,7 +453,7 @@ Do not transfer ownership to bots, service accounts, limited accounts, or inacti
   </Step>
 </Steps>
 
-Use **On by default** or **Required** in the install menu, which shows **Install: unchanged** until you choose, to deploy Skills to people with access. Users with the organization-wide `manage:plugins` permission can also select **Installation** in the **…** menu to set it for all selected Skills in one step. In the same **…** menu, **Delete** removes the selected Skills for everyone with access. Only a user with the organization-wide `manage:plugins` permission can delete a Skill that is published to the organization. The confirmation lists each selected Skill before it deletes them.
+Use **On by default** or **Required** under **Installation**, which shows **Keep unchanged** until you choose, to deploy Skills to people with access. Users with the organization-wide `manage:plugins` permission can also select **Installation** in the **…** menu to set it for all selected Skills in one step. In the same **…** menu, **Delete** removes the selected Skills for everyone with access. Only a user with the organization-wide `manage:plugins` permission can delete a Skill that is published to the organization. The confirmation lists each selected Skill before it deletes them.
 
 ### Set access during upload
 

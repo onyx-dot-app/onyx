@@ -10514,7 +10514,7 @@
         "title": "Accès",
         "description": "Qui dans l'organisation peut connecter cette intégration.",
         "select": "Accès de {name}",
-        "availability": "Accès à {name} pour tous",
+        "everyoneLevel": "Pour tout le monde",
         "saved": "Accès de {name} enregistré.",
         "saveFailed": "Impossible d'enregistrer l'accès.",
         "off": "Seuls les groupes et utilisateurs que vous ajoutez peuvent le connecter.",
@@ -11202,9 +11202,6 @@
             "label": "Propriétaire"
           }
         },
-        "publicPermissionMenu": {
-          "ariaLabel": "Changer l'autorisation de l'organisation"
-        },
         "row": {
           "updateAccess": {
             "ariaLabel": "Mettre à jour l'accès de {name}"
@@ -11240,6 +11237,9 @@
         "scopeDescription": {
           "private": "Seules les personnes ayant accès peuvent l’utiliser.",
           "public": "Tout le monde dans l’organisation peut utiliser cet agent."
+        },
+        "organizationAccess": {
+          "title": "Tout le monde dans l’organisation"
         }
       },
       "viewer": {
@@ -13513,6 +13513,9 @@
           "trailingButton": {
             "tooltip": "Transférer la propriété"
           }
+        },
+        "generalAccess": {
+          "title": "Accès général"
         }
       },
       "unsavedChanges": {
@@ -16876,7 +16879,7 @@
         },
         "installation": {
           "title": "Installation",
-          "defaultShort": "Par défaut ({policy})"
+          "description": "Choisissez comment cette compétence est installée pour les personnes ayant accès."
         },
         "description": "Choisissez qui peut utiliser cette compétence et comment elle est installée.",
         "accessTitle": "Qui peut accéder",
@@ -16931,6 +16934,9 @@
           },
           "publishOff": {
             "description": "Un administrateur a désactivé la publication dans l’organisation. Demandez à un administrateur de publier ce plugin."
+          },
+          "installation": {
+            "description": "Choisissez comment ce plugin est installé pour toutes les personnes qui y ont accès."
           }
         },
         "groupsLoadFailed": "Onyx n'a pas pu charger vos groupes, les partages de groupe ne peuvent donc pas changer.",
@@ -17112,8 +17118,9 @@
       "shareTitle": "{count, plural, one {Mettre à jour l’accès à # compétence} other {Mettre à jour l’accès à # compétences}}",
       "shareDescription": "Appliquez ces modifications à chaque compétence sélectionnée. Les paramètres non modifiés conservent leurs valeurs actuelles.",
       "unchanged": "Ne pas modifier",
-      "installUnchanged": "Installation : inchangée",
+      "keepDescription": "Chacun garde son accès actuel.",
       "everyone": "Tout le monde dans l’organisation",
+      "everyoneDescription": "Tout le monde peut les utiliser une fois appliqué.",
       "addAccessDescription": "Ajoutez ces personnes et groupes à chaque compétence sélectionnée. Les personnes et groupes indiqués reçoivent la permission choisie. Les autres conservent leur accès actuel.",
       "apply": "{count, plural, one {Appliquer à # compétence} other {Appliquer à # compétences}}",
       "moreActions": "Plus d’actions",

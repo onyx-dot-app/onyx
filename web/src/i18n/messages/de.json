@@ -10514,7 +10514,7 @@
         "title": "Zugriff",
         "description": "Wer in der Organisation diese Integration verbinden kann.",
         "select": "Zugriff von {name}",
-        "availability": "Zugriff auf {name} für alle",
+        "everyoneLevel": "Für alle",
         "saved": "Zugriff von {name} gespeichert.",
         "saveFailed": "Der Zugriff konnte nicht gespeichert werden.",
         "off": "Nur die Gruppen und Benutzer, die Sie hinzufügen, können es verbinden.",
@@ -11202,9 +11202,6 @@
             "label": "Eigentümer"
           }
         },
-        "publicPermissionMenu": {
-          "ariaLabel": "Organisationsberechtigung ändern"
-        },
         "row": {
           "updateAccess": {
             "ariaLabel": "Zugriff für {name} aktualisieren"
@@ -11240,6 +11237,9 @@
         "scopeDescription": {
           "private": "Nur Personen mit Zugriff können ihn verwenden.",
           "public": "Alle in der Organisation können diesen Agenten verwenden."
+        },
+        "organizationAccess": {
+          "title": "Alle in der Organisation"
         }
       },
       "viewer": {
@@ -13513,6 +13513,9 @@
           "trailingButton": {
             "tooltip": "Eigentum übertragen"
           }
+        },
+        "generalAccess": {
+          "title": "Allgemeiner Zugriff"
         }
       },
       "unsavedChanges": {
@@ -16876,7 +16879,7 @@
         },
         "installation": {
           "title": "Installation",
-          "defaultShort": "Standard ({policy})"
+          "description": "Wählen Sie, wie dieser Skill für alle Personen mit Zugriff installiert wird."
         },
         "description": "Wählen Sie, wer diesen Skill nutzen kann und wie er installiert wird.",
         "accessTitle": "Wer hat Zugriff",
@@ -16931,6 +16934,9 @@
           },
           "publishOff": {
             "description": "Ein Admin hat das Veröffentlichen in der Organisation deaktiviert. Bitten Sie einen Admin, dieses Plugin zu veröffentlichen."
+          },
+          "installation": {
+            "description": "Wählen Sie, wie dieses Plugin für alle mit Zugriff installiert wird."
           }
         },
         "groupsLoadFailed": "Onyx konnte Ihre Gruppen nicht laden, daher können Gruppenfreigaben nicht geändert werden.",
@@ -17112,8 +17118,9 @@
       "shareTitle": "{count, plural, one {Zugriff für # Skill aktualisieren} other {Zugriff für # Skills aktualisieren}}",
       "shareDescription": "Diese Änderungen auf jeden ausgewählten Skill anwenden. Nicht geänderte Einstellungen behalten ihre aktuellen Werte.",
       "unchanged": "Unverändert lassen",
-      "installUnchanged": "Installation: unverändert",
+      "keepDescription": "Jedes behält seinen aktuellen Zugriff.",
       "everyone": "Alle in der Organisation",
+      "everyoneDescription": "Nach dem Anwenden können alle sie verwenden.",
       "addAccessDescription": "Diese Personen und Gruppen zu jedem ausgewählten Skill hinzufügen. Aufgeführte Personen und Gruppen erhalten die gewählte Berechtigung. Alle anderen behalten ihren bisherigen Zugriff.",
       "apply": "{count, plural, one {Auf # Skill anwenden} other {Auf # Skills anwenden}}",
       "moreActions": "Weitere Aktionen",

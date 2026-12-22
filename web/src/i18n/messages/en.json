@@ -10514,7 +10514,7 @@
         "title": "Access",
         "description": "Who in the organization can connect this integration.",
         "select": "Access of {name}",
-        "availability": "Access of {name} for everyone",
+        "everyoneLevel": "For everyone",
         "saved": "Saved the access of {name}.",
         "saveFailed": "Could not save the access.",
         "off": "Only the groups and users you add can connect it.",
@@ -11202,9 +11202,6 @@
             "label": "Owner"
           }
         },
-        "publicPermissionMenu": {
-          "ariaLabel": "Change organization permission"
-        },
         "row": {
           "updateAccess": {
             "ariaLabel": "Update access for {name}"
@@ -11240,6 +11237,9 @@
         "scopeDescription": {
           "private": "Only the people with access can use it.",
           "public": "Everyone in the organization can use this agent."
+        },
+        "organizationAccess": {
+          "title": "Everyone in the organization"
         }
       },
       "viewer": {
@@ -13513,6 +13513,9 @@
           "trailingButton": {
             "tooltip": "Transfer Ownership"
           }
+        },
+        "generalAccess": {
+          "title": "General access"
         }
       },
       "unsavedChanges": {
@@ -16876,7 +16879,7 @@
         },
         "installation": {
           "title": "Installation",
-          "defaultShort": "Default ({policy})"
+          "description": "Choose how this skill is installed for everyone with access."
         },
         "description": "Choose who can use this skill and how it is installed.",
         "accessTitle": "Who can access",
@@ -16931,6 +16934,9 @@
           },
           "publishOff": {
             "description": "An admin turned off publishing to the organization. Ask an admin to publish this plugin."
+          },
+          "installation": {
+            "description": "Choose how this plugin is installed for everyone with access."
           }
         },
         "groupsLoadFailed": "Onyx could not load your groups, so group shares cannot change.",
@@ -17112,8 +17118,9 @@
       "shareTitle": "{count, plural, one {Update Access for # Skill} other {Update Access for # Skills}}",
       "shareDescription": "Apply these changes to every selected skill. Settings left unchanged keep their current values.",
       "unchanged": "Keep unchanged",
-      "installUnchanged": "Install: unchanged",
+      "keepDescription": "Each one keeps its current access.",
       "everyone": "Everyone in the organization",
+      "everyoneDescription": "Everyone can use them after you apply.",
       "addAccessDescription": "Add these people and groups to every selected skill. People and groups you list get the chosen permission. Everyone else keeps their current access.",
       "apply": "{count, plural, one {Apply to # skill} other {Apply to # skills}}",
       "moreActions": "More actions",

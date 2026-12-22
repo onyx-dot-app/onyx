@@ -17,7 +17,8 @@ import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Card, Divider, Modal, RowAction } from "@opal/components";
 import {
   ShareAccessTable,
-  ShareScopeRow,
+  ShareLevelField,
+  ShareScopeCards,
   type ShareAccessTableRow,
 } from "@/sections/modals/ShareAccessTable";
 import { SharePeoplePicker } from "@/sections/modals/SharePeoplePicker";
@@ -25,10 +26,7 @@ import {
   SharePermissionMenu,
   type SharePermissionMenuSection,
 } from "@/lib/permissions/components";
-import {
-  useSharePermissionOptions,
-  useShareScopeOptions,
-} from "@/sections/modals/shareAccessConstants";
+import { useSharePermissionOptions } from "@/sections/modals/shareAccessConstants";
 import {
   applyStagedShares,
   serializeDraftState,
@@ -75,7 +73,6 @@ import {
 import { escapeMarkdown, markdown } from "@opal/utils";
 import useUserSkills from "@/hooks/useUserSkills";
 import {
-  useInstallationPolicyCopy,
   useOrganizationLibraryDefault,
   usePolicyOptions,
   useSharingAllowed,
@@ -146,7 +143,6 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     "admin.skillPublishing.defaultAccess"
   );
   const permissionOptions = useSharePermissionOptions();
-  const scopeOptions = useShareScopeOptions();
   const { data: shareableUsersData } = useShareableUsers({
     includeApiKeys: true,
   });
@@ -306,7 +302,6 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     isPublishing &&
     installationPolicy === null &&
     libraryDefault === undefined;
-  const policyCopy = useInstallationPolicyCopy();
   const companyOptions = usePolicyOptions({
     levels: companyPolicyLevels(isPublic, installationPolicy),
     inherit: { scope: "skill", policy: defaultPolicy },
@@ -585,17 +580,6 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
       };
     }
 
-    // General access of a skill that is not published yet.
-    function publishingAccessDescription(): string | undefined {
-      if (staysPrivate) return t("share.privateDescription");
-      if (publishOutcomeUnknown)
-        return libraryDefaultError ? undefined : t("share.loading.message");
-      if (isHidden) return t(`${shareCopy}.hidden.description`);
-      return publishAction === "review"
-        ? t(`${shareCopy}.published.reviewDescription`)
-        : t(`${shareCopy}.published.draftDescription`);
-    }
-
     function publishWarningDescription(): string {
       if (publishAction === "review")
         return t(`${shareCopy}.publishWarning.reviewDescription`);
@@ -744,15 +728,23 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
       });
     }
 
-    const scopeIcon = isPublished
+    // A published skill cannot go private again.
+    const scopeEditable = !isPublished && canEditOrgVisibility;
+    // What the organization card means now: published, or what a publish
+    // would do.
+    const organizationDescription = isPublished
       ? isHidden
-        ? SvgEyeOff
-        : SvgOrganization
-      : staysPrivate
-        ? SvgLock
-        : isHidden
-          ? SvgEyeOff
-          : SvgOrganization;
+        ? t(`${shareCopy}.hidden.description`)
+        : t(`${shareCopy}.published.description`)
+      : isPublic && publishOutcomeUnknown && !libraryDefaultError
+        ? t("share.loading.message")
+        : publishAction === "off"
+          ? t(`${shareCopy}.publishOff.description`)
+          : isHidden
+            ? t(`${shareCopy}.hidden.description`)
+            : publishAction === "review"
+              ? t(`${shareCopy}.published.reviewDescription`)
+              : t(`${shareCopy}.published.draftDescription`);
 
     return (
       <Card padding={2}>
@@ -781,70 +773,75 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
             />
           )}
 
-          <ShareScopeRow
-            icon={scopeIcon}
-            scopeMenu={
-              <SharePermissionMenu
-                ariaLabel={t("share.scopeMenu.ariaLabel")}
-                disabled={isPublished || !canEditOrgVisibility}
-                onChange={(scope) => {
-                  setDraftState((currentDraftState) =>
-                    currentDraftState
-                      ? { ...currentDraftState, isPublic: scope === "PUBLIC" }
-                      : currentDraftState
-                  );
-                }}
-                options={scopeOptions}
-                showTriggerIcon={false}
-                width="fit"
-                value={effectiveState.isPublic ? "PUBLIC" : "PRIVATE"}
-                layout="row"
-              />
+          {groupsError && effectiveState.groupShares.length > 0 ? (
+            <MessageCard
+              variant="error"
+              role="alert"
+              outerPadding={1}
+              innerPadding={1}
+              title={t("share.groupsLoadFailed")}
+              rightChildren={
+                <Button
+                  prominence="secondary"
+                  onClick={() => void refreshShareableGroups()}
+                >
+                  {t("share.retry")}
+                </Button>
+              }
+            />
+          ) : canEditShares && groupSharesLocked ? (
+            <Text as="p" font="secondary-body" color="text-03">
+              {t("share.groupSharesLocked")}
+            </Text>
+          ) : null}
+          <ShareAccessTable label={t("share.peopleTitle")} rows={rows} />
+          <Divider paddingParallel={0} paddingPerpendicular={0} />
+          <ShareScopeCards
+            label={t("share.scopeMenu.ariaLabel")}
+            value={effectiveState.isPublic ? "PUBLIC" : "PRIVATE"}
+            disabled={saving}
+            onChange={
+              scopeEditable
+                ? (scope) =>
+                    setDraftState((currentDraftState) =>
+                      currentDraftState
+                        ? {
+                            ...currentDraftState,
+                            isPublic: scope === "PUBLIC",
+                          }
+                        : currentDraftState
+                    )
+                : undefined
             }
-            accessMenu={
-              // A manager sets how the skill is installed for everyone with
-              // access. Otherwise the organization can only use a public
-              // skill; editors are named users and groups.
-              isOrganizationManager ? (
-                <SharePermissionMenu
-                  ariaLabel={t("share.installation.title")}
-                  disabled={saving || !canEditShares}
-                  onChange={(value) => {
-                    if (isPolicyChoice(value))
-                      setInstallationPolicy(fromPolicyChoice(value));
-                  }}
-                  options={companyOptions.map((option) => ({
-                    value: option.value,
-                    label: option.title,
-                    // The full "Default access (…)" does not fit the column.
-                    shortLabel:
-                      option.value === INHERIT && defaultPolicy !== null
-                        ? t("share.installation.defaultShort", {
-                            policy: policyCopy.label(defaultPolicy),
-                          })
-                        : undefined,
-                    description: option.description,
-                  }))}
-                  value={toPolicyChoice(installationPolicy)}
-                  layout="row"
-                />
-              ) : isPublic ? (
-                <SharePermissionMenu
-                  disabled
-                  options={permissionOptions}
-                  value="VIEWER"
-                  layout="row"
-                />
-              ) : undefined
-            }
-            description={
-              isPublished
-                ? isHidden
-                  ? t(`${shareCopy}.hidden.description`)
-                  : t(`${shareCopy}.published.description`)
-                : publishingAccessDescription()
-            }
+            options={[
+              {
+                value: "PRIVATE",
+                title: tShare("scope.invitedOnly.label"),
+                description: t("share.privateDescription"),
+                icon: SvgLock,
+              },
+              {
+                value: "PUBLIC",
+                title: tShare("scope.organization.label"),
+                description: organizationDescription,
+                icon: isHidden ? SvgEyeOff : SvgOrganization,
+              },
+            ]}
           />
+          {isOrganizationManager && (
+            <ShareLevelField
+              title={t("share.installation.title")}
+              description={t(`${shareCopy}.installation.description`)}
+              value={toPolicyChoice(installationPolicy)}
+              defaultOption={INHERIT}
+              options={companyOptions}
+              disabled={saving || !canEditShares}
+              onChange={(value) => {
+                if (isPolicyChoice(value))
+                  setInstallationPolicy(fromPolicyChoice(value));
+              }}
+            />
+          )}
           {pendingVersion !== null && (
             <MessageCard
               variant="info"
@@ -923,30 +920,6 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
                 description={publishWarningDescription()}
               />
             )}
-          <Divider paddingParallel={0} paddingPerpendicular={0} />
-
-          {groupsError && effectiveState.groupShares.length > 0 ? (
-            <MessageCard
-              variant="error"
-              role="alert"
-              outerPadding={1}
-              innerPadding={1}
-              title={t("share.groupsLoadFailed")}
-              rightChildren={
-                <Button
-                  prominence="secondary"
-                  onClick={() => void refreshShareableGroups()}
-                >
-                  {t("share.retry")}
-                </Button>
-              }
-            />
-          ) : canEditShares && groupSharesLocked ? (
-            <Text as="p" font="secondary-body" color="text-03">
-              {t("share.groupSharesLocked")}
-            </Text>
-          ) : null}
-          <ShareAccessTable label={t("share.peopleTitle")} rows={rows} />
         </Section>
       </Card>
     );

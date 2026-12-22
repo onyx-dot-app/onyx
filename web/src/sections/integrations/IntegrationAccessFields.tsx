@@ -21,14 +21,11 @@ import {
 } from "@/lib/permissions/components";
 import {
   ShareAccessTable,
-  ShareScopeRow,
+  ShareLevelField,
+  ShareScopeCards,
   type ShareAccessTableRow,
 } from "@/sections/modals/ShareAccessTable";
 import { SharePeoplePicker } from "@/sections/modals/SharePeoplePicker";
-import {
-  type ShareScope,
-  useShareScopeOptions,
-} from "@/sections/modals/shareAccessConstants";
 import {
   setupPendingAfterAdd,
   type SignInDraft,
@@ -135,14 +132,9 @@ export default function IntegrationAccessFields({
     ? availabilityAfterAdd(policy, createSignIn)
     : policy;
   const canEdit = !disabled;
-  const scopeOptions = useShareScopeOptions();
   const organizationReason = policyOptionsOf((next) => ({
     policy: next,
   })).find((option) => option.value === "available")?.disabledReason;
-  const scopeReasons: Record<ShareScope, string | undefined> = {
-    PRIVATE: undefined,
-    PUBLIC: organizationReason,
-  };
 
   const rows: ShareAccessTableRow[] = [
     ...groups.rows.map((row): ShareAccessTableRow => {
@@ -250,50 +242,59 @@ export default function IntegrationAccessFields({
           onRemoveGroup={(groupId) => groups.onEdit(groupId, null)}
         />
       )}
-      <ShareScopeRow
-        icon={shownPolicy === "off" ? SvgLock : SvgOrganization}
-        scopeMenu={
-          // Off keeps the integration to the groups and users added here,
-          // as a share does.
-          <SharePermissionMenu
-            ariaLabel={name ? t("select", { name }) : t("title")}
-            disabled={disabled || !onPolicyChange}
-            onChange={(scope) => {
-              // Picking the scope it already has keeps Required.
-              if ((scope === "PRIVATE") === (shownPolicy === "off")) return;
-              onPolicyChange?.(scope === "PRIVATE" ? "off" : "available");
-            }}
-            options={scopeOptions.map((option) => ({
-              ...option,
-              disabledReason: scopeReasons[option.value],
-            }))}
-            showTriggerIcon={false}
-            width="fit"
-            value={shownPolicy === "off" ? "PRIVATE" : "PUBLIC"}
-            layout="row"
-          />
+      <ShareAccessTable label={t("title")} rows={rows} />
+      {(canAdd || rows.length > 0) && (
+        <Divider paddingParallel={0} paddingPerpendicular={0} />
+      )}
+      {/* Off keeps the integration to the groups and users added here, as
+          a share does. */}
+      <ShareScopeCards
+        label={name ? t("select", { name }) : t("title")}
+        value={shownPolicy === "off" ? "PRIVATE" : "PUBLIC"}
+        disabled={disabled}
+        onChange={
+          onPolicyChange
+            ? (scope) =>
+                onPolicyChange(scope === "PRIVATE" ? "off" : "available")
+            : undefined
         }
-        description={t(shownPolicy)}
-        accessMenu={
-          shownPolicy !== "off" ? (
-            <SharePermissionMenu
-              ariaLabel={t("availability", { name })}
-              disabled={disabled || !onPolicyChange}
-              onChange={(next) => onPolicyChange?.(next)}
-              options={policyOptionsOf((next) => ({ policy: next })).filter(
-                (option) => option.value !== "off"
-              )}
-              value={shownPolicy}
-              layout="row"
-            />
-          ) : undefined
-        }
+        options={[
+          {
+            value: "PRIVATE",
+            title: tShare("scope.invitedOnly.label"),
+            description: t("off"),
+            icon: SvgLock,
+          },
+          {
+            value: "PUBLIC",
+            title: tShare("scope.organization.label"),
+            description: t(
+              shownPolicy === "required" ? "required" : "available"
+            ),
+            icon: SvgOrganization,
+            disabledReason: organizationReason,
+          },
+        ]}
       />
-      {rows.length > 0 && (
-        <>
-          <Divider paddingParallel={0} paddingPerpendicular={0} />
-          <ShareAccessTable label={t("title")} rows={rows} />
-        </>
+      {shownPolicy !== "off" && (
+        <ShareLevelField
+          title={t("everyoneLevel")}
+          value={shownPolicy}
+          disabled={disabled || !onPolicyChange}
+          options={policyOptionsOf((next) => ({ policy: next }))
+            .filter((option) => option.value !== "off")
+            .map((option) => ({
+              value: option.value,
+              title: option.label,
+              description: option.description,
+              disabled: !!option.disabledReason,
+              tooltip: option.disabledReason,
+            }))}
+          onChange={(next) => {
+            const level = AVAILABILITIES.find((option) => option === next);
+            if (level) onPolicyChange?.(level);
+          }}
+        />
       )}
     </Section>
   );

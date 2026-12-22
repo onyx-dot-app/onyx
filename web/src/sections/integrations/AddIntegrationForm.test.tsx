@@ -243,46 +243,45 @@ const METHOD = copy.signIn.method.title;
 
 /** The sign-in method select, which shows the chosen method. */
 const SHARE = messages.chat.modals.share;
-/** A menu's open list carries its label too: match only the trigger. */
-const TRIGGER = { selector: ":not([role=listbox])" };
 
-/** The scope menu of Access: Only those invited (Restricted) or Anyone in
+/** The scope cards of Access: Only those invited (Restricted) or Anyone in
  * your organization. */
 const scopeOf = (name: string) => `Access of ${name}`;
-/** The level for everyone, beside the scope while it is not Restricted. */
-const levelOf = (name: string) => `Access of ${name} for everyone`;
+/** The level for everyone, under the cards while it is not Restricted. */
+const LEVEL = messages.admin.integrations.access.everyoneLevel;
+
+/** One scope card of Access. */
+function scopeCard(name: string, label: string): HTMLElement {
+  return within(
+    screen.getByRole("radiogroup", { name: scopeOf(name) })
+  ).getByRole("radio", { name: label });
+}
+
+const isPicked = (card: HTMLElement) =>
+  card.getAttribute("aria-checked") === "true";
 
 /** The access for everyone, as Restricted, Available or Required. */
 function accessValue(name: string): string {
-  if (
-    screen.getByLabelText(scopeOf(name), TRIGGER).textContent ===
-    SHARE.scope.invitedOnly.label
-  )
+  if (isPicked(scopeCard(name, SHARE.scope.invitedOnly.label)))
     return "Restricted";
-  return screen.getByLabelText(levelOf(name), TRIGGER).textContent ?? "";
+  return (screen.getByRole("combobox", { name: LEVEL }) as HTMLInputElement)
+    .value;
 }
 
-/** Sets the access for everyone through the scope and level menus. */
+/** Sets the access for everyone through the scope cards and the level. */
 async function setAccess(
   user: ReturnType<typeof setupUser>,
   name: string,
   value: "Restricted" | "Available" | "Required"
 ): Promise<void> {
   if (value === "Restricted") {
-    await user.click(screen.getByRole("button", { name: scopeOf(name) }));
-    await user.click(
-      screen.getByRole("option", { name: SHARE.scope.invitedOnly.label })
-    );
+    await user.click(scopeCard(name, SHARE.scope.invitedOnly.label));
     return;
   }
-  if (!screen.queryByRole("button", { name: levelOf(name) })) {
-    await user.click(screen.getByRole("button", { name: scopeOf(name) }));
-    await user.click(
-      screen.getByRole("option", { name: SHARE.scope.organization.label })
-    );
-  }
+  const organization = scopeCard(name, SHARE.scope.organization.label);
+  if (!isPicked(organization)) await user.click(organization);
   if (accessValue(name) === value) return;
-  await user.click(screen.getByRole("button", { name: levelOf(name) }));
+  await user.click(screen.getByRole("combobox", { name: LEVEL }));
   await user.click(
     screen.getByRole("option", { name: new RegExp(`^${value}`) })
   );
@@ -1246,7 +1245,7 @@ describe("MCP server", () => {
       "https://mcp.example.com/mcp"
     );
     await findRecommended();
-    const access = screen.getByRole("button", { name: scopeOf("Docs") });
+    const access = screen.getByRole("radiogroup", { name: scopeOf("Docs") });
     const advanced = screen.getByRole("region", { name: add.advanced });
     expect(
       access.compareDocumentPosition(advanced) &
@@ -3367,9 +3366,7 @@ describe("Review screen", () => {
     await chooseSignIn(user, "OAuth", "Organization");
     // The organization account connects after Add, so Add refuses Required.
     expect(accessValue("Docs Server")).toBe("Available");
-    await user.click(
-      screen.getByRole("button", { name: levelOf("Docs Server") })
-    );
+    await user.click(screen.getByRole("combobox", { name: LEVEL }));
     const required = screen.getByRole("option", { name: /^Required/ });
     expect(required).toHaveAttribute("aria-disabled", "true");
     await user.hover(required);
@@ -3493,11 +3490,11 @@ describe("Review screen", () => {
     const section = within(
       screen.getByRole("region", { name: copy.access.title })
     );
-    // The access for everyone reads as text, with no menu.
+    // The access for everyone reads as the picked card; the other is off.
     expect(accessValue("Docs Server")).toBe("Restricted");
     expect(
-      section.queryByRole("button", { name: scopeOf("Docs Server") })
-    ).toBeNull();
+      scopeCard("Docs Server", SHARE.scope.organization.label)
+    ).toHaveAttribute("aria-disabled", "true");
     await user.type(section.getByPlaceholderText(copy.access.add), "Sales");
     await user.click(await screen.findByRole("option", { name: /^Sales/ }));
     await user.type(section.getByPlaceholderText(copy.access.add), "ana");
@@ -3776,7 +3773,7 @@ describe("Review screen", () => {
     // The error shows in the Sign-in section, above Access.
     expect(
       error.compareDocumentPosition(
-        screen.getByLabelText(scopeOf("Pet Store"), TRIGGER)
+        screen.getByRole("radiogroup", { name: scopeOf("Pet Store") })
       ) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
     expect(

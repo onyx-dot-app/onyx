@@ -40,9 +40,6 @@ export interface SharePermissionMenuProps<T extends string> {
   /** `"row"` renders a full-width `RowAction` for a table cell: a
       chevron trigger when it can change, static text when it cannot. */
   layout?: "inline" | "row";
-  /** With `layout="row"`: `"fit"` hugs the label, so the chevron sits right
-   * after it. @default "full" */
-  width?: "fit" | "full";
   /** A second titled choice in the same menu, such as a group's install
       setting, with its own selected value. */
   section?: SharePermissionMenuSection;
@@ -74,7 +71,6 @@ export default function SharePermissionMenu<T extends string>({
   showTriggerIcon = true,
   ariaLabel,
   layout = "inline",
-  width = "full",
   section,
 }: SharePermissionMenuProps<T>) {
   const t = useTranslations("chat.modals.share");
@@ -94,7 +90,7 @@ export default function SharePermissionMenu<T extends string>({
   if (disabled || (!onChange && !onRemove && !section)) {
     if (layout === "row") {
       return (
-        <RowAction aria-label={ariaLabel} icon={triggerIcon} width={width}>
+        <RowAction aria-label={ariaLabel} icon={triggerIcon}>
           {label}
         </RowAction>
       );
@@ -167,12 +163,7 @@ export default function SharePermissionMenu<T extends string>({
     <Dropdown width={menuWidth}>
       <Dropdown.Trigger asChild>
         {layout === "row" ? (
-          <RowAction
-            chevron
-            aria-label={ariaLabel}
-            icon={triggerIcon}
-            width={width}
-          >
+          <RowAction chevron aria-label={ariaLabel} icon={triggerIcon}>
             {label}
           </RowAction>
         ) : (

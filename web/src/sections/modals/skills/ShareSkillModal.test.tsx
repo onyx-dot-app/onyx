@@ -69,7 +69,7 @@ jest.mock("@/lib/skills/api", () => ({
 
 async function pickCompanySetting(name: RegExp) {
   await setupUser().click(
-    await screen.findByRole("button", { name: "Installation" })
+    await screen.findByRole("combobox", { name: "Installation" })
   );
   fireEvent.click(await screen.findByRole("option", { name }));
 }
@@ -558,8 +558,8 @@ describe("ShareSkillModal", () => {
       />
     );
     expect(
-      await screen.findByRole("button", { name: "Change sharing scope" })
-    ).toBeEnabled();
+      await screen.findByRole("radio", { name: "Anyone in your organization" })
+    ).not.toHaveAttribute("aria-disabled", "true");
   });
 
   it("shows a published skill as Organization with no way to make it private", async () => {
@@ -585,8 +585,8 @@ describe("ShareSkillModal", () => {
       )
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Change sharing scope" })
-    ).not.toBeInTheDocument();
+      screen.getByRole("radio", { name: "Only those invited" })
+    ).toHaveAttribute("aria-disabled", "true");
     expect(
       screen.queryByText("Publishing cannot be undone")
     ).not.toBeInTheDocument();
@@ -607,14 +607,12 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    await user.click(
-      await screen.findByRole("button", { name: "Change sharing scope" })
-    );
+    await screen.findByRole("radiogroup", { name: "Change sharing scope" });
     expect(
       screen.queryByText("Publishing cannot be undone")
     ).not.toBeInTheDocument();
     fireEvent.click(
-      screen.getByRole("option", { name: "Anyone in your organization" })
+      screen.getByRole("radio", { name: "Anyone in your organization" })
     );
     expect(
       await screen.findByText("Publishing cannot be undone")
@@ -661,7 +659,7 @@ describe("ShareSkillModal", () => {
       />
     );
     await user.click(
-      await screen.findByRole("button", { name: "Installation" })
+      await screen.findByRole("combobox", { name: "Installation" })
     );
     expect(
       await screen.findByRole("option", { name: /^Available/ })
@@ -671,16 +669,14 @@ describe("ShareSkillModal", () => {
     ).not.toBeInTheDocument();
     await user.keyboard("{Escape}");
 
-    await user.click(
-      screen.getByRole("button", { name: "Change sharing scope" })
-    );
+    await screen.findByRole("radiogroup", { name: "Change sharing scope" });
     fireEvent.click(
-      screen.getByRole("option", { name: "Anyone in your organization" })
+      screen.getByRole("radio", { name: "Anyone in your organization" })
     );
     await pickCompanySetting(/^Not available/);
-    expect(
-      screen.getByRole("button", { name: "Installation" })
-    ).toHaveTextContent(/^Not available$/);
+    expect(screen.getByRole("combobox", { name: "Installation" })).toHaveValue(
+      "Not available"
+    );
   });
 
   it("keeps a stored Not available on a private skill visible", async () => {
@@ -702,8 +698,8 @@ describe("ShareSkillModal", () => {
       />
     );
     expect(
-      await screen.findByRole("button", { name: "Installation" })
-    ).toHaveTextContent(/^Not available$/);
+      await screen.findByRole("combobox", { name: "Installation" })
+    ).toHaveValue("Not available");
     expect(
       screen.getByText("Only the people with access can use it.")
     ).toBeInTheDocument();
@@ -796,13 +792,11 @@ describe("ShareSkillModal", () => {
       />
     );
     expect(
-      await screen.findByRole("button", { name: "Installation" })
-    ).toHaveTextContent("Default (Available)");
-    await user.click(
-      screen.getByRole("button", { name: "Change sharing scope" })
-    );
+      await screen.findByRole("combobox", { name: "Installation" })
+    ).toHaveValue("Default access (Available)");
+    await screen.findByRole("radiogroup", { name: "Change sharing scope" });
     fireEvent.click(
-      screen.getByRole("option", { name: "Anyone in your organization" })
+      screen.getByRole("radio", { name: "Anyone in your organization" })
     );
     expect(
       await screen.findByText(
@@ -814,9 +808,9 @@ describe("ShareSkillModal", () => {
         "You cannot make this skill private again. Only an organization-wide skill manager can delete it."
       )
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Installation" })
-    ).toHaveTextContent("Default (Not available)");
+    expect(screen.getByRole("combobox", { name: "Installation" })).toHaveValue(
+      "Default access (Not available)"
+    );
 
     await pickCompanySetting(/^Available/);
     expect(
@@ -852,11 +846,9 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    await user.click(
-      await screen.findByRole("button", { name: "Change sharing scope" })
-    );
+    await screen.findByRole("radiogroup", { name: "Change sharing scope" });
     fireEvent.click(
-      screen.getByRole("option", { name: "Anyone in your organization" })
+      screen.getByRole("radio", { name: "Anyone in your organization" })
     );
     expect(
       await screen.findAllByText("Loading sharing details...")
@@ -897,11 +889,9 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    await user.click(
-      await screen.findByRole("button", { name: "Change sharing scope" })
-    );
+    await screen.findByRole("radiogroup", { name: "Change sharing scope" });
     fireEvent.click(
-      screen.getByRole("option", { name: "Anyone in your organization" })
+      screen.getByRole("radio", { name: "Anyone in your organization" })
     );
     expect(
       await screen.findByText("Could not load Default Access.")
@@ -995,11 +985,9 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    await user.click(
-      await screen.findByRole("button", { name: "Change sharing scope" })
-    );
+    await screen.findByRole("radiogroup", { name: "Change sharing scope" });
     fireEvent.click(
-      screen.getByRole("option", { name: "Anyone in your organization" })
+      screen.getByRole("radio", { name: "Anyone in your organization" })
     );
     expect(
       await screen.findByText(/stays private until an admin approves/)
@@ -1065,11 +1053,9 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    await user.click(
-      await screen.findByRole("button", { name: "Change sharing scope" })
-    );
+    await screen.findByRole("radiogroup", { name: "Change sharing scope" });
     fireEvent.click(
-      screen.getByRole("option", { name: "Anyone in your organization" })
+      screen.getByRole("radio", { name: "Anyone in your organization" })
     );
     expect(
       await screen.findByText("Publishing cannot be undone")
@@ -1099,11 +1085,9 @@ describe("ShareSkillModal", () => {
         onSaved={jest.fn()}
       />
     );
-    await user.click(
-      await screen.findByRole("button", { name: "Change sharing scope" })
-    );
+    await screen.findByRole("radiogroup", { name: "Change sharing scope" });
     fireEvent.click(
-      screen.getByRole("option", { name: "Anyone in your organization" })
+      screen.getByRole("radio", { name: "Anyone in your organization" })
     );
     expect(
       await screen.findByText("Publishing is turned off")
@@ -1233,7 +1217,7 @@ describe("ShareSkillModal", () => {
       />
     );
     expect(
-      await screen.findByRole("button", { name: "Installation" })
+      await screen.findByRole("combobox", { name: "Installation" })
     ).toBeInTheDocument();
     expect(
       screen.getByRole("table", { name: "People with access" })
@@ -1267,8 +1251,8 @@ describe("ShareSkillModal", () => {
       />
     );
     expect(
-      await screen.findByRole("button", { name: "Installation" })
-    ).toHaveTextContent("Default (Not available)");
+      await screen.findByRole("combobox", { name: "Installation" })
+    ).toHaveValue("Default access (Not available)");
     await pickCompanySetting(/^Available/);
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>

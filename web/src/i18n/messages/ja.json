@@ -10514,7 +10514,7 @@
         "title": "アクセス",
         "description": "組織内でこの連携を接続できるユーザー。",
         "select": "{name} のアクセス",
-        "availability": "全員に対する {name} のアクセス",
+        "everyoneLevel": "全員",
         "saved": "{name} のアクセスを保存しました。",
         "saveFailed": "アクセスを保存できませんでした。",
         "off": "追加したグループとユーザーだけが接続できます。",
@@ -11202,9 +11202,6 @@
             "label": "オーナー"
           }
         },
-        "publicPermissionMenu": {
-          "ariaLabel": "組織の権限を変更"
-        },
         "row": {
           "updateAccess": {
             "ariaLabel": "{name} のアクセス権を更新"
@@ -11240,6 +11237,9 @@
         "scopeDescription": {
           "private": "アクセス権のあるユーザーだけが使用できます。",
           "public": "組織の全員がこのエージェントを使用できます。"
+        },
+        "organizationAccess": {
+          "title": "組織の全員"
         }
       },
       "viewer": {
@@ -13513,6 +13513,9 @@
           "trailingButton": {
             "tooltip": "所有権を譲渡"
           }
+        },
+        "generalAccess": {
+          "title": "一般アクセス"
         }
       },
       "unsavedChanges": {
@@ -16876,7 +16879,7 @@
         },
         "installation": {
           "title": "インストール",
-          "defaultShort": "デフォルト ({policy})"
+          "description": "アクセス権を持つ全員に対するスキルのインストール方法を選択します。"
         },
         "description": "このスキルを使用できるユーザーとインストール方法を選択します。",
         "accessTitle": "アクセス範囲",
@@ -16931,6 +16934,9 @@
           },
           "publishOff": {
             "description": "管理者が組織への公開をオフにしました。このプラグインの公開を管理者に依頼してください。"
+          },
+          "installation": {
+            "description": "アクセス権を持つすべての人に対するこのプラグインのインストール方法を選択します。"
           }
         },
         "groupsLoadFailed": "Onyx がグループを読み込めなかったため、グループの共有を変更できません。",
@@ -17112,8 +17118,9 @@
       "shareTitle": "{count, plural, one {# 件のスキルのアクセス権を更新} other {# 件のスキルのアクセス権を更新}}",
       "shareDescription": "選択したすべてのスキルに変更を適用します。変更しない設定は現在の値を維持します。",
       "unchanged": "変更しない",
-      "installUnchanged": "インストール: 変更なし",
+      "keepDescription": "それぞれ現在のアクセスを維持します。",
       "everyone": "組織内の全員",
+      "everyoneDescription": "適用後、全員が使用できます。",
       "addAccessDescription": "選択したすべてのスキルに、これらのユーザーとグループを追加します。指定したユーザーとグループには選択した権限が設定されます。それ以外のユーザーの現在のアクセス権は変わりません。",
       "apply": "{count, plural, one {# 件のスキルに適用} other {# 件のスキルに適用}}",
       "moreActions": "その他の操作",

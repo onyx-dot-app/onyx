@@ -1,36 +1,32 @@
 "use client";
 
-import { Card, IconContainer, Table, Text } from "@opal/components";
+import { useTranslations } from "next-intl";
+import {
+  InputSingleSelect,
+  SelectCard,
+  Table,
+  type SelectOption,
+  type TableColumn,
+} from "@opal/components";
 import { useScreenSize } from "@opal/hooks";
-import type { TableColumn } from "@opal/components";
-import { Content, Section } from "@opal/layouts";
+import SvgCheck from "@opal/icons/check";
+import {
+  Content,
+  ContentAction,
+  InputHorizontal,
+  Section,
+} from "@opal/layouts";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 
-/** px per rem, to turn a px width into `Section`'s rem width. */
-const PX_PER_REM = 16;
-
-/** The Opal table cell's horizontal padding, per side (`px-1`). */
-const TABLE_CELL_PADDING_PX = 4;
-
 /**
- * The access column's fixed width, shared by the general-access row and the
- * people table. Wide enough for the longest label ("Ansehen & Chatten") with
- * its icon and chevron; narrower on a phone, so the name keeps some room.
+ * The access column's fixed width. Wide enough for the longest label
+ * ("Ansehen & Chatten") with its icon and chevron; narrower on a phone, so
+ * the name keeps some room.
  */
 function useAccessColumnWidth(): number {
   const { isMobile } = useScreenSize();
   return isMobile ? 140 : 200;
 }
-
-/** General-access row padding, a spacing step: 4px, the people rows' inset. */
-const SCOPE_ROW_PADDING = 1;
-
-/**
- * Padding around the scope icon, a spacing step: 8px around its 20px box
- * makes a 36px slot, a RowAction's height, so the glyph sits where the
- * people rows' icons do.
- */
-const SCOPE_ICON_PADDING = 2;
 
 /** One row of the people table: an owner, a share, or a fixed group. */
 export interface ShareAccessTableRow {
@@ -102,71 +98,140 @@ export function ShareAccessTable({ label, rows }: ShareAccessTableProps) {
   );
 }
 
-export interface ShareScopeRowProps {
+export interface ShareScopeOption<T extends string> {
+  value: T;
+  title: string;
+  description: string | RichStr;
   icon: IconFunctionComponent;
-  /** The scope menu (`SharePermissionMenu` with `layout="row"`). */
-  scopeMenu: React.ReactNode;
-  /** The organization's access level. Left out while only invited people
-   * have access, since no level applies then. */
-  accessMenu?: React.ReactNode;
-  /** What the scope means, under the scope menu. */
-  description?: string | RichStr;
+  /** Why the card cannot be picked now. It shows in place of the
+   * description. */
+  disabledReason?: string;
+}
+
+export interface ShareScopeCardsProps<T extends string> {
+  /** The accessible name of the group of cards. */
+  label: string;
+  value: T;
+  options: ShareScopeOption<T>[];
+  /** Left out, the cards are read-only. */
+  onChange?: (value: T) => void;
+  disabled?: boolean;
 }
 
 /**
- * The general-access row. It mirrors a people row, so its icon, scope label
- * and access menu line up with the table below it.
+ * Who can use the item: one card per scope, as in the Share Chat dialog. The
+ * picked card is filled and checked.
  */
-export function ShareScopeRow({
-  icon,
-  scopeMenu,
-  accessMenu,
-  description,
-}: ShareScopeRowProps) {
-  const { isMobile } = useScreenSize();
-  // The access menu's width: the column less its cell padding.
-  const accessMenuWidth = useAccessColumnWidth() - 2 * TABLE_CELL_PADDING_PX;
+export function ShareScopeCards<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  disabled = false,
+}: ShareScopeCardsProps<T>) {
+  const t = useTranslations("chat.modals.share");
   return (
-    <Card padding={SCOPE_ROW_PADDING} color="background-tint-01">
+    <Section gap={1} height="auto" alignItems="stretch">
+      <Content font="main-ui-action" title={t("generalAccess.title")} />
       <Section
+        role="radiogroup"
+        aria-label={label}
         flexDirection="row"
-        justifyContent="start"
-        alignItems="start"
-        gap={0}
+        alignItems="stretch"
+        gap={2}
         height="auto"
+        wrap
       >
-        <Section width="fit" height="auto" padding={SCOPE_ICON_PADDING}>
-          <IconContainer icon={icon} />
-        </Section>
-        <Section
-          height="auto"
-          alignItems="start"
-          gap={0}
-          className="min-w-0 flex-1"
-        >
-          {scopeMenu}
-          {description && (
-            // The menu's own inset, so the text starts under its label.
-            <Section height="auto" padding={[0, 2, 2, 2]} alignItems="start">
-              <Text as="p" font="secondary-body" color="text-03">
-                {description}
-              </Text>
+        {options.map((option) => {
+          const selected = option.value === value;
+          const locked =
+            disabled || !onChange || (!!option.disabledReason && !selected);
+          return (
+            <Section
+              key={option.value}
+              grow={1}
+              basis={14}
+              height="auto"
+              alignItems="stretch"
+            >
+              <SelectCard
+                role="radio"
+                aria-checked={selected}
+                aria-label={option.title}
+                state={selected ? "filled" : "empty"}
+                disabled={locked && !selected}
+                padding={1}
+                rounding={2}
+                height="full"
+                onClick={
+                  locked || selected
+                    ? undefined
+                    : () => onChange?.(option.value)
+                }
+              >
+                <ContentAction
+                  font="main-ui-action"
+                  icon={option.icon}
+                  title={option.title}
+                  description={option.disabledReason ?? option.description}
+                  padding={0}
+                  color="interactive"
+                  rightChildren={
+                    selected ? (
+                      <SvgCheck
+                        size={16}
+                        className="shrink-0 stroke-action-selection-05"
+                      />
+                    ) : undefined
+                  }
+                />
+              </SelectCard>
             </Section>
-          )}
-          {/* A phone has no room beside the scope: the menu goes below. */}
-          {isMobile && accessMenu}
-        </Section>
-        {!isMobile && accessMenu && (
-          <Section
-            width={accessMenuWidth / PX_PER_REM}
-            height="auto"
-            // ms-1 keeps the two menus apart; the right edge stays put
-            className="ms-1 shrink-0"
-          >
-            {accessMenu}
-          </Section>
-        )}
+          );
+        })}
       </Section>
-    </Card>
+    </Section>
+  );
+}
+
+export interface ShareLevelFieldProps {
+  title: string;
+  description?: string;
+  value: string;
+  options: SelectOption[];
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  /** The option that means "no setting of its own". */
+  defaultOption?: string;
+}
+
+/** The level for everyone the scope reaches, such as the install setting,
+ * as a labelled field under the scope cards. */
+export function ShareLevelField({
+  title,
+  description,
+  value,
+  options,
+  onChange,
+  disabled = false,
+  defaultOption,
+}: ShareLevelFieldProps) {
+  return (
+    <InputHorizontal
+      title={title}
+      description={description}
+      responsive
+      fillInput
+      center
+    >
+      <InputSingleSelect
+        placeholder={title}
+        value={value}
+        defaultOption={defaultOption}
+        options={options}
+        disabled={disabled}
+        onValueChange={onChange}
+      />
+    </InputHorizontal>
   );
 }

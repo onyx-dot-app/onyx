@@ -10514,7 +10514,7 @@
         "title": "액세스",
         "description": "조직에서 이 통합을 연결할 수 있는 사람.",
         "select": "{name}의 액세스",
-        "availability": "모두를 위한 {name} 액세스",
+        "everyoneLevel": "모두",
         "saved": "{name}의 액세스를 저장했습니다.",
         "saveFailed": "액세스를 저장할 수 없습니다.",
         "off": "추가한 그룹과 사용자만 연결할 수 있습니다.",
@@ -11202,9 +11202,6 @@
             "label": "소유자"
           }
         },
-        "publicPermissionMenu": {
-          "ariaLabel": "조직 권한 변경"
-        },
         "row": {
           "updateAccess": {
             "ariaLabel": "{name}의 액세스 권한 업데이트"
@@ -11240,6 +11237,9 @@
         "scopeDescription": {
           "private": "액세스 권한이 있는 사용자만 사용할 수 있습니다.",
           "public": "조직의 모든 사용자가 이 에이전트를 사용할 수 있습니다."
+        },
+        "organizationAccess": {
+          "title": "조직의 모든 사용자"
         }
       },
       "viewer": {
@@ -13513,6 +13513,9 @@
           "trailingButton": {
             "tooltip": "소유권 이전"
           }
+        },
+        "generalAccess": {
+          "title": "일반 액세스"
         }
       },
       "unsavedChanges": {
@@ -16876,7 +16879,7 @@
         },
         "installation": {
           "title": "설치",
-          "defaultShort": "기본값 ({policy})"
+          "description": "액세스 권한이 있는 모든 사용자의 스킬 설치 방법을 선택하세요."
         },
         "description": "이 스킬을 사용할 수 있는 사용자와 설치 방법을 선택하세요.",
         "accessTitle": "액세스 범위",
@@ -16931,6 +16934,9 @@
           },
           "publishOff": {
             "description": "관리자가 조직 게시를 껐습니다. 관리자에게 이 플러그인 게시를 요청하세요."
+          },
+          "installation": {
+            "description": "액세스 권한이 있는 모든 사용자에게 이 플러그인을 설치하는 방식을 선택하세요."
           }
         },
         "groupsLoadFailed": "Onyx가 그룹을 불러오지 못해 그룹 공유를 변경할 수 없습니다.",
@@ -17112,8 +17118,9 @@
       "shareTitle": "{count, plural, one {스킬 #개의 액세스 업데이트} other {스킬 #개의 액세스 업데이트}}",
       "shareDescription": "선택한 모든 스킬에 변경 사항을 적용합니다. 변경하지 않은 설정은 현재 값을 유지합니다.",
       "unchanged": "변경하지 않음",
-      "installUnchanged": "설치: 변경 없음",
+      "keepDescription": "각 항목이 현재 액세스를 유지합니다.",
       "everyone": "조직의 모든 사용자",
+      "everyoneDescription": "적용하면 모든 사용자가 사용할 수 있습니다.",
       "addAccessDescription": "선택한 모든 스킬에 이 사용자와 그룹을 추가합니다. 지정한 사용자와 그룹에는 선택한 권한이 적용됩니다. 그 외 사용자는 현재 액세스 권한을 유지합니다.",
       "apply": "{count, plural, one {스킬 #개에 적용} other {스킬 #개에 적용}}",
       "moreActions": "추가 작업",
