@@ -45,24 +45,6 @@ def mock_fetch_all_existing_docs_ids_fn() -> MagicMock:
     return MagicMock(return_value=[])
 
 
-def test_jira_permission_sync(
-    mock_source_operations: MagicMock,
-    mock_jira_cc_pair: MagicMock,
-    mock_fetch_all_existing_docs_fn: MagicMock,
-    mock_fetch_all_existing_docs_ids_fn: MagicMock,
-) -> None:
-    with patch(
-        "onyx.connectors.jira.connector.JiraSourceOperations",
-        return_value=mock_source_operations,
-    ):
-        for doc in jira_doc_sync(
-            cc_pair=mock_jira_cc_pair,
-            fetch_all_existing_docs_fn=mock_fetch_all_existing_docs_fn,
-            fetch_all_existing_docs_ids_fn=mock_fetch_all_existing_docs_ids_fn,
-        ):
-            print(doc)
-
-
 def test_jira_doc_sync_passes_indexing_start(
     jira_connector: JiraConnector,
     mock_source_operations: MagicMock,

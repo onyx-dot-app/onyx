@@ -136,7 +136,7 @@ class TestChannelQueryFilterBuilding:
 
     def test_invalid_entities(self) -> None:
         """Test with invalid entities"""
-        entities = {"invalid_field": "value"}
+        entities = {"search_all_channels": False, "channels": ["general", ""]}
 
         filter_str = build_channel_query_filter(entities)
 
