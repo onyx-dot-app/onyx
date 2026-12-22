@@ -1,7 +1,7 @@
+import type { PersonaAvatarRequest } from "@onyx-ai/shared/api";
 import {
   AgentUpsertParameters,
   AgentUpsertRequest,
-  FullAgent,
   PersonaSharePermission,
 } from "@/lib/agents/types";
 
@@ -89,43 +89,20 @@ export type AgentAvatarChange =
   | { uploaded_image_id: null; icon_name: string | null };
 
 /**
- * Saves a new avatar through the agent update route, which takes the whole
- * agent: every other field goes back as saved, as the editor sends it.
- * Sharing is left out, so the save does not change it. Throws on failure.
+ * Saves a new avatar through its own route, which changes nothing else: the
+ * agent as the viewer reads it can lack fields, such as a model the viewer
+ * cannot use, that a whole-agent save would clear. Throws on failure.
  */
 export async function updateAgentAvatar(
-  agent: FullAgent,
+  agentId: number,
   avatar: AgentAvatarChange
 ): Promise<void> {
-  const res = await updateAgent(agent.id, {
-    name: agent.name,
-    description: agent.description,
-    system_prompt: agent.system_prompt ?? "",
-    replace_base_system_prompt: agent.replace_base_system_prompt,
-    task_prompt: agent.task_prompt ?? "",
-    datetime_aware: agent.datetime_aware,
-    document_set_ids: agent.document_sets.map((set) => set.id),
-    default_model_configuration_id:
-      agent.default_model_configuration_id ?? null,
-    starter_messages: agent.starter_messages,
-    tool_ids: agent.tools.map((tool) => tool.id),
-    integrations: agent.integrations.map(
-      ({ integration_id, action_settings }) => ({
-        integration_id,
-        action_settings,
-      })
-    ),
-    search_start_date: agent.search_start_date
-      ? new Date(agent.search_start_date)
-      : null,
-    is_featured: agent.is_featured,
-    label_ids: agent.labels?.map((label) => label.id) ?? null,
-    user_file_ids: agent.user_file_ids,
-    hierarchy_node_ids: agent.hierarchy_nodes?.map((node) => node.id) ?? [],
-    document_ids: agent.attached_documents?.map((doc) => doc.id) ?? [],
-    uploaded_image_id: avatar.uploaded_image_id,
-    icon_name: avatar.icon_name,
-    remove_image: avatar.uploaded_image_id === null,
+  const body: PersonaAvatarRequest = avatar;
+  const res = await fetch(`/api/persona/${agentId}/avatar`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    credentials: "include",
   });
   if (!res.ok) {
     throw new Error(await parseErrorDetail(res, "Failed to save the avatar"));

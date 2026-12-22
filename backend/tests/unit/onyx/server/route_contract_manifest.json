@@ -427,6 +427,7 @@
   "PATCH /manage/credential/{credential_id}": "basic",
   "PATCH /paste-as-tile": "basic",
   "PATCH /persona/{persona_id}": "basic",
+  "PATCH /persona/{persona_id}/avatar": "basic",
   "PATCH /persona/{persona_id}/public": "basic",
   "PATCH /persona/{persona_id}/share": "basic",
   "PATCH /plugins/{plugin_id}": "basic",

@@ -106,8 +106,9 @@ adds group shares, group ownership and per-agent usage stats.
   (`/app?agentId=<id>`) with copy buttons, and the avatar before the title.
   An editor clicks the avatar to open the editor's avatar list
   (`web/src/sections/agents/AgentAvatarPicker.tsx`); a pick saves at once
-  through `lib/agents/svc.ts:updateAgentAvatar`, which resends the whole agent
-  as saved, because `PATCH /persona/{id}` takes the whole agent. The editor
+  through `lib/agents/svc.ts:updateAgentAvatar` and its own route
+  `PATCH /persona/{id}/avatar`: a whole-agent save would clear fields the
+  viewer cannot read, such as a model they cannot use. The editor
   (`web/src/views/AgentEditorPage/page.tsx`) renders in place at `/new` and
   `/<id>/edit`; a save opens the agent's page. The tab's layout
   stays mounted across agents, so the editor is keyed by agent id: without the

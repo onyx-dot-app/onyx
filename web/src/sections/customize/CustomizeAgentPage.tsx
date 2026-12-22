@@ -15,6 +15,7 @@ import {
 } from "@/lib/agents/svc";
 import type { FullAgent } from "@/lib/agents/types";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import { useAgentActions } from "@/sections/agents/AgentActions";
 import AgentAvatarPicker from "@/sections/agents/AgentAvatarPicker";
@@ -44,7 +45,7 @@ function HeaderAvatar({
 
   async function save(change: AgentAvatarChange): Promise<boolean> {
     try {
-      await updateAgentAvatar(agent, change);
+      await updateAgentAvatar(agent.id, change);
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : t("page.avatar.saveFailed")
@@ -55,7 +56,8 @@ function HeaderAvatar({
     await mutate(
       (key) =>
         typeof key === "string" &&
-        (key.startsWith("/api/persona") || key.startsWith("/api/admin/persona"))
+        (key.startsWith(SWR_KEYS.agents) ||
+          key.startsWith(SWR_KEYS.adminPersona))
     );
     return true;
   }

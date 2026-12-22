@@ -56,6 +56,7 @@ from onyx.db.persona import (
     mark_persona_as_deleted,
     mark_persona_as_not_deleted,
     remove_user_from_persona_shares,
+    update_persona_avatar,
     update_persona_featured,
     update_persona_label,
     update_persona_public_status,
@@ -85,6 +86,7 @@ from onyx.server.features.persona.constants import (
 from onyx.server.features.persona.models import (
     FullPersonaSnapshot,
     MinimalPersonaSnapshot,
+    PersonaAvatarRequest,
     PersonaLabelCreate,
     PersonaLabelResponse,
     PersonaSnapshot,
@@ -233,6 +235,30 @@ def patch_persona_visibility(
         is_listed=is_listed_request.is_listed,
         db_session=db_session,
         user=user,
+    )
+
+
+@basic_router.patch("/{persona_id}/avatar")
+def patch_persona_avatar(
+    persona_id: int,
+    request: PersonaAvatarRequest,
+    # Editable is the gate (get_editable fetch), as for the agent itself.
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    if request.uploaded_image_id is not None and request.icon_name is not None:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, "Send an image or an icon, not both."
+        )
+    update_persona_avatar(
+        persona_id=persona_id,
+        uploaded_image_id=request.uploaded_image_id,
+        icon_name=request.icon_name,
+        db_session=db_session,
+        user=user,
+    )
+    _emit_persona_event(
+        AuditAction.PERSONA_UPDATE, user, persona_id, {"change": "avatar"}
     )
 
 

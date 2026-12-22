@@ -1945,6 +1945,23 @@ def update_persona_featured(
     db_session.commit()
 
 
+def update_persona_avatar(
+    persona_id: int,
+    uploaded_image_id: str | None,
+    icon_name: str | None,
+    db_session: Session,
+    user: User,
+) -> None:
+    """Set only the avatar, so a client that cannot see every field of the
+    agent does not write them back."""
+    persona = fetch_persona_by_id_for_user(
+        db_session=db_session, persona_id=persona_id, user=user, get_editable=True
+    )
+    persona.uploaded_image_id = uploaded_image_id
+    persona.icon_name = icon_name
+    db_session.commit()
+
+
 def update_persona_visibility(
     persona_id: int,
     is_listed: bool,

@@ -104,7 +104,7 @@ test("an editor picks an icon in the header and it saves at once", async () => {
   const fetchMock = mockFetch({
     "/api/persona/7": { ...agent, permissions: { edit: true } },
     "/api/integrations": linear,
-    "PATCH /api/persona/7": { ...agent, icon_name: "Info" },
+    "PATCH /api/persona/7/avatar": null,
   });
   render(<CustomizeAgentPage agentId={7} />);
 
@@ -114,17 +114,18 @@ test("an editor picks an icon in the header and it saves at once", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Info" }));
 
   await waitFor(() =>
-    expect(requestBody(fetchMock, "PATCH", "/api/persona/7")).toMatchObject({
-      name: "Support agent",
-      icon_name: "Info",
+    expect(requestBody(fetchMock, "PATCH", "/api/persona/7/avatar")).toEqual({
       uploaded_image_id: null,
-      remove_image: true,
-      integrations: [
-        { integration_id: 1, action_settings: {} },
-        { integration_id: 2, action_settings: {} },
-      ],
+      icon_name: "Info",
     })
   );
+  // Only the avatar route: a whole-agent save could clear hidden fields.
+  expect(
+    fetchMock.mock.calls.some(
+      ([input, init]) =>
+        String(input) === "/api/persona/7" && init?.method === "PATCH"
+    )
+  ).toBe(false);
 });
 
 const skillsCopy = messages.skills;

@@ -35,15 +35,17 @@ test.describe("Permission gating: ADD_AGENTS", () => {
 
     const { groupId, email, password } = testUserContext;
 
-    // Phase 1: Without permission — button should be disabled
+    // Phase 1: Without permission — the page shows no Add button
     await page.context().clearCookies();
     await apiLogin(page, email, password);
-    await new CustomizePage(page).goto("Agents");
+    const customize = new CustomizePage(page);
+    await customize.goto("Agents");
     await page.waitForLoadState("networkidle");
 
     const newAgentButton = page.getByLabel("AgentsPage/new-agent-button");
-    await expect(newAgentButton).toBeVisible();
-    await expect(newAgentButton).toBeDisabled();
+    // The list has loaded, so a missing button is not a page still loading.
+    await expect(customize.searchInput).toBeVisible();
+    await expect(newAgentButton).toHaveCount(0);
 
     await page.context().clearCookies();
     await loginAs(page, "admin");
@@ -63,13 +65,13 @@ test.describe("Permission gating: ADD_AGENTS", () => {
 
     await page.context().clearCookies();
     await apiLogin(page, email, password);
-    await new CustomizePage(page).goto("Agents");
+    await customize.goto("Agents");
     await page.waitForLoadState("networkidle");
 
-    await expect(newAgentButton).toBeVisible();
-    await expect(newAgentButton).toBeDisabled();
+    await expect(customize.searchInput).toBeVisible();
+    await expect(newAgentButton).toHaveCount(0);
 
-    // The disabled button is only a hint — assert the API itself rejects creation without
+    // The hidden button is only a hint — assert the API itself rejects creation without
     // ADD_AGENTS, so a hidden control over an open endpoint can't be a false green.
     const createResp = await page.request.post("/api/persona", {
       data: {
