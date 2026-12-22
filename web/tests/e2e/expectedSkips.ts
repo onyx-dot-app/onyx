@@ -18,7 +18,6 @@ export const EXPECTED_SKIPS: Record<string, string> = {
   "admin/web-search/web_search_providers.spec.ts › Web Search Provider Configuration @exclusive":
     NO_API_KEY,
   "auth/password_managements.spec.ts": DISABLED,
-  "auth/pat_management.spec.ts": "Skips in the admin project, the only one",
   "chat/current_agent.spec.ts › Assistant Drag and Drop": DISABLED,
   "chat/dev_stack.spec.ts": "Needs the local scripted LLM server",
   "chat/scroll_behavior.spec.ts › Chat Scroll Behavior › Opening existing conversation positions correctly":
