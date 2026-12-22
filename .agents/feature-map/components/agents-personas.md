@@ -126,7 +126,8 @@ and per-agent usage stats.
   `AdminTable` like Admin → Skills and Plugins: search, owner, group and
   access filters, drag reorder, and multi-select with bulk Edit sharing and
   Delete through `POST /admin/agents/bulk` (each failure is reported, the rest
-  apply). The selection core is `web/src/hooks/useBulkSelection.ts` and the
+  apply). The route admits scoped agent managers like the page, checks each
+  agent, and needs global `MANAGE_AGENTS` only to set availability. The selection core is `web/src/hooks/useBulkSelection.ts` and the
   toolbar is `web/src/sections/customize/useBulkActions.tsx`, shared with
   skills and plugins. `/admin/agents/<id>` renders the Customize agent page in
   admin mode.
