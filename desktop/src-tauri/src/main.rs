@@ -21,6 +21,7 @@ mod main_window;
 mod menu;
 mod migration;
 mod notify;
+mod oauth_handoff;
 mod offline;
 mod policy;
 mod qa;
@@ -428,9 +429,12 @@ fn main() {
     let builder = tauri::Builder::default()
         // Must come first: a second launch (or an onyx:// link that starts
         // the app) hands its URL to the running instance and exits.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             #[cfg(windows)]
-            if _args.iter().any(|arg| notify::is_answer_link(arg)) {
+            if args.iter().any(|arg| notify::is_answer_link(arg)) {
+                return;
+            }
+            if args.iter().any(|arg| oauth_handoff::is_callback_link(arg)) {
                 return;
             }
             windows::show_primary(app);
@@ -519,6 +523,7 @@ fn main() {
                 app.deep_link().on_open_url(move |event| {
                     for url in event.urls() {
                         sso::handle_callback(&link_app, &url);
+                        oauth_handoff::handle_callback(&link_app, &url);
                         #[cfg(windows)]
                         notify::handle_link(&link_app, &url);
                     }
@@ -572,7 +577,10 @@ fn main() {
         // After setup, so a fast server cannot race window creation ahead of
         // the event loop.
         RunEvent::Ready => {
-            windows::route(app);
+            match oauth_handoff::launch_path(app) {
+                Some(path) => windows::route_to(app, &path),
+                None => windows::route(app),
+            }
             // Showing a panel during setup, before AppKit has finished
             // launching, raises an exception.
             aonyx::restore(app);

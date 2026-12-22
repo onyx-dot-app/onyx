@@ -818,8 +818,7 @@ pub fn main_navigation(url: &Url, server_url: &Url, token: &str) -> MainNavigati
             Some(target)
                 if !token.is_empty()
                     && pair("t").as_deref() == Some(token)
-                    && matches!(target.scheme(), "http" | "https" | "mailto" | "tel")
-                    && target.origin() != server_url.origin() =>
+                    && matches!(target.scheme(), "http" | "https" | "mailto" | "tel") =>
             {
                 if is_web_sign_in(&target, server_url) {
                     MainNavigation::SignIn(target)
@@ -851,14 +850,18 @@ fn handoff_token() -> &'static str {
     })
 }
 
-/// Gives the main window's page the handoff token, before its own scripts.
+/// Gives the main window's page the handoff token, before its own scripts, and
+/// tells it that OAuth sign-ins can go through the browser and come back
+/// (`oauth_handoff`). The page adds its `claimOAuthCallback` to the object.
 /// The script runs in the top frame only; on Windows, where scripts also run
 /// in embedded frames, it returns there before it reads the token.
 fn handoff_script(token: &str) -> String {
     format!(
         "(() => {{ if (window.top !== window.self) return; \
          Object.defineProperty(window, \"__ONYX_DESKTOP__\", \
-         {{ value: Object.freeze({{ handoffToken: {token:?} }}) }}); }})();"
+         {{ value: Object.defineProperties({{}}, {{ \
+         handoffToken: {{ value: {token:?} }}, \
+         oauthHandoff: {{ value: true }} }}) }}); }})();"
     )
 }
 
@@ -1117,14 +1120,16 @@ mod tests {
             main_navigation(&handoff("", portal.as_str()), &server, ""),
             MainNavigation::Refuse
         );
-        // Only outside web, mail and phone links; never a script or the server.
+        // Only web, mail and phone links; never a script.
         assert_eq!(
             main_navigation(&handoff(token, "javascript:alert(1)"), &server, token),
             MainNavigation::Refuse
         );
+        // An OAuth provider can share the server's origin behind a proxy.
+        let same_origin = Url::parse("https://onyx.example/idp/authorize?state=s").unwrap();
         assert_eq!(
-            main_navigation(&handoff(token, "https://onyx.example/app"), &server, token),
-            MainNavigation::Refuse
+            main_navigation(&handoff(token, same_origin.as_str()), &server, token),
+            MainNavigation::Open(same_origin)
         );
         // The server's own pages load as before.
         let app = Url::parse("https://onyx.example/app").unwrap();
