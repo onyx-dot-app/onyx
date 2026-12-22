@@ -63,8 +63,9 @@
 - **A user hands messages to an agent with `@`.** A second `useEntryPicker`
   in `sections/input/AppInputBar.tsx` (`AGENT_TRIGGER`) sets the composer's
   agent chip. Each message sends an `agent` mention until the user removes
-  the chip. An `@` pick changes the starter prompts and model; only
-  `/app?agentId=N` shows the agent's welcome screen. An answer by an agent
+  the chip. The chip's agent, else the session's, is the one current agent
+  (`useActiveAgent`): the new chat's greeting, starter prompts and model
+  follow it, after an `@` pick and after `/app?agentId=N`. An answer by an agent
   shows its name and avatar: a saved answer from
   `ChatMessageDetail.persona_name`, a live one from its question's agent
   mention. Onyx answers show no label. A message for an agent sent during a
@@ -2036,7 +2037,9 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     (`web/src/lib/agents/hooks.ts:useAgentChip`).** The server keeps no
     current agent. The store holds one chat's chip; the first send moves it
     to the new chat id, and a reopened chat starts with its latest
-    question's agent (`AppPage`). A new chat is created with `useSessionAgent`, never
+    question's agent (`AppPage`). A new chat's choice ends when its page
+    closes (`useNewChatChipLifetime`), so each visit to `/app?agentId=N`
+    starts with N. A new chat is created with `useSessionAgent`, never
     the chip's agent. An edit or a regeneration resends its question's own
     agent mention. A handoff turn does not save the chat's model. The chat's
     saved tool list belongs to its own agent: a chip agent keeps its tool

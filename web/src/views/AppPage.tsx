@@ -65,6 +65,7 @@ import {
   setAgentChip,
   useActiveAgent,
   useAgentChip,
+  useNewChatChipLifetime,
   useSessionAgent,
 } from "@/lib/agents/hooks";
 import useChatSessionController from "@/hooks/useChatSessionController";
@@ -349,20 +350,14 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   };
   const pageShown = useKeptPageShown();
 
-  // Only a bookmark (`?agentId=N`) shows its agent's welcome screen; an `@`
-  // pick changes only the starter prompts.
-  const welcomeAgent =
-    appPosition.isAgent() && activeAgent?.id === appPosition.agent()
-      ? activeAgent
-      : (sessionAgent ?? activeAgent);
   // An unresolved agent reads as plain chat, so a named-agent layout never
   // flashes for an agent that is not there yet.
-  const isPlainChat = !welcomeAgent || isAssistant(welcomeAgent);
+  const isPlainChat = !answeringAgent || isAssistant(answeringAgent);
 
   const scrollContainerRef = useRef<ChatScrollContainerHandle>(null);
   const { hasBackground } = useAppBackground();
   const [showScrollButton, setShowScrollButton] = useState(false);
-  const [describedAgent, setDescribedAgent] = useState(welcomeAgent);
+  const [describedAgent, setDescribedAgent] = useState(answeringAgent);
   const jumpToLatestReason = useJumpToLatestReason(showScrollButton);
 
   useEffect(() => {
@@ -407,6 +402,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const storeSessionId = useChatSessionStore((state) => state.currentSessionId);
   // A reopened chat's chip starts as the agent of its latest question.
   const chip = useAgentChip();
+  useNewChatChipLifetime(chip.key);
   const latestQuestion = messageHistory.findLast((m) => m.type === "user");
   useEffect(() => {
     if (
@@ -985,8 +981,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     (appPosition.isNewSession() || appPosition.isAgent()) &&
     !isPlainChat &&
     !onboardingPending;
-  if (showAgentDescription && describedAgent !== welcomeAgent)
-    setDescribedAgent(welcomeAgent);
+  if (showAgentDescription && describedAgent !== answeringAgent)
+    setDescribedAgent(answeringAgent);
   const showModelSelector =
     !!activeAgent &&
     (appPosition.isChat()
@@ -1259,7 +1255,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                 greeting={
                   <Fade show={showGreeting}>
                     <WelcomeMessage
-                      agent={welcomeAgent}
+                      agent={answeringAgent}
                       isDefaultAgent={isPlainChat}
                     />
                   </Fade>
@@ -1362,7 +1358,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                       <Spacer rem={1} />
                       <AgentDescription
                         agent={
-                          showAgentDescription ? welcomeAgent : describedAgent
+                          showAgentDescription ? answeringAgent : describedAgent
                         }
                       />
                       <Spacer rem={1.5} />

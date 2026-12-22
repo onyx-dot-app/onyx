@@ -369,6 +369,25 @@ export function setAgentChip(key: string | null, agentId: number | null) {
   useAgentChipStore.setState({ key, agentId });
 }
 
+/** Removes the choice of a new chat's chip (the chat that `key` names, or
+ * any new chat), so the chip starts again from the URL's agent. A sent chat
+ * keeps its choice. */
+function resetNewChatChip(key?: string) {
+  const stored = useAgentChipStore.getState();
+  if (!stored.key?.startsWith("new:")) return;
+  if (key !== undefined && stored.key !== key) return;
+  setAgentChip(null, null);
+}
+
+/** A new chat's chip choice lasts while its page is open. The next visit to
+ * the same URL starts from the URL's agent again, as the first visit did. */
+export function useNewChatChipLifetime(key: string | null) {
+  useEffect(() => {
+    if (!key?.startsWith("new:")) return;
+    return () => resetNewChatChip(key);
+  }, [key]);
+}
+
 /** The composer's chip: the agent that answers the next messages in place of
  * the session's, until the user removes it. A bookmark (`?agentId=N`) starts
  * with N. `key` is null in a project and outside the chat pages (the
@@ -411,8 +430,9 @@ export function useAgentChip(): {
   };
 }
 
-/** The agent that answers the next message: the chip's, else the session's.
- * The starter prompts, model, tools and `/` menu follow it. */
+/** The current agent: the chip's, else the session's. It answers the next
+ * message. The new chat's greeting, the starter prompts, model, tools, `/`
+ * menu and the sidebar's highlight follow it. */
 export function useActiveAgent(): MinimalAgent | undefined {
   const sessionAgent = useSessionAgent();
   return useAgentChip().agent ?? sessionAgent;
