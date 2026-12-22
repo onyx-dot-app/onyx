@@ -375,6 +375,7 @@
               },
               {
                 "group": "Built-in Actions",
+                "icon": "toolbox",
                 "pages": [
                   "admins/actions/web_search",
                   "admins/actions/image_generation",
