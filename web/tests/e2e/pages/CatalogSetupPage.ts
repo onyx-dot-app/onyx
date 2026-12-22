@@ -34,15 +34,25 @@ export class CatalogSetupPage {
   async chooseAccess(
     access: "Restricted" | "Available" | "Required"
   ): Promise<void> {
-    const select = this.form.getByRole("combobox", { name: /^Access of / });
+    const scope = this.form.getByRole("radiogroup", { name: /^Access/ });
+    const card = scope.getByRole("radio", {
+      name:
+        access === "Restricted"
+          ? "Only those invited"
+          : "Anyone in your organization",
+    });
+    await card.click();
+    await expect(card).toHaveAttribute("aria-checked", "true");
+    if (access === "Restricted") return;
+    const level = this.form.getByRole("combobox", { name: "For everyone" });
     // A pick of the selected option clears the select.
-    if ((await select.inputValue()) !== access) {
-      await select.click();
+    if ((await level.inputValue()) !== access) {
+      await level.click();
       await this.page
         .getByRole("option", { name: new RegExp(`^${access}`) })
         .click();
     }
-    await expect(select).toHaveValue(access);
+    await expect(level).toHaveValue(access);
   }
 
   /** Sets up an integration from the entry and returns its id. */

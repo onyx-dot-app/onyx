@@ -10514,26 +10514,19 @@
         "title": "액세스",
         "description": "조직에서 이 통합을 연결할 수 있는 사람.",
         "select": "{name}의 액세스",
+        "everyoneLevel": "모두",
         "saved": "{name}의 액세스를 저장했습니다.",
         "saveFailed": "액세스를 저장할 수 없습니다.",
         "off": "추가한 그룹과 사용자만 연결할 수 있습니다.",
         "available": "멤버가 연결할 수 있습니다.",
         "required": "각 멤버는 채팅을 사용하기 전에 연결해야 합니다.",
         "needsSetup": "먼저 설정을 완료하세요.",
-        "everyone": "액세스",
+        "add": "사용자 및 그룹 추가",
         "groups": {
-          "title": "그룹",
-          "description": "각 그룹은 위의 액세스 설정을 따릅니다. 그룹에 자체 설정을 지정하면 해당 구성원에게 통합을 더 많이 또는 더 적게 제공할 수 있습니다.",
-          "empty": "그룹 설정이 없습니다.",
-          "add": "그룹 추가",
-          "item": "{name} · {setting}",
           "select": "{name} 설정"
         },
         "users": {
-          "title": "사용자",
-          "description": "여기에서 추가한 사용자는 항상 연결할 수 있습니다.",
-          "empty": "사용자가 없습니다.",
-          "add": "사용자 추가"
+          "select": "{name} 설정"
         },
         "summary": "{state}{groups, plural, =0 {} other { · 그룹 설정 #개}}{users, plural, =0 {} other { · 사용자 #명}}",
         "edit": "액세스 편집",
@@ -11209,9 +11202,6 @@
             "label": "소유자"
           }
         },
-        "publicPermissionMenu": {
-          "ariaLabel": "조직 권한 변경"
-        },
         "row": {
           "updateAccess": {
             "ariaLabel": "{name}의 액세스 권한 업데이트"
@@ -11243,6 +11233,13 @@
         },
         "ownerOption": {
           "disabledTooltip": "소유자의 공유는 해제할 수 없습니다."
+        },
+        "scopeDescription": {
+          "private": "액세스 권한이 있는 사용자만 사용할 수 있습니다.",
+          "public": "조직의 모든 사용자가 이 에이전트를 사용할 수 있습니다."
+        },
+        "organizationAccess": {
+          "title": "조직의 모든 사용자"
         }
       },
       "viewer": {
@@ -13442,14 +13439,8 @@
           "groupSuggestion": {
             "description": "그룹"
           },
-          "permissionMenu": {
-            "ariaLabel": "지정할 권한 선택"
-          },
           "searchInput": {
             "placeholder": "사용자, 그룹, 계정 추가"
-          },
-          "sharedTag": {
-            "label": "공유됨"
           }
         },
         "cancelButton": {
@@ -13522,6 +13513,9 @@
           "trailingButton": {
             "tooltip": "소유권 이전"
           }
+        },
+        "generalAccess": {
+          "title": "일반 액세스"
         }
       },
       "unsavedChanges": {
@@ -16844,9 +16838,9 @@
         },
         "header": {
           "transferTitle": "*{name}* 이전",
-          "title": "{name} 공유",
-          "moveTitle": "{name}을(를) 조직으로 이동",
-          "requestTitle": "{name}을(를) 조직에 요청"
+          "title": "*{name}* 공유",
+          "moveTitle": "*{name}*을(를) 조직으로 이동",
+          "requestTitle": "*{name}*을(를) 조직에 요청"
         },
         "loading": {
           "message": "공유 정보를 불러오는 중..."
@@ -16891,7 +16885,6 @@
         "accessTitle": "액세스 범위",
         "peopleTitle": "액세스 권한이 있는 사용자",
         "published": {
-          "title": "조직",
           "description": "게시됨. 조직의 모든 사용자가 이 스킬을 사용할 수 있습니다.",
           "reviewDescription": "관리자가 승인하면 조직의 모든 사람이 이 스킬을 사용할 수 있습니다.",
           "draftDescription": "게시하면 조직의 모든 사용자가 이 스킬을 사용할 수 있습니다."
@@ -16923,12 +16916,10 @@
           "remove": "{name} 제거",
           "settingOnly": "그룹 설정만",
           "section": "{name} 설치",
-          "sameAsEveryone": "모두와 동일"
+          "sameAsEveryone": "모두와 동일",
+          "installSummary": "설치: {setting}"
         },
         "plugin": {
-          "installation": {
-            "description": "액세스 권한이 있는 모든 사용자에게 이 플러그인을 설치하는 방식을 선택하세요."
-          },
           "published": {
             "description": "게시됨. 조직의 모든 사용자가 이 플러그인을 사용할 수 있습니다.",
             "reviewDescription": "관리자가 승인하면 조직의 모든 사람이 이 플러그인을 사용할 수 있습니다.",
@@ -16943,13 +16934,15 @@
           },
           "publishOff": {
             "description": "관리자가 조직 게시를 껐습니다. 관리자에게 이 플러그인 게시를 요청하세요."
+          },
+          "installation": {
+            "description": "액세스 권한이 있는 모든 사용자에게 이 플러그인을 설치하는 방식을 선택하세요."
           }
         },
         "groupsLoadFailed": "Onyx가 그룹을 불러오지 못해 그룹 공유를 변경할 수 없습니다.",
         "retry": "다시 시도",
         "publishActionLoadFailed": "Onyx가 게시 동작을 확인하지 못해 아직 이 스킬을 게시할 수 없습니다.",
         "groupSharesLocked": "이 스킬은 관리하지 않는 그룹과 공유되어 있어 그룹 공유를 변경할 수 없습니다. 조직 전체 스킬 관리자에게 요청하세요.",
-        "generalAccessTitle": "일반 액세스",
         "privateDescription": "액세스 권한이 있는 사용자만 사용할 수 있습니다.",
         "pendingReview": {
           "title": "관리자 검토 대기 중",
@@ -17125,7 +17118,9 @@
       "shareTitle": "{count, plural, one {스킬 #개의 액세스 업데이트} other {스킬 #개의 액세스 업데이트}}",
       "shareDescription": "선택한 모든 스킬에 변경 사항을 적용합니다. 변경하지 않은 설정은 현재 값을 유지합니다.",
       "unchanged": "변경하지 않음",
+      "keepDescription": "각 항목이 현재 액세스를 유지합니다.",
       "everyone": "조직의 모든 사용자",
+      "everyoneDescription": "적용하면 모든 사용자가 사용할 수 있습니다.",
       "addAccessDescription": "선택한 모든 스킬에 이 사용자와 그룹을 추가합니다. 지정한 사용자와 그룹에는 선택한 권한이 적용됩니다. 그 외 사용자는 현재 액세스 권한을 유지합니다.",
       "apply": "{count, plural, one {스킬 #개에 적용} other {스킬 #개에 적용}}",
       "moreActions": "추가 작업",

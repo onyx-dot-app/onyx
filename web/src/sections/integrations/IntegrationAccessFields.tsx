@@ -1,16 +1,10 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { MinimalUserSnapshot } from "@onyx-ai/shared/api";
 import { useTranslations } from "next-intl";
-import {
-  Divider,
-  Dropdown,
-  InputSingleSelect,
-  Tag,
-  Text,
-} from "@opal/components";
-import { SvgUsers } from "@opal/icons";
-import { Content, ContentAction, Section } from "@opal/layouts";
+import { Divider, RowAction } from "@opal/components";
+import { SvgLock, SvgOrganization, SvgUser, SvgUsers } from "@opal/icons";
+import { Section } from "@opal/layouts";
 import type { MinimalUserGroupSnapshot } from "@/hooks/useShareableGroups";
 import type {
   IntegrationAvailability,
@@ -21,7 +15,17 @@ import {
   AVAILABILITIES,
   useIntegrationPolicyOptions,
 } from "@/sections/integrations/IntegrationAccessSetting";
-import { AddPeoplePicker } from "@/sections/modals/AddPeoplePicker";
+import {
+  SharePermissionMenu,
+  type SharePermissionMenuOption,
+} from "@/lib/permissions/components";
+import {
+  ShareAccessTable,
+  ShareLevelField,
+  ShareScopeCards,
+  type ShareAccessTableRow,
+} from "@/sections/modals/ShareAccessTable";
+import { SharePeoplePicker } from "@/sections/modals/SharePeoplePicker";
 import {
   setupPendingAfterAdd,
   type SignInDraft,
@@ -52,10 +56,18 @@ export function availabilityAfterAdd(
     : policy;
 }
 
+/** One user with a grant. */
+export interface IntegrationAccessUser {
+  id: string;
+  email: string;
+  /** The user can lose the grant here. */
+  removable: boolean;
+}
+
 interface IntegrationAccessFieldsProps {
   name: string;
   policy: IntegrationAvailability;
-  /** Changes the organization setting; without it the select is read-only. */
+  /** Changes the organization setting; without it the menu is read-only. */
   onPolicyChange?: (policy: IntegrationAvailability) => void;
   /** On create, the sign-in that Add saves with the access. Required is
    * off while that sign-in leaves the setup pending. */
@@ -64,7 +76,7 @@ interface IntegrationAccessFieldsProps {
    * the setup is not done. The server refuses it, so the choice is off. */
   widens?: (edit: AccessEdit) => boolean;
   disabled: boolean;
-  groups?: {
+  groups: {
     rows: GroupSettingRow[];
     /** The groups the user can add. Left out, the list is read-only. */
     candidates?: MinimalUserGroupSnapshot[];
@@ -72,18 +84,21 @@ interface IntegrationAccessFieldsProps {
     /** A null row removes the group's setting. */
     onEdit: (groupId: number, row: GroupSettingRow | null) => void;
   };
-  users?: {
-    /** The user grants that are stored or staged. */
-    hasGrants: boolean;
-    /** One Tag for each user grant. */
-    items: ReactNode[];
-    /** The picker that stages more users; left out when read-only. */
-    picker?: ReactNode;
+  users: {
+    /** The stored and staged user grants. */
+    rows: IntegrationAccessUser[];
+    /** The users the user can add. Left out, the list is read-only. */
+    candidates?: MinimalUserSnapshot[];
+    onAdd: (user: MinimalUserSnapshot) => void;
+    onRemove: (userId: string) => void;
+    /** Why a user cannot get a grant now. */
+    blockedReason?: (userId: string) => string | undefined;
   };
 }
 
-/** Who gets an integration: the organization setting, the group settings
- * and the users with a grant. */
+/** Who gets an integration, in the share dialogs' layout: the people
+ * picker, the organization setting as the general access, and a row for
+ * each group setting and each user grant. */
 export default function IntegrationAccessFields({
   name,
   policy,
@@ -95,236 +110,192 @@ export default function IntegrationAccessFields({
   users,
 }: IntegrationAccessFieldsProps) {
   const t = useTranslations("admin.integrations.access");
+  const tShare = useTranslations("chat.modals.share");
   const requiredBlocked =
     createSignIn !== undefined && setupPendingAfterAdd(createSignIn);
   const settingOptions = useIntegrationPolicyOptions();
   const policyOptionsOf = (
     editOf: (value: IntegrationAvailability) => AccessEdit
-  ) =>
-    settingOptions.map((option) => {
-      const tooltip =
+  ): SharePermissionMenuOption<IntegrationAvailability>[] =>
+    settingOptions.map((option) => ({
+      value: option.value,
+      label: option.title,
+      description: option.description,
+      disabledReason:
         requiredBlocked && option.value === "required"
           ? t("requiredAfterSetup")
           : widens?.(editOf(option.value))
             ? t("needsSetup")
-            : undefined;
-      return { ...option, disabled: !!tooltip, tooltip };
-    });
-  const policyOptions = policyOptionsOf((value) => ({ policy: value }));
+            : undefined,
+    }));
   const shownPolicy = createSignIn
     ? availabilityAfterAdd(policy, createSignIn)
     : policy;
-  // A grant gives at least Available, so it changes access only for users
-  // whom the organization or a group setting keeps at Not available.
-  const showUsers =
-    users !== undefined &&
-    (shownPolicy === "off" ||
-      (groups?.rows.some((row) => row.choice === POLICY_OF.off) ?? false) ||
-      users.hasGrants);
+  const canEdit = !disabled;
+  const organizationReason = policyOptionsOf((next) => ({
+    policy: next,
+  })).find((option) => option.value === "available")?.disabledReason;
 
-  const groupCandidates = (groups?.candidates ?? []).filter(
-    (group) => !groups?.rows.some((row) => row.group_id === group.id)
-  );
-  const showGroups =
-    groups !== undefined &&
-    (groups.rows.length > 0 || groupCandidates.length > 0);
-
-  return (
-    <Section gap={4} alignItems="stretch" height="auto">
-      <ContentAction
-        font="main-ui-action"
-        title={t("everyone")}
-        description={t("description")}
-        padding={0}
-        rightChildren={
-          <Section width={15} height="auto">
-            <InputSingleSelect
-              placeholder={name ? t("select", { name }) : t("title")}
-              value={shownPolicy}
-              disabled={disabled || !onPolicyChange}
-              options={policyOptions}
-              onValueChange={(picked) => {
-                const next = AVAILABILITIES.find((option) => option === picked);
-                if (next) onPolicyChange?.(next);
-              }}
-            />
-          </Section>
-        }
-      />
-      {showGroups && (
-        <>
-          <Divider paddingParallel={0} paddingPerpendicular={0} />
-          <AccessList
-            title={t("groups.title")}
-            description={t("groups.description")}
-            empty={t("groups.empty")}
-            items={groups.rows.map((row) => {
-              const choice =
-                requiredBlocked && row.choice === POLICY_OF.required
-                  ? POLICY_OF.available
-                  : row.choice;
-              const setting = policyOptions.find(
-                (option) => POLICY_OF[option.value] === choice
-              );
-              const title = t("groups.item", {
-                name: row.group_name,
-                setting: setting?.title ?? "",
-              });
-              if (
-                disabled ||
-                !groups.candidates ||
-                groups.readOnlyGroupIds.has(row.group_id)
-              ) {
-                return (
-                  <Tag
-                    key={row.group_id}
-                    icon={SvgUsers}
-                    title={title}
-                    truncate
-                    disabled={disabled}
-                  />
-                );
-              }
-              return (
-                <Dropdown key={row.group_id}>
-                  <Dropdown.Trigger asChild>
-                    <Tag
-                      icon={SvgUsers}
-                      title={title}
-                      onClick={() => undefined}
-                      onRemove={
-                        // Without its own setting, the group gets the
-                        // organization setting.
-                        widens?.({ groupId: row.group_id, row: null })
-                          ? undefined
-                          : () => groups.onEdit(row.group_id, null)
-                      }
-                    />
-                  </Dropdown.Trigger>
-                  <Dropdown.Data
-                    label={t("groups.select", { name: row.group_name })}
-                    value={setting?.value ?? ""}
-                    items={policyOptionsOf((value) => ({
-                      groupId: row.group_id,
-                      row: { ...row, choice: POLICY_OF[value] },
-                    })).map((option) => ({
-                      kind: "option" as const,
-                      ...option,
-                    }))}
-                    onSelect={(option) => {
-                      const next = AVAILABILITIES.find(
-                        (availability) => availability === option.value
-                      );
-                      if (next)
-                        groups.onEdit(row.group_id, {
-                          ...row,
-                          choice: POLICY_OF[next],
-                        });
-                    }}
-                  />
-                </Dropdown>
-              );
-            })}
-            picker={
-              groups.candidates && (
-                <AddPeoplePicker
-                  disabled={disabled}
-                  existingUserIds={new Set()}
-                  existingGroupIds={new Set()}
-                  users={[]}
-                  groups={groupCandidates}
-                  placeholder={t("groups.add")}
-                  showStaged={false}
-                  stagedUsers={[]}
-                  stagedGroups={[]}
-                  onAddUser={() => undefined}
-                  onRemoveUser={() => undefined}
-                  onRemoveGroup={() => undefined}
-                  // A new group gets Available, so Save works at once. While
-                  // the setup is not done, it gets no more than the
-                  // organization setting.
-                  onAddGroup={(group) => {
-                    const row = {
-                      group_id: group.id,
-                      group_name: group.name,
-                      choice: POLICY_OF.available,
-                    };
-                    groups.onEdit(
-                      group.id,
-                      widens?.({ groupId: group.id, row })
-                        ? { ...row, choice: POLICY_OF.off }
-                        : row
-                    );
-                  }}
-                />
-              )
+  const rows: ShareAccessTableRow[] = [
+    ...groups.rows.map((row): ShareAccessTableRow => {
+      const choice =
+        requiredBlocked && row.choice === POLICY_OF.required
+          ? POLICY_OF.available
+          : row.choice;
+      const value =
+        AVAILABILITIES.find((option) => POLICY_OF[option] === choice) ??
+        "available";
+      const editable =
+        canEdit &&
+        !!groups.candidates &&
+        !groups.readOnlyGroupIds.has(row.group_id);
+      return {
+        id: `group:${row.group_id}`,
+        name: row.group_name,
+        icon: SvgUsers,
+        trailing: (
+          <SharePermissionMenu
+            ariaLabel={t("groups.select", { name: row.group_name })}
+            disabled={!editable}
+            onChange={(next) =>
+              groups.onEdit(row.group_id, { ...row, choice: POLICY_OF[next] })
             }
+            onRemove={
+              // Without its own setting, the group gets the organization
+              // setting.
+              widens?.({ groupId: row.group_id, row: null })
+                ? undefined
+                : () => groups.onEdit(row.group_id, null)
+            }
+            options={policyOptionsOf((next) => ({
+              groupId: row.group_id,
+              row: { ...row, choice: POLICY_OF[next] },
+            }))}
+            value={value}
+            layout="row"
           />
-        </>
-      )}
-      {showUsers && (
-        <>
-          {/* Groups and Users are one block; only the organization access
-              stands apart. */}
-          {!showGroups && (
-            <Divider paddingParallel={0} paddingPerpendicular={0} />
-          )}
-          <AccessList
-            title={t("users.title")}
-            description={t("users.description")}
-            empty={t("users.empty")}
-            items={users.items}
-            picker={users.picker}
+        ),
+      };
+    }),
+    ...users.rows.map(
+      (user): ShareAccessTableRow => ({
+        id: `user:${user.id}`,
+        name: user.email,
+        icon: SvgUser,
+        trailing: (
+          // A grant always gives Available; it can only be removed.
+          <SharePermissionMenu
+            ariaLabel={t("users.select", { name: user.email })}
+            disabled={!canEdit || !user.removable}
+            onRemove={() => users.onRemove(user.id)}
+            options={policyOptionsOf(() => ({ policy })).filter(
+              (option) => option.value === "available"
+            )}
+            value="available"
+            layout="row"
           />
-        </>
-      )}
-    </Section>
-  );
-}
+        ),
+      })
+    ),
+  ];
 
-interface AccessListProps {
-  title: string;
-  description: string;
-  /** Shows in place of the items while there are none. */
-  empty: string;
-  items: ReactNode[];
-  picker?: ReactNode;
-}
+  const canAdd = !!groups.candidates || !!users.candidates;
 
-/** The Groups or the Users of Access: a label, the items as pills and the
- * picker that adds more. */
-function AccessList({
-  title,
-  description,
-  empty,
-  items,
-  picker,
-}: AccessListProps) {
   return (
     <Section gap={2} alignItems="stretch" height="auto">
-      <Content font="main-ui-action" title={title} description={description} />
-      {/* One row of pills tall when empty, so a first add or a last remove
-          does not move the picker. */}
-      <Section
-        role="group"
-        aria-label={title}
-        flexDirection="row"
-        justifyContent="start"
-        alignItems="center"
-        gap={1}
-        height="auto"
-        minHeight={1.5}
-        wrap
-      >
-        {items.length === 0 ? (
-          <Text as="p" font="secondary-body" color="text-03">
-            {empty}
-          </Text>
-        ) : (
-          items
-        )}
-      </Section>
-      {picker}
+      {canAdd && (
+        <SharePeoplePicker
+          disabled={disabled}
+          placeholder={t("add")}
+          users={users.candidates ?? []}
+          groups={groups.candidates ?? []}
+          sharedUserIds={users.rows.map((user) => user.id)}
+          sharedGroupIds={groups.rows.map((row) => row.group_id)}
+          lockedUserIds={users.rows
+            .filter((user) => !user.removable)
+            .map((user) => user.id)}
+          lockedGroupIds={groups.rows
+            .map((row) => row.group_id)
+            .filter(
+              (groupId) =>
+                groups.readOnlyGroupIds.has(groupId) ||
+                !!widens?.({ groupId, row: null })
+            )}
+          userBlockedReason={users.blockedReason}
+          onAddUser={users.onAdd}
+          onRemoveUser={users.onRemove}
+          // A new group gets Available, so Save works at once. While the
+          // setup is not done, it gets no more than the organization setting.
+          onAddGroup={(group) => {
+            const row = {
+              group_id: group.id,
+              group_name: group.name,
+              choice: POLICY_OF.available,
+            };
+            groups.onEdit(
+              group.id,
+              widens?.({ groupId: group.id, row })
+                ? { ...row, choice: POLICY_OF.off }
+                : row
+            );
+          }}
+          onRemoveGroup={(groupId) => groups.onEdit(groupId, null)}
+        />
+      )}
+      <ShareAccessTable label={t("title")} rows={rows} />
+      {(canAdd || rows.length > 0) && (
+        <Divider paddingParallel={0} paddingPerpendicular={0} />
+      )}
+      {/* Off keeps the integration to the groups and users added here, as
+          a share does. */}
+      <ShareScopeCards
+        label={name ? t("select", { name }) : t("title")}
+        value={shownPolicy === "off" ? "PRIVATE" : "PUBLIC"}
+        disabled={disabled}
+        onChange={
+          onPolicyChange
+            ? (scope) =>
+                onPolicyChange(scope === "PRIVATE" ? "off" : "available")
+            : undefined
+        }
+        options={[
+          {
+            value: "PRIVATE",
+            title: tShare("scope.invitedOnly.label"),
+            description: t("off"),
+            icon: SvgLock,
+          },
+          {
+            value: "PUBLIC",
+            title: tShare("scope.organization.label"),
+            description: t(
+              shownPolicy === "required" ? "required" : "available"
+            ),
+            icon: SvgOrganization,
+            disabledReason: organizationReason,
+          },
+        ]}
+      />
+      {shownPolicy !== "off" && (
+        <ShareLevelField
+          title={t("everyoneLevel")}
+          value={shownPolicy}
+          disabled={disabled || !onPolicyChange}
+          options={policyOptionsOf((next) => ({ policy: next }))
+            .filter((option) => option.value !== "off")
+            .map((option) => ({
+              value: option.value,
+              title: option.label,
+              description: option.description,
+              disabled: !!option.disabledReason,
+              tooltip: option.disabledReason,
+            }))}
+          onChange={(next) => {
+            const level = AVAILABILITIES.find((option) => option === next);
+            if (level) onPolicyChange?.(level);
+          }}
+        />
+      )}
     </Section>
   );
 }

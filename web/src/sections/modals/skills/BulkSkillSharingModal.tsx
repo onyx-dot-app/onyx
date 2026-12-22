@@ -4,13 +4,14 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   Button,
-  InputSingleSelect,
+  Card,
+  Divider,
   MessageCard,
   Modal,
   Text,
 } from "@opal/components";
-import { Content, InputPadder, Section } from "@opal/layouts";
-import { SvgBlocks, SvgOrganization, SvgUsers } from "@opal/icons";
+import { Section } from "@opal/layouts";
+import { SvgBlocks, SvgOrganization, SvgUser, SvgUsers } from "@opal/icons";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import useShareableUsers from "@/hooks/useShareableUsers";
@@ -32,10 +33,17 @@ import {
   useSharingAllowed,
 } from "@/lib/skills/hooks";
 import SharingOffNotice from "@/sections/modals/skills/SharingOffNotice";
+import { SharePeoplePicker } from "@/sections/modals/SharePeoplePicker";
 import {
-  AddPeoplePicker,
-  useStagedPeople,
-} from "@/sections/modals/AddPeoplePicker";
+  ShareAccessTable,
+  ShareLevelField,
+  ShareScopeCards,
+} from "@/sections/modals/ShareAccessTable";
+import { useSharePermissionOptions } from "@/sections/modals/shareAccessConstants";
+import type {
+  ShareDraftGroupShare,
+  ShareDraftUserShare,
+} from "@/sections/modals/shareDraftState";
 import { SharePermissionMenu } from "@/lib/permissions/components";
 import {
   canChangeOrganizationAccess,
@@ -140,43 +148,53 @@ export default function BulkSkillSharingModal({
           isOrganizationManager ? libraryDefault?.installation_policy : null
         )
       : 0;
-  const [permission, setPermission] = useState<SkillSharePermission>("VIEWER");
-  const {
-    stagedUsers,
-    stagedGroups,
-    setStagedUsers,
-    setStagedGroups,
-    pickerProps,
-  } = useStagedPeople();
+  const permissionOptions = useSharePermissionOptions();
+  const [userShares, setUserShares] = useState<
+    ShareDraftUserShare<SkillSharePermission>[]
+  >([]);
+  const [groupShares, setGroupShares] = useState<
+    ShareDraftGroupShare<SkillSharePermission>[]
+  >([]);
   const changed =
     scope !== "KEEP" ||
     policy !== KEEP ||
-    stagedUsers.length > 0 ||
-    stagedGroups.length > 0;
+    userShares.length > 0 ||
+    groupShares.length > 0;
 
   // The parent keeps this modal mounted, so a generic close (X, backdrop)
   // keeps the staged edits. Cancel and a submitted save discard them.
   function reset() {
     setScope("KEEP");
     setPolicy(KEEP);
-    setPermission("VIEWER");
-    setStagedUsers([]);
-    setStagedGroups([]);
+    setUserShares([]);
+    setGroupShares([]);
+  }
+
+  function removeUser(userId: string) {
+    setUserShares((shares) =>
+      shares.filter((share) => share.user.id !== userId)
+    );
+  }
+
+  function removeGroup(groupId: number) {
+    setGroupShares((shares) =>
+      shares.filter((share) => share.group_id !== groupId)
+    );
   }
 
   async function save() {
     const sharing: PluginShareUpdatePayload = {};
     if (scope === "PUBLIC") sharing.public_permission = "VIEWER";
     if (policy !== KEEP) sharing.installation_policy = fromPolicyChoice(policy);
-    if (stagedUsers.length)
-      sharing.user_shares = stagedUsers.map((user) => ({
-        user_id: user.id,
-        permission,
+    if (userShares.length)
+      sharing.user_shares = userShares.map((share) => ({
+        user_id: share.user.id,
+        permission: share.permission,
       }));
-    if (stagedGroups.length)
-      sharing.group_shares = stagedGroups.map((group) => ({
-        group_id: group.id,
-        permission,
+    if (groupShares.length)
+      sharing.group_shares = groupShares.map((share) => ({
+        group_id: share.group_id,
+        permission: share.permission,
       }));
     await onSave(sharing);
     reset();
@@ -198,28 +216,136 @@ export default function BulkSkillSharingModal({
             if (!saving) onClose();
           }}
         />
-        <Modal.Body>
-          <Section gap={4} height="auto" alignItems="stretch">
+        <Modal.Body padding={2}>
+          <Card padding={2}>
             <Section gap={2} height="auto" alignItems="stretch">
-              <Content font="main-ui-action" title={shareCopy("accessTitle")} />
-              <SharePermissionMenu
+              {!sharingAllowed && <SharingOffNotice />}
+              <SharePeoplePicker
+                disabled={saving || !sharingAllowed}
+                users={users ?? []}
+                groups={groups ?? []}
+                sharedUserIds={userShares.map((share) => share.user.id)}
+                sharedGroupIds={groupShares.map((share) => share.group_id)}
+                onAddUser={(user) =>
+                  setUserShares((shares) => [
+                    ...shares,
+                    { user, permission: "VIEWER" },
+                  ])
+                }
+                onAddGroup={(group) =>
+                  setGroupShares((shares) => [
+                    ...shares,
+                    {
+                      group_id: group.id,
+                      group_name: group.name,
+                      permission: "VIEWER",
+                    },
+                  ])
+                }
+                onRemoveUser={removeUser}
+                onRemoveGroup={removeGroup}
+              />
+              {(userShares.length > 0 || groupShares.length > 0) && (
+                <>
+                  <ShareAccessTable
+                    label={shareCopy("peopleTitle")}
+                    rows={[
+                      ...userShares.map((share) => ({
+                        id: `user:${share.user.id}`,
+                        name: share.user.email,
+                        icon: SvgUser,
+                        trailing: (
+                          <SharePermissionMenu
+                            ariaLabel={shareCopy("permissionMenu.ariaLabel", {
+                              name: share.user.email,
+                            })}
+                            disabled={saving}
+                            onChange={(next) =>
+                              setUserShares((shares) =>
+                                shares.map((current) =>
+                                  current.user.id === share.user.id
+                                    ? { ...current, permission: next }
+                                    : current
+                                )
+                              )
+                            }
+                            onRemove={() => removeUser(share.user.id)}
+                            options={permissionOptions}
+                            value={share.permission}
+                            layout="row"
+                          />
+                        ),
+                      })),
+                      ...groupShares.map((share) => ({
+                        id: `group:${share.group_id}`,
+                        name: share.group_name,
+                        icon: SvgUsers,
+                        trailing: (
+                          <SharePermissionMenu
+                            ariaLabel={shareCopy("permissionMenu.ariaLabel", {
+                              name: share.group_name,
+                            })}
+                            disabled={saving}
+                            onChange={(next) =>
+                              setGroupShares((shares) =>
+                                shares.map((current) =>
+                                  current.group_id === share.group_id
+                                    ? { ...current, permission: next }
+                                    : current
+                                )
+                              )
+                            }
+                            onRemove={() => removeGroup(share.group_id)}
+                            options={permissionOptions}
+                            value={share.permission}
+                            layout="row"
+                          />
+                        ),
+                      })),
+                    ]}
+                  />
+                </>
+              )}
+              <Text as="p" font="secondary-body" color="text-03">
+                {nounCopy("addAccessDescription")}
+              </Text>
+              <Divider paddingParallel={0} paddingPerpendicular={0} />
+              <ShareScopeCards
+                label={shareCopy("accessTitle")}
                 value={scope}
-                onChange={setScope}
-                ariaLabel={shareCopy("accessTitle")}
-                disabled={saving || !canChangeOrgAccess}
+                disabled={saving}
+                onChange={canChangeOrgAccess ? setScope : undefined}
                 options={[
                   {
                     value: "KEEP",
-                    label: bulkCopy("unchanged"),
+                    title: bulkCopy("unchanged"),
+                    description: bulkCopy("keepDescription"),
                     icon: SvgUsers,
                   },
                   {
                     value: "PUBLIC",
-                    label: bulkCopy("everyone"),
+                    title: bulkCopy("everyone"),
+                    description: bulkCopy("everyoneDescription"),
                     icon: SvgOrganization,
                   },
                 ]}
               />
+              {isOrganizationManager && (
+                <ShareLevelField
+                  title={shareCopy("installation.title")}
+                  value={policy}
+                  defaultOption={KEEP}
+                  disabled={saving}
+                  options={[
+                    { value: KEEP, title: bulkCopy("unchanged") },
+                    ...companyOptions,
+                  ]}
+                  onChange={(value) => {
+                    if (value === KEEP || isPolicyChoice(value))
+                      setPolicy(value);
+                  }}
+                />
+              )}
               {scope === "PUBLIC" && publishOff && (
                 <MessageCard
                   variant="error"
@@ -268,48 +394,7 @@ export default function BulkSkillSharingModal({
                 )
               )}
             </Section>
-            {isOrganizationManager && (
-              <Section gap={2} height="auto" alignItems="stretch">
-                <Content
-                  font="main-ui-action"
-                  title={shareCopy("installation.title")}
-                />
-                <InputPadder>
-                  <InputSingleSelect
-                    placeholder={shareCopy("installation.title")}
-                    value={policy}
-                    defaultOption={KEEP}
-                    disabled={saving}
-                    options={[
-                      { value: KEEP, title: bulkCopy("unchanged") },
-                      ...companyOptions,
-                    ]}
-                    onValueChange={(value) => {
-                      if (value === KEEP || isPolicyChoice(value))
-                        setPolicy(value);
-                    }}
-                  />
-                </InputPadder>
-              </Section>
-            )}
-            <Section gap={2} height="auto" alignItems="stretch">
-              <Content font="main-ui-action" title={shareCopy("peopleTitle")} />
-              <Text font="secondary-body" color="text-03">
-                {nounCopy("addAccessDescription")}
-              </Text>
-              {!sharingAllowed && <SharingOffNotice />}
-              <AddPeoplePicker
-                disabled={saving || !sharingAllowed}
-                existingUserIds={new Set()}
-                existingGroupIds={new Set()}
-                users={users ?? []}
-                groups={groups ?? []}
-                stagedPermission={permission}
-                onStagedPermissionChange={setPermission}
-                {...pickerProps}
-              />
-            </Section>
-          </Section>
+          </Card>
         </Modal.Body>
         <Modal.Footer>
           <Button
