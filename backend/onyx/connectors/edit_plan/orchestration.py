@@ -26,6 +26,7 @@ from onyx.connectors.edit_plan.planner import (
 from onyx.connectors.edit_plan.state import (
     fetch_current_pair_state,
     fetch_proposed_credential,
+    validate_proposed_search_time_check,
 )
 from onyx.connectors.edit_plan.store import compute_base_state_hash, save_edit_plan
 from onyx.connectors.factory import (
@@ -94,6 +95,20 @@ def _indexed_document_count(db_session: Session, current: CurrentPairState) -> i
     return next((count for _, _, count in counts), 0)
 
 
+def _with_current_search_time_check(
+    current: CurrentPairState, proposed: ProposedPairState
+) -> ProposedPairState:
+    """A proposed state that leaves out the search-time check or its
+    integration keeps the current values, so an edit form that does not know
+    them does not turn the check off."""
+    update: dict[str, bool | int | None] = {}
+    if "search_time_check" not in proposed.model_fields_set:
+        update["search_time_check"] = current.search_time_check
+    if "integration_id" not in proposed.model_fields_set:
+        update["integration_id"] = current.integration_id
+    return proposed.model_copy(update=update) if update else proposed
+
+
 def plan_connector_edit(
     db_session: Session,
     *,
@@ -118,7 +133,11 @@ def plan_connector_edit(
             or the access gates reject the proposed access.
     """
     current = fetch_current_pair_state(db_session, cc_pair_id)
+    proposed = _with_current_search_time_check(current, proposed)
     ensure_edit_is_plannable(current, proposed)
+    validate_proposed_search_time_check(
+        db_session, user=user, current=current, proposed=proposed
+    )
     rule_data: PlanningData | None = None
     if proposed.connector_specific_config != current.connector_specific_config:
         try:

@@ -30,7 +30,10 @@ _TEMPLATE_EDIT_PLAN_KEY_PREFIX = "template_edit_plan"
 
 def compute_base_state_hash(state: PairState) -> str:
     """The sha256 of the state fields that decide a plan's steps. Pair
-    settings (name, frequencies) are left out: a plan only overwrites them."""
+    settings (name, frequencies) are left out: a plan only overwrites them.
+    The search-time check and its integration are in: a plan that left them
+    out took them from the state it was computed on, and applying it after
+    another plan changed them would silently turn the check off."""
     canonical = json.dumps(
         state.model_dump(
             mode="json",
@@ -42,6 +45,8 @@ def compute_base_state_hash(state: PairState) -> str:
                 "data_access_group_ids",
                 "credential_id",
                 "indexing_start",
+                "search_time_check",
+                "integration_id",
             },
         ),
         sort_keys=True,

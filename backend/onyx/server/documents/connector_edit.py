@@ -11,6 +11,7 @@ rules, and the GATE 2 scope rule for an access change. A plan is private to
 the user who computed it.
 """
 
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
@@ -201,7 +202,19 @@ def _proposed_state(
             if "check_freq" in proposal.model_fields_set
             else current.check_freq
         ),
+        **_sent_search_time_check(proposal),
     )
+
+
+def _sent_search_time_check(proposal: ConnectorEditProposal) -> dict[str, Any]:
+    """Only the fields the proposal sets: plan_connector_edit keeps the
+    current values of a field the proposal leaves out."""
+    sent: dict[str, Any] = {}
+    if "search_time_check" in proposal.model_fields_set:
+        sent["search_time_check"] = proposal.search_time_check
+    if "integration_id" in proposal.model_fields_set:
+        sent["integration_id"] = proposal.integration_id
+    return sent
 
 
 def _kick_off_applied_edit(
