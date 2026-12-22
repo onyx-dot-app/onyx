@@ -654,7 +654,6 @@
         "src/hooks/useChatController.test.tsx",
         "src/lib/chat/hooks.test.tsx",
         "src/lib/chat/settleChatSession.test.ts",
-        "src/lib/connectors/checks/hooks.test.tsx",
         "src/lib/tools/toolConfiguration.test.tsx",
         "src/refresh-components/commandmenu/CommandMenu.test.tsx",
         "src/sections/input/AppInputBar.test.tsx",

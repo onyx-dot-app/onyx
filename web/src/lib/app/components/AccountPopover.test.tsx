@@ -49,6 +49,7 @@ function setUser(
 it("shows a skeleton instead of Anonymous while the user is unresolved", () => {
   setUser(null, "loading");
   render(<AccountPopover />);
+  expect(screen.getByRole("status", { name: "Loading" })).toBeInTheDocument();
   expect(screen.queryByText("Anonymous")).not.toBeInTheDocument();
   expect(screen.queryByRole("button")).not.toBeInTheDocument();
 });
