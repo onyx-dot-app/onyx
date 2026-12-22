@@ -239,14 +239,15 @@ export function toChatSession(backend: BackendChatSession): ChatSession {
 }
 
 export interface BackendMessage
-  extends Partial<Pick<ChatMessageDetail, "context_compacted">>,
+  extends
+    Partial<Pick<ChatMessageDetail, "context_compacted">>,
     Pick<
       ChatMessageDetail,
       | "persona_id"
       | "persona_name"
       | "persona_icon_name"
       | "persona_uploaded_image_id"
-> {
+    > {
   response_status?: Message["responseStatus"];
   message_id: number;
   message_type: string;
