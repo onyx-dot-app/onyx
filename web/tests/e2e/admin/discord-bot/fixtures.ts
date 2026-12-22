@@ -160,8 +160,8 @@ export const test = base.extend<{
     channels: MockChannel[];
   };
   mockNoGuilds: { registrationKey: string; pendingName: string };
-  mockBotConfigured: boolean;
-  mockBotNotConfigured: boolean;
+  mockBotConfigured: void;
+  mockBotNotConfigured: void;
 }>({
   // Admin page fixture - ensures proper authentication before each test
   adminPage: async ({ page }, use) => {
@@ -283,12 +283,12 @@ export const test = base.extend<{
 
   mockBotConfigured: async ({ page }, use) => {
     await mockBotConfig(page, true);
-    await use(true);
+    await use();
   },
 
   mockBotNotConfigured: async ({ page }, use) => {
     await mockBotConfig(page, false);
-    await use(true);
+    await use();
   },
 });
 
