@@ -104,9 +104,9 @@
       }
     },
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEFDNTMyMTg5MTVGMDI1RUQKUldUdEpmQVZpU0ZUclBwMDJ2VmtXS2Yxd3Y5eUQ2aWZRRXNSOXFva0VsNjRlRERNdzhteDNDdzEK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk4RUMyODFCQ0NGQkI5MTYKUldRV3Vmdk1HeWpzbUV5ejJQOHRweXZ6aUhuaTBRVi9ucU5ENEZsRDBJa2l0MFBwNGRjZUUxOFgK",
       "endpoints": [
-        "https://github.com/onyx-dot-app/onyx/releases/latest/download/latest.json"
+        "https://github.com/onyx-dot-app/onyx/releases/latest/download/latest-v2.json"
       ],
       "requireSignedVersion": true
     }
