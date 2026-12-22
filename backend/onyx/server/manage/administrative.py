@@ -18,12 +18,10 @@ from onyx.configs.constants import (
 from onyx.db.connector_credential_pair import (
     CCPairAccessLevel,
     get_connector_credential_pair_for_user,
-    lock_connector_credential_pair_row,
-    update_connector_credential_pair_from_id,
 )
+from onyx.db.deletion_attempt import mark_cc_pair_deleting__no_commit
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import (
-    ConnectorCredentialPairStatus,
     Permission,
 )
 from onyx.db.feedback import (
@@ -32,7 +30,6 @@ from onyx.db.feedback import (
     update_document_hidden_for_user,
 )
 from onyx.db.index_attempt import (
-    cancel_indexing_attempts_for_ccpair,
     get_index_attempt_errors_across_connectors,
 )
 from onyx.db.models import User
@@ -42,7 +39,6 @@ from onyx.key_value_store.factory import get_kv_store
 from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.llm.factory import get_default_llm
 from onyx.llm.utils import test_llm
-from onyx.redis.redis_connector import RedisConnector
 from onyx.server.documents.models import (
     ConnectorCredentialPairIdentifier,
     PaginatedReturn,
@@ -169,23 +165,7 @@ def create_deletion_attempt_for_connector_id(
         logger.error(error)
         raise OnyxError(OnyxErrorCode.CONNECTOR_NOT_FOUND, error)
 
-    # Held through the status commit, so attempt creation (which takes the
-    # same lock) runs before this cancel or sees DELETING.
-    lock_connector_credential_pair_row(db_session, cc_pair.id)
-    # A new deletion starts its own revoke-and-wait; a retry keeps its wait.
-    if cc_pair.status != ConnectorCredentialPairStatus.DELETING:
-        RedisConnector(tenant_id, cc_pair.id).stop.clear_timeout()
-
-    cancel_indexing_attempts_for_ccpair(
-        cc_pair_id=cc_pair.id, db_session=db_session, include_secondary_index=True
-    )
-
-    update_connector_credential_pair_from_id(
-        db_session=db_session,
-        cc_pair_id=cc_pair.id,
-        status=ConnectorCredentialPairStatus.DELETING,
-    )
-
+    mark_cc_pair_deleting__no_commit(db_session, tenant_id, cc_pair.id)
     db_session.commit()
 
     client_app.send_task(

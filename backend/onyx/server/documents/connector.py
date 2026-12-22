@@ -36,7 +36,6 @@ from onyx.background.celery.tasks.pruning.tasks import try_creating_prune_genera
 from onyx.background.celery.versioned_apps.client import app as client_app
 from onyx.configs.app_configs import (
     EMAIL_CONFIGURED,
-    ENABLED_CONNECTOR_TYPES,
     MOCK_CONNECTOR_FILE_PATH,
     WEB_DOMAIN,
 )
@@ -67,6 +66,7 @@ from onyx.connectors.exceptions import (
 )
 from onyx.connectors.factory import (
     validate_ccpair_for_user,
+    validate_connector_allowed,
     validate_connector_config,
     validate_connector_credential_bindings,
 )
@@ -85,7 +85,6 @@ from onyx.connectors.google_utils.shared_constants import (
     GoogleOAuthAuthenticationMethod,
 )
 from onyx.connectors.pairing_access import validate_pairing_access
-from onyx.connectors.registry import CONNECTOR_CLASS_MAP
 from onyx.db.connector import (
     create_connector,
     delete_connector_if_unpaired,
@@ -125,6 +124,7 @@ from onyx.db.document import get_document_counts_for_all_cc_pairs
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import (
     AccessType,
+    CCPairRole,
     ConnectorCredentialPairStatus,
     ConnectorManageRole,
     IndexingMode,
@@ -151,6 +151,7 @@ from onyx.db.models import (
     IndexingStatus,
     User,
 )
+from onyx.db.personal_index import is_template
 from onyx.db.search_settings import raise_if_port_reindex_in_progress
 from onyx.db.usage import UsageLimitExceededError
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -1243,7 +1244,12 @@ def get_connector_status(
             groups=group_cc_pair_relationships_dict.get(cc_pair.id, []),
         )
         for cc_pair in cc_pairs
-        if cc_pair.name != "DefaultCCPair" and cc_pair.connector and cc_pair.credential
+        if cc_pair.name != "DefaultCCPair"
+        and cc_pair.connector
+        and cc_pair.credential
+        # A personal index user pair joins a document set through its
+        # template, never on its own.
+        and cc_pair.role != CCPairRole.USER
     ]
 
 
@@ -1417,7 +1423,10 @@ def get_connector_indexing_status(
         cc_pair: ConnectorCredentialPair,
         is_editable: bool,
     ) -> ConnectorIndexingStatusLite | None:
-        if cc_pair.name == "DefaultCCPair":
+        # Personal index user pairs show under their template
+        # (GET /manage/admin/personal-index/templates/{connector_id}), so a
+        # template with many users is one entry, not one row per user.
+        if cc_pair.name == "DefaultCCPair" or cc_pair.role == CCPairRole.USER:
             return None
 
         latest_attempt = cc_pair_to_latest_index_attempt.get(cc_pair.id)
@@ -1709,29 +1718,10 @@ def _apply_federated_connector_status_filters(
     return filtered_statuses
 
 
-def _validate_connector_allowed(source: DocumentSource) -> None:
-    # The registry has the mock connector only in test mode.
-    if source == DocumentSource.MOCK_CONNECTOR and source not in CONNECTOR_CLASS_MAP:
-        raise ValueError("The mock connector is available only in test mode.")
-
-    valid_connectors = [
-        x for x in ENABLED_CONNECTOR_TYPES.replace("_", "").split(",") if x
-    ]
-    if not valid_connectors:
-        return
-    for connector_type in valid_connectors:
-        if source.value.lower().replace("_", "") == connector_type:
-            return
-
-    raise ValueError(
-        "This connector type has been disabled by your system admin. Please contact them to get it enabled if you wish to use it."
-    )
-
-
 def _validate_connector_request(connector_data: ConnectorBase) -> None:
     """Raises ``ValueError`` if the connector type is disabled or the config does
     not match the source's typed config."""
-    _validate_connector_allowed(connector_data.source)
+    validate_connector_allowed(connector_data.source)
     validate_connector_config(
         connector_data.source, connector_data.connector_specific_config
     )
@@ -2112,6 +2102,14 @@ def update_connector_from_model(
     db_session: Session = Depends(get_session),
 ) -> ConnectorSnapshot | StatusResponse[int]:
     _assert_can_edit_connector(connector_id, db_session, user)
+    connector = fetch_connector_by_id(connector_id, db_session)
+    if connector is not None and is_template(connector):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "This connector is a personal index template. Edit it through "
+            "/manage/admin/personal-index/templates/{connector_id}/edit/plan, "
+            "so the follow-up work reaches every user pair.",
+        )
     try:
         _validate_connector_request(connector_data)
         validate_connector_credential_bindings(
