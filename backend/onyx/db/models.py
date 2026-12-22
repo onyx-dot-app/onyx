@@ -2571,6 +2571,10 @@ class Connector(Base):
     )
     # Seconds between listing-only runs of user pairs. None means one day.
     relist_freq: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Template with a content credential: the workspace that the credential
+    # reads (PermissionRecheckConnector.personal_index_workspace). None when
+    # the source does not say.
+    content_workspace: Mapped[str | None] = mapped_column(String, nullable=True)
     # Template only: an admin deleted it. The deletion task deletes the row
     # when its last pair goes. A template without it stays with no pairs.
     deleting_at: Mapped[datetime.datetime | None] = mapped_column(
