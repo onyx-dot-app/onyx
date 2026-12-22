@@ -306,6 +306,13 @@ export const startSite = async (): Promise<Site> => {
       });
       return;
     }
+    if (path === "/stall") {
+      response.writeHead(200, { "content-type": "text/plain" });
+      response.write("partial ");
+      const timer = setTimeout(() => response.end("body"), Number(url.searchParams.get("ms") ?? 1000));
+      response.on("close", () => clearTimeout(timer));
+      return;
+    }
     if (path === "/redirect") {
       response.writeHead(302, { location: url.searchParams.get("to") ?? "/" }).end();
       return;

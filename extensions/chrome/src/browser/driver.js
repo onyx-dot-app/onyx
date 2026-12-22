@@ -1152,8 +1152,17 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
   // The server stops waiting at the command's deadline; so does the call.
   const deadline = Math.min(Date.now() + timeoutMs, commandDeadline, grant.expires_at * 1000);
   const result = async (tabId, extra = {}) => {
-    const reply = { tab: await tabJson(grant, tabId), ...extra };
-    if (method === "snapshot" || (!params.observe && params.waitForText == null)) return reply;
+    const observed = method !== "snapshot" && (params.observe || params.waitForText != null);
+    let tab;
+    try {
+      tab = await tabJson(grant, tabId);
+    } catch (error) {
+      if (!observed) throw error;
+      // The action can close its own tab after its write ran.
+      return { ...extra, observationError: "Action completed. Check the page with browser_snapshot before acting again." };
+    }
+    const reply = { tab, ...extra };
+    if (!observed) return reply;
     // A newly opened tab has joined the grant in storage. This call still has the original copy.
     const target = { ...grant, current: tabId };
     // The relay ends the command at `deadline`; the result must reach it first.
@@ -1358,38 +1367,71 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
           : String(target.ref).trim().replace(/^\[?(?:aria-)?ref=/, "").replace(/\]$/, "");
       const refFrame = refKey === undefined ? null : (stateOf(tabId).refs.get(refKey)?.frameId ?? null);
       const inChildFrame = refFrame !== null && refFrame !== stateOf(tabId).mainFrameId;
-      const version = () => (inChildFrame ? stateOf(tabId).commits : stateOf(tabId).pageCommits);
+      // Text can match in a child frame, so a commit in any frame counts.
+      const version = () =>
+        inChildFrame || text !== undefined ? stateOf(tabId).commits : stateOf(tabId).pageCommits;
+      const textCheck = `(document.body?.innerText ?? "").includes(${JSON.stringify(text)})`;
       // Only the conditions that the call passed: a body text read is costly
-      const pageCheck =
+      const pageCheck = (withText) =>
         [
           urlIncludes === undefined ? null : `location.href.includes(${JSON.stringify(urlIncludes)})`,
-          text === undefined ? null : `(document.body?.innerText ?? "").includes(${JSON.stringify(text)})`,
+          text === undefined || !withText ? null : textCheck,
         ]
           .filter(Boolean)
           .join(" && ") || "true";
+      // The snapshot shows shared child frames, so the text can appear there.
+      const childFrameHasText = async () => {
+        const frames = await frameUrls(tabId).catch(() => new Map());
+        for (const frameId of frames.keys()) {
+          if (frameId === stateOf(tabId).mainFrameId || !frameShared(grant, frames, frameId)) continue;
+          const world = await send(tabId, "Page.createIsolatedWorld", { frameId, worldName: WORLD }).catch(() => null);
+          const answer =
+            world &&
+            (await send(tabId, "Runtime.evaluate", {
+              expression: textCheck,
+              contextId: world.executionContextId,
+              returnByValue: true,
+            }).catch(() => null));
+          if (answer?.result?.value === true) return true;
+        }
+        return false;
+      };
       const tabClosed = async () => !(await chrome.tabs.get(tabId).catch(() => null));
       const found = async () => {
         // Every check of one attempt reads the same document.
         const before = version();
+        // Read the page with the text, then without it when a child frame has the text.
+        const check = async (read) => {
+          if ((await read(true)) === true) return true;
+          if (text === undefined) return false;
+          return (await childFrameHasText()) && (await read(false)) === true;
+        };
         if (target.ref === undefined && target.selector !== undefined) {
           // One evaluation checks the selector with the text and the URL, so
           // a match means that all of them held at the same moment.
-          const expression =
-            `(() => { let element; try { element = document.querySelector(${JSON.stringify(target.selector)}); }` +
-            ` catch { return "bad"; } return !!element && ${pageCheck}; })()`;
-          const answer = await send(tabId, "Runtime.evaluate", { expression, returnByValue: true }).catch(() => null);
-          if (!answer && (await tabClosed())) throw fail("The tab closed.");
-          if (answer?.result?.value === "bad") throw invalid(`Bad selector: ${String(target.selector).slice(0, 200)}`);
-          if (answer?.result?.value !== true) return false;
+          const read = async (withText) => {
+            const expression =
+              `(() => { let element; try { element = document.querySelector(${JSON.stringify(target.selector)}); }` +
+              ` catch { return "bad"; } return !!element && ${pageCheck(withText)}; })()`;
+            const answer = await send(tabId, "Runtime.evaluate", { expression, returnByValue: true }).catch(() => null);
+            if (!answer && (await tabClosed())) throw fail("The tab closed.");
+            if (answer?.result?.value === "bad") throw invalid(`Bad selector: ${String(target.selector).slice(0, 200)}`);
+            return answer?.result?.value;
+          };
+          if (!(await check(read))) return false;
           return version() === before;
         }
         if (urlIncludes !== undefined || text !== undefined) {
           // One read of one document checks both.
-          const answer = await send(tabId, "Runtime.evaluate", { expression: pageCheck, returnByValue: true }).catch(
-            () => null
-          );
-          if (!answer && (await tabClosed())) throw fail("The tab closed.");
-          if (answer?.result?.value !== true) return false;
+          const read = async (withText) => {
+            const answer = await send(tabId, "Runtime.evaluate", {
+              expression: pageCheck(withText),
+              returnByValue: true,
+            }).catch(() => null);
+            if (!answer && (await tabClosed())) throw fail("The tab closed.");
+            return answer?.result?.value;
+          };
+          if (!(await check(read))) return false;
         }
         if (!hasTarget) return version() === before;
         try {

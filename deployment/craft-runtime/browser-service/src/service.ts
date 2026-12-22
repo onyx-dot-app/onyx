@@ -1031,14 +1031,17 @@ export class BrowserService {
       (params.action === "click" || (params.action === "press" && params.key === "Enter"))
       ? new BrowserPage.OutcomeWatch() : undefined;
     const result = await this.dispatch(chat, method, params, gate, timeoutMs, outcome);
-    gate.checked();
-    if ((!observe && text === undefined) || !("tab" in result) || method === "snapshot") return result;
+    if ((!observe && text === undefined) || !("tab" in result) || method === "snapshot") {
+      gate.checked();
+      return result;
+    }
 
     // Keep the action's tab, site checks and deadline even if a click opens another tab.
     const tab = result.tab.id;
     const completed = { ...result, actionCompleted: true };
     let timedOut = false;
     try {
+      gate.checked();
       if (text !== undefined) {
         assertTimeLeft(deadline);
         // Leave part of the caller's budget for evidence even when the expected
@@ -1165,23 +1168,25 @@ export class BrowserService {
       }
       case "act": {
         const tab = this.resolveTab(chat, params);
-        const message = await this.agentWrite(tab, gate, deadlineMs, async () => {
-          await this.checkSite(gate, tab, deadlineMs);
-          await outcome?.start(tab, remainingMs(deadlineMs));
-          const watch = params.observe && params.waitForText == null &&
-            (params.action === "click" || (params.action === "press" && params.key === "Enter"))
-            ? await BrowserPage.watchChange(tab.cdp, tab.targetId, remainingMs(deadlineMs)) : undefined;
-          let completed = false;
-          try {
+        let watch: Awaited<ReturnType<typeof BrowserPage.watchChange>>;
+        let completed = false;
+        let message;
+        try {
+          message = await this.agentWrite(tab, gate, deadlineMs, async () => {
+            await this.checkSite(gate, tab, deadlineMs);
+            await outcome?.start(tab, remainingMs(deadlineMs));
+            watch = params.observe && params.waitForText == null &&
+              (params.action === "click" || (params.action === "press" && params.key === "Enter"))
+              ? await BrowserPage.watchChange(tab.cdp, tab.targetId, remainingMs(deadlineMs)) : undefined;
             assertTimeLeft(deadlineMs);
-            const message = await this.act(tab, params, deadlineMs);
-            completed = true;
-            return message;
-          } finally {
-            if (watch) await BrowserPage.finishWatch(tab.cdp, watch,
-              completed && !tab.dialog ? remainingMs(deadlineMs) : 0).catch(noop);
-          }
-        });
+            return this.act(tab, params, deadlineMs);
+          });
+          completed = true;
+        } finally {
+          // The site guard ends with the input, as for an action without observe: a read must not refuse a completed write.
+          if (watch) await BrowserPage.finishWatch(tab.cdp, watch,
+            completed && !tab.dialog ? remainingMs(deadlineMs) : 0).catch(noop);
+        }
         return {
           tab: await this.freshTabJson(tab, origins),
           ...(message === undefined ? {} : { message }),

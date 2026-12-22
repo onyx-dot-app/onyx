@@ -902,15 +902,24 @@ const WATCH_OUTCOME = `(navigated => {
   const originalAlerts = new Map(alerts().map(el => [el, el.innerText]));
   const originalInvalid = new Set(invalid());
   const events = new AbortController();
-  let control, form, region, before, reported;
+  const loadingText = text => text.split('\\n').some(line => /^(loading|processing|saving|please wait)[.… ]*$/i.test(line.trim()));
+  const editable = el => el.querySelector('input, textarea, select, [contenteditable=true]');
+  // A complete meter can stay on screen after the work ends.
+  const working = el => el.tagName === 'PROGRESS' ? el.position < 0 || el.value < el.max
+    : el.getAttribute('role') === 'progressbar' ? !el.hasAttribute('aria-valuenow') ||
+      Number(el.getAttribute('aria-valuenow')) < Number(el.getAttribute('aria-valuemax') ?? 100)
+    : true;
+  let control, form, anchors, reported;
   const capture = event => {
     if (control || !event.isTrusted || !(event.target instanceof Element)) return;
     control = event.target.closest('button, input, [role=button], textarea, select');
     if (!control) return;
     form = control.form ?? control.closest('form, [role=form]');
-    region = form?.parentElement ?? control.closest('main, [role=main]') ?? control.parentElement;
-    if (!form && !region?.querySelector('input, textarea, select, [contenteditable=true]')) region = null;
-    before = region?.innerText;
+    const region = form?.parentElement ?? control.closest('main, [role=main]') ?? control.parentElement;
+    if (!form && !(region && editable(region))) return;
+    // The site can remove the region with the form; its nearest remaining ancestor then shows the change.
+    anchors = [];
+    for (let el = region; el; el = el.parentElement) anchors.push([el, el.innerText]);
   };
   if (!navigated) {
     document.addEventListener('invalid', event => {
@@ -923,7 +932,8 @@ const WATCH_OUTCOME = `(navigated => {
   return stop => {
     if (stop) return events.abort();
     if (document.readyState !== 'complete' ||
-        [...document.querySelectorAll('[aria-busy=true], progress, [role=progressbar]')].some(visible)) {
+        [...document.querySelectorAll('[aria-busy=true], progress, [role=progressbar]')].some(el => visible(el) && working(el)) ||
+        alerts().some(el => originalAlerts.get(el) !== el.innerText && loadingText(el.innerText))) {
       wasBusy = true;
       previous = undefined;
       return false;
@@ -936,17 +946,17 @@ const WATCH_OUTCOME = `(navigated => {
     else if (alert) candidate = alert.innerText;
     else if (field) candidate = field;
     else if (reported?.matches(':invalid') && visible(reported)) candidate = reported;
-    else if (region && !control.isConnected && region.isConnected &&
-      !region.querySelector('input, textarea, select, [contenteditable=true]') &&
-      region.innerText !== before) candidate = region.innerText;
+    else if (anchors && !control.isConnected) {
+      const [anchor, before] = anchors.find(([el]) => el.isConnected) ?? [];
+      if (anchor && !editable(anchor) && anchor.innerText !== before) candidate = anchor.innerText;
+    }
     if (previous !== candidate) {
       previous = candidate;
       since = performance.now();
     }
     // Plain replacement text can be an intermediate screen with no busy marker.
     const quiet = !wasBusy && !alert && !field && !reported ? ${CHANGE_BUDGET_MS} : 250;
-    const loading = typeof candidate === 'string' &&
-      candidate.split('\\n').some(line => /^(loading|processing|saving|please wait)[.… ]*$/i.test(line.trim()));
+    const loading = typeof candidate === 'string' && loadingText(candidate);
     return !!candidate && !loading && performance.now() - since >= quiet;
   };
 })`;
@@ -960,24 +970,18 @@ export class OutcomeWatch {
 
   async start(tab: { page: Page; cdp: CDPSession; targetId: string; document: number; loading: boolean }, timeoutMs: number) {
     const { page, cdp, targetId, document } = tab;
-    // Chromium may never emit loadingFinished for an unread fetch body.
-    // Block through headers, then require a quiet interval after the last bytes.
-    const pending = new Map<string, number>();
-    const busy = () => [...pending.values()].some(until => until > performance.now());
+    // A transfer that never ends keeps the page busy, so the caller's text wait decides.
+    const pending = new Set<string>();
+    const busy = () => pending.size > 0;
     let network: CDPSession | undefined;
     let networkReady = false;
     const trackNetwork = async () => {
       const session = await page.context().newCDPSession(page);
       if (closed) return session.detach();
       network = session;
-      const progress = ({ requestId }: { requestId: string }) => {
-        if (pending.has(requestId)) pending.set(requestId, performance.now() + CHANGE_BUDGET_MS);
-      };
       session.on("Network.requestWillBeSent", ({ requestId, type }) => {
-        if (type === "Fetch" || type === "XHR" || type === "Document") pending.set(requestId, Infinity);
+        if (type === "Fetch" || type === "XHR" || type === "Document") pending.add(requestId);
       });
-      session.on("Network.responseReceived", progress);
-      session.on("Network.dataReceived", progress);
       session.on("Network.loadingFinished", ({ requestId }) => pending.delete(requestId));
       session.on("Network.loadingFailed", ({ requestId }) => pending.delete(requestId));
       await session.send("Network.enable");
@@ -1067,13 +1071,17 @@ export const waitFor = async (page: Page, input: WaitForInput) => {
   const checks: Array<() => Promise<boolean>> = [];
   if (locator !== null) checks.push(async () => (await locator.count()) > 0);
   if (text !== undefined) {
-    // A navigation can destroy the context mid-check; that counts as not yet.
-    checks.push(() =>
-      page
-        .evaluate(`(document.body?.innerText ?? "").includes(${JSON.stringify(text)})`)
-        .then((found) => found === true)
-        .catch(() => false),
-    );
+    // The snapshot shows child frames, so a match there counts. A navigation can destroy
+    // a context mid-check, and a frame can stop answering; both count as not yet.
+    const expression = `(document.body?.innerText ?? "").includes(${JSON.stringify(text)})`;
+    checks.push(async () => {
+      const found = await Promise.all(
+        page.frames().map((frame) =>
+          pageAnswer(frame.evaluate(expression), FRAME_ANSWER_MS).then((hit) => hit === true, () => false),
+        ),
+      );
+      return found.includes(true);
+    });
   }
   if (urlIncludes !== undefined) checks.push(async () => page.url().includes(urlIncludes));
   let timer: ReturnType<typeof setTimeout> | undefined;

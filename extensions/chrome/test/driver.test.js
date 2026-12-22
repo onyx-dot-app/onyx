@@ -257,3 +257,77 @@ test("a text wait that never answers keeps the completed action", async (t) => {
   assert.ok(Date.now() < relayDeadline, "the result came after the relay deadline");
   assert.match(acted.observationError, /completed/);
 });
+
+test("an observed action that closes its tab keeps the completed action", async (t) => {
+  const tabId = 7;
+  const url = "https://example.com";
+  let closed = false;
+  globalThis.chrome = {
+    tabs: {
+      get: async () => {
+        if (closed) throw new Error(`No tab with id: ${tabId}.`);
+        return { id: tabId, url, status: "complete" };
+      },
+    },
+    debugger: {
+      attach: async () => {},
+      async sendCommand(_, method, params) {
+        if (method === "Input.dispatchKeyEvent" && params.type === "keyUp") closed = true;
+        if (method === "Runtime.evaluate" && params.expression === "document.readyState")
+          return { result: { value: "complete" } };
+        if (method === "Page.getFrameTree") return { frameTree: { frame: { id: "main", url } } };
+        if (method === "Page.createIsolatedWorld") return { executionContextId: 1 };
+        return { result: { value: true } };
+      },
+    },
+  };
+  t.after(() => {
+    forgetTab(tabId);
+    delete globalThis.chrome;
+  });
+  const grant = { current: tabId, tabs: [tabId], origins: [url], expires_at: Date.now() / 1000 + 60 };
+  const acted = await call(grant, "act", { action: "press", key: "Enter", observe: true }, { setCurrent: async () => {} });
+  assert.equal(closed, true);
+  assert.equal(acted.tab, undefined);
+  assert.match(acted.observationError, /completed/);
+});
+
+test("a text wait finds the text in a shared child frame", async (t) => {
+  const tabId = 8;
+  const url = "https://example.com";
+  globalThis.chrome = {
+    tabs: { get: async () => ({ id: tabId, url, status: "complete" }) },
+    debugger: {
+      attach: async () => {},
+      async sendCommand(_, method, params) {
+        if (method === "Runtime.evaluate" && params.expression.includes('"Receipt 123"'))
+          return { result: { value: params.contextId === 2 } };
+        if (method === "Runtime.evaluate" && params.expression === "document.readyState")
+          return { result: { value: "complete" } };
+        if (method === "Page.getFrameTree")
+          return {
+            frameTree: {
+              frame: { id: "main", url },
+              childFrames: [{ frame: { id: "child", parentId: "main", url: "about:srcdoc" } }],
+            },
+          };
+        if (method === "Page.createIsolatedWorld") return { executionContextId: params.frameId === "child" ? 2 : 1 };
+        if (method === "Accessibility.getFullAXTree") return { nodes: [] };
+        return { result: { value: true } };
+      },
+    },
+  };
+  t.after(() => {
+    forgetTab(tabId);
+    delete globalThis.chrome;
+  });
+  const grant = { current: tabId, tabs: [tabId], origins: [url], expires_at: Date.now() / 1000 + 60 };
+  const acted = await call(
+    grant,
+    "act",
+    { action: "press", key: "Enter", waitForText: "Receipt 123", timeoutMs: 1500 },
+    { setCurrent: async () => {} }
+  );
+  assert.equal(acted.observationStatus, undefined);
+  assert.equal(acted.observationError, undefined);
+});

@@ -260,6 +260,9 @@ describe("browser service", () => {
     ["invalid", "document.querySelector('input').setAttribute('aria-invalid','true')"],
     ["native validation", "document.querySelector('input').required = true; document.querySelector('input').reportValidity()"],
     ["replacement", "document.querySelector('main').textContent = 'Choose another option'"],
+    ["replacement with an unread fetch", "document.querySelector('main').textContent = 'Choose another option'; fetch('/file.txt')"],
+    ["removed region", "document.querySelector('main').replaceWith(Object.assign(document.createElement('p'), { textContent: 'Choose another option' }))"],
+    ["alert beside a complete meter", "document.querySelector('main').insertAdjacentHTML('beforeend', '<progress value=100 max=100></progress><div role=progressbar aria-valuenow=100>Done</div>'); document.querySelector('aside').innerHTML = '<div role=alert>Check the attachment</div>'"],
     ["navigation", "location.href = '/redirect?to=/second'"],
   ] as const) {
     test(`inline outcome returns a settled ${name} when expected text is absent`, async () => {
@@ -286,8 +289,10 @@ describe("browser service", () => {
     ["loading alert", "main.innerHTML = '<div role=alert>Saving...</div>'"],
     ["progress", "main.innerHTML = '<progress></progress>'"],
     ["background activity", "document.querySelector('aside').textContent = 'Weather updated'"],
+    ["loading alert beside an outcome", "document.querySelector('aside').innerHTML = '<div role=alert>Check selection</div><div role=alert>Saving...</div>'"],
     ["pending fetch", `main.textContent = "Stage two";
       await (await fetch("/big-download?chunkMiB=1&chunks=13")).arrayBuffer()`],
+    ["stalled response body", `main.textContent = "Stage two"; await (await fetch("/stall?ms=1500")).text()`],
   ] as const) {
     test(`inline outcome keeps waiting during ${name}`, async () => {
       const chat = newChat();
@@ -297,7 +302,7 @@ describe("browser service", () => {
           const main = document.querySelector('main');
           document.querySelector('button').onclick = async () => {
             ${change};
-            setTimeout(() => main.textContent = 'Receipt', ${name === "pending fetch" ? 0 : 750});
+            setTimeout(() => main.textContent = 'Receipt', ${name.includes("fetch") || name.includes("body") ? 0 : 750});
           }; true`,
       });
       const result = await ok(service.socketPath, chat, "act", {
@@ -307,6 +312,68 @@ describe("browser service", () => {
       assert.match(String(result.text), /Receipt/);
     });
   }
+
+  test("inline wait finds the expected text in a child frame", async () => {
+    const chat = newChat();
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/form` });
+    await ok(service.socketPath, chat, "evaluate", {
+      expression: `document.body.innerHTML = '<main><input><button>Continue</button></main><aside></aside>';
+        document.querySelector('button').onclick = () => {
+          const frame = document.createElement('iframe');
+          frame.srcdoc = '<p>Receipt 123</p>';
+          document.querySelector('aside').append(frame);
+        }; true`,
+    });
+    const result = await ok(service.socketPath, chat, "act", {
+      action: "click", selector: "button", waitForText: "Receipt 123", timeoutMs: 2500,
+    });
+    assert.equal(result.observationStatus, "observed");
+    assert.equal(result.expectedTextFound, true);
+  });
+
+  test("a site refusal after an observed click keeps the completed action", async () => {
+    const chat = newChat();
+    const approved = [site.url];
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/form`, origins: approved });
+    await ok(service.socketPath, chat, "evaluate", {
+      origins: approved,
+      expression: `document.body.innerHTML = '<button>Continue</button>';
+        document.querySelector('button').onclick = () => {
+          window.clicks = (window.clicks ?? 0) + 1;
+          setTimeout(() => location.href = ${JSON.stringify(`${site.crossUrl}/second`)}, 200);
+        }; true`,
+    });
+    const result = await ok(service.socketPath, chat, "act", {
+      action: "click", selector: "button", observe: true, origins: approved, timeoutMs: 3000,
+    });
+    assert.equal(result.actionCompleted, true);
+    assert.equal(result.observationStatus, "unavailable");
+  });
+
+  test("a takeover during an observed click keeps the completed action", async () => {
+    const own = await startService();
+    cleanups.unshift(() => own.stop());
+    const chat = newChat();
+    await ok(own.socketPath, chat, "open", { url: `${site.url}/form` });
+    await ok(own.socketPath, chat, "evaluate", {
+      expression: `document.body.innerHTML = '<button>Continue</button>';
+        document.querySelector('button').onclick = () => { window.clicks = (window.clicks ?? 0) + 1; }; true`,
+    });
+    const viewer = await ViewerClient.connect(own.socketPath, chat);
+    viewer.autoAck = true;
+    cleanups.unshift(async () => viewer.close());
+    // Checked before the takeover: no origins and no anySite.
+    const clicked = call(own.socketPath, chat, "act", { action: "click", selector: "button", observe: true, timeoutMs: 4000 }, { raw: true });
+    // The click is done before the page-change wait ends.
+    await waitUntil(async () => (await ok(own.socketPath, chat, "evaluate", { expression: "window.clicks ?? 0" })).value === 1);
+    viewer.send({ type: "takeControl" });
+    await viewer.message("control", (m) => m.controller === "you");
+    const reply = await clicked;
+    assert.ok(reply.ok, JSON.stringify(reply));
+    const result = reply.result as Record<string, unknown>;
+    assert.equal(result.actionCompleted, true);
+    assert.equal(result.observationStatus, "unavailable");
+  });
 
   test("inline outcome leaves explicit waits strict after an alert", async () => {
     const chat = newChat();
