@@ -172,7 +172,12 @@ A sync runs when a user adds the marketplace, clicks **Sync now**, or clicks **R
 
 One sync of a marketplace runs at a time. **Sync now** is off while a sync runs. A sync can add plugins, so **Sync now** and **Replace login** show only for a user who can add plugins.
 
-A sync adds a plugin for each new entry, adds a version when the files of an entry change, and deletes the plugin of an entry that is gone. Each plugin has the name of its entry in `marketplace.json`. Blocked and not supported entries keep their plugins. A sync that cannot read the marketplace changes nothing. Onyx reads a repository of at most 10,000 files, 50,000 files and folders, 256 MiB unpacked and a 25 MiB download from GitHub.
+A sync adds a plugin for each new entry, adds a version when the files of an entry change, and deletes the plugin of an entry that is gone. Each plugin has the name of its entry in `marketplace.json`. Blocked and not supported entries keep their plugins. A sync that cannot read the marketplace changes nothing. Onyx reads a repository only within these limits:
+
+- 10,000 files and symbolic links.
+- 50,000 items in the GitHub download. Files, symbolic links and folders are items, and so is the folder that GitHub puts around the repository.
+- 256 MiB unpacked. This total counts the file contents, the paths and the link targets.
+- A 25 MiB download from GitHub.
 
 The content of a synced plugin changes only in GitHub. Onyx refuses edits, uploaded versions, restores, publishes, transfers and deletes of a synced plugin with **Change this plugin in GitHub**. The sharing and installation policy of a company plugin still change in Onyx. A personal plugin has neither. **Delete** removes the marketplace and all its plugins for everyone. When you delete a user, Onyx also removes the user's personal marketplaces and their plugins. See [Add a marketplace](/overview/core_features/plugins#add-a-marketplace).
 
