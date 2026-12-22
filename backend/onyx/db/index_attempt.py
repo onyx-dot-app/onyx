@@ -898,6 +898,24 @@ def get_latest_successful_index_attempts_parallel(
         return db_session.execute(stmt).scalars().all()
 
 
+def count_successful_attempts_up_to(
+    db_session: Session, cc_pair_id: int, search_settings_id: int, limit: int
+) -> int:
+    """The pair's successful attempts for the search settings, counted up to
+    ``limit``."""
+    return len(
+        db_session.scalars(
+            select(IndexAttempt.id)
+            .where(
+                IndexAttempt.connector_credential_pair_id == cc_pair_id,
+                IndexAttempt.search_settings_id == search_settings_id,
+                IndexAttempt.status == IndexingStatus.SUCCESS,
+            )
+            .limit(limit)
+        ).all()
+    )
+
+
 def count_index_attempts_for_cc_pair(
     db_session: Session,
     cc_pair_id: int,

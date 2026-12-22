@@ -1,5 +1,10 @@
 from sqlalchemy.orm import Session
 
+from onyx.background.indexing.listing_only import (
+    listing_only_content_pair,
+    relist_freq_s,
+    second_listing_after_s,
+)
 from onyx.configs.app_configs import DISABLE_INDEX_UPDATE_ON_SWAP
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.models import InputType
@@ -14,6 +19,7 @@ from onyx.db.enums import (
     IndexModelStatus,
 )
 from onyx.db.index_attempt import (
+    count_successful_attempts_up_to,
     get_last_attempt_for_cc_pair,
     get_recent_attempts_for_cc_pair,
 )
@@ -143,6 +149,54 @@ def _event_pair_is_due(
     return since_last.total_seconds() >= EVENT_PAIR_RETRY_AFTER_FAILURES_SECONDS
 
 
+def _refresh_freq_s(
+    db_session: Session,
+    cc_pair: ConnectorCredentialPair,
+    content_pair: ConnectorCredentialPair | None,
+    search_settings_id: int,
+) -> int | None:
+    """A listing-only user pair lists again on the template's relist_freq,
+    not its refresh_freq. After its first listing, a source with
+    ``second_listing_after_s`` lists a second time sooner."""
+    connector = cc_pair.connector
+    if content_pair is None:
+        return connector.refresh_freq
+    relist = relist_freq_s(connector)
+    second = second_listing_after_s(connector)
+    if (
+        second is not None
+        and count_successful_attempts_up_to(
+            db_session, cc_pair.id, search_settings_id, limit=2
+        )
+        == 1
+    ):
+        return min(relist, second)
+    return relist
+
+
+def _listing_waits_for_content_pair(
+    db_session: Session,
+    content_pair: ConnectorCredentialPair | None,
+    search_settings: SearchSettings,
+) -> bool:
+    """A legacy FUTURE reindex lists once, so that listing waits for the
+    content pair's success on the same search settings, or it matches
+    nothing and the swap keeps no grant."""
+    if content_pair is None:
+        return False
+    if (
+        search_settings.status == IndexModelStatus.FUTURE
+        and not search_settings.use_port_flow
+    ):
+        return (
+            count_successful_attempts_up_to(
+                db_session, content_pair.id, search_settings.id, limit=1
+            )
+            == 0
+        )
+    return content_pair.last_successful_index_time is None
+
+
 def should_index(
     cc_pair: ConnectorCredentialPair,
     search_settings_instance: SearchSettings,
@@ -176,12 +230,22 @@ def should_index(
     if connector.source == DocumentSource.CRAFT_FILE:
         return False
 
-    if DISABLE_INDEX_UPDATE_ON_SWAP:
-        if (
-            search_settings_instance.status == IndexModelStatus.PRESENT
-            and secondary_index_building
-        ):
-            return False
+    if (
+        DISABLE_INDEX_UPDATE_ON_SWAP
+        and search_settings_instance.status == IndexModelStatus.PRESENT
+        and secondary_index_building
+    ):
+        return False
+
+    # A personal index user pair that lists only (stack B) waits for the
+    # content pair's first successful index: before it, the listing would
+    # match nothing, and the user's window before the first listing (F13)
+    # would end with no documents.
+    content_pair = listing_only_content_pair(db_session, cc_pair)
+    if _listing_waits_for_content_pair(
+        db_session, content_pair, search_settings_instance
+    ):
+        return False
 
     # Legacy FUTURE reindex indexes once, then stops so the swap can fire. A
     # port-flow FUTURE polls continuously like PRESENT (its synthetic seed primes
@@ -239,7 +303,10 @@ def should_index(
     if connector.input_type == InputType.EVENT:
         return _event_pair_is_due(cc_pair, last_index_attempt, db_session)
 
-    if connector.refresh_freq is None:
+    refresh_freq = _refresh_freq_s(
+        db_session, cc_pair, content_pair, search_settings_instance.id
+    )
+    if refresh_freq is None:
         return False
 
     # if in the "initial" phase, we should always try and kick-off indexing
@@ -253,7 +320,7 @@ def should_index(
 
     current_db_time = get_db_current_time(db_session)
     time_since_index = current_db_time - last_index_attempt.time_updated
-    if time_since_index.total_seconds() < connector.refresh_freq:
+    if time_since_index.total_seconds() < refresh_freq:
         return False
 
     return True

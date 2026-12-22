@@ -381,6 +381,12 @@ class PermissionRecheckConnector(IntegrationTokenConnector):
     # Largest batch the framework sends in one call. The framework splits
     # larger sets.
     recheck_batch_size: ClassVar[int] = 100
+    # Seconds after a listing-only user pair's first listing at which it
+    # lists a second time, when that is sooner than the template's
+    # relist_freq. For a source whose search lags new shares, so the pages
+    # that a user just shared do not wait one relist_freq. None: no early
+    # second listing.
+    second_listing_after_s: ClassVar[int | None] = None
     # Template create refuses the source without an admin content
     # credential: its user pairs cannot download the content with each
     # user's token.
