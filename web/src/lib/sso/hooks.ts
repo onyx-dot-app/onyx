@@ -97,7 +97,7 @@ export type SSOProviderLock = "lastSignIn" | "tier";
 
 /**
  * The backend's rule for one provider's enabled switch, so the switch can show
- * as disabled before a click. `null` when the switch is free. Mirrors `_reject_removing_last_sign_in` and
+ * as disabled before a click. `null` when the switch is free. Mirrors `_reject_disabling_last_sign_in` and
  * `_require_enterprise_tier_for_additional_enabled_provider` in
  * backend/onyx/server/manage/sso/api.py. Nothing is locked until the data
  * loads; the backend still checks each request.

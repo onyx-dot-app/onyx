@@ -153,9 +153,7 @@ def _fetch_sso_provider_or_raise(db_session: Session, provider_id: int) -> SSOPr
     return provider
 
 
-def _reject_removing_last_sign_in(
-    db_session: Session, provider_id: int, action: str
-) -> None:
+def _reject_disabling_last_sign_in(db_session: Session, provider_id: int) -> None:
     """Refuse to take the last enabled provider out of sign-in while password
     login is off. Hold security_settings_write_lock so a concurrent password
     login toggle or provider removal cannot slip past the check."""
@@ -168,7 +166,7 @@ def _reject_removing_last_sign_in(
         return
     raise OnyxError(
         OnyxErrorCode.INVALID_INPUT,
-        f"Re-enable password login before {action} the last SSO provider, "
+        "Re-enable password login before disabling the last SSO provider, "
         "otherwise no one can sign in.",
     )
 
@@ -328,7 +326,7 @@ def set_sso_provider_enabled_endpoint(
         )
     else:
         with security_settings_write_lock():
-            _reject_removing_last_sign_in(db_session, provider_id, "disabling")
+            _reject_disabling_last_sign_in(db_session, provider_id)
             provider = set_sso_provider_enabled(
                 db_session=db_session,
                 provider_id=provider_id,
@@ -369,8 +367,13 @@ def delete_sso_provider_endpoint(
     with security_settings_write_lock():
         # Read inside the lock: a concurrent enable must not bypass the guard.
         provider = _fetch_sso_provider_or_raise(db_session, provider_id)
+        # An admin turns a provider off first. That step can be undone, and it
+        # shows who loses the provider before the links go.
         if provider.enabled:
-            _reject_removing_last_sign_in(db_session, provider_id, "deleting")
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                "Turn the SSO provider off before deleting it.",
+            )
         # The row goes first so in-flight logins finish before the cleanup, and
         # nothing commits until the catalog is clean, so a failure keeps the
         # provider for a retry.
