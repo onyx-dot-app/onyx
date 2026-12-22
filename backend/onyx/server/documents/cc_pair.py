@@ -32,6 +32,9 @@ from onyx.connectors.capability_checks.registry import has_named_capability_chec
 from onyx.connectors.exceptions import ValidationError
 from onyx.connectors.factory import validate_ccpair_for_user
 from onyx.connectors.pairing_access import validate_pairing_access
+from onyx.connectors.personal_index.search_time_check import (
+    validate_search_time_check,
+)
 from onyx.db.cc_pair_run_resolution import (
     resolve_errors_without_retry__no_commit,
     resolve_runs__no_commit,
@@ -1436,6 +1439,19 @@ def associate_credential_to_connector(
         access_type=metadata.access_type,
         data_access_group_ids=metadata.data_access,
     )
+    try:
+        validate_search_time_check(
+            db_session,
+            # The pairing leaves the stored integration as it is; it was
+            # checked against its manager when it was set.
+            user=None,
+            source=connector.source,
+            access_type=metadata.access_type,
+            search_time_check=connector.search_time_check,
+            integration_id=connector.integration_id,
+        )
+    except ValueError as e:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
 
     # Validation claims the pairing's report row, so a duplicate request must
     # stop before it: it would replace the live pair's report and fence out its

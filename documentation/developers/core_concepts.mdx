@@ -189,6 +189,8 @@ import AgentsPersonasAssistantsNote from '/snippets/agents-personas-assistants-n
     - `prune_freq`: How often to remove deleted content from Onyx, in seconds
     - `check_freq`: How often to run connector health checks, in seconds. `null` runs them only on request
     - `indexing_start`: Optional datetime. Only content changed after this time is indexed
+    - `search_time_check`: `sync` access only (Enterprise). `true` makes each search confirm a user's access with the user's own sign-in on `integration_id`
+    - `integration_id`: The integration where each user signs in with OAuth. Required when `search_time_check` is `true`
 
     ```python Python
     class ConnectorBase(BaseModel):
@@ -200,6 +202,8 @@ import AgentsPersonasAssistantsNote from '/snippets/agents-personas-assistants-n
       prune_freq: int | None = None
       check_freq: int | None = None
       indexing_start: datetime | None = None
+      search_time_check: bool = False
+      integration_id: int | None = None
     ```
   </Accordion>
 
