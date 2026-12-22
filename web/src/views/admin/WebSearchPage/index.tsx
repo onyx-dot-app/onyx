@@ -74,6 +74,9 @@ export default function WebSearchPage() {
   const tavilyContentProvider = contentProviders.find(
     (p) => p.provider_type === "tavily"
   );
+  const tinyfishContentProvider = contentProviders.find(
+    (p) => p.provider_type === "tinyfish"
+  );
   const firecrawlSearchProvider = searchProviders.find(
     (p) => p.provider_type === "firecrawl"
   );
@@ -186,6 +189,19 @@ export default function WebSearchPage() {
         } satisfies WebContentProviderView;
       }
 
+      if (providerType === "tinyfish") {
+        return {
+          id: -5,
+          name: "TinyFish",
+          provider_type: "tinyfish",
+          is_active: false,
+          config: null,
+          // Activating a crawler with no saved row stores no key, so the search
+          // key must not make this card look connected.
+          masked_api_key: null,
+        } satisfies WebContentProviderView;
+      }
+
       return null;
     }).filter(Boolean) as WebContentProviderView[];
 
@@ -202,7 +218,7 @@ export default function WebSearchPage() {
     provider?: WebSearchProviderView
   ) => {
     const hasStoredKey = !!provider?.masked_api_key;
-    // Exa, Tavily and Firecrawl share one API key across the search and content
+    // Exa, Tavily, Firecrawl and TinyFish share one API key across the search and content
     // sides, so pre-fill the search modal from the stored content-provider key
     // when the search side has none yet (the backend syncs the two on save).
     const sharedContentProviders = new Map<
@@ -212,6 +228,7 @@ export default function WebSearchPage() {
       ["exa", exaContentProvider],
       ["tavily", tavilyContentProvider],
       ["firecrawl", firecrawlContentProvider],
+      ["tinyfish", tinyfishContentProvider],
     ]);
     const sharedContentMaskedKey = hasStoredKey
       ? null

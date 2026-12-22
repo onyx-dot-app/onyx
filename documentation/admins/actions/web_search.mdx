@@ -31,7 +31,7 @@ Setup is the same on Onyx Cloud and self-hosted deployments. The built-in **Onyx
       alt="Search Engine providers"
     />
 
-    <Tabs tabs={["Exa","Serper","Brave","Google PSE","SearXNG","Tavily","Firecrawl","Parallel"]}>
+    <Tabs tabs={["Exa","Serper","Brave","Google PSE","SearXNG","Tavily","Firecrawl","Parallel","TinyFish"]}>
       <Tab title="Exa">
         Create an API key in the [Exa dashboard](https://dashboard.exa.ai/api-keys) and paste it in the **API Key** field.
 
@@ -68,6 +68,13 @@ Setup is the same on Onyx Cloud and self-hosted deployments. The built-in **Onyx
 
         Onyx sends each query to the Parallel Search API in `fast` mode and uses the excerpts that Parallel returns as the result snippets. Parallel does not support the `site:` operator, so Onyx changes a `site:` filter into a domain filter.
       </Tab>
+      <Tab title="TinyFish">
+        Create an API key in the [TinyFish dashboard](https://agent.tinyfish.ai/api-keys) and paste it in the **API Key** field.
+
+        Onyx sends a `site:` filter to TinyFish as a domain filter. A filter on a path, for example `site:reddit.com/r/python`, filters on the domain only.
+
+        Onyx also saves this key for the TinyFish web crawler, so you only need to select it there.
+      </Tab>
     </Tabs>
   </Step>
   <Step title="Set up a web crawler">
@@ -79,7 +86,7 @@ Setup is the same on Onyx Cloud and self-hosted deployments. The built-in **Onyx
       alt="Web Crawler providers"
     />
 
-    <Tabs tabs={["Onyx Web Crawler","Firecrawl","Exa","Tavily"]}>
+    <Tabs tabs={["Onyx Web Crawler","Firecrawl","Exa","Tavily","TinyFish"]}>
       <Tab title="Onyx Web Crawler">
         **(Recommended)** The built-in crawler. It is selected by default and needs no setup. It works for most pages but can be less reliable on complex sites.
       </Tab>
@@ -93,6 +100,11 @@ Setup is the same on Onyx Cloud and self-hosted deployments. The built-in **Onyx
       </Tab>
       <Tab title="Tavily">
         Click **Connect** and paste your Tavily API key in the **API Key** field. If you entered a Tavily key for the search engine, Onyx already filled it in.
+      </Tab>
+      <Tab title="TinyFish">
+        Click **Connect** and paste your TinyFish API key in the **API Key** field. If you entered a TinyFish key for the search engine, Onyx already filled it in.
+
+        TinyFish renders a page in a browser when the page needs JavaScript to show its content.
       </Tab>
     </Tabs>
   </Step>

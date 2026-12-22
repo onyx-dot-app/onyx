@@ -302,6 +302,7 @@ Slackbot
 Splunk
 SQLAlchemy
 Tavily
+TinyFish
 Uvicorn
 Vercel
 Vespa

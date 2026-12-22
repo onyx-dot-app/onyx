@@ -9487,6 +9487,9 @@
         },
         "tavily": {
           "subtitle": "Tavily AI"
+        },
+        "tinyfish": {
+          "subtitle": "必要に応じて JavaScript のページをブラウザで描画します。"
         }
       },
       "configFields": {
