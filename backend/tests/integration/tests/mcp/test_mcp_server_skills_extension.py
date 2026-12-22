@@ -7,6 +7,7 @@ import json
 import zipfile
 from uuid import uuid4
 
+import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 from fastmcp.skills import MCPSkill, Skill, SkillsClientExtension
@@ -21,6 +22,8 @@ from tests.integration.tests.mcp.test_mcp_server_search import (
     STREAMABLE_HTTP_URL,
     auth_headers,
 )
+
+pytestmark = pytest.mark.usefixtures("onyx_mcp_server")
 
 
 def _list_and_read(headers: dict[str, str], uri: str) -> tuple[list[MCPSkill], Skill]:

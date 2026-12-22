@@ -38,6 +38,8 @@ DOCUMENT_SETS_RESOURCE_URI = "resource://document_sets"
 AGENTS_RESOURCE_URI = "resource://agents"
 STREAMABLE_HTTP_URL = f"{MCP_SERVER_URL.rstrip('/')}/?transportType=streamable-http"
 
+pytestmark = pytest.mark.usefixtures("onyx_mcp_server")
+
 
 def run_with_mcp_session(
     headers: dict[str, str],

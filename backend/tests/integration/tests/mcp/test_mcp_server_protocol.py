@@ -6,6 +6,7 @@ import json
 from typing import Any
 
 import httpx
+import pytest
 from mcp import ClientSession
 from mcp.types import CallToolResult, TextContent
 
@@ -20,6 +21,8 @@ from tests.integration.tests.mcp.test_mcp_server_search import (
     call_tool,
     run_with_mcp_session,
 )
+
+pytestmark = pytest.mark.usefixtures("onyx_mcp_server")
 
 READ_ONLY_TOOLS = {
     "search_indexed_documents",

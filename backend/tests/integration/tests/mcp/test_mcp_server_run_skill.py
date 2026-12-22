@@ -6,6 +6,7 @@ import json
 from typing import Any
 from uuid import UUID, uuid4
 
+import pytest
 from mcp import ClientSession
 from mcp.types import TextResourceContents
 
@@ -28,6 +29,8 @@ from tests.integration.tests.mcp.test_mcp_server_search import (
     extract_error_payload,
     run_with_mcp_session,
 )
+
+pytestmark = pytest.mark.usefixtures("onyx_mcp_server")
 
 
 def test_mcp_lists_and_runs_a_custom_skill(
