@@ -15,6 +15,7 @@ from onyx.connectors.google_drive import source_operations
 from onyx.connectors.google_utils import google_auth
 from onyx.connectors.google_utils.shared_constants import GOOGLE_TOKEN_URI
 from tests.integration.mock_services.mock_google_drive_server.mock_gdrive.patch_onyx import (
+    mock_switch_on,
     point_onyx_at_mock,
 )
 
@@ -128,3 +129,60 @@ def test_sitecustomize_patches_a_new_process() -> None:
     assert seen["token"] == f"{_MOCK_URL}/token"
     assert seen["docs"] == f"{_MOCK_URL}/v1/documents/{{doc_id}}"
     assert seen["client"] == f"{_MOCK_URL}/drive/v3/"
+
+
+def test_a_switched_process_uses_the_mock_only_while_the_switch_is_on(
+    tmp_path: Path,
+) -> None:
+    """The integration workers serve every test module. With
+    MOCK_GDRIVE_SWITCH, a process started before the switch is on sends its
+    Google calls to the mock only while the switch file holds the URL."""
+    switch = tmp_path / "switch"
+    script = (
+        "import json, sys\n"
+        "from googleapiclient.discovery import build\n"
+        "from onyx.connectors.google_drive import source_operations\n"
+        "from onyx.connectors.google_utils import google_auth\n"
+        "def seen():\n"
+        "    return {\n"
+        "        'client': build('drive', 'v3', developerKey='unused')._baseUrl,\n"
+        "        'token': str(google_auth.GOOGLE_TOKEN_URI),\n"
+        "        'docs': source_operations._DOCS_API_DOCUMENT_URL.format(doc_id='d'),\n"
+        "    }\n"
+        "off = seen()\n"
+        f"open({str(switch)!r}, 'w').write({_MOCK_URL!r})\n"
+        "on = seen()\n"
+        "print(json.dumps({'off': off, 'on': on}))\n"
+    )
+    backend_dir = _MOCK_DIR.parents[3]
+    env = {k: v for k, v in os.environ.items() if k != "MOCK_GDRIVE_URL"}
+    env["PYTHONPATH"] = os.pathsep.join([str(_MOCK_DIR), str(backend_dir)])
+    env["MOCK_GDRIVE_SWITCH"] = str(switch)
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        env=env,
+        cwd=backend_dir,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=True,
+    )
+    seen = json.loads(result.stdout.strip().splitlines()[-1])
+
+    assert seen["off"] == {
+        "client": "https://www.googleapis.com/drive/v3/",
+        "token": GOOGLE_TOKEN_URI,
+        "docs": "https://docs.googleapis.com/v1/documents/d",
+    }
+    assert seen["on"] == {
+        "client": f"{_MOCK_URL}/drive/v3/",
+        "token": f"{_MOCK_URL}/token",
+        "docs": f"{_MOCK_URL}/v1/documents/d",
+    }
+
+
+def test_mock_switch_on_removes_the_switch(tmp_path: Path) -> None:
+    switch = tmp_path / "switch"
+    with mock_switch_on(str(switch), _MOCK_URL):
+        assert switch.read_text() == _MOCK_URL
+    assert not switch.exists()
