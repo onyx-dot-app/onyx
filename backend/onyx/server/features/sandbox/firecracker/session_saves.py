@@ -688,11 +688,8 @@ class SessionSaveCheckpointer(SandboxCheckpointer):
             # stop copies it, so a failed stop would save no profile at all.
             # Its chat sessions are still saved, but the VM stays.
             # Other VMs save the profile as it is.
-            profile_kept = (
-                browser_stopped
-                and not _stop_browser(daemon, sandbox_id)
-                and is_browser_template(vm.template)
-            )
+            stop_failed = browser_stopped and not _stop_browser(daemon, sandbox_id)
+            profile_kept = stop_failed and is_browser_template(vm.template)
             saved = (
                 save_instance_sessions(
                     tenant_id,
