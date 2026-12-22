@@ -10745,7 +10745,9 @@
         "name": {
           "placeholder": "Dê um nome ao seu agente",
           "title": "Nome"
-        }
+        },
+        "title": "Geral",
+        "description": "O nome, a descrição e o avatar que os usuários veem."
       },
       "header": {
         "create": {
@@ -10769,7 +10771,9 @@
         "starters": {
           "description": "Mensagens de exemplo que ajudam os usuários a entender o que este agente pode fazer e como interagir com ele de forma eficaz.",
           "title": "Iniciadores de conversa"
-        }
+        },
+        "title": "Prompts",
+        "description": "Como o agente responde e mensagens de exemplo para os usuários."
       },
       "saveTooltip": {
         "fixErrors": "Corrija os erros do formulário antes de salvar.",
@@ -10799,7 +10803,8 @@
           "description": "com outros usuários, grupos ou todos na sua organização.",
           "title": "Compartilhar este agente"
         },
-        "title": "Compartilhar agente"
+        "title": "Compartilhar agente",
+        "description": "Quem pode usar o agente e rótulos que ajudam as pessoas a encontrá-lo."
       },
       "starters": {
         "examples": {
@@ -10876,7 +10881,9 @@
         "notVisible": "Você não pode ver as ações desta integração. As configurações continuam iguais.",
         "title": "Integrações",
         "add": {
-          "placeholder": "Adicione uma integração"
+          "placeholder": "Adicione uma integração",
+          "title": "Adicionar integração",
+          "description": "Dê ao agente as ações de uma integração conectada."
         },
         "remove": {
           "ariaLabel": "Remover {integration}"
@@ -10900,6 +10907,10 @@
         "followSetting": {
           "label": "Outras configurações para {action}"
         }
+      },
+      "dangerZone": {
+        "title": "Zona de perigo",
+        "description": "Oculte este agente da lista de agentes ou exclua-o."
       }
     },
     "filters": {

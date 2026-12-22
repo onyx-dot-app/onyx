@@ -10745,7 +10745,9 @@
         "name": {
           "placeholder": "エージェントに名前を付ける",
           "title": "名前"
-        }
+        },
+        "title": "一般",
+        "description": "ユーザーに表示される名前、説明、アバター。"
       },
       "header": {
         "create": {
@@ -10769,7 +10771,9 @@
         "starters": {
           "description": "このエージェントに何ができ、どのように効果的にやり取りできるかをユーザーが理解するのに役立つメッセージ例です。",
           "title": "会話のきっかけ"
-        }
+        },
+        "title": "プロンプト",
+        "description": "エージェントの回答方法と、ユーザー向けのメッセージ例。"
       },
       "saveTooltip": {
         "fixErrors": "保存する前にフォームのエラーを修正してください。",
@@ -10799,7 +10803,8 @@
           "description": "他のユーザー、グループ、または組織全体と共有できます。",
           "title": "このエージェントを共有"
         },
-        "title": "エージェントを共有"
+        "title": "エージェントを共有",
+        "description": "エージェントを使用できるユーザーと、見つけやすくするラベル。"
       },
       "starters": {
         "examples": {
@@ -10876,7 +10881,9 @@
         "notVisible": "この統合のアクションは表示できません。設定はそのまま残ります。",
         "title": "統合",
         "add": {
-          "placeholder": "統合を追加"
+          "placeholder": "統合を追加",
+          "title": "連携を追加",
+          "description": "接続済みの連携のアクションをエージェントに付与します。"
         },
         "remove": {
           "ariaLabel": "{integration}を削除"
@@ -10900,6 +10907,10 @@
         "followSetting": {
           "label": "{action} のその他の設定"
         }
+      },
+      "dangerZone": {
+        "title": "危険な操作",
+        "description": "このエージェントをエージェント一覧から非表示にするか、削除します。"
       }
     },
     "filters": {

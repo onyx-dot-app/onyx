@@ -10745,7 +10745,9 @@
         "name": {
           "placeholder": "Name your agent",
           "title": "Name"
-        }
+        },
+        "title": "General",
+        "description": "The name, description and avatar that users see."
       },
       "header": {
         "create": {
@@ -10769,7 +10771,9 @@
         "starters": {
           "description": "Example messages that help users understand what this agent can do and how to interact with it effectively.",
           "title": "Conversation Starters"
-        }
+        },
+        "title": "Prompts",
+        "description": "How the agent answers, and example messages for users."
       },
       "saveTooltip": {
         "fixErrors": "Please fix the errors in the form before saving.",
@@ -10799,7 +10803,8 @@
           "description": "with other users, groups, or everyone in your organization.",
           "title": "Share This Agent"
         },
-        "title": "Share Agent"
+        "title": "Share Agent",
+        "description": "Who can use the agent, and labels that help people find it."
       },
       "starters": {
         "examples": {
@@ -10876,7 +10881,9 @@
         "notVisible": "You cannot see the actions of this integration. Its settings stay as they are.",
         "title": "Integrations",
         "add": {
-          "placeholder": "Add an integration"
+          "placeholder": "Add an integration",
+          "title": "Add Integration",
+          "description": "Give the agent the actions of a connected integration."
         },
         "remove": {
           "ariaLabel": "Remove {integration}"
@@ -10900,6 +10907,10 @@
         "followSetting": {
           "label": "Other settings for {action}"
         }
+      },
+      "dangerZone": {
+        "title": "Danger Zone",
+        "description": "Hide this agent from the agent list, or delete it."
       }
     },
     "filters": {

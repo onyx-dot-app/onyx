@@ -13,7 +13,8 @@ import {
   Text,
   type TableColumn,
 } from "@opal/components";
-import { ContentAction, Section } from "@opal/layouts";
+import { ContentAction, InputHorizontal, Section } from "@opal/layouts";
+import AgentEditorSection from "@/sections/agents/AgentEditorSection";
 import { IconLoader } from "@opal/loaders";
 import { SvgArrowUpRight, SvgMoreHorizontal, SvgTrash } from "@opal/icons";
 import { useScreenSize } from "@opal/hooks";
@@ -442,28 +443,36 @@ export default function AgentIntegrationsSection({
   }
 
   return (
-    <Section gap={2} alignItems="stretch" height="auto">
-      <ContentAction
-        font="main-ui-action"
-        title={t("title")}
-        description={t("description")}
-        padding={0}
-        fillRight
-        rightChildren={
-          !isLoading && !error && addable.length > 0 ? (
-            <InputSingleSelect
-              search
-              placeholder={t("add.placeholder")}
-              value=""
-              options={addable.map((option) => ({
-                value: String(option.id),
-                title: option.name,
-              }))}
-              onValueChange={add}
-            />
-          ) : undefined
-        }
-      />
+    <AgentEditorSection
+      collapsible
+      title={t("title")}
+      description={t("description")}
+      after={
+        data && value.length > 0 ? (
+          <Section gap={2} alignItems="stretch" height="auto">
+            {value.map((draft, index) => (
+              <IntegrationCard
+                key={draft.integration_id}
+                draft={draft}
+                integration={catalog.find(
+                  (entry) => entry.id === draft.integration_id
+                )}
+                canManageIntegrations={canManageIntegrations}
+                defaultOpen={!initial.has(draft.integration_id)}
+                onChange={(next) => replace(index, next)}
+                onRemove={() =>
+                  onChange(
+                    value.filter(
+                      (entry) => entry.integration_id !== draft.integration_id
+                    )
+                  )
+                }
+              />
+            ))}
+          </Section>
+        ) : undefined
+      }
+    >
       {isLoading ? (
         <IconLoader />
       ) : error ? (
@@ -480,27 +489,24 @@ export default function AgentIntegrationsSection({
         <Text font="secondary-body" color="text-03">
           {t("empty")}
         </Text>
-      ) : null}
-      {data &&
-        value.map((draft, index) => (
-          <IntegrationCard
-            key={draft.integration_id}
-            draft={draft}
-            integration={catalog.find(
-              (entry) => entry.id === draft.integration_id
-            )}
-            canManageIntegrations={canManageIntegrations}
-            defaultOpen={!initial.has(draft.integration_id)}
-            onChange={(next) => replace(index, next)}
-            onRemove={() =>
-              onChange(
-                value.filter(
-                  (entry) => entry.integration_id !== draft.integration_id
-                )
-              )
-            }
+      ) : (
+        <InputHorizontal
+          title={t("add.title")}
+          description={t("add.description")}
+          disabled={addable.length === 0}
+        >
+          <InputSingleSelect
+            search
+            placeholder={t("add.placeholder")}
+            value=""
+            options={addable.map((option) => ({
+              value: String(option.id),
+              title: option.name,
+            }))}
+            onValueChange={add}
           />
-        ))}
-    </Section>
+        </InputHorizontal>
+      )}
+    </AgentEditorSection>
   );
 }

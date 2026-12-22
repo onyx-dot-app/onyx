@@ -10745,7 +10745,9 @@
         "name": {
           "placeholder": "에이전트 이름 지정",
           "title": "이름"
-        }
+        },
+        "title": "일반",
+        "description": "사용자에게 표시되는 이름, 설명, 아바타입니다."
       },
       "header": {
         "create": {
@@ -10769,7 +10771,9 @@
         "starters": {
           "description": "사용자가 이 에이전트로 무엇을 할 수 있고 어떻게 효과적으로 상호작용할 수 있는지 이해하도록 돕는 예시 메시지입니다.",
           "title": "대화 시작 문구"
-        }
+        },
+        "title": "프롬프트",
+        "description": "에이전트의 답변 방식과 사용자를 위한 예시 메시지입니다."
       },
       "saveTooltip": {
         "fixErrors": "저장하기 전에 양식의 오류를 수정하세요.",
@@ -10799,7 +10803,8 @@
           "description": "다른 사용자, 그룹 또는 조직의 모든 구성원과 공유합니다.",
           "title": "이 에이전트 공유"
         },
-        "title": "에이전트 공유"
+        "title": "에이전트 공유",
+        "description": "에이전트를 사용할 수 있는 사람과 찾기 쉽게 하는 라벨입니다."
       },
       "starters": {
         "examples": {
@@ -10876,7 +10881,9 @@
         "notVisible": "이 통합의 작업을 볼 수 없습니다. 설정은 그대로 유지됩니다.",
         "title": "통합",
         "add": {
-          "placeholder": "통합 추가"
+          "placeholder": "통합 추가",
+          "title": "통합 추가",
+          "description": "연결된 통합의 작업을 에이전트에 제공합니다."
         },
         "remove": {
           "ariaLabel": "{integration} 제거"
@@ -10900,6 +10907,10 @@
         "followSetting": {
           "label": "{action}의 기타 설정"
         }
+      },
+      "dangerZone": {
+        "title": "위험 구역",
+        "description": "이 에이전트를 에이전트 목록에서 숨기거나 삭제합니다."
       }
     },
     "filters": {

@@ -10745,7 +10745,9 @@
         "name": {
           "placeholder": "为您的智能体命名",
           "title": "名称"
-        }
+        },
+        "title": "常规",
+        "description": "用户看到的名称、描述和头像。"
       },
       "header": {
         "create": {
@@ -10769,7 +10771,9 @@
         "starters": {
           "description": "帮助用户了解此智能体的功能以及如何与其有效互动的示例消息。",
           "title": "对话开场白"
-        }
+        },
+        "title": "提示词",
+        "description": "智能体的回答方式，以及给用户的示例消息。"
       },
       "saveTooltip": {
         "fixErrors": "保存前请修复表单中的错误。",
@@ -10799,7 +10803,8 @@
           "description": "与其他用户、群组或组织中的所有人共享。",
           "title": "共享此智能体"
         },
-        "title": "共享智能体"
+        "title": "共享智能体",
+        "description": "谁可以使用该智能体，以及帮助他人找到它的标签。"
       },
       "starters": {
         "examples": {
@@ -10876,7 +10881,9 @@
         "notVisible": "你无法查看此集成的操作。其设置保持不变。",
         "title": "集成",
         "add": {
-          "placeholder": "添加集成"
+          "placeholder": "添加集成",
+          "title": "添加集成",
+          "description": "为智能体提供已连接集成的操作。"
         },
         "remove": {
           "ariaLabel": "移除 {integration}"
@@ -10900,6 +10907,10 @@
         "followSetting": {
           "label": "{action} 的其他设置"
         }
+      },
+      "dangerZone": {
+        "title": "危险区域",
+        "description": "在智能体列表中隐藏此智能体，或将其删除。"
       }
     },
     "filters": {

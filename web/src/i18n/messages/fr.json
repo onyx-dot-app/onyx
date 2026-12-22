@@ -10745,7 +10745,9 @@
         "name": {
           "placeholder": "Nommez votre agent",
           "title": "Nom"
-        }
+        },
+        "title": "Général",
+        "description": "Le nom, la description et l’avatar que voient les utilisateurs."
       },
       "header": {
         "create": {
@@ -10769,7 +10771,9 @@
         "starters": {
           "description": "Exemples de messages aidant les utilisateurs à comprendre ce que cet agent peut faire et comment interagir efficacement avec lui.",
           "title": "Amorces de conversation"
-        }
+        },
+        "title": "Prompts",
+        "description": "La façon dont l’agent répond, et des exemples de messages pour les utilisateurs."
       },
       "saveTooltip": {
         "fixErrors": "Veuillez corriger les erreurs du formulaire avant d'enregistrer.",
@@ -10799,7 +10803,8 @@
           "description": "avec d'autres utilisateurs, des groupes ou tous les membres de votre organisation.",
           "title": "Partager cet agent"
         },
-        "title": "Partager l'agent"
+        "title": "Partager l'agent",
+        "description": "Qui peut utiliser l’agent, et des libellés qui aident à le trouver."
       },
       "starters": {
         "examples": {
@@ -10876,7 +10881,9 @@
         "notVisible": "Vous ne pouvez pas voir les actions de cette intégration. Ses paramètres restent inchangés.",
         "title": "Intégrations",
         "add": {
-          "placeholder": "Ajouter une intégration"
+          "placeholder": "Ajouter une intégration",
+          "title": "Ajouter une intégration",
+          "description": "Donnez à l’agent les actions d’une intégration connectée."
         },
         "remove": {
           "ariaLabel": "Retirer {integration}"
@@ -10900,6 +10907,10 @@
         "followSetting": {
           "label": "Autres réglages pour {action}"
         }
+      },
+      "dangerZone": {
+        "title": "Zone de danger",
+        "description": "Masquez cet agent de la liste des agents, ou supprimez-le."
       }
     },
     "filters": {
