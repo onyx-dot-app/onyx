@@ -23,7 +23,7 @@ def test_only_the_enterprise_tier_logs_credential_access(
     tier: Tier,
     expected_lines: int,
 ) -> None:
-    monkeypatch.setattr(tier_module, "get_tier", lambda tenant_id=None: tier)  # noqa: ARG005
+    monkeypatch.setattr(tier_module, "get_tier", lambda: tier)
     # Keep the test off the Redis dedup.
     monkeypatch.setattr(credential_audit, "_should_emit", lambda *_args: True)
 
