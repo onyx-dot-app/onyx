@@ -360,6 +360,7 @@
   "GET /user/files/recent": "basic",
   "GET /user/pats": "basic",
   "GET /user/pats/scopes": "basic",
+  "GET /user/placeholder-values": "basic",
   "GET /user/projects": "basic",
   "GET /user/projects/file/{file_id}": "basic",
   "GET /user/projects/files/{project_id}": "basic",
