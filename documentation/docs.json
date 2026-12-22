@@ -11,7 +11,7 @@
   "navigation": {
     "versions": [
       {
-        "version": "v5.2",
+        "version": "v6.0",
         "tabs": [
           {
             "tab": "Overview",
@@ -27,37 +27,62 @@
               {
                 "group": "Core Features",
                 "pages": [
+                  "overview/core_features/chat",
                   "overview/core_features/internal_search",
                   "overview/core_features/connectors",
-                  "overview/core_features/chat",
                   "overview/core_features/agents",
-                  "overview/core_features/plugins",
+                  "overview/core_features/projects",
+                  "overview/core_features/code_and_files",
+                  "overview/core_features/automations"
+                ]
+              },
+              {
+                "group": "Chat Capabilities",
+                "pages": [
                   "overview/core_features/web_search",
-                  "overview/core_features/code_interpreter",
+                  "overview/core_features/deep_research",
+                  "overview/core_features/browser_agent",
                   "overview/core_features/image_generation",
-                  "overview/core_features/voice_mode",
-                  {
-                    "group": "Craft",
-                    "icon": "hammer",
-                    "pages": [
-                      "overview/core_features/craft",
-                      "overview/core_features/craft_skills",
-                      "overview/core_features/craft_apps",
-                      "overview/core_features/craft_scheduled_tasks"
-                    ]
-                  },
-                  "overview/core_features/coding_agent"
+                  "overview/core_features/voice_mode"
+                ]
+              },
+              {
+                "group": "Customize",
+                "pages": [
+                  "overview/core_features/skills",
+                  "overview/core_features/integrations",
+                  "overview/core_features/plugins",
+                  "overview/core_features/plugin_hooks"
+                ]
+              },
+              {
+                "group": "Your Settings",
+                "pages": [
+                  "overview/getting_started/personalization",
+                  "overview/core_features/memory"
                 ]
               },
               {
                 "group": "Onyx Anywhere",
                 "pages": [
                   "overview/onyx_anywhere/desktop_app",
+                  "overview/onyx_anywhere/mobile_app",
                   "overview/onyx_anywhere/chrome_extension",
                   "overview/onyx_anywhere/website_widget",
                   "overview/onyx_anywhere/slack",
                   "overview/onyx_anywhere/discord_bot",
-                  "overview/onyx_anywhere/mcp_server",
+                  {
+                    "group": "MCP Server",
+                    "icon": "plug",
+                    "expanded": true,
+                    "pages": [
+                      "overview/onyx_anywhere/mcp_server",
+                      "overview/onyx_anywhere/mcp_server/claude",
+                      "overview/onyx_anywhere/mcp_server/chatgpt",
+                      "overview/onyx_anywhere/mcp_server/codex",
+                      "overview/onyx_anywhere/mcp_server/claude_code"
+                    ]
+                  },
                   "developers/guides/llm_gateway",
                   "overview/onyx_anywhere/cli"
                 ]
@@ -81,6 +106,7 @@
                 "group": "Getting Started",
                 "pages": [
                   "deployment/overview",
+                  "deployment/getting_started/choose_your_setup",
                   "deployment/getting_started/quickstart",
                   "deployment/getting_started/resourcing",
                   "deployment/enterprise_edition"
@@ -102,24 +128,30 @@
                 "pages": [
                   "deployment/production/external_services",
                   "deployment/production/high_availability",
+                  "deployment/production/conversion_stage",
                   "deployment/production/monitoring",
-                  "deployment/production/security",
-                  "deployment/production/code_interpreter"
+                  "deployment/production/security"
                 ]
               },
               {
-                "group": "Craft",
-                "icon": "hammer",
+                "group": "Firecracker",
+                "icon": "microchip",
                 "pages": [
-                  "deployment/local/craft",
-                  "deployment/local/craft_kubernetes",
-                  "deployment/local/craft_docker_compose"
+                  "deployment/kubernetes/craft-firecracker",
+                  "deployment/kubernetes/craft-firecracker-eks",
+                  "deployment/kubernetes/craft-firecracker-gke",
+                  "deployment/kubernetes/craft-firecracker-aks",
+                  "deployment/kubernetes/craft-firecracker-bare-metal",
+                  "deployment/kubernetes/craft-firecracker-operations",
+                  "deployment/kubernetes/craft-firecracker-monitoring",
+                  "deployment/kubernetes/craft-firecracker-sizing"
                 ]
               },
               {
                 "group": "Onyx Anywhere",
                 "pages": [
                   "deployment/local/desktop_app",
+                  "deployment/local/desktop_app_policy",
                   "deployment/configuration/chrome_extension",
                   "deployment/configuration/website_widget",
                   "deployment/configuration/mcp_server"
@@ -193,6 +225,7 @@
                       "admins/ai_models/bifrost",
                       "admins/ai_models/portkey",
                       "admins/ai_models/vercel_ai_gateway",
+                      "admins/ai_models/truefoundry",
                       "admins/ai_models/nebius_tokenfactory",
                       "admins/ai_models/litellm_proxy",
                       "admins/ai_models/custom_inference_provider"
@@ -227,6 +260,7 @@
                           "admins/connectors/official/confluence-data-center"
                         ]
                       },
+                      "admins/connectors/official/dealcloud",
                       "admins/connectors/official/discord",
                       "admins/connectors/official/discourse",
                       "admins/connectors/official/document360",
@@ -289,7 +323,8 @@
                           "admins/connectors/official/s3/overview",
                           "admins/connectors/official/s3/access-keys",
                           "admins/connectors/official/s3/assume-role",
-                          "admins/connectors/official/s3/iam-role"
+                          "admins/connectors/official/s3/iam-role",
+                          "admins/connectors/official/s3/s3-compatible"
                         ]
                       },
                       {
@@ -300,6 +335,7 @@
                         ]
                       },
                       "admins/connectors/official/slab",
+                      "admins/connectors/official/smb",
                       "admins/connectors/official/testrail",
                       "admins/connectors/official/web",
                       "admins/connectors/official/wikipedia",
@@ -330,31 +366,23 @@
                   "admins/managing_features/chat",
                   "admins/agents/overview",
                   {
-                    "group": "Plugins",
+                    "group": "Integrations and Plugins",
                     "icon": "plug",
                     "pages": [
                       "admins/plugins/overview",
                       "admins/plugins/mcp",
                       "admins/plugins/openapi",
-                      "admins/plugins/craft_apps"
+                      "admins/plugins/apps",
+                      "admins/managing_features/skills"
                     ]
                   },
                   {
                     "group": "Built-in Actions",
+                    "icon": "toolbox",
                     "pages": [
                       "admins/actions/web_search",
-                      "admins/actions/code_interpreter",
                       "admins/actions/image_generation",
-                      "admins/actions/voice_mode",
-                      "admins/actions/coding_agent"
-                    ]
-                  },
-                  {
-                    "group": "Craft",
-                    "icon": "hammer",
-                    "pages": [
-                      "admins/managing_features/craft",
-                      "admins/managing_features/craft_skills"
+                      "admins/actions/voice_mode"
                     ]
                   }
                 ]
@@ -378,6 +406,7 @@
                   "admins/advanced_configs/security_hardening",
                   "admins/advanced_configs/hook_extensions",
                   "admins/advanced_configs/tracing",
+                  "admins/advanced_configs/service_status",
                   "admins/advanced_configs/terraform_provider",
                   "admins/getting_started/slack_bot_setup",
                   "admins/miscellaneous/discord_bot"
@@ -450,6 +479,7 @@
                       "developers/api_reference/chat/get_chat_session",
                       "developers/api_reference/chat/get_user_chat_sessions",
                       "developers/api_reference/chat/fetch_chat_file",
+                      "developers/api_reference/chat/make_chat_file_preview",
                       "developers/api_reference/chat/delete_chat_session_by_id",
                       "developers/api_reference/chat/delete_all_chat_sessions",
                       "developers/api_reference/chat/end_incognito_session"
@@ -559,6 +589,7 @@
                       "developers/api_reference/projects/create_project",
                       "developers/api_reference/projects/get_project",
                       "developers/api_reference/projects/update_project",
+                      "developers/api_reference/projects/set_project_order",
                       "developers/api_reference/projects/delete_project",
                       "developers/api_reference/projects/get_project_details",
                       "developers/api_reference/projects/get_project_instructions",
@@ -599,6 +630,7 @@
                       "developers/api_reference/user_management/activate_user_api",
                       "developers/api_reference/user_management/deactivate_user_api",
                       "developers/api_reference/user_management/delete_user",
+                      "developers/api_reference/user_management/transfer_private_plugins",
                       "developers/api_reference/user_management/list_all_accepted_users",
                       "developers/api_reference/user_management/list_minimal_user_groups",
                       "developers/api_reference/user_management/get_permission_registry"
@@ -688,7 +720,6 @@
                 "group": "Architecture",
                 "pages": [
                   "security/architecture/system_description",
-                  "security/architecture/craft",
                   "security/architecture/data_flows",
                   "security/architecture/data_storage",
                   "security/architecture/access_controls",
@@ -782,6 +813,778 @@
           }
         ],
         "tag": "Latest"
+      },
+      {
+        "version": "v5.2",
+        "tabs": [
+          {
+            "tab": "Overview",
+            "icon": "house",
+            "pages": [
+              {
+                "group": "Getting Started",
+                "pages": [
+                  "v5.2/welcome",
+                  "v5.2/overview/getting_started/quickstart"
+                ]
+              },
+              {
+                "group": "Core Features",
+                "pages": [
+                  "v5.2/overview/core_features/internal_search",
+                  "v5.2/overview/core_features/connectors",
+                  "v5.2/overview/core_features/chat",
+                  "v5.2/overview/core_features/agents",
+                  "v5.2/overview/core_features/plugins",
+                  "v5.2/overview/core_features/web_search",
+                  "v5.2/overview/core_features/code_interpreter",
+                  "v5.2/overview/core_features/image_generation",
+                  "v5.2/overview/core_features/voice_mode",
+                  {
+                    "group": "Craft",
+                    "icon": "hammer",
+                    "pages": [
+                      "v5.2/overview/core_features/craft",
+                      "v5.2/overview/core_features/craft_skills",
+                      "v5.2/overview/core_features/craft_apps",
+                      "v5.2/overview/core_features/craft_scheduled_tasks"
+                    ]
+                  },
+                  "v5.2/overview/core_features/coding_agent"
+                ]
+              },
+              {
+                "group": "Onyx Anywhere",
+                "pages": [
+                  "v5.2/overview/onyx_anywhere/desktop_app",
+                  "v5.2/overview/onyx_anywhere/chrome_extension",
+                  "v5.2/overview/onyx_anywhere/website_widget",
+                  "v5.2/overview/onyx_anywhere/slack",
+                  "v5.2/overview/onyx_anywhere/discord_bot",
+                  "v5.2/overview/onyx_anywhere/mcp_server",
+                  "v5.2/developers/guides/llm_gateway",
+                  "v5.2/overview/onyx_anywhere/cli"
+                ]
+              },
+              {
+                "group": "Miscellaneous",
+                "pages": [
+                  "v5.2/overview/miscellaneous/open_source_statement",
+                  "v5.2/overview/getting_started/use_cases",
+                  "v5.2/overview/getting_started/faq",
+                  "v5.2/overview/miscellaneous/contact_us"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Deployment",
+            "icon": "server",
+            "pages": [
+              {
+                "group": "Getting Started",
+                "pages": [
+                  "v5.2/deployment/overview",
+                  "v5.2/deployment/getting_started/quickstart",
+                  "v5.2/deployment/getting_started/resourcing",
+                  "v5.2/deployment/enterprise_edition"
+                ]
+              },
+              {
+                "group": "Deploy Locally",
+                "pages": [
+                  "v5.2/deployment/local/onyx_cli",
+                  "v5.2/deployment/local/docker",
+                  "v5.2/deployment/local/kubernetes",
+                  "v5.2/deployment/local/terraform",
+                  "v5.2/deployment/local/opensearch",
+                  "v5.2/deployment/local/object_store"
+                ]
+              },
+              {
+                "group": "Production",
+                "pages": [
+                  "v5.2/deployment/production/external_services",
+                  "v5.2/deployment/production/high_availability",
+                  "v5.2/deployment/production/monitoring",
+                  "v5.2/deployment/production/security",
+                  "v5.2/deployment/production/code_interpreter"
+                ]
+              },
+              {
+                "group": "Craft",
+                "icon": "hammer",
+                "pages": [
+                  "v5.2/deployment/local/craft",
+                  "v5.2/deployment/local/craft_kubernetes",
+                  "v5.2/deployment/local/craft_docker_compose"
+                ]
+              },
+              {
+                "group": "Onyx Anywhere",
+                "pages": [
+                  "v5.2/deployment/local/desktop_app",
+                  "v5.2/deployment/configuration/chrome_extension",
+                  "v5.2/deployment/configuration/website_widget",
+                  "v5.2/deployment/configuration/mcp_server"
+                ]
+              },
+              {
+                "group": "Deploy on Cloud",
+                "pages": [
+                  {
+                    "group": "AWS",
+                    "icon": "aws",
+                    "pages": [
+                      "v5.2/deployment/cloud/aws/ec2",
+                      "v5.2/deployment/cloud/aws/eks",
+                      "v5.2/deployment/cloud/aws/rds"
+                    ]
+                  },
+                  "v5.2/deployment/cloud/gcp",
+                  "v5.2/deployment/cloud/azure",
+                  "v5.2/deployment/cloud/digital_ocean"
+                ]
+              },
+              {
+                "group": "Authentication",
+                "pages": [
+                  "v5.2/deployment/authentication/basic",
+                  "v5.2/deployment/authentication/oauth",
+                  "v5.2/deployment/authentication/oidc",
+                  "v5.2/deployment/authentication/saml",
+                  "v5.2/deployment/authentication/sso_providers",
+                  "v5.2/deployment/authentication/jwt"
+                ]
+              },
+              {
+                "group": "Miscellaneous",
+                "pages": [
+                  "v5.2/deployment/configuration/configuration",
+                  "v5.2/deployment/miscellaneous/release_process",
+                  "v5.2/deployment/miscellaneous/contact_us"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Admins",
+            "icon": "user-shield",
+            "pages": [
+              {
+                "group": "Getting Started",
+                "pages": [
+                  "v5.2/admins/overview",
+                  "v5.2/admins/getting_started/enterprise_edition"
+                ]
+              },
+              {
+                "group": "Language Models",
+                "pages": [
+                  "v5.2/admins/ai_models/overview",
+                  {
+                    "group": "Supported Providers",
+                    "icon": "microchip",
+                    "pages": [
+                      "v5.2/admins/ai_models/openai",
+                      "v5.2/admins/ai_models/anthropic",
+                      "v5.2/admins/ai_models/ollama",
+                      "v5.2/admins/ai_models/lm_studio",
+                      "v5.2/admins/ai_models/azure_openai",
+                      "v5.2/admins/ai_models/bedrock",
+                      "v5.2/admins/ai_models/google_ai",
+                      "v5.2/admins/ai_models/openrouter",
+                      "v5.2/admins/ai_models/bifrost",
+                      "v5.2/admins/ai_models/portkey",
+                      "v5.2/admins/ai_models/vercel_ai_gateway",
+                      "v5.2/admins/ai_models/nebius_tokenfactory",
+                      "v5.2/admins/ai_models/litellm_proxy",
+                      "v5.2/admins/ai_models/custom_inference_provider"
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "Connectors",
+                "pages": [
+                  "v5.2/admins/connectors/overview",
+                  {
+                    "group": "Supported Connectors",
+                    "icon": "plug",
+                    "pages": [
+                      "v5.2/admins/connectors/official/airtable",
+                      "v5.2/admins/connectors/official/asana",
+                      "v5.2/admins/connectors/official/axero",
+                      "v5.2/admins/connectors/official/azure_datalake",
+                      "v5.2/admins/connectors/official/bitbucket",
+                      "v5.2/admins/connectors/official/bookstack",
+                      "v5.2/admins/connectors/official/braintrust",
+                      "v5.2/admins/connectors/official/box",
+                      "v5.2/admins/connectors/official/canvas",
+                      "v5.2/admins/connectors/official/clickup",
+                      "v5.2/admins/connectors/official/coda",
+                      {
+                        "group": "Confluence",
+                        "pages": [
+                          "v5.2/admins/connectors/official/confluence",
+                          "v5.2/admins/connectors/official/confluence-cloud",
+                          "v5.2/admins/connectors/official/confluence-data-center"
+                        ]
+                      },
+                      "v5.2/admins/connectors/official/discord",
+                      "v5.2/admins/connectors/official/discourse",
+                      "v5.2/admins/connectors/official/document360",
+                      "v5.2/admins/connectors/official/dropbox",
+                      "v5.2/admins/connectors/official/drupal_wiki",
+                      "v5.2/admins/connectors/official/egnyte",
+                      "v5.2/admins/connectors/official/file",
+                      "v5.2/admins/connectors/official/fireflies",
+                      "v5.2/admins/connectors/official/freshdesk",
+                      "v5.2/admins/connectors/official/gitbook",
+                      "v5.2/admins/connectors/official/github",
+                      "v5.2/admins/connectors/official/gitlab",
+                      {
+                        "group": "Gmail",
+                        "pages": [
+                          "v5.2/admins/connectors/official/gmail/overview",
+                          "v5.2/admins/connectors/official/gmail/oauth",
+                          "v5.2/admins/connectors/official/gmail/service_account"
+                        ]
+                      },
+                      {
+                        "group": "Google Drive",
+                        "pages": [
+                          "v5.2/admins/connectors/official/google_drive/overview",
+                          "v5.2/admins/connectors/official/google_drive/oauth",
+                          "v5.2/admins/connectors/official/google_drive/service_account"
+                        ]
+                      },
+                      "v5.2/admins/connectors/official/google_sites",
+                      "v5.2/admins/connectors/official/google_storage",
+                      "v5.2/admins/connectors/official/gong",
+                      "v5.2/admins/connectors/official/guru",
+                      "v5.2/admins/connectors/official/highspot",
+                      "v5.2/admins/connectors/official/hubspot",
+                      "v5.2/admins/connectors/official/imap",
+                      "v5.2/admins/connectors/official/jira",
+                      "v5.2/admins/connectors/official/linear",
+                      "v5.2/admins/connectors/official/loopio",
+                      "v5.2/admins/connectors/official/lumapps",
+                      "v5.2/admins/connectors/official/mediawiki",
+                      {
+                        "group": "Microsoft 365",
+                        "pages": [
+                          "v5.2/admins/connectors/official/microsoft-365/setup",
+                          "v5.2/admins/connectors/official/microsoft-365/sharepoint",
+                          "v5.2/admins/connectors/official/microsoft-365/onedrive",
+                          "v5.2/admins/connectors/official/microsoft-365/teams",
+                          "v5.2/admins/connectors/official/microsoft-365/outlook"
+                        ]
+                      },
+                      "v5.2/admins/connectors/official/notion",
+                      "v5.2/admins/connectors/official/oci_storage",
+                      "v5.2/admins/connectors/official/outline",
+                      "v5.2/admins/connectors/official/productboard",
+                      "v5.2/admins/connectors/official/r2",
+                      "v5.2/admins/connectors/official/salesforce",
+                      {
+                        "group": "S3",
+                        "pages": [
+                          "v5.2/admins/connectors/official/s3/overview",
+                          "v5.2/admins/connectors/official/s3/access-keys",
+                          "v5.2/admins/connectors/official/s3/assume-role",
+                          "v5.2/admins/connectors/official/s3/iam-role"
+                        ]
+                      },
+                      {
+                        "group": "Slack",
+                        "pages": [
+                          "v5.2/admins/connectors/official/slack/slack_indexed",
+                          "v5.2/admins/connectors/official/slack/slack_federated"
+                        ]
+                      },
+                      "v5.2/admins/connectors/official/slab",
+                      "v5.2/admins/connectors/official/testrail",
+                      "v5.2/admins/connectors/official/web",
+                      "v5.2/admins/connectors/official/wikipedia",
+                      "v5.2/admins/connectors/official/xenforo",
+                      "v5.2/admins/connectors/official/youtrack",
+                      "v5.2/admins/connectors/official/zendesk",
+                      "v5.2/admins/connectors/official/zoom",
+                      "v5.2/admins/connectors/official/zulip"
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "Managing Features",
+                "pages": [
+                  {
+                    "group": "RAG and Search",
+                    "icon": "magnifying-glass",
+                    "pages": [
+                      "v5.2/admins/managing_features/rag_and_search",
+                      "v5.2/admins/managing_features/connectors_link",
+                      "v5.2/admins/advanced_configs/search_configs",
+                      "v5.2/admins/managing_features/document_sets",
+                      "v5.2/admins/advanced_configs/opensearch_document_index_migration",
+                      "v5.2/admins/advanced_configs/object_store_migration"
+                    ]
+                  },
+                  "v5.2/admins/managing_features/chat",
+                  "v5.2/admins/agents/overview",
+                  {
+                    "group": "Plugins",
+                    "icon": "plug",
+                    "pages": [
+                      "v5.2/admins/plugins/overview",
+                      "v5.2/admins/plugins/mcp",
+                      "v5.2/admins/plugins/openapi",
+                      "v5.2/admins/plugins/craft_apps"
+                    ]
+                  },
+                  {
+                    "group": "Built-in Actions",
+                    "pages": [
+                      "v5.2/admins/actions/web_search",
+                      "v5.2/admins/actions/code_interpreter",
+                      "v5.2/admins/actions/image_generation",
+                      "v5.2/admins/actions/voice_mode",
+                      "v5.2/admins/actions/coding_agent"
+                    ]
+                  },
+                  {
+                    "group": "Craft",
+                    "icon": "hammer",
+                    "pages": [
+                      "v5.2/admins/managing_features/craft",
+                      "v5.2/admins/managing_features/craft_skills"
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "Access Control",
+                "pages": [
+                  "v5.2/admins/user_management/users_and_groups",
+                  "v5.2/admins/permissions/understanding_permissions",
+                  "v5.2/admins/permissions/whats_changing",
+                  "v5.2/deployment/authentication/scim",
+                  "v5.2/admins/user_management/api_keys"
+                ]
+              },
+              {
+                "group": "Advanced Configs",
+                "pages": [
+                  "v5.2/admins/advanced_configs/spending_limits",
+                  "v5.2/admins/advanced_configs/white_labeling",
+                  "v5.2/admins/advanced_configs/llm_access_controls",
+                  "v5.2/admins/advanced_configs/security_hardening",
+                  "v5.2/admins/advanced_configs/hook_extensions",
+                  "v5.2/admins/advanced_configs/tracing",
+                  "v5.2/admins/advanced_configs/terraform_provider",
+                  "v5.2/admins/getting_started/slack_bot_setup",
+                  "v5.2/admins/miscellaneous/discord_bot"
+                ]
+              },
+              {
+                "group": "Usage & Analytics",
+                "pages": [
+                  "v5.2/admins/analytics/overview",
+                  "v5.2/admins/analytics/query_history",
+                  "v5.2/admins/analytics/custom_analytics"
+                ]
+              },
+              {
+                "group": "Auditing",
+                "pages": [
+                  "v5.2/admins/auditing/audit_logs"
+                ]
+              },
+              {
+                "group": "Plans & Billing",
+                "pages": [
+                  "v5.2/admins/billing/overview",
+                  "v5.2/admins/billing/subscribing",
+                  "v5.2/admins/billing/manage",
+                  "v5.2/admins/billing/troubleshooting"
+                ]
+              },
+              {
+                "group": "Miscellaneous",
+                "pages": [
+                  "v5.2/admins/miscellaneous/contact_us"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Developers",
+            "icon": "square-terminal",
+            "pages": [
+              {
+                "group": "Getting Started",
+                "pages": [
+                  "v5.2/developers/overview",
+                  "v5.2/developers/core_concepts"
+                ]
+              },
+              {
+                "group": "Guides & Examples",
+                "icon": "book-open",
+                "pages": [
+                  "v5.2/developers/guides/chat_new_guide",
+                  "v5.2/developers/guides/search_api_guide",
+                  "v5.2/developers/guides/llm_gateway",
+                  "v5.2/developers/guides/index_files_ingestion_api",
+                  "v5.2/developers/guides/create_connector"
+                ]
+              },
+              {
+                "group": "API Reference",
+                "pages": [
+                  {
+                    "group": "Chat",
+                    "icon": "comment",
+                    "pages": [
+                      "v5.2/developers/api_reference/chat/create_new_chat_session",
+                      "v5.2/developers/api_reference/chat/handle_send_chat_message",
+                      "v5.2/developers/api_reference/chat/stop_chat_session",
+                      "v5.2/developers/api_reference/chat/search_chats",
+                      "v5.2/developers/api_reference/chat/get_chat_session",
+                      "v5.2/developers/api_reference/chat/get_user_chat_sessions",
+                      "v5.2/developers/api_reference/chat/fetch_chat_file",
+                      "v5.2/developers/api_reference/chat/delete_chat_session_by_id",
+                      "v5.2/developers/api_reference/chat/delete_all_chat_sessions",
+                      "v5.2/developers/api_reference/chat/end_incognito_session"
+                    ]
+                  },
+                  {
+                    "group": "Search",
+                    "icon": "magnifying-glass",
+                    "pages": [
+                      "v5.2/developers/api_reference/search/search",
+                      "v5.2/developers/api_reference/search/raw_search",
+                      "v5.2/developers/api_reference/search/handle_send_search_message",
+                      "v5.2/developers/api_reference/search/get_search_history",
+                      "v5.2/developers/api_reference/search/search_flow_classification",
+                      "v5.2/developers/api_reference/search/execute_web_search",
+                      "v5.2/developers/api_reference/search/execute_web_search_lite",
+                      "v5.2/developers/api_reference/search/execute_open_urls"
+                    ]
+                  },
+                  {
+                    "group": "Agents",
+                    "icon": "robot",
+                    "pages": [
+                      "v5.2/developers/api_reference/agents/create_persona",
+                      "v5.2/developers/api_reference/agents/get_persona",
+                      "v5.2/developers/api_reference/agents/update_persona",
+                      "v5.2/developers/api_reference/agents/delete_persona",
+                      "v5.2/developers/api_reference/agents/get_agents_paginated",
+                      "v5.2/developers/api_reference/agents/get_agents_admin_paginated",
+                      "v5.2/developers/api_reference/agents/list_personas_admin",
+                      "v5.2/developers/api_reference/agents/undelete_persona"
+                    ]
+                  },
+                  {
+                    "group": "Actions",
+                    "icon": "play",
+                    "pages": [
+                      "v5.2/developers/api_reference/actions/create_custom_tool",
+                      "v5.2/developers/api_reference/actions/update_custom_tool",
+                      "v5.2/developers/api_reference/actions/delete_custom_tool",
+                      "v5.2/developers/api_reference/actions/validate_tool",
+                      "v5.2/developers/api_reference/actions/list_tools",
+                      "v5.2/developers/api_reference/actions/list_openapi_tools",
+                      "v5.2/developers/api_reference/actions/get_custom_tool",
+                      "v5.2/developers/api_reference/actions/update_tool_user_preferences"
+                    ]
+                  },
+                  {
+                    "group": "Connectors & Credentials",
+                    "icon": "plug",
+                    "pages": [
+                      {
+                        "group": "Connectors",
+                        "pages": [
+                          "v5.2/developers/api_reference/files_connectors/create_connector_from_model",
+                          "v5.2/developers/api_reference/files_connectors/update_connector_from_model",
+                          "v5.2/developers/api_reference/files_connectors/get_connectors_by_credential",
+                          "v5.2/developers/api_reference/files_connectors/get_connectors",
+                          "v5.2/developers/api_reference/files_connectors/get_connector_by_id",
+                          "v5.2/developers/api_reference/files_connectors/get_basic_connector_indexing_status",
+                          "v5.2/developers/api_reference/files_connectors/get_connector_status",
+                          "v5.2/developers/api_reference/files_connectors/get_currently_failed_indexing_status",
+                          "v5.2/developers/api_reference/files_connectors/get_connector_indexing_status",
+                          "v5.2/developers/api_reference/files_connectors/connector_run_once",
+                          "v5.2/developers/api_reference/files_connectors/upload_files_api",
+                          "v5.2/developers/api_reference/files_connectors/list_connector_files",
+                          "v5.2/developers/api_reference/files_connectors/update_connector_files",
+                          "v5.2/developers/api_reference/files_connectors/delete_connector_by_id",
+                          "v5.2/developers/api_reference/files_connectors/create_deletion_attempt_for_connector_id",
+                          "v5.2/developers/api_reference/files_connectors/get_indexed_sources",
+                          "v5.2/developers/api_reference/files_connectors/get_cc_pair_full_info",
+                          "v5.2/developers/api_reference/files_connectors/get_cc_pair_index_attempts",
+                          "v5.2/developers/api_reference/files_connectors/get_cc_pair_indexing_errors",
+                          "v5.2/developers/api_reference/files_connectors/update_cc_pair_status",
+                          "v5.2/developers/api_reference/files_connectors/prune_cc_pair",
+                          "v5.2/developers/api_reference/files_connectors/get_cc_source_full_info",
+                          "v5.2/developers/api_reference/files_connectors/get_docs_by_connector_credential_pair"
+                        ]
+                      },
+                      {
+                        "group": "Credentials",
+                        "pages": [
+                          "v5.2/developers/api_reference/files_connectors/list_credentials_admin",
+                          "v5.2/developers/api_reference/files_connectors/list_credentials",
+                          "v5.2/developers/api_reference/files_connectors/get_credential_by_id",
+                          "v5.2/developers/api_reference/files_connectors/create_credential_from_model",
+                          "v5.2/developers/api_reference/files_connectors/create_credential_with_private_key",
+                          "v5.2/developers/api_reference/files_connectors/update_credential_from_model",
+                          "v5.2/developers/api_reference/files_connectors/update_credential_data",
+                          "v5.2/developers/api_reference/files_connectors/update_credential_private_key",
+                          "v5.2/developers/api_reference/files_connectors/delete_credential_by_id",
+                          "v5.2/developers/api_reference/files_connectors/delete_credential_by_id_admin",
+                          "v5.2/developers/api_reference/files_connectors/force_delete_credential_by_id",
+                          "v5.2/developers/api_reference/files_connectors/swap_credentials_for_connector",
+                          "v5.2/developers/api_reference/files_connectors/associate_credential_to_connector",
+                          "v5.2/developers/api_reference/files_connectors/dissociate_credential_from_connector"
+                        ]
+                      },
+                      "v5.2/developers/api_reference/files_connectors/update_credential_sharing"
+                    ]
+                  },
+                  {
+                    "group": "Projects & Files",
+                    "icon": "folder",
+                    "pages": [
+                      "v5.2/developers/api_reference/projects/get_projects",
+                      "v5.2/developers/api_reference/projects/create_project",
+                      "v5.2/developers/api_reference/projects/get_project",
+                      "v5.2/developers/api_reference/projects/update_project",
+                      "v5.2/developers/api_reference/projects/delete_project",
+                      "v5.2/developers/api_reference/projects/get_project_details",
+                      "v5.2/developers/api_reference/projects/get_project_instructions",
+                      "v5.2/developers/api_reference/projects/upsert_project_instructions",
+                      "v5.2/developers/api_reference/projects/get_files_in_project",
+                      "v5.2/developers/api_reference/projects/get_chat_session_project_files",
+                      "v5.2/developers/api_reference/projects/upload_user_files",
+                      "v5.2/developers/api_reference/projects/get_user_file_statuses",
+                      "v5.2/developers/api_reference/projects/get_user_file",
+                      "v5.2/developers/api_reference/projects/delete_user_file",
+                      "v5.2/developers/api_reference/projects/link_user_file_to_project",
+                      "v5.2/developers/api_reference/projects/unlink_user_file_from_project"
+                    ]
+                  },
+                  {
+                    "group": "Ingestion API",
+                    "icon": "file-arrow-up",
+                    "pages": [
+                      "v5.2/developers/api_reference/ingestion/get_ingestion_docs",
+                      "v5.2/developers/api_reference/ingestion/upsert_ingestion_doc",
+                      "v5.2/developers/api_reference/ingestion/delete_ingestion_doc"
+                    ]
+                  },
+                  {
+                    "group": "User Management",
+                    "icon": "user",
+                    "pages": [
+                      "v5.2/developers/api_reference/user_management/get_auth_type",
+                      "v5.2/developers/api_reference/user_management/verify_user_logged_in",
+                      "v5.2/developers/api_reference/user_management/get_current_user_permissions",
+                      "v5.2/developers/api_reference/user_management/set_user_admin_access",
+                      "v5.2/developers/api_reference/user_management/list_all_users_basic_info",
+                      "v5.2/developers/api_reference/user_management/list_all_users",
+                      "v5.2/developers/api_reference/user_management/list_invited_users",
+                      "v5.2/developers/api_reference/user_management/list_accepted_users",
+                      "v5.2/developers/api_reference/user_management/bulk_invite_users",
+                      "v5.2/developers/api_reference/user_management/remove_invited_user",
+                      "v5.2/developers/api_reference/user_management/activate_user_api",
+                      "v5.2/developers/api_reference/user_management/deactivate_user_api",
+                      "v5.2/developers/api_reference/user_management/delete_user",
+                      "v5.2/developers/api_reference/user_management/list_all_accepted_users",
+                      "v5.2/developers/api_reference/user_management/list_minimal_user_groups",
+                      "v5.2/developers/api_reference/user_management/get_permission_registry"
+                    ]
+                  },
+                  {
+                    "group": "User Groups",
+                    "icon": "users",
+                    "pages": [
+                      "v5.2/developers/api_reference/user_groups/list_user_groups",
+                      "v5.2/developers/api_reference/user_groups/create_user_group",
+                      "v5.2/developers/api_reference/user_groups/get_user_group",
+                      "v5.2/developers/api_reference/user_groups/patch_user_group",
+                      "v5.2/developers/api_reference/user_groups/delete_user_group",
+                      "v5.2/developers/api_reference/user_groups/get_user_group_permissions",
+                      "v5.2/developers/api_reference/user_groups/set_user_group_permissions",
+                      "v5.2/developers/api_reference/user_groups/rename_user_group",
+                      "v5.2/developers/api_reference/user_groups/patch_user_group_incognito",
+                      "v5.2/developers/api_reference/user_groups/set_user_group_data_access_cc_pairs",
+                      "v5.2/developers/api_reference/user_groups/set_group_managed_cc_pairs",
+                      "v5.2/developers/api_reference/user_groups/add_users",
+                      "v5.2/developers/api_reference/user_groups/update_group_agents",
+                      "v5.2/developers/api_reference/user_groups/update_group_document_sets",
+                      "v5.2/developers/api_reference/user_groups/set_group_manager"
+                    ]
+                  },
+                  {
+                    "group": "Usage & Cost",
+                    "icon": "chart-line",
+                    "pages": [
+                      "v5.2/developers/api_reference/usage/list_cost_overrides",
+                      "v5.2/developers/api_reference/usage/create_cost_override",
+                      "v5.2/developers/api_reference/usage/update_cost_override",
+                      "v5.2/developers/api_reference/usage/delete_cost_override",
+                      "v5.2/developers/api_reference/usage/get_my_usage",
+                      "v5.2/developers/api_reference/usage/export_usage",
+                      "v5.2/developers/api_reference/usage/get_system_usage",
+                      "v5.2/developers/api_reference/usage/reset_usage"
+                    ]
+                  },
+                  {
+                    "group": "Analytics",
+                    "icon": "chart-bar",
+                    "pages": [
+                      "v5.2/developers/api_reference/analytics/get_query_analytics",
+                      "v5.2/developers/api_reference/analytics/get_user_analytics",
+                      "v5.2/developers/api_reference/analytics/get_onyxbot_analytics",
+                      "v5.2/developers/api_reference/analytics/get_persona_messages",
+                      "v5.2/developers/api_reference/analytics/get_persona_unique_users",
+                      "v5.2/developers/api_reference/analytics/get_assistant_stats"
+                    ]
+                  },
+                  {
+                    "group": "Query History",
+                    "icon": "clock-rotate-left",
+                    "pages": [
+                      "v5.2/developers/api_reference/query_history/start_query_history_export",
+                      "v5.2/developers/api_reference/query_history/get_query_history_export_status",
+                      "v5.2/developers/api_reference/query_history/download_query_history_csv"
+                    ]
+                  },
+                  {
+                    "group": "Miscellaneous",
+                    "icon": "list",
+                    "pages": [
+                      "v5.2/developers/api_reference/miscellaneous/healthcheck",
+                      "v5.2/developers/api_reference/miscellaneous/get_version",
+                      "v5.2/developers/api_reference/miscellaneous/get_versions",
+                      "v5.2/developers/api_reference/miscellaneous/readiness"
+                    ]
+                  }
+                ]
+              },
+              {
+                "group": "Miscellaneous",
+                "pages": [
+                  "v5.2/developers/contact_us"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Security",
+            "icon": "shield",
+            "pages": [
+              {
+                "group": "Architecture",
+                "pages": [
+                  "v5.2/security/architecture/system_description",
+                  "v5.2/security/architecture/craft",
+                  "v5.2/security/architecture/data_flows",
+                  "v5.2/security/architecture/data_storage",
+                  "v5.2/security/architecture/access_controls",
+                  "v5.2/security/architecture/faq"
+                ]
+              },
+              {
+                "group": "Self-hosted",
+                "pages": [
+                  "v5.2/security/self_hosted/data_processing",
+                  "v5.2/security/self_hosted/faq"
+                ]
+              },
+              {
+                "group": "Onyx Cloud",
+                "pages": [
+                  "v5.2/security/onyx_cloud/multi_tenant",
+                  "v5.2/security/onyx_cloud/single_tenant",
+                  "v5.2/security/onyx_cloud/compliance"
+                ]
+              },
+              {
+                "group": "Miscellaneous",
+                "pages": [
+                  "v5.2/security/contact_us"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Changelog",
+            "icon": "clock-rotate-left",
+            "pages": [
+              "v5.2/changelog"
+            ]
+          },
+          {
+            "tab": "Agent Wiki",
+            "icon": "book",
+            "hidden": true,
+            "pages": [
+              {
+                "group": "Getting Started",
+                "pages": [
+                  "v5.2/agent-wiki/welcome",
+                  "v5.2/agent-wiki/quickstart"
+                ]
+              },
+              {
+                "group": "Using Agent Wiki",
+                "pages": [
+                  "v5.2/agent-wiki/using/wiki",
+                  "v5.2/agent-wiki/using/editor",
+                  "v5.2/agent-wiki/using/update_policies",
+                  "v5.2/agent-wiki/using/trash",
+                  "v5.2/agent-wiki/using/account_settings"
+                ]
+              },
+              {
+                "group": "Automate",
+                "pages": [
+                  "v5.2/agent-wiki/automate/mcp",
+                  "v5.2/agent-wiki/automate/agents_and_actions",
+                  "v5.2/agent-wiki/automate/triggers",
+                  "v5.2/agent-wiki/automate/chats",
+                  "v5.2/agent-wiki/automate/auto_organize"
+                ]
+              },
+              {
+                "group": "Deployment",
+                "pages": [
+                  "v5.2/agent-wiki/deployment/docker_compose",
+                  "v5.2/agent-wiki/deployment/kubernetes",
+                  "v5.2/agent-wiki/deployment/configuration"
+                ]
+              },
+              {
+                "group": "Admin",
+                "pages": [
+                  "v5.2/agent-wiki/admin/overview",
+                  "v5.2/agent-wiki/admin/language_models",
+                  "v5.2/agent-wiki/admin/web_search",
+                  "v5.2/agent-wiki/admin/templates",
+                  "v5.2/agent-wiki/admin/users_and_groups",
+                  "v5.2/agent-wiki/admin/onyx_integration",
+                  "v5.2/agent-wiki/admin/notifications",
+                  "v5.2/agent-wiki/admin/status"
+                ]
+              }
+            ]
+          }
+        ]
       },
       {
         "version": "v5.1",
@@ -2384,6 +3187,30 @@
   },
   "redirects": [
     {
+      "source": "/admins/advanced_configs/sandbox_status",
+      "destination": "/admins/advanced_configs/service_status#chat-sandbox"
+    },
+    {
+      "source": "/deployment/production/code_interpreter",
+      "destination": "/admins/managing_features/chat"
+    },
+    {
+      "source": "/admins/actions/code_interpreter",
+      "destination": "/admins/managing_features/chat"
+    },
+    {
+      "source": "/overview/core_features/code_interpreter",
+      "destination": "/overview/core_features/chat"
+    },
+    {
+      "source": "/overview/core_features/coding_agent",
+      "destination": "/overview/core_features/chat"
+    },
+    {
+      "source": "/admins/actions/coding_agent",
+      "destination": "/admins/managing_features/chat"
+    },
+    {
       "source": "/developers/api_reference/miscellaneous/get_global_token_limit_settings",
       "destination": "/admins/advanced_configs/spending_limits"
     },
@@ -2449,7 +3276,7 @@
     },
     {
       "source": "/admins/managing_features/craft_apps",
-      "destination": "/admins/plugins/craft_apps"
+      "destination": "/admins/plugins/apps"
     },
     {
       "source": "/overview/core_features/actions",
@@ -2517,7 +3344,15 @@
     },
     {
       "source": "/overview/core_features/workflows",
-      "destination": "/overview/core_features/craft_scheduled_tasks"
+      "destination": "/overview/core_features/automations"
+    },
+    {
+      "source": "/overview/core_features/scheduled_tasks",
+      "destination": "/overview/core_features/automations"
+    },
+    {
+      "source": "/overview/core_features/craft_scheduled_tasks",
+      "destination": "/overview/core_features/automations"
     },
     {
       "source": "/overview/onyx_anywhere/web_interface",
@@ -2536,8 +3371,244 @@
       "destination": "/deployment/enterprise_edition"
     },
     {
-      "source": "/overview/onyx_anywhere/mobile_app",
-      "destination": "/overview/onyx_anywhere/desktop_app"
+      "source": "/connectors/overview",
+      "destination": "/admins/connectors/overview"
+    },
+    {
+      "source": "/admin/connectors/overview",
+      "destination": "/admins/connectors/overview"
+    },
+    {
+      "source": "/connectors",
+      "destination": "/admins/connectors/overview"
+    },
+    {
+      "source": "/admin/connectors",
+      "destination": "/admins/connectors/overview"
+    },
+    {
+      "source": "/introduction",
+      "destination": "/welcome"
+    },
+    {
+      "source": "/connectors/bookstack",
+      "destination": "/admins/connectors/official/bookstack"
+    },
+    {
+      "source": "/admin/connectors/official/bookstack",
+      "destination": "/admins/connectors/official/bookstack"
+    },
+    {
+      "source": "/connectors/slack/slack_indexed",
+      "destination": "/admins/connectors/official/slack/slack_indexed"
+    },
+    {
+      "source": "/connectors/slack-federated",
+      "destination": "/admins/connectors/official/slack/slack_federated"
+    },
+    {
+      "source": "/admin/getting_started/enterprise_edition",
+      "destination": "/admins/getting_started/enterprise_edition"
+    },
+    {
+      "source": "/admin/getting_started/slack_bot_setup",
+      "destination": "/admins/getting_started/slack_bot_setup"
+    },
+    {
+      "source": "/admin/connectors/official/jira",
+      "destination": "/admins/connectors/official/jira"
+    },
+    {
+      "source": "/admin/connectors/official/confluence",
+      "destination": "/admins/connectors/official/confluence"
+    },
+    {
+      "source": "/admin/connectors/official/file",
+      "destination": "/admins/connectors/official/file"
+    },
+    {
+      "source": "/admin/connectors/official/dropbox",
+      "destination": "/admins/connectors/official/dropbox"
+    },
+    {
+      "source": "/admin/connectors/official/gitlab",
+      "destination": "/admins/connectors/official/gitlab"
+    },
+    {
+      "source": "/admin/connectors/official/github",
+      "destination": "/admins/connectors/official/github"
+    },
+    {
+      "source": "/admin/connectors/official/salesforce",
+      "destination": "/admins/connectors/official/salesforce"
+    },
+    {
+      "source": "/admin/connectors/official/web",
+      "destination": "/admins/connectors/official/web"
+    },
+    {
+      "source": "/connectors/gitlab",
+      "destination": "/admins/connectors/official/gitlab"
+    },
+    {
+      "source": "/connectors/confluence",
+      "destination": "/admins/connectors/official/confluence"
+    },
+    {
+      "source": "/connectors/freshdesk",
+      "destination": "/admins/connectors/official/freshdesk"
+    },
+    {
+      "source": "/connectors/jira",
+      "destination": "/admins/connectors/official/jira"
+    },
+    {
+      "source": "/connectors/linear",
+      "destination": "/admins/connectors/official/linear"
+    },
+    {
+      "source": "/connectors/notion",
+      "destination": "/admins/connectors/official/notion"
+    },
+    {
+      "source": "/connectors/zendesk",
+      "destination": "/admins/connectors/official/zendesk"
+    },
+    {
+      "source": "/connectors/egnyte",
+      "destination": "/admins/connectors/official/egnyte"
+    },
+    {
+      "source": "/connectors/highspot",
+      "destination": "/admins/connectors/official/highspot"
+    },
+    {
+      "source": "/admin/ai_models/overview",
+      "destination": "/admins/ai_models/overview"
+    },
+    {
+      "source": "/admin/ai_models/google_ai",
+      "destination": "/admins/ai_models/google_ai"
+    },
+    {
+      "source": "/admin/ai_models/azure_openai",
+      "destination": "/admins/ai_models/azure_openai"
+    },
+    {
+      "source": "/admin/ai_models/custom_inference_provider",
+      "destination": "/admins/ai_models/custom_inference_provider"
+    },
+    {
+      "source": "/admin/agents/overview",
+      "destination": "/admins/agents/overview"
+    },
+    {
+      "source": "/admin/overview",
+      "destination": "/admins/overview"
+    },
+    {
+      "source": "/admin/user_management/users_and_groups",
+      "destination": "/admins/user_management/users_and_groups"
+    },
+    {
+      "source": "/admin/user_management/api_keys",
+      "destination": "/admins/user_management/api_keys"
+    },
+    {
+      "source": "/admins/ai_models/litellm",
+      "destination": "/admins/ai_models/litellm_proxy"
+    },
+    {
+      "source": "/admins/ai_models/lm-studio",
+      "destination": "/admins/ai_models/lm_studio"
+    },
+    {
+      "source": "/admins/ai_models/lmstudio",
+      "destination": "/admins/ai_models/lm_studio"
+    },
+    {
+      "source": "/overview/getting_started/open_source_statement",
+      "destination": "/overview/miscellaneous/open_source_statement"
+    },
+    {
+      "source": "/overview/core_features/craft",
+      "destination": "/overview/core_features/chat"
+    },
+    {
+      "source": "/overview/core_features/craft_skills",
+      "destination": "/overview/core_features/skills"
+    },
+    {
+      "source": "/overview/core_features/craft_apps",
+      "destination": "/overview/core_features/plugins"
+    },
+    {
+      "source": "/admins/managing_features/craft",
+      "destination": "/admins/overview"
+    },
+    {
+      "source": "/admins/managing_features/craft_skills",
+      "destination": "/admins/managing_features/skills"
+    },
+    {
+      "source": "/admins/plugins/craft_apps",
+      "destination": "/admins/plugins/apps"
+    },
+    {
+      "source": "/deployment/local/craft",
+      "destination": "/deployment/overview"
+    },
+    {
+      "source": "/deployment/local/craft_kubernetes",
+      "destination": "/deployment/local/kubernetes#chat-sandboxes"
+    },
+    {
+      "source": "/deployment/local/craft_docker_compose",
+      "destination": "/deployment/local/docker#chat-sandboxes"
+    },
+    {
+      "source": "/security/architecture/craft",
+      "destination": "/security/architecture/data_flows"
+    },
+    {
+      "source": "/deployment/resourcing",
+      "destination": "/deployment/getting_started/resourcing"
+    },
+    {
+      "source": "/resourcing",
+      "destination": "/deployment/getting_started/resourcing"
+    },
+    {
+      "source": "/deployment/quickstart",
+      "destination": "/deployment/getting_started/quickstart"
+    },
+    {
+      "source": "/deployment/docker",
+      "destination": "/deployment/local/docker"
+    },
+    {
+      "source": "/archive/connectors/productboard",
+      "destination": "/admins/connectors/official/productboard"
+    },
+    {
+      "source": "/archive/connectors/bookstack",
+      "destination": "/admins/connectors/official/bookstack"
+    },
+    {
+      "source": "/agents/overview",
+      "destination": "/admins/agents/overview"
+    },
+    {
+      "source": "/deployment/getting_started/overview",
+      "destination": "/deployment/overview"
+    },
+    {
+      "source": "/configuration/environment-variables",
+      "destination": "/deployment/configuration/configuration"
+    },
+    {
+      "source": "/archive/actions/overview",
+      "destination": "/admins/plugins/overview"
     }
   ],
   "logo": {
@@ -2551,6 +3622,7 @@
   "api": {
     "openapi": [
       "developers/api_reference/openapi.json",
+      "v5.2/developers/api_reference/openapi.json",
       "v5.1/developers/api_reference/openapi.json",
       "v5.0/developers/api_reference/openapi.json"
     ]
@@ -2584,12 +3656,21 @@
   },
   "seo": {
     "title": "Onyx AI - Open Source Enterprise Search and AI Platform",
-    "description": "Onyx AI is the open source AI platform for enterprise search, generation, and automation \u2014 powered by your team's data.",
+    "description": "Onyx AI is the open source AI platform for enterprise search, generation, and automation — powered by your team's data.",
     "metatags": {
       "keywords": "enterprise search, onyx ai, onyx, open source ai, enterprise ai, generative ai platform, ai assistant, knowledge management, danswer"
     }
   },
   "contextual": {
-    "options": []
+    "options": [
+      "copy",
+      "view",
+      "chatgpt",
+      "claude",
+      "mcp",
+      "add-mcp",
+      "cursor",
+      "vscode"
+    ]
   }
 }

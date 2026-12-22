@@ -10,7 +10,7 @@ Needs Node >= 18, `bun`, and the backend Python environment (see the repo `CONTR
 ```bash
 npm i -g mint
 cd documentation
-scripts/generate.sh   # builds logos/icons from web/lib/opal and openapi.json from the backend
+uv run --frozen ods docs generate   # builds logos/icons from web/lib/opal and openapi.json from the backend
 mint dev
 ```
 

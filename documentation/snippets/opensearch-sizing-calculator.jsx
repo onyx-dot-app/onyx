@@ -1,6 +1,4 @@
 export const OpenSearchSizingCalculator = () => {
-  // Bytes per chunk come from backend/onyx/document_index/opensearch/schema.py and a measured
-  // 1.56M-chunk corpus. Model dimensions come from backend/onyx/configs/embedding_configs.py.
   const TEXT_PER_CHUNK = 1900;
   // Measured on indices that store a copy of the content, as released Onyx versions do.
   // Releases with #17093 drop that copy, about 500 bytes per chunk.
@@ -16,7 +14,6 @@ export const OpenSearchSizingCalculator = () => {
   const CACHE_SHARE_FOR_VECTORS = 0.8;
 
   const PARTS = [
-    // One blue scale from the docs primary: darker means more text per GB.
     { label: "Text", sub: "wiki, tickets, chat, call transcripts", textShare: 40, color: "#003F8F", ink: "#FFFFFF" },
     { label: "Office files", sub: "Word, Excel, Google Docs", textShare: 12, color: "#0057C7", ink: "#FFFFFF" },
     { label: "Email", sub: "mailboxes with attachments", textShare: 8, color: "#0069ED", ink: "#FFFFFF" },
@@ -75,16 +72,12 @@ export const OpenSearchSizingCalculator = () => {
   ];
   // One question runs about 10 hybrid searches: 4-8 on the first search call, 2-4 on a second.
   const SEARCHES_PER_QUESTION = 10;
-  // CPU seconds per hybrid search, per embedding dimension and million chunks. Fit from two
-  // single-shard benchmarks near 1.5M chunks: 0.17 s at 384 dims and 0.48 s at 1024 dims.
   const SEARCH_CPU_PER_DIM_MILLION = 0.0003;
-  // Peak CPU for search. Stays under the 80% at which AWS recommends an alarm.
   const SEARCH_CPU_TARGET = 0.75;
   const MAX_QPS = 10_000;
   // How much busier the peak is than the day's average rate. Onyx Cloud's busiest minutes
   // (p95 to p99) run 3 to 15 times its weekly average search rate.
   const PEAK_TO_AVERAGE = 5;
-  // Largest gp3 volume Amazon OpenSearch Service allows, in GB, by GB of RAM per vCPU and node RAM.
   const MAX_DISK = {
     8: { 16: 1500, 32: 3000, 64: 6000, 128: 12000 },
     4: { 16: 2000, 32: 3000, 64: 6000, 128: 12000 },
@@ -152,8 +145,6 @@ export const OpenSearchSizingCalculator = () => {
   const fmtVcpus = (v) => (v < 10 ? v.toFixed(1) : String(Math.round(v))) + " vCPUs";
   const fmtDisk = (gb) => (gb < 1000 ? gb + " GB" : gb / 1000 + " TB");
 
-  // Boundary i sits between part i and part i+1. The last boundary sets the
-  // indexable share and scales the document parts together.
   const last = PARTS.length - 2;
   const cumulative = (arr, i) => arr.slice(0, i + 1).reduce((a, b) => a + b, 0);
   const moveBoundary = (i, x) => {
@@ -241,7 +232,6 @@ export const OpenSearchSizingCalculator = () => {
   const hotPerChunk = (quant === "none" ? 4 * dims : quantBytes) + GRAPH_BYTES;
   const hotOneCopy = chunks * hotPerChunk;
 
-  // Step 2: lay the copies out on nodes.
   const zones = copies === 3 ? 3 : 1;
   const qps = clampNumber(peakQps, MAX_QPS);
   const searchCpuSeconds = SEARCH_CPU_PER_DIM_MILLION * dims * (chunks / 1e6);
@@ -310,14 +300,12 @@ export const OpenSearchSizingCalculator = () => {
   // search work. When search needs more nodes than the shards sized for data have copies,
   // add replicas: they change without a reindex, and every copy serves searches.
   const first = layout(copies);
-  // Across 3 zones the copies stay a multiple of 3, one set in each zone.
   const searchCopies = Math.ceil(first.nodesForSearch / primariesForSize / zones) * zones;
   const effectiveCopies = Math.max(copies, searchCopies);
   const {
     provision, hotAll, recommendedRam, nodeRam, cachePerNode, recommendedType, nodeType, vcpusPerNode,
     maxDisk, recommendedDisk, nodeDisk, nodes: layoutNodes, limit: layoutLimit,
   } = effectiveCopies > copies ? layout(effectiveCopies) : first;
-  // Raised copies come from search, even when the node count then equals the copy count.
   const limit = layoutLimit === "copies" && effectiveCopies > copies ? "search" : layoutLimit;
   // Shards are whole units, so the shard copies must divide evenly over the nodes. Then no node
   // holds more than its share of the vectors and the data. Every search runs on every primary,

@@ -9,7 +9,7 @@ import { OpenSearchSizingCalculator } from "/snippets/opensearch-sizing-calculat
 
 <ResourcingOverview />
 
-## Local Deployment (Docker)
+## Local deployment (Docker)
 
 You can control the resources available to Docker in the **Resources** section of the Docker Desktop settings menu.
 
@@ -17,7 +17,7 @@ You can control the resources available to Docker in the **Resources** section o
   Often old, unused Docker images take up sizeable disk space. To clean up dangling images, run `docker image prune`.
 </Info>
 
-## Cloud Providers (AWS, GCP, etc.)
+## Cloud providers (AWS, GCP, etc.)
 
 For small to mid scale deployments, we recommend deploying Onyx to a single instance in your cloud provider of choice.
 
@@ -38,16 +38,11 @@ For small to mid scale deployments, we recommend deploying Onyx to a single inst
 | Azure | `D4s_v3` |
 | DigitalOcean | Meet the preferred resources in the table above |
 
-## Container-Specific Resourcing (Standard)
+## Container-specific resourcing (standard)
 
-For more efficient scaling, you can dedicate resources to each Onyx container using Kubernetes,
-such as AWS EKS or Google GKE. The [Terraform modules](/deployment/local/terraform) for AWS, GCP,
-and Azure include node pool sizes for small, medium, and large deployments.
+For more efficient scaling, you can dedicate resources to each Onyx container using Kubernetes, such as AWS EKS or Google GKE. The [Terraform modules](/deployment/local/terraform) for AWS, GCP, and Azure include node pool sizes for small, medium, and large deployments.
 
-See the [Onyx Helm chart](https://github.com/onyx-dot-app/onyx/blob/main/deployment/helm/charts/onyx/values.yaml)
-`values.yaml` for our default requests and limits.
-The chart's [sizing guide](https://github.com/onyx-dot-app/onyx/blob/main/deployment/helm/charts/onyx/SIZING.md)
-has small, medium, and large values snippets.
+See the [Onyx Helm chart](https://github.com/onyx-dot-app/onyx/blob/main/deployment/helm/charts/onyx/values.yaml) `values.yaml` for our default requests and limits. The chart sets CPU requests and memory limits, but no CPU limits on the Onyx services. A CPU limit slows a container even when the node has free CPU. If you set your own resources, keep a memory limit and do not add a CPU limit. To set the maximum CPU threads of a model server, set `inferenceCapability.numThreads` or `indexCapability.numThreads` (Helm), or `OMP_NUM_THREADS` (Docker Compose). If a model server has a CPU limit, Helm ignores `numThreads`, and the CPU limit sets the maximum threads. The chart's [sizing guide](https://github.com/onyx-dot-app/onyx/blob/main/deployment/helm/charts/onyx/SIZING.md) has small, medium, and large values snippets.
 
 | Component | CPU | Memory |
 | --- | --- | --- |
@@ -60,15 +55,14 @@ has small, medium, and large values snippets.
 | `nginx` | 250m (1/4) | 128 Mi |
 
 <Info>
-  If you are using cloud-based embedding models (e.g. OpenAI, Cohere, etc.) instead of locally hosted ones,
-  the `indexing_model_server` and `inference_model_server` will use significantly less memory.
+  If you are using cloud-based embedding models (e.g. OpenAI, Cohere, etc.) instead of locally hosted ones, the `indexing_model_server` and `inference_model_server` will use significantly less memory.
 </Info>
 
 All together, this comes out to a total available node size of at least ~12 CPU and ~24GB of Memory.
 
-## Container-Specific Resourcing (Lite)
+## Container-specific resourcing (Lite)
 
-Docker Compose Lite starts six services. File storage, cache data, and sessions use PostgreSQL.
+Docker Compose Lite starts five services. File storage, cache data, and sessions use PostgreSQL.
 
 | Component | CPU | Memory |
 | --- | --- | --- |
@@ -76,34 +70,23 @@ Docker Compose Lite starts six services. File storage, cache data, and sessions 
 | `web_server` | 250m (1/4) | 512 Mi |
 | `postgres` | 1 | 1 Gi |
 | `nginx` | 250m (1/4) | 128 Mi |
-| `code-interpreter` | 100m | 512 Mi |
 | `mcp_server` | 250m (1/4) | 256 Mi |
 
 <Info>
-  Memory usage in Lite mode scales with the number of user-uploaded files, since PostgreSQL handles file storage,
-  caching, and session management. The code interpreter can use additional resources when it runs code.
-  Helm Lite starts additional workloads unless you disable them explicitly;
-  see the [Helm Lite configuration](/deployment/configuration/configuration#deploying-onyx-lite-with-helm).
+  Memory usage in Lite mode scales with the number of user-uploaded files, since PostgreSQL handles file storage, caching, and session management. Helm Lite starts additional workloads unless you disable them explicitly; see [Onyx Lite configuration](/deployment/configuration/configuration#onyx-lite).
 </Info>
 
-## OpenSearch Sizing
+## OpenSearch sizing
 
-In Standard mode, OpenSearch is the component that grows with your data.
-OpenSearch stores the indexed documents and runs the searches.
-The other Onyx components keep the sizes in the tables above.
+In Standard mode, OpenSearch is the component that grows with your data. OpenSearch stores the indexed documents and runs the searches. The other Onyx components keep the sizes in the tables above.
 
-### Sizing Calculator
+### Sizing calculator
 
-Use the calculator to estimate the OpenSearch storage, memory, and cluster size for your data.
-Step 1 estimates what your data needs. Start from your total storage, from the item count of each source,
-such as 2 million Google Docs, or from your number of employees.
-Step 2 puts that data on OpenSearch nodes and sizes them for your peak search load.
+Use the calculator to estimate the OpenSearch storage, memory, and cluster size for your data. Step 1 estimates what your data needs. Start from your total storage, from the item count of each source, such as 2 million Google Docs, or from your number of employees. Step 2 puts that data on OpenSearch nodes and sizes them for your peak search load.
 
 <OpenSearchSizingCalculator />
 
-The calculator divides your data into chunks. A chunk holds up to 512 tokens of text, about 1,900 characters.
-For each chunk, OpenSearch keeps the text, its metadata, a keyword index, and one embedding vector.
-Vector search reads the vectors from memory, so the memory need grows with the number of chunks and the embedding size.
+The calculator divides your data into chunks. A chunk holds up to 512 tokens of text, about 1,900 characters. For each chunk, OpenSearch keeps the text, its metadata, a keyword index, and one embedding vector. Vector search reads the vectors from memory, so the memory need grows with the number of chunks and the embedding size.
 
 | Value | Estimate | Basis |
 | --- | --- | --- |
@@ -122,31 +105,26 @@ Vector search reads the vectors from memory, so the memory need grows with the n
 | Shard size | 15 GB or less | Amazon OpenSearch Service recommends 10 GB to 30 GB per shard for search workloads. The calculator aims low so the index can grow without a change of shard count. |
 
 <Note>
-  The calculator gives a planning estimate. Real chunk counts depend on your documents. Each short document,
-  such as a chat thread or a ticket, uses at least one chunk, so many short documents raise the count.
-  Total storage counts no chunks for images. Onyx indexes each image as one chunk, so if you index many images,
-  use Each source. After the first indexing run, compare the estimate with the index size that OpenSearch reports.
+  The calculator gives a planning estimate. Real chunk counts depend on your documents. Each short document, such as a chat thread or a ticket, uses at least one chunk, so many short documents raise the count. Total storage counts no chunks for images. Onyx indexes each image as one chunk, so if you index many images, use Each source. After the first indexing run, compare the estimate with the index size that OpenSearch reports.
 </Note>
 
 ### Memory
 
-OpenSearch uses memory in two parts: the JVM heap and the OS file cache. The heap runs indexing and searches.
-The file cache keeps index files in memory. Vector search reads the embedding vectors from the file cache,
-so the file cache must hold the vector memory that the calculator shows.
+OpenSearch uses memory in two parts: the JVM heap and the OS file cache. The heap runs indexing and searches. The file cache keeps index files in memory. Vector search reads the embedding vectors from the file cache, so the file cache must hold the vector memory that the calculator shows.
 
 For self-managed OpenSearch, set the heap with `OPENSEARCH_JAVA_OPTS` (Docker Compose) or `opensearchJavaOpts` (Helm):
 
 - Set `Xms` and `Xmx` to the same value, at most 50% of the node's RAM.
 - Keep the heap at or below 31 GB. Above about 32 GB, Java turns off compressed object pointers, and performance drops.
-- When you give OpenSearch more RAM, raise the heap setting to match. The defaults are 2 GB (Docker Compose)
-  and 4 GB (Helm).
+- When you give OpenSearch more RAM, raise the heap setting to match. The defaults are 2 GB (Docker Compose) and 4 GB (Helm).
+
+In Helm, keep `-XX:ActiveProcessorCount` in `opensearchJavaOpts` when you change the heap. If OpenSearch has a CPU limit, set `-XX:ActiveProcessorCount` to that limit in whole cores (`2` for `2000m`, `1` for `1.5`), or remove the flag. The flag accepts only a whole number.
 
 Amazon OpenSearch Service sets the heap for you.
 
 ### Storage
 
-OpenSearch storage depends on the number of chunks and the embedding model, not on the size of your files.
-Most file bytes are images, fonts, and layout, and Onyx does not index them.
+OpenSearch storage depends on the number of chunks and the embedding model, not on the size of your files. Most file bytes are images, fonts, and layout, and Onyx does not index them.
 
 | Part of each chunk | Size |
 | --- | --- |
@@ -154,28 +132,23 @@ Most file bytes are images, fonts, and layout, and Onyx does not index them.
 | Embedding vector | 4 bytes × dimensions |
 | Quantized vector (7-bit or 1-bit) | Adds 1 byte or 1 bit per dimension. The full vector stays on disk. |
 
-Indexes created before Onyx 5.0 also store a title vector,
-so they use up to twice the vector storage until a reindex builds a new index.
-A later release stops storing a second copy of the text and saves about 500 bytes per chunk.
+Indexes created before Onyx 5.0 also store a title vector, so they use up to twice the vector storage until a reindex builds a new index. A later release stops storing a second copy of the text and saves about 500 bytes per chunk.
 
-Each copy of the data uses this storage again. Keep room for a second index:
-a change of embedding model or quantization builds a new index while the old one serves search.
+Each copy of the data uses this storage again. Keep room for a second index: a change of embedding model or quantization builds a new index while the old one serves search.
 
 <Warning>
-  OpenSearch stops placing shards on a node at 85% disk use and makes indexes read-only at 95%.
-  Amazon OpenSearch Service blocks writes when a node has less than 20% or 20 GiB free, whichever is smaller.
-  Deletes are blocked too, so you cannot free space from Onyx. Add storage before a node reaches 85%.
+  OpenSearch stops placing shards on a node at 85% disk use and makes indexes read-only at 95%. Amazon OpenSearch Service blocks writes when a node has less than 20% or 20 GiB free, whichever is smaller. Deletes are blocked too, so you cannot free space from Onyx. Add storage before a node reaches 85%.
 </Warning>
 
 To see the real size of your index, run this request against OpenSearch:
 
-```
+```text
 GET _cat/indices/danswer_chunk*?v&h=index,docs.count,pri.store.size,store.size
 ```
 
 `docs.count` is the number of chunks. `pri.store.size` is the size of one copy.
 
-### When to Scale
+### When to scale
 
 | Signal | Action |
 | --- | --- |
@@ -185,13 +158,13 @@ GET _cat/indices/danswer_chunk*?v&h=index,docs.count,pri.store.size,store.size
 | Shards grow above 30 GB | Plan a reindex with a higher `OPENSEARCH_INDEX_NUM_SHARDS` |
 | CPU stays above 75% at peak, the search queue grows, or searches are rejected | Add replicas and data nodes. Each replica serves searches, and replicas change without a reindex. |
 
-You can add data nodes, storage, memory, and replicas later without a reindex.
-The number of primary shards is fixed when Onyx creates the index. To change it, Onyx must build a new index.
+You can add data nodes, storage, memory, and replicas later without a reindex. The number of primary shards is fixed when Onyx creates the index. To change it, Onyx must build a new index.
+
+On a self-hosted Enterprise deployment, **Admin Panel → Service Status** shows these signals for your cluster. For each data node, it shows the disk use and the vector memory against the file cache. It also shows the search rate and the 90th percentile search time for each minute of the last 30 minutes, and the issues that need action.
 
 ### Example
 
-500 GB of storage with the default storage mix holds about 35 GB of text, or 18.6 million chunks. With 30% growth,
-the calculator plans for 24 million chunks.
+500 GB of storage with the default storage mix holds about 35 GB of text, or 18.6 million chunks. With 30% growth, the calculator plans for 24 million chunks.
 
 | Setup | Index size, one copy | Memory for vector search, one copy | Cluster | Onyx settings |
 | --- | --- | --- | --- | --- |
@@ -200,25 +173,13 @@ the calculator plans for 24 million chunks.
 | Granite, 2 copies, 1 question per second at peak | 106 GB | 38 GB | 2 nodes, 32 vCPUs, 128 GB RAM and 256 GB storage each | `OPENSEARCH_INDEX_NUM_SHARDS=8`, `OPENSEARCH_INDEX_NUM_REPLICAS=1` |
 | Same, with 1-bit quantization | 107 GB | 2.1 GB | 2 nodes, 32 vCPUs, 64 GB RAM and 256 GB storage each | `OPENSEARCH_INDEX_NUM_SHARDS=8`, `OPENSEARCH_INDEX_NUM_REPLICAS=1` |
 
-The calculator picks the shard count and the node count so that the shard copies divide evenly over the nodes.
-Then no node holds more than its share. Every search runs on every primary shard,
-so the calculator raises the shard count to at most 2× the count the data needs,
-or to the count that gives every node a shard copy if that is higher. Past that, it adds nodes.
-1-bit quantization needs OpenSearch 3.6 or later. It stores vectors 32× smaller,
-so the memory for vector search drops about 18× in this example (the graph links stay the same size).
-Storage barely changes.
+The calculator picks the shard count and the node count so that the shard copies divide evenly over the nodes. Then no node holds more than its share. Every search runs on every primary shard, so the calculator raises the shard count to at most 2× the count the data needs, or to the count that gives every node a shard copy if that is higher. Past that, it adds nodes. 1-bit quantization needs OpenSearch 3.6 or later. It stores vectors 32× smaller, so the memory for vector search drops about 18× in this example (the graph links stay the same size). Storage barely changes.
 
-At 1 question per second, the searches need about 37 vCPUs at peak.
-The 2 nodes that hold the data have 32 vCPUs as memory-optimized nodes,
-so the calculator picks general-purpose nodes with 32 vCPUs each. With 1-bit quantization, the data fits on 16 GB nodes,
-but they have too few vCPUs, so the calculator picks 64 GB compute-optimized nodes.
-When search needs more nodes than there are shard copies, the calculator adds replicas,
-because a node without a shard copy does no search work.
+At 1 question per second, the searches need about 37 vCPUs at peak. The 2 nodes that hold the data have 32 vCPUs as memory-optimized nodes, so the calculator picks general-purpose nodes with 32 vCPUs each. With 1-bit quantization, the data fits on 16 GB nodes, but they have too few vCPUs, so the calculator picks 64 GB compute-optimized nodes. When search needs more nodes than there are shard copies, the calculator adds replicas, because a node without a shard copy does no search work.
 
-Onyx applies both settings when it creates an index. To change the replica count of an existing index,
-update the index setting `number_of_replicas` in OpenSearch.
+Onyx applies both settings when it creates an index. To change the replica count of an existing index, update the index setting `number_of_replicas` in OpenSearch.
 
-## Next Steps
+## Next steps
 
 <CardGroup cols={2}>
   <Card title="Guide: Deploy Onyx Locally" icon="microchip" href="/deployment/local/docker">
