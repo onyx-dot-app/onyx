@@ -867,7 +867,8 @@ export function useChatSessionStatus(sessionId: string | null) {
 
 /** When each chat last got its saved state: the end of a load or of a
  * streamed response, a saved page applied while the chat is idle, or a
- * compaction check. It lives as long as the page, for every chat. */
+ * successful compaction check. Local changes, such as feedback or a branch
+ * selection, do not count. It lives as long as the page, for every chat. */
 const compactionFreshAt = new Map<string, number>();
 let trackingCompactionFreshness = false;
 
@@ -881,7 +882,7 @@ function trackCompactionFreshness(): void {
       if (
         before?.chatState !== "input" ||
         before.historyLoad ||
-        before.messageTree !== session.messageTree
+        before.savedStateAt !== session.savedStateAt
       )
         compactionFreshAt.set(id, Date.now());
     }
@@ -923,9 +924,9 @@ export function useCompactionCheckOnReturn(enabled: boolean): void {
       )
         return;
       freshAt.set(currentSessionId, now);
-      void loadCompactionMarks(currentSessionId).then(() =>
-        freshAt.set(currentSessionId, Date.now())
-      );
+      void loadCompactionMarks(currentSessionId).then((loaded) => {
+        if (loaded) freshAt.set(currentSessionId, Date.now());
+      });
     };
     document.addEventListener("visibilitychange", check);
     window.addEventListener("focus", check);
