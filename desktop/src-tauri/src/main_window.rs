@@ -818,8 +818,7 @@ pub fn main_navigation(url: &Url, server_url: &Url, token: &str) -> MainNavigati
             Some(target)
                 if !token.is_empty()
                     && pair("t").as_deref() == Some(token)
-                    && matches!(target.scheme(), "http" | "https" | "mailto" | "tel")
-                    && target.origin() != server_url.origin() =>
+                    && matches!(target.scheme(), "http" | "https" | "mailto" | "tel") =>
             {
                 if is_web_sign_in(&target, server_url) {
                     MainNavigation::SignIn(target)
@@ -1121,14 +1120,16 @@ mod tests {
             main_navigation(&handoff("", portal.as_str()), &server, ""),
             MainNavigation::Refuse
         );
-        // Only outside web, mail and phone links; never a script or the server.
+        // Only web, mail and phone links; never a script.
         assert_eq!(
             main_navigation(&handoff(token, "javascript:alert(1)"), &server, token),
             MainNavigation::Refuse
         );
+        // An OAuth provider can share the server's origin behind a proxy.
+        let same_origin = Url::parse("https://onyx.example/idp/authorize?state=s").unwrap();
         assert_eq!(
-            main_navigation(&handoff(token, "https://onyx.example/app"), &server, token),
-            MainNavigation::Refuse
+            main_navigation(&handoff(token, same_origin.as_str()), &server, token),
+            MainNavigation::Open(same_origin)
         );
         // The server's own pages load as before.
         let app = Url::parse("https://onyx.example/app").unwrap();

@@ -429,9 +429,12 @@ fn main() {
     let builder = tauri::Builder::default()
         // Must come first: a second launch (or an onyx:// link that starts
         // the app) hands its URL to the running instance and exits.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             #[cfg(windows)]
-            if _args.iter().any(|arg| notify::is_answer_link(arg)) {
+            if args.iter().any(|arg| notify::is_answer_link(arg)) {
+                return;
+            }
+            if args.iter().any(|arg| oauth_handoff::is_callback_link(arg)) {
                 return;
             }
             windows::show_primary(app);
@@ -574,7 +577,10 @@ fn main() {
         // After setup, so a fast server cannot race window creation ahead of
         // the event loop.
         RunEvent::Ready => {
-            windows::route(app);
+            match oauth_handoff::launch_path(app) {
+                Some(path) => windows::route_to(app, &path),
+                None => windows::route(app),
+            }
             // Showing a panel during setup, before AppKit has finished
             // launching, raises an exception.
             aonyx::restore(app);

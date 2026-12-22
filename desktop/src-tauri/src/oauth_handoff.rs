@@ -10,6 +10,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use tauri::{AppHandle, Manager};
+use tauri_plugin_deep_link::DeepLinkExt;
 use url::Url;
 
 use crate::main_window;
@@ -94,34 +95,50 @@ fn claim_script(url: &Url) -> String {
     format!("window.__ONYX_DESKTOP__?.claimOAuthCallback?.({url}) === true")
 }
 
+/// Whether a launch argument is an integration callback. `handle_callback`
+/// then shows the window, so the launch must not also open the home page.
+pub fn is_callback_link(arg: &str) -> bool {
+    Url::parse(arg).is_ok_and(|link| is_callback(&link))
+}
+
+fn is_callback(link: &Url) -> bool {
+    link.scheme() == "onyx" && link.host_str() == Some(HOST)
+}
+
+fn callback_on_server(app: &AppHandle, link: &Url) -> Option<Url> {
+    let server = Url::parse(&app.state::<AppState>().server().ok()?).ok()?;
+    callback_url(&server, link)
+}
+
+/// The path of the callback that started the app. The deep-link listener is
+/// not there yet when that link arrives.
+pub fn launch_path(app: &AppHandle) -> Option<String> {
+    let links = app.deep_link().get_current().ok()??;
+    let link = links.iter().find(|link| is_callback(link))?;
+    let url = callback_on_server(app, link)?;
+    first_delivery(&url).then(|| crate::offline::path_of(&url))
+}
+
 /// Handles `onyx://oauth-callback?origin=..&path=..` from the browser.
 pub fn handle_callback(app: &AppHandle, link: &Url) {
-    if link.scheme() != "onyx" || link.host_str() != Some(HOST) {
+    if !is_callback(link) {
         return;
     }
-    let Ok((server, token)) = app.state::<AppState>().session() else {
-        log::warn!("ignored an integration sign-in callback: no app session");
-        return;
-    };
-    let Some(url) = Url::parse(&server)
-        .ok()
-        .and_then(|server| callback_url(&server, link))
-    else {
-        log::warn!("ignored an onyx:// integration sign-in callback that is not for this server");
-        return;
-    };
-    let repeated = !first_delivery(&url);
+    let url = callback_on_server(app, link);
     let app = app.clone();
     // Not in the deep-link listener: a window that is built there deadlocks.
     tauri::async_runtime::spawn(async move {
-        if repeated {
+        let Some(url) = url else {
+            log::warn!("ignored an integration sign-in callback that is not for this server");
+            crate::windows::show_primary(&app);
+            return;
+        };
+        if !first_delivery(&url) {
             if let Some(window) = app.get_webview_window(main_window::LABEL) {
                 crate::windows::bring_forward(&app, &window);
             }
         } else if !claimed_by_page(&app, &url).await {
-            if let Err(e) = main_window::open_url(&app, &server, &token, url).await {
-                log::warn!("could not open the integration sign-in callback: {e}");
-            }
+            crate::windows::route_to(&app, &crate::offline::path_of(&url));
         }
     });
 }
@@ -212,6 +229,14 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn only_callback_links_skip_the_normal_launch() {
+        assert!(is_callback_link("onyx://oauth-callback?origin=a&path=b"));
+        for arg in ["onyx://auth/callback?code=c", "onyx://", "/usr/bin/onyx"] {
+            assert!(!is_callback_link(arg), "{arg}");
+        }
     }
 
     #[test]

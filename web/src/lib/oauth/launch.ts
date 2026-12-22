@@ -1,5 +1,5 @@
 import * as yup from "yup";
-import { loadPage } from "@opal/navigation";
+import { loadPage, otherOriginUrl } from "@opal/navigation";
 import { fetchErrorDetail } from "@/lib/fetcher";
 import { DESKTOP_STATE_SUFFIX } from "@/lib/oauth/desktopCallback";
 
@@ -106,12 +106,9 @@ async function openInSystemBrowser(url: URL): Promise<void> {
     await tauriInternals()?.invoke("plugin:shell|open", { path: url.href });
     return;
   }
-  // The app opens only other origins in the browser. A page of this origin
-  // would replace the waiting page.
-  if (url.origin === window.location.origin) {
-    throw new OAuthLaunchError("request_failed");
-  }
-  loadPage(url.href);
+  // `loadPage` alone would replace the waiting page with a provider that a
+  // proxy serves on this origin.
+  loadPage(otherOriginUrl(url.href));
 }
 
 export function isDesktopOAuthState(state: string): boolean {

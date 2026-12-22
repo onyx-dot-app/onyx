@@ -312,7 +312,9 @@ panel picks up the new session when the user returns.
    and opens the provider in the browser. `web/src/proxy.ts` serves the
    callback from `/oauth/desktop-handoff`, which opens the `onyx://` link.
    `desktop/src-tauri/src/oauth_handoff.rs` gives the callback to the waiting
-   page, or loads it in the main window when that page is gone. The path
+   page, or loads it in the main window when that page is gone. A callback
+   that starts the app goes through `desktop/src-tauri/src/oauth_handoff.rs:launch_path`, because the
+   deep-link listener is not there yet. The path
    allowlist is in
    `desktop/src-tauri/src/oauth_handoff.rs:is_callback_path` and in
    `web/src/lib/oauth/desktopCallback.ts`: change both. The earlier desktop app
