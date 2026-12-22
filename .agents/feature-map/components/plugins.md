@@ -171,14 +171,14 @@ Group or user restriction needs EE.
   everyone and for each group, is off while one organization account signs
   in after Add. It uses the share dialogs' layout (`SharePeoplePicker`,
   `ShareScopeCards`, `ShareLevelField`, `ShareAccessTable` in
-  `web/src/sections/modals/`): the access for everyone as two scope cards
-  (`ShareScopeCards`: Only those invited is Off; with Anyone in your
-  organization, a `ShareLevelField` "For everyone" picks Available or
-  Required; read-only unless
-  `access_scope.can_set_company_access`), then one add field for groups and
-  users and one row for each group setting
-  (a menu of Restricted, Available and Required, and Remove Access, which drops
-  the setting) and each user grant (Remove Access only). The groups that
+  `web/src/sections/modals/`), in Google Drive's order: one add field for
+  groups and users; one row for each group setting (a menu of Restricted,
+  Available and Required, and Remove Access, which drops the setting) and
+  each user grant (Remove Access only); then General access, the access for
+  everyone as two scope cards (`ShareScopeCards`: Only those invited is Off;
+  with Anyone in your organization, a `ShareLevelField` "For everyone" picks
+  Available or Required; read-only unless
+  `access_scope.can_set_company_access`). The groups that
   `access_scope.group_ids` allows, from
   `GET /manage/user-groups/minimal?manageable_for=manage:actions` (none
   without EE), can be added; users come from

@@ -193,10 +193,11 @@
   setting (`SkillShareRequest.group_settings`, also on a group with no share)
   replaces the Organization setting for that group's members. It also needs
   organization-wide `MANAGE_PLUGINS`; a group manager cannot set one. The
-  share dialog uses the agent share dialog's layout (the scope cards (`ShareScopeCards`) and, for organization-wide holders, an
-  Installation field (`ShareLevelField`), then the add field and the people
-  table with the owner
-  first; `web/src/sections/modals/ShareAccessTable.tsx`). For those holders
+  share dialog uses the agent share dialog's layout, in Google Drive's
+  order: the add field, the people table with the owner first, then General
+  access, which is two scope cards (`ShareScopeCards`) and, for
+  organization-wide holders, an Installation field (`ShareLevelField`;
+  `web/src/sections/modals/ShareAccessTable.tsx`). For those holders
   each group row's access menu also holds the group's install setting, and
   the row shows it as "Install: …"
   (`web/src/sections/modals/skills/ShareSkillModal.tsx`); a group with a

@@ -271,8 +271,11 @@ export function ShareAgentModal({
       agent?.user_permission === "OWNER" ||
       agent?.user_permission === "EDITOR";
 
-  // The server refuses group share changes without MANAGE_AGENTS.
+  // Adding or removing a group needs MANAGE_AGENTS. The owner may still
+  // change the level of a group the agent keeps; an editor may not.
   const canEditGroupShares = canEditShares && canGroupShare;
+  const canChangeGroupLevels =
+    canEditGroupShares || agent?.user_permission === "OWNER";
 
   const canTransfer =
     !!agentId &&
@@ -616,11 +619,15 @@ export function ShareAgentModal({
             ariaLabel={t("shareAgent.row.updateAccess.ariaLabel", {
               name: share.group_name,
             })}
-            disabled={!canEditGroupShares}
+            disabled={!canChangeGroupLevels}
             onChange={(permission) =>
               updateGroupSharePermission(share.group_id, permission)
             }
-            onRemove={() => removeGroupShare(share.group_id)}
+            onRemove={
+              canEditGroupShares
+                ? () => removeGroupShare(share.group_id)
+                : undefined
+            }
             options={permissionOptions}
             value={share.permission}
             layout="row"

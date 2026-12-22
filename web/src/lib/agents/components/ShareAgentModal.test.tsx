@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { render, screen, waitFor } from "@tests/setup/test-utils";
+import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import {
   ShareAgentModal,
   type ShareAgentModalProps,
@@ -155,12 +155,14 @@ describe("ShareAgentModal", () => {
   });
 
   it("keeps the add field valid and group rows read-only without group sharing", async () => {
-    // The viewer owns the agent but lacks MANAGE_AGENTS, so the server
-    // refuses group share changes and the picker offers no groups.
+    // An editor, not the owner, without MANAGE_AGENTS: the server refuses
+    // any group share change and the picker offers no groups.
     mockAgentOverride = {
       group_shares: [
         { group_id: 7, group_name: "Sales", permission: "VIEWER" },
       ],
+      owner: { id: "someone-else", email: "someone@example.com" },
+      user_permission: "EDITOR",
     };
 
     renderShareAgentModal();
@@ -191,5 +193,25 @@ describe("ShareAgentModal", () => {
     expect(
       await screen.findByText("owner@example.com (you)")
     ).toBeInTheDocument();
+  });
+
+  it("lets the owner change a kept group's level but not remove it without group sharing", async () => {
+    mockAgentOverride = {
+      group_shares: [
+        { group_id: 7, group_name: "Sales", permission: "VIEWER" },
+      ],
+    };
+    const user = setupUser();
+    renderShareAgentModal();
+
+    await user.click(
+      await screen.findByRole("button", { name: "Update access for Sales" })
+    );
+    expect(
+      screen.getByRole("option", { name: /Can edit/ })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: "Remove Access" })
+    ).not.toBeInTheDocument();
   });
 });

@@ -130,12 +130,39 @@ export function ShareScopeCards<T extends string>({
   disabled = false,
 }: ShareScopeCardsProps<T>) {
   const t = useTranslations("chat.modals.share");
+  const pickable =
+    disabled || !onChange
+      ? []
+      : options.filter((option) => !option.disabledReason);
+
+  function moveWithArrows(event: React.KeyboardEvent<HTMLElement>) {
+    const step =
+      event.key === "ArrowRight" || event.key === "ArrowDown"
+        ? 1
+        : event.key === "ArrowLeft" || event.key === "ArrowUp"
+          ? -1
+          : 0;
+    if (step === 0 || pickable.length === 0) return;
+    event.preventDefault();
+    const index = pickable.findIndex((option) => option.value === value);
+    const next = pickable[(index + step + pickable.length) % pickable.length];
+    if (!next || next.value === value) return;
+    onChange?.(next.value);
+    const group = event.currentTarget;
+    requestAnimationFrame(() =>
+      group
+        .querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')
+        ?.focus()
+    );
+  }
+
   return (
     <Section gap={1} height="auto" alignItems="stretch">
       <Content font="main-ui-action" title={t("generalAccess.title")} />
       <Section
         role="radiogroup"
         aria-label={label}
+        onKeyDown={moveWithArrows}
         flexDirection="row"
         alignItems="stretch"
         gap={2}
@@ -163,10 +190,16 @@ export function ShareScopeCards<T extends string>({
                 padding={1}
                 rounding={2}
                 height="full"
+                // One tab stop, on the picked card; the arrows move the pick.
+                tabIndex={selected ? 0 : -1}
+                // The picked card keeps a no-op click so it stays focusable,
+                // and picking it again changes nothing.
                 onClick={
-                  locked || selected
+                  locked && !selected
                     ? undefined
-                    : () => onChange?.(option.value)
+                    : () => {
+                        if (!selected) onChange?.(option.value);
+                      }
                 }
               >
                 <ContentAction
