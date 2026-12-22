@@ -11,6 +11,7 @@ from onyx.tools.tool_implementations.open_url.models import (
 )
 from onyx.tools.tool_implementations.web_search.provider_errors import (
     request_provider_json,
+    safe_provider_reason,
 )
 from onyx.utils.logger import setup_logger
 
@@ -89,7 +90,8 @@ class TavilyExtractClient(WebContentProvider):
                     link=url,
                     full_content="",
                     scrape_successful=False,
-                    failure_reason=f"Tavily could not extract the page: {error}",
+                    failure_reason="Tavily could not extract the page: "
+                    f"{safe_provider_reason(str(error))}",
                 )
             )
 

@@ -78,6 +78,14 @@ def test_json_reason_keeps_addresses_out(reason: str, expected: str) -> None:
     assert str(_fail(500, body)) == f"Provider returned HTTP 500: {expected}"
 
 
+def test_every_provider_error_keeps_addresses_out() -> None:
+    error = WebProviderError(
+        "Firecrawl", "search failed: cannot reach http://10.0.4.17:3002/v2/search"
+    )
+
+    assert str(error) == "Firecrawl search failed: cannot reach <address>"
+
+
 def test_json_reason_is_bounded() -> None:
     message = str(_fail(500, b'{"message": "' + b"x" * 5000 + b'"}'))
 

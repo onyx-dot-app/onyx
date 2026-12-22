@@ -16,7 +16,7 @@ _TRANSIENT_STATUSES = frozenset({408, 429})
 # Providers name the reason under one of these keys, sometimes one level down
 # (for example `{"error": {"message": ...}}`).
 _DETAIL_KEYS = ("error", "message", "detail")
-# Self-hosted providers can name their internal services in a JSON reason.
+# Self-hosted providers can name their internal services in an error reason.
 _ADDRESS_PATTERN = re.compile(
     r"\b[a-z][a-z0-9+.-]*://\S+"
     r"|\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b"
@@ -35,8 +35,8 @@ class WebProviderError(Exception):
     self-hosted ones run on internal hosts. For the same reason it never
     contains a raw response body, which a proxy or sign-in page in front of a
     self-hosted provider can fill with internal addresses; only a reason from
-    the provider's JSON error fields appears, with any URL or address in it
-    replaced by `<address>`.
+    the provider's JSON error fields appears. Each reason passes through
+    `safe_provider_reason`.
     """
 
     def __init__(
@@ -47,7 +47,7 @@ class WebProviderError(Exception):
         status_code: int | None = None,
         retryable: bool = False,
     ) -> None:
-        super().__init__(f"{provider} {reason}")
+        super().__init__(f"{provider} {safe_provider_reason(reason)}")
         self.status_code = status_code
         self.retryable = retryable
 
@@ -68,6 +68,12 @@ def _bounded(text: str) -> str:
     if len(text) > _MAX_DETAIL_CHARS:
         return text[:_MAX_DETAIL_CHARS] + "..."
     return text
+
+
+def safe_provider_reason(reason: str) -> str:
+    """Bound provider-supplied text and replace each URL or address in it with
+    `<address>`, so it can reach the model and API callers."""
+    return _bounded(_ADDRESS_PATTERN.sub("<address>", reason))
 
 
 def request_provider_json(provider: str, send: Callable[[], requests.Response]) -> Any:
@@ -118,7 +124,7 @@ def request_provider_json(provider: str, send: Callable[[], requests.Response]) 
             )
         raise WebProviderError(
             provider,
-            f"returned HTTP {status}: {_bounded(_ADDRESS_PATTERN.sub('<address>', reason))}"
+            f"returned HTTP {status}: {reason}"
             if reason
             else f"returned HTTP {status}",
             status_code=status,
