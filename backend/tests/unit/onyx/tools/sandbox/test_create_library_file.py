@@ -179,7 +179,9 @@ def test_a_pdf_or_office_file_is_saved_with_its_rendered_first_page(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A file whose render fails or raises still publishes, without a
-    thumbnail."""
+    thumbnail. Only a file that the converter rejects gets a note: a model
+    published a deck that LibreOffice could not open, and said that it was
+    ready."""
     thumbnails: dict[str, bytes | None] = {}
 
     def save(
@@ -257,6 +259,12 @@ def test_a_pdf_or_office_file_is_saved_with_its_rendered_first_page(
         None,
         None,
     ]
+    names = ("a.pdf", "b.PPTX", "c.docx", "d.md", "big.pdf", "e.pptx")
+    assert [
+        name
+        for name in names
+        if library_coedit.UNREADABLE_FILE_NOTE.format(name=name) in str(result.content)
+    ] == ["c.docx"]
 
 
 def test_an_xlsx_file_gets_its_formula_values_before_the_publish_reads_it(

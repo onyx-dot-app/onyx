@@ -611,7 +611,7 @@ def publish(
                 )
                 if render_until is None:
                     render_until = time.monotonic() + RENDER_PREVIEW_BUDGET_SECONDS
-                rendered = library_coedit.render_preview(
+                render = library_coedit.render_preview(
                     sandbox,
                     RenderSessionFile(ref=ref, path=path),
                     name=name,
@@ -626,7 +626,7 @@ def publish(
                         target=ArtifactAtPath(
                             chat_session_id=ref.session_id, path=path
                         ),
-                        rendered=rendered,
+                        rendered=render.preview,
                         # 0: no file has a version yet.
                         expected_version=0,
                         version_reason=version_reason,
@@ -635,6 +635,9 @@ def publish(
                     raise tool_error(_PUBLISH_RACED.format(name=name)) from raced
                 published.append(new)
                 shown.append(new)
+                unreadable = library_coedit.unreadable_note(render, name)
+                if unreadable is not None:
+                    notes.append(unreadable)
                 lines = text_line_count(data, new.mime_type)
                 if lines is not None:
                     line_counts[new.file_id] = lines
