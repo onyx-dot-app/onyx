@@ -1,7 +1,7 @@
 """The error list of all connectors: each filter leaves out only what it names,
 and the total counts every page."""
 
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -23,14 +23,39 @@ _HOUR = timedelta(hours=1)
 
 
 @pytest.fixture
-def pair_id(
+def make_pair(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
-) -> Generator[int, None, None]:
+) -> Generator[Callable[[], ConnectorCredentialPair], None, None]:
+    pairs: list[ConnectorCredentialPair] = []
+    pair_ids: list[int] = []
+
+    def make() -> ConnectorCredentialPair:
+        pair = make_cc_pair(db_session)
+        pairs.append(pair)
+        pair_ids.append(pair.id)
+        return pair
+
+    try:
+        yield make
+    finally:
+        db_session.rollback()
+        for model in (IndexAttemptError, IndexAttempt):
+            db_session.execute(
+                delete(model).where(model.connector_credential_pair_id.in_(pair_ids))
+            )
+        db_session.commit()
+        for pair in pairs:
+            cleanup_cc_pair(db_session, pair)
+
+
+@pytest.fixture
+def pair_id(
+    db_session: Session, make_pair: Callable[[], ConnectorCredentialPair]
+) -> int:
     """A pair with four errors, named by how they differ from the one at noon.
     A second pair has one more error at noon."""
-    pairs = [make_cc_pair(db_session), make_cc_pair(db_session)]
-    pair_ids = [pair.id for pair in pairs]
+    pair, other_pair = make_pair(), make_pair()
 
     def add_error(
         pair: ConnectorCredentialPair, name: str, created: datetime, **values: Any
@@ -51,23 +76,13 @@ def pair_id(
         )
 
     # Not in time order, so the query must sort them.
-    add_error(pairs[0], "noon", _NOON)
-    add_error(pairs[0], "late", _NOON + 2 * _HOUR)
-    add_error(pairs[0], "early", _NOON - _HOUR, error_type="ValueError")
-    add_error(pairs[0], "resolved", _NOON + _HOUR, is_resolved=True)
-    add_error(pairs[1], "other pair", _NOON)
+    add_error(pair, "noon", _NOON)
+    add_error(pair, "late", _NOON + 2 * _HOUR)
+    add_error(pair, "early", _NOON - _HOUR, error_type="ValueError")
+    add_error(pair, "resolved", _NOON + _HOUR, is_resolved=True)
+    add_error(other_pair, "other pair", _NOON)
     db_session.commit()
-
-    yield pair_ids[0]
-
-    db_session.rollback()
-    for model in (IndexAttemptError, IndexAttempt):
-        db_session.execute(
-            delete(model).where(model.connector_credential_pair_id.in_(pair_ids))
-        )
-    db_session.commit()
-    for pair in pairs:
-        cleanup_cc_pair(db_session, pair)
+    return pair.id
 
 
 @pytest.mark.parametrize(
