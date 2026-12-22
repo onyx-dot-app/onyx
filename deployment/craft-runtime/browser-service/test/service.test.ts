@@ -375,6 +375,19 @@ describe("browser service", () => {
     }
   });
 
+  test("square brackets in page text are not removed before the match", async () => {
+    const chat = newChat();
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/form` });
+    await ok(service.socketPath, chat, "evaluate", {
+      expression: `document.body.innerHTML = '<p>Sa[not]ved</p><button>Continue</button>'; true`,
+    });
+    const result = await ok(service.socketPath, chat, "act", {
+      action: "press", key: "Tab", waitForText: "Saved", timeoutMs: 1200,
+    });
+    assert.match(String(result.text), /Sa\[not\]ved/);
+    assert.equal(result.observationStatus, "condition_timeout");
+  });
+
   test("a failed observation keeps the completed action and does not repeat it", async () => {
     const chat = newChat();
     const opened = await ok(service.socketPath, chat, "open", { url: `${site.url}/form` });

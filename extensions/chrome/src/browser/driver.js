@@ -1142,7 +1142,12 @@ const pageTreeText = (snapshot) =>
     .slice(snapshot.indexOf("\n\n") + 2)
     .split("\n")
     .filter((line) => !/^\s*- \//.test(line))
-    .map((line) => line.replace(/^\s*- [^\s:"]+/, "").replace(/\[[^\]]*\]/g, ""))
+    .map((line) => {
+      // A line is "- role", an optional quoted name, [attributes], then ": text".
+      const rest = line.replace(/^\s*- [^\s:"]+/, "");
+      const parts = /^\s*("(?:[^"\\]|\\.)*")?(?:\s*\[[^\]]*\])*\s*(?::\s?(.*))?$/.exec(rest);
+      return parts ? `${parts[1] ?? ""} ${parts[2] ?? ""}` : rest;
+    })
     .join("\n");
 
 // ---- methods ----
