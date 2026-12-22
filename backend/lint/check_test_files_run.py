@@ -19,7 +19,7 @@ _COMMENT = re.compile(r"(?:^|(?<=\s))(?:#|//).*", re.MULTILINE)
 # The file name in `unittest discover -s .github/scripts -p test_a.py` and in
 # `bash .github/scripts/test-a.sh`.
 _SCRIPT_TEST = re.compile(
-    r"(?:-s \.github/scripts -p |bash \.github/scripts/)(test\S+)"
+    r"(?:-s \.github/scripts -p |bash [\"']?\.github/scripts/)(test[^\s\"']+)"
 )
 
 
@@ -45,8 +45,12 @@ def check(root: Path, config_path: Path, files: list[str]) -> list[str]:
     selected = _script_patterns(root)
     for runner in config["runners"]:
         selected.append(runner["files"])
-        if runner["text"] not in _active_text(root / runner["ci"]):
-            errors.append(f"{runner['ci']} no longer contains: {runner['text']}")
+        ci = _active_text(root / runner["ci"])
+        errors += [
+            f"{runner['ci']} no longer contains: {text}"
+            for text in runner["text"]
+            if text not in ci
+        ]
 
     unused = set(config["not_run"])
     for file in filter(_TEST_FILE.search, files):

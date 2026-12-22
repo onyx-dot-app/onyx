@@ -6,7 +6,7 @@ import pytest
 from lint.check_test_files_run import check
 
 _CONFIG = """
-runners = [{ files = 'suite/', ci = ".github/workflows/suite.yml", text = "pytest suite" }]
+runners = [{ files = 'suite/', ci = ".github/workflows/suite.yml", text = ["pytest suite"] }]
 [not_run]
 'manual/' = "Run by hand."
 """
@@ -20,6 +20,7 @@ def repo(tmp_path: Path) -> Path:
     (workflows / "suite.yml").write_text("run: pytest suite\n")
     (workflows / "scripts.yml").write_text(
         "python3 -m unittest discover -s .github/scripts -p test_named.py -v\n"
+        'bash ".github/scripts/test-quoted.sh"\n'
     )
     (tmp_path / ".pre-commit-config.yaml").write_text("")
     (tmp_path / "runners.toml").write_text(_CONFIG)
@@ -36,6 +37,7 @@ def test_selected_and_excused_files_pass(repo: Path) -> None:
         _MANUAL,
         "suite/deep/test_a.py",
         ".github/scripts/test_named.py",
+        ".github/scripts/test-quoted.sh",
         "backend/onyx/connection_test.py",
         "suite2/helpers.py",
     )
@@ -78,11 +80,15 @@ def test_removed_ci_command_fails(repo: Path, step: str) -> None:
         ("pr-database-tests.yml", "Run Database Tests"),
         ("pr-python-connector-tests.yml", "Run HubSpot Connector Tests"),
         ("pr-python-connector-tests.yml", "Run Zoom Connector Tests"),
+        ("pr-external-dependency-unit-tests.yml", "Run Tests for .*"),
+        ("pr-integration-tests.yml", "Run Integration Tests for .*"),
+        ("pr-integration-tests.yml", "Run Multi-Tenant Integration Tests"),
+        ("pr-integration-tests.yml", "Run Playground Integration Tests"),
+        ("pr-golang-tests.yml", "Test"),
+        ("pr-terraform-module-tests.yml", "Run terraform test in each module"),
     ],
 )
-def test_ignore_arguments_do_not_stand_in_for_a_removed_step(
-    tmp_path: Path, workflow: str, step: str
-) -> None:
+def test_removed_ci_step_fails(tmp_path: Path, workflow: str, step: str) -> None:
     root = Path(__file__).resolve().parents[4]
     shutil.copytree(root / ".github/workflows", tmp_path / ".github/workflows")
     (tmp_path / "web").mkdir()
@@ -98,3 +104,10 @@ def test_ignore_arguments_do_not_stand_in_for_a_removed_step(
 
     errors = check(tmp_path, root / "backend/lint/test_runners.toml", [])
     assert [error for error in errors if "no longer contains" in error]
+
+
+def test_terraform_suite_outside_the_searched_modules_fails() -> None:
+    root = Path(__file__).resolve().parents[4]
+    file = "deployment/terraform/tests/orphan.tftest.hcl"
+    errors = check(root, root / "backend/lint/test_runners.toml", [file])
+    assert f"{file}: no CI job runs this test file" in errors
