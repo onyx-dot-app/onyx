@@ -1090,11 +1090,11 @@ class UserDeleteCleanup(BaseModel):
 
 def finish_user_delete(cleanup: UserDeleteCleanup) -> None:
     from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
-    from onyx.skills.marketplace.push_webhook import delete_push_hooks
 
     delete_chat_artifacts_from_index(cleanup.chat_artifact_ids)
     delete_files_best_effort(cleanup.file_ids, "user delete cleanup")
-    delete_push_hooks(cleanup.push_hooks)
+    for hook in cleanup.push_hooks:
+        hook.delete()
 
 
 def delete_user_from_db__no_commit(

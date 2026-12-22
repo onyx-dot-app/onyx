@@ -493,13 +493,18 @@ def download_github_archive(
     return _with_github_retries(attempt)
 
 
-def _github_hook_request(
-    method: str, url: str, authorization_header: str, body: JsonValue = None
+def _hook_request(
+    method: str,
+    source: GitHubSource,
+    authorization_header: str,
+    path: str = "",
+    body: JsonValue = None,
 ) -> requests.Response | None:
-    """One hook API call, or None when GitHub cannot be reached."""
+    """One repository hooks API call, or None when GitHub cannot be reached."""
+    repository = f"{quote(source.owner, safe='')}/{quote(source.repo, safe='')}"
     try:
         return ssrf_safe_request(
-            url,
+            f"{GITHUB_API_BASE_URL}/repos/{repository}/hooks{path}",
             headers={
                 "Accept": "application/vnd.github+json",
                 "Authorization": authorization_header,
@@ -509,15 +514,8 @@ def _github_hook_request(
             json=body,
         )
     except (SSRFException, requests.RequestException) as exc:
-        logger.warning("GitHub hook %s %s failed: %s", method, url, exc)
+        logger.warning("GitHub hook %s on %s failed: %s", method, repository, exc)
         return None
-
-
-def _hooks_url(source: GitHubSource) -> str:
-    return (
-        f"{GITHUB_API_BASE_URL}/repos/{quote(source.owner, safe='')}/"
-        f"{quote(source.repo, safe='')}/hooks"
-    )
 
 
 def create_github_push_hook(
@@ -526,32 +524,16 @@ def create_github_push_hook(
     """The id of a new webhook that sends each push to ``url``. None when
     GitHub refuses it, for example to a login that is not a repository
     admin."""
-    response = _github_hook_request(
-        "POST",
-        _hooks_url(source),
-        authorization_header,
-        {
-            "name": "web",
-            "active": True,
-            "events": ["push"],
-            "config": {"url": url, "content_type": "json", "secret": secret},
-        },
-    )
-    if response is None:
+    config = {"url": url, "content_type": "json", "secret": secret}
+    body: JsonValue = {"name": "web", "events": ["push"], "config": config}
+    response = _hook_request("POST", source, authorization_header, body=body)
+    if response is None or response.status_code != 201:
+        logger.info("GitHub refused a push webhook on %s/%s", source.owner, source.repo)
         return None
-    with response:
-        if response.status_code != 201:
-            logger.info(
-                "GitHub refused a push webhook on %s/%s: %s",
-                source.owner,
-                source.repo,
-                response.status_code,
-            )
-            return None
-        try:
-            hook_id = response.json().get("id")
-        except (requests.JSONDecodeError, ValueError, AttributeError):
-            hook_id = None
+    try:
+        hook_id = response.json()["id"]
+    except (ValueError, KeyError, TypeError):
+        return None
     return hook_id if isinstance(hook_id, int) else None
 
 
@@ -563,22 +545,6 @@ class GitHubHookCleanup(BaseModel):
     hook_id: int
     authorization: str
 
-
-def delete_github_hook(
-    source: GitHubSource, authorization_header: str, hook_id: int
-) -> None:
-    """Best effort: a hook left behind gets 404 answers from Onyx."""
-    response = _github_hook_request(
-        "DELETE", f"{_hooks_url(source)}/{hook_id}", authorization_header
-    )
-    if response is None:
-        return
-    with response:
-        if response.status_code not in {204, 404}:
-            logger.info(
-                "GitHub did not delete webhook %s on %s/%s: %s",
-                hook_id,
-                source.owner,
-                source.repo,
-                response.status_code,
-            )
+    def delete(self) -> None:
+        """Best effort: a hook left behind gets 404 answers from Onyx."""
+        _hook_request("DELETE", self.source, self.authorization, f"/{self.hook_id}")

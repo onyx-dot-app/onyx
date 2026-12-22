@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 import threading
+from typing import Any
 from urllib.parse import unquote, urlparse
 
 import pytest
@@ -57,7 +58,7 @@ class FakeGitHub:
         self._lock = threading.Lock()
         # Repository webhooks by id. ``hook_create_status`` other than 201
         # refuses a new one, as GitHub does for a login that is not an admin.
-        self.hooks: dict[int, dict[str, object]] = {}
+        self.hooks: dict[int, dict[str, Any]] = {}
         self.hook_create_status = 201
 
     def push(
@@ -196,35 +197,22 @@ class FakeGitHub:
                 self.in_flight -= 1
 
     def request(
-        self,
-        url: str,
-        headers: dict[str, str] | None = None,
-        method: str = "GET",
-        **kwargs: object,
+        self, url: str, headers: dict[str, str], method: str, **kwargs: Any
     ) -> requests.Response:
-        """The repository hooks API."""
-        body = kwargs.get("json")
-        if (headers or {}).get("Authorization") != GOOD_TOKEN:
+        """The repository hooks API: POST /repos/{o}/{r}/hooks and DELETE
+        /repos/{o}/{r}/hooks/{id}."""
+        if headers.get("Authorization") != GOOD_TOKEN:
             return self._response(401)
-        parts = [part for part in urlparse(url).path.split("/") if part]
-        if len(parts) < 4 or parts[0] != "repos" or parts[3] != "hooks":
-            return self._response(404)
-        repository = f"{parts[1]}/{parts[2]}"
+        _, owner, repo, _, *hook = urlparse(url).path.strip("/").split("/")
         with self._lock:
-            if method == "POST" and len(parts) == 4:
-                if self.hook_create_status != 201:
-                    return self._response(self.hook_create_status)
-                hook_id = len(self.hooks) + 1
-                hook: dict[str, object] = {"repository": repository}
-                if isinstance(body, dict):
-                    hook.update({str(key): value for key, value in body.items()})
-                self.hooks[hook_id] = hook
-                return self._response(201, json.dumps({"id": hook_id}).encode())
-            if method == "DELETE" and len(parts) == 5:
-                if self.hooks.pop(int(parts[4]), None) is None:
-                    return self._response(404)
-                return self._response(204)
-        return self._response(404)
+            if method == "DELETE" and hook:
+                found = self.hooks.pop(int(hook[0]), None) is not None
+                return self._response(204 if found else 404)
+            if self.hook_create_status != 201:
+                return self._response(self.hook_create_status)
+            hook_id = len(self.hooks) + 1
+            self.hooks[hook_id] = {"repository": f"{owner}/{repo}", **kwargs["json"]}
+            return self._response(201, json.dumps({"id": hook_id}).encode())
 
 
 def install_fake_github(monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:

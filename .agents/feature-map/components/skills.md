@@ -1558,30 +1558,18 @@ publishes.
     is not syncing. Invalid values disable scheduled syncs. Onyx Lite has no
     worker for scheduled syncs. `request_marketplace_sync` (add, Sync now, login
     replacement, a GitHub push) also queues a `full` run. Add and login
-    replacement also call `backend/onyx/server/features/skill/marketplace_api.py:_add_push_webhook` when the
-    marketplace has no webhook: `utils/github.py:create_github_push_hook`
-    creates a `push` webhook with the login's GitHub sign-in (`repo` scope;
-    GitHub accepts only a repository admin) and stores `webhook_id` and the
-    encrypted `webhook_secret`. A refusal stores nothing (`sync_on_push`
-    false), and the timed sync goes on. The public route
-    `POST /marketplaces/github-push/{tenant_id}/{marketplace_id}` checks the
-    tenant, refuses a gated or read-only workspace (the API gate cannot see
-    the workspace of this route), then `X-Hub-Signature-256` with the secret
-    (`backend/onyx/skills/marketplace/push_webhook.py`), and syncs only for a `push` to the
-    marketplace's ref (no ref or `HEAD`: the payload's default branch, never a
-    tag). The body is capped at 25 MB. A push calls
-    `backend/onyx/skills/marketplace/sync.py:request_marketplace_sync_after_push`,
-    which also sets `marketplace_sync_rerun:{id}`. A run reads that key after
-    it releases the lock. With the key set, the next run is `full` (a
-    continuation too), and a run with no continuation queues one, even if the
-    push queued a task: that task can find the lock held and quit. A push after
-    the read sees no sync and queues one. A run that raises runs no push
-    rerun. Before a delete,
-    `backend/onyx/skills/marketplace/push_webhook.py:push_hook_cleanup` reads the hook
-    and the login's GitHub authorization, because a user delete can remove
-    that connection; the marketplace delete route and
-    `backend/onyx/db/users.py:delete_user_from_db__no_commit` (personal
-    marketplaces) delete the hook after the commit, best effort. Only budget continuations are not
+    replacement call `backend/onyx/server/features/skill/marketplace_api.py:_add_push_webhook`, which
+    creates a `push` webhook with the login's GitHub sign-in (GitHub accepts
+    only a repository admin; a refusal leaves `sync_on_push` false). The
+    public route `POST /marketplaces/github-push/{tenant_id}/{marketplace_id}`
+    checks the tenant and the workspace gate itself (the API gate cannot see
+    its workspace), then the signature, and syncs only a `push` to the
+    marketplace's ref (`backend/onyx/skills/marketplace/push_webhook.py`). A push also sets
+    `marketplace_sync_rerun:{id}`; a run reads it after it releases the lock
+    and then queues a `full` run, because the push's own task can find the
+    lock held and quit. Deletes (the route, and a user delete for personal
+    marketplaces) read the login's GitHub authorization first and delete the
+    hook after the commit. Only budget continuations are not
     `full`. A `full` run makes every entry eligible for the read within
     `SYNC_BUDGET`, because a remote that tracks a branch can change at the
     same commit. `db/marketplace.py:apply_marketplace_sync__no_commit` then
@@ -1606,10 +1594,8 @@ publishes.
     bundles. One sync runs at a time per
     marketplace (cache lock `marketplace_sync:{id}`); a sync that finds the
     lock held does nothing. `skills/marketplace/sync.py:marketplace_syncing`
-    is true while `marketplace_sync_queued:{id}` (`SYNC_QUEUED_SECONDS`, 5
-    minutes, so a task that no worker takes stops blocking new requests; the
-    task can still run later, up to its 1 hour expiry; a failed send deletes
-    the key) or `marketplace_syncing:{id}` (lock TTL, 5 minutes) is
+    is true while `marketplace_sync_queued:{id}` (5 minutes, so a task no
+    worker takes stops blocking; a failed send deletes it) or `marketplace_syncing:{id}` (lock TTL, 5 minutes) is
     set. The run deletes the running key only while it still holds the lock.
     A running sync extends the lock and the key between steps (read, each
     batch of other repositories, each entry, apply) and every
