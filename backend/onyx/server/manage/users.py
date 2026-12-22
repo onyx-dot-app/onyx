@@ -140,6 +140,8 @@ from onyx.server.manage.models import (
     LanguageRequest,
     MemoryFile,
     PersonalizationUpdateRequest,
+    PinnedAssistantsResponse,
+    ReorderPinnedAssistantsRequest,
     TenantInfo,
     TenantSnapshot,
     ThemePreferenceRequest,
@@ -1693,16 +1695,6 @@ def get_user_profile_image(
         media_type=media_type,
         headers={**cache_headers, **security_headers},
     )
-
-
-class ReorderPinnedAssistantsRequest(BaseModel):
-    ordered_assistant_ids: list[int]
-
-
-class PinnedAssistantsResponse(BaseModel):
-    """The saved pins: the request's ids less the ones the user cannot pin."""
-
-    ordered_assistant_ids: list[int]
 
 
 @router.patch("/user/pinned-assistants")
