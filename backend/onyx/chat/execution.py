@@ -141,6 +141,7 @@ from onyx.tools.tool_implementations.memory.past_chat_tools import PAST_CHAT_TOO
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
 from onyx.tools.tool_implementations.sandbox.browser_tools import (
     BrowserBackend,
+    BrowserOpenTool,
     BrowserSwitchTool,
     SandboxBrowser,
     build_browser_tools,
@@ -874,6 +875,17 @@ class ChatTurnExecution:
                         hooks = active_plugin_hooks(self.user.id, db_session)
                     run_turn_start_hooks(self.setup, hooks, feature, cancellation)
                 _check_before_root_start(feature, cancellation)
+                if (
+                    isinstance(feature, ChatFeature)
+                    and self.setup.can_prepare_browser
+                    and attach_tool_hooks is None
+                ):
+                    for tool in feature.configured_tools:
+                        if isinstance(tool, BrowserOpenTool):
+                            tool.prepare_browser(
+                                self.setup.new_msg_req.message, cancellation
+                            )
+                            break
                 run = chat_agent.start(
                     background=False,
                     messages=self.setup.input_messages,

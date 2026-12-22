@@ -1526,6 +1526,13 @@ def prepare_chat_turn(
             tool_configuration=tool_configuration,
             sandbox_tools=sandbox_tools,
             browser_target=browser_target,
+            can_prepare_browser=(
+                browser_target is BrowserTarget.SANDBOX
+                and opens_message_trace
+                and not request_rebuild
+                and len(models) == 1
+                and accepted_text == new_msg_req.message
+            ),
             browser_switch=browser_switch,
             vm_chat_files=[] if placed_chat_files is None else placed_chat_files.files,
             copy_vm_chat_files=placed_chat_files is not None,

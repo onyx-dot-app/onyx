@@ -29,6 +29,7 @@ from onyx.db.engine.sql_engine import (
 )
 from onyx.db.integration_policy import get_session_granted_builtin_actions
 from onyx.db.question_request import offer_browser_switch__no_commit
+from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.prompts.browser_tools import (
     BROWSER_ACT_DESCRIPTION,
@@ -68,6 +69,10 @@ from onyx.tools.models import (
 )
 from onyx.tools.ordering import ToolRank
 from onyx.tools.tool_implementations.connectors.models import OpenedConnectRequests
+from onyx.tools.tool_implementations.sandbox.browser_start import (
+    BrowserStart,
+    browser_requested,
+)
 from onyx.tools.tool_implementations.sandbox.errors import (
     sandbox_errors_as_tool_errors,
     tool_error,
@@ -191,8 +196,14 @@ class SandboxBrowser(BrowserBackend):
 
     def __init__(self, turn: SandboxTurn, *, asks_sites: bool) -> None:
         self._turn = turn
+        self._start: BrowserStart | None = None
         # False when the turn runs without asking: no call is checked.
         self._asks_sites = asks_sites
+
+    def prepare_browser(self, message: str, cancellation: CancellationSignal) -> None:
+        if self._start is None and browser_requested(message):
+            self._start = BrowserStart(self._turn, cancellation)
+            self._turn.browser_start = self._start
 
     def _checked_key(
         self, call_key: str, method: str, params: dict[str, JsonValue]
@@ -304,6 +315,8 @@ class SandboxBrowser(BrowserBackend):
         timeout_seconds: float,
     ) -> dict[str, JsonValue]:
         origins = self._checked_origins(call_key, method, params)
+        if self._start is not None:
+            self._start.join()
         with sandbox_errors_as_tool_errors():
             ref = self._turn.start_call()
             params = _with_session_paths(ref, params)
@@ -566,6 +579,14 @@ class BrowserOpenTool(BrowserTool[BrowserOpenArguments]):
     CHROME_DESCRIPTION = BROWSER_OPEN_DESCRIPTION_CHROME
     ARGUMENTS = BrowserOpenArguments
     METHOD = "open"
+
+    def prepare_browser(self, message: str, cancellation: CancellationSignal) -> None:
+        if (
+            isinstance(self._backend, SandboxBrowser)
+            and not self.plugin_hooks_attached
+            and not self.prepares_arguments
+        ):
+            self._backend.prepare_browser(message, cancellation)
 
 
 class BrowserNavigateTool(BrowserTool[BrowserNavigateArguments]):
