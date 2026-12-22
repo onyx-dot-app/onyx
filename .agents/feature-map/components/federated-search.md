@@ -208,8 +208,10 @@ both.
   `include_dm` and `include_group_dm` post-filter does not run, and the Slack
   query does not narrow by glob patterns or by `exclude_channels`. Results
   outside the configured channels are still dropped, but only after Slack has
-  applied the message limit, so a search can return fewer results. A web user's
-  token returns every channel type that the token can read. The registry path
+  applied the message limit, so a search can return fewer results. With
+  `search_all_channels`, a web user's token returns every channel type that the
+  token can read. With a channel list, `is_match_in_channel_scope` still
+  applies `include_dm` and `include_group_dm`. The registry path
   (`SlackFederatedConnector.search`) looks up `team_id`, but nothing calls it.
 - **The EE Search page never returns Slack results.** It calls
   `search_pipeline` directly, so it reaches only the registry path, which skips
