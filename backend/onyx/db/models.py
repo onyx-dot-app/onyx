@@ -6027,6 +6027,12 @@ class ChatArtifact(Base):
         ),
         # The user's Library files by latest change.
         Index("ix_chat_artifact_root_id_updated_at", "root_id", desc("updated_at")),
+        Index(
+            "ix_chat_artifact_chat_file_created_at",
+            "created_at",
+            "id",
+            postgresql_where=text("root_id IS NULL AND user_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(
@@ -6116,6 +6122,18 @@ class ChatArtifactVersion(Base):
             "on_behalf_of_user_id",
             postgresql_where=text("on_behalf_of_user_id IS NOT NULL"),
         ),
+        # The SET NULL of a chat delete.
+        Index(
+            "ix_chat_artifact_version_change_chat_session_id",
+            "change_chat_session_id",
+            postgresql_where=text("change_chat_session_id IS NOT NULL"),
+        ),
+        CheckConstraint(
+            "(change_status IS NULL) = (change_format_name IS NULL) "
+            "AND (change_status IS NULL) = (change_units IS NULL) "
+            "AND (change_status IS NULL) = (change_units_total IS NULL)",
+            name="ck_chat_artifact_version_change",
+        ),
     )
 
     artifact_id: Mapped[UUID] = mapped_column(
@@ -6172,6 +6190,34 @@ class ChatArtifactVersion(Base):
     on_behalf_of_user_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("user.id", ondelete="SET NULL"), nullable=True
     )
+    # What a co-editing save changed (db/library_changes.py): set together
+    # by a save for a user with a change, else all NULL. An upload or a
+    # restore has none.
+    change_status: Mapped[LibraryChangeStatus | None] = mapped_column(
+        Enum(LibraryChangeStatus, native_enum=False, length=32), nullable=True
+    )
+    # The FileFormat.name that produced the keys of change_units.
+    change_format_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    # The version the writer started from.
+    change_base_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The newest version at save time, when the save merged over it.
+    change_merged_over_version: Mapped[int | None] = mapped_column(
+        Integer, nullable=True
+    )
+    # The chat that submitted the change. Set also when chat_session_id is
+    # NULL: a merged version has no chat tag.
+    change_chat_session_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("chat_session.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    change_purpose: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The capped change list; change_units_total counts the changes before
+    # the cap.
+    change_units: Mapped[list[UnitChange] | None] = mapped_column(
+        PydanticListType(UnitChange, none_as_null=True), nullable=True
+    )
+    change_units_total: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class LibraryFolder(Base):
@@ -6355,57 +6401,6 @@ class LibraryChatFile(Base):
     seen_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     updated_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
-
-
-class LibraryFileChange(Base):
-    """What one saved version of a Library file changed. A version with no
-    row (an upload, a restore) is valid. The writer is the version's
-    on_behalf_of_user_id."""
-
-    __tablename__ = "library_file_change"
-    __table_args__ = (
-        # The row goes with its version.
-        ForeignKeyConstraint(
-            ["file_id", "version"],
-            ["chat_artifact_version.artifact_id", "chat_artifact_version.version"],
-            ondelete="CASCADE",
-        ),
-        # A chat delete clears chat_session_id by this index.
-        Index("ix_library_file_change_chat_session_id", "chat_session_id"),
-    )
-
-    file_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
-    version: Mapped[int] = mapped_column(Integer, primary_key=True)
-    # The version the writer started from.
-    base_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # The newest version at save time, when the save merged over it.
-    merged_over_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    status: Mapped[LibraryChangeStatus] = mapped_column(
-        Enum(LibraryChangeStatus, native_enum=False, length=32), nullable=False
-    )
-    # The FileFormat.name that produced the keys in `changes`.
-    format_name: Mapped[str] = mapped_column(String, nullable=False)
-    # The chat that submitted the change. It stays set when the version has
-    # no chat tag (a merged version).
-    chat_session_id: Mapped[UUID | None] = mapped_column(
-        PGUUID(as_uuid=True),
-        ForeignKey("chat_session.id", ondelete="SET NULL"),
-        nullable=True,
-    )
-    purpose: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # The capped change list; changes_total counts the changes before the cap.
-    changes: Mapped[list[UnitChange]] = mapped_column(
-        PydanticListType(UnitChange),
-        nullable=False,
-        default=list,
-        server_default=text("'[]'::jsonb"),
-    )
-    changes_total: Mapped[int] = mapped_column(
-        Integer, nullable=False, server_default=text("0")
-    )
-    created_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
     )
 
 
