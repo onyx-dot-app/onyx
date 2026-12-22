@@ -10,7 +10,9 @@ from uuid import uuid4
 
 import pytest
 
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import PluginInstallationPolicy
+from onyx.db.models import User__PinnedPersona
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.persona import PersonaManager
@@ -245,3 +247,21 @@ def test_bulk_share_reports_a_missing_recipient(admin_user: DATestUser) -> None:
         first.id,
         second.id,
     ]
+
+
+def test_a_pin_written_by_an_old_pod_counts_as_added(
+    admin_user: DATestUser, user_factory: Callable[[], DATestUser]
+) -> None:
+    """During a rolling deploy an old pod writes only the pin row, with no
+    preference row. The agent must then show as on, as it shows as pinned."""
+    member = user_factory()
+    agent = PersonaManager.create(user_performing_action=admin_user, is_public=True)
+    assert _states(member)[agent.id]["active"] is False
+
+    with get_session_with_current_tenant() as db_session:
+        db_session.add(
+            User__PinnedPersona(user_id=member.id, persona_id=agent.id, display_order=0)
+        )
+        db_session.commit()
+
+    assert _states(member)[agent.id]["active"] is True

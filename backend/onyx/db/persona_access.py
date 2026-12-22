@@ -91,11 +91,27 @@ def load_user_persona_states(
     rank = at_least_available(
         setting_rank_for_user(company_rank, group_rows, user_groups), granted
     )
+    # During a rolling deploy an old pod pins an agent without a preference
+    # row; a pin with no row counts as an Add. No row otherwise follows the
+    # setting.
+    pinned = (
+        select(User__PinnedPersona.persona_id)
+        .where(
+            User__PinnedPersona.user_id == user_id,
+            User__PinnedPersona.persona_id == Persona.id,
+        )
+        .correlate_except(User__PinnedPersona)
+        .exists()
+    )
+    choice = case(
+        (and_(UserPersonaPreference.enabled.is_(None), pinned), true()),
+        else_=UserPersonaPreference.enabled,
+    )
     stmt = (
         select(
             Persona.id,
             rank,
-            enabled_under_setting(rank, UserPersonaPreference.enabled),
+            enabled_under_setting(rank, choice),
         )
         .select_from(Persona)
         .outerjoin(
