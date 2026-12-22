@@ -233,7 +233,14 @@
 }
 
 .opal-sidebar-rail__tabs {
-  @apply flex flex-col flex-1 min-h-0 gap-2;
+  @apply flex flex-col flex-1 min-h-0 gap-2 overflow-y-auto overflow-x-hidden;
+  scrollbar-width: none;
+}
+.opal-sidebar-rail__tabs::-webkit-scrollbar {
+  display: none;
+}
+.opal-sidebar-rail__tabs > * {
+  @apply shrink-0;
 }
 
 .opal-sidebar-rail__footer {
