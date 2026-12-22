@@ -21,6 +21,7 @@ from onyx.db.engine.async_sql_engine import get_async_session_context_manager
 from onyx.db.enums import SSOProviderType
 from onyx.db.models import OAuthAccount, SSOProvider, User
 from onyx.db.sso_provider import (
+    admin_sign_in_survives_provider_off,
     count_sso_provider_links,
     create_sso_provider,
     delete_sso_provider_links__no_commit,
@@ -288,3 +289,34 @@ def test_stranded_users_have_no_other_enabled_provider(db_session: Session) -> N
         )
     finally:
         _cleanup(db_session, [only_here, also_there, elsewhere], [name, other_name])
+
+
+def test_provider_off_must_leave_an_admin_who_can_sign_in(db_session: Session) -> None:
+    provider = _create_provider(db_session, "admin-idp")
+    other = _create_provider(db_session, "admin-other-idp")
+    name, other_name = provider.name, other.name
+    sso_admin: User = create_test_user(db_session, "sso_admin_linked", is_admin=True)
+    second_admin: User = create_test_user(db_session, "sso_admin_two", is_admin=True)
+    _attach_link(db_session, sso_admin, name)
+
+    def survives(admins: list[User], password_auth_enabled: bool) -> bool:
+        return admin_sign_in_survives_provider_off(
+            db_session, name, [admin.id for admin in admins], password_auth_enabled
+        )
+
+    try:
+        # The only admin signs in through the provider.
+        assert survives([sso_admin], True) is False
+        # Another admin has a password, which counts only with password login on.
+        assert survives([sso_admin, second_admin], True) is True
+        assert survives([sso_admin, second_admin], False) is False
+        # No admin uses the provider, so turning it off changes nothing for them.
+        assert survives([second_admin], False) is True
+
+        # A link to another provider is a way in only while that provider is on.
+        _attach_link(db_session, sso_admin, other_name)
+        assert survives([sso_admin], False) is True
+        set_sso_provider_enabled(db_session, other.id, False)
+        assert survives([sso_admin], False) is False
+    finally:
+        _cleanup(db_session, [sso_admin, second_admin], [name, other_name])

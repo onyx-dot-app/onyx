@@ -399,7 +399,9 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    gone fails before it writes. A new link write path that skips the lock lets
    links survive a delete. The admin API refuses to disable the last enabled
    provider while password login is off
-   (`server/manage/sso/api.py:_reject_disabling_last_sign_in`), and refuses to
+   (`server/manage/sso/api.py:_reject_disabling_last_sign_in`), refuses a
+   disable that leaves no admin who can sign in
+   (`server/manage/sso/api.py:_reject_stranding_every_admin`), and refuses to
    delete a provider that is enabled
    (`server/manage/sso/api.py:delete_sso_provider_endpoint`). Creating the
    first provider arms a KV flag. The first admin sign-in through any provider

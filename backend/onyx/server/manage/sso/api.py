@@ -12,6 +12,7 @@ from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission, SSOProviderType
 from onyx.db.models import SSOProvider, User
 from onyx.db.sso_provider import (
+    admin_sign_in_survives_provider_off,
     count_sso_provider_links,
     create_sso_provider,
     delete_sso_provider_links__no_commit,
@@ -28,6 +29,7 @@ from onyx.db.sso_provider import (
     supported_sso_provider_types,
     update_sso_provider,
 )
+from onyx.db.users import get_active_admin_user_ids
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.manage.get_state import invalidate_sso_provider_options_cache
@@ -168,6 +170,25 @@ def _reject_disabling_last_sign_in(db_session: Session, provider_id: int) -> Non
         OnyxErrorCode.INVALID_INPUT,
         "Re-enable password login before disabling the last SSO provider, "
         "otherwise no one can sign in.",
+    )
+
+
+def _reject_stranding_every_admin(db_session: Session, provider: SSOProvider) -> None:
+    """Refuse a turn-off that leaves no admin who can sign in, because then no
+    one can turn the provider on again. Hold security_settings_write_lock."""
+    if not provider.enabled:
+        return
+    if admin_sign_in_survives_provider_off(
+        db_session,
+        provider.name,
+        get_active_admin_user_ids(db_session),
+        load_effective_uncached().password_auth_enabled,
+    ):
+        return
+    raise OnyxError(
+        OnyxErrorCode.INVALID_INPUT,
+        "Turning this SSO provider off leaves no admin who can sign in. "
+        "Give an admin another way to sign in first.",
     )
 
 
@@ -327,6 +348,7 @@ def set_sso_provider_enabled_endpoint(
     else:
         with security_settings_write_lock():
             _reject_disabling_last_sign_in(db_session, provider_id)
+            _reject_stranding_every_admin(db_session, provider_to_toggle)
             provider = set_sso_provider_enabled(
                 db_session=db_session,
                 provider_id=provider_id,

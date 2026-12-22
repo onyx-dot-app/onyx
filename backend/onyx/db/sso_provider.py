@@ -3,6 +3,7 @@ import os
 import re
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from email_validator import EmailNotValidError, validate_email
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -364,6 +365,38 @@ def fetch_sso_provider_stranded_user_emails(
         .order_by(user_columns.email)
     )
     return list(db_session.scalars(stmt).all())
+
+
+def admin_sign_in_survives_provider_off(
+    db_session: Session,
+    name: str,
+    admin_user_ids: list[UUID],
+    password_auth_enabled: bool,
+) -> bool:
+    """False when turning this provider off takes the admins' way in: an admin
+    signs in through it, and no admin has a link to another enabled provider
+    or, with password login on, a password. A user with a provider link has no
+    password (see User.password_configured)."""
+    links = OAuthAccount.__table__.c
+    provider_names_by_admin: dict[UUID, set[str]] = {
+        admin_id: set() for admin_id in admin_user_ids
+    }
+    for user_id, oauth_name in db_session.execute(
+        select(links.user_id, links.oauth_name).where(links.user_id.in_(admin_user_ids))
+    ):
+        provider_names_by_admin[user_id].add(oauth_name)
+    if not any(name in names for names in provider_names_by_admin.values()):
+        return True
+
+    other_enabled_names = {
+        provider.name
+        for provider in fetch_sso_providers(db_session, enabled_only=True)
+        if provider.name != name
+    }
+    return any(
+        bool(names & other_enabled_names) or (password_auth_enabled and not names)
+        for names in provider_names_by_admin.values()
+    )
 
 
 async def lock_sso_provider_for_share(
