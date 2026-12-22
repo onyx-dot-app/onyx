@@ -11,7 +11,7 @@ import {
   Card,
   CopyButton,
   InputTypeInTag,
-  Presence,
+  Fold,
   type TagItem,
   Text,
 } from "@opal/components";
@@ -286,32 +286,38 @@ function RedirectUriField({ provider }: RedirectUriFieldProps) {
       : t("modals.provider.redirectField.redirectUriLabel");
 
   return (
-    <Presence show={!!uri} grow appear={!provider}>
-      <InputVertical
-        title={label}
-        subDescription={t("modals.provider.redirectField.description")}
-        withLabel
-      >
-        <Section
-          flexDirection="row"
-          alignItems="center"
-          justifyContent="between"
-          height="fit"
-          gap={2}
+    <Fold open={!!uri}>
+      {/* The space over the field is inside the fold, so a closed fold adds
+          none. */}
+      <Section padding={[4, 0, 0, 0]} alignItems="stretch" height="fit">
+        <InputVertical
+          title={label}
+          subDescription={t("modals.provider.redirectField.description")}
+          withLabel
         >
-          <div className="min-w-0 break-all">
-            <Text font="main-ui-mono" color="text-04" as="span">
-              {shownUri}
-            </Text>
-          </div>
-          <CopyButton
-            getCopyText={() => shownUri ?? ""}
-            size="sm"
-            tooltip={t("modals.provider.redirectField.copyTooltip", { label })}
-          />
-        </Section>
-      </InputVertical>
-    </Presence>
+          <Section
+            flexDirection="row"
+            alignItems="center"
+            justifyContent="between"
+            height="fit"
+            gap={2}
+          >
+            <div className="min-w-0 break-all">
+              <Text font="main-ui-mono" color="text-04" as="span">
+                {shownUri}
+              </Text>
+            </div>
+            <CopyButton
+              getCopyText={() => shownUri ?? ""}
+              size="sm"
+              tooltip={t("modals.provider.redirectField.copyTooltip", {
+                label,
+              })}
+            />
+          </Section>
+        </InputVertical>
+      </Section>
+    </Fold>
   );
 }
 
@@ -426,6 +432,9 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
                       >
                         <InputSingleSelect
                           value={values.provider_type}
+                          // A provider always has a type: a second click on
+                          // the selected type keeps it.
+                          defaultOption={values.provider_type}
                           onValueChange={(value) => {
                             void setFieldValue("provider_type", value);
                           }}
@@ -454,26 +463,27 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
                       name gives. */}
                   <Card color="background-tint-00" border="none" padding={2}>
                     <Section gap={4} alignItems="stretch" height="fit">
-                      <InputVertical
-                        title={t("modals.provider.nameField.title")}
-                        subDescription={t(
-                          "modals.provider.nameField.description"
-                        )}
-                        withLabel="name"
-                        disabled={isEditing}
-                        disabledTooltip={t(
-                          "modals.provider.nameField.lockedTooltip"
-                        )}
-                      >
-                        <InputTypeInField
-                          name="name"
-                          placeholder={t(
-                            "modals.provider.nameField.placeholder"
+                      <Section gap={0} alignItems="stretch" height="fit">
+                        <InputVertical
+                          title={t("modals.provider.nameField.title")}
+                          subDescription={t(
+                            "modals.provider.nameField.description"
                           )}
-                        />
-                      </InputVertical>
-
-                      <RedirectUriField provider={provider} />
+                          withLabel="name"
+                          disabled={isEditing}
+                          disabledTooltip={t(
+                            "modals.provider.nameField.lockedTooltip"
+                          )}
+                        >
+                          <InputTypeInField
+                            name="name"
+                            placeholder={t(
+                              "modals.provider.nameField.placeholder"
+                            )}
+                          />
+                        </InputVertical>
+                        <RedirectUriField provider={provider} />
+                      </Section>
 
                       <InputVertical
                         title={t("modals.provider.displayNameField.title")}
