@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -120,6 +121,8 @@ type running struct {
 	proc
 	group   execs.Group
 	profile string
+	warm    bool
+	source  string
 }
 
 // New returns a Browser with the defaults for zero fields.
@@ -162,6 +165,17 @@ type Prep struct {
 	Run func() error
 }
 
+// Warm launches a blank browser before the VM has a session drive.
+func (b *Browser) Warm(ctx context.Context, profile string, env []string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	_, err := b.startLocked(ctx, profile, env, nil)
+	if err == nil {
+		b.run.warm = true
+	}
+	return err
+}
+
 // Start makes sure that the service runs Chrome with profileDir and accepts
 // connections. A service with another profile dir is stopped first. prep
 // (if not nil) prepares the profile for a launch. started is true when this
@@ -170,6 +184,11 @@ type Prep struct {
 func (b *Browser) Start(ctx context.Context, profileDir string, env []string, prep *Prep) (started bool, err error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	return b.startLocked(ctx, profileDir, env, prep)
+}
+
+func (b *Browser) startLocked(ctx context.Context, profileDir string, env []string, prep *Prep) (bool, error) {
+	var err error
 	r := b.run
 	if r != nil && !r.exited() && r.profile == profileDir && b.accepts(ctx) {
 		return false, nil
@@ -183,11 +202,28 @@ func (b *Browser) Start(ctx context.Context, profileDir string, env []string, pr
 			return false, fmt.Errorf("check the profile: %w", err)
 		}
 	}
+	if r != nil && r.warm && prep != nil && !r.exited() && b.accepts(ctx) {
+		if prep.Run != nil {
+			if err := prep.Run(); err != nil {
+				return false, fmt.Errorf("prepare the profile: %w", err)
+			}
+			prep = nil
+		}
+		// A saved profile can arrive between placement and session restore.
+		if _, err := os.Lstat(profileDir); errors.Is(err, os.ErrNotExist) {
+			r.warm = false
+			r.source, r.profile = r.profile, profileDir
+			return false, nil
+		}
+	}
 	if r != nil {
 		if r.exited() {
 			b.cfg.Log.Warn("browser service exited", "pid", r.pid, "stderr", strings.TrimSpace(r.stderr.String()))
 		}
 		if err := b.stopLocked(); err != nil {
+			if b.run != nil {
+				return false, err
+			}
 			b.cfg.Log.Warn("stop the old browser", "err", err)
 		}
 	}
@@ -224,6 +260,9 @@ func (b *Browser) Stop() (stopped bool, err error) {
 
 func (b *Browser) stopLocked() error {
 	r := b.run
+	if r.group == nil {
+		return b.saveProfileLocked(r)
+	}
 	b.run = nil
 	var err error
 	// SIGTERM makes the service close Chrome, which writes its cookies to the
@@ -244,7 +283,35 @@ func (b *Browser) stopLocked() error {
 			err = errors.Join(err, fmt.Errorf("browser service pid %d did not exit in %v", r.pid, stopTimeout))
 		}
 	}
-	return errors.Join(err, r.group.Kill(), r.group.Close())
+	err = errors.Join(err, r.group.Kill(), r.group.Close())
+	if r.source == "" {
+		return err
+	}
+	r.group = nil
+	return errors.Join(err, b.saveProfileLocked(r))
+}
+
+// The template's /run and the restored scratch disk are different
+// filesystems. Publish only a complete copy, as the browser user.
+// Keep the source for a later Stop if the disk was full.
+func (b *Browser) saveProfileLocked(r *running) error {
+	ctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "/bin/sh", "-ec", `
+ stage=$(mktemp -d "$2.tmp.XXXXXXXX")
+ trap 'rm -rf "$stage"' EXIT
+ cp -a "$1/." "$stage/"
+ mv -Tn "$stage" "$2"
+ test ! -d "$stage"
+ rm -rf "$1" || true`, "save-browser", r.source, r.profile)
+	cmd.Env = []string{"PATH=/usr/bin:/bin"}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: b.cfg.Credential}
+	if saveErr := cmd.Run(); saveErr != nil {
+		b.run = r
+		return fmt.Errorf("save browser profile: %w", saveErr)
+	}
+	b.run = nil
+	return nil
 }
 
 func (b *Browser) launch(profile string, env []string) (*running, error) {

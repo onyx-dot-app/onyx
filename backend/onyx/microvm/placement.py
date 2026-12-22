@@ -494,6 +494,8 @@ def _create_on(
     template = info.template(request.template)
     if template is None:
         raise ValueError(f"template {request.template} is not on {node.node_id}")
+    if request.prefer_browser:
+        template = info.browser_companion(template)
     client = client_factory.client(node.address)
     for retry in range(SANDBOX_FC_CREATE_GUEST_RETRIES + 1):
         try:

@@ -662,11 +662,8 @@ const mouse = (ctx, type, { x, y }, extra = {}) => input(ctx, "Input.dispatchMou
 
 // ---- the agent's cursor ----
 
-// The cursor's glide takes longer for longer moves; a click waits a moment
-// after it lands, so the user sees where it clicks.
 const CURSOR_MIN_GLIDE_MS = 250;
 const CURSOR_MAX_GLIDE_MS = 650;
-const CURSOR_CLICK_LEAD_MS = 120;
 // A visible scroll goes out in steps of about this size, this far apart.
 const SCROLL_STEP_PX = 40;
 const SCROLL_MAX_STEPS = 16;
@@ -693,9 +690,7 @@ const CURSOR_WORLD = "onyx-cursor";
 // Draws the agent's cursor in the page's top document, in a closed shadow
 // root that the page's styles do not reach. It takes no pointer input, so
 // hit tests and input pass through it, and it is aria-hidden, so snapshots
-// leave it out. Returns whether the page shows and the cursor glides, so the
-// driver waits for the glide only then. "remove" only acts on a cursor that
-// exists.
+// leave it out. "remove" only acts on an existing cursor.
 const CURSOR_SCRIPT = `function (phase, x, y, fromX, fromY) {
   let cursor = globalThis.__onyxCursor;
   const alive = !!cursor && cursor.host.isConnected;
@@ -844,7 +839,7 @@ const CURSOR_SCRIPT = `function (phase, x, y, fromX, fromY) {
   clearTimeout(cursor.idle);
   cursor.idle = setTimeout(remove, ${GLOW_TTL_MS});
   // "glow" shows the frame only: the agent works in the page without the pointer
-  if (phase === "glow") return { visible: document.visibilityState === "visible", wait: 0 };
+  if (phase === "glow") return { visible: document.visibilityState === "visible" };
   mark.setAttribute("fill", edge);
   ring.style.borderColor = fill;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -858,7 +853,6 @@ const CURSOR_SCRIPT = `function (phase, x, y, fromX, fromY) {
   }
   const from = cursor.at ?? { x, y };
   const distance = Math.hypot(x - from.x, y - from.y);
-  // "jump" moves without a glide: the input does not wait for one
   const glides = cursor.placed && !still && phase === "move" && distance > 1;
   // Longer moves take longer, within ${CURSOR_MIN_GLIDE_MS} to ${CURSOR_MAX_GLIDE_MS} ms.
   const glideMs = glides
@@ -890,8 +884,7 @@ const CURSOR_SCRIPT = `function (phase, x, y, fromX, fromY) {
       { duration: 220, easing: "ease-out" }
     );
   }
-  if (document.visibilityState !== "visible") return { visible: false, wait: 0 };
-  return { visible: true, wait: phase === "click" ? ${CURSOR_CLICK_LEAD_MS} : glideMs };
+  return { visible: document.visibilityState === "visible" };
 }`;
 
 /** Run the cursor script in its own world of the tab's top document, for
@@ -986,13 +979,11 @@ function refreshGlows() {
   }
 }
 
-/** Show the agent's cursor at the point. When the user can see the tab and
- * `glide` is set, wait for the glide, so they can follow it to the input.
- * Returns whether the user can see the tab. */
+/** Show the cursor without waiting for animation. Return whether the tab is visible. */
 async function showCursor(ctx, point, phase, { glide: wantGlide = true } = {}) {
   const state = stateOf(ctx.tabId);
   // Focus emulation makes a tab behind another one report itself visible:
-  // only the active tab gets the glide wait.
+  // only the active tab gets the glide.
   const front = (await chrome.tabs.get(ctx.tabId).catch(() => null))?.active === true;
   const glide = wantGlide && front;
   const from = state.cursorAt;
@@ -1006,8 +997,6 @@ async function showCursor(ctx, point, phase, { glide: wantGlide = true } = {}) {
     limit
   );
   if (typeof shown !== "object" || !shown) return false;
-  if (glide && shown.wait > 0)
-    await sleep(Math.min(shown.wait, Math.max(ctx.deadline - Date.now() - CURSOR_INPUT_RESERVE_MS, 0)));
   return front && shown.visible === true;
 }
 
@@ -1109,6 +1098,42 @@ async function navigateTab(grant, tabId, target, readiness, deadline) {
   await waitForReady(tabId, readiness, deadline);
 }
 
+// Keep page text inside the isolated world. A navigation destroys the handle.
+const WATCH_CHANGE = `(() => {
+  const read = () => (document.body?.innerText ?? "").slice(0, 20000);
+  const before = read();
+  return (budget) => new Promise(resolve => {
+    const changed = () => {
+      const text = read();
+      if (text === before || document.querySelector('[aria-busy="true"], progress:not([value])')) return false;
+      return !text.split("\\n").some(line => /^(loading|processing|saving|please wait)[.… ]*$/i.test(line.trim()));
+    };
+    if (changed()) return resolve();
+    const observer = new MutationObserver(() => { if (changed()) finish(); });
+    const finish = () => { observer.disconnect(); clearTimeout(timer); resolve(); };
+    const timer = setTimeout(finish, budget);
+    observer.observe(document, { subtree: true, childList: true, characterData: true,
+      attributes: true, attributeFilter: ["aria-busy", "hidden", "open"] });
+  });
+})()`;
+
+async function startWatch(tabId) {
+  const frameId = stateOf(tabId).mainFrameId;
+  if (!frameId) return;
+  const world = await send(tabId, "Page.createIsolatedWorld", { frameId, worldName: WORLD });
+  const { result } = await send(tabId, "Runtime.evaluate", { expression: WATCH_CHANGE, contextId: world.executionContextId });
+  return result.objectId;
+}
+
+async function watchChange(tabId, deadline) {
+  const setup = startWatch(tabId).catch(() => null);
+  const handle = await Promise.race([setup, sleep(Math.min(100, (deadline - Date.now()) / 4))]);
+  if (!handle) void setup.then((objectId) => {
+    if (objectId) void send(tabId, "Runtime.releaseObject", { objectId }).catch(() => null);
+  });
+  return handle;
+}
+
 // ---- methods ----
 
 const optString = (params, key) => (typeof params[key] === "string" ? params[key] : undefined);
@@ -1123,7 +1148,20 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
   const timeoutMs = Math.min(optNumber(params, "timeoutMs") ?? DEFAULT_TIMEOUT_MS, 60_000);
   // The server stops waiting at the command's deadline; so does the call.
   const deadline = Math.min(Date.now() + timeoutMs, commandDeadline, grant.expires_at * 1000);
-  const result = async (tabId, extra = {}) => ({ tab: await tabJson(grant, tabId), ...extra });
+  const result = async (tabId, extra = {}) => {
+    const reply = { tab: await tabJson(grant, tabId), ...extra };
+    if (method === "snapshot" || (!params.observe && params.waitForText == null)) return reply;
+    // A newly opened tab has joined the grant in storage. This call still has the original copy.
+    const target = { ...grant, current: tabId };
+    try {
+      if (params.waitForText != null)
+        await call(target, "waitFor", { text: params.waitForText }, hooks, deadline);
+      const snapshot = await call(target, "snapshot", {}, hooks, deadline);
+      return { ...reply, ...snapshot };
+    } catch {
+      return { ...reply, observationError: "Action completed. Check the page with browser_snapshot before acting again." };
+    }
+  };
   switch (method) {
     case "status": {
       const tabs = await Promise.all(grant.tabs.map((tabId) => tabJson(grant, tabId).catch(() => null)));
@@ -1243,7 +1281,25 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
       await sharedTab(grant, tabId, { writable: true });
       await hooks.setCurrent(tabId);
       glowTab(grant, tabId);
-      const message = await act({ grant, tabId, deadline }, params);
+      const watch = params.observe && params.waitForText == null &&
+        (params.action === "click" || (params.action === "press" && params.key === "Enter"))
+        ? await watchChange(tabId, deadline) : null;
+      let message;
+      try {
+        message = await act({ grant, tabId, deadline }, params);
+        const budget = Math.min(900, Math.floor((deadline - Date.now()) / 2));
+        if (watch && budget > 0 && !stateOf(tabId).dialog) {
+          await Promise.race([
+            send(tabId, "Runtime.callFunctionOn", {
+              objectId: watch, functionDeclaration: "function(ms) { return this(ms); }",
+              arguments: [{ value: budget }], awaitPromise: true,
+            }).catch(() => null),
+            sleep(budget),
+          ]);
+        }
+      } finally {
+        if (watch) void send(tabId, "Runtime.releaseObject", { objectId: watch }).catch(() => null);
+      }
       return result(tabId, message === undefined ? {} : { message });
     }
     case "waitFor": {

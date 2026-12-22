@@ -16,6 +16,7 @@ from onyx.server.features.sandbox.models import (
     HarnessSandboxRef,
     session_workspace,
 )
+from onyx.tools.tool_implementations.sandbox.browser_start import BrowserStart
 from onyx.tools.tool_implementations.sandbox.file_copies import (
     COPY_CACHE_SECONDS,
     CopyTarget,
@@ -76,6 +77,7 @@ class SandboxTurn:
         self._copy_vm_chat_files = copy_vm_chat_files
         self.shell = shell
         self._lock = threading.Lock()
+        self.browser_start: BrowserStart | None = None
         self._called = False
         self._ref: HarnessSandboxRef | None = None
         # The turn's copy generation (the Generations rule in
@@ -174,6 +176,12 @@ class SandboxTurn:
 
     def end(self) -> None:
         """End the turn if a call started one. Never raises."""
+        if self.browser_start is not None:
+            self.browser_start.stop(self._end_calls)
+        else:
+            self._end_calls()
+
+    def _end_calls(self) -> None:
         with self._lock:
             ref = self._ref if self._called else None
         if ref is None:

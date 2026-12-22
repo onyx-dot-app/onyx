@@ -208,3 +208,44 @@ func TestChromeArgsProxy(t *testing.T) {
 		}
 	}
 }
+
+func TestAdoptBlankBrowser(t *testing.T) {
+	b, env, profile := newFake(t, browsertest.ModeServe)
+	warm := filepath.Join(t.TempDir(), "chrome")
+	if err := b.Warm(t.Context(), warm, env); err != nil {
+		t.Fatal(err)
+	}
+	pid := runningPID(b)
+	dest := profile
+	if _, err := b.Start(t.Context(), dest, env, &Prep{}); err != nil || runningPID(b) != pid {
+		t.Fatalf("adopt: %v", err)
+	}
+	if _, err := b.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, browsertest.FlushedFile)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWarmBrowserWaitsForAdoptionAndKeepsAnExistingProfile(t *testing.T) {
+	b, env, profile := newFake(t, browsertest.ModeServe)
+	warm := filepath.Join(t.TempDir(), "chrome")
+	if err := b.Warm(t.Context(), warm, env); err != nil {
+		t.Fatal(err)
+	}
+	pid := runningPID(b)
+	if conn, err := b.DialService(t.Context()); err == nil {
+		_ = conn.Close()
+		t.Fatal("unclaimed template accepted a relay connection")
+	}
+	if err := os.Mkdir(profile, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Start(t.Context(), profile, env, &Prep{}); err != nil {
+		t.Fatal(err)
+	}
+	if runningPID(b) == pid {
+		t.Fatal("used the blank profile instead of the saved one")
+	}
+}

@@ -80,6 +80,7 @@ from onyx.server.features.sandbox.daemon_harness import (
     RunningInstance,
 )
 from onyx.server.features.sandbox.firecracker.harness_state import (
+    get_session_save,
     last_attempt,
     mark_session_on_instance,
     note_wanted,
@@ -157,6 +158,9 @@ class FirecrackerHarnessSandbox(
     def _instance(self, sandbox: HarnessSandboxKey) -> PlacedInstance:
         return self._placed_instance(self._place(sandbox))
 
+    def _instance_for_browser(self, ref: HarnessSandboxRef) -> PlacedInstance:
+        return self._placed_instance(self._place(ref, prefer_browser=True))
+
     def _placed_instance(self, placed: PlacedVm) -> PlacedInstance:
         return PlacedInstance(placed, sandbox_daemon(self._client_factory, placed))
 
@@ -208,7 +212,9 @@ class FirecrackerHarnessSandbox(
     def _egress_proxy_address(self) -> str:
         return GUEST_EGRESS_PROXY_ADDRESS
 
-    def _place(self, sandbox: HarnessSandboxKey) -> PlacedVm:
+    def _place(
+        self, sandbox: HarnessSandboxKey, *, prefer_browser: bool = False
+    ) -> PlacedVm:
         """The running, initialized VM. Init runs only when the daemon is not
         initialized: a new boot, a VM adopted from a reservation, or a VM that
         placement replaced after a crash."""
@@ -220,6 +226,9 @@ class FirecrackerHarnessSandbox(
             sandbox_id=sandbox.sandbox_id,
             attempt=1,
             template=self._template,
+            prefer_browser=prefer_browser
+            and get_sandbox_placement(tenant_cache, sandbox.sandbox_id) is None
+            and get_session_save(tenant_cache, sandbox.sandbox_id) is None,
         )
 
         # A placement on a live node runs (or restarts) the counted VM;

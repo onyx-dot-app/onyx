@@ -557,3 +557,25 @@ func TestNameAndBootArgs(t *testing.T) {
 		t.Error("fingerprint")
 	}
 }
+
+func TestBrowserCompanion(t *testing.T) {
+	r := newRig(t)
+	r.b.Keep = 1
+	in := writeRootfs(t, filepath.Join(r.data, "in"), "root drive", opensslCA)
+	base, err := r.b.Build(t.Context(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	warm, err := r.b.BuildBrowser(t.Context(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if warm.Template.Version != BrowserName(base.Template.Version) || warm.Template.BootArgs != base.Template.BootArgs+" onyx.warm=1" {
+		t.Fatal(warm.Template)
+	}
+	for _, v := range []string{base.Template.Version, warm.Template.Version} {
+		if _, err := r.b.Store.Get(v); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

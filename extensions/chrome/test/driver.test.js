@@ -91,3 +91,62 @@ test("Page.domContentEventFired restores the glow while active", async (t) => {
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(glowCalls, before + 1);
 });
+
+test("open observes the newly granted tab and withholds a snapshot after a site change", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const tabId = 3;
+  const url = "https://example.com";
+  let currentUrl = url;
+  let leaveDuringRead = false;
+  const watches = [];
+  globalThis.chrome = {
+    tabs: {
+      create: async () => ({ id: tabId }),
+      get: async () => ({ id: tabId, url: currentUrl, status: "complete" }),
+    },
+    debugger: {
+      attach: async () => {},
+      async sendCommand(_, method, params) {
+        if (method === "Runtime.evaluate" && params.expression.includes("MutationObserver"))
+          return { result: { objectId: "change" } };
+        if (method === "Runtime.callFunctionOn" && params.objectId === "change") watches.push(params.arguments[0].value);
+        if (method === "Runtime.releaseObject" && params.objectId === "change") watches.push("released");
+        if (method === "Runtime.evaluate" && params.expression === "document.readyState")
+          return { result: { value: "complete" } };
+        if (method === "Page.getFrameTree") return { frameTree: { frame: { id: "main", url } } };
+        if (method === "Page.createIsolatedWorld") return { executionContextId: 1 };
+        if (method === "Accessibility.getFullAXTree") {
+          if (leaveDuringRead) currentUrl = "https://other.example.com";
+          return { nodes: [{ nodeId: "1", role: { value: "button" }, name: { value: "Save" }, backendDOMNodeId: 1 }] };
+        }
+        return { result: { value: true } };
+      },
+    },
+  };
+  t.after(() => {
+    forgetTab(tabId);
+    delete globalThis.chrome;
+  });
+  const grant = { current: null, tabs: [], origins: [url], expires_at: Date.now() / 1000 + 60 };
+  const hooks = {
+    newTabOptions: async () => ({ active: true }),
+    addTab: async (id) => assert.equal(id, tabId),
+    setCurrent: async (id) => assert.equal(id, tabId),
+  };
+  const opened = await call(grant, "open", { url, observe: true }, hooks);
+  assert.match(opened.text, /button "Save" \[ref=/);
+  const target = { ...grant, current: tabId, tabs: [tabId] };
+  const observed = await call(target, "act", { action: "press", key: "Enter", observe: true }, hooks);
+  assert.match(observed.text, /button "Save"/);
+  assert.deepEqual(watches, [900, "released"]);
+  leaveDuringRead = true;
+  const acted = await call(
+    { ...grant, current: tabId, tabs: [tabId] },
+    "act",
+    { action: "press", key: "Enter", waitForText: "Saved" },
+    hooks
+  );
+  assert.deepEqual(watches, [900, "released"]);
+  assert.equal(acted.text, undefined);
+  assert.match(acted.observationError, /completed/);
+});

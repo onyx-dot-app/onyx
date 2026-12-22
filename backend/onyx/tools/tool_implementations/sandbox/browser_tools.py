@@ -29,6 +29,7 @@ from onyx.db.engine.sql_engine import (
 )
 from onyx.db.integration_policy import get_session_granted_builtin_actions
 from onyx.db.question_request import offer_browser_switch__no_commit
+from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.prompts.browser_tools import (
     BROWSER_ACT_DESCRIPTION,
@@ -68,6 +69,10 @@ from onyx.tools.models import (
 )
 from onyx.tools.ordering import ToolRank
 from onyx.tools.tool_implementations.connectors.models import OpenedConnectRequests
+from onyx.tools.tool_implementations.sandbox.browser_start import (
+    BrowserStart,
+    browser_requested,
+)
 from onyx.tools.tool_implementations.sandbox.errors import (
     sandbox_errors_as_tool_errors,
     tool_error,
@@ -191,8 +196,14 @@ class SandboxBrowser(BrowserBackend):
 
     def __init__(self, turn: SandboxTurn, *, asks_sites: bool) -> None:
         self._turn = turn
+        self._start: BrowserStart | None = None
         # False when the turn runs without asking: no call is checked.
         self._asks_sites = asks_sites
+
+    def prepare_browser(self, message: str, cancellation: CancellationSignal) -> None:
+        if self._start is None and browser_requested(message):
+            self._start = BrowserStart(self._turn, cancellation)
+            self._turn.browser_start = self._start
 
     def _checked_key(
         self, call_key: str, method: str, params: dict[str, JsonValue]
@@ -304,6 +315,8 @@ class SandboxBrowser(BrowserBackend):
         timeout_seconds: float,
     ) -> dict[str, JsonValue]:
         origins = self._checked_origins(call_key, method, params)
+        if self._start is not None:
+            self._start.join(timeout_seconds)
         with sandbox_errors_as_tool_errors():
             ref = self._turn.start_call()
             params = _with_session_paths(ref, params)
@@ -381,7 +394,10 @@ class _BrowserFunction[ArgumentsT: BrowserArguments](Tool):
     # chat, and with them the browser tools.
     code_mode_exposure = CodeModeExposure.DEFERRED
     code_mode_namespace = "browser"
-    code_mode_namespace_description = "Open, read and use web pages in a browser."
+    code_mode_namespace_description = (
+        "Open and use pages. Click links by ref. Use observe=True on open and "
+        "each page change. Check the new text and refs before the next action."
+    )
     ARGUMENTS: type[ArgumentsT]
 
     def tool_definition(self) -> ToolDefinition:
@@ -538,6 +554,18 @@ class BrowserTool[ArgumentsT: BrowserArguments](_BrowserFunction[ArgumentsT]):
             call_key=browser_call_key(invocation.run_id, invocation.call_id),
             timeout_seconds=wait_ms / 1000 + _CALL_MARGIN_SECONDS,
         )
+        # Older sandbox images and extensions ignore observation parameters.
+        if params.get("observe") or params.get("waitForText"):
+            result.setdefault("actionCompleted", True)
+            if "text" not in result:
+                result.setdefault(
+                    "observationError",
+                    "Action completed. Read the page with browser_snapshot before acting again.",
+                )
+            result.setdefault(
+                "observationStatus",
+                "unavailable" if "observationError" in result else "observed",
+            )
         content = self._content(result)
         return ToolResult(
             content=truncate_output(content, BROWSER_RESULT_MAX_CHARS, self.NAME),
@@ -560,6 +588,7 @@ class BrowserStatusTool(BrowserTool[BrowserStatusArguments]):
 
 
 class BrowserOpenTool(BrowserTool[BrowserOpenArguments]):
+    code_mode_result = CodeModeResultSpec(kind=CodeModeResultKind.JSON_OBJECT)
     NAME = "browser_open"
     DISPLAY_NAME = "Open Page"
     DESCRIPTION = BROWSER_OPEN_DESCRIPTION
@@ -567,8 +596,17 @@ class BrowserOpenTool(BrowserTool[BrowserOpenArguments]):
     ARGUMENTS = BrowserOpenArguments
     METHOD = "open"
 
+    def prepare_browser(self, message: str, cancellation: CancellationSignal) -> None:
+        if (
+            isinstance(self._backend, SandboxBrowser)
+            and not self.plugin_hooks_attached
+            and not self.prepares_arguments
+        ):
+            self._backend.prepare_browser(message, cancellation)
+
 
 class BrowserNavigateTool(BrowserTool[BrowserNavigateArguments]):
+    code_mode_result = CodeModeResultSpec(kind=CodeModeResultKind.JSON_OBJECT)
     NAME = "browser_navigate"
     DISPLAY_NAME = "Navigate Page"
     DESCRIPTION = BROWSER_NAVIGATE_DESCRIPTION
@@ -577,6 +615,9 @@ class BrowserNavigateTool(BrowserTool[BrowserNavigateArguments]):
 
 
 class BrowserSnapshotTool(BrowserTool[BrowserSnapshotArguments]):
+    code_mode_result = CodeModeResultSpec(
+        kind=CodeModeResultKind.TEXT, annotation="str"
+    )
     NAME = "browser_snapshot"
     DISPLAY_NAME = "Read Page"
     DESCRIPTION = BROWSER_SNAPSHOT_DESCRIPTION
@@ -595,6 +636,7 @@ class BrowserSnapshotTool(BrowserTool[BrowserSnapshotArguments]):
 
 
 class BrowserActTool(BrowserTool[BrowserActArguments]):
+    code_mode_result = CodeModeResultSpec(kind=CodeModeResultKind.JSON_OBJECT)
     NAME = "browser_act"
     DISPLAY_NAME = "Use Page"
     DESCRIPTION = BROWSER_ACT_DESCRIPTION
@@ -620,6 +662,7 @@ class BrowserEvaluateTool(BrowserTool[BrowserEvaluateArguments]):
 
 
 class BrowserDialogTool(BrowserTool[BrowserDialogArguments]):
+    code_mode_result = CodeModeResultSpec(kind=CodeModeResultKind.JSON_OBJECT)
     NAME = "browser_dialog"
     DISPLAY_NAME = "Answer Page Dialog"
     DESCRIPTION = BROWSER_DIALOG_DESCRIPTION

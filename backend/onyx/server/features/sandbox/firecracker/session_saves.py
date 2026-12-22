@@ -533,15 +533,16 @@ def restore_session(
     )
 
 
-def _stop_browser(daemon: SandboxDaemonClient, sandbox_id: UUID) -> None:
-    """Close Chrome cleanly before its profile is saved: only a clean exit
-    writes its recent cookies. A failure saves the profile as it is."""
+def _stop_browser(daemon: SandboxDaemonClient, sandbox_id: UUID) -> bool:
+    """A failed flush can leave the only copy of a profile outside the session."""
     try:
         daemon.browser_stop()
+        return True
     except (HostAgentError, SandboxDaemonError):
         logger.warning(
             "sandbox_fc_browser_stop_failed sandbox=%s", sandbox_id, exc_info=True
         )
+        return False
 
 
 def _restart_browser(
@@ -674,10 +675,10 @@ class SessionSaveCheckpointer(SandboxCheckpointer):
             tenant_cache, sandbox_id, (vm.attempt, vm.generation)
         )
         browser_stopped = sandbox_id in sessions and not cancelled()
-        if browser_stopped:
-            _stop_browser(daemon, sandbox_id)
         saved = False
         try:
+            if browser_stopped and not _stop_browser(daemon, sandbox_id):
+                return False
             saved = (
                 save_instance_sessions(
                     tenant_id,

@@ -133,6 +133,22 @@ func (b *Builder) now() time.Time {
 // Build makes the template for root drive r, unless a valid one is there,
 // and then runs GC. One build runs at a time; other calls wait for it.
 func (b *Builder) Build(ctx context.Context, r *Rootfs) (Result, error) {
+	return b.ensure(ctx, r, false)
+}
+
+// BrowserName pairs a browser template with the exact standard build on this node.
+func BrowserName(version string) string {
+	if len(version) < 13 {
+		return ""
+	}
+	return "browser." + version[len(version)-12:]
+}
+
+func (b *Builder) BuildBrowser(ctx context.Context, r *Rootfs) (Result, error) {
+	return b.ensure(ctx, r, true)
+}
+
+func (b *Builder) ensure(ctx context.Context, r *Rootfs, browser bool) (Result, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	// A root drive with no CA fits every deployment: the daemon installs the
@@ -145,7 +161,12 @@ func (b *Builder) Build(ctx context.Context, r *Rootfs) (Result, error) {
 		return Result{}, apierr.New(pb.ErrorReason_TEMPLATE_INCOMPATIBLE, "%s", template.NoCAError)
 	}
 	key := b.Key(r)
-	name := Name(key.ImageRef, key.Hash())
+	standard := Name(key.ImageRef, key.Hash())
+	name := standard
+	if browser {
+		name = BrowserName(standard)
+		key.BootArgs += " onyx.warm=1"
+	}
 	res := Result{}
 	t, err := b.Store.Get(name)
 	if err == nil {
@@ -154,7 +175,7 @@ func (b *Builder) Build(ctx context.Context, r *Rootfs) (Result, error) {
 		}
 		if err == nil {
 			res.Template = t
-			res.Removed, err = b.gc()
+			res.Removed, err = b.gc(standard)
 			return res, err
 		}
 	}
@@ -180,12 +201,17 @@ func (b *Builder) Build(ctx context.Context, r *Rootfs) (Result, error) {
 		return Result{}, err
 	}
 	res.Template, res.Built, res.BuildMS = t, true, ms
-	res.Removed, err = b.gc()
+	res.Removed, err = b.gc(standard)
 	return res, err
 }
 
-func (b *Builder) gc() ([]string, error) {
-	removed, err := b.Store.GC(b.Keep, b.Slots.TemplatesInUse)
+func (b *Builder) gc(standard string) ([]string, error) {
+	removed, err := b.Store.GC(b.Keep, func() map[string]bool {
+		keep := b.Slots.TemplatesInUse()
+		keep[standard] = true
+		keep[BrowserName(standard)] = true
+		return keep
+	})
 	if len(removed) > 0 {
 		b.Log.Info("template GC", "removed", removed, "keep", b.Keep)
 	}

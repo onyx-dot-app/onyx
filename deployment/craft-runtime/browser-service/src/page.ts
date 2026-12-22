@@ -1,6 +1,7 @@
 // Ported from T3 Code apps/server/src/preview/ServerBrowserPage.ts (MIT, see LICENSE-T3).
 
-import * as NodeCrypto from "node:crypto";
+import { readFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import type { CDPSession, Frame, Locator, Page } from "playwright-core";
 import { isTimeout, OperationError, withActionabilityReason } from "./errors.ts";
 import type { UploadFile } from "./paths.ts";
@@ -12,6 +13,7 @@ const MAX_EVALUATION_BYTES = 64_000;
 export const MAX_SNAPSHOT_CHARS = 20_000;
 const SCREENSHOT_TIMEOUT_MS = 3_000;
 const WAIT_POLL_MS = 100;
+const CHANGE_BUDGET_MS = 900;
 const TARGET_COUNT_MS = 250;
 const MAX_TARGET_CHARS = 200;
 const SNAPSHOT_TIMEOUT_MS = 10_000;
@@ -43,6 +45,7 @@ type ScrollInput = Target & {
 export type UploadInput = Target & Timed & { readonly files: ReadonlyArray<UploadFile> };
 export type WaitForInput = Target &
   Timed & {
+    readonly outcome?: OutcomeWatch;
     readonly text?: string | undefined;
     readonly urlIncludes?: string | undefined;
     /** Runs as each check starts. When every condition holds, its result says if that check counts. */
@@ -51,9 +54,15 @@ export type WaitForInput = Target &
 
 const pageRefs = new WeakMap<Page, { generation: string; refs: Map<string, string> }>();
 // A runtime namespace keeps refs from an earlier service process from aliasing.
-const refNamespace = NodeCrypto.randomBytes(2).toString("hex");
+// A Firecracker template clones the process and its userspace RNG state.
+// Read the reseeded guest kernel only after restore, on the first page.
+let refNamespace: string | undefined;
+const namespace = () =>
+  (refNamespace ??= process.platform === "linux"
+    ? readFileSync("/proc/sys/kernel/random/uuid", "utf8").slice(0, 8)
+    : randomBytes(4).toString("hex"));
 let snapshotSequence = 0;
-const nextRefGeneration = () => `${refNamespace}${(++snapshotSequence).toString(36)}`;
+const nextRefGeneration = () => `${namespace()}${(++snapshotSequence).toString(36)}`;
 
 /** A takeover revokes previously issued refs even when the document stays unchanged. */
 export const invalidateRefs = (page: Page) => {
@@ -231,10 +240,10 @@ const PAGE_STATE_SCRIPT = `(() => {
 const pageChanged = () =>
   new OperationError("failed", "The page changed while capturing its snapshot. Take another snapshot.");
 
-const snapshotTimedOut = () =>
+const snapshotTimedOut = (timeoutMs: number) =>
   new OperationError(
     "timeout",
-    `Snapshot capture timed out after ${SNAPSHOT_TIMEOUT_MS}ms. Try the snapshot again.`,
+    `Snapshot capture timed out after ${timeoutMs}ms. Try the snapshot again.`,
   );
 
 const frameUnanswered = () =>
@@ -438,10 +447,11 @@ const capture = async (page: Page, cdp: CDPSession, deadline: number): Promise<S
   const before = await read();
   const pageState = readPageState(cdp);
   void pageState.catch(noop);
+  const remaining = deadline - Date.now();
   const tree = await page.ariaSnapshot({
     mode: "ai",
     boxes: true,
-    timeout: Math.max(1, deadline - Date.now() - SNAPSHOT_MARGIN_MS),
+    timeout: Math.max(1, remaining - Math.min(SNAPSHOT_MARGIN_MS, Math.floor(remaining / 5))),
   });
   const after = await read(before);
   // A value that changed meanwhile may be in the tree under neither reading.
@@ -475,11 +485,12 @@ const capture = async (page: Page, cdp: CDPSession, deadline: number): Promise<S
 /** Snapshots begun per page; observers' snapshots aren't queued, so two can overlap. */
 const snapshotTurns = new WeakMap<Page, number>();
 
-export const snapshot = async (page: Page, cdp: CDPSession): Promise<SnapshotResult> => {
-  const deadline = Date.now() + SNAPSHOT_TIMEOUT_MS;
+export const snapshot = async (page: Page, cdp: CDPSession, budgetMs: number): Promise<SnapshotResult> => {
+  const timeoutMs = Math.min(budgetMs, SNAPSHOT_TIMEOUT_MS);
+  const deadline = Date.now() + timeoutMs;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(snapshotTimedOut()), SNAPSHOT_TIMEOUT_MS);
+    timer = setTimeout(() => reject(snapshotTimedOut(timeoutMs)), timeoutMs);
   });
   const turn = (snapshotTurns.get(page) ?? 0) + 1;
   snapshotTurns.set(page, turn);
@@ -495,7 +506,7 @@ export const snapshot = async (page: Page, cdp: CDPSession): Promise<SnapshotRes
   try {
     return await Promise.race([captured, expired]);
   } catch (cause) {
-    throw isTimeout(cause) ? snapshotTimedOut() : cause;
+    throw isTimeout(cause) ? snapshotTimedOut(timeoutMs) : cause;
   } finally {
     clearTimeout(timer);
   }
@@ -869,6 +880,192 @@ export const evaluate = async (cdp: CDPSession, expression: string, timeoutMs: n
   return value ?? null;
 };
 
+// Keep page text inside the isolated world. A navigation destroys the handle.
+const WATCH_CHANGE = `(() => {
+  const read = () => (document.body?.innerText ?? "").slice(0, 20000);
+  const before = read();
+  return (budget) => new Promise(resolve => {
+    const changed = () => {
+      const text = read();
+      if (text === before || document.querySelector('[aria-busy="true"], progress:not([value])')) return false;
+      return !text.split("\\n").some(line => /^(loading|processing|saving|please wait)[.… ]*$/i.test(line.trim()));
+    };
+    if (changed()) return resolve();
+    const observer = new MutationObserver(() => { if (changed()) finish(); });
+    const finish = () => { observer.disconnect(); clearTimeout(timer); resolve(); };
+    const timer = setTimeout(finish, budget);
+    observer.observe(document, { subtree: true, childList: true, characterData: true,
+      attributes: true, attributeFilter: ["aria-busy", "hidden", "open"] });
+  });
+})()`;
+
+// Keep DOM identity and text in the isolated world. Only a settled yes/no
+// crosses CDP. Capture the actual control before the site's handler removes it.
+const WATCH_OUTCOME = `(navigated => {
+  const visible = el => el.checkVisibility({ visibilityProperty: true }) && el.getClientRects().length;
+  const alerts = () => [...document.querySelectorAll('[role=alert], [role=alertdialog], [aria-live=assertive]')]
+    .filter(visible).filter(el => el.innerText?.trim());
+  const invalid = () => [...document.querySelectorAll('[aria-invalid=true], :user-invalid')].filter(visible);
+  const originalAlerts = new Map(alerts().map(el => [el, el.innerText]));
+  const originalInvalid = new Set(invalid());
+  const events = new AbortController();
+  let control, form, region, before, reported;
+  const capture = event => {
+    if (control || !event.isTrusted || !(event.target instanceof Element)) return;
+    control = event.target.closest('button, input, [role=button], textarea, select');
+    if (!control) return;
+    form = control.form ?? control.closest('form, [role=form]');
+    region = form?.parentElement ?? control.closest('main, [role=main]') ?? control.parentElement;
+    if (!form && !region?.querySelector('input, textarea, select, [contenteditable=true]')) region = null;
+    before = region?.innerText;
+  };
+  if (!navigated) {
+    document.addEventListener('invalid', event => {
+      if (event.isTrusted && event.target instanceof Element) reported = event.target;
+    }, { capture: true, signal: events.signal });
+    for (const type of ['pointerdown', 'keydown', 'click'])
+      document.addEventListener(type, capture, { capture: true, signal: events.signal });
+  }
+  let previous, since, wasBusy = false;
+  return stop => {
+    if (stop) return events.abort();
+    if (document.readyState !== 'complete' ||
+        [...document.querySelectorAll('[aria-busy=true], progress, [role=progressbar]')].some(visible)) {
+      wasBusy = true;
+      previous = undefined;
+      return false;
+    }
+    const alert = alerts().find(el => !originalAlerts.has(el) ||
+      (form?.contains(el) && originalAlerts.get(el) !== el.innerText));
+    const field = invalid().find(el => !originalInvalid.has(el));
+    let candidate;
+    if (navigated) candidate = document.body?.innerText;
+    else if (alert) candidate = alert.innerText;
+    else if (field) candidate = field;
+    else if (reported?.matches(':invalid') && visible(reported)) candidate = reported;
+    else if (region && !control.isConnected && region.isConnected &&
+      !region.querySelector('input, textarea, select, [contenteditable=true]') &&
+      region.innerText !== before) candidate = region.innerText;
+    if (previous !== candidate) {
+      previous = candidate;
+      since = performance.now();
+    }
+    // Plain replacement text can be an intermediate screen with no busy marker.
+    const quiet = !wasBusy && !alert && !field && !reported ? ${CHANGE_BUDGET_MS} : 250;
+    return !!candidate && performance.now() - since >= quiet;
+  };
+})`;
+
+// Scope request accounting to one action. A lost execution context or busy
+// page falls back to the caller's normal text wait.
+export class OutcomeWatch {
+  changed = false;
+  private check?: () => Promise<boolean>;
+  private cleanup?: () => void;
+
+  async start(tab: { page: Page; cdp: CDPSession; targetId: string; document: number; loading: boolean }, timeoutMs: number) {
+    const { page, cdp, targetId, document } = tab;
+    // Chromium may never emit loadingFinished for an unread fetch body.
+    // Block through headers, then require a quiet interval after the last bytes.
+    const pending = new Map<string, number>();
+    const busy = () => [...pending.values()].some(until => until > performance.now());
+    let network: CDPSession | undefined;
+    let networkReady = false;
+    const trackNetwork = async () => {
+      const session = await page.context().newCDPSession(page);
+      if (closed) return session.detach();
+      network = session;
+      const progress = ({ requestId }: { requestId: string }) => {
+        if (pending.has(requestId)) pending.set(requestId, performance.now() + CHANGE_BUDGET_MS);
+      };
+      session.on("Network.requestWillBeSent", ({ requestId, type }) => {
+        if (type === "Fetch" || type === "XHR" || type === "Document") pending.set(requestId, Infinity);
+      });
+      session.on("Network.responseReceived", progress);
+      session.on("Network.dataReceived", progress);
+      session.on("Network.loadingFinished", ({ requestId }) => pending.delete(requestId));
+      session.on("Network.loadingFailed", ({ requestId }) => pending.delete(requestId));
+      await session.send("Network.enable");
+      networkReady = true;
+    };
+    let generation = document;
+    let objectId: string | undefined;
+    let closed = false;
+    const release = (id: string) => {
+      void cdp.send("Runtime.callFunctionOn", {
+        objectId: id, functionDeclaration: "function() { this(true); }",
+      }).catch(noop).finally(() => cdp.send("Runtime.releaseObject", { objectId: id }).catch(noop));
+    };
+    const install = async () => {
+      const current = generation = tab.document;
+      const id = await startWatch(cdp, targetId, `${WATCH_OUTCOME}(${generation !== document})`).catch(noop);
+      if (!id) return;
+      if (closed || current !== generation) release(id);
+      else objectId = id;
+    };
+    this.cleanup = () => {
+      closed = true;
+      void network?.detach().catch(noop);
+      if (objectId) release(objectId);
+    };
+    await pageAnswer(Promise.all([install(), trackNetwork()]), Math.min(100, Math.ceil(timeoutMs / 4))).catch(noop);
+    if (closed || !networkReady || !objectId) return;
+    this.check = async () => {
+      if (closed || tab.loading) return false;
+      if (generation !== tab.document) {
+        objectId = undefined;
+        await install();
+      }
+      if (!objectId || closed) return false;
+      const answer = await cdp.send("Runtime.callFunctionOn", {
+        objectId, functionDeclaration: "function() { return this(false); }", returnByValue: true,
+      }).catch(noop);
+      return answer?.result.value === true && !busy() && generation === tab.document;
+    };
+  }
+
+  settled() { return this.check?.() ?? false; }
+  [Symbol.dispose]() { this.cleanup?.(); }
+}
+
+const startWatch = async (cdp: CDPSession, frameId: string, expression = WATCH_CHANGE) => {
+  const { executionContextId } = await cdp.send("Page.createIsolatedWorld", { frameId, worldName: "onyx-browser" });
+  const { result } = await cdp.send("Runtime.evaluate", { expression, contextId: executionContextId });
+  return result.objectId;
+};
+
+export const watchChange = async (cdp: CDPSession, frameId: string, remaining: number) => {
+  const setup = startWatch(cdp, frameId).catch(noop);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), Math.min(100, remaining / 4));
+  });
+  const handle = await Promise.race([setup, expired]).finally(() => clearTimeout(timer));
+  if (!handle) void setup.then((objectId) => {
+    if (objectId) void cdp.send("Runtime.releaseObject", { objectId }).catch(noop);
+  });
+  return handle;
+};
+
+export const finishWatch = async (cdp: CDPSession, objectId: string, remaining: number) => {
+  // Reserve at least half of the remaining call budget for the snapshot.
+  const budget = Math.min(CHANGE_BUDGET_MS, Math.floor(remaining / 2));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    if (budget <= 0) return;
+    await Promise.race([
+      cdp.send("Runtime.callFunctionOn", {
+        objectId, functionDeclaration: "function(ms) { return this(ms); }",
+        arguments: [{ value: budget }], awaitPromise: true,
+      }),
+      new Promise((resolve) => { timer = setTimeout(resolve, budget); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    void cdp.send("Runtime.releaseObject", { objectId }).catch(noop);
+  }
+};
+
 export const waitFor = async (page: Page, input: WaitForInput) => {
   const { text, urlIncludes, timeoutMs } = input;
   const locator = targetLocator(page, input);
@@ -896,7 +1093,12 @@ export const waitFor = async (page: Page, input: WaitForInput) => {
     for (;;) {
       const counts = input.startCheck?.();
       const results = await Promise.race([Promise.all(checks.map((check) => check())), expired]);
-      if (results.every(Boolean) && (counts === undefined || (await Promise.race([counts(), expired])))) return;
+      const matched = results.every(Boolean);
+      const changed = !matched && input.outcome && await Promise.race([input.outcome.settled(), expired]);
+      if ((matched || changed) && (counts === undefined || (await Promise.race([counts(), expired])))) {
+        if (input.outcome) input.outcome.changed = !matched;
+        return;
+      }
       await Promise.race([new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS)), expired]);
     }
   } finally {

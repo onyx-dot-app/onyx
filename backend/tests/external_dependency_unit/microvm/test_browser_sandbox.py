@@ -37,7 +37,11 @@ from onyx.microvm.browser_protocol import (
     parse_json_frame,
     view_hello,
 )
-from onyx.microvm.daemon_client import SandboxDaemonClient
+from onyx.microvm.daemon_client import (
+    SandboxDaemonClient,
+    SandboxDaemonError,
+    SandboxDaemonErrorReason,
+)
 from onyx.microvm.lifecycle import (
     NoCheckpointSupport,
     VmStopOutcome,
@@ -817,4 +821,47 @@ def test_sandbox_purge_deletes_the_profile_save(
     sandbox.purge_sandbox(tenant_id=TENANT_ID, sandbox_id=ref.sandbox_id)
 
     assert store.deleted == [file_id]
+    assert harness_state.get_session_save(tenant_cache, ref.sandbox_id) is None
+
+
+def test_browser_template_only_for_a_fresh_profile(
+    tenant_cache: CacheBackend,
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    service: FakeBrowserService,  # noqa: ARG001
+    ref: HarnessSandboxRef,
+) -> None:
+    standard = node.agent.templates[0]
+    standard.version = "tpl-1-0123456789ab"
+    standard.compatible = True
+    companion = type(standard)()
+    companion.CopyFrom(standard)
+    companion.version = "browser.0123456789ab"
+    node.agent.templates.append(companion)
+    sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
+    assert node.agent.vms[str(ref.sandbox_id)].template == companion.version
+    _saved_profile(tenant_cache, sandbox, node, ref)
+    sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
+    assert node.agent.vms[str(ref.sandbox_id)].template == standard.version
+    assert (str(ref.sandbox_id), True) in node.agent.restores
+
+
+def test_failed_profile_flush_keeps_the_vm(
+    tenant_cache: CacheBackend,
+    sandbox: FirecrackerHarnessSandbox,
+    service: FakeBrowserService,  # noqa: ARG001
+    ref: HarnessSandboxRef,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
+
+    def fail(_daemon: SandboxDaemonClient) -> None:
+        raise SandboxDaemonError(
+            grpc.StatusCode.INTERNAL,
+            "profile flush failed",
+            SandboxDaemonErrorReason.INTERNAL,
+        )
+
+    monkeypatch.setattr(SandboxDaemonClient, "browser_stop", fail)
+    assert _sleep(sandbox, ref) is VmStopOutcome.KEPT_NO_CHECKPOINT
     assert harness_state.get_session_save(tenant_cache, ref.sandbox_id) is None

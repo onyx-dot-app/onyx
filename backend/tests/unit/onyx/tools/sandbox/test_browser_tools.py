@@ -1,4 +1,5 @@
 import json
+from threading import Event
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -18,6 +19,10 @@ from onyx.server.features.sandbox.models import (
     session_workspace,
 )
 from onyx.tools.models import ToolCallException, ToolContext
+from onyx.tools.tool_implementations.code_mode.cells import CodeCells
+from onyx.tools.tool_implementations.code_mode.code_mode_tool import CodeModeTool
+from onyx.tools.tool_implementations.code_mode.models import SandboxLimits
+from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
 from onyx.tools.tool_implementations.sandbox import browser_tools
 from onyx.tools.tool_implementations.sandbox.browser_tools import (
     BROWSER_RESULT_MAX_CHARS,
@@ -546,3 +551,153 @@ def test_the_site_check_names_the_page_that_the_call_uses(
     assert dialog is not None
     assert dialog.builtin_action == "onyx:browser.site:https://mail.example"
     assert service.calls[-1] == ("site", {"tab": "t1"})
+
+
+def test_code_mode_uses_fresh_refs_on_each_page() -> None:
+    turn, sandbox = _turn({})
+    sandbox.browser_call.side_effect = [
+        {"tab": {"id": "t1"}, "text": 'button "Next" [ref=e1_1]'},
+        {"text": 'button "Next" [ref=e2_2]'},
+        {"text": 'button "Target" [ref=e3_3]'},
+    ]
+    browser = SandboxBrowser(turn, asks_sites=False)
+    tool = CodeModeTool(
+        [BrowserActTool(browser), BrowserSnapshotTool(browser)],
+        cells=CodeCells(OPENAI_CODE_MODE),
+        limits=SandboxLimits(),
+    )
+    code = """
+text = await tools.browser_snapshot()
+for _ in range(5):
+    if 'button "Target"' in text or 'button "Next"' not in text:
+        break
+    ref = text.split("[ref=")[1].split("]")[0]
+    result = await tools.browser_act(action="click", ref=ref, observe=True)
+    text = result["text"]
+print(text)
+"""
+    result = tool.run(_invocation({"code": code}, run_id=None), ToolContext())
+    assert isinstance(result, ToolResult)
+    assert not result.is_error, result.content
+    assert "Target" in result.content
+    snapshot, first, second = sandbox.browser_call.call_args_list
+    assert snapshot.args[1] == "snapshot"
+    assert first.args[2]["ref"] == "e1_1"
+    assert second.args[2]["ref"] == "e2_2"
+    assert (
+        tool.functions.stubs.functions["browser_snapshot"].result.type_annotation
+        == "str"
+    )
+
+
+def test_program_observes_only_at_decision_points() -> None:
+    turn, sandbox = _turn({})
+    sandbox.browser_call.side_effect = [
+        {"tab": {"id": "t2"}, "text": "Search [ref=e1_1]"},
+        {"tab": {"id": "t2"}},
+        {"tab": {"id": "t2"}, "text": "Results: Onyx"},
+    ]
+    browser = SandboxBrowser(turn, asks_sites=False)
+    tool = CodeModeTool(
+        [BrowserOpenTool(browser), BrowserActTool(browser)],
+        cells=CodeCells(OPENAI_CODE_MODE),
+        limits=SandboxLimits(),
+    )
+    code = """
+page = await tools.browser_open(url="example.com", observe=True)
+tab = page["tab"]["id"]
+ref = page["text"].split("[ref=")[1].split("]")[0]
+await tools.browser_act(tab=tab, action="type", ref=ref, text="Onyx")
+result = await tools.browser_act(tab=tab, action="press", key="Enter", wait_for_text="Results")
+print(result["text"])
+"""
+    result = tool.run(_invocation({"code": code}, run_id=None), ToolContext())
+    assert isinstance(result, ToolResult)
+    assert not result.is_error, result.content
+    assert "Results: Onyx" in result.content
+    opened, typed, submitted = sandbox.browser_call.call_args_list
+    assert opened.args[2]["observe"] is True
+    assert typed.args[2]["ref"] == "e1_1"
+    assert "observe" not in typed.args[2]
+    assert submitted.args[2]["tab"] == "t2"
+    assert submitted.args[2]["waitForText"] == "Results"
+
+
+def test_old_browser_without_observations_does_not_repeat_a_write() -> None:
+    turn, sandbox = _turn({"tab": {"id": "t2"}})
+    result = BrowserActTool(SandboxBrowser(turn, asks_sites=False))._run(
+        _invocation({"action": "click", "ref": "e1_1", "observe": True}),
+        ToolContext(),
+    )
+    outcome = json.loads(result.content)
+    assert outcome["actionCompleted"] is True
+    assert outcome["observationStatus"] == "unavailable"
+    assert "Action completed" in outcome["observationError"]
+    sandbox.browser_call.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Explain how to open https://example.org",
+        "Do not open https://example.org",
+        "Summarize this URL https://example.org",
+    ],
+)
+def test_browser_start_requires_explicit_request(message: str) -> None:
+    turn, sandbox = _turn({})
+    browser = SandboxBrowser(turn, asks_sites=False)
+    BrowserOpenTool(browser).prepare_browser(message, CancellationSignal())
+    browser.call("status", {}, call_key="call", timeout_seconds=10)
+    assert [c.args[1] for c in sandbox.browser_call.call_args_list] == ["status"]
+
+
+@pytest.mark.parametrize(
+    "message", ["Open https://example.org", "Use the sandbox browser at a page."]
+)
+def test_browser_start_warms_before_the_first_call(message: str) -> None:
+    turn, sandbox = _turn({"signedIn": False, "origin": None})
+    browser = SandboxBrowser(turn, asks_sites=False)
+    BrowserOpenTool(browser).prepare_browser(message, CancellationSignal())
+    browser.call(
+        "open", {"url": "https://example.org"}, call_key="call", timeout_seconds=10
+    )
+    calls = sandbox.browser_call.call_args_list
+    assert [c.args[1] for c in calls] == ["site", "open"]
+    assert calls[1].args[2]["url"] == "https://example.org"
+
+
+def test_a_failed_warm_up_does_not_fail_the_call() -> None:
+    turn, sandbox = _turn({})
+    sandbox.browser_call.side_effect = [RuntimeError("VM busy"), {"tab": {"id": "t1"}}]
+    browser = SandboxBrowser(turn, asks_sites=False)
+    BrowserOpenTool(browser).prepare_browser("Use the browser", CancellationSignal())
+    browser.call("status", {}, call_key="call", timeout_seconds=10)
+    assert [c.args[1] for c in sandbox.browser_call.call_args_list] == [
+        "site",
+        "status",
+    ]
+
+
+def test_browser_start_cancels_and_drains() -> None:
+    turn, sandbox = _turn({})
+    checking = Event()
+    release = Event()
+    drained = Event()
+
+    def check(*_args: object, **_kwargs: object) -> dict[str, JsonValue]:
+        checking.set()
+        assert release.wait(10)
+        return {"signedIn": False}
+
+    sandbox.browser_call.side_effect = check
+    cancellation = CancellationSignal()
+    browser = SandboxBrowser(turn, asks_sites=False)
+    BrowserOpenTool(browser).prepare_browser("Open https://example.org", cancellation)
+    assert checking.wait(10)
+    cancellation.cancel()
+    turn.browser_start.stop(drained.set)
+    assert not drained.is_set()
+    release.set()
+    assert drained.wait(10)
+    sandbox.browser_call.assert_called_once()

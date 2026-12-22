@@ -1178,6 +1178,8 @@ class ChatTurnSetup(BaseModel):
     # The browser that the turn's browser tools drive; None: no browser
     # tools (the browser settings when the turn began).
     browser_target: BrowserTarget | None = None
+    # Only an unchanged, newly accepted message can start the browser early.
+    can_prepare_browser: bool = False
     browser_switch: bool = False
     # The chat's files in its sandbox (chat/files.py:place_chat_files); none
     # without the sandbox tools.

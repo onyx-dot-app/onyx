@@ -99,6 +99,9 @@
   the user can watch the tabs live and take control of one. In code mode
   they are DEFERRED functions of the `browser` group, because the Chrome
   switch and the extension's connection can change during a chat.
+  On a new single-model request, an explicit browser command starts the
+  sandbox VM and Chrome during inference (`BrowserStart` in the sandbox
+  tools). The first browser call waits for it. Tool hooks disable it.
 
 ---
 
@@ -361,6 +364,12 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
   browser_tools.py (SEQUENTIAL, one     each call is one BrowserBackend.call:
   group)                                SandboxBrowser is one HarnessSandbox.browser_call (one
                                         Dial to the VM's browser service, named by the chat);
+                                        Observed actions report actionCompleted and
+                                        observationStatus. Inline text waits on click or
+                                        Enter can return page_changed after validation,
+                                        form replacement or navigation settles. Explicit
+                                        browser_wait_for stays strict. Timeouts can include
+                                        the current snapshot without replaying the action.
                                         browser_extension/relay.py:ChromeBrowser pushes the
                                         call onto the installation's cache list and waits on
                                         its result list (bounded polls; a lost extension or a
