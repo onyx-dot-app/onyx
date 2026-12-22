@@ -32,6 +32,7 @@ jobs:
     outputs:
       web: ${{ startsWith(github.ref, 'refs/tags/') || (github.event_name != 'push' && steps.filter.outputs.web == 'true') }}
       widget: ${{ startsWith(github.ref, 'refs/tags/') || steps.filter.outputs.widget == 'true' }}
+      node_tools: ${{ startsWith(github.ref, 'refs/tags/') || steps.filter.outputs.node_tools == 'true' }}
       mobile: ${{ startsWith(github.ref, 'refs/tags/') || steps.filter.outputs.mobile == 'true' }}
     steps:
       - name: Checkout code
@@ -56,6 +57,10 @@ jobs:
               - 'examples/widget/package.json'
               - 'bunfig.toml'
               - '.npmrc'
+              - '.github/workflows/pr-jest-tests.yml'
+            node_tools:
+              - 'extensions/agent-plugin/**'
+              - 'examples/widget-proxy/**'
               - '.github/workflows/pr-jest-tests.yml'
             mobile:
               - 'mobile/**'
@@ -135,6 +140,33 @@ jobs:
         working-directory: ./widget
         run: bun run test
 
+  node-tool-tests:
+    name: Agent plugin and widget proxy tests
+    needs: changes
+    if: needs.changes.outputs.node_tools == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Setup bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # ratchet:oven-sh/setup-bun@v2 # zizmor: ignore[cache-poisoning] test-only workflow; no deploy artifacts
+        with:
+          bun-version: "1.3.14"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      # Neither suite needs an install.
+      - name: Run agent plugin tests
+        run: bun test extensions/agent-plugin
+      - name: Run widget proxy tests
+        if: ${{ !cancelled() }}
+        working-directory: ./examples/widget-proxy
+        run: npm test
+
   mobile-checks:
     name: Mobile checks
     needs: changes
@@ -183,7 +215,7 @@ jobs:
   required:
     # Branch protection requires this check name.
     name: Jest Tests
-    needs: [changes, web-tests, widget-tests, mobile-checks]
+    needs: [changes, web-tests, widget-tests, node-tool-tests, mobile-checks]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
