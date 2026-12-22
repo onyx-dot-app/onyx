@@ -295,9 +295,7 @@ export function permissionsSyncStatusTag({
   const hasSucceeded =
     lastSynced !== null ||
     docSyncRun?.attempt.status === "success" ||
-    docSyncRun?.attempt.status === "completed_with_errors" ||
-    groupSyncRun?.attempt.status === "success" ||
-    groupSyncRun?.attempt.status === "completed_with_errors";
+    docSyncRun?.attempt.status === "completed_with_errors";
   if (hasSucceeded) {
     return TAGS.synced;
   }
