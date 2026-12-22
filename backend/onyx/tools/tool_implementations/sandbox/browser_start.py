@@ -73,5 +73,9 @@ class BrowserStart:
             # The call that follows starts the browser itself.
             pass
 
+    def wait(self, timeout: float) -> None:
+        """Wait for the warm-up to end, also when it ended early."""
+        self._future.result(timeout=timeout)
+
     def stop(self) -> None:
         self._stop.cancel()

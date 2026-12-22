@@ -1,4 +1,5 @@
 import json
+from contextlib import nullcontext
 from threading import Event, Thread
 from unittest.mock import MagicMock
 from uuid import uuid4
@@ -20,6 +21,7 @@ from onyx.server.features.sandbox.models import (
 )
 from onyx.tools.models import ToolCallException, ToolContext
 from onyx.tools.tool_implementations.sandbox import browser_tools
+from onyx.tools.tool_implementations.sandbox import turn as turn_module
 from onyx.tools.tool_implementations.sandbox.browser_tools import (
     BROWSER_RESULT_MAX_CHARS,
     BROWSER_TOOLS,
@@ -632,7 +634,7 @@ def test_a_checked_call_does_not_wait_for_a_blocked_warm_up(
     finally:
         release.set()
         assert turn.browser_start is not None
-        turn.browser_start._future.result(timeout=10)
+        turn.browser_start.wait(10)
 
 
 def test_a_call_does_not_wait_for_a_warm_up_that_looks_up_the_sandbox(
@@ -641,7 +643,7 @@ def test_a_call_does_not_wait_for_a_warm_up_that_looks_up_the_sandbox(
     sandbox = MagicMock(spec=HarnessSandbox)
     sandbox.browser_call.return_value = {"tab": {"id": "t1"}}
     turn = _real_turn(monkeypatch, sandbox)
-    ref = turn._ref
+    ref = turn.sandbox_ref()
     assert ref is not None
     looking = Event()
     release = Event()
@@ -668,7 +670,7 @@ def test_a_call_does_not_wait_for_a_warm_up_that_looks_up_the_sandbox(
     finally:
         release.set()
         assert turn.browser_start is not None
-        turn.browser_start._future.result(timeout=10)
+        turn.browser_start.wait(10)
 
 
 def test_a_turn_stopped_during_the_lookup_starts_no_browser(
@@ -676,7 +678,7 @@ def test_a_turn_stopped_during_the_lookup_starts_no_browser(
 ) -> None:
     sandbox = MagicMock(spec=HarnessSandbox)
     turn = _real_turn(monkeypatch, sandbox)
-    ref = turn._ref
+    ref = turn.sandbox_ref()
     assert ref is not None
     looking = Event()
     release = Event()
@@ -693,7 +695,7 @@ def test_a_turn_stopped_during_the_lookup_starts_no_browser(
     parent.cancel()
     release.set()
     assert turn.browser_start is not None
-    turn.browser_start._future.result(timeout=10)
+    turn.browser_start.wait(10)
     sandbox.browser_call.assert_not_called()
 
 
@@ -711,8 +713,12 @@ def _real_turn(monkeypatch: pytest.MonkeyPatch, sandbox: MagicMock) -> SandboxTu
         shell=SHELL_SHAPES[ToolFamily.OPENAI],
         takes_copy_generation=False,
     )
-    turn._ref = HarnessSandboxRef(
-        tenant_id="public", sandbox_id=uuid4(), session_id=uuid4()
+    sandbox_id = uuid4()
+    monkeypatch.setattr(
+        turn_module, "get_session_with_tenant", lambda **_kw: nullcontext(None)
+    )
+    monkeypatch.setattr(
+        turn_module, "get_or_create_sandbox", lambda *_args: MagicMock(id=sandbox_id)
     )
     return turn
 
@@ -745,7 +751,7 @@ def test_turn_end_does_not_wait_for_a_blocked_warm_up(
         if ending.ident is not None:
             ending.join(10)
         assert turn.browser_start is not None
-        turn.browser_start._future.result(timeout=10)
+        turn.browser_start.wait(10)
 
 
 def test_a_warm_up_only_turn_leaves_the_turn_mark_alone(
@@ -760,7 +766,7 @@ def test_a_warm_up_only_turn_leaves_the_turn_mark_alone(
         "Use the browser", CancellationSignal()
     )
     assert turn.browser_start is not None
-    turn.browser_start._future.result(timeout=10)
+    turn.browser_start.wait(10)
     turn.end()
     assert [c.args[1] for c in sandbox.browser_call.call_args_list] == ["site"]
     sandbox.begin_turn.assert_not_called()
@@ -794,7 +800,7 @@ def test_turn_end_does_not_wait_for_the_warm_up_lookup(
 ) -> None:
     sandbox = MagicMock(spec=HarnessSandbox)
     turn = _real_turn(monkeypatch, sandbox)
-    ref = turn._ref
+    ref = turn.sandbox_ref()
     looking = Event()
     release = Event()
 
@@ -804,7 +810,7 @@ def test_turn_end_does_not_wait_for_the_warm_up_lookup(
         assert ref is not None
         return ref
 
-    monkeypatch.setattr(turn, "_resolve", slow_lookup)
+    monkeypatch.setattr(turn, "sandbox_ref", slow_lookup)
     SandboxBrowser(turn, asks_sites=False).prepare_browser(
         "Use the browser", CancellationSignal()
     )
@@ -814,5 +820,5 @@ def test_turn_end_does_not_wait_for_the_warm_up_lookup(
     assert ended.wait(5)
     release.set()
     assert turn.browser_start is not None
-    turn.browser_start._future.result(timeout=10)
+    turn.browser_start.wait(10)
     sandbox.begin_turn.assert_not_called()
