@@ -360,6 +360,21 @@ describe("browser service", () => {
     assert.equal(result.expectedTextFound, true);
   });
 
+  test("a snapshot role or attribute does not count as the expected text", async () => {
+    const chat = newChat();
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/form` });
+    await ok(service.socketPath, chat, "evaluate", {
+      expression: `document.body.innerHTML = '<div role=alert>Check the address</div><button>Continue</button>'; true`,
+    });
+    for (const waitForText of ["alert", "ref="]) {
+      const result = await ok(service.socketPath, chat, "act", {
+        action: "press", key: "Tab", waitForText, timeoutMs: 1200,
+      });
+      assert.equal(result.observationStatus, "condition_timeout");
+      assert.equal(result.expectedTextFound, false);
+    }
+  });
+
   test("a failed observation keeps the completed action and does not repeat it", async () => {
     const chat = newChat();
     const opened = await ok(service.socketPath, chat, "open", { url: `${site.url}/form` });

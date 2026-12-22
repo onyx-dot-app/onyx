@@ -1136,6 +1136,15 @@ async function watchChange(tabId, deadline) {
   return handle;
 }
 
+/** The names and text of a snapshot's page tree, without its header, roles, attributes and properties. */
+const pageTreeText = (snapshot) =>
+  snapshot
+    .slice(snapshot.indexOf("\n\n") + 2)
+    .split("\n")
+    .filter((line) => !/^\s*- \//.test(line))
+    .map((line) => line.replace(/^\s*- [^\s:"]+/, "").replace(/\[[^\]]*\]/g, ""))
+    .join("\n");
+
 // ---- methods ----
 
 const optString = (params, key) => (typeof params[key] === "string" ? params[key] : undefined);
@@ -1192,8 +1201,7 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
       }
       const snapshot = await call(target, "snapshot", {}, observeHooks, observeBy);
       // A text wait reads innerText, which leaves out shadow roots; the page tree is what the agent gets.
-      const page = String(snapshot.text ?? "");
-      if (!timedOut || page.slice(page.indexOf("\n\n") + 2).includes(params.waitForText))
+      if (!timedOut || pageTreeText(String(snapshot.text ?? "")).includes(params.waitForText))
         return {
           ...reply,
           ...snapshot,

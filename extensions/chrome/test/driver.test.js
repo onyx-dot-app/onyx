@@ -430,3 +430,35 @@ test("expected text that only the snapshot shows counts as found", async (t) => 
   assert.equal(acted.observationStatus, "observed");
   assert.equal(acted.expectedTextFound, true);
 });
+
+test("a snapshot role or attribute does not count as the expected text", async (t) => {
+  const tabId = 12;
+  const url = "https://example.com";
+  globalThis.chrome = {
+    tabs: { get: async () => ({ id: tabId, url, status: "complete" }) },
+    debugger: {
+      attach: async () => {},
+      async sendCommand(_, method, params) {
+        if (method === "Runtime.evaluate" && params.expression.includes('"alert"')) return { result: { value: false } };
+        if (method === "Page.getFrameTree") return { frameTree: { frame: { id: "main", url } } };
+        if (method === "Page.createIsolatedWorld") return { executionContextId: 1 };
+        if (method === "Accessibility.getFullAXTree")
+          return { nodes: [{ nodeId: "1", role: { value: "alert" }, name: { value: "Check the address" }, backendDOMNodeId: 1 }] };
+        return { result: { value: true } };
+      },
+    },
+  };
+  t.after(() => {
+    forgetTab(tabId);
+    delete globalThis.chrome;
+  });
+  const grant = { current: tabId, tabs: [tabId], origins: [url], expires_at: Date.now() / 1000 + 60 };
+  const acted = await call(
+    grant,
+    "act",
+    { action: "press", key: "Tab", waitForText: "alert", timeoutMs: 1500 },
+    { setCurrent: async () => {} }
+  );
+  assert.match(acted.text, /alert/);
+  assert.equal(acted.observationStatus, "condition_timeout");
+});
