@@ -7,6 +7,7 @@ package browser
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -123,6 +124,8 @@ type running struct {
 	profile string
 	warm    bool
 	source  string
+	// token marks the copy of source that this adoption published.
+	token string
 }
 
 // adoptedFile, beside a blank-template profile, names the session profile
@@ -215,13 +218,14 @@ func (b *Browser) startLocked(ctx context.Context, profileDir string, env []stri
 		}
 		// A saved profile can arrive between placement and session restore.
 		if _, err := os.Lstat(profileDir); errors.Is(err, os.ErrNotExist) {
+			token := rand.Text()
 			// A restarted daemon reads this to save the profile it cannot track.
 			marker := filepath.Join(filepath.Dir(r.profile), adoptedFile)
-			if err := os.WriteFile(marker, []byte(profileDir), 0o600); err != nil {
+			if err := os.WriteFile(marker, []byte(profileDir+"\n"+token), 0o600); err != nil {
 				return false, fmt.Errorf("record the adopted profile: %w", err)
 			}
 			r.warm = false
-			r.source, r.profile = r.profile, profileDir
+			r.source, r.profile, r.token = r.profile, profileDir, token
 			return false, nil
 		}
 	}
@@ -304,7 +308,7 @@ func (b *Browser) stopLocked() error {
 // filesystems. Publish only a complete copy, as the browser user.
 // Keep the source for a later Stop if the disk was full.
 func (b *Browser) saveProfileLocked(r *running) error {
-	if err := b.copyProfile(r.source, r.profile); err != nil {
+	if err := b.copyProfile(r.source, r.profile, r.token); err != nil {
 		b.run = r
 		return err
 	}
@@ -313,30 +317,39 @@ func (b *Browser) saveProfileLocked(r *running) error {
 }
 
 // RecoverAdopted saves a blank-template profile that an earlier daemon
-// process adopted under dir and did not save.
+// process adopted under dir and did not save. A failed copy stays pending:
+// the next Start or Stop retries it and fails until it succeeds.
 func (b *Browser) RecoverAdopted(dir string) error {
-	dest, err := os.ReadFile(filepath.Join(dir, adoptedFile))
+	raw, err := os.ReadFile(filepath.Join(dir, adoptedFile))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
+	dest, token, ok := strings.Cut(string(raw), "\n")
+	if !ok || dest == "" || token == "" {
+		return fmt.Errorf("bad adoption record %q", raw)
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.copyProfile(filepath.Join(dir, "chrome"), string(dest))
+	return b.saveProfileLocked(&running{source: filepath.Join(dir, "chrome"), profile: dest, token: token})
 }
 
-func (b *Browser) copyProfile(source, dest string) error {
+func (b *Browser) copyProfile(source, dest, token string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
 	defer cancel()
+	// The token makes a retry after a published copy succeed, and never
+	// accepts an unrelated profile at dest.
 	cmd := exec.CommandContext(ctx, "/bin/sh", "-ec", `
+ if [ "$(cat "$2/.onyx-adoption" 2>/dev/null)" = "$3" ]; then rm -rf "$1" || true; exit 0; fi
  stage=$(mktemp -d "$2.tmp.XXXXXXXX")
  trap 'rm -rf "$stage"' EXIT
  cp -a "$1/." "$stage/"
+ printf %s "$3" >"$stage/.onyx-adoption"
  mv -Tn "$stage" "$2"
  test ! -d "$stage"
- rm -rf "$1" || true`, "save-browser", source, dest)
+ rm -rf "$1" || true`, "save-browser", source, dest, token)
 	cmd.Env = []string{"PATH=/usr/bin:/bin"}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: b.cfg.Credential}
 	if err := cmd.Run(); err != nil {

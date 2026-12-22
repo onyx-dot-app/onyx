@@ -952,7 +952,9 @@ const WATCH_OUTCOME = `(navigated => {
     }
     // Plain replacement text can be an intermediate screen with no busy marker.
     const quiet = !wasBusy && !alert && !field && !reported ? ${CHANGE_BUDGET_MS} : 250;
-    return !!candidate && performance.now() - since >= quiet;
+    const loading = typeof candidate === 'string' &&
+      candidate.split('\\n').some(line => /^(loading|processing|saving|please wait)[.… ]*$/i.test(line.trim()));
+    return !!candidate && !loading && performance.now() - since >= quiet;
   };
 })`;
 

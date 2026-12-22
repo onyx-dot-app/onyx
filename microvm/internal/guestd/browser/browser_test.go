@@ -312,3 +312,59 @@ func TestRestartedDaemonSavesTheAdoptedProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestProfileCopyRetryAcceptsOnlyItsOwnCopy(t *testing.T) {
+	b, _, profile := newFake(t, browsertest.ModeServe)
+	source := filepath.Join(t.TempDir(), "chrome")
+	if err := os.MkdirAll(source, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.copyProfile(source, profile, "first"); err != nil {
+		t.Fatal(err)
+	}
+	// The source is gone; a retry of the same copy still succeeds.
+	if err := b.copyProfile(source, profile, "first"); err != nil {
+		t.Fatalf("retry after a published copy: %v", err)
+	}
+	if err := os.MkdirAll(source, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.copyProfile(source, profile, "second"); err == nil {
+		t.Fatal("accepted a profile that another copy published")
+	}
+}
+
+func TestFailedRecoveryStaysPendingUntilStop(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	b, env, profile := newFake(t, browsertest.ModeServe)
+	dir := t.TempDir()
+	if err := b.Warm(t.Context(), filepath.Join(dir, "chrome"), env); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Start(t.Context(), profile, env, &Prep{}); err != nil {
+		t.Fatal(err)
+	}
+	restarted, _, _ := newFake(t, browsertest.ModeServe)
+	parent := filepath.Dir(profile)
+	if err := os.Chmod(parent, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(parent, 0o700) })
+	if err := restarted.RecoverAdopted(dir); err == nil {
+		t.Fatal("recovery reported a saved profile")
+	}
+	if _, err := restarted.Stop(); err == nil {
+		t.Fatal("stop dropped the pending profile")
+	}
+	if err := os.Chmod(parent, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := restarted.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(profile); err != nil {
+		t.Fatal(err)
+	}
+}

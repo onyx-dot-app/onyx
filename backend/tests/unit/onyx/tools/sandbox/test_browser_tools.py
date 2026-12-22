@@ -751,3 +751,14 @@ def test_a_call_after_the_turn_ended_still_runs(
     turn.end()
     turn.start_call()
     sandbox.begin_turn.assert_called_once()
+
+
+def test_a_cancelled_warm_up_does_not_fail_a_later_call() -> None:
+    # The root turn ended; a resumed call or a background agent still calls.
+    turn, sandbox = _turn({"tab": {"id": "t1"}})
+    ended = CancellationSignal()
+    ended.cancel()
+    browser = SandboxBrowser(turn, asks_sites=False)
+    BrowserOpenTool(browser).prepare_browser("Use the browser", ended)
+    browser.call("status", {}, call_key="call", timeout_seconds=10)
+    assert [c.args[1] for c in sandbox.browser_call.call_args_list] == ["status"]

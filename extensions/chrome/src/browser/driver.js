@@ -1158,7 +1158,7 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
       if (params.waitForText != null) {
         // Keep part of the action's budget for evidence when the text never appears.
         const remaining = deadline - Date.now();
-        const waitUntil = deadline - Math.min(2_000, Math.floor(remaining / 4));
+        const waitUntil = deadline - Math.min(500, Math.floor(remaining / 5));
         try {
           await call(
             target,
@@ -1172,7 +1172,14 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
           timedOut = true;
         }
       }
-      const snapshot = await call(target, "snapshot", {}, hooks, deadline);
+      // A page that stops answering must not turn the completed action into an error.
+      let timer;
+      const expired = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new OperationError("timeout", "")), Math.max(0, deadline - Date.now()));
+      });
+      const snapshot = await Promise.race([call(target, "snapshot", {}, hooks, deadline), expired]).finally(() =>
+        clearTimeout(timer)
+      );
       if (!timedOut) return { ...reply, ...snapshot };
       return {
         ...reply,

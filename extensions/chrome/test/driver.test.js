@@ -187,3 +187,35 @@ test("a text wait that expires still returns the page after the action", async (
   assert.equal(acted.expectedTextFound, false);
   assert.match(acted.text, /alert "Check the address"/);
 });
+
+test("an observation that never answers keeps the completed action", async (t) => {
+  const tabId = 5;
+  const url = "https://example.com";
+  globalThis.chrome = {
+    tabs: { get: async () => ({ id: tabId, url, status: "complete" }) },
+    debugger: {
+      attach: async () => {},
+      async sendCommand(_, method, params) {
+        if (method === "Accessibility.getFullAXTree") return new Promise(() => {});
+        if (method === "Runtime.evaluate" && params.expression === "document.readyState")
+          return { result: { value: "complete" } };
+        if (method === "Page.getFrameTree") return { frameTree: { frame: { id: "main", url } } };
+        if (method === "Page.createIsolatedWorld") return { executionContextId: 1 };
+        return { result: { value: true } };
+      },
+    },
+  };
+  t.after(() => {
+    forgetTab(tabId);
+    delete globalThis.chrome;
+  });
+  const grant = { current: tabId, tabs: [tabId], origins: [url], expires_at: Date.now() / 1000 + 60 };
+  const acted = await call(
+    grant,
+    "act",
+    { action: "press", key: "Enter", observe: true, timeoutMs: 1500 },
+    { setCurrent: async () => {} }
+  );
+  assert.equal(acted.text, undefined);
+  assert.match(acted.observationError, /completed/);
+});

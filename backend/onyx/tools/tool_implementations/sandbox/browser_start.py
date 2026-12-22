@@ -4,6 +4,7 @@ import re
 from typing import TYPE_CHECKING
 
 from onyx.llm.cancellation import (
+    AgentCancelled,
     CancellationSignal,
     cancellation_scope,
     current_cancellation,
@@ -40,15 +41,17 @@ class BrowserStart:
         )
 
     def _prepare(self, turn: "SandboxTurn", parent: CancellationSignal) -> None:
+        # A stopped warm-up ends quietly: a resumed call or a background agent
+        # can still join it and then start the browser itself.
         with parent.on_cancel(self._stop.cancel), cancellation_scope(self._stop):
-            self._stop.check()
             try:
+                self._stop.check()
                 # The site's normal sign-in check also starts the VM and Chrome.
                 turn.sandbox.browser_call(
                     turn.start_warm_up_call(), "site", {}, timeout_seconds=15
                 )
-            except Exception:
-                logger.debug("Browser warm-up failed", exc_info=True)
+            except (Exception, AgentCancelled):
+                logger.debug("Browser warm-up ended early", exc_info=True)
 
     def join(self) -> None:
         """Let the warm-up finish before a browser call uses the same VM."""

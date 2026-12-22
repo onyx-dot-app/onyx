@@ -1065,7 +1065,7 @@ export class BrowserService {
       };
       return { ...completed, ...snapshot, observationStatus: "observed", ...(text === undefined ? {} : { expectedTextFound: true }) };
     } catch {
-      gate.checked();
+      // Keep the completed write even if a takeover now refuses the page.
       return {
         ...completed, observationStatus: "unavailable",
         observationError: "Action completed. Read the page with browser_snapshot. Do not repeat a write to get confirmation.",

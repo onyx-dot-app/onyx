@@ -283,6 +283,7 @@ describe("browser service", () => {
     ["unmarked placeholder", "main.textContent = 'Intermediate step'"],
     ["multi stage", "main.innerHTML = '<p aria-busy=true>One</p>'; setTimeout(() => main.innerHTML = '<progress></progress>', 400)"],
     ["busy", "main.innerHTML = '<p aria-busy=true>Stage one</p>'"],
+    ["loading alert", "main.innerHTML = '<div role=alert>Saving...</div>'"],
     ["progress", "main.innerHTML = '<progress></progress>'"],
     ["background activity", "document.querySelector('aside').textContent = 'Weather updated'"],
     ["pending fetch", `main.textContent = "Stage two";

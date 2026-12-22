@@ -77,6 +77,8 @@ class SandboxTurn:
         self._copy_vm_chat_files = copy_vm_chat_files
         self.shell = shell
         self._lock = threading.Lock()
+        # Orders a warm-up's turn mark before `end` clears the mark.
+        self._warm_up_lock = threading.Lock()
         self.browser_start: BrowserStart | None = None
         self._called = False
         self._ended = False
@@ -142,10 +144,11 @@ class SandboxTurn:
         """`start_call` for the browser warm-up, which must not renew the
         mark after `end`. Calls that resume after an approval, and background
         agents, still call after `end`."""
-        with self._lock:
-            if self._ended:
-                raise RuntimeError("The turn ended before the browser warm-up")
-        return self.start_call()
+        with self._warm_up_lock:
+            with self._lock:
+                if self._ended:
+                    raise RuntimeError("The turn ended before the browser warm-up")
+            return self.start_call()
 
     def start_call(self) -> HarnessSandboxRef:
         """The sandbox reference for one call, with the turn mark renewed.
@@ -188,8 +191,8 @@ class SandboxTurn:
         """End the turn if a call started one. Never raises."""
         if self.browser_start is not None:
             self.browser_start.stop()
-        with self._lock:
-            # A warm-up that has not taken the turn yet must not renew its mark.
+        # A warm-up that has not taken the turn yet must not renew its mark.
+        with self._warm_up_lock, self._lock:
             self._ended = True
             ref = self._ref if self._called else None
         if ref is None:
