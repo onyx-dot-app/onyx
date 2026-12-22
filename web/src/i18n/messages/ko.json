@@ -8029,7 +8029,8 @@
         "tooltip": "리디렉션 URI 복사"
       },
       "deleteProvider": {
-        "tooltip": "삭제"
+        "tooltip": "삭제",
+        "enabledTooltip": "삭제하기 전에 이 공급자를 끄세요."
       },
       "editProvider": {
         "tooltip": "편집"
@@ -8140,6 +8141,19 @@
             "nameRequired": "이름은 필수 항목입니다",
             "providerTypeRequired": "공급자 유형은 필수 항목입니다"
           }
+        },
+        "disableProvider": {
+          "title": "*{name}* 끄기",
+          "submit": {
+            "label": "끄기"
+          },
+          "noneStranded": "로그인하지 못하게 되는 사용자가 없습니다. 이 공급자의 모든 사용자에게 다른 로그인 방법이 있습니다.",
+          "stranded": {
+            "title": "{count, plural, other {사용자 #명이 로그인하지 못하게 됩니다}}",
+            "description": "이 공급자는 해당 사용자의 유일한 로그인 방법입니다. 다시 켤 때까지 더 이상 로그인할 수 없습니다.",
+            "more": "{count, plural, other {외 #명}}",
+            "emailColumn": "이메일"
+          }
         }
       },
       "page": {
@@ -8227,7 +8241,7 @@
       "search": {
         "item": "제공자"
       },
-      "lastSignInTooltip": "비밀번호 로그인이 꺼져 있고, 활성화된 공급자는 이것뿐입니다. 먼저 보안 및 강화에서 비밀번호 로그인을 켜세요."
+      "lastSignInTooltip": "비밀번호 로그인이 꺼져 있고, 활성화된 공급자는 이것뿐입니다. 먼저 [보안 및 강화](/admin/security)에서 비밀번호 로그인을 켜세요."
     },
     "standardAnswers": {
       "categoryBubble": {

@@ -8029,7 +8029,8 @@
         "tooltip": "Copiar URI de redirecionamento"
       },
       "deleteProvider": {
-        "tooltip": "Excluir"
+        "tooltip": "Excluir",
+        "enabledTooltip": "Desative este provedor antes de excluí-lo."
       },
       "editProvider": {
         "tooltip": "Editar"
@@ -8140,6 +8141,19 @@
             "nameRequired": "O nome é obrigatório",
             "providerTypeRequired": "O tipo de provedor é obrigatório"
           }
+        },
+        "disableProvider": {
+          "title": "Desativar *{name}*",
+          "submit": {
+            "label": "Desativar"
+          },
+          "noneStranded": "Nenhum usuário ficará bloqueado. Cada usuário deste provedor tem outra forma de entrar.",
+          "stranded": {
+            "title": "{count, plural, one {# usuário ficará bloqueado} other {# usuários ficarão bloqueados}}",
+            "description": "Este provedor é a única forma de eles entrarem. Eles não poderão mais entrar até que você o ative de novo.",
+            "more": "{count, plural, one {e mais # usuário} other {e mais # usuários}}",
+            "emailColumn": "E-mail"
+          }
         }
       },
       "page": {
@@ -8227,7 +8241,7 @@
       "search": {
         "item": "provedores"
       },
-      "lastSignInTooltip": "O login por senha está desativado e este é o único provedor ativado. Ative primeiro o login por senha em Segurança e proteção."
+      "lastSignInTooltip": "O login por senha está desativado e este é o único provedor ativado. Ative primeiro o login por senha em [Segurança e proteção](/admin/security)."
     },
     "standardAnswers": {
       "categoryBubble": {

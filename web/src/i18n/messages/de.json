@@ -8029,7 +8029,8 @@
         "tooltip": "Weiterleitungs-URI kopieren"
       },
       "deleteProvider": {
-        "tooltip": "Löschen"
+        "tooltip": "Löschen",
+        "enabledTooltip": "Deaktivieren Sie diesen Anbieter, bevor Sie ihn löschen."
       },
       "editProvider": {
         "tooltip": "Bearbeiten"
@@ -8140,6 +8141,19 @@
             "nameRequired": "Der Name ist erforderlich",
             "providerTypeRequired": "Der Anbietertyp ist erforderlich"
           }
+        },
+        "disableProvider": {
+          "title": "*{name}* deaktivieren",
+          "submit": {
+            "label": "Deaktivieren"
+          },
+          "noneStranded": "Kein Benutzer wird ausgesperrt. Jeder Benutzer dieses Anbieters hat eine andere Anmeldemöglichkeit.",
+          "stranded": {
+            "title": "{count, plural, one {# Benutzer wird ausgesperrt} other {# Benutzer werden ausgesperrt}}",
+            "description": "Dieser Anbieter ist ihre einzige Anmeldemöglichkeit. Sie können sich nicht mehr anmelden, bis Sie ihn wieder aktivieren.",
+            "more": "{count, plural, one {und # weiterer Benutzer} other {und # weitere Benutzer}}",
+            "emailColumn": "E-Mail"
+          }
         }
       },
       "page": {
@@ -8227,7 +8241,7 @@
       "search": {
         "item": "Anbieter"
       },
-      "lastSignInTooltip": "Die Passwortanmeldung ist deaktiviert, und dies ist der einzige aktivierte Anbieter. Aktivieren Sie zuerst die Passwortanmeldung unter „Sicherheit & Härtung“."
+      "lastSignInTooltip": "Die Passwortanmeldung ist deaktiviert, und dies ist der einzige aktivierte Anbieter. Aktivieren Sie zuerst die Passwortanmeldung unter [Sicherheit & Härtung](/admin/security)."
     },
     "standardAnswers": {
       "categoryBubble": {

@@ -8029,7 +8029,8 @@
         "tooltip": "リダイレクト URI をコピー"
       },
       "deleteProvider": {
-        "tooltip": "削除"
+        "tooltip": "削除",
+        "enabledTooltip": "削除する前に、このプロバイダーをオフにしてください。"
       },
       "editProvider": {
         "tooltip": "編集"
@@ -8140,6 +8141,19 @@
             "nameRequired": "名前は必須です",
             "providerTypeRequired": "プロバイダーの種類は必須です"
           }
+        },
+        "disableProvider": {
+          "title": "*{name}* をオフにする",
+          "submit": {
+            "label": "オフにする"
+          },
+          "noneStranded": "取り残されるユーザーはいません。このプロバイダーの各ユーザーには、別のサインイン方法があります。",
+          "stranded": {
+            "title": "{count, plural, other {# 人のユーザーが取り残されます}}",
+            "description": "このプロバイダーは、これらのユーザーの唯一のサインイン方法です。再びオンにするまで、サインインできなくなります。",
+            "more": "{count, plural, other {ほか # 人}}",
+            "emailColumn": "メール"
+          }
         }
       },
       "page": {
@@ -8227,7 +8241,7 @@
       "search": {
         "item": "プロバイダー"
       },
-      "lastSignInTooltip": "パスワードログインがオフで、有効なプロバイダーはこれだけです。先に「セキュリティと堅牢化」でパスワードログインをオンにしてください。"
+      "lastSignInTooltip": "パスワードログインがオフで、有効なプロバイダーはこれだけです。先に[セキュリティと堅牢化](/admin/security)でパスワードログインをオンにしてください。"
     },
     "standardAnswers": {
       "categoryBubble": {

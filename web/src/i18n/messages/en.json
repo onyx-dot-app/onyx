@@ -8029,7 +8029,8 @@
         "tooltip": "Copy redirect URI"
       },
       "deleteProvider": {
-        "tooltip": "Delete"
+        "tooltip": "Delete",
+        "enabledTooltip": "Turn this provider off before you delete it."
       },
       "editProvider": {
         "tooltip": "Edit"
@@ -8140,6 +8141,19 @@
             "nameRequired": "Name is required",
             "providerTypeRequired": "Provider type is required"
           }
+        },
+        "disableProvider": {
+          "title": "Turn Off *{name}*",
+          "submit": {
+            "label": "Turn Off"
+          },
+          "noneStranded": "No users will be stranded. Each user of this provider has another way to sign in.",
+          "stranded": {
+            "title": "{count, plural, one {# user will be stranded} other {# users will be stranded}}",
+            "description": "This provider is their only way to sign in. They will not be able to sign in anymore until you turn it on again.",
+            "more": "{count, plural, one {and # more user} other {and # more users}}",
+            "emailColumn": "Email"
+          }
         }
       },
       "page": {
@@ -8227,7 +8241,7 @@
       "search": {
         "item": "providers"
       },
-      "lastSignInTooltip": "Password login is off, and this is the only enabled provider. Turn on password login in Security & Hardening first."
+      "lastSignInTooltip": "Password login is off, and this is the only enabled provider. Turn on password login in [Security & Hardening](/admin/security) first."
     },
     "standardAnswers": {
       "categoryBubble": {

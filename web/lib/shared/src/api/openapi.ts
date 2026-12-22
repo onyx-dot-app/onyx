@@ -5848,7 +5848,8 @@ export interface paths {
         /**
          * Sso Provider Handoff Endpoint
          * @description Who a delete would unlink, so the admin can open the renamed-account
-         *     claim window before those users sign in through another provider.
+         *     claim window before those users sign in through another provider, and who
+         *     cannot sign in while the provider is off or gone.
          */
         get: operations["sso_provider_handoff_endpoint"];
         put?: never;
@@ -23395,6 +23396,10 @@ export interface components {
             linked_users: number;
             /** Renamed Users */
             renamed_users: number;
+            /** Stranded Users */
+            stranded_users: number;
+            /** Stranded User Emails */
+            stranded_user_emails: string[];
         };
         /** SSOProviderOption */
         SSOProviderOption: {

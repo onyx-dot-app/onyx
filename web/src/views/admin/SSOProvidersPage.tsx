@@ -10,13 +10,22 @@ import {
   MessageCard,
   InputSwitch,
   SelectCard,
+  Table,
+  type TableColumn,
   Text,
   useCreateModal,
 } from "@opal/components";
 import { Hoverable } from "@opal/core";
+import { LineLoader } from "@opal/loaders";
 import { useSearchableGrid } from "@opal/hooks";
 import { GridSearchInput, SearchableListBody } from "@/lib/common/components";
-import { SvgPlus, SvgSettings, SvgTrash } from "@opal/icons";
+import {
+  SvgAlertTriangle,
+  SvgPlus,
+  SvgSettings,
+  SvgTrash,
+  SvgUser,
+} from "@opal/icons";
 import {
   ConfirmationModalLayout,
   ContentAction,
@@ -35,7 +44,7 @@ import type { SSOProviderResponse } from "@/lib/sso/types";
 import { tierAtLeast } from "@/lib/tiers/utils";
 import {
   useSSOProviderHandoff,
-  useSSOProviderLocks,
+  useSSOProviderEnabledLock,
   useSSOProviders,
 } from "@/lib/sso/hooks";
 import { deleteSSOProvider, setSSOProviderEnabled } from "@/lib/sso/svc";
@@ -96,30 +105,158 @@ interface SSOProviderCardProps {
   provider: SSOProviderResponse;
 }
 
-/** One provider: its switch, its settings modal and its delete confirmation. */
+interface StrandedUserRow {
+  email: string;
+}
+
+interface SSOProviderUsersProps {
+  provider: SSOProviderResponse;
+}
+
+/**
+ * The users a provider strands when it is turned off, for the confirmation's
+ * body: it is their only enabled provider, so they cannot sign in.
+ * Rendered only while its modal is open, so it fetches on open.
+ */
+function SSOProviderStrandedUsers({ provider }: SSOProviderUsersProps) {
+  const t = useTranslations("admin.ssoProviders.modals.disableProvider");
+  const tCounts = useTranslations("admin.ssoProviders.modals.deleteProvider");
+  const { data: handoff, error } = useSSOProviderHandoff(provider.id);
+
+  if (error) {
+    return (
+      <MessageCard
+        outerPadding={1}
+        innerPadding={1}
+        variant="error"
+        title={tCounts("countsError")}
+      />
+    );
+  }
+  if (!handoff) {
+    return (
+      <InputPadder>
+        <LineLoader lines={2} width="2/3" />
+      </InputPadder>
+    );
+  }
+  if (handoff.stranded_users === 0) {
+    return (
+      <InputPadder>
+        <Text as="p" color="text-03">
+          {t("noneStranded")}
+        </Text>
+      </InputPadder>
+    );
+  }
+  const unlisted = handoff.stranded_users - handoff.stranded_user_emails.length;
+  const columns: TableColumn<StrandedUserRow>[] = [
+    { kind: "qualifier", content: "icon", icon: () => SvgUser },
+    {
+      kind: "data",
+      field: "email",
+      title: t("stranded.emailColumn"),
+      truncate: true,
+    },
+  ];
+  return (
+    <Section gap={2} alignItems="stretch" height="fit">
+      <MessageCard
+        outerPadding={1}
+        innerPadding={1}
+        variant="warning"
+        title={t("stranded.title", { count: handoff.stranded_users })}
+        description={t("stranded.description")}
+      />
+      <Table
+        label={t("stranded.emailColumn")}
+        items={handoff.stranded_user_emails.map((email) => ({ email }))}
+        columns={columns}
+        getRowId={(row) => row.email}
+        pageSize={false}
+        size={2.25}
+        height="12rem"
+      />
+      {unlisted > 0 && (
+        <InputPadder>
+          <Text as="p" color="text-03">
+            {t("stranded.more", { count: unlisted })}
+          </Text>
+        </InputPadder>
+      )}
+    </Section>
+  );
+}
+
+/**
+ * How many users signed in with a provider, for the delete confirmation's body.
+ * Rendered only while its modal is open, so it fetches on open.
+ */
+function SSOProviderUserCounts({ provider }: SSOProviderUsersProps) {
+  const t = useTranslations("admin.ssoProviders.modals.deleteProvider");
+  const { data: handoff, error } = useSSOProviderHandoff(provider.id);
+  const renamedUsers = handoff?.renamed_users ?? 0;
+
+  if (error) {
+    return (
+      <MessageCard
+        outerPadding={1}
+        innerPadding={1}
+        variant="error"
+        title={t("countsError")}
+      />
+    );
+  }
+  return (
+    <>
+      <Card color="background-tint-00" border="none" padding={2}>
+        <Section gap={3} alignItems="stretch" height="fit">
+          <KeyValue
+            label={t("usersLabel")}
+            value={String(handoff?.linked_users ?? "")}
+            loading={!handoff}
+          />
+          {renamedUsers > 0 && (
+            <KeyValue label={t("renamedLabel")} value={String(renamedUsers)} />
+          )}
+        </Section>
+      </Card>
+      {renamedUsers > 0 && (
+        <InputPadder>
+          <Text as="p" color="text-03">
+            {t("renamedUsers", { count: renamedUsers })}
+          </Text>
+        </InputPadder>
+      )}
+    </>
+  );
+}
+
+/** One provider: its switch, its settings modal and its confirmations. */
 function SSOProviderCard({ provider }: SSOProviderCardProps) {
   const t = useTranslations("admin.ssoProviders");
   const { mutate } = useSSOProviders();
   const editModal = useCreateModal();
   const deleteModal = useCreateModal();
+  // Warns before the switch turns the provider off.
+  const disableModal = useCreateModal();
   // The switch shows the value being saved at once, and goes back if the
   // save fails. `null` when no save runs.
   const [savingEnabled, setSavingEnabled] = useState<boolean | null>(null);
   const [deleting, setDeleting] = useState(false);
   const isPending = savingEnabled !== null || deleting;
-  // The counts for the delete confirmation, fetched only while it is open.
-  const {
-    data: handoff,
-    error: handoffError,
-    isLoading: handoffLoading,
-  } = useSSOProviderHandoff(deleteModal.isOpen ? provider.id : null);
-  const { enabledLock, deleteLock } = useSSOProviderLocks(provider);
+  // Delete waits for the counts, fetched only while its confirmation is open.
+  const { data: handoff, error: handoffError } = useSSOProviderHandoff(
+    deleteModal.isOpen ? provider.id : null
+  );
+  const enabledLock = useSSOProviderEnabledLock(provider);
   const lockTooltips = {
-    lastSignIn: t("lastSignInTooltip"),
+    lastSignIn: markdown(t("lastSignInTooltip")),
     tier: t("addProvider.gatedTooltip"),
   };
   // The card keeps its hover look while one of its modals is open.
-  const modalOpen = editModal.isOpen || deleteModal.isOpen;
+  const modalOpen =
+    editModal.isOpen || deleteModal.isOpen || disableModal.isOpen;
 
   function showError(error: unknown) {
     toast.error(
@@ -209,41 +346,35 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
               </Text>
             </Section>
           </InputPadder>
-          {handoffError ? (
-            <InputPadder>
-              <MessageCard
-                variant="error"
-                title={t("modals.deleteProvider.countsError")}
-              />
-            </InputPadder>
-          ) : (
-            <Card color="background-tint-00" border="none" padding={2}>
-              <Section gap={3} alignItems="stretch" height="fit">
-                <KeyValue
-                  label={t("modals.deleteProvider.usersLabel")}
-                  value={String(handoff?.linked_users ?? "")}
-                  loading={!handoff}
-                />
-                {handoff && handoff.renamed_users > 0 && (
-                  <KeyValue
-                    label={t("modals.deleteProvider.renamedLabel")}
-                    value={String(handoff.renamed_users)}
-                  />
-                )}
-              </Section>
-            </Card>
-          )}
-          {handoff && handoff.renamed_users > 0 && (
-            <InputPadder>
-              <Text as="p" color="text-03">
-                {t("modals.deleteProvider.renamedUsers", {
-                  count: handoff.renamed_users,
-                })}
-              </Text>
-            </InputPadder>
-          )}
+          <SSOProviderUserCounts provider={provider} />
         </ConfirmationModalLayout>
       </deleteModal.Provider>
+
+      <disableModal.Provider>
+        <ConfirmationModalLayout
+          padding={2}
+          gap={0}
+          icon={SvgAlertTriangle}
+          title={markdown(
+            t("modals.disableProvider.title", {
+              name: escapeMarkdown(provider.display_name),
+            })
+          )}
+          submit={
+            <Button
+              variant="danger"
+              onClick={() => {
+                disableModal.toggle(false);
+                void handleEnabledChange(false);
+              }}
+            >
+              {t("modals.disableProvider.submit.label")}
+            </Button>
+          }
+        >
+          <SSOProviderStrandedUsers provider={provider} />
+        </ConfirmationModalLayout>
+      </disableModal.Provider>
 
       <Hoverable.Root
         group="SSOProviderCard"
@@ -304,7 +435,10 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
                     }
                     onClick={(event) => event.stopPropagation()}
                     onCheckedChange={(enabled) => {
-                      void handleEnabledChange(enabled);
+                      // Turning off needs a confirmation: users lose this
+                      // way to sign in.
+                      if (enabled) void handleEnabledChange(true);
+                      else disableModal.toggle(true);
                     }}
                   />
                 </Section>
@@ -322,12 +456,14 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
                     <Button
                       icon={SvgTrash}
                       prominence="tertiary"
+                      // An enabled provider cannot be deleted: turn it off
+                      // first.
                       tooltip={
-                        deleteLock
-                          ? lockTooltips[deleteLock]
+                        provider.enabled
+                          ? t("deleteProvider.enabledTooltip")
                           : t("deleteProvider.tooltip")
                       }
-                      disabled={isPending || deleteLock !== null}
+                      disabled={isPending || provider.enabled}
                       onClick={(event) => {
                         event.stopPropagation();
                         deleteModal.toggle(true);

@@ -8029,7 +8029,8 @@
         "tooltip": "复制重定向 URI"
       },
       "deleteProvider": {
-        "tooltip": "删除"
+        "tooltip": "删除",
+        "enabledTooltip": "请先关闭此提供商，再将其删除。"
       },
       "editProvider": {
         "tooltip": "编辑"
@@ -8140,6 +8141,19 @@
             "nameRequired": "名称为必填项",
             "providerTypeRequired": "提供商类型为必填项"
           }
+        },
+        "disableProvider": {
+          "title": "关闭 *{name}*",
+          "submit": {
+            "label": "关闭"
+          },
+          "noneStranded": "不会有用户被困。此提供商的每位用户都有其他登录方式。",
+          "stranded": {
+            "title": "{count, plural, other {# 位用户将被困}}",
+            "description": "此提供商是他们唯一的登录方式。在您重新开启之前，他们将无法再登录。",
+            "more": "{count, plural, other {另有 # 位用户}}",
+            "emailColumn": "电子邮件"
+          }
         }
       },
       "page": {
@@ -8227,7 +8241,7 @@
       "search": {
         "item": "提供商"
       },
-      "lastSignInTooltip": "密码登录已关闭，且这是唯一启用的提供商。请先在“安全与加固”中开启密码登录。"
+      "lastSignInTooltip": "密码登录已关闭，且这是唯一启用的提供商。请先在[安全与加固](/admin/security)中开启密码登录。"
     },
     "standardAnswers": {
       "categoryBubble": {

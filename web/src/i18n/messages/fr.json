@@ -8029,7 +8029,8 @@
         "tooltip": "Copier l'URI de redirection"
       },
       "deleteProvider": {
-        "tooltip": "Supprimer"
+        "tooltip": "Supprimer",
+        "enabledTooltip": "Désactivez ce fournisseur avant de le supprimer."
       },
       "editProvider": {
         "tooltip": "Modifier"
@@ -8140,6 +8141,19 @@
             "nameRequired": "Le nom est obligatoire",
             "providerTypeRequired": "Le type de fournisseur est obligatoire"
           }
+        },
+        "disableProvider": {
+          "title": "Désactiver *{name}*",
+          "submit": {
+            "label": "Désactiver"
+          },
+          "noneStranded": "Aucun utilisateur ne sera bloqué. Chaque utilisateur de ce fournisseur a un autre moyen de se connecter.",
+          "stranded": {
+            "title": "{count, plural, one {# utilisateur sera bloqué} other {# utilisateurs seront bloqués}}",
+            "description": "Ce fournisseur est leur seul moyen de se connecter. Ils ne pourront plus se connecter tant que vous ne l'aurez pas réactivé.",
+            "more": "{count, plural, one {et # autre utilisateur} other {et # autres utilisateurs}}",
+            "emailColumn": "E-mail"
+          }
         }
       },
       "page": {
@@ -8227,7 +8241,7 @@
       "search": {
         "item": "fournisseurs"
       },
-      "lastSignInTooltip": "La connexion par mot de passe est désactivée et ce fournisseur est le seul activé. Activez d'abord la connexion par mot de passe dans Sécurité et renforcement."
+      "lastSignInTooltip": "La connexion par mot de passe est désactivée et ce fournisseur est le seul activé. Activez d'abord la connexion par mot de passe dans [Sécurité et renforcement](/admin/security)."
     },
     "standardAnswers": {
       "categoryBubble": {

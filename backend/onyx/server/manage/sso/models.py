@@ -52,6 +52,10 @@ class SSODomainRecordsRequest(BaseModel):
 class SSOProviderHandoffResponse(BaseModel):
     linked_users: int
     renamed_users: int
+    # Users who cannot sign in when the provider is off or gone: it is their
+    # only enabled provider. The emails are the first of them, in order.
+    stranded_users: int
+    stranded_user_emails: list[str]
 
 
 class SSOProviderRedirectUriTemplatesResponse(BaseModel):

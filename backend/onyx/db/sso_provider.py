@@ -338,6 +338,48 @@ def count_sso_provider_links(db_session: Session, name: str) -> SSOProviderLinkC
     return SSOProviderLinkCounts(linked_users=linked, renamed_users=renamed)
 
 
+# A confirmation modal lists these, so the response stays small.
+STRANDED_USER_EMAIL_LIMIT = 200
+
+
+class SSOProviderStrandedUsers(BaseModel):
+    total: int
+    # The first STRANDED_USER_EMAIL_LIMIT emails, in alphabetical order.
+    emails: list[str]
+
+
+def fetch_sso_provider_stranded_users(
+    db_session: Session, name: str
+) -> SSOProviderStrandedUsers:
+    """Active users who cannot sign in when this provider is off or gone: they
+    are linked to it and to no other enabled provider. A user with a provider
+    link has no password (see User.password_configured)."""
+    links = OAuthAccount.__table__.c
+    other_enabled_names = select(SSOProvider.name).where(
+        SSOProvider.enabled.is_(True), SSOProvider.name != name
+    )
+    other_link_user_ids = select(links.user_id).where(
+        links.oauth_name.in_(other_enabled_names)
+    )
+    user_columns = User.__table__.c
+    stranded = (
+        select(user_columns.email)
+        .where(
+            user_columns.is_active.is_(True),
+            user_columns.id.in_(select(links.user_id).where(links.oauth_name == name)),
+            user_columns.id.not_in(other_link_user_ids),
+        )
+        .distinct()
+    )
+    total = db_session.execute(
+        select(func.count()).select_from(stranded.subquery())
+    ).scalar_one()
+    emails = db_session.scalars(
+        stranded.order_by(user_columns.email).limit(STRANDED_USER_EMAIL_LIMIT)
+    ).all()
+    return SSOProviderStrandedUsers(total=total, emails=list(emails))
+
+
 async def lock_sso_provider_for_share(
     db_session: AsyncSession, provider_id: int
 ) -> bool:

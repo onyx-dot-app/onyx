@@ -76,26 +76,19 @@ export function useSSOProviderHandoff(providerId: number | null) {
   );
 }
 
-/** Why the backend refuses a change to a provider. */
+/** Why the backend refuses to flip a provider's enabled switch. */
 export type SSOProviderLock = "lastSignIn" | "tier";
 
-interface SSOProviderLocks {
-  /** Set when the backend refuses to flip the provider's enabled switch. */
-  enabledLock: SSOProviderLock | null;
-  /** Set when the backend refuses to delete the provider. */
-  deleteLock: SSOProviderLock | null;
-}
-
 /**
- * The backend's rules for one provider, so its controls can show as disabled
- * before a click. Mirrors `_reject_removing_last_sign_in` and
+ * The backend's rule for one provider's enabled switch, so the switch can show
+ * as disabled before a click. `null` when the switch is free. Mirrors `_reject_removing_last_sign_in` and
  * `_require_enterprise_tier_for_additional_enabled_provider` in
  * backend/onyx/server/manage/sso/api.py. Nothing is locked until the data
  * loads; the backend still checks each request.
  */
-export function useSSOProviderLocks(
+export function useSSOProviderEnabledLock(
   provider: SSOProviderResponse
-): SSOProviderLocks {
+): SSOProviderLock | null {
   const settings = useSettings();
   const { data: providers } = useSSOProviders();
   const { data: security } = useSWR<
@@ -117,8 +110,5 @@ export function useSSOProviderLocks(
     otherEnabled &&
     !tierAtLeast(settings?.tier, Tier.ENTERPRISE);
 
-  return {
-    enabledLock: lastSignIn ? "lastSignIn" : tierBlocksEnable ? "tier" : null,
-    deleteLock: lastSignIn ? "lastSignIn" : null,
-  };
+  return lastSignIn ? "lastSignIn" : tierBlocksEnable ? "tier" : null;
 }

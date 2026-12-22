@@ -8029,7 +8029,8 @@
         "tooltip": "Copiar el URI de redirección"
       },
       "deleteProvider": {
-        "tooltip": "Eliminar"
+        "tooltip": "Eliminar",
+        "enabledTooltip": "Desactive este proveedor antes de eliminarlo."
       },
       "editProvider": {
         "tooltip": "Editar"
@@ -8140,6 +8141,19 @@
             "nameRequired": "El nombre es obligatorio",
             "providerTypeRequired": "El tipo de proveedor es obligatorio"
           }
+        },
+        "disableProvider": {
+          "title": "Desactivar *{name}*",
+          "submit": {
+            "label": "Desactivar"
+          },
+          "noneStranded": "Ningún usuario quedará bloqueado. Cada usuario de este proveedor tiene otra forma de iniciar sesión.",
+          "stranded": {
+            "title": "{count, plural, one {# usuario quedará bloqueado} other {# usuarios quedarán bloqueados}}",
+            "description": "Este proveedor es su única forma de iniciar sesión. Ya no podrán iniciar sesión hasta que lo active de nuevo.",
+            "more": "{count, plural, one {y # usuario más} other {y # usuarios más}}",
+            "emailColumn": "Correo electrónico"
+          }
         }
       },
       "page": {
@@ -8227,7 +8241,7 @@
       "search": {
         "item": "proveedores"
       },
-      "lastSignInTooltip": "El inicio de sesión con contraseña está desactivado y este es el único proveedor habilitado. Active primero el inicio de sesión con contraseña en Seguridad y protección."
+      "lastSignInTooltip": "El inicio de sesión con contraseña está desactivado y este es el único proveedor habilitado. Active primero el inicio de sesión con contraseña en [Seguridad y protección](/admin/security)."
     },
     "standardAnswers": {
       "categoryBubble": {

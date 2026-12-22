@@ -25,6 +25,8 @@ from onyx.db.sso_provider import (
     create_sso_provider,
     delete_sso_provider_links__no_commit,
     delete_sso_provider_row__no_commit,
+    fetch_sso_provider_stranded_users,
+    set_sso_provider_enabled,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -260,3 +262,29 @@ async def test_provider_deleted_after_link_commit_cannot_accept_invitation(
     finally:
         SESSION_TENANT_OVERRIDE_CONTEXTVAR.reset(token)
         _cleanup(db_session, [user], [name])
+
+
+@pytest.mark.usefixtures("tenant_context")
+def test_stranded_users_have_no_other_enabled_provider(db_session: Session) -> None:
+    provider = _create_provider(db_session, "only-idp")
+    other = _create_provider(db_session, "other-idp")
+    name, other_name = provider.name, other.name
+    only_here: User = create_test_user(db_session, "sso_stranded_only")
+    also_there: User = create_test_user(db_session, "sso_stranded_both")
+    elsewhere: User = create_test_user(db_session, "sso_stranded_elsewhere")
+    _attach_link(db_session, only_here, name)
+    _attach_link(db_session, also_there, name)
+    _attach_link(db_session, also_there, other_name)
+    _attach_link(db_session, elsewhere, other_name)
+    try:
+        stranded = fetch_sso_provider_stranded_users(db_session, name)
+        assert stranded.total == 1
+        assert stranded.emails == [only_here.email]
+
+        # A provider that is off is no way in, so its users count too.
+        set_sso_provider_enabled(db_session, other.id, False)
+        stranded = fetch_sso_provider_stranded_users(db_session, name)
+        assert stranded.total == 2
+        assert stranded.emails == sorted([only_here.email, also_there.email])
+    finally:
+        _cleanup(db_session, [only_here, also_there, elsewhere], [name, other_name])
