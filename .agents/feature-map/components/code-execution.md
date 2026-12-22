@@ -615,7 +615,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         which wakes the VM, and files after it get
                                         none; a file that the converter rejects, whose
                                         render runs out of budget or raises, publishes
-                                        without them; a Stop stops the publish); then
+                                        without them, and only a rejected file gets a
+                                        note that it is likely damaged
+                                        (library_coedit.UNREADABLE_FILE_NOTE), also as a
+                                        new version; a Stop stops the publish); then
                                         db/chat.save_chat_artifact: a CHAT_ARTIFACT file
                                         record and the next version of the chat_artifact
                                         of its VM path in the SandboxTurn's chat session
