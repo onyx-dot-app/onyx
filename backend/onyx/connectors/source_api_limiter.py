@@ -722,6 +722,7 @@ def build_source_api_limiter(
     load_credential_json: Callable[[], dict[str, Any]] | None = None,
     cc_pair_id: int | None = None,
     connector_specific_config: dict[str, Any] | None = None,
+    budget_key: str | None = None,
 ) -> SourceApiLimiter | None:
     """The shared limiter for a connector of ``source`` that uses the
     credential, or None when the source has no budgets or the limiter is off.
@@ -733,13 +734,23 @@ def build_source_api_limiter(
     the credential in the source's own keys. Its connectors share one budget
     and one pause for each app registration in a tenant, whatever credential
     row holds the app. A connector whose config sets ``ru_per_minute`` has a
-    budget of its own, keyed by ``cc_pair_id``, and still shares the pause."""
+    budget of its own, keyed by ``cc_pair_id``, and still shares the pause.
+
+    ``budget_key`` replaces the key that the credential gives: a personal
+    index connector names its integration (and workspace) here, so every
+    user pair of the integration shares one budget
+    (``IntegrationTokenConnector.source_api_budget_key``). The integration
+    is one app registration, so for a Microsoft source it is also the app
+    key."""
     if not SOURCE_API_LIMITER_ENABLED:
         return None
     if source in MICROSOFT_GRAPH_SOURCES:
-        if load_credential_json is None:
+        if budget_key is not None:
+            app_key: str | None = budget_key
+        elif load_credential_json is None:
             return None
-        app_key = microsoft_app_key(source, load_credential_json())
+        else:
+            app_key = microsoft_app_key(source, load_credential_json())
         if app_key is None:
             return None
         ru_per_minute = configured_ru_per_minute(connector_specific_config or {})
@@ -767,7 +778,7 @@ def build_source_api_limiter(
         return None
     return RedisSourceApiLimiter(
         tenant_id=get_current_tenant_id(),
-        credential_key=f"{source.value}:{credential_id}",
+        credential_key=budget_key or f"{source.value}:{credential_id}",
         budgets=GOOGLE_DRIVE_BUDGETS,
         should_stop=should_stop,
         source=source,

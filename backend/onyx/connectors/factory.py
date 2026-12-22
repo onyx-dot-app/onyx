@@ -30,12 +30,17 @@ from onyx.connectors.interfaces import (
     BaseConnector,
     CheckpointedConnector,
     CredentialsConnector,
+    IntegrationTokenConnector,
     LoadConnector,
     NewParentBackfillConnector,
     PollConnector,
     prune_listing_honors_indexing_start,
 )
 from onyx.connectors.models import InputType
+from onyx.connectors.personal_index.token_source import (
+    ConnectionTokenSource,
+    uses_integration_token,
+)
 from onyx.connectors.registry import CONNECTOR_CLASS_MAP
 from onyx.connectors.source_api_limiter import build_source_api_limiter
 from onyx.db.backfill_models import NewParentBackfill
@@ -61,6 +66,7 @@ from onyx.redis.redis_run_scoped_cache import RedisRunScopedCache
 from onyx.utils.credential_audit import emit_credential_access
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import run_with_timeout
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -263,7 +269,23 @@ def instantiate_connector(
     # The credential in the source's own keys, read only when the limiter
     # needs it.
     load_credential_json: Callable[[], dict[str, Any]]
-    if isinstance(connector, CredentialsConnector):
+    source_api_budget_key: str | None = None
+    if uses_integration_token(db_session, credential):
+        # A personal index user pair: the credential references the user's
+        # integration connection and holds no secret, so load_credentials
+        # has nothing to load and nothing to write back.
+        if not isinstance(connector, IntegrationTokenConnector):
+            raise ConnectorValidationError(
+                f"Source {source} cannot run on an integration connection."
+            )
+        token_source = ConnectionTokenSource(get_current_tenant_id(), credential.id)
+        connector.set_integration_token_source(token_source)
+        source_api_budget_key = connector.source_api_budget_key(token_source)
+
+        def load_credential_json() -> dict[str, Any]:
+            return {}
+
+    elif isinstance(connector, CredentialsConnector):
         provider = build_db_credentials_provider(source, credential.id)
         connector.set_credentials_provider(provider)
         load_credential_json = provider.get_credentials
@@ -310,6 +332,7 @@ def instantiate_connector(
         load_credential_json=load_credential_json,
         cc_pair_id=cc_pair_id,
         connector_specific_config=connector_specific_config,
+        budget_key=source_api_budget_key,
     )
     if source_api_limiter is not None:
         connector.set_source_api_limiter(source_api_limiter)

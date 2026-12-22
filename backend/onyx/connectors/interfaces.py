@@ -1,7 +1,7 @@
 import abc
-from collections.abc import Callable, Generator, Iterator
+from collections.abc import Callable, Generator, Iterator, Sequence
 from types import TracebackType
-from typing import Any, ClassVar, Generic, TypeAlias, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeAlias, TypeVar
 
 from pydantic import BaseModel, Field
 
@@ -17,10 +17,16 @@ from onyx.connectors.models import (
     ResolveTarget,
     SlimDocument,
 )
+from onyx.connectors.personal_index.models import AccessResult, DocumentAccessCheck
 from onyx.db.enums import HierarchyNodeType
 from onyx.file_store.staging import RawFileCallback
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
+
+if TYPE_CHECKING:
+    # The token source reads the database; connector modules must not
+    # import it at load time.
+    from onyx.connectors.personal_index.token_source import IntegrationTokenSource
 
 SecondsSinceUnixEpoch = float
 
@@ -321,6 +327,58 @@ class CredentialsConnector(BaseConnector):
     def set_credentials_provider(
         self, credentials_provider: CredentialsProviderInterface
     ) -> None:
+        raise NotImplementedError
+
+
+class IntegrationTokenConnector(BaseConnector):
+    """A connector that can run on a user's ``integration_connection`` (a
+    user pair of a personal index template). When the credential uses an
+    integration token, ``instantiate_connector`` calls
+    ``set_integration_token_source`` and does NOT call ``load_credentials``.
+    The connector reads the token from the source before each request, or
+    reuses it until its ``expires_at``."""
+
+    @abc.abstractmethod
+    def set_integration_token_source(
+        self, token_source: "IntegrationTokenSource"
+    ) -> None:
+        raise NotImplementedError
+
+    def source_api_budget_key(self, token_source: "IntegrationTokenSource") -> str:
+        """Key of the shared source-API budget for every pair and re-check of
+        this integration. Override to add the workspace (Slack team, Notion
+        workspace), but never the user or the credential: the source's quota
+        is per app and workspace, and 1,000 user pairs must not get 1,000
+        budgets."""
+        return f"integration:{token_source.integration_id}"
+
+
+class PermissionRecheckConnector(IntegrationTokenConnector):
+    """A source that can be Per user. The re-check asks the source, with the
+    user's token, whether the user can still read each document. All calls
+    use the token source, never ``load_credentials``."""
+
+    # The eligibility flag: True only when every reader sees the same content
+    # for a document, so two users can share one indexed copy.
+    same_content_for_every_reader: ClassVar[bool] = False
+
+    @abc.abstractmethod
+    def check_document_access(
+        self, checks: Sequence[DocumentAccessCheck]
+    ) -> dict[str, AccessResult]:
+        """Keyed by document_id. A missing id counts as UNKNOWN. An auth
+        failure raises CredentialExpiredError or CredentialInvalidError, never
+        REVOKED. Must not write anything and must not wait longer than the
+        caller's time budget (the framework abandons the call after the
+        budget)."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def check_hierarchy_node_access(
+        self, raw_node_ids: Sequence[str]
+    ) -> dict[str, AccessResult]:
+        """Keyed by raw node id. Same rules as ``check_document_access``, for
+        hierarchy nodes (folders, channels)."""
         raise NotImplementedError
 
 

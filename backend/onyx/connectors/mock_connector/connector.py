@@ -1,17 +1,24 @@
-from typing import Any
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import httpx
 from pydantic import BaseModel
 from typing_extensions import override
 
 from onyx.access.models import ExternalAccess
+from onyx.connectors.exceptions import CredentialExpiredError
 from onyx.connectors.interfaces import (
     CheckpointedConnectorWithPermSync,
     CheckpointOutput,
+    PermissionRecheckConnector,
     SecondsSinceUnixEpoch,
 )
 from onyx.connectors.models import ConnectorCheckpoint, ConnectorFailure, Document
+from onyx.connectors.personal_index.models import AccessResult, DocumentAccessCheck
 from onyx.utils.logger import setup_logger
+
+if TYPE_CHECKING:
+    from onyx.connectors.personal_index.token_source import IntegrationTokenSource
 
 logger = setup_logger()
 
@@ -31,7 +38,16 @@ class SingleConnectorYield(BaseModel):
     unhandled_exception: str | None = None
 
 
-class MockConnector(CheckpointedConnectorWithPermSync[MockConnectorCheckpoint]):
+class MockConnector(
+    CheckpointedConnectorWithPermSync[MockConnectorCheckpoint],
+    PermissionRecheckConnector,
+):
+    """Reads its documents from the mock connector server. With a personal
+    index token source, it reads the documents and re-check answers that the
+    test set for the user's token; without one, it reads ``/get-documents``."""
+
+    same_content_for_every_reader: ClassVar[bool] = True
+
     def __init__(
         self,
         mock_server_host: str,
@@ -43,6 +59,7 @@ class MockConnector(CheckpointedConnectorWithPermSync[MockConnectorCheckpoint]):
 
         self.connector_yields: list[SingleConnectorYield] | None = None
         self.current_yield_index: int = 0
+        self.token_source: IntegrationTokenSource | None = None
 
     def load_credentials(
         self,
@@ -50,12 +67,58 @@ class MockConnector(CheckpointedConnectorWithPermSync[MockConnectorCheckpoint]):
     ) -> dict[str, Any] | None:
         response = self.client.get(self._get_mock_server_url("get-documents"))
         response.raise_for_status()
-        data = response.json()
+        self._set_yields(response.json())
+        return None
 
+    @override
+    def set_integration_token_source(
+        self, token_source: "IntegrationTokenSource"
+    ) -> None:
+        self.token_source = token_source
+
+    def _set_yields(self, data: list[dict[str, Any]]) -> None:
         self.connector_yields = [
             SingleConnectorYield(**yield_data) for yield_data in data
         ]
-        return None
+
+    def _token(self) -> str:
+        if self.token_source is None:
+            raise RuntimeError("Bug: the mock connector has no token source.")
+        return self.token_source.get_access_token().access_token
+
+    def _personal_index_post(self, endpoint: str, body: dict[str, Any]) -> Any:
+        response = self.client.post(
+            self._get_mock_server_url(f"personal-index/{endpoint}"), json=body
+        )
+        if response.status_code == 401:
+            raise CredentialExpiredError("The mock source refused the token.")
+        response.raise_for_status()
+        return response.json()
+
+    def _load_token_yields(self) -> None:
+        self._set_yields(
+            self._personal_index_post("get-documents", {"token": self._token()})
+        )
+
+    def _check_access(self, ids: Sequence[str], kind: str) -> dict[str, AccessResult]:
+        data = self._personal_index_post(
+            "check-access", {"token": self._token(), "ids": list(ids), "kind": kind}
+        )
+        return {
+            item_id: AccessResult(result) for item_id, result in data["results"].items()
+        }
+
+    @override
+    def check_document_access(
+        self, checks: Sequence[DocumentAccessCheck]
+    ) -> dict[str, AccessResult]:
+        return self._check_access([check.document_id for check in checks], "document")
+
+    @override
+    def check_hierarchy_node_access(
+        self, raw_node_ids: Sequence[str]
+    ) -> dict[str, AccessResult]:
+        return self._check_access(raw_node_ids, "node")
 
     def _get_mock_server_url(self, endpoint: str) -> str:
         return f"http://{self.mock_server_host}:{self.mock_server_port}/{endpoint}"
@@ -74,6 +137,8 @@ class MockConnector(CheckpointedConnectorWithPermSync[MockConnectorCheckpoint]):
         checkpoint: MockConnectorCheckpoint,
         include_permissions: bool = False,
     ) -> CheckpointOutput[MockConnectorCheckpoint]:
+        if self.connector_yields is None and self.token_source is not None:
+            self._load_token_yields()
         if self.connector_yields is None:
             raise ValueError("No connector yields configured")
 
