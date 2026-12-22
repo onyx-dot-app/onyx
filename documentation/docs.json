@@ -1203,6 +1203,42 @@
     {
       "source": "/archive/actions/overview",
       "destination": "/admins/plugins/overview"
+    },
+    {
+      "source": "/admins/access_control/understanding_permissions",
+      "destination": "/admins/permissions/understanding_permissions"
+    },
+    {
+      "source": "/admins/permissions/overview",
+      "destination": "/admins/permissions/understanding_permissions"
+    },
+    {
+      "source": "/admin/permissions/overview",
+      "destination": "/admins/permissions/understanding_permissions"
+    },
+    {
+      "source": "/self-hosting/docker_compose",
+      "destination": "/deployment/local/docker"
+    },
+    {
+      "source": "/deployment/local/docker_compose",
+      "destination": "/deployment/local/docker"
+    },
+    {
+      "source": "/admin/connectors/official/google_sites",
+      "destination": "/admins/connectors/official/google_sites"
+    },
+    {
+      "source": "/admin/connectors/official/guru",
+      "destination": "/admins/connectors/official/guru"
+    },
+    {
+      "source": "/connectors/google_drive/overview",
+      "destination": "/admins/connectors/official/google_drive/overview"
+    },
+    {
+      "source": "/security/architecture/audit_logs",
+      "destination": "/admins/auditing/audit_logs"
     }
   ],
   "logo": {
