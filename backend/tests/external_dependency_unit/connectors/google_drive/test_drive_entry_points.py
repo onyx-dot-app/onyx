@@ -56,7 +56,7 @@ class _InlineRun:
         self.final: GoogleDriveCheckpoint | None = None
 
 
-def _index_inline(
+def index_inline(
     connector: GoogleDriveConnector,
     checkpoint: GoogleDriveCheckpoint | None = None,
 ) -> _InlineRun:
@@ -134,7 +134,7 @@ def _perm_sync_with_stops(connector: GoogleDriveConnector) -> tuple[list[str], i
 def test_every_entry_point_lists_the_same_files(mock_drive: MockDrive) -> None:
     expected_files = mock_drive.content_file_ids()
 
-    inline = _index_inline(mock_drive.build_connector())
+    inline = index_inline(mock_drive.build_connector())
     stubs = list_with_resume(mock_drive.build_connector())
     pruning = _slim_ids(mock_drive.build_connector().retrieve_all_slim_docs())
     perm_sync, perm_sync_runs = _perm_sync_with_stops(mock_drive.build_connector())
@@ -171,7 +171,7 @@ def test_inline_indexing_builds_the_folder_tree_from_listings(
     listings and reads only the parents that no listing returned."""
     connector = mock_drive.build_connector()
 
-    run = _index_inline(connector)
+    run = index_inline(connector)
 
     assert run.failures == []
     assert {_file_id(doc_id) for doc_id in run.document_ids} == (
@@ -189,7 +189,7 @@ def test_inline_indexing_builds_the_folder_tree_from_listings(
 
 @pytest.mark.usefixtures("small_calls", "db_session", "tenant_context")
 def test_inline_call_converts_at_most_its_budget(mock_drive: MockDrive) -> None:
-    run = _index_inline(mock_drive.build_connector())
+    run = index_inline(mock_drive.build_connector())
 
     assert run.failures == []
     assert max(run.documents_per_call) <= _INLINE_BUDGET

@@ -2,6 +2,7 @@ import copy
 import itertools
 import json
 import os
+import re
 import sys
 import time
 import zlib
@@ -15,7 +16,7 @@ from collections.abc import (
     Sequence,
 )
 from contextlib import closing
-from typing import Any, NamedTuple, cast
+from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, cast
 from urllib.parse import ParseResult, parse_qs, urlparse
 
 from more_itertools import chunked
@@ -32,6 +33,7 @@ from onyx.connectors.credentials_provider import OnyxStaticCredentialsProvider
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
     CredentialExpiredError,
+    CredentialInvalidError,
     InsufficientPermissionsError,
     UnexpectedValidationError,
 )
@@ -94,13 +96,17 @@ from onyx.connectors.google_drive.parallel_listing import (
     window_ms,
 )
 from onyx.connectors.google_drive.source_operations import (
+    GOOGLE_CONNECTION_ERRORS,
     DriveCorpus,
     GoogleDriveHttpError,
     GoogleDriveRefreshError,
     GoogleDriveSourceOperations,
+    attach_integration_token_source,
     attach_source_api_limiter,
+    is_transient_google_error,
 )
 from onyx.connectors.google_utils.google_utils import (
+    TRANSIENT_CONNECTION_ERRORS,
     get_file_owners,
 )
 from onyx.connectors.google_utils.shared_constants import (
@@ -117,6 +123,7 @@ from onyx.connectors.interfaces import (
     CheckpointOutput,
     GenerateSlimDocumentOutput,
     NormalizationResult,
+    PermissionRecheckConnector,
     Resolver,
     SecondsSinceUnixEpoch,
     SlimCheckpointOutput,
@@ -136,6 +143,7 @@ from onyx.connectors.models import (
     ResolveTarget,
     SlimDocument,
 )
+from onyx.connectors.personal_index.models import AccessResult, DocumentAccessCheck
 from onyx.db.enums import HierarchyNodeType
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.utils.logger import setup_logger
@@ -146,6 +154,11 @@ from onyx.utils.threadpool_concurrency import (
     ThreadSafeSet,
     run_functions_tuples_in_parallel,
 )
+
+if TYPE_CHECKING:
+    # The token source reads the database; connector modules must not
+    # import it at load time.
+    from onyx.connectors.personal_index.token_source import IntegrationTokenSource
 
 logger = setup_logger()
 # TODO: Improve this by using the batch utility: https://googleapis.github.io/google-api-python-client/docs/batch.html
@@ -173,6 +186,9 @@ DRIVE_INTERLEAVE_LOOKAHEAD = 2000
 MAX_DEDUP_DRIVE_FILE_IDS = 800_000
 
 _MAX_FOLDER_PATH_DEPTH = 50
+
+_DRIVE_SCOPE = "https://www.googleapis.com/auth/drive"
+_DRIVE_READONLY_SCOPE = "https://www.googleapis.com/auth/drive.readonly"
 
 # Upper bound on the folder names a listing keeps in its checkpoint. An entry
 # measures about 100 bytes, so this holds the map near 40 MB beside the dedup
@@ -512,6 +528,77 @@ def _interleave_by_user(
             del queues[user_email]
 
 
+# The personal index re-check. Each socket operation of its batch request
+# waits at most this long. The caller abandons the call after its own time
+# budget; this bounds how long the abandoned thread keeps running.
+_ACCESS_CHECK_TIMEOUT_SECONDS = 5.0
+# A Drive file id. A document id whose id does not match is not checked.
+_DRIVE_FILE_ID = re.compile(r"^[A-Za-z0-9_-]+$")
+# 403 reasons of a token that lacks a scope.
+_MISSING_SCOPE_REASONS = frozenset(
+    {"insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT"}
+)
+# 403 reasons that say nothing about the one file: the Drive API is off in
+# the project, the Workspace blocks the app, or a quota (not a rate limit).
+_NOT_A_FILE_DENIAL_REASONS = frozenset(
+    {
+        "accessNotConfigured",
+        "SERVICE_DISABLED",
+        "domainPolicy",
+        "dailyLimitExceeded",
+        "quotaExceeded",
+    }
+)
+
+
+def _drive_file_id_from_document_id(document_id: str) -> str | None:
+    file_id = _extract_drive_file_id(urlparse(document_id))
+    if file_id is None or not _DRIVE_FILE_ID.match(file_id):
+        return None
+    return file_id
+
+
+def _raise_if_token_refused(error: Exception) -> None:
+    """Raises the credential error for an error of a call with the user's
+    token: Google refused the token (401, or a token that google-auth
+    refused), or the token lacks a scope (403)."""
+    if isinstance(error, GoogleDriveRefreshError):
+        raise CredentialExpiredError(
+            f"Google refused the user's access token: {error}"
+        ) from error
+    if not isinstance(error, GoogleDriveHttpError):
+        return
+    if error.status_code == 401:
+        raise CredentialExpiredError(
+            "Google refused the user's access token (401)."
+        ) from error
+    if error.status_code == 403 and _MISSING_SCOPE_REASONS.intersection(error.reasons):
+        raise CredentialInvalidError(
+            "The user's Google grant lacks a scope that the index needs."
+        ) from error
+
+
+def _file_access_result(error: Exception) -> AccessResult:
+    """The re-check answer for a file whose files.get failed. A refused
+    token raises a credential error: it says nothing about the file."""
+    _raise_if_token_refused(error)
+    if not isinstance(error, GoogleDriveHttpError):
+        return AccessResult.UNKNOWN
+    if error.rate_limited or error.status_code >= 500:
+        return AccessResult.UNKNOWN
+    if error.status_code == 404:
+        return AccessResult.REVOKED
+    # A 403 with no reason says nothing about the file: UNKNOWN still drops
+    # the chunk, but does not start the revoke task.
+    if (
+        error.status_code == 403
+        and error.reasons
+        and not _NOT_A_FILE_DENIAL_REASONS.intersection(error.reasons)
+    ):
+        return AccessResult.REVOKED
+    return AccessResult.UNKNOWN
+
+
 class UnreachableTargetsError(RuntimeError):
     """A requested drive or folder could not be listed by anyone."""
 
@@ -522,9 +609,25 @@ class GoogleDriveConnector(
     CheckpointedSlimConnector[GoogleDriveCheckpoint],
     CheckpointedConnectorWithPermSync[GoogleDriveCheckpoint],
     Resolver,
+    PermissionRecheckConnector,
 ):
     slim_listing_honors_indexing_start = True
     listing_payload_type = DriveListingPayload
+
+    # Personal index. drive.readonly covers the metadata, the downloads and
+    # exports, and the Docs and Forms API reads. It is a restricted scope.
+    personal_index_scopes: ClassVar[tuple[str, ...]] = (_DRIVE_READONLY_SCOPE,)
+    # Drive shows every reader of a file the same content.
+    same_content_for_every_reader: ClassVar[bool] = True
+    # Google caps a batch request at 100 calls.
+    recheck_batch_size: ClassVar[int] = 100
+
+    @classmethod
+    def personal_index_scope_covers(cls, granted: str, needed: str) -> bool:
+        # The full drive scope gives all that drive.readonly gives.
+        return granted == needed or (
+            granted == _DRIVE_SCOPE and needed == _DRIVE_READONLY_SCOPE
+        )
 
     def __init__(
         self,
@@ -609,6 +712,8 @@ class GoogleDriveConnector(
 
         self._ops: GoogleDriveSourceOperations | None = None
         self._is_service_account = False
+        # Personal index: the user's token. Set in place of load_credentials.
+        self._integration_token_source: IntegrationTokenSource | None = None
 
         # Cache of known My Drive root IDs (user_email -> root_id)
         # Used to verify if a folder with no parents is actually a My Drive root
@@ -633,6 +738,14 @@ class GoogleDriveConnector(
 
     @property
     def primary_admin_email(self) -> str:
+        """The admin of a credential, or the user of an OAuth credential or a
+        personal index token. A token's user is read from Drive at the first
+        use, so a re-check makes no extra call."""
+        if (
+            self._primary_admin_email is None
+            and self._integration_token_source is not None
+        ):
+            self._primary_admin_email = self.ops.authenticate().primary_admin_email
         if self._primary_admin_email is None:
             raise RuntimeError(
                 "Primary admin email missing, should not call this property before calling load_credentials"
@@ -641,11 +754,12 @@ class GoogleDriveConnector(
 
     @property
     def google_domain(self) -> str:
-        if self._primary_admin_email is None:
-            raise RuntimeError(
-                "Primary admin email missing, should not call this property before calling load_credentials"
-            )
-        return self._primary_admin_email.split("@")[-1]
+        return self.primary_admin_email.split("@")[-1]
+
+    def _credentials_missing(self) -> bool:
+        return self._ops is None or (
+            self._primary_admin_email is None and self._integration_token_source is None
+        )
 
     @property
     def ops(self) -> GoogleDriveSourceOperations:
@@ -723,7 +837,109 @@ class GoogleDriveConnector(
 
         return auth.refreshed_credential_json
 
+    @override
+    def set_integration_token_source(
+        self, token_source: "IntegrationTokenSource"
+    ) -> None:
+        """Personal index: run as the user of the token, in place of
+        load_credentials. The gateway gets an OAuth credential that reads the
+        token from the source, so the connector lists, downloads and checks
+        only what the user can see, and never impersonates."""
+        self._integration_token_source = token_source
+        self._primary_admin_email = None
+        self._is_service_account = False
+        self._ops = GoogleDriveSourceOperations(
+            # Never read: the token source replaces the credential.
+            credentials_provider=OnyxStaticCredentialsProvider(
+                None, DocumentSource.GOOGLE_DRIVE.value, {}
+            )
+        )
+        attach_integration_token_source(self._ops, token_source)
+        if self.source_api_limiter is not None:
+            attach_source_api_limiter(self._ops, self.source_api_limiter)
+
+    @override
+    def check_document_access(
+        self, checks: Sequence[DocumentAccessCheck]
+    ) -> dict[str, AccessResult]:
+        """One batched files.get per recheck_batch_size files, as the user. A
+        document id with no Drive file id stays UNKNOWN."""
+        results = dict.fromkeys(
+            (check.document_id for check in checks), AccessResult.UNKNOWN
+        )
+        document_ids_by_file_id: dict[str, list[str]] = {}
+        for check in checks:
+            file_id = _drive_file_id_from_document_id(check.document_id)
+            if file_id is None:
+                logger.warning(
+                    "No Drive file id in document id %s; its access is unknown.",
+                    check.document_id,
+                )
+                continue
+            document_ids_by_file_id.setdefault(file_id, []).append(check.document_id)
+        for file_id, result in self._check_files_access(
+            list(document_ids_by_file_id)
+        ).items():
+            for document_id in document_ids_by_file_id[file_id]:
+                results[document_id] = result
+        return results
+
+    @override
+    def check_hierarchy_node_access(
+        self, raw_node_ids: Sequence[str]
+    ) -> dict[str, AccessResult]:
+        """A Drive node's raw id is its folder's file id (a shared drive's
+        root folder has the drive's id), so folders take the same check as
+        files."""
+        results = dict.fromkeys(raw_node_ids, AccessResult.UNKNOWN)
+        file_ids = [node_id for node_id in results if _DRIVE_FILE_ID.match(node_id)]
+        results.update(self._check_files_access(file_ids))
+        return results
+
+    def _check_files_access(self, file_ids: list[str]) -> dict[str, AccessResult]:
+        """GRANTED for a file the user can read and that is not in the trash.
+        REVOKED for a 404, or a 403 about the file. UNKNOWN for a rate limit,
+        a server error, a timeout or a lost connection. A refused token
+        raises CredentialExpiredError or CredentialInvalidError."""
+        if self._integration_token_source is None:
+            raise RuntimeError(
+                "The access check runs on a personal index token: call "
+                "set_integration_token_source first."
+            )
+        results: dict[str, AccessResult] = {}
+        for batch in chunked(file_ids, self.recheck_batch_size):
+            try:
+                answer = self.ops.check_files_access(
+                    file_ids=batch, timeout_seconds=_ACCESS_CHECK_TIMEOUT_SECONDS
+                )
+            except (CredentialExpiredError, CredentialInvalidError):
+                raise
+            except Exception as error:
+                _raise_if_token_refused(error)
+                logger.warning(
+                    "The Drive access check of %s files failed: %s", len(batch), error
+                )
+                results.update(dict.fromkeys(batch, AccessResult.UNKNOWN))
+                continue
+            for file_id in batch:
+                drive_file = answer.files.get(file_id)
+                error = answer.errors.get(file_id)
+                if drive_file is not None:
+                    results[file_id] = (
+                        AccessResult.REVOKED
+                        if drive_file.get("trashed")
+                        else AccessResult.GRANTED
+                    )
+                elif error is not None:
+                    results[file_id] = _file_access_result(error)
+                else:
+                    results[file_id] = AccessResult.UNKNOWN
+        return results
+
     def _get_all_user_emails(self) -> list[str]:
+        if self._integration_token_source is not None:
+            # A personal index token acts only as its user.
+            return [self.primary_admin_email]
         if self._specific_user_emails:
             return self._specific_user_emails
 
@@ -1487,7 +1703,7 @@ class GoogleDriveConnector(
         """Converts each target from the file fields its listing stored, with
         no metadata fetch and no ancestor walk. A target without them goes
         through `reindex`."""
-        if self._ops is None or self._primary_admin_email is None:
+        if self._credentials_missing():
             raise RuntimeError(
                 "Credentials missing, should not call this method before calling load_credentials"
             )
@@ -1771,7 +1987,7 @@ class GoogleDriveConnector(
         """
         Entrypoint for the connector; first run is with an empty checkpoint.
         """
-        if self._ops is None or self._primary_admin_email is None:
+        if self._credentials_missing():
             raise RuntimeError(
                 "Credentials missing, should not call this method before calling load_credentials"
             )
@@ -1800,6 +2016,8 @@ class GoogleDriveConnector(
                 ):
                     yield from parents
         except Exception as e:
+            if self._integration_token_source is not None:
+                _raise_if_token_refused(e)
             if MISSING_SCOPES_ERROR_STR in str(e):
                 raise PermissionError(ONYX_SCOPE_INSTRUCTIONS) from e
             raise e
@@ -2157,7 +2375,7 @@ class GoogleDriveConnector(
         connector's scope, as its known readers, then, for a service account,
         as every user. Documents are yielded after each step, so the caller
         indexes them while the next step reads."""
-        if self._ops is None or self._primary_admin_email is None:
+        if self._credentials_missing():
             raise RuntimeError(
                 "Credentials missing, should not call this method before calling load_credentials"
             )
@@ -2809,6 +3027,8 @@ class GoogleDriveConnector(
                 )
             logger.info("Drive slim doc retrieval complete")
         except Exception as e:
+            if self._integration_token_source is not None:
+                _raise_if_token_refused(e)
             if MISSING_SCOPES_ERROR_STR in str(e):
                 raise PermissionError(ONYX_SCOPE_INSTRUCTIONS) from e
             raise
@@ -2858,7 +3078,7 @@ class GoogleDriveConnector(
         """One call of the slim listing, for indexing. The call ends only at
         its time or file budget (CALL_BUDGET_SECONDS, CALL_BUDGET_FILES). The
         returned checkpoint covers exactly the stubs this call yielded."""
-        if self._ops is None or self._primary_admin_email is None:
+        if self._credentials_missing():
             raise RuntimeError(
                 "Credentials missing, should not call this method before calling load_credentials"
             )
@@ -2882,6 +3102,8 @@ class GoogleDriveConnector(
                     yield from batch
             yield from failures
         except Exception as e:
+            if self._integration_token_source is not None:
+                _raise_if_token_refused(e)
             if MISSING_SCOPES_ERROR_STR in str(e):
                 raise PermissionError(ONYX_SCOPE_INSTRUCTIONS) from e
             raise
@@ -3112,7 +3334,7 @@ class GoogleDriveConnector(
                 "Google Drive credentials not loaded."
             )
 
-        if self._primary_admin_email is None:
+        if self._credentials_missing():
             raise ConnectorValidationError(
                 "Primary admin email not found in credentials. Ensure DB_CREDENTIALS_PRIMARY_ADMIN_KEY is set."
             )
@@ -3121,7 +3343,7 @@ class GoogleDriveConnector(
             next(
                 self.ops.list_files(
                     variant=DriveCorpus.USER,
-                    user_email=self._primary_admin_email,
+                    user_email=self.primary_admin_email,
                     fields="nextPageToken, files(id)",
                     page_size=1,
                     max_num_pages=1,
@@ -3133,7 +3355,7 @@ class GoogleDriveConnector(
                 # default is ~17mins of retries, don't do that here since this is called from
                 # the UI
                 retry_builder(tries=3, delay=0.1)(self.ops.get_root_folder_id)(
-                    user_email=self._primary_admin_email
+                    user_email=self.primary_admin_email
                 )
 
         except GoogleDriveHttpError as e:
@@ -3149,6 +3371,12 @@ class GoogleDriveConnector(
                 raise CredentialExpiredError(
                     "Invalid or expired Google Drive credentials (401)."
                 )
+            if is_transient_google_error(e):
+                # A server error says nothing about the settings: the pair
+                # must not be paused for it.
+                raise UnexpectedValidationError(
+                    f"Google Drive could not answer the validation call: {e}"
+                ) from e
             elif status_code == 403:
                 raise InsufficientPermissionsError(
                     "Google Drive app lacks required permissions (403). "
@@ -3160,13 +3388,21 @@ class GoogleDriveConnector(
                     f"Unexpected Google Drive error (status={status_code}): {e}"
                 )
 
-        except ConnectorStopSignal:
+        except (ConnectorStopSignal, CredentialExpiredError):
+            # A token user's lookup (``primary_admin_email``) raises
+            # CredentialExpiredError for a refused token.
             raise
         except Exception as e:
             if MISSING_SCOPES_ERROR_STR in str(e):
                 raise InsufficientPermissionsError(
                     f"Google Drive credentials are missing required scopes. {ONYX_SCOPE_INSTRUCTIONS}"
                 )
+            if is_transient_google_error(e) or isinstance(
+                e, (*GOOGLE_CONNECTION_ERRORS, *TRANSIENT_CONNECTION_ERRORS)
+            ):
+                raise UnexpectedValidationError(
+                    f"Google Drive could not be reached for the validation call: {e}"
+                ) from e
             raise ConnectorValidationError(
                 f"Unexpected error during Google Drive validation: {e}"
             )

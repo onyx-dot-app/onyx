@@ -17,10 +17,10 @@ import json
 import ssl
 import threading
 from collections import OrderedDict
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from enum import Enum
-from typing import Any, ParamSpec, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar, cast
 
 import httplib2
 import requests
@@ -34,7 +34,7 @@ from googleapiclient.http import BatchHttpRequest, MediaIoBaseDownload
 
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.capabilities import CredentialCapability
-from onyx.connectors.exceptions import SourceApiError
+from onyx.connectors.exceptions import CredentialExpiredError, SourceApiError
 from onyx.connectors.google_drive.constants import (
     DRIVE_FOLDER_TYPE,
     DRIVE_RESOURCE_KEY_FIELD,
@@ -54,7 +54,10 @@ from onyx.connectors.google_drive.quota import (
     DRIVE_READ_UNITS,
     DriveQuotaApi,
 )
-from onyx.connectors.google_utils.google_auth import get_google_creds
+from onyx.connectors.google_utils.google_auth import (
+    get_google_creds,
+    get_integration_token_creds,
+)
 from onyx.connectors.google_utils.google_utils import (
     TRANSIENT_CONNECTION_ERRORS,
     GoogleFields,
@@ -87,6 +90,11 @@ from onyx.server.metrics.source_api_metrics import (
 )
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
+
+if TYPE_CHECKING:
+    # The token source reads the database; connector modules must not
+    # import it at load time.
+    from onyx.connectors.personal_index.token_source import IntegrationTokenSource
 
 logger = setup_logger()
 
@@ -127,6 +135,9 @@ _GROUP_MEMBER_FIELDS = "members(email, type), nextPageToken"
 _GROUP_FIELDS = "groups(email), nextPageToken"
 # Only the folder id and its permissions. permissionIds is needed because the
 # API sometimes leaves out permissions that it lists by id.
+_ABOUT_USER_FIELDS = "user(emailAddress)"
+# What the access check needs: an answer, and whether the file is in the trash.
+_ACCESS_CHECK_FIELDS = "id, trashed"
 _FOLDER_PERMISSION_FIELDS = (
     "nextPageToken, files(id, name, permissionIds, "
     "permissions(id, emailAddress, type, domain, permissionDetails))"
@@ -483,6 +494,77 @@ def attach_source_api_limiter(
     vars(ops)[_LIMITER_ATTRIBUTE] = limiter
 
 
+_TOKEN_SOURCE_ATTRIBUTE = "_integration_token_source"
+
+
+def attach_integration_token_source(
+    ops: "GoogleDriveSourceOperations", token_source: "IntegrationTokenSource"
+) -> None:
+    """Makes the gateway act as the user of a personal index token source, in
+    place of the credential of its credentials provider. The gateway then
+    has an OAuth credential: it never impersonates, and its Drive calls see
+    only what the user can see. A gateway takes no extra constructor
+    argument, so the connector attaches the source after it builds the
+    gateway, before the first call."""
+    vars(ops)[_TOKEN_SOURCE_ATTRIBUTE] = token_source
+
+
+def reads_as_token_user(ops: "GoogleDriveSourceOperations") -> bool:
+    """Whether the gateway acts as the user of a personal index token. Its
+    reads must then give the same content to every reader of a file, since
+    users share one indexed copy."""
+    return _TOKEN_SOURCE_ATTRIBUTE in vars(ops)
+
+
+def _docs_get_params(token_user: bool) -> dict[str, str]:
+    """The documents.get parameters. Without suggestionsViewMode, Docs shows
+    suggested edits inline to an editor and hides them from a viewer. A
+    personal index copy is shared by every reader, so a token user reads
+    the document with no suggestions. Comments are left out by default."""
+    params = {"includeTabsContent": "true"}
+    if token_user:
+        params["suggestionsViewMode"] = "PREVIEW_WITHOUT_SUGGESTIONS"
+    return params
+
+
+def _access_check_client_key(timeout_seconds: float) -> tuple[str, str]:
+    return ("drive_access_check", str(timeout_seconds))
+
+
+# about.get answers in well under a second; a stalled socket must not hold
+# the indexing thread.
+_TOKEN_USER_EMAIL_TIMEOUT_SECONDS = 30.0
+
+
+def _token_user_email(creds: OAuthCredentials) -> str:
+    """The email of the user who granted the token (Drive about.get). A token
+    that Google refuses raises CredentialExpiredError."""
+    drive: Any = build_google_service(
+        GoogleService.DRIVE,
+        creds,
+        timeout_seconds=_TOKEN_USER_EMAIL_TIMEOUT_SECONDS,
+    )
+    request = drive.about().get(fields=_ABOUT_USER_FIELDS)
+    try:
+        about = _retry_transient_drive_call(
+            _LimitedRequest(request, None, DriveQuotaApi.DRIVE.value).execute
+        )()
+    except HttpError as error:
+        if error.resp.status == 401:
+            raise CredentialExpiredError(
+                "Google refused the user's access token (401)."
+            ) from error
+        raise
+    except RefreshError as error:
+        raise CredentialExpiredError(
+            f"Google refused the user's access token: {error}"
+        ) from error
+    email = (about.get("user") or {}).get("emailAddress")
+    if not email:
+        raise CredentialExpiredError("Google returned no email for the access token.")
+    return email
+
+
 def _is_user_rate_limit(error: GoogleDriveHttpError) -> bool:
     """Whether Google limited the user, and not the whole project.
 
@@ -654,9 +736,30 @@ class GoogleDriveSourceOperations(SourceOperations):
         needed."""
         return vars(self).setdefault("_auth_lock_instance", threading.Lock())
 
+    def _token_source(self) -> "IntegrationTokenSource | None":
+        return vars(self).get(_TOKEN_SOURCE_ATTRIBUTE)
+
+    def _load_token_creds__locked(
+        self, token_source: "IntegrationTokenSource"
+    ) -> OAuthCredentials:
+        """Call under ``_auth_lock``."""
+        if self._cached_creds is None:
+            self._cached_creds = get_integration_token_creds(token_source)
+        if not isinstance(self._cached_creds, OAuthCredentials):
+            raise RuntimeError("Bug: a token source gateway has no OAuth credential.")
+        return self._cached_creds
+
     def _load_auth(self) -> None:
         with self._auth_lock():
             if self._cached_auth is not None:
+                return
+            token_source = self._token_source()
+            if token_source is not None:
+                creds = self._load_token_creds__locked(token_source)
+                self._cached_auth = GoogleDriveAuth(
+                    kind=GoogleCredentialKind.OAUTH,
+                    primary_admin_email=_token_user_email(creds),
+                )
                 return
             with self.credentials_provider:
                 credentials = self.credentials_provider.get_credentials()
@@ -690,7 +793,14 @@ class GoogleDriveSourceOperations(SourceOperations):
 
     def _creds(self) -> ServiceAccountCredentials | OAuthCredentials:
         if self._cached_creds is None:
-            self._load_auth()
+            token_source = self._token_source()
+            if token_source is None:
+                self._load_auth()
+            else:
+                # The user's email is not needed to call Drive as the user,
+                # so a re-check makes no about.get call.
+                with self._auth_lock():
+                    self._load_token_creds__locked(token_source)
         if self._cached_creds is None:
             raise RuntimeError("Bug: the credential load set no credentials.")
         return self._cached_creds
@@ -1191,6 +1301,94 @@ class GoogleDriveSourceOperations(SourceOperations):
         return files, errors
 
     @source_operation(
+        capabilities={CredentialCapability.INDEXING},
+        consumes=OperationConsumes.CREDENTIAL,
+        untested=(
+            "Called only by the personal index re-check, which runs on a "
+            "user's token and has no capability check."
+        ),
+    )
+    @_translated
+    def check_files_access(
+        self, *, file_ids: Sequence[str], timeout_seconds: float
+    ) -> DriveBatchResult:
+        """files.get (id and trashed) for at most _MAX_BATCH_SIZE files in one
+        batch request, as the user of an OAuth credential. For the personal
+        index re-check: one try with no retry and no limiter wait, and each
+        socket operation waits at most ``timeout_seconds``. Keyed by file
+        id; per-file errors go to ``errors``. A batch that fails as a whole
+        raises."""
+        unique_ids = list(dict.fromkeys(file_ids))
+        if len(unique_ids) > _MAX_BATCH_SIZE:
+            raise ValueError(
+                f"At most {_MAX_BATCH_SIZE} files in one access check, got "
+                f"{len(unique_ids)}."
+            )
+        result = DriveBatchResult()
+        if not unique_ids:
+            return result
+        creds = self._creds()
+        if not isinstance(creds, OAuthCredentials):
+            # A service account acting as itself would answer for the
+            # service account, not for a user.
+            raise ValueError("The access check runs only on a user's OAuth token.")
+
+        def callback(
+            request_id: str,
+            response: GoogleDriveFileType,
+            exception: Exception | None,
+        ) -> None:
+            if exception is not None:
+                _record_request(DriveQuotaApi.DRIVE.value, _request_outcome(exception))
+                result.errors[request_id] = _translate(exception)
+            else:
+                _record_request(DriveQuotaApi.DRIVE.value, RequestOutcome.OK)
+                result.files[request_id] = response
+
+        service = self._access_check_drive(creds, timeout_seconds)
+        batch = cast(
+            BatchHttpRequest, service.new_batch_http_request(callback=callback)
+        )
+        for file_id in unique_ids:
+            batch.add(
+                service.files().get(
+                    fileId=file_id,
+                    supportsAllDrives=True,
+                    fields=_ACCESS_CHECK_FIELDS,
+                ),
+                request_id=file_id,
+            )
+        try:
+            # No limiter: the re-check has its own time budget and must not
+            # wait behind an indexing backoff.
+            _LimitedRequest(
+                batch,
+                None,
+                DriveQuotaApi.DRIVE.value,
+                request_count=len(unique_ids),
+                answers_counted=True,
+            ).execute()
+        except TRANSIENT_CONNECTION_ERRORS:
+            # A socket that broke stays in the client's connection pool.
+            self._thread_clients().pop(_access_check_client_key(timeout_seconds), None)
+            raise
+        return result
+
+    def _access_check_drive(
+        self, creds: OAuthCredentials, timeout_seconds: float
+    ) -> Any:
+        """This thread's short-timeout Drive client for the access check."""
+        clients = self._thread_clients()
+        key = _access_check_client_key(timeout_seconds)
+        if key not in clients:
+            clients[key] = build_google_service(
+                GoogleService.DRIVE,
+                _serialize_refresh(creds),
+                timeout_seconds=timeout_seconds,
+            )
+        return clients[key]
+
+    @source_operation(
         capabilities={
             CredentialCapability.INDEXING,
             CredentialCapability.EXTERNAL_GROUP_SYNC,
@@ -1464,7 +1662,7 @@ class GoogleDriveSourceOperations(SourceOperations):
             api=DriveQuotaApi.DOCS.value,
             user_email=user_email,
             url=_DOCS_API_DOCUMENT_URL.format(doc_id=doc_id),
-            params={"includeTabsContent": "true"},
+            params=_docs_get_params(reads_as_token_user(self)),
             max_response_bytes=max_response_bytes,
             report_rate_limit=report_rate_limit,
         )

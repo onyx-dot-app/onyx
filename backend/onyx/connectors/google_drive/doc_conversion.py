@@ -17,6 +17,10 @@ from onyx.connectors.cross_connector_utils.tabular_section_utils import (
     extract_and_stage_tabular_file,
     is_tabular_file,
 )
+from onyx.connectors.exceptions import (
+    CredentialExpiredError,
+    CredentialInvalidError,
+)
 from onyx.connectors.google_drive.constants import (
     DRIVE_FOLDER_TYPE,
     DRIVE_RESOURCE_KEY_FIELD,
@@ -36,6 +40,7 @@ from onyx.connectors.google_drive.source_operations import (
     GoogleDriveRefreshError,
     GoogleDriveSourceOperations,
     is_transient_google_error,
+    reads_as_token_user,
 )
 from onyx.connectors.google_utils.shared_constants import GoogleDriveFileType
 from onyx.connectors.models import (
@@ -833,7 +838,13 @@ def _advanced_doc_sections(
             max_response_bytes=GOOGLE_DRIVE_ADVANCED_PARSE_MAX_BYTES,
         )
     except Exception as e:
-        if is_transient_google_error(e):
+        # A refused token is not a Docs API failure: the document must fail
+        # (ConnectorFailure) and not be skipped as having no text.
+        if (
+            is_transient_google_error(e)
+            or isinstance(e, (CredentialExpiredError, CredentialInvalidError))
+            or (isinstance(e, GoogleDriveHttpError) and e.status_code == 401)
+        ):
             raise
         logger.warning("Error in advanced parsing: %s. Using basic extraction.", e)
         return None
@@ -865,6 +876,40 @@ def _needs_doc_export(doc_sections: list[TextSection], size_threshold: int) -> b
     return any(SMART_CHIP_CHAR in section.text for section in doc_sections)
 
 
+def _token_user_doc_sections(
+    file: GoogleDriveFileType,
+    doc_sections: list[TextSection] | None,
+    size_threshold: int,
+) -> FileExtractionResult:
+    """A Google Doc read with a personal index token: the Docs API sections
+    only, read without suggestions. The Drive export is not used: Google
+    does not document whether it holds suggested edits, which only editors
+    see. So the text of a smart chip stays out, and a doc that the Docs API
+    cannot read whole is skipped."""
+    if doc_sections is None:
+        return FileExtractionResult(
+            sections=[],
+            skip_reason=(
+                "the Docs API gave no text, and a personal index does not use "
+                "the Drive export"
+            ),
+        )
+    text_bytes = sum(len(section.text.encode("utf-8")) for section in doc_sections)
+    if text_bytes > size_threshold:
+        logger.info(
+            "Skipping %s: its text exceeds the size threshold of %s",
+            file.get("name"),
+            size_threshold,
+        )
+        return FileExtractionResult(
+            sections=[],
+            skip_reason=f"the text exceeds the size threshold of {size_threshold}",
+        )
+    return FileExtractionResult(
+        sections=cast(list[TextSection | ImageSection | TabularSection], doc_sections)
+    )
+
+
 def _read_google_doc(
     file: GoogleDriveFileType,
     ops: GoogleDriveSourceOperations,
@@ -878,6 +923,8 @@ def _read_google_doc(
     would be read and then dropped for the Docs API sections: one Drive
     request for nothing."""
     doc_sections = _advanced_doc_sections(ops, retriever_email, file)
+    if reads_as_token_user(ops):
+        return _token_user_doc_sections(file, doc_sections, size_threshold)
     if doc_sections is not None and not _needs_doc_export(doc_sections, size_threshold):
         return FileExtractionResult(
             sections=cast(
@@ -989,11 +1036,19 @@ def _convert_drive_item_to_document(
         mime_type = file.get("mimeType", "")
         drive_id = file.get("driveId")
 
-        source_path = (
-            folder_path
-            if folder_path is not None
-            else build_folder_path(file, ops, retriever_email, drive_id, path_readers)
-        )
+        if reads_as_token_user(ops):
+            # Drive lists only the parents that the reader can see, so the
+            # path differs by reader, and the copy is shared by every reader:
+            # a path would show one user's folder names to the others.
+            source_path: list[str] = []
+        else:
+            source_path = (
+                folder_path
+                if folder_path is not None
+                else build_folder_path(
+                    file, ops, retriever_email, drive_id, path_readers
+                )
+            )
 
         doc_metadata = {
             "hierarchy": {
