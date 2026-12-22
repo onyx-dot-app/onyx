@@ -163,7 +163,7 @@ def test_constructor_rejects_invalid_config_values(
         BraveClient(api_key="test-key", **kwargs)
 
 
-def test_test_connection_maps_invalid_key_errors() -> None:
+def test_test_connection_reports_provider_errors() -> None:
     client = BraveClient(api_key="test-key")
 
     def _mock_search(query: str) -> list[Any]:  # noqa: ARG001
@@ -175,23 +175,7 @@ def test_test_connection_maps_invalid_key_errors() -> None:
 
     client.search = _mock_search  # ty: ignore[invalid-assignment]
 
-    with pytest.raises(OnyxError, match="Invalid Brave API key"):
-        client.test_connection()
-
-
-def test_test_connection_maps_rate_limit_errors() -> None:
-    client = BraveClient(api_key="test-key")
-
-    def _mock_search(query: str) -> list[Any]:  # noqa: ARG001
-        raise WebProviderError(
-            "Brave",
-            "returned HTTP 429: Too many requests",
-            status_code=429,
-        )
-
-    client.search = _mock_search  # ty: ignore[invalid-assignment]
-
-    with pytest.raises(OnyxError, match="rate limit exceeded"):
+    with pytest.raises(OnyxError, match="The API key is not valid. Brave returned"):
         client.test_connection()
 
 

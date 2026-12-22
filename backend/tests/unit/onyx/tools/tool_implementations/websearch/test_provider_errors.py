@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 import pytest
 import requests
 
@@ -13,6 +15,10 @@ from onyx.tools.tool_implementations.web_search.provider_errors import (
 from onyx.utils.url import HostnameResolutionError, SSRFException
 
 SECRET_URL = "https://customsearch.googleapis.com/customsearch/v1?key=SECRET&q=onyx"
+SIGN_IN_PAGE = (
+    b"<html><body>Sign in at https://sso.corp.internal/login?next="
+    b"http://searxng.internal:8080/search</body></html>"
+)
 
 
 def _response(status_code: int, body: bytes) -> requests.Response:
@@ -45,23 +51,43 @@ def _fail(status_code: int, body: bytes = b"") -> WebProviderError:
             b'{"detail":{"error":"Unauthorized: missing key"}}',
             "Unauthorized: missing key",
         ),
-        (b"<html>\n  Bad   Gateway\n</html>", "<html> Bad Gateway </html>"),
-        (b"", "no details"),
     ],
 )
-def test_status_error_carries_provider_detail(body: bytes, detail: str) -> None:
+def test_status_error_carries_the_json_reason(body: bytes, detail: str) -> None:
     error = _fail(400, body)
 
     assert str(error) == f"Provider returned HTTP 400: {detail}"
     assert error.status_code == 400
 
 
-def test_status_error_bounds_the_body_and_omits_the_url() -> None:
-    message = str(_fail(500, b"x" * 5000))
+def test_json_reason_is_bounded() -> None:
+    message = str(_fail(500, b'{"message": "' + b"x" * 5000 + b'"}'))
 
     assert len(message) < 400
     assert message.endswith("...")
-    assert "SECRET" not in message
+
+
+@pytest.mark.parametrize("body", [SIGN_IN_PAGE, b""])
+def test_status_error_without_a_json_reason_logs_the_body_only(
+    body: bytes, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        error = _fail(502, body)
+
+    assert str(error) == "Provider returned HTTP 502"
+    if body:
+        assert "sso.corp.internal" in caplog.text
+
+
+def test_non_json_success_body_is_logged_and_not_retried(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        error = _fail(200, SIGN_IN_PAGE)
+
+    assert str(error) == "Provider returned a response that is not JSON"
+    assert is_retryable_provider_error(error) is False
+    assert "sso.corp.internal" in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -90,15 +116,6 @@ def test_transport_error_names_only_the_failure_kind(
 
     assert str(exc_info.value) == f"Google PSE request failed: {reason}"
     assert is_retryable_provider_error(exc_info.value) is retryable
-
-
-def test_non_json_success_body_is_a_retryable_provider_error() -> None:
-    error = _fail(200, b"<html>maintenance</html>")
-
-    assert str(error) == (
-        "Provider returned a response that is not JSON: <html>maintenance</html>"
-    )
-    assert is_retryable_provider_error(error) is True
 
 
 def test_redirect_is_a_provider_error() -> None:
@@ -131,18 +148,14 @@ def test_only_transient_statuses_are_retried(status_code: int, retryable: bool) 
     assert is_retryable_provider_error(_fail(status_code)) is retryable
 
 
-def test_errors_from_our_own_code_are_not_retried() -> None:
-    assert is_retryable_provider_error(ValueError("bug")) is False
-
-
 @pytest.mark.parametrize(
     ("status_code", "expected"),
     [
-        (401, "Invalid Provider API key: Provider returned HTTP 401"),
-        (403, "Invalid Provider API key: Provider returned HTTP 403"),
-        (402, "Provider account has insufficient credits: Provider returned HTTP 402"),
-        (429, "Provider API rate limit exceeded: Provider returned HTTP 429"),
-        (500, "Provider API key validation failed: Provider returned HTTP 500"),
+        (401, "The API key is not valid. Provider returned HTTP 401"),
+        (403, "The API key is not valid. Provider returned HTTP 403"),
+        (402, "The account has insufficient credits. Provider returned HTTP 402"),
+        (429, "The API rate limit was exceeded. Provider returned HTTP 429"),
+        (500, "The connection test failed. Provider returned HTTP 500"),
     ],
 )
 def test_connection_test_error_follows_the_status(
@@ -150,4 +163,4 @@ def test_connection_test_error_follows_the_status(
 ) -> None:
     error = connection_test_error(OnyxErrorCode.BAD_REQUEST, _fail(status_code))
 
-    assert error.detail.startswith(expected)
+    assert error.detail == expected

@@ -47,7 +47,7 @@ def test_search_error_names_status_and_provider_message(
 def test_search_retries_server_errors(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = _serve(monkeypatch, 503, b"upstream unavailable")
 
-    with pytest.raises(WebProviderError, match="HTTP 503: upstream unavailable"):
+    with pytest.raises(WebProviderError, match="HTTP 503$"):
         SerperClient(api_key="test-key").search("onyx")
 
     assert len(calls) == 3

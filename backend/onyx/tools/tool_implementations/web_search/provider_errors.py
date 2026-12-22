@@ -5,7 +5,10 @@ import requests
 
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.utils.logger import setup_logger
 from onyx.utils.url import HostnameResolutionError, SSRFException
+
+logger = setup_logger()
 
 _MAX_DETAIL_CHARS = 300
 _TRANSIENT_STATUSES = frozenset({408, 429})
@@ -21,7 +24,10 @@ class WebProviderError(Exception):
     `Serper returned HTTP 400: Not enough credits` or
     `Google PSE request failed: timed out`. It never contains a URL, query or
     host, because some providers take the API key as a query parameter and
-    self-hosted ones run on internal hosts.
+    self-hosted ones run on internal hosts. For the same reason it never
+    contains a raw response body, which a proxy or sign-in page in front of a
+    self-hosted provider can fill with internal addresses; only a reason from
+    the provider's JSON error fields appears.
     """
 
     def __init__(
@@ -33,7 +39,6 @@ class WebProviderError(Exception):
         retryable: bool = False,
     ) -> None:
         super().__init__(f"{provider} {reason}")
-        self.provider = provider
         self.status_code = status_code
         self.retryable = retryable
 
@@ -49,16 +54,14 @@ def _json_error_text(payload: object) -> str | None:
     return None
 
 
-def _body_excerpt(response: requests.Response, payload: object) -> str:
-    detail = " ".join((_json_error_text(payload) or response.text or "").split())
-    if len(detail) > _MAX_DETAIL_CHARS:
-        return detail[:_MAX_DETAIL_CHARS] + "..."
-    return detail or "no details"
+def _bounded(text: str) -> str:
+    text = " ".join(text.split())
+    if len(text) > _MAX_DETAIL_CHARS:
+        return text[:_MAX_DETAIL_CHARS] + "..."
+    return text
 
 
 def request_provider_json(provider: str, send: Callable[[], requests.Response]) -> Any:
-    """Send one provider request and return its JSON body. Every failure
-    raises `WebProviderError`."""
     try:
         response = send()
     except requests.Timeout as exc:
@@ -96,38 +99,43 @@ def request_provider_json(provider: str, send: Callable[[], requests.Response]) 
     except ValueError:
         payload = None
     if status >= 400:
+        reason = _json_error_text(payload)
+        if reason is None:
+            logger.warning(
+                "%s returned HTTP %s with body: %s",
+                provider,
+                status,
+                _bounded(response.text or ""),
+            )
         raise WebProviderError(
             provider,
-            f"returned HTTP {status}: {_body_excerpt(response, payload)}",
+            f"returned HTTP {status}: {_bounded(reason)}"
+            if reason
+            else f"returned HTTP {status}",
             status_code=status,
             retryable=status in _TRANSIENT_STATUSES or status >= 500,
         )
     if payload is None:
-        raise WebProviderError(
+        logger.warning(
+            "%s returned a body that is not JSON: %s",
             provider,
-            f"returned a response that is not JSON: {_body_excerpt(response, None)}",
-            retryable=True,
+            _bounded(response.text or ""),
         )
+        raise WebProviderError(provider, "returned a response that is not JSON")
     return payload
 
 
 def is_retryable_provider_error(error: BaseException) -> bool:
-    """`retry_if` for provider calls: a rejected request fails the same way
-    again, so only transient failures are retried."""
     return isinstance(error, WebProviderError) and error.retryable
 
 
 def connection_test_error(
     error_code: OnyxErrorCode, error: WebProviderError
 ) -> OnyxError:
-    """The admin-facing error for a failed provider connection test."""
-    provider = error.provider
     if error.status_code in (401, 403):
-        return OnyxError(error_code, f"Invalid {provider} API key: {error}")
+        return OnyxError(error_code, f"The API key is not valid. {error}")
     if error.status_code == 402:
-        return OnyxError(
-            error_code, f"{provider} account has insufficient credits: {error}"
-        )
+        return OnyxError(error_code, f"The account has insufficient credits. {error}")
     if error.status_code == 429:
-        return OnyxError(error_code, f"{provider} API rate limit exceeded: {error}")
-    return OnyxError(error_code, f"{provider} API key validation failed: {error}")
+        return OnyxError(error_code, f"The API rate limit was exceeded. {error}")
+    return OnyxError(error_code, f"The connection test failed. {error}")

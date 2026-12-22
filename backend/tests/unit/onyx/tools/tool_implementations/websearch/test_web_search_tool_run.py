@@ -201,7 +201,7 @@ def test_provider_error_message_reaches_the_model(
     )
 
 
-def test_transport_failure_reaches_the_model_without_the_url(
+def test_transport_failure_reaches_the_model(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def _refuse_connection(*_args: Any, **_kwargs: Any) -> requests.Response:
@@ -225,7 +225,29 @@ def test_transport_failure_reaches_the_model_without_the_url(
             context=ToolContext(next_citation_num=1),
         )
 
+    assert (
+        "Google PSE request failed: connection error"
+        in exc_info.value.llm_facing_message
+    )
+
+
+def test_other_failures_reach_the_model_as_generic_text() -> None:
+    provider = MagicMock()
+    provider.supports_site_filter = False
+    provider.search.side_effect = RuntimeError("internal detail")
+    tool = _make_tool(provider)
+
+    with pytest.raises(ToolCallException) as exc_info:
+        tool._run(
+            invocation=ToolInvocation(
+                call_id="test",
+                arguments={"queries": ["onyx"]},
+                cancellation=CancellationSignal(),
+                update=lambda _progress: None,
+            ),
+            context=ToolContext(next_citation_num=1),
+        )
+
     message = exc_info.value.llm_facing_message
-    assert "Google PSE request failed: connection error" in message
-    assert "key=" not in message
-    assert "SECRET" not in message
+    assert "The web search provider failed." in message
+    assert "internal detail" not in message

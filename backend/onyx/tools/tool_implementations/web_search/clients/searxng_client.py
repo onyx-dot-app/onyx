@@ -87,7 +87,7 @@ class SearXNGClient(WebSearchProvider):
                     "This SearXNG instance was not found. Please check the URL and try again.",
                 ) from e
             raise OnyxError(
-                OnyxErrorCode.BAD_REQUEST, f"SearXNG connection failed: {e}"
+                OnyxErrorCode.BAD_REQUEST, f"The connection test failed. {e}"
             ) from e
 
         # Not a sure way to check if this is a SearXNG instance as opposed to some other website that
@@ -134,5 +134,5 @@ class SearXNGClient(WebSearchProvider):
                 ) from e
             raise OnyxError(
                 OnyxErrorCode.BAD_REQUEST,
-                f"Failed to test search on SearXNG instance: {e}",
+                f"The test search failed. {e}",
             ) from e

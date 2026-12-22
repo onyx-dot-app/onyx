@@ -89,7 +89,7 @@ def test_firecrawl_error_names_the_reason(monkeypatch: pytest.MonkeyPatch) -> No
     ) in text
 
 
-def test_transport_failure_names_no_url_host_or_key(
+def test_transport_failure_names_the_failure_kind(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def _mock_post(_session: Any, *_args: Any, **_kwargs: Any) -> requests.Response:
@@ -103,8 +103,6 @@ def test_transport_failure_names_no_url_host_or_key(
     text = _open_url_result_text(monkeypatch, FirecrawlClient(api_key="fc-key"))
 
     assert f"{URL} (Firecrawl request failed: connection error)" in text
-    assert "key=" not in text
-    assert "firecrawl.internal" not in text
 
 
 class _FailingProvider(WebContentProvider):

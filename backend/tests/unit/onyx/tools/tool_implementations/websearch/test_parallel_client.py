@@ -244,7 +244,7 @@ def test_search_retries_rate_limit_then_fails(
 
     monkeypatch.setattr(parallel_module.requests, "post", _mock_post)
 
-    with pytest.raises(WebProviderError, match="HTTP 429.*Too Many Requests"):
+    with pytest.raises(WebProviderError, match="HTTP 429$"):
         client.search("onyx")
     assert calls == 3
 
@@ -312,33 +312,6 @@ def test_constructor_rejects_invalid_config_values(
 ) -> None:
     with pytest.raises(ValueError, match=expected_error):
         ParallelSearchClient(api_key="test-key", **kwargs)
-
-
-@pytest.mark.parametrize(
-    ("status_code", "expected"),
-    [
-        (401, "Invalid Parallel"),
-        (402, "insufficient credits"),
-        (429, "rate limit exceeded"),
-        (500, "validation failed"),
-    ],
-)
-def test_test_connection_maps_errors(
-    monkeypatch: pytest.MonkeyPatch, status_code: int, expected: str
-) -> None:
-    client = ParallelSearchClient(api_key="test-key")
-
-    def _mock_search(query: str) -> list[Any]:  # noqa: ARG001
-        raise WebProviderError(
-            "Parallel",
-            f"returned HTTP {status_code}: Denied",
-            status_code=status_code,
-        )
-
-    monkeypatch.setattr(client, "search", _mock_search)
-
-    with pytest.raises(OnyxError, match=expected):
-        client.test_connection()
 
 
 def test_test_connection_fails_on_empty_results(

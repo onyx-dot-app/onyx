@@ -257,10 +257,9 @@ def test_search_retries_transient_request_errors(
     assert len(results) == 1
 
 
-def test_search_retries_non_json_body_then_fails(
+def test_search_does_not_retry_or_show_a_non_json_body(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _no_sleep(monkeypatch)
     client = FirecrawlSearchClient(api_key="test-key", num_results=5)
     calls = 0
 
@@ -271,9 +270,10 @@ def test_search_retries_non_json_body_then_fails(
 
     _patch_session_post(monkeypatch, _mock_post)
 
-    with pytest.raises(WebProviderError, match="not JSON"):
+    with pytest.raises(WebProviderError) as exc_info:
         client.search("onyx")
-    assert calls == 3
+    assert str(exc_info.value) == "Firecrawl returned a response that is not JSON"
+    assert calls == 1
 
 
 def test_search_rejects_malformed_web_section(
@@ -346,60 +346,6 @@ def test_constructor_rejects_invalid_config_values(
 ) -> None:
     with pytest.raises(ValueError, match=expected_error):
         FirecrawlSearchClient(api_key="test-key", **kwargs)
-
-
-def test_test_connection_maps_invalid_key_errors(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    client = FirecrawlSearchClient(api_key="test-key")
-
-    def _mock_search(query: str) -> list[Any]:  # noqa: ARG001
-        raise WebProviderError(
-            "Firecrawl",
-            "returned HTTP 401: Unauthorized",
-            status_code=401,
-        )
-
-    monkeypatch.setattr(client, "search", _mock_search)
-
-    with pytest.raises(OnyxError, match="Invalid Firecrawl API key"):
-        client.test_connection()
-
-
-def test_test_connection_maps_insufficient_credit_errors(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    client = FirecrawlSearchClient(api_key="test-key")
-
-    def _mock_search(query: str) -> list[Any]:  # noqa: ARG001
-        raise WebProviderError(
-            "Firecrawl",
-            "returned HTTP 402: Payment Required",
-            status_code=402,
-        )
-
-    monkeypatch.setattr(client, "search", _mock_search)
-
-    with pytest.raises(OnyxError, match="insufficient credits"):
-        client.test_connection()
-
-
-def test_test_connection_maps_rate_limit_errors(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    client = FirecrawlSearchClient(api_key="test-key")
-
-    def _mock_search(query: str) -> list[Any]:  # noqa: ARG001
-        raise WebProviderError(
-            "Firecrawl",
-            "returned HTTP 429: Too many requests",
-            status_code=429,
-        )
-
-    monkeypatch.setattr(client, "search", _mock_search)
-
-    with pytest.raises(OnyxError, match="rate limit exceeded"):
-        client.test_connection()
 
 
 def test_test_connection_fails_on_empty_results(

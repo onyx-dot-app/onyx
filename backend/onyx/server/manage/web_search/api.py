@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
@@ -334,10 +334,13 @@ def test_search_provider(
     # Run the API client's test_connection method to ensure the connection is valid.
     try:
         return provider.test_connection()
-    except (HTTPException, OnyxError):
+    except OnyxError:
         raise
     except Exception as e:
-        raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e)) from e
+        logger.exception("Web search provider test failed")
+        raise OnyxError(
+            OnyxErrorCode.BAD_REQUEST, "The web search provider test failed."
+        ) from e
 
 
 @admin_router.get("/content-providers")
@@ -557,22 +560,14 @@ def test_content_provider(
                 OnyxErrorCode.BAD_REQUEST,
                 f"API key validation failed: {failure_reason}",
             )
-    except (HTTPException, OnyxError):
+    except OnyxError:
         raise
     except WebProviderError as e:
         raise connection_test_error(OnyxErrorCode.BAD_REQUEST, e) from e
     except Exception as e:
-        error_msg = str(e)
-        if (
-            "api" in error_msg.lower()
-            or "key" in error_msg.lower()
-            or "auth" in error_msg.lower()
-        ):
-            raise OnyxError(
-                OnyxErrorCode.BAD_REQUEST, f"Invalid API key: {error_msg}"
-            ) from e
+        logger.exception("Web content provider test failed")
         raise OnyxError(
-            OnyxErrorCode.BAD_REQUEST, f"API key validation failed: {error_msg}"
+            OnyxErrorCode.BAD_REQUEST, "The web content provider test failed."
         ) from e
 
     logger.info(

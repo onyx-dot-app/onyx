@@ -1,4 +1,4 @@
-"""The public web search routes show a provider's failure without its URL."""
+"""What the public web search routes show when a provider fails."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def _refuse_connection(*_args: Any, **_kwargs: Any) -> requests.Response:
     raise requests.ConnectionError(SECRET_URL_ERROR)
 
 
-def test_search_lite_transport_failure_names_no_url(
+def test_search_lite_transport_failure_is_a_bad_gateway(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(google_pse_module.requests, "get", _refuse_connection)
@@ -79,3 +79,21 @@ def test_open_urls_whole_call_failure_is_a_bad_gateway(
         "Web content provider failed to fetch URLs: "
         "Tavily request failed: connection error"
     )
+
+
+def test_search_lite_other_failure_is_generic(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider = MagicMock()
+    provider.search.side_effect = RuntimeError("internal detail")
+    monkeypatch.setattr(
+        api, "_get_active_search_provider", lambda _db: (MagicMock(), provider)
+    )
+
+    with pytest.raises(OnyxError) as exc_info:
+        api.execute_web_search_lite(
+            WebSearchToolRequest(queries=["onyx"]), MagicMock(), MagicMock()
+        )
+
+    assert exc_info.value.status_code == 502
+    assert exc_info.value.detail == "Web search provider failed to execute query."
