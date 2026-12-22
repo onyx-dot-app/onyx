@@ -48,6 +48,7 @@ function agentFixture(id: number, name: string, over: Partial<Agent> = {}) {
     is_listed: true,
     display_priority: id,
     installation_policy: "AVAILABLE",
+    allow_delegation: false,
     builtin_persona: false,
     owner: { id: "owner-1", email: "owner@example.com" },
     owner_group: null,
