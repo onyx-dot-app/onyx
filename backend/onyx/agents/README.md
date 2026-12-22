@@ -306,7 +306,7 @@ A call whose `before_tool_call` request the user approves runs without asking `T
 The runtime logs a `withdraw_input` that raises, so the waiting call still ends.
 The requests of a run that ends are the application's to close; the run store does it when it releases the run.
 Answers live in `RunProgress.human_tool_answers`. A request ends with the answer recorded there, or none, and the run reports it in `input_ended`.
-To stop a run with answers, such as the user's rejection on Stop, submit them and cancel while holding `Run.execution_lock`; the run applies them only after it sees the cancellation.
+To stop a run with answers, such as the user's rejection on Stop, call `Run.cancel(answers=...)`; the run applies them only after it sees the cancellation. Do not hold `Run.execution_lock` in that call. The cancellation callbacks can wait for a tool that needs the lock to report progress.
 A direct call whose answer denies it or supplies its result keeps that result, so the model sees it in later runs.
 The runtime sets `PendingToolInput.approval` on the requests that `ToolApprovals` opens. That owner answers and withdraws only those requests; hook and question-tool requests do not have it.
 `PendingToolInput.display_name` and `display_arguments` carry the application's name for the action and what it shows of the call to the card that shows the request.
@@ -908,7 +908,7 @@ There is no durable generic control ledger. Human messages sent to a running res
 Tool approval decisions are saved in `approval_request`, and answers to questions in `question_request`, before their API returns, which then dispatches.
 A run that waits for them has handed off, so the resumed run reads the saved decisions and answers; requests have no deadline.
 When a run ends, the run store closes its open requests as it releases the run; a program's call that stops waiting while its run goes on ends its request through `withdraw_input`.
-The user's Stop first saves the user's rejection of the requests that the root run and its foreground descendants wait on, and the cancellation of the root's questions, then gives each of those runs its answers through `Run.submit` and cancels it, under the run's execution lock, so the requests end rejected, as with Reject, and each question call has a result.
+The user's Stop first saves the user's rejection of the requests that the root run and its foreground descendants wait on, and the cancellation of the root's questions, then cancels each of those runs with its answers (`Run.cancel(answers=...)`), so the requests end rejected, as with Reject, and each question call has a result.
 The existing chat Stop route keeps its cache signal; child Stop requests also use tenant-scoped cache state.
 An expired owner is reported as interrupted when its response is inspected. Uncertain external work is never automatically replayed.
 

@@ -250,10 +250,11 @@ the saved answers), the leaf first
 ([[mcp-and-custom-tools#chat-approval-durable-wait]]). A code mode program's
 call waits in a saved `NestedInputWait`
 ([[mcp-and-custom-tools#program-call-waits-in-cell]]). No product code calls
-`Run.suspend`. Only a user Stop calls `Run.submit`:
-`ChatRunStore.reject_waiting_inputs` gives each live run that the Stop
-cancels its saved rejections and question cancellations, then cancels it,
-under the run's execution lock. `chat/run_store.py:ChatRunStore.restore_agent`
+`Run.suspend`. On a user Stop,
+`ChatRunStore.reject_waiting_inputs` cancels each live run with its saved
+rejections and question cancellations (`Run.cancel(answers=...)`). The run
+records them and marks itself cancelled under its execution lock, and runs
+the cancellation callbacks after it releases the lock. `chat/run_store.py:ChatRunStore.restore_agent`
 loads a saved child for a new run, and `chat/restoration.py:restore_subagent`
 rebuilds it with the current request's tools and settings. It rebuilds chat
 children only, and raises `ValueError` for a research agent of a saved deep
