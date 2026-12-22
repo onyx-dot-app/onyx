@@ -4,10 +4,11 @@ import type { MinimalUserSnapshot } from "@onyx-ai/shared/api";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { InputSingleComboBox } from "@opal/components";
+import { Section } from "@opal/layouts";
 import { MinimalUserGroupSnapshot } from "@/hooks/useShareableGroups";
 import { PersonaOwnerGroup } from "@/lib/agents/types";
 
-import { Badge, Text } from "@opal/components";
+import { Text } from "@opal/components";
 import { SvgUser, SvgUsers } from "@opal/icons";
 
 export type TransferOwnershipTarget =
@@ -60,6 +61,7 @@ export function TransferOwnershipView({
     const userOptions = users.map((user) => ({
       value: `user-${user.id}`,
       title: user.email,
+      icon: SvgUser,
       description: ownerUserId === user.id ? currentOwnerLabel : undefined,
       disabled: ownerUserId === user.id,
     }));
@@ -67,7 +69,11 @@ export function TransferOwnershipView({
     const groupOptions = groups.map((group) => ({
       value: `group-${group.id}`,
       title: group.name,
-      description: ownerGroupId === group.id ? currentOwnerLabel : undefined,
+      icon: SvgUsers,
+      description:
+        ownerGroupId === group.id
+          ? currentOwnerLabel
+          : t("transferOwnership.groupTag.label"),
       disabled: ownerGroupId === group.id,
     }));
 
@@ -98,46 +104,21 @@ export function TransferOwnershipView({
   }
 
   return (
-    <div className="flex w-full flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <Text color="text-03" font="secondary-body">
-          {t("transferOwnership.targetInput.label")}
-        </Text>
+    <Section gap={1} height="auto" alignItems="stretch">
+      <Text as="p" color="text-03" font="secondary-body">
+        {t("transferOwnership.targetInput.label")}
+      </Text>
 
-        <InputSingleComboBox
-          onChange={(event) => {
-            setInputValue(event.target.value);
-            onSelectedTargetChange(null);
-          }}
-          onValueChange={handleValueChange}
-          options={options}
-          placeholder={t("transferOwnership.targetInput.placeholder")}
-          value={inputValue}
-        />
-      </div>
-
-      {selectedTarget ? (
-        <div className="flex items-center justify-between rounded-12 border border-border-01 bg-background-tint-00 px-3 py-2">
-          <div className="flex items-center gap-2">
-            {selectedTarget.type === "group" ? (
-              <SvgUsers className="h-4 w-4 stroke-text-03" />
-            ) : (
-              <SvgUser className="h-4 w-4 stroke-text-03" />
-            )}
-
-            <Text color="text-04" font="main-ui-body">
-              {selectedTarget.label}
-            </Text>
-          </div>
-
-          {selectedTarget.type === "group" ? (
-            <Badge
-              color="default"
-              title={t("transferOwnership.groupTag.label")}
-            />
-          ) : null}
-        </div>
-      ) : null}
-    </div>
+      <InputSingleComboBox
+        onChange={(event) => {
+          setInputValue(event.target.value);
+          onSelectedTargetChange(null);
+        }}
+        onValueChange={handleValueChange}
+        options={options}
+        placeholder={t("transferOwnership.targetInput.placeholder")}
+        value={inputValue}
+      />
+    </Section>
   );
 }

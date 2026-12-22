@@ -10518,26 +10518,19 @@
         "title": "访问权限",
         "description": "组织中可以连接此集成的人员。",
         "select": "{name} 的访问权限",
+        "everyoneLevel": "所有人",
         "saved": "已保存 {name} 的访问权限。",
         "saveFailed": "无法保存访问权限。",
         "off": "只有您添加的群组和用户可以连接它。",
         "available": "成员可以连接。",
         "required": "每位成员必须先连接才能使用聊天。",
         "needsSetup": "请先完成设置。",
-        "everyone": "访问权限",
+        "add": "添加用户和群组",
         "groups": {
-          "title": "群组",
-          "description": "每个群组都遵循上方的访问权限设置。为群组指定单独的设置，即可让该集成对其成员更开放或更受限。",
-          "empty": "没有群组设置。",
-          "add": "添加群组",
-          "item": "{name} · {setting}",
           "select": "{name} 的设置"
         },
         "users": {
-          "title": "用户",
-          "description": "你在此处添加的用户始终可以连接它。",
-          "empty": "没有用户。",
-          "add": "添加用户"
+          "select": "{name} 的设置"
         },
         "summary": "{state}{groups, plural, =0 {} other { · # 项群组设置}}{users, plural, =0 {} other { · # 位用户}}",
         "edit": "编辑访问权限",
@@ -11213,9 +11206,6 @@
             "label": "所有者"
           }
         },
-        "publicPermissionMenu": {
-          "ariaLabel": "更改组织权限"
-        },
         "row": {
           "updateAccess": {
             "ariaLabel": "更新 {name} 的访问权限"
@@ -11247,6 +11237,13 @@
         },
         "ownerOption": {
           "disabledTooltip": "无法取消与所有者的共享。"
+        },
+        "scopeDescription": {
+          "private": "只有拥有访问权限的人可以使用。",
+          "public": "组织中的每个人都可以使用此智能体。"
+        },
+        "organizationAccess": {
+          "title": "组织中的所有人"
         }
       },
       "viewer": {
@@ -13446,14 +13443,8 @@
           "groupSuggestion": {
             "description": "群组"
           },
-          "permissionMenu": {
-            "ariaLabel": "选择待设置的权限"
-          },
           "searchInput": {
             "placeholder": "添加用户、群组和账户"
-          },
-          "sharedTag": {
-            "label": "已共享"
           }
         },
         "cancelButton": {
@@ -13526,6 +13517,9 @@
           "trailingButton": {
             "tooltip": "转移所有权"
           }
+        },
+        "generalAccess": {
+          "title": "常规访问权限"
         }
       },
       "unsavedChanges": {
@@ -16848,9 +16842,9 @@
         },
         "header": {
           "transferTitle": "转移 *{name}*",
-          "title": "共享 {name}",
-          "moveTitle": "将 {name} 移至你的组织",
-          "requestTitle": "申请将 {name} 加入你的组织"
+          "title": "共享 *{name}*",
+          "moveTitle": "将 *{name}* 移至你的组织",
+          "requestTitle": "申请将 *{name}* 加入你的组织"
         },
         "loading": {
           "message": "正在加载共享详情…"
@@ -16895,7 +16889,6 @@
         "accessTitle": "谁可以访问",
         "peopleTitle": "有访问权限的人员",
         "published": {
-          "title": "组织",
           "description": "已发布。组织中的所有人都可以使用此技能。",
           "reviewDescription": "管理员批准后，组织中的每个人都可以使用此技能。",
           "draftDescription": "发布后，组织中的所有人都可以使用此技能。"
@@ -16927,12 +16920,10 @@
           "remove": "移除 {name}",
           "settingOnly": "仅群组设置",
           "section": "{name} 的安装",
-          "sameAsEveryone": "与所有人相同"
+          "sameAsEveryone": "与所有人相同",
+          "installSummary": "安装：{setting}"
         },
         "plugin": {
-          "installation": {
-            "description": "选择如何为所有有权访问的人安装此插件。"
-          },
           "published": {
             "description": "已发布。组织中的所有人都可以使用此插件。",
             "reviewDescription": "管理员批准后，组织中的每个人都可以使用此插件。",
@@ -16947,13 +16938,15 @@
           },
           "publishOff": {
             "description": "管理员已关闭向组织发布。请让管理员发布此插件。"
+          },
+          "installation": {
+            "description": "选择如何为所有有权访问的人安装此插件。"
           }
         },
         "groupsLoadFailed": "Onyx 无法加载您的群组，因此无法更改群组共享。",
         "retry": "重试",
         "publishActionLoadFailed": "Onyx 无法确认发布的效果，因此暂时无法发布此技能。",
         "groupSharesLocked": "此技能已与您不管理的群组共享，因此您无法更改其群组共享。请联系组织级技能管理员。",
-        "generalAccessTitle": "常规访问权限",
         "privateDescription": "只有拥有访问权限的人可以使用。",
         "pendingReview": {
           "title": "等待管理员审核",
@@ -17129,7 +17122,9 @@
       "shareTitle": "{count, plural, one {更新 # 个技能的访问权限} other {更新 # 个技能的访问权限}}",
       "shareDescription": "将这些更改应用于每个所选技能。未更改的设置将保留当前值。",
       "unchanged": "保持不变",
+      "keepDescription": "每一项保持当前的访问权限。",
       "everyone": "组织中的所有人",
+      "everyoneDescription": "应用后，所有人都可以使用它们。",
       "addAccessDescription": "将这些人员和群组添加到每个所选技能。列出的人员和群组将获得所选权限。其他人保持当前访问权限不变。",
       "apply": "{count, plural, one {应用于 # 个技能} other {应用于 # 个技能}}",
       "moreActions": "更多操作",

@@ -15,9 +15,13 @@ import type { IconFunctionComponent, RichNodes, RichStr } from "@opal/types";
 export interface SharePermissionMenuOption<T extends string> {
   value: T;
   label: string;
-  icon: IconFunctionComponent;
+  /** A shorter label for the trigger. */
+  shortLabel?: string;
+  icon?: IconFunctionComponent;
   /** What the permission allows, under its label in the list. */
-  description?: string;
+  description?: string | RichStr | RichNodes;
+  /** Why the option cannot be picked now: it is off, with this tooltip. */
+  disabledReason?: string;
 }
 
 export interface SharePermissionMenuProps<T extends string> {
@@ -72,11 +76,10 @@ export default function SharePermissionMenu<T extends string>({
   const t = useTranslations("chat.modals.share");
   const selectedOption =
     options.find((option) => option.value === value) ?? options[0];
-  const label =
-    selectedOption?.label ??
-    ((option) => option?.shortLabel ?? option?.label)(
+  const label = ((option) => option?.shortLabel ?? option?.label)(
+    selectedOption ??
       section?.options.find((option) => option.value === section.value)
-    );
+  );
 
   if (label === undefined) {
     return null;
@@ -117,6 +120,8 @@ export default function SharePermissionMenu<T extends string>({
         icon: option.icon,
         title: option.label,
         description: option.description,
+        disabled: !!option.disabledReason,
+        tooltip: option.disabledReason,
       })
     ),
     ...(section

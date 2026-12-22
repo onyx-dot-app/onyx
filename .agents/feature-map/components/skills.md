@@ -180,8 +180,8 @@
   save publishes, or a skill that has it now
   (`lib/skills/sharing.ts:companyPolicyLevels`): a private skill reaches only
   grants, which get at least available. When a published or publishing skill
-  resolves to Not available (`hiddenFromOrganization`), General access says it
-  is hidden from the organization. A publish resolves
+  resolves to Not available (`hiddenFromOrganization`), the organization scope
+  card says it is hidden from the organization. A publish resolves
   "Default access" against the Organization library default
   (`GET /plugins/organization-library/default-access`), not the "My uploads"
   default of the private skill. Until that default loads, a manager's publish
@@ -193,9 +193,13 @@
   setting (`SkillShareRequest.group_settings`, also on a group with no share)
   replaces the Organization setting for that group's members. It also needs
   organization-wide `MANAGE_PLUGINS`; a group manager cannot set one. The
-  share dialog (Google Drive's layout: the add field, People with access with
-  the owner first, then General access) shows each group setting on the
-  group's row for those holders
+  share dialog uses the agent share dialog's layout, in Google Drive's
+  order: the add field, the people table with the owner first, then General
+  access, which is two scope cards (`ShareScopeCards`) and, for
+  organization-wide holders, an Installation field (`ShareLevelField`;
+  `web/src/sections/modals/ShareAccessTable.tsx`). For those holders
+  each group row's access menu also holds the group's install setting, and
+  the row shows it as "Install: …"
   (`web/src/sections/modals/skills/ShareSkillModal.tsx`); a group with a
   setting and no share is a "Group setting only" row, and Not available on a
   shared group removes its share. The dialog keeps one list of group

@@ -10518,26 +10518,19 @@
         "title": "Zugriff",
         "description": "Wer in der Organisation diese Integration verbinden kann.",
         "select": "Zugriff von {name}",
+        "everyoneLevel": "Für alle",
         "saved": "Zugriff von {name} gespeichert.",
         "saveFailed": "Der Zugriff konnte nicht gespeichert werden.",
         "off": "Nur die Gruppen und Benutzer, die Sie hinzufügen, können es verbinden.",
         "available": "Mitglieder können sie verbinden.",
         "required": "Jedes Mitglied muss sie verbinden, bevor es den Chat verwenden kann.",
         "needsSetup": "Schließen Sie zuerst die Einrichtung ab.",
-        "everyone": "Zugriff",
+        "add": "Benutzer und Gruppen hinzufügen",
         "groups": {
-          "title": "Gruppen",
-          "description": "Jede Gruppe folgt der Zugriffseinstellung oben. Geben Sie einer Gruppe eine eigene Einstellung, um die Integration für ihre Mitglieder mehr oder weniger verfügbar zu machen.",
-          "empty": "Keine Gruppeneinstellungen.",
-          "add": "Gruppen hinzufügen",
-          "item": "{name} · {setting}",
           "select": "Einstellung für {name}"
         },
         "users": {
-          "title": "Benutzer",
-          "description": "Benutzer, die Sie hier hinzufügen, können sie immer verbinden.",
-          "empty": "Keine Benutzer.",
-          "add": "Benutzer hinzufügen"
+          "select": "Einstellung für {name}"
         },
         "summary": "{state}{groups, plural, =0 {} one { · # Gruppeneinstellung} other { · # Gruppeneinstellungen}}{users, plural, =0 {} one { · # Benutzer} other { · # Benutzer}}",
         "edit": "Zugriff bearbeiten",
@@ -11213,9 +11206,6 @@
             "label": "Eigentümer"
           }
         },
-        "publicPermissionMenu": {
-          "ariaLabel": "Organisationsberechtigung ändern"
-        },
         "row": {
           "updateAccess": {
             "ariaLabel": "Zugriff für {name} aktualisieren"
@@ -11247,6 +11237,13 @@
         },
         "ownerOption": {
           "disabledTooltip": "Die Freigabe für den Eigentümer kann nicht aufgehoben werden."
+        },
+        "scopeDescription": {
+          "private": "Nur Personen mit Zugriff können ihn verwenden.",
+          "public": "Alle in der Organisation können diesen Agenten verwenden."
+        },
+        "organizationAccess": {
+          "title": "Alle in der Organisation"
         }
       },
       "viewer": {
@@ -13446,14 +13443,8 @@
           "groupSuggestion": {
             "description": "Gruppe"
           },
-          "permissionMenu": {
-            "ariaLabel": "Vorgemerkte Berechtigung auswählen"
-          },
           "searchInput": {
             "placeholder": "Benutzer, Gruppen und Konten hinzufügen"
-          },
-          "sharedTag": {
-            "label": "Geteilt"
           }
         },
         "cancelButton": {
@@ -13526,6 +13517,9 @@
           "trailingButton": {
             "tooltip": "Eigentum übertragen"
           }
+        },
+        "generalAccess": {
+          "title": "Allgemeiner Zugriff"
         }
       },
       "unsavedChanges": {
@@ -16848,9 +16842,9 @@
         },
         "header": {
           "transferTitle": "*{name}* übertragen",
-          "title": "{name} teilen",
-          "moveTitle": "{name} in Ihre Organisation verschieben",
-          "requestTitle": "{name} für Ihre Organisation anfragen"
+          "title": "*{name}* teilen",
+          "moveTitle": "*{name}* in Ihre Organisation verschieben",
+          "requestTitle": "*{name}* für Ihre Organisation anfragen"
         },
         "loading": {
           "message": "Freigabedetails werden geladen..."
@@ -16895,7 +16889,6 @@
         "accessTitle": "Wer hat Zugriff",
         "peopleTitle": "Personen mit Zugriff",
         "published": {
-          "title": "Organisation",
           "description": "Veröffentlicht. Jeder in der Organisation kann diesen Skill verwenden.",
           "reviewDescription": "Alle in der Organisation können diesen Skill nutzen, sobald ein Admin ihn genehmigt.",
           "draftDescription": "Nach der Veröffentlichung können alle in der Organisation diesen Skill verwenden."
@@ -16927,12 +16920,10 @@
           "remove": "{name} entfernen",
           "settingOnly": "Nur Gruppeneinstellung",
           "section": "Installation für {name}",
-          "sameAsEveryone": "Wie für alle"
+          "sameAsEveryone": "Wie für alle",
+          "installSummary": "Installation: {setting}"
         },
         "plugin": {
-          "installation": {
-            "description": "Wählen Sie, wie dieses Plugin für alle mit Zugriff installiert wird."
-          },
           "published": {
             "description": "Veröffentlicht. Alle in der Organisation können dieses Plugin verwenden.",
             "reviewDescription": "Alle in der Organisation können dieses Plugin nutzen, sobald ein Admin es genehmigt.",
@@ -16947,13 +16938,15 @@
           },
           "publishOff": {
             "description": "Ein Admin hat das Veröffentlichen in der Organisation deaktiviert. Bitten Sie einen Admin, dieses Plugin zu veröffentlichen."
+          },
+          "installation": {
+            "description": "Wählen Sie, wie dieses Plugin für alle mit Zugriff installiert wird."
           }
         },
         "groupsLoadFailed": "Onyx konnte Ihre Gruppen nicht laden, daher können Gruppenfreigaben nicht geändert werden.",
         "retry": "Erneut versuchen",
         "publishActionLoadFailed": "Onyx konnte nicht prüfen, was eine Veröffentlichung bewirkt, daher kann dieser Skill noch nicht veröffentlicht werden.",
         "groupSharesLocked": "Dieser Skill ist für eine Gruppe freigegeben, die Sie nicht verwalten. Daher können Sie die Gruppenfreigaben nicht ändern. Fragen Sie einen organisationsweiten Skill-Manager.",
-        "generalAccessTitle": "Allgemeiner Zugriff",
         "privateDescription": "Nur Personen mit Zugriff können es verwenden.",
         "pendingReview": {
           "title": "Wartet auf Prüfung durch einen Admin",
@@ -17129,7 +17122,9 @@
       "shareTitle": "{count, plural, one {Zugriff für # Skill aktualisieren} other {Zugriff für # Skills aktualisieren}}",
       "shareDescription": "Diese Änderungen auf jeden ausgewählten Skill anwenden. Nicht geänderte Einstellungen behalten ihre aktuellen Werte.",
       "unchanged": "Unverändert lassen",
+      "keepDescription": "Jedes behält seinen aktuellen Zugriff.",
       "everyone": "Alle in der Organisation",
+      "everyoneDescription": "Nach dem Anwenden können alle sie verwenden.",
       "addAccessDescription": "Diese Personen und Gruppen zu jedem ausgewählten Skill hinzufügen. Aufgeführte Personen und Gruppen erhalten die gewählte Berechtigung. Alle anderen behalten ihren bisherigen Zugriff.",
       "apply": "{count, plural, one {Auf # Skill anwenden} other {Auf # Skills anwenden}}",
       "moreActions": "Weitere Aktionen",

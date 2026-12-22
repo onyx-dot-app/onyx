@@ -77,17 +77,19 @@ export class AdminSkillsPage {
     await expect(this.page.getByRole("dialog")).toBeVisible();
   }
 
-  /** Adds a group from the add field, gives it a policy in its menu, then
-   * saves. */
+  /** Adds a group from the add field, gives it a policy in its access menu,
+   * then saves. */
   async setGroupPolicy(group: string, policy: RegExp): Promise<void> {
     await this.page
       .getByRole("dialog")
       .getByPlaceholder("Add users, groups, and accounts")
       .fill(group);
     await this.page.getByRole("option", { name: group }).click();
+    // The list stays open for more picks and covers the rows.
+    await this.page.keyboard.press("Escape");
     await this.page
       .getByRole("dialog")
-      .getByRole("button", { name: `Setting for ${group}` })
+      .getByRole("button", { name: `Update access for ${group}` })
       .click();
     await this.page.getByRole("option", { name: policy }).click();
     await this.page

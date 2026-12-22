@@ -10518,26 +10518,19 @@
         "title": "アクセス",
         "description": "組織内でこの連携を接続できるユーザー。",
         "select": "{name} のアクセス",
+        "everyoneLevel": "全員",
         "saved": "{name} のアクセスを保存しました。",
         "saveFailed": "アクセスを保存できませんでした。",
         "off": "追加したグループとユーザーだけが接続できます。",
         "available": "メンバーは接続できます。",
         "required": "各メンバーはチャットを使う前に接続する必要があります。",
         "needsSetup": "先にセットアップを完了してください。",
-        "everyone": "アクセス",
+        "add": "ユーザーとグループを追加",
         "groups": {
-          "title": "グループ",
-          "description": "各グループは上のアクセス設定に従います。グループに独自の設定を指定すると、そのメンバーに対するインテグレーションの利用範囲を広げたり狭めたりできます。",
-          "empty": "グループの設定はありません。",
-          "add": "グループを追加",
-          "item": "{name} · {setting}",
           "select": "{name} の設定"
         },
         "users": {
-          "title": "ユーザー",
-          "description": "ここで追加したユーザーはいつでも接続できます。",
-          "empty": "ユーザーはいません。",
-          "add": "ユーザーを追加"
+          "select": "{name} の設定"
         },
         "summary": "{state}{groups, plural, =0 {} other { · グループ設定 # 件}}{users, plural, =0 {} other { · ユーザー # 人}}",
         "edit": "アクセスを編集",
@@ -11213,9 +11206,6 @@
             "label": "オーナー"
           }
         },
-        "publicPermissionMenu": {
-          "ariaLabel": "組織の権限を変更"
-        },
         "row": {
           "updateAccess": {
             "ariaLabel": "{name} のアクセス権を更新"
@@ -11247,6 +11237,13 @@
         },
         "ownerOption": {
           "disabledTooltip": "オーナーの共有は解除できません。"
+        },
+        "scopeDescription": {
+          "private": "アクセス権のあるユーザーだけが使用できます。",
+          "public": "組織の全員がこのエージェントを使用できます。"
+        },
+        "organizationAccess": {
+          "title": "組織の全員"
         }
       },
       "viewer": {
@@ -13446,14 +13443,8 @@
           "groupSuggestion": {
             "description": "グループ"
           },
-          "permissionMenu": {
-            "ariaLabel": "設定する権限を選択"
-          },
           "searchInput": {
             "placeholder": "ユーザー、グループ、アカウントを追加"
-          },
-          "sharedTag": {
-            "label": "共有済み"
           }
         },
         "cancelButton": {
@@ -13526,6 +13517,9 @@
           "trailingButton": {
             "tooltip": "所有権を譲渡"
           }
+        },
+        "generalAccess": {
+          "title": "一般アクセス"
         }
       },
       "unsavedChanges": {
@@ -16848,9 +16842,9 @@
         },
         "header": {
           "transferTitle": "*{name}* を譲渡",
-          "title": "{name} を共有",
-          "moveTitle": "{name} を組織に移動",
-          "requestTitle": "{name} の組織への追加をリクエスト"
+          "title": "*{name}* を共有",
+          "moveTitle": "*{name}* を組織に移動",
+          "requestTitle": "*{name}* の組織への追加をリクエスト"
         },
         "loading": {
           "message": "共有設定を読み込み中..."
@@ -16895,7 +16889,6 @@
         "accessTitle": "アクセス範囲",
         "peopleTitle": "アクセスできるユーザー",
         "published": {
-          "title": "組織",
           "description": "公開済み。組織内の全員がこのスキルを使用できます。",
           "reviewDescription": "管理者が承認すると、組織の全員がこのスキルを使用できます。",
           "draftDescription": "公開すると、組織内の全員がこのスキルを使用できます。"
@@ -16927,12 +16920,10 @@
           "remove": "{name} を削除",
           "settingOnly": "グループ設定のみ",
           "section": "{name} のインストール",
-          "sameAsEveryone": "全員と同じ"
+          "sameAsEveryone": "全員と同じ",
+          "installSummary": "インストール: {setting}"
         },
         "plugin": {
-          "installation": {
-            "description": "アクセス権を持つすべての人に対するこのプラグインのインストール方法を選択します。"
-          },
           "published": {
             "description": "公開済み。組織の全員がこのプラグインを使用できます。",
             "reviewDescription": "管理者が承認すると、組織の全員がこのプラグインを使用できます。",
@@ -16947,13 +16938,15 @@
           },
           "publishOff": {
             "description": "管理者が組織への公開をオフにしました。このプラグインの公開を管理者に依頼してください。"
+          },
+          "installation": {
+            "description": "アクセス権を持つすべての人に対するこのプラグインのインストール方法を選択します。"
           }
         },
         "groupsLoadFailed": "Onyx がグループを読み込めなかったため、グループの共有を変更できません。",
         "retry": "再試行",
         "publishActionLoadFailed": "Onyx が公開の動作を確認できなかったため、このスキルはまだ公開できません。",
         "groupSharesLocked": "このスキルは管理していないグループと共有されているため、グループの共有を変更できません。組織全体のスキル管理者に依頼してください。",
-        "generalAccessTitle": "一般的なアクセス",
         "privateDescription": "アクセス権を持つユーザーのみが使用できます。",
         "pendingReview": {
           "title": "管理者のレビュー待ち",
@@ -17129,7 +17122,9 @@
       "shareTitle": "{count, plural, one {# 件のスキルのアクセス権を更新} other {# 件のスキルのアクセス権を更新}}",
       "shareDescription": "選択したすべてのスキルに変更を適用します。変更しない設定は現在の値を維持します。",
       "unchanged": "変更しない",
+      "keepDescription": "それぞれ現在のアクセスを維持します。",
       "everyone": "組織内の全員",
+      "everyoneDescription": "適用後、全員が使用できます。",
       "addAccessDescription": "選択したすべてのスキルに、これらのユーザーとグループを追加します。指定したユーザーとグループには選択した権限が設定されます。それ以外のユーザーの現在のアクセス権は変わりません。",
       "apply": "{count, plural, one {# 件のスキルに適用} other {# 件のスキルに適用}}",
       "moreActions": "その他の操作",
