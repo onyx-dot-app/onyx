@@ -3236,7 +3236,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "global.openai.gpt-5.6-sol": {
@@ -3285,7 +3285,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "global.openai.gpt-5.6-terra": {
@@ -3334,7 +3334,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "global.openai.gpt-6-astra": {
@@ -3453,7 +3453,7 @@
       "reasoning": true,
       "release_date": "2026-09-22",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "global.openai.gpt-6-sol": {
@@ -3502,7 +3502,7 @@
       "reasoning": true,
       "release_date": "2026-09-22",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "global.openai.gpt-6.1-sol": {
@@ -3600,7 +3600,7 @@
       "reasoning": true,
       "release_date": "2026-10-26",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "global.openai.gpt-6.2-astra": {
@@ -4178,6 +4178,49 @@
       "temperature": true,
       "tool_call": true
     },
+    "in.anthropic.claude-haiku-5-5": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.011,
+        "cache_write": 0.1375,
+        "input": 0.11,
+        "output": 0.55,
+        "tiers": [
+          {
+            "cache_read": 0.055,
+            "cache_write": 0.6875,
+            "input": 0.55,
+            "output": 2.75,
+            "tier": {
+              "size": 100000,
+              "type": "context"
+            }
+          }
+        ]
+      },
+      "family": "claude-haiku",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Haiku 5.5 (India)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-10-07",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "in.anthropic.claude-opus-5": {
       "attachment": true,
       "cost": {
@@ -4347,7 +4390,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "in.openai.gpt-5.6-terra": {
@@ -4397,7 +4440,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "jp.amazon.nova-2-lite-v1:0": {
@@ -8812,7 +8855,7 @@
       "reasoning": true,
       "release_date": "2026-03-05",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "us.openai.gpt-5.5": {
@@ -8841,7 +8884,7 @@
       "reasoning": true,
       "release_date": "2026-04-23",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "us.openai.gpt-5.6-cyber": {
@@ -8916,7 +8959,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "us.openai.gpt-5.6-sol": {
@@ -8965,7 +9008,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "us.openai.gpt-5.6-terra": {
@@ -9014,7 +9057,7 @@
       "reasoning": true,
       "release_date": "2026-07-09",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "us.openai.gpt-6-astra": {
@@ -9133,7 +9176,7 @@
       "reasoning": true,
       "release_date": "2026-09-22",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "us.openai.gpt-6-sol": {
@@ -9182,7 +9225,7 @@
       "reasoning": true,
       "release_date": "2026-09-22",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "us.openai.gpt-6.1-sol": {
@@ -9280,7 +9323,7 @@
       "reasoning": true,
       "release_date": "2026-10-26",
       "structured_output": true,
-      "temperature": true,
+      "temperature": false,
       "tool_call": true
     },
     "us.openai.gpt-6.2-astra": {

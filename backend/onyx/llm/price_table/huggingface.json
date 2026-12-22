@@ -4,9 +4,9 @@
     "Amazon-FMR/Ergo": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.03,
-        "input": 0.8,
-        "output": 2.5
+        "cache_read": 0.0297,
+        "input": 0.9,
+        "output": 2.7
       },
       "family": "ergo",
       "limit": {
@@ -57,6 +57,114 @@
       "structured_output": true,
       "temperature": true,
       "tool_call": false
+    },
+    "CohereLabs/c4ai-command-a-03-2025": {
+      "attachment": false,
+      "cost": {
+        "input": 2.5,
+        "output": 10
+      },
+      "family": "command-a",
+      "limit": {
+        "context": 256000,
+        "output": 8192
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Command A",
+      "open_weights": true,
+      "reasoning": false,
+      "release_date": "2025-03-13",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "CohereLabs/c4ai-command-r-08-2024": {
+      "attachment": false,
+      "cost": {
+        "input": 0.15,
+        "output": 0.6
+      },
+      "family": "command-r",
+      "limit": {
+        "context": 128000,
+        "output": 4000
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Command R",
+      "open_weights": true,
+      "reasoning": false,
+      "release_date": "2024-08-30",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "CohereLabs/c4ai-command-r-plus-08-2024": {
+      "attachment": false,
+      "cost": {
+        "input": 2.5,
+        "output": 10
+      },
+      "family": "command-r-plus",
+      "limit": {
+        "context": 128000,
+        "output": 4000
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Command R+",
+      "open_weights": true,
+      "reasoning": false,
+      "release_date": "2024-08-30",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "CohereLabs/c4ai-command-r7b-12-2024": {
+      "attachment": false,
+      "cost": {
+        "input": 0.0375,
+        "output": 0.15
+      },
+      "family": "command-r",
+      "limit": {
+        "context": 128000,
+        "output": 4000
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Command R7B",
+      "open_weights": true,
+      "reasoning": false,
+      "release_date": "2024-12-13",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
     },
     "CohereLabs/command-a-plus-05-2026-bf16": {
       "attachment": true,
@@ -273,6 +381,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-02-12",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },
@@ -334,9 +443,9 @@
     "MiniMaxAI/MiniMax-M3.1-Flash": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.0075,
-        "input": 0.09,
-        "output": 0.45
+        "cache_read": 0.00975,
+        "input": 0.0975,
+        "output": 0.39
       },
       "family": "minimax-m-flash",
       "limit": {
@@ -356,6 +465,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-10-19",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },
@@ -413,6 +523,34 @@
       "structured_output": true,
       "temperature": true,
       "tool_call": false
+    },
+    "PrimeIntellect/INTELLECT-4": {
+      "attachment": false,
+      "cost": {
+        "cache_read": 0.01,
+        "input": 0.1,
+        "output": 0.4
+      },
+      "family": "intellect",
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "INTELLECT-4",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-18",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
     },
     "Qwen/Qwen2.5-72B-Instruct": {
       "attachment": false,
@@ -499,8 +637,8 @@
     "Qwen/Qwen3-14B": {
       "attachment": false,
       "cost": {
-        "input": 0.18,
-        "output": 0.36
+        "input": 0.12,
+        "output": 0.24
       },
       "family": "qwen",
       "limit": {
@@ -791,13 +929,14 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2026-02-03",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },
     "Qwen/Qwen3-Embedding-4B": {
       "attachment": false,
       "cost": {
-        "input": 0.01,
+        "input": 0.02,
         "output": 0
       },
       "family": "qwen-embedding",
@@ -869,6 +1008,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2025-09",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },
@@ -1097,6 +1237,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-02-15",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },
@@ -1304,8 +1445,8 @@
     "Qwen/Qwen4-35B-A3B": {
       "attachment": true,
       "cost": {
-        "input": 0.04,
-        "output": 0.3
+        "input": 0.02,
+        "output": 0.15
       },
       "family": "qwen",
       "limit": {
@@ -1332,9 +1473,9 @@
     "RadixArk/DaisyRose-27B": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.0375,
-        "input": 0.15,
-        "output": 1.875
+        "cache_read": 0.05,
+        "input": 0.2,
+        "output": 2.5
       },
       "family": "daisyrose",
       "limit": {
@@ -1519,14 +1660,15 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-09-27",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },
     "XiaomiMiMo/MiMo-V2.6-Flash-RL": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.04,
-        "input": 0.25,
+        "cache_read": 0.0028,
+        "input": 0.14,
         "output": 0.28
       },
       "family": "mimo-flash",
@@ -1712,6 +1854,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2025-05-28",
+      "structured_output": true,
       "temperature": true,
       "tool_call": false
     },
@@ -1745,9 +1888,9 @@
     "deepseek-ai/DeepSeek-V3-0324": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.02,
-        "input": 1,
-        "output": 2.625
+        "cache_read": 0.0134,
+        "input": 0.67,
+        "output": 1.75875
       },
       "family": "deepseek",
       "limit": {
@@ -1766,6 +1909,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2025-03-24",
+      "structured_output": true,
       "temperature": true,
       "tool_call": false
     },
@@ -1821,6 +1965,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2025-12-01",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },
@@ -1913,8 +2058,8 @@
       "attachment": false,
       "cost": {
         "cache_read": 0.2,
-        "input": 0.82317,
-        "output": 1.5534
+        "input": 0.888188,
+        "output": 1.5082
       },
       "family": "deepseek-pro",
       "limit": {
@@ -1997,9 +2142,9 @@
     "deepseek-ai/DeepSeek-V4.1-Flash-1017": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.006,
-        "input": 0.08,
-        "output": 0.1
+        "cache_read": 0.0021,
+        "input": 0.051,
+        "output": 0.25
       },
       "family": "deepseek-flash",
       "limit": {
@@ -2019,6 +2164,35 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-10-17",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "deepseek-ai/DeepSeek-V4.1-Flash-1214": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.001,
+        "input": 0.035,
+        "output": 0.22
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 384000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "DeepSeek V4.1 Flash 1214",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-14",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -2164,9 +2338,9 @@
     "google/gemma-4-26B-A4B-it": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.03588,
-        "input": 0.06164,
-        "output": 0.2668
+        "cache_read": 0.0375,
+        "input": 0.075,
+        "output": 0.225
       },
       "family": "gemma",
       "limit": {
@@ -2193,9 +2367,9 @@
     "google/gemma-4-31B-it": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.1,
-        "input": 0.34,
-        "output": 0.1
+        "cache_read": 0.09,
+        "input": 0.108,
+        "output": 0.324
       },
       "family": "gemma",
       "limit": {
@@ -2602,12 +2776,41 @@
       "temperature": true,
       "tool_call": false
     },
+    "meta-models/Muse-Glimmer-1.5-30B": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.04,
+        "input": 0.3,
+        "output": 1.2
+      },
+      "family": "muse-glimmer",
+      "limit": {
+        "context": 1048576,
+        "output": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Muse Glimmer 1.5",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-18",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "meta-models/Muse-Glimmer-30B": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.02,
-        "input": 0.13,
-        "output": 0.9
+        "cache_read": 0.04,
+        "input": 0.3,
+        "output": 1.2
       },
       "family": "muse-glimmer",
       "limit": {
@@ -2712,6 +2915,66 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-10-05",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "mistralai/NemoChonk-Flash-422B-A24B-Preview": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.0125,
+        "input": 0.105,
+        "output": 0.3
+      },
+      "family": "mistral-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Mistral 5 Flash",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-17",
+      "status": "beta",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "mistralai/NemoChonk-Nano-95B-A7B-Preview": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.00625,
+        "input": 0.0525,
+        "output": 0.15
+      },
+      "family": "mistral-nano",
+      "limit": {
+        "context": 1048576,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Mistral 5 Nano",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-17",
+      "status": "beta",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -2825,6 +3088,7 @@
     "moonshotai/Kimi-K2.5": {
       "attachment": true,
       "cost": {
+        "cache_read": 0.1,
         "input": 0.6,
         "output": 3
       },
@@ -2836,8 +3100,7 @@
       "modalities": {
         "input": [
           "text",
-          "image",
-          "video"
+          "image"
         ],
         "output": [
           "text"
@@ -2847,6 +3110,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-01-27",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },
@@ -2875,6 +3139,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-04-20",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },
@@ -2910,9 +3175,9 @@
     "moonshotai/Kimi-K3": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.15,
-        "input": 1.5,
-        "output": 7.5
+        "cache_read": 0.1443,
+        "input": 0.30636,
+        "output": 10.656
       },
       "family": "kimi",
       "limit": {
@@ -3052,12 +3317,12 @@
       "attachment": false,
       "cost": {
         "cache_read": 0.005,
-        "input": 0.02,
-        "output": 0.09
+        "input": 0.025,
+        "output": 0.1
       },
       "family": "nemotron-lightning",
       "limit": {
-        "context": 1048576,
+        "context": 262144,
         "output": 262144
       },
       "modalities": {
@@ -3219,9 +3484,9 @@
     "reflection/Beam-1.0-501B-A23B": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.05,
-        "input": 0.25,
-        "output": 1
+        "cache_read": 0.015,
+        "input": 0.125,
+        "output": 0.4
       },
       "family": "beam",
       "limit": {
@@ -3552,6 +3817,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2025-07-02",
+      "structured_output": true,
       "temperature": true,
       "tool_call": false
     },
@@ -3766,6 +4032,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2025-12-22",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },
@@ -3792,6 +4059,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-01-19",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },
@@ -3906,9 +4174,9 @@
     "zai-org/GLM-5.3-Flash": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.03,
-        "input": 0.0356,
-        "output": 0.0815
+        "cache_read": 0.041,
+        "input": 0.042,
+        "output": 0.184
       },
       "family": "glm-flash",
       "limit": {
