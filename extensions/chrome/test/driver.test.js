@@ -328,7 +328,9 @@ test("a text wait finds the text in a shared child frame", async (t) => {
     { action: "press", key: "Enter", waitForText: "Receipt 123", timeoutMs: 1500 },
     { setCurrent: async () => {} }
   );
-  assert.equal(acted.observationStatus, undefined);
+  assert.equal(acted.observationStatus, "observed");
+  assert.equal(acted.expectedTextFound, true);
+  assert.equal(acted.actionCompleted, true);
   assert.equal(acted.observationError, undefined);
 });
 
@@ -477,7 +479,9 @@ test("a child frame that does not answer does not hide a settled outcome", async
 test("text that appears while the outcome settles is found", async (t) => {
   const { act } = settledOutcomeTab(t, 11, { textAfterReads: 1 });
   const acted = await act();
-  assert.equal(acted.observationStatus, undefined);
+  assert.equal(acted.observationStatus, "observed");
+  assert.equal(acted.expectedTextFound, true);
+  assert.equal(acted.actionCompleted, true);
   assert.equal(acted.observationError, undefined);
 });
 

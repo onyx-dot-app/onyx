@@ -1309,8 +1309,8 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
       // The action can close its own tab after its write ran.
       return { ...extra, observationError: "Action completed. Check the page with browser_snapshot before acting again." };
     }
-    const reply = { tab, ...extra };
-    if (!observed) return reply;
+    if (!observed) return { tab, ...extra };
+    const reply = { tab, ...extra, actionCompleted: true };
     // A newly opened tab has joined the grant in storage. This call still has the original copy.
     const target = { ...grant, current: tabId };
     // The action selected its tab. A read that ends after the reply must not select it again.
@@ -1346,7 +1346,13 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
           observationMessage:
             "The page changed before the expected text appeared. Check the snapshot. Use browser_wait_for to keep waiting without repeating the action.",
         };
-      if (!timedOut) return { ...reply, ...snapshot };
+      if (!timedOut)
+        return {
+          ...reply,
+          ...snapshot,
+          observationStatus: "observed",
+          ...(params.waitForText == null ? {} : { expectedTextFound: true }),
+        };
       return {
         ...reply,
         ...snapshot,
