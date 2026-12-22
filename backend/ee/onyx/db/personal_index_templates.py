@@ -58,12 +58,15 @@ def insert_template__no_commit(
     indexing_start: datetime | None,
     connect_enabled: bool,
     connect_public: bool,
+    relist_freq: int | None = None,
 ) -> Connector:
     """Adds the template row and flushes it.
 
     Raises:
         ValueError: A frequency is below its minimum.
     """
+    if relist_freq is not None and relist_freq < 60:
+        raise ValueError("relist_freq must be greater than or equal to 1 minute.")
     connector = Connector(
         name=name,
         source=source,
@@ -76,6 +79,7 @@ def insert_template__no_commit(
         integration_id=integration_id,
         connect_enabled=connect_enabled,
         connect_public=connect_public,
+        relist_freq=relist_freq,
     )
     connector.validate_refresh_freq()
     connector.validate_prune_freq()
@@ -220,6 +224,31 @@ def insert_user_pair__no_commit(
         status=ConnectorCredentialPairStatus.SCHEDULED,
         access_type=AccessType.PERSONAL,
         role=CCPairRole.USER,
+    )
+    db_session.add(cc_pair)
+    db_session.flush()
+    return cc_pair
+
+
+def insert_content_pair__no_commit(
+    db_session: Session,
+    *,
+    connector_id: int,
+    credential_id: int,
+    admin_user_id: UUID,
+    name: str,
+) -> ConnectorCredentialPair:
+    """Adds the template's content pair and flushes it: PERSONAL (the role
+    CHECK), role CONTENT, so it grants no one. The partial unique index
+    refuses a second live content pair."""
+    cc_pair = ConnectorCredentialPair(
+        connector_id=connector_id,
+        credential_id=credential_id,
+        creator_id=admin_user_id,
+        name=name,
+        status=ConnectorCredentialPairStatus.SCHEDULED,
+        access_type=AccessType.PERSONAL,
+        role=CCPairRole.CONTENT,
     )
     db_session.add(cc_pair)
     db_session.flush()

@@ -290,9 +290,11 @@ def fetch_template(
 def fetch_live_template_pairs(
     db_session: Session, connector_id: int
 ) -> list[ConnectorCredentialPair]:
-    """The template's live user pairs: ACTIVE pairs that are not in an error
-    state first, the most recently indexed first. A template edit validates
-    on the first few, so one user's broken sign-in rarely decides it."""
+    """The template's live pairs (user pairs and the stack B content pair):
+    ACTIVE pairs that are not in an error state first, the most recently
+    indexed first. A template edit validates on the first few, so one user's
+    broken sign-in rarely decides it, and fans its follow-up work out to all
+    of them: the content pair fetches the content a config change affects."""
     healthy_first = (
         (ConnectorCredentialPair.status == ConnectorCredentialPairStatus.ACTIVE)
         & ~ConnectorCredentialPair.in_repeated_error_state
@@ -302,7 +304,7 @@ def fetch_live_template_pairs(
             select(ConnectorCredentialPair)
             .where(
                 ConnectorCredentialPair.connector_id == connector_id,
-                ConnectorCredentialPair.role == CCPairRole.USER,
+                ConnectorCredentialPair.role.in_([CCPairRole.USER, CCPairRole.CONTENT]),
                 ConnectorCredentialPair.status
                 != ConnectorCredentialPairStatus.DELETING,
             )
@@ -318,24 +320,32 @@ def fetch_live_template_pairs(
 def rename_template_user_pairs__no_commit(
     db_session: Session, connector_id: int, template_name: str
 ) -> None:
-    """Names each live user pair after the template and its user. A
-    DELETING pair keeps its name: the edit does not lock it, and the deletion
-    task holds its row."""
+    """Names each live user pair after the template and its user, and the
+    content pair after the template. A DELETING pair keeps its name: the
+    edit does not lock it, and the deletion task holds its row."""
     rows = db_session.execute(
         select(ConnectorCredentialPair, User.email)  # ty: ignore[no-matching-overload]
         .outerjoin(User, User.id == ConnectorCredentialPair.creator_id)
         .where(
             ConnectorCredentialPair.connector_id == connector_id,
-            ConnectorCredentialPair.role == CCPairRole.USER,
+            ConnectorCredentialPair.role.in_([CCPairRole.USER, CCPairRole.CONTENT]),
             ConnectorCredentialPair.status != ConnectorCredentialPairStatus.DELETING,
         )
     ).all()
     for cc_pair, email in rows:
-        cc_pair.name = user_pair_name(template_name, email)
+        cc_pair.name = (
+            content_pair_name(template_name)
+            if cc_pair.role == CCPairRole.CONTENT
+            else user_pair_name(template_name, email)
+        )
 
 
 def user_pair_name(template_name: str, user_email: str | None) -> str:
     return f"{template_name} ({user_email})" if user_email else template_name
+
+
+def content_pair_name(template_name: str) -> str:
+    return f"{template_name} (content)"
 
 
 def delete_connector_row__no_commit(db_session: Session, connector: Connector) -> None:

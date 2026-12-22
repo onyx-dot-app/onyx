@@ -21,8 +21,14 @@ from sqlalchemy.orm import Session
 from onyx.configs.constants import DocumentSource
 from onyx.connectors import factory as connector_factory
 from onyx.connectors.exceptions import CredentialExpiredError
-from onyx.connectors.interfaces import BaseConnector, PermissionRecheckConnector
-from onyx.connectors.models import InputType
+from onyx.connectors.interfaces import (
+    BaseConnector,
+    CheckpointedSlimConnector,
+    PermissionRecheckConnector,
+    SecondsSinceUnixEpoch,
+    SlimCheckpointOutput,
+)
+from onyx.connectors.models import ConnectorCheckpoint, InputType, SlimDocumentStub
 from onyx.connectors.personal_index import build as recheck_build
 from onyx.connectors.personal_index.models import (
     AccessResult,
@@ -377,26 +383,101 @@ class FakeRecheckConnector(PermissionRecheckConnector):
         return self._answer(raw_node_ids, "node")
 
 
+class FakeListingRecheckConnector(
+    FakeRecheckConnector, CheckpointedSlimConnector[ConnectorCheckpoint]
+):
+    """Stack B: FakeRecheckConnector that also lists, so its user pairs can
+    run listing-only attempts (``supports_listing_only``). The listing yields
+    the stubs set for the token, in one call. With an admin credential (the
+    content pair) it loads the credential and has no token source. Use
+    ``fake_listing_connector()`` to register it."""
+
+    supports_listing_only: ClassVar[bool] = True
+
+    listings: ClassVar[dict[str, list[SlimDocumentStub]]] = {}
+    # Each listing call's token.
+    listing_calls: ClassVar[list[str]] = []
+
+    def load_credentials(
+        self,
+        credentials: dict[str, Any],  # noqa: ARG002
+    ) -> dict[str, Any] | None:
+        return None
+
+    @classmethod
+    def reset(cls) -> None:
+        super().reset()
+        with cls._lock:
+            cls.listings = {}
+            cls.listing_calls = []
+
+    @classmethod
+    def set_listing(cls, token: str, stubs: list[SlimDocumentStub]) -> None:
+        with cls._lock:
+            cls.listings[token] = list(stubs)
+
+    def retrieve_slim_docs_from_checkpoint(
+        self,
+        start: SecondsSinceUnixEpoch,  # noqa: ARG002
+        end: SecondsSinceUnixEpoch,  # noqa: ARG002
+        checkpoint: ConnectorCheckpoint,  # noqa: ARG002
+        include_permissions: bool = False,  # noqa: ARG002
+    ) -> SlimCheckpointOutput[ConnectorCheckpoint]:
+        if self.token_source is None:
+            raise RuntimeError("Bug: a listing-only attempt has no token source.")
+        token = self.token_source.get_access_token().access_token
+        cls = type(self)
+        with cls._lock:
+            cls.listing_calls.append(token)
+            stubs = list(cls.listings.get(token, []))
+        yield from stubs
+        return ConnectorCheckpoint(has_more=False)
+
+    def build_dummy_checkpoint(self) -> ConnectorCheckpoint:
+        return ConnectorCheckpoint(has_more=True)
+
+    def validate_checkpoint_json(self, checkpoint_json: str) -> ConnectorCheckpoint:
+        return ConnectorCheckpoint.model_validate_json(checkpoint_json)
+
+
 @contextmanager
-def fake_recheck_connector() -> Generator[type[FakeRecheckConnector], None, None]:
-    """Registers FakeRecheckConnector for MOCK_RECHECK_SOURCE in
-    ``instantiate_connector`` and ``build_recheck_connector``, with clean
-    state. Other sources keep their classes."""
+def _register_fake(
+    connector_class: type[FakeRecheckConnector],
+) -> Generator[None, None, None]:
     original = connector_factory.identify_connector_class
 
     def identify(
         source: DocumentSource, input_type: InputType | None = None
     ) -> type[BaseConnector]:
         if source == MOCK_RECHECK_SOURCE and input_type != InputType.EVENT:
-            return FakeRecheckConnector
+            return connector_class
         return original(source, input_type)
 
-    FakeRecheckConnector.reset()
+    connector_class.reset()
     with (
         patch.object(connector_factory, "identify_connector_class", identify),
         patch.object(recheck_build, "identify_connector_class", identify),
     ):
         try:
-            yield FakeRecheckConnector
+            yield
         finally:
-            FakeRecheckConnector.reset()
+            connector_class.reset()
+
+
+@contextmanager
+def fake_recheck_connector() -> Generator[type[FakeRecheckConnector], None, None]:
+    """Registers FakeRecheckConnector for MOCK_RECHECK_SOURCE in
+    ``instantiate_connector`` and ``build_recheck_connector``, with clean
+    state. Other sources keep their classes."""
+    with _register_fake(FakeRecheckConnector):
+        yield FakeRecheckConnector
+
+
+@contextmanager
+def fake_listing_connector() -> Generator[
+    type[FakeListingRecheckConnector], None, None
+]:
+    """Registers FakeListingRecheckConnector (stack B) as
+    ``fake_recheck_connector`` does."""
+    with _register_fake(FakeListingRecheckConnector):
+        yield FakeListingRecheckConnector

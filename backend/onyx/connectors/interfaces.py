@@ -375,6 +375,9 @@ class PermissionRecheckConnector(IntegrationTokenConnector):
     # The eligibility flag: True only when every reader sees the same content
     # for a document, so two users can share one indexed copy.
     same_content_for_every_reader: ClassVar[bool] = False
+    # The connector can run a listing-only attempt
+    # (CheckpointedSlimConnector) with the user's token.
+    supports_listing_only: ClassVar[bool] = False
     # Largest batch the framework sends in one call. The framework splits
     # larger sets.
     recheck_batch_size: ClassVar[int] = 100
