@@ -90,10 +90,11 @@ def test_results_stay_in_the_configured_channels(
             {"include_dm": True, "include_group_dm": True},
             {"eng", "U123", "mpdm-a--b-1"},
         ),
+        ({"include_dm": "false", "include_group_dm": "false"}, {"eng"}),
     ],
 )
 def test_direct_message_search_adds_no_other_channel(
-    message_types: dict[str, bool], expected: set[str]
+    message_types: dict[str, Any], expected: set[str]
 ) -> None:
     """With a channel list and direct messages on, a second search runs without
     a channel filter."""
@@ -124,4 +125,4 @@ def test_direct_message_search_adds_no_other_channel(
 
     assert set(kept) == expected
     queries = {call.kwargs["query"] for call in client.search_messages.call_args_list}
-    assert queries == {"hello in:#eng"} | ({"hello"} if message_types else set())
+    assert queries == {"hello in:#eng"} | ({"hello"} if len(expected) > 1 else set())

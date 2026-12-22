@@ -1022,6 +1022,8 @@ def slack_retrieval(
     if entities:
         try:
             parsed_entities = SlackEntities(**entities)
+            # The stored config can hold "false", which is a true value.
+            entities = parsed_entities.model_dump(exclude_unset=True)
             if limit is None:
                 query_limit = parsed_entities.max_messages_per_query
                 logger.debug(
