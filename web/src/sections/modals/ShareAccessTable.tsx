@@ -65,6 +65,8 @@ export function ShareAccessTable({ label, rows }: ShareAccessTableProps) {
       title: label,
       weight: 60,
       minWidth: 80,
+      // Long names cut, so the access column stays in view on a phone.
+      truncate: true,
       sortable: false,
       hideable: false,
       cell: (name, row) => (
@@ -121,6 +123,7 @@ export function ShareScopeRow({
   accessMenu,
   description,
 }: ShareScopeRowProps) {
+  const { isMobile } = useScreenSize();
   // The access menu's width: the column less its cell padding.
   const accessMenuWidth = useAccessColumnWidth() - 2 * TABLE_CELL_PADDING_PX;
   return (
@@ -150,8 +153,10 @@ export function ShareScopeRow({
               </Text>
             </Section>
           )}
+          {/* A phone has no room beside the scope: the menu goes below. */}
+          {isMobile && accessMenu}
         </Section>
-        {accessMenu && (
+        {!isMobile && accessMenu && (
           <Section
             width={accessMenuWidth / PX_PER_REM}
             height="auto"
