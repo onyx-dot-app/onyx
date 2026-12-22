@@ -177,3 +177,45 @@ def test_private_agent_is_on_for_its_creator_only(
     assert _set_preference(other, agent.id, True) == 404
     assert _set_preference(admin_user, agent.id, False) == 200
     assert _states(admin_user)[agent.id]["active"] is False
+
+
+def _bulk(admin: DATestUser, body: dict[str, Any]) -> dict[str, Any]:
+    response = client.post(
+        f"{API_SERVER_URL}/admin/agents/bulk", json=body, headers=admin.headers
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+def test_bulk_sets_access_and_deletes(
+    admin_user: DATestUser, user_factory: Callable[[], DATestUser]
+) -> None:
+    member = user_factory()
+    first = PersonaManager.create(user_performing_action=admin_user, is_public=True)
+    second = PersonaManager.create(user_performing_action=admin_user, is_public=True)
+
+    result = _bulk(
+        admin_user,
+        {
+            "action": "share",
+            "persona_ids": [first.id, second.id, 0],
+            "sharing": {"installation_policy": REQUIRED},
+        },
+    )
+    assert result["succeeded"] == [first.id, second.id]
+    # The built-in Assistant cannot be changed; the others still are.
+    assert [failure["persona_id"] for failure in result["failed"]] == [0]
+    states = _states(member)
+    assert states[first.id]["installation_policy"] == REQUIRED
+    assert states[second.id]["active"] is True
+
+    result = _bulk(
+        admin_user,
+        {"action": "share", "persona_ids": [first.id], "sharing": {"is_public": False}},
+    )
+    assert result["succeeded"] == [first.id]
+    assert first.id not in _listed_ids(member)
+
+    result = _bulk(admin_user, {"action": "delete", "persona_ids": [second.id]})
+    assert result == {"succeeded": [second.id], "failed": []}
+    assert second.id not in _listed_ids(member)

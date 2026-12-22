@@ -1,7 +1,8 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from onyx.configs.constants import DocumentSource
 from onyx.db.enums import (
@@ -535,3 +536,56 @@ class AgentUserState(BaseModel):
     installation_policy: PluginInstallationPolicy
     active: bool
     can_toggle: bool
+
+
+class PersonaUserShareRequest(BaseModel):
+    user_id: UUID
+    permission: PersonaSharePermission
+
+
+class PersonaGroupShareRequest(BaseModel):
+    group_id: int
+    permission: PersonaSharePermission
+
+
+# One request changes at most this many agents.
+AGENT_BULK_MAX = 500
+
+
+class AgentBulkSharing(BaseModel):
+    """An access change for many agents. A missing field leaves it as it is.
+    Shares are added, or change the level of an existing share; other shares
+    stay. Group install settings are set one agent at a time."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    installation_policy: PluginInstallationPolicy | None = None
+    is_public: bool | None = None
+    public_permission: PersonaSharePermission | None = None
+    user_shares: list[PersonaUserShareRequest] = []
+    group_shares: list[PersonaGroupShareRequest] = []
+
+
+class AgentBulkShareRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    persona_ids: list[int] = Field(min_length=1, max_length=AGENT_BULK_MAX)
+    action: Literal["share"]
+    sharing: AgentBulkSharing
+
+
+class AgentBulkActionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    persona_ids: list[int] = Field(min_length=1, max_length=AGENT_BULK_MAX)
+    action: Literal["delete"]
+
+
+class AgentBulkFailure(BaseModel):
+    persona_id: int
+    detail: str
+
+
+class AgentBulkResponse(BaseModel):
+    succeeded: list[int]
+    failed: list[AgentBulkFailure]

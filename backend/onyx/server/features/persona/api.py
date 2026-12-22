@@ -91,16 +91,23 @@ from onyx.server.features.persona.constants import (
     AGENTS_RESOURCE,
 )
 from onyx.server.features.persona.models import (
+    AgentBulkActionRequest,
+    AgentBulkFailure,
+    AgentBulkResponse,
+    AgentBulkShareRequest,
+    AgentBulkSharing,
     AgentInstallationPolicyRequest,
     AgentPreferenceRequest,
     AgentUserState,
     FullPersonaSnapshot,
     MinimalPersonaSnapshot,
     PersonaAvatarRequest,
+    PersonaGroupShareRequest,
     PersonaLabelCreate,
     PersonaLabelResponse,
     PersonaSnapshot,
     PersonaUpsertRequest,
+    PersonaUserShareRequest,
 )
 from onyx.server.features.tool.api import openapi_tool_snapshots
 from onyx.server.features.tool.models import ToolSnapshot
@@ -341,6 +348,95 @@ def patch_agent_installation_policy(
                 for group_id, policy in group_settings.items()
             },
         },
+    )
+
+
+@admin_agents_router.post("/bulk")
+def bulk_update_agents(
+    request: AgentBulkShareRequest | AgentBulkActionRequest,
+    user: User = Depends(require_permission(Permission.MANAGE_AGENTS)),
+    db_session: Session = Depends(get_session),
+) -> AgentBulkResponse:
+    """Change the access of many agents, or delete them, one agent at a time.
+    An agent that fails is reported and the others still change."""
+    sharing = request.sharing if isinstance(request, AgentBulkShareRequest) else None
+    if (
+        sharing is not None
+        and sharing.installation_policy is not None
+        and not has_global_permission(user, Permission.MANAGE_AGENTS)
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "Only an organization-wide agent manager can set the access policy.",
+        )
+    if sharing is not None and sharing.installation_policy is not None:
+        check_agent_installation_policy(sharing.installation_policy)
+    succeeded: list[int] = []
+    failed: list[AgentBulkFailure] = []
+    for persona_id in dict.fromkeys(request.persona_ids):
+        try:
+            if sharing is None:
+                mark_persona_as_deleted(
+                    persona_id=persona_id, user=user, db_session=db_session
+                )
+                _emit_persona_event(AuditAction.PERSONA_DELETE, user, persona_id)
+            else:
+                _share_one_agent(persona_id, sharing, user, db_session)
+            succeeded.append(persona_id)
+        except (OnyxError, ValueError, PermissionError) as error:
+            db_session.rollback()
+            failed.append(
+                AgentBulkFailure(
+                    persona_id=persona_id,
+                    detail=error.detail if isinstance(error, OnyxError) else str(error),
+                )
+            )
+    return AgentBulkResponse(succeeded=succeeded, failed=failed)
+
+
+def _share_one_agent(
+    persona_id: int, sharing: AgentBulkSharing, user: User, db_session: Session
+) -> None:
+    persona = fetch_persona_by_id_for_user(
+        db_session=db_session, persona_id=persona_id, user=user, get_editable=True
+    )
+    if persona.builtin_persona:
+        raise ValueError("Built-in agents cannot be shared.")
+    changes_shares = (
+        sharing.is_public is not None
+        or sharing.public_permission is not None
+        or sharing.user_shares
+        or sharing.group_shares
+    )
+    if changes_shares:
+        user_shares = {
+            share.user_id: share.permission
+            for share in persona.user_shares
+            if share.user_id is not None
+        }
+        user_shares |= {s.user_id: s.permission for s in sharing.user_shares}
+        group_shares = {
+            share.user_group_id: share.permission for share in persona.group_shares
+        }
+        group_shares |= {s.group_id: s.permission for s in sharing.group_shares}
+        update_persona_shared(
+            persona_id=persona_id,
+            user_ids=None,
+            user=user,
+            db_session=db_session,
+            is_public=sharing.is_public,
+            public_permission=sharing.public_permission,
+            user_shares=user_shares if sharing.user_shares else None,
+            group_shares=group_shares if sharing.group_shares else None,
+        )
+    if sharing.installation_policy is not None:
+        persona.installation_policy = sharing.installation_policy
+        db_session.commit()
+    _emit_persona_event(
+        AuditAction.PERSONA_UPDATE,
+        user,
+        persona_id,
+        {"change": "bulk_share", **_persona_sharing_state(db_session, persona_id)},
     )
 
 
@@ -609,16 +705,6 @@ def delete_label(
     db_session: Session = Depends(get_session),
 ) -> None:
     delete_persona_label(label_id=label_id, db_session=db_session)
-
-
-class PersonaUserShareRequest(BaseModel):
-    user_id: UUID
-    permission: PersonaSharePermission
-
-
-class PersonaGroupShareRequest(BaseModel):
-    group_id: int
-    permission: PersonaSharePermission
 
 
 class PersonaShareRequest(BaseModel):

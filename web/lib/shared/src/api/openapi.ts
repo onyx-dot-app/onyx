@@ -5212,6 +5212,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/agents/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk Update Agents
+         * @description Change the access of many agents, or delete them, one agent at a time.
+         *     An agent that fails is reported and the others still change.
+         */
+        post: operations["bulk_update_agents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/agents/display-priorities": {
         parameters: {
             query?: never;
@@ -12903,6 +12924,63 @@ export interface components {
         AdvancedPayload: {
             /** Cron */
             cron: string;
+        };
+        /** AgentBulkActionRequest */
+        AgentBulkActionRequest: {
+            /** Persona Ids */
+            persona_ids: number[];
+            /**
+             * Action
+             * @constant
+             */
+            action: "delete";
+        };
+        /** AgentBulkFailure */
+        AgentBulkFailure: {
+            /** Persona Id */
+            persona_id: number;
+            /** Detail */
+            detail: string;
+        };
+        /** AgentBulkResponse */
+        AgentBulkResponse: {
+            /** Succeeded */
+            succeeded: number[];
+            /** Failed */
+            failed: components["schemas"]["AgentBulkFailure"][];
+        };
+        /** AgentBulkShareRequest */
+        AgentBulkShareRequest: {
+            /** Persona Ids */
+            persona_ids: number[];
+            /**
+             * Action
+             * @constant
+             */
+            action: "share";
+            sharing: components["schemas"]["AgentBulkSharing"];
+        };
+        /**
+         * AgentBulkSharing
+         * @description An access change for many agents. A missing field leaves it as it is.
+         *     Shares are added, or change the level of an existing share; other shares
+         *     stay. Group install settings are set one agent at a time.
+         */
+        AgentBulkSharing: {
+            installation_policy?: components["schemas"]["PluginInstallationPolicy"] | null;
+            /** Is Public */
+            is_public?: boolean | null;
+            public_permission?: components["schemas"]["PersonaSharePermission"] | null;
+            /**
+             * User Shares
+             * @default []
+             */
+            user_shares: components["schemas"]["PersonaUserShareRequest"][];
+            /**
+             * Group Shares
+             * @default []
+             */
+            group_shares: components["schemas"]["PersonaGroupShareRequest"][];
         };
         /** AgentGroupSetting */
         AgentGroupSetting: {
@@ -28972,6 +29050,11 @@ export type AdminIntegrationDetail = components['schemas']['AdminIntegrationDeta
 export type AdminSearchRequest = components['schemas']['AdminSearchRequest'];
 export type AdminSearchResponse = components['schemas']['AdminSearchResponse'];
 export type AdvancedPayload = components['schemas']['AdvancedPayload'];
+export type AgentBulkActionRequest = components['schemas']['AgentBulkActionRequest'];
+export type AgentBulkFailure = components['schemas']['AgentBulkFailure'];
+export type AgentBulkResponse = components['schemas']['AgentBulkResponse'];
+export type AgentBulkShareRequest = components['schemas']['AgentBulkShareRequest'];
+export type AgentBulkSharing = components['schemas']['AgentBulkSharing'];
 export type AgentGroupSetting = components['schemas']['AgentGroupSetting'];
 export type AgentInstallationPolicyRequest = components['schemas']['AgentInstallationPolicyRequest'];
 export type AgentIntegrationOption = components['schemas']['AgentIntegrationOption'];
@@ -39247,6 +39330,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedReturn_MinimalPersonaSnapshot_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_update_agents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentBulkShareRequest"] | components["schemas"]["AgentBulkActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentBulkResponse"];
                 };
             };
             /** @description Validation Error */

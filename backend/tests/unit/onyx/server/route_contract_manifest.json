@@ -457,6 +457,7 @@
   "PATCH /users/me": "current_user_dependency",
   "PATCH /users/{id}": "current_user_dependency",
   "PATCH /voice/settings": "basic",
+  "POST /admin/agents/bulk": "manage:agents",
   "POST /admin/api-key": "manage:service_account_api_keys",
   "POST /admin/api-key/{api_key_id}/regenerate": "manage:service_account_api_keys",
   "POST /admin/billing/create-checkout-session": "admin",
