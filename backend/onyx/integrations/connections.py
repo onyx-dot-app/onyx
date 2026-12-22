@@ -604,6 +604,29 @@ def ensure_fresh_connection(
     keeps the row. None when another caller deleted the row."""
     if not _needs_refresh(read_connection(connection), datetime.now(timezone.utc)):
         return connection
+    _refresh_with_lock(connection, integration, rejected=False)
+    # Another caller can refresh or delete the row while this one waits.
+    return connection if reload_connection(db_session, connection) else None
+
+
+def refresh_after_rejected_token(
+    connection: IntegrationConnection,
+    integration: Integration,
+) -> None:
+    """A source refused the connection's access token before its expiry.
+    One refresh under the connection's lock, as ``ensure_fresh_connection``
+    takes it: a refused refresh (e.g. invalid_grant after the user revoked
+    the grant) sets Needs reconnect, and so does a refused token with no
+    refresh token. A new token serves the next call. A short refresh error
+    changes nothing."""
+    _refresh_with_lock(connection, integration, rejected=True)
+
+
+def _refresh_with_lock(
+    connection: IntegrationConnection, integration: Integration, *, rejected: bool
+) -> None:
+    """One refresh under the connection's lock. When the lock is taken,
+    another caller is refreshing the connection now: nothing to do."""
     try:
         with cache_shared_lock(
             connection_refresh_lock_name(integration.id, connection.user_id),
@@ -611,14 +634,12 @@ def ensure_fresh_connection(
             wait_for_lock_s=_REFRESH_LOCK_WAIT_S,
             logger=logger,
         ):
-            _refresh_under_lock(connection.id, integration)
+            _refresh_under_lock(connection.id, integration, rejected=rejected)
     except CacheLockAcquisitionError:
         logger.info(
             "integration_connection.refresh.lock_contended connection_id=%s",
             connection.id,
         )
-    # Another caller can refresh or delete the row while this one waits.
-    return connection if reload_connection(db_session, connection) else None
 
 
 def _still_holds(
@@ -641,16 +662,24 @@ def _still_holds(
     return False
 
 
-def _refresh_under_lock(connection_id: int, integration: Integration) -> None:
+def _refresh_under_lock(
+    connection_id: int, integration: Integration, *, rejected: bool = False
+) -> None:
     """Writes in its own session, so the session of the caller stays
-    unchanged. A return before the commit discards the row lock."""
+    unchanged. A return before the commit discards the row lock.
+    ``rejected``: a source refused the token, so refresh a connected row
+    also before its expiry."""
     with get_session_with_current_tenant() as db_session:
         connection = get_connection_by_id(db_session, connection_id)
         if connection is None:
             return
         record = read_connection(connection)
-        if _needs_refresh(record, datetime.now(timezone.utc)):
-            _refresh_connection(connection, record, integration, db_session)
+        if _needs_refresh(record, datetime.now(timezone.utc)) or (
+            rejected and record.status is IntegrationConnectionStatus.CONNECTED
+        ):
+            _refresh_connection(
+                connection, record, integration, db_session, rejected=rejected
+            )
 
 
 def _refresh_connection(
@@ -658,14 +687,15 @@ def _refresh_connection(
     record: ConnectionRecord,
     integration: Integration,
     db_session: Session,
+    *,
+    rejected: bool = False,
 ) -> None:
     secret = record.secret
     if not _can_renew(integration, secret):
-        if (
-            record.expires_at is not None
-            and record.expires_at <= datetime.now(timezone.utc)
-            and _still_holds(connection, secret, db_session)
-        ):
+        expired = record.expires_at is not None and record.expires_at <= datetime.now(
+            timezone.utc
+        )
+        if (rejected or expired) and _still_holds(connection, secret, db_session):
             mark_connection_needs_reconnect__no_commit(
                 db_session, connection, SIGN_IN_EXPIRED_REASON
             )
