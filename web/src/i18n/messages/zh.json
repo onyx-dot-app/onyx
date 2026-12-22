@@ -8045,16 +8045,11 @@
       "modals": {
         "deleteProvider": {
           "title": "删除 *{name}*",
-          "description": "通过 *{name}* 登录的用户会保留其帐户。他们下次使用相同电子邮件通过其他提供商登录时，会进入同一个帐户。",
-          "countsError": "无法加载通过此提供商登录的用户。请关闭后重试。",
-          "countsLoading": "正在加载通过此提供商登录的用户…",
+          "description": "确定要删除此提供商吗？此操作无法撤销。",
           "renamedUsers": "{count, plural, other {其中 # 位用户已改名。}}要让已改名的用户通过其他提供商登录，请在[安全与加固](/admin/security)中开启“提供商删除后接管已改名的账户”。迁移完成后请将其关闭。",
           "submit": {
             "label": "删除"
-          },
-          "usersLabel": "用户数",
-          "renamedLabel": "已重命名的用户",
-          "replacementNote": "请先添加替代提供商，再删除此提供商。"
+          }
         },
         "domainVerification": {
           "description": "只有在您验证域名归属之后，该域名才会自动为您工作区的用户登录。请添加下面的 DNS 记录，然后进行验证。",
@@ -8152,7 +8147,6 @@
           "stranded": {
             "title": "{count, plural, other {# 位用户将被困}}",
             "description": "此提供商是他们唯一的登录方式。在您重新开启之前，他们将无法再登录。",
-            "more": "{count, plural, other {另有 # 位用户}}",
             "show": "显示用户",
             "hide": "隐藏用户"
           }
@@ -8162,7 +8156,8 @@
         "description": "让用户通过您的身份提供商登录。"
       },
       "toasts": {
-        "unexpectedError": "发生意外错误。"
+        "unexpectedError": "发生意外错误。",
+        "strandedCheckFailed": "无法检查此更改会使哪些用户被困。请重试。"
       },
       "providerTypes": {
         "googleOauth": {

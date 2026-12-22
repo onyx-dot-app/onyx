@@ -5,7 +5,6 @@ import { useDeferredValue, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   Button,
-  Card,
   CopyButton,
   FoldButton,
   MessageCard,
@@ -17,7 +16,6 @@ import {
   useCreateModal,
 } from "@opal/components";
 import { Hoverable } from "@opal/core";
-import { LineLoader } from "@opal/loaders";
 import { useSearchableGrid } from "@opal/hooks";
 import { GridSearchInput, SearchableListBody } from "@/lib/common/components";
 import {
@@ -31,7 +29,6 @@ import {
   ConfirmationModalLayout,
   ContentAction,
   InputPadder,
-  KeyValue,
   Section,
   SettingsLayouts,
   toast,
@@ -118,28 +115,12 @@ interface SSOProviderUsersProps {
  */
 function SSOProviderStrandedUsers({ provider }: SSOProviderUsersProps) {
   const t = useTranslations("admin.ssoProviders.modals.disableProvider");
-  const tCounts = useTranslations("admin.ssoProviders.modals.deleteProvider");
-  const { data: handoff, error } = useSSOProviderHandoff(provider.id);
+  const { data: handoff } = useSSOProviderHandoff(provider.id);
   const [open, setOpen] = useState(false);
 
-  if (error) {
-    return (
-      <MessageCard
-        outerPadding={1}
-        innerPadding={1}
-        variant="error"
-        title={tCounts("countsError")}
-      />
-    );
-  }
-  if (!handoff) {
-    return (
-      <InputPadder>
-        <LineLoader lines={2} width="2/3" />
-      </InputPadder>
-    );
-  }
-  if (handoff.stranded_users === 0) {
+  // The modal opens only after the check loads the users.
+  if (!handoff) return null;
+  if (handoff.stranded_user_emails.length === 0) {
     return (
       <InputPadder>
         <Text as="p" color="text-03">
@@ -148,14 +129,15 @@ function SSOProviderStrandedUsers({ provider }: SSOProviderUsersProps) {
       </InputPadder>
     );
   }
-  const unlisted = handoff.stranded_users - handoff.stranded_user_emails.length;
   const foldLabel = t(open ? "stranded.hide" : "stranded.show");
   return (
     <MessageCard
       outerPadding={1}
       innerPadding={1}
       variant="warning"
-      title={t("stranded.title", { count: handoff.stranded_users })}
+      title={t("stranded.title", {
+        count: handoff.stranded_user_emails.length,
+      })}
       description={t("stranded.description")}
       rightChildren={
         <FoldButton
@@ -182,60 +164,11 @@ function SSOProviderStrandedUsers({ provider }: SSOProviderUsersProps) {
               {handoff.stranded_user_emails.map((email) => (
                 <Tag key={email} icon={SvgUser} title={email} truncate />
               ))}
-              {unlisted > 0 && (
-                <Text as="p" color="text-03">
-                  {t("stranded.more", { count: unlisted })}
-                </Text>
-              )}
             </Section>
           </ShadowDiv>
         ) : undefined
       }
     />
-  );
-}
-
-/**
- * How many users signed in with a provider, for the delete confirmation's body.
- * Rendered only while its modal is open, so it fetches on open.
- */
-function SSOProviderUserCounts({ provider }: SSOProviderUsersProps) {
-  const t = useTranslations("admin.ssoProviders.modals.deleteProvider");
-  const { data: handoff, error } = useSSOProviderHandoff(provider.id);
-  const renamedUsers = handoff?.renamed_users ?? 0;
-
-  if (error) {
-    return (
-      <MessageCard
-        outerPadding={1}
-        innerPadding={1}
-        variant="error"
-        title={t("countsError")}
-      />
-    );
-  }
-  return (
-    <>
-      <Card color="background-tint-00" border="none" padding={2}>
-        <Section gap={3} alignItems="stretch" height="fit">
-          <KeyValue
-            label={t("usersLabel")}
-            value={String(handoff?.linked_users ?? "")}
-            loading={!handoff}
-          />
-          {renamedUsers > 0 && (
-            <KeyValue label={t("renamedLabel")} value={String(renamedUsers)} />
-          )}
-        </Section>
-      </Card>
-      {renamedUsers > 0 && (
-        <InputPadder>
-          <Text as="p" color="text-03">
-            {markdown(t("renamedUsers", { count: renamedUsers }))}
-          </Text>
-        </InputPadder>
-      )}
-    </>
   );
 }
 
@@ -255,10 +188,12 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
   const [checkingStranded, setCheckingStranded] = useState(false);
   const loadHandoff = useLoadSSOProviderHandoff();
   const isPending = savingEnabled !== null || deleting || checkingStranded;
-  // Delete waits for the counts, fetched only while its confirmation is open.
-  const { data: handoff, error: handoffError } = useSSOProviderHandoff(
+  // Fetched only while the delete confirmation is open. A delete does not
+  // wait for it: it only adds the note about renamed users.
+  const { data: handoff } = useSSOProviderHandoff(
     deleteModal.isOpen ? provider.id : null
   );
+  const renamedUsers = handoff?.renamed_users ?? 0;
   const enabledLock = useSSOProviderEnabledLock(provider);
   const lockTooltips = {
     lastSignIn: markdown(t("lastSignInTooltip")),
@@ -294,15 +229,18 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
   }
 
   // Turning off strands the users who have no other provider. The warning
-  // shows only when there are such users, or when the check fails.
+  // shows only when there are such users. A failed check changes nothing.
   async function handleTurnOff(): Promise<void> {
     if (isPending) return;
     setCheckingStranded(true);
-    let strandedUsers: number | undefined;
+    let strandedUsers: number;
     try {
-      strandedUsers = (await loadHandoff(provider.id))?.stranded_users;
+      const handoff = await loadHandoff(provider.id);
+      if (!handoff) throw new Error(t("toasts.strandedCheckFailed"));
+      strandedUsers = handoff.stranded_user_emails.length;
     } catch {
-      strandedUsers = undefined;
+      toast.error(t("toasts.strandedCheckFailed"));
+      return;
     } finally {
       setCheckingStranded(false);
     }
@@ -347,14 +285,7 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
           submit={
             <Button
               variant="danger"
-              disabled={deleting || !handoff}
-              tooltip={
-                handoff
-                  ? undefined
-                  : handoffError
-                    ? t("modals.deleteProvider.countsError")
-                    : t("modals.deleteProvider.countsLoading")
-              }
+              disabled={deleting}
               onClick={() => {
                 void handleDelete();
               }}
@@ -366,18 +297,19 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
           <InputPadder>
             <Section gap={2} alignItems="stretch" height="fit">
               <Text as="p" color="text-03">
-                {markdown(
-                  t("modals.deleteProvider.description", {
-                    name: escapeMarkdown(provider.display_name),
-                  })
-                )}
+                {t("modals.deleteProvider.description")}
               </Text>
-              <Text as="p" color="text-03">
-                {t("modals.deleteProvider.replacementNote")}
-              </Text>
+              {renamedUsers > 0 && (
+                <Text as="p" color="text-03">
+                  {markdown(
+                    t("modals.deleteProvider.renamedUsers", {
+                      count: renamedUsers,
+                    })
+                  )}
+                </Text>
+              )}
             </Section>
           </InputPadder>
-          <SSOProviderUserCounts provider={provider} />
         </ConfirmationModalLayout>
       </deleteModal.Provider>
 

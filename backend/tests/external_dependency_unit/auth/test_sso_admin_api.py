@@ -518,7 +518,6 @@ def test_handoff_counts_linked_users(
     assert response.json() == {
         "linked_users": 0,
         "renamed_users": 0,
-        "stranded_users": 0,
         "stranded_user_emails": [],
     }
 

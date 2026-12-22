@@ -8045,16 +8045,11 @@
       "modals": {
         "deleteProvider": {
           "title": "Eliminar *{name}*",
-          "description": "Los usuarios que iniciaron sesión con *{name}* conservan sus cuentas. Su próximo inicio de sesión con otro proveedor y el mismo correo electrónico abre la misma cuenta.",
-          "countsError": "No pudimos cargar quién inició sesión con este proveedor. Cierre e inténtelo de nuevo.",
-          "countsLoading": "Cargando quién inició sesión con este proveedor…",
+          "description": "¿Seguro que quieres eliminar este proveedor? Esta acción no se puede deshacer.",
           "renamedUsers": "{count, plural, one {# de ellos fue renombrado.} other {# de ellos fueron renombrados.}} Para que los usuarios renombrados inicien sesión con otro proveedor, activa **Reclamar cuentas renombradas tras eliminar un proveedor** en [Seguridad y protección](/admin/security). Desactívalo cuando hayan terminado.",
           "submit": {
             "label": "Eliminar"
-          },
-          "usersLabel": "Número de usuarios",
-          "renamedLabel": "Usuarios renombrados",
-          "replacementNote": "Añada el proveedor de reemplazo antes de eliminar este."
+          }
         },
         "domainVerification": {
           "description": "Un dominio inicia la sesión de los usuarios de tu espacio de trabajo automáticamente solo después de que verifiques que te pertenece. Añade el registro DNS de abajo y luego verifícalo.",
@@ -8152,7 +8147,6 @@
           "stranded": {
             "title": "{count, plural, one {# usuario quedará bloqueado} other {# usuarios quedarán bloqueados}}",
             "description": "Este proveedor es su única forma de iniciar sesión. Ya no podrán iniciar sesión hasta que lo actives de nuevo.",
-            "more": "{count, plural, one {y # usuario más} other {y # usuarios más}}",
             "show": "Mostrar usuarios",
             "hide": "Ocultar usuarios"
           }
@@ -8162,7 +8156,8 @@
         "description": "Permite que los usuarios inicien sesión con tu proveedor de identidad."
       },
       "toasts": {
-        "unexpectedError": "Ocurrió un error inesperado."
+        "unexpectedError": "Ocurrió un error inesperado.",
+        "strandedCheckFailed": "No se pudo comprobar qué usuarios quedan bloqueados con este cambio. Inténtalo de nuevo."
       },
       "providerTypes": {
         "googleOauth": {

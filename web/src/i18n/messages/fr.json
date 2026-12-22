@@ -8045,16 +8045,11 @@
       "modals": {
         "deleteProvider": {
           "title": "Supprimer *{name}*",
-          "description": "Les utilisateurs qui se sont connectés avec *{name}* conservent leur compte. Leur prochaine connexion via un autre fournisseur avec la même adresse e-mail ouvre le même compte.",
-          "countsError": "Impossible de charger les utilisateurs connectés avec ce fournisseur. Fermez et réessayez.",
-          "countsLoading": "Chargement des utilisateurs connectés avec ce fournisseur…",
+          "description": "Voulez-vous vraiment supprimer ce fournisseur ? Cette action est irréversible.",
           "renamedUsers": "{count, plural, one {# d'entre eux a été renommé.} other {# d'entre eux ont été renommés.}} Pour que les utilisateurs renommés se connectent via un autre fournisseur, activez **Réclamer les comptes renommés après la suppression d'un fournisseur** dans [Sécurité et renforcement](/admin/security). Désactivez-le une fois qu'ils ont terminé.",
           "submit": {
             "label": "Supprimer"
-          },
-          "usersLabel": "Nombre d'utilisateurs",
-          "renamedLabel": "Utilisateurs renommés",
-          "replacementNote": "Ajoutez le fournisseur de remplacement avant de supprimer celui-ci."
+          }
         },
         "domainVerification": {
           "description": "Un domaine connecte automatiquement les utilisateurs de votre espace de travail seulement après que vous avez prouvé qu'il vous appartient. Ajoutez l'enregistrement DNS ci-dessous, puis vérifiez.",
@@ -8152,7 +8147,6 @@
           "stranded": {
             "title": "{count, plural, one {# utilisateur sera bloqué} other {# utilisateurs seront bloqués}}",
             "description": "Ce fournisseur est leur seul moyen de se connecter. Ils ne pourront plus se connecter tant que vous ne l'aurez pas réactivé.",
-            "more": "{count, plural, one {et # autre utilisateur} other {et # autres utilisateurs}}",
             "show": "Afficher les utilisateurs",
             "hide": "Masquer les utilisateurs"
           }
@@ -8162,7 +8156,8 @@
         "description": "Permettez aux utilisateurs de se connecter via votre fournisseur d'identité."
       },
       "toasts": {
-        "unexpectedError": "Une erreur inattendue est survenue."
+        "unexpectedError": "Une erreur inattendue est survenue.",
+        "strandedCheckFailed": "Impossible de vérifier quels utilisateurs ce changement bloque. Réessayez."
       },
       "providerTypes": {
         "googleOauth": {

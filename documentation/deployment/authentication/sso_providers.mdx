@@ -74,10 +74,11 @@ If the change strands users, Onyx shows a warning with those users before the pr
 
 Turn the provider off first. You cannot delete a provider that is on.
 
-The delete modal shows how many users signed in with the provider.
+The delete modal asks you to confirm. You cannot undo a delete.
 
 - Users keep their accounts. Their next sign-in through another provider with the same email opens the same account.
 - Add the replacement provider before you delete the old one.
+- If the provider has users whose email changed after they signed up, the modal tells you. These users need **Claim Renamed Accounts After a Provider Delete** in **Security & Hardening** to sign in through another provider.
 - You cannot disable the last enabled provider while **Disable Password Login & Signup** is on.
 
 ## How accounts match

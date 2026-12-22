@@ -25,7 +25,7 @@ from onyx.db.sso_provider import (
     create_sso_provider,
     delete_sso_provider_links__no_commit,
     delete_sso_provider_row__no_commit,
-    fetch_sso_provider_stranded_users,
+    fetch_sso_provider_stranded_user_emails,
     set_sso_provider_enabled,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -277,14 +277,14 @@ def test_stranded_users_have_no_other_enabled_provider(db_session: Session) -> N
     _attach_link(db_session, also_there, other_name)
     _attach_link(db_session, elsewhere, other_name)
     try:
-        stranded = fetch_sso_provider_stranded_users(db_session, name)
-        assert stranded.total == 1
-        assert stranded.emails == [only_here.email]
+        assert fetch_sso_provider_stranded_user_emails(db_session, name) == [
+            only_here.email
+        ]
 
         # A provider that is off is no way in, so its users count too.
         set_sso_provider_enabled(db_session, other.id, False)
-        stranded = fetch_sso_provider_stranded_users(db_session, name)
-        assert stranded.total == 2
-        assert stranded.emails == sorted([only_here.email, also_there.email])
+        assert fetch_sso_provider_stranded_user_emails(db_session, name) == sorted(
+            [only_here.email, also_there.email]
+        )
     finally:
         _cleanup(db_session, [only_here, also_there, elsewhere], [name, other_name])

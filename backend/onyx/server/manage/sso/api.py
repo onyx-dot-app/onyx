@@ -18,7 +18,7 @@ from onyx.db.sso_provider import (
     delete_sso_provider_row__no_commit,
     enabled_provider_domains,
     fetch_sso_provider_by_id,
-    fetch_sso_provider_stranded_users,
+    fetch_sso_provider_stranded_user_emails,
     fetch_sso_providers,
     is_valid_email_domain,
     new_sso_login_callback_uri,
@@ -349,12 +349,12 @@ def sso_provider_handoff_endpoint(
     cannot sign in while the provider is off or gone."""
     provider = _fetch_sso_provider_or_raise(db_session, provider_id)
     counts = count_sso_provider_links(db_session, provider.name)
-    stranded = fetch_sso_provider_stranded_users(db_session, provider.name)
     return SSOProviderHandoffResponse(
         linked_users=counts.linked_users,
         renamed_users=counts.renamed_users,
-        stranded_users=stranded.total,
-        stranded_user_emails=stranded.emails,
+        stranded_user_emails=fetch_sso_provider_stranded_user_emails(
+            db_session, provider.name
+        ),
     )
 
 

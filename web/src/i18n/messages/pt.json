@@ -8045,16 +8045,11 @@
       "modals": {
         "deleteProvider": {
           "title": "Excluir *{name}*",
-          "description": "Os usuários que entraram com *{name}* mantêm suas contas. O próximo login por outro provedor com o mesmo e-mail abre a mesma conta.",
-          "countsError": "Não foi possível carregar quem entrou com este provedor. Feche e tente novamente.",
-          "countsLoading": "Carregando quem entrou com este provedor…",
+          "description": "Tem certeza de que deseja excluir este provedor? Esta ação não pode ser desfeita.",
           "renamedUsers": "{count, plural, one {# deles foi renomeado.} other {# deles foram renomeados.}} Para que os usuários renomeados entrem por outro provedor, ative **Reivindicar contas renomeadas após excluir um provedor** em [Segurança e proteção](/admin/security). Desative quando eles terminarem.",
           "submit": {
             "label": "Excluir"
-          },
-          "usersLabel": "Número de usuários",
-          "renamedLabel": "Usuários renomeados",
-          "replacementNote": "Adicione o provedor substituto antes de excluir este."
+          }
         },
         "domainVerification": {
           "description": "Um domínio autentica os usuários do seu workspace automaticamente somente depois que você comprova que é o dono dele. Adicione o registro DNS abaixo e depois verifique.",
@@ -8152,7 +8147,6 @@
           "stranded": {
             "title": "{count, plural, one {# usuário ficará bloqueado} other {# usuários ficarão bloqueados}}",
             "description": "Este provedor é a única forma de eles entrarem. Eles não poderão mais entrar até que você o ative de novo.",
-            "more": "{count, plural, one {e mais # usuário} other {e mais # usuários}}",
             "show": "Mostrar usuários",
             "hide": "Ocultar usuários"
           }
@@ -8162,7 +8156,8 @@
         "description": "Permita que os usuários entrem pelo seu provedor de identidade."
       },
       "toasts": {
-        "unexpectedError": "Ocorreu um erro inesperado."
+        "unexpectedError": "Ocorreu um erro inesperado.",
+        "strandedCheckFailed": "Não foi possível verificar quais usuários esta alteração bloqueia. Tente novamente."
       },
       "providerTypes": {
         "googleOauth": {

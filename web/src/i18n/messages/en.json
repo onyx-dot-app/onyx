@@ -8045,16 +8045,11 @@
       "modals": {
         "deleteProvider": {
           "title": "Delete *{name}*",
-          "description": "Users who signed in with *{name}* keep their accounts. Their next sign-in through another provider with the same email opens the same account.",
-          "countsError": "We couldn't load who signed in with this provider. Close and try again.",
-          "countsLoading": "Loading who signed in with this provider…",
+          "description": "Are you sure you want to delete this provider? This action cannot be undone.",
           "renamedUsers": "{count, plural, one {# of them was renamed.} other {# of them were renamed.}} To let renamed users sign in through another provider, turn on **Claim Renamed Accounts After a Provider Delete** in [Security & Hardening](/admin/security). Turn it off when they are through.",
           "submit": {
             "label": "Delete"
-          },
-          "usersLabel": "Number of Users",
-          "renamedLabel": "Renamed Users",
-          "replacementNote": "Add the replacement provider before you delete this one."
+          }
         },
         "domainVerification": {
           "description": "A domain signs your workspace's users in automatically only after you verify you own it. Add the DNS record below, then verify.",
@@ -8152,7 +8147,6 @@
           "stranded": {
             "title": "{count, plural, one {# user will be stranded} other {# users will be stranded}}",
             "description": "This provider is their only way to sign in. They will not be able to sign in anymore until you turn it on again.",
-            "more": "{count, plural, one {and # more user} other {and # more users}}",
             "show": "Show users",
             "hide": "Hide users"
           }
@@ -8162,7 +8156,8 @@
         "description": "Let users sign in through your identity provider."
       },
       "toasts": {
-        "unexpectedError": "Unexpected error occurred."
+        "unexpectedError": "Unexpected error occurred.",
+        "strandedCheckFailed": "Could not check which users this change strands. Try again."
       },
       "providerTypes": {
         "googleOauth": {

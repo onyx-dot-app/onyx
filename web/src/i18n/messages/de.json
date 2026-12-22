@@ -8045,16 +8045,11 @@
       "modals": {
         "deleteProvider": {
           "title": "*{name}* löschen",
-          "description": "Benutzer, die sich mit *{name}* angemeldet haben, behalten ihre Konten. Bei der nächsten Anmeldung über einen anderen Anbieter mit derselben E-Mail-Adresse öffnet sich dasselbe Konto.",
-          "countsError": "Wir konnten nicht laden, wer sich mit diesem Anbieter angemeldet hat. Schließen Sie das Fenster und versuchen Sie es erneut.",
-          "countsLoading": "Lädt, wer sich mit diesem Anbieter angemeldet hat…",
+          "description": "Möchten Sie diesen Anbieter wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
           "renamedUsers": "{count, plural, one {# davon wurde umbenannt.} other {# davon wurden umbenannt.}} Damit sich umbenannte Benutzer über einen anderen Anbieter anmelden können, aktivieren Sie **Umbenannte Konten nach dem Löschen eines Anbieters übernehmen** unter [Sicherheit & Härtung](/admin/security). Deaktivieren Sie die Einstellung, wenn alle umgezogen sind.",
           "submit": {
             "label": "Löschen"
-          },
-          "usersLabel": "Anzahl der Benutzer",
-          "renamedLabel": "Umbenannte Benutzer",
-          "replacementNote": "Fügen Sie den neuen Anbieter hinzu, bevor Sie diesen löschen."
+          }
         },
         "domainVerification": {
           "description": "Eine Domain meldet die Benutzer Ihres Arbeitsbereichs erst dann automatisch an, wenn Sie nachweisen, dass sie Ihnen gehört. Fügen Sie den folgenden DNS-Eintrag hinzu und verifizieren Sie ihn dann.",
@@ -8152,7 +8147,6 @@
           "stranded": {
             "title": "{count, plural, one {# Benutzer wird ausgesperrt} other {# Benutzer werden ausgesperrt}}",
             "description": "Dieser Anbieter ist ihre einzige Anmeldemöglichkeit. Sie können sich nicht mehr anmelden, bis Sie ihn wieder aktivieren.",
-            "more": "{count, plural, one {und # weiterer Benutzer} other {und # weitere Benutzer}}",
             "show": "Benutzer anzeigen",
             "hide": "Benutzer ausblenden"
           }
@@ -8162,7 +8156,8 @@
         "description": "Lassen Sie Benutzer sich über Ihren Identitätsanbieter anmelden."
       },
       "toasts": {
-        "unexpectedError": "Ein unerwarteter Fehler ist aufgetreten."
+        "unexpectedError": "Ein unerwarteter Fehler ist aufgetreten.",
+        "strandedCheckFailed": "Es konnte nicht geprüft werden, welche Benutzer diese Änderung aussperrt. Versuchen Sie es erneut."
       },
       "providerTypes": {
         "googleOauth": {
