@@ -9,7 +9,7 @@ MinIO plays for the S3 backend tests):
 (--skipApiVersionCheck covers the window where the azure-storage-blob SDK
 speaks a service API version newer than the published Azurite image.)
 
-Skips cleanly when no Azurite endpoint is reachable.
+Skips when no Azurite endpoint is reachable, but fails in CI.
 """
 
 import hashlib
@@ -76,11 +76,18 @@ def _azurite_reachable() -> bool:
         return False
 
 
-pytestmark = pytest.mark.skipif(
-    not _azurite_reachable(),
-    reason="Azurite is not reachable (set AZURITE_BLOB_ENDPOINT_FOR_TEST or run "
-    "the mcr.microsoft.com/azure-storage/azurite container)",
-)
+@pytest.fixture(scope="module", autouse=True)
+def azurite() -> None:
+    """Skips on a developer machine without Azurite, but fails in CI, where a
+    skip would hide that these tests do not run."""
+    if _azurite_reachable():
+        return
+    if os.environ.get("CI"):
+        pytest.fail("Azurite is not reachable")
+    pytest.skip(
+        "Azurite is not reachable (set AZURITE_BLOB_ENDPOINT_FOR_TEST or run "
+        "the mcr.microsoft.com/azure-storage/azurite container)"
+    )
 
 
 def _make_store(azure_prefix: str) -> AzureBlobBackedFileStore:
