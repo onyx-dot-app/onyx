@@ -110,6 +110,10 @@ ChatResponsePersistence.save               chat/persistence.py; for USAGE_ONLY i
                                            response's published files in
                                            ChatMessage.files
 GET /chat/get-chat-session/{id}
+  begin_snapshot__commit                   db/engine/sql_engine.py: every read below
+                                           sees one snapshot, because a running
+                                           turn can save between two statements;
+                                           the subagent history route does the same
   get_chat_message_page_ids                with `limit`: one page of the current
                                            branch and the children of its messages;
                                            the latest page reaches back to each

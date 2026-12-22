@@ -9,12 +9,19 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import String, cast, select, text, update
+from sqlalchemy import String, cast, event, select, text, update
 from sqlalchemy.orm import Session
 
-from onyx.agents.models import CompactionCheckpoint
+from onyx.agents.models import (
+    CompactionCheckpoint,
+    ExecutionStatus,
+    RunStatus,
+    StepRecord,
+    ToolExecutionRecord,
+)
 from onyx.cache.factory import get_cache_backend
 from onyx.chat.chat_processing_checker import ChatTurnAdmission
+from onyx.chat.models import ResponseRecord
 from onyx.configs.constants import (
     CHAT_SESSION_ID_FILE_METADATA_KEY,
     DEFAULT_PERSONA_ID,
@@ -28,7 +35,10 @@ from onyx.db.chat import (
     get_or_create_root_message,
     save_chat_artifact,
 )
-from onyx.db.chat_response import save_summary__no_commit
+from onyx.db.chat_response import (
+    save_response_record__no_commit,
+    save_summary__no_commit,
+)
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import (
     ChatArtifact,
@@ -46,8 +56,10 @@ from onyx.file_store.file_store import (
     get_default_file_store,
 )
 from onyx.file_store.utils import save_chat_output_file
+from onyx.llm.models import AssistantMessage, ToolCall, ToolResultMessage
 from onyx.server.features.sandbox.models import session_workspace
 from onyx.server.query_and_chat import chat_backend
+from onyx.server.query_and_chat.models import ChatSessionDetailResponse
 from onyx.tools.tool_implementations.sandbox.models import ArtifactAtPath, PublishedFile
 from onyx.utils.threadpool_concurrency import (
     TimeoutThread,
@@ -154,6 +166,69 @@ def test_an_idle_chat_detail_holds_the_saves_of_the_turn_that_ended(
     assert detail.is_processing or "Reply" in [
         message.message for message in detail.messages
     ]
+
+
+def test_a_step_that_saves_during_the_read_does_not_break_the_chat_detail(
+    db_session: Session, owner: User
+) -> None:
+    chat = _new_chat(db_session, owner)
+    question = _add(
+        db_session, get_or_create_root_message(chat.id, db_session), MessageType.USER
+    )
+    response = _add(db_session, question, MessageType.ASSISTANT)
+    response.response_status = RunStatus.RUNNING
+    db_session.commit()
+    call = ToolCall(id="call", name="lookup", arguments={})
+    record = ResponseRecord(
+        agent_id=str(chat.id),
+        run_id=str(response.id),
+        status=RunStatus.COMPLETE,
+        input_messages=[],
+        steps=[
+            StepRecord(
+                message=AssistantMessage(id=f"{response.id}:0", content=[call]),
+                generation_status=ExecutionStatus.COMPLETE,
+                tools={
+                    call.id: ToolExecutionRecord(
+                        status=ExecutionStatus.COMPLETE,
+                        result=ToolResultMessage(
+                            tool_call_id=call.id, tool_name=call.name, content="Found"
+                        ),
+                    )
+                },
+            )
+        ],
+    )
+    saved = False
+
+    def save_step_after_items_load(statement: str, **_event: object) -> None:
+        nonlocal saved
+        if saved or "FROM chat_response_item" not in statement:
+            return
+        saved = True
+        with get_session_with_current_tenant() as run_session:
+            save_response_record__no_commit(run_session, response.id, record)
+            run_session.commit()
+
+    engine = db_session.get_bind()
+    event.listen(engine, "after_cursor_execute", save_step_after_items_load, named=True)
+    try:
+        during = chat_backend.get_chat_session(
+            chat.id, user=owner, db_session=db_session
+        )
+    finally:
+        event.remove(engine, "after_cursor_execute", save_step_after_items_load)
+    assert saved
+    db_session.commit()
+    db_session.expire_all()
+    after = chat_backend.get_chat_session(chat.id, user=owner, db_session=db_session)
+
+    def statuses(detail: ChatSessionDetailResponse) -> list[RunStatus]:
+        return [m.response_status for m in detail.messages if m.response_status]
+
+    assert statuses(during) == [RunStatus.RUNNING]
+    assert statuses(after) == [RunStatus.COMPLETE]
+    assert len(after.packets[0]) > len(during.packets[0])
 
 
 def _new_chat(db_session: Session, owner: User) -> ChatSession:

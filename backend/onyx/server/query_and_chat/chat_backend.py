@@ -167,7 +167,11 @@ from onyx.db.chat_subagents import (
     load_session_agent_metadata,
     selected_agent_message_ids,
 )
-from onyx.db.engine.sql_engine import get_session, get_session_with_current_tenant
+from onyx.db.engine.sql_engine import (
+    begin_snapshot__commit,
+    get_session,
+    get_session_with_current_tenant,
+)
 from onyx.db.enums import (
     ApprovalDecidedVia,
     ApprovalDecision,
@@ -656,6 +660,7 @@ def get_chat_session(
         logger.exception(
             "An error occurred while checking if the chat session is processing"
         )
+    begin_snapshot__commit(db_session)
     version = approvals_version(db_session, session_id)
 
     page_message_ids: set[int] | None = None
@@ -1930,7 +1935,9 @@ def _session_messages_and_packets(
     root_session_id: UUID | None = None,
 ) -> tuple[list[ChatMessageDetail], list[list[Packet]]]:
     """A session's messages and each response's replay packets. The caller
-    checked access to the session. With `root_session_id`, the session is one
+    checked access to the session and called `begin_snapshot__commit`: a running
+    response saves its steps and tool results together, and the replay rejects a
+    result that has no step. With `root_session_id`, the session is one
     of that chat's subagents: its approvals live under the root, and its ended
     responses get the stop packet that a root's replay carries."""
     agent_session = root_session_id is not None
@@ -2137,6 +2144,7 @@ def get_chat_subagent_history(
             if live_id is not None
             else None
         )
+        begin_snapshot__commit(db_session)
         messages, packets = _session_messages_and_packets(
             db_session,
             agent_id,

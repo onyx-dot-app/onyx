@@ -559,6 +559,16 @@ def get_session() -> Generator[Session, None, None]:
         yield db_session
 
 
+def begin_snapshot__commit(db_session: Session) -> None:
+    """Commit, then start a transaction whose reads all see one snapshot.
+
+    Under the default READ COMMITTED each statement sees the commits before it,
+    so related rows that load in separate statements (`selectinload`) can
+    disagree while another transaction writes them."""
+    db_session.commit()
+    db_session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+
+
 @contextmanager
 def get_db_readonly_user_session_with_current_tenant() -> Generator[
     Session, None, None
