@@ -51,6 +51,21 @@ def log_token_exchange_failure(error: GetAccessTokenError) -> None:
     logger.warning("Token exchange with the IdP failed: %s", detail)
 
 
+def is_authorization_code_rejected(error: GetAccessTokenError) -> bool:
+    """Whether the IdP refused the code itself. Any other failure (an outage, a
+    wrong client secret or redirect URI) is not the caller's to correct."""
+    if error.response is None or not error.response.is_client_error:
+        return False
+    try:
+        payload = error.response.json()
+    except ValueError:
+        return False
+    return isinstance(payload, dict) and payload.get("error") in (
+        "invalid_grant",
+        "invalid_request",
+    )
+
+
 class OpenIDConfigurationIssuerMismatch(ValueError):
     """The discovery document's issuer does not own the configured URL."""
 
