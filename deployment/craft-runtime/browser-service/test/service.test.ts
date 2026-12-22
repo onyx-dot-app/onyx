@@ -261,6 +261,7 @@ describe("browser service", () => {
     ["native validation", "document.querySelector('input').required = true; document.querySelector('input').reportValidity()"],
     ["replacement", "document.querySelector('main').textContent = 'Choose another option'"],
     ["replacement with an unread fetch", "document.querySelector('main').textContent = 'Choose another option'; fetch('/file.txt')"],
+    ["next step with its own input", "document.querySelector('main').innerHTML = '<p>Shipping address</p><input name=street><button>Next</button>'"],
     ["removed region", "document.querySelector('main').replaceWith(Object.assign(document.createElement('p'), { textContent: 'Choose another option' }))"],
     ["alert beside a complete meter", "document.querySelector('main').insertAdjacentHTML('beforeend', '<progress value=100 max=100></progress><div role=progressbar aria-valuenow=100>Done</div>'); document.querySelector('aside').innerHTML = '<div role=alert>Check the attachment</div>'"],
     ["navigation", "location.href = '/redirect?to=/second'"],

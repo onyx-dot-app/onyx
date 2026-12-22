@@ -1197,7 +1197,7 @@ const WATCH_OUTCOME = `(navigated => {
     else if (reported?.matches(':invalid') && visible(reported)) candidate = reported;
     else if (anchors && !control.isConnected) {
       const [anchor, before] = anchors.find(([el]) => el.isConnected) ?? [];
-      if (anchor && !editable(anchor) && anchor.innerText !== before) candidate = anchor.innerText;
+      if (anchor && anchor.innerText !== before) candidate = anchor.innerText;
     }
     if (previous !== candidate) {
       previous = candidate;

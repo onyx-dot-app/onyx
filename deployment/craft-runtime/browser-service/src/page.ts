@@ -252,10 +252,10 @@ const VALUE_TOO_LONG = "A password field holds a value too long to hide, so no s
 const frameSessions = new WeakMap<Frame, Promise<CDPSession>>();
 
 /** Returns undefined on failure or frame timeout. */
-const answered = <A>(promise: Promise<A>) => {
+const answered = <A>(promise: Promise<A>, waitMs: number) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), FRAME_ANSWER_MS);
+    timer = setTimeout(() => resolve(undefined), waitMs);
   });
   return Promise.race([promise.catch(() => undefined), late]).finally(() => clearTimeout(timer));
 };
@@ -345,7 +345,7 @@ const openReaders = async (page: Page, cdp: CDPSession) => {
   ];
   return {
     readers,
-    read: async (before?: ReadonlyArray<unknown>) => {
+    read: async (waitMs: number, before?: ReadonlyArray<unknown>) => {
       const now = page.frames();
       if (now.length !== frames.length || now.some((frame, i) => frame !== frames[i])) {
         throw pageChanged();
@@ -353,7 +353,7 @@ const openReaders = async (page: Page, cdp: CDPSession) => {
       return Promise.all(
         readers.map((reader, i) => {
           if (i === 0) return reader.read().catch(() => Promise.reject(pageChanged()));
-          return before && !before[i] ? undefined : answered(reader.read());
+          return before && !before[i] ? undefined : answered(reader.read(), waitMs);
         }),
       );
     },
@@ -437,7 +437,8 @@ const capture = async (page: Page, cdp: CDPSession, deadline: number): Promise<S
   invalidateRefs(page);
   const generation = state.generation;
   const { readers, read } = await openReaders(page, cdp);
-  const before = await read();
+  // A frame that does not answer must leave the tree most of the time left.
+  const before = await read(Math.min(FRAME_ANSWER_MS, Math.floor((deadline - Date.now()) / 2)));
   const pageState = readPageState(cdp);
   void pageState.catch(noop);
   const remaining = deadline - Date.now();
@@ -446,7 +447,7 @@ const capture = async (page: Page, cdp: CDPSession, deadline: number): Promise<S
     boxes: true,
     timeout: Math.max(1, remaining - Math.min(SNAPSHOT_MARGIN_MS, Math.floor(remaining / 5))),
   });
-  const after = await read(before);
+  const after = await read(Math.min(FRAME_ANSWER_MS, Math.max(0, deadline - Date.now())), before);
   // A value that changed meanwhile may be in the tree under neither reading.
   if (after.some((values, i) => values && JSON.stringify(values) !== JSON.stringify(before[i])))
     throw pageChanged();
@@ -948,7 +949,7 @@ const WATCH_OUTCOME = `(navigated => {
     else if (reported?.matches(':invalid') && visible(reported)) candidate = reported;
     else if (anchors && !control.isConnected) {
       const [anchor, before] = anchors.find(([el]) => el.isConnected) ?? [];
-      if (anchor && !editable(anchor) && anchor.innerText !== before) candidate = anchor.innerText;
+      if (anchor && anchor.innerText !== before) candidate = anchor.innerText;
     }
     if (previous !== candidate) {
       previous = candidate;
