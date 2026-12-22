@@ -386,6 +386,28 @@ def _write_back(
     return False
 
 
+class PreviewRender(BaseModel):
+    """A render of a file: its first page and preview PDF, or None.
+    `unreadable`: the VM's converter could not open the file, so the file is
+    likely damaged."""
+
+    preview: RenderedPreview | None = None
+    unreadable: bool = False
+
+
+# The note of a file whose render found it unreadable.
+UNREADABLE_FILE_NOTE = (
+    "{name} has no preview: the VM could not open it to draw one, so the file "
+    "is likely damaged and may not open for the user. Check that it opens, for "
+    "example convert it to a PDF. If it does not open, make it again and "
+    "publish it again."
+)
+
+
+def unreadable_note(render: PreviewRender, name: str) -> str | None:
+    return UNREADABLE_FILE_NOTE.format(name=name) if render.unreadable else None
+
+
 def render_preview(
     sandbox: HarnessSandbox,
     source: RenderSessionFile | RenderFileBytes,
@@ -393,23 +415,26 @@ def render_preview(
     name: str,
     size: int,
     budget_seconds: float,
-) -> RenderedPreview | None:
+) -> PreviewRender:
     """The first page (and preview PDF) of the file `name` of `size` bytes,
-    drawn in the VM. None when its type has no render, it is too large, no
-    budget is left, or the render failed."""
+    drawn in the VM. No preview when its type has no render, it is too
+    large, no budget is left, or the render failed; `unreadable` when the
+    converter rejected the file."""
     if (
         posixpath.splitext(name)[1].lower() not in RENDER_PREVIEW_SUFFIXES
         or size > RENDER_PREVIEW_MAX_INPUT_BYTES
         or budget_seconds <= 0
     ):
-        return None
+        return PreviewRender()
     try:
-        return sandbox.render_preview(
+        preview = sandbox.render_preview(
             source, first_page=True, budget_seconds=budget_seconds
         )
     except Exception:
         logger.warning("library_render_failed name=%r", name, exc_info=True)
-        return None
+        return PreviewRender()
+    # None: the converter rejected the file (HarnessSandbox.render_preview).
+    return PreviewRender(preview=preview, unreadable=preview is None)
 
 
 def _attach_renders(
@@ -418,12 +443,13 @@ def _attach_renders(
     file: ListedArtifact,
     saved: Saved | Merged,
     content: bytes,
-) -> str | None:
+) -> tuple[str | None, str | None]:
     """The thumbnail (and preview PDF) of a version whose bytes are
     `content`, drawn in the VM after the save as a publish draws them
-    before: one render, in the budget of a publish. None when the type has
-    no render or the render failed."""
-    rendered = render_preview(
+    before: one render, in the budget of a publish. Returns the thumbnail's
+    file ID, None when the type has no render or the render failed, and the
+    note of an unreadable file."""
+    render = render_preview(
         turn.sandbox,
         RenderFileBytes(
             sandbox=ref,
@@ -434,8 +460,10 @@ def _attach_renders(
         size=len(content),
         budget_seconds=RENDER_PREVIEW_BUDGET_SECONDS,
     )
+    rendered = render.preview
+    note = unreadable_note(render, file.file_name)
     if rendered is None:
-        return None
+        return None, note
     return attach_chat_artifact_renders(
         artifact_id=file.library_file_id,
         version=saved.version,
@@ -443,7 +471,7 @@ def _attach_renders(
         name=file.file_name,
         thumbnail=rendered.first_page,
         preview_pdf=None if rendered.pdf is None else BytesIO(rendered.pdf),
-    )
+    ), note
 
 
 def _published(
@@ -717,11 +745,12 @@ def submit_copy(
     result = described.result
     if isinstance(result, Unchanged):
         return CopySaved(note=described.note)
-    thumbnail_file_id = (
+    thumbnail_file_id, unreadable = (
         _attach_renders(turn, ref, file, result, content)
         if result.content is None
-        else None
+        else (None, None)
     )
+    notes = [note for note in (described.note, unreadable) if note]
     return CopySaved(
         file=_published(
             file,
@@ -729,7 +758,7 @@ def submit_copy(
             size=_saved_size(result, content),
             thumbnail_file_id=thumbnail_file_id,
         ),
-        note=described.note,
+        note=" ".join(notes) or None,
     )
 
 
