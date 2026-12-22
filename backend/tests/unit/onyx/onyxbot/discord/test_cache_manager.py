@@ -56,7 +56,6 @@ class TestCacheInitialization:
         ):
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             await cache.refresh_all()
 
@@ -96,7 +95,6 @@ class TestCacheInitialization:
         ):
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             await cache.refresh_all()
 
@@ -171,7 +169,6 @@ class TestCacheUpdates:
         ):
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             await cache.refresh_guild(111111, "tenant1")
 
@@ -195,7 +192,6 @@ class TestCacheUpdates:
         ):
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             await cache.refresh_guild(111111, "tenant1")
 
@@ -301,7 +297,6 @@ class TestAPIKeyProvisioning:
         ):
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             await cache.refresh_all()
 
@@ -338,7 +333,6 @@ class TestAPIKeyProvisioning:
         ):
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             await cache.refresh_all()
 
@@ -390,7 +384,6 @@ class TestGatedTenantHandling:
         ):
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             await cache.refresh_all()
 
@@ -424,7 +417,6 @@ class TestGatedTenantHandling:
         ):
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             await cache.refresh_all()
 
@@ -460,7 +452,6 @@ class TestGatedTenantHandling:
         ):
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             await cache.refresh_all()
 

@@ -44,11 +44,12 @@ class TestGuildRegistrationCommand:
             patch(
                 "onyx.onyxbot.discord.handle_commands.get_guild_config_by_registration_key"
             ) as mock_get_config,
-            patch("onyx.onyxbot.discord.handle_commands.bulk_create_channel_configs"),
+            patch(
+                "onyx.onyxbot.discord.handle_commands.bulk_create_channel_configs"
+            ) as mock_create_channels,
         ):
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             mock_config = MagicMock()
             mock_config.id = 1
@@ -62,7 +63,15 @@ class TestGuildRegistrationCommand:
             )
 
         assert result is True
-        mock_discord_message.reply.assert_called()
+        guild = mock_discord_message.guild
+        assert mock_config.guild_id == guild.id
+        assert mock_config.guild_name == guild.name
+        mock_create_channels.assert_called_once_with(
+            mock_db, mock_config.id, get_text_channels(guild)
+        )
+        mock_db.commit.assert_called_once_with()
+        mock_cache_manager.refresh_guild.assert_awaited_once_with(guild.id, "public")
+        mock_discord_message.reply.assert_awaited_once()
         call_args = mock_discord_message.reply.call_args
         assert "Successfully registered" in str(call_args)
 
@@ -114,8 +123,6 @@ class TestGuildRegistrationCommand:
         ):
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            # Must return False so exceptions are not suppressed
-            mock_session.return_value.__exit__ = MagicMock(return_value=False)
             mock_cache_manager.get_tenant.return_value = None
 
             result = await handle_registration_command(
@@ -152,8 +159,6 @@ class TestGuildRegistrationCommand:
         ):
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            # Must return False so exceptions are not suppressed
-            mock_session.return_value.__exit__ = MagicMock(return_value=False)
 
             mock_config = MagicMock()
             mock_config.guild_id = 999999  # Already registered!
@@ -261,8 +266,11 @@ class TestGuildRegistrationCommand:
         """Private channels are marked correctly."""
         channels = get_text_channels(mock_discord_guild)
 
-        private_channels = [c for c in channels if c.is_private]
-        assert len(private_channels) >= 1
+        assert {c.channel_name: c.is_private for c in channels} == {
+            "general": False,
+            "forum": False,
+            "private": True,
+        }
 
 
 class TestSyncChannelsCommand:
@@ -293,7 +301,6 @@ class TestSyncChannelsCommand:
         ):
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             mock_config = MagicMock()
             mock_config.id = 1
@@ -310,7 +317,14 @@ class TestSyncChannelsCommand:
             )
 
         assert result is True
-        mock_discord_message.reply.assert_called()
+        mock_sync.assert_called_once_with(
+            mock_db, mock_config.id, get_text_channels(mock_discord_message.guild)
+        )
+        mock_db.commit.assert_called_once_with()
+        mock_discord_message.reply.assert_awaited_once()
+        assert (
+            "**1** new channel(s) added" in mock_discord_message.reply.call_args.args[0]
+        )
 
     @pytest.mark.asyncio
     async def test_sync_channels_no_permission(
