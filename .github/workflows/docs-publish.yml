@@ -208,8 +208,9 @@ jobs:
           status_id="$(curl -fsS -X POST -H "Authorization: Bearer $MINTLIFY_API_KEY" \
             "$api/update/$MINTLIFY_PROJECT_ID" | jq -r '.statusId')"
           for _ in $(seq 1 40); do
+            # A failed status request leaves the status empty, so the loop polls again.
             update="$(curl -fsS -H "Authorization: Bearer $MINTLIFY_API_KEY" \
-              "$api/update-status/$status_id")"
+              "$api/update-status/$status_id" || true)"
             status="$(jq -r '.status' <<<"$update")"
             echo "Mintlify deploy: $status"
             case "$status" in
