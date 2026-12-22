@@ -40,7 +40,7 @@ interface InputTextAreaProps extends WithoutStyles<
   /** Allow manual vertical resizing. Ignored when `autoResize` is set. */
   resizable?: boolean;
 
-  /** Slot pinned to the top-right inside the field. */
+  /** Slot over the top-right corner of the field. The text keeps clear of it. */
   rightSection?: React.ReactNode;
 
   /** Monospace text, for code or queries. */
@@ -75,6 +75,8 @@ function InputTextArea({
   const isReadOnly = variant === "readOnly";
 
   const internalRef = React.useRef<HTMLTextAreaElement | null>(null);
+  const rightRef = React.useRef<HTMLDivElement | null>(null);
+  const hasRightSection = !!rightSection;
   const cachedLineHeight = React.useRef<number | null>(null);
 
   const adjustHeight = React.useCallback(() => {
@@ -124,6 +126,25 @@ function InputTextArea({
     return () => observer.disconnect();
   }, [adjustHeight, autoResize]);
 
+  // The slot covers the field's top-end corner, so the field spans the full
+  // width and its resize handle sits at the corner. The text keeps clear of
+  // the slot.
+  React.useLayoutEffect(() => {
+    const slot = rightRef.current;
+    const textarea = internalRef.current;
+    if (!slot || !textarea) return;
+    const fit = () => {
+      textarea.style.paddingInlineEnd = `calc(${slot.offsetWidth}px + 0.25rem)`;
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(slot);
+    return () => {
+      observer.disconnect();
+      textarea.style.paddingInlineEnd = "";
+    };
+  }, [hasRightSection]);
+
   return (
     <InputTooltip tooltip={tooltip}>
       <InputContainer
@@ -154,7 +175,9 @@ function InputTextArea({
         {/* Before the field's own controls; the field stays usable. */}
         {loading && <InputLoader />}
         {rightSection && (
-          <div className="opal-input-textarea-right">{rightSection}</div>
+          <div ref={rightRef} className="opal-input-textarea-right">
+            {rightSection}
+          </div>
         )}
       </InputContainer>
     </InputTooltip>

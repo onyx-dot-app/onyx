@@ -42,3 +42,26 @@ test("an auto-resizing field sets its height again when its width changes", () =
     global.ResizeObserver = OriginalObserver;
   }
 });
+
+test("the text keeps clear of a right section over the field's corner", () => {
+  const widthSpy = jest
+    .spyOn(HTMLElement.prototype, "offsetWidth", "get")
+    .mockImplementation(() => 24);
+  try {
+    const { rerender } = render(
+      <InputTextArea
+        aria-label="Text"
+        value=""
+        onChange={jest.fn()}
+        rightSection={<button type="button">Insert</button>}
+      />
+    );
+    const field = screen.getByRole("textbox", { name: "Text" });
+    expect(field.style.paddingInlineEnd).toBe("calc(24px + 0.25rem)");
+
+    rerender(<InputTextArea aria-label="Text" value="" onChange={jest.fn()} />);
+    expect(field.style.paddingInlineEnd).toBe("");
+  } finally {
+    widthSpy.mockRestore();
+  }
+});
