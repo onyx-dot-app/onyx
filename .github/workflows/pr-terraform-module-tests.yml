@@ -2,7 +2,7 @@
 # Every suite uses mocked providers, so no job needs cloud credentials.
 name: Terraform Module Tests
 concurrency:
-  group: Terraform-Module-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.run_id }}
+  group: Terraform-Module-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 on:
@@ -59,7 +59,8 @@ jobs:
             echo "::error::Found no terraform test suite."
             exit 1
           fi
-          mapfile -t modules < <(printf '%s\n' "${suites[@]%/tests/*}" | sort -u)
+          # A suite is in the module directory or in its tests directory.
+          mapfile -t modules < <(printf '%s\n' "${suites[@]%/*}" | sed 's|/tests$||' | sort -u)
           failed=()
           for module in "${modules[@]}"; do
             echo "::group::${module}"
