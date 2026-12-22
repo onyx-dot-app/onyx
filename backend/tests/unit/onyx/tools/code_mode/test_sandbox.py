@@ -1144,22 +1144,31 @@ def _slow_counted_dumps(monkeypatch: pytest.MonkeyPatch, seconds: float) -> list
 def _holders(
     demand: sandbox._WorkerDemand, pool: Monty, holders: int
 ) -> Iterator[list[Ran]]:
-    """Run `holders` programs that keep their worker while a tool runs."""
+    """Run `holders` programs whose tool runs until the block ends."""
     results: list[Ran] = []
+    block_ended = threading.Event()
+
+    def hold(_call: ExternalCall) -> str:
+        assert block_ended.wait(LIMITS.lifetime_seconds)
+        return "done"
+
     threads = [
         threading.Thread(
             target=lambda: results.append(
-                run("print(await tools.slow(seconds=3))\n", pool=pool)
+                run("print(await tools.slow(seconds=3))\n", hold, pool=pool)
             )
         )
         for _ in range(holders)
     ]
     for thread in threads:
         thread.start()
-    until(lambda: len(demand._holders) == holders)
-    yield results
-    for thread in threads:
-        thread.join()
+    try:
+        until(lambda: len(demand._holders) == holders)
+        yield results
+    finally:
+        block_ended.set()
+        for thread in threads:
+            thread.join()
 
 
 def test_a_waiting_program_dumps_one_holder(
@@ -1230,20 +1239,27 @@ def test_a_dumped_program_resumes_for_a_batch_of_calls(
 def test_a_dumped_program_resumes_without_waiting_for_calls_it_does_not_await(
     always_dumped: list[float], two_workers: Monty
 ) -> None:
-    printed: list[float] = []
-    started = time.monotonic()
+    dumped = _suspensions("dumped")
+    printed = threading.Event()
+
+    def answer(call: ExternalCall) -> str:
+        if call.kwargs["query"] == "first":
+            # Ends only after the program resumed for the second call.
+            return "first" if printed.wait(5) else "resumed too late"
+        until(lambda: _suspensions("dumped") > dumped)
+        return "second"
+
     result = run(
-        "first = tools.slow(seconds=3)\n"
-        "second = tools.slow(seconds=0.2)\n"
+        "first = tools.search(query='first')\n"
+        "second = tools.search(query='second')\n"
         "print(await second)\n"
         "print(await first)\n",
-        on_stdout=lambda _text: printed.append(time.monotonic()),
+        answer,
+        on_stdout=lambda _text: printed.set(),
         pool=two_workers,
     )
-    assert (result.status, result.stdout) == ("completed", "done\ndone\n"), result
+    assert (result.status, result.stdout) == ("completed", "second\nfirst\n"), result
     assert always_dumped
-    # The first line comes soon after the second call, not after the first.
-    assert printed[0] - started < 1.5, printed[0] - started
 
 
 @pytest.mark.usefixtures("always_dumped")
