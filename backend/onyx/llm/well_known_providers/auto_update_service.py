@@ -197,7 +197,11 @@ def _sync_catalog(
         released_model_names=[name for name in catalog if name not in seen],
         retired_model_names=seen - listed,
     )
-    kv_store.store(_seen_catalog_key(provider.id), catalog)
+    # Keep a model that only changed mode, so it is retired when the lab
+    # later removes it.
+    kv_store.store(
+        _seen_catalog_key(provider.id), sorted(set(catalog) | (seen & listed))
+    )
     return changes
 
 

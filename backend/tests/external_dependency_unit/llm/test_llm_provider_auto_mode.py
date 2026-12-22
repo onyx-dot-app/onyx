@@ -186,6 +186,11 @@ def test_sync_keeps_a_model_that_only_changed_mode(
         "gpt-health": True,
     }
 
+    with patch(_LISTED_PATH, return_value=["gpt-a"]):
+        _sync_with_catalog(["gpt-a"])
+
+    assert _visibility(db_session, provider_name) == {"gpt-a": True}
+
 
 @pytest.mark.usefixtures("restore_chat_default")
 def test_sync_does_not_change_the_global_default(
