@@ -32,6 +32,7 @@ task CHECK_FOR_CONNECTOR_DELETION: Beat check that drives the deletion of cc-pai
 task DOCUMENT_BATCH_BY_CC_PAIR_CLEANUP_TASK: Removes one batch of documents from a deleted or pruned cc-pair.
 task PERSONAL_INDEX_REVOKE_DOCUMENTS: Checks a revoked personal index document again with the source, then removes it from the user pair, off the search request.
 task PERSONAL_INDEX_REVOKE_NODES: Checks revoked personal index folders again with the source, then removes the user pair's claims, off the request.
+task PERSONAL_INDEX_REVOKE_SYNC_GRANT: Checks a revoked synced grant again with the source, then removes the user's email from the document ACL, off the search request.
 task DOCUMENT_BY_CC_PAIR_CLEANUP_TASK: Runs messages queued before the batch cleanup task replaced it. No code sends it. # one-off: remove once no deployment can still hold a queued message from before the batch cleanup task
 
 # Reindex port and old index reclaim
