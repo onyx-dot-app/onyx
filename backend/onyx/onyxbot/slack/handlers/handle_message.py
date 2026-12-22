@@ -1,3 +1,4 @@
+import datetime
 from typing import NamedTuple
 
 from slack_sdk import WebClient
@@ -5,6 +6,11 @@ from slack_sdk.errors import SlackApiError
 from sqlalchemy.orm import Session
 
 from onyx.auth.users import verify_email_domain, verify_email_is_invited
+from onyx.configs.onyxbot_configs import (
+    ONYX_BOT_AGENT_THREADS,
+    ONYX_BOT_FEEDBACK_REMINDER,
+    ONYX_BOT_REACT_EMOJI,
+)
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccountType
 from onyx.db.models import ChannelConfig, SlackChannelConfig
@@ -12,6 +18,8 @@ from onyx.db.user_preferences import activate_user
 from onyx.db.users import add_slack_user_if_not_exists, get_user_by_email
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.onyxbot.slack.blocks import get_feedback_reminder_blocks
+from onyx.onyxbot.slack.handlers.handle_legacy_answer import handle_legacy_answer
 from onyx.onyxbot.slack.handlers.handle_regular_answer import handle_regular_answer
 from onyx.onyxbot.slack.handlers.handle_standard_answers import handle_standard_answers
 from onyx.onyxbot.slack.models import SlackMessageInfo
@@ -19,6 +27,7 @@ from onyx.onyxbot.slack.utils import (
     fetch_slack_user_ids_from_emails,
     fetch_user_ids_from_groups,
     respond_in_thread_or_channel,
+    update_emote_react,
 )
 from onyx.server.security.store import get_security_settings
 from onyx.utils.logger import setup_logger
@@ -54,6 +63,78 @@ def send_msg_ack_to_user(details: SlackMessageInfo, client: WebClient) -> None:
         )
         return
 
+    if ONYX_BOT_AGENT_THREADS:
+        return
+    update_emote_react(
+        emoji=ONYX_BOT_REACT_EMOJI,
+        channel=details.channel_to_respond,
+        message_ts=details.msg_to_respond,
+        remove=False,
+        client=client,
+    )
+
+
+def schedule_feedback_reminder(
+    details: SlackMessageInfo, include_followup: bool, client: WebClient
+) -> str | None:
+    logger = setup_logger(extra={SLACK_CHANNEL_ID: details.channel_to_respond})
+
+    if not ONYX_BOT_FEEDBACK_REMINDER:
+        logger.info("Scheduled feedback reminder disabled...")
+        return None
+
+    try:
+        permalink = client.chat_getPermalink(
+            channel=details.channel_to_respond,
+            message_ts=details.msg_to_respond,  # ty: ignore[invalid-argument-type]
+        )
+    except SlackApiError as e:
+        logger.error("Unable to generate the feedback reminder permalink: %s", e)
+        return None
+
+    now = datetime.datetime.now(datetime.UTC)
+    future = now + datetime.timedelta(minutes=ONYX_BOT_FEEDBACK_REMINDER)
+
+    try:
+        response = client.chat_scheduleMessage(
+            channel=details.sender_id,  # ty: ignore[invalid-argument-type]
+            post_at=int(future.timestamp()),
+            blocks=[
+                get_feedback_reminder_blocks(
+                    thread_link=permalink.data[  # ty: ignore[invalid-argument-type]
+                        "permalink"
+                    ],
+                    include_followup=include_followup,
+                )
+            ],
+            text="",
+        )
+        logger.info("Scheduled feedback reminder configured")
+        return response.data[  # ty: ignore[invalid-argument-type]
+            "scheduled_message_id"
+        ]
+    except SlackApiError as e:
+        logger.error("Unable to generate the feedback reminder message: %s", e)
+        return None
+
+
+def remove_scheduled_feedback_reminder(
+    client: WebClient, channel: str | None, msg_id: str
+) -> None:
+    logger = setup_logger(extra={SLACK_CHANNEL_ID: channel})
+
+    try:
+        client.chat_deleteScheduledMessage(
+            channel=channel,  # ty: ignore[invalid-argument-type]
+            scheduled_message_id=msg_id,
+        )
+        logger.info("Scheduled feedback reminder deleted")
+    except SlackApiError as e:
+        if e.response["error"] == "invalid_scheduled_message_id":
+            logger.info(
+                "Unable to delete the scheduled message. It must have already been posted"
+            )
+
 
 def _resolve_allowlist_user_ids(
     channel_conf: ChannelConfig | None,
@@ -79,6 +160,7 @@ def handle_message(
     message_info: SlackMessageInfo,
     slack_channel_config: SlackChannelConfig,
     client: WebClient,
+    feedback_reminder_id: str | None = None,
     skip_standard_answers: bool = False,
 ) -> bool:
     """Potentially respond to the user message depending on filters and if an answer was generated
@@ -394,7 +476,17 @@ def handle_message(
     if used_standard_answer:
         return False
 
-    issue_with_regular_answer = handle_regular_answer(
+    if not ONYX_BOT_AGENT_THREADS:
+        return handle_legacy_answer(
+            message_info=message_info,
+            slack_channel_config=slack_channel_config,
+            receiver_ids=send_to,
+            client=client,
+            channel=channel,
+            logger=logger,
+            feedback_reminder_id=feedback_reminder_id,
+        )
+    return handle_regular_answer(
         message_info=message_info,
         slack_channel_config=slack_channel_config,
         receiver_ids=send_to,
@@ -402,4 +494,3 @@ def handle_message(
         channel=channel,
         logger=logger,
     )
-    return issue_with_regular_answer

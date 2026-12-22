@@ -26,7 +26,10 @@ from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheLock, CacheLockLostError
 from onyx.configs.app_configs import DEV_MODE, POD_NAME, POD_NAMESPACE
 from onyx.configs.constants import MessageType, OnyxRedisLocks
-from onyx.configs.onyxbot_configs import NOTIFY_SLACKBOT_NO_ANSWER
+from onyx.configs.onyxbot_configs import (
+    NOTIFY_SLACKBOT_NO_ANSWER,
+    ONYX_BOT_AGENT_THREADS,
+)
 from onyx.configs.slack_configs import SLACK_API_URL
 from onyx.connectors.slack.utils import expert_info_from_slack_id
 from onyx.db.engine.sql_engine import (
@@ -53,12 +56,14 @@ from onyx.onyxbot.slack.config import (
 )
 from onyx.onyxbot.slack.constants import (
     ASK_ONYX_SHORTCUT_CALLBACK_ID,
+    DISLIKE_BLOCK_ACTION_ID,
     FEEDBACK_DOC_BUTTON_BLOCK_ACTION_ID,
     FOLLOWUP_BUTTON_ACTION_ID,
     FOLLOWUP_BUTTON_RESOLVED_ACTION_ID,
     GENERATE_ANSWER_BUTTON_ACTION_ID,
     IMMEDIATE_RESOLVED_BUTTON_ACTION_ID,
     KEEP_TO_YOURSELF_ACTION_ID,
+    LIKE_BLOCK_ACTION_ID,
     SHOW_EVERYONE_ACTION_ID,
     VIEW_DOC_FEEDBACK_ID,
 )
@@ -75,7 +80,11 @@ from onyx.onyxbot.slack.handlers.handle_buttons import (
     handle_publish_ephemeral_message_button,
     handle_slack_feedback,
 )
-from onyx.onyxbot.slack.handlers.handle_message import handle_message
+from onyx.onyxbot.slack.handlers.handle_message import (
+    handle_message,
+    remove_scheduled_feedback_reminder,
+    schedule_feedback_reminder,
+)
 from onyx.onyxbot.slack.handlers.handle_tool_approval import (
     TOOL_APPROVAL_ACTION_CHOICES,
     handle_tool_approval_button,
@@ -778,7 +787,7 @@ def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -
             channel_specific_logger.warning("Found message without channel - skipping")
             return False
 
-        if not msg and not event.get("files"):
+        if not msg and not (ONYX_BOT_AGENT_THREADS and event.get("files")):
             channel_specific_logger.warning(
                 "Cannot respond to empty message - skipping"
             )
@@ -888,14 +897,16 @@ def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -
             and event_type != "app_mention"
             and event.get("channel_type") != "im"
         ):
-            if not bot_is_in_thread(client.slack_bot_id, event["channel"], thread_ts):
+            if not ONYX_BOT_AGENT_THREADS or not bot_is_in_thread(
+                client.slack_bot_id, event["channel"], thread_ts
+            ):
                 channel_specific_logger.debug(
                     "Skipping message since it is not the root of a thread"
                 )
                 return False
 
         msg = cast(str, event.get("text", ""))
-        if not msg and not event.get("files"):
+        if not msg and not (ONYX_BOT_AGENT_THREADS and event.get("files")):
             channel_specific_logger.error("Unable to process empty message")
             return False
 
@@ -932,6 +943,7 @@ def process_feedback(req: SocketModeRequest, client: TenantSocketModeClient) -> 
     if actions := req.payload.get("actions"):
         action = cast(dict[str, Any], actions[0])
         feedback_type = cast(str, action.get("action_id"))
+        feedback_msg_reminder = cast(str, action.get("value"))
         feedback_id = cast(str, action.get("block_id"))
         channel_id = cast(str, req.payload["container"]["channel_id"])
         thread_ts = cast(
@@ -948,6 +960,7 @@ def process_feedback(req: SocketModeRequest, client: TenantSocketModeClient) -> 
     handle_slack_feedback(
         feedback_id=feedback_id,
         feedback_type=feedback_type,
+        feedback_msg_reminder=feedback_msg_reminder,
         client=client.web_client,
         user_id_to_post_confirmation=user_id,
         channel_id_to_post_confirmation=channel_id,
@@ -1220,13 +1233,33 @@ def process_message(
             channel_name=channel_name,
         )
 
+    follow_up = bool(
+        slack_channel_config.channel_config
+        and slack_channel_config.channel_config.get("follow_up_tags") is not None
+    )
+
+    feedback_reminder_id = (
+        None
+        if ONYX_BOT_AGENT_THREADS
+        else schedule_feedback_reminder(
+            details=details, client=client.web_client, include_followup=follow_up
+        )
+    )
+
     failed = handle_message(
         message_info=details,
         slack_channel_config=slack_channel_config,
         client=client.web_client,
+        feedback_reminder_id=feedback_reminder_id,
     )
 
     if failed:
+        if feedback_reminder_id:
+            remove_scheduled_feedback_reminder(
+                client=client.web_client,
+                channel=details.sender_id,
+                msg_id=feedback_reminder_id,
+            )
         # Skipping answering due to pre-filtering is not considered a failure
         if notify_no_answer:
             apologize_for_fail(details, client)
@@ -1249,7 +1282,9 @@ def action_routing(req: SocketModeRequest, client: TenantSocketModeClient) -> No
     if actions := req.payload.get("actions"):
         action = cast(dict[str, Any], actions[0])
 
-        if action["action_id"] in [
+        if action["action_id"] in [DISLIKE_BLOCK_ACTION_ID, LIKE_BLOCK_ACTION_ID]:
+            return process_feedback(req, client)
+        elif action["action_id"] in [
             SHOW_EVERYONE_ACTION_ID,
             KEEP_TO_YOURSELF_ACTION_ID,
         ]:

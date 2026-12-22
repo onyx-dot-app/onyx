@@ -16,6 +16,7 @@ from slack_sdk.socket_mode import SocketModeClient
 
 from onyx.configs.constants import ID_SEPARATOR, MessageType
 from onyx.configs.onyxbot_configs import (
+    ONYX_BOT_FEEDBACK_VISIBILITY,
     ONYX_BOT_MAX_QPM,
     ONYX_BOT_MAX_WAIT_TIME,
     ONYX_BOT_NUM_RETRIES,
@@ -24,6 +25,7 @@ from onyx.configs.onyxbot_configs import (
 )
 from onyx.connectors.slack.source_operations import SlackUserInfoResponse
 from onyx.connectors.slack.utils import FetchUserInfo, SlackTextCleaner
+from onyx.onyxbot.slack.constants import FeedbackVisibility
 from onyx.onyxbot.slack.models import ChannelType, ThreadMessage
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
@@ -684,6 +686,13 @@ class SlackRateLimiter:
             self.refill()
 
         del self.waiting_questions[0]
+
+
+def get_feedback_visibility() -> FeedbackVisibility:
+    try:
+        return FeedbackVisibility(ONYX_BOT_FEEDBACK_VISIBILITY.lower())
+    except ValueError:
+        return FeedbackVisibility.PRIVATE
 
 
 class TenantSocketModeClient(SocketModeClient):

@@ -52,6 +52,7 @@ from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
     give_access,
     make_mcp_integration,
+    stored_action_id,
 )
 
 _HANDLERS = "onyx.onyxbot.slack.handlers"
@@ -119,9 +120,10 @@ def dm(
     db_session.add(channel_config)
     db_session.commit()
     integration_id, slack_bot_id = integration.id, slack_bot.id
+    action_id = stored_action_id(db_session, integration_id, ACTION)
 
     sent: list[str] = []
-    tool = _gated(integration_id, sent)
+    tool = _gated(integration_id, action_id, sent)
     model = ScriptedLLM(Script(tool).generate)
     monkeypatch.setattr("onyx.chat.execution.construct_tools", lambda **_kwargs: [tool])
     monkeypatch.setattr(

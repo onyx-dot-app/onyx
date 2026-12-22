@@ -8,7 +8,10 @@ from slack_sdk.socket_mode.request import SocketModeRequest
 from slack_sdk.webhook import WebhookClient
 
 from onyx.configs.constants import MessageType, SearchFeedbackType
-from onyx.configs.onyxbot_configs import ONYX_BOT_FOLLOWUP_EMOJI
+from onyx.configs.onyxbot_configs import (
+    ONYX_BOT_AGENT_THREADS,
+    ONYX_BOT_FOLLOWUP_EMOJI,
+)
 from onyx.connectors.slack.utils import expert_info_from_slack_id
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.feedback import create_chat_message_feedback, create_doc_retrieval_feedback
@@ -20,11 +23,17 @@ from onyx.onyxbot.slack.blocks import (
 )
 from onyx.onyxbot.slack.config import get_slack_channel_config_for_bot_and_channel
 from onyx.onyxbot.slack.constants import (
+    DISLIKE_BLOCK_ACTION_ID,
     KEEP_TO_YOURSELF_ACTION_ID,
+    LIKE_BLOCK_ACTION_ID,
     SHOW_EVERYONE_ACTION_ID,
     VIEW_DOC_FEEDBACK_ID,
+    FeedbackVisibility,
 )
-from onyx.onyxbot.slack.handlers.handle_message import handle_message
+from onyx.onyxbot.slack.handlers.handle_message import (
+    handle_message,
+    remove_scheduled_feedback_reminder,
+)
 from onyx.onyxbot.slack.models import SlackContext, SlackMessageInfo
 from onyx.onyxbot.slack.thread_turn import saved_answer
 from onyx.onyxbot.slack.utils import (
@@ -36,6 +45,7 @@ from onyx.onyxbot.slack.utils import (
     fetch_slack_user_ids_from_emails,
     get_channel_name_from_id,
     get_channel_type_from_id,
+    get_feedback_visibility,
     read_slack_thread,
     respond_in_thread_or_channel,
     update_emote_react,
@@ -165,6 +175,8 @@ def handle_publish_ephemeral_message_button(
     if not ephemeral_message_ts:
         raise ValueError("Missing ephemeral_message_ts in the payload")
 
+    feedback_reminder_id = value_dict.get("feedback_reminder_id")
+
     slack_message_info = SlackMessageInfo(**value_dict["message_info"])
     channel_conf = value_dict.get("channel_conf")
 
@@ -200,6 +212,8 @@ def handle_publish_ephemeral_message_button(
             answer=onyx_bot_answer,
             message_info=slack_message_info,
             channel_conf=channel_conf,
+            feedback_reminder_id=feedback_reminder_id,
+            skip_ai_feedback=ONYX_BOT_AGENT_THREADS,
             offer_ephemeral_publication=False,
             skip_restated_question=True,
         )
@@ -226,6 +240,8 @@ def handle_publish_ephemeral_message_button(
             answer=onyx_bot_answer,
             message_info=slack_message_info,
             channel_conf=channel_conf,
+            feedback_reminder_id=feedback_reminder_id,
+            skip_ai_feedback=ONYX_BOT_AGENT_THREADS,
             offer_ephemeral_publication=False,
             skip_restated_question=True,
         )
@@ -270,6 +286,7 @@ def handle_publish_ephemeral_message_button(
 def handle_slack_feedback(
     feedback_id: str,
     feedback_type: str,
+    feedback_msg_reminder: str,
     client: WebClient,
     user_id_to_post_confirmation: str,
     channel_id_to_post_confirmation: str,
@@ -277,18 +294,38 @@ def handle_slack_feedback(
 ) -> None:
     message_id, doc_id, doc_rank = decompose_action_id(feedback_id)
 
-    if feedback_type not in [
-        SearchFeedbackType.ENDORSE.value,
-        SearchFeedbackType.REJECT.value,
-        SearchFeedbackType.HIDE.value,
-    ]:
-        logger.error("Feedback type '%s' not supported", feedback_type)
-    else:
-        if doc_id is None or doc_rank is None:
-            raise ValueError("Missing information for Document Feedback")
+    expert_info = expert_info_from_slack_id(
+        user_id_to_post_confirmation, bot_user_info_fetcher(client), user_cache={}
+    )
+    email = expert_info.email if expert_info else None
 
-        feedback = SearchFeedbackType(feedback_type)
-        with get_session_with_current_tenant() as db_session:
+    is_vote = feedback_type in [LIKE_BLOCK_ACTION_ID, DISLIKE_BLOCK_ACTION_ID]
+    with get_session_with_current_tenant() as db_session:
+        onyx_user = get_user_by_email(email, db_session) if email else None
+        if is_vote:
+            create_chat_message_feedback(
+                is_positive=feedback_type == LIKE_BLOCK_ACTION_ID,
+                feedback_text="",
+                chat_message_id=message_id,
+                user_id=onyx_user.id if onyx_user else None,
+                db_session=db_session,
+                origin=MessageOrigin.SLACKBOT,
+            )
+        elif feedback_type in [
+            SearchFeedbackType.ENDORSE.value,
+            SearchFeedbackType.REJECT.value,
+            SearchFeedbackType.HIDE.value,
+        ]:
+            if doc_id is None or doc_rank is None:
+                raise ValueError("Missing information for Document Feedback")
+
+            if feedback_type == SearchFeedbackType.ENDORSE.value:
+                feedback = SearchFeedbackType.ENDORSE
+            elif feedback_type == SearchFeedbackType.REJECT.value:
+                feedback = SearchFeedbackType.REJECT
+            else:
+                feedback = SearchFeedbackType.HIDE
+
             create_doc_retrieval_feedback(
                 message_id=message_id,
                 document_id=doc_id,
@@ -297,13 +334,40 @@ def handle_slack_feedback(
                 clicked=False,  # Not tracking this for Slack
                 feedback=feedback,
             )
+        else:
+            logger.error("Feedback type '%s' not supported", feedback_type)
 
-    client.chat_postEphemeral(
-        channel=channel_id_to_post_confirmation,
-        user=user_id_to_post_confirmation,
-        thread_ts=thread_ts_to_post_confirmation,
-        text="Thanks for your feedback!",
-    )
+    if is_vote:
+        remove_scheduled_feedback_reminder(
+            client=client,
+            channel=user_id_to_post_confirmation,
+            msg_id=feedback_msg_reminder,
+        )
+
+    if get_feedback_visibility() == FeedbackVisibility.PRIVATE or not is_vote:
+        client.chat_postEphemeral(
+            channel=channel_id_to_post_confirmation,
+            user=user_id_to_post_confirmation,
+            thread_ts=thread_ts_to_post_confirmation,
+            text="Thanks for your feedback!",
+        )
+    else:
+        feedback_response_txt = (
+            "liked" if feedback_type == LIKE_BLOCK_ACTION_ID else "disliked"
+        )
+
+        if get_feedback_visibility() == FeedbackVisibility.ANONYMOUS:
+            msg = f"A user has {feedback_response_txt} the AI Answer"
+        else:
+            msg = f"<@{user_id_to_post_confirmation}> has {feedback_response_txt} the AI Answer"
+
+        respond_in_thread_or_channel(
+            client=client,
+            channel=channel_id_to_post_confirmation,
+            text=msg,
+            thread_ts=thread_ts_to_post_confirmation,
+            unfurl=False,
+        )
 
 
 def handle_followup_button(

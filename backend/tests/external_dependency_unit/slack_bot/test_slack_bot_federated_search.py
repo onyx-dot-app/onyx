@@ -237,8 +237,13 @@ def _create_mock_slack_client(
 def _no_token_budgets() -> Generator[None, None, None]:
     """Budgets left in the shared DB by other suites must not block these
     answers; enforcement is covered in test_llm_entrypoint_budgets.py."""
-    with patch(
-        "onyx.onyxbot.slack.handlers.handle_regular_answer.check_token_rate_limits"
+    with (
+        patch(
+            "onyx.onyxbot.slack.handlers.handle_regular_answer.check_token_rate_limits"
+        ),
+        patch(
+            "onyx.onyxbot.slack.handlers.handle_legacy_answer.check_token_rate_limits"
+        ),
     ):
         yield
 

@@ -13,6 +13,14 @@
 
 ## User experience
 
+- **`ONYX_BOT_AGENT_THREADS` (default off) picks the answer path.** Off,
+  `backend/onyx/onyxbot/slack/handlers/handle_message.py` calls
+  `backend/onyx/onyxbot/slack/handlers/handle_legacy_answer.py:handle_legacy_answer`:
+  one `run_chat_turn` per tagged question, an `ONYX_BOT_REACT_EMOJI` reaction,
+  Helpful/Not helpful buttons and the optional feedback reminder DM. The
+  listener then skips untagged thread replies and messages with only files. On, the bot
+  works as the rest of this page describes. Delete the legacy module, the
+  feedback buttons and the flag when the new bot ships.
 - **A Slack user** tags the bot, sends it a DM, opens it in Slack's AI app
   pane, uses the "Ask Onyx about this" message shortcut, or posts in a channel
   that is set to answer every message. The bot adds no reaction.

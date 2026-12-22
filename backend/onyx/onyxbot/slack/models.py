@@ -101,6 +101,7 @@ class ActionValuesEphemeralMessageChannelConfig(BaseModel):
 
 class ActionValuesEphemeralMessage(BaseModel):
     original_question_ts: str | None
+    feedback_reminder_id: str | None
     chat_message_id: int
     message_info: ActionValuesEphemeralMessageMessageInfo
     channel_conf: ActionValuesEphemeralMessageChannelConfig

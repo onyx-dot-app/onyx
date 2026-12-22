@@ -370,6 +370,7 @@ def _finish(
         answer=answer,
         message_info=context.message_info,
         channel_conf=context.channel_conf,
+        skip_ai_feedback=True,
         offer_ephemeral_publication=context.offer_ephemeral_publication,
         skip_restated_question=context.skip_restated_question,
     )
