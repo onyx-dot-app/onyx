@@ -141,6 +141,9 @@ func (s *Server) WarmBrowser(ctx context.Context) error {
 	const dir = "/run/onyx-blank-browser"
 	const profile = dir + "/chrome"
 	b := s.cfg.Browser
+	if b == nil {
+		return errNoBrowser
+	}
 	c := b.Credential()
 	if c == nil {
 		return errNoBrowser

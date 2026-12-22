@@ -318,3 +318,10 @@ func TestStatFilesGRPC(t *testing.T) {
 		t.Fatalf("too many: %v", err)
 	}
 }
+
+func TestWarmBrowserWithoutABrowserFails(t *testing.T) {
+	h := newHarness(t, execs.Config{}, Config{})
+	if err := h.srv.WarmBrowser(t.Context()); !errors.Is(err, errNoBrowser) {
+		t.Fatalf("warm with no browser: %v", err)
+	}
+}
