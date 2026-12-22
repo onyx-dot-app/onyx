@@ -105,7 +105,7 @@ export class FakeMarketplacesApi {
       last_synced_revision: this.sha(),
       last_error: null,
       syncing: false,
-      sync_on_push: false,
+      sync_on_push: "off",
       created_at: now,
       entries: [
         {

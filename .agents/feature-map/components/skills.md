@@ -1560,7 +1560,10 @@ publishes.
     replacement, a GitHub push) also queues a `full` run. Add and login
     replacement call `backend/onyx/server/features/skill/marketplace_api.py:_add_push_webhook`, which
     creates a `push` webhook with the login's GitHub sign-in (GitHub accepts
-    only a repository admin; a refusal leaves `sync_on_push` false). The
+    only a repository admin). `sync_on_push` is `off` (no webhook), `waiting`,
+    `unreachable` (no signed delivery within `_PING_WAIT` of
+    `webhook_created_at`; GitHub pings a new webhook at once) or `on` (the
+    route set `webhook_reached_at`). The
     public route `POST /marketplaces/github-push/{tenant_id}/{marketplace_id}`
     checks the tenant and the workspace gate itself (the API gate cannot see
     its workspace), then the signature, and syncs only a `push` to the

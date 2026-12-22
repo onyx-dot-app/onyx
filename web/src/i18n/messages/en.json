@@ -17668,6 +17668,8 @@
         "syncOnPush": "Sync on Push",
         "syncOnPushOn": "On",
         "syncOnPushOff": "Off. Only a GitHub login with admin access to the repository can turn it on. Replace the login to try again.",
+        "syncOnPushWaiting": "Waiting for GitHub to reach Onyx.",
+        "syncOnPushUnreachable": "Off. GitHub cannot reach this Onyx deployment, so pushes do not start a sync. Scheduled syncs still update this marketplace.",
         "entries": "Entries · {count}",
         "noEntries": "The last sync found no entries.",
         "close": "Close"

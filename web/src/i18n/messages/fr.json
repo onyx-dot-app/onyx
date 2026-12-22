@@ -17668,6 +17668,8 @@
         "syncOnPush": "Synchroniser au push",
         "syncOnPushOn": "Activée",
         "syncOnPushOff": "Désactivée. Seule une connexion GitHub avec un accès administrateur au dépôt peut l'activer. Remplacez la connexion pour réessayer.",
+        "syncOnPushWaiting": "En attente que GitHub atteigne Onyx.",
+        "syncOnPushUnreachable": "Désactivée. GitHub ne peut pas atteindre ce déploiement Onyx, donc les pushs ne lancent pas de synchronisation. Les synchronisations planifiées mettent toujours à jour cette marketplace.",
         "entries": "Entrées · {count}",
         "noEntries": "La dernière synchronisation n’a trouvé aucune entrée.",
         "close": "Fermer"

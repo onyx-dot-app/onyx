@@ -20293,8 +20293,7 @@ export interface components {
             last_error: string | null;
             /** Syncing */
             syncing: boolean;
-            /** Sync On Push */
-            sync_on_push: boolean;
+            sync_on_push: components["schemas"]["SyncOnPush"];
             /**
              * Created At
              * Format: date-time
@@ -20462,8 +20461,7 @@ export interface components {
             last_error: string | null;
             /** Syncing */
             syncing: boolean;
-            /** Sync On Push */
-            sync_on_push: boolean;
+            sync_on_push: components["schemas"]["SyncOnPush"];
             /**
              * Created At
              * Format: date-time
@@ -26038,6 +26036,11 @@ export interface components {
          */
         SyncEntityKind: "user" | "group";
         /**
+         * SyncOnPush
+         * @enum {string}
+         */
+        SyncOnPush: "off" | "waiting" | "unreachable" | "on";
+        /**
          * SyncStatus
          * @enum {string}
          */
@@ -29774,6 +29777,7 @@ export type SyncAttemptErrorSnapshot = components['schemas']['SyncAttemptErrorSn
 export type SyncAttemptErrorsResolveRequest = components['schemas']['SyncAttemptErrorsResolveRequest'];
 export type SyncAttemptErrorsResolveResponse = components['schemas']['SyncAttemptErrorsResolveResponse'];
 export type SyncEntityKind = components['schemas']['SyncEntityKind'];
+export type SyncOnPush = components['schemas']['SyncOnPush'];
 export type SyncStatus = components['schemas']['SyncStatus'];
 export type SynthesizeRequest = components['schemas']['SynthesizeRequest'];
 export type SystemUsageAttribution = components['schemas']['SystemUsageAttribution'];

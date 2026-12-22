@@ -1,4 +1,5 @@
 import json
+from datetime import timedelta
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
@@ -15,6 +16,7 @@ from onyx.server.features.skill import marketplace_api as api
 from onyx.server.features.skill.marketplace_models import (
     MarketplaceCreateRequest,
     MarketplaceScope,
+    SyncOnPush,
 )
 from onyx.skills.marketplace.push_webhook import push_signature
 from shared_configs.contextvars import get_current_tenant_id
@@ -49,6 +51,13 @@ def _create(
     return api.create_marketplace(
         http_request(), request, BackgroundTasks(), user, db_session
     ).id
+
+
+def _state(db_session: Session, user: User, marketplace_id: UUID) -> SyncOnPush:
+    db_session.expire_all()
+    return api.get_marketplace(
+        http_request(), marketplace_id, user, db_session
+    ).sync_on_push
 
 
 def _deliver(path: str, ref: str, secret: str, event: str = "push") -> int:
@@ -87,8 +96,11 @@ def test_push_to_tracked_branch_syncs(
 
     fake_github.push(OWNER, REPO, plugin_files("tool-a", "tool-b"), private=True)
     syncs = len(enqueued)
+    assert _state(db_session, admin, marketplace_id) is SyncOnPush.WAITING
     assert _deliver(path, "refs/heads/main", "wrong") == 401
+    assert _state(db_session, admin, marketplace_id) is SyncOnPush.WAITING
     assert _deliver(path, "refs/heads/main", secret, event="ping") == 204
+    assert _state(db_session, admin, marketplace_id) is SyncOnPush.ON
     assert _deliver(path, "refs/heads/dev", secret) == 204
     assert _deliver(path.replace(tenant_id, "other"), "refs/heads/main", secret) == 404
     unknown = path.replace(str(marketplace_id), str(uuid4()))
@@ -124,15 +136,22 @@ def test_refused_webhook_keeps_the_marketplace(
     fake_github.hook_create_status = 404
     fake_github.push(OWNER, REPO, plugin_files("tool-a"))
     marketplace_id = _create(db_session, admin)
-    detail = api.get_marketplace(http_request(), marketplace_id, admin, db_session)
-    assert not detail.sync_on_push
+    assert _state(db_session, admin, marketplace_id) is SyncOnPush.OFF
     assert set(synced_plugins(db_session, marketplace_id)) == {"tool-a"}
 
     fake_github.hook_create_status = 201
     detail = api.replace_marketplace_login(
         http_request(), marketplace_id, BackgroundTasks(), admin, db_session
     )
-    assert detail.sync_on_push and len(fake_github.hooks) == 1
+    assert detail.sync_on_push is SyncOnPush.WAITING and len(fake_github.hooks) == 1
+
+    # GitHub pings a new webhook at once; no delivery after a minute means
+    # that GitHub cannot reach the URL.
+    marketplace = db_session.get(Marketplace, marketplace_id)
+    assert marketplace is not None and marketplace.webhook_created_at is not None
+    marketplace.webhook_created_at -= timedelta(minutes=2)
+    db_session.commit()
+    assert _state(db_session, admin, marketplace_id) is SyncOnPush.UNREACHABLE
 
 
 def test_deleting_the_owner_deletes_the_hook_of_a_personal_marketplace(

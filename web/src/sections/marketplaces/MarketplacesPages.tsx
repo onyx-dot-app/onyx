@@ -13,7 +13,10 @@ import {
   useMarketplaceTitle,
   type MarketplacesState,
 } from "@/lib/marketplaces/hooks";
-import type { MarketplaceDetail } from "@/lib/marketplaces/types";
+import type {
+  MarketplaceDetail,
+  MarketplaceSummary,
+} from "@/lib/marketplaces/types";
 import {
   useInstallationPolicyCopy,
   useRefreshPluginLists,
@@ -35,6 +38,13 @@ import MarketplacesTable, {
   useMarketplaceActions,
 } from "@/sections/marketplaces/MarketplacesTable";
 import { useCanCreatePlugins } from "@/lib/plugins/hooks";
+
+const SYNC_ON_PUSH_TEXT = {
+  off: "detail.syncOnPushOff",
+  waiting: "detail.syncOnPushWaiting",
+  unreachable: "detail.syncOnPushUnreachable",
+  on: "detail.syncOnPushOn",
+} as const satisfies Record<MarketplaceSummary["sync_on_push"], string>;
 
 export type MarketplacesView =
   | { kind: "list" }
@@ -259,9 +269,7 @@ function MarketplaceDetailView({
               },
               {
                 label: t("detail.syncOnPush"),
-                value: marketplace.sync_on_push
-                  ? t("detail.syncOnPushOn")
-                  : t("detail.syncOnPushOff"),
+                value: t(SYNC_ON_PUSH_TEXT[marketplace.sync_on_push]),
               },
             ]}
           />

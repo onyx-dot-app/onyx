@@ -21,11 +21,20 @@ depends_on = None
 def _add() -> None:
     op.add_column("plugin_marketplace", sa.Column("webhook_id", sa.BigInteger()))
     op.add_column("plugin_marketplace", sa.Column("webhook_secret", sa.LargeBinary()))
+    for column in ("webhook_created_at", "webhook_reached_at"):
+        op.add_column(
+            "plugin_marketplace", sa.Column(column, sa.DateTime(timezone=True))
+        )
 
 
 def _drop() -> None:
-    op.drop_column("plugin_marketplace", "webhook_secret")
-    op.drop_column("plugin_marketplace", "webhook_id")
+    for column in (
+        "webhook_reached_at",
+        "webhook_created_at",
+        "webhook_secret",
+        "webhook_id",
+    ):
+        op.drop_column("plugin_marketplace", column)
 
 
 def upgrade() -> None:

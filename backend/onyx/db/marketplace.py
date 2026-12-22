@@ -423,5 +423,7 @@ def set_marketplace_webhook__no_commit(
         return False
     marketplace.webhook_id = webhook_id
     marketplace.webhook_secret = secret  # ty: ignore[invalid-assignment]
+    marketplace.webhook_created_at = datetime.now(timezone.utc)
+    marketplace.webhook_reached_at = None
     db_session.flush()
     return True
