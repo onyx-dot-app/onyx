@@ -69,8 +69,6 @@ const STATUS_READ_MS = 250;
 const SCREENCAST_ACK_PACE_MS = 100;
 const SCREENCAST_SETTLE_MS = 200;
 const MAX_SOCKET_BUFFER_BYTES = 8 * 1024 * 1024;
-const AGENT_CURSOR_MOVE_MS = 160;
-const AGENT_CURSOR_CLICK_LEAD_MS = 40;
 // A page can start downloads without a gesture, so each chat has a budget. Downloads are saved
 // with the chat session (archive limit 1 GiB), and a failed save keeps the VM from idle stop.
 // The budget counts saved bytes and the bytes of all downloads that still run.
@@ -1026,9 +1024,53 @@ export class BrowserService {
       },
     };
     gate.checked();
-    const result = await this.dispatch(chat, method, params, gate, timeoutMs);
+    const observe = optBoolean(params, "observe");
+    const text = optString(params, "waitForText");
+    const deadline = performance.now() + timeoutMs;
+    using outcome = method === "act" && text !== undefined &&
+      (params.action === "click" || (params.action === "press" && params.key === "Enter"))
+      ? new BrowserPage.OutcomeWatch() : undefined;
+    const result = await this.dispatch(chat, method, params, gate, timeoutMs, outcome);
     gate.checked();
-    return result;
+    if ((!observe && text === undefined) || !("tab" in result) || method === "snapshot") return result;
+
+    // Keep the action's tab, site checks and deadline even if a click opens another tab.
+    const tab = result.tab.id;
+    const completed = { ...result, actionCompleted: true };
+    let timedOut = false;
+    try {
+      if (text !== undefined) {
+        assertTimeLeft(deadline);
+        // Leave part of the caller's budget for evidence even when the expected
+        // text never appears. A rejection is as useful to the agent as a receipt.
+        const remaining = remainingMs(deadline);
+        const reserve = Math.min(500, Math.floor(remaining / 5));
+        try {
+          await this.dispatch(chat, "waitFor", { tab, text }, gate, remaining - reserve, outcome);
+        } catch (error) {
+          if (toOperationError(error).code !== "timeout") throw error;
+          timedOut = true;
+        }
+      }
+      assertTimeLeft(deadline);
+      const snapshot = await this.dispatch(chat, "snapshot", { tab }, gate, remainingMs(deadline));
+      gate.checked();
+      if (outcome?.changed) return {
+        ...completed, ...snapshot, observationStatus: "page_changed", expectedTextFound: false,
+        observationMessage: "The page changed before the expected text appeared. Check the snapshot. Use browser_wait_for to keep waiting without repeating the action.",
+      };
+      if (timedOut) return {
+        ...completed, ...snapshot, observationStatus: "condition_timeout", expectedTextFound: false,
+        observationError: "Action completed. The wait expired. Check the current page below before acting. Do not repeat a write to get confirmation.",
+      };
+      return { ...completed, ...snapshot, observationStatus: "observed", ...(text === undefined ? {} : { expectedTextFound: true }) };
+    } catch {
+      // Keep the completed write even if a takeover now refuses the page.
+      return {
+        ...completed, observationStatus: "unavailable",
+        observationError: "Action completed. Read the page with browser_snapshot. Do not repeat a write to get confirmation.",
+      };
+    }
   }
 
   /** The backend asks about a site only after a sign-in, and names it as the browser does. */
@@ -1067,7 +1109,8 @@ export class BrowserService {
     params: Record<string, unknown>,
     gate: SiteGate,
     timeoutMs: number,
-  ): Promise<unknown> {
+    outcome?: BrowserPage.OutcomeWatch,
+  ) {
     const deadlineMs = performance.now() + timeoutMs;
     const { origins } = gate;
     switch (method) {
@@ -1102,7 +1145,7 @@ export class BrowserService {
         const { text, screenshot } = await this.agentRead(tab, deadlineMs, async () => {
           const document = tab.document;
           await this.checkSite(gate, tab);
-          const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp);
+          const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp, remainingMs(deadlineMs));
           const png = wantScreenshot
             ? await this.withScreencastsPaused(tab, () => BrowserPage.captureViewport(tab.cdp, { format: "png" }))
             : undefined;
@@ -1124,7 +1167,20 @@ export class BrowserService {
         const tab = this.resolveTab(chat, params);
         const message = await this.agentWrite(tab, gate, deadlineMs, async () => {
           await this.checkSite(gate, tab, deadlineMs);
-          return this.act(tab, params, deadlineMs);
+          await outcome?.start(tab, remainingMs(deadlineMs));
+          const watch = params.observe && params.waitForText == null &&
+            (params.action === "click" || (params.action === "press" && params.key === "Enter"))
+            ? await BrowserPage.watchChange(tab.cdp, tab.targetId, remainingMs(deadlineMs)) : undefined;
+          let completed = false;
+          try {
+            assertTimeLeft(deadlineMs);
+            const message = await this.act(tab, params, deadlineMs);
+            completed = true;
+            return message;
+          } finally {
+            if (watch) await BrowserPage.finishWatch(tab.cdp, watch,
+              completed && !tab.dialog ? remainingMs(deadlineMs) : 0).catch(noop);
+          }
         });
         return {
           tab: await this.freshTabJson(tab, origins),
@@ -1164,7 +1220,7 @@ export class BrowserService {
               };
         await this.agentRead(tab, deadlineMs, async () => {
           await this.checkSite(gate, tab);
-          return BrowserPage.waitFor(tab.page, { ...input, startCheck, timeoutMs: remainingMs(deadlineMs) });
+          return BrowserPage.waitFor(tab.page, { ...input, startCheck, outcome, timeoutMs: remainingMs(deadlineMs) });
         });
         return { tab: await this.freshTabJson(tab, origins) };
       }
@@ -1537,10 +1593,8 @@ export class BrowserService {
           this.send(viewer, { type: "pointer", phase: next, x, y, sequence });
       };
       show("move");
-      await sleepUntil(Date.now() + AGENT_CURSOR_MOVE_MS);
       if (phase !== "click") return;
       show("click");
-      await sleepUntil(Date.now() + AGENT_CURSOR_CLICK_LEAD_MS);
     };
   }
 
