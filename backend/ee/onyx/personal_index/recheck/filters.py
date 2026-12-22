@@ -2,7 +2,10 @@
 
 from sqlalchemy.orm import Session
 
-from ee.onyx.db.personal_index_recheck import get_personal_only_document_ids
+from ee.onyx.db.personal_index_recheck import (
+    get_personal_only_document_ids,
+    get_window_content_pair_ids,
+)
 from ee.onyx.personal_index.exclusion import get_excluded_documents
 from ee.onyx.personal_index.recheck.run import run_personal_index_recheck
 from onyx.context.search.models import InferenceChunk
@@ -20,6 +23,17 @@ def get_excluded_document_ids_for_search(user: User) -> list[str] | None:
     if user.is_anonymous:
         return None
     return get_excluded_documents(get_current_tenant_id(), user.id) or None
+
+
+def get_recheck_candidate_cc_pair_ids(user: User, db_session: Session) -> list[int]:
+    """Stack B: the content pairs whose documents are candidates for the
+    user before the first listing of their user pair. The index query ORs
+    them into the access clause, and the re-check (CONTENT_WINDOW) asks the
+    source about each such document. Empty for the anonymous user, who has
+    no user pair (contracts 6.8)."""
+    if user.is_anonymous:
+        return []
+    return sorted(get_window_content_pair_ids(db_session, user.id).values())
 
 
 def recheck_admin_search_chunks(
