@@ -2071,10 +2071,14 @@ def _advance_step(
                 provider=llm.config.model_provider,
                 model=llm.config.model_name,
                 tool_family=llm.config.tool_family,
+                # Only a request that compaction counted: a short request
+                # does not load the tokenizer.
                 counted_tokens=request_tokens(
                     sent,
                     lambda text: count_tokens(text, cached_counts=run._token_counts),
-                ),
+                )
+                if run._token_counts
+                else None,
             )
         run.last_request = sent
         run.last_request_started_at = sent_at.timestamp()
