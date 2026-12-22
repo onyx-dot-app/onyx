@@ -5,6 +5,13 @@ import { ChatPage } from "@tests/e2e/chat/ChatPage";
 
 export async function verifyDefaultAgentIsChosen(page: Page) {
   await expect(page.getByTestId("onyx-logo")).toBeVisible({ timeout: 5000 });
+  await expect(page.getByTestId("agent-name-display")).toBeHidden();
+}
+
+/** Any agent but the default one. */
+export async function verifyCustomAgentIsChosen(page: Page) {
+  await expect(page.getByTestId("agent-name-display")).toBeVisible();
+  await expect(page.getByTestId("onyx-logo")).toBeHidden();
 }
 
 export async function verifyAgentIsChosen(
@@ -15,6 +22,7 @@ export async function verifyAgentIsChosen(
   await expect(
     page.getByTestId("agent-name-display").getByText(agentName)
   ).toBeVisible({ timeout });
+  await verifyCustomAgentIsChosen(page);
 }
 
 export async function sendMessage(page: Page, message: string) {
