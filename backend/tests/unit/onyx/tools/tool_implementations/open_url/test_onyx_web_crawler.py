@@ -369,6 +369,30 @@ class TestFailureIsolation:
         assert results[2].scrape_successful
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://127.0.0.1:8080/metrics",
+        "http://10.0.0.1/",
+        "http://172.16.0.1/",
+        "http://192.168.1.1/",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://metadata.google.internal/",
+        "http://kubernetes.default.svc.cluster.local/",
+    ],
+)
+def test_internal_address_gets_no_request(
+    monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
+    _pin_level(monkeypatch, SSRFProtectionLevel.VALIDATE_ALL)
+    with patch("requests.Session.request") as send:
+        [result] = OnyxWebCrawler().contents([url])
+
+    send.assert_not_called()
+    assert result.failure_reason == crawler_module.FailureReason.SSRF_BLOCKED
+    assert result.full_content == ""
+
+
 class TestTupleTimeout:
     """Verify that separate connect and read timeouts are passed correctly."""
 
