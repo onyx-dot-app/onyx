@@ -453,16 +453,16 @@ def test_stopped_run_keeps_a_supplied_result_as_the_calls_result() -> None:
     )
     run = agent.start(max_steps=2)
     assert run.wait_until_settled(3).status == RunStatus.SUSPENDED
-    with run.execution_lock:
-        run.submit(
+    run.cancel(
+        "user",
+        answers=[
             HumanToolAnswer(
                 request_id="question",
                 decision=InputDecision.RESULT,
                 result=ToolResult(content="stopped before answering"),
             )
-        )
-        stop_work = run.begin_cancel("user")
-    stop_work()
+        ],
+    )
     assert run.wait_for_idle(3)
     snapshot = run.snapshot()
     assert snapshot.status == RunStatus.CANCELLED

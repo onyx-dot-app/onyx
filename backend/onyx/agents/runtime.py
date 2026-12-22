@@ -715,26 +715,37 @@ class Run:
                 state = state.model_copy(update={"child_runs": []})
             return state.model_copy(deep=True)
 
-    def cancel(self, reason: CancelReason = "requested") -> None:
-        """Cancel the run. A caller that holds `execution_lock` uses
-        `begin_cancel` instead."""
-        self.begin_cancel(reason)()
+    def cancel(
+        self,
+        reason: CancelReason = "requested",
+        *,
+        answers: Sequence[HumanToolAnswer] = (),
+    ) -> None:
+        """Cancel the run and end its waiting requests with `answers`. The run
+        applies them only after it sees the cancellation. An answer that the
+        run does not take is logged and never blocks the cancellation.
 
-    def begin_cancel(self, reason: CancelReason = "requested") -> Callable[[], None]:
-        """Mark the run cancelled and return the call that stops its work. Make
-        that call without `execution_lock`: a tool can hold its own lock while
-        it reports progress, which takes `execution_lock`, and its cancellation
-        callback takes the tool's lock."""
+        Do not call this while holding `execution_lock`: a cancellation
+        callback can wait for a tool that needs the lock to report progress."""
         with self.execution_lock:
             if self._released or self._completed.done():
-                return lambda: None
+                return
+            for answer in answers:
+                try:
+                    self.submit(answer)
+                except InputNotWaiting:
+                    logger.debug(
+                        "Run %s no longer waits for request %s",
+                        self.id,
+                        answer.request_id,
+                    )
+                except Exception:
+                    logger.exception(
+                        "Run %s did not take an answer as it was cancelled", self.id
+                    )
             notify = self.cancellation_signal.begin_cancel(reason)
-
-        def stop_work() -> None:
-            notify()
-            self._wake_execution()
-
-        return stop_work
+        notify()
+        self._wake_execution()
 
     def suspend(self) -> None:
         """Request suspension at the next safe execution boundary."""

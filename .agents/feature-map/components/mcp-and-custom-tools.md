@@ -1235,9 +1235,8 @@ dispatch: ChatInbox.resumable_runs (db/chat_checkpoint.py:resumable_parked_runs)
 user Stop: chat/execution.py:ChatTurnExecution._poll_control
   -> ChatRunStore.reject_waiting_inputs   REJECTED by USER where decision IS
      NULL, for the root and its foreground descendants, and the root's
-     questions CANCELLED where outcome IS NULL; each run takes its answers
-     through Run.submit and is marked cancelled (Run.begin_cancel) under
-     its execution lock; its cancellation callbacks run after the release
+     questions CANCELLED where outcome IS NULL; each run is
+     cancelled with its answers (Run.cancel(answers=...))
 a program call that stops waiting while its run goes on
   -> ToolApprovals.withdraw_input = ChatRunStore.withdraw_input
      -> an approval EXPIRED if it still waits; a question or form CANCELLED
@@ -1720,10 +1719,9 @@ default agent, is Blocked.
     for the root run and its foreground descendants, the runs that the Stop
     cancels, under the same `decision IS NULL` condition, and `CANCELLED` for
     the root's open questions, so an answer that races the Stop keeps
-    whichever saved first. Each of those runs then takes
-    the saved answers through `Run.submit` and is marked cancelled, under its
-    execution lock, so it applies them only once it sees the Stop; its
-    cancellation callbacks run after the lock is released; the run's
+    whichever saved first. Each of those runs is then
+    cancelled with the saved answers (`Run.cancel(answers=...)`), so it
+    applies them only once it sees the Stop; the run's
     requests end with those answers, a question call keeps its result for
     the next turn's history, and a cancelled turn still sends
     `tool_approval_resolved` and `tool_question_resolved`
