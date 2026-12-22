@@ -1506,22 +1506,6 @@ export class OnyxApiClient {
     );
   }
 
-  /**
-   * Add the given tool ids to the default assistant (preserving existing ones).
-   * Sends only the change, so parallel specs cannot overwrite each other.
-   */
-  async addToolsToDefaultAssistant(toolIds: number[]): Promise<void> {
-    const response = await this.patch("/admin/default-assistant/tools", {
-      tool_ids: toolIds,
-      enabled: true,
-    });
-    await this.handleResponse(
-      response,
-      "Failed to add tools to default assistant"
-    );
-    this.log(`Added ${toolIds.length} tool(s) to the default assistant`);
-  }
-
   /** Add built-in tools by code id, such as "SearchTool". Throws when one is
    * not available, so a broken setup cannot hide a missing tool. */
   async addBuiltInToolsToDefaultAssistant(codeIds: string[]): Promise<void> {
@@ -1549,6 +1533,22 @@ export class OnyxApiClient {
   async updateSettings(update: Record<string, unknown>): Promise<void> {
     const response = await this.patch("/admin/settings", update);
     await this.handleResponse(response, "Failed to update settings");
+  }
+
+  /**
+   * Add the given tool ids to the default assistant (preserving existing ones).
+   * Sends only the change, so parallel specs cannot overwrite each other.
+   */
+  async addToolsToDefaultAssistant(toolIds: number[]): Promise<void> {
+    const response = await this.patch("/admin/default-assistant/tools", {
+      tool_ids: toolIds,
+      enabled: true,
+    });
+    await this.handleResponse(
+      response,
+      "Failed to add tools to default assistant"
+    );
+    this.log(`Added ${toolIds.length} tool(s) to the default assistant`);
   }
 
   async listAgents(options?: {
