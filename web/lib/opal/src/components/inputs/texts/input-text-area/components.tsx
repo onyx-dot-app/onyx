@@ -133,15 +133,21 @@ function InputTextArea({
     const slot = rightRef.current;
     const textarea = internalRef.current;
     if (!slot || !textarea) return;
+    // The slot follows the page's direction, but the text's own direction
+    // (dir="auto") can differ, so the space goes on the slot's physical side.
+    const direction =
+      getComputedStyle(slot).direction ||
+      slot.closest("[dir]")?.getAttribute("dir");
+    const side = direction === "rtl" ? "paddingLeft" : "paddingRight";
     const fit = () => {
-      textarea.style.paddingInlineEnd = `calc(${slot.offsetWidth}px + 0.25rem)`;
+      textarea.style[side] = `calc(${slot.offsetWidth}px + 0.25rem)`;
     };
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(slot);
     return () => {
       observer.disconnect();
-      textarea.style.paddingInlineEnd = "";
+      textarea.style[side] = "";
     };
   }, [hasRightSection]);
 

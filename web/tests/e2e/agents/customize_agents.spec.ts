@@ -44,12 +44,13 @@ test("Customize → Agents creates, lists, edits and shares an agent", async ({
     ).toHaveCount(0);
     const saved = page.waitForResponse(
       (response) =>
-        response.url().endsWith(`/api/persona/${agentId}`) &&
+        response.url().endsWith(`/api/persona/${agentId}/avatar`) &&
         response.request().method() === "PATCH"
     );
     await customize.pickAgentAvatarIcon("Info");
+    expect((await saved).ok()).toBe(true);
     expect(
-      ((await (await saved).json()) as { icon_name: string }).icon_name
+      (await new OnyxApiClient(page.request).getAssistant(agentId)).icon_name
     ).toBe("Info");
     await customize.chatWithAgent();
     await expect(page).toHaveURL(new RegExp(`/app\\?agentId=${agentId}$`));
