@@ -1337,7 +1337,9 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
         }
       }
       const snapshot = await call(target, "snapshot", {}, observeHooks, observeBy);
-      if (outcome?.changed)
+      // The text can appear after the wait's last read; the page tree is what the agent gets.
+      const page = String(snapshot.text ?? "");
+      if (outcome?.changed && !page.slice(page.indexOf("\n\n") + 2).includes(params.waitForText))
         return {
           ...reply,
           ...snapshot,

@@ -448,7 +448,7 @@ function settledOutcomeTab(t, tabId, options = {}) {
           };
         if (method === "Page.createIsolatedWorld") return { executionContextId: params.frameId === "child" ? 2 : 1 };
         if (method === "Accessibility.getFullAXTree")
-          return { nodes: [{ nodeId: "1", role: { value: "alert" }, name: { value: "Card declined" }, backendDOMNodeId: 1 }] };
+          return { nodes: [{ nodeId: "1", role: { value: "alert" }, name: { value: options.alert ?? "Card declined" }, backendDOMNodeId: 1 }] };
         if (method === "Input.dispatchKeyEvent" && params.type === "keyDown") options.onKey?.();
         return { result: { value: true } };
       },
@@ -503,4 +503,11 @@ test("a watch of a detached tab leaves network events of a new attachment on", a
   const { act, sent } = settledOutcomeTab(t, tabId, { onKey: () => forgetTab(tabId) });
   await act();
   assert.ok(!sent.some(([method]) => method === "Network.disable"));
+});
+
+test("an outcome with the expected text in the snapshot counts as found", async (t) => {
+  const { act } = settledOutcomeTab(t, 14, { alert: "Receipt sent" });
+  const acted = await act();
+  assert.equal(acted.observationStatus, "observed");
+  assert.equal(acted.expectedTextFound, true);
 });

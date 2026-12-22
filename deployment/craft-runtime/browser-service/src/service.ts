@@ -1059,7 +1059,9 @@ export class BrowserService {
       // The observation does not select its tab: another call can select a tab while the action waits.
       const snapshot = await this.dispatch(chat, "snapshot", { tab }, gate, remainingMs(deadline), undefined, false);
       gate.checked();
-      if (outcome?.changed) return {
+      // The text can appear after the wait's last read; the page tree is what the agent gets.
+      const page = "text" in snapshot ? String(snapshot.text) : "";
+      if (outcome?.changed && !page.slice(page.indexOf("\n\n") + 2).includes(text ?? "")) return {
         ...completed, ...snapshot, observationStatus: "page_changed", expectedTextFound: false,
         observationMessage: "The page changed before the expected text appeared. Check the snapshot. Use browser_wait_for to keep waiting without repeating the action.",
       };

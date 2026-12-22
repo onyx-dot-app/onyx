@@ -439,6 +439,25 @@ describe("browser service", () => {
     assert.equal(result.observationStatus, "page_changed");
   });
 
+  test("an outcome with the expected text in the snapshot counts as found", async () => {
+    const chat = newChat();
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/form` });
+    // A text wait reads innerText, which leaves out shadow roots; the snapshot shows them.
+    await ok(service.socketPath, chat, "evaluate", {
+      expression: `document.body.innerHTML = '<main><input><button>Continue</button></main><aside></aside>';
+        document.querySelector('button').onclick = () => {
+          document.querySelector('aside').innerHTML = '<div role=alert>Check selection</div>';
+          document.querySelector('aside').attachShadow({ mode: 'open' }).innerHTML = '<slot></slot><p>Receipt</p>';
+        }; true`,
+    });
+    const result = await ok(service.socketPath, chat, "act", {
+      action: "click", selector: "button", waitForText: "Receipt", timeoutMs: 2500,
+    });
+    assert.match(String(result.text), /Receipt/);
+    assert.equal(result.observationStatus, "observed");
+    assert.equal(result.expectedTextFound, true);
+  });
+
   test("text that appears while a child frame does not answer is found, not page_changed", async () => {
     const chat = newChat();
     await ok(service.socketPath, chat, "open", { url: `${site.url}/form` });
