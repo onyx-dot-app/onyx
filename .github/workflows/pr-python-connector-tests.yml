@@ -397,7 +397,7 @@ jobs:
         run: docker rm -f onyx-connector-tests || true
 
   notify-slack:
-    needs: [build-backend-image, connectors-check]
+    needs: [changes, build-backend-image, connectors-check]
     if: "!cancelled() && github.event_name == 'schedule'"
     runs-on: ubuntu-slim
     environment: ci-protected
@@ -416,6 +416,5 @@ jobs:
         with:
           github-token: ${{ github.token }}
           webhook-url: ${{ secrets.SLACK_WEBHOOK }}
-          # A failed image build skips the tests.
-          result: ${{ contains(needs.*.result, 'failure') && 'failure' || needs.connectors-check.result }}
+          needs: ${{ toJSON(needs) }}
           name: "Scheduled Connector Tests"

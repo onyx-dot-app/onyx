@@ -71,7 +71,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           webhook-url: ${{ secrets.SLACK_WEBHOOK }}
-          result: ${{ needs.nightly-external-dependency-unit-tests.result }}
+          needs: ${{ toJSON(needs) }}
           name: "Nightly External Dependency Unit Tests"
           details: |
             *To reproduce locally:*

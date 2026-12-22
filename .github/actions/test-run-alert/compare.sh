@@ -6,14 +6,22 @@ set -uo pipefail
 REMIND_EVERY=3
 MAX_LISTED=15
 
-# Prints "job / step" for each failed job of a run, sorted.
+# The result of the whole run, as in the run history below. A job that reaches
+# its time limit is "cancelled". A cancelled workflow does not start the alert
+# job, so a cancelled job here is a time limit.
+RESULT="$(jq -r '[.[].result] |
+  if any(. == "failure" or . == "cancelled") then "failure"
+  elif any(. == "success") then "success"
+  else "skipped" end' <<<"$NEEDS")"
+
+# Prints "job / step" for each failed step of a run, sorted.
 failed_jobs() {
-  # shellcheck disable=SC2016 # $steps is a jq variable.
+  # shellcheck disable=SC2016 # $job is a jq variable.
   gh api --paginate "repos/${REPO}/actions/runs/$1/jobs?per_page=100" --jq '
     def failed: .conclusion == "failure" or .conclusion == "cancelled";
     .jobs[] | select(failed)
-    | ([.steps[]? | select(failed) | .name] | join(", ")) as $steps
-    | if $steps == "" then .name else "\(.name) / \($steps)" end' | sort -u
+    | .name as $job | [.steps[]? | select(failed) | "\($job) / \(.name)"]
+    | if . == [] then $job else .[] end' | sort -u
 }
 
 # Conclusion and ID of the earlier runs of the same event, newest first. Cancelled and
@@ -21,8 +29,8 @@ failed_jobs() {
 # is empty and a failure posts.
 runs=""
 if workflow_id="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}" --jq '.workflow_id')"; then
-  # With 99 earlier failures, every later run is a third one and posts.
-  runs="$(gh api "repos/${REPO}/actions/workflows/${workflow_id}/runs?event=${EVENT}&branch=${BRANCH}&status=completed&per_page=99" \
+  # With 98 earlier failures, every later run is a third one and posts.
+  runs="$(gh api "repos/${REPO}/actions/workflows/${workflow_id}/runs?event=${EVENT}&branch=${BRANCH}&status=completed&per_page=98" \
     --jq ".workflow_runs[] | select(.id < ${RUN_ID}) | select(.conclusion == \"success\" or .conclusion == \"failure\") | \"\(.conclusion) \(.id)\"")" || runs=""
 fi
 
@@ -33,10 +41,6 @@ while read -r conclusion _; do
   streak=$((streak + 1))
 done <<<"$runs"
 
-# A job that reaches its time limit is "cancelled". A cancelled workflow does
-# not start the alert job, so a cancelled result here is a time limit.
-[ "$RESULT" != cancelled ] || RESULT=failure
-
 title=""
 details=""
 if [ "$RESULT" = success ] && [ "$previous" = failure ]; then
@@ -45,9 +49,9 @@ elif [ "$RESULT" = failure ]; then
   failed="$(failed_jobs "$RUN_ID")" || failed=""
   if [ "$previous" != failure ]; then
     title="🚨 ${NAME} failed!"
-  elif [ -n "$failed" ] && previous_failed="$(failed_jobs "$previous_id")" && [ "$failed" != "$previous_failed" ]; then
-    title="🚨 ${NAME} failed in a different job!"
-  elif [ $(((streak - 1) % REMIND_EVERY)) -eq 0 ]; then
+  elif previous_failed="$(failed_jobs "$previous_id")" && [ -n "$(comm -23 <(echo "$failed") <(echo "$previous_failed"))" ]; then
+    title="🚨 ${NAME}: new failure, ${streak} failed runs in a row"
+  elif [ $((streak % REMIND_EVERY)) -eq 0 ]; then
     title="🚨 ${NAME} still fail: ${streak} runs in a row"
   fi
   if [ -n "$title" ] && [ -n "$failed" ]; then

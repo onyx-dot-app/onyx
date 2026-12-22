@@ -1197,7 +1197,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           webhook-url: ${{ secrets.SLACK_WEBHOOK }}
-          result: ${{ needs.required.result }}
+          needs: ${{ toJSON(needs) }}
           name: "Daily integration tests"
           details: |
             The daily run covers the reindex port suite and the Google Drive and Zendesk connector suites.

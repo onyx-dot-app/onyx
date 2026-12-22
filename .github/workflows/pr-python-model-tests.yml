@@ -109,5 +109,5 @@ jobs:
         with:
           github-token: ${{ github.token }}
           webhook-url: ${{ secrets.SLACK_WEBHOOK }}
-          result: ${{ needs.model-check.result }}
+          needs: ${{ toJSON(needs) }}
           name: "Scheduled Model Tests"

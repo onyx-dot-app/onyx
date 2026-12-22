@@ -84,7 +84,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           webhook-url: ${{ secrets.SLACK_WEBHOOK }}
-          result: ${{ needs.provider-chat-test.result }}
+          needs: ${{ toJSON(needs) }}
           name: "Scheduled LLM Provider Chat Tests"
           details: ${{ steps.slack-details.outputs.details }}
 

@@ -68,7 +68,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           webhook-url: ${{ secrets.SLACK_WEBHOOK }}
-          result: ${{ needs.loadtest-harness-tests.result }}
+          needs: ${{ toJSON(needs) }}
           name: "Nightly load test harness tests"
           details: |
             *To reproduce locally:*
