@@ -3,6 +3,8 @@ import type {
   CCPairRunStatusGroup,
   CCPairThroughputResponse,
   ConnectorCredentialPairStatus,
+  ConnectorSyncState,
+  IndexingHold,
 } from "@/lib/connectors/types/ccPair";
 import type { ValidSources } from "@/lib/connectors/types/source";
 import type { PermissionsOf } from "@/lib/permissions/resource-actions";
@@ -61,6 +63,10 @@ export interface IndexingConnectorRow {
   group_names: string[];
   /** Place in the line of queued index attempts, from 1, while the latest waits. */
   queue_position: number | null;
+  in_repeated_error_state?: boolean;
+  indexing_hold?: IndexingHold | null;
+  permission_sync_state?: ConnectorSyncState | null;
+  group_sync_state?: ConnectorSyncState | null;
   permissions: PermissionsOf<"CCPair">;
 }
 

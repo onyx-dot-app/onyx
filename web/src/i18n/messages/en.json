@@ -1901,9 +1901,18 @@
           "last": "Last synced {when}",
           "never": "Not synced yet",
           "neverTooltip": "Indexed docs won't be searchable until their permissions are synced.",
-          "waitingForFirstIndex": "Waiting for first index",
+          "waitingForFirstIndex": "After first index",
           "docsLabel": "Docs permission-synced",
-          "groupsLabel": "Group memberships"
+          "groupsLabel": "Group memberships",
+          "syncingDocs": "Syncing docs",
+          "syncingGroups": "Syncing groups",
+          "syncingDocsAndGroups": "Syncing docs & groups",
+          "lastSyncFailed": "Last sync failed",
+          "lastSyncCanceled": "Last sync canceled",
+          "syncQueued": "Sync queued",
+          "permissionSyncFailing": "Permission sync failing",
+          "groupSyncFailed": "Group sync failed",
+          "groupSyncFailing": "Group sync failing"
         },
         "actions": {
           "showActivities": "Show Activities",
@@ -6171,7 +6180,28 @@
         "detail": {
           "queued": "{position, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} in queue",
           "lastIndexed": "Last indexed {when}",
-          "neverIndexed": "Not indexed yet"
+          "neverIndexed": "Not indexed yet",
+          "deleting": "Deleting connector",
+          "checkCredentials": "Check credentials",
+          "checksFailedHeld": "Checks failed · held",
+          "checksRunning": "Running pre-index checks",
+          "repeatedFailures": "Repeated failures",
+          "initialIndexFailed": "Initial index failed",
+          "lastIndexCanceled": "Last index canceled",
+          "lastRefreshFailed": "Last refresh failed",
+          "lastRefreshCanceled": "Last refresh canceled",
+          "nextRefreshQueued": "Next refresh #{position}",
+          "retrying": "Retrying",
+          "retryingRate": "Retrying · {rate} docs/min",
+          "backfilling": "Backfilling",
+          "backfillingRate": "Backfilling · {rate} docs/min",
+          "syncingPermissions": "Syncing permissions",
+          "syncingGroups": "Syncing groups",
+          "syncingDocsAndGroups": "Syncing docs & groups",
+          "permissionSyncFailed": "Permission sync failed",
+          "permissionSyncFailing": "Permission sync failing",
+          "groupSyncFailed": "Group sync failed",
+          "groupSyncFailing": "Group sync failing"
         },
         "docs": {
           "label": "docs",
@@ -8646,7 +8676,9 @@
         "passed": "Completed",
         "failedToRun": "Failed to run",
         "completedWithErrors": "Completed with errors",
-        "error": "Error"
+        "error": "Error",
+        "refreshing": "Refreshing",
+        "waiting": "Waiting"
       }
     },
     "systemInfo": {

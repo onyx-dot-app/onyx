@@ -1901,9 +1901,18 @@
           "last": "Última sincronización {when}",
           "never": "Aún no sincronizado",
           "neverTooltip": "Los documentos indexados no se podrán buscar hasta que se sincronicen sus permisos.",
-          "waitingForFirstIndex": "Esperando la primera indexación",
+          "waitingForFirstIndex": "Tras primera indexación",
           "docsLabel": "Documentos con permisos sincronizados",
-          "groupsLabel": "Membresías de grupos"
+          "groupsLabel": "Membresías de grupos",
+          "syncingDocs": "Sincronizando docs",
+          "syncingGroups": "Sincronizando grupos",
+          "syncingDocsAndGroups": "Sinc. docs y grupos",
+          "lastSyncFailed": "Última sinc. fallida",
+          "lastSyncCanceled": "Última sinc. cancelada",
+          "syncQueued": "Sincronización en cola",
+          "permissionSyncFailing": "Sinc. de permisos fallando",
+          "groupSyncFailed": "Error al sinc. grupos",
+          "groupSyncFailing": "Sinc. de grupos fallando"
         },
         "actions": {
           "showActivities": "Mostrar actividades",
@@ -6171,7 +6180,28 @@
         "detail": {
           "queued": "{position, selectordinal, other {#.º}} en la cola",
           "lastIndexed": "Última indexación {when}",
-          "neverIndexed": "Aún no indexado"
+          "neverIndexed": "Aún no indexado",
+          "deleting": "Eliminando conector",
+          "checkCredentials": "Revisar credenciales",
+          "checksFailedHeld": "Comprobaciones fallidas",
+          "checksRunning": "Ejecutando comprobaciones",
+          "repeatedFailures": "Fallos repetidos",
+          "initialIndexFailed": "Indexación inicial fallida",
+          "lastIndexCanceled": "Última indexación cancelada",
+          "lastRefreshFailed": "Última actualización fallida",
+          "lastRefreshCanceled": "Actualización cancelada",
+          "nextRefreshQueued": "Próxima act. #{position}",
+          "retrying": "Reintentando",
+          "retryingRate": "Reintentando · {rate} docs/min",
+          "backfilling": "Rellenando historial",
+          "backfillingRate": "Rellenando · {rate} docs/min",
+          "syncingPermissions": "Sincronizando permisos",
+          "syncingGroups": "Sincronizando grupos",
+          "syncingDocsAndGroups": "Sinc. docs y grupos",
+          "permissionSyncFailed": "Error al sinc. permisos",
+          "permissionSyncFailing": "Sinc. de permisos fallando",
+          "groupSyncFailed": "Error al sinc. grupos",
+          "groupSyncFailing": "Sinc. de grupos fallando"
         },
         "docs": {
           "label": "docs",
@@ -8646,7 +8676,9 @@
         "passed": "Completado",
         "failedToRun": "No se ejecutó",
         "completedWithErrors": "Completado con errores",
-        "error": "Error"
+        "error": "Error",
+        "refreshing": "Actualizando",
+        "waiting": "En espera"
       }
     },
     "systemInfo": {

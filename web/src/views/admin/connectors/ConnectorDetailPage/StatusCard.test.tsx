@@ -506,7 +506,7 @@ describe("StatusCard layout", () => {
 });
 
 describe("Indexing card column A", () => {
-  it("AC-1: while indexing, A holds the label, a size-24 Indexing tag, the stage hint and the 24.23 docs/min rate", () => {
+  it("AC-1: while indexing, A holds the label, a size-24 Refreshing tag, the stage hint and the 24.23 docs/min rate", () => {
     renderCard(seedIndexing());
     const card = indexingCard();
     const { part } = lineOf(card);
@@ -514,7 +514,7 @@ describe("Indexing card column A", () => {
     const label = within(card).getByText(copy(KEYS.title), { exact: true });
     expect(label).toHaveClass("font-secondary-action", "text-text-04");
 
-    const tag = tagOf(card, badge("indexing"));
+    const tag = tagOf(card, badge("refreshing"));
     expect(tag).toHaveAttribute("data-size", "6");
 
     const stageHint = within(card).getByRole("button", {
@@ -705,7 +705,7 @@ describe("Indexing card column A", () => {
 });
 
 describe("Indexing card queue and deletion detail", () => {
-  /** A pair whose next run waits in the index queue. */
+  /** A pair whose first run waits in the index queue. */
   function seedScheduled(queuePosition: number | null) {
     seedIndexed();
     mockIndexAttempts = {
@@ -718,7 +718,10 @@ describe("Indexing card queue and deletion detail", () => {
       ],
       total_items: 1,
     };
-    return ccPair({ queue_position: queuePosition });
+    return ccPair({
+      status: ConnectorCredentialPairStatus.SCHEDULED,
+      queue_position: queuePosition,
+    });
   }
 
   /** A pair being deleted, its deletion started `startedAt` or still waiting. */
@@ -772,13 +775,13 @@ describe("Indexing card queue and deletion detail", () => {
     expect(within(card).queryByText(/^Last indexed/)).toBeNull();
   });
 
-  it("a deleting pair whose deletion waits to start reads Last indexed", () => {
+  it("a deleting pair whose deletion waits to start reads Deleting connector", () => {
     renderCard(seedDeleting(null));
     const card = indexingCard();
 
     expect(tagOf(card, badge("deleting"))).toBeInTheDocument();
     expect(
-      within(card).getByText(withWhen(KEYS.lastIndexed, "2 minutes ago"), {
+      within(card).getByText(copy("admin.indexing.list.detail.deleting"), {
         exact: true,
       })
     ).toBeInTheDocument();
@@ -981,15 +984,13 @@ describe("Permissions Sync card", () => {
     expect(
       within(card).getByText(copy(KEYS.waitingForFirstIndex), { exact: true })
     ).toBeInTheDocument();
-    const tag = tagOf(card, badge("scheduled"));
+    const tag = tagOf(card, badge("waiting"));
     expect(tag).toHaveAttribute("data-size", "6");
 
     expect(copy(KEYS.neverTooltip)).toBe(
       "Indexed docs won't be searchable until their permissions are synced."
     );
-    await user.hover(
-      within(tag).getByText(badge("scheduled"), { exact: false })
-    );
+    await user.hover(within(tag).getByText(badge("waiting"), { exact: false }));
     const tooltip = await screen.findByRole("tooltip", {}, { timeout: 3000 });
     expect(tooltip).toHaveTextContent(copy(KEYS.neverTooltip));
   });
@@ -1099,7 +1100,10 @@ describe("Permissions Sync card", () => {
 
     expect(tagOf(card, badge("syncing"))).toHaveAttribute("data-size", "6");
     expect(
-      within(card).getByText(copy(KEYS.startingSync), { exact: true })
+      within(card).getByText(
+        copy("admin.connector.statusCard.sync.syncingDocs"),
+        { exact: true }
+      )
     ).toBeInTheDocument();
     expect(within(card).queryByText(/^Last synced/)).toBeNull();
     expect(within(card).queryByText(/docs\/min/)).toBeNull();

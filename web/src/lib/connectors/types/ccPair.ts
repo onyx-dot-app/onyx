@@ -34,6 +34,11 @@ export enum PermissionSyncStatusEnum {
   SUCCESS = "success",
 }
 
+export type ConnectorSyncState =
+  | "syncing"
+  | "failed_transient"
+  | "failed_repeated";
+
 export interface CCPairFullInfo {
   id: number;
   name: string;
@@ -80,6 +85,8 @@ export interface CCPairFullInfo {
   // Why the first index attempt waits, or null once it can start.
   indexing_hold: IndexingHold | null;
   queue_position: number | null;
+  permission_sync_state?: ConnectorSyncState | null;
+  group_sync_state?: ConnectorSyncState | null;
 }
 
 /** Mirrors `IndexingHoldReason` in `backend/onyx/connectors/capability_checks/indexing_hold_models.py`. */

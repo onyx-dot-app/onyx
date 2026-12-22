@@ -131,7 +131,7 @@ describe("ConnectorRow on LineLayout", () => {
     const { card, root, third, part } = lineParts();
 
     const a = part(screen.getByText(ROW.name));
-    const b = part(screen.getByText("Indexing"));
+    const b = part(screen.getByText("Refreshing"));
     const c = part(screen.getByText("42,918"));
     const d = part(screen.getByRole("link", { name: "Manage" }));
 
@@ -177,7 +177,7 @@ describe("ConnectorRow on LineLayout", () => {
   it("AC-4, AC-5: tags a running row at size 20 with the Opal spinner", () => {
     renderRow();
 
-    const tag = screen.getByText("Indexing").closest(".opal-badge");
+    const tag = screen.getByText("Refreshing").closest(".opal-badge");
     expect(tag).toHaveAttribute("data-size", "5");
     expect(tag!.querySelector('svg[role="status"]')).not.toBeNull();
   });

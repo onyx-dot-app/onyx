@@ -1901,9 +1901,18 @@
           "last": "آخر مزامنة {when}",
           "never": "لم تتم المزامنة بعد",
           "neverTooltip": "لن تكون المستندات المفهرسة قابلة للبحث حتى تتم مزامنة أذوناتها.",
-          "waitingForFirstIndex": "في انتظار الفهرسة الأولى",
+          "waitingForFirstIndex": "بعد الفهرسة الأولى",
           "docsLabel": "مستندات بأذونات متزامنة",
-          "groupsLabel": "عضويات المجموعات"
+          "groupsLabel": "عضويات المجموعات",
+          "syncingDocs": "مزامنة المستندات",
+          "syncingGroups": "مزامنة المجموعات",
+          "syncingDocsAndGroups": "مزامنة المستندات والمجموعات",
+          "lastSyncFailed": "فشلت آخر مزامنة",
+          "lastSyncCanceled": "تم إلغاء آخر مزامنة",
+          "syncQueued": "المزامنة في الانتظار",
+          "permissionSyncFailing": "مزامنة الأذونات تفشل باستمرار",
+          "groupSyncFailed": "فشلت مزامنة المجموعات",
+          "groupSyncFailing": "مزامنة المجموعات تفشل باستمرار"
         },
         "actions": {
           "showActivities": "إظهار الأنشطة",
@@ -6171,7 +6180,28 @@
         "detail": {
           "queued": "الترتيب {position, selectordinal, other {#}} في قائمة الانتظار",
           "lastIndexed": "آخر فهرسة {when}",
-          "neverIndexed": "لم تتم الفهرسة بعد"
+          "neverIndexed": "لم تتم الفهرسة بعد",
+          "deleting": "جاري حذف الموصل",
+          "checkCredentials": "تحقق من بيانات الاعتماد",
+          "checksFailedHeld": "فشلت الفحوصات · معلق",
+          "checksRunning": "جاري تشغيل الفحوصات",
+          "repeatedFailures": "أخطاء متكررة",
+          "initialIndexFailed": "فشلت الفهرسة الأولية",
+          "lastIndexCanceled": "تم إلغاء آخر فهرسة",
+          "lastRefreshFailed": "فشل آخر تحديث",
+          "lastRefreshCanceled": "تم إلغاء آخر تحديث",
+          "nextRefreshQueued": "التحديث التالي #{position}",
+          "retrying": "إعادة المحاولة",
+          "retryingRate": "إعادة المحاولة · {rate} مستند/د",
+          "backfilling": "جاري الاستكمال",
+          "backfillingRate": "استكمال · {rate} مستند/د",
+          "syncingPermissions": "مزامنة الأذونات",
+          "syncingGroups": "مزامنة المجموعات",
+          "syncingDocsAndGroups": "مزامنة المستندات والمجموعات",
+          "permissionSyncFailed": "فشلت مزامنة الأذونات",
+          "permissionSyncFailing": "مزامنة الأذونات تفشل باستمرار",
+          "groupSyncFailed": "فشلت مزامنة المجموعات",
+          "groupSyncFailing": "مزامنة المجموعات تفشل باستمرار"
         },
         "docs": {
           "label": "مستندات",
@@ -8646,7 +8676,9 @@
         "passed": "مكتمل",
         "failedToRun": "تعذر التشغيل",
         "completedWithErrors": "اكتملت مع أخطاء",
-        "error": "خطأ"
+        "error": "خطأ",
+        "refreshing": "جاري التحديث",
+        "waiting": "في الانتظار"
       }
     },
     "systemInfo": {

@@ -1901,9 +1901,18 @@
           "last": "上次同步 {when}",
           "never": "尚未同步",
           "neverTooltip": "在权限同步完成之前，已索引的文档将无法被搜索。",
-          "waitingForFirstIndex": "等待首次索引",
+          "waitingForFirstIndex": "首次索引完成后",
           "docsLabel": "已同步权限的文档",
-          "groupsLabel": "群组成员关系"
+          "groupsLabel": "群组成员关系",
+          "syncingDocs": "正在同步文档权限",
+          "syncingGroups": "正在同步群组",
+          "syncingDocsAndGroups": "正在同步文档与群组",
+          "lastSyncFailed": "上次同步失败",
+          "lastSyncCanceled": "上次同步已取消",
+          "syncQueued": "同步排队中",
+          "permissionSyncFailing": "权限同步持续失败",
+          "groupSyncFailed": "群组同步失败",
+          "groupSyncFailing": "群组同步持续失败"
         },
         "actions": {
           "showActivities": "显示活动",
@@ -6171,7 +6180,28 @@
         "detail": {
           "queued": "队列中第 {position, selectordinal, other {#}} 位",
           "lastIndexed": "上次索引 {when}",
-          "neverIndexed": "尚未索引"
+          "neverIndexed": "尚未索引",
+          "deleting": "正在删除连接器",
+          "checkCredentials": "请检查凭据",
+          "checksFailedHeld": "预检失败 · 已暂停",
+          "checksRunning": "正在运行预检",
+          "repeatedFailures": "连续失败",
+          "initialIndexFailed": "首次索引失败",
+          "lastIndexCanceled": "上次索引已取消",
+          "lastRefreshFailed": "上次刷新失败",
+          "lastRefreshCanceled": "上次刷新已取消",
+          "nextRefreshQueued": "下次刷新排队 #{position}",
+          "retrying": "正在重试",
+          "retryingRate": "正在重试 · {rate} 篇/分",
+          "backfilling": "正在回填",
+          "backfillingRate": "正在回填 · {rate} 篇/分",
+          "syncingPermissions": "正在同步权限",
+          "syncingGroups": "正在同步群组",
+          "syncingDocsAndGroups": "正在同步文档与群组",
+          "permissionSyncFailed": "权限同步失败",
+          "permissionSyncFailing": "权限同步持续失败",
+          "groupSyncFailed": "群组同步失败",
+          "groupSyncFailing": "群组同步持续失败"
         },
         "docs": {
           "label": "文档",
@@ -8646,7 +8676,9 @@
         "passed": "已完成",
         "failedToRun": "无法运行",
         "completedWithErrors": "已完成但有错误",
-        "error": "错误"
+        "error": "错误",
+        "refreshing": "正在刷新",
+        "waiting": "等待中"
       }
     },
     "systemInfo": {

@@ -104,7 +104,8 @@ export default function ConnectorRow({
   const tag = connectorRowStatusTag(
     row.cc_pair_status,
     row.status,
-    attempt?.status
+    attempt?.status,
+    row.indexing_hold
   );
   // Open errors only, so the badge clears once Retry or Resolve closes them.
   const warnings = row.open_error_count;
@@ -139,36 +140,125 @@ export default function ConnectorRow({
   const canPause =
     canOperate && row.cc_pair_status !== ConnectorCredentialPairStatus.DELETING;
 
-  // What the status line adds: the live rate, the place in line, or when it last ran.
+  // What the status line adds: live rate, failure cause, sync activity, queue position, or last indexed time.
   function detail(): string {
+    if (row.cc_pair_status === ConnectorCredentialPairStatus.DELETING) {
+      return t("detail.deleting");
+    }
+    if (row.cc_pair_status === ConnectorCredentialPairStatus.PAUSED) {
+      return row.last_success === null
+        ? t("detail.neverIndexed")
+        : t("detail.lastIndexed", {
+            when: timeAgo(row.last_success, locale) ?? "-",
+          });
+    }
+    if (row.cc_pair_status === ConnectorCredentialPairStatus.INVALID) {
+      return t("detail.checkCredentials");
+    }
+    if (
+      row.indexing_hold != null &&
+      row.indexing_hold.reason !== "checks_running"
+    ) {
+      return t("detail.checksFailedHeld");
+    }
     switch (row.status) {
       case "indexing": {
         const rate = getDocsProcessedPerMinute(attempt);
-        if (rate === null) return tRuns("detail.running");
-        return tRuns("detail.rate", {
-          rate: format.number(rate, { maximumFractionDigits: 2 }),
-        });
+        const formattedRate =
+          rate === null
+            ? null
+            : format.number(rate, { maximumFractionDigits: 2 });
+        if (row.in_repeated_error_state) {
+          return formattedRate === null
+            ? t("detail.retrying")
+            : t("detail.retryingRate", { rate: formattedRate });
+        }
+        if (attempt?.is_backfill) {
+          return formattedRate === null
+            ? t("detail.backfilling")
+            : t("detail.backfillingRate", { rate: formattedRate });
+        }
+        if (formattedRate === null) return tRuns("detail.running");
+        return tRuns("detail.rate", { rate: formattedRate });
+      }
+      case "failed": {
+        if (row.in_repeated_error_state) {
+          return t("detail.repeatedFailures");
+        }
+        if (
+          (row.cc_pair_status === ConnectorCredentialPairStatus.SCHEDULED ||
+            row.cc_pair_status ===
+              ConnectorCredentialPairStatus.INITIAL_INDEXING) &&
+          attempt?.status === "failed"
+        ) {
+          return t("detail.initialIndexFailed");
+        }
+        if (row.permission_sync_state === "failed_repeated") {
+          return t("detail.permissionSyncFailing");
+        }
+        if (row.group_sync_state === "failed_repeated") {
+          return t("detail.groupSyncFailing");
+        }
+        return t("detail.lastRefreshFailed");
+      }
+      case "indexed": {
+        if (row.permission_sync_state === "failed_transient") {
+          return t("detail.permissionSyncFailed");
+        }
+        if (row.group_sync_state === "failed_transient") {
+          return t("detail.groupSyncFailed");
+        }
+        if (attempt?.status === "failed") {
+          return t("detail.lastRefreshFailed");
+        }
+        if (
+          row.permission_sync_state === "syncing" &&
+          row.group_sync_state === "syncing"
+        ) {
+          return t("detail.syncingDocsAndGroups");
+        }
+        if (row.permission_sync_state === "syncing") {
+          return t("detail.syncingPermissions");
+        }
+        if (row.group_sync_state === "syncing") {
+          return t("detail.syncingGroups");
+        }
+        if (
+          attempt?.status === "canceled" ||
+          attempt?.status === "interrupted"
+        ) {
+          return t("detail.lastRefreshCanceled");
+        }
+        if (attempt?.status === "not_started" && row.queue_position !== null) {
+          return t("detail.nextRefreshQueued", {
+            position: row.queue_position,
+          });
+        }
+        const ended = row.last_success ?? attempt?.time_finished ?? null;
+        return ended === null
+          ? t("detail.neverIndexed")
+          : t("detail.lastIndexed", { when: timeAgo(ended, locale) ?? "-" });
       }
       case "scheduled":
+        if (row.indexing_hold?.reason === "checks_running") {
+          return t("detail.checksRunning");
+        }
+        if (
+          row.cc_pair_status ===
+            ConnectorCredentialPairStatus.INITIAL_INDEXING &&
+          (attempt?.status === "canceled" || attempt?.status === "interrupted")
+        ) {
+          return t("detail.lastIndexCanceled");
+        }
         if (row.queue_position !== null) {
           return t("detail.queued", { position: row.queue_position });
         }
-        // A canceled or interrupted run reads like a finished one until the next run queues.
-        if (attempt === null || attempt.time_finished === null) {
-          return tRuns("detail.queued");
-        }
-        return timeAgo(attempt.time_finished, locale) ?? "-";
-      case "paused":
-        return row.last_success === null
-          ? t("detail.neverIndexed")
-          : t("detail.lastIndexed", {
-              when: timeAgo(row.last_success, locale) ?? "-",
-            });
+        return tRuns("detail.queued");
       default: {
-        const ended = attempt?.time_finished ?? row.last_success;
+        const ended = row.last_success ?? attempt?.time_finished ?? null;
         return ended === null
           ? t("detail.neverIndexed")
-          : (timeAgo(ended, locale) ?? "-");
+          : t("detail.lastIndexed", { when: timeAgo(ended, locale) ?? "-" });
       }
     }
   }
@@ -304,12 +394,19 @@ export default function ConnectorRow({
                             {...ERROR_COUNT_TAG}
                             title={format.number(warnings)}
                             titleColor="text-04"
+                            size={5}
+                            variant="ghost"
                             tooltip={t("actions.viewErrors")}
                             onClick={onFocusError}
                           />
                         )}
                       </LineTags>
-                      <Text font="secondary-body" color="text-03">
+                      <Text
+                        font="secondary-body"
+                        color="text-03"
+                        maxLines={1}
+                        overflowTooltip
+                      >
                         {detail()}
                       </Text>
                     </>

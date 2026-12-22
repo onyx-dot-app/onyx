@@ -970,6 +970,14 @@ class IndexingRunsResponse(BaseModel):
     status_counts: dict[CCPairRunStatusGroup, int]
 
 
+class ConnectorSyncState(str, Enum):
+    """Health of a connector's doc permission sync or external group sync."""
+
+    SYNCING = "syncing"
+    FAILED_TRANSIENT = "failed_transient"
+    FAILED_REPEATED = "failed_repeated"
+
+
 class IndexingConnectorStatus(str, Enum):
     """How the status page buckets a pair. The list sorts by rank, not member order."""
 
@@ -1006,6 +1014,10 @@ class IndexingConnectorRow(BaseModel):
     # while the latest waits there. The queue serves first runs ahead of
     # repeats, so a repeat can wait a little longer than its place says.
     queue_position: int | None
+    in_repeated_error_state: bool = False
+    indexing_hold: IndexingHold | None = None
+    permission_sync_state: ConnectorSyncState | None = None
+    group_sync_state: ConnectorSyncState | None = None
     permissions: dict[str, bool]
 
 
@@ -1140,6 +1152,8 @@ class CCPairFullInfo(BaseModel):
     # Set while the first index attempt waits on the capability checks.
     indexing_hold: IndexingHold | None = None
     queue_position: int | None = None
+    permission_sync_state: ConnectorSyncState | None = None
+    group_sync_state: ConnectorSyncState | None = None
     pending_backfills: list[PendingBackfillSnapshot]
 
     @classmethod
@@ -1196,6 +1210,8 @@ class CCPairFullInfo(BaseModel):
         has_named_checks: bool = False,
         indexing_hold: IndexingHold | None = None,
         queue_position: int | None = None,
+        permission_sync_state: ConnectorSyncState | None = None,
+        group_sync_state: ConnectorSyncState | None = None,
     ) -> "CCPairFullInfo":
         # figure out if we need to artificially deflate the number of docs indexed.
         # This is required since the total number of docs indexed by a CC Pair is
@@ -1271,6 +1287,8 @@ class CCPairFullInfo(BaseModel):
             processing_mode=cc_pair_model.processing_mode,
             indexing_hold=indexing_hold,
             queue_position=queue_position,
+            permission_sync_state=permission_sync_state,
+            group_sync_state=group_sync_state,
             pending_backfills=[
                 PendingBackfillSnapshot.from_pending(pending)
                 for pending in cc_pair_model.pending_backfills

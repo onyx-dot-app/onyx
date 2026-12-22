@@ -1,14 +1,16 @@
-/** Precedence of the connector header's status tag, the status page's buckets as rows and counts show them, and how a run's kind and tag read. */
+/** Precedence of the connector header's status tag, the status page's buckets as rows and counts show them, permissions sync status, and how a run's kind and tag read. */
 import {
   type CCPairRun,
   ConnectorCredentialPairStatus,
   INDEXING_CONNECTOR_STATUSES,
+  PermissionSyncStatusEnum,
 } from "@/lib/connectors/types";
 import type { IndexAttemptSnapshot, ValidStatuses } from "@/lib/types";
 import {
   bucketStatusTag,
   ccPairStatusTag,
   connectorRowStatusTag,
+  permissionsSyncStatusTag,
   runKindLabelKey,
   runStatusTag,
 } from "@/views/admin/connectors/ConnectorDetailPage/statusTag";
@@ -16,8 +18,8 @@ import {
 const ACTIVE = ConnectorCredentialPairStatus.ACTIVE;
 
 describe("ccPairStatusTag", () => {
-  it("reads failed when the latest run failed once", () => {
-    expect(ccPairStatusTag(ACTIVE, false, "failed").labelKey).toBe("failed");
+  it("keeps ACTIVE indexed on a single transient failure", () => {
+    expect(ccPairStatusTag(ACTIVE, false, "failed").labelKey).toBe("indexed");
   });
 
   it("reads failed when the first run failed", () => {
@@ -30,19 +32,39 @@ describe("ccPairStatusTag", () => {
     ).toBe("failed");
   });
 
-  it("keeps deleting, paused and invalid ahead of a failed run", () => {
-    expect(
-      ccPairStatusTag(ConnectorCredentialPairStatus.DELETING, false, "failed")
-        .labelKey
-    ).toBe("deleting");
+  it("keeps deleting (purple), paused (amber) and invalid (folded to failed) ahead of a failed run", () => {
+    const deleting = ccPairStatusTag(
+      ConnectorCredentialPairStatus.DELETING,
+      false,
+      "failed"
+    );
+    expect(deleting.labelKey).toBe("deleting");
+    expect(deleting.color).toBe("queued");
+
     expect(
       ccPairStatusTag(ConnectorCredentialPairStatus.PAUSED, false, "failed")
         .labelKey
     ).toBe("paused");
+
     expect(
       ccPairStatusTag(ConnectorCredentialPairStatus.INVALID, false, "failed")
         .labelKey
-    ).toBe("invalid");
+    ).toBe("failed");
+  });
+
+  it("reads failed for a failed pre-index check hold", () => {
+    expect(
+      ccPairStatusTag(
+        ConnectorCredentialPairStatus.SCHEDULED,
+        false,
+        "not_started",
+        {
+          reason: "required_checks_failed",
+          failed_checks: [],
+          index_attempt_id: null,
+        }
+      ).labelKey
+    ).toBe("failed");
   });
 
   it("reads failed for repeated failures with no live run", () => {
@@ -53,16 +75,36 @@ describe("ccPairStatusTag", () => {
     expect(ccPairStatusTag(ACTIVE, false, "success").labelKey).toBe("indexed");
   });
 
-  it("reads indexing when a run is live despite repeated failures", () => {
+  it("reads refreshing when an ACTIVE run is live despite repeated failures", () => {
     expect(ccPairStatusTag(ACTIVE, true, "in_progress").labelKey).toBe(
-      "indexing"
+      "refreshing"
     );
   });
 
-  it("reads scheduled while the latest run waits in the queue", () => {
+  it("reads initialIndexing when an INITIAL_INDEXING run is live", () => {
+    expect(
+      ccPairStatusTag(
+        ConnectorCredentialPairStatus.INITIAL_INDEXING,
+        false,
+        "in_progress"
+      ).labelKey
+    ).toBe("initialIndexing");
+  });
+
+  it("keeps ACTIVE indexed while the next periodic refresh waits in the queue", () => {
     expect(ccPairStatusTag(ACTIVE, false, "not_started").labelKey).toBe(
-      "scheduled"
+      "indexed"
     );
+  });
+
+  it("reads scheduled for a brand-new SCHEDULED connector", () => {
+    expect(
+      ccPairStatusTag(
+        ConnectorCredentialPairStatus.SCHEDULED,
+        false,
+        "not_started"
+      ).labelKey
+    ).toBe("scheduled");
   });
 });
 
@@ -73,24 +115,115 @@ describe("status page buckets", () => {
     }
   });
 
-  it("reads deleting for a row in the deleting bucket", () => {
-    expect(
-      connectorRowStatusTag(
-        ConnectorCredentialPairStatus.DELETING,
-        "deleting",
-        "failed"
-      ).labelKey
-    ).toBe("deleting");
+  it("reads deleting (purple) for a row in the deleting bucket", () => {
+    const tag = connectorRowStatusTag(
+      ConnectorCredentialPairStatus.DELETING,
+      "deleting",
+      "failed"
+    );
+    expect(tag.labelKey).toBe("deleting");
+    expect(tag.color).toBe("queued");
   });
 
-  it("reads invalid for an invalid pair in the failed bucket", () => {
+  it("folds invalid into failed for an invalid pair in the failed bucket", () => {
     expect(
       connectorRowStatusTag(
         ConnectorCredentialPairStatus.INVALID,
         "failed",
         "success"
       ).labelKey
-    ).toBe("invalid");
+    ).toBe("failed");
+  });
+
+  it("reads refreshing for an ACTIVE pair in the indexing bucket and initialIndexing for INITIAL_INDEXING", () => {
+    expect(
+      connectorRowStatusTag(ACTIVE, "indexing", "in_progress").labelKey
+    ).toBe("refreshing");
+    expect(
+      connectorRowStatusTag(
+        ConnectorCredentialPairStatus.INITIAL_INDEXING,
+        "indexing",
+        "in_progress"
+      ).labelKey
+    ).toBe("initialIndexing");
+  });
+});
+
+describe("permissionsSyncStatusTag", () => {
+  const baseInput = {
+    ccPairStatus: ACTIVE,
+    docSyncRun: undefined,
+    groupSyncRun: undefined,
+    permissionSyncState: null,
+    groupSyncState: null,
+    lastSynced: null,
+    loadFailed: false,
+    lastAttemptStatus: null,
+  };
+
+  it("reads purple deleting during deletion", () => {
+    const tag = permissionsSyncStatusTag({
+      ...baseInput,
+      ccPairStatus: ConnectorCredentialPairStatus.DELETING,
+      lastSynced: "2026-01-01T00:00:00Z",
+    });
+    expect(tag.labelKey).toBe("deleting");
+    expect(tag.color).toBe("queued");
+  });
+
+  it("reads gray waiting while waiting on first index", () => {
+    const tag = permissionsSyncStatusTag({
+      ...baseInput,
+      ccPairStatus: ConnectorCredentialPairStatus.INITIAL_INDEXING,
+    });
+    expect(tag.labelKey).toBe("waiting");
+    expect(tag.color).toBe("default");
+  });
+
+  it("reads syncing when either doc or group sync is running, even if paused", () => {
+    const tag = permissionsSyncStatusTag({
+      ...baseInput,
+      ccPairStatus: ConnectorCredentialPairStatus.PAUSED,
+      groupSyncState: "syncing",
+    });
+    expect(tag.labelKey).toBe("syncing");
+    expect(tag.color).toBe("info");
+  });
+
+  it("reads failed when group sync fails even if doc sync succeeded", () => {
+    const tag = permissionsSyncStatusTag({
+      ...baseInput,
+      lastSynced: "2026-01-01T00:00:00Z",
+      groupSyncState: "failed_repeated",
+    });
+    expect(tag.labelKey).toBe("failed");
+    expect(tag.color).toBe("error");
+  });
+
+  it("keeps synced when a periodic sync is canceled after a prior sync", () => {
+    const canceledRun: Extract<CCPairRun, { kind: "doc_permission_sync" }> = {
+      kind: "doc_permission_sync",
+      time_created: "2026-01-01T00:00:00Z",
+      resolved_at: null,
+      superseded: false,
+      attempt: {
+        id: 1,
+        status: PermissionSyncStatusEnum.CANCELED,
+        total_docs_synced: 0,
+        docs_with_permission_errors: 0,
+        error_message: null,
+        full_exception_trace: null,
+        time_created: "2026-01-01T00:00:00Z",
+        time_started: "2026-01-01T00:00:00Z",
+        time_finished: "2026-01-01T00:01:00Z",
+      },
+    };
+    const tag = permissionsSyncStatusTag({
+      ...baseInput,
+      docSyncRun: canceledRun,
+      lastSynced: "2025-12-31T00:00:00Z",
+    });
+    expect(tag.labelKey).toBe("synced");
   });
 });
 
