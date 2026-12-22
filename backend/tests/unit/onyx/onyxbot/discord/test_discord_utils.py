@@ -39,7 +39,6 @@ class TestGetBotToken:
             ),
         ):
             mock_session.return_value.__enter__ = MagicMock()
-            mock_session.return_value.__exit__ = MagicMock()
             result = get_bot_token()
             assert result == "db_token_456"
 
@@ -55,7 +54,6 @@ class TestGetBotToken:
             ),
         ):
             mock_session.return_value.__enter__ = MagicMock()
-            mock_session.return_value.__exit__ = MagicMock()
             result = get_bot_token()
             assert result is None
 

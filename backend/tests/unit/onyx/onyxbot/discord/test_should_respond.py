@@ -30,7 +30,6 @@ class TestBasicShouldRespond:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with patch(
                 "onyx.onyxbot.discord.handle_message.get_guild_config_by_discord_id",
@@ -58,7 +57,6 @@ class TestBasicShouldRespond:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -95,7 +93,6 @@ class TestBasicShouldRespond:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -127,7 +124,6 @@ class TestBasicShouldRespond:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -167,7 +163,6 @@ class TestBasicShouldRespond:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -209,7 +204,6 @@ class TestBasicShouldRespond:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -440,7 +434,6 @@ class TestThreadOnlyMode:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -477,7 +470,6 @@ class TestThreadOnlyMode:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -541,7 +533,6 @@ class TestEdgeCases:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
