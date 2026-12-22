@@ -241,18 +241,34 @@ def delete_integration_rows(db_session: Session, integration_id: int) -> None:
 
 class StaticTokenSource(IntegrationTokenSource):
     """A token source that reads no database, for unit-level checks of a
-    connector."""
+    connector. Gives the tokens in order, then the last one again, and counts
+    the reads in ``reads``. A token is a string (no expiry) or a pair of the
+    token and its expiry. ``error`` is raised on each read."""
 
-    def __init__(self, integration_id: int, access_token: str) -> None:
+    def __init__(
+        self,
+        integration_id: int,
+        *tokens: str | tuple[str, datetime | None],
+        error: Exception | None = None,
+    ) -> None:
         self._integration_id = integration_id
-        self.access_token = access_token
+        self._tokens = [
+            (token, None) if isinstance(token, str) else token
+            for token in (tokens or ("t",))
+        ]
+        self._error = error
+        self.reads = 0
 
     @property
     def integration_id(self) -> int:
         return self._integration_id
 
     def get_access_token(self) -> IntegrationAccessToken:
-        return IntegrationAccessToken(access_token=self.access_token, expires_at=None)
+        self.reads += 1
+        if self._error is not None:
+            raise self._error
+        token, expires_at = self._tokens[min(self.reads, len(self._tokens)) - 1]
+        return IntegrationAccessToken(access_token=token, expires_at=expires_at)
 
 
 class FakeRecheckConnector(PermissionRecheckConnector):

@@ -1,3 +1,4 @@
+import json
 import re
 import socket
 import ssl
@@ -18,7 +19,48 @@ from onyx.utils.threadpool_concurrency import record_pushback
 
 logger = setup_logger()
 
-_RATE_LIMIT_REASONS = {"userRateLimitExceeded", "rateLimitExceeded"}
+# A rate limit, as the classic ``errors[].reason`` or as the ``details[]``
+# ErrorInfo reason that newer Google errors add.
+GOOGLE_RATE_LIMIT_REASONS = frozenset(
+    {"userRateLimitExceeded", "rateLimitExceeded", "RATE_LIMIT_EXCEEDED"}
+)
+
+
+def _error_reasons(error_details: object) -> tuple[str, ...]:
+    if not isinstance(error_details, list):
+        return ()
+    reasons: list[str] = []
+    for detail in error_details:
+        reason = detail.get("reason") if isinstance(detail, dict) else None
+        if reason:
+            reasons.append(str(reason))
+    return tuple(reasons)
+
+
+def google_body_error_reasons(body: Any) -> tuple[str, ...]:
+    """The reasons in a parsed Google error body: ``errors[]`` and
+    ``details[]``. A batch answer can be a list of error bodies."""
+    if isinstance(body, list) and body:
+        body = body[0]
+    error_body = body.get("error") if isinstance(body, dict) else None
+    if not isinstance(error_body, dict):
+        return ()
+    return _error_reasons(error_body.get("errors")) + _error_reasons(
+        error_body.get("details")
+    )
+
+
+def google_error_reasons(error: HttpError) -> tuple[str, ...]:
+    """Every reason in a Google error. googleapiclient keeps only one list in
+    ``error_details`` (``details[]`` before ``errors[]``), so a 403 rate
+    limit can show only RATE_LIMIT_EXCEEDED, and a quota reason can be lost.
+    The body has both."""
+    content: bytes | str = error.content or b""
+    try:
+        reasons = google_body_error_reasons(json.loads(content))
+    except ValueError:
+        reasons = ()
+    return reasons or _error_reasons(error.error_details)
 
 
 def _is_rate_limit_error(error: HttpError) -> bool:
@@ -28,10 +70,8 @@ def _is_rate_limit_error(error: HttpError) -> bool:
         return True
     if error.resp.status != 403:
         return False
-    error_details = getattr(error, "error_details", None) or []  # ods: ignore[getattr]
-    for detail in error_details:
-        if isinstance(detail, dict) and detail.get("reason") in _RATE_LIMIT_REASONS:
-            return True
+    if GOOGLE_RATE_LIMIT_REASONS.intersection(google_error_reasons(error)):
+        return True
     return "userRateLimitExceeded" in str(error) or "rateLimitExceeded" in str(error)
 
 

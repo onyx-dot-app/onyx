@@ -81,8 +81,7 @@ def test_defaults() -> None:
 
 def test_eligibility() -> None:
     assert is_personal_index_eligible(DocumentSource.MOCK_CONNECTOR)
-    # No re-check yet (D1 adds it).
-    assert not is_personal_index_eligible(DocumentSource.GOOGLE_DRIVE)
+    assert is_personal_index_eligible(DocumentSource.GOOGLE_DRIVE)
     # No connector class.
     assert not is_personal_index_eligible(DocumentSource.INGESTION_API)
     # EVENT selects the event inbox class, which reads no user token.
