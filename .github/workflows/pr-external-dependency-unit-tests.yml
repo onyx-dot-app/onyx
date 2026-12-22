@@ -98,6 +98,12 @@ jobs:
         run: |
           root=backend/tests/external_dependency_unit
           all=$(find "$root" -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort)
+          # Each job runs directories, so no job would run a test file at the root.
+          stray=$(find "$root" -maxdepth 1 -name 'test_*.py')
+          if [ -n "$stray" ]; then
+            echo "::error::Move these files into a directory of $root, or no job runs them:" $stray
+            exit 1
+          fi
           # A PR that changes only the Helm chart or Python files inside test
           # directories runs only the directories it can affect: the changed
           # directory and every directory that imports the changed module.
