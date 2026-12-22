@@ -1,15 +1,15 @@
-"""The change log of co-editing: the change row that a save for a user
+"""The change log of co-editing: the change columns that a save for a user
 (db/chat.py:save_chat_artifact) writes with its version, what a saved
 version of a Library file changed, and the feed of new versions that a
 viewer polls. db/chat.py imports this module, so it must not import
 onyx.db.chat."""
 
 from datetime import datetime
-from typing import Self
+from typing import Any, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
-from sqlalchemy import and_, func, literal, true
+from sqlalchemy import func, literal, true
 from sqlalchemy.orm import Session
 
 from onyx.db.chat_artifact_sql import (
@@ -19,7 +19,7 @@ from onyx.db.chat_artifact_sql import (
 )
 from onyx.db.enums import LibraryChangeStatus
 from onyx.db.library_types import LibraryVersion
-from onyx.db.models import ChatArtifactVersion, LibraryFileChange
+from onyx.db.models import ChatArtifactVersion
 from onyx.library.collab.formats.base import CappedChanges, UnitChange
 from onyx.tools.tool_implementations.sandbox.models import VERSION_REASON_MAX_CHARS
 from onyx.utils.postgres_sanitization import sanitize_string
@@ -31,7 +31,7 @@ DEFAULT_FEED_LIMIT = 20
 
 
 class NewFileChange(BaseModel):
-    """The change row to save with a new version. `format_name` and `purpose`
+    """The change to save with a new version. `format_name` and `purpose`
     lose the characters that Postgres cannot store."""
 
     model_config = ConfigDict(frozen=True)
@@ -69,7 +69,7 @@ class NewFileChange(BaseModel):
 
 
 class FileChange(BaseModel):
-    """A stored change row."""
+    """The stored change of a version."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -86,7 +86,7 @@ class FileChange(BaseModel):
 
 
 class FeedEntry(LibraryVersion):
-    # None: the save recorded no change row (an upload, a restore).
+    # None: the save recorded no change (an upload, a restore).
     change: FileChange | None
 
 
@@ -102,16 +102,32 @@ class FileFeed(BaseModel):
     skipped: int
 
 
-def _file_change(row: LibraryFileChange) -> FileChange:
+_CHANGE_COLUMNS = (
+    ChatArtifactVersion.change_status,
+    ChatArtifactVersion.change_base_version,
+    ChatArtifactVersion.change_merged_over_version,
+    ChatArtifactVersion.change_format_name,
+    ChatArtifactVersion.change_chat_session_id,
+    ChatArtifactVersion.change_purpose,
+    ChatArtifactVersion.change_units,
+    ChatArtifactVersion.change_units_total,
+)
+
+
+def version_change(row: Any) -> FileChange | None:
+    """The change of a chat_artifact_version row, or of a row with its
+    change columns and created_at."""
+    if row.change_status is None:
+        return None
     return FileChange(
-        base_version=row.base_version,
-        merged_over_version=row.merged_over_version,
-        status=row.status,
-        format_name=row.format_name,
-        chat_session_id=row.chat_session_id,
-        purpose=row.purpose,
-        changes=tuple(row.changes),
-        changes_total=row.changes_total,
+        base_version=row.change_base_version,
+        merged_over_version=row.change_merged_over_version,
+        status=row.change_status,
+        format_name=row.change_format_name,
+        chat_session_id=row.change_chat_session_id,
+        purpose=row.change_purpose,
+        changes=tuple(row.change_units),
+        changes_total=row.change_units_total,
         created_at=row.created_at,
     )
 
@@ -120,7 +136,7 @@ def list_file_feed(
     db_session: Session, *, file_id: UUID, after_version: int | None, limit: int
 ) -> FileFeed:
     """The file's newest available version, and its available versions after
-    `after_version`, oldest first, each with its change row. Without
+    `after_version`, oldest first, each with its change. Without
     `after_version`, the one entry is the newest version. At most `limit`
     entries: when more versions exist, the entries are the newest ones and
     `skipped` counts the rest. Does not check access."""
@@ -129,16 +145,9 @@ def list_file_feed(
     rows = db_session.execute(
         available_versions(file_id)
         .add_columns(
-            LibraryFileChange,
+            *_CHANGE_COLUMNS,
             (literal(1) if after_version is None else func.count().over()).label(
                 "versions_after"
-            ),
-        )
-        .outerjoin(
-            LibraryFileChange,
-            and_(
-                LibraryFileChange.file_id == ChatArtifactVersion.artifact_id,
-                LibraryFileChange.version == ChatArtifactVersion.version,
             ),
         )
         .where(
@@ -158,11 +167,7 @@ def list_file_feed(
     entries = tuple(
         FeedEntry(
             **library_version(row).model_dump(),
-            change=(
-                None
-                if row.LibraryFileChange is None
-                else _file_change(row.LibraryFileChange)
-            ),
+            change=version_change(row),
         )
         for row in reversed(rows)
     )
@@ -190,31 +195,21 @@ def _storable_change(change: UnitChange) -> UnitChange:
     )
 
 
-def add_file_change(
-    db_session: Session,
-    *,
-    file_id: UUID,
-    version: int,
-    chat_session_id: UUID | None,
-    change: NewFileChange,
-) -> None:
-    """Add the change row of the version `version` of the file, submitted
-    by the chat `chat_session_id`. Does not flush. Only save_chat_artifact
-    calls it.
-
-    The caller must flush the chat_artifact_version row first: the row has a
-    foreign key to it."""
-    db_session.add(
-        LibraryFileChange(
-            file_id=file_id,
-            version=version,
-            base_version=change.base_version,
-            merged_over_version=change.merged_over_version,
-            status=change.status,
-            format_name=change.format_name,
-            chat_session_id=chat_session_id,
-            purpose=change.purpose,
-            changes=[_storable_change(unit) for unit in change.changes.changes],
-            changes_total=change.changes.total,
-        )
-    )
+def change_values(
+    chat_session_id: UUID | None, change: NewFileChange | None
+) -> dict[str, Any]:
+    """The change columns of a new chat_artifact_version row: `change`,
+    submitted by the chat `chat_session_id`, or all NULL. Only
+    save_chat_artifact calls it."""
+    if change is None:
+        return {column.key: None for column in _CHANGE_COLUMNS}
+    return {
+        "change_status": change.status,
+        "change_base_version": change.base_version,
+        "change_merged_over_version": change.merged_over_version,
+        "change_format_name": change.format_name,
+        "change_chat_session_id": chat_session_id,
+        "change_purpose": change.purpose,
+        "change_units": [_storable_change(unit) for unit in change.changes.changes],
+        "change_units_total": change.changes.total,
+    }

@@ -90,7 +90,7 @@ from onyx.db.library_access import (
     hidden_from_search,
     owns_library_item,
 )
-from onyx.db.library_changes import add_file_change
+from onyx.db.library_changes import change_values
 from onyx.db.library_checkouts import move_checkout_after_submit
 from onyx.db.library_on_behalf import OnBehalfSave, OnBehalfSaved
 from onyx.db.library_placement import (
@@ -1687,6 +1687,11 @@ def save_chat_artifact(
             current = db_session.scalar(select_newest_version(locked.id, "version"))
             if (current or 0) != expected_version:
                 raise ArtifactVersionConflict(current or 0)
+        change = change_values(
+            None if on_behalf is None else on_behalf.chat_session_id,
+            None if on_behalf is None else on_behalf.change,
+        )
+        version_table = ChatArtifactVersion.__table__
         version = db_session.execute(
             postgresql.insert(ChatArtifactVersion)
             .from_select(
@@ -1702,6 +1707,7 @@ def save_chat_artifact(
                     "created_by_user_id",
                     "restored_from_version",
                     "on_behalf_of_user_id",
+                    *change,
                 ],
                 select(
                     literal(locked.id),
@@ -1720,19 +1726,14 @@ def save_chat_artifact(
                         None if on_behalf is None else on_behalf.user_id,
                         PGUUID(as_uuid=True),
                     ),
+                    *(
+                        literal(value, version_table.c[name].type)
+                        for name, value in change.items()
+                    ),
                 ).where(ChatArtifactVersion.artifact_id == locked.id),
             )
             .returning(ChatArtifactVersion.version, ChatArtifactVersion.title)
         ).one()
-        if on_behalf is not None and on_behalf.change is not None:
-            # The commit that runs this listener flushes the row.
-            add_file_change(
-                db_session,
-                file_id=locked.id,
-                version=version.version,
-                chat_session_id=on_behalf.chat_session_id,
-                change=on_behalf.change,
-            )
         copy_of_save = None if on_behalf is None else on_behalf.copy_of_save
         if (
             on_behalf is not None
