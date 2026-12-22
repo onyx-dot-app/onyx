@@ -9445,6 +9445,10 @@
           "title": "Connectez un moteur de recherche pour configurer la recherche web."
         },
         "description": "API de moteur de recherche externe utilisée pour les URL, les extraits et les métadonnées des résultats web.",
+        "googlePseShutdown": {
+          "description": "Google met fin à l’API utilisée par Google PSE. Connectez un autre moteur de recherche et définissez-le par défaut. Serper renvoie également des résultats Google.",
+          "title": "Google PSE cesse de fonctionner le 1er janvier 2027"
+        },
         "selectPrompt": {
           "title": "Sélectionnez un moteur de recherche pour activer la recherche web."
         },
