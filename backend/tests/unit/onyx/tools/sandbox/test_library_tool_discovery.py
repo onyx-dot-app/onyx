@@ -2,6 +2,7 @@
 model that did not find them saved a memory note and said that it was in
 the Library."""
 
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -85,7 +86,7 @@ def test_the_group_line_names_the_library() -> None:
 
 
 @pytest.mark.parametrize("family", [ToolFamily.CLAUDE, ToolFamily.OPENAI])
-def test_the_run_tool_lists_create_and_edit(family: ToolFamily) -> None:
+def test_the_run_tool_lists_edit(family: ToolFamily) -> None:
     """The same in every turn, so the run tool's description keeps the
     prompt cache. The others stay deferred, also the artifact tool."""
     tools = _tools(family)
@@ -95,11 +96,21 @@ def test_the_run_tool_lists_create_and_edit(family: ToolFamily) -> None:
         if isinstance(tool, _LibraryTool)
         and tool.code_mode_exposure is CodeModeExposure.IMMEDIATE
     }
-    assert listed == {
-        LibraryCreateLibraryFileTool,
-        LibraryEditTool,
-    } & {type(tool) for tool in tools}
-    assert "library__create_library_file" in _stubs(ToolFamily.OPENAI).listed_text
+    assert listed == {LibraryEditTool}
+    assert "library__edit" in _stubs(family).listed_text
+
+
+def test_publish_is_a_tool_beside_the_other_library_tools() -> None:
+    """With publish only in programs, a model that had made a deck in the VM
+    looked for a way to give it to the user among library_list, library_read
+    and library_write: it polled library_list and wrote placeholder
+    documents, and the deck did not reach the user."""
+    offered, _ = with_code_mode(
+        _tools(ToolFamily.OPENAI), CODE_MODE_SHAPES[ToolFamily.OPENAI]
+    )
+    assert LibraryCreateLibraryFileTool.NAME in {tool.name for tool in offered}
+    [code_tool] = [tool for tool in offered if isinstance(tool, CodeModeTool)]
+    assert "create_library_file" not in code_tool.functions.stubs.listed_text
 
 
 @pytest.mark.parametrize("family", [ToolFamily.CLAUDE, ToolFamily.OPENAI])
@@ -139,3 +150,45 @@ def test_the_memory_tool_says_that_its_files_are_not_library_files(
 ) -> None:
     assert "not files in the user's Library" in description
     assert "publish or write a file" in description
+
+
+@pytest.mark.parametrize("family", [ToolFamily.CLAUDE, ToolFamily.OPENAI])
+def test_a_tool_beside_the_run_tool_names_functions_as_programs_call_them(
+    family: ToolFamily,
+) -> None:
+    """The publish tool said "write the file with exec_command", and
+    library_write said "use library_edit": neither is a tool of the turn,
+    only `tools.<name>` in a program."""
+    offered, _ = with_code_mode(_tools(family), CODE_MODE_SHAPES[family])
+    [code_tool] = [tool for tool in offered if isinstance(tool, CodeModeTool)]
+    # Names such as `artifact` or `write` are also plain words.
+    called = {
+        name: called
+        for name, called in code_tool.functions.stubs.called_names.items()
+        if called != name and "_" in name
+    }
+    assert called
+    for tool in offered:
+        if isinstance(tool, CodeModeTool) or tool.name in called:
+            continue
+        description = tool.tool_definition().description
+        for name, called_name in called.items():
+            bare = re.sub(rf"{re.escape(called_name)}\b", "", description)
+            assert not re.search(rf"(?<![\w.]){re.escape(name)}\b", bare), (
+                tool.name,
+                name,
+            )
+
+
+def test_a_program_takes_turns_with_a_publish_of_the_same_step() -> None:
+    """A publish beside a program that writes the file runs after it, as it
+    did when both were calls of one program."""
+    offered, _ = with_code_mode(
+        _tools(ToolFamily.OPENAI), CODE_MODE_SHAPES[ToolFamily.OPENAI]
+    )
+    [code_tool] = [tool for tool in offered if isinstance(tool, CodeModeTool)]
+    [publish] = [
+        tool for tool in offered if isinstance(tool, LibraryCreateLibraryFileTool)
+    ]
+    assert publish.sequence_group is not None
+    assert code_tool.sequence_group == publish.sequence_group
