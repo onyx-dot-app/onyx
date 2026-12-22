@@ -23,7 +23,10 @@ import { pinAgents } from "@/lib/agents/svc";
 import type { ChatSession } from "@/app/app/types";
 import { useUser } from "@/providers/UserProvider";
 import type { UserResolution } from "@/providers/UserProvider";
-import { useAppPosition } from "@/lib/navigation/hooks";
+import {
+  subscribeNewSessionNavigation,
+  useAppPosition,
+} from "@/lib/navigation/hooks";
 import { useActiveProject } from "@/lib/projects/hooks";
 import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import { useSettings } from "@/lib/settings/hooks";
@@ -380,17 +383,24 @@ function resetNewChatChip(key?: string) {
 }
 
 /** A new chat's chip choice lasts while its page is open. The next visit to
- * the same URL starts from the URL's agent again, as the first visit did. */
+ * the same URL, or New Session on it, starts from the URL's agent again, as
+ * the first visit did. */
 export function useNewChatChipLifetime(key: string | null) {
   useEffect(() => {
     if (!key?.startsWith("new:")) return;
-    return () => resetNewChatChip(key);
+    const unsubscribe = subscribeNewSessionNavigation(() =>
+      resetNewChatChip(key)
+    );
+    return () => {
+      unsubscribe();
+      resetNewChatChip(key);
+    };
   }, [key]);
 }
 
-/** The composer's chip: the agent that answers the next messages in place of
- * the session's, until the user removes it. A bookmark (`?agentId=N`) starts
- * with N. `key` is null in a project and outside the chat pages (the
+/** The chat's chip: the agent that the user picked with `@`. It answers the
+ * next messages in place of the session's, until the user stops it from the
+ * chat title. A bookmark (`?agentId=N`) starts with N. `key` is null in a project and outside the chat pages (the
  * extension's new tab), which offer no agents. */
 export function useAgentChip(): {
   key: string | null;
@@ -431,8 +441,8 @@ export function useAgentChip(): {
 }
 
 /** The current agent: the chip's, else the session's. It answers the next
- * message. The new chat's greeting, the starter prompts, model, tools, `/`
- * menu and the sidebar's highlight follow it. */
+ * message. The new chat's greeting, the chat title, the starter prompts,
+ * model, tools, `/` menu and the sidebar's highlight follow it. */
 export function useActiveAgent(): MinimalAgent | undefined {
   const sessionAgent = useSessionAgent();
   return useAgentChip().agent ?? sessionAgent;

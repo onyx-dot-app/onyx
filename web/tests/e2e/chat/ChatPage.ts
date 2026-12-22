@@ -162,6 +162,18 @@ export class ChatPage {
     return this.page.getByTestId("agent-name-display");
   }
 
+  /** The agent crumb of the chat title: the agent that answers the next
+   * messages. */
+  get titleAgent(): Locator {
+    return this.page.getByTestId("chat-title-agent");
+  }
+
+  /** Stops the chat's `@` agent from the chat title, so Onyx answers again. */
+  async stopUsingAgent(): Promise<void> {
+    await this.titleAgent.click();
+    await this.page.getByRole("menuitem", { name: /^Stop Using / }).click();
+  }
+
   starterPrompt(text: string): Locator {
     return this.page.getByText(text, { exact: true });
   }

@@ -11808,6 +11808,11 @@
             "message": "Der Link konnte nicht kopiert werden."
           }
         }
+      },
+      "agentMenu": {
+        "label": "Agent",
+        "newChat": "Neuer Chat mit {agent}",
+        "stop": "{agent} nicht mehr verwenden"
       }
     },
     "banners": {
@@ -14140,8 +14145,8 @@
       "next": "Nächste Anfrage ({position} von {count})"
     },
     "agentHandoff": {
-      "noAccess": "Sie können diesen Agenten nicht verwenden. Entfernen Sie den Agenten-Chip oder bitten Sie den Eigentümer, ihn mit Ihnen zu teilen.",
-      "projectChat": "Ein Projekt-Chat kann keine Nachricht an einen Agenten senden. Entfernen Sie den Agenten-Chip, um Onyx zu fragen.",
+      "noAccess": "Sie können diesen Agenten nicht verwenden. Wählen Sie im Agentenmenü des Chat-Titels „Nicht mehr verwenden“ oder bitten Sie den Eigentümer, ihn mit Ihnen zu teilen.",
+      "projectChat": "Ein Projekt-Chat kann keine Nachricht an einen Agenten senden.",
       "oneAgent": "Eine Nachricht kann nur einen Agenten nennen."
     }
   },

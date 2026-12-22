@@ -172,10 +172,14 @@ jest.mock("@/lib/integrations/hooks", () => ({
     refresh: jest.fn(),
   }),
 }));
+let mockChipAgent: MinimalAgent | undefined;
 jest.mock("@/lib/agents/hooks", () => ({
   useActiveAgent: () => undefined,
   useSessionAgent: () => undefined,
-  useAgentChip: () => ({ key: "new:null", agent: undefined }),
+  useAgentChip: () => ({
+    key: mockChatId ?? "new:null",
+    agent: mockChipAgent,
+  }),
   useAgents: () => ({ agents: [] }),
   setAgentChip: jest.fn(),
 }));
@@ -294,6 +298,7 @@ beforeEach(() => {
   mockProjectsContext.currentMessageFiles = [];
   mockProjectsContext.setCurrentMessageFiles.mockClear();
   mockChatId = null;
+  mockChipAgent = undefined;
   mockSettings = { appName: "Onyx" };
   mockHandoff = NO_HANDOFF;
 });
@@ -308,6 +313,18 @@ test("a large paste becomes a tile when the preference is not set", async () => 
     .getByRole("textbox")
     .querySelector<HTMLElement>("[data-rich-tile]");
   expect(tile).toHaveAttribute("data-text", large);
+});
+
+test.each([
+  ["an empty chat", null],
+  ["a chat with messages", "chat-a"],
+])("%s shows no agent pill in the composer", (_name, chatId) => {
+  mockChatId = chatId;
+  mockChipAgent = { ...agent, id: 5, name: "Budget" };
+  render(<Composer />);
+
+  expect(screen.getByRole("textbox")).toBeInTheDocument();
+  expect(screen.queryByText("Budget")).not.toBeInTheDocument();
 });
 
 function projectFile(id: string): ProjectFile {

@@ -1,5 +1,5 @@
 // An `@` pick hands the next messages to an agent in the same chat, until the
-// user removes the chip.
+// user stops it from the chat title.
 import { test, expect, type Browser } from "@tests/e2e/fixtures/base";
 import type { Page } from "@playwright/test";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
@@ -43,36 +43,47 @@ test.describe("Agent handoff with @", () => {
     await context.close();
   });
 
-  test("an @ pick answers follow-ups until the chip is removed", async ({
+  test("an @ pick answers follow-ups until the user stops it", async ({
     page,
   }) => {
     const chat = new ChatPage(page);
-    const chip = chat.inputBar.agentChip;
     await chat.goto();
     await chat.inputBar.pickAgent("e2e", agentId);
 
-    await expect(chip).toContainText(agentName);
+    // The greeting names the picked agent, as a bookmark does.
+    await expect(chat.agentWelcome).toContainText(agentName);
     await expect(chat.starterPrompt(STARTER)).toBeVisible();
-    // An `@` pick keeps the chat's welcome screen; only a bookmark shows the
-    // agent's.
-    await expect(chat.onyxWelcome).toBeVisible();
     await chat.inputBar.expectNoText("@e2e");
 
     expect(await sentAgent(page, "first question")).toBe(agentId);
+    await expect(chat.titleAgent).toContainText(agentName);
     // A reloaded chat starts with the agent of its latest question.
     await page.reload();
-    await expect(chip).toContainText(agentName);
+    await expect(chat.titleAgent).toContainText(agentName);
     expect(await sentAgent(page, "follow-up question")).toBe(agentId);
-    await chat.inputBar.removeAgentChip();
+    await chat.stopUsingAgent();
+    await expect(chat.titleAgent).toBeHidden();
     expect(await sentAgent(page, "question for Onyx")).toBeUndefined();
 
     await page.reload();
+    await expect(chat.titleAgent).toBeHidden();
     await expect(chat.answerAgent(1)).toContainText(agentName);
     await expect(chat.aiMessage(2)).toBeVisible();
     await expect(chat.answerAgent(2)).toBeHidden();
   });
 
-  test("/app?agentId=N opens an Onyx chat with agent N in the chip", async ({
+  test("New Session after an @ pick opens an Onyx chat", async ({ page }) => {
+    const chat = new ChatPage(page);
+    await chat.goto();
+    await chat.inputBar.pickAgent("e2e", agentId);
+    await expect(chat.agentWelcome).toContainText(agentName);
+
+    await page.getByTestId("AppSidebar/new-session").click();
+    await expect(chat.onyxWelcome).toBeVisible();
+    await expect(chat.agentWelcome).toBeHidden();
+  });
+
+  test("/app?agentId=N opens an Onyx chat that agent N answers", async ({
     page,
   }) => {
     const chat = new ChatPage(page);

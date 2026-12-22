@@ -56,7 +56,6 @@ import {
 } from "@/lib/agents/hooks";
 import { getLatestMessageChain } from "@/app/app/services/messageTree";
 import { DEFAULT_AGENT_ID } from "@/lib/constants";
-import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import type { CaretText } from "@/lib/contentEditable";
 import {
   AGENT_TRIGGER,
@@ -115,7 +114,6 @@ import {
   SelectButton,
   ShadowDiv,
   Spacer,
-  Tag,
   Text,
 } from "@opal/components";
 import { useQueryController } from "@/providers/QueryControllerProvider";
@@ -493,14 +491,15 @@ const AppInputBar = React.memo(function AppInputBar({
   const appMode = state.phase === "idle" ? state.appMode : undefined;
   const isSearchMode = (isNewSession && appMode === "search") || isSearchActive;
 
-  // The `@` menu sets the chip: the agent that answers the next messages.
+  // The `@` menu sets the chip: the agent that answers the next messages. The
+  // greeting or the chat title shows it, not the composer.
   const { key: chipKey, agent: chipAgent } = useAgentChip();
   const sessionAgent = useSessionAgent();
   const { agents } = useAgents();
   // An edit names its question's agent, so it offers no other.
   const agentsOffered =
     chipKey !== null && !incognitoEnabled && !isSearchMode && !editing;
-  const shownChipAgent = agentsOffered ? chipAgent : undefined;
+  const sentChipAgent = agentsOffered ? chipAgent : undefined;
   const agentEntries = useMemo(
     (): PickerSections => ({
       skills: [],
@@ -1099,7 +1098,7 @@ const AppInputBar = React.memo(function AppInputBar({
     if (delivery === "interrupt") stopTTS({ manual: true });
     clearMessage();
     clearChatDraft();
-    const agentId = shownChipAgent?.id;
+    const agentId = sentChipAgent?.id;
     const lastQuestion = messageTree
       ? getLatestMessageChain(messageTree).findLast(
           (message) => message.type === "user"
@@ -1704,28 +1703,12 @@ const AppInputBar = React.memo(function AppInputBar({
               </div>
             </div>
 
-            {shownChipAgent && (
-              <div className="flex flex-row ps-2 pt-2" data-testid="agent-chip">
-                <Tag
-                  icon={({ size }) => (
-                    <AgentAvatar agent={shownChipAgent} size={size} />
-                  )}
-                  title={shownChipAgent.name}
-                  truncate
-                  onRemove={() => {
-                    setAgentChip(chipKey, null);
-                    inputRef.current?.focus();
-                  }}
-                />
-              </div>
-            )}
-
             <div
               className={cn(
                 "flex flex-row items-center w-full overflow-hidden",
                 // The scroll shadow of the input is a rectangle. At the top of
                 // the bar, the row has the bar's corners.
-                !showFiles && !shownChipAgent && "rounded-t-16"
+                !showFiles && "rounded-t-16"
               )}
             >
               {/* The padding scrolls with the text, so a long message runs to
