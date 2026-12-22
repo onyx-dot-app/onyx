@@ -167,7 +167,11 @@ from onyx.db.chat_subagents import (
     load_session_agent_metadata,
     selected_agent_message_ids,
 )
-from onyx.db.engine.sql_engine import get_session, get_session_with_current_tenant
+from onyx.db.engine.sql_engine import (
+    get_session,
+    get_session_with_current_tenant,
+    read_snapshot,
+)
 from onyx.db.enums import (
     ApprovalDecidedVia,
     ApprovalDecision,
@@ -656,84 +660,85 @@ def get_chat_session(
         logger.exception(
             "An error occurred while checking if the chat session is processing"
         )
-    version = approvals_version(db_session, session_id)
+    with read_snapshot(db_session):
+        version = approvals_version(db_session, session_id)
 
-    page_message_ids: set[int] | None = None
-    has_older_messages = False
-    if limit is not None:
-        # The latest page reaches back to every waiting card's reply, so a
-        # client that loads only that page shows every waiting card.
-        page_message_ids, has_older_messages = get_chat_message_page_ids(
+        page_message_ids: set[int] | None = None
+        has_older_messages = False
+        if limit is not None:
+            # The latest page reaches back to every waiting card's reply, so a
+            # client that loads only that page shows every waiting card.
+            page_message_ids, has_older_messages = get_chat_message_page_ids(
+                chat_session_id=session_id,
+                db_session=db_session,
+                limit=limit,
+                before_message_id=before_message_id,
+                waiting_reply_ids=waiting_approval_reply_ids(db_session, session_id)
+                if before_message_id is None
+                else (),
+            )
+        chat_message_details, replay_packet_lists = _session_messages_and_packets(
+            db_session, session_id, user_id, page_message_ids
+        )
+        if (
+            environment.LOCAL_SEEDING
+            and session_id.version == 5
+            and user_id is not None
+            and not is_shared
+        ):
+            add_example_steps(
+                session_id,
+                chat_session.time_created,
+                user_id,
+                chat_message_details,
+                replay_packet_lists,
+            )
+        # The client keeps the list from a latest-page load, and the shared view
+        # from its full load; an older page does not need it. Read after the
+        # replay, so the list holds every file that a replayed call published.
+        published_files = (
+            get_chat_published_files(session_id, db_session)
+            if before_message_id is None and (limit is not None or is_shared)
+            else None
+        )
+        if is_shared:
+            # A shared view shows no skills the owner picked on questions.
+            chat_message_details = [
+                detail.model_copy(update={"mentions": []})
+                for detail in chat_message_details
+            ]
+            replay_packet_lists = [
+                [_redact_shared_packet(packet) for packet in packets]
+                for packets in replay_packet_lists
+            ]
+
+        return ChatSessionDetailResponse(
             chat_session_id=session_id,
-            db_session=db_session,
-            limit=limit,
-            before_message_id=before_message_id,
-            waiting_reply_ids=waiting_approval_reply_ids(db_session, session_id)
-            if before_message_id is None
-            else (),
+            description=chat_session.description,
+            persona_id=chat_session.persona_id,
+            persona_name=chat_session.persona.name if chat_session.persona else None,
+            personal_icon_name=chat_session.persona.icon_name,
+            current_alternate_model=chat_session.current_alternate_model,
+            messages=chat_message_details,
+            time_created=chat_session.time_created,
+            shared_status=chat_session.shared_status,
+            current_temperature_override=chat_session.temperature_override,
+            current_reasoning_effort_override=chat_session.reasoning_effort_override,
+            deleted=chat_session.deleted,
+            owner_name=chat_session.user.personal_name if chat_session.user else None,
+            # Packets are now directly serialized as Packet Pydantic models
+            packets=replay_packet_lists,
+            current_stream=current_stream,
+            approvals_version=version,
+            is_processing=is_processing,
+            incognito=chat_session.incognito_record_mode is not None,
+            has_older_messages=has_older_messages,
+            published_files=published_files,
+            # Only the owner's composer reads the options; a shared view shows none.
+            tool_options=chat_session.tool_options
+            if user_id is not None and chat_session.user_id == user_id
+            else None,
         )
-    chat_message_details, replay_packet_lists = _session_messages_and_packets(
-        db_session, session_id, user_id, page_message_ids
-    )
-    if (
-        environment.LOCAL_SEEDING
-        and session_id.version == 5
-        and user_id is not None
-        and not is_shared
-    ):
-        add_example_steps(
-            session_id,
-            chat_session.time_created,
-            user_id,
-            chat_message_details,
-            replay_packet_lists,
-        )
-    # The client keeps the list from a latest-page load, and the shared view
-    # from its full load; an older page does not need it. Read after the
-    # replay, so the list holds every file that a replayed call published.
-    published_files = (
-        get_chat_published_files(session_id, db_session)
-        if before_message_id is None and (limit is not None or is_shared)
-        else None
-    )
-    if is_shared:
-        # A shared view shows no skills the owner picked on questions.
-        chat_message_details = [
-            detail.model_copy(update={"mentions": []})
-            for detail in chat_message_details
-        ]
-        replay_packet_lists = [
-            [_redact_shared_packet(packet) for packet in packets]
-            for packets in replay_packet_lists
-        ]
-
-    return ChatSessionDetailResponse(
-        chat_session_id=session_id,
-        description=chat_session.description,
-        persona_id=chat_session.persona_id,
-        persona_name=chat_session.persona.name if chat_session.persona else None,
-        personal_icon_name=chat_session.persona.icon_name,
-        current_alternate_model=chat_session.current_alternate_model,
-        messages=chat_message_details,
-        time_created=chat_session.time_created,
-        shared_status=chat_session.shared_status,
-        current_temperature_override=chat_session.temperature_override,
-        current_reasoning_effort_override=chat_session.reasoning_effort_override,
-        deleted=chat_session.deleted,
-        owner_name=chat_session.user.personal_name if chat_session.user else None,
-        # Packets are now directly serialized as Packet Pydantic models
-        packets=replay_packet_lists,
-        current_stream=current_stream,
-        approvals_version=version,
-        is_processing=is_processing,
-        incognito=chat_session.incognito_record_mode is not None,
-        has_older_messages=has_older_messages,
-        published_files=published_files,
-        # Only the owner's composer reads the options; a shared view shows none.
-        tool_options=chat_session.tool_options
-        if user_id is not None and chat_session.user_id == user_id
-        else None,
-    )
 
 
 @router.post("/create-chat-session", tags=PUBLIC_API_TAGS)
@@ -1930,7 +1935,9 @@ def _session_messages_and_packets(
     root_session_id: UUID | None = None,
 ) -> tuple[list[ChatMessageDetail], list[list[Packet]]]:
     """A session's messages and each response's replay packets. The caller
-    checked access to the session. With `root_session_id`, the session is one
+    checked access to the session and opened a `read_snapshot`: a running
+    response saves its steps and tool results together, and the replay rejects a
+    result that has no step. With `root_session_id`, the session is one
     of that chat's subagents: its approvals live under the root, and its ended
     responses get the stop packet that a root's replay carries."""
     agent_session = root_session_id is not None
@@ -2137,13 +2144,14 @@ def get_chat_subagent_history(
             if live_id is not None
             else None
         )
-        messages, packets = _session_messages_and_packets(
-            db_session,
-            agent_id,
-            user.id,
-            message_ids=selected_agent_message_ids(db_session, branch, agent_id),
-            root_session_id=session_id,
-        )
+        with read_snapshot(db_session):
+            messages, packets = _session_messages_and_packets(
+                db_session,
+                agent_id,
+                user.id,
+                message_ids=selected_agent_message_ids(db_session, branch, agent_id),
+                root_session_id=session_id,
+            )
     if is_shared:
         messages = [detail.model_copy(update={"mentions": []}) for detail in messages]
         packets = [
