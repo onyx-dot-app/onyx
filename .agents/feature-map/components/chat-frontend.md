@@ -1208,20 +1208,29 @@ cites or a question holds: the `openDocument` action adds it to `tabs` at
 the end, as a file tab is, keeping only the document's ID, name and
 `file_id`.
 A draft tab (`ChatDraftTab`, `draft:<id>`) shows a document that the model
-writes with `library_write` while its text streams: the publish card
-(`lib/timeline/chat/renderers/sandbox/PublishFilesToolRenderer.tsx`) collects the call's
-`library_write` argument deltas (routed to it by
-`lib/timeline/chat/message/messageComponents/renderMessageComponent.tsx:isPublishFilesToolPacket`;
+writes with `library_write` while its text streams. A live turn's files come to the
+panel through `lib/timeline/chat/renderers/sandbox/TurnFilesInPanel.tsx`, which
+`AgentMessage` mounts once per message with the message's `toolGroups`: one renderless
+`PublishCallInPanel` per publish or `library_write` call, nested program calls included
+(picked by
+`lib/timeline/chat/message/messageComponents/renderMessageComponent.tsx:isPublishFilesToolPacket`).
+It follows the packets, not the timeline's cards, because a run that grows past
+`MAX_HOISTED_STEPS` folds its run card and unmounts the step cards; when the panel
+logic lived in the publish card, a deck turn's file never opened.
 `lib/chat/documentDrafts.ts:readPublishCall` reads only the packets that are new since the
-last read), and `lib/chat/documentDrafts.ts:useDocumentDraftInPanel` keeps the text in
+last read, and `lib/chat/documentDrafts.ts:useDocumentDraftInPanel` keeps the text in
 `lib/chat/documentDrafts.ts` (a store outside the chat store, read with
 `lib/chat/hooks.ts:useDocumentDraft`) and opens the tab once through
-`PublishedFilesPanel.showDraft` (`openDraft`); only a live call does, not a
-saved chat. When the call ends, `settleDraft` puts the saved file's tab in the
-draft's place (or drops the draft when that file's tab is open); a call that saved
-no file (no new version, a failure or a Stop) closes the draft's tab. The text goes
-only when the call ends: a card that unmounts (a folded timeline) leaves it, and a card
-that mounts again continues it and settles a call that ended meanwhile. Draft tabs are
+`PublishedFilesPanel.showDraft` (`openDraft`); a publish opens its saved file when it
+ends. Only a live call does, not a saved chat or a replay. Only the turn's first file
+(by chat and message node) opens the panel and takes focus; later files add their
+tabs with `background` (`showDraft` with `focus: false`, or `addFile`), so the panel
+does not jump and a panel the user closed stays closed. When the call ends,
+`settleDraft` puts the saved file's tab in the draft's place (or drops the draft when
+that file's tab is open); a call that saved no file (no new version, a failure or a
+Stop) closes the draft's tab. The text goes only when the call ends: a message that
+unmounts leaves it, and one that mounts again continues it and settles a call that
+ended meanwhile. Draft tabs are
 not stored. `sections/chat/PublishedFileViews.tsx:DocumentDraftPreview` previews the
 text with `lib/filePreview/loadChatFilePreview.ts:textFilePreview`.
 `ChatRightPanel` shows the file and document tabs with one

@@ -137,7 +137,7 @@ function isApplyPatchToolPacket(packet: Packet) {
   );
 }
 
-function isPublishFilesToolPacket(packet: Packet) {
+export function isPublishFilesToolPacket(packet: Packet) {
   return (
     packet.obj.type === PacketType.PUBLISH_FILES_START ||
     // A document's text streams before its start packet

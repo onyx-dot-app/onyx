@@ -76,6 +76,7 @@ import {
 } from "@/lib/timeline/components/Response";
 import { useVoiceMode } from "@/providers/VoiceModeProvider";
 import { DocumentDraftMessageContext } from "@/lib/chat/documentDrafts";
+import { TurnFilesInPanel } from "@/lib/timeline/chat/renderers/sandbox/TurnFilesInPanel";
 import { getTextContent } from "@/app/app/services/packetUtils";
 import { removeThinkingTokens } from "@/app/app/services/thinkingTokens";
 import { useTranslations } from "next-intl";
@@ -706,6 +707,10 @@ const AgentMessage = React.memo(function AgentMessage({
 
   return (
     <DocumentDraftMessageContext.Provider value={nodeId}>
+      <TurnFilesInPanel
+        groups={toolGroups}
+        saved={stopPacketSeen || !!isReplay}
+      />
       <Hoverable.Root group="message">
         <div className="relative w-full" {...{ [GALLERY_ROOT_ATTR]: "" }}>
           <MessageNavigation
