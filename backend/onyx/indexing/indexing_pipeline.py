@@ -133,6 +133,7 @@ from onyx.utils.logger import setup_logger
 from onyx.utils.postgres_sanitization import sanitize_documents_for_postgres
 from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
 from onyx.utils.timing import log_function_time
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
@@ -796,11 +797,21 @@ def index_doc_batch_prepare(
         len(documents),
     )
 
-    upsert_document_by_connector_credential_pair(
+    new_row_ids = upsert_document_by_connector_credential_pair(
         db_session,
         index_attempt_metadata.connector_id,
         index_attempt_metadata.credential_id,
         document_ids,
+    )
+    # Personal index: a user pair that holds a document again (a re-grant)
+    # loses the REVOKED answer that would hide it for the rest of its TTL.
+    fetch_ee_implementation_or_noop(
+        "onyx.personal_index.revocation", "forget_revoked_answers_for_new_rows"
+    )(
+        db_session,
+        index_attempt_metadata.connector_id,
+        index_attempt_metadata.credential_id,
+        new_row_ids,
     )
 
     # Link hierarchy nodes to documents for sources where pages can be both

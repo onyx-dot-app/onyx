@@ -20,7 +20,7 @@ from sqlalchemy import event, text
 from sqlalchemy.orm import Session
 
 from onyx.background.celery.tasks.shared.tasks import (
-    _cleanup_documents,
+    cleanup_documents_for_cc_pair,
     document_batch_by_cc_pair_cleanup_task,
 )
 from onyx.cache.factory import get_cache_backend
@@ -642,7 +642,7 @@ def _cleanup_taking_over_its_lock(
             "onyx.background.celery.tasks.shared.tasks.get_default_document_index",
             return_value=document_index,
         ):
-            _cleanup_documents(
+            cleanup_documents_for_cc_pair(
                 task,
                 [doc_id],
                 connector_id,
