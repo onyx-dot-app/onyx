@@ -18,6 +18,7 @@ import {
   Button,
   Divider,
   ShadowDiv,
+  SidebarTab,
   Spacer,
   Badge,
   Tooltip,
@@ -997,20 +998,18 @@ function SidebarRail({ logo, footer, children, peekKey }: SidebarRailProps) {
           className="opal-sidebar-rail__fold-button"
           style={{ height: SIDEBAR_LOGO_HEIGHT_PX }}
         >
-          <Button
+          <SidebarTab
+            folded
             icon={SvgSidebar}
-            prominence="tertiary"
-            aria-label={foldLabel}
-            tooltip={foldLabel}
-            tooltipSide="end"
-            size="md"
             onClick={() => {
               if (!peekOnly) setFolded((prev) => !prev);
               else if (!folded) setFolded(true);
               else if (shown) railPeek.dismiss();
               else if (peekKey !== undefined) railPeek.open(peekKey);
             }}
-          />
+          >
+            {foldLabel}
+          </SidebarTab>
         </div>
       </div>
       <div className="opal-sidebar-rail__tabs">{children}</div>
