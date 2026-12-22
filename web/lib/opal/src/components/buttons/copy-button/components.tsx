@@ -58,7 +58,10 @@ export function CopyButton({
   const copyTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const strings = useOpalStrings();
 
-  async function handleCopy() {
+  async function handleCopy(event: React.MouseEvent) {
+    // A copy button inside a clickable card or row copies; it does not also
+    // do what a click on its container does.
+    event.stopPropagation();
     try {
       const { text, html } = getCopyContent
         ? getCopyContent()

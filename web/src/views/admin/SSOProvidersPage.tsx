@@ -224,15 +224,7 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
           aria-label={provider.display_name}
           // Lets the search field find the first card to focus.
           data-sso-provider-card=""
-          onClick={(event) => {
-            // The controls inside the card do their own work.
-            if (
-              event.target instanceof Element &&
-              event.target.closest("[data-sso-card-actions]")
-            )
-              return;
-            editModal.toggle(true);
-          }}
+          onClick={() => editModal.toggle(true)}
         >
           <ContentAction
             font="main-ui-action"
@@ -242,7 +234,6 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
             // The copy button is beside the URI that it copies.
             description={richNodes(
               <Section
-                data-sso-card-actions=""
                 flexDirection="row"
                 justifyContent="start"
                 width="fit"
@@ -263,13 +254,7 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
             titleMaxLines={1}
             padding={2}
             rightChildren={
-              <Section
-                data-sso-card-actions=""
-                width="fit"
-                height="fit"
-                alignItems="end"
-                gap={0}
-              >
+              <Section width="fit" height="fit" alignItems="end" gap={0}>
                 <Section
                   // In line with the title, 0.5rem inside the card.
                   flexDirection="row"
@@ -280,6 +265,7 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
                   <InputSwitch
                     checked={savingEnabled ?? provider.enabled}
                     loading={savingEnabled !== null}
+                    onClick={(event) => event.stopPropagation()}
                     onCheckedChange={(enabled) => {
                       void handleEnabledChange(enabled);
                     }}
@@ -301,7 +287,10 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
                       prominence="tertiary"
                       tooltip={t("deleteProvider.tooltip")}
                       disabled={isPending}
-                      onClick={() => deleteModal.toggle(true)}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        deleteModal.toggle(true);
+                      }}
                     />
                   </Hoverable.Item>
                   <Button
@@ -312,7 +301,10 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
                     tabIndex={-1}
                     tooltip={t("editProvider.tooltip")}
                     disabled={isPending}
-                    onClick={() => editModal.toggle(true)}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      editModal.toggle(true);
+                    }}
                   />
                 </Section>
               </Section>

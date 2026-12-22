@@ -42,9 +42,10 @@
   background-color: var(--action-selection-04);
 }
 
-/* Loading has the disabled track, but the switch still takes a click. */
+/* Loading has the disabled track, but the switch still takes a click, so
+   it keeps the pointer cursor that the disabled classes replace. */
 .switch-loading {
-  cursor: progress !important;
+  cursor: pointer !important;
 }
 
 .switch-thumb {

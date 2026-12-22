@@ -40,6 +40,8 @@ import { CopyButton } from "@opal/components";
 
 All other `Button` props (except `icon`, `onClick`, `rightIcon`) are forwarded.
 
+The click does not reach the button's ancestors, so a copy button inside a clickable card or row does not also trigger it.
+
 ## Notes
 
 - Uses `navigator.clipboard` when available, falls back to `copy-to-clipboard` package.
