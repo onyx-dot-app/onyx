@@ -70,6 +70,8 @@ def create_chat_session_from_request(
     chat_session_request: ChatSessionCreationRequest,
     user: User,
     db_session: Session,
+    onyxbot_flow: bool = False,
+    slack_thread_id: str | None = None,
 ) -> ChatSession:
     """Create a chat session from a ChatSessionCreationRequest.
 
@@ -82,6 +84,9 @@ def create_chat_session_from_request(
             handle that case. A real User is required so the persona access check
             always runs — do not introduce a None-tolerant caller.
         db_session: The database session
+        onyxbot_flow: Set by the Slack bot. Keeps the session out of the
+            web chat history.
+        slack_thread_id: The Slack thread that the session continues.
 
     Returns:
         The newly created ChatSession
@@ -140,6 +145,8 @@ def create_chat_session_from_request(
         user_id=user.id,
         persona_id=chat_session_request.persona_id,
         project_id=chat_session_request.project_id,
+        onyxbot_flow=onyxbot_flow,
+        slack_thread_id=slack_thread_id,
         incognito_record_mode=incognito_mode,
         session_id=(
             chat_session_request.incognito_session_id if incognito_mode else None

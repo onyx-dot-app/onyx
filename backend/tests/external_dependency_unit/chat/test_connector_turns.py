@@ -1062,13 +1062,13 @@ def test_browser_switch_stream_replay_and_follow_up(
             get_llm_for_persona=Mock(return_value=llm),
         ),
         patch.multiple(
-            "onyx.server.query_and_chat.chat_backend",
+            "onyx.server.query_and_chat.question_answers",
             connected_installations=Mock(return_value=[object()]),
             load_browser_enabled=Mock(return_value=True),
             sandbox_tools_available=Mock(return_value=True),
             browser_tools_available=Mock(return_value=True),
         ),
-        patch("onyx.server.query_and_chat.chat_backend.end_grant") as stop,
+        patch("onyx.server.query_and_chat.question_answers.end_grant") as stop,
         patch("onyx.chat.agent.CODE_MODE_ENABLED", True),
         patch.object(
             execution.SandboxBrowser, "call", return_value={"tabs": []}

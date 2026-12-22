@@ -760,13 +760,17 @@ def prepare_chat_turn(
             # Only the chat's owner gets it: the session directory and the
             # published files belong to the owner's chat (a chat without an
             # owner, which any user can open, gets none).
+            # A resumed turn has no origin, so a bot session marks it.
+            bot_turn = new_msg_req.origin in (
+                MessageOrigin.SLACKBOT,
+                MessageOrigin.DISCORDBOT,
+            ) or (resumed_response_id is not None and chat_session.onyxbot_flow)
             owned_turn = (
                 selected_models[0][0].config.supports_tools
                 and not user.is_anonymous
                 and not search_only
                 and chat_session.user_id == user.id
-                and new_msg_req.origin
-                not in (MessageOrigin.SLACKBOT, MessageOrigin.DISCORDBOT)
+                and not bot_turn
                 and chat_session.incognito_record_mode is None
                 and len(selected_models) == 1
             )
@@ -944,9 +948,18 @@ def prepare_chat_turn(
             # Its run parks while it waits. An
             # agent host runs no root; a resumed root gets the tool when its
             # saved step declared it (restoration.py:restore_chat_agent).
+            # Of the bots, only Slack shows questions, and a Slack turn as the
+            # anonymous user has no one to answer them.
             question_tool = (
                 approval_mode == ApprovalMode.INTERACTIVE
                 and not search_only
+                and (
+                    not bot_turn
+                    or (
+                        new_msg_req.origin == MessageOrigin.SLACKBOT
+                        and not user.is_anonymous
+                    )
+                )
                 and not agent_host
                 and len(selected_models) == 1
             )

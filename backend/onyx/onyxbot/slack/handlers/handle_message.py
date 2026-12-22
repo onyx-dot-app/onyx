@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.users import verify_email_domain, verify_email_is_invited
 from onyx.configs.onyxbot_configs import (
+    ONYX_BOT_AGENT_THREADS,
     ONYX_BOT_FEEDBACK_REMINDER,
     ONYX_BOT_REACT_EMOJI,
 )
@@ -18,6 +19,7 @@ from onyx.db.users import add_slack_user_if_not_exists, get_user_by_email
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.onyxbot.slack.blocks import get_feedback_reminder_blocks
+from onyx.onyxbot.slack.handlers.handle_legacy_answer import handle_legacy_answer
 from onyx.onyxbot.slack.handlers.handle_regular_answer import handle_regular_answer
 from onyx.onyxbot.slack.handlers.handle_standard_answers import handle_standard_answers
 from onyx.onyxbot.slack.models import SlackMessageInfo
@@ -61,6 +63,8 @@ def send_msg_ack_to_user(details: SlackMessageInfo, client: WebClient) -> None:
         )
         return
 
+    if ONYX_BOT_AGENT_THREADS:
+        return
     update_emote_react(
         emoji=ONYX_BOT_REACT_EMOJI,
         channel=details.channel_to_respond,
@@ -156,7 +160,8 @@ def handle_message(
     message_info: SlackMessageInfo,
     slack_channel_config: SlackChannelConfig,
     client: WebClient,
-    feedback_reminder_id: str | None,
+    feedback_reminder_id: str | None = None,
+    skip_standard_answers: bool = False,
 ) -> bool:
     """Potentially respond to the user message depending on filters and if an answer was generated
 
@@ -180,6 +185,18 @@ def handle_message(
         if slack_channel_config and slack_channel_config.channel_config
         else None
     )
+
+    if (
+        message_info.is_thread_follow_up
+        and channel_conf is not None
+        and (
+            channel_conf.get("require_tag_in_threads")
+            or channel_conf.get("is_ephemeral")
+        )
+    ):
+        logger.info("Skipping message: thread follow-ups need a tag in this channel")
+        return False
+    skip_question_filters = bypass_filters or message_info.is_thread_follow_up
 
     allowed_user_ids, missing_allowlist_entries = _resolve_allowlist_user_ids(
         channel_conf, client
@@ -214,7 +231,7 @@ def handle_message(
     respond_tag_only = False
 
     if channel_conf:
-        if not bypass_filters and "answer_filters" in channel_conf:
+        if not skip_question_filters and "answer_filters" in channel_conf:
             if (
                 "questionmark_prefilter" in channel_conf["answer_filters"]
                 and "?" not in messages[-1].message
@@ -238,14 +255,12 @@ def handle_message(
         return False
 
     # If bot should only respond to tags and is not tagged nor in a DM, skip message
-    if respond_tag_only and not bypass_filters and not is_bot_dm:
+    if respond_tag_only and not skip_question_filters and not is_bot_dm:
         logger.info("Skipping message: OnyxBot only responds to tags in this channel")
         return False
 
     send_to: list[str] | None = allowed_user_ids
 
-    # If configured to respond to team members only, then cannot be used with a /OnyxBot command
-    # which would just respond to the sender
     if send_to and is_slash_command:
         if sender_id:
             respond_in_thread_or_channel(
@@ -255,6 +270,7 @@ def handle_message(
                 text="The OnyxBot slash command is not enabled for this channel",
                 thread_ts=None,
             )
+        return False
 
     try:
         send_msg_ack_to_user(message_info, client)
@@ -450,7 +466,7 @@ def handle_message(
 
     # first check if we need to respond with a standard answer
     # standard answers should be published in a thread
-    used_standard_answer = handle_standard_answers(
+    used_standard_answer = not skip_standard_answers and handle_standard_answers(
         message_info=message_info,
         receiver_ids=send_to,
         slack_channel_config=slack_channel_config,
@@ -460,13 +476,21 @@ def handle_message(
     if used_standard_answer:
         return False
 
-    issue_with_regular_answer = handle_regular_answer(
+    if not ONYX_BOT_AGENT_THREADS:
+        return handle_legacy_answer(
+            message_info=message_info,
+            slack_channel_config=slack_channel_config,
+            receiver_ids=send_to,
+            client=client,
+            channel=channel,
+            logger=logger,
+            feedback_reminder_id=feedback_reminder_id,
+        )
+    return handle_regular_answer(
         message_info=message_info,
         slack_channel_config=slack_channel_config,
         receiver_ids=send_to,
         client=client,
         channel=channel,
         logger=logger,
-        feedback_reminder_id=feedback_reminder_id,
     )
-    return issue_with_regular_answer

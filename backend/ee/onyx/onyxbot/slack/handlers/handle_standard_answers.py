@@ -7,7 +7,7 @@ from ee.onyx.db.standard_answer import (
     find_matching_standard_answers,
 )
 from onyx.configs.constants import MessageType
-from onyx.configs.onyxbot_configs import ONYX_BOT_REACT_EMOJI
+from onyx.configs.onyxbot_configs import ONYX_BOT_AGENT_THREADS, ONYX_BOT_REACT_EMOJI
 from onyx.db.chat import (
     create_chat_session,
     create_new_chat_message,
@@ -196,13 +196,14 @@ def _handle_standard_answers(
     if answer_message is None:
         return False
 
-    update_emote_react(
-        emoji=ONYX_BOT_REACT_EMOJI,
-        channel=message_info.channel_to_respond,
-        message_ts=message_info.msg_to_respond,
-        remove=True,
-        client=client,
-    )
+    if not ONYX_BOT_AGENT_THREADS:
+        update_emote_react(
+            emoji=ONYX_BOT_REACT_EMOJI,
+            channel=message_info.channel_to_respond,
+            message_ts=message_info.msg_to_respond,
+            remove=True,
+            client=client,
+        )
 
     restate_question_blocks = get_restate_blocks(
         msg=query_msg.message,

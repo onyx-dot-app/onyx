@@ -26,6 +26,7 @@ other call asks, or is refused in a run with no approver. A usage-only
 incognito run has no store and saves nothing (`StorelessAutoApprovals`).
 """
 
+from typing import Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, JsonValue
@@ -52,8 +53,10 @@ from onyx.chat.models import (
 from onyx.chat.response import tool_arguments_for_display
 from onyx.chat.tool_questions import unanswerable_form_result
 from onyx.db.approval_request import (
+    approval_scope,
     create_approval_request__no_commit,
     lock_session_grants__no_commit,
+    record_approval_decision__no_commit,
 )
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision
@@ -62,6 +65,9 @@ from onyx.db.integration_policy import (
     get_session_granted_actions,
     get_session_granted_builtin_actions,
 )
+from onyx.db.models import ApprovalRequest
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import EffectivePolicy
 from onyx.integrations.policy import (
     ApprovalRecheck,
@@ -70,6 +76,8 @@ from onyx.integrations.policy import (
     recheck_approval,
 )
 from onyx.llm.models import ToolCall, ToolResult
+from onyx.server.features.action_policies.models import ApprovalChoice
+from onyx.server.query_and_chat.command_approvals import saved_answer_or_conflict
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
     ToolApprovalDetails,
@@ -384,6 +392,52 @@ def action_now_blocked(
         recheck_approval(policies, action_ids, asked=action_ids)
         is ApprovalRecheck.BLOCKED
     )
+
+
+def decide_tool_approval__no_commit(
+    db_session: Session,
+    approval: ApprovalRequest,
+    choice: ApprovalChoice,
+    user_id: UUID,
+) -> tuple[
+    Literal[ApprovalDecision.APPROVED, ApprovalDecision.REJECTED],
+    ApprovalDecidedVia,
+]:
+    """Record `choice` on a request that the caller loaded for its owner. The
+    caller commits, then resumes the response with
+    `dispatch_pending_chat_messages`."""
+    if choice == ApprovalChoice.APPROVE_COMMAND:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, "A tool call has no command to approve for"
+        )
+    # An action that asks each time, or a call a plugin hook asked about,
+    # takes a chat approval as a single one.
+    if choice == ApprovalChoice.APPROVE_SESSION and (
+        approval.reason is not None
+        or action_always_asks(
+            db_session, approval.integration_action_id, approval.builtin_action
+        )
+    ):
+        choice = ApprovalChoice.APPROVE_ONCE
+    if approval.decision is None or choice.upgrades(
+        approval.decision, approval.decided_via
+    ):
+        record_approval_decision__no_commit(
+            db_session,
+            approval,
+            *choice.outcome(
+                blocked=action_now_blocked(
+                    db_session,
+                    scope=approval_scope(approval),
+                    user_id=user_id,
+                    chat_session_id=approval.chat_session_id,
+                )
+            ),
+        )
+    db_session.refresh(approval)
+    # A saved answer also comes from an earlier attempt, a session grant from
+    # another request, or a concurrent decision.
+    return saved_answer_or_conflict(choice, approval.decision, approval.decided_via)
 
 
 def disabled_result(display_name: str) -> ToolResult:

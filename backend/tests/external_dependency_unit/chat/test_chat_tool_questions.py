@@ -46,6 +46,7 @@ from onyx.server.query_and_chat.chat_backend import (
 )
 from onyx.server.query_and_chat.models import (
     ChatQuestionAnswersRequest,
+    MessageOrigin,
     QuestionAnswersResponse,
     SendMessageRequest,
 )
@@ -138,6 +139,7 @@ class QuestionTurns:
         *,
         models: list[LLMOverride] | None = None,
         approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
+        origin: MessageOrigin = MessageOrigin.UNSET,
     ) -> list[PacketObj]:
         """Send a message; returns the turn's packets."""
         monkeypatch.setattr("onyx.chat.execution.construct_tools", lambda **_kwargs: [])
@@ -146,7 +148,9 @@ class QuestionTurns:
             "onyx.chat.process_message.get_llm_for_persona", lambda **_kwargs: model
         )
         request = SendMessageRequest(
-            message="Email the team", chat_session_id=self.chat_session_id
+            message="Email the team",
+            chat_session_id=self.chat_session_id,
+            origin=origin,
         )
         return [
             packet.obj
@@ -254,6 +258,23 @@ def test_only_single_model_interactive_turns_offer_the_question_tool(
     assert asker.offered() == (
         approval_mode == ApprovalMode.INTERACTIVE and not multi_model
     )
+
+
+@pytest.mark.parametrize(
+    ("origin", "offered"),
+    [(MessageOrigin.SLACKBOT, True), (MessageOrigin.DISCORDBOT, False)],
+    ids=["slack", "discord"],
+)
+def test_only_slack_bot_turns_offer_the_question_tool(
+    turns: QuestionTurns,
+    monkeypatch: pytest.MonkeyPatch,
+    origin: MessageOrigin,
+    offered: bool,
+) -> None:
+    """Slack shows the questions as cards; Discord has no way to answer."""
+    asker = Asker(calls=0)
+    turns.start(monkeypatch, asker, origin=origin)
+    assert asker.offered() is offered
 
 
 def test_a_card_answer_must_answer_each_question_with_its_options(

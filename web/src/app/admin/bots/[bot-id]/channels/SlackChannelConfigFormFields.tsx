@@ -525,6 +525,11 @@ export function SlackChannelConfigFormFields({
                 tooltip={t("form.respondTagOnly.tooltip")}
               />
               <CheckboxField
+                name="require_tag_in_threads"
+                label={t("form.requireTagInThreads.label")}
+                tooltip={t("form.requireTagInThreads.tooltip")}
+              />
+              <CheckboxField
                 name="respond_to_bots"
                 label={t("form.respondToBots.label")}
                 tooltip={t("form.respondToBots.tooltip")}
