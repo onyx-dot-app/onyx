@@ -78,7 +78,7 @@ import {
   useOutputPanelWorkspace,
 } from "@/sections/output-panel/PanelResize";
 import { PanelUrlBar } from "@/sections/output-panel/PanelUrlBar";
-import { ChatSidePanel } from "@/sections/chat/ChatSidePanel";
+import { SidePanel } from "@/sections/side-panel/SidePanel";
 import {
   PublishedFilePreview,
   PublishedFilesGrid,
@@ -615,7 +615,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
       {closesForNewRequests && open && layout.narrow && (
         <CloseOnNewRequest key={sessionId ?? ""} dispatch={dispatch} />
       )}
-      <ChatSidePanel
+      <SidePanel
         open={open}
         onEscape={escape}
         // The page keeps the medium reserve while the panel is full, so a
@@ -864,7 +864,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
             />
           )}
         </aside>
-      </ChatSidePanel>
+      </SidePanel>
       {!open &&
         workspace.panelToggleSlot !== null &&
         createPortal(toggle, workspace.panelToggleSlot)}
