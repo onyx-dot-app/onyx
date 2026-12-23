@@ -358,6 +358,24 @@ type SiteGuard = {
   readonly ended: PromiseWithResolvers<void>;
 };
 
+
+/** A quoted tree value without its quotes and escapes. */
+const unquote = (text: string) => (/^"(?:[^"\\]|\\.)*"$/.test(text) ? text.slice(1, -1).replace(/\\(.)/g, "$1") : text);
+
+/** The names and text of a snapshot's page tree, without its header, roles, attributes and properties. */
+const pageTreeText = (snapshot: string) =>
+  snapshot
+    .slice(snapshot.indexOf("\n\n") + 2)
+    .split("\n")
+    .filter((line) => !/^\s*- \//.test(line))
+    .map((line) => {
+      // A line is "- role", an optional quoted name, [attributes], then ": text".
+      const rest = line.replace(/^\s*- [^\s:"]+/, "");
+      const parts = /^\s*("(?:[^"\\]|\\.)*")?(?:\s*\[[^\]]*\])*\s*(?::\s?(.*))?$/.exec(rest);
+      return parts ? `${unquote(parts[1] ?? "")} ${unquote(parts[2] ?? "")}` : rest;
+    })
+    .join("\n");
+
 export class BrowserService {
   private readonly context: BrowserContext;
   private readonly sessionsRoot: string;
@@ -1027,10 +1045,7 @@ export class BrowserService {
     const observe = optBoolean(params, "observe");
     const text = optString(params, "waitForText");
     const deadline = performance.now() + timeoutMs;
-    using outcome = method === "act" && text !== undefined &&
-      (params.action === "click" || (params.action === "press" && params.key === "Enter"))
-      ? new BrowserPage.OutcomeWatch() : undefined;
-    const result = await this.dispatch(chat, method, params, gate, timeoutMs, outcome);
+    const result = await this.dispatch(chat, method, params, gate, timeoutMs);
     if ((!observe && text === undefined) || !("tab" in result) || method === "snapshot") {
       gate.checked();
       return result;
@@ -1049,7 +1064,7 @@ export class BrowserService {
         const remaining = remainingMs(deadline);
         const reserve = Math.min(500, Math.floor(remaining / 5));
         try {
-          await this.dispatch(chat, "waitFor", { tab, text }, gate, remaining - reserve, outcome, false);
+          await this.dispatch(chat, "waitFor", { tab, text }, gate, remaining - reserve, false);
         } catch (error) {
           if (toOperationError(error).code !== "timeout") throw error;
           timedOut = true;
@@ -1057,15 +1072,10 @@ export class BrowserService {
       }
       assertTimeLeft(deadline);
       // The observation does not select its tab: another call can select a tab while the action waits.
-      const snapshot = await this.dispatch(chat, "snapshot", { tab }, gate, remainingMs(deadline), undefined, false);
+      const snapshot = await this.dispatch(chat, "snapshot", { tab }, gate, remainingMs(deadline), false);
       gate.checked();
-      // The text can appear after the wait's last read; the page tree is what the agent gets.
-      const page = "text" in snapshot ? String(snapshot.text) : "";
-      if (outcome?.changed && !page.slice(page.indexOf("\n\n") + 2).includes(text ?? "")) return {
-        ...completed, ...snapshot, observationStatus: "page_changed", expectedTextFound: false,
-        observationMessage: "The page changed before the expected text appeared. Check the snapshot. Use browser_wait_for to keep waiting without repeating the action.",
-      };
-      if (timedOut) return {
+      // A text wait reads innerText, which leaves out shadow roots; the page tree is what the agent gets.
+      if (timedOut && !pageTreeText("text" in snapshot ? String(snapshot.text) : "").includes(text ?? "")) return {
         ...completed, ...snapshot, observationStatus: "condition_timeout", expectedTextFound: false,
         observationError: "Action completed. The wait expired. Check the current page below before acting. Do not repeat a write to get confirmation.",
       };
@@ -1130,7 +1140,6 @@ export class BrowserService {
     params: Record<string, unknown>,
     gate: SiteGate,
     timeoutMs: number,
-    outcome?: BrowserPage.OutcomeWatch,
     select = true,
   ) {
     const deadlineMs = performance.now() + timeoutMs;
@@ -1193,7 +1202,6 @@ export class BrowserService {
         try {
           message = await this.agentWrite(tab, gate, deadlineMs, async () => {
             await this.checkSite(gate, tab, deadlineMs);
-            await outcome?.start(tab, remainingMs(deadlineMs));
             watch = params.observe && params.waitForText == null &&
               (params.action === "click" || (params.action === "press" && params.key === "Enter"))
               ? await BrowserPage.watchChange(tab.cdp, tab.targetId, remainingMs(deadlineMs)) : undefined;
@@ -1244,7 +1252,7 @@ export class BrowserService {
               };
         await this.agentRead(tab, deadlineMs, select, async () => {
           await this.checkSite(gate, tab);
-          return BrowserPage.waitFor(tab.page, { ...input, startCheck, outcome, timeoutMs: remainingMs(deadlineMs) });
+          return BrowserPage.waitFor(tab.page, { ...input, startCheck, timeoutMs: remainingMs(deadlineMs) });
         });
         return { tab: await this.freshTabJson(tab, origins) };
       }
