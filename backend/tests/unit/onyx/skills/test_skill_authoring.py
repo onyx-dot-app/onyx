@@ -17,6 +17,7 @@ from onyx.skills.bundle import (
     write_custom_bundle_files,
 )
 from onyx.skills.metadata import parse_skill_md_frontmatter
+from onyx.tools.models import ToolCallStyle
 from onyx.tools.tool_implementations.skills.authoring_tools import (
     skill_authoring_tools,
 )
@@ -184,8 +185,7 @@ def test_each_family_gets_the_file_tools_of_its_shape(
 def test_descriptions_use_the_called_names() -> None:
     files_tool, *file_tools = skill_authoring_tools(uuid4(), ToolFamily.CLAUDE)
 
-    def called(name: str) -> str:
-        return f"tools.{name}"
+    called = ToolCallStyle(called_name=lambda name: f"tools.{name}", in_program=True)
 
     assert "with tools.skill_edit or tools.skill_write." in (
         files_tool.describe(called) or ""

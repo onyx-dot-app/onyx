@@ -3,12 +3,13 @@ browser tools' arguments (browser_tools.py), and
 the chat file copies (file_copies.py). The saved-details unions import it,
 so it imports only models and constants."""
 
+import posixpath
 import re
 from collections.abc import Callable, Mapping
 from datetime import datetime
 from enum import Enum
 from typing import Annotated, Literal, Self
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 from uuid import UUID
 
 from pydantic import (
@@ -45,6 +46,7 @@ from onyx.server.features.sandbox.harness_base import (
 from onyx.server.features.sandbox.models import (
     SESSION_WORKSPACE_ROOT,
     ExecCompletionName,
+    session_workspace,
 )
 from onyx.utils.datetime import datetime_to_utc
 from onyx.utils.pydantic_util import OMITTED_WHEN_NONE
@@ -444,6 +446,21 @@ _ARTIFACT_URL_PATH = re.compile(
 
 def artifact_url(artifact_id: UUID, version: int) -> str:
     return f"{WEB_DOMAIN.rstrip('/')}/app/artifacts/{artifact_id}/v{version}"
+
+
+_URI_SCHEME = re.compile(r"[a-z][a-z0-9+.-]*:", re.IGNORECASE)
+
+
+def workspace_link_path(chat_session_id: UUID, target: str) -> str | None:
+    """The VM file that a link `target` names, as the normalized absolute
+    path in the chat's workspace: a target with no scheme, relative to the
+    workspace or absolute in it. None for any other target."""
+    target = unquote(target.strip()).split("#", 1)[0].split("?", 1)[0]
+    if not target or target.startswith("//") or _URI_SCHEME.match(target):
+        return None
+    workspace = session_workspace(chat_session_id)
+    path = posixpath.normpath(posixpath.join(workspace, target))
+    return path if path.startswith(workspace + "/") else None
 
 
 def library_file_url(artifact_id: UUID) -> str:
@@ -905,7 +922,7 @@ class ListedArtifact(BaseModel):
     path: str
     url: str
     # False: a chat file, which only this chat reaches.
-    in_library: bool = False
+    in_library: bool
     # False for a file that the user reaches only as a Library file
     # (db/chat.py:get_user_published_file). Not part of a tool's result.
     own: SkipJsonSchema[bool] = Field(default=True, exclude=True)
@@ -1040,7 +1057,7 @@ class MaterializedItem(BaseModel):
     file_size_bytes: Annotated[int | None, OMITTED_WHEN_NONE] = None
     mime_type: Annotated[str | None, OMITTED_WHEN_NONE] = None
     url: Annotated[str | None, OMITTED_WHEN_NONE] = None
-    status: Literal["written", "cached", "error"]
+    status: Literal["written", "error"]
     error: Annotated[str | None, OMITTED_WHEN_NONE] = None
 
 
@@ -1132,8 +1149,23 @@ class UpdateOperation(BaseModel):
     version_reason: str | None = Field(default=None, description=_VERSION_REASON)
 
 
+class SaveToLibraryOperation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    operation: Literal["save_to_library"]
+    target: LibraryFileTarget
+    folder_id: UUID | None = Field(
+        default=None,
+        description="A folder of the user's My files. Defaults to the top of My files.",
+    )
+
+
 ManageOperation = Annotated[
-    DeleteOperation | RenameOperation | RestoreVersionOperation | UpdateOperation,
+    DeleteOperation
+    | RenameOperation
+    | RestoreVersionOperation
+    | SaveToLibraryOperation
+    | UpdateOperation,
     Field(discriminator="operation"),
 ]
 
@@ -1163,7 +1195,6 @@ class ManageResult(BaseModel):
     file_name: Annotated[str | None, OMITTED_WHEN_NONE] = None
     url: Annotated[str | None, OMITTED_WHEN_NONE] = None
     version_reason: Annotated[str | None, OMITTED_WHEN_NONE] = None
-    deleted_versions: Annotated[int | None, OMITTED_WHEN_NONE] = None
     # A restore or an update that merged, or that saved no new version.
     note: Annotated[str | None, OMITTED_WHEN_NONE] = None
 
@@ -1478,12 +1509,15 @@ class LibrarySearchResult(BaseModel):
 LibraryRequest = (
     LibraryCreateLibraryFileArguments
     | LibraryReplaceLibraryFileArguments
+    | ForcedReplaceArguments
     | ManageLibraryArguments
     | LibraryListArguments
     | LibrarySearchArguments
     | LibraryReadArguments
     | LibraryFindArguments
     | LibraryPrepareMaterializeArguments
+    | LibraryEditArguments
+    | LibraryWriteArguments
 )
 
 
@@ -1762,16 +1796,3 @@ class BrowserEvaluateArguments(BrowserTimeoutArguments):
 class BrowserDialogArguments(BrowserObservationArguments, BrowserTabArguments):
     accept: bool
     prompt_text: str | None = Field(default=None, max_length=_BROWSER_MAX_TEXT_CHARS)
-
-
-def parse_file_reference(text: str) -> ArtifactFileReference:
-    try:
-        artifact_id, version = parse_artifact_url(text)
-    except ValueError:
-        return ArtifactFileReference(file_id=text)
-    return ArtifactFileReference(library_file_id=artifact_id, version_number=version)
-
-
-DELETE_OF_A_VERSION = (
-    "delete removes every version, so name the file by its newest version"
-)

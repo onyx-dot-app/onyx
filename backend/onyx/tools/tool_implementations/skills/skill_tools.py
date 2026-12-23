@@ -38,6 +38,7 @@ from onyx.tools.models import (
     CodeModeResultSpec,
     ToolArguments,
     ToolCallException,
+    ToolCallStyle,
     ToolContext,
 )
 from onyx.tools.ordering import ToolRank
@@ -136,12 +137,12 @@ class SkillsListTool(_SkillTool):
 
     @property
     def description(self) -> str:
-        return self.describe(str)
+        return self.describe(self.call_style)
 
-    def describe(self, called_name: Callable[[str], str]) -> str:
+    def describe(self, call: ToolCallStyle) -> str:
         return (
             f"List the skills you can use, {SKILLS_PER_PAGE} at a time, with their "
-            f"descriptions. Read one with {called_name(self.read_shape.name)}."
+            f"descriptions. Read one with {call.called_name(self.read_shape.name)}."
         )
 
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002

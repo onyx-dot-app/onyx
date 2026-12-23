@@ -17,6 +17,12 @@ from onyx.tools.tool_implementations.code_mode.code_mode_tool import (
 )
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
+from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
+    LibraryCreateLibraryFileTool,
+    LibraryListTool,
+    LibraryReadTool,
+    LibraryWriteTool,
+)
 from onyx.tools.tool_implementations.subagents.subagent_tools import (
     InterruptAgentTool,
     ListAgentsTool,
@@ -45,6 +51,15 @@ class DirectReason(str, Enum):
         "it renders its arguments to the user as the model writes them, and a "
         "program's call arrives whole"
     )
+    LIBRARY_FILE_ACCESS = (
+        "it lists or reads the user's Library files beside library_write: a "
+        "model that saw only library_write by name called it to read a file"
+    )
+    DELIVERS_FILES = (
+        "it gives the files that a program made to the user beside the other "
+        "Library tools: a model that had made a deck looked for it among them, "
+        "polled library_list and wrote placeholder documents"
+    )
 
 
 # Every DIRECT tool class, with its reason. Each other tool is an IMMEDIATE or
@@ -61,6 +76,12 @@ DIRECT_TOOLS: dict[type[Tool], DirectReason] = {
     # Present for the whole chat of a root agent, so they keep the cache.
     ShowWidgetTool: DirectReason.RENDERS_ITS_ARGUMENTS,
     WidgetGuideTool: DirectReason.RENDERS_ITS_ARGUMENTS,
+    LibraryWriteTool: DirectReason.RENDERS_ITS_ARGUMENTS,
+    # Every owned turn has them, with or without a VM (DOCUMENT_TOOLS).
+    LibraryListTool: DirectReason.LIBRARY_FILE_ACCESS,
+    LibraryReadTool: DirectReason.LIBRARY_FILE_ACCESS,
+    # The OpenAI family's sandbox turns (SANDBOX_TOOLS).
+    LibraryCreateLibraryFileTool: DirectReason.DELIVERS_FILES,
 }
 
 

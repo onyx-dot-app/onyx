@@ -22,6 +22,7 @@ from onyx.tools.interface import (
 from onyx.tools.models import (
     CodeModeExposure,
     ToolCallException,
+    ToolCallStyle,
     ToolContext,
     ToolPreference,
 )
@@ -93,15 +94,17 @@ class CodeModeTool(Tool):
         *,
         cells: CodeCells,
         limits: SandboxLimits,
+        direct_tools: frozenset[str] = frozenset(),
     ) -> None:
         self.shape = cells.shape
+        self._direct_tools = direct_tools
         self._cells = cells
         self._limits = limits
         # Each sequence group's order, which the functions added later share.
         self._sequences: dict[str, SequentialCalls] = {}
         self.functions = CodeModeFunctions(
             tools={tool.name: tool for tool in inner_tools},
-            stubs=build_tool_stubs(self.shape, inner_tools),
+            stubs=build_tool_stubs(self.shape, inner_tools, direct_tools),
             sequential_calls=self._sequential(inner_tools),
         )
         self._adding = threading.Lock()
@@ -136,7 +139,7 @@ class CodeModeTool(Tool):
             if not added:
                 return
             inner_tools = [*current.tools.values(), *added]
-            stubs = build_tool_stubs(self.shape, inner_tools)
+            stubs = build_tool_stubs(self.shape, inner_tools, self._direct_tools)
             renamed = sorted(
                 name
                 for name, called in current.stubs.called_names.items()
@@ -389,6 +392,15 @@ class WaitCodeTool(Tool):
         )
 
 
+def _sequence_groups(tools: Sequence[Tool]) -> set[str]:
+    return {
+        tool.sequence_group
+        for tool in tools
+        if tool.sequence_group is not None
+        and tool.execution_mode == ToolExecutionMode.SEQUENTIAL
+    }
+
+
 def with_code_mode(
     tools: list[Tool],
     shape: CodeModeShape,
@@ -417,10 +429,28 @@ def with_code_mode(
     ]
     if not inner:
         return tools, None
+    direct = [
+        tool for tool in tools if tool.code_mode_exposure is CodeModeExposure.DIRECT
+    ]
     cells = CodeCells(shape, image_resolver)
-    code_tool = CodeModeTool(inner, cells=cells, limits=SandboxLimits())
+    code_tool = CodeModeTool(
+        inner,
+        cells=cells,
+        limits=SandboxLimits(),
+        direct_tools=frozenset(tool.name for tool in direct),
+    )
+    for tool in direct:
+        tool.call_style = ToolCallStyle(called_name=code_tool.called_name)
+    # A program takes turns with the DIRECT calls of a step that share an
+    # order with its functions, such as a publish of the files it writes.
+    shared = _sequence_groups(direct) & _sequence_groups(inner)
+    if len(shared) > 1:
+        raise ValueError(
+            f"Programs can take turns with one sequence group only: {shared}."
+        )
+    code_tool.sequence_group = next(iter(shared), None)
     return [
-        *(tool for tool in tools if tool.code_mode_exposure is CodeModeExposure.DIRECT),
+        *direct,
         code_tool,
         WaitCodeTool(cells, code_tool.program),
     ], cells
