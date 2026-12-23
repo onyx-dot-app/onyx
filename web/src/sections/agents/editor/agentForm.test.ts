@@ -1,6 +1,7 @@
 import {
   agentFormValues,
   createRequest,
+  integrationsWithInvalidOverrides,
   agentPatch,
   changedTabs,
 } from "@/sections/agents/editor/agentForm";
@@ -155,6 +156,7 @@ test("create leaves out a restored override that is not valid", () => {
         argument_overrides: [
           { action: 1, argument: "team", value: "A" },
           { action: 1, argument: "", value: "B" },
+          { action: 2, argument: "team", value: "{{foo}}" },
         ],
       },
     ],
@@ -165,6 +167,7 @@ test("create leaves out a restored override that is not valid", () => {
   expect(
     JSON.stringify(request.integrations[0]?.action_settings.argument_overrides)
   ).toBe(JSON.stringify({ 1: { team: "A" } }));
+  expect(integrationsWithInvalidOverrides(draft)).toEqual(["Linear"]);
 });
 
 test("create carries the sharing and avatar of a restored draft", () => {

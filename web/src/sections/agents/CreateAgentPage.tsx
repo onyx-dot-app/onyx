@@ -30,6 +30,7 @@ import {
 import {
   agentFormValues,
   createRequest,
+  integrationsWithInvalidOverrides,
   useAgentFormSchema,
   useBuiltInTools,
   type AgentFormValues,
@@ -98,6 +99,11 @@ export default function CreateAgentPage() {
       if (shareError)
         toast.error(t("editor.toasts.sharingFailed", { error: shareError }));
     }
+    const leftOut = integrationsWithInvalidOverrides(values);
+    if (leftOut.length > 0)
+      toast.warning(
+        t("page.create.overridesLeftOut", { names: leftOut.join(", ") })
+      );
     // clear() and not a plain delete, so a pending debounced write stops too.
     clearDraftRef.current?.();
     toast.success(t("editor.toasts.created", { name: agent.name }));

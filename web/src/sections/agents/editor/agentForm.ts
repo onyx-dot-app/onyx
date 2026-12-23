@@ -396,6 +396,20 @@ export function agentPatch(
   return patch;
 }
 
+/** The integrations of a restored draft with an argument override that is
+ * not valid; Create leaves those overrides out and says so. */
+export function integrationsWithInvalidOverrides(
+  values: AgentFormValues
+): string[] {
+  return values.integrations
+    .filter((draft) =>
+      draft.argument_overrides.some(
+        (row) => argumentOverrideError(row) !== null
+      )
+    )
+    .map((draft) => draft.integration_name);
+}
+
 /** A new agent from the create form. A draft of the editor before the tabs
  * restores all fields, so the request carries all of them. */
 export function createRequest(

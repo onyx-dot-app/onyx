@@ -11066,7 +11066,8 @@
         "modelLoadFailed": "El modelo no se cargó"
       },
       "create": {
-        "description": "Dale al agente un nombre e instrucciones. Después, su página define su conocimiento, herramientas y configuración."
+        "description": "Dale al agente un nombre e instrucciones. Después, su página define su conocimiento, herramientas y configuración.",
+        "overridesLeftOut": "Algunas anulaciones de argumentos de herramientas de {names} no eran válidas, por lo que el agente se creó sin ellas. Vuelva a configurarlas en la pestaña Configuración."
       }
     }
   },
