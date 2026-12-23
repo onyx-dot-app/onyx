@@ -7193,7 +7193,7 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "ドメインを追加（例：onyx.app）",
-          "subDescription": "新規ユーザーは、このドメイン一覧に含まれるメールアドレスでのみアカウントを登録できます。",
+          "subDescription": "これらのドメインのメールアドレスだけが、どの方法でもサインアップまたはサインインできます。各 SSO プロバイダーは独自のリストでさらに絞り込めます。",
           "title": "許可するメールドメイン",
           "invalid": "onyx.app のような有効なメールドメインを入力してください",
           "emptyWarning": "ドメインがまだないため、誰でも登録できます。登録を制限するにはドメインを追加してください。"
@@ -7203,7 +7203,7 @@
           "title": "匿名ユーザーを許可"
         },
         "emailDomains": {
-          "description": "新規ユーザーの登録を特定のメールドメインに制限します。",
+          "description": "サインアップとサインインを特定のメールドメインに制限します。",
           "title": "メールドメインを制限"
         },
         "idpExpiry": {
@@ -8114,10 +8114,11 @@
           },
           "emailDomainsField": {
             "description": "これらのドメインのメールアドレスのみ、このプロバイダーでサインインできます。",
-            "optionalDescription": "これらのドメインのメールアドレスのみ、このプロバイダーでサインインできます。設定を推奨しますが、空のままにするとすべてのドメインを許可します。",
+            "optionalDescription": "これらのドメインのメールアドレスだけが、このプロバイダーでサインインできます。空のままにすると、ワークスペースが許可するすべてのドメインを許可します。",
             "placeholder": "ドメインを追加(例: onyx.app)",
             "title": "許可するメールドメイン",
-            "recommendedSuffix": "(推奨)"
+            "recommendedSuffix": "(推奨)",
+            "outsideWorkspaceWarning": "印の付いたドメインは「セキュリティと強化」のワークスペースのリストにないため、そのメールアドレスではサインインできません。"
           },
           "header": {
             "createDescription": "サインイン用の SSO プロバイダーを追加します。",

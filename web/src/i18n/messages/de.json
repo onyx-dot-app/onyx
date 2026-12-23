@@ -7193,7 +7193,7 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "Domain hinzufügen (z. B. onyx.app)",
-          "subDescription": "Neue Benutzer können neue Konten nur mit E-Mail-Adressen aus dieser Domainliste registrieren.",
+          "subDescription": "Nur E-Mail-Adressen dieser Domains können sich registrieren oder anmelden, auf jedem Weg. Jeder SSO-Anbieter kann dies mit einer eigenen Liste weiter einschränken.",
           "title": "Zugelassene E-Mail-Domains",
           "invalid": "Geben Sie eine gültige E-Mail-Domain ein, z. B. onyx.app",
           "emptyWarning": "Noch keine Domains, daher kann sich jeder registrieren. Fügen Sie eine Domain hinzu, um die Registrierung einzuschränken."
@@ -7203,7 +7203,7 @@
           "title": "Anonyme Benutzer zulassen"
         },
         "emailDomains": {
-          "description": "Beschränken Sie die Registrierung neuer Benutzer auf bestimmte E-Mail-Domains.",
+          "description": "Beschränken Sie Registrierung und Anmeldung auf bestimmte E-Mail-Domains.",
           "title": "E-Mail-Domains beschränken"
         },
         "idpExpiry": {
@@ -8114,10 +8114,11 @@
           },
           "emailDomainsField": {
             "description": "Nur E-Mail-Adressen dieser Domains dürfen sich über diesen Anbieter anmelden.",
-            "optionalDescription": "Nur E-Mail-Adressen dieser Domains dürfen sich über diesen Anbieter anmelden. Empfohlen, aber Sie können das Feld leer lassen, um alle zuzulassen.",
+            "optionalDescription": "Nur E-Mail-Adressen dieser Domains dürfen sich über diesen Anbieter anmelden. Lassen Sie das Feld leer, um jede Domain zuzulassen, die der Workspace zulässt.",
             "placeholder": "Domain hinzufügen (z. B. onyx.app)",
             "title": "Zugelassene E-Mail-Domains",
-            "recommendedSuffix": "(Empfohlen)"
+            "recommendedSuffix": "(Empfohlen)",
+            "outsideWorkspaceWarning": "Die markierten Domains stehen nicht in der Workspace-Liste unter Sicherheit & Härtung, daher können sich diese E-Mail-Adressen nicht anmelden."
           },
           "header": {
             "createDescription": "Fügen Sie einen SSO-Anbieter für die Anmeldung hinzu.",

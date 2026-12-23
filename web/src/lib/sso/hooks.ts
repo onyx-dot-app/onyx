@@ -94,6 +94,18 @@ export function useLoadSSOProviderHandoff() {
   };
 }
 
+/**
+ * The workspace's email domains in force, from Security & Hardening. Empty
+ * while there is no restriction, or before the settings load. Every sign-in
+ * must pass this list, and a provider's own list only narrows it.
+ */
+export function useWorkspaceEmailDomains(): string[] {
+  const { data: security } = useSWR<
+    Pick<SecuritySettings, "valid_email_domains">
+  >(SWR_KEYS.adminSecuritySettings, errorHandlingFetcher);
+  return security?.valid_email_domains ?? [];
+}
+
 /** Who signs in with a password, for the warning before it goes off. */
 export function usePasswordLoginHandoff(enabled: boolean) {
   return useSWR<PasswordLoginHandoffResponse>(

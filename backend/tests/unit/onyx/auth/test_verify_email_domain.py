@@ -1,7 +1,7 @@
 import pytest
 
 import onyx.auth.users as users
-from onyx.auth.users import verify_email_domain
+from onyx.auth.users import verify_email_domain, verify_sso_email_domain
 from onyx.error_handling.exceptions import OnyxError
 
 
@@ -101,3 +101,31 @@ def test_verify_email_domain_rejects_googlemail(
         verify_email_domain("user@googlemail.com", valid_email_domains=[])
     assert exc.value.status_code == 400
     assert "gmail.com" in exc.value.detail
+
+
+def test_sso_email_must_pass_the_workspace_list_and_the_provider_list() -> None:
+    """The workspace list is the outer filter. A provider's list narrows it
+    and never widens it. An empty list allows every domain."""
+
+    def check(
+        email: str, workspace: tuple[str, ...], provider: list[str] | None
+    ) -> None:
+        verify_sso_email_domain(
+            email, workspace_email_domains=workspace, provider_email_domains=provider
+        )
+
+    check("u@a.com", ("a.com",), ["a.com"])
+    check("u@a.com", ("a.com",), [])
+    check("u@a.com", ("a.com",), None)
+    check("u@a.com", (), ["a.com"])
+    check("u@a.com", (), [])
+
+    # The provider allows a domain that the workspace does not.
+    with pytest.raises(OnyxError):
+        check("u@b.com", ("a.com",), ["a.com", "b.com"])
+    # An empty provider list does not get around the workspace list.
+    with pytest.raises(OnyxError):
+        check("u@b.com", ("a.com",), [])
+    # The provider allows fewer domains than the workspace.
+    with pytest.raises(OnyxError):
+        check("u@b.com", ("a.com", "b.com"), ["a.com"])

@@ -7193,7 +7193,7 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "Adicione um domínio (ex.: onyx.app)",
-          "subDescription": "Novos usuários só podem registrar contas com e-mails desta lista de domínios.",
+          "subDescription": "Somente e-mails desses domínios podem se cadastrar ou entrar, por qualquer método. Cada provedor de SSO pode restringir mais com sua própria lista.",
           "title": "Domínios de e-mail permitidos",
           "invalid": "Insira um domínio de e-mail válido, como onyx.app",
           "emptyWarning": "Ainda não há domínios, então qualquer pessoa pode se registrar. Adicione um domínio para restringir o registro."
@@ -7203,7 +7203,7 @@
           "title": "Permitir usuários anônimos"
         },
         "emailDomains": {
-          "description": "Limite os registros de novos usuários a domínios de e-mail específicos.",
+          "description": "Limite o cadastro e o login a domínios de e-mail específicos.",
           "title": "Restringir domínios de e-mail"
         },
         "idpExpiry": {
@@ -8114,10 +8114,11 @@
           },
           "emailDomainsField": {
             "description": "Somente e-mails destes domínios podem entrar por este provedor.",
-            "optionalDescription": "Somente e-mails destes domínios podem entrar por este provedor. Recomendado, mas você pode deixar vazio para permitir qualquer um.",
+            "optionalDescription": "Somente e-mails desses domínios podem entrar por este provedor. Deixe vazio para permitir todos os domínios que o workspace permite.",
             "placeholder": "Adicione um domínio (ex.: onyx.app)",
             "title": "Domínios de e-mail permitidos",
-            "recommendedSuffix": "(Recomendado)"
+            "recommendedSuffix": "(Recomendado)",
+            "outsideWorkspaceWarning": "Os domínios marcados não estão na lista do workspace em Segurança e reforço, então esses e-mails não podem entrar."
           },
           "header": {
             "createDescription": "Adicione um provedor de SSO para a entrada.",

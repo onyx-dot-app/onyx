@@ -34,6 +34,7 @@ import type {
 import {
   useNewSSOProviderRedirectUri,
   useSupportedSSOProviderTypes,
+  useWorkspaceEmailDomains,
 } from "@/lib/sso/hooks";
 import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
 import { createSSOProvider, updateSSOProvider } from "@/lib/sso/svc";
@@ -193,15 +194,31 @@ interface TagListFieldProps {
   placeholder?: string;
   // Applied to each entry before dedupe/store (trim always runs first).
   transform?: (value: string) => string;
+  // When it has entries, a value outside it gets the warning mark, and the
+  // warning shows under the field.
+  allowedValues?: string[];
+  outsideWarning?: string;
 }
 
 // Formik-bound Opal InputTypeInTag for string[] values. Always writes an array, so
 // clearing every tag stores [] rather than leaving the previous value.
-function TagListField({ name, placeholder, transform }: TagListFieldProps) {
+function TagListField({
+  name,
+  placeholder,
+  transform,
+  allowedValues = [],
+  outsideWarning,
+}: TagListFieldProps) {
   const [field, meta, helpers] = useField<string[]>(name);
   const [input, setInput] = useState("");
   const values = field.value ?? [];
-  const tags: TagItem[] = values.map((value) => ({ id: value, label: value }));
+  const isOutside = (value: string) =>
+    allowedValues.length > 0 && !allowedValues.includes(value);
+  const tags: TagItem[] = values.map((value) => ({
+    id: value,
+    label: value,
+    error: isOutside(value),
+  }));
   return (
     <>
       <InputTypeInTag
@@ -222,6 +239,9 @@ function TagListField({ name, placeholder, transform }: TagListFieldProps) {
       />
       {typeof meta.error === "string" && (
         <InputErrorText>{meta.error}</InputErrorText>
+      )}
+      {outsideWarning && values.some(isOutside) && (
+        <InputErrorText type="warning">{outsideWarning}</InputErrorText>
       )}
     </>
   );
@@ -328,6 +348,7 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
   const { providerTypes, isLoading: providerTypesLoading } =
     useSupportedSSOProviderTypes();
   const validationSchema = useMemo(() => buildValidationSchema(t), [t]);
+  const workspaceEmailDomains = useWorkspaceEmailDomains();
 
   const initialValues: SSOProviderFormValues = {
     provider_type: provider?.provider_type ?? "GOOGLE_OAUTH",
@@ -566,6 +587,10 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
                             "modals.provider.emailDomainsField.placeholder"
                           )}
                           transform={(value) => value.toLowerCase()}
+                          allowedValues={workspaceEmailDomains}
+                          outsideWarning={t(
+                            "modals.provider.emailDomainsField.outsideWorkspaceWarning"
+                          )}
                         />
                       </InputVertical>
 

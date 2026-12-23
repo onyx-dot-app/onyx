@@ -652,6 +652,20 @@ def verify_email_domain(
             raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Email domain is not valid")
 
 
+def verify_sso_email_domain(
+    email: str,
+    *,
+    workspace_email_domains: Sequence[str],
+    provider_email_domains: Sequence[str] | None,
+) -> None:
+    """The workspace list is the outer filter for every way in. A provider's
+    own list narrows it and never widens it: the email must pass both. An
+    empty list allows every domain."""
+    verify_email_domain(email, valid_email_domains=workspace_email_domains)
+    if provider_email_domains:
+        verify_email_domain(email, valid_email_domains=provider_email_domains)
+
+
 def enforce_seat_limit(
     db_session: Session,
     seats_needed: int = 1,
@@ -1448,14 +1462,10 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         async with self._tenant_session_with_bound_user_db(tenant_id) as db_session:
             verify_email_in_whitelist(account_email, tenant_id, oauth_name, account_id)
             oauth_security_settings = get_security_settings()
-            effective_valid_email_domains = (
-                allowed_email_domains_override
-                if allowed_email_domains_override is not None
-                else oauth_security_settings.valid_email_domains
-            )
-            verify_email_domain(
+            verify_sso_email_domain(
                 account_email,
-                valid_email_domains=effective_valid_email_domains,
+                workspace_email_domains=oauth_security_settings.valid_email_domains,
+                provider_email_domains=allowed_email_domains_override,
             )
 
             if override is not None and enforce_verified_domain:
@@ -1554,9 +1564,12 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     # OAuth-created accounts are not subject to the dotted-Gmail
                     # signup block: the provider vouches for one canonical email
                     # per account, so dot-alias abuse isn't possible here.
-                    verify_email_domain(
+                    verify_sso_email_domain(
                         account_email,
-                        valid_email_domains=effective_valid_email_domains,
+                        workspace_email_domains=(
+                            oauth_security_settings.valid_email_domains
+                        ),
+                        provider_email_domains=allowed_email_domains_override,
                     )
 
                     user = await self._insert_web_user(

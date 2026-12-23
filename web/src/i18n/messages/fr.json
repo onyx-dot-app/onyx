@@ -7193,7 +7193,7 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "Ajoutez un domaine (ex. onyx.app)",
-          "subDescription": "Les nouveaux utilisateurs peuvent seulement créer un compte avec une adresse e-mail de cette liste de domaines.",
+          "subDescription": "Seules les adresses e-mail de ces domaines peuvent s'inscrire ou se connecter, quelle que soit la méthode. Chaque fournisseur SSO peut restreindre davantage avec sa propre liste.",
           "title": "Domaines de messagerie autorisés",
           "invalid": "Saisissez un domaine e-mail valide, par exemple onyx.app",
           "emptyWarning": "Aucun domaine pour l'instant, donc tout le monde peut s'inscrire. Ajoutez un domaine pour restreindre l'inscription."
@@ -7203,7 +7203,7 @@
           "title": "Autoriser les utilisateurs anonymes"
         },
         "emailDomains": {
-          "description": "Limitez les inscriptions de nouveaux utilisateurs à certains domaines de messagerie.",
+          "description": "Limitez l'inscription et la connexion à des domaines e-mail précis.",
           "title": "Restreindre les domaines de messagerie"
         },
         "idpExpiry": {
@@ -8114,10 +8114,11 @@
           },
           "emailDomainsField": {
             "description": "Seules les adresses e-mail de ces domaines peuvent se connecter via ce fournisseur.",
-            "optionalDescription": "Seules les adresses e-mail de ces domaines peuvent se connecter via ce fournisseur. Recommandé, mais vous pouvez laisser vide pour tout autoriser.",
+            "optionalDescription": "Seules les adresses e-mail de ces domaines peuvent se connecter via ce fournisseur. Laissez le champ vide pour autoriser tous les domaines autorisés par l'espace de travail.",
             "placeholder": "Ajoutez un domaine (par ex. onyx.app)",
             "title": "Domaines de messagerie autorisés",
-            "recommendedSuffix": "(Recommandé)"
+            "recommendedSuffix": "(Recommandé)",
+            "outsideWorkspaceWarning": "Les domaines marqués ne figurent pas dans la liste de l'espace de travail dans Sécurité et renforcement, ces adresses e-mail ne peuvent donc pas se connecter."
           },
           "header": {
             "createDescription": "Ajoutez un fournisseur SSO pour la connexion.",
