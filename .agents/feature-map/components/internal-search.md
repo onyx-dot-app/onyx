@@ -121,8 +121,9 @@ exceeds the limit returns a tool error.
 **Filters live in the index query.** For index lanes, source, document set,
 time, ACL, cc-pair access and project or agent scope compile into one
 `IndexFilters` in `context/search/pipeline.py:_build_index_filters`. Nothing
-filters results afterwards except EE censoring
-(`backend/onyx/access/access.py:censor_chunks_for_user`). The
+filters results afterwards except `backend/onyx/access/access.py:censor_chunks_for_user`:
+it drops Library files that `library_findable` rejects (not searchable,
+no access), then runs EE censoring. The
 Slack lane gets none of these filters.
 
 **No cross-encoder.** The selection step replaces one. One LLM call sees all
@@ -289,7 +290,8 @@ calls the index directly for admin document inspection.
     ignore user filters.
 11. `owner-only-sources-need-no-filter` **Owner-only sources need no search
     filter.** User files and published files (`CHAT_ARTIFACT`) carry their
-    owner's email in the ACL and no knowledge-scope fields, so an unscoped
+    owner's email in the ACL and no
+    knowledge-scope fields, so an unscoped
     search finds them through the ACL, and a knowledge-scoped search never
     does (`document_index/FILTER_SEMANTICS.md`, "Owner-only sources"). A new
     private source must follow the same rule, not add a filter to

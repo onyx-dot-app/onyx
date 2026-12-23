@@ -43,7 +43,7 @@ const openFile = (
   artifactId: string,
   version = 1,
   pinned = false
-): ChatRightPanelAction => ({
+): Extract<ChatRightPanelAction, { type: "openFile" }> => ({
   type: "openFile",
   file: file(artifactId, version),
   pinned,
@@ -63,6 +63,99 @@ const stripIds = (state: ChatRightPanelState): string[] =>
   state.tabs.map((tab) => (typeof tab === "string" ? tab : contentTabId(tab)));
 
 describe("rightPanelReducer", () => {
+  test("a file opened in the background adds its tab and shows nothing new", () => {
+    const shown = apply(openFile("a"));
+    const added = rightPanelReducer(shown, {
+      ...openFile("b"),
+      background: true,
+    });
+    expect(added).toMatchObject({ mode: shown.mode, activeId: FILE_A });
+    expect(tabIds(added)).toEqual([FILE_A, FILE_B]);
+    expect(added.seenFileIds).not.toContain("b");
+
+    const closed = rightPanelReducer(
+      { ...shown, mode: "closed" },
+      { ...openFile("c"), background: true }
+    );
+    expect(closed.mode).toBe("closed");
+    expect(tabIds(closed)).toEqual([FILE_A, FILE_C]);
+    expect(
+      rightPanelReducer(added, { ...openFile("b"), background: true })
+    ).toBe(added);
+  });
+
+  test("a draft opened in the background adds its tab and shows nothing new", () => {
+    const shown = apply(openFile("a"));
+    const added = rightPanelReducer(shown, {
+      type: "openDraft",
+      draft: { id: "d", name: "d.md" },
+      background: true,
+    });
+    expect(added).toMatchObject({ mode: shown.mode, activeId: FILE_A });
+    expect(stripIds(added)).toContain("draft:d");
+  });
+
+  test("a document that the model writes shows in a draft tab, which its saved file takes", () => {
+    const opened = apply(openFile("a"), {
+      type: "openDraft",
+      draft: { id: "d1", name: "duck.md" },
+    });
+    expect(tabIds(opened)).toEqual([FILE_A, "draft:d1"]);
+    expect(opened.activeId).toBe("draft:d1");
+    const settled = rightPanelReducer(opened, {
+      type: "settleDraft",
+      draftId: "d1",
+      file: file("b"),
+    });
+    expect(tabIds(settled)).toEqual([FILE_A, FILE_B]);
+    expect(settled.activeId).toBe(FILE_B);
+    expect(settled.history).not.toContain("draft:d1");
+    expect(settled.seenFileIds).toContain(file("b").file_id);
+  });
+
+  test("a new version of an open file drops its draft tab for the file's tab", () => {
+    const settled = apply(
+      openFile("a"),
+      { type: "openDraft", draft: { id: "d1", name: "a.md" } },
+      { type: "settleDraft", draftId: "d1", file: file("a", 2) }
+    );
+    expect(tabIds(settled)).toEqual([FILE_A]);
+    expect(settled.activeId).toBe(FILE_A);
+  });
+
+  test("a draft whose write saved no file closes its tab", () => {
+    const state = apply(
+      openFile("a"),
+      { type: "openDraft", draft: { id: "d1", name: "duck.md" } },
+      { type: "settleDraft", draftId: "d1", file: null }
+    );
+    expect(tabIds(state)).toEqual([FILE_A]);
+    expect(state.activeId).toBe(FILE_A);
+  });
+
+  test("a closed draft tab stays closed when its file is saved", () => {
+    const state = apply(
+      openFile("a"),
+      { type: "openDraft", draft: { id: "d1", name: "duck.md" } },
+      closeTab("draft:d1"),
+      { type: "settleDraft", draftId: "d1", file: file("b") }
+    );
+    expect(tabIds(state)).toEqual([FILE_A]);
+  });
+
+  test("a stored panel drops its draft tabs", () => {
+    const state = apply(openFile("a"), {
+      type: "openDraft",
+      draft: { id: "d1", name: "duck.md" },
+    });
+    const restored = parseStoredRightPanel(JSON.parse(JSON.stringify(state)));
+    expect(
+      restored.tabs?.map((tab) =>
+        typeof tab === "string" ? tab : contentTabId(tab)
+      )
+    ).not.toContain("draft:d1");
+  });
+
   test("the panel shows one tab at a time; closing the panel hides it, keeping its tabs", () => {
     let state = apply({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
     expect(showsSources(state)).toBe(true);

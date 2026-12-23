@@ -223,7 +223,7 @@ test("shows one waiting request at a time, newest first, with no navigation betw
   expect(
     screen.queryByRole("button", { name: /request$/ })
   ).not.toBeInTheDocument();
-  screen.getByRole("button", { name: "Approve this action once" }).focus();
+  screen.getByRole("button", { name: "Approve once" }).focus();
   await user.keyboard("{ArrowRight}{ArrowLeft}");
   expect(shownTool()).toBe("second_tool");
 
@@ -331,7 +331,7 @@ test("after a decision the focus moves to the next card's title, or to the input
   render(
     <ToolRequestsDock modelProviderLookup={new Map()} onEmptied={onEmptied} />
   );
-  screen.getByRole("button", { name: "Approve this action once" }).focus();
+  screen.getByRole("button", { name: "Approve once" }).focus();
 
   act(() =>
     useToolRequestUi.getState().recordStatus("second_tool", "approved")
@@ -359,7 +359,7 @@ test("after a decision the focus moves to the title of a next question", () => {
     answer(4, 3, [request("first_tool")]),
   ]);
   renderDock();
-  screen.getByRole("button", { name: "Approve this action once" }).focus();
+  screen.getByRole("button", { name: "Approve once" }).focus();
 
   act(() => useToolRequestUi.getState().recordStatus("first_tool", "approved"));
   expect(screen.getByTestId("tool-question-card")).toBeVisible();
@@ -376,8 +376,7 @@ test("a click whose press started on the previous card does not reach the next o
     answer(2, 1, [request("first_tool"), request("second_tool")]),
   ]);
   renderDock();
-  const approve = () =>
-    screen.getByRole("button", { name: "Approve this action once" });
+  const approve = () => screen.getByRole("button", { name: "Approve once" });
   fireEvent.pointerDown(approve());
   act(() =>
     useToolRequestUi.getState().recordStatus("second_tool", "approved")
@@ -707,9 +706,7 @@ test("previews a seeded approval without posting a decision", async () => {
   const fetchSpy = jest.spyOn(global, "fetch");
   try {
     await act(async () => {
-      fireEvent.click(
-        screen.getByRole("button", { name: "Approve this action once" })
-      );
+      fireEvent.click(screen.getByRole("button", { name: "Approve once" }));
     });
     expect(fetchSpy).not.toHaveBeenCalled();
   } finally {
