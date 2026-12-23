@@ -13,6 +13,7 @@ import { InputNumber } from "@opal/components";
 import { InputSingleSelect } from "@opal/components";
 import {
   Content,
+  InputColumns,
   InputHorizontal,
   InputVertical,
   Section,
@@ -129,7 +130,7 @@ function JwtTextRow({
     return (
       <InputVertical
         title={title}
-        description={t("jwt.pinnedField.description")}
+        subDescription={t("jwt.pinnedField.description")}
         withLabel
       >
         <Text font="main-ui-body" color="text-03">
@@ -140,7 +141,7 @@ function JwtTextRow({
   }
 
   return (
-    <InputVertical title={title} description={description} withLabel>
+    <InputVertical title={title} subDescription={description} withLabel>
       <InputTypeIn
         value={text}
         placeholder={placeholder}
@@ -389,196 +390,197 @@ export default function SecurityHardeningPage() {
       />
 
       <SettingsLayouts.Body>
-        <div className="flex w-full flex-col gap-3">
+        <Section gap={3} alignItems="stretch" height="fit">
           <Content
             font="main-content-emphasis"
             title={t("authentication.section.title")}
           />
-
-          <Card border="solid" rounding={4}>
-            <Section>
-              <ToggleRow
-                title={t("authentication.idpExpiry.title")}
-                description={t("authentication.idpExpiry.description")}
-                checked={draft.track_external_idp_expiry}
-                onCheckedChange={(checked) =>
-                  void saveSettings({ track_external_idp_expiry: checked })
-                }
-              />
-
-              <ToggleRow
-                title={t("authentication.subjectRelink.title")}
-                description={t("authentication.subjectRelink.description")}
-                checked={draft.allow_same_provider_subject_relink}
-                onCheckedChange={(checked) =>
-                  void saveSettings({
-                    allow_same_provider_subject_relink: checked,
-                  })
-                }
-              />
-
-              <ToggleRow
-                title={t("authentication.renamedClaim.title")}
-                description={t("authentication.renamedClaim.description")}
-                checked={draft.allow_renamed_account_claim}
-                onCheckedChange={(checked) =>
-                  void saveSettings({ allow_renamed_account_claim: checked })
-                }
-              />
-
-              {anonymousAccess.restricted && (
-                <MessageCard
-                  icon={SvgLock}
-                  title={anonymousAccess.title}
-                  description={anonymousAccess.description}
-                  rightChildren={
-                    anonymousAccess.action && (
-                      <SalesActionButton
-                        action={anonymousAccess.action}
-                        size="sm"
-                      />
-                    )
+          {/* Cards of one section are 1rem apart. */}
+          <Section gap={4} alignItems="stretch" height="fit">
+            <Card border="solid" rounding={4}>
+              <Section>
+                <ToggleRow
+                  title={t("authentication.idpExpiry.title")}
+                  description={t("authentication.idpExpiry.description")}
+                  checked={draft.track_external_idp_expiry}
+                  onCheckedChange={(checked) =>
+                    void saveSettings({ track_external_idp_expiry: checked })
                   }
                 />
-              )}
-              {anonymousAccess.known && (
+
                 <ToggleRow
-                  title={t("authentication.anonymousUsers.title")}
-                  description={markdown(
-                    t("authentication.anonymousUsers.description")
-                  )}
-                  checked={
-                    !anonymousAccess.restricted &&
-                    (workspaceSettings.anonymous_user_enabled ?? false)
-                  }
+                  title={t("authentication.subjectRelink.title")}
+                  description={t("authentication.subjectRelink.description")}
+                  checked={draft.allow_same_provider_subject_relink}
                   onCheckedChange={(checked) =>
-                    void saveWorkspaceSettings({
-                      anonymous_user_enabled: checked,
+                    void saveSettings({
+                      allow_same_provider_subject_relink: checked,
                     })
                   }
-                  disabled={anonymousAccess.restricted}
-                  disabledTooltip={
-                    anonymousAccess.restricted
-                      ? anonymousAccess.tooltip
-                      : undefined
-                  }
                 />
-              )}
 
-              {!isMultiTenant && (
-                <>
-                  {isSingleTenantRuntime && (
-                    <ToggleRow
-                      title={t("authentication.openSignUp.title")}
-                      description={t("authentication.openSignUp.description")}
-                      checked={workspaceSettings.invite_only_enabled ?? false}
-                      onCheckedChange={(checked) =>
-                        void saveWorkspaceSettings({
-                          invite_only_enabled: checked,
-                        })
-                      }
-                    />
-                  )}
-
-                  {/* The toggle and its field share one zero-gap group, with
-                      the space over the field inside the fold, so a closed
-                      fold adds no space. */}
-                  <Section gap={0} alignItems="stretch" height="fit">
-                    <ToggleRow
-                      title={t("authentication.emailDomains.title")}
-                      description={t("authentication.emailDomains.description")}
-                      checked={showDomains}
-                      onCheckedChange={(checked) => {
-                        if (checked) {
-                          setForceShowDomains(true);
-                        } else {
-                          setForceShowDomains(false);
-                          void saveSettings({ valid_email_domains: [] });
-                        }
-                      }}
-                    />
-                    <Fold open={showDomains}>
-                      <Section
-                        padding={[4, 0, 0, 0]}
-                        alignItems="stretch"
-                        height="fit"
-                      >
-                        <InputVertical
-                          title={t("authentication.allowedEmailDomains.title")}
-                          subDescription={t(
-                            "authentication.allowedEmailDomains.subDescription"
-                          )}
-                          withLabel
-                        >
-                          <InputTypeInTag
-                            tags={validDomains}
-                            onRemoveTag={removeDomain}
-                            onAdd={addDomain}
-                            value={domainInput}
-                            onChange={setDomainInput}
-                            placeholder={t(
-                              "authentication.allowedEmailDomains.placeholder"
-                            )}
-                          />
-                        </InputVertical>
-                      </Section>
-                    </Fold>
-                  </Section>
-                </>
-              )}
-
-              {showPasswordLockdown && (
                 <ToggleRow
-                  title={t("authentication.passwordLockdown.title")}
-                  description={t("authentication.passwordLockdown.description")}
-                  checked={!draft.password_auth_enabled}
+                  title={t("authentication.renamedClaim.title")}
+                  description={t("authentication.renamedClaim.description")}
+                  checked={draft.allow_renamed_account_claim}
                   onCheckedChange={(checked) =>
-                    void saveSettings({ password_auth_enabled: !checked })
-                  }
-                  disabled={
-                    pinnedFields.includes("password_auth_enabled") ||
-                    passwordLockdownNeedsProvider
-                  }
-                  disabledTooltip={
-                    pinnedFields.includes("password_auth_enabled")
-                      ? t("jwt.pinnedField.description")
-                      : passwordLockdownNeedsProvider
-                        ? markdown(
-                            t(
-                              "authentication.passwordLockdown.noProviderTooltip"
-                            )
-                          )
-                        : undefined
+                    void saveSettings({ allow_renamed_account_claim: checked })
                   }
                 />
-              )}
-            </Section>
-          </Card>
 
-          {/* Password policy (single-tenant only). It has no effect while
-              password login is off, so the card is disabled then. */}
-          {!isMultiTenant && (
-            <Disabled
-              disabled={!draft.password_auth_enabled}
-              tooltip={t("passwordPolicy.offTooltip")}
-              tooltipSide="end"
-              tooltipAlign="follow"
-            >
-              <Card border="solid" rounding={4}>
-                <Section>
-                  <Content
-                    font="main-ui-action"
-                    title={t("passwordPolicy.section.title")}
-                    description={t("passwordPolicy.section.description")}
+                {anonymousAccess.restricted && (
+                  <MessageCard
+                    icon={SvgLock}
+                    title={anonymousAccess.title}
+                    description={anonymousAccess.description}
+                    rightChildren={
+                      anonymousAccess.action && (
+                        <SalesActionButton
+                          action={anonymousAccess.action}
+                          size="sm"
+                        />
+                      )
+                    }
                   />
+                )}
+                {anonymousAccess.known && (
+                  <ToggleRow
+                    title={t("authentication.anonymousUsers.title")}
+                    description={markdown(
+                      t("authentication.anonymousUsers.description")
+                    )}
+                    checked={
+                      !anonymousAccess.restricted &&
+                      (workspaceSettings.anonymous_user_enabled ?? false)
+                    }
+                    onCheckedChange={(checked) =>
+                      void saveWorkspaceSettings({
+                        anonymous_user_enabled: checked,
+                      })
+                    }
+                    disabled={anonymousAccess.restricted}
+                    disabledTooltip={
+                      anonymousAccess.restricted
+                        ? anonymousAccess.tooltip
+                        : undefined
+                    }
+                  />
+                )}
 
-                  <Section
-                    flexDirection="row"
-                    alignItems="start"
-                    height="fit"
-                    gap={1}
-                  >
-                    <div className="flex-1">
+                {!isMultiTenant && (
+                  <>
+                    {isSingleTenantRuntime && (
+                      <ToggleRow
+                        title={t("authentication.openSignUp.title")}
+                        description={t("authentication.openSignUp.description")}
+                        checked={workspaceSettings.invite_only_enabled ?? false}
+                        onCheckedChange={(checked) =>
+                          void saveWorkspaceSettings({
+                            invite_only_enabled: checked,
+                          })
+                        }
+                      />
+                    )}
+
+                    {/* The toggle and its field share one zero-gap group, with
+                        the space over the field inside the fold, so a closed
+                        fold adds no space. */}
+                    <Section gap={0} alignItems="stretch" height="fit">
+                      <ToggleRow
+                        title={t("authentication.emailDomains.title")}
+                        description={t(
+                          "authentication.emailDomains.description"
+                        )}
+                        checked={showDomains}
+                        onCheckedChange={(checked) => {
+                          if (checked) {
+                            setForceShowDomains(true);
+                          } else {
+                            setForceShowDomains(false);
+                            void saveSettings({ valid_email_domains: [] });
+                          }
+                        }}
+                      />
+                      <Fold open={showDomains}>
+                        <Section
+                          padding={[4, 0, 0, 0]}
+                          alignItems="stretch"
+                          height="fit"
+                        >
+                          <InputVertical
+                            title={t(
+                              "authentication.allowedEmailDomains.title"
+                            )}
+                            subDescription={t(
+                              "authentication.allowedEmailDomains.subDescription"
+                            )}
+                            withLabel
+                          >
+                            <InputTypeInTag
+                              tags={validDomains}
+                              onRemoveTag={removeDomain}
+                              onAdd={addDomain}
+                              value={domainInput}
+                              onChange={setDomainInput}
+                              placeholder={t(
+                                "authentication.allowedEmailDomains.placeholder"
+                              )}
+                            />
+                          </InputVertical>
+                        </Section>
+                      </Fold>
+                    </Section>
+                  </>
+                )}
+
+                {showPasswordLockdown && (
+                  <ToggleRow
+                    title={t("authentication.passwordLockdown.title")}
+                    description={t(
+                      "authentication.passwordLockdown.description"
+                    )}
+                    checked={!draft.password_auth_enabled}
+                    onCheckedChange={(checked) =>
+                      void saveSettings({ password_auth_enabled: !checked })
+                    }
+                    disabled={
+                      pinnedFields.includes("password_auth_enabled") ||
+                      passwordLockdownNeedsProvider
+                    }
+                    disabledTooltip={
+                      pinnedFields.includes("password_auth_enabled")
+                        ? t("jwt.pinnedField.description")
+                        : passwordLockdownNeedsProvider
+                          ? markdown(
+                              t(
+                                "authentication.passwordLockdown.noProviderTooltip"
+                              )
+                            )
+                          : undefined
+                    }
+                  />
+                )}
+              </Section>
+            </Card>
+
+            {/* Password policy (single-tenant only). It has no effect while
+                password login is off, so the card is disabled then. */}
+            {!isMultiTenant && (
+              <Disabled
+                disabled={!draft.password_auth_enabled}
+                tooltip={t("passwordPolicy.offTooltip")}
+                tooltipSide="end"
+                tooltipAlign="follow"
+              >
+                <Card border="solid" rounding={4}>
+                  <Section>
+                    <Content
+                      font="main-ui-action"
+                      title={t("passwordPolicy.section.title")}
+                      description={t("passwordPolicy.section.description")}
+                    />
+
+                    <InputColumns>
                       <InputVertical
                         title={t("passwordPolicy.minLength.title")}
                         suffix={t("passwordPolicy.charactersSuffix.label")}
@@ -596,8 +598,6 @@ export default function SecurityHardeningPage() {
                           )}
                         />
                       </InputVertical>
-                    </div>
-                    <div className="flex-1">
                       <InputVertical
                         title={t("passwordPolicy.maxLength.title")}
                         suffix={t("passwordPolicy.charactersSuffix.label")}
@@ -615,448 +615,461 @@ export default function SecurityHardeningPage() {
                           )}
                         />
                       </InputVertical>
-                    </div>
+                    </InputColumns>
+
+                    <ToggleRow
+                      title={t("passwordPolicy.requireUppercase.title")}
+                      checked={draft.password_require_uppercase}
+                      onCheckedChange={(checked) =>
+                        void saveSettings({
+                          password_require_uppercase: checked,
+                        })
+                      }
+                    />
+
+                    <ToggleRow
+                      title={t("passwordPolicy.requireLowercase.title")}
+                      checked={draft.password_require_lowercase}
+                      onCheckedChange={(checked) =>
+                        void saveSettings({
+                          password_require_lowercase: checked,
+                        })
+                      }
+                    />
+
+                    <ToggleRow
+                      title={t("passwordPolicy.requireNumber.title")}
+                      checked={draft.password_require_digit}
+                      onCheckedChange={(checked) =>
+                        void saveSettings({ password_require_digit: checked })
+                      }
+                    />
+
+                    <ToggleRow
+                      title={t("passwordPolicy.requireSpecialChar.title")}
+                      description={markdown(
+                        // Kept as an argument: the literal contains `{}`, which ICU
+                        // would otherwise parse as a message argument.
+                        t("passwordPolicy.requireSpecialChar.description", {
+                          characters: SPECIAL_PASSWORD_CHARACTERS,
+                        })
+                      )}
+                      checked={draft.password_require_special_char}
+                      onCheckedChange={(checked) =>
+                        void saveSettings({
+                          password_require_special_char: checked,
+                        })
+                      }
+                    />
                   </Section>
+                </Card>
+              </Disabled>
+            )}
 
-                  <ToggleRow
-                    title={t("passwordPolicy.requireUppercase.title")}
-                    checked={draft.password_require_uppercase}
-                    onCheckedChange={(checked) =>
-                      void saveSettings({ password_require_uppercase: checked })
+            {/* External JWT auth (single-tenant only). */}
+            {!isMultiTenant && (
+              <Card border="solid" rounding={4}>
+                <Section>
+                  <Content
+                    font="main-ui-action"
+                    title={t("jwt.section.title")}
+                    description={t("jwt.section.description")}
+                  />
+
+                  <JwtTextRow
+                    title={t("jwt.publicKeyUrl.title")}
+                    description={t("jwt.publicKeyUrl.description")}
+                    value={draft.jwt_public_key_url ?? ""}
+                    placeholder={t("placeholders.jwksUrl")}
+                    pinned={pinnedFields.includes("jwt_public_key_url")}
+                    onCommit={(value) =>
+                      saveSettings({ jwt_public_key_url: value || null })
                     }
                   />
 
-                  <ToggleRow
-                    title={t("passwordPolicy.requireLowercase.title")}
-                    checked={draft.password_require_lowercase}
-                    onCheckedChange={(checked) =>
-                      void saveSettings({ password_require_lowercase: checked })
+                  <JwtTextRow
+                    title={t("jwt.expectedAudience.title")}
+                    description={t("jwt.expectedAudience.description")}
+                    value={draft.jwt_expected_audience ?? ""}
+                    placeholder={t("placeholders.audience")}
+                    pinned={pinnedFields.includes("jwt_expected_audience")}
+                    onCommit={(value) =>
+                      saveSettings({ jwt_expected_audience: value || null })
                     }
                   />
 
-                  <ToggleRow
-                    title={t("passwordPolicy.requireNumber.title")}
-                    checked={draft.password_require_digit}
-                    onCheckedChange={(checked) =>
-                      void saveSettings({ password_require_digit: checked })
-                    }
-                  />
-
-                  <ToggleRow
-                    title={t("passwordPolicy.requireSpecialChar.title")}
-                    description={markdown(
-                      // Kept as an argument: the literal contains `{}`, which ICU
-                      // would otherwise parse as a message argument.
-                      t("passwordPolicy.requireSpecialChar.description", {
-                        characters: SPECIAL_PASSWORD_CHARACTERS,
-                      })
-                    )}
-                    checked={draft.password_require_special_char}
-                    onCheckedChange={(checked) =>
-                      void saveSettings({
-                        password_require_special_char: checked,
-                      })
+                  <JwtTextRow
+                    title={t("jwt.expectedIssuer.title")}
+                    description={t("jwt.expectedIssuer.description")}
+                    value={draft.jwt_expected_issuer ?? ""}
+                    placeholder={t("placeholders.issuer")}
+                    pinned={pinnedFields.includes("jwt_expected_issuer")}
+                    onCommit={(value) =>
+                      saveSettings({ jwt_expected_issuer: value || null })
                     }
                   />
                 </Section>
               </Card>
-            </Disabled>
-          )}
+            )}
+          </Section>
+        </Section>
 
-          {/* External JWT auth (single-tenant only). */}
-          {!isMultiTenant && (
-            <Card border="solid" rounding={4}>
-              <Section>
-                <Content
-                  font="main-ui-action"
-                  title={t("jwt.section.title")}
-                  description={t("jwt.section.description")}
-                />
-
-                <JwtTextRow
-                  title={t("jwt.publicKeyUrl.title")}
-                  description={t("jwt.publicKeyUrl.description")}
-                  value={draft.jwt_public_key_url ?? ""}
-                  placeholder={t("placeholders.jwksUrl")}
-                  pinned={pinnedFields.includes("jwt_public_key_url")}
-                  onCommit={(value) =>
-                    saveSettings({ jwt_public_key_url: value || null })
-                  }
-                />
-
-                <JwtTextRow
-                  title={t("jwt.expectedAudience.title")}
-                  description={t("jwt.expectedAudience.description")}
-                  value={draft.jwt_expected_audience ?? ""}
-                  placeholder={t("placeholders.audience")}
-                  pinned={pinnedFields.includes("jwt_expected_audience")}
-                  onCommit={(value) =>
-                    saveSettings({ jwt_expected_audience: value || null })
-                  }
-                />
-
-                <JwtTextRow
-                  title={t("jwt.expectedIssuer.title")}
-                  description={t("jwt.expectedIssuer.description")}
-                  value={draft.jwt_expected_issuer ?? ""}
-                  placeholder={t("placeholders.issuer")}
-                  pinned={pinnedFields.includes("jwt_expected_issuer")}
-                  onCommit={(value) =>
-                    saveSettings({ jwt_expected_issuer: value || null })
-                  }
-                />
-              </Section>
-            </Card>
-          )}
-        </div>
-
-        <div className="flex w-full flex-col gap-3">
+        <Section gap={3} alignItems="stretch" height="fit">
           <Content
             font="main-content-emphasis"
             title={t("adminControls.section.title")}
           />
-
-          <Card border="solid" rounding={4}>
-            <Section>
-              <InputHorizontal
-                title={t("adminControls.userDirectory.title")}
-                description={t("adminControls.userDirectory.description")}
-                withLabel
-                responsive
-              >
-                <div className="w-full sm:w-60">
-                  <InputSingleSelect
-                    value={
-                      draft.user_directory_admin_only
-                        ? "admins_only"
-                        : "all_users"
-                    }
-                    onValueChange={(value) =>
-                      void saveSettings({
-                        user_directory_admin_only: value === "admins_only",
-                      })
-                    }
-                    defaultOption="all_users"
-                    placeholder={tInputSelect("placeholder.fallback")}
-                    options={[
-                      {
-                        value: "all_users",
-                        title: t("adminControls.userDirectory.allUsers.label"),
-                        description: t(
-                          "adminControls.userDirectory.allUsers.description"
-                        ),
-                      },
-                      {
-                        value: "admins_only",
-                        title: t(
-                          "adminControls.userDirectory.adminsOnly.label"
-                        ),
-                        description: t(
-                          "adminControls.userDirectory.adminsOnly.description"
-                        ),
-                      },
-                    ]}
-                  />
-                </div>
-              </InputHorizontal>
-
-              <InputHorizontal
-                title={t("adminControls.incognito.title")}
-                description={t("adminControls.incognito.description")}
-                withLabel
-                responsive
-              >
-                <div className="w-full sm:w-60">
-                  <InputSingleSelect
-                    value={draft.incognito_availability}
-                    onValueChange={async (value) => {
-                      await saveSettings({
-                        incognito_availability: value as IncognitoAvailability,
-                      });
-                      await mutate(SWR_KEYS.incognitoAvailability);
-                    }}
-                    defaultOption="off"
-                    placeholder={tInputSelect("placeholder.fallback")}
-                    options={[
-                      {
-                        value: "off",
-                        title: t("adminControls.incognito.off.label"),
-                        description: t(
-                          "adminControls.incognito.off.description"
-                        ),
-                      },
-                      {
-                        value: "everyone",
-                        title: t("adminControls.incognito.everyone.label"),
-                        description: t(
-                          "adminControls.incognito.everyone.description"
-                        ),
-                      },
-                      {
-                        value: "groups",
-                        title: t("adminControls.incognito.groups.label"),
-                        description: t(
-                          "adminControls.incognito.groups.description"
-                        ),
-                      },
-                    ]}
-                  />
-                </div>
-              </InputHorizontal>
-
-              <InputHorizontal
-                title={t("adminControls.incognitoRecords.title")}
-                description={t("adminControls.incognitoRecords.description")}
-                withLabel
-                responsive
-              >
-                <div className="w-full sm:w-60">
-                  <InputSingleSelect
-                    value={draft.incognito_record_mode}
-                    onValueChange={(value) =>
-                      void saveSettings({
-                        incognito_record_mode: value as IncognitoRecordMode,
-                      })
-                    }
-                    defaultOption="usage_only"
-                    placeholder={tInputSelect("placeholder.fallback")}
-                    options={[
-                      {
-                        value: "usage_only",
-                        title: t(
-                          "adminControls.incognitoRecords.usageOnly.label"
-                        ),
-                        description: t(
-                          "adminControls.incognitoRecords.usageOnly.description"
-                        ),
-                      },
-                      {
-                        value: "full_history",
-                        title: t(
-                          "adminControls.incognitoRecords.fullHistory.label"
-                        ),
-                        description: t(
-                          "adminControls.incognitoRecords.fullHistory.description"
-                        ),
-                      },
-                    ]}
-                  />
-                </div>
-              </InputHorizontal>
-
-              <InputHorizontal
-                title={t("adminControls.queryHistory.title")}
-                description={t("adminControls.queryHistory.description")}
-                withLabel
-                responsive
-              >
-                <div className="w-full sm:w-60">
-                  <InputSingleSelect
-                    value={
-                      workspaceSettings.query_history_type ??
-                      QueryHistoryType.NORMAL
-                    }
-                    onValueChange={(value) =>
-                      void saveWorkspaceSettings({
-                        // SAFETY: the options only hold QueryHistoryType values.
-                        query_history_type: value as QueryHistoryType,
-                      })
-                    }
-                    defaultOption={QueryHistoryType.NORMAL}
-                    placeholder={tInputSelect("placeholder.fallback")}
-                    options={[
-                      {
-                        value: QueryHistoryType.NORMAL,
-                        title: t("adminControls.queryHistory.normal.label"),
-                        description: t(
-                          "adminControls.queryHistory.normal.description"
-                        ),
-                      },
-                      {
-                        value: QueryHistoryType.ANONYMIZED,
-                        title: t("adminControls.queryHistory.anonymized.label"),
-                        description: t(
-                          "adminControls.queryHistory.anonymized.description"
-                        ),
-                      },
-                      {
-                        value: QueryHistoryType.DISABLED,
-                        title: t("adminControls.queryHistory.disabled.label"),
-                        description: t(
-                          "adminControls.queryHistory.disabled.description"
-                        ),
-                      },
-                    ]}
-                  />
-                </div>
-              </InputHorizontal>
-
-              {/* Below Enterprise only the dropdown is locked. */}
-              <InputHorizontal
-                title={t("adminControls.retention.title")}
-                description={t("adminControls.retention.description", {
-                  appName: workspaceSettings.appName,
-                })}
-                tag={!enterpriseTier ? plans[Tier.ENTERPRISE].tag : undefined}
-                withLabel
-                responsive
-              >
-                <div className="w-full sm:w-60">
-                  <RetentionField
-                    value={
-                      workspaceSettings.maximum_chat_retention_days ?? null
-                    }
-                    onSave={(maximum_chat_retention_days) =>
-                      void saveWorkspaceSettings({
-                        maximum_chat_retention_days,
-                      })
-                    }
-                  />
-                </div>
-              </InputHorizontal>
-
-              {!isMultiTenant && (
+          {/* Cards of one section are 1rem apart. */}
+          <Section gap={4} alignItems="stretch" height="fit">
+            <Card border="solid" rounding={4}>
+              <Section>
                 <InputHorizontal
-                  title={t("adminControls.maskCredentials.title")}
-                  description={t("adminControls.maskCredentials.description")}
+                  title={t("adminControls.userDirectory.title")}
+                  description={t("adminControls.userDirectory.description")}
                   withLabel
                   responsive
                 >
                   <div className="w-full sm:w-60">
                     <InputSingleSelect
                       value={
-                        draft.mask_credential_prefix ? "masked" : "visible"
+                        draft.user_directory_admin_only
+                          ? "admins_only"
+                          : "all_users"
                       }
                       onValueChange={(value) =>
                         void saveSettings({
-                          mask_credential_prefix: value === "masked",
+                          user_directory_admin_only: value === "admins_only",
                         })
                       }
-                      defaultOption="masked"
+                      defaultOption="all_users"
                       placeholder={tInputSelect("placeholder.fallback")}
                       options={[
                         {
-                          value: "masked",
+                          value: "all_users",
                           title: t(
-                            "adminControls.maskCredentials.masked.label"
+                            "adminControls.userDirectory.allUsers.label"
                           ),
                           description: t(
-                            "adminControls.maskCredentials.masked.description"
+                            "adminControls.userDirectory.allUsers.description"
                           ),
                         },
                         {
-                          value: "visible",
+                          value: "admins_only",
                           title: t(
-                            "adminControls.maskCredentials.visible.label"
+                            "adminControls.userDirectory.adminsOnly.label"
                           ),
                           description: t(
-                            "adminControls.maskCredentials.visible.description"
+                            "adminControls.userDirectory.adminsOnly.description"
                           ),
                         },
                       ]}
                     />
                   </div>
                 </InputHorizontal>
-              )}
 
-              {enterpriseTier && (
-                <ToggleRow
-                  title={t("adminControls.connectorGroupRestrictions.title")}
-                  description={t(
-                    "adminControls.connectorGroupRestrictions.description"
-                  )}
-                  checked={draft.allow_connector_group_restrictions}
-                  onCheckedChange={(checked) =>
-                    void saveSettings({
-                      allow_connector_group_restrictions: checked,
-                    })
-                  }
-                />
-              )}
-            </Section>
-          </Card>
-        </div>
-
-        <div className="flex w-full flex-col gap-3">
-          <Content
-            font="main-content-emphasis"
-            title={t("networkSafety.section.title")}
-          />
-
-          <Card border="solid" rounding={4}>
-            <Section>
-              <ToggleRow
-                title={t("networkSafety.envInjection.title")}
-                description={
-                  isMultiTenant
-                    ? t("networkSafety.envInjection.multiTenantDescription")
-                    : t("networkSafety.envInjection.description")
-                }
-                checked={draft.llm_custom_config_env_injection}
-                onCheckedChange={(checked) =>
-                  void saveSettings({
-                    llm_custom_config_env_injection: checked,
-                  })
-                }
-                disabled={isMultiTenant}
-              />
-
-              {!isMultiTenant && (
                 <InputHorizontal
-                  title={t("networkSafety.ssrf.title")}
-                  description={t("networkSafety.ssrf.description")}
+                  title={t("adminControls.incognito.title")}
+                  description={t("adminControls.incognito.description")}
                   withLabel
                   responsive
                 >
                   <div className="w-full sm:w-60">
                     <InputSingleSelect
-                      value={draft.ssrf_protection_level}
-                      onValueChange={(value) =>
-                        void saveSettings({
-                          ssrf_protection_level: value as SSRFProtectionLevel,
-                        })
-                      }
-                      defaultOption="validate_all"
+                      value={draft.incognito_availability}
+                      onValueChange={async (value) => {
+                        await saveSettings({
+                          incognito_availability:
+                            value as IncognitoAvailability,
+                        });
+                        await mutate(SWR_KEYS.incognitoAvailability);
+                      }}
+                      defaultOption="off"
                       placeholder={tInputSelect("placeholder.fallback")}
                       options={[
                         {
-                          value: "validate_all",
-                          title: t("networkSafety.ssrf.validateAll.label"),
+                          value: "off",
+                          title: t("adminControls.incognito.off.label"),
                           description: t(
-                            "networkSafety.ssrf.validateAll.description"
+                            "adminControls.incognito.off.description"
                           ),
                         },
                         {
-                          value: "validate_llm",
-                          title: t("networkSafety.ssrf.validateLlm.label"),
+                          value: "everyone",
+                          title: t("adminControls.incognito.everyone.label"),
                           description: t(
-                            "networkSafety.ssrf.validateLlm.description"
+                            "adminControls.incognito.everyone.description"
                           ),
                         },
                         {
-                          value: "allow_private_network",
-                          title: t(
-                            "networkSafety.ssrf.allowPrivateNetwork.label"
-                          ),
+                          value: "groups",
+                          title: t("adminControls.incognito.groups.label"),
                           description: t(
-                            "networkSafety.ssrf.allowPrivateNetwork.description"
-                          ),
-                        },
-                        {
-                          value: "disabled",
-                          title: t("networkSafety.ssrf.disabled.label"),
-                          description: t(
-                            "networkSafety.ssrf.disabled.description"
+                            "adminControls.incognito.groups.description"
                           ),
                         },
                       ]}
                     />
                   </div>
                 </InputHorizontal>
-              )}
-            </Section>
-          </Card>
-        </div>
+
+                <InputHorizontal
+                  title={t("adminControls.incognitoRecords.title")}
+                  description={t("adminControls.incognitoRecords.description")}
+                  withLabel
+                  responsive
+                >
+                  <div className="w-full sm:w-60">
+                    <InputSingleSelect
+                      value={draft.incognito_record_mode}
+                      onValueChange={(value) =>
+                        void saveSettings({
+                          incognito_record_mode: value as IncognitoRecordMode,
+                        })
+                      }
+                      defaultOption="usage_only"
+                      placeholder={tInputSelect("placeholder.fallback")}
+                      options={[
+                        {
+                          value: "usage_only",
+                          title: t(
+                            "adminControls.incognitoRecords.usageOnly.label"
+                          ),
+                          description: t(
+                            "adminControls.incognitoRecords.usageOnly.description"
+                          ),
+                        },
+                        {
+                          value: "full_history",
+                          title: t(
+                            "adminControls.incognitoRecords.fullHistory.label"
+                          ),
+                          description: t(
+                            "adminControls.incognitoRecords.fullHistory.description"
+                          ),
+                        },
+                      ]}
+                    />
+                  </div>
+                </InputHorizontal>
+
+                <InputHorizontal
+                  title={t("adminControls.queryHistory.title")}
+                  description={t("adminControls.queryHistory.description")}
+                  withLabel
+                  responsive
+                >
+                  <div className="w-full sm:w-60">
+                    <InputSingleSelect
+                      value={
+                        workspaceSettings.query_history_type ??
+                        QueryHistoryType.NORMAL
+                      }
+                      onValueChange={(value) =>
+                        void saveWorkspaceSettings({
+                          // SAFETY: the options only hold QueryHistoryType values.
+                          query_history_type: value as QueryHistoryType,
+                        })
+                      }
+                      defaultOption={QueryHistoryType.NORMAL}
+                      placeholder={tInputSelect("placeholder.fallback")}
+                      options={[
+                        {
+                          value: QueryHistoryType.NORMAL,
+                          title: t("adminControls.queryHistory.normal.label"),
+                          description: t(
+                            "adminControls.queryHistory.normal.description"
+                          ),
+                        },
+                        {
+                          value: QueryHistoryType.ANONYMIZED,
+                          title: t(
+                            "adminControls.queryHistory.anonymized.label"
+                          ),
+                          description: t(
+                            "adminControls.queryHistory.anonymized.description"
+                          ),
+                        },
+                        {
+                          value: QueryHistoryType.DISABLED,
+                          title: t("adminControls.queryHistory.disabled.label"),
+                          description: t(
+                            "adminControls.queryHistory.disabled.description"
+                          ),
+                        },
+                      ]}
+                    />
+                  </div>
+                </InputHorizontal>
+
+                {/* Below Enterprise only the dropdown is locked. */}
+                <InputHorizontal
+                  title={t("adminControls.retention.title")}
+                  description={t("adminControls.retention.description", {
+                    appName: workspaceSettings.appName,
+                  })}
+                  tag={!enterpriseTier ? plans[Tier.ENTERPRISE].tag : undefined}
+                  withLabel
+                  responsive
+                >
+                  <div className="w-full sm:w-60">
+                    <RetentionField
+                      value={
+                        workspaceSettings.maximum_chat_retention_days ?? null
+                      }
+                      onSave={(maximum_chat_retention_days) =>
+                        void saveWorkspaceSettings({
+                          maximum_chat_retention_days,
+                        })
+                      }
+                    />
+                  </div>
+                </InputHorizontal>
+
+                {!isMultiTenant && (
+                  <InputHorizontal
+                    title={t("adminControls.maskCredentials.title")}
+                    description={t("adminControls.maskCredentials.description")}
+                    withLabel
+                    responsive
+                  >
+                    <div className="w-full sm:w-60">
+                      <InputSingleSelect
+                        value={
+                          draft.mask_credential_prefix ? "masked" : "visible"
+                        }
+                        onValueChange={(value) =>
+                          void saveSettings({
+                            mask_credential_prefix: value === "masked",
+                          })
+                        }
+                        defaultOption="masked"
+                        placeholder={tInputSelect("placeholder.fallback")}
+                        options={[
+                          {
+                            value: "masked",
+                            title: t(
+                              "adminControls.maskCredentials.masked.label"
+                            ),
+                            description: t(
+                              "adminControls.maskCredentials.masked.description"
+                            ),
+                          },
+                          {
+                            value: "visible",
+                            title: t(
+                              "adminControls.maskCredentials.visible.label"
+                            ),
+                            description: t(
+                              "adminControls.maskCredentials.visible.description"
+                            ),
+                          },
+                        ]}
+                      />
+                    </div>
+                  </InputHorizontal>
+                )}
+
+                {enterpriseTier && (
+                  <ToggleRow
+                    title={t("adminControls.connectorGroupRestrictions.title")}
+                    description={t(
+                      "adminControls.connectorGroupRestrictions.description"
+                    )}
+                    checked={draft.allow_connector_group_restrictions}
+                    onCheckedChange={(checked) =>
+                      void saveSettings({
+                        allow_connector_group_restrictions: checked,
+                      })
+                    }
+                  />
+                )}
+              </Section>
+            </Card>
+          </Section>
+        </Section>
+
+        <Section gap={3} alignItems="stretch" height="fit">
+          <Content
+            font="main-content-emphasis"
+            title={t("networkSafety.section.title")}
+          />
+          {/* Cards of one section are 1rem apart. */}
+          <Section gap={4} alignItems="stretch" height="fit">
+            <Card border="solid" rounding={4}>
+              <Section>
+                <ToggleRow
+                  title={t("networkSafety.envInjection.title")}
+                  description={
+                    isMultiTenant
+                      ? t("networkSafety.envInjection.multiTenantDescription")
+                      : t("networkSafety.envInjection.description")
+                  }
+                  checked={draft.llm_custom_config_env_injection}
+                  onCheckedChange={(checked) =>
+                    void saveSettings({
+                      llm_custom_config_env_injection: checked,
+                    })
+                  }
+                  disabled={isMultiTenant}
+                />
+
+                {!isMultiTenant && (
+                  <InputHorizontal
+                    title={t("networkSafety.ssrf.title")}
+                    description={t("networkSafety.ssrf.description")}
+                    withLabel
+                    responsive
+                  >
+                    <div className="w-full sm:w-60">
+                      <InputSingleSelect
+                        value={draft.ssrf_protection_level}
+                        onValueChange={(value) =>
+                          void saveSettings({
+                            ssrf_protection_level: value as SSRFProtectionLevel,
+                          })
+                        }
+                        defaultOption="validate_all"
+                        placeholder={tInputSelect("placeholder.fallback")}
+                        options={[
+                          {
+                            value: "validate_all",
+                            title: t("networkSafety.ssrf.validateAll.label"),
+                            description: t(
+                              "networkSafety.ssrf.validateAll.description"
+                            ),
+                          },
+                          {
+                            value: "validate_llm",
+                            title: t("networkSafety.ssrf.validateLlm.label"),
+                            description: t(
+                              "networkSafety.ssrf.validateLlm.description"
+                            ),
+                          },
+                          {
+                            value: "allow_private_network",
+                            title: t(
+                              "networkSafety.ssrf.allowPrivateNetwork.label"
+                            ),
+                            description: t(
+                              "networkSafety.ssrf.allowPrivateNetwork.description"
+                            ),
+                          },
+                          {
+                            value: "disabled",
+                            title: t("networkSafety.ssrf.disabled.label"),
+                            description: t(
+                              "networkSafety.ssrf.disabled.description"
+                            ),
+                          },
+                        ]}
+                      />
+                    </div>
+                  </InputHorizontal>
+                )}
+              </Section>
+            </Card>
+          </Section>
+        </Section>
 
         {!isMultiTenant && isSingleTenantRuntime && (
           <AuditLogsSection

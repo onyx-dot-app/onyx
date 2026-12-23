@@ -91,7 +91,8 @@ export default function AuditLogsSection({
       />
 
       {enterpriseTier && (
-        <>
+        // Cards of one section are 1rem apart.
+        <Section gap={4} alignItems="stretch" height="fit">
           <AuditStreamStatusCard />
 
           <Card border="solid" rounding={4}>
@@ -127,7 +128,7 @@ export default function AuditLogsSection({
               </InputHorizontal>
             </Section>
           </Card>
-        </>
+        </Section>
       )}
     </Section>
   );
