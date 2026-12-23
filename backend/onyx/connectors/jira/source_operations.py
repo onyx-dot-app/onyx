@@ -17,6 +17,7 @@ SDK's retries, and retries of server errors.
 import contextlib
 import threading
 from collections.abc import Iterator, Mapping
+from http import HTTPStatus
 from typing import Any
 
 import requests
@@ -55,17 +56,31 @@ _FAST_TIMEOUT_SECONDS = 10
 # The SDK's defaults, which indexing keeps: no timeout, 3 retries.
 _INDEXING_TIMEOUT_SECONDS: int | None = None
 _INDEXING_MAX_RETRIES = 3
-# The SDK does not retry these statuses, or a 503 without a Retry-After. It
-# keeps the waits for a Retry-After. Every call only reads, so a repeated POST
-# is safe.
-_SERVER_ERROR_RETRY = Retry(
+
+
+class _ServerErrorRetry(Retry):
+    """Retries only the statuses that the SDK does not. The SDK retries a 429,
+    and a 503 with a Retry-After, and both layers together would multiply the
+    requests."""
+
+    RETRY_AFTER_STATUS_CODES = frozenset()
+
+    def is_retry(
+        self, method: str, status_code: int, has_retry_after: bool = False
+    ) -> bool:
+        if status_code == HTTPStatus.SERVICE_UNAVAILABLE and has_retry_after:
+            return False
+        return super().is_retry(method, status_code, has_retry_after)
+
+
+# Every call only reads, so a repeated POST is safe.
+_SERVER_ERROR_RETRY = _ServerErrorRetry(
     total=3,
     connect=0,
     read=False,
     backoff_factor=1,
     status_forcelist=[500, 502, 503, 504],
     allowed_methods=["GET", "POST"],
-    respect_retry_after_header=False,
     raise_on_status=False,
 )
 

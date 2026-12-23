@@ -1320,10 +1320,14 @@ class TestDownloadRedirects:
         client._session.get.return_value = _response(
             302, location="https://cdn.example.com/t.vtt"
         )
+        # Only the request to Zoom may take a slot of the Zoom budget.
+        paced = MagicMock(side_effect=lambda send: send())
+        client._rate_limiter._pacers.update(dict.fromkeys(ZoomRateLimitTier, paced))
 
         with patch("onyx.connectors.zoom.rate_limit.time.sleep"):
             assert client.download_transcript_vtt(_ZOOM_DOWNLOAD_URL) == "WEBVTT\n"
         assert safe_get.call_count == 2
+        assert paced.call_count == 1
 
 
 # Read from a live recording on "Only people with access". Note

@@ -10,8 +10,9 @@ from discord.http import Route
 from onyx.connectors.discord.connector import _retry_service_unavailable
 
 
-def _server_error(status: int) -> DiscordServerError:
-    return DiscordServerError(MagicMock(status=status, reason="error"), "error")
+def _server_error(status: int, **headers: str) -> DiscordServerError:
+    response = MagicMock(status=status, reason="error", headers=headers)
+    return DiscordServerError(response, "error")
 
 
 def _read_messages(*answers: object) -> tuple[object, AsyncMock]:
@@ -49,3 +50,11 @@ def test_another_server_error_is_not_sent_again() -> None:
     with pytest.raises(DiscordServerError) as raised:
         _read_messages(_server_error(500), [])
     assert raised.value.status == 500
+
+
+def test_the_wait_is_the_one_that_discord_asks_for() -> None:
+    with patch(
+        "onyx.connectors.discord.connector.bound_server_wait", return_value=30.0
+    ) as wait:
+        _read_messages(_server_error(503, **{"Retry-After": "30"}), [])
+    wait.assert_called_once_with(30.0, "discord")

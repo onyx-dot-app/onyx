@@ -27,6 +27,7 @@ from onyx.connectors.google_drive.source_operations import (
     GoogleDriveRefreshError,
     GoogleDriveSourceOperations,
 )
+from onyx.connectors.google_utils import google_utils
 from onyx.connectors.google_utils.google_auth import GoogleUnreachableError
 from onyx.connectors.google_utils.google_utils import TRANSIENT_CONNECTION_ERRORS
 from onyx.connectors.google_utils.shared_constants import (
@@ -1295,16 +1296,34 @@ def test_a_refusal_that_outlasts_the_retries_stays_an_error() -> None:
     assert len(refusals) == 2
 
 
-def test_the_admin_lookup_retries_a_server_error() -> None:
-    gateway = _gateway()
+def _directory_answers(gateway: GoogleDriveSourceOperations, *answers: Any) -> Any:
     lookup = mock.Mock()
-    lookup.execute.side_effect = [_http_error(503), {"isAdmin": True}]
+    lookup.execute.side_effect = list(answers)
     directory = mock.Mock()
     directory.users.return_value.get.return_value = lookup
+    return mock.patch.object(gateway, "_directory", return_value=directory)
 
+
+def test_the_admin_lookup_retries_a_server_error() -> None:
+    gateway = _gateway()
     with (
         _patch_creds(mock.Mock(spec=OAuthCredentials)),
-        mock.patch.object(gateway, "_directory", return_value=directory),
+        _directory_answers(gateway, _http_error(503), {"isAdmin": True}),
     ):
         assert gateway.get_admin_user().is_admin
-    assert lookup.execute.call_count == 2
+
+
+def test_the_admin_lookup_waits_as_long_as_google_asks() -> None:
+    limited = HttpError(
+        httplib2.Response({"status": 429, "retry-after": "30"}), _RATE_LIMIT_BODY
+    )
+    gateway = _gateway()
+    with (
+        _patch_creds(mock.Mock(spec=OAuthCredentials)),
+        # The shared Google retry sends one request before it reads the header.
+        _directory_answers(gateway, limited, limited, {"isAdmin": True}),
+        mock.patch.object(google_utils.time, "sleep") as sleep,
+    ):
+        assert gateway.get_admin_user().is_admin
+    (wait,) = sleep.call_args.args
+    assert wait >= 30

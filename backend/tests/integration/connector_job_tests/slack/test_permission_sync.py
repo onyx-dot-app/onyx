@@ -165,6 +165,9 @@ def test_slack_permission_sync(
     assert public_message in user_1_docs
     assert private_message in user_1_docs
 
+    # Taken before the change. A sync that still runs can apply the removal, and
+    # the next sync then changes nothing, so the doc keeps that earlier stamp.
+    before = datetime.now(timezone.utc)
     desired_channel_members = [admin_user]
     SlackManager.set_channel_members(
         slack_client=slack_client,
@@ -173,7 +176,6 @@ def test_slack_permission_sync(
         user_ids=[email_id_map[user.email] for user in desired_channel_members],
     )
 
-    before = datetime.now(timezone.utc)
     CCPairManager.sync(
         cc_pair=cc_pair,
         user_performing_action=admin_user,
