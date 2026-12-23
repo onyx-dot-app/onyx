@@ -1,6 +1,5 @@
 # ruff: noqa: E501, W605 start
 CODE_BLOCK_PAT = "```\n{}\n```"
-TRIPLE_BACKTICK = "```"
 SYSTEM_REMINDER_TAG_OPEN = "<system-reminder>"
 SYSTEM_REMINDER_TAG_CLOSE = "</system-reminder>"
 
