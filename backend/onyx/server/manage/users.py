@@ -13,7 +13,6 @@ from pydantic import BaseModel, field_validator
 from sqlalchemy.orm import Session
 
 from onyx.auth.anonymous_user import fetch_anonymous_user_info
-from onyx.auth.email_utils import send_user_email_invite
 from onyx.auth.invited_users import (
     get_invited_users,
     remove_user_from_invited_users,
@@ -105,6 +104,7 @@ from onyx.db.users import (
     update_user_profile__no_commit,
     user_is_admin,
 )
+from onyx.email.account import send_user_email_invite
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store

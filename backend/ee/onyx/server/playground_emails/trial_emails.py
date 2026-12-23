@@ -14,17 +14,17 @@ from onyx.db.playground_checklist import (
     has_published_file,
     has_teammate,
 )
-from onyx.microvm.availability import sandbox_tools_available
-from onyx.server.features.email_layout.blocks import Button, Paragraph
-from onyx.server.features.lifecycle_emails.models import (
+from onyx.email.definition import PromptLinks
+from onyx.email.layout.blocks import Button, Paragraph
+from onyx.email.lifecycle.models import (
     AfterEnd,
     BeforeEnd,
     EmailSequence,
     FromStart,
-    PromptLinks,
     RangedConditionedEmail,
     RangedEmail,
 )
+from onyx.microvm.availability import sandbox_tools_available
 from onyx.server.features.suggested_questions.models import UseCase
 from onyx.server.features.suggested_questions.ranking import get_suggestions
 from onyx.server.features.suggested_questions.store import use_case_for

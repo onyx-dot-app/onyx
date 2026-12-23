@@ -15,20 +15,12 @@ from ee.onyx.server.playground_emails.trial_emails import (
     suggested_questions_for,
     trial_email_fields,
 )
-from onyx.server.features.email_layout.branding import onyx_branding
-from onyx.server.features.email_layout.models import RenderedEmail
-from onyx.server.features.lifecycle_emails import engine
-from onyx.server.features.lifecycle_emails.engine import (
-    DAY,
-    lifecycle_emails_due,
-    run_lifecycle_emails,
-)
-from onyx.server.features.lifecycle_emails.models import (
-    ConditionedEmail,
-    EmailDefinition,
-    EmailSequence,
-    Period,
-)
+from onyx.email.definition import EmailDefinition
+from onyx.email.layout.branding import onyx_branding
+from onyx.email.layout.models import RenderedEmail
+from onyx.email.lifecycle import engine
+from onyx.email.lifecycle.engine import DAY, lifecycle_emails_due, run_lifecycle_emails
+from onyx.email.lifecycle.models import ConditionedEmail, EmailSequence, Period
 from onyx.server.features.suggested_questions.models import (
     PersonSuggestions,
     ShownQuestion,

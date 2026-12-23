@@ -147,49 +147,50 @@ the playground without a positive cap (`onyx/main.py:validate_playground_setting
 A cache that does not answer lets the sign-up in. When the pool is empty the
 tenant is built inside the request, and the build is logged when it passes 120 s.
 
-**Email layout.** `onyx/server/features/email_layout/` builds the HTML and
+**Email layout.** `onyx/email/layout/` builds the HTML and
 plain text of an email from blocks
-(`onyx/server/features/email_layout/blocks.py`: paragraphs, notes, buttons,
+(`onyx/email/layout/blocks.py`: paragraphs, notes, buttons,
 links, a stack of chips and a table of facts). The account emails in
-`onyx/auth/email_utils.py` (invite, password reset, verification, magic link)
+`onyx/email/account.py` (invite, password reset, verification, magic link)
 and the sales lead and licence emails use it too. The look is Jinja templates in
-`onyx/server/features/email_layout/templates/`: one stylesheet in
+`onyx/email/layout/templates/`: one stylesheet in
 `base.html.j2` that
-`onyx/server/features/email_layout/layout.py:render_email` copies into each
+`onyx/email/layout/layout.py:render_email` copies into each
 element's `style` attribute with css_inline, and a kept block for dark mode and
 the web font. Every colour and type size comes from
-`onyx/server/features/email_layout/_tokens.py`, which the `py/email-tokens`
+`onyx/email/layout/_tokens.py`, which the `py/email-tokens`
 format in `web/lib/shared/style-dictionary.config.mjs` generates from the
 design tokens; it is committed because the backend image has no Node, and the
 `email-tokens-check` pre-commit hook and CI job fail when it is stale
 (`bun run --cwd web/lib/shared build:tokens` rebuilds it). The footer
-(`onyx/server/features/email_layout/footer.py`) gives the email's reason, Help
+(`onyx/email/layout/footer.py`) gives the email's reason, Help
 and Privacy links (`EMAIL_HELP_URL`, `EMAIL_PRIVACY_URL`) and the sender line
 (`EMAIL_SENDER_IDENTITY`); `send_email` adds `EMAIL_REPLY_TO` when the caller
-gives no Reply-To. `backend/scripts/preview_emails.py` renders every lifecycle
+gives no Reply-To. The SMTP, SES and SendGrid senders are in
+`onyx/email/transport.py`. `backend/scripts/preview_emails.py` renders every lifecycle
 email to HTML files with no database.
 
 **Playground emails.** The texts are entries in
-`ee/onyx/server/playground_emails/catalog.py`, built from the generic lifecycle
-email module (`onyx/server/features/lifecycle_emails/`): an email is a subject,
+`ee/onyx/server/playground_emails/catalog.py`, built from the generic email
+definition (`onyx/email/definition.py`): an email is a subject,
 a preheader, a heading, body blocks and the footer's reason sentence, and it
 renders itself through the email layout with the branding from
-`onyx/server/features/email_layout/branding.py:load_branding`. The trial nudges
+`onyx/email/layout/branding.py:load_branding`. The trial nudges
 say they are trial emails; the two emails to refused sign-ups say the address
 asked to sign up; the others say a workspace was created with the address. An
 email marked `optional` (the four trial nudges) carries an unsubscribe link and
 the RFC 8058 one-click headers
-(`onyx/server/features/lifecycle_emails/unsubscribe.py`: a JWT with no expiry
+(`onyx/email/unsubscribe.py`: a JWT with no expiry
 that names the workspace and the person, signed with `USER_AUTH_SECRET` for its
 own audience; no link when the secret is empty). The public route
-`onyx/server/features/lifecycle_emails/api.py` (`/email/unsubscribe?token=...`,
+`onyx/server/features/email/api.py` (`/email/unsubscribe?token=...`,
 the token in the query string so the API's access log leaves it out; listed in
 `PUBLIC_ENDPOINT_SPECS` and in `TENANT_RESOLUTION_SKIP_PATHS`, so the browser's
 session and the workspace gates never apply; 60 requests an hour per
 address) shows a confirm page on GET, because mail link scanners open every
 link, and opts out on POST. The opt-out has its own key,
-`KV_LIFECYCLE_EMAILS_OPT_OUT_KEY`, apart from the sent record that older
-workers rewrite, and the claim checks it under the person's lock. The engine
+`KV_LIFECYCLE_EMAILS_OPT_OUT_KEY` (`onyx/email/opt_out.py`), apart from the sent
+record that older workers rewrite, and the claim checks it under the person's lock. The engine
 then skips optional emails; the trial-ending notices and sign-up emails keep
 going. `send_email` sends no archive copy of an email with an unsubscribe
 link, because the copy would carry the person's link.
@@ -213,13 +214,13 @@ sends the workspace creator the trial email that is due now, from the
 beat interval is 30 minutes, which cloud multiplies by the beat multiplier
 (`CLOUD_BEAT_MULTIPLIER_DEFAULT`, 8), so it runs about every 4 hours. The trial from
 the control plane is the period. The generic engine
-(`onyx/server/features/lifecycle_emails/engine.py`) picks it: an email's type
+(`onyx/email/lifecycle/engine.py`) picks it: an email's type
 says how it is decided (`RangedEmail` by a day range in the period,
 `ConditionedEmail` by a condition on the database, `RangedConditionedEmail` by
 both), the first due email in the sequence's order wins, and a person gets at
 most one email a day across all sequences. The record of what each person was
 sent, with each sequence's next check, is in the workspace's key-value store
-(`onyx/server/features/lifecycle_emails/sent_record.py`), so most runs stop at
+(`onyx/email/lifecycle/sent_record.py`), so most runs stop at
 one read. The next check is kept under a key made from the sequence's name, its
 email keys and the trial dates, so a record that finished a sequence gets the
 emails added to it later, and a trial extension is looked at again. A failed

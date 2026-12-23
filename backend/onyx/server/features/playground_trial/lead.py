@@ -6,16 +6,16 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from onyx.auth.email_utils import send_rendered_email
 from onyx.auth.invited_users import get_invited_users
 from onyx.db.document import count_documents
 from onyx.db.models import User
 from onyx.db.usage import count_connectors, count_workspace_messages
 from onyx.db.users import get_total_filtered_users_count
-from onyx.server.features.email_layout.blocks import Facts, Paragraph
-from onyx.server.features.email_layout.branding import onyx_branding
-from onyx.server.features.email_layout.layout import render_email
-from onyx.server.features.email_layout.models import Footer, RenderedEmail
+from onyx.email.layout.blocks import Facts, Paragraph
+from onyx.email.layout.branding import onyx_branding
+from onyx.email.layout.layout import render_email
+from onyx.email.layout.models import Footer, RenderedEmail
+from onyx.email.transport import send_rendered_email
 from onyx.server.features.playground_onboarding.models import PlaygroundOnboarding
 from onyx.server.features.playground_onboarding.store import load_onboarding
 from onyx.server.features.playground_trial.models import SalesLead, SalesLeadKind

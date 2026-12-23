@@ -60,7 +60,7 @@ jobs:
             email_tokens:
               - 'web/lib/shared/tokens/**'
               - 'web/lib/shared/style-dictionary.config.mjs'
-              - 'backend/onyx/server/features/email_layout/_tokens.py'
+              - 'backend/onyx/email/layout/_tokens.py'
               - 'web/bun.lock'
               - '.github/workflows/pr-python-checks.yml'
 
@@ -163,7 +163,7 @@ jobs:
       - name: Check the generated API types
         run: web/tools/openapi-types/generate.sh --check
 
-  # backend/onyx/server/features/email_layout/_tokens.py is generated from the
+  # backend/onyx/email/layout/_tokens.py is generated from the
   # design tokens in web/lib/shared and committed, because the backend image has
   # no Node. This job fails when a token change leaves the file stale.
   email-tokens-check:
@@ -186,7 +186,7 @@ jobs:
       - name: Check the generated email tokens
         run: |
           bun run --cwd web/lib/shared build:tokens
-          git diff --exit-code -- backend/onyx/server/features/email_layout/_tokens.py
+          git diff --exit-code -- backend/onyx/email/layout/_tokens.py
 
   # Keeps the pull request in the merge queue while RunsOn reruns ty after an EC2
   # Spot interruption. The gate fails when ty fails for any other reason. Require

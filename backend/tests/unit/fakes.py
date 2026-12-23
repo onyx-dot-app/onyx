@@ -7,9 +7,10 @@ from contextlib import contextmanager
 import pytest
 
 from onyx.cache.interface import CacheBackend, CacheLock
+from onyx.email import opt_out
+from onyx.email.lifecycle import sent_record
 from onyx.integrations.models import CallCredentials
 from onyx.key_value_store.interface import KeyValueStore, KvKeyNotFoundError
-from onyx.server.features.lifecycle_emails import sent_record
 from onyx.utils.special_types import JSON_ro
 
 
@@ -213,9 +214,10 @@ def no_lock(**_kwargs: object) -> Iterator[None]:
 
 
 def fake_sent_records(monkeypatch: pytest.MonkeyPatch) -> FakeKvStore:
-    """Keeps lifecycle email sent records in memory, with no lock."""
+    """Keeps lifecycle email sent records and opt-outs in memory, with no lock."""
     fake = FakeKvStore()
     monkeypatch.setattr(sent_record, "get_kv_store", lambda: fake)
-    monkeypatch.setattr(sent_record, "cache_shared_lock", no_lock)
-    monkeypatch.setattr(sent_record, "get_current_tenant_id", lambda: "tenant")
+    monkeypatch.setattr(opt_out, "get_kv_store", lambda: fake)
+    monkeypatch.setattr(opt_out, "cache_shared_lock", no_lock)
+    monkeypatch.setattr(opt_out, "get_current_tenant_id", lambda: "tenant")
     return fake
