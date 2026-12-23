@@ -90,7 +90,7 @@ export default function useFilePicker({
     rootRef,
     fileInput: createElement(
       "input",
-      getInputProps({ "aria-label": inputLabel }),
+      getInputProps({ "aria-label": inputLabel })
     ),
     openFilePicker: open,
     drag: isDragActive ? "over" : filesDragged ? "page" : null,
