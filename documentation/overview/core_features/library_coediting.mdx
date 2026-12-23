@@ -1,0 +1,101 @@
+---
+title: "Library Co-editing"
+description: "Let agents change the same Library file at the same time, and see each new version live on the file page"
+icon: "users"
+---
+
+With Library co-editing, your agents in different chats can change one of your Library files at the same time. Onyx merges their changes into new versions, and when you have the file open, you see each new version on the file page.
+
+Co-editing works on every file in the [Library](/overview/core_features/library). Only the owner of a file and the owner's chats can change it. You do not edit files in the page yet. You change a file when you upload a new version, as before.
+
+## Which files an agent can change
+
+An agent can open a Library file of the person who uses the agent, by its ID or its link. The agent can read the file, copy it into its workspace, save a new version, make small text changes, restore a version, and rename the file. An agent cannot open the files of other people.
+
+When an agent lists files, it finds all the Library files of the person, also uploaded files and files whose chat was deleted, and the files of its own chat that are not in the Library. A search finds only Library files. A file that is only in a chat is not a Library file: only that chat can open or change it, until the person saves it to the Library.
+
+## How agents change a file
+
+An agent changes a Library file in one of two ways:
+
+- **Copy, change, save.** The agent copies the file into its workspace, changes the copy, and saves the copy as a new version. Onyx records which version the agent copied.
+- **Small text changes.** For a Markdown or plain text file, the agent can replace short quoted parts of the version that it read, with no copy. The agent must name that version. All the changes in one request are saved, or none. On a conflict or "Cannot merge", Onyx saves nothing, and the agent reads the newest version and makes its changes again.
+
+Each save that changes the file makes a new version. Onyx never overwrites a version. The new version shows **Onyx for you**. The agent can add a short purpose to the version. The **Versions** tab and the live notice on the file page show it.
+
+## What happens when two agents change one file
+
+If nobody saved the file after the agent copied or read it, the agent's version is saved as it is. If someone saved a new version first, the result depends on the file type.
+
+### Markdown and plain text files
+
+Onyx merges Markdown (`.md`, `.markdown`) and plain text (`.txt`) files by lines. The agent gets one of these results:
+
+| Result | What happens |
+| --- | --- |
+| Merged | The changes of the two writers touch different lines. The new version has both. The agent's copy gets the merged text. |
+| Conflict | The two writers changed the same lines, or lines next to each other. Onyx saves nothing. The agent's copy gets the newest text with the agent's other changes, and the agent makes its change again at each conflict. |
+| Cannot merge | Onyx cannot merge the change safely, for example because of too many conflicts. Onyx saves nothing. The agent copies the newest version and makes its change again. |
+| Busy | Many saves arrived at the same time. Onyx saves nothing, and the agent can try again. |
+| No new version | The newest version already has the same content. |
+
+One conflict stops the save. Onyx never saves part of a change. In a conflict, the agent's copy keeps the text of the other writer, so a copy that the agent saves again does not remove that text.
+
+A file larger than 2 MiB or longer than 20,000 lines does not merge: a change to it after a newer version gives "Cannot merge". The agent cannot make small text changes to such a file. Its change list on the file page is one **The file changed** entry, with no highlights.
+
+### Word, PowerPoint, Excel, and other files
+
+Onyx does not merge Word (`.docx`), PowerPoint (`.pptx`), Excel (`.xlsx`, `.xlsm`), or other files. The agent saves the whole file. If someone saved a new version after the agent copied the file, Onyx saves nothing. The agent copies the newest version and makes its change again.
+
+For a Word, PowerPoint, or Excel file, the change list on the file page is one **The file changed** entry. Other file types have no change list.
+
+## Approval before a forced save
+
+An agent saves your files with no approval, with one exception: a forced save. A forced save replaces the newest version with the agent's file and merges nothing, so the changes that your other chats saved after the agent's copy are not in the new version. Onyx tells the agent to use a forced save only when you ask. The approval card appears in the chat and asks each time.
+
+A Scheduled Task run has no person to ask, so it cannot make a forced save.
+
+<Warning>
+  If you approve a forced save, the new version does not contain the changes that your other chats saved after the agent's copy. Those versions stay in the **Versions** tab, and you can restore them.
+</Warning>
+
+## What you see on the file page
+
+When you open a file on its newest version, the page follows the file. While the browser tab is visible, the page checks for a new version every second. After two minutes with no new version and no action on the page, it checks every 5 seconds. It stops while the tab is hidden or offline.
+
+When a new version arrives, the page shows it and a notice in the bottom corner of the file. The notice does not move the file:
+
+- **Onyx changed this file for you**, when an agent saved the version. The purpose of the version shows below.
+- **You saved a new version**, when you uploaded the version.
+
+The notice also shows the number of the new version and when it was saved. If more than one version arrived at the same time, the notice also says how many arrived. **Restore** and a version number restores the version that the page showed before the change, as a new, newest version. Select **Show list of changes** to see what the version changed: each added, removed, or changed part, with its text before and after. For a changed part, the text starts one line before the first line that changed. A **…** shows where lines are not shown. Select **Dismiss** to close the notice.
+
+The page keeps your place in a Markdown or text file when the new version arrives. A Word file goes back to the same place after it loads. A deck, a PDF, and a spreadsheet show the new version from the top.
+
+The page follows the file only when you opened its newest version:
+
+- If you open a link that names the newest version, for example `?version=3`, the page stays on that version. When a newer version arrives, the page says **This file has a newer version**, with **Open the newest version**.
+- If you open an older version, the page does not check for new versions and shows no notice.
+- If you delete the file in another tab while you have it open, the page shows that the file is not available.
+
+### Highlights in Markdown files
+
+When one new version of a Markdown file arrives, the page highlights the parts that it changed:
+
+- Added parts and changed parts get a colored background and a bar at their start edge: green for added, blue for changed. A list or a table is highlighted as a whole. The notice shows what each color means.
+- A thin line shows where text was removed.
+- A screen reader reads **Added** or **Changed** before each highlighted part, and **Text was removed here** at each line.
+
+The highlights go away when you select **Dismiss** or open a different version. When the next version arrives, its highlights replace them. If more than one version arrives at the same time, the page shows no highlights. Raw HTML, footnotes, and the title line of the file are not highlighted. Other file types are not highlighted.
+
+## Limits
+
+- **No merge inside a line.** Two changes to the same line, or to lines next to each other, are a conflict.
+- **Moved lines.** Onyx does not find a line that one writer moved. If one writer moves or deletes a line and another writer changes it, the merged version can keep the line or have it two times. Read the merged version when two agents changed the same part of a file.
+- **Change lists for Office files.** The change list of a Word, PowerPoint, or Excel file does not show which paragraphs, slides, or cells changed.
+- **Editing by people.** People cannot edit a file in the page.
+- **Undo.** To undo a change, restore an earlier version. A restore copies that version as it is, so it also removes the changes that other writers saved after it.
+
+## Shared chats
+
+Onyx does not link a merged version to a chat, because it has text from other chats. A person who reads a shared chat sees only the versions that the chat saved, so they do not see a merged version.
