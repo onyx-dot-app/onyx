@@ -292,7 +292,7 @@ let pinWritesInFlight = 0;
 export function usePinnedAgents() {
   const { user, userResolution, refreshUser } = useUser();
   const { agents, isLoading: isLoadingAgents } = useAgents();
-  const { mutate } = useSWRConfig();
+  const { mutate, cache } = useSWRConfig();
 
   const queuedPins = usePinWriteQueue((state) => state.queued);
 
@@ -351,15 +351,19 @@ export function usePinnedAgents() {
         // The server drops pins the user cannot make; cache what it kept, so
         // a failed refresh shows neither the old pins nor a rejected one.
         const ids = await write;
-        await mutate<User | null>(
-          SWR_KEYS.me,
-          (current) =>
-            current && {
-              ...current,
-              preferences: { ...current.preferences, pinned_assistants: ids },
-            },
-          { revalidate: false }
-        );
+        // Writing data clears a failed read of the user, such as an ended
+        // session, and that hides the session-ended dialog.
+        if (cache.get(SWR_KEYS.me)?.error === undefined) {
+          await mutate<User | null>(
+            SWR_KEYS.me,
+            (current) =>
+              current && {
+                ...current,
+                preferences: { ...current.preferences, pinned_assistants: ids },
+              },
+            { revalidate: false }
+          );
+        }
         await refreshUser();
         // A new pin also adds the agent.
         void mutate(SWR_KEYS.agentStates);
@@ -369,7 +373,7 @@ export function usePinnedAgents() {
           usePinWriteQueue.setState({ queued: null });
       }
     },
-    [refreshUser, mutate]
+    [refreshUser, mutate, cache]
   );
 
   const togglePinnedAgent = useCallback(

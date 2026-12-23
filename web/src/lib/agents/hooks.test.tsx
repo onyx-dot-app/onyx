@@ -26,6 +26,7 @@ const agents = [
 let mockStates: AgentUserState[] = [];
 let mockStatesLoading = false;
 const mockSwrMutate = jest.fn();
+const mockSwrCache = new Map<string, { error?: unknown }>();
 
 jest.mock("swr", () => ({
   ...jest.requireActual<typeof import("swr")>("swr"),
@@ -41,7 +42,7 @@ jest.mock("swr", () => ({
     isLoading: key === "/api/persona/states" && mockStatesLoading,
     mutate: jest.fn(),
   }),
-  useSWRConfig: () => ({ mutate: mockSwrMutate }),
+  useSWRConfig: () => ({ mutate: mockSwrMutate, cache: mockSwrCache }),
 }));
 jest.mock("@/providers/UserProvider", () => ({ useUser: jest.fn() }));
 jest.mock("@/lib/agents/svc", () => ({ pinAgents: jest.fn() }));
@@ -60,6 +61,7 @@ function signedIn(userResolution: UserResolution, pinned: number[]) {
 beforeEach(() => {
   jest.mocked(pinAgents).mockReset();
   mockSwrMutate.mockReset();
+  mockSwrCache.clear();
 });
 
 describe("usePinnedAgents", () => {
@@ -163,6 +165,20 @@ describe("usePinnedAgents", () => {
     expect(
       update({ id: "user-1", preferences: { pinned_assistants: [1] } })
     ).toEqual({ id: "user-1", preferences: { pinned_assistants: [2] } });
+  });
+
+  it("keeps a failed user read, so an ended session still shows its dialog", async () => {
+    signedIn("resolved", [1]);
+    jest.mocked(pinAgents).mockResolvedValue([1, 2]);
+    // The session ended while the pin was saving: /api/me answered 403.
+    mockSwrCache.set("/api/me", { error: { status: 403 } });
+    const { result } = renderHook(() => usePinnedAgents());
+
+    await act(() => result.current.togglePinnedAgent(agents[1]!, true));
+
+    expect(mockSwrMutate.mock.calls.some(([key]) => key === "/api/me")).toBe(
+      false
+    );
   });
 
   it("writes the full list once the user's pins are in", async () => {
