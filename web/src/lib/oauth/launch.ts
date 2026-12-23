@@ -113,6 +113,37 @@ async function openInSystemBrowser(url: URL): Promise<void> {
   loadPage(otherOriginUrl(url.href));
 }
 
+/** Whether `handOffSignIn` can open a sign-in in the system browser. */
+export function handsOffSignIn(): boolean {
+  return (
+    tauriInternals() !== null && window.__ONYX_DESKTOP__?.oauthHandoff === true
+  );
+}
+
+/**
+ * Opens a provider's sign-in page in the system browser from the native
+ * desktop app. This page stays, and the app's main window later loads the
+ * callback, as the tab does on the web. Returns false when the caller must
+ * open the page itself. For a flow whose callback calls
+ * `reportOAuthCallback`, `launchOAuth` completes it on the waiting page.
+ */
+export function handOffSignIn(authorizationUrl: string | undefined): boolean {
+  if (!authorizationUrl || !handsOffSignIn()) return false;
+  const url = parseAuthorizationUrl(authorizationUrl);
+  if (!url?.searchParams.get("state")) return false;
+  markDesktopState(url);
+  loadPage(otherOriginUrl(url.href));
+  return true;
+}
+
+// Edits the text, so the provider gets its other parameters as they were.
+function markDesktopState(url: URL): void {
+  url.search = url.search.replace(
+    /([?&]state=[^&]*)/,
+    `$1${DESKTOP_STATE_SUFFIX}`
+  );
+}
+
 export function isDesktopOAuthState(state: string): boolean {
   return state.endsWith(DESKTOP_STATE_SUFFIX);
 }
@@ -398,7 +429,7 @@ export function launchOAuth(
             CLAIMED_CALLBACK_TIMEOUT_MS
           );
         });
-        url.searchParams.set("state", rawState + DESKTOP_STATE_SUFFIX);
+        markDesktopState(url);
         window.addEventListener(DESKTOP_OPEN_FAILED_EVENT, failToOpen);
         try {
           await openInSystemBrowser(url);

@@ -26,6 +26,7 @@ import {
   SvgUnplug,
 } from "@opal/icons";
 import { markdown } from "@opal/utils";
+import { handOffSignIn } from "@/lib/oauth/launch";
 import { useUser } from "@/providers/UserProvider";
 import { useSettings } from "@/lib/settings/hooks";
 import { Permission, type FederatedConnectorOAuthStatus } from "@/lib/types";
@@ -442,6 +443,11 @@ function FederatedConnectorRow({
               prominence="internal"
               href={connector.authorize_url}
               target="_blank"
+              onClick={(event) => {
+                if (handOffSignIn(connector.authorize_url)) {
+                  event.preventDefault();
+                }
+              }}
               rightIcon={SvgArrowExchange}
             >
               {t("connectors.connectButton")}
