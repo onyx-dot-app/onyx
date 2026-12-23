@@ -1668,8 +1668,6 @@
         },
         "hold": {
           "checks_running": "インデックス前チェックを実行中",
-          "checks_failed_to_run": "保留中: チェックを実行できませんでした",
-          "required_checks_failed": "保留中: 必須チェックが失敗しました",
           "start": "インデックス作成を開始",
           "released": "インデックス作成を開始しました",
           "releaseFailed": "インデックス作成を開始できませんでした",

@@ -1668,8 +1668,6 @@
         },
         "hold": {
           "checks_running": "Vérifications préalables en cours",
-          "checks_failed_to_run": "En attente : les vérifications n'ont pas pu s'exécuter",
-          "required_checks_failed": "En attente : des vérifications obligatoires ont échoué",
           "start": "Démarrer l'indexation",
           "released": "Indexation démarrée",
           "releaseFailed": "Impossible de démarrer l'indexation",

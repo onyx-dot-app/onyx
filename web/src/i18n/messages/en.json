@@ -1668,8 +1668,6 @@
         },
         "hold": {
           "checks_running": "Running pre-index checks",
-          "checks_failed_to_run": "Held: the checks failed to run",
-          "required_checks_failed": "Held: required checks failed",
           "start": "Start Indexing",
           "released": "Indexing started",
           "releaseFailed": "Couldn't start indexing",

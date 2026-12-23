@@ -1668,8 +1668,6 @@
         },
         "hold": {
           "checks_running": "جارٍ تشغيل فحوصات ما قبل الفهرسة",
-          "checks_failed_to_run": "متوقف: تعذر تشغيل الفحوصات",
-          "required_checks_failed": "متوقف: فشلت فحوصات مطلوبة",
           "start": "بدء الفهرسة",
           "released": "بدأت الفهرسة",
           "releaseFailed": "تعذر بدء الفهرسة",

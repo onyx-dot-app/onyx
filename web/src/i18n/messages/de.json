@@ -1668,8 +1668,6 @@
         },
         "hold": {
           "checks_running": "Vorab-Prüfungen laufen",
-          "checks_failed_to_run": "Angehalten: Prüfungen konnten nicht ausgeführt werden",
-          "required_checks_failed": "Angehalten: erforderliche Prüfungen fehlgeschlagen",
           "start": "Indexierung starten",
           "released": "Indexierung gestartet",
           "releaseFailed": "Indexierung konnte nicht gestartet werden",
