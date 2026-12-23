@@ -304,12 +304,17 @@ panel picks up the new session when the user returns.
    URL and `about:blank`/`about:srcdoc`; another site opens in the system
    browser. Popups (`classify_popup`) may also show other HTTPS sites, for
    OAuth consent and identity providers.
-4. `desktop-oauth-handoff` **Integration OAuth runs in the system browser and
-   comes back through `onyx://oauth-callback`.** The app sets
+4. `desktop-oauth-handoff` **Provider sign-ins (integrations, connector
+   accounts, federated search) run in the system browser and come back through
+   `onyx://oauth-callback`.** The app sets
    `__ONYX_DESKTOP__.oauthHandoff`
    (`desktop/src-tauri/src/main_window.rs:handoff_script`), and
    `web/src/lib/oauth/launch.ts:launchOAuth` then adds `.desktop` to the state
-   and opens the provider in the browser. `web/src/proxy.ts` serves the
+   and opens the provider in the browser. A callback that does not call
+   `reportOAuthCallback` (connector routes that only redirect, Confluence's site
+   step) uses `web/src/lib/oauth/launch.ts:handOffSignIn`: no page waits, and
+   the main window loads the callback. The Google callback needs a cookie that
+   only the app has, so it must run there. `web/src/proxy.ts` serves the
    callback from `/oauth/desktop-handoff`, which opens the `onyx://` link.
    `desktop/src-tauri/src/oauth_handoff.rs` gives the callback to the waiting
    page, or loads it in the main window when that page is gone. A callback

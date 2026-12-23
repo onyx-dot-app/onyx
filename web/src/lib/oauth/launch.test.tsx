@@ -4,6 +4,7 @@ import { FetchError } from "@/lib/fetcher";
 import { isDesktopOAuthCallback } from "@/lib/oauth/desktopCallback";
 import {
   desktopOAuthReturnUrl,
+  handOffSignIn,
   launchOAuth,
   notifyOAuthComplete,
   oauthFailureDetail,
@@ -269,6 +270,25 @@ test.each([
   }
 );
 
+test("the native desktop app hands a sign-in to the browser as the provider wrote it", () => {
+  defineNativeBridge();
+  const url =
+    "https://provider.example/authorize?scope=a%20b&state=s%2B1&prompt=consent";
+  expect(handOffSignIn(url)).toBe(true);
+  const handoff = new URL(jest.mocked(loadPage).mock.lastCall?.[0] ?? "");
+  expect(handoff.searchParams.get("url")).toBe(
+    "https://provider.example/authorize?scope=a%20b&state=s%2B1.desktop&prompt=consent"
+  );
+});
+
+test("a sign-in stays with the caller outside the native app or without a state", () => {
+  jest.mocked(loadPage).mockClear();
+  expect(handOffSignIn(authUrl)).toBe(false);
+  defineNativeBridge();
+  expect(handOffSignIn("https://provider.example/authorize")).toBe(false);
+  expect(loadPage).not.toHaveBeenCalled();
+});
+
 test("the native desktop app reports a browser that did not open", async () => {
   defineNativeBridge();
   const promise = launchOAuth(async () => authUrl);
@@ -343,6 +363,9 @@ test("desktop callbacks are recognised only on allowlisted paths", () => {
       "/admin/connectors/google_drive/oauth/callback",
       "s.desktop"
     )
+  ).toBe(true);
+  expect(
+    isDesktopOAuthCallback("/admin/connectors/gmail/auth/callback", "s.desktop")
   ).toBe(true);
   expect(
     isDesktopOAuthCallback("/connector/oauth/callback/slack", "s.desktop")

@@ -39,7 +39,7 @@ fn is_callback_path(path: &str) -> bool {
     let segments: Vec<&str> = path.split('/').collect();
     match segments.as_slice() {
         ["", "mcp" | "federated", "oauth", "callback"] | ["", "oauth-config", "callback"] => true,
-        ["", "admin", "connectors", source, "oauth", "callback"]
+        ["", "admin", "connectors", source, "oauth" | "auth", "callback"]
         | ["", "connector", "oauth", "callback", source] => is_slug(source),
         _ => false,
     }
@@ -243,6 +243,7 @@ mod tests {
             "/federated/oauth/callback?code=c&state=s.desktop",
             "/oauth-config/callback?code=c&state=s.desktop",
             "/admin/connectors/google-drive/oauth/callback?code=c&state=s.desktop",
+            "/admin/connectors/gmail/auth/callback?code=c&state=s.desktop",
             "/connector/oauth/callback/egnyte?code=c&state=s.desktop",
             "/mcp/oauth/callback?error=access_denied&state=s.desktop",
         ] {
