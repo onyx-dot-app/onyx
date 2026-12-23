@@ -459,6 +459,13 @@ def mark_attempt_succeeded(
         attempt.status = IndexingStatus.SUCCESS
         attempt.time_finished = datetime.now(timezone.utc)
         attempt.celery_task_id = None
+        # In the commit of the status, so no reader sees a successful run next
+        # to the entity errors that it closed. A backfill covers only part of
+        # the pair, so it closes none.
+        if not attempt.is_backfill:
+            resolve_index_attempt_entity_errors__no_commit(
+                db_session, attempt.connector_credential_pair_id, index_attempt_id
+            )
         db_session.commit()
 
         # Stale counter keys left by a failed cleanup() are harmless: the monitor

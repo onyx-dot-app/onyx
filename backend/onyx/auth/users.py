@@ -386,6 +386,15 @@ def _assign_default_groups__no_commit(
     return is_admin
 
 
+def _assign_default_groups(user: User, *, is_first_user: bool) -> bool:
+    with get_session_with_current_tenant() as db_session:
+        is_admin = _assign_default_groups__no_commit(
+            db_session, user, is_first_user=is_first_user
+        )
+        db_session.commit()
+    return is_admin
+
+
 def _grant_verified_admin(
     user_id: uuid.UUID,
     *,
@@ -1203,8 +1212,13 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     # object triggers a sync lazy-load which raises MissingGreenlet
                     # in this async context.
                     user_id = user.id
-                    self._upgrade_user_to_standard__sync(
-                        user_id, user_create, is_first_user, safe=safe
+                    # In a thread: this waits for the seat and membership locks.
+                    await asyncio.to_thread(
+                        self._upgrade_user_to_standard__sync,
+                        user_id,
+                        user_create,
+                        is_first_user,
+                        safe=safe,
                     )
                     # Expire so the async session re-fetches the row updated by
                     # the sync session above.
@@ -1237,8 +1251,13 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     # object triggers a sync lazy-load which raises MissingGreenlet
                     # in this async context.
                     user_id = user.id
-                    self._upgrade_user_to_standard__sync(
-                        user_id, user_create, is_first_user, safe=safe
+                    # In a thread: this waits for the seat and membership locks.
+                    await asyncio.to_thread(
+                        self._upgrade_user_to_standard__sync,
+                        user_id,
+                        user_create,
+                        is_first_user,
+                        safe=safe,
                     )
                     # Expire so the async session re-fetches the row updated by
                     # the sync session above.
@@ -1843,11 +1862,11 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             # Assign user to the appropriate default group (Admin or Basic).
             # Must happen inside the try block while tenant context is active,
             # otherwise get_session_with_current_tenant() targets the wrong schema.
-            with get_session_with_current_tenant() as db_session:
-                is_admin = _assign_default_groups__no_commit(
-                    db_session, user, is_first_user=user_count == 1
-                )
-                db_session.commit()
+            # In a thread: this waits for the membership lock. A request that holds
+            # the lock can need the event loop to end its transaction.
+            is_admin = await asyncio.to_thread(
+                _assign_default_groups, user, is_first_user=user_count == 1
+            )
 
             # The workspace creator answers the playground's onboarding. A
             # failure costs the onboarding, not the sign-up.

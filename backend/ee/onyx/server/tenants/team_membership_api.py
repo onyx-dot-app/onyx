@@ -37,6 +37,19 @@ logger = setup_logger()
 router = APIRouter(prefix="/tenants")
 
 
+def _delete_member_and_free_seat(
+    user_to_delete: User, db_session: Session, tenant_id: str
+) -> None:
+    # Before the delete, as in every seat write.
+    hold_seat_lock(db_session, tenant_id)
+    db_session.expunge(user_to_delete)
+    delete_user_from_db(
+        user_to_delete,
+        db_session,
+        before_commit=lambda: release_freed_seats(db_session, tenant_id),
+    )
+
+
 @router.post("/leave-team")
 async def leave_organization(
     user_email: UserByEmail,
@@ -70,7 +83,9 @@ async def leave_organization(
         # Validate and stage local cleanup before the irreversible remote call.
         # Keep it uncommitted so a remote failure preserves the local account.
         try:
-            cleanup = delete_user_from_db__no_commit(user_to_delete, db_session)
+            cleanup = await asyncio.to_thread(
+                delete_user_from_db__no_commit, user_to_delete, db_session
+            )
         except Exception:
             db_session.rollback()
             raise
@@ -100,12 +115,8 @@ async def leave_organization(
                 await asyncio.to_thread(purge_harness_sandboxes, purge_targets)
         return
 
-    # Before the delete, as in every seat write.
-    hold_seat_lock(db_session, tenant_id)
-    db_session.expunge(user_to_delete)
-    delete_user_from_db(
-        user_to_delete,
-        db_session,
-        before_commit=lambda: release_freed_seats(db_session, tenant_id),
+    # In a thread: this waits for the seat lock.
+    await asyncio.to_thread(
+        _delete_member_and_free_seat, user_to_delete, db_session, tenant_id
     )
     remove_users_from_tenant([user_to_delete.email], tenant_id)

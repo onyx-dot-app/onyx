@@ -54,8 +54,7 @@ def test_owner_must_transfer_private_skills_before_deletion(
     assert skill.author_user_id == successor.id
 
 
-@pytest.mark.asyncio(loop_scope="module")
-async def test_admin_delete_route_returns_private_skill_conflict(
+def test_admin_delete_route_returns_private_skill_conflict(
     db_session: Session,
 ) -> None:
     admin = make_user(db_session, is_admin=True)
@@ -66,7 +65,7 @@ async def test_admin_delete_route_returns_private_skill_conflict(
     owner_id = owner.id
     try:
         with pytest.raises(OnyxError) as exc:
-            await delete_user(
+            delete_user(
                 UserByEmail(user_email=owner.email),
                 current_user=admin,
                 db_session=db_session,

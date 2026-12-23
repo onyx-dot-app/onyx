@@ -1,13 +1,15 @@
 import time
 
 from onyx.configs.constants import MessageType
+from onyx.context.search.models import BaseFilters, Tag
+from onyx.tools.models import ToolOptions
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
 from tests.integration.common_utils.managers.mock_llm import (
     MockLLMScript,
     tool_call_reply,
 )
-from tests.integration.common_utils.test_models import DATestUser
+from tests.integration.common_utils.test_models import DATestUser, SimpleTestDocument
 from tests.integration.conftest import DocumentBuilderType
 from tests.integration.mock_services.mock_llm_server.models import (
     Reply,
@@ -93,15 +95,28 @@ def test_send_message__basic_searches(
     document_builder: DocumentBuilderType,
     mock_llm: MockLLMScript,
 ) -> None:
-    MESSAGE = "run a search for 'test'. Use the internal search tool."
-    SHORT_DOC_CONTENT = "test"
+    # Every seeded document has the title "Test Document <random id>", which is
+    # part of the embedded text. The query needs words that only the short
+    # document has: with "test", the random ids decide the ranking.
+    SEARCH_QUERY = "parental leave policy"
+    MESSAGE = f"run a search for '{SEARCH_QUERY}'. Use the internal search tool."
+    SHORT_DOC_CONTENT = "The parental leave policy gives sixteen weeks."
     LONG_DOC_CONTENT = "blah blah blah blah" * 100
+
+    # OpenSearch is not reset between tests, so search only the documents that
+    # this test seeds.
+    def only(*docs: SimpleTestDocument) -> ToolOptions:
+        return ToolOptions(
+            internal_search_filters=BaseFilters(
+                tags=[Tag(tag_key="document_id", tag_value=doc.id) for doc in docs]
+            )
+        )
 
     searches = [
         ToolCall(
             id=f"call_search_{n}",
             name="internal_search",
-            arguments={"queries": ["test"]},
+            arguments={"queries": [SEARCH_QUERY]},
         )
         for n in (1, 2)
     ]
@@ -120,10 +135,10 @@ def test_send_message__basic_searches(
         ),
     )
     # Query expansion and the other search steps without tools get the query
-    # back, so the ranking is the ranking for "test" alone.
+    # back, so they add no other words to the ranking.
     mock_llm.conversation(
         "search steps",
-        *[Reply(text="test", required=False)] * 20,
+        *[Reply(text=SEARCH_QUERY, required=False)] * 20,
         conditions=RequestConditions(has_tools=False),
     )
 
@@ -134,14 +149,11 @@ def test_send_message__basic_searches(
         chat_session_id=test_chat_session.id,
         message=MESSAGE,
         user_performing_action=admin_user,
+        tool_options=only(short_doc),
     )
     assert response.error is None, "Chat response should not have an error"
     assert response.top_documents is not None
-    # Other tests in this directory upload user files that get indexed into
-    # OpenSearch; OpenSearch is intentionally NOT reset between tests, so
-    # we filter to the doc we seeded rather than asserting on raw count.
-    doc_ids = [d.document_id for d in response.top_documents]
-    assert short_doc.id in doc_ids, doc_ids
+    assert [d.document_id for d in response.top_documents] == [short_doc.id]
 
     # make sure this doc is really long so that it will be split into multiple chunks
     long_doc = document_builder([LONG_DOC_CONTENT])[0]
@@ -151,13 +163,14 @@ def test_send_message__basic_searches(
         chat_session_id=test_chat_session.id,
         message=MESSAGE,
         user_performing_action=admin_user,
+        tool_options=only(short_doc, long_doc),
     )
     assert response.error is None, "Chat response should not have an error"
     assert response.top_documents is not None
-    doc_ids = [d.document_id for d in response.top_documents]
-    assert short_doc.id in doc_ids, doc_ids
-    assert long_doc.id in doc_ids, doc_ids
-    assert doc_ids.index(short_doc.id) < doc_ids.index(long_doc.id)
+    assert [d.document_id for d in response.top_documents] == [
+        short_doc.id,
+        long_doc.id,
+    ]
 
 
 def test_send_message_disconnect_and_cleanup(
