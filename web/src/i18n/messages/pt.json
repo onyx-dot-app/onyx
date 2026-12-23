@@ -1339,12 +1339,8 @@
         "description": "Configurações e padrões de chat de toda a organização. Os usuários podem substituir alguns deles nas configurações pessoais."
       },
       "mcpServer": {
-        "authTooltip": "Autentique este servidor MCP antes de ativar as ferramentas dele.",
         "expandButton": {
           "label": "Expandir"
-        },
-        "foldButton": {
-          "label": "Recolher"
         },
         "search": {
           "placeholder": "Pesquisar ferramentas..."
@@ -1410,7 +1406,6 @@
         "memoryDreamingModelUpdateFailed": "Falha ao atualizar o modelo de memória"
       },
       "tools": {
-        "description": "Ferramentas e recursos disponíveis para o chat usar. Isso não se aplica aos agentes.",
         "pluginsNote": "Gerencie servidores MCP e aplicativos OpenAPI em [Integrações]({url}).",
         "imageGeneration": {
           "description": "Gera e manipula imagens com ferramentas de IA.",
@@ -1451,7 +1446,6 @@
     "connector": {
       "advancedConfig": {
         "duration": {
-          "days": "{count, plural, one {# dia} other {# dias}}",
           "hours": "{count, plural, one {# hora} other {# horas}}",
           "minutes": "{count, plural, one {# minuto} other {# minutos}}"
         }
@@ -1467,10 +1461,7 @@
         }
       },
       "credentialForm": {
-        "errorToast": "Erro: {detail}",
-        "successToast": "Sucesso!",
         "updateButton": {
-          "ariaLabel": "Atualizar credenciais",
           "label": "Atualizar"
         }
       },
@@ -1481,11 +1472,6 @@
       "deletionError": {
         "description": "Este erro ocorreu durante a tentativa de exclusão do conector. Você pode tentar excluir novamente clicando no botão \"Excluir\".",
         "title": "Erro de exclusão"
-      },
-      "docsLink": {
-        "checkOutDocs": {
-          "text": "Confira <link>nossa documentação</link> para mais informações sobre como configurar este conector."
-        }
       },
       "fileManagement": {
         "addFilesButton": {
@@ -1540,14 +1526,6 @@
           "updateFailed": "Falha ao atualizar os arquivos"
         },
         "units": "{count, plural, one {arquivo} other {arquivos}}"
-      },
-      "fileUpload": {
-        "dropzone": {
-          "message": "Arraste e solte {multiple, select, true {arquivos} other {um arquivo}} aqui, ou clique para selecionar {multiple, select, true {arquivos} other {um arquivo}}"
-        },
-        "selectedFiles": {
-          "heading": "{multiple, select, true {Arquivos selecionados} other {Arquivo selecionado}}"
-        }
       },
       "groupRestriction": {
         "empty": {
@@ -1665,91 +1643,6 @@
           },
           "postProcessing": {
             "label": "Pós-processamento"
-          }
-        },
-        "stages": {
-          "batchLoad": {
-            "label": "Carga do lote"
-          },
-          "batchTotal": {
-            "label": "Total do lote"
-          },
-          "batchUnaccounted": {
-            "label": "Não contabilizado"
-          },
-          "checkpointLoad": {
-            "label": "Carga do checkpoint"
-          },
-          "chunking": {
-            "label": "Divisão em chunks"
-          },
-          "connectorFetch": {
-            "label": "Busca do conector"
-          },
-          "connectorValidation": {
-            "label": "Validação do conector"
-          },
-          "contextualRag": {
-            "label": "RAG contextual"
-          },
-          "coordLockAcquireWait": {
-            "label": "Espera pelo bloqueio de coordenação"
-          },
-          "coordinationUpdate": {
-            "label": "Atualização da coordenação"
-          },
-          "docBatchEnqueue": {
-            "label": "Enfileiramento do lote de documentos"
-          },
-          "docBatchStore": {
-            "label": "Armazenamento do lote de documentos"
-          },
-          "docDbPrepare": {
-            "label": "Preparação do banco de documentos"
-          },
-          "docLockAcquireWait": {
-            "label": "Espera pelo bloqueio de documento"
-          },
-          "docprocessingSetup": {
-            "label": "Configuração do docprocessing"
-          },
-          "embedding": {
-            "label": "Embedding"
-          },
-          "enrichmentPrep": {
-            "label": "Preparação do enriquecimento"
-          },
-          "finalization": {
-            "label": "Finalização"
-          },
-          "gcCollect": {
-            "label": "Coleta de lixo"
-          },
-          "hierarchyUpsert": {
-            "label": "Upsert da hierarquia"
-          },
-          "imageProcessing": {
-            "label": "Processamento de imagens"
-          },
-          "permissionValidation": {
-            "label": "Validação de permissões"
-          },
-          "postIndexDbUpdate": {
-            "label": "Atualização do banco após a indexação"
-          },
-          "queueWait": {
-            "label": "Espera na fila"
-          },
-          "vectorDbWrite": {
-            "label": "Gravação no banco vetorial"
-          },
-          "embeddingRateLimitWait": {
-            "label": "Espera pelo limite de embedding",
-            "description": "Tempo que as requisições de embedding esperaram pelo limite definido nas Configurações de índice. Parte de Embedding, somado entre as threads de embedding."
-          },
-          "embeddingProviderThrottleWait": {
-            "label": "Espera por limitação do provedor",
-            "description": "Tempo que as requisições de embedding esperaram depois que o provedor de embedding as limitou. Parte de Embedding, somado entre as threads de embedding."
           }
         }
       },
@@ -1977,9 +1870,7 @@
           "indexed": "indexados",
           "synced": "sincronizados",
           "removed": "removidos",
-          "checksRun": "{count, plural, one {# verificação executada} other {# verificações executadas}}",
-          "memberships": "associações",
-          "checks": "verificações executadas"
+          "checksRun": "{count, plural, one {# verificação executada} other {# verificações executadas}}"
         },
         "counts": {
           "newDocs": "{count, plural, one {# documento novo no índice nesta execução} other {# documentos novos no índice nesta execução}}",
@@ -2022,7 +1913,6 @@
           "pastRuns": "{count, plural, one {# execução anterior} other {# execuções anteriores}}",
           "description": "As execuções são agendadas em segundo plano e podem demorar um pouco para aparecer."
         },
-        "units": "{count, plural, one {execução} other {execuções}}",
         "errorModal": {
           "indexing": "Erro na execução de indexação",
           "doc_permission_sync": "Erro na sincronização de permissões de documentos",
@@ -2198,8 +2088,7 @@
         },
         "trace": {
           "header": "Rastreamento de pilha • ID da execução: {id}",
-          "copy": "Copiar o rastreamento de pilha",
-          "runId": "ID da execução: {id}"
+          "copy": "Copiar o rastreamento de pilha"
         },
         "actions": {
           "resolve": "Resolver",
@@ -4000,8 +3889,7 @@
         },
         "model": {
           "description": "Aplique uma substituição de custo a este modelo escolhido.",
-          "label": "Modelo",
-          "placeholder": "Selecione um modelo"
+          "label": "Modelo"
         },
         "outputRate": {
           "label": "Taxa de saída"
@@ -4042,14 +3930,6 @@
       }
     },
     "credentials": {
-      "card": {
-        "createdOn": {
-          "label": "Criada em <i>{date}</i>"
-        },
-        "createdOnBy": {
-          "label": "Criada em <i>{date}</i> por <i>{email}</i>"
-        }
-      },
       "create": {
         "accountEmailField": {
           "subDescription": "Use o e-mail da conta dona do token de API."
@@ -4568,9 +4448,6 @@
       "feedback": {
         "loadError": {
           "message": "Erro ao carregar os documentos - {detail}"
-        },
-        "loading": {
-          "label": "Carregando"
         },
         "mostDisliked": {
           "title": "Documentos com mais avaliações negativas"
@@ -5935,7 +5812,6 @@
         "modelNameRequired": "O nome do modelo é obrigatório",
         "reducedDimensionTooLarge": "Deve ser menor que a dimensão do modelo",
         "serviceAccountJsonInvalid": "Deve ser um arquivo JSON de conta de serviço do Google válido",
-        "serviceAccountJsonRequired": "O JSON da conta de serviço é obrigatório",
         "targetUrlRequired": "A URL de destino é obrigatória",
         "urlInvalid": "Deve ser uma URL válida",
         "googleProjectRequired": "O ID do projeto GCP é obrigatório"
@@ -6116,7 +5992,6 @@
         "title": "Modelo de chat"
       },
       "deleteModal": {
-        "defaultProviderWarning": "Não é possível excluir o provedor padrão. Selecione outro provedor como padrão antes de excluir este.",
         "description": "Todos os modelos de LLM do provedor **{provider}** serão removidos e ficarão indisponíveis para chats futuros. O histórico de chats será preservado.",
         "lastProviderNote": "Conecte outro provedor para continuar usando os chats.",
         "submit": {
@@ -8529,8 +8404,6 @@
         "initialIndexing": "Indexação inicial",
         "interrupted": "Interrompido",
         "invalid": "Inválido",
-        "invalidConnectorTooltip": "O conector está em um estado inválido. Atualize as credenciais ou crie um novo conector.",
-        "notStarted": "Não iniciado",
         "paused": "Pausado",
         "scheduled": "Agendado",
         "synced": "Sincronizado",
@@ -8539,9 +8412,7 @@
         "pruned": "Limpo",
         "checking": "Verificando",
         "passed": "Concluído",
-        "failedToRun": "Não executado",
-        "completedWithErrors": "Concluído com erros",
-        "error": "Erro"
+        "failedToRun": "Não executado"
       }
     },
     "systemInfo": {
@@ -9484,9 +9355,7 @@
       "failedToRun": "Não foi possível executar as verificações. Tente novamente.",
       "requiredFailed": "{count, plural, one {# verificação obrigatória falhou} other {# verificações obrigatórias falharam}}",
       "state": {
-        "inProgress": "Verificações em andamento...",
-        "completed": "Verificações concluídas.",
-        "waiting": "Aguardando as configurações do conector..."
+        "inProgress": "Verificações em andamento..."
       },
       "advisory": {
         "title": "Parte do conteúdo não será indexada.",
@@ -9615,9 +9484,7 @@
           },
           "error": {
             "title": "As configurações não são válidas"
-          },
-          "blocks": "As novas configurações falharam na validação. Corrija-as antes de aplicar.",
-          "warns": "Algumas verificações opcionais falharam. Você ainda pode aplicar."
+          }
         },
         "warnings": {
           "title": "Avisos"

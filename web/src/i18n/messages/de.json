@@ -1339,12 +1339,8 @@
         "description": "Organisationsweite Chat-Einstellungen und Standardwerte. Benutzer können einige davon in ihren persönlichen Einstellungen überschreiben."
       },
       "mcpServer": {
-        "authTooltip": "Authentifizieren Sie diesen MCP-Server, bevor Sie seine Tools aktivieren.",
         "expandButton": {
           "label": "Ausklappen"
-        },
-        "foldButton": {
-          "label": "Einklappen"
         },
         "search": {
           "placeholder": "Tools suchen..."
@@ -1410,7 +1406,6 @@
         "memoryDreamingModelUpdateFailed": "Gedächtnismodell konnte nicht aktualisiert werden"
       },
       "tools": {
-        "description": "Tools und Funktionen, die der Chat verwenden kann. Dies gilt nicht für Agenten.",
         "pluginsNote": "Verwalten Sie MCP-Server und OpenAPI-Apps unter [Integrationen]({url}).",
         "imageGeneration": {
           "description": "Bilder mit KI-gestützten Tools erzeugen und bearbeiten.",
@@ -1451,7 +1446,6 @@
     "connector": {
       "advancedConfig": {
         "duration": {
-          "days": "{count, plural, one {# Tag} other {# Tage}}",
           "hours": "{count, plural, one {# Stunde} other {# Stunden}}",
           "minutes": "{count, plural, one {# Minute} other {# Minuten}}"
         }
@@ -1467,10 +1461,7 @@
         }
       },
       "credentialForm": {
-        "errorToast": "Fehler: {detail}",
-        "successToast": "Erfolgreich!",
         "updateButton": {
-          "ariaLabel": "Zugangsdaten aktualisieren",
           "label": "Aktualisieren"
         }
       },
@@ -1481,11 +1472,6 @@
       "deletionError": {
         "description": "Dieser Fehler ist beim Versuch aufgetreten, den Konnektor zu löschen. Sie können das Löschen erneut versuchen, indem Sie auf die Schaltfläche \"Löschen\" klicken.",
         "title": "Löschfehler"
-      },
-      "docsLink": {
-        "checkOutDocs": {
-          "text": "In <link>unserer Dokumentation</link> finden Sie weitere Informationen zur Konfiguration dieses Konnektors."
-        }
       },
       "fileManagement": {
         "addFilesButton": {
@@ -1540,14 +1526,6 @@
           "updateFailed": "Die Dateien konnten nicht aktualisiert werden"
         },
         "units": "{count, plural, one {Datei} other {Dateien}}"
-      },
-      "fileUpload": {
-        "dropzone": {
-          "message": "{multiple, select, true {Dateien} other {Eine Datei}} hierher ziehen oder klicken, um {multiple, select, true {Dateien} other {eine Datei}} auszuwählen"
-        },
-        "selectedFiles": {
-          "heading": "{multiple, select, true {Ausgewählte Dateien} other {Ausgewählte Datei}}"
-        }
       },
       "groupRestriction": {
         "empty": {
@@ -1665,91 +1643,6 @@
           },
           "postProcessing": {
             "label": "Nachverarbeitung"
-          }
-        },
-        "stages": {
-          "batchLoad": {
-            "label": "Batch laden"
-          },
-          "batchTotal": {
-            "label": "Batch gesamt"
-          },
-          "batchUnaccounted": {
-            "label": "Nicht zugeordnet"
-          },
-          "checkpointLoad": {
-            "label": "Checkpoint laden"
-          },
-          "chunking": {
-            "label": "Chunking"
-          },
-          "connectorFetch": {
-            "label": "Konnektor-Abruf"
-          },
-          "connectorValidation": {
-            "label": "Konnektor-Prüfung"
-          },
-          "contextualRag": {
-            "label": "Contextual RAG"
-          },
-          "coordLockAcquireWait": {
-            "label": "Wartezeit auf Koordinationssperre"
-          },
-          "coordinationUpdate": {
-            "label": "Koordinationsaktualisierung"
-          },
-          "docBatchEnqueue": {
-            "label": "Dokument-Batch einreihen"
-          },
-          "docBatchStore": {
-            "label": "Dokument-Batch speichern"
-          },
-          "docDbPrepare": {
-            "label": "Dokument-DB vorbereiten"
-          },
-          "docLockAcquireWait": {
-            "label": "Wartezeit auf Dokumentsperre"
-          },
-          "docprocessingSetup": {
-            "label": "Docprocessing-Einrichtung"
-          },
-          "embedding": {
-            "label": "Embedding"
-          },
-          "enrichmentPrep": {
-            "label": "Anreicherung vorbereiten"
-          },
-          "finalization": {
-            "label": "Abschluss"
-          },
-          "gcCollect": {
-            "label": "Garbage Collection"
-          },
-          "hierarchyUpsert": {
-            "label": "Hierarchie-Upsert"
-          },
-          "imageProcessing": {
-            "label": "Bildverarbeitung"
-          },
-          "permissionValidation": {
-            "label": "Berechtigungsprüfung"
-          },
-          "postIndexDbUpdate": {
-            "label": "DB-Aktualisierung nach Indexierung"
-          },
-          "queueWait": {
-            "label": "Warteschlangenzeit"
-          },
-          "vectorDbWrite": {
-            "label": "Schreiben in Vektor-DB"
-          },
-          "embeddingRateLimitWait": {
-            "label": "Wartezeit Embedding-Ratenlimit",
-            "description": "Zeit, die Embedding-Anfragen auf das in den Index-Einstellungen festgelegte Ratenlimit gewartet haben. Teil von Embedding, summiert über Embedding-Threads."
-          },
-          "embeddingProviderThrottleWait": {
-            "label": "Wartezeit Anbieter-Drosselung",
-            "description": "Zeit, die Embedding-Anfragen gewartet haben, nachdem der Embedding-Anbieter sie gedrosselt hat. Teil von Embedding, summiert über Embedding-Threads."
           }
         }
       },
@@ -1977,9 +1870,7 @@
           "indexed": "indexiert",
           "synced": "synchronisiert",
           "removed": "entfernt",
-          "checksRun": "{count, plural, one {# Prüfung ausgeführt} other {# Prüfungen ausgeführt}}",
-          "memberships": "Mitgliedschaften",
-          "checks": "Prüfungen ausgeführt"
+          "checksRun": "{count, plural, one {# Prüfung ausgeführt} other {# Prüfungen ausgeführt}}"
         },
         "counts": {
           "newDocs": "{count, plural, one {# Dokument, das dieser Lauf neu in den Index aufgenommen hat} other {# Dokumente, die dieser Lauf neu in den Index aufgenommen hat}}",
@@ -2022,7 +1913,6 @@
           "pastRuns": "{count, plural, one {# vergangener Lauf} other {# vergangene Läufe}}",
           "description": "Läufe werden im Hintergrund geplant und erscheinen eventuell erst nach kurzer Zeit."
         },
-        "units": "{count, plural, one {Lauf} other {Läufe}}",
         "errorModal": {
           "indexing": "Fehler beim Indexlauf",
           "doc_permission_sync": "Fehler beim Dokumentberechtigungssync",
@@ -2198,8 +2088,7 @@
         },
         "trace": {
           "header": "Stacktrace • Lauf-ID: {id}",
-          "copy": "Stacktrace kopieren",
-          "runId": "Lauf-ID: {id}"
+          "copy": "Stacktrace kopieren"
         },
         "actions": {
           "resolve": "Beheben",
@@ -4000,8 +3889,7 @@
         },
         "model": {
           "description": "Eine Kostenüberschreibung auf dieses ausgewählte Modell anwenden.",
-          "label": "Modell",
-          "placeholder": "Modell auswählen"
+          "label": "Modell"
         },
         "outputRate": {
           "label": "Ausgabepreis"
@@ -4042,14 +3930,6 @@
       }
     },
     "credentials": {
-      "card": {
-        "createdOn": {
-          "label": "Erstellt am <i>{date}</i>"
-        },
-        "createdOnBy": {
-          "label": "Erstellt am <i>{date}</i> von <i>{email}</i>"
-        }
-      },
       "create": {
         "accountEmailField": {
           "subDescription": "Verwenden Sie die E-Mail-Adresse des Kontos, dem das API-Token gehört."
@@ -4568,9 +4448,6 @@
       "feedback": {
         "loadError": {
           "message": "Fehler beim Laden der Dokumente - {detail}"
-        },
-        "loading": {
-          "label": "Wird geladen"
         },
         "mostDisliked": {
           "title": "Am schlechtesten bewertete Dokumente"
@@ -5935,7 +5812,6 @@
         "modelNameRequired": "Modellname ist erforderlich",
         "reducedDimensionTooLarge": "Muss kleiner als die Modelldimension sein",
         "serviceAccountJsonInvalid": "Muss eine gültige JSON-Datei für ein Google-Dienstkonto sein",
-        "serviceAccountJsonRequired": "Dienstkonto-JSON ist erforderlich",
         "targetUrlRequired": "Ziel-URL ist erforderlich",
         "urlInvalid": "Muss eine gültige URL sein",
         "googleProjectRequired": "GCP-Projekt-ID ist erforderlich"
@@ -6116,7 +5992,6 @@
         "title": "Chatmodell"
       },
       "deleteModal": {
-        "defaultProviderWarning": "Der Standardanbieter kann nicht gelöscht werden. Wählen Sie einen anderen Anbieter als Standard, bevor Sie diesen löschen.",
         "description": "Alle LLM-Modelle des Anbieters **{provider}** werden entfernt und stehen für künftige Chats nicht mehr zur Verfügung. Der Chat-Verlauf bleibt erhalten.",
         "lastProviderNote": "Verbinden Sie einen anderen Anbieter, um Chats weiterhin zu verwenden.",
         "submit": {
@@ -8529,8 +8404,6 @@
         "initialIndexing": "Erstindexierung",
         "interrupted": "Unterbrochen",
         "invalid": "Ungültig",
-        "invalidConnectorTooltip": "Der Konnektor befindet sich in einem ungültigen Zustand. Aktualisieren Sie die Zugangsdaten oder erstellen Sie einen neuen Konnektor.",
-        "notStarted": "Nicht gestartet",
         "paused": "Pausiert",
         "scheduled": "Geplant",
         "synced": "Synchronisiert",
@@ -8539,9 +8412,7 @@
         "pruned": "Bereinigt",
         "checking": "Wird geprüft",
         "passed": "Abgeschlossen",
-        "failedToRun": "Nicht ausgeführt",
-        "completedWithErrors": "Mit Fehlern abgeschlossen",
-        "error": "Fehler"
+        "failedToRun": "Nicht ausgeführt"
       }
     },
     "systemInfo": {
@@ -9484,9 +9355,7 @@
       "failedToRun": "Die Prüfungen konnten nicht ausgeführt werden. Versuchen Sie es erneut.",
       "requiredFailed": "{count, plural, one {# erforderliche Prüfung fehlgeschlagen} other {# erforderliche Prüfungen fehlgeschlagen}}",
       "state": {
-        "inProgress": "Prüfungen laufen...",
-        "completed": "Prüfungen abgeschlossen.",
-        "waiting": "Warten auf Konnektor-Einstellungen..."
+        "inProgress": "Prüfungen laufen..."
       },
       "advisory": {
         "title": "Einige Inhalte werden nicht indexiert.",
@@ -9615,9 +9484,7 @@
           },
           "error": {
             "title": "Die Einstellungen sind ungültig"
-          },
-          "blocks": "Die neuen Einstellungen haben die Validierung nicht bestanden. Korrigieren Sie sie vor dem Anwenden.",
-          "warns": "Einige optionale Prüfungen sind fehlgeschlagen. Sie können trotzdem anwenden."
+          }
         },
         "warnings": {
           "title": "Warnungen"

@@ -1339,12 +1339,8 @@
         "description": "조직 전체에 적용되는 채팅 설정과 기본값입니다. 사용자는 개인 설정에서 일부 항목을 변경할 수 있습니다."
       },
       "mcpServer": {
-        "authTooltip": "도구를 활성화하기 전에 이 MCP 서버를 인증하세요.",
         "expandButton": {
           "label": "펼치기"
-        },
-        "foldButton": {
-          "label": "접기"
         },
         "search": {
           "placeholder": "도구 검색..."
@@ -1410,7 +1406,6 @@
         "memoryDreamingModelUpdateFailed": "메모리 모델을 업데이트하지 못했습니다"
       },
       "tools": {
-        "description": "채팅에서 사용할 수 있는 도구와 기능입니다. 에이전트에는 적용되지 않습니다.",
         "pluginsNote": "MCP 서버와 OpenAPI 앱은 [연동]({url})에서 관리하세요.",
         "imageGeneration": {
           "description": "AI 기반 도구로 이미지를 생성하고 편집합니다.",
@@ -1451,7 +1446,6 @@
     "connector": {
       "advancedConfig": {
         "duration": {
-          "days": "{count, plural, one {#일} other {#일}}",
           "hours": "{count, plural, one {#시간} other {#시간}}",
           "minutes": "{count, plural, one {#분} other {#분}}"
         }
@@ -1467,10 +1461,7 @@
         }
       },
       "credentialForm": {
-        "errorToast": "오류: {detail}",
-        "successToast": "성공했습니다!",
         "updateButton": {
-          "ariaLabel": "자격 증명 업데이트",
           "label": "업데이트"
         }
       },
@@ -1481,11 +1472,6 @@
       "deletionError": {
         "description": "커넥터를 삭제하는 중에 이 오류가 발생했습니다. \"삭제\" 버튼을 클릭하여 삭제를 다시 시도할 수 있습니다.",
         "title": "삭제 오류"
-      },
-      "docsLink": {
-        "checkOutDocs": {
-          "text": "이 커넥터 구성에 대한 자세한 내용은 <link>문서</link>를 참조하세요."
-        }
       },
       "fileManagement": {
         "addFilesButton": {
@@ -1540,14 +1526,6 @@
           "updateFailed": "파일을 업데이트하지 못했습니다"
         },
         "units": "{count, plural, other {파일}}"
-      },
-      "fileUpload": {
-        "dropzone": {
-          "message": "{multiple, select, true {파일들을} other {파일을}} 여기에 끌어다 놓거나 클릭하여 {multiple, select, true {파일을} other {파일을}} 선택하세요"
-        },
-        "selectedFiles": {
-          "heading": "{multiple, select, true {선택된 파일} other {선택된 파일}}"
-        }
       },
       "groupRestriction": {
         "empty": {
@@ -1665,91 +1643,6 @@
           },
           "postProcessing": {
             "label": "후처리"
-          }
-        },
-        "stages": {
-          "batchLoad": {
-            "label": "배치 로드"
-          },
-          "batchTotal": {
-            "label": "배치 전체"
-          },
-          "batchUnaccounted": {
-            "label": "미분류"
-          },
-          "checkpointLoad": {
-            "label": "체크포인트 로드"
-          },
-          "chunking": {
-            "label": "청킹"
-          },
-          "connectorFetch": {
-            "label": "커넥터 가져오기"
-          },
-          "connectorValidation": {
-            "label": "커넥터 검증"
-          },
-          "contextualRag": {
-            "label": "컨텍스트 기반 RAG"
-          },
-          "coordLockAcquireWait": {
-            "label": "조정 잠금 대기"
-          },
-          "coordinationUpdate": {
-            "label": "조정 업데이트"
-          },
-          "docBatchEnqueue": {
-            "label": "문서 배치 큐 등록"
-          },
-          "docBatchStore": {
-            "label": "문서 배치 저장"
-          },
-          "docDbPrepare": {
-            "label": "문서 DB 준비"
-          },
-          "docLockAcquireWait": {
-            "label": "문서 잠금 획득 대기"
-          },
-          "docprocessingSetup": {
-            "label": "문서 처리 설정"
-          },
-          "embedding": {
-            "label": "Embedding"
-          },
-          "enrichmentPrep": {
-            "label": "보강 준비"
-          },
-          "finalization": {
-            "label": "마무리"
-          },
-          "gcCollect": {
-            "label": "가비지 컬렉션"
-          },
-          "hierarchyUpsert": {
-            "label": "계층 업서트"
-          },
-          "imageProcessing": {
-            "label": "이미지 처리"
-          },
-          "permissionValidation": {
-            "label": "권한 검증"
-          },
-          "postIndexDbUpdate": {
-            "label": "인덱싱 후 DB 업데이트"
-          },
-          "queueWait": {
-            "label": "큐 대기"
-          },
-          "vectorDbWrite": {
-            "label": "벡터 DB 쓰기"
-          },
-          "embeddingRateLimitWait": {
-            "label": "임베딩 요청 한도 대기",
-            "description": "인덱스 설정에서 지정한 임베딩 요청 한도 때문에 임베딩 요청이 기다린 시간입니다. 임베딩의 일부이며 임베딩 스레드 전체의 합계입니다."
-          },
-          "embeddingProviderThrottleWait": {
-            "label": "제공자 제한 대기",
-            "description": "임베딩 제공자가 요청을 제한한 후 임베딩 요청이 기다린 시간입니다. 임베딩의 일부이며 임베딩 스레드 전체의 합계입니다."
           }
         }
       },
@@ -1977,9 +1870,7 @@
           "indexed": "인덱싱됨",
           "synced": "동기화됨",
           "removed": "개 제거됨",
-          "checksRun": "{count, plural, other {#개 검사 실행됨}}",
-          "memberships": "멤버십",
-          "checks": "개 검사 실행됨"
+          "checksRun": "{count, plural, other {#개 검사 실행됨}}"
         },
         "counts": {
           "newDocs": "{count, plural, other {이번 실행에서 인덱스에 새로 추가된 문서 #개}}",
@@ -2022,7 +1913,6 @@
           "pastRuns": "{count, plural, other {지난 실행 #개}}",
           "description": "실행은 백그라운드에서 예약되며 표시되기까지 잠시 걸릴 수 있습니다."
         },
-        "units": "{count, plural, other {실행}}",
         "errorModal": {
           "indexing": "인덱스 실행 오류",
           "doc_permission_sync": "문서 권한 동기화 오류",
@@ -2198,8 +2088,7 @@
         },
         "trace": {
           "header": "스택 트레이스 • 실행 ID: {id}",
-          "copy": "스택 트레이스 복사",
-          "runId": "실행 ID: {id}"
+          "copy": "스택 트레이스 복사"
         },
         "actions": {
           "resolve": "해결",
@@ -4000,8 +3889,7 @@
         },
         "model": {
           "description": "선택한 이 모델에 비용 재정의를 적용합니다.",
-          "label": "모델",
-          "placeholder": "모델 선택"
+          "label": "모델"
         },
         "outputRate": {
           "label": "출력 요금"
@@ -4042,14 +3930,6 @@
       }
     },
     "credentials": {
-      "card": {
-        "createdOn": {
-          "label": "<i>{date}</i>에 생성됨"
-        },
-        "createdOnBy": {
-          "label": "<i>{date}</i>에 <i>{email}</i>이(가) 생성함"
-        }
-      },
       "create": {
         "accountEmailField": {
           "subDescription": "API 토큰을 소유한 계정의 이메일을 사용하세요."
@@ -4568,9 +4448,6 @@
       "feedback": {
         "loadError": {
           "message": "문서를 불러오는 중 오류가 발생했습니다 - {detail}"
-        },
-        "loading": {
-          "label": "불러오는 중"
         },
         "mostDisliked": {
           "title": "낮은 평가를 가장 많이 받은 문서"
@@ -5935,7 +5812,6 @@
         "modelNameRequired": "모델 이름은 필수입니다",
         "reducedDimensionTooLarge": "모델 차원보다 작아야 합니다",
         "serviceAccountJsonInvalid": "유효한 Google 서비스 계정 JSON 파일이어야 합니다",
-        "serviceAccountJsonRequired": "서비스 계정 JSON은 필수입니다",
         "targetUrlRequired": "대상 URL은 필수입니다",
         "urlInvalid": "유효한 URL이어야 합니다",
         "googleProjectRequired": "GCP 프로젝트 ID가 필요합니다"
@@ -6116,7 +5992,6 @@
         "title": "채팅 모델"
       },
       "deleteModal": {
-        "defaultProviderWarning": "기본 제공자는 삭제할 수 없습니다. 이 제공자를 삭제하기 전에 다른 제공자를 기본으로 선택하세요.",
         "description": "**{provider}** 제공자의 모든 LLM 모델이 제거되어 이후 채팅에서 사용할 수 없습니다. 채팅 기록은 유지됩니다.",
         "lastProviderNote": "채팅을 계속 사용하려면 다른 제공자를 연결하세요.",
         "submit": {
@@ -8529,8 +8404,6 @@
         "initialIndexing": "초기 인덱싱",
         "interrupted": "중단됨",
         "invalid": "유효하지 않음",
-        "invalidConnectorTooltip": "커넥터가 유효하지 않은 상태입니다. 자격 증명을 업데이트하거나 새 커넥터를 만드세요.",
-        "notStarted": "시작되지 않음",
         "paused": "일시 중지됨",
         "scheduled": "예약됨",
         "synced": "동기화됨",
@@ -8539,9 +8412,7 @@
         "pruned": "정리됨",
         "checking": "검사 중",
         "passed": "완료",
-        "failedToRun": "실행 실패",
-        "completedWithErrors": "오류와 함께 완료됨",
-        "error": "오류"
+        "failedToRun": "실행 실패"
       }
     },
     "systemInfo": {
@@ -9484,9 +9355,7 @@
       "failedToRun": "검사를 실행하지 못했습니다. 다시 시도하세요.",
       "requiredFailed": "{count, plural, one {필수 검사 #개 실패} other {필수 검사 #개 실패}}",
       "state": {
-        "inProgress": "검사 진행 중...",
-        "completed": "검사가 완료되었습니다.",
-        "waiting": "커넥터 설정을 기다리는 중..."
+        "inProgress": "검사 진행 중..."
       },
       "advisory": {
         "title": "일부 콘텐츠는 인덱싱되지 않습니다.",
@@ -9615,9 +9484,7 @@
           },
           "error": {
             "title": "설정이 유효하지 않습니다"
-          },
-          "blocks": "새 설정이 유효성 검사에 실패했습니다. 적용하기 전에 수정하세요.",
-          "warns": "일부 선택 검사에 실패했습니다. 그래도 적용할 수 있습니다."
+          }
         },
         "warnings": {
           "title": "경고"

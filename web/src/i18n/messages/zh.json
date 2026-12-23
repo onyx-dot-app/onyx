@@ -1339,12 +1339,8 @@
         "description": "组织范围的对话设置和默认值。用户可以在个人设置中覆盖其中部分项。"
       },
       "mcpServer": {
-        "authTooltip": "启用此 MCP 服务器的工具前，请先完成身份验证。",
         "expandButton": {
           "label": "展开"
-        },
-        "foldButton": {
-          "label": "折叠"
         },
         "search": {
           "placeholder": "搜索工具..."
@@ -1410,7 +1406,6 @@
         "memoryDreamingModelUpdateFailed": "无法更新记忆模型"
       },
       "tools": {
-        "description": "对话可以使用的工具和能力。此项不适用于智能体。",
         "pluginsNote": "在[集成]({url})中管理 MCP 服务器和 OpenAPI 应用。",
         "imageGeneration": {
           "description": "使用 AI 工具生成和处理图像。",
@@ -1451,7 +1446,6 @@
     "connector": {
       "advancedConfig": {
         "duration": {
-          "days": "{count, plural, one {# 天} other {# 天}}",
           "hours": "{count, plural, one {# 小时} other {# 小时}}",
           "minutes": "{count, plural, one {# 分钟} other {# 分钟}}"
         }
@@ -1467,10 +1461,7 @@
         }
       },
       "credentialForm": {
-        "errorToast": "错误：{detail}",
-        "successToast": "成功！",
         "updateButton": {
-          "ariaLabel": "更新凭据",
           "label": "更新"
         }
       },
@@ -1481,11 +1472,6 @@
       "deletionError": {
         "description": "尝试删除连接器时发生此错误。您可以点击“删除”按钮重新尝试删除。",
         "title": "删除错误"
-      },
-      "docsLink": {
-        "checkOutDocs": {
-          "text": "有关配置此连接器的更多信息，请查看<link>我们的文档</link>。"
-        }
       },
       "fileManagement": {
         "addFilesButton": {
@@ -1540,14 +1526,6 @@
           "updateFailed": "更新文件失败"
         },
         "units": "{count, plural, other {个文件}}"
-      },
-      "fileUpload": {
-        "dropzone": {
-          "message": "将{multiple, select, true {文件} other {文件}}拖放到此处，或点击选择{multiple, select, true {文件} other {文件}}"
-        },
-        "selectedFiles": {
-          "heading": "{multiple, select, true {已选择的文件} other {已选择的文件}}"
-        }
       },
       "groupRestriction": {
         "empty": {
@@ -1665,91 +1643,6 @@
           },
           "postProcessing": {
             "label": "后处理"
-          }
-        },
-        "stages": {
-          "batchLoad": {
-            "label": "批次加载"
-          },
-          "batchTotal": {
-            "label": "批次总计"
-          },
-          "batchUnaccounted": {
-            "label": "未归类"
-          },
-          "checkpointLoad": {
-            "label": "检查点加载"
-          },
-          "chunking": {
-            "label": "分块"
-          },
-          "connectorFetch": {
-            "label": "连接器抓取"
-          },
-          "connectorValidation": {
-            "label": "连接器验证"
-          },
-          "contextualRag": {
-            "label": "上下文 RAG"
-          },
-          "coordLockAcquireWait": {
-            "label": "协调锁获取等待"
-          },
-          "coordinationUpdate": {
-            "label": "协调更新"
-          },
-          "docBatchEnqueue": {
-            "label": "文档批次入队"
-          },
-          "docBatchStore": {
-            "label": "文档批次存储"
-          },
-          "docDbPrepare": {
-            "label": "文档数据库准备"
-          },
-          "docLockAcquireWait": {
-            "label": "文档锁等待"
-          },
-          "docprocessingSetup": {
-            "label": "文档处理初始化"
-          },
-          "embedding": {
-            "label": "Embedding"
-          },
-          "enrichmentPrep": {
-            "label": "元数据填充准备"
-          },
-          "finalization": {
-            "label": "收尾"
-          },
-          "gcCollect": {
-            "label": "垃圾回收"
-          },
-          "hierarchyUpsert": {
-            "label": "层级写入"
-          },
-          "imageProcessing": {
-            "label": "图片处理"
-          },
-          "permissionValidation": {
-            "label": "权限校验"
-          },
-          "postIndexDbUpdate": {
-            "label": "索引后数据库更新"
-          },
-          "queueWait": {
-            "label": "队列等待"
-          },
-          "vectorDbWrite": {
-            "label": "向量数据库写入"
-          },
-          "embeddingRateLimitWait": {
-            "label": "嵌入速率限制等待",
-            "description": "嵌入请求因索引设置中的嵌入速率限制而等待的时间。属于嵌入阶段，为所有嵌入线程的总和。"
-          },
-          "embeddingProviderThrottleWait": {
-            "label": "提供商限流等待",
-            "description": "嵌入提供商限流后嵌入请求等待的时间。属于嵌入阶段，为所有嵌入线程的总和。"
           }
         }
       },
@@ -1977,9 +1870,7 @@
           "indexed": "已索引",
           "synced": "已同步",
           "removed": "已移除",
-          "checksRun": "{count, plural, other {已运行 # 项检查}}",
-          "memberships": "个成员关系",
-          "checks": "项检查已运行"
+          "checksRun": "{count, plural, other {已运行 # 项检查}}"
         },
         "counts": {
           "newDocs": "{count, plural, other {本次运行新加入索引的文档 # 个}}",
@@ -2022,7 +1913,6 @@
           "pastRuns": "{count, plural, other {# 次过去的运行}}",
           "description": "运行在后台调度，可能需要一点时间才会显示。"
         },
-        "units": "{count, plural, other {个运行}}",
         "errorModal": {
           "indexing": "索引运行错误",
           "doc_permission_sync": "文档权限同步错误",
@@ -2198,8 +2088,7 @@
         },
         "trace": {
           "header": "堆栈跟踪 • 运行 ID：{id}",
-          "copy": "复制堆栈跟踪",
-          "runId": "运行 ID：{id}"
+          "copy": "复制堆栈跟踪"
         },
         "actions": {
           "resolve": "解决",
@@ -4000,8 +3889,7 @@
         },
         "model": {
           "description": "对所选的此模型应用成本覆盖。",
-          "label": "模型",
-          "placeholder": "选择模型"
+          "label": "模型"
         },
         "outputRate": {
           "label": "输出价格"
@@ -4042,14 +3930,6 @@
       }
     },
     "credentials": {
-      "card": {
-        "createdOn": {
-          "label": "创建于 <i>{date}</i>"
-        },
-        "createdOnBy": {
-          "label": "由 <i>{email}</i> 创建于 <i>{date}</i>"
-        }
-      },
       "create": {
         "accountEmailField": {
           "subDescription": "请使用拥有该 API 令牌的账户邮箱。"
@@ -4568,9 +4448,6 @@
       "feedback": {
         "loadError": {
           "message": "加载文档出错 - {detail}"
-        },
-        "loading": {
-          "label": "加载中"
         },
         "mostDisliked": {
           "title": "点踩最多的文档"
@@ -5935,7 +5812,6 @@
         "modelNameRequired": "模型名称为必填项",
         "reducedDimensionTooLarge": "必须小于模型维度",
         "serviceAccountJsonInvalid": "必须是有效的 Google 服务账号 JSON 文件",
-        "serviceAccountJsonRequired": "服务账号 JSON 为必填项",
         "targetUrlRequired": "目标 URL 为必填项",
         "urlInvalid": "必须是有效的 URL",
         "googleProjectRequired": "必须填写 GCP 项目 ID"
@@ -6116,7 +5992,6 @@
         "title": "聊天模型"
       },
       "deleteModal": {
-        "defaultProviderWarning": "无法删除默认提供商。请先将其他提供商设为默认，再删除此提供商。",
         "description": "提供商 **{provider}** 的所有 LLM 模型都将被移除，后续对话中无法使用。聊天记录会保留。",
         "lastProviderNote": "请连接其他提供商以继续使用对话。",
         "submit": {
@@ -8529,8 +8404,6 @@
         "initialIndexing": "初始索引",
         "interrupted": "已中断",
         "invalid": "无效",
-        "invalidConnectorTooltip": "连接器处于无效状态。请更新凭据或创建新的连接器。",
-        "notStarted": "未开始",
         "paused": "已暂停",
         "scheduled": "已计划",
         "synced": "已同步",
@@ -8539,9 +8412,7 @@
         "pruned": "已清理",
         "checking": "检查中",
         "passed": "已完成",
-        "failedToRun": "无法运行",
-        "completedWithErrors": "已完成但有错误",
-        "error": "错误"
+        "failedToRun": "无法运行"
       }
     },
     "systemInfo": {
@@ -9484,9 +9355,7 @@
       "failedToRun": "检查未能运行。请重试。",
       "requiredFailed": "{count, plural, one {# 项必需检查失败} other {# 项必需检查失败}}",
       "state": {
-        "inProgress": "检查进行中...",
-        "completed": "检查已完成。",
-        "waiting": "正在等待连接器设置..."
+        "inProgress": "检查进行中..."
       },
       "advisory": {
         "title": "部分内容不会被索引。",
@@ -9615,9 +9484,7 @@
           },
           "error": {
             "title": "设置无效"
-          },
-          "blocks": "新设置未通过验证。请在应用前修复。",
-          "warns": "部分可选检查失败。你仍然可以应用。"
+          }
         },
         "warnings": {
           "title": "警告"
