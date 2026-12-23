@@ -37,6 +37,7 @@ def upload_files_to_user_files_with_indexing(
     background_tasks: BackgroundTasks | None = None,
     incognito_session_id: UUID | None = None,
     temp_ids: list[str] | None = None,
+    skip_indexing: bool = False,
 ) -> CategorizedFilesResult:
     if project_id is not None and user is not None:
         if not check_project_ownership(project_id, user.id, db_session):
@@ -50,6 +51,7 @@ def upload_files_to_user_files_with_indexing(
         temp_id_map=temp_id_map,
         incognito_session_id=incognito_session_id,
         temp_ids=temp_ids,
+        skip_indexing=skip_indexing,
     )
     user_files = categorized_files_result.user_files
     rejected_files = categorized_files_result.rejected_files

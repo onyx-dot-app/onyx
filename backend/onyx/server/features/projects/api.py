@@ -232,6 +232,14 @@ def upload_user_files(
         ),
     ),
     incognito_session_id: UUID | None = Form(None),
+    skip_indexing: bool = Form(
+        False,
+        description=(
+            "Store each accepted file as SKIPPED and do not index it, e.g."
+            " images uploaded only as image references for the Ingestion API."
+            " Rejected files are still rejected."
+        ),
+    ),
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> CategorizedFilesSnapshot:
@@ -283,6 +291,7 @@ def upload_user_files(
             background_tasks=bg_tasks if DISABLE_VECTOR_DB else None,
             incognito_session_id=incognito_session_id,
             temp_ids=parsed_temp_ids,
+            skip_indexing=skip_indexing,
         )
 
         return CategorizedFilesSnapshot.from_result(categorized_files_result)

@@ -1,12 +1,19 @@
+from io import BytesIO
+from uuid import uuid4
+
+from PIL import Image
+
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.models import InputType
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.models import Document
+from onyx.db.enums import UserFileStatus
+from onyx.db.models import Document, UserFile
 from onyx.server.onyx_api.ingestion import MISSING_CC_PAIR_ID_WARNING
 from tests.integration.common_utils.document_index import DocumentIndexClient
 from tests.integration.common_utils.managers.api_key import APIKeyManager
 from tests.integration.common_utils.managers.cc_pair import CCPairManager
 from tests.integration.common_utils.managers.document import IngestionManager
+from tests.integration.common_utils.managers.project import ProjectManager
 from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.common_utils.test_models import DATestUser
 
@@ -58,6 +65,50 @@ def test_ingestion_api_crud(
 
     chunks = document_index_client.get_chunks_by_document_id([doc.id])
     assert len(chunks) == 0
+
+
+def test_ingestion_accepts_image_uploaded_with_skip_indexing(
+    admin_user: DATestUser,
+) -> None:
+    """An image uploaded with skip_indexing is stored as SKIPPED, is not indexed,
+    and still passes the ingestion check that the caller owns the image."""
+    image = BytesIO()
+    Image.new("RGB", (8, 8), color="blue").save(image, format="PNG")
+    uploaded = ProjectManager.upload_files(
+        project_id=None,
+        files=[("diagram.png", image.getvalue())],
+        user_performing_action=admin_user,
+        skip_indexing=True,
+    )
+    assert not uploaded.rejected_files
+    assert len(uploaded.user_files) == 1
+    user_file = uploaded.user_files[0]
+    assert user_file.status == UserFileStatus.SKIPPED
+
+    cc_pair = CCPairManager.create_from_scratch(
+        name=f"Ingestion-Skip-Indexing-{uuid4()}",
+        source=DocumentSource.FILE,
+        input_type=InputType.LOAD_STATE,
+        connector_specific_config={
+            "file_locations": [],
+            "file_names": [],
+            "zip_metadata_file_id": None,
+        },
+        user_performing_action=admin_user,
+    )
+    document_id = f"skip-indexing-{uuid4()}"
+    IngestionManager.ingest_image(
+        document_id=document_id,
+        image_file_id=user_file.file_id,
+        cc_pair_id=cc_pair.id,
+        user_performing_action=admin_user,
+    )
+
+    with get_session_with_current_tenant() as db_session:
+        assert db_session.get(Document, document_id) is not None
+        stored_file = db_session.get(UserFile, user_file.id)
+        assert stored_file is not None
+        assert stored_file.status == UserFileStatus.SKIPPED
 
 
 def test_ingestion_without_cc_pair_id_returns_a_warning(
