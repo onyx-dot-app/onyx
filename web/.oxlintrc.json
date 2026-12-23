@@ -364,7 +364,6 @@
         "src/sections/modals/UserFilesModal.tsx",
         "src/sections/skills/SkillBundlePicker.tsx",
         "src/sections/skills/SkillFilesPicker.tsx",
-        "src/views/AgentEditorPage/page.tsx",
         "src/views/admin/connectors/AddConnectorPage/form/FieldRendering.tsx",
         "src/views/admin/connectors/ConnectorDetailPage/InlineFileManagement.tsx",
         "src/views/admin/connectors/OAuthFinalizePage/index.tsx"
@@ -568,7 +567,6 @@
         "src/sections/usage/AnalyticsChart.tsx",
         "src/sections/usage/SpendByUserTable.tsx",
         "src/sections/usage/UserUsageDetailModal.tsx",
-        "src/views/AgentEditorPage/page.tsx",
         "src/views/AppPage.tsx",
         "src/views/admin/ChatPreferencesPage.tsx",
         "src/views/admin/CostOverridesPanel.tsx",
