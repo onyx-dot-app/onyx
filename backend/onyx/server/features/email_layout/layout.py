@@ -26,7 +26,9 @@ def render_email(
     preheader: str = "",
 ) -> RenderedEmail:
     """Fills ``{placeholders}`` in the subject, heading, preheader and blocks
-    from ``fields`` and lays the email out."""
+    from ``fields``, plus ``{app}`` with the branding's name, and lays the
+    email out."""
+    fields = {"app": branding.name, **fields}
     heading_text = heading.format_map(fields)
     html = render_template(
         "base.html.j2",
