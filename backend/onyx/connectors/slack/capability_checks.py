@@ -74,6 +74,7 @@ from onyx.connectors.slack.connector import (
     get_channels,
     get_channels_across_teams,
     list_grid_team_ids,
+    list_token_teams,
     normalize_channel_entries,
     validate_channel_regexes,
 )
@@ -448,7 +449,7 @@ def _grid_teams(
     try:
         # A page can hold fewer workspaces than ``limit``, or none, and still
         # point to a next page.
-        pages = slack_client.list_teams(limit=limit)
+        pages = list_token_teams(slack_client, limit=limit)
         for page in islice(pages, _TEAM_COUNT_PAGE_LIMIT):
             teams.extend(
                 GridTeam(id=str(team["id"]), name=team.get("name"))
@@ -1123,7 +1124,7 @@ class _GridWorkspaceListingCheck(_SlackCheck):
         count = 0
         more = False
         try:
-            for page in islice(slack_client.list_teams(), _TEAM_COUNT_PAGE_LIMIT):
+            for page in islice(list_token_teams(slack_client), _TEAM_COUNT_PAGE_LIMIT):
                 count += len(page.teams)
                 more = bool(page.response_metadata.next_cursor)
         except SlackApiError as e:
@@ -1696,7 +1697,7 @@ def _grid_workspaces(slack_client: SlackSourceOperations) -> dict[str, str | Non
     """Grid team id to workspace name via ``auth.teams.list``."""
     return {
         team["id"]: team.get("name")
-        for page in slack_client.list_teams()
+        for page in list_token_teams(slack_client)
         for team in page.teams
         if team.get("id")
     }
