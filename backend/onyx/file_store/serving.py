@@ -7,6 +7,8 @@ rendered inline runs script on the app origin with the viewer's session.
 
 import mimetypes
 import re
+from collections.abc import Iterator
+from typing import IO
 from urllib.parse import quote
 
 from onyx.file_processing.file_types import (
@@ -14,7 +16,9 @@ from onyx.file_processing.file_types import (
     SPREADSHEET_MACRO_MIME_TYPE,
     SPREADSHEET_MIME_TYPE,
     WORD_PROCESSING_MIME_TYPE,
+    get_bare_mime_type,
 )
+from onyx.file_store.constants import FILE_RESPONSE_CHUNK_SIZE
 
 INLINE_SAFE_IMAGE_MIME_TYPES: frozenset[str] = frozenset(
     {
@@ -70,6 +74,22 @@ _AUDIO_EXTENSIONS: dict[str, str] = {
 RESPONSE_POLICY_VERSION: str = "v4"
 
 
+def iter_file_chunks(
+    file: IO[bytes], chunk_size: int = FILE_RESPONSE_CHUNK_SIZE
+) -> Iterator[bytes]:
+    """The bytes of `file` in fixed-size chunks, for a StreamingResponse;
+    closes `file` at the end.
+
+    Iterating a binary file yields lines, and Starlette sends each item as
+    one ASGI message through the thread pool, so a text file of N lines
+    takes N round trips."""
+    try:
+        while chunk := file.read(chunk_size):
+            yield chunk
+    finally:
+        file.close()
+
+
 def resolve_inline_disposition(
     media_type: str,
     *,
@@ -93,7 +113,7 @@ def resolve_inline_disposition(
         headers["Content-Security-Policy"] = "sandbox"
 
     # Match on the bare type: stored types carry parameters ("image/png;base64").
-    bare_media_type = media_type.split(";")[0].strip().lower()
+    bare_media_type = get_bare_mime_type(media_type)
     if bare_media_type in inline_types:
         if filename is not None:
             headers["Content-Disposition"] = build_content_disposition(
@@ -131,7 +151,7 @@ def ensure_filename_extension(filename: str, media_type: str) -> str:
     """Append the extension of `media_type` when `filename` has none."""
     if _FILENAME_EXTENSION.search(filename):
         return filename
-    bare_media_type = media_type.split(";")[0].strip().lower()
+    bare_media_type = get_bare_mime_type(media_type)
     if bare_media_type == ATTACHMENT_MEDIA_TYPE:
         return filename
     extension = _AUDIO_EXTENSIONS.get(bare_media_type) or mimetypes.guess_extension(

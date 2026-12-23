@@ -111,6 +111,7 @@ from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.serving import (
     INLINE_SAFE_IMAGE_MIME_TYPES,
     RESPONSE_POLICY_VERSION,
+    iter_file_chunks,
     resolve_inline_disposition,
 )
 from onyx.file_store.staging import delete_files_best_effort
@@ -530,7 +531,7 @@ def list_all_users(
 def download_users_csv(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
-) -> StreamingResponse:
+) -> Response:
     """Download all users as a CSV file."""
     users = get_all_users(db_session)
 
@@ -554,8 +555,8 @@ def download_users_csv(
     csv_content = output.getvalue()
     output.close()
 
-    return StreamingResponse(
-        io.BytesIO(csv_content.encode("utf-8")),
+    return Response(
+        content=csv_content.encode("utf-8"),
         media_type="text/csv",
         headers={"Content-Disposition": "attachment;"},
     )
@@ -1689,7 +1690,7 @@ def get_user_profile_image(
         file_record.file_type, inline_types=INLINE_SAFE_IMAGE_MIME_TYPES
     )
     return StreamingResponse(
-        get_default_file_store().read_file(file_id, mode="b"),
+        iter_file_chunks(get_default_file_store().read_file(file_id, mode="b")),
         media_type=media_type,
         headers={**cache_headers, **security_headers},
     )

@@ -1,5 +1,7 @@
 MAX_IN_MEMORY_SIZE = 30 * 1024 * 1024  # 30MB
 STANDARD_CHUNK_SIZE = 10 * 1024 * 1024  # 10MB chunks
+# The chunk of a file that a streamed HTTP response sends.
+FILE_RESPONSE_CHUNK_SIZE = 64 * 1024
 
 # Marks a blob a content-free chat turn produced, so cleanup can find it by the
 # record itself rather than by anything that can expire.
