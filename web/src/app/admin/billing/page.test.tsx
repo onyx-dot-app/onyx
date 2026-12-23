@@ -59,10 +59,6 @@ jest.mock("./PlansView", () => ({
   __esModule: true,
   default: () => <div data-testid="plans-view" />,
 }));
-jest.mock("./CheckoutView", () => ({
-  __esModule: true,
-  default: () => <div data-testid="checkout-view" />,
-}));
 jest.mock("./BillingDetailsView", () => ({
   __esModule: true,
   default: () => <div data-testid="billing-details-view" />,
