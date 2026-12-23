@@ -1668,8 +1668,6 @@
         },
         "hold": {
           "checks_running": "인덱싱 전 검사 실행 중",
-          "checks_failed_to_run": "보류됨: 검사를 실행하지 못함",
-          "required_checks_failed": "보류됨: 필수 검사 실패",
           "start": "인덱싱 시작",
           "released": "인덱싱이 시작됨",
           "releaseFailed": "인덱싱을 시작할 수 없음",

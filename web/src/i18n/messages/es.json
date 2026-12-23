@@ -1668,8 +1668,6 @@
         },
         "hold": {
           "checks_running": "Ejecutando comprobaciones previas a la indexación",
-          "checks_failed_to_run": "En espera: las comprobaciones no se ejecutaron",
-          "required_checks_failed": "En espera: fallaron comprobaciones obligatorias",
           "start": "Iniciar indexación",
           "released": "Indexación iniciada",
           "releaseFailed": "No se pudo iniciar la indexación",

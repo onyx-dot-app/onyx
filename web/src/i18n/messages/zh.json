@@ -1668,8 +1668,6 @@
         },
         "hold": {
           "checks_running": "正在运行索引前检查",
-          "checks_failed_to_run": "已暂停：检查无法运行",
-          "required_checks_failed": "已暂停：必需的检查失败",
           "start": "开始索引",
           "released": "索引已开始",
           "releaseFailed": "无法开始索引",
