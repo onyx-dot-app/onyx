@@ -68,9 +68,13 @@ const SPECIAL_PASSWORD_CHARACTERS = "!@#$%^&*()_+-=[]{}|;:,.<>?";
 const PASSWORD_MAX_LENGTH_FLOOR = 4;
 const PASSWORD_LENGTH_CAP = 256;
 
-// A length saves when the field settles (blur, Enter or a stepper), not on
-// each keystroke: a half-typed number is not a value the admin chose.
-function ignoreTyping() {}
+// A length that the admin types, until its field settles (blur, Enter or a
+// stepper). It saves then, not on each keystroke: a half-typed number is not a
+// value the admin chose. `undefined` when the field is not in edit.
+interface PasswordLengthEdits {
+  min?: number | null;
+  max?: number | null;
+}
 
 // Write shape: a partial patch. The backend treats only the keys present in the
 // PUT body as explicit overrides; absent keys keep their stored value, while an
@@ -272,6 +276,7 @@ export default function SecurityHardeningPage() {
   // Local state mirrors the loaded settings. We save on every committed change.
   const [draft, setDraft] = useState<SecuritySettings | null>(null);
   const [domainInput, setDomainInput] = useState("");
+  const [lengthEdits, setLengthEdits] = useState<PasswordLengthEdits>({});
   // The "Restrict Email Domains" toggle has no backing field — restriction is
   // active iff the allowlist is non-empty. This lets an admin turn the toggle on
   // and reveal the (still empty) input before typing the first domain. It stays
@@ -705,9 +710,16 @@ export default function SecurityHardeningPage() {
                         withLabel
                       >
                         <InputNumber
-                          value={draft.password_min_length}
-                          onChange={ignoreTyping}
+                          value={
+                            lengthEdits.min !== undefined
+                              ? lengthEdits.min
+                              : draft.password_min_length
+                          }
+                          onChange={(min) =>
+                            setLengthEdits((edits) => ({ ...edits, min }))
+                          }
                           onCommit={(value) => {
+                            setLengthEdits(({ max }) => ({ max }));
                             if (
                               value !== null &&
                               value !== draft.password_min_length
@@ -729,9 +741,16 @@ export default function SecurityHardeningPage() {
                         withLabel
                       >
                         <InputNumber
-                          value={draft.password_max_length}
-                          onChange={ignoreTyping}
+                          value={
+                            lengthEdits.max !== undefined
+                              ? lengthEdits.max
+                              : draft.password_max_length
+                          }
+                          onChange={(max) =>
+                            setLengthEdits((edits) => ({ ...edits, max }))
+                          }
                           onCommit={(value) => {
+                            setLengthEdits(({ min }) => ({ min }));
                             if (
                               value !== null &&
                               value !== draft.password_max_length
