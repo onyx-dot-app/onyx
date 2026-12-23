@@ -51,10 +51,26 @@
   The tabs and their most-recent-first history live in localStorage per user
   (`lib/library/tabs.ts`, on `lib/outputPanel/tabs.ts`, at most 20),
   and their names come from the file read, which records no Recent view.
-- **A chat or scheduled-run publish** makes a chat file (`root_id` NULL),
-  not a Library file: only its chat shows, opens and changes it, search does
-  not index it, and a hard chat delete deletes it. Only a save puts it in
-  the Library: `POST /library/files/{file_id}/save` (optional `folder_id`;
+- **Two states: scratch and artifact.** Only a tool call keeps a file. A
+  publish (`artifact_operations.publish`, also of a path whose file has no new
+  version) and every new `library_write` document put the file at the top of
+  My files (`_keep_in_library`), for a chat and a scheduled run alike, except
+  for a user with no Library or with the Library off. Any other VM file is
+  scratch: an answer can link it (a relative path, a bare file name such as
+  `counts.csv`, or a path in the chat's workspace;
+  `lib/chat/artifactLink.ts:parseVmLink`, `MemoizedLink`), and the link opens
+  `GET /chat/sessions/{id}/vm-file` in a new tab, which reads the file from the
+  owner's VM (`chat_backend.get_chat_vm_file`: the chat's owner only; text
+  as `text/plain`, a type that a browser runs as an attachment, CSP sandbox).
+  Nothing stores it. A chat file (`root_id` NULL) comes only from a publish
+  with the Library off, or from before the Library: only its chat shows,
+  opens and changes it, search does not index it, and a hard chat delete
+  deletes it. While the Library is on, the chat artifact indexing beat moves
+  chat files into My files (`db/library_backfill.py:move_chat_files_to_library`,
+  500 a tick, oldest first; only a file with a version in a live root chat of
+  its owner, not of an anonymous user or service account; index
+  `ix_chat_artifact_chat_file_created_at`). A save or a publish of its path
+  moves one at once: `POST /library/files/{file_id}/save` (optional `folder_id`;
   the owner of the file's chat only; a file in the Library already is a
   no-op) or the agent's `save_to_library` operation, which the model calls
   only when the user asks. Both run
@@ -274,11 +290,10 @@ zip package and report one change for the whole file. A list of the cells,
 paragraphs and slides that changed is later work. The extension of a file selects its
 format; the MIME type counts only for a name with no extension, so a save by
 the submit function keeps the newest version's type for such a name
-(`file_store/utils.py:chat_output_file_type`). Two tables
-hold its state:
+(`file_store/utils.py:chat_output_file_type`). Its state is
 `library_checkout` (the version a chat copied into its sandbox, by root chat
-and sandbox path) and `library_file_change` (what a saved version changed;
-deleted with its version). Read and write `library_checkout` only through
+and sandbox path) and the `change_*` columns of `chat_artifact_version` (what a
+saved version changed; `db/library_changes.py`). Read and write `library_checkout` only through
 `backend/onyx/db/library_checkouts.py` (it normalizes the sandbox path).
 Each turn with Library tools (`ChatTurnSetup.library_coedit`) lists the chat's Library files in
 the prompt, after the chat's files
@@ -293,9 +308,8 @@ model saves a change to a file as a new version and not as a new file.
 `backend/onyx/db/chat.py:save_chat_artifact` sets it in the save mode "Onyx
 for a user" (`on_behalf`, a `backend/onyx/db/library_on_behalf.py:OnBehalfSave`):
 it locks the file row, checks that the active user owns the file, leaves
-`created_by_user_id` NULL so the version shows as made by Onyx, and is the
-only caller of `db/library_changes.py:add_file_change`, in the
-transaction of the version. The chat of the save must be a live root chat of that user.
+`created_by_user_id` NULL so the version shows as made by Onyx, and writes the change columns
+from `db/library_changes.py:change_values` in the insert of the version. The chat of the save must be a live root chat of that user.
 The versions list gives the user as `LibraryVersionView.on_behalf_of`.
 `backend/onyx/library/collab/submit.py:submit` is the one entry for an agent
 write (models and refusals in `backend/onyx/library/collab/submit_models.py`, the checks
@@ -513,15 +527,15 @@ changes ([[#change-marks-layout]]).
     `library_placement` and `library_roots` at the top, so those modules
     must not import `onyx.db.chat`; the version SQL builders they share are in the leaf
     module `db/chat_artifact_sql.py`.
-11. `only-a-save-places` **A save or a new document puts a file in the
-    Library.** A new `library_write` document of a prose type (Markdown or
-    plain text, `_KEPT_DOCUMENT_TYPES`) is kept: the tool saves it to
-    the top of My files (`artifact_operations.write_file`,
-    `save_chat_file_to_library`), except for a user with no Library
-    (`has_no_library_access`). A publish and a scheduled run make chat
-    files; files from
-    before the Library stay chat files (migration `1bb6db1c0cfa` places
-    none). A chat file has no search document: every change sets it REMOVED
+11. `only-a-save-places` **A tool call or a save puts a file in the
+    Library.** A publish and a new `library_write` document of any type are
+    kept: the tool saves the file to the top of My files
+    (`artifact_operations._keep_in_library`, `save_chat_file_to_library`),
+    except for a user with no Library (`has_no_library_access`). A VM file
+    that an answer only links stays scratch in the VM. Chat files from
+    before the Library move to My files by the indexing beat
+    (`db/library_backfill.py`); a file of a deleted
+    or subagent chat stays. A chat file has no search document: every change sets it REMOVED
     (`db/chat.py:_INDEX_AFTER_CHANGE`). The migration makes the old chat files
     PENDING, and the indexing pickup of a chat file deletes its document
     (`start_chat_artifact_indexing`). The sandbox tools reach a chat file only
