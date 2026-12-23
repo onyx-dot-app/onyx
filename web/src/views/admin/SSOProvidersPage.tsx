@@ -261,6 +261,8 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
       "sso-sign-in-test",
       "popup,width=520,height=720"
     );
+    // The provider's page must not get a handle on this admin page.
+    if (popup) popup.opener = null;
     try {
       const url = new URL(await startSSOProviderSignInTest(provider.id));
       // The URL comes from the provider's settings. Another scheme, such as

@@ -632,8 +632,10 @@ async def _finish_sign_in_test(
             params["answer"] = provider_answer
     elif account_email is not None:
         params["email"] = account_email
+    # In the fragment, which a browser does not send to a server: the result
+    # holds an email address, and it must not reach an access log.
     response = RedirectResponse(
-        f"{WEB_DOMAIN}{SIGN_IN_TEST_RESULT_PATH}?{urlencode(params)}",
+        f"{WEB_DOMAIN}{SIGN_IN_TEST_RESULT_PATH}#{urlencode(params)}",
         status_code=302,
     )
     if request.cookies.get(get_pkce_cookie_name(state)) is not None:

@@ -1,8 +1,8 @@
 "use client";
 
 import { Button, Text } from "@opal/components";
-import { useSearchParams } from "@opal/navigation";
 import { useTranslations } from "next-intl";
+import { useEffect, useState } from "react";
 import AuthFlowContainer from "@/components/auth/AuthFlowContainer";
 import { useSSOProviders } from "@/lib/sso/hooks";
 import AuthNotice from "@/sections/auth/AuthNotice";
@@ -28,12 +28,17 @@ function failureOf(value: string | null): Failure | null {
  */
 export default function SSOSignInTestPage() {
   const t = useTranslations("auth.ssoTest");
-  const searchParams = useSearchParams();
+  // The backend puts the result in the fragment, so no server sees the
+  // email. The fragment exists only in the browser, so read it after mount.
+  const [result, setResult] = useState<URLSearchParams | null>(null);
+  useEffect(() => {
+    setResult(new URLSearchParams(window.location.hash.slice(1)));
+  }, []);
   const { data: providers } = useSSOProviders();
-  const name = searchParams.get("provider");
-  const email = searchParams.get("email");
-  const failure = failureOf(searchParams.get("failure"));
-  const answer = searchParams.get("answer");
+  const name = result?.get("provider") ?? null;
+  const email = result?.get("email") ?? null;
+  const failure = failureOf(result?.get("failure") ?? null);
+  const answer = result?.get("answer") ?? null;
   const provider =
     providers?.find((candidate) => candidate.name === name)?.display_name ??
     name ??
@@ -48,6 +53,7 @@ export default function SSOSignInTestPage() {
   } satisfies Record<Failure, string>;
 
   const succeeded = failure === null && email !== null;
+  if (result === null) return null;
   return (
     <AuthFlowContainer>
       <AuthNotice
