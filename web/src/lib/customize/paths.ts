@@ -31,21 +31,11 @@ export function agentPageHref(
   return panel === "admin" ? adminAgentHref(agentId) : agentHref(agentId);
 }
 
-/** The agent editor page of a panel's agents list: a new agent, or the
- * agent with `agentId`. */
-export function agentEditorHref(
-  panel: CustomizePanel,
-  agentId?: number
-):
-  | "/admin/agents/new"
-  | "/app/customize/agents/new"
-  | `/admin/agents/${number}/edit`
-  | `/app/customize/agents/${string}/edit` {
-  if (agentId === undefined)
-    return panel === "admin"
-      ? "/admin/agents/new"
-      : "/app/customize/agents/new";
-  return `${agentPageHref(agentId, panel)}/edit`;
+/** The create page of a panel's agents list. */
+export function newAgentHref(
+  panel: CustomizePanel
+): "/admin/agents/new" | "/app/customize/agents/new" {
+  return panel === "admin" ? "/admin/agents/new" : "/app/customize/agents/new";
 }
 
 /** An agent's page under the agents list of a panel, on one of its tabs. */
@@ -60,10 +50,35 @@ export function agentPageTabHref(
   return tab === "overview" ? path : `${path}?tab=${tab}`;
 }
 
-export type AgentPageTab = "overview" | "activity";
+/** An agent's page with the editor of a tab open. */
+export function agentEditHref(
+  agentId: number,
+  panel: CustomizePanel,
+  tab: AgentEditableTab = "overview"
+): `${ReturnType<typeof agentPageHref>}?tab=${AgentEditableTab}&edit=1` {
+  return `${agentPageHref(agentId, panel)}?tab=${tab}&edit=1`;
+}
+
+/** The tabs of an agent's page that an editor changes in place. */
+export const AGENT_EDITABLE_TABS = [
+  "overview",
+  "instructions",
+  "knowledge",
+  "tools",
+  "settings",
+] as const;
+
+export type AgentEditableTab = (typeof AGENT_EDITABLE_TABS)[number];
+
+export type AgentPageTab = AgentEditableTab | "activity";
+
+export function isAgentEditableTab(value: string): value is AgentEditableTab {
+  return AGENT_EDITABLE_TABS.some((tab) => tab === value);
+}
 
 export function parseAgentPageTab(value: string | null): AgentPageTab {
-  return value === "activity" ? value : "overview";
+  if (value === "activity") return value;
+  return value !== null && isAgentEditableTab(value) ? value : "overview";
 }
 
 export function skillHref(skillId: string): `/app/customize/skills/${string}` {

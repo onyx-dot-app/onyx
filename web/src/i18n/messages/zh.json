@@ -11029,7 +11029,41 @@
         "saveFailed": "无法保存头像。请重试。"
       },
       "tabs": {
-        "activity": "活动"
+        "activity": "活动",
+        "overview": "概览",
+        "instructions": "指令",
+        "knowledge": "知识",
+        "knowledgeCount": "知识 · {count}",
+        "tools": "工具",
+        "toolsCount": "工具 · {count}",
+        "settings": "设置"
+      },
+      "edit": {
+        "edit": "编辑",
+        "cancel": "取消",
+        "save": "保存",
+        "saving": "正在保存…",
+        "saved": "已保存智能体。",
+        "failed": "无法保存智能体：{detail}",
+        "uploading": "请等待文件上传完成。",
+        "editTab": "编辑{tab}"
+      },
+      "on": "开启",
+      "off": "关闭",
+      "knowledge": {
+        "search": "知识搜索",
+        "documentSets": "文档集",
+        "sources": "文件夹和空间",
+        "documents": "文档",
+        "files": "文件"
+      },
+      "settings": {
+        "globalDefault": "默认模型",
+        "labels": "标签",
+        "overrides": "{count, plural, other {# 个参数}}"
+      },
+      "create": {
+        "description": "为智能体设置名称和指令。之后在它的页面上设置知识、工具和设置。"
       }
     }
   },
@@ -17578,8 +17612,8 @@
         "status": "状态"
       },
       "header": {
-        "edit": "编辑{kind, select, skill {技能} integration {集成} automation {自动化} other {项目}}",
-        "delete": "删除{kind, select, skill {技能} plugin {插件} integration {集成} marketplace {市场} automation {自动化} other {项目}}",
+        "edit": "编辑{kind, select, skill {技能} integration {集成} automation {自动化} agent {智能体} other {项目}}",
+        "delete": "删除{kind, select, skill {技能} plugin {插件} integration {集成} marketplace {市场} automation {自动化} agent {智能体} other {项目}}",
         "manageInAdmin": "在管理后台中管理",
         "tryInChat": "在聊天中试用",
         "moreActions": "更多操作"

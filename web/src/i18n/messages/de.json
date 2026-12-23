@@ -11029,7 +11029,41 @@
         "saveFailed": "Der Avatar konnte nicht gespeichert werden. Versuche es erneut."
       },
       "tabs": {
-        "activity": "Aktivität"
+        "activity": "Aktivität",
+        "overview": "Übersicht",
+        "instructions": "Anweisungen",
+        "knowledge": "Wissen",
+        "knowledgeCount": "Wissen · {count}",
+        "tools": "Tools",
+        "toolsCount": "Tools · {count}",
+        "settings": "Einstellungen"
+      },
+      "edit": {
+        "edit": "Bearbeiten",
+        "cancel": "Abbrechen",
+        "save": "Speichern",
+        "saving": "Wird gespeichert…",
+        "saved": "Agent gespeichert.",
+        "failed": "Der Agent konnte nicht gespeichert werden: {detail}",
+        "uploading": "Warten Sie, bis die Dateien hochgeladen sind.",
+        "editTab": "{tab} bearbeiten"
+      },
+      "on": "An",
+      "off": "Aus",
+      "knowledge": {
+        "search": "Wissenssuche",
+        "documentSets": "Dokumentensätze",
+        "sources": "Ordner und Bereiche",
+        "documents": "Dokumente",
+        "files": "Dateien"
+      },
+      "settings": {
+        "globalDefault": "Das Standardmodell",
+        "labels": "Labels",
+        "overrides": "{count, plural, one {# Argument} other {# Argumente}}"
+      },
+      "create": {
+        "description": "Geben Sie dem Agenten einen Namen und Anweisungen. Wissen, Tools und Einstellungen legen Sie danach auf seiner Seite fest."
       }
     }
   },
@@ -17578,8 +17612,8 @@
         "status": "Status"
       },
       "header": {
-        "edit": "{kind, select, skill {Skill} integration {Integration} automation {Automatisierung} other {Element}} bearbeiten",
-        "delete": "{kind, select, skill {Skill} plugin {Plugin} integration {Integration} marketplace {Marketplace} automation {Automatisierung} other {Element}} löschen",
+        "edit": "{kind, select, skill {Skill} integration {Integration} automation {Automatisierung} agent {Agent} other {Element}} bearbeiten",
+        "delete": "{kind, select, skill {Skill} plugin {Plugin} integration {Integration} marketplace {Marketplace} automation {Automatisierung} agent {Agent} other {Element}} löschen",
         "manageInAdmin": "In der Verwaltung öffnen",
         "tryInChat": "Im Chat ausprobieren",
         "moreActions": "Weitere Aktionen"

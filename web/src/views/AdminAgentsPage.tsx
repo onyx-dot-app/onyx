@@ -12,7 +12,7 @@ import useOnMount from "@/hooks/useOnMount";
 import { useAdminAgents } from "@/lib/agents/hooks";
 import { updateAgentDisplayPriorities } from "@/lib/agents/svc";
 import type { Agent } from "@/lib/agents/types";
-import { adminAgentHref, agentEditorHref } from "@/lib/customize/paths";
+import { adminAgentHref, newAgentHref } from "@/lib/customize/paths";
 import { hasPermission } from "@/lib/permissions/utils";
 import { Permission } from "@/lib/types";
 import { useUser } from "@/providers/UserProvider";
@@ -24,8 +24,8 @@ import AdminAgentsTable, {
   NO_ADMIN_AGENTS_FILTERS,
   type AdminAgentsFilters,
 } from "@/sections/agents/AdminAgentsTable";
-import AgentEditorPage from "@/views/AgentEditorPage/page";
-import EditAgentPage from "@/views/AgentEditorPage/EditAgentPage";
+import AgentEditRedirect from "@/sections/agents/AgentEditRedirect";
+import CreateAgentPage from "@/sections/agents/CreateAgentPage";
 
 /** Matches the server's order: display_priority (nulls last), then |id|. */
 function compareAgentOrder(a: Agent, b: Agent): number {
@@ -122,15 +122,14 @@ export default function AdminAgentsPage() {
   }
 
   const agentId = openId === undefined ? NaN : Number(openId);
-  if (pathname.endsWith("/new")) return <AgentEditorPage />;
-  // The layout keeps this page mounted, so the key gives each agent a new form.
+  if (pathname.endsWith("/new")) return <CreateAgentPage />;
   if (pathname.endsWith("/edit"))
-    return <EditAgentPage key={openId} agentId={agentId} />;
+    return <AgentEditRedirect agentId={agentId} panel="admin" />;
   if (openId !== undefined)
     return <CustomizeAgentPage key={openId} agentId={agentId} from="admin" />;
 
   const addButton = (
-    <Button icon={SvgPlus} {...navigation.linkTo(agentEditorHref("admin"))}>
+    <Button icon={SvgPlus} {...navigation.linkTo(newAgentHref("admin"))}>
       {agentsCopy("navigation.newAgent.label")}
     </Button>
   );

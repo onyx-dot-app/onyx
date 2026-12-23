@@ -10,7 +10,7 @@ import type { IconProps } from "@opal/types";
 import { useAgentStates, useAgents } from "@/lib/agents/hooks";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { checkUserOwnsAgent } from "@/lib/agents/utils";
-import { agentEditorHref, agentHref } from "@/lib/customize/paths";
+import { agentHref, newAgentHref } from "@/lib/customize/paths";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { placeItem } from "@/lib/customize/placement";
 import { hasPermission } from "@/lib/permissions/utils";
@@ -25,8 +25,8 @@ import {
   useCatalogQuery,
   type PlacedCard,
 } from "@/sections/customize/CustomizeList";
-import AgentEditorPage from "@/views/AgentEditorPage/page";
-import EditAgentPage from "@/views/AgentEditorPage/EditAgentPage";
+import AgentEditRedirect from "@/sections/agents/AgentEditRedirect";
+import CreateAgentPage from "@/sections/agents/CreateAgentPage";
 
 // Tests find the header's button by this label, so the empty state's button
 // leaves it out.
@@ -54,10 +54,9 @@ export default function CustomizeAgentsPage() {
   );
 
   const openId = Number(params.id);
-  if (pathname.endsWith("/new")) return <AgentEditorPage />;
-  // The layout keeps this page mounted, so the key gives each agent a new form.
+  if (pathname.endsWith("/new")) return <CreateAgentPage />;
   if (pathname.endsWith("/edit"))
-    return <EditAgentPage key={openId} agentId={openId} />;
+    return <AgentEditRedirect agentId={openId} panel="customize" />;
   if (params.id) return <CustomizeAgentPage key={openId} agentId={openId} />;
 
   const rows = items.flatMap((agent): PlacedCard[] => {
@@ -98,7 +97,7 @@ export default function CustomizeAgentsPage() {
     <Button
       icon={SvgPlus}
       aria-label={NEW_AGENT_BUTTON_ARIA_LABEL}
-      {...navigation.linkTo(agentEditorHref("customize"))}
+      {...navigation.linkTo(newAgentHref("customize"))}
     >
       {agentsCopy("navigation.newAgent.label")}
     </Button>
@@ -119,7 +118,7 @@ export default function CustomizeAgentsPage() {
             canCreate && (
               <Button
                 icon={SvgPlus}
-                {...navigation.linkTo(agentEditorHref("customize"))}
+                {...navigation.linkTo(newAgentHref("customize"))}
               >
                 {agentsCopy("navigation.newAgent.label")}
               </Button>

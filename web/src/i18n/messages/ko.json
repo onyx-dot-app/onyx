@@ -11029,7 +11029,41 @@
         "saveFailed": "아바타를 저장할 수 없습니다. 다시 시도하세요."
       },
       "tabs": {
-        "activity": "활동"
+        "activity": "활동",
+        "overview": "개요",
+        "instructions": "지침",
+        "knowledge": "지식",
+        "knowledgeCount": "지식 · {count}",
+        "tools": "도구",
+        "toolsCount": "도구 · {count}",
+        "settings": "설정"
+      },
+      "edit": {
+        "edit": "편집",
+        "cancel": "취소",
+        "save": "저장",
+        "saving": "저장 중…",
+        "saved": "에이전트를 저장했습니다.",
+        "failed": "에이전트를 저장할 수 없습니다: {detail}",
+        "uploading": "파일 업로드가 끝날 때까지 기다리세요.",
+        "editTab": "{tab} 편집"
+      },
+      "on": "켜짐",
+      "off": "꺼짐",
+      "knowledge": {
+        "search": "지식 검색",
+        "documentSets": "문서 세트",
+        "sources": "폴더 및 스페이스",
+        "documents": "문서",
+        "files": "파일"
+      },
+      "settings": {
+        "globalDefault": "기본 모델",
+        "labels": "레이블",
+        "overrides": "{count, plural, other {인수 #개}}"
+      },
+      "create": {
+        "description": "에이전트의 이름과 지침을 입력하세요. 지식, 도구, 설정은 그다음 에이전트 페이지에서 정합니다."
       }
     }
   },
@@ -17578,8 +17612,8 @@
         "status": "상태"
       },
       "header": {
-        "edit": "{kind, select, skill {스킬} integration {통합} automation {자동화} other {항목}} 편집",
-        "delete": "{kind, select, skill {스킬} plugin {플러그인} integration {통합} marketplace {마켓플레이스} automation {자동화} other {항목}} 삭제",
+        "edit": "{kind, select, skill {스킬} integration {통합} automation {자동화} agent {에이전트} other {항목}} 편집",
+        "delete": "{kind, select, skill {스킬} plugin {플러그인} integration {통합} marketplace {마켓플레이스} automation {자동화} agent {에이전트} other {항목}} 삭제",
         "manageInAdmin": "관리자에서 관리",
         "tryInChat": "채팅에서 사용해 보기",
         "moreActions": "추가 작업"

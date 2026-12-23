@@ -4968,6 +4968,28 @@ export interface paths {
         patch: operations["update_persona"];
         trace?: never;
     };
+    "/persona/{persona_id}/fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Patch Persona Fields
+         * @description Change only the fields that the request sends. The agent page saves
+         *     each tab this way, so a save never writes back a field that the editor
+         *     cannot read.
+         */
+        patch: operations["patch_persona_fields"];
+        trace?: never;
+    };
     "/persona/labels": {
         parameters: {
             query?: never;
@@ -22187,6 +22209,46 @@ export interface components {
             name: string;
         };
         /**
+         * PersonaPatchRequest
+         * @description A change to some fields of an agent. A field that the request does not
+         *     send keeps its stored value, also one that the sender cannot read, such
+         *     as a model the sender cannot use. A field sent as null takes null.
+         */
+        PersonaPatchRequest: {
+            /** Name */
+            name?: string | null;
+            /** Description */
+            description?: string | null;
+            /** System Prompt */
+            system_prompt?: string | null;
+            /** Task Prompt */
+            task_prompt?: string | null;
+            /** Replace Base System Prompt */
+            replace_base_system_prompt?: boolean | null;
+            /** Starter Messages */
+            starter_messages?: components["schemas"]["StarterMessage"][] | null;
+            /** Default Model Configuration Id */
+            default_model_configuration_id?: number | null;
+            /** Search Start Date */
+            search_start_date?: string | null;
+            /** Allow Delegation */
+            allow_delegation?: boolean | null;
+            /** Document Set Ids */
+            document_set_ids?: number[] | null;
+            /** User File Ids */
+            user_file_ids?: string[] | null;
+            /** Hierarchy Node Ids */
+            hierarchy_node_ids?: number[] | null;
+            /** Document Ids */
+            document_ids?: string[] | null;
+            /** Tool Ids */
+            tool_ids?: number[] | null;
+            /** Integrations */
+            integrations?: components["schemas"]["PersonaIntegrationLink"][] | null;
+            /** Label Ids */
+            label_ids?: number[] | null;
+        };
+        /**
          * PersonaSharePermission
          * @description Level granted by a persona share row (user or group), or to the whole
          *     org via `Persona.public_permission`.
@@ -29746,6 +29808,7 @@ export type PersonaLabelResponse = components['schemas']['PersonaLabelResponse']
 export type PersonaLabelSnapshot = components['schemas']['PersonaLabelSnapshot'];
 export type PersonaMessageAnalyticsResponse = components['schemas']['PersonaMessageAnalyticsResponse'];
 export type PersonaOwnerGroupSnapshot = components['schemas']['PersonaOwnerGroupSnapshot'];
+export type PersonaPatchRequest = components['schemas']['PersonaPatchRequest'];
 export type PersonaSharePermission = components['schemas']['PersonaSharePermission'];
 export type PersonaShareRequest = components['schemas']['PersonaShareRequest'];
 export type PersonaSharingStatus = components['schemas']['PersonaSharingStatus'];
@@ -38908,6 +38971,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PersonaUpsertRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FullPersonaSnapshot"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_persona_fields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                persona_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaPatchRequest"];
             };
         };
         responses: {

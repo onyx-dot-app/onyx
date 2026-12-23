@@ -11029,7 +11029,41 @@
         "saveFailed": "No se pudo guardar el avatar. Inténtalo de nuevo."
       },
       "tabs": {
-        "activity": "Actividad"
+        "activity": "Actividad",
+        "overview": "Resumen",
+        "instructions": "Instrucciones",
+        "knowledge": "Conocimiento",
+        "knowledgeCount": "Conocimiento · {count}",
+        "tools": "Herramientas",
+        "toolsCount": "Herramientas · {count}",
+        "settings": "Configuración"
+      },
+      "edit": {
+        "edit": "Editar",
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "saving": "Guardando…",
+        "saved": "Agente guardado.",
+        "failed": "No se pudo guardar el agente: {detail}",
+        "uploading": "Espere a que terminen de subirse los archivos.",
+        "editTab": "Editar {tab}"
+      },
+      "on": "Activado",
+      "off": "Desactivado",
+      "knowledge": {
+        "search": "Búsqueda de conocimiento",
+        "documentSets": "Conjuntos de documentos",
+        "sources": "Carpetas y espacios",
+        "documents": "Documentos",
+        "files": "Archivos"
+      },
+      "settings": {
+        "globalDefault": "El modelo predeterminado",
+        "labels": "Etiquetas",
+        "overrides": "{count, plural, one {# argumento} other {# argumentos}}"
+      },
+      "create": {
+        "description": "Dale al agente un nombre e instrucciones. Después, su página define su conocimiento, herramientas y configuración."
       }
     }
   },
@@ -17578,8 +17612,8 @@
         "status": "Estado"
       },
       "header": {
-        "edit": "Editar {kind, select, skill {habilidad} integration {integración} automation {automatización} other {elemento}}",
-        "delete": "Eliminar {kind, select, skill {habilidad} plugin {plugin} integration {integración} marketplace {marketplace} automation {automatización} other {elemento}}",
+        "edit": "Editar {kind, select, skill {habilidad} integration {integración} automation {automatización} agent {agente} other {elemento}}",
+        "delete": "Eliminar {kind, select, skill {habilidad} plugin {plugin} integration {integración} marketplace {marketplace} automation {automatización} agent {agente} other {elemento}}",
         "manageInAdmin": "Gestionar en Administración",
         "tryInChat": "Probar en el chat",
         "moreActions": "Más acciones"

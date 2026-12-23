@@ -1,4 +1,5 @@
-/** Page Object Model for creating and editing agents. */
+/** Page Object Model for creating an agent on its short create page, and
+ * editing it in place in the tabs of its page. */
 
 import { type Page, type Locator, expect } from "@playwright/test";
 import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
@@ -10,8 +11,24 @@ export type ActionSettingLabel =
   | "Ask"
   | "Blocked";
 
-/** An agent's page under Customize → Agents, where the editor lands. */
+/** An agent's page under Customize → Agents, where Create lands. */
 export const AGENT_PAGE_URL = /\/app\/customize\/agents\/\d+(?:\?|$)/;
+
+/** The tabs of an agent's page that an editor changes in place. */
+export type AgentEditorTab =
+  | "Overview"
+  | "Instructions"
+  | "Knowledge"
+  | "Tools"
+  | "Settings";
+
+const TAB_QUERY: Record<AgentEditorTab, string> = {
+  Overview: "overview",
+  Instructions: "instructions",
+  Knowledge: "knowledge",
+  Tools: "tools",
+  Settings: "settings",
+};
 
 export class AgentEditorPage {
   readonly page: Page;
@@ -41,25 +58,57 @@ export class AgentEditorPage {
     this.defaultModelListbox = page.getByRole("listbox", {
       name: "Select model",
     });
-    this.allowDelegationSwitch = page
-      .locator(".opal-collapsible", { has: page.getByText("Advanced Options") })
-      .locator('button[role="switch"][name="allow_delegation"]');
+    this.allowDelegationSwitch = page.locator(
+      'button[role="switch"][name="allow_delegation"]'
+    );
+  }
+
+  /** The form of a tab in edit mode. A tab's label can end in a count. */
+  tabForm(tab: AgentEditorTab): Locator {
+    return this.page.getByRole("form", { name: new RegExp(`^${tab}`) });
+  }
+
+  /** Opens an agent's page with the editor of `tab` open. */
+  async editTab(
+    agentId: number,
+    tab: AgentEditorTab,
+    panel: "customize" | "admin" = "customize"
+  ): Promise<void> {
+    const base =
+      panel === "admin"
+        ? `/admin/agents/${agentId}`
+        : `/app/customize/agents/${agentId}`;
+    await this.page.goto(`${base}?tab=${TAB_QUERY[tab]}&edit=1`);
+    await expect(this.tabForm(tab)).toBeVisible();
+  }
+
+  /** Opens the editor of the tab on show, with its Edit button. */
+  async startEditing(tab: AgentEditorTab): Promise<void> {
+    await this.page
+      .getByRole("button", { name: new RegExp(`^Edit ${tab}`) })
+      .click();
+    await expect(this.tabForm(tab)).toBeVisible();
+  }
+
+  /** Saves the open tab; the tab goes back to its view. */
+  async saveTab(tab: AgentEditorTab): Promise<void> {
+    const form = this.tabForm(tab);
+    await form.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(form).toBeHidden();
+  }
+
+  /** Renames the agent in the title of its page. */
+  async rename(name: string): Promise<void> {
+    await this.page.getByRole("button", { name: "Edit", exact: true }).click();
+    const field = this.page.getByRole("textbox", { name: "Edit", exact: true });
+    await field.fill(name);
+    await field.press("Enter");
+    await expect(this.page.getByLabel("admin-page-title")).toContainText(name);
   }
 
   async goto(): Promise<void> {
     await this.page.goto("/app/customize/agents/new");
     await this.page.waitForURL("**/app/customize/agents/new**");
-    await expect(this.nameInput).toBeVisible();
-  }
-
-  async gotoEdit(agentId: number): Promise<void> {
-    const providerResponse = this.page.waitForResponse(
-      (response) =>
-        response.url().includes(`/api/llm/persona/${agentId}/providers`) &&
-        response.ok()
-    );
-    await this.page.goto(`/app/customize/agents/${agentId}/edit`);
-    await providerResponse;
     await expect(this.nameInput).toBeVisible();
   }
 
@@ -208,12 +257,6 @@ export class AgentEditorPage {
     await expect(
       toggle.getByRole("button", { name: setting, exact: true })
     ).toBeDisabled();
-  }
-
-  /** A save opens the agent's page. */
-  async save(): Promise<void> {
-    await this.saveButton.click();
-    await this.page.waitForURL(AGENT_PAGE_URL);
   }
 
   /** Submit the form and return the new agent's id (from the agent page's URL). */

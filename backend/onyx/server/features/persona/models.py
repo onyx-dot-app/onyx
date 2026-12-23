@@ -206,6 +206,30 @@ class PersonaUpsertRequest(BaseModel):
         return value
 
 
+class PersonaPatchRequest(BaseModel):
+    """A change to some fields of an agent. A field that the request does not
+    send keeps its stored value, also one that the sender cannot read, such
+    as a model the sender cannot use. A field sent as null takes null."""
+
+    name: str | None = None
+    description: str | None = None
+    system_prompt: str | None = None
+    task_prompt: str | None = None
+    replace_base_system_prompt: bool | None = None
+    starter_messages: list[StarterMessage] | None = None
+    default_model_configuration_id: int | None = None
+    search_start_date: datetime | None = None
+    allow_delegation: bool | None = None
+    document_set_ids: list[int] | None = None
+    user_file_ids: list[str] | None = None
+    hierarchy_node_ids: list[int] | None = None
+    document_ids: list[str] | None = None
+    # The built-in tools of the agent; its integrations keep their links.
+    tool_ids: list[int] | None = None
+    integrations: list[PersonaIntegrationLink] | None = None
+    label_ids: list[int] | None = None
+
+
 class MinimalPersonaSnapshot(BaseModel):
     """Minimal persona model optimized for ChatPage.tsx - only includes fields actually used"""
 

@@ -26,10 +26,13 @@ test("Customize → Agents creates, lists, edits and shares an agent", async ({
     await customize.openMenuItem(name, "Pin to Sidebar");
     await customize.openMenuItem(name, "Unpin from Sidebar");
     await customize.openAgent(name);
+    // The gear opens the tab's editor in place.
     await customize.editAgent();
-    await page.waitForURL(`**/app/customize/agents/${agentId}/edit`);
-    await editor.nameInput.fill(`${name} edited`);
-    await editor.save();
+    await page.waitForURL(
+      `**/app/customize/agents/${agentId}?tab=overview&edit=1`
+    );
+    await expect(editor.tabForm("Overview")).toBeVisible();
+    await editor.rename(`${name} edited`);
 
     await customize.goto("Agents");
     await customize.search(name);
@@ -107,8 +110,14 @@ test("old /app/agents URLs redirect to Customize → Agents", async ({
   try {
     await shell.goto(`/app/agents/edit/${agentId}`);
     await expect(page).toHaveURL(
-      new RegExp(`/app/customize/agents/${agentId}/edit$`)
+      new RegExp(`/app/customize/agents/${agentId}\\?tab=overview&edit=1$`)
     );
+    // An editor page's link from before the tabs opens the same editor.
+    await shell.goto(`/app/customize/agents/${agentId}/edit`);
+    await expect(page).toHaveURL(
+      new RegExp(`/app/customize/agents/${agentId}\\?tab=overview&edit=1$`)
+    );
+    await expect(new AgentEditorPage(page).tabForm("Overview")).toBeVisible();
   } finally {
     await client.deleteAgent(agentId);
   }

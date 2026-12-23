@@ -13,23 +13,32 @@ test("the delegation switch needs a description and keeps its value after save",
   let agentId: number | null = null;
   try {
     await editor.goto();
+    await editor.fill({ name: `PW Delegation Agent ${Date.now()}` });
+    agentId = await editor.create();
+
+    // Onyx picks an agent by its description, so the switch waits for one.
+    await editor.editTab(agentId, "Settings");
     await expect(editor.allowDelegationSwitch).not.toBeChecked();
     await expect(editor.allowDelegationSwitch).toBeDisabled();
 
-    await editor.fill({
-      name: `PW Delegation Agent ${Date.now()}`,
-      description: "Checks facts in research drafts.",
-    });
+    await editor.editTab(agentId, "Overview");
+    await editor.descriptionInput.fill("Checks facts in research drafts.");
+    await editor.saveTab("Overview");
+
+    await editor.editTab(agentId, "Settings");
     await expect(editor.allowDelegationSwitch).toBeEnabled();
     await editor.enableDelegation();
-
-    agentId = await editor.create();
-
-    await editor.gotoEdit(agentId);
+    await editor.saveTab("Settings");
+    await editor.editTab(agentId, "Settings");
     await expect(editor.allowDelegationSwitch).toBeChecked();
-    // Save turns it off without a description, so the switch shows off.
+
+    // A save that clears the description turns the switch off.
+    await editor.editTab(agentId, "Overview");
     await editor.clearDescription();
+    await editor.saveTab("Overview");
+    await editor.editTab(agentId, "Settings");
     await expect(editor.allowDelegationSwitch).not.toBeChecked();
+    await expect(editor.allowDelegationSwitch).toBeDisabled();
   } finally {
     if (agentId !== null)
       await new OnyxApiClient(page.request).deleteAgent(agentId);

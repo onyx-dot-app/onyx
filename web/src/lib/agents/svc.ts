@@ -5,6 +5,7 @@ import type {
   AgentBulkShareRequest,
   AgentInstallationPolicyRequest,
   PersonaAvatarRequest,
+  PersonaPatchRequest,
 } from "@onyx-ai/shared/api";
 import {
   AgentUpsertParameters,
@@ -98,6 +99,26 @@ export async function updateAgent(
     body: JSON.stringify(buildAgentUpsertRequest(params)),
     credentials: "include",
   });
+}
+
+/**
+ * Saves some fields of an agent; the others keep their stored values, also
+ * those that the agent as the viewer reads it lacks, such as a model the
+ * viewer cannot use. Throws on failure with the server's message.
+ */
+export async function patchAgent(
+  agentId: number,
+  fields: PersonaPatchRequest
+): Promise<void> {
+  const res = await fetch(`/api/persona/${agentId}/fields`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(fields),
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorDetail(res, "Failed to save the agent"));
+  }
 }
 
 /** A new avatar: an uploaded image, or an icon (null is the default). */

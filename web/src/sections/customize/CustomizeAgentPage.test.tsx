@@ -31,6 +31,12 @@ jest.mock("next/navigation", () => ({
   }),
 }));
 
+// The app shell provides the recent files, which an editor's form reads.
+jest.mock("@/lib/projects/providers", () => ({
+  ...jest.requireActual("@/lib/projects/providers"),
+  useProjectsContext: () => ({ allRecentFiles: [], beginUpload: jest.fn() }),
+}));
+
 jest.mock("@/lib/tiers/hooks", () => ({
   ...jest.requireActual("@/lib/tiers/hooks"),
   useTierAtLeast: () => mockEnterpriseTier,
@@ -52,6 +58,11 @@ const agent = {
   attached_documents: [],
   starter_messages: [],
   system_prompt: null,
+  task_prompt: "",
+  users: [],
+  groups: [],
+  group_shares: [],
+  labels: [],
   integrations: [
     { integration_id: 1, integration_name: "Linear", action_settings: {} },
     { integration_id: 2, integration_name: "Jira", action_settings: {} },
@@ -96,7 +107,8 @@ test("shows no warning when the viewer can use every integration", async () => {
   });
   render(<CustomizeAgentPage agentId={7} />);
 
-  expect(await screen.findByText("Linear, Jira")).toBeVisible();
+  expect(await screen.findByText("Jira")).toBeVisible();
+  expect(screen.getByText("Linear")).toBeVisible();
   expect(screen.queryByText(copy.unusable.label)).not.toBeInTheDocument();
 });
 
@@ -314,12 +326,113 @@ test("the admin menu has no stats item", async () => {
   ).not.toBeInTheDocument();
 });
 
-test("the admin page's gear opens the admin editor", async () => {
+test("the admin page's gear opens the tab's editor in the admin panel", async () => {
   mockPathname = "/admin/agents/7";
   mockAgentAndStats({ permissions: { edit: true } });
   render(<CustomizeAgentPage agentId={7} from="admin" />);
 
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Edit agent" })
+  );
+  expect(mockReplace).toHaveBeenCalledWith(
+    "/admin/agents/7?tab=overview&edit=1",
+    expect.anything()
+  );
+});
+
+const editCopy = copy.edit;
+
+/** The agent's routes for an editor, with the partial save. */
+function mockEditor(over: Record<string, unknown> = {}) {
+  return mockFetch({
+    "/api/persona/7": {
+      ...agent,
+      // The editor cannot use the agent's model, so the page has none.
+      default_model_configuration_id: null,
+      system_prompt: "Old instructions",
+      permissions: { edit: true },
+      ...over,
+    },
+    "/api/integrations": linear,
+    "PATCH /api/persona/7/fields": { id: 7 },
+  });
+}
+
+test.each([
+  [
+    "instructions",
+    "Instructions",
+    "textarea[name='instructions']",
+    "New instructions",
+    { system_prompt: "New instructions" },
+  ],
+  [
+    "overview",
+    "Overview",
+    "textarea[name='description']",
+    "Answers billing questions",
+    { description: "Answers billing questions" },
+  ],
+])(
+  "the %s tab saves only its own changed fields",
+  async (tab, label, selector, text, body) => {
+    mockSearch = `tab=${tab}&edit=1`;
+    const fetchMock = mockEditor();
+    render(<CustomizeAgentPage agentId={7} />);
+
+    const form = await screen.findByRole("form", { name: label });
+    const field = form.querySelector<HTMLTextAreaElement>(selector);
+    expect(field).not.toBeNull();
+    await userEvent.clear(field!);
+    await userEvent.type(field!, text);
+    await userEvent.click(
+      within(form).getByRole("button", { name: editCopy.save })
+    );
+
+    // Nothing else is sent, so the model hidden from the editor stays.
+    await waitFor(() =>
+      expect(requestBody(fetchMock, "PATCH", "/api/persona/7/fields")).toEqual(
+        body
+      )
+    );
+    expect(
+      fetchMock.mock.calls.some(
+        ([input, init]) =>
+          String(input) === "/api/persona/7" && init?.method === "PATCH"
+      )
+    ).toBe(false);
+  }
+);
+
+test("a tab change with unsaved edits asks first", async () => {
+  mockSearch = "tab=instructions&edit=1";
+  mockEditor();
+  render(<CustomizeAgentPage agentId={7} />);
+
+  const form = await screen.findByRole("form", { name: "Instructions" });
+  await userEvent.type(
+    form.querySelector<HTMLTextAreaElement>("textarea[name='instructions']")!,
+    " more"
+  );
+  await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
+
+  expect(await screen.findByRole("dialog")).toBeVisible();
+  expect(mockReplace).not.toHaveBeenCalledWith(
+    "/app/customize/agents/7",
+    expect.anything()
+  );
+});
+
+test("a reader gets no Edit", async () => {
+  mockSearch = "tab=instructions&edit=1";
+  mockFetch({ "/api/persona/7": agent, "/api/integrations": linear });
+  render(<CustomizeAgentPage agentId={7} />);
+
   expect(
-    await screen.findByRole("link", { name: messages.agents.card.edit.tooltip })
-  ).toHaveAttribute("href", "/admin/agents/7/edit");
+    await screen.findByRole("tab", { name: "Instructions", selected: true })
+  ).toBeVisible();
+  expect(screen.queryByRole("form")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: editCopy.edit })
+  ).not.toBeInTheDocument();
 });

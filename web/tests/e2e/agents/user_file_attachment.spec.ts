@@ -10,8 +10,9 @@ import {
  * E2E test to verify user files are properly attached to assistants.
  *
  * This test prevents a regression where user_file_ids were not being saved
- * when creating an assistant, causing uploaded files to not be associated
- * with the persona in the database.
+ * with an assistant, causing uploaded files to not be associated with the
+ * persona in the database. Create sets the name and instructions; the
+ * Knowledge tab of the agent's page attaches the files.
  */
 
 const getNameInput = (page: Page) => page.locator('input[name="name"]');
@@ -218,6 +219,9 @@ test.describe("User File Attachment to Assistant", () => {
     await getNameInput(page).fill(agentName);
     await getDescriptionInput(page).fill(agentDescription);
     await getInstructionsTextarea(page).fill(assistantInstructions);
+    const agentId = await createAgentAndGetId(page);
+    const editor = new AgentEditorPage(page);
+    await editor.editTab(agentId, "Knowledge");
 
     const knowledgeToggle = getKnowledgeToggle(page);
     await knowledgeToggle.scrollIntoViewIfNeeded();
@@ -234,15 +238,13 @@ test.describe("User File Attachment to Assistant", () => {
     // Verify file appears in the UI (use first() since file may appear in multiple places)
     const fileText = page.getByText(testFileName).first();
     await expect(fileText).toBeVisible();
-
-    const agentId = await createAgentAndGetId(page);
+    await editor.saveTab("Knowledge");
 
     console.log(
-      `[test] Created assistant ${agentName} with ID ${agentId}, now verifying file persistence...`
+      `[test] Saved the files of assistant ${agentName} (ID ${agentId}), now verifying file persistence...`
     );
 
-    await new AgentEditorPage(page).gotoEdit(agentId);
-    await page.waitForURL(`**/app/customize/agents/${agentId}/edit`);
+    await editor.editTab(agentId, "Knowledge");
     await page.waitForLoadState("networkidle");
 
     await expect(getKnowledgeToggle(page)).toHaveAttribute(
@@ -293,6 +295,9 @@ test.describe("User File Attachment to Assistant", () => {
     await getNameInput(page).fill(agentName);
     await getDescriptionInput(page).fill("Testing multiple user files");
     await getInstructionsTextarea(page).fill("Help with multiple files.");
+    const agentId = await createAgentAndGetId(page);
+    const editor = new AgentEditorPage(page);
+    await editor.editTab(agentId, "Knowledge");
 
     const knowledgeToggle = getKnowledgeToggle(page);
     await knowledgeToggle.scrollIntoViewIfNeeded();
@@ -306,10 +311,9 @@ test.describe("User File Attachment to Assistant", () => {
     await uploadTestFile(page, testFileName2, testFileContent);
 
     // uploadTestFile also attaches each file. A click on a row would detach it.
+    await editor.saveTab("Knowledge");
 
-    const agentId = await createAgentAndGetId(page);
-
-    await new AgentEditorPage(page).gotoEdit(agentId);
+    await editor.editTab(agentId, "Knowledge");
     await page.waitForLoadState("networkidle");
 
     await navigateToFilesView(page);

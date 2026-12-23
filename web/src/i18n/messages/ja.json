@@ -11029,7 +11029,41 @@
         "saveFailed": "アバターを保存できませんでした。もう一度お試しください。"
       },
       "tabs": {
-        "activity": "アクティビティ"
+        "activity": "アクティビティ",
+        "overview": "概要",
+        "instructions": "指示",
+        "knowledge": "ナレッジ",
+        "knowledgeCount": "ナレッジ · {count}",
+        "tools": "ツール",
+        "toolsCount": "ツール · {count}",
+        "settings": "設定"
+      },
+      "edit": {
+        "edit": "編集",
+        "cancel": "キャンセル",
+        "save": "保存",
+        "saving": "保存中…",
+        "saved": "エージェントを保存しました。",
+        "failed": "エージェントを保存できませんでした: {detail}",
+        "uploading": "ファイルのアップロードが終わるまでお待ちください。",
+        "editTab": "{tab}を編集"
+      },
+      "on": "オン",
+      "off": "オフ",
+      "knowledge": {
+        "search": "ナレッジ検索",
+        "documentSets": "ドキュメントセット",
+        "sources": "フォルダーとスペース",
+        "documents": "ドキュメント",
+        "files": "ファイル"
+      },
+      "settings": {
+        "globalDefault": "デフォルトのモデル",
+        "labels": "ラベル",
+        "overrides": "{count, plural, other {# 個の引数}}"
+      },
+      "create": {
+        "description": "エージェントに名前と指示を付けます。ナレッジ、ツール、設定はその後エージェントのページで設定します。"
       }
     }
   },
@@ -17578,8 +17612,8 @@
         "status": "状態"
       },
       "header": {
-        "edit": "{kind, select, skill {スキル} integration {連携} automation {オートメーション} other {項目}}を編集",
-        "delete": "{kind, select, skill {スキル} plugin {プラグイン} integration {連携} marketplace {マーケットプレイス} automation {オートメーション} other {項目}}を削除",
+        "edit": "{kind, select, skill {スキル} integration {連携} automation {オートメーション} agent {エージェント} other {項目}}を編集",
+        "delete": "{kind, select, skill {スキル} plugin {プラグイン} integration {連携} marketplace {マーケットプレイス} automation {オートメーション} agent {エージェント} other {項目}}を削除",
         "manageInAdmin": "管理画面で管理",
         "tryInChat": "チャットで試す",
         "moreActions": "その他の操作"

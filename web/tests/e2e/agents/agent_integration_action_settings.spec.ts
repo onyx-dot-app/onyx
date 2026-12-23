@@ -108,6 +108,9 @@ test.describe("Agent integration action settings", () => {
     const editor = new AgentEditorPage(page);
     await editor.goto();
     await editor.fill({ name: `PW Integration Agent ${Date.now()}` });
+    agentId = await editor.create();
+    // The Tools tab holds the integrations.
+    await editor.editTab(agentId, "Tools");
     await editor.addIntegration(integrationName);
     await editor.expectActionSetting(
       ARCHIVE_ACTION,
@@ -116,7 +119,7 @@ test.describe("Agent integration action settings", () => {
     );
     await editor.expectSettingNotOffered(ARCHIVE_ACTION, "Allow");
     await editor.setActionSetting(DELETE_ACTION, "Blocked");
-    agentId = await editor.create();
+    await editor.saveTab("Tools");
 
     const client = new OnyxApiClient(page.request);
     const agent = await client.getAssistant(agentId);
@@ -130,7 +133,7 @@ test.describe("Agent integration action settings", () => {
       "inherit"
     );
 
-    await editor.gotoEdit(agentId);
+    await editor.editTab(agentId, "Tools");
     await editor.openIntegration(integrationName);
     await editor.expectActionSetting(
       DELETE_ACTION,

@@ -153,7 +153,7 @@ const nextConfig = {
       },
       {
         source: "/app/agents/edit/:id",
-        destination: "/app/customize/agents/:id/edit",
+        destination: "/app/customize/agents/:id?tab=overview&edit=1",
         permanent: false,
       },
       // A shared chat opens in the chat's page. Share links sent before the

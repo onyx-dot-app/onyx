@@ -11029,7 +11029,41 @@
         "saveFailed": "تعذر حفظ الصورة الرمزية. حاول مرة أخرى."
       },
       "tabs": {
-        "activity": "النشاط"
+        "activity": "النشاط",
+        "overview": "نظرة عامة",
+        "instructions": "التعليمات",
+        "knowledge": "المعرفة",
+        "knowledgeCount": "المعرفة · {count}",
+        "tools": "الأدوات",
+        "toolsCount": "الأدوات · {count}",
+        "settings": "الإعدادات"
+      },
+      "edit": {
+        "edit": "تعديل",
+        "cancel": "إلغاء",
+        "save": "حفظ",
+        "saving": "جارٍ الحفظ…",
+        "saved": "تم حفظ الوكيل.",
+        "failed": "تعذّر حفظ الوكيل: {detail}",
+        "uploading": "انتظر حتى يكتمل رفع الملفات.",
+        "editTab": "تعديل {tab}"
+      },
+      "on": "مفعّل",
+      "off": "معطّل",
+      "knowledge": {
+        "search": "البحث في المعرفة",
+        "documentSets": "مجموعات المستندات",
+        "sources": "المجلدات والمساحات",
+        "documents": "المستندات",
+        "files": "الملفات"
+      },
+      "settings": {
+        "globalDefault": "النموذج الافتراضي",
+        "labels": "التصنيفات",
+        "overrides": "{count, plural, zero {لا وسائط} one {وسيط واحد} two {وسيطان} few {# وسائط} many {# وسيطًا} other {# وسيط}}"
+      },
+      "create": {
+        "description": "امنح الوكيل اسمًا وتعليمات. بعد ذلك تحدد صفحته المعرفة والأدوات والإعدادات."
       }
     }
   },
@@ -17578,8 +17612,8 @@
         "status": "الحالة"
       },
       "header": {
-        "edit": "تعديل {kind, select, skill {المهارة} integration {التكامل} automation {الأتمتة} other {العنصر}}",
-        "delete": "حذف {kind, select, skill {المهارة} plugin {الإضافة} integration {التكامل} marketplace {السوق} automation {الأتمتة} other {العنصر}}",
+        "edit": "تعديل {kind, select, skill {المهارة} integration {التكامل} automation {الأتمتة} agent {الوكيل} other {العنصر}}",
+        "delete": "حذف {kind, select, skill {المهارة} plugin {الإضافة} integration {التكامل} marketplace {السوق} automation {الأتمتة} agent {الوكيل} other {العنصر}}",
         "manageInAdmin": "الإدارة في لوحة المسؤول",
         "tryInChat": "جرّبه في المحادثة",
         "moreActions": "إجراءات أخرى"

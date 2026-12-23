@@ -24,7 +24,7 @@ import { ShareAgentModal } from "@/lib/agents/components/ShareAgentModal";
 import { useRefreshAgentLists } from "@/lib/agents/hooks";
 import { toggleAgentListed } from "@/lib/agents/svc";
 import type { MinimalAgent } from "@/lib/agents/types";
-import { agentEditorHref } from "@/lib/customize/paths";
+import { agentEditHref } from "@/lib/customize/paths";
 import { can } from "@/lib/permissions/resource-actions";
 
 interface AdminAgentMenuOptions<T extends MinimalAgent> {
@@ -95,7 +95,7 @@ export function useAdminAgentMenu<T extends MinimalAgent>({
           id: "edit",
           icon: SvgEdit,
           title: t("rowActions.editAgentButton.label"),
-          onSelect: () => navigation.go(agentEditorHref("admin", agent.id)),
+          onSelect: () => navigation.go(agentEditHref(agent.id, "admin")),
         }
       : null;
   const share: MenuItem<T> = (agent) =>

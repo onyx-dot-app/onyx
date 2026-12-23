@@ -29,15 +29,15 @@ jest.mock("@/lib/agents/hooks", () => ({
   }),
 }));
 
-jest.mock("@/views/AgentEditorPage/page", () => ({
+jest.mock("@/sections/agents/CreateAgentPage", () => ({
   __esModule: true,
   default: () => <p>new agent editor</p>,
 }));
 
-jest.mock("@/views/AgentEditorPage/EditAgentPage", () => ({
+jest.mock("@/sections/agents/AgentEditRedirect", () => ({
   __esModule: true,
-  default: ({ agentId }: { agentId: number }) => (
-    <p>{`editor of agent ${agentId}`}</p>
+  default: ({ agentId, panel }: { agentId: number; panel: string }) => (
+    <p>{`redirect of agent ${agentId} in ${panel}`}</p>
   ),
 }));
 
@@ -76,10 +76,10 @@ test("the new path opens the editor in the admin panel", () => {
   expect(screen.getByText("new agent editor")).toBeVisible();
 });
 
-test("an agent's edit path opens its editor in the admin panel", () => {
+test("an old edit path goes to the agent's page in the admin panel", () => {
   mockPathname = "/admin/agents/5/edit";
   mockParams = { id: "5" };
   render(<AdminAgentsPage />);
 
-  expect(screen.getByText("editor of agent 5")).toBeVisible();
+  expect(screen.getByText("redirect of agent 5 in admin")).toBeVisible();
 });

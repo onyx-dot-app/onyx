@@ -1,14 +1,20 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
 import { Button, Text } from "@opal/components";
-import { toast } from "@opal/layouts";
-import { SvgBubbleText, SvgShare } from "@opal/icons";
+import { SvgShare, SvgTrash } from "@opal/icons";
+import { ConfirmationModalLayout, Section, toast } from "@opal/layouts";
 import { useNavigation, useSearchParams } from "@opal/navigation";
-import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
-import { useAgent, useAgentStates } from "@/lib/agents/hooks";
 import {
+  useAgent,
+  useAgentStates,
+  useRefreshAgentLists,
+} from "@/lib/agents/hooks";
+import {
+  deleteAgent,
+  patchAgent,
   updateAgentAvatar,
   uploadFile,
   type AgentAvatarChange,
@@ -16,29 +22,54 @@ import {
 import type { FullAgent } from "@/lib/agents/types";
 import { checkUserOwnsAgent } from "@/lib/agents/utils";
 import {
+  agentEditHref,
   agentPageTabHref,
+  isAgentEditableTab,
   parseAgentPageTab,
+  type AgentEditableTab,
   type AgentPageTab,
 } from "@/lib/customize/paths";
-import { placeItem } from "@/lib/customize/placement";
+import { isOrganizationSource, placeItem } from "@/lib/customize/placement";
 import { can } from "@/lib/permissions/resource-actions";
 import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { useUser } from "@/providers/UserProvider";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import { useAgentActions } from "@/sections/agents/AgentActions";
 import AgentAvatarPicker from "@/sections/agents/AgentAvatarPicker";
 import AgentStats from "@/sections/agents/AgentStats";
-import { useAgentBulkActions } from "@/sections/agents/useAgentBulkActions";
+import {
+  InstructionsView,
+  KnowledgeView,
+  SettingsView,
+  ToolsView,
+  knowledgeCount,
+  toolsCount,
+  useAgentOverviewFacts,
+} from "@/sections/agents/AgentTabViews";
+import {
+  InstructionsFields,
+  KnowledgeFields,
+  OverviewFields,
+  SettingsFields,
+  ToolsFields,
+} from "@/sections/agents/editor/AgentFields";
+import AgentTabForm from "@/sections/agents/editor/AgentTabForm";
+import { useBuiltInTools } from "@/sections/agents/editor/agentForm";
 import { useAdminAgentMenu } from "@/sections/agents/useAdminAgentMenu";
-import CustomizePanel from "@/sections/customize/CustomizePanel";
+import CustomizePanel, {
+  type DetailTab,
+} from "@/sections/customize/CustomizePanel";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
-import DetailSection, {
-  DetailSectionRow,
-} from "@/sections/customize/DetailSection";
-import { useListCrumb } from "@/sections/customize/useListCrumb";
+import { useSourceText } from "@/sections/customize/PlacementRow";
+import {
+  customizeListPath,
+  useListCrumb,
+} from "@/sections/customize/useListCrumb";
+import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 
 /** The headline's icon size: one line less 4px, as the trail's chevrons. */
 const HEADER_AVATAR_PX = 32;
@@ -110,204 +141,247 @@ type AgentPageFrom = "customize" | "admin";
 function AgentPanel({
   agent,
   from,
+  refresh,
 }: {
   agent: FullAgent;
   from: AgentPageFrom;
+  refresh: () => Promise<void>;
 }) {
   const t = useTranslations("agents");
-  const tabCopy = useTranslations("customize.skillPage.tabs");
+  const tabCopy = useTranslations("agents.page.tabs");
+  const skillPage = useTranslations("customize.skillPage");
+  const headerCopy = useTranslations("customize.detail.header");
   const catalogCopy = useTranslations("customize.catalog");
-  const skillsCopy = useTranslations("skills");
   const crumb = useListCrumb("agents");
   const navigation = useNavigation();
   const searchParams = useSearchParams();
   const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const { user } = useUser();
   const { stateOf, guest } = useAgentStates();
+  const refreshAgents = useRefreshAgentLists();
+  const sourceText = useSourceText();
+  const overviewFacts = useAgentOverviewFacts();
+  const { tools, isLoading: toolsLoading } = useBuiltInTools();
+  const mine = checkUserOwnsAgent(user, agent);
   const placement = placeItem({
     kind: "agent",
     agent,
-    mine: checkUserOwnsAgent(user, agent),
+    mine,
     state: stateOf(agent.id),
     guest,
   });
   const actions = useAgentActions(agent, placement);
   const admin = from === "admin";
-  const bulk = useAgentBulkActions({
-    items: [agent],
-    onDeleted: () => navigation.go("/admin/agents", { replace: true }),
-  });
+  const listPath = customizeListPath("agents", from);
   const adminMenu = useAdminAgentMenu({
     onOpen: () => undefined,
-    onDelete: () => bulk.confirmDelete([agent]),
+    onDelete: () => setDeleting(true),
   });
-  const chatHref = `/app?${SEARCH_PARAM_NAMES.AGENT_ID}=${agent.id}` as const;
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
-  const none = t("page.none");
-  const integrations = agent.integrations ?? [];
+  const [deleting, setDeleting] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const canEdit = can(agent, "edit");
+  const canDelete = can(agent, "delete");
+  const showActivity = enterpriseTier && can(agent, "view_stats");
+  const requested = parseAgentPageTab(searchParams.get("tab"));
+  const editing =
+    canEdit &&
+    searchParams.get("edit") === "1" &&
+    isAgentEditableTab(requested);
+  const unsaved = useUnsavedChangesGuard({ isDirty: editing && dirty });
+
+  function go(tab: AgentPageTab, edit: boolean): void {
+    navigation.go(
+      edit && isAgentEditableTab(tab)
+        ? agentEditHref(agent.id, from, tab)
+        : agentPageTabHref(agent.id, from, tab),
+      { replace: true, scroll: false }
+    );
+  }
+
+  const owner = mine
+    ? skillPage("ownerYou")
+    : (placement && isOrganizationSource(placement.source)) ||
+        (!agent.owner && !agent.owner_group)
+      ? skillPage("ownerOrganization")
+      : skillPage("ownerEmail", {
+          email: agent.owner?.email ?? agent.owner_group?.name ?? "",
+        });
+
+  async function remove(): Promise<void> {
+    try {
+      await deleteAgent(agent.id);
+    } catch (error) {
+      toast.error(
+        t("editor.toasts.deleteFailed", {
+          error:
+            error instanceof Error
+              ? error.message
+              : t("editor.toasts.unknownError"),
+        })
+      );
+      return;
+    }
+    toast.success(t("editor.toasts.deleted"));
+    setDeleting(false);
+    await refreshAgents();
+    navigation.go(listPath, { replace: true });
+  }
+
+  function editable(
+    tab: AgentEditableTab,
+    label: string,
+    view: React.ReactNode,
+    fields: React.ReactNode,
+    marker?: string
+  ): DetailTab<AgentPageTab> {
+    return {
+      value: tab,
+      label,
+      marker,
+      content: (
+        <AgentTabForm
+          agent={agent}
+          tab={tab}
+          label={label}
+          tools={tools}
+          canEdit={canEdit}
+          editing={editing && requested === tab}
+          onEditingChange={(next) => go(tab, next)}
+          onDirtyChange={setDirty}
+          confirmLeave={unsaved.requestLeave}
+          onSaved={async () => {
+            await Promise.all([refresh(), refreshAgents()]);
+          }}
+          view={view}
+          fields={fields}
+        />
+      ),
+    };
+  }
+
   // An agent gives no access: a chat runs without an integration the viewer
   // cannot use.
+  const integrations = agent.integrations ?? [];
   const { data: memberIntegrations } = useMemberIntegrations(
     integrations.length > 0
   );
-  const usableIds = new Set(
-    (memberIntegrations ?? [])
-      .filter((integration) => integration.access.reason !== "no_access")
-      .map((integration) => integration.id)
-  );
   const unusable = memberIntegrations
-    ? integrations.filter((item) => !usableIds.has(item.integration_id))
+    ? integrations
+        .filter(
+          (link) =>
+            !memberIntegrations.some(
+              (item) =>
+                item.id === link.integration_id &&
+                item.access.reason !== "no_access"
+            )
+        )
+        .map((link) => link.integration_name)
     : [];
-  const list = (names: string[]) => (names.length ? names.join(", ") : none);
-  const starters = agent.starter_messages ?? [];
-  const showActivity = enterpriseTier && can(agent, "view_stats");
-  function showTab(next: AgentPageTab): void {
-    navigation.go(agentPageTabHref(agent.id, from, next), {
-      replace: true,
-      scroll: false,
-    });
-  }
+  const knowledge = knowledgeCount(agent);
+  const toolCount = toolsCount(agent, tools);
+  // The switches start from the built-in tools, so the tabs wait for them.
+  const tabs: DetailTab<AgentPageTab>[] | null = toolsLoading
+    ? null
+    : [
+        editable(
+          "overview",
+          tabCopy("overview"),
+          <DetailOverview
+            description={{ text: agent.description }}
+            facts={overviewFacts(
+              agent,
+              placement ? sourceText(placement.source) : owner,
+              unusable
+            )}
+          />,
+          <OverviewFields />
+        ),
+        editable(
+          "instructions",
+          tabCopy("instructions"),
+          <InstructionsView agent={agent} />,
+          <InstructionsFields />
+        ),
+        editable(
+          "knowledge",
+          knowledge > 0
+            ? tabCopy("knowledgeCount", { count: knowledge })
+            : tabCopy("knowledge"),
+          <KnowledgeView agent={agent} tools={tools} />,
+          <KnowledgeFields agent={agent} />
+        ),
+        editable(
+          "tools",
+          toolCount > 0
+            ? tabCopy("toolsCount", { count: toolCount })
+            : tabCopy("tools"),
+          <ToolsView agent={agent} tools={tools} />,
+          <ToolsFields tools={tools} />
+        ),
+        editable(
+          "settings",
+          tabCopy("settings"),
+          <SettingsView agent={agent} onChanged={refresh} />,
+          <SettingsFields agent={agent} />
+        ),
+        ...(showActivity
+          ? [
+              {
+                value: "activity" as const,
+                label: tabCopy("activity"),
+                content: <AgentStats agentId={agent.id} />,
+              },
+            ]
+          : []),
+      ];
 
   return (
     <CustomizePanel
       trail={[crumb]}
-      avatar={<HeaderAvatar agent={agent} editable={!!actions.edit} />}
+      avatar={<HeaderAvatar agent={agent} editable={canEdit} />}
       title={agent.name}
+      description={owner}
+      onTitleSave={
+        canEdit
+          ? async (name) => {
+              const trimmed = name.trim();
+              if (!trimmed) return t("editor.validation.nameRequired");
+              try {
+                await patchAgent(agent.id, { name: trimmed });
+              } catch (error) {
+                return error instanceof Error ? error.message : String(error);
+              }
+              await Promise.all([refresh(), refreshAgents()]);
+              return null;
+            }
+          : undefined
+      }
       badge={
         actions.required
           ? { title: catalogCopy("state.required"), color: "info" }
           : undefined
       }
+      canLeave={() => !(editing && dirty)}
       loading={false}
       error={false}
-      tabs={[
-        {
-          value: "overview",
-          label: tabCopy("overview"),
-          content: (
-            <DetailOverview
-              description={{ text: agent.description }}
-              facts={[
-                {
-                  label: t("page.owner"),
-                  value:
-                    agent.owner?.email ?? agent.owner_group?.name ?? "Onyx",
-                },
-                // In the words of a skill's page.
-                {
-                  label: skillsCopy("adminTable.columns.audience"),
-                  value: agent.is_public
-                    ? skillsCopy(
-                        `installationPolicy.${agent.installation_policy}.label`
-                      )
-                    : agent.users.length > 0 || agent.groups.length > 0
-                      ? skillsCopy("adminTable.shared")
-                      : skillsCopy("adminTable.private"),
-                },
-                {
-                  label: t("modals.viewer.knowledge.title"),
-                  value: list([
-                    ...agent.document_sets.map((set) => set.name),
-                    ...(agent.hierarchy_nodes ?? []).map(
-                      (node) => node.display_name
-                    ),
-                    ...(agent.attached_documents ?? []).map((doc) => doc.title),
-                    ...(agent.user_file_ids.length
-                      ? [t("page.files", { count: agent.user_file_ids.length })]
-                      : []),
-                  ]),
-                },
-                {
-                  label: t("modals.viewer.actions.title"),
-                  value: list(
-                    integrations.map((item) => item.integration_name)
-                  ),
-                },
-                unusable.length > 0 && {
-                  label: t("page.unusable.label"),
-                  value: t("page.unusable.value", {
-                    names: unusable
-                      .map((item) => item.integration_name)
-                      .join(", "),
-                  }),
-                },
-                {
-                  label: t("page.agentId"),
-                  value: String(agent.id),
-                  mono: true,
-                  copy: {
-                    text: String(agent.id),
-                    label: t("modals.viewer.links.copyAgentId"),
-                  },
-                },
-                {
-                  label: t("page.link"),
-                  value: chatHref,
-                  mono: true,
-                  oneLine: true,
-                  copy: {
-                    text: `${origin}${chatHref}`,
-                    label: t("modals.viewer.links.copyLink"),
-                  },
-                },
-              ]}
-            >
-              {(agent.system_prompt || starters.length > 0) && (
-                <DetailSection title={t("modals.viewer.instructions.title")}>
-                  {agent.system_prompt && (
-                    <DetailSectionRow
-                      label={t("modals.viewer.instructions.title")}
-                    >
-                      <Text as="p" font="main-ui-body" color="text-04">
-                        {agent.system_prompt}
-                      </Text>
-                    </DetailSectionRow>
-                  )}
-                  {starters.length > 0 && (
-                    <DetailSectionRow
-                      label={t("modals.viewer.conversationStarters.title")}
-                    >
-                      {starters.map((starter, index) => (
-                        <Button
-                          key={index}
-                          size="sm"
-                          prominence="tertiary"
-                          icon={SvgBubbleText}
-                          {...navigation.linkTo(
-                            `/app?${new URLSearchParams({
-                              [SEARCH_PARAM_NAMES.AGENT_ID]: String(agent.id),
-                              [SEARCH_PARAM_NAMES.USER_PROMPT]: starter.message,
-                              [SEARCH_PARAM_NAMES.SEND_ON_LOAD]: "true",
-                            })}`
-                          )}
-                        >
-                          {starter.message}
-                        </Button>
-                      ))}
-                    </DetailSectionRow>
-                  )}
-                </DetailSection>
-              )}
-            </DetailOverview>
-          ),
-        },
-        ...(showActivity
-          ? [
-              {
-                value: "activity" as const,
-                label: t("page.tabs.activity"),
-                content: <AgentStats agentId={agent.id} />,
-              },
-            ]
-          : []),
-      ]}
-      tab={parseAgentPageTab(searchParams.get("tab"))}
-      onTabChange={showTab}
+      tabs={tabs}
+      tab={requested}
+      onTabChange={(next) => unsaved.requestLeave(() => go(next, false))}
       header={{
-        edit: actions.edit
+        edit: canEdit
           ? {
-              label: t("card.edit.tooltip"),
-              href: actions.edit,
+              label: headerCopy("edit", { kind: "agent" }),
+              onClick: () =>
+                go(
+                  isAgentEditableTab(requested) ? requested : "overview",
+                  true
+                ),
+            }
+          : undefined,
+        remove: canDelete
+          ? {
+              label: headerCopy("delete", { kind: "agent" }),
+              onClick: () => setDeleting(true),
             }
           : undefined,
         secondary: actions.share
@@ -318,30 +392,54 @@ function AgentPanel({
             }
           : undefined,
         // The admin page manages the agent for the organization, so it has
-        // no personal add, pin or disable.
+        // no personal add or disable. A Required agent cannot be turned off;
+        // its badge says so.
         primary:
-          actions.enable && !admin
-            ? { on: false, onClick: actions.enable, pending: actions.pending }
-            : {
-                label: t("modals.viewer.links.chat"),
-                onClick: actions.startChat,
-              },
+          admin || actions.required
+            ? undefined
+            : actions.enable
+              ? { on: false, onClick: actions.enable, pending: actions.pending }
+              : actions.turnOff
+                ? {
+                    on: true,
+                    onClick: actions.turnOff,
+                    pending: actions.pending,
+                  }
+                : undefined,
+        tryInChat: {
+          onClick: () => unsaved.requestLeave(actions.startChat),
+        },
         overflow: {
           label: catalogCopy("state.menuLabel", { name: agent.name }),
-          items: (admin
-            ? [adminMenu.visibility(agent), adminMenu.remove(agent)]
-            : [
-                actions.enable ? actions.chat : null,
-                actions.pin,
-                actions.disable,
-              ]
-          ).filter((item) => item !== null),
+          items: (admin ? [adminMenu.visibility(agent)] : [actions.pin]).filter(
+            (item) => item !== null
+          ),
         },
       }}
     >
+      <UnsavedChangesModal
+        open={unsaved.confirmationOpen}
+        onCancel={unsaved.cancelLeave}
+        onDiscard={unsaved.discardAndLeave}
+      />
+      {deleting && (
+        <ConfirmationModalLayout
+          icon={SvgTrash}
+          title={t("editor.deleteModal.title")}
+          submit={
+            <Button variant="danger" onClick={() => void remove()}>
+              {t("editor.delete.button.label")}
+            </Button>
+          }
+          onClose={() => setDeleting(false)}
+        >
+          <Section alignItems="start" gap={2}>
+            <Text color="text-05">{t("editor.deleteModal.body.warning")}</Text>
+            <Text color="text-05">{t("editor.deleteModal.body.confirm")}</Text>
+          </Section>
+        </ConfirmationModalLayout>
+      )}
       {actions.modal}
-      {admin && bulk.failures}
-      {admin && bulk.modals}
       {admin && adminMenu.modals}
     </CustomizePanel>
   );
@@ -353,15 +451,25 @@ interface CustomizeAgentPageProps {
   from?: AgentPageFrom;
 }
 
-/** An agent's page under Customize → Agents or Admin → Agents. */
+/** An agent's page under Customize → Agents or Admin → Agents: a header and
+ * tabs, each edited in place, as a skill's page is. */
 export default function CustomizeAgentPage({
   agentId,
   from = "customize",
 }: CustomizeAgentPageProps) {
   const t = useTranslations("customize.detail");
   const crumb = useListCrumb("agents");
-  const { agent, isLoading, error } = useAgent(agentId);
-  if (agent) return <AgentPanel agent={agent} from={from} />;
+  const { agent, isLoading, error, refresh } = useAgent(agentId);
+  if (agent)
+    return (
+      <AgentPanel
+        agent={agent}
+        from={from}
+        refresh={async () => {
+          await refresh();
+        }}
+      />
+    );
   return (
     <CustomizePanel
       trail={[crumb]}

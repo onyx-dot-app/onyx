@@ -33,6 +33,7 @@ from onyx.db.file_record import get_filerecord_by_file_id_optional
 from onyx.db.integration_access import load_user_integration_states
 from onyx.db.integration_policy import (
     list_persona_integration_snapshots,
+    list_persona_link_settings,
     list_persona_mcp_tools,
     list_persona_openapi_tools,
 )
@@ -86,6 +87,7 @@ from onyx.file_store.serving import (
     RESPONSE_POLICY_VERSION,
     resolve_inline_disposition,
 )
+from onyx.integrations.models import PersonaIntegrationLink
 from onyx.server.documents.models import PaginatedReturn
 from onyx.server.features.persona.constants import (
     ADMIN_AGENTS_RESOURCE,
@@ -106,6 +108,7 @@ from onyx.server.features.persona.models import (
     PersonaGroupShareRequest,
     PersonaLabelCreate,
     PersonaLabelResponse,
+    PersonaPatchRequest,
     PersonaSnapshot,
     PersonaUpsertRequest,
     PersonaUserShareRequest,
@@ -635,6 +638,63 @@ def update_persona(
     # editor-shared user should be able to edit the agent they were granted access to.
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
+) -> FullPersonaSnapshot:
+    return _save_persona(persona_id, persona_upsert_request, user, db_session)
+
+
+@basic_router.patch("/{persona_id}/fields")
+def patch_persona_fields(
+    persona_id: int,
+    request: PersonaPatchRequest,
+    # Editable is the gate, as for a whole-agent save.
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> FullPersonaSnapshot:
+    """Change only the fields that the request sends. The agent page saves
+    each tab this way, so a save never writes back a field that the editor
+    cannot read."""
+    persona = fetch_persona_by_id_for_user(
+        db_session=db_session, persona_id=persona_id, user=user, get_editable=True
+    )
+    stored = {
+        "name": persona.name,
+        "description": persona.description,
+        "system_prompt": persona.system_prompt,
+        "task_prompt": persona.task_prompt,
+        "replace_base_system_prompt": persona.replace_base_system_prompt,
+        "datetime_aware": persona.datetime_aware,
+        "starter_messages": persona.starter_messages,
+        "default_model_configuration_id": persona.default_model_configuration_id,
+        "search_start_date": persona.search_start_date,
+        "uploaded_image_id": persona.uploaded_image_id,
+        "icon_name": persona.icon_name,
+        "document_set_ids": [document_set.id for document_set in persona.document_sets],
+        # The explicit links keep every integration and its settings as
+        # stored; the built-in tools are the rest of the agent's tools.
+        "tool_ids": [
+            tool.id for tool in persona.tools if tool.in_code_tool_id is not None
+        ],
+        "integrations": [
+            PersonaIntegrationLink(
+                integration_id=integration_id, action_settings=settings
+            )
+            for integration_id, settings in list_persona_link_settings(
+                db_session, persona_id
+            ).items()
+        ],
+        # Sharing, labels, files, attachments and delegation: None keeps them.
+    }
+    merged = PersonaUpsertRequest.model_validate(
+        {**stored, **request.model_dump(exclude_unset=True)}
+    )
+    return _save_persona(persona_id, merged, user, db_session)
+
+
+def _save_persona(
+    persona_id: int,
+    persona_upsert_request: PersonaUpsertRequest,
+    user: User,
+    db_session: Session,
 ) -> FullPersonaSnapshot:
     _validate_user_knowledge_enabled(persona_upsert_request, "update")
     _validate_vector_db_knowledge(persona_upsert_request)
