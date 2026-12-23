@@ -12649,10 +12649,10 @@
         },
         "postgres": {
           "queried": {
-            "status": "Base de connaissances interrogée"
+            "status": "{count, plural, one {Base de connaissances interrogée} other {Base de connaissances interrogée (#)}}"
           },
           "querying": {
-            "status": "Interrogation de la base de connaissances..."
+            "status": "{count, plural, one {Interrogation de la base de connaissances...} other {Interrogation de la base de connaissances (#)...}}"
           },
           "query": {
             "table": {
@@ -12697,17 +12697,17 @@
             "nextPage": "Page suivante"
           },
           "failed": {
-            "status": "Impossible d'interroger la base de connaissances"
+            "status": "{count, plural, one {Impossible d'interroger la base de connaissances} other {Impossible d'interroger la base de connaissances (#)}}"
           },
           "chatHistory": {
             "querying": {
-              "status": "Consultation de l'historique des discussions..."
+              "status": "{count, plural, one {Consultation de l'historique des discussions...} other {Consultation de l'historique des discussions (#)...}}"
             },
             "queried": {
-              "status": "Historique des discussions consulté"
+              "status": "{count, plural, one {Historique des discussions consulté} other {Historique des discussions consulté (#)}}"
             },
             "failed": {
-              "status": "Impossible de consulter l'historique des discussions"
+              "status": "{count, plural, one {Impossible de consulter l'historique des discussions} other {Impossible de consulter l'historique des discussions (#)}}"
             }
           }
         },

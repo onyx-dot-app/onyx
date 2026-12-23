@@ -12649,10 +12649,10 @@
         },
         "postgres": {
           "queried": {
-            "status": "Wissensdatenbank abgefragt"
+            "status": "{count, plural, one {Wissensdatenbank abgefragt} other {Wissensdatenbank abgefragt (#)}}"
           },
           "querying": {
-            "status": "Wissensdatenbank wird abgefragt..."
+            "status": "{count, plural, one {Wissensdatenbank wird abgefragt...} other {Wissensdatenbank wird abgefragt (#)...}}"
           },
           "query": {
             "table": {
@@ -12697,17 +12697,17 @@
             "nextPage": "Nächste Seite"
           },
           "failed": {
-            "status": "Wissensdatenbank konnte nicht abgefragt werden"
+            "status": "{count, plural, one {Wissensdatenbank konnte nicht abgefragt werden} other {Wissensdatenbank konnte nicht abgefragt werden (#)}}"
           },
           "chatHistory": {
             "querying": {
-              "status": "Chatverlauf wird durchsucht..."
+              "status": "{count, plural, one {Chatverlauf wird durchsucht...} other {Chatverlauf wird durchsucht (#)...}}"
             },
             "queried": {
-              "status": "Chatverlauf durchsucht"
+              "status": "{count, plural, one {Chatverlauf durchsucht} other {Chatverlauf durchsucht (#)}}"
             },
             "failed": {
-              "status": "Chatverlauf konnte nicht durchsucht werden"
+              "status": "{count, plural, one {Chatverlauf konnte nicht durchsucht werden} other {Chatverlauf konnte nicht durchsucht werden (#)}}"
             }
           }
         },

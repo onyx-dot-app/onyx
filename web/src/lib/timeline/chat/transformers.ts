@@ -403,3 +403,71 @@ export function groupSpawnSteps(steps: TransformedStep[]): TransformedStep[] {
   flush();
   return grouped;
 }
+
+function postgresStepTable(step: TransformedStep): string | null {
+  const start = step.packets.find(
+    (packet) => packet.obj.type === PacketType.POSTGRES_TOOL_START
+  );
+  if (!start || start.obj.type !== PacketType.POSTGRES_TOOL_START) {
+    return null;
+  }
+  const table = start.obj.query?.table;
+  return typeof table === "string" && table.trim() ? table.trim() : null;
+}
+
+function withStepPlacement(step: TransformedStep): Packet[] {
+  return step.packets.map((packet) => ({
+    ...packet,
+    placement: {
+      ...packet.placement,
+      turn_index: step.turnIndex,
+      tab_index: step.tabIndex,
+    },
+  }));
+}
+
+/**
+ * Consecutive postgres_query calls against the same table as one step, so
+ * date sweeps or paginated queries do not flood the timeline. A lone call
+ * keeps its own step, and the first step's key stays stable as calls join.
+ */
+export function groupPostgresSteps(
+  steps: TransformedStep[]
+): TransformedStep[] {
+  const grouped: TransformedStep[] = [];
+  let batch: TransformedStep[] = [];
+  let batchTable: string | null = null;
+  const flush = () => {
+    const [first] = batch;
+    if (first && batch.length > 1) {
+      const packets = batch.flatMap(withStepPlacement);
+      grouped.push({
+        ...first,
+        packets,
+        nestedCalls: batch.flatMap((step) => step.nestedCalls),
+        streamPackets: packets,
+      });
+    } else {
+      grouped.push(...batch);
+    }
+    batch = [];
+    batchTable = null;
+  };
+  for (const step of steps) {
+    const table = postgresStepTable(step);
+    if (table !== null && (batchTable === null || table === batchTable)) {
+      batch.push(step);
+      batchTable = table;
+      continue;
+    }
+    flush();
+    if (table !== null) {
+      batch.push(step);
+      batchTable = table;
+    } else {
+      grouped.push(step);
+    }
+  }
+  flush();
+  return grouped;
+}

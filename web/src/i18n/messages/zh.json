@@ -12649,10 +12649,10 @@
         },
         "postgres": {
           "queried": {
-            "status": "已查询知识库"
+            "status": "{count, plural, =1 {已查询知识库} other {已查询知识库 (#)}}"
           },
           "querying": {
-            "status": "正在查询知识库..."
+            "status": "{count, plural, =1 {正在查询知识库...} other {正在查询知识库 (#)...}}"
           },
           "query": {
             "table": {
@@ -12697,17 +12697,17 @@
             "nextPage": "下一页"
           },
           "failed": {
-            "status": "无法查询知识库"
+            "status": "{count, plural, =1 {无法查询知识库} other {无法查询知识库 (#)}}"
           },
           "chatHistory": {
             "querying": {
-              "status": "正在搜索聊天记录..."
+              "status": "{count, plural, =1 {正在搜索聊天记录...} other {正在搜索聊天记录 (#)...}}"
             },
             "queried": {
-              "status": "已搜索聊天记录"
+              "status": "{count, plural, =1 {已搜索聊天记录} other {已搜索聊天记录 (#)}}"
             },
             "failed": {
-              "status": "无法搜索聊天记录"
+              "status": "{count, plural, =1 {无法搜索聊天记录} other {无法搜索聊天记录 (#)}}"
             }
           }
         },
