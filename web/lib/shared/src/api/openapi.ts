@@ -13940,6 +13940,8 @@ export interface components {
             indexing_hold?: components["schemas"]["IndexingHold"] | null;
             /** Queue Position */
             queue_position?: number | null;
+            permission_sync_state?: components["schemas"]["ConnectorSyncState"] | null;
+            group_sync_state?: components["schemas"]["ConnectorSyncState"] | null;
             /** Pending Backfills */
             pending_backfills: components["schemas"]["PendingBackfillSnapshot"][];
         };
@@ -15932,6 +15934,12 @@ export interface components {
             /** Groups */
             groups: number[];
         };
+        /**
+         * ConnectorSyncState
+         * @description Health of a connector's doc permission sync or external group sync.
+         * @enum {string}
+         */
+        ConnectorSyncState: "syncing" | "failed_transient" | "failed_escalated";
         /** ConnectorUpdateRequest */
         ConnectorUpdateRequest: {
             /** Name */
@@ -18861,6 +18869,11 @@ export interface components {
             group_names: string[];
             /** Queue Position */
             queue_position: number | null;
+            /** In Repeated Error State */
+            in_repeated_error_state: boolean;
+            indexing_hold_reason: components["schemas"]["IndexingHoldReason"] | null;
+            permission_sync_state: components["schemas"]["ConnectorSyncState"] | null;
+            group_sync_state: components["schemas"]["ConnectorSyncState"] | null;
             /** Permissions */
             permissions: {
                 [key: string]: boolean;
@@ -18871,7 +18884,7 @@ export interface components {
          * @description How the status page buckets a pair. The list sorts by rank, not member order.
          * @enum {string}
          */
-        IndexingConnectorStatus: "indexing" | "failed" | "paused" | "deleting" | "scheduled" | "indexed" | "syncing";
+        IndexingConnectorStatus: "indexing" | "failed" | "paused" | "deleting" | "scheduled" | "indexed";
         /**
          * IndexingConnectorsResponse
          * @description One page of the readable pairs, sorted by rank then name.
@@ -29078,6 +29091,7 @@ export type ConnectorManageRole = components['schemas']['ConnectorManageRole'];
 export type ConnectorRequestSubmission = components['schemas']['ConnectorRequestSubmission'];
 export type ConnectorSnapshot = components['schemas']['ConnectorSnapshot'];
 export type ConnectorStatus = components['schemas']['ConnectorStatus'];
+export type ConnectorSyncState = components['schemas']['ConnectorSyncState'];
 export type ConnectorUpdateRequest = components['schemas']['ConnectorUpdateRequest'];
 export type ConnectorWithCredentialCreateRequest = components['schemas']['ConnectorWithCredentialCreateRequest'];
 export type ContainerVersions = components['schemas']['ContainerVersions'];

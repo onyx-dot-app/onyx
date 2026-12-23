@@ -1681,9 +1681,18 @@
           "last": "最終同期 {when}",
           "never": "まだ同期されていません",
           "neverTooltip": "インデックス済みのドキュメントは、権限が同期されるまで検索できません。",
-          "waitingForFirstIndex": "初回インデックス待ち",
+          "waitingForFirstIndex": "初回インデックス後",
           "docsLabel": "権限を同期したドキュメント",
-          "groupsLabel": "グループメンバーシップ"
+          "groupsLabel": "グループメンバーシップ",
+          "syncingDocs": "文書権限を同期中",
+          "syncingGroups": "グループを同期中",
+          "syncingDocsAndGroups": "文書とグループを同期中",
+          "lastSyncFailed": "前回の同期に失敗",
+          "lastSyncCanceled": "前回の同期を中止",
+          "syncQueued": "同期をキュー待ち",
+          "permissionSyncFailing": "権限同期が失敗中",
+          "groupSyncFailed": "グループ同期に失敗",
+          "groupSyncFailing": "グループ同期が失敗中"
         },
         "actions": {
           "showActivities": "アクティビティを表示",
@@ -5920,16 +5929,15 @@
         },
         "statusFilter": {
           "label": "ステータス",
-          "all": "すべてのステータス",
-          "running": "進行中"
+          "all": "すべてのステータス"
         },
         "counts": {
           "indexed": "{count, plural, other {# 件のコネクタがインデックス済み}}",
-          "running": "{indexing, plural, other {インデックス中 # 件}}、{syncing, plural, other {同期中 # 件}}",
           "failed": "{count, plural, other {# 件のコネクタが失敗}}",
           "paused": "{count, plural, other {# 件のコネクタが一時停止中}}",
           "scheduled": "{count, plural, other {# 件のコネクタが予定済み}}",
-          "deleting": "{count, plural, other {# 件のコネクタを削除中}}"
+          "deleting": "{count, plural, other {# 件のコネクタを削除中}}",
+          "indexing": "{count, plural, other {# 件のコネクタをインデックス作成中}}"
         },
         "access": {
           "public": "組織全体に公開",
@@ -5941,7 +5949,28 @@
         "detail": {
           "queued": "キューの {position, selectordinal, other {#}} 番目",
           "lastIndexed": "最終インデックス {when}",
-          "neverIndexed": "まだインデックスされていません"
+          "neverIndexed": "まだインデックスされていません",
+          "deleting": "コネクタを削除中",
+          "checkCredentials": "認証情報を確認",
+          "checksFailedHeld": "事前チェック失敗・保留",
+          "checksRunning": "事前チェックを実行中",
+          "repeatedFailures": "連続エラーが発生",
+          "initialIndexFailed": "初回インデックス失敗",
+          "lastIndexCanceled": "前回のインデックスを中止",
+          "lastRefreshFailed": "前回の更新に失敗",
+          "lastRefreshCanceled": "前回の更新を中止",
+          "nextRefreshQueued": "次の更新 #{position}",
+          "retrying": "再試行中",
+          "retryingRate": "再試行中 · {rate} 件/分",
+          "backfilling": "バックフィル中",
+          "backfillingRate": "バックフィル中 · {rate} 件/分",
+          "syncingPermissions": "権限を同期中",
+          "syncingGroups": "グループを同期中",
+          "syncingDocsAndGroups": "文書とグループを同期中",
+          "permissionSyncFailed": "権限同期に失敗",
+          "permissionSyncFailing": "権限同期が失敗中",
+          "groupSyncFailed": "グループ同期に失敗",
+          "groupSyncFailing": "グループ同期が失敗中"
         },
         "docs": {
           "label": "ドキュメント",
@@ -8412,7 +8441,9 @@
         "pruned": "プルーニング済み",
         "checking": "チェック中",
         "passed": "完了",
-        "failedToRun": "実行できませんでした"
+        "failedToRun": "実行できませんでした",
+        "refreshing": "更新中",
+        "waiting": "待機中"
       }
     },
     "systemInfo": {

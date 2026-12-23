@@ -10,15 +10,18 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import DocumentSource
+from onyx.connectors.capability_checks.indexing_hold_models import IndexingHoldReason
 from onyx.connectors.models import InputType
 from onyx.db.cc_pair_run_resolution import resolve_runs__no_commit
 from onyx.db.enums import (
     AccessType,
     CapabilityCheckRunStatus,
     CapabilityCheckTrigger,
+    CapabilityReportRunStatus,
     CCPairRunKind,
     ConnectorCredentialPairStatus,
     ConnectorManageRole,
+    ConnectorSyncState,
     IndexingStatus,
     PermissionSyncStatus,
     SyncStatus,
@@ -29,6 +32,7 @@ from onyx.db.models import (
     Connector,
     ConnectorCredentialPair,
     Credential,
+    CredentialCapabilityReportRow,
     DocPermissionSyncAttempt,
     ExternalGroupPermissionSyncAttempt,
     IndexAttempt,
@@ -40,6 +44,7 @@ from onyx.db.models import (
     UserGroup__CCPairDataAccess,
     UserGroup__ConnectorCredentialPair,
 )
+from onyx.db.permission_sync_attempt import get_sync_health_by_pair
 from onyx.db.search_settings import get_current_search_settings
 from onyx.server.documents import index_monitoring
 from onyx.server.documents.index_monitoring import get_indexing_connectors
@@ -253,16 +258,20 @@ def test_pairs_sort_by_rank_then_name_and_open_errors_take_rank_three(
 ) -> None:
     now = datetime.now(timezone.utc)
     prefix = _prefix()
-    # Indexing and Syncing share rank 1, so the name orders them.
+    # Active indexing takes rank 1; permission sync keeps an active pair Indexed.
     indexing = _create_cc_pair(db_session, prefix, "b indexing")
-    syncing = _create_cc_pair(db_session, prefix, "a syncing")
+    syncing = _create_cc_pair(
+        db_session, prefix, "a syncing", access_type=AccessType.SYNC
+    )
     failed = _create_cc_pair(db_session, prefix, "failed", in_repeated_error_state=True)
     # Open errors outrank the name: "y" sorts after every other name.
     errors = _create_cc_pair(db_session, prefix, "y errors")
     deleting = _create_cc_pair(
         db_session, prefix, "deleting", ConnectorCredentialPairStatus.DELETING
     )
-    scheduled = _create_cc_pair(db_session, prefix, "scheduled")
+    scheduled = _create_cc_pair(
+        db_session, prefix, "scheduled", ConnectorCredentialPairStatus.SCHEDULED
+    )
     indexed_b = _create_cc_pair(db_session, prefix, "b indexed")
     # Case-insensitive: "C" sorts after "b". The source plays no part.
     indexed_c = _create_cc_pair(db_session, prefix, "C indexed")
@@ -290,12 +299,12 @@ def test_pairs_sort_by_rank_then_name_and_open_errors_take_rank_three(
     response = _connectors(db_session, prefix)
 
     expected = [
-        syncing.name,
         indexing.name,
         failed.name,
         errors.name,
         deleting.name,
         scheduled.name,
+        syncing.name,
         indexed_b.name,
         indexed_c.name,
         indexed_z.name,
@@ -305,15 +314,15 @@ def test_pairs_sort_by_rank_then_name_and_open_errors_take_rank_three(
     by_name = {row.name: row for row in response.items}
     assert by_name[errors.name].status == IndexingConnectorStatus.INDEXED
     assert by_name[errors.name].open_error_count == 1
-    assert by_name[syncing.name].status == IndexingConnectorStatus.SYNCING
+    assert by_name[syncing.name].status == IndexingConnectorStatus.INDEXED
+    assert by_name[syncing.name].permission_sync_state == ConnectorSyncState.SYNCING
     assert response.total_items == len(expected)
     assert response.status_counts == {
         IndexingConnectorStatus.INDEXING: 1,
-        IndexingConnectorStatus.SYNCING: 1,
         IndexingConnectorStatus.FAILED: 1,
         IndexingConnectorStatus.DELETING: 1,
         IndexingConnectorStatus.SCHEDULED: 1,
-        IndexingConnectorStatus.INDEXED: 4,
+        IndexingConnectorStatus.INDEXED: 5,
         IndexingConnectorStatus.PAUSED: 1,
     }
     assert by_name[indexed_b.name].creator_name == "Monitor List Owner"
@@ -331,11 +340,12 @@ def test_pairs_sort_by_rank_then_name_and_open_errors_take_rank_three(
 
     assert [row.name for row in filtered.items] == [
         errors.name,
+        syncing.name,
         indexed_b.name,
         indexed_c.name,
         indexed_z.name,
     ]
-    assert filtered.total_items == 4
+    assert filtered.total_items == 5
     assert filtered.status_counts == response.status_counts
 
 
@@ -416,9 +426,15 @@ def test_search_narrows_the_counts_and_pages_hold_their_order(
 def test_a_queued_attempt_knows_its_place_in_line(db_session: Session) -> None:
     now = datetime.now(timezone.utc)
     prefix = _prefix()
-    second = _create_cc_pair(db_session, prefix, "queued second")
-    first = _create_cc_pair(db_session, prefix, "queued first")
-    held = _create_cc_pair(db_session, prefix, "queued held")
+    second = _create_cc_pair(
+        db_session, prefix, "queued second", ConnectorCredentialPairStatus.SCHEDULED
+    )
+    first = _create_cc_pair(
+        db_session, prefix, "queued first", ConnectorCredentialPairStatus.SCHEDULED
+    )
+    held = _create_cc_pair(
+        db_session, prefix, "queued held", ConnectorCredentialPairStatus.SCHEDULED
+    )
     _index_attempt(db_session, first, IndexingStatus.NOT_STARTED, now)
     _index_attempt(
         db_session, second, IndexingStatus.NOT_STARTED, now + timedelta(seconds=1)
@@ -475,15 +491,23 @@ def test_a_rows_open_error_count_includes_whole_entity_failures(
     assert rows[resolved.name].open_error_count == 0
 
 
-def test_a_running_permission_or_group_sync_reads_syncing_unless_an_index_runs(
+def test_a_running_permission_or_group_sync_reports_sync_state_without_stealing_status(
     db_session: Session,
 ) -> None:
     now = datetime.now(timezone.utc)
     prefix = _prefix()
-    doc_sync = _create_cc_pair(db_session, prefix, "doc sync")
-    group_sync = _create_cc_pair(db_session, prefix, "group sync")
-    both = _create_cc_pair(db_session, prefix, "index and sync")
-    finished = _create_cc_pair(db_session, prefix, "sync finished")
+    doc_sync = _create_cc_pair(
+        db_session, prefix, "doc sync", access_type=AccessType.SYNC
+    )
+    group_sync = _create_cc_pair(
+        db_session, prefix, "group sync", access_type=AccessType.SYNC
+    )
+    both = _create_cc_pair(
+        db_session, prefix, "index and sync", access_type=AccessType.SYNC
+    )
+    finished = _create_cc_pair(
+        db_session, prefix, "sync finished", access_type=AccessType.SYNC
+    )
     for cc_pair in (doc_sync, group_sync, finished):
         _index_attempt(db_session, cc_pair, IndexingStatus.SUCCESS, now)
     _index_attempt(db_session, both, IndexingStatus.IN_PROGRESS, now)
@@ -497,15 +521,23 @@ def test_a_running_permission_or_group_sync_reads_syncing_unless_an_index_runs(
 
     response = _connectors(db_session, prefix)
 
-    statuses = {row.name: row.status for row in response.items}
-    assert statuses == {
-        doc_sync.name: IndexingConnectorStatus.SYNCING,
-        group_sync.name: IndexingConnectorStatus.SYNCING,
+    rows = {row.name: row for row in response.items}
+    assert {name: row.status for name, row in rows.items()} == {
+        doc_sync.name: IndexingConnectorStatus.INDEXED,
+        group_sync.name: IndexingConnectorStatus.INDEXED,
         both.name: IndexingConnectorStatus.INDEXING,
         finished.name: IndexingConnectorStatus.INDEXED,
     }
-    assert response.status_counts[IndexingConnectorStatus.SYNCING] == 2
+    assert rows[doc_sync.name].permission_sync_state == ConnectorSyncState.SYNCING
+    assert rows[doc_sync.name].group_sync_state is None
+    assert rows[group_sync.name].group_sync_state == ConnectorSyncState.SYNCING
+    assert rows[group_sync.name].permission_sync_state is None
+    assert rows[both.name].permission_sync_state == ConnectorSyncState.SYNCING
+    assert rows[both.name].group_sync_state == ConnectorSyncState.SYNCING
+    assert rows[finished.name].permission_sync_state is None
+    assert rows[finished.name].group_sync_state is None
     assert response.status_counts[IndexingConnectorStatus.INDEXING] == 1
+    assert response.status_counts[IndexingConnectorStatus.INDEXED] == 3
 
 
 def test_source_counts_hold_the_full_counts_on_every_page(
@@ -564,7 +596,6 @@ def test_no_matching_pairs_gives_empty_counts(db_session: Session) -> None:
     assert response.items == []
     assert response.source_counts == {}
     assert response.status_counts == dict.fromkeys(IndexingConnectorStatus, 0)
-    assert IndexingConnectorStatus.SYNCING in response.status_counts
 
 
 def test_a_private_row_names_its_shared_groups(db_session: Session) -> None:
@@ -630,7 +661,6 @@ def test_a_scoped_reader_counts_only_readable_pairs(db_session: Session) -> None
     }
     assert response.status_counts[IndexingConnectorStatus.PAUSED] == 1
     assert response.status_counts[IndexingConnectorStatus.INDEXED] == 1
-    assert response.status_counts[IndexingConnectorStatus.SYNCING] == 0
     assert sum(response.status_counts.values()) == 2
     assert response.source_counts == {
         DocumentSource.GOOGLE_DRIVE: 1,
@@ -638,38 +668,42 @@ def test_a_scoped_reader_counts_only_readable_pairs(db_session: Session) -> None
     }
 
 
-def test_the_syncing_filter_returns_only_syncing_rows_and_keeps_every_count(
+def test_the_indexing_filter_returns_only_indexing_rows_and_keeps_every_count(
     db_session: Session,
 ) -> None:
     now = datetime.now(timezone.utc)
     prefix = _prefix()
-    syncing = _create_cc_pair(db_session, prefix, "syncing")
+    indexing = _create_cc_pair(db_session, prefix, "indexing")
     indexed = _create_cc_pair(db_session, prefix, "indexed")
     paused = _create_cc_pair(
         db_session, prefix, "paused", ConnectorCredentialPairStatus.PAUSED
     )
-    for cc_pair in (syncing, indexed, paused):
+    _index_attempt(db_session, indexing, IndexingStatus.IN_PROGRESS, now)
+    for cc_pair in (indexed, paused):
         _index_attempt(db_session, cc_pair, IndexingStatus.SUCCESS, now)
-    _group_sync(db_session, syncing)
 
     unfiltered = _connectors(db_session, prefix)
-    filtered = _connectors(db_session, prefix, status=[IndexingConnectorStatus.SYNCING])
+    filtered = _connectors(
+        db_session, prefix, status=[IndexingConnectorStatus.INDEXING]
+    )
 
-    assert [row.name for row in filtered.items] == [syncing.name]
+    assert [row.name for row in filtered.items] == [indexing.name]
     assert filtered.total_items == 1
     assert filtered.status_counts == unfiltered.status_counts
-    assert filtered.status_counts[IndexingConnectorStatus.SYNCING] == 1
+    assert filtered.status_counts[IndexingConnectorStatus.INDEXING] == 1
     assert filtered.status_counts[IndexingConnectorStatus.INDEXED] == 1
     assert filtered.status_counts[IndexingConnectorStatus.PAUSED] == 1
 
 
-def test_the_running_filter_returns_indexing_and_syncing_rows(
+def test_the_running_filter_returns_indexing_rows_while_syncing_stays_indexed(
     db_session: Session,
 ) -> None:
     now = datetime.now(timezone.utc)
     prefix = _prefix()
     indexing = _create_cc_pair(db_session, prefix, "b indexing")
-    syncing = _create_cc_pair(db_session, prefix, "a syncing")
+    syncing = _create_cc_pair(
+        db_session, prefix, "a syncing", access_type=AccessType.SYNC
+    )
     indexed = _create_cc_pair(db_session, prefix, "c indexed")
     _index_attempt(db_session, indexing, IndexingStatus.IN_PROGRESS, now)
     for cc_pair in (syncing, indexed):
@@ -679,12 +713,12 @@ def test_the_running_filter_returns_indexing_and_syncing_rows(
     running = _connectors(
         db_session,
         prefix,
-        status=[IndexingConnectorStatus.INDEXING, IndexingConnectorStatus.SYNCING],
+        status=[IndexingConnectorStatus.INDEXING],
     )
 
-    assert [row.name for row in running.items] == [syncing.name, indexing.name]
-    assert running.total_items == 2
-    assert running.status_counts[IndexingConnectorStatus.INDEXED] == 1
+    assert [row.name for row in running.items] == [indexing.name]
+    assert running.total_items == 1
+    assert running.status_counts[IndexingConnectorStatus.INDEXED] == 2
 
 
 def test_a_failed_prune_or_check_ranks_a_connector_third(
@@ -843,25 +877,37 @@ def test_a_scoped_reader_sees_only_the_shared_groups_they_can_see(
     assert read_only.group_count == 0
 
 
-def test_a_running_shared_group_sync_marks_every_pair_of_its_source_syncing(
+def test_a_running_shared_group_sync_propagates_group_sync_state_to_every_perm_pair(
     db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The EE lookup is a noop in CE, so the test names the shared source itself.
     monkeypatch.setattr(
         index_monitoring,
-        "_shared_group_sync_sources",
+        "shared_group_sync_sources",
         lambda: {DocumentSource.CONFLUENCE},
     )
     now = datetime.now(timezone.utc)
     prefix = _prefix()
     recorder = _create_cc_pair(
-        db_session, prefix, "confluence a", source=DocumentSource.CONFLUENCE
+        db_session,
+        prefix,
+        "confluence a",
+        source=DocumentSource.CONFLUENCE,
+        access_type=AccessType.SYNC,
     )
     sibling = _create_cc_pair(
-        db_session, prefix, "confluence b", source=DocumentSource.CONFLUENCE
+        db_session,
+        prefix,
+        "confluence b",
+        source=DocumentSource.CONFLUENCE,
+        access_type=AccessType.SYNC,
     )
-    drive_recorder = _create_cc_pair(db_session, prefix, "drive a")
-    drive_sibling = _create_cc_pair(db_session, prefix, "drive b")
+    drive_recorder = _create_cc_pair(
+        db_session, prefix, "drive a", access_type=AccessType.SYNC
+    )
+    drive_sibling = _create_cc_pair(
+        db_session, prefix, "drive b", access_type=AccessType.SYNC
+    )
     for cc_pair in (recorder, sibling, drive_recorder, drive_sibling):
         _index_attempt(db_session, cc_pair, IndexingStatus.SUCCESS, now)
     _group_sync(db_session, recorder)
@@ -869,9 +915,7 @@ def test_a_running_shared_group_sync_marks_every_pair_of_its_source_syncing(
     _group_sync(db_session, drive_recorder)
 
     try:
-        statuses = {
-            row.name: row.status for row in _connectors(db_session, prefix).items
-        }
+        rows = {row.name: row for row in _connectors(db_session, prefix).items}
     finally:
         db_session.rollback()
         db_session.execute(
@@ -884,9 +928,219 @@ def test_a_running_shared_group_sync_marks_every_pair_of_its_source_syncing(
         )
         db_session.commit()
 
-    assert statuses == {
-        recorder.name: IndexingConnectorStatus.SYNCING,
-        sibling.name: IndexingConnectorStatus.SYNCING,
-        drive_recorder.name: IndexingConnectorStatus.SYNCING,
+    assert {name: row.status for name, row in rows.items()} == {
+        recorder.name: IndexingConnectorStatus.INDEXED,
+        sibling.name: IndexingConnectorStatus.INDEXED,
+        drive_recorder.name: IndexingConnectorStatus.INDEXED,
         drive_sibling.name: IndexingConnectorStatus.INDEXED,
     }
+    assert {name: row.group_sync_state for name, row in rows.items()} == {
+        recorder.name: ConnectorSyncState.SYNCING,
+        sibling.name: ConnectorSyncState.SYNCING,
+        drive_recorder.name: ConnectorSyncState.SYNCING,
+        drive_sibling.name: None,
+    }
+
+
+def test_sync_health_streaks_shared_recovery_and_recipient_reset_cutoff(
+    db_session: Session,
+) -> None:
+    now = datetime.now(timezone.utc)
+    prefix = _prefix()
+    transient_doc = _create_cc_pair(
+        db_session, prefix, "transient doc", access_type=AccessType.SYNC
+    )
+    transient_doc.last_time_perm_sync = now - timedelta(hours=2)
+    repeated_doc = _create_cc_pair(
+        db_session, prefix, "repeated doc", access_type=AccessType.SYNC
+    )
+    repeated_doc.last_time_perm_sync = now - timedelta(hours=2)
+    initial_doc = _create_cc_pair(
+        db_session, prefix, "initial doc", access_type=AccessType.SYNC
+    )
+
+    conf_recorder = _create_cc_pair(
+        db_session,
+        prefix,
+        "conf recorder",
+        source=DocumentSource.CONFLUENCE,
+        access_type=AccessType.SYNC,
+    )
+    conf_recorder.last_time_external_group_sync = now - timedelta(hours=2)
+    conf_reset = _create_cc_pair(
+        db_session,
+        prefix,
+        "conf reset",
+        source=DocumentSource.CONFLUENCE,
+        access_type=AccessType.SYNC,
+    )
+    conf_reset.perm_sync_pending_since = now - timedelta(minutes=5)
+    db_session.commit()
+
+    # Transient (1 failure after prior success) vs repeated (3 consecutive) vs initial (never synced).
+    db_session.add(
+        DocPermissionSyncAttempt(
+            connector_credential_pair_id=transient_doc.id,
+            status=PermissionSyncStatus.FAILED,
+            time_created=now - timedelta(minutes=10),
+        )
+    )
+    for offset in (30, 20, 10):
+        db_session.add(
+            DocPermissionSyncAttempt(
+                connector_credential_pair_id=repeated_doc.id,
+                status=PermissionSyncStatus.FAILED,
+                time_created=now - timedelta(minutes=offset),
+            )
+        )
+    db_session.add(
+        DocPermissionSyncAttempt(
+            connector_credential_pair_id=initial_doc.id,
+            status=PermissionSyncStatus.FAILED,
+            time_created=now - timedelta(minutes=10),
+        )
+    )
+    # Pre-reset Confluence failures newer than any leftover rows from earlier tests.
+    base = now + timedelta(minutes=10)
+    conf_reset.perm_sync_pending_since = base + timedelta(minutes=35)
+    db_session.commit()
+
+    conf_attempt_ids: list[int] = []
+    for offset in (10, 20, 30):
+        attempt = ExternalGroupPermissionSyncAttempt(
+            connector_credential_pair_id=conf_recorder.id,
+            status=PermissionSyncStatus.FAILED,
+            time_created=base + timedelta(minutes=offset),
+        )
+        db_session.add(attempt)
+        db_session.flush()
+        conf_attempt_ids.append(attempt.id)
+    db_session.commit()
+
+    try:
+        pairs = [transient_doc, repeated_doc, initial_doc, conf_recorder, conf_reset]
+        doc_states, group_states = get_sync_health_by_pair(
+            db_session, pairs, {DocumentSource.CONFLUENCE}
+        )
+        assert doc_states[transient_doc.id] == ConnectorSyncState.FAILED_TRANSIENT
+        assert doc_states[repeated_doc.id] == ConnectorSyncState.FAILED_ESCALATED
+        assert doc_states[initial_doc.id] == ConnectorSyncState.FAILED_ESCALATED
+        assert group_states[conf_recorder.id] == ConnectorSyncState.FAILED_ESCALATED
+        assert conf_reset.id not in group_states
+
+        # A newer SUCCESS on the sibling clears the shared source streak for both.
+        recovery = ExternalGroupPermissionSyncAttempt(
+            connector_credential_pair_id=conf_reset.id,
+            status=PermissionSyncStatus.SUCCESS,
+            time_created=base + timedelta(minutes=40),
+        )
+        db_session.add(recovery)
+        db_session.flush()
+        conf_attempt_ids.append(recovery.id)
+        db_session.commit()
+        _, recovered_group_states = get_sync_health_by_pair(
+            db_session, pairs, {DocumentSource.CONFLUENCE}
+        )
+        assert conf_recorder.id not in recovered_group_states
+        assert conf_reset.id not in recovered_group_states
+    finally:
+        db_session.rollback()
+        db_session.query(ExternalGroupPermissionSyncAttempt).filter(
+            ExternalGroupPermissionSyncAttempt.id.in_(conf_attempt_ids)
+        ).delete(synchronize_session=False)
+        db_session.commit()
+
+
+def test_shared_group_sync_open_error_count_when_recorder_filtered_out(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        index_monitoring,
+        "shared_group_sync_sources",
+        lambda: {DocumentSource.CONFLUENCE},
+    )
+    now = datetime.now(timezone.utc)
+    prefix = _prefix()
+    recorder = _create_cc_pair(
+        db_session,
+        prefix,
+        "recorder alpha",
+        source=DocumentSource.CONFLUENCE,
+        access_type=AccessType.SYNC,
+    )
+    sibling = _create_cc_pair(
+        db_session,
+        prefix,
+        "sibling beta",
+        source=DocumentSource.CONFLUENCE,
+        access_type=AccessType.SYNC,
+    )
+    for cc_pair in (recorder, sibling):
+        _index_attempt(db_session, cc_pair, IndexingStatus.SUCCESS, now)
+
+    attempt = ExternalGroupPermissionSyncAttempt(
+        connector_credential_pair_id=recorder.id,
+        status=PermissionSyncStatus.FAILED,
+        error_message="boom",
+        time_created=now + timedelta(minutes=5),
+        time_finished=now + timedelta(minutes=6),
+    )
+    db_session.add(attempt)
+    db_session.commit()
+
+    try:
+        # Filter to sibling only so recorder is excluded from the route's filtered list.
+        response = _connectors(db_session, f"{prefix} sibling beta")
+        assert len(response.items) == 1
+        assert response.items[0].cc_pair_id == sibling.id
+        assert response.items[0].open_error_count >= 1
+    finally:
+        db_session.rollback()
+        db_session.query(ExternalGroupPermissionSyncAttempt).filter(
+            ExternalGroupPermissionSyncAttempt.id == attempt.id
+        ).delete(synchronize_session=False)
+        db_session.commit()
+
+
+def test_held_first_run_with_persisted_waiting_attempt_reports_failed_hold_reason(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = datetime.now(timezone.utc)
+    prefix = _prefix()
+    held = _create_cc_pair(
+        db_session,
+        prefix,
+        "held first run",
+        ConnectorCredentialPairStatus.SCHEDULED,
+        source=DocumentSource.GOOGLE_DRIVE,
+    )
+    # Persisted waiting attempt with no celery_task_id — undispatched, so hold still applies.
+    _index_attempt(db_session, held, IndexingStatus.NOT_STARTED, now, dispatched=False)
+    db_session.add(
+        CredentialCapabilityReportRow(
+            credential_id=held.credential_id,
+            connector_id=held.connector_id,
+            source=DocumentSource.GOOGLE_DRIVE,
+            trigger=CapabilityCheckTrigger.MANUAL,
+            run_status=CapabilityReportRunStatus.FAILED_TO_RUN,
+            run_started_at=now,
+        )
+    )
+    db_session.commit()
+
+    monkeypatch.setattr(
+        "onyx.connectors.capability_checks.indexing_hold.CONNECTOR_CHECKS_ENABLED",
+        True,
+    )
+    monkeypatch.setattr(
+        "onyx.connectors.capability_checks.indexing_hold.has_named_capability_checks",
+        lambda _source: True,
+    )
+
+    rows = {row.name: row for row in _connectors(db_session, prefix).items}
+    assert rows[held.name].status == IndexingConnectorStatus.FAILED
+    assert (
+        rows[held.name].indexing_hold_reason == IndexingHoldReason.CHECKS_FAILED_TO_RUN
+    )

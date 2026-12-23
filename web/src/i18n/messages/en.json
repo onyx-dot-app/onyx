@@ -1681,9 +1681,18 @@
           "last": "Last synced {when}",
           "never": "Not synced yet",
           "neverTooltip": "Indexed docs won't be searchable until their permissions are synced.",
-          "waitingForFirstIndex": "Waiting for first index",
+          "waitingForFirstIndex": "After first index",
           "docsLabel": "Docs permission-synced",
-          "groupsLabel": "Group memberships"
+          "groupsLabel": "Group memberships",
+          "syncingDocs": "Syncing docs",
+          "syncingGroups": "Syncing groups",
+          "syncingDocsAndGroups": "Syncing docs & groups",
+          "lastSyncFailed": "Last sync failed",
+          "lastSyncCanceled": "Last sync canceled",
+          "syncQueued": "Sync queued",
+          "permissionSyncFailing": "Permission sync failing",
+          "groupSyncFailed": "Group sync failed",
+          "groupSyncFailing": "Group sync failing"
         },
         "actions": {
           "showActivities": "Show Activities",
@@ -5920,16 +5929,15 @@
         },
         "statusFilter": {
           "label": "Status",
-          "all": "All Status",
-          "running": "In Progress"
+          "all": "All Status"
         },
         "counts": {
           "indexed": "{count, plural, one {# connector indexed} other {# connectors indexed}}",
-          "running": "{indexing, plural, other {# indexing}}, {syncing, plural, other {# syncing}}",
           "failed": "{count, plural, one {# connector failed} other {# connectors failed}}",
           "paused": "{count, plural, one {# connector paused} other {# connectors paused}}",
           "scheduled": "{count, plural, one {# connector scheduled} other {# connectors scheduled}}",
-          "deleting": "{count, plural, one {# connector deleting} other {# connectors deleting}}"
+          "deleting": "{count, plural, one {# connector deleting} other {# connectors deleting}}",
+          "indexing": "{count, plural, one {# connector indexing} other {# connectors indexing}}"
         },
         "access": {
           "public": "Public to your organization",
@@ -5941,7 +5949,28 @@
         "detail": {
           "queued": "{position, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} in queue",
           "lastIndexed": "Last indexed {when}",
-          "neverIndexed": "Not indexed yet"
+          "neverIndexed": "Not indexed yet",
+          "deleting": "Deleting connector",
+          "checkCredentials": "Check credentials",
+          "checksFailedHeld": "Checks failed · held",
+          "checksRunning": "Running pre-index checks",
+          "repeatedFailures": "Repeated failures",
+          "initialIndexFailed": "Initial index failed",
+          "lastIndexCanceled": "Last index canceled",
+          "lastRefreshFailed": "Last refresh failed",
+          "lastRefreshCanceled": "Last refresh canceled",
+          "nextRefreshQueued": "Next refresh #{position}",
+          "retrying": "Retrying",
+          "retryingRate": "Retrying · {rate} docs/min",
+          "backfilling": "Backfilling",
+          "backfillingRate": "Backfilling · {rate} docs/min",
+          "syncingPermissions": "Syncing permissions",
+          "syncingGroups": "Syncing groups",
+          "syncingDocsAndGroups": "Syncing docs & groups",
+          "permissionSyncFailed": "Permission sync failed",
+          "permissionSyncFailing": "Permission sync failing",
+          "groupSyncFailed": "Group sync failed",
+          "groupSyncFailing": "Group sync failing"
         },
         "docs": {
           "label": "docs",
@@ -8412,7 +8441,9 @@
         "pruned": "Pruned",
         "checking": "Checking",
         "passed": "Completed",
-        "failedToRun": "Failed to run"
+        "failedToRun": "Failed to run",
+        "refreshing": "Refreshing",
+        "waiting": "Waiting"
       }
     },
     "systemInfo": {
