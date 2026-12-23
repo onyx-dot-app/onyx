@@ -13,6 +13,7 @@ export const MAX_SNAPSHOT_CHARS = 20_000;
 const SCREENSHOT_TIMEOUT_MS = 3_000;
 const WAIT_POLL_MS = 100;
 const TARGET_COUNT_MS = 250;
+const DRAG_START_PX = 5;
 const MAX_TARGET_CHARS = 200;
 const SNAPSHOT_TIMEOUT_MS = 10_000;
 // Snapshot time kept for the steps after the aria tree, and for each unread iframe.
@@ -230,8 +231,13 @@ const targetPoint = async (
   if (input.handle !== undefined) {
     await input.handle.scrollIntoViewIfNeeded({ timeout: timeout() });
     const box = await input.handle.boundingBox();
-    if (box) return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     const viewport = page.viewportSize();
+    if (box) {
+      // The middle of the part in view: the center of a tall element can be offscreen.
+      const middle = (start: number, size: number, limit = Infinity) =>
+        (Math.max(start, 0) + Math.min(start + size, limit)) / 2;
+      return { x: middle(box.x, box.width, viewport?.width), y: middle(box.y, box.height, viewport?.height) };
+    }
     return { x: (viewport?.width ?? 0) / 2, y: (viewport?.height ?? 0) / 2 };
   }
   if (locator === null) return { x: input.x ?? 0, y: input.y ?? 0 };
@@ -889,15 +895,28 @@ export const select = async (page: Page, input: SelectInput): Promise<Array<stri
 export const drag = async (page: Page, input: DragInput, pointer: PointerReporter = noPointer) => {
   const deadline = Date.now() + input.timeoutMs;
   const remaining = () => Math.max(1, deadline - Date.now());
-  if (input.source.handle && input.target.handle) {
+  const { handle: from } = input.source;
+  const { handle: to } = input.target;
+  if (from && to) {
+    // hover fails when another element would receive the pointer; raw mouse events do not.
+    await pointer(await targetPoint(page, null, input.source, remaining), "move");
+    await from.hover({ timeout: remaining() });
     const start = await targetPoint(page, null, input.source, remaining);
-    await pointer(start, "move");
-    await page.mouse.move(start.x, start.y);
     await page.mouse.down();
     try {
-      const end = await targetPoint(page, null, input.target, remaining);
-      await pointer(end, "move");
-      await page.mouse.move(end.x, end.y, { steps: 5 });
+      // Start a native drag before a scroll moves the source away. Go back, so that a preview
+      // that follows the pointer does not cover a drop target near the source.
+      await page.mouse.move(start.x + DRAG_START_PX, start.y, { steps: 5 });
+      await page.mouse.move(start.x, start.y);
+      await pointer(await targetPoint(page, null, input.target, remaining), "move");
+      await to.hover({ timeout: remaining() });
+      // Some pages start the drag on the first long move, and find the drop target on the next.
+      // force: a preview that follows the pointer now covers the drop target.
+      await to.hover({ force: true, timeout: remaining() });
+    } catch (cause) {
+      // Release outside the page, so that no drop target receives it.
+      await page.mouse.move(-1, -1).catch(noop);
+      throw cause;
     } finally {
       await page.mouse.up().catch(noop);
     }
