@@ -341,6 +341,10 @@ class _FakeService:
                 site["target"] = (
                     f'- button "{params["ref"]}"' if "ref" in params else None
                 )
+                if "targetRef" in params:
+                    site["dropTarget"] = f'- button "{params["targetRef"]}"'
+                if "ref" in params:
+                    site["binding"] = f"binding-{len(self.calls)}"
             return site
         if method == "open":
             self.url = str(params["url"])
@@ -482,14 +486,14 @@ def test_a_site_check_belongs_to_one_tool_call(
     # The user approves the first card: that call may use mail.example only.
     with pytest.raises(ToolCallException):
         act._run(_invocation(click, run_id="1"), MagicMock())
-    # It also acts only on the element that its card named.
+    # It also acts only on the element that its check found.
     assert service.calls[-1] == (
         "act",
         {
             **click,
             "timeoutMs": 15_000,
             "origins": ["https://mail.example"],
-            "expectTarget": '- button "e1"',
+            "binding": "binding-1",
         },
     )
 
@@ -670,3 +674,39 @@ def test_the_sandbox_site_scope_follows_the_chats_approval_mode() -> None:
     assert auto.approval is not None and auto.approval.auto
     assert manual.approval is not None and not manual.approval.auto
     assert auto.approval.builtin_action == "onyx:browser.site"
+
+
+def test_a_drag_names_both_elements_and_keeps_a_list_record(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The card of a drag names the element that it drops onto, and the call
+    sends the browser's ID of both. The record of the sites stays a list,
+    which an API server of the last release can read."""
+    service = _FakeService("https://mail.example/inbox")
+    service.signed_in = True
+    turn, sandbox = _turn({})
+    sandbox.browser_call.side_effect = service
+    turn.tenant_id = "public"
+    turn.chat_session_id = uuid4()
+    cache = _FakeCache()
+    monkeypatch.setattr(browser_tools, "granted_sites", lambda *_args: set())
+    monkeypatch.setattr(browser_tools, "get_cache_backend", lambda **_kw: cache)
+    act = BrowserActTool(SandboxBrowser(turn, asks_sites=True, auto=False))
+    drag: dict[str, JsonValue] = {"action": "drag", "ref": "e1", "target_ref": "e2"}
+
+    card = act.approval_details(drag, run_id="run", call_id="call")
+    assert card is not None and card.payload is not None
+    assert card.payload["target"] == '- button "e1"'
+    assert card.payload["dropTarget"] == '- button "e2"'
+    records = {key: json.loads(value) for key, value in cache.values.items()}
+    assert ["https://mail.example"] in records.values()
+
+    act._run(_invocation(drag), MagicMock())
+    assert service.calls[-1][1]["binding"] == "binding-1"
+
+    # A check of an API server of the last release saved no binding.
+    for key in [key for key in cache.values if key.endswith(":binding")]:
+        del cache.values[key]
+    act._run(_invocation(drag), MagicMock())
+    assert "binding" not in service.calls[-1][1]
+    assert service.calls[-1][1]["origins"] == ["https://mail.example"]

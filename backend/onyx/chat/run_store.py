@@ -1736,6 +1736,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     arguments=arguments,
                     scope=scope,
                     reason=decision.reason,
+                    tool_options=self._tool_options,
                 )
                 if decision.verdict is AutoApprovalVerdict.SAFE
                 else None

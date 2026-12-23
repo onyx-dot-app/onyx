@@ -387,11 +387,15 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         else the tab; after a takeover also the page that
                                         the call acts on or goes to (URL and title),
                                         and the role, name and link URL of a ref or
-                                        selector target (no values or child text),
-                                        which the card payload and the Auto Approve
-                                        Model get; an approved call sends that target
-                                        as expectTarget and the service refuses another
-                                        element with stale_ref) and one grant read;
+                                        selector target and of a drag's drop target (no
+                                        values or child text), which the card payload and
+                                        the Auto Approve Model get; the service keeps the
+                                        elements in memory under a `binding` ID, the
+                                        approved act call sends it, and another, renamed
+                                        or unfound element is refused with stale_ref.
+                                        ariaSnapshot of one element drops Playwright's
+                                        refs, so page.ts:findTarget takes a page snapshot
+                                        after it) and one grant read;
                                         the scope is `auto` in an Auto chat
                                         (ChatTurnSetup.chat_auto),
                                         and keeps the sites that the call may use in the

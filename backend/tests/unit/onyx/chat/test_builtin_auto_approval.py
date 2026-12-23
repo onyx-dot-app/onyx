@@ -25,24 +25,36 @@ from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 _SITE = ToolApprovalScope(builtin_action="onyx:browser.site", auto=True)
 
 
+_AUTO = ToolOptions(approval_mode=ChatApprovalMode.AUTO)
+_MANUAL = ToolOptions(approval_mode=ChatApprovalMode.DEFAULT)
+
+
 @pytest.mark.parametrize(
-    "saved, policy",
+    "saved, turn, policy",
     [
-        (ToolOptions(approval_mode=ChatApprovalMode.AUTO), EffectivePolicy.AUTO),
-        (ToolOptions(approval_mode=ChatApprovalMode.DEFAULT), EffectivePolicy.ASK),
-        (None, EffectivePolicy.ASK),
+        (_AUTO, None, EffectivePolicy.AUTO),
+        (_MANUAL, None, EffectivePolicy.ASK),
+        # The user saved Manual while the model decided.
+        (_MANUAL, _AUTO, EffectivePolicy.ASK),
+        # A chat that saves no options uses the turn's.
+        (None, _AUTO, EffectivePolicy.AUTO),
+        (None, None, EffectivePolicy.ASK),
     ],
 )
-def test_a_built_in_action_follows_the_chats_saved_mode(
+def test_a_built_in_action_follows_the_chats_mode(
     monkeypatch: pytest.MonkeyPatch,
     saved: ToolOptions | None,
+    turn: ToolOptions | None,
     policy: EffectivePolicy,
 ) -> None:
-    """The user can save Manual while the model decides: the call then asks."""
     monkeypatch.setattr(tool_approvals, "get_saved_tool_options", lambda *_a: saved)
     assert (
         current_auto_policy(
-            MagicMock(), scope=_SITE, user_id=uuid4(), chat_session_id=uuid4()
+            MagicMock(),
+            scope=_SITE,
+            user_id=uuid4(),
+            chat_session_id=uuid4(),
+            tool_options=turn,
         )
         is policy
     )

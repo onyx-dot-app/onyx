@@ -208,21 +208,23 @@ class SandboxBrowser(BrowserBackend):
         cache = get_cache_backend(tenant_id=self._turn.tenant_id)
         key = self._checked_key(call_key, method, params)
         try:
-            origin, allowed, acts_on = self._check(method, params)
+            origin, allowed, acts_on, binding = self._check(method, params)
             usable = (
                 None if allowed is None else allowed | ({origin} if origin else set())
             )
             asks = allowed is not None and origin is not None and origin not in allowed
-            # An approved call acts only on the element that its card named.
-            target = acts_on.get("target") if asks else None
+            # An approved call acts only on the elements that its card named.
+            # A key of its own: an API server of the last release reads the
+            # record of the sites as a list. Written first, so that no call
+            # reads the sites without it.
+            cache.set(
+                f"{key}:binding",
+                json.dumps(binding if asks else None),
+                ex=_CHECKED_SECONDS,
+            )
             cache.set(
                 key,
-                json.dumps(
-                    {
-                        "origins": None if usable is None else sorted(usable),
-                        "target": target if isinstance(target, str) else None,
-                    }
-                ),
+                json.dumps(None if usable is None else sorted(usable)),
                 ex=_CHECKED_SECONDS,
             )
         except Exception as e:
@@ -250,10 +252,11 @@ class SandboxBrowser(BrowserBackend):
 
     def _check(
         self, method: str, params: dict[str, JsonValue]
-    ) -> tuple[str | None, set[str] | None, dict[str, JsonValue]]:
+    ) -> tuple[str | None, set[str] | None, dict[str, JsonValue], str | None]:
         """The site that the call acts on, the chat's approved sites (None for
-        those when the profile holds no sign-in), and the page and element
-        that the call acts on, as the browser names them."""
+        those when the profile holds no sign-in), the page and elements that
+        the call acts on, as the browser names them, and the browser's ID for
+        these elements."""
         site_params: dict[str, JsonValue] = {}
         url = params.get("url")
         tab = params.get("tab")
@@ -266,7 +269,7 @@ class SandboxBrowser(BrowserBackend):
             # The service names the page that back or forward goes to.
             if method == "navigate" and history in ("back", "forward"):
                 site_params["history"] = history
-            for key in ("ref", "selector"):
+            for key in ("ref", "selector", "targetRef"):
                 if isinstance(params.get(key), str):
                     site_params[key] = params[key]
         site = self._turn.sandbox.browser_call(
@@ -276,7 +279,7 @@ class SandboxBrowser(BrowserBackend):
             timeout_seconds=_SITE_CHECK_SECONDS,
         )
         if site.get("signedIn") is not True:
-            return None, None, {}
+            return None, None, {}, None
         origin = site.get("origin")
         # Status reads no page, and a new tab with no URL opens a blank page.
         if (
@@ -291,33 +294,40 @@ class SandboxBrowser(BrowserBackend):
             SANDBOX_SITE_ACTION_PREFIX,
         )
         acts_on = {
-            key: site[key] for key in ("page", "target") if site.get(key) is not None
+            key: site[key]
+            for key in ("page", "target", "dropTarget")
+            if site.get(key) is not None
         }
-        return origin, allowed, acts_on
+        binding = site.get("binding")
+        return (
+            origin,
+            allowed,
+            acts_on,
+            binding if method == "act" and isinstance(binding, str) else None,
+        )
 
     def _checked(
         self, call_key: str, method: str, params: dict[str, JsonValue]
     ) -> tuple[list[str] | None, str | None]:
-        """The sites that `site_approval` let the call use, and the element
-        that an approved call must act on. A call gets here only when the
-        user approved its site, so that site is in the list."""
+        """The sites that `site_approval` let the call use, and the browser's
+        ID of the elements that an approved call must act on. A call gets here
+        only when the user approved its site, so that site is in the list."""
         if not self._asks_sites:
             return None, None
         cache = get_cache_backend(tenant_id=self._turn.tenant_id)
-        checked = cache.get(self._checked_key(call_key, method, params))
+        key = self._checked_key(call_key, method, params)
+        checked = cache.get(key)
         if checked is None:
             raise tool_error(_NOT_CHECKED_MESSAGE)
-        record = json.loads(checked)
-        if isinstance(record, dict) and "error" in record:
-            raise tool_error(str(record["error"]))
-        # A record from before targets were kept is the list of sites.
-        if isinstance(record, list):
-            return record, None
-        origins = record.get("origins") if isinstance(record, dict) else None
-        target = record.get("target") if isinstance(record, dict) else None
+        origins = json.loads(checked)
+        if isinstance(origins, dict):
+            raise tool_error(str(origins.get("error")))
+        # None also for a check of an API server of the last release.
+        saved = cache.get(f"{key}:binding")
+        binding = json.loads(saved) if saved is not None else None
         return (
             origins if isinstance(origins, list) else None,
-            target if isinstance(target, str) else None,
+            binding if isinstance(binding, str) else None,
         )
 
     def call(
@@ -328,7 +338,7 @@ class SandboxBrowser(BrowserBackend):
         call_key: str,
         timeout_seconds: float,
     ) -> dict[str, JsonValue]:
-        origins, target = self._checked(call_key, method, params)
+        origins, binding = self._checked(call_key, method, params)
         with sandbox_errors_as_tool_errors():
             ref = self._turn.start_call()
             params = _with_session_paths(ref, params)
@@ -344,8 +354,8 @@ class SandboxBrowser(BrowserBackend):
             )
             if origins is not None:
                 params["origins"] = list(origins)
-            if target is not None:
-                params["expectTarget"] = target
+                if binding is not None:
+                    params["binding"] = binding
             elif not self._asks_sites:
                 # Without it, the service refuses a call after a takeover: a
                 # check from before the takeover found no sign-in.
