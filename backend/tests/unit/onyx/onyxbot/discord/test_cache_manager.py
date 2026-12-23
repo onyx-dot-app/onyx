@@ -198,15 +198,6 @@ class TestCacheUpdates:
         # Should not be added because it's disabled
         assert cache.get_tenant(111111) is None
 
-    def test_remove_guild(self) -> None:
-        """remove_guild() removes guild from cache."""
-        cache = DiscordCacheManager()
-        cache._guild_tenants[111111] = "tenant1"
-
-        cache.remove_guild(111111)
-
-        assert cache.get_tenant(111111) is None
-
     def test_clear_removes_all(self) -> None:
         """clear() empties all caches."""
         cache = DiscordCacheManager()

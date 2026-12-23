@@ -60,7 +60,7 @@ from onyx.configs.constants import (
     FileOrigin,
     MessageType,
 )
-from onyx.context.search.models import InferenceSection, SavedSearchDoc
+from onyx.context.search.models import SavedSearchDoc
 from onyx.context.search.models import SearchDoc as ServerSearchDoc
 from onyx.db.document_set import require_document_set_access
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -2938,18 +2938,6 @@ def get_db_search_doc_by_id(doc_id: int, db_session: Session) -> DBSearchDoc | N
     return search_doc
 
 
-def get_db_search_doc_by_document_id(
-    document_id: str, db_session: Session
-) -> DBSearchDoc | None:
-    """Get SearchDoc by document_id field. There are no safety checks here like user permission etc., use with caution"""
-    search_doc = (
-        db_session.query(DBSearchDoc)
-        .filter(DBSearchDoc.document_id == document_id)
-        .first()
-    )
-    return search_doc
-
-
 def translate_db_search_doc_to_saved_search_doc(
     db_search_doc: DBSearchDoc,
     remove_doc_content: bool = False,
@@ -3115,76 +3103,6 @@ def update_chat_session_updated_at_timestamp(
         update(ChatSession)
         .where(ChatSession.id == chat_session_id)
         .values(time_updated=func.now())
-    )
-
-
-def create_search_doc_from_inference_section(
-    inference_section: InferenceSection,
-    is_internet: bool,
-    db_session: Session,
-    score: float = 0.0,
-    is_relevant: bool | None = None,
-    relevance_explanation: str | None = None,
-    commit: bool = False,
-) -> DBSearchDoc:
-    """Create a SearchDoc in the database from an InferenceSection."""
-
-    db_search_doc = DBSearchDoc(
-        document_id=inference_section.center_chunk.document_id,
-        chunk_ind=inference_section.center_chunk.chunk_id,
-        semantic_id=inference_section.center_chunk.semantic_identifier,
-        link=(
-            inference_section.center_chunk.source_links.get(0)
-            if inference_section.center_chunk.source_links
-            else None
-        ),
-        blurb=inference_section.center_chunk.blurb,
-        source_type=inference_section.center_chunk.source_type,
-        boost=inference_section.center_chunk.boost,
-        hidden=inference_section.center_chunk.hidden,
-        doc_metadata=inference_section.center_chunk.metadata,
-        score=score,
-        is_relevant=is_relevant,
-        relevance_explanation=relevance_explanation,
-        match_highlights=inference_section.center_chunk.match_highlights,
-        updated_at=inference_section.center_chunk.updated_at,
-        primary_owners=inference_section.center_chunk.primary_owners or [],
-        secondary_owners=inference_section.center_chunk.secondary_owners or [],
-        is_internet=is_internet,
-    )
-
-    db_session.add(db_search_doc)
-    if commit:
-        db_session.commit()
-    else:
-        db_session.flush()
-
-    return db_search_doc
-
-
-def create_search_doc_from_saved_search_doc(
-    saved_search_doc: SavedSearchDoc,
-) -> DBSearchDoc:
-    """Convert SavedSearchDoc (server model) into DB SearchDoc with correct field mapping."""
-    return DBSearchDoc(
-        document_id=saved_search_doc.document_id,
-        chunk_ind=saved_search_doc.chunk_ind,
-        # Map Pydantic semantic_identifier -> DB semantic_id; ensure non-null
-        semantic_id=saved_search_doc.semantic_identifier or "Unknown",
-        link=saved_search_doc.link,
-        blurb=saved_search_doc.blurb,
-        source_type=saved_search_doc.source_type,
-        boost=saved_search_doc.boost,
-        hidden=saved_search_doc.hidden,
-        doc_metadata=saved_search_doc.metadata,
-        score=saved_search_doc.score or 0.0,
-        match_highlights=saved_search_doc.match_highlights,
-        updated_at=saved_search_doc.updated_at,
-        primary_owners=saved_search_doc.primary_owners,
-        secondary_owners=saved_search_doc.secondary_owners,
-        is_internet=saved_search_doc.is_internet,
-        is_relevant=saved_search_doc.is_relevant,
-        relevance_explanation=saved_search_doc.relevance_explanation,
     )
 
 

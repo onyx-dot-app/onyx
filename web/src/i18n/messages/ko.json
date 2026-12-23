@@ -180,35 +180,6 @@
     }
   },
   "actions": {
-    "actionButtons": {
-      "authenticateButton": {
-        "ariaLabel": "{serverName} 인증 설정",
-        "label": "인증 설정"
-      },
-      "deleteButton": {
-        "ariaLabel": "{serverName} 서버 삭제",
-        "tooltip": "서버 삭제"
-      },
-      "disconnectButton": {
-        "ariaLabel": "{serverName} 서버 연결 해제",
-        "tooltip": "서버 연결 해제"
-      },
-      "fetchingTools": {
-        "label": "도구를 가져오는 중..."
-      },
-      "manageButton": {
-        "ariaLabel": "{serverName} 서버 관리",
-        "tooltip": "서버 관리"
-      },
-      "reconnectButton": {
-        "ariaLabel": "{serverName}에 다시 연결",
-        "label": "다시 연결"
-      },
-      "viewToolsButton": {
-        "ariaLabel": "{serverName}의 도구 보기",
-        "label": "{count, plural, one {도구 #개 보기} other {도구 #개 보기}}"
-      }
-    },
     "actionCard": {
       "card": {
         "ariaLabel": "{title} 액션 카드"
@@ -396,20 +367,6 @@
     },
     "placeholders": {
       "oauthScope": "https://www.googleapis.com/auth/logging.read"
-    },
-    "mcpSetup": {
-      "contactingServer": "서버에 연결 중",
-      "detectingAuthentication": "인증 방식 감지 중",
-      "stageWaiting": "대기 중",
-      "progress": "설정 진행 상황",
-      "serverStep": "서버",
-      "connectionStep": "연결",
-      "detectedTransport": "전송: {transport}",
-      "authenticationUndetected": "다음 페이지에서 인증 방법을 선택하세요.",
-      "details": "세부 정보",
-      "serverDetails": "서버 세부 정보",
-      "authentication": "인증",
-      "back": "뒤로"
     }
   },
   "admin": {
@@ -1677,8 +1634,7 @@
         "reIndex": {
           "tooltip": {
             "indexing": "인덱싱이 이미 진행 중이면 재인덱싱할 수 없습니다",
-            "invalid": "재인덱싱하기 전에 커넥터 구성을 수정하세요",
-            "paused": "재인덱싱하기 전에 커넥터를 다시 시작하세요"
+            "invalid": "재인덱싱하기 전에 커넥터 구성을 수정하세요"
           }
         },
         "toggleStatus": {
@@ -2405,12 +2361,6 @@
         "connectWithTab": {
           "label": "OAuth"
         },
-        "createCredentialButton": {
-          "label": "새로 만들기"
-        },
-        "credentialModal": {
-          "title": "{source} 자격 증명 만들기"
-        },
         "credentialsLoadFailed": {
           "description": "지금은 자격 증명을 설정할 수 없습니다. 페이지를 새로고침하거나 나중에 다시 시도하세요.",
           "title": "자격 증명을 불러오지 못했습니다"
@@ -2440,14 +2390,8 @@
         "newAccountButton": {
           "label": "새 {source} 계정"
         },
-        "oauthRedirectFailed": {
-          "message": "{source} 로그인 페이지로 이동하지 못했습니다. 다시 시도하세요."
-        },
         "oauthStartFailed": {
           "toast": "OAuth를 시작할 수 없습니다"
-        },
-        "oauthUrlFailed": {
-          "toast": "OAuth URL을 가져오지 못했습니다"
         },
         "retryButton": {
           "label": "다시 시도"
@@ -6668,8 +6612,6 @@
         "toasts": {
           "providerEnableFailed": "제공자를 활성화하지 못했습니다: {message}",
           "providerUpdateFailed": "제공자를 업데이트하지 못했습니다: {message}",
-          "testApiKeyFailed": "API 키를 테스트하는 중 오류가 발생했습니다.",
-          "testCustomProviderFailed": "사용자 지정 제공자를 테스트하는 중 오류가 발생했습니다.",
           "testProviderFailed": "제공자를 테스트하는 중 오류가 발생했습니다."
         },
         "validation": {
@@ -14471,17 +14413,8 @@
       }
     },
     "documentDisplay": {
-      "contextDocs": {
-        "text": "{count, plural, one {컨텍스트 문서 #개} other {컨텍스트 문서 #개}}"
-      },
       "openDocument": {
         "ariaLabel": "문서 열기: {title}"
-      },
-      "question": {
-        "title": "질문"
-      },
-      "subqueries": {
-        "text": "{count, plural, one {하위 쿼리 #개} other {하위 쿼리 #개}}"
       },
       "updated": {
         "text": "업데이트: {date}"
@@ -15001,7 +14934,6 @@
       "url": "https://",
       "azure": {
         "endpoint": "https://riseoseu.services.ai.azure.com",
-        "imageGenerationsUrl": "https://riseoseu.cognitiveservices.azure.com/openai/deployments/baepo-ireum/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://riseoseu_ireum.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://riseoseu_jiyeok.tts.speech.microsoft.com/"
       },
@@ -15017,8 +14949,7 @@
         "apiBase": "http://localhost:8000/v1"
       },
       "vertexAi": {
-        "projectId": "nae-vertex-peurojekteu",
-        "location": "global"
+        "projectId": "nae-vertex-peurojekteu"
       }
     },
     "languageSelect": {

@@ -3246,13 +3246,6 @@ class IndexAttempt(Base):
             )
         )
 
-    def is_coordination_complete(self) -> bool:
-        """Check if all batches have been processed"""
-        return (
-            self.total_batches is not None
-            and self.completed_batches >= self.total_batches
-        )
-
 
 class PortAttempt(Base):
     """One attempt to port a cc_pair's chunks from PRESENT into the FUTURE index,
@@ -7931,12 +7924,6 @@ class UserProject(Base):
         order_by="desc(ChatSession.time_updated)",
     )
     instructions: Mapped[str] = mapped_column(String)
-
-
-class UserDocument(str, Enum):
-    CHAT = "chat"
-    RECENT = "recent"
-    FILE = "file"
 
 
 class UserFile(Base):

@@ -1049,37 +1049,6 @@ class TenantRedisClient:
             thread_local=thread_local,
         )
 
-    def create_lock(
-        self,
-        name: str,
-        timeout: float | None = None,
-        sleep: float = 0.1,
-        blocking: bool = True,
-        blocking_timeout: float | None = None,
-        thread_local: bool = True,
-    ) -> RedisLock:
-        """Alias for :meth:`lock` — redis-py exposes both names.
-
-        Args:
-            name: The (unprefixed) lock key.
-            timeout: Maximum lifetime of the lock in seconds.
-            sleep: Sleep between blocking acquisition attempts.
-            blocking: Whether ``acquire()`` should block.
-            blocking_timeout: Max seconds to wait when blocking.
-            thread_local: Whether the lock token is thread-local.
-
-        Returns:
-            A ``redis.lock.Lock`` bound to the prefixed key.
-        """
-        return self.lock(
-            name,
-            timeout=timeout,
-            sleep=sleep,
-            blocking=blocking,
-            blocking_timeout=blocking_timeout,
-            thread_local=thread_local,
-        )
-
     # --------------------------------------------------------------------------
     # Scan
     # --------------------------------------------------------------------------

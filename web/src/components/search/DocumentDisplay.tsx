@@ -7,7 +7,6 @@ import { SourceIcon } from "../SourceIcon";
 import { WebResultIcon } from "@/refresh-components/WebResultIcon";
 import { Text } from "@opal/components";
 import { openDocument } from "@/lib/search/utils";
-import { SubQuestionDetail } from "@/app/app/types";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { Card } from "@/components/ui/card";
 
@@ -186,43 +185,5 @@ export function CompactDocumentCard({
           )}
       </button>
     </Card>
-  );
-}
-
-interface CompactQuestionCardProps {
-  question: SubQuestionDetail;
-  openQuestion: (question: SubQuestionDetail) => void;
-}
-
-export function CompactQuestionCard({
-  question,
-  openQuestion,
-}: CompactQuestionCardProps) {
-  const t = useTranslations("common.documentDisplay");
-  return (
-    <button
-      type="button"
-      onClick={() => openQuestion(question)}
-      className="max-w-[350px] gap-y-1 cursor-pointer pb-0 pt-0 mt-0 flex gap-y-0 flex-col content-start items-start gap-0"
-    >
-      <div className="text-sm pb-0! mb-0! font-semibold flex items-center gap-x-1 text-text-900 pt-0 mt-0 truncate w-full">
-        {t("question.title")}
-      </div>
-      <div className="text-xs mb-0 text-text-600 line-clamp-2">
-        {question.question}
-      </div>
-      <div className="flex mt-0 pt-0 items-center justify-between w-full">
-        <span className="text-xs text-text-500">
-          {t("contextDocs.text", {
-            count: question.context_docs?.top_documents.length || 0,
-          })}
-        </span>
-        {question.sub_queries && (
-          <span className="text-xs text-text-500">
-            {t("subqueries.text", { count: question.sub_queries.length })}
-          </span>
-        )}
-      </div>
-    </button>
   );
 }

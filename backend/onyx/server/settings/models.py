@@ -28,11 +28,6 @@ DEFAULT_FILE_TOKEN_COUNT_THRESHOLD_K_VECTOR_DB = 200
 DEFAULT_FILE_TOKEN_COUNT_THRESHOLD_K_NO_VECTOR_DB = 10000
 
 
-class PageType(str, Enum):
-    CHAT = "chat"
-    SEARCH = "search"
-
-
 class ApplicationStatus(str, Enum):
     ACTIVE = "active"
     PAYMENT_REMINDER = "payment_reminder"

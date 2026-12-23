@@ -95,7 +95,6 @@ from onyx.tools.models import (
     ToolOptions,
     ToolPreference,
 )
-from onyx.tools.tool_implementations.api_app.base_tool_types import ToolResultType
 from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCall,
     CodeModeExecutionResult,
@@ -836,11 +835,6 @@ class ChatHistoryMessage(BaseModel):
     skill_messages: list[UserMessage]
     response_messages: list[Message]
     checkpoint: CompactionCheckpoint | None = None
-
-
-class CustomToolResponse(BaseModel):
-    response: ToolResultType
-    tool_name: str
 
 
 class CreateChatSessionID(BaseModel):

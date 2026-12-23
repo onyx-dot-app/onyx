@@ -24,7 +24,6 @@ from onyx.db.model_configuration import (
 )
 from onyx.db.models import CloudEmbeddingProvider as CloudEmbeddingProviderModel
 from onyx.db.models import (
-    DocumentSet,
     LLMModelFlow,
     LLMProvider__Persona,
     LLMProvider__UserGroup,
@@ -38,7 +37,6 @@ from onyx.db.models import (
     UserPreferences,
 )
 from onyx.db.models import LLMProvider as LLMProviderModel
-from onyx.db.models import Tool as ToolModel
 from onyx.db.persona import get_raw_personas_for_user
 from onyx.db.token_limit import release_models_from_limits__no_commit
 from onyx.db.user_group import assert_not_shared_with_default_group
@@ -1490,20 +1488,6 @@ def fetch_existing_embedding_providers(
     db_session: Session,
 ) -> list[CloudEmbeddingProviderModel]:
     return list(db_session.scalars(select(CloudEmbeddingProviderModel)).all())
-
-
-def fetch_existing_doc_sets(
-    db_session: Session, doc_ids: list[int]
-) -> list[DocumentSet]:
-    return list(
-        db_session.scalars(select(DocumentSet).where(DocumentSet.id.in_(doc_ids))).all()
-    )
-
-
-def fetch_existing_tools(db_session: Session, tool_ids: list[int]) -> list[ToolModel]:
-    return list(
-        db_session.scalars(select(ToolModel).where(ToolModel.id.in_(tool_ids))).all()
-    )
 
 
 def fetch_existing_models(

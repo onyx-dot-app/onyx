@@ -40,14 +40,6 @@ T = TypeVar(
     SavedSearchDocWithContent,
 )
 
-TSection = TypeVar(
-    "TSection",
-    InferenceSection,
-    SearchDoc,
-    SavedSearchDoc,
-    SavedSearchDocWithContent,
-)
-
 
 def inference_section_from_chunks(
     center_chunk: InferenceChunk,
@@ -62,17 +54,6 @@ def inference_section_from_chunks(
         center_chunk=center_chunk,
         chunks=chunks,
         combined_content=combined_content,
-    )
-
-
-# If it should be a real section, don't use this one
-def inference_section_from_single_chunk(
-    chunk: InferenceChunk,
-) -> InferenceSection:
-    return InferenceSection(
-        center_chunk=chunk,
-        chunks=[chunk],
-        combined_content=chunk.content,
     )
 
 
