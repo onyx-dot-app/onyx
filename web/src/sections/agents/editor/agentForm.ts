@@ -15,6 +15,7 @@ import {
   toIntegrationInput,
   type AgentIntegrationDraft,
 } from "@/lib/agents/integrations";
+import type { ShareDraftState } from "@/lib/agents/components";
 import type { AgentUpsertParameters, FullAgent } from "@/lib/agents/types";
 import {
   AGENT_EDITABLE_TABS,
@@ -73,6 +74,11 @@ function keptTools(agent: FullAgent | undefined, tools: BuiltInTools) {
   );
 }
 
+/** A draft of share levels; only a restored draft of the old editor has one. */
+function noShareDraft(): ShareDraftState | null {
+  return null;
+}
+
 /** The form values of an agent; a new agent when `agent` is undefined. */
 export function agentFormValues(
   agent: FullAgent | undefined,
@@ -114,6 +120,14 @@ export function agentFormValues(
     integrations: (agent?.integrations ?? []).map(draftFromLink),
     label_ids: agent?.labels?.map((label) => label.id) ?? [],
     kept_tools: keptTools(agent, tools),
+    // Fields that only a restored draft of the editor before the tabs sets;
+    // Create carries them, so the draft loses nothing.
+    icon_name: agent?.icon_name ?? null,
+    uploaded_image_id: agent?.uploaded_image_id ?? null,
+    is_public: agent?.is_public ?? false,
+    shared_user_ids: agent?.users?.map((user) => user.id) ?? [],
+    shared_group_ids: agent?.groups ?? [],
+    shared_draft: noShareDraft(),
   };
 }
 
@@ -417,10 +431,10 @@ export function createRequest(
       }))
       .map(toIntegrationInput),
     label_ids: values.label_ids,
-    is_public: false,
-    users: [],
-    groups: [],
-    uploaded_image_id: null,
-    icon_name: null,
+    is_public: values.is_public,
+    users: values.shared_user_ids,
+    groups: values.shared_group_ids,
+    uploaded_image_id: values.uploaded_image_id,
+    icon_name: values.icon_name,
   };
 }

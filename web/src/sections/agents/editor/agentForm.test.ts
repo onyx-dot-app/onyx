@@ -166,3 +166,21 @@ test("create leaves out a restored override that is not valid", () => {
     JSON.stringify(request.integrations[0]?.action_settings.argument_overrides)
   ).toBe(JSON.stringify({ 1: { team: "A" } }));
 });
+
+test("create carries the sharing and avatar of a restored draft", () => {
+  const draft = {
+    ...agentFormValues(undefined, {}),
+    name: "Drafted agent",
+    icon_name: "Info",
+    is_public: true,
+    shared_user_ids: ["user-1"],
+    shared_group_ids: [4],
+  };
+
+  expect(createRequest(draft, {}, true)).toMatchObject({
+    icon_name: "Info",
+    is_public: true,
+    users: ["user-1"],
+    groups: [4],
+  });
+});

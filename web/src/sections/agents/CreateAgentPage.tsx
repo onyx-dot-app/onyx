@@ -8,7 +8,13 @@ import { Button } from "@opal/components";
 import { toast } from "@opal/layouts";
 import { useNavigation } from "@opal/navigation";
 import { useRefreshAgentLists } from "@/lib/agents/hooks";
-import { createAgent, parseErrorDetail } from "@/lib/agents/svc";
+import {
+  createAgent,
+  parseErrorDetail,
+  updateAgentShares,
+} from "@/lib/agents/svc";
+import { useTierAtLeast } from "@/lib/tiers/hooks";
+import { Tier } from "@/lib/tiers/types";
 import type { Agent } from "@/lib/agents/types";
 import { usePanel } from "@/lib/customize/hooks";
 import { agentPageHref } from "@/lib/customize/paths";
@@ -48,6 +54,7 @@ export default function CreateAgentPage() {
   const { tools, isLoading: toolsLoading } = useBuiltInTools();
   const { vectorDbEnabled } = useSettings();
   const clearDraftRef = useRef<(() => void) | null>(null);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
 
   async function create(values: AgentFormValues): Promise<void> {
     let response: Response;
@@ -68,6 +75,29 @@ export default function CreateAgentPage() {
       return;
     }
     const agent: Omit<Agent, "user_permission"> = await response.json();
+    // A restored draft can hold share levels, which the create request
+    // cannot carry; they apply now, as the editor before the tabs did.
+    const draft = values.shared_draft;
+    if (draft) {
+      const shareError = await updateAgentShares(
+        agent.id,
+        {
+          user_shares: draft.userShares.map((share) => ({
+            user_id: share.user.id,
+            permission: share.permission,
+          })),
+          group_shares: draft.groupShares.map((share) => ({
+            group_id: share.group_id,
+            permission: share.permission,
+          })),
+          is_public: draft.isPublic,
+          public_permission: draft.publicPermission,
+        },
+        enterpriseTier
+      );
+      if (shareError)
+        toast.error(t("editor.toasts.sharingFailed", { error: shareError }));
+    }
     // clear() and not a plain delete, so a pending debounced write stops too.
     clearDraftRef.current?.();
     toast.success(t("editor.toasts.created", { name: agent.name }));
