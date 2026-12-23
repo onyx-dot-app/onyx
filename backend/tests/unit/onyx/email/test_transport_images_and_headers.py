@@ -145,6 +145,19 @@ def test_smtp_sends_non_ascii_domains_in_punycode(smtp: MagicMock) -> None:
     )
 
 
+def test_a_cc_in_punycode_is_the_recipient_again(smtp: MagicMock) -> None:
+    transport.send_email(
+        "alice@bücher.de",
+        "s",
+        "<p>x</p>",
+        "x",
+        "from@example.com",
+        cc=["alice@xn--bcher-kva.de"],
+    )
+
+    assert smtp.send_message.call_args.kwargs["to_addrs"] == ["alice@xn--bcher-kva.de"]
+
+
 def test_a_cc_address_is_not_archived_twice(
     monkeypatch: pytest.MonkeyPatch, smtp: MagicMock
 ) -> None:

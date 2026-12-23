@@ -137,16 +137,21 @@ def send_rendered_email(
 def _distinct(addresses: Iterable[str], exclude: Iterable[str]) -> tuple[str, ...]:
     """``addresses`` in order, without repeats or the ``exclude`` ones, compared
     without case or surrounding spaces. SendGrid refuses an address that
-    appears twice across To, Cc and Bcc. lower(), not casefold(), keeps faß.de
-    and fass.de apart."""
-    seen = {address.strip().lower() for address in exclude}
+    appears twice across To, Cc and Bcc. Each is compared in its Punycode form,
+    so bücher.de and xn--bcher-kva.de match; lower(), not casefold(), keeps
+    faß.de and fass.de apart."""
+    seen = {_address_key(address) for address in exclude}
     distinct: list[str] = []
     for address in addresses:
-        key = address.strip().lower()
+        key = _address_key(address)
         if key and key not in seen:
             seen.add(key)
             distinct.append(address)
     return tuple(distinct)
+
+
+def _address_key(address: str) -> str:
+    return _ascii_address(address.strip()).lower()
 
 
 def _unsubscribe_headers(unsubscribe_url: str | None) -> list[tuple[str, str]]:
