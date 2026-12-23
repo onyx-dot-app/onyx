@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
 from onyx.configs.chat_configs import DISABLE_POSTGRES_QUERY_TOOL
 from onyx.context.search.models import BaseFilters
-from onyx.db.chat import get_saved_tool_options
+from onyx.db.chat import chat_approval_options, get_saved_tool_options
 from onyx.db.engine.sql_engine import get_session_with_current_tenant_if_none
 from onyx.db.image_generation import fetch_default_image_model
 from onyx.db.llm import can_user_generate_images
@@ -152,16 +152,13 @@ def _chat_approval_options(
     chat_session_id: UUID | None,
     tool_options: ToolOptions | None,
 ) -> ToolOptions | None:
-    """The options that hold the chat's approval mode and action picks. A chat
-    that saves its options shares them with every client and with a resumed
-    run, so they come from the saved copy; a chat that saves none uses the
-    turn's."""
+    """`chat_approval_options` of the chat with this id."""
     saved = (
         get_saved_tool_options(db_session, chat_session_id)
         if chat_session_id is not None
         else None
     )
-    return saved if saved is not None else tool_options
+    return chat_approval_options(saved, tool_options)
 
 
 def integration_chat_request(

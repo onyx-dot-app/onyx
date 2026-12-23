@@ -256,7 +256,7 @@ Review the policies on the **Actions** tab of the app. To change how users appro
 
 ## Automations
 
-An [automation](/overview/core_features/automations) can use an app as it uses other integrations. When a run reaches a tool that uses **Ask**, the run stops with the **Awaiting approval** status until the automation owner approves the call in the run's chat.
+An [automation](/overview/core_features/automations) can use an app as it uses other integrations. When a run calls a tool that uses **Ask**, the Auto Approval Model decides the call first. If the model does not approve it, or no Auto Approval Model is set, the run stops with the **Awaiting approval** status until the automation owner approves the call in the run's chat.
 
 ## Delete an app
 

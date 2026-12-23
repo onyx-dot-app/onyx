@@ -532,7 +532,8 @@
   ends access, and every stop (the activity menu, the popup, the debugging bar)
   turns it off. Every turn, queued ones too, reads it. A chat without one yet
   takes a grant it has or the default browser from Chat Preferences
-  (`default_browser`) on its first turn. A new chat's flip waits in
+  (`default_browser`) on its first turn. An automation run's chat never uses
+  Chrome: the row is hidden there and `PUT /browser/chrome` refuses it. A new chat's flip waits in
   `useNewChatChrome`; `onSubmit` PUTs it once it creates the chat, and sends
   it as `browser` only if that PUT fails. Without a connected Chrome
   (`GET /chat/browser/chrome/installations`, which works before the chat

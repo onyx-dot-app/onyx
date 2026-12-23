@@ -24,7 +24,15 @@ from onyx.db.scheduled_task import insert_run, mark_run_status
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.integration_rows import action_ids
+from tests.integration.common_utils.managers.mock_llm import MockLLMScript
+from tests.integration.common_utils.managers.scheduled_task import (
+    ScheduledTaskManager,
+)
 from tests.integration.common_utils.test_models import DATestUser
+from tests.integration.mock_services.mock_llm_server.models import (
+    Reply,
+    RequestConditions,
+)
 
 _created_task_ids: list[UUID] = []
 
@@ -969,3 +977,25 @@ def test_a_schedule_preview_rejects_an_unknown_mode_or_timezone(
         ).status_code
         == 422
     )
+
+
+def test_a_run_approves_with_the_auto_approve_model(
+    admin_user: DATestUser, mock_llm: MockLLMScript
+) -> None:
+    """Each run's chat uses Auto approvals; the automation has no setting."""
+    nonce = uuid4().hex
+    mock_llm.conversation(
+        nonce,
+        Reply(text="Done."),
+        conditions=RequestConditions(prompt_contains=[nonce]),
+    )
+    task_id = ScheduledTaskManager.create_paused(f"Check it. {nonce}", admin_user)
+    _created_task_ids.append(UUID(task_id))
+    run = ScheduledTaskManager.run_and_wait(task_id, admin_user)
+    assert run["status"] == ScheduledTaskRunStatus.SUCCEEDED.value, run
+    chat = client.get(
+        f"{API_SERVER_URL}/chat/get-chat-session/{run['chat_session_id']}",
+        headers=admin_user.headers,
+    )
+    chat.raise_for_status()
+    assert chat.json()["tool_options"]["approval_mode"] == "auto"
