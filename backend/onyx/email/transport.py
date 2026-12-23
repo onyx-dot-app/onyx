@@ -104,7 +104,7 @@ def send_email(
         attachments=tuple(attachments),
         unsubscribe_url=unsubscribe_url,
     )
-    _provider()(email)
+    _SEND(email)
 
 
 def send_rendered_email(
@@ -132,14 +132,6 @@ def send_rendered_email(
         cc=cc,
         attachments=attachments,
     )
-
-
-def _provider() -> Callable[[OutgoingEmail], None]:
-    if EMAIL_PROVIDER == EMAIL_PROVIDER_SES:
-        return send_with_ses
-    if SENDGRID_API_KEY:
-        return send_with_sendgrid
-    return send_with_smtp
 
 
 def _distinct(addresses: Iterable[str], exclude: Iterable[str]) -> tuple[str, ...]:
@@ -369,3 +361,17 @@ def send_with_ses(email: OutgoingEmail) -> None:
     except Exception:
         logger.exception("Failed to send email through SES")
         raise
+
+
+def _provider_for(
+    provider: str | None, sendgrid_api_key: str
+) -> Callable[[OutgoingEmail], None]:
+    if provider == EMAIL_PROVIDER_SES:
+        return send_with_ses
+    if sendgrid_api_key:
+        return send_with_sendgrid
+    return send_with_smtp
+
+
+# The configured mail provider, chosen once at startup.
+_SEND = _provider_for(EMAIL_PROVIDER, SENDGRID_API_KEY)

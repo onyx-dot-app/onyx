@@ -19,8 +19,7 @@ def email_on(monkeypatch: pytest.MonkeyPatch) -> None:
     """Email is configured, with no archive copies and no default Reply-To.
     Each provider fixture picks its provider on top."""
     monkeypatch.setattr(transport, "EMAIL_CONFIGURED", True)
-    monkeypatch.setattr(transport, "EMAIL_PROVIDER", None)
-    monkeypatch.setattr(transport, "SENDGRID_API_KEY", "")
+    monkeypatch.setattr(transport, "_SEND", transport.send_with_smtp)
     monkeypatch.setattr(transport, "EMAIL_ARCHIVE_BCC_ADDRESSES", ())
     monkeypatch.setattr(transport, "EMAIL_REPLY_TO", "")
 
@@ -43,6 +42,7 @@ def sendgrid_post(
 ) -> Iterator[MagicMock]:
     """send_email goes through SendGrid. The mock receives the request body."""
     monkeypatch.setattr(transport, "SENDGRID_API_KEY", "key")
+    monkeypatch.setattr(transport, "_SEND", transport.send_with_sendgrid)
     post = MagicMock(return_value=SimpleNamespace(status_code=202))
     client = SimpleNamespace(
         client=SimpleNamespace(mail=SimpleNamespace(send=SimpleNamespace(post=post)))

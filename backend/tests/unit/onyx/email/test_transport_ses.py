@@ -1,7 +1,7 @@
 from collections.abc import Iterator
 from email import message_from_bytes
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import boto3
 import pytest
@@ -23,7 +23,7 @@ def ses_client(
         aws_secret_access_key="test",
     )
     monkeypatch.setattr(transport, "_ses_client", client)
-    monkeypatch.setattr(transport, "EMAIL_PROVIDER", "ses")
+    monkeypatch.setattr(transport, "_SEND", transport.send_with_ses)
     yield client
 
 
@@ -176,31 +176,15 @@ def test_ses_error_is_raised(ses_client: Any, monkeypatch: pytest.MonkeyPatch) -
 @pytest.mark.parametrize(
     ("provider", "sendgrid_key", "expected"),
     [
-        ("ses", "key", "send_with_ses"),
-        (None, "key", "send_with_sendgrid"),
-        (None, "", "send_with_smtp"),
+        ("ses", "key", transport.send_with_ses),
+        (None, "key", transport.send_with_sendgrid),
+        (None, "", transport.send_with_smtp),
     ],
 )
-def test_send_email_selects_backend(
-    monkeypatch: pytest.MonkeyPatch,
-    provider: str | None,
-    sendgrid_key: str,
-    expected: str,
+def test_the_provider_follows_the_settings(
+    provider: str | None, sendgrid_key: str, expected: object
 ) -> None:
-    monkeypatch.setattr(transport, "EMAIL_CONFIGURED", True)
-    monkeypatch.setattr(transport, "EMAIL_PROVIDER", provider)
-    monkeypatch.setattr(transport, "SENDGRID_API_KEY", sendgrid_key)
-    mocks = {
-        name: MagicMock()
-        for name in ("send_with_ses", "send_with_sendgrid", "send_with_smtp")
-    }
-    for name, mock in mocks.items():
-        monkeypatch.setattr(transport, name, mock)
-
-    transport.send_email("user@example.com", "s", "<p>x</p>", "x")
-
-    for name, mock in mocks.items():
-        assert mock.called is (name == expected)
+    assert transport._provider_for(provider, sendgrid_key) is expected
 
 
 def test_ses_sends_the_attached_file_in_the_raw_message(
