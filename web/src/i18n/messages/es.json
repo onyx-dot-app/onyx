@@ -11868,8 +11868,23 @@
       "getNewEmailLink": {
         "label": "Recibir un nuevo correo de verificación"
       },
+      "heading": {
+        "title": "Verifica tu correo"
+      },
       "missingToken": {
         "error": "Falta el token de verificación. Solicita un nuevo correo de verificación."
+      },
+      "passwordField": {
+        "label": "Contraseña"
+      },
+      "prompt": {
+        "text": "Introduce la contraseña con la que te registraste para terminar."
+      },
+      "resetPasswordLink": {
+        "label": "Restablecer contraseña"
+      },
+      "submitButton": {
+        "label": "Verificar correo"
       },
       "unknownError": {
         "text": "error desconocido"
@@ -11877,8 +11892,8 @@
       "verificationFailed": {
         "error": "No se pudo verificar tu correo: {errorDetail}. Solicita un nuevo correo de verificación."
       },
-      "verifying": {
-        "text": "Verificando tu correo..."
+      "wrongPassword": {
+        "error": "Esta contraseña no es correcta. Si no creaste esta cuenta, restablece su contraseña antes de verificar el correo."
       }
     },
     "waitingOnVerification": {

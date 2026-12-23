@@ -11868,8 +11868,23 @@
       "getNewEmailLink": {
         "label": "طلب بريد تحقق جديد"
       },
+      "heading": {
+        "title": "تحقق من بريدك الإلكتروني"
+      },
       "missingToken": {
         "error": "رمز التحقق مفقود. جرّب طلب بريد تحقق جديد."
+      },
+      "passwordField": {
+        "label": "كلمة المرور"
+      },
+      "prompt": {
+        "text": "أدخل كلمة المرور التي سجّلت بها لإكمال التحقق."
+      },
+      "resetPasswordLink": {
+        "label": "إعادة تعيين كلمة المرور"
+      },
+      "submitButton": {
+        "label": "تحقق من البريد الإلكتروني"
       },
       "unknownError": {
         "text": "خطأ غير معروف"
@@ -11877,8 +11892,8 @@
       "verificationFailed": {
         "error": "فشل التحقق من بريدك الإلكتروني - {errorDetail}. يرجى طلب بريد تحقق جديد."
       },
-      "verifying": {
-        "text": "جارٍ التحقق من بريدك الإلكتروني..."
+      "wrongPassword": {
+        "error": "كلمة المرور غير صحيحة. إذا لم تنشئ هذا الحساب، فأعد تعيين كلمة المرور قبل التحقق."
       }
     },
     "waitingOnVerification": {
