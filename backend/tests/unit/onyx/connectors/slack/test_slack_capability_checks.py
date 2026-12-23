@@ -644,6 +644,39 @@ def test_user_profile_read_on_grid_passes_team_id() -> None:
     gateway.list_users.assert_called_once_with(limit=1, team_id="T1")
 
 
+def _grid_workspace_install_gateway() -> MagicMock:
+    """An app installed to one workspace of a Grid org: ``auth.teams.list``
+    lists no workspace for its token."""
+    gateway = autospec_gateway()
+    gateway.check_auth.return_value = auth_response(
+        enterprise_id="E123", is_enterprise_install=False, team_id="T1"
+    )
+    gateway.list_teams.side_effect = page_side_effect(SlackTeamsPage(teams=[]))
+    gateway.list_users.side_effect = page_side_effect(
+        SlackUsersPage(members=[{"id": "U1"}])
+    )
+    gateway.list_channels.side_effect = page_side_effect(
+        SlackChannelsPage(channels=[{"id": "C1", "name": "general"}])
+    )
+    return gateway
+
+
+@pytest.mark.parametrize(
+    "check_id",
+    [
+        "slack_grid_workspace_listing",
+        "slack_user_profile_read",
+        "slack_public_channel_listing",
+    ],
+)
+def test_grid_workspace_install_uses_its_own_workspace(check_id: str) -> None:
+    gateway = _grid_workspace_install_gateway()
+
+    _run(check_id, _context(gateway))
+
+    gateway.list_teams.assert_not_called()
+
+
 def _grid_gateway() -> MagicMock:
     """A Grid org gateway whose ``conversations.list`` fails without a
     ``team_id``, as Slack does for an org-wide token."""
