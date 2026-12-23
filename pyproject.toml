@@ -42,9 +42,7 @@ backend = [
     "chonkie==1.0.10",
     "croniter==6.2.4",
     "css-inline==0.28.0",
-    "dask==2026.1.1",
     "discord.py==2.7.1",
-    "distributed==2026.1.1",
     "fastapi-users==15.0.4",
     "fastapi-users-db-sqlalchemy==7.0.0",
     "fastapi-limiter==0.1.6",
@@ -70,7 +68,6 @@ backend = [
     "jira==3.10.5",
     "kubernetes==31.0.0",
     "trafilatura==1.12.2",
-    "langchain-core==1.3.3",
     "lxml==6.1.1",
     # NOTE: Do not update without understanding the patching behavior in
     # get_markitdown_converter in
