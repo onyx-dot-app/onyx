@@ -122,7 +122,7 @@ packages:
   src/refresh-components: 99.2
   src/refresh-components/avatars: 99.6
   src/refresh-components/buttons: 99.6
-  src/refresh-components/cards: 92.8
+  src/refresh-components/cards: 93.3
   src/refresh-components/commandmenu: 100
   src/refresh-components/form: 98.5
   src/refresh-components/messages: 100

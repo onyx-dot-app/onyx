@@ -44,7 +44,7 @@
  *
  * @example
  * ```tsx
- * import Card from "@/refresh-components/cards/Card";
+ * import { Card } from "@/refresh-components/cards";
  *
  * // Basic usage (primary variant)
  * <Card>
