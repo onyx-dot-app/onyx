@@ -600,3 +600,43 @@ test("a save whose reload fails says so", async () => {
     expect(warning).toHaveBeenCalledWith(editCopy.reloadFailed)
   );
 });
+
+test("a slow save from a closed edit session does not close a new one", async () => {
+  mockSearch = "tab=instructions&edit=1";
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/agents/7?tab=instructions&edit=1"
+  );
+  const success = jest.spyOn(toast, "success");
+  let finishSave: (value: unknown) => void = () => undefined;
+  const fetchMock = mockEditor(
+    {},
+    () =>
+      new Promise((resolve) => {
+        finishSave = resolve;
+      })
+  );
+  const first = render(<CustomizeAgentPage agentId={7} />);
+  await userEvent.type(
+    field(await shownTab(), "textarea[name='instructions']"),
+    " more"
+  );
+  await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
+  await waitFor(() => expect(saveCalls(fetchMock)).toHaveLength(1));
+  // The user leaves while the save runs, then opens edit mode again.
+  first.unmount();
+  render(<CustomizeAgentPage agentId={7} />);
+  const textarea = field<HTMLTextAreaElement>(
+    await shownTab(),
+    "textarea[name='instructions']"
+  );
+  await userEvent.type(textarea, " again");
+
+  finishSave({ id: 7 });
+
+  // The old session's save ends; then it would close edit mode.
+  await waitFor(() => expect(success).toHaveBeenCalledWith(editCopy.saved));
+  expect(screen.getByRole("button", { name: editCopy.save })).toBeVisible();
+  expect(textarea).toHaveValue("Old instructions again");
+});

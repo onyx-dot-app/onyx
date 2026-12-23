@@ -92,6 +92,9 @@ function focusField(field: string): void {
   );
 }
 
+/** The edit session that is open, one at a time. */
+let openSession: string | null = null;
+
 function AgentDraftState({
   agent,
   tools,
@@ -109,6 +112,15 @@ function AgentDraftState({
     useFormikContext<AgentFormValues>();
   const { uploading } = useFileStatus(values.user_file_ids);
   const [saving, setSaving] = useState(false);
+  // A save that ends after its edit session closed, also after the user
+  // opened edit mode again, must not close the new session.
+  const [session] = useState(() => crypto.randomUUID());
+  useEffect(() => {
+    openSession = session;
+    return () => {
+      if (openSession === session) openSession = null;
+    };
+  }, [session]);
   useEffect(() => {
     onDirtyChange(dirty);
   }, [dirty, onDirtyChange]);
@@ -151,9 +163,10 @@ function AgentDraftState({
       setSaving(false);
       return;
     }
-    const reloaded = await onSaved();
+    const reloaded = await onSaved().catch(() => false);
     toast.success(t("saved"));
     if (!reloaded) toast.warning(t("reloadFailed"));
+    if (openSession !== session) return;
     setSaving(false);
     // Edit mode closes, so its unsaved state goes with it.
     onDirtyChange(false);

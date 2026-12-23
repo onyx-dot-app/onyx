@@ -450,7 +450,8 @@ export function SettingsFields({ agent }: { agent: FullAgent }) {
   // The Global Default row names the workspace default, which only the
   // unscoped list is sure to carry.
   const { llmProviders: globalLlmProviders, defaultText } = useLanguageModels();
-  const noDescription = agent.description.trim() === "";
+  // The draft's description: edit mode can set it on Overview first.
+  const noDescription = values.description.trim() === "";
   return (
     <>
       <InputHorizontal
