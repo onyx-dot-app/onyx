@@ -180,35 +180,6 @@
     }
   },
   "actions": {
-    "actionButtons": {
-      "authenticateButton": {
-        "ariaLabel": "{serverName}の認証を設定",
-        "label": "認証を設定"
-      },
-      "deleteButton": {
-        "ariaLabel": "{serverName} サーバーを削除",
-        "tooltip": "サーバーを削除"
-      },
-      "disconnectButton": {
-        "ariaLabel": "{serverName} サーバーを切断",
-        "tooltip": "サーバーを切断"
-      },
-      "fetchingTools": {
-        "label": "ツールを取得中..."
-      },
-      "manageButton": {
-        "ariaLabel": "{serverName} サーバーを管理",
-        "tooltip": "サーバーを管理"
-      },
-      "reconnectButton": {
-        "ariaLabel": "{serverName} に再接続",
-        "label": "再接続"
-      },
-      "viewToolsButton": {
-        "ariaLabel": "{serverName} のツールを表示",
-        "label": "{count, plural, one {# 個のツールを表示} other {# 個のツールを表示}}"
-      }
-    },
     "actionCard": {
       "card": {
         "ariaLabel": "{title} アクションカード"
@@ -396,20 +367,6 @@
     },
     "placeholders": {
       "oauthScope": "https://www.googleapis.com/auth/logging.read"
-    },
-    "mcpSetup": {
-      "contactingServer": "サーバーに接続中",
-      "detectingAuthentication": "認証方式を検出中",
-      "stageWaiting": "待機中",
-      "progress": "設定の進行状況",
-      "serverStep": "サーバー",
-      "connectionStep": "接続",
-      "detectedTransport": "トランスポート: {transport}",
-      "authenticationUndetected": "次のページで認証方法を選択してください。",
-      "details": "詳細",
-      "serverDetails": "サーバーの詳細",
-      "authentication": "認証",
-      "back": "戻る"
     }
   },
   "admin": {
@@ -1677,8 +1634,7 @@
         "reIndex": {
           "tooltip": {
             "indexing": "インデックス作成の実行中は再インデックスできません",
-            "invalid": "再インデックスの前にコネクターの設定を修正してください",
-            "paused": "再インデックスの前にコネクターを再開してください"
+            "invalid": "再インデックスの前にコネクターの設定を修正してください"
           }
         },
         "toggleStatus": {
@@ -2405,12 +2361,6 @@
         "connectWithTab": {
           "label": "OAuth"
         },
-        "createCredentialButton": {
-          "label": "新規作成"
-        },
-        "credentialModal": {
-          "title": "{source} の認証情報を作成"
-        },
         "credentialsLoadFailed": {
           "description": "現在、認証情報を設定できません。ページを再読み込みするか、後でもう一度お試しください。",
           "title": "認証情報を読み込めませんでした"
@@ -2440,14 +2390,8 @@
         "newAccountButton": {
           "label": "新しい {source} アカウント"
         },
-        "oauthRedirectFailed": {
-          "message": "{source} でのサインイン画面にリダイレクトできませんでした。もう一度お試しください。"
-        },
         "oauthStartFailed": {
           "toast": "OAuth を開始できません"
-        },
-        "oauthUrlFailed": {
-          "toast": "OAuth URL を取得できませんでした"
         },
         "retryButton": {
           "label": "再試行"
@@ -14990,7 +14934,6 @@
       "url": "https://",
       "azure": {
         "endpoint": "https://risosu-mei.services.ai.azure.com",
-        "imageGenerationsUrl": "https://risosu-mei.cognitiveservices.azure.com/openai/deployments/dipuroi-mei/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://risosu_mei.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://risosu_rijon.tts.speech.microsoft.com/"
       },
@@ -15006,8 +14949,7 @@
         "apiBase": "http://localhost:8000/v1"
       },
       "vertexAi": {
-        "projectId": "vertex-purojekuto",
-        "location": "global"
+        "projectId": "vertex-purojekuto"
       }
     },
     "languageSelect": {
