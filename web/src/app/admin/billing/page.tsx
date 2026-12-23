@@ -26,7 +26,6 @@ import { useUser } from "@/providers/UserProvider";
 import { LinkButton, MessageCard } from "@opal/components";
 
 import PlansView from "./PlansView";
-import CheckoutView from "./CheckoutView";
 import BillingDetailsView from "./BillingDetailsView";
 import LicenseActivationCard from "./LicenseActivationCard";
 import "./billing.css";
@@ -38,7 +37,7 @@ const BILLING_ACTIVATING_KEY = "billing_license_activating_until";
 // Types
 // ----------------------------------------------------------------------------
 
-type BillingView = "plans" | "details" | "checkout" | null;
+type BillingView = "plans" | "details" | null;
 
 interface ViewConfig {
   icon: React.FunctionComponent<IconProps>;
@@ -103,9 +102,6 @@ export default function BillingPage() {
     useState(false);
   const [licenseCardAutoOpened, setLicenseCardAutoOpened] = useState(false);
   const [viewChangeId, setViewChangeId] = useState(0);
-  const [transitionType, setTransitionType] = useState<
-    "expand" | "collapse" | "fade"
-  >("fade");
   const [isActivating, setIsActivating] = useState<boolean>(false);
 
   const {
@@ -392,12 +388,6 @@ export default function BillingPage() {
       };
     }
     switch (view) {
-      case "checkout":
-        return {
-          icon: SvgArrowUpCircle,
-          title: t("header.upgradePlan.title"),
-          showBackButton: false,
-        };
       case "plans":
         return {
           icon: hasSubscription ? SvgWallet : SvgArrowUpCircle,
@@ -420,16 +410,9 @@ export default function BillingPage() {
 
   const viewConfig = getViewConfig();
 
-  // Handle view changes with transition
-  const changeView = (newView: "plans" | "details" | "checkout") => {
+  // Bumping the key remounts the view so its enter animation replays.
+  const changeView = (newView: "plans" | "details") => {
     if (newView === view) return;
-    if (newView === "checkout" && view === "plans") {
-      setTransitionType("expand");
-    } else if (newView === "plans" && view === "checkout") {
-      setTransitionType("collapse");
-    } else {
-      setTransitionType("fade");
-    }
     setViewChangeId((id) => id + 1);
     setView(newView);
   };
@@ -437,9 +420,7 @@ export default function BillingPage() {
   const handleBack = () => {
     const hasEntitlement =
       hasSubscription || (isSelfHosted && licenseData?.has_license);
-    if (view === "checkout") {
-      changeView(hasEntitlement ? "details" : "plans");
-    } else if (view === "plans" && hasEntitlement) {
+    if (view === "plans" && hasEntitlement) {
       changeView("details");
     }
   };
@@ -447,20 +428,10 @@ export default function BillingPage() {
   const renderContent = () => {
     if (isLoading || view === null) return null;
 
-    const animationClass =
-      transitionType === "expand"
-        ? "billing-view-expand"
-        : transitionType === "collapse"
-          ? "billing-view-collapse"
-          : "billing-view-enter";
-
     const views: Record<typeof view, React.ReactNode> = {
-      checkout: <CheckoutView onAdjustPlan={() => changeView("plans")} />,
       plans: (
         <PlansView
-          hasSubscription={!!hasSubscription}
-          hasLicense={!!licenseData?.has_license}
-          onCheckout={() => changeView("checkout")}
+          isCurrentPlan={!!hasSubscription || !!licenseData?.has_license}
           hideFeatures={showLicenseActivationInput}
         />
       ),
@@ -490,7 +461,7 @@ export default function BillingPage() {
     };
 
     return (
-      <div key={viewChangeId} className={`w-full ${animationClass}`}>
+      <div key={viewChangeId} className="w-full billing-view-enter">
         {views[view]}
       </div>
     );
