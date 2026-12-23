@@ -13,7 +13,7 @@ from sqlalchemy.dialects import postgresql
 from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 revision = "a15a3e30b711"
-down_revision = None
+down_revision = "9acfacfa1eb2"
 
 
 def upgrade() -> None:
