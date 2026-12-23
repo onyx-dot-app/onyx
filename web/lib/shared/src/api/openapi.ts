@@ -414,7 +414,8 @@ export interface paths {
          *     file or meet the version rule; for a user who does not own the file, the
          *     default version is the newest that the owning chat made. 404 otherwise.
          *     A file whose chat was deleted opens as the file alone. `library` is the
-         *     Library file for its owner. The web opens an artifact link with it.
+         *     Library file for its owner, None when the Library is off. The web opens
+         *     an artifact link with it.
          */
         get: operations["get_chat_artifact"];
         put?: never;
@@ -28724,6 +28725,11 @@ export interface components {
              * @default true
              */
             vector_db_enabled: boolean;
+            /**
+             * Library Enabled
+             * @default false
+             */
+            library_enabled: boolean;
             /**
              * Hide Onyx Branding
              * @default false

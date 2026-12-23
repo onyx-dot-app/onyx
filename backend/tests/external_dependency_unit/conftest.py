@@ -16,6 +16,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
+from onyx.configs import app_configs
 from onyx.db.chat import delete_chat_artifact_files
 from onyx.db.connector import create_initial_default_connector
 from onyx.db.connector_credential_pair import associate_default_cc_pair
@@ -112,6 +113,14 @@ def no_leaked_db_session_settings() -> Generator[None, None, None]:
             f"{leaks}. Use SET LOCAL, reset the setting, or run on the "
             "`isolated_engine` fixture."
         )
+
+
+@pytest.fixture(autouse=True)
+def library_enabled() -> Generator[None, None, None]:
+    """Turns the Library on (LIBRARY_ENABLED, off by default), which the
+    Library tests need. A test of a deployment without it patches it off."""
+    with patch.object(app_configs, "LIBRARY_ENABLED", True):
+        yield
 
 
 @pytest.fixture(autouse=True)

@@ -66,8 +66,9 @@ def test_chrome_is_off_until_an_admin_turns_it_on(
 def test_a_stored_blob_with_the_old_library_keys_still_loads(
     monkeypatch: pytest.MonkeyPatch, old_value: bool
 ) -> None:
-    """The Library and co-editing are always on. Settings stored before that
-    keep `library_enabled` or `library_coedit_enabled`, which a load ignores."""
+    """No stored setting turns the Library on or off: the LIBRARY_ENABLED
+    env var does. Settings stored before that keep `library_enabled` or
+    `library_coedit_enabled`, which a load ignores."""
     stored = {"library_enabled": old_value, "library_coedit_enabled": old_value}
     kv_store = MagicMock()
     kv_store.load.return_value = stored

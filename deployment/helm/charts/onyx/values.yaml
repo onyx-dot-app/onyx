@@ -1818,6 +1818,9 @@ configMap:
   # lookup, release notes). Inbound traffic and user-configured integrations
   # are unaffected.
   ONYX_AIRGAPPED: ""
+  # The Library (each user's drive of saved files). Off by default: set to
+  # "true" to show the Library and let users and chats save files to it.
+  LIBRARY_ENABLED: ""
   # Redis socket deadlines in seconds for the app client (not Celery), default
   # 30 and 10. A peer that stops replying but keeps the TCP session open raises
   # after this instead of holding a thread until the pod restarts.

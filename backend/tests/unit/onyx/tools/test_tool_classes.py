@@ -22,6 +22,7 @@ from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     LibraryListTool,
     LibraryReadTool,
     LibraryWriteTool,
+    _LibraryTool,
 )
 from onyx.tools.tool_implementations.subagents.subagent_tools import (
     InterruptAgentTool,
@@ -159,8 +160,9 @@ def test_direct_tools_are_declared_with_their_reason() -> None:
     assert not stale, f"DIRECT_TOOLS lists tools that are not DIRECT: {stale}"
 
 
-# The tools whose namespace depends on the instance: an integration's.
-INSTANCE_NAMESPACES = {MCPTool, ApiTool}
+# The tools whose namespace depends on the instance: an integration's. The
+# Library tools' line also depends on LIBRARY_ENABLED.
+INSTANCE_NAMESPACES = {MCPTool, ApiTool, _LibraryTool}
 
 
 def test_tools_group_through_the_namespace_class_attributes() -> None:

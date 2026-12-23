@@ -42,6 +42,11 @@ jest.mock("@opal/navigation", () => ({
   }),
 }));
 
+let mockLibraryEnabled = true;
+jest.mock("@/lib/settings/hooks", () => ({
+  useSettings: () => ({ library_enabled: mockLibraryEnabled }),
+}));
+
 const mockLibraryFiles = new Map<string, LibraryFileView>();
 jest.mock("@/lib/library/hooks", () => ({
   useLibraryDrives: () => ({
@@ -76,6 +81,7 @@ afterEach(() => {
   mockToastSuccess.mockClear();
   mockToastError.mockClear();
   mockLibraryFiles.clear();
+  mockLibraryEnabled = true;
   jest.restoreAllMocks();
 });
 
@@ -630,4 +636,19 @@ test("another chat's files all show as cards, as the Files list leaves them out"
   expect(screen.getByRole("button", { name: /^View all/ })).toHaveTextContent(
     "7"
   );
+});
+
+test("a deployment without the Library has no Save to Library", async () => {
+  mockLibraryEnabled = false;
+  const id = "1d6f2b4e-7a5c-4ebd-8f9b-5c4d3e2f1a0b";
+  const requests = chatFileRoutes(id);
+  render(<PublishedFileCards files={[libraryCardFile(id)]} />);
+  const card = await screen.findByRole("button", { name: "Preview draft.csv" });
+  await waitFor(() =>
+    expect(requests).toContain(`GET /api/chat/artifacts/${id}`)
+  );
+  await act(async () => {});
+  expect(
+    within(card).queryByRole("button", { name: "Save to Library" })
+  ).toBeNull();
 });
