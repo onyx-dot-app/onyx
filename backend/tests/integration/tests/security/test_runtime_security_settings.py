@@ -40,6 +40,7 @@ _ALL_OVERRIDE_KEYS_NULL: dict[str, None] = {
     "allow_renamed_account_claim": None,
     "mask_credential_prefix": None,
     "valid_email_domains": None,
+    "email_domains_restricted": None,
     "password_min_length": None,
     "password_max_length": None,
     "password_require_uppercase": None,

@@ -7117,7 +7117,8 @@
           "usageOnly": {
             "description": "No se guarda el contenido de los mensajes. El uso de tokens se sigue registrando y estos chats no aparecen en el historial de consultas.",
             "label": "Solo el uso"
-          }
+          },
+          "offTooltip": "Los chats de incógnito están desactivados, por lo que este ajuste no tiene efecto. Active los chats de incógnito para cambiarlo."
         },
         "maskCredentials": {
           "description": "Formato con el que los administradores ven las claves de API y las credenciales guardadas.",
@@ -7193,7 +7194,8 @@
         "allowedEmailDomains": {
           "placeholder": "Añade un dominio (p. ej., onyx.app)",
           "subDescription": "Los usuarios nuevos solo pueden registrar cuentas con correos de esta lista de dominios.",
-          "title": "Dominios de correo permitidos"
+          "title": "Dominios de correo permitidos",
+          "invalid": "Introduzca un dominio de correo válido, como onyx.app"
         },
         "anonymousUsers": {
           "description": "Permite que cualquiera inicie chats **sin iniciar sesión**. No ven otros chats y no pueden crear agentes ni cambiar la configuración.",

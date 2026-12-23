@@ -7117,7 +7117,8 @@
           "usageOnly": {
             "description": "No message content is stored. Token usage is still tracked, and these chats do not appear in query history.",
             "label": "Usage Only"
-          }
+          },
+          "offTooltip": "Incognito chats are off, so this setting has no effect. Turn incognito chats on to change it."
         },
         "maskCredentials": {
           "description": "Display format for saved API keys and credentials for admins.",
@@ -7193,7 +7194,8 @@
         "allowedEmailDomains": {
           "placeholder": "Add a domain (e.g. onyx.app)",
           "subDescription": "New users can only register new accounts with emails in this domain list.",
-          "title": "Allowed Email Domains"
+          "title": "Allowed Email Domains",
+          "invalid": "Enter a valid email domain, such as onyx.app"
         },
         "anonymousUsers": {
           "description": "Allow anyone to start chats **without logging in**. They do not see any other chats and cannot create agents or update settings.",

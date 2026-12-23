@@ -7117,7 +7117,8 @@
           "usageOnly": {
             "description": "메시지 내용은 저장되지 않습니다. token 사용량은 계속 추적되며, 이 채팅은 질의 기록에 표시되지 않습니다.",
             "label": "사용량만"
-          }
+          },
+          "offTooltip": "시크릿 채팅이 꺼져 있어 이 설정은 효과가 없습니다. 변경하려면 시크릿 채팅을 켜세요."
         },
         "maskCredentials": {
           "description": "관리자에게 저장된 API 키와 자격 증명을 표시하는 형식입니다.",
@@ -7193,7 +7194,8 @@
         "allowedEmailDomains": {
           "placeholder": "도메인 추가(예: onyx.app)",
           "subDescription": "신규 사용자는 이 도메인 목록에 있는 이메일로만 계정을 등록할 수 있습니다.",
-          "title": "허용된 이메일 도메인"
+          "title": "허용된 이메일 도메인",
+          "invalid": "onyx.app과 같은 올바른 이메일 도메인을 입력하세요"
         },
         "anonymousUsers": {
           "description": "누구나 **로그인 없이** 채팅을 시작할 수 있습니다. 다른 채팅은 볼 수 없으며 에이전트를 만들거나 설정을 변경할 수 없습니다.",

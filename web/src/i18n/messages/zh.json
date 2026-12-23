@@ -7117,7 +7117,8 @@
           "usageOnly": {
             "description": "不存储任何消息内容。仍会跟踪 token 用量，且这些对话不会出现在查询历史中。",
             "label": "仅用量"
-          }
+          },
+          "offTooltip": "无痕聊天已关闭，因此此设置不起作用。开启无痕聊天后才能更改。"
         },
         "maskCredentials": {
           "description": "向管理员显示已保存的 API 密钥和凭据时使用的格式。",
@@ -7193,7 +7194,8 @@
         "allowedEmailDomains": {
           "placeholder": "添加域名（例如 onyx.app）",
           "subDescription": "新用户只能使用此域名列表中的邮箱注册新账户。",
-          "title": "允许的邮箱域名"
+          "title": "允许的邮箱域名",
+          "invalid": "请输入有效的邮箱域名，例如 onyx.app"
         },
         "anonymousUsers": {
           "description": "允许任何人**无需登录**即可开始聊天。他们看不到其他聊天，也无法创建智能体或更改设置。",

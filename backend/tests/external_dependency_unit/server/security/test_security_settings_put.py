@@ -624,3 +624,27 @@ def test_password_auth_pinned_off_keeps_other_saves_working(
     result = _put({"user_directory_admin_only": True})
     assert result.user_directory_admin_only is True
     assert result.password_auth_enabled is False
+
+
+def test_email_domain_list_survives_the_restriction_going_off() -> None:
+    """The switch and the list are two settings: off keeps the saved list and
+    takes it out of force, and on puts it in force again."""
+    result: SecuritySettings = _put({"valid_email_domains": ["onyx.app"]})
+    # With no switch value, a list with a domain means on.
+    assert result.email_domains_restricted is True
+    assert result.valid_email_domains == ("onyx.app",)
+
+    result = _put({"email_domains_restricted": False})
+    assert result.email_domains_restricted is False
+    assert result.valid_email_domains == ()
+    assert result.saved_email_domains == ("onyx.app",)
+
+    result = _put({"email_domains_restricted": True})
+    assert result.valid_email_domains == ("onyx.app",)
+
+
+def test_put_rejects_a_malformed_email_domain() -> None:
+    with pytest.raises(OnyxError) as exc_info:
+        _put({"valid_email_domains": ["onyx.app", "not a domain"]})
+    assert exc_info.value.error_code is OnyxErrorCode.INVALID_INPUT
+    assert _load_row_as_dict() is None

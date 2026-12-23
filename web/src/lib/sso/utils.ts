@@ -177,3 +177,14 @@ export const CONFIG_FIELDS_BY_TYPE: Record<SSOProviderType, SSOConfigField[]> =
  * in backend/onyx/server/oidc_multi.py.
  */
 export const SSO_SIGN_IN_TEST_PATH = "/auth/sso-test";
+
+const EMAIL_DOMAIN_LABEL = "[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?";
+const EMAIL_DOMAIN_PATTERN = new RegExp(
+  `^(${EMAIL_DOMAIN_LABEL}\\.)+[a-z]{2,63}$`,
+  "i"
+);
+
+/** True for a well-formed mail domain, such as `onyx.app`. */
+export function isValidEmailDomain(domain: string): boolean {
+  return domain.length <= 253 && EMAIL_DOMAIN_PATTERN.test(domain);
+}

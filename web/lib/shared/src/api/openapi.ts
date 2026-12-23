@@ -24672,6 +24672,16 @@ export interface components {
             llm_custom_config_env_injection: boolean;
             /** Valid Email Domains */
             valid_email_domains: string[];
+            /**
+             * Email Domains Restricted
+             * @default false
+             */
+            email_domains_restricted: boolean;
+            /**
+             * Saved Email Domains
+             * @default []
+             */
+            saved_email_domains: string[];
             /** Password Min Length */
             password_min_length: number;
             /** Password Max Length */
