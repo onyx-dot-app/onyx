@@ -14,7 +14,7 @@ const SCREENSHOT_TIMEOUT_MS = 3_000;
 const WAIT_POLL_MS = 100;
 const CHANGE_BUDGET_MS = 900;
 const TARGET_COUNT_MS = 250;
-const DRAG_START_PX = 10;
+const DRAG_START_PX = 5;
 const MAX_TARGET_CHARS = 200;
 const SNAPSHOT_TIMEOUT_MS = 10_000;
 // Snapshot time kept for the steps after the aria tree, and for each unread iframe.
@@ -898,21 +898,20 @@ export const drag = async (page: Page, input: DragInput, pointer: PointerReporte
   const { handle: to } = input.target;
   if (from && to) {
     // hover fails when another element would receive the pointer; raw mouse events do not.
-    await to.hover({ trial: true, timeout: remaining() });
     await pointer(await targetPoint(page, null, input.source, remaining), "move");
     await from.hover({ timeout: remaining() });
     const start = await targetPoint(page, null, input.source, remaining);
-    const toward = (await to.boundingBox()) ?? { ...start, width: 0, height: 0 };
-    const dx = toward.x + toward.width / 2 - start.x;
-    const dy = toward.y + toward.height / 2 - start.y;
-    const part = Math.min(1, DRAG_START_PX / Math.max(1, Math.hypot(dx, dy)));
     await page.mouse.down();
     try {
-      // Pages start a drag after a few pixels. A preview that follows the pointer must not
-      // cover the drop target before its hover check.
-      await page.mouse.move(start.x + dx * part, start.y + dy * part, { steps: 5 });
+      // Start a native drag before a scroll moves the source away. Go back, so that a preview
+      // that follows the pointer does not cover a drop target near the source.
+      await page.mouse.move(start.x + DRAG_START_PX, start.y, { steps: 5 });
+      await page.mouse.move(start.x, start.y);
       await pointer(await targetPoint(page, null, input.target, remaining), "move");
       await to.hover({ timeout: remaining() });
+      // Some pages start the drag on the first long move, and find the drop target on the next.
+      const end = await targetPoint(page, null, input.target, remaining);
+      await page.mouse.move(end.x, end.y, { steps: 5 });
     } catch (cause) {
       // Release outside the page, so that nothing receives the drop.
       await page.mouse.move(-1, -1).catch(noop);

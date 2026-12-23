@@ -1601,9 +1601,19 @@ describe("browser service", () => {
       });
     }, { once: true });`;
     assert.deepEqual(await drag(preview), ["ok", "down from", "up preview"]);
+    // The preview starts beside a drop target that the page cannot scroll away from it.
+    const near = `document.body.innerHTML = '<div><button id="from">From</button></div><div><button id="to">To</button></div>';
+      for (const id of ["from", "to"])
+        document.getElementById(id).style.cssText = "display: block; width: 80px; height: 12px; padding: 0; border: 0";`;
+    assert.deepEqual(await drag(near + preview), ["ok", "down from", "up preview"]);
+    // A handle that shows only while the pointer is on its row stays visible until the press.
+    const handle = `document.body.insertAdjacentHTML("beforeend",
+      "<style>div:not(:hover) > #from { visibility: hidden }</style>");`;
+    await page.mouse.move(20, 14);
+    assert.deepEqual(await drag(near + handle), ["ok", "down from", "up to"]);
     assert.deepEqual(await drag(`cover("from");`), ["timeout"]);
-    assert.deepEqual(await drag(`cover("to");`), ["timeout"]);
-    // A cover that shows up after the press: the drag releases outside the page.
+    // The drop target is checked after the press: the drag releases outside the page.
+    assert.deepEqual(await drag(`cover("to");`), ["timeout", "down from", "up "]);
     const late = await drag(`document.addEventListener("mousedown", () => cover("to"), { once: true });`);
     assert.deepEqual(late, ["timeout", "down from", "up "]);
   });
