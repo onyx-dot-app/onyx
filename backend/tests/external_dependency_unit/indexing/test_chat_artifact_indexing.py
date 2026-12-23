@@ -595,7 +595,7 @@ def _chat_file_from_before_the_upgrade(
     db_session: Session, owner: User, indexed_artifacts: list[UUID]
 ) -> UUID:
     """A chat file with the document that search gave every published file
-    before the Library, as the Library migration leaves it: PENDING."""
+    before the Library, as the Library migration leaves it: INDEXED."""
     artifact_id = _artifact_id(
         _publish(_chat(db_session, owner), b"Report on skuas\n", place=False)
     )
@@ -620,7 +620,7 @@ def _chat_file_from_before_the_upgrade(
         .values(
             folder_id=None,
             root_id=None,
-            index_status=ChatArtifactIndexStatus.PENDING,
+            index_status=ChatArtifactIndexStatus.INDEXED,
             index_attempts=0,
         )
     )
@@ -658,6 +658,31 @@ def test_the_beat_moves_an_old_chat_file_into_my_files(
     assert (artifact.root_id, artifact.index_status) == (
         root_id,
         ChatArtifactIndexStatus.INDEXED,
+    )
+
+
+def test_the_beat_removes_the_old_document_of_a_chat_file_of_a_deleted_chat(
+    db_session: Session, owner: User, indexed_artifacts: list[UUID]
+) -> None:
+    """A chat file that never moves into the Library, here one of a deleted
+    chat, loses its old document too: the beat sends it, and its pickup
+    deletes the document."""
+    artifact_id = _chat_file_from_before_the_upgrade(
+        db_session, owner, indexed_artifacts
+    )
+    chat_id = _artifact(db_session, artifact_id).chat_session_id
+    db_session.execute(
+        update(ChatSession).where(ChatSession.id == chat_id).values(deleted=True)
+    )
+    db_session.commit()
+
+    _run_beat_and_index(artifact_id)
+
+    assert not _chunks(db_session, artifact_id)
+    artifact = _artifact(db_session, artifact_id)
+    assert (artifact.root_id, artifact.index_status) == (
+        None,
+        ChatArtifactIndexStatus.REMOVED,
     )
 
 
