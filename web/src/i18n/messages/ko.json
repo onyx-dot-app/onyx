@@ -12666,6 +12666,8 @@
             "countBy": {
               "source": "소스별 개수",
               "owner": "소유자별 개수",
+              "day": "일별 개수",
+              "week": "주별 개수",
               "month": "월별 개수"
             },
             "titleContains": "제목에 “{text}” 포함",

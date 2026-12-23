@@ -12666,6 +12666,8 @@
             "countBy": {
               "source": "ソース別の件数",
               "owner": "所有者別の件数",
+              "day": "日別の件数",
+              "week": "週別の件数",
               "month": "月別の件数"
             },
             "titleContains": "タイトルに「{text}」を含む",

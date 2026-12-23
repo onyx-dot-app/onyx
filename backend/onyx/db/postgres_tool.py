@@ -93,6 +93,16 @@ class PostgresToolQueryTimeoutError(Exception):
 class DocumentGroupBy(str, Enum):
     SOURCE = "source"
     OWNER = "owner"
+    DAY = "day"
+    WEEK = "week"
+    MONTH = "month"
+
+
+_DATE_GROUP_FORMATS: dict[DocumentGroupBy, tuple[str, str]] = {
+    DocumentGroupBy.DAY: ("day", "YYYY-MM-DD"),
+    DocumentGroupBy.WEEK: ("week", "YYYY-MM-DD"),
+    DocumentGroupBy.MONTH: ("month", "YYYY-MM"),
+}
 
 
 def _clamp_limit(limit: int) -> int:
@@ -922,11 +932,16 @@ def count_documents_grouped_for_tool(
     parent_hierarchy_node_id: list[int] | None = None,
     scope: DocumentScope | None = None,
 ) -> list[GroupCount]:
-    """Accessible-document counts grouped by source or owner, largest first.
+    """Accessible-document counts grouped by source, owner, or UTC update bucket.
 
-    Owner grouping unnests `primary_owners`: a document with several owners
-    counts once per owner, and documents with no recorded owner are absent —
-    so owner-group counts don't necessarily sum to the ungrouped total.
+    Source and owner groups sort largest first. Owner grouping unnests
+    `primary_owners`: a document with several owners counts once per owner,
+    and documents with no recorded owner are absent — so owner-group counts
+    don't necessarily sum to the ungrouped total.
+
+    Date buckets (`day`, `week`, `month`) truncate `doc_updated_at` in UTC
+    (ISO week starting Monday), exclude documents with no `doc_updated_at`,
+    and sort newest bucket first.
 
     Returns at most `POSTGRES_TOOL_MAX_LIMIT + 1` groups, so a caller can tell
     that the list was cut off.
@@ -937,6 +952,16 @@ def count_documents_grouped_for_tool(
             return select(
                 Connector.source.label("group_key"), _document_id_key()
             ).select_from(Document)
+        if group_by in _DATE_GROUP_FORMATS:
+            unit, fmt = _DATE_GROUP_FORMATS[group_by]
+            bucket = func.date_trunc(
+                unit, func.timezone("UTC", Document.doc_updated_at)
+            )
+            return (
+                select(func.to_char(bucket, fmt).label("group_key"), _document_id_key())
+                .select_from(Document)
+                .where(Document.doc_updated_at.isnot(None))
+            )
         # Implicit-lateral set-returning function: unnest may reference the
         # document row it's joined against.
         owner_tv = (
@@ -967,10 +992,15 @@ def count_documents_grouped_for_tool(
     if rows is None:
         return []
     count_col = func.count().label("count")
+    order = (
+        (rows.c.group_key.desc(),)
+        if group_by in _DATE_GROUP_FORMATS
+        else (count_col.desc(), rows.c.group_key.asc())
+    )
     stmt = (
         select(rows.c.group_key, count_col)
         .group_by(rows.c.group_key)
-        .order_by(count_col.desc(), rows.c.group_key.asc())
+        .order_by(*order)
         .limit(POSTGRES_TOOL_MAX_LIMIT + 1)
     )
 
