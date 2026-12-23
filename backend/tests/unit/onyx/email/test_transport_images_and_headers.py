@@ -115,6 +115,18 @@ def test_smtp_sends_a_copy_to_each_cc_address(smtp: MagicMock) -> None:
     ]
 
 
+def test_a_cc_on_a_different_domain_is_kept(smtp: MagicMock) -> None:
+    """faß.de and fass.de are different domains; casefold() would merge them."""
+    transport.send_email(
+        "bob@fass.de", "s", "<p>x</p>", "x", "from@example.com", cc=["bob@faß.de"]
+    )
+
+    assert smtp.send_message.call_args.kwargs["to_addrs"] == [
+        "bob@fass.de",
+        "bob@faß.de",
+    ]
+
+
 def test_a_cc_address_is_not_archived_twice(
     monkeypatch: pytest.MonkeyPatch, smtp: MagicMock
 ) -> None:

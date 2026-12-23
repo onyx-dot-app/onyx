@@ -145,11 +145,12 @@ def _provider() -> Callable[[OutgoingEmail], None]:
 def _distinct(addresses: Iterable[str], exclude: Iterable[str]) -> tuple[str, ...]:
     """``addresses`` in order, without repeats or the ``exclude`` ones, compared
     without case or surrounding spaces. SendGrid refuses an address that
-    appears twice across To, Cc and Bcc."""
-    seen = {address.strip().casefold() for address in exclude}
+    appears twice across To, Cc and Bcc. lower(), not casefold(), keeps faß.de
+    and fass.de apart."""
+    seen = {address.strip().lower() for address in exclude}
     distinct: list[str] = []
     for address in addresses:
-        key = address.strip().casefold()
+        key = address.strip().lower()
         if key and key not in seen:
             seen.add(key)
             distinct.append(address)
@@ -292,7 +293,7 @@ def send_with_smtp(email: OutgoingEmail) -> None:
     if email.recipient in refused:
         raise smtplib.SMTPRecipientsRefused({email.recipient: refused[email.recipient]})
     if refused:
-        logger.warning("The SMTP server refused %d copies of the email", len(refused))
+        logger.warning("The SMTP server refused %d of the copies", len(refused))
 
 
 def _get_ses_client() -> Any:
