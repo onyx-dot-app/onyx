@@ -174,8 +174,31 @@ describe("useUnsavedChangesGuard", () => {
 
     act(() => result.current.discardAndLeave());
     expect(go).toHaveBeenLastCalledWith(-1);
+    // The replayed Back reaches the router.
+    act(() => {
+      window.history.replaceState({ opalNavigationDepth: 1 }, "", "/before");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(router).toHaveBeenCalledTimes(1);
 
     unmount();
     window.removeEventListener("popstate", router);
+  });
+
+  it("undoes a guarded Back to the first entry, which has no depth", () => {
+    window.history.replaceState({ opalNavigationDepth: 1 }, "", "/page");
+    const pushState = jest.spyOn(window.history, "pushState");
+    const go = jest.spyOn(window.history, "go").mockImplementation(() => {});
+    const { unmount } = renderHook(() =>
+      useUnsavedChangesGuard({ isDirty: true })
+    );
+
+    act(() => {
+      window.history.replaceState(null, "", "/first");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(go).toHaveBeenLastCalledWith(1);
+    expect(pushState).not.toHaveBeenCalled();
+    unmount();
   });
 });

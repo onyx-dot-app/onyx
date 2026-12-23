@@ -640,3 +640,36 @@ test("a slow save from a closed edit session does not close a new one", async ()
   expect(screen.getByRole("button", { name: editCopy.save })).toBeVisible();
   expect(textarea).toHaveValue("Old instructions again");
 });
+
+test("a change made while a save runs keeps edit mode open", async () => {
+  mockSearch = "tab=instructions&edit=1";
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/agents/7?tab=instructions&edit=1"
+  );
+  const success = jest.spyOn(toast, "success");
+  let finishSave: (value: unknown) => void = () => undefined;
+  const fetchMock = mockEditor(
+    {},
+    () =>
+      new Promise((resolve) => {
+        finishSave = resolve;
+      })
+  );
+  render(<CustomizeAgentPage agentId={7} />);
+
+  const textarea = field<HTMLTextAreaElement>(
+    await shownTab(),
+    "textarea[name='instructions']"
+  );
+  await userEvent.type(textarea, " more");
+  await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
+  await waitFor(() => expect(saveCalls(fetchMock)).toHaveLength(1));
+  await userEvent.type(textarea, " again");
+  finishSave({ id: 7 });
+
+  await waitFor(() => expect(success).toHaveBeenCalledWith(editCopy.saved));
+  expect(screen.getByRole("button", { name: editCopy.save })).toBeVisible();
+  expect(textarea).toHaveValue("Old instructions more again");
+});

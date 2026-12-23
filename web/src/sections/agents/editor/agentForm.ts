@@ -9,6 +9,7 @@ import {
 } from "@/lib/constants";
 import { isDateInFuture } from "@/lib/dateUtils";
 import {
+  argumentOverrideError,
   draftFromLink,
   hasArgumentOverrideErrors,
   toIntegrationInput,
@@ -371,16 +372,12 @@ export function agentPatch(
   if (changed("knowledge_cutoff_date"))
     patch.search_start_date =
       values.knowledge_cutoff_date?.toISOString() ?? null;
-  if (changed("allow_delegation"))
-    patch.allow_delegation = values.allow_delegation;
-  // Onyx calls an agent by its description, so emptying it turns calls off,
-  // unless the user set that switch too.
-  else if (
-    changed("description") &&
-    values.description.trim() === "" &&
-    initial.allow_delegation
-  )
-    patch.allow_delegation = false;
+  // Onyx calls an agent by its description, so an agent without one cannot
+  // be called, whatever the switch holds.
+  const delegation =
+    values.description.trim() !== "" && values.allow_delegation;
+  if (delegation !== initial.allow_delegation)
+    patch.allow_delegation = delegation;
   if (changed("label_ids")) patch.label_ids = values.label_ids;
   return patch;
 }
@@ -409,7 +406,16 @@ export function createRequest(
     hierarchy_node_ids: knowledge ? values.hierarchy_node_ids : [],
     document_ids: knowledge ? values.document_ids : [],
     tool_ids: builtInToolIds(values, tools, vectorDbEnabled),
-    integrations: values.integrations.map(toIntegrationInput),
+    // An override that a restored draft holds but the short form cannot show
+    // goes only when it is valid, so it cannot block the create.
+    integrations: values.integrations
+      .map((draft) => ({
+        ...draft,
+        argument_overrides: draft.argument_overrides.filter(
+          (row) => argumentOverrideError(row) === null
+        ),
+      }))
+      .map(toIntegrationInput),
     label_ids: values.label_ids,
     is_public: false,
     users: [],

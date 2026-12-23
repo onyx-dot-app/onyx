@@ -134,8 +134,8 @@ export function listenForHistoryGuards(): () => void {
  * form has unsaved changes. The browser changes the URL before any handler
  * runs, so the guard stops the router's and the `subscribeUrl` listeners and
  * goes back to the page's entry. History stays as it was: the guard moves by
- * the entries' depths, and only when an entry has no depth does it add the
- * page's entry again. `ask` gets the function that makes the move. One guard
+ * the entries' depths (none counts as 0), and only when both have the same
+ * depth does it add the page's entry again. `ask` gets the function that makes the move. One guard
  * at a time. Returns the function that stops the guard.
  */
 export function guardHistoryMoves(ask: (move: () => void) => void): () => void {
@@ -152,8 +152,9 @@ export function guardHistoryMoves(ask: (move: () => void) => void): () => void {
       historyMoveUndone = false;
       return;
     }
-    const depth = entryDepth();
-    const steps = pageDepth !== null && depth !== null ? depth - pageDepth : 0;
+    // An entry without a depth is the first one of the tab, or one from
+    // before the app: depth 0, as for `clampedBack`.
+    const steps = (entryDepth() ?? 0) - (pageDepth ?? 0);
     if (steps !== 0) {
       historyMoveUndone = true;
       window.history.go(-steps);

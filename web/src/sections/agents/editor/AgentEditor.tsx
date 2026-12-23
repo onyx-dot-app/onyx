@@ -116,6 +116,7 @@ function AgentDraftState({
     useFormikContext<AgentFormValues>();
   const { uploading } = useFileStatus(values.user_file_ids);
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
   // A save that ends after its edit session closed, also after the user
   // opened edit mode again, must not close the new session.
   const [session] = useState(() => (sessionCount += 1));
@@ -172,10 +173,19 @@ function AgentDraftState({
     if (!reloaded) toast.warning(t("reloadFailed"));
     if (openSession !== session) return;
     setSaving(false);
+    // The values that this save sent; the effect below closes edit mode only
+    // when the user changed nothing while it ran.
+    setSaved(JSON.stringify(values));
+  }
+
+  useEffect(() => {
+    if (saved === null) return;
+    setSaved(null);
+    if (JSON.stringify(values) !== saved) return;
     // Edit mode closes, so its unsaved state goes with it.
     onDirtyChange(false);
     close();
-  }
+  }, [saved, values, onDirtyChange, close]);
 
   return (
     <>
