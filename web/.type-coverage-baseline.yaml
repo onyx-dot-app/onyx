@@ -37,7 +37,6 @@ packages:
   src/components/dev: 98.8
   src/components/errorPages: 100
   src/components/filters: 99.5
-  src/components/header: 100
   src/components/icons: 100
   src/components/oauth: 90.3
   src/components/search: 99.4
@@ -126,7 +125,6 @@ packages:
   src/refresh-components/cards: 93.3
   src/refresh-components/commandmenu: 100
   src/refresh-components/form: 98.5
-  src/refresh-components/inputs: 100
   src/refresh-components/messages: 100
   src/refresh-components/modals: 100
   src/refresh-components/popovers: 99.5
