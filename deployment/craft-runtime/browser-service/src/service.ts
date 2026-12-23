@@ -11,6 +11,7 @@ import type {
   BrowserContext,
   CDPSession,
   Dialog,
+  ElementHandle,
   FileChooser,
   Page,
 } from "playwright-core";
@@ -1131,13 +1132,25 @@ export class BrowserService {
     }
     if (!this.signedIn) return { signedIn: this.signedIn, origin };
     // What the call acts on, for the Auto Approve Model and the approval card: the page that
-    // a navigation goes to, else the tab's page and element.
-    const shown = (pageUrl: string) => BrowserPage.withoutDataPayload(pageUrl).slice(0, MAX_TAB_URL_CHARS);
+    // a navigation goes to, else the tab's page and element. Strip query strings and fragments
+    // so tokens or PII in an unapproved page's URL are not sent before approval.
+    const shown = (pageUrl: string) => {
+      const cleaned = BrowserPage.withoutDataPayload(pageUrl);
+      try {
+        const parsed = new URL(cleaned);
+        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+          return `${parsed.origin}${parsed.pathname}`.slice(0, MAX_TAB_URL_CHARS);
+        }
+      } catch {
+        return cleaned.replace(/[?#].*$/, "").slice(0, MAX_TAB_URL_CHARS);
+      }
+      return cleaned.slice(0, MAX_TAB_URL_CHARS);
+    };
     let page: { url: string; title: string | null } | null = null;
     if (url !== undefined) page = { url: shown(url), title: null };
     else if (entry !== null) page = { url: shown(entry.url), title: entry.title.slice(0, BrowserPage.TITLE_LIMIT) };
     else if (tab && history !== "back" && history !== "forward")
-      page = { url: this.tabJson(tab).url, title: this.tabJson(tab).title };
+      page = { url: shown(this.tabJson(tab).url), title: this.tabJson(tab).title };
     if (!tab || url !== undefined || history !== undefined) return { signedIn: this.signedIn, origin, page };
     return { signedIn: this.signedIn, origin, page, ...(await this.bindTargets(tab, params)) };
   }
@@ -1254,12 +1267,12 @@ export class BrowserService {
         try {
           message = await this.agentWrite(tab, gate, deadlineMs, async () => {
             await this.checkSite(gate, tab, deadlineMs);
-            await this.checkTarget(tab, params);
+            const bound = await this.checkTarget(tab, params);
             watch = params.observe && params.waitForText == null &&
               (params.action === "click" || (params.action === "press" && params.key === "Enter"))
               ? await BrowserPage.watchChange(tab.cdp, tab.targetId, remainingMs(deadlineMs)) : undefined;
             assertTimeLeft(deadlineMs);
-            return this.act(tab, params, deadlineMs);
+            return this.act(tab, params, deadlineMs, bound);
           });
           completed = true;
         } finally {
@@ -1570,30 +1583,41 @@ export class BrowserService {
   }
 
   /** An approved call acts only on the elements that its site check found. */
-  private async checkTarget(tab: Tab, params: Record<string, unknown>) {
+  private async checkTarget(
+    tab: Tab,
+    params: Record<string, unknown>,
+  ): Promise<{ readonly target?: ElementHandle; readonly dropTarget?: ElementHandle } | undefined> {
     const binding = optString(params, "binding");
-    if (binding === undefined) return;
+    if (binding === undefined) return undefined;
     const bound = tab.bindings.get(binding);
-    const inputs = [targetOf(params), dropTargetOf(params)].filter(hasTarget);
+    const primary = targetOf(params);
+    const drop = dropTargetOf(params);
+    const inputs = [primary, drop].filter(hasTarget);
     let same = bound !== undefined && bound.length === inputs.length;
     for (const [i, input] of inputs.entries()) {
       const found = bound?.[i];
       same = same && found != null && (await BrowserPage.isSameTarget(tab.page, tab.cdp, input, found));
     }
-    if (!same)
+    if (!same || bound === undefined)
       throw new OperationError(
         "stale_ref",
         "The element changed or was not found when this call was approved. Take a fresh snapshot and call again, so Onyx checks the element.",
       );
+    const handles = bound.map((each) => each!.handle);
+    return {
+      target: hasTarget(primary) ? handles[0] : undefined,
+      dropTarget: hasTarget(drop) ? handles.at(-1) : undefined,
+    };
   }
 
   private async act(
     tab: Tab,
     params: Record<string, unknown>,
     deadlineMs: number,
+    bound?: { readonly target?: ElementHandle; readonly dropTarget?: ElementHandle },
   ): Promise<string | undefined> {
     const action = optString(params, "action");
-    const target = targetOf(params);
+    const target: Target = { ...targetOf(params), handle: bound?.target };
     const timeoutMs = remainingMs(deadlineMs);
     const pointer = this.pointerFor(tab);
     switch (action) {
@@ -1646,7 +1670,7 @@ export class BrowserService {
         return `Selected: ${selected.join(", ")}`;
       }
       case "drag": {
-        const dropTarget = dropTargetOf(params);
+        const dropTarget: Target = { ...dropTargetOf(params), handle: bound?.dropTarget };
         if (!hasTarget(target) || !hasTarget(dropTarget))
           throw invalid("drag needs ref or selector, and targetRef.");
         await BrowserPage.drag(tab.page, { source: target, target: dropTarget, timeoutMs }, pointer);
