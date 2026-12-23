@@ -375,7 +375,7 @@ export const ADMIN_ROUTES = {
     visibleWhen: null,
   },
   SECURITY_HARDENING: {
-    path: "/admin/security",
+    path: "/admin/security-and-hardening",
     icon: SvgShield,
     title: "Security & Hardening",
     sidebarLabel: "Security & Hardening",

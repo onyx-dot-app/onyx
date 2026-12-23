@@ -1,5 +1,5 @@
 /**
- * Page Object Model for the Security & Hardening admin page (/admin/security).
+ * Page Object Model for the Security & Hardening admin page (/admin/security-and-hardening).
  *
  * Encapsulates the toggle rows (each rendered as an Opal <Switch> inside an
  * InputHorizontal <label>) and the save request so specs stay declarative and
@@ -32,7 +32,7 @@ export class AdminSecurityPage {
 
   /** Navigate to the page and wait for it to finish loading. */
   async goto(): Promise<void> {
-    await this.page.goto("/admin/security");
+    await this.page.goto("/admin/security-and-hardening");
     await this.waitForLoaded();
   }
 

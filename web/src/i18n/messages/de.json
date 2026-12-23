@@ -8046,7 +8046,7 @@
         "deleteProvider": {
           "title": "*{name}* löschen",
           "description": "Möchten Sie diesen Anbieter wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
-          "renamedUsers": "{count, plural, one {# davon wurde umbenannt.} other {# davon wurden umbenannt.}} Damit sich umbenannte Benutzer über einen anderen Anbieter anmelden können, aktivieren Sie **Umbenannte Konten nach dem Löschen eines Anbieters übernehmen** unter [Sicherheit & Härtung](/admin/security). Deaktivieren Sie die Einstellung, wenn alle umgezogen sind.",
+          "renamedUsers": "{count, plural, one {# davon wurde umbenannt.} other {# davon wurden umbenannt.}} Damit sich umbenannte Benutzer über einen anderen Anbieter anmelden können, aktivieren Sie **Umbenannte Konten nach dem Löschen eines Anbieters übernehmen** unter [Sicherheit & Härtung](/admin/security-and-hardening). Deaktivieren Sie die Einstellung, wenn alle umgezogen sind.",
           "submit": {
             "label": "Löschen"
           }
@@ -8239,7 +8239,7 @@
       "search": {
         "item": "Anbieter"
       },
-      "lastSignInTooltip": "Die Passwortanmeldung ist deaktiviert, und dies ist der einzige aktivierte Anbieter. Aktivieren Sie zuerst die Passwortanmeldung unter [Sicherheit & Härtung](/admin/security).",
+      "lastSignInTooltip": "Die Passwortanmeldung ist deaktiviert, und dies ist der einzige aktivierte Anbieter. Aktivieren Sie zuerst die Passwortanmeldung unter [Sicherheit & Härtung](/admin/security-and-hardening).",
       "testProvider": {
         "tooltip": "Anmeldung testen",
         "disabledTooltip": "Aktivieren Sie diesen Anbieter, um die Anmeldung zu testen."

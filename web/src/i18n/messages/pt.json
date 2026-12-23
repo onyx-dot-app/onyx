@@ -8046,7 +8046,7 @@
         "deleteProvider": {
           "title": "Excluir *{name}*",
           "description": "Tem certeza de que deseja excluir este provedor? Esta ação não pode ser desfeita.",
-          "renamedUsers": "{count, plural, one {# deles foi renomeado.} other {# deles foram renomeados.}} Para que os usuários renomeados entrem por outro provedor, ative **Reivindicar contas renomeadas após excluir um provedor** em [Segurança e proteção](/admin/security). Desative quando eles terminarem.",
+          "renamedUsers": "{count, plural, one {# deles foi renomeado.} other {# deles foram renomeados.}} Para que os usuários renomeados entrem por outro provedor, ative **Reivindicar contas renomeadas após excluir um provedor** em [Segurança e proteção](/admin/security-and-hardening). Desative quando eles terminarem.",
           "submit": {
             "label": "Excluir"
           }
@@ -8239,7 +8239,7 @@
       "search": {
         "item": "provedores"
       },
-      "lastSignInTooltip": "O login por senha está desativado e este é o único provedor ativado. Ative primeiro o login por senha em [Segurança e proteção](/admin/security).",
+      "lastSignInTooltip": "O login por senha está desativado e este é o único provedor ativado. Ative primeiro o login por senha em [Segurança e proteção](/admin/security-and-hardening).",
       "testProvider": {
         "tooltip": "Testar login",
         "disabledTooltip": "Ative este provedor para testar o login."

@@ -8046,7 +8046,7 @@
         "deleteProvider": {
           "title": "Eliminar *{name}*",
           "description": "¿Seguro que quieres eliminar este proveedor? Esta acción no se puede deshacer.",
-          "renamedUsers": "{count, plural, one {# de ellos fue renombrado.} other {# de ellos fueron renombrados.}} Para que los usuarios renombrados inicien sesión con otro proveedor, activa **Reclamar cuentas renombradas tras eliminar un proveedor** en [Seguridad y protección](/admin/security). Desactívalo cuando hayan terminado.",
+          "renamedUsers": "{count, plural, one {# de ellos fue renombrado.} other {# de ellos fueron renombrados.}} Para que los usuarios renombrados inicien sesión con otro proveedor, activa **Reclamar cuentas renombradas tras eliminar un proveedor** en [Seguridad y protección](/admin/security-and-hardening). Desactívalo cuando hayan terminado.",
           "submit": {
             "label": "Eliminar"
           }
@@ -8239,7 +8239,7 @@
       "search": {
         "item": "proveedores"
       },
-      "lastSignInTooltip": "El inicio de sesión con contraseña está desactivado y este es el único proveedor habilitado. Activa primero el inicio de sesión con contraseña en [Seguridad y protección](/admin/security).",
+      "lastSignInTooltip": "El inicio de sesión con contraseña está desactivado y este es el único proveedor habilitado. Activa primero el inicio de sesión con contraseña en [Seguridad y protección](/admin/security-and-hardening).",
       "testProvider": {
         "tooltip": "Probar inicio de sesión",
         "disabledTooltip": "Activa este proveedor para probar su inicio de sesión."

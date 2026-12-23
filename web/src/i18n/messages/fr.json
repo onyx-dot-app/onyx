@@ -8046,7 +8046,7 @@
         "deleteProvider": {
           "title": "Supprimer *{name}*",
           "description": "Voulez-vous vraiment supprimer ce fournisseur ? Cette action est irréversible.",
-          "renamedUsers": "{count, plural, one {# d'entre eux a été renommé.} other {# d'entre eux ont été renommés.}} Pour que les utilisateurs renommés se connectent via un autre fournisseur, activez **Réclamer les comptes renommés après la suppression d'un fournisseur** dans [Sécurité et renforcement](/admin/security). Désactivez-le une fois qu'ils ont terminé.",
+          "renamedUsers": "{count, plural, one {# d'entre eux a été renommé.} other {# d'entre eux ont été renommés.}} Pour que les utilisateurs renommés se connectent via un autre fournisseur, activez **Réclamer les comptes renommés après la suppression d'un fournisseur** dans [Sécurité et renforcement](/admin/security-and-hardening). Désactivez-le une fois qu'ils ont terminé.",
           "submit": {
             "label": "Supprimer"
           }
@@ -8239,7 +8239,7 @@
       "search": {
         "item": "fournisseurs"
       },
-      "lastSignInTooltip": "La connexion par mot de passe est désactivée et ce fournisseur est le seul activé. Activez d'abord la connexion par mot de passe dans [Sécurité et renforcement](/admin/security).",
+      "lastSignInTooltip": "La connexion par mot de passe est désactivée et ce fournisseur est le seul activé. Activez d'abord la connexion par mot de passe dans [Sécurité et renforcement](/admin/security-and-hardening).",
       "testProvider": {
         "tooltip": "Tester la connexion",
         "disabledTooltip": "Activez ce fournisseur pour tester sa connexion."

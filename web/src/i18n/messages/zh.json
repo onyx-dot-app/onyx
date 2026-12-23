@@ -8046,7 +8046,7 @@
         "deleteProvider": {
           "title": "删除 *{name}*",
           "description": "确定要删除此提供商吗？此操作无法撤销。",
-          "renamedUsers": "{count, plural, other {其中 # 位用户已改名。}}要让已改名的用户通过其他提供商登录，请在[安全与加固](/admin/security)中开启“提供商删除后接管已改名的账户”。迁移完成后请将其关闭。",
+          "renamedUsers": "{count, plural, other {其中 # 位用户已改名。}}要让已改名的用户通过其他提供商登录，请在[安全与加固](/admin/security-and-hardening)中开启“提供商删除后接管已改名的账户”。迁移完成后请将其关闭。",
           "submit": {
             "label": "删除"
           }
@@ -8239,7 +8239,7 @@
       "search": {
         "item": "提供商"
       },
-      "lastSignInTooltip": "密码登录已关闭，且这是唯一启用的提供商。请先在[安全与加固](/admin/security)中开启密码登录。",
+      "lastSignInTooltip": "密码登录已关闭，且这是唯一启用的提供商。请先在[安全与加固](/admin/security-and-hardening)中开启密码登录。",
       "testProvider": {
         "tooltip": "测试登录",
         "disabledTooltip": "开启此提供商后才能测试登录。"

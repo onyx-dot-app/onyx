@@ -183,6 +183,11 @@ const nextConfig = {
       // hardcoded URLs that still reference the old /assistants paths.
       // TODO: Remove these redirects in v4.0 — https://linear.app/onyx-app/issue/ENG-3771
       {
+        source: "/admin/security",
+        destination: "/admin/security-and-hardening",
+        permanent: true,
+      },
+      {
         source: "/admin/assistants",
         destination: "/admin/agents",
         permanent: true,
