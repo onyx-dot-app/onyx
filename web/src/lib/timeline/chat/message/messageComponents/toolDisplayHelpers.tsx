@@ -2,7 +2,6 @@ import type { useTranslations } from "next-intl";
 import { Packet, PacketType } from "@/app/app/services/streamingModels";
 import { isGroupEndPacket } from "@/lib/timeline/chat/packetHelpers";
 import { isDisplayPacket, isToolPacket } from "@/app/app/services/packetUtils";
-import { SvgXCircle } from "@opal/icons";
 
 /**
  * Check if a packet group contains an ERROR packet (tool failed)
@@ -17,13 +16,6 @@ export function hasToolError(packets: Packet[]): boolean {
  */
 export function isToolComplete(packets: Packet[]): boolean {
   return packets.some(isGroupEndPacket);
-}
-
-/**
- * Get an error icon for failed tools
- */
-export function getToolErrorIcon(): React.ReactNode {
-  return <SvgXCircle className="w-3.5 h-3.5 text-error" />;
 }
 
 export function getToolKey(turn_index: number, tab_index: number = 0): string {

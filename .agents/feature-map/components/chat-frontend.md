@@ -1930,12 +1930,7 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     `ChatSendRejectedError`, or the usage-limit packet). It rejects only for a
     5xx, 408 or network failure before the ID line; after that only a
     `recovery` settlement can return to `input`.
-14. `group-packets-false-lead` **False lead:
-    `app/app/services/packetUtils.ts:groupPacketsByTurnIndex` has no
-    production caller.** Grouping happens in `processPackets`
-    ([[#packet-list-append-only]]).
-
-15. `scroll-follow-intent` **The user's input sets the scroll mode; layout keeps it.**
+14. `scroll-follow-intent` **The user's input sets the scroll mode; layout keeps it.**
     `lib/chatScroll/components/ChatScrollContainer.tsx` attaches one
     `lib/chatScroll/scrollController.ts` per session. The controller owns
     three modes. In `following`, it keeps the view at the end as content

@@ -82,8 +82,6 @@ export interface ChatSearchResponse {
   next_page: number | null;
 }
 
-export const BUFFER_COUNT = 35;
-
 export type CitationMap = { [citation_num: number]: string };
 
 export enum ChatFileType {
@@ -93,14 +91,6 @@ export enum ChatFileType {
   TABULAR = "tabular",
   USER_KNOWLEDGE = "user_knowledge",
 }
-
-export const isTextFile = (fileType: ChatFileType) =>
-  [
-    ChatFileType.PLAIN_TEXT,
-    ChatFileType.TABULAR,
-    ChatFileType.USER_KNOWLEDGE,
-    ChatFileType.DOCUMENT,
-  ].includes(fileType);
 
 export interface FileDescriptor {
   id: string;

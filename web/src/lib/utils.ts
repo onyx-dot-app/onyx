@@ -104,21 +104,6 @@ export function sharedValue<T>(values: readonly T[]): T | undefined {
   return values.every((value) => value === values[0]) ? values[0] : undefined;
 }
 
-export function isSubset(parent: string[], child: string[]): boolean {
-  const parentSet = new Set(parent);
-  return Array.from(new Set(child)).every((item) => parentSet.has(item));
-}
-
-export function trinaryLogic<T>(
-  a: boolean | undefined,
-  b: boolean,
-  ifTrue: T,
-  ifFalse: T
-): T {
-  const condition = a !== undefined ? a : b;
-  return condition ? ifTrue : ifFalse;
-}
-
 // A convenience function to prevent propagation of click events to items higher up in the DOM tree.
 //
 // # Note:
