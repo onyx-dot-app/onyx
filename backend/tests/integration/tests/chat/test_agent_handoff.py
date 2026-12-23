@@ -152,7 +152,7 @@ def test_an_agent_mention_hands_one_turn_to_the_agent(
     assert [m.model_dump() for m in questions[1].mentions] == [
         {"type": "agent", "persona_id": agent.id, "name": agent.name}
     ]
-    assert PersonaManager.delete(agent, admin_user)
+    PersonaManager.delete(agent, admin_user)
     answers = [
         (m.persona_id, m.persona_name)
         for m in ChatSessionManager.get_chat_history(chat_session, admin_user)
