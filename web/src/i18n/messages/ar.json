@@ -8118,7 +8118,8 @@
             "optionalDescription": "لا يمكن تسجيل الدخول عبر هذا الموفر إلا لعناوين البريد ضمن هذه النطاقات. موصى به، لكن يمكنك تركه فارغًا للسماح للجميع.",
             "placeholder": "أضف نطاقًا (مثل onyx.app)",
             "title": "نطاقات البريد المسموح بها",
-            "recommendedSuffix": "(موصى به)"
+            "recommendedSuffix": "(موصى به)",
+            "invalid": "أدخل نطاق بريد إلكتروني صالحًا، مثل onyx.app"
           },
           "header": {
             "createDescription": "أضف موفر SSO لتسجيل الدخول.",

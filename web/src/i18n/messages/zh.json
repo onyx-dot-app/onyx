@@ -8118,7 +8118,8 @@
             "optionalDescription": "只有这些域名下的邮箱才能通过此提供商登录。建议填写，也可以留空以允许任何域名。",
             "placeholder": "添加域名（例如 onyx.app）",
             "title": "允许的邮箱域名",
-            "recommendedSuffix": "（推荐）"
+            "recommendedSuffix": "（推荐）",
+            "invalid": "请输入有效的邮箱域名，例如 onyx.app"
           },
           "header": {
             "createDescription": "添加用于登录的 SSO 提供商。",

@@ -8118,7 +8118,8 @@
             "optionalDescription": "Nur E-Mail-Adressen dieser Domains dürfen sich über diesen Anbieter anmelden. Empfohlen, aber Sie können das Feld leer lassen, um alle zuzulassen.",
             "placeholder": "Domain hinzufügen (z. B. onyx.app)",
             "title": "Zugelassene E-Mail-Domains",
-            "recommendedSuffix": "(Empfohlen)"
+            "recommendedSuffix": "(Empfohlen)",
+            "invalid": "Geben Sie eine gültige E-Mail-Domain ein, z. B. onyx.app"
           },
           "header": {
             "createDescription": "Fügen Sie einen SSO-Anbieter für die Anmeldung hinzu.",

@@ -41,6 +41,7 @@ import SSODomainVerification from "@/sections/modals/sso/SSODomainVerification";
 import {
   CONFIG_FIELDS_BY_TYPE,
   CREATABLE_SSO_PROVIDER_TYPES,
+  isValidEmailDomain,
   SSO_PROVIDER_DETAILS,
   type SSOConfigField,
   type SSOTranslate,
@@ -193,25 +194,45 @@ interface TagListFieldProps {
   placeholder?: string;
   // Applied to each entry before dedupe/store (trim always runs first).
   transform?: (value: string) => string;
+  // An entry that fails this becomes an error tag. It stays in this field
+  // and never reaches the form value, with `invalidMessage` under the field.
+  validate?: (value: string) => boolean;
+  invalidMessage?: string;
 }
 
 // Formik-bound Opal InputTypeInTag for string[] values. Always writes an array, so
 // clearing every tag stores [] rather than leaving the previous value.
-function TagListField({ name, placeholder, transform }: TagListFieldProps) {
+function TagListField({
+  name,
+  placeholder,
+  transform,
+  validate,
+  invalidMessage,
+}: TagListFieldProps) {
   const [field, meta, helpers] = useField<string[]>(name);
   const [input, setInput] = useState("");
+  const [rejected, setRejected] = useState<string[]>([]);
   const values = field.value ?? [];
-  const tags: TagItem[] = values.map((value) => ({ id: value, label: value }));
+  const tags: TagItem[] = [
+    ...values.map((value) => ({ id: value, label: value })),
+    ...rejected.map((value) => ({ id: value, label: value, error: true })),
+  ];
   return (
     <>
       <InputTypeInTag
         tags={tags}
         onRemoveTag={(id) => {
+          if (rejected.includes(id)) {
+            setRejected(rejected.filter((value) => value !== id));
+            return;
+          }
           void helpers.setValue(values.filter((value) => value !== id));
         }}
         onAdd={(value) => {
           const entry = transform ? transform(value.trim()) : value.trim();
-          if (entry && !values.includes(entry)) {
+          if (entry && validate && !validate(entry)) {
+            if (!rejected.includes(entry)) setRejected([...rejected, entry]);
+          } else if (entry && !values.includes(entry)) {
             void helpers.setValue([...values, entry]);
           }
           setInput("");
@@ -222,6 +243,9 @@ function TagListField({ name, placeholder, transform }: TagListFieldProps) {
       />
       {typeof meta.error === "string" && (
         <InputErrorText>{meta.error}</InputErrorText>
+      )}
+      {rejected.length > 0 && invalidMessage && (
+        <InputErrorText>{invalidMessage}</InputErrorText>
       )}
     </>
   );
@@ -566,6 +590,10 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
                             "modals.provider.emailDomainsField.placeholder"
                           )}
                           transform={(value) => value.toLowerCase()}
+                          validate={isValidEmailDomain}
+                          invalidMessage={t(
+                            "modals.provider.emailDomainsField.invalid"
+                          )}
                         />
                       </InputVertical>
 

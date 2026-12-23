@@ -8118,7 +8118,8 @@
             "optionalDescription": "Only emails in these domains may sign in through this provider. Recommended, but you can leave it empty to allow any.",
             "placeholder": "Add a domain (e.g. onyx.app)",
             "title": "Allowed Email Domains",
-            "recommendedSuffix": "(Recommended)"
+            "recommendedSuffix": "(Recommended)",
+            "invalid": "Enter a valid email domain, such as onyx.app"
           },
           "header": {
             "createDescription": "Add an SSO provider for sign-in.",

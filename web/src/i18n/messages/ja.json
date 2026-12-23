@@ -8118,7 +8118,8 @@
             "optionalDescription": "これらのドメインのメールアドレスのみ、このプロバイダーでサインインできます。設定を推奨しますが、空のままにするとすべてのドメインを許可します。",
             "placeholder": "ドメインを追加(例: onyx.app)",
             "title": "許可するメールドメイン",
-            "recommendedSuffix": "(推奨)"
+            "recommendedSuffix": "(推奨)",
+            "invalid": "onyx.app のような有効なメールドメインを入力してください"
           },
           "header": {
             "createDescription": "サインイン用の SSO プロバイダーを追加します。",

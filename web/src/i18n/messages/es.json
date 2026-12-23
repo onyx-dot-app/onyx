@@ -8118,7 +8118,8 @@
             "optionalDescription": "Solo los correos de estos dominios pueden iniciar sesión con este proveedor. Se recomienda, pero puedes dejarlo vacío para permitir cualquiera.",
             "placeholder": "Añade un dominio (p. ej., onyx.app)",
             "title": "Dominios de correo permitidos",
-            "recommendedSuffix": "(Recomendado)"
+            "recommendedSuffix": "(Recomendado)",
+            "invalid": "Introduzca un dominio de correo válido, como onyx.app"
           },
           "header": {
             "createDescription": "Añade un proveedor de SSO para el inicio de sesión.",
