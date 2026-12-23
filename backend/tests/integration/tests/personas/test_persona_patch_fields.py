@@ -230,13 +230,18 @@ def test_a_rename_keeps_a_stored_null_prompt(
         assert stored.task_prompt is None
 
 
-def test_only_the_model_and_cutoff_take_null(
+def test_only_the_model_cutoff_and_starters_take_null(
     reset: None,  # noqa: ARG001
     admin_user: DATestUser,
 ) -> None:
     persona = PersonaManager.create(
         user_performing_action=admin_user, system_prompt="Old instructions"
     )
+    client.patch(
+        f"{API_SERVER_URL}/persona/{persona.id}/fields",
+        json={"starter_messages": [{"name": "Hi", "message": "Hi"}]},
+        headers=admin_user.headers,
+    ).raise_for_status()
     for field in ("name", "system_prompt", "tool_ids", "allow_delegation"):
         response = client.patch(
             f"{API_SERVER_URL}/persona/{persona.id}/fields",
@@ -244,12 +249,15 @@ def test_only_the_model_and_cutoff_take_null(
             headers=admin_user.headers,
         )
         assert response.status_code == 422, (field, response.text)
+    # Removing the last conversation starter sends null, which clears them.
     client.patch(
         f"{API_SERVER_URL}/persona/{persona.id}/fields",
-        json={"search_start_date": None},
+        json={"search_start_date": None, "starter_messages": None},
         headers=admin_user.headers,
     ).raise_for_status()
-    assert _agent(persona.id, admin_user)["system_prompt"] == "Old instructions"
+    stored = _agent(persona.id, admin_user)
+    assert stored["system_prompt"] == "Old instructions"
+    assert not stored["starter_messages"]
 
 
 def test_a_mixed_save_that_fails_saves_nothing(

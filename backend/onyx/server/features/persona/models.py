@@ -213,8 +213,9 @@ class PersonaUpsertRequest(BaseModel):
 class PersonaPatchRequest(BaseModel):
     """A change to some fields of an agent. A field that the request does not
     send keeps its stored value, also one that the sender cannot read, such
-    as a model the sender cannot use. Only the model and the knowledge cutoff
-    date can be sent as null, which clears them."""
+    as a model the sender cannot use. Only the model, the knowledge cutoff
+    date and the conversation starters can be sent as null, which clears
+    them."""
 
     name: str | None = None
     description: str | None = None
@@ -249,7 +250,7 @@ class PersonaPatchRequest(BaseModel):
 
 
 _CLEARABLE_PATCH_FIELDS = frozenset(
-    {"default_model_configuration_id", "search_start_date"}
+    {"default_model_configuration_id", "search_start_date", "starter_messages"}
 )
 
 

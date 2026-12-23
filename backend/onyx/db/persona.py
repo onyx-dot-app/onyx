@@ -1545,12 +1545,10 @@ def _mark_files_need_persona_sync(
     )
 
 
-def lock_persona_integration_links__no_commit(
-    persona_id: int, db_session: Session
-) -> None:
-    """Serializes the writes of the persona__integration rows of one agent,
-    until the transaction ends. Read the stored links after this, so a write
-    does not put back links that another save changed."""
+def lock_persona_for_save__no_commit(persona_id: int, db_session: Session) -> None:
+    """Serializes the saves of one agent until the transaction ends, also its
+    persona__integration rows. Read the stored values after this, so a save
+    does not put back values that another save changed."""
     db_session.execute(
         select(Persona.id)
         .where(Persona.id == persona_id)
@@ -1630,7 +1628,7 @@ def upsert_persona(
     if existing_persona is not None and (
         integration_links is not None or tool_ids is not None
     ):
-        lock_persona_integration_links__no_commit(existing_persona.id, db_session)
+        lock_persona_for_save__no_commit(existing_persona.id, db_session)
 
     # Built-in tools stay on persona__tool. An old custom or MCP tool id adds
     # its integration; old rows of those tools stay as they are.

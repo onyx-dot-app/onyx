@@ -137,4 +137,36 @@ describe("useUnsavedChangesGuard", () => {
     unmount();
     window.removeEventListener("popstate", router);
   });
+
+  it("undoes a guarded Back by its depth, so history keeps its entries", () => {
+    window.history.replaceState({ opalNavigationDepth: 2 }, "", "/page");
+    const router = jest.fn();
+    window.addEventListener("popstate", router);
+    const pushState = jest.spyOn(window.history, "pushState");
+    const go = jest.spyOn(window.history, "go").mockImplementation(() => {});
+    const { result, unmount } = renderHook(() =>
+      useUnsavedChangesGuard({ isDirty: true })
+    );
+
+    // Back to the entry at depth 1: the browser changes the entry first.
+    act(() => {
+      window.history.replaceState({ opalNavigationDepth: 1 }, "", "/before");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(router).not.toHaveBeenCalled();
+    expect(go).toHaveBeenLastCalledWith(1);
+    expect(pushState).not.toHaveBeenCalled();
+    // The undo's own popstate stays quiet.
+    act(() => {
+      window.history.replaceState({ opalNavigationDepth: 2 }, "", "/page");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(router).not.toHaveBeenCalled();
+
+    act(() => result.current.discardAndLeave());
+    expect(go).toHaveBeenLastCalledWith(-1);
+
+    unmount();
+    window.removeEventListener("popstate", router);
+  });
 });

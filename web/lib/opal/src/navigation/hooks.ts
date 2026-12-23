@@ -108,6 +108,8 @@ export function subscribeUrl(listener: () => void): () => void {
 // guard's own: the page renders again before the move's popstate arrives, and
 // a new guard replaces the one that allowed the move.
 let historyMoveAllowed = false;
+// Set while the guard undoes a move, so the popstate of that undo is quiet.
+let historyMoveUndone = false;
 let historyGuard: ((event: PopStateEvent) => void) | null = null;
 
 // Window listeners run in the order they were added, and the router adds its
@@ -116,7 +118,7 @@ let historyGuard: ((event: PopStateEvent) => void) | null = null;
 if (typeof window !== "undefined") {
   window.addEventListener("popstate", (event) => {
     if (historyGuard) historyGuard(event);
-    else historyMoveAllowed = false;
+    else historyMoveAllowed = historyMoveUndone = false;
   });
 }
 
@@ -124,18 +126,36 @@ if (typeof window !== "undefined") {
  * Holds Back and Forward on this page while `ask` decides, such as while a
  * form has unsaved changes. The browser changes the URL before any handler
  * runs, so the guard stops the router's and the `subscribeUrl` listeners and
- * puts the page's entry back. `ask` gets the function that makes the move.
- * One guard at a time. Returns the function that stops the guard.
+ * goes back to the page's entry. History stays as it was: the guard moves by
+ * the entries' depths, and only when an entry has no depth does it add the
+ * page's entry again. `ask` gets the function that makes the move. One guard
+ * at a time. Returns the function that stops the guard.
  */
 export function guardHistoryMoves(ask: (move: () => void) => void): () => void {
   const pageUrl = window.location.href;
   const pageState: unknown = window.history.state;
+  const pageDepth = entryDepth();
   function guard(event: PopStateEvent) {
     if (historyMoveAllowed) {
       historyMoveAllowed = false;
       return;
     }
     event.stopImmediatePropagation();
+    if (historyMoveUndone) {
+      historyMoveUndone = false;
+      return;
+    }
+    const depth = entryDepth();
+    const steps = pageDepth !== null && depth !== null ? depth - pageDepth : 0;
+    if (steps !== 0) {
+      historyMoveUndone = true;
+      window.history.go(-steps);
+      ask(() => {
+        historyMoveAllowed = true;
+        window.history.go(steps);
+      });
+      return;
+    }
     window.history.pushState(pageState, "", pageUrl);
     ask(() => {
       historyMoveAllowed = true;
@@ -290,13 +310,19 @@ type QueryRequestRunner = (request: () => void) => void;
 // site) has none and counts as 0, so `clampedBack` never leaves the app.
 const DEPTH_KEY = "opalNavigationDepth";
 
-function currentDepth(): number {
+/** The depth of the current history entry, or null when it has none. In a
+ * popstate handler, that is the entry that the user went to. */
+function entryDepth(): number | null {
   const state: unknown = window.history.state;
   if (typeof state !== "object" || state === null || !(DEPTH_KEY in state)) {
-    return 0;
+    return null;
   }
   const depth = state[DEPTH_KEY];
-  return typeof depth === "number" ? depth : 0;
+  return typeof depth === "number" ? depth : null;
+}
+
+function currentDepth(): number {
+  return entryDepth() ?? 0;
 }
 
 // Next writes its own history state when it commits a navigation, which drops

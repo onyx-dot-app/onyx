@@ -55,8 +55,8 @@ from onyx.db.persona import (
     get_persona_snapshots_paginated,
     get_personas_by_ids,
     is_persona_editable_by_user,
+    lock_persona_for_save__no_commit,
     lock_persona_for_share__no_commit,
-    lock_persona_integration_links__no_commit,
     mark_persona_as_deleted,
     mark_persona_as_not_deleted,
     mark_persona_user_files_for_sync,
@@ -651,9 +651,12 @@ def patch_persona_fields(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> FullPersonaSnapshot:
-    """Change only the fields that the request sends. The agent page saves
-    each tab this way, so a save never writes back a field that the editor
-    cannot read."""
+    """Change only the fields that the request sends, in one transaction. The
+    agent page's edit mode saves this way, so a save never writes back a field
+    that the editor cannot read."""
+    # The stored values fill the unsent fields, so they are read under the
+    # lock that the save holds; a save in between cannot be written back over.
+    lock_persona_for_save__no_commit(persona_id, db_session)
     persona = fetch_persona_by_id_for_user(
         db_session=db_session, persona_id=persona_id, user=user, get_editable=True
     )
@@ -678,7 +681,6 @@ def patch_persona_fields(
     # integrations that have an OpenAPI or an old MCP tool, so the stored
     # links go with them.
     if "tool_ids" in sent and "integrations" not in sent:
-        lock_persona_integration_links__no_commit(persona_id, db_session)
         stored["integrations"] = [
             PersonaIntegrationLink(
                 integration_id=integration_id, action_settings=settings
