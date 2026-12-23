@@ -269,7 +269,8 @@ class StorelessAutoApprovals(ToolApprovals):
     ) -> ToolResult | ToolProgress | None:
         tool, scope = gated_tool(tool)
         call = nested_call or tool_call
-        details = tool.approval_details(call.arguments, run_id=run.id, call_id=call.id)
+        # With the reason of a PreToolUse hook that asked about the call.
+        details = tool.call_approval_details(run.id, call.id, call.arguments)
         if details is None:
             return None
         if not scope.auto or details.ask_reason is not None:

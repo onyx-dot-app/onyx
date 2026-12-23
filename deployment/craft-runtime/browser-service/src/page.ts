@@ -119,7 +119,10 @@ export const targetLabel = async (page: Page, input: Target): Promise<string | n
   const own = /^- [\w-]+(?: "(?:[^"\\]|\\.)*")?/.exec(lines[0] ?? "")?.[0];
   if (own === undefined) return null;
   const url = lines.find((line) => /^ {2}- \/url: /.test(line));
-  return (url === undefined ? own : `${own}\n${url}`).slice(0, TARGET_LABEL_CHARS);
+  // As a snapshot does: no data: payloads, and no value of a masked field, also not in a name.
+  const label = withoutTreeDataPayloads(url === undefined ? own : `${own}\n${url}`);
+  const dotted = dottedPattern((await page.evaluate(DOTTED_SCRIPT)) as Array<string>);
+  return (dotted ? label.replace(dotted, MASKED_VALUE) : label).slice(0, TARGET_LABEL_CHARS);
 };
 
 export type PointerReporter = (point: Point, phase: "move" | "click") => Promise<void>;

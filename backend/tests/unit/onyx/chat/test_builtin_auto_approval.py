@@ -15,6 +15,7 @@ from onyx.tools.models import (
     ToolApprovalScope,
     ToolOptions,
 )
+from onyx.tools.plugin_hooks import ToolPreToolUse
 from onyx.tools.tool_implementations.sandbox.browser_tools import (
     BrowserActTool,
     BrowserBackend,
@@ -60,7 +61,6 @@ class _HookAsks(BrowserBackend):
         return ToolApprovalDetails(
             display_name="Sandbox browser actions on a.example",
             builtin_action="onyx:browser.site:https://a.example",
-            ask_reason="A hook wants the user to confirm.",
         )
 
 
@@ -77,6 +77,9 @@ def test_a_hooks_ask_is_never_auto_approved(monkeypatch: pytest.MonkeyPatch) -> 
         tool_options=ToolOptions(approval_mode=ChatApprovalMode.AUTO),
     )
     tool = BrowserActTool(_HookAsks())
+    hook = MagicMock(spec=ToolPreToolUse)
+    hook.ask_reason.return_value = "A hook wants the user to confirm."
+    tool.pre_tool_use = hook
     call = ToolCall(id="c1", name=tool.name, arguments={"action": "click", "ref": "e1"})
     run = MagicMock(id="run")
 

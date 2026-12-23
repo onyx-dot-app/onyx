@@ -1110,41 +1110,41 @@ export class BrowserService {
     const history = optString(params, "history");
     const id = optString(params, "tab") ?? chat.current;
     const tab = id === null ? undefined : chat.tabs.get(id);
+    // One history read gives both the origin and the page of back or forward.
+    let entry: { url: string; title: string } | null = null;
     let origin: string | null = null;
     try {
       if (url !== undefined) origin = originOf(normalizeUrl(url));
-      else if (tab && (history === "back" || history === "forward"))
-        origin = await this.destinationOrigin(tab, { history });
-      else if (tab) origin = await this.siteOf(tab);
+      else if (tab && (history === "back" || history === "forward")) {
+        entry = await this.historyEntry(tab, history);
+        origin = entry === null ? null : originOf(entry.url);
+      } else if (tab) origin = await this.siteOf(tab);
     } catch {
       // The call that follows reports the bad URL or the closed tab.
     }
     if (!this.signedIn) return { signedIn: this.signedIn, origin };
     // What the call acts on, for the Auto Approve Model and the approval card: the page that
     // a navigation goes to, else the tab's page and element.
+    const shown = (pageUrl: string) => BrowserPage.withoutDataPayload(pageUrl).slice(0, MAX_TAB_URL_CHARS);
     let page: { url: string; title: string | null } | null = null;
-    if (url !== undefined) page = { url: BrowserPage.withoutDataPayload(url).slice(0, MAX_TAB_URL_CHARS), title: null };
-    else if (tab && (history === "back" || history === "forward"))
-      page = await this.historyEntry(tab, history).catch(() => null);
-    else if (tab) page = { url: this.tabJson(tab).url, title: this.tabJson(tab).title };
+    if (url !== undefined) page = { url: shown(url), title: null };
+    else if (entry !== null) page = { url: shown(entry.url), title: entry.title.slice(0, BrowserPage.TITLE_LIMIT) };
+    else if (tab && history !== "back" && history !== "forward")
+      page = { url: this.tabJson(tab).url, title: this.tabJson(tab).title };
     const target = tab && url === undefined && history === undefined
       ? await BrowserPage.targetLabel(tab.page, targetOf(params)).catch(() => null)
       : null;
     return { signedIn: this.signedIn, origin, page, target };
   }
 
-  /** The origin of the page that a navigation goes to, before it starts; null when there is none. */
   /** The page that back or forward goes to; null when there is none. */
   private async historyEntry(tab: Tab, history: HistoryStep): Promise<{ url: string; title: string } | null> {
     const { currentIndex, entries } = await tab.cdp.send("Page.getNavigationHistory");
     const entry = entries[currentIndex + (history === "back" ? -1 : 1)];
-    if (entry === undefined) return null;
-    return {
-      url: BrowserPage.withoutDataPayload(entry.url).slice(0, MAX_TAB_URL_CHARS),
-      title: entry.title.slice(0, BrowserPage.TITLE_LIMIT),
-    };
+    return entry === undefined ? null : { url: entry.url, title: entry.title };
   }
 
+  /** The origin of the page that a navigation goes to, before it starts; null when there is none. */
   private async destinationOrigin(
     tab: Tab,
     target: { readonly url: string } | { readonly history: HistoryStep },
