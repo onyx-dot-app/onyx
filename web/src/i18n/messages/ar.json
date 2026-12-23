@@ -11062,7 +11062,8 @@
         "labels": "التصنيفات",
         "overrides": "{count, plural, zero {لا وسائط} one {وسيط واحد} two {وسيطان} few {# وسائط} many {# وسيطًا} other {# وسيط}}",
         "modelLoading": "جارٍ التحميل…",
-        "modelUnavailable": "نموذج غير متاح"
+        "modelUnavailable": "نموذج غير متاح",
+        "modelLoadFailed": "لم يُحمَّل النموذج"
       },
       "create": {
         "description": "امنح الوكيل اسمًا وتعليمات. بعد ذلك تحدد صفحته المعرفة والأدوات والإعدادات."

@@ -11062,7 +11062,8 @@
         "labels": "ラベル",
         "overrides": "{count, plural, other {# 個の引数}}",
         "modelLoading": "読み込み中…",
-        "modelUnavailable": "利用できないモデル"
+        "modelUnavailable": "利用できないモデル",
+        "modelLoadFailed": "モデルを読み込めませんでした"
       },
       "create": {
         "description": "エージェントに名前と指示を付けます。ナレッジ、ツール、設定はその後エージェントのページで設定します。"

@@ -11062,7 +11062,8 @@
         "labels": "Rótulos",
         "overrides": "{count, plural, one {# argumento} other {# argumentos}}",
         "modelLoading": "Carregando…",
-        "modelUnavailable": "Um modelo que não está disponível"
+        "modelUnavailable": "Um modelo que não está disponível",
+        "modelLoadFailed": "O modelo não foi carregado"
       },
       "create": {
         "description": "Dê ao agente um nome e instruções. Depois, a página dele define o conhecimento, as ferramentas e as configurações."

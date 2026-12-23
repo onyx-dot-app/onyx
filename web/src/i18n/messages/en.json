@@ -11062,7 +11062,8 @@
         "labels": "Labels",
         "overrides": "{count, plural, one {# argument} other {# arguments}}",
         "modelLoading": "Loading…",
-        "modelUnavailable": "A model that is not available"
+        "modelUnavailable": "A model that is not available",
+        "modelLoadFailed": "The model did not load"
       },
       "create": {
         "description": "Give the agent a name and instructions. Its page then sets its knowledge, tools and settings."

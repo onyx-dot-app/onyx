@@ -11062,7 +11062,8 @@
         "labels": "Libellés",
         "overrides": "{count, plural, one {# argument} other {# arguments}}",
         "modelLoading": "Chargement…",
-        "modelUnavailable": "Un modèle qui n'est pas disponible"
+        "modelUnavailable": "Un modèle qui n'est pas disponible",
+        "modelLoadFailed": "Le modèle ne s'est pas chargé"
       },
       "create": {
         "description": "Donnez un nom et des instructions à l'agent. Sa page définit ensuite ses connaissances, ses outils et ses paramètres."

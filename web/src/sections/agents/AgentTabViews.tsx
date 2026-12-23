@@ -372,9 +372,11 @@ export function SettingsView({
   const t = useTranslations("agents");
   const format = useFormatter();
   const { appName } = useSettings();
-  const { llmProviders, isLoading: modelsLoading } = useLanguageModelsForAgent(
-    agent.id
-  );
+  const {
+    llmProviders,
+    isLoading: modelsLoading,
+    error: modelsError,
+  } = useLanguageModelsForAgent(agent.id);
   const { labels } = useAgentLabels();
   const model = (llmProviders ?? [])
     .flatMap((provider) => provider.model_configurations)
@@ -403,9 +405,11 @@ export function SettingsView({
                 ? t("page.settings.globalDefault")
                 : model
                   ? modelTitle(model)
-                  : modelsLoading
-                    ? t("page.settings.modelLoading")
-                    : t("page.settings.modelUnavailable"),
+                  : modelsError
+                    ? t("page.settings.modelLoadFailed")
+                    : modelsLoading
+                      ? t("page.settings.modelLoading")
+                      : t("page.settings.modelUnavailable"),
           },
           {
             label: t("modals.viewer.knowledgeCutoff.title"),

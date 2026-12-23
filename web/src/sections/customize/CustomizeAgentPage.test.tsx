@@ -673,3 +673,16 @@ test("a change made while a save runs keeps edit mode open", async () => {
   expect(screen.getByRole("button", { name: editCopy.save })).toBeVisible();
   expect(textarea).toHaveValue("Old instructions more again");
 });
+
+test("the Settings tab says when the agent's model did not load", async () => {
+  mockSearch = "tab=settings";
+  mockFetch({
+    "/api/persona/7": { ...agent, default_model_configuration_id: 3 },
+    "/api/integrations": linear,
+    "/api/llm/persona/7/providers": new Response("down", { status: 500 }),
+    "/api/persona/labels": [],
+  });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  expect(await screen.findByText(copy.settings.modelLoadFailed)).toBeVisible();
+});

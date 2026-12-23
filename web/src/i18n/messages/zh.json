@@ -11062,7 +11062,8 @@
         "labels": "标签",
         "overrides": "{count, plural, other {# 个参数}}",
         "modelLoading": "正在加载…",
-        "modelUnavailable": "不可用的模型"
+        "modelUnavailable": "不可用的模型",
+        "modelLoadFailed": "模型未能加载"
       },
       "create": {
         "description": "为智能体设置名称和指令。之后在它的页面上设置知识、工具和设置。"
