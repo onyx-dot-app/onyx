@@ -17,7 +17,7 @@ from onyx.configs.constants import (
 from onyx.connectors.models import Document, HierarchyNode
 from onyx.context.search.models import CCPairAccessMode, InferenceChunk
 from onyx.db.access import (
-    get_chat_output_file_owner,
+    get_chat_output_file_row,
     get_document_ids_for_file,
     get_document_ids_from_file_connector_config,
     user_can_access_chat_message_file,
@@ -335,8 +335,9 @@ def user_can_access_chat_file(file_id: str, user: User, db_session: Session) -> 
     # when its response is saved, so the stamp and the artifact are the real
     # access paths for them. Kept above the connector branch so
     # previews hit a PK lookup.
-    owner = get_chat_output_file_owner(db_session, file_id)
-    if owner is not None:
+    record = get_chat_output_file_row(db_session, file_id)
+    if record is not None:
+        owner = record.owner()
         # An image from before the session stamp stays open to every user.
         if owner.chat_session_id is None:
             return owner.unstamped_image
