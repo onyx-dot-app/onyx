@@ -410,6 +410,8 @@ export default function SecurityHardeningPage() {
     ...draft.saved_email_domains.map((domain) => ({
       id: domain,
       label: domain,
+      // Without it, the other domains lock out the admin on this page.
+      locked: domain === ownEmailDomain && draft.saved_email_domains.length > 1,
     })),
     ...rejectedDomains.map((domain) => ({
       id: domain,
@@ -430,6 +432,15 @@ export default function SecurityHardeningPage() {
     if (typed === "") return;
     const saved = draft?.saved_email_domains ?? [];
     if (!isValidEmailDomain(typed)) {
+      if (!rejectedDomains.includes(typed))
+        setRejectedDomains([...rejectedDomains, typed]);
+    } else if (
+      ownEmailDomain !== undefined &&
+      typed !== ownEmailDomain &&
+      !saved.includes(ownEmailDomain)
+    ) {
+      // The list would lock out the admin on this page: their own domain
+      // goes in first.
       if (!rejectedDomains.includes(typed))
         setRejectedDomains([...rejectedDomains, typed]);
     } else if (!saved.includes(typed)) {
@@ -653,11 +664,17 @@ export default function SecurityHardeningPage() {
                                 : undefined
                             }
                             error={
-                              rejectedDomains.length > 0
+                              rejectedDomains.some(
+                                (domain) => !isValidEmailDomain(domain)
+                              )
                                 ? t(
                                     "authentication.allowedEmailDomains.invalid"
                                   )
-                                : undefined
+                                : rejectedDomains.length > 0
+                                  ? t(
+                                      "authentication.emailDomains.selfLockoutTooltip"
+                                    )
+                                  : undefined
                             }
                             withLabel
                           >
