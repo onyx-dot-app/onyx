@@ -128,15 +128,6 @@ export interface ResolvedEmbeddingModelForApply {
   providerName: EmbeddingProviderName;
 }
 
-export interface RerankingModel {
-  rerank_provider_type: RerankerProvider | null;
-  modelName?: string;
-  displayName: string;
-  description: string;
-  link: string;
-  cloud: boolean;
-}
-
 export type EmbeddingModelState =
   | "unconnected"
   | "connected"

@@ -1,8 +1,4 @@
-import {
-  OnyxDocument,
-  SearchOnyxDocument,
-  StreamStopReason,
-} from "@/lib/search/types";
+import { OnyxDocument, StreamStopReason } from "@/lib/search/types";
 import { Packet, type PublishedFile } from "./services/streamingModels";
 import { ReasoningEffortOverride } from "@/lib/languageModels/types";
 import type { ChatToolOptions } from "@/lib/tools/types";
@@ -112,14 +108,6 @@ export interface FileDescriptor {
   isUploading?: boolean;
 }
 
-export interface FileDescriptorWithHighlights extends FileDescriptor {
-  match_highlights: string[];
-}
-
-export interface LLMRelevanceFilterPacket {
-  relevant_chunk_indices: number[];
-}
-
 export interface ToolCallMetadata {
   tool_name: string;
   tool_args: Record<string, any>;
@@ -143,13 +131,6 @@ export interface ChatSession {
   current_alternate_model: string;
   current_temperature_override: number | null;
   current_reasoning_effort_override: ReasoningEffortOverride | null;
-}
-
-export interface SearchSession {
-  search_session_id: string;
-  documents: SearchOnyxDocument[];
-  messages: BackendMessage[];
-  description: string;
 }
 
 export interface Message {

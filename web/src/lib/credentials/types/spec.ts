@@ -139,31 +139,3 @@ export interface DefinedCredentialSpec<
   methods: TMethods;
   formVariants?: readonly CredentialFormVariant[];
 }
-
-// A file field is uploaded on its own; the stored JSON holds its content as a
-// string.
-type FieldValueOf<TField> = TField extends { kind: "toggle" | "checkbox" }
-  ? boolean
-  : string;
-
-type RequiredKeys<TFields> = {
-  [K in keyof TFields]: TFields[K] extends { optional: true } ? never : K;
-}[keyof TFields];
-
-/**
- * The `credential_json` a spec produces. With auth methods, each field is
- * present only under its own method, so every field is optional.
- */
-export type CredentialJsonOf<TSpec> = TSpec extends {
-  fields: infer TFields;
-}
-  ? TSpec extends { methods: readonly unknown[] }
-    ? { authentication_method?: string } & {
-        [K in keyof TFields]?: FieldValueOf<TFields[K]>;
-      }
-    : { [K in RequiredKeys<TFields>]: FieldValueOf<TFields[K]> } & {
-        [K in Exclude<keyof TFields, RequiredKeys<TFields>>]?: FieldValueOf<
-          TFields[K]
-        > | null;
-      }
-  : never;
