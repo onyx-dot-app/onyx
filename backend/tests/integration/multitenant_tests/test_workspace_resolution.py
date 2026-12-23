@@ -46,5 +46,8 @@ def test_unknown_address_cannot_be_identified_by_recovery_routes() -> None:
     for route in ("request-verify-token", "forgot-password"):
         response = client.post(f"{API_SERVER_URL}/auth/{route}", json={"email": email})
         assert response.status_code == 202
-    verify = client.post(f"{API_SERVER_URL}/auth/verify", json={"token": uuid4().hex})
+    verify = client.post(
+        f"{API_SERVER_URL}/auth/verify",
+        json={"token": uuid4().hex, "password": uuid4().hex},
+    )
     assert verify.status_code == 400
