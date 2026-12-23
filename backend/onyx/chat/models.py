@@ -370,6 +370,9 @@ class AutoApprovalCall(BaseModel):
     description: str
     read_only: bool | None
     arguments: dict[str, JsonValue]
+    # What the approval card shows, such as the page and the element of a
+    # browser call. None when the card shows the arguments.
+    approval_details: dict[str, JsonValue] | None = None
 
 
 class ToolAutoApproval(BaseModel):
@@ -1179,6 +1182,8 @@ class ChatTurnSetup(BaseModel):
     # tools (the browser settings when the turn began).
     browser_target: BrowserTarget | None = None
     browser_switch: bool = False
+    # The chat is in the Auto approval mode (the saved tool options).
+    chat_auto: bool = False
     # The chat's files in its sandbox (chat/files.py:place_chat_files); none
     # without the sandbox tools.
     vm_chat_files: list[VmChatFile]
