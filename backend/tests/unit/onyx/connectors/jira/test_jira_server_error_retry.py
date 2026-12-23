@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -19,6 +20,8 @@ from onyx.utils.url import OutboundSSRFParams
 
 class _JiraServer(HTTPServer):
     failures_left = 0
+    failure_status = 500
+    retry_after: str | None = None
     calls: list[str]
 
 
@@ -33,11 +36,13 @@ class _Handler(BaseHTTPRequestHandler):
             body = {"issues": [{"key": "AS-3"}], "displayName": "Onyx Bot"}
             if self.server.failures_left:
                 self.server.failures_left -= 1
-                status, body = 500, {}
+                status, body = self.server.failure_status, {}
         payload = json.dumps(body).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(payload)))
+        if status != 200 and self.server.retry_after:
+            self.send_header("Retry-After", self.server.retry_after)
         self.end_headers()
         self.wfile.write(payload)
 
@@ -111,3 +116,46 @@ def test_the_fast_client_does_not_repeat(jira_server: _JiraServer) -> None:
     with pytest.raises(JiraApiError):
         _gateway(jira_server).get_myself(fast=True)
     assert jira_server.calls == ["GET"]
+
+
+@pytest.mark.parametrize("status", [429, 503])
+def test_only_the_sdk_retries_what_it_waits_for(
+    jira_server: _JiraServer, status: int
+) -> None:
+    """The adapter leaves these to the SDK: 1 call and its 3 retries, each after
+    the wait that Jira asked for."""
+    gateway = _gateway(jira_server)
+    gateway.get_myself()
+    jira_server.calls.clear()
+    jira_server.failures_left = 100
+    jira_server.failure_status = status
+    jira_server.retry_after = "30"
+
+    with (
+        patch("jira.resilientsession.time.sleep") as sleep,
+        pytest.raises(JiraApiError),
+    ):
+        gateway.get_myself()
+
+    assert len(jira_server.calls) == 4
+    # The SDK doubles the wait, then takes 50 to 100 percent of it.
+    waits = [call.args[0] for call in sleep.call_args_list]
+    assert len(waits) == 3 and min(waits) >= 30
+
+
+def test_the_adapter_waits_as_long_as_jira_asks(jira_server: _JiraServer) -> None:
+    gateway = _gateway(jira_server)
+    gateway.get_myself()
+    jira_server.failures_left = 1
+    jira_server.retry_after = "30"
+
+    with patch("urllib3.util.retry.time.sleep") as sleep:
+        gateway.get_myself()
+    sleep.assert_called_once_with(30)
+
+
+def test_a_503_without_a_wait_is_sent_again(jira_server: _JiraServer) -> None:
+    jira_server.failures_left = 1
+    jira_server.failure_status = 503
+
+    assert _gateway(jira_server).get_myself()["displayName"] == "Onyx Bot"

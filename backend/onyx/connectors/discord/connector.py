@@ -13,6 +13,7 @@ from discord.message import Message as DiscordMessage
 
 from onyx.configs.app_configs import INDEX_BATCH_SIZE
 from onyx.configs.constants import DocumentSource
+from onyx.connectors.cross_connector_utils.server_wait import bound_server_wait
 from onyx.connectors.exceptions import CredentialInvalidError
 from onyx.connectors.interfaces import (
     GenerateDocumentsOutput,
@@ -28,6 +29,7 @@ from onyx.connectors.models import (
     TextSection,
 )
 from onyx.utils.logger import setup_logger
+from onyx.utils.retry_after import parse_retry_after_seconds
 
 logger = setup_logger()
 
@@ -51,12 +53,21 @@ def _retry_service_unavailable(discord_client: Client) -> None:
             except DiscordServerError as e:
                 if e.status != _SERVICE_UNAVAILABLE_STATUS:
                     raise
+                retry_after = parse_retry_after_seconds(
+                    e.response.headers.get("Retry-After")
+                )
+                delay = (
+                    bound_server_wait(retry_after, "discord")
+                    if retry_after is not None
+                    else 2 ** (attempt - 1)
+                )
                 logger.warning(
-                    "Discord answered 503, retrying: path=%s attempt=%s",
+                    "Discord answered 503, retrying in %s seconds: path=%s attempt=%s",
+                    delay,
                     route.path,
                     attempt,
                 )
-                await asyncio.sleep(2 ** (attempt - 1))
+                await asyncio.sleep(delay)
         return await send(route, **kwargs)
 
     discord_client.http.request = request  # ty: ignore[invalid-assignment]
