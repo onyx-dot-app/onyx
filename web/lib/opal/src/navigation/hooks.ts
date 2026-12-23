@@ -104,6 +104,50 @@ export function subscribeUrl(listener: () => void): () => void {
   };
 }
 
+// Set when a guarded Back or Forward may go through. A module value and not a
+// guard's own: the page renders again before the move's popstate arrives, and
+// a new guard replaces the one that allowed the move.
+let historyMoveAllowed = false;
+let historyGuard: ((event: PopStateEvent) => void) | null = null;
+
+// Window listeners run in the order they were added, and the router adds its
+// popstate listener when the app mounts. This one is added when the module
+// loads, before that, so a guard sees a Back or Forward first.
+if (typeof window !== "undefined") {
+  window.addEventListener("popstate", (event) => {
+    if (historyGuard) historyGuard(event);
+    else historyMoveAllowed = false;
+  });
+}
+
+/**
+ * Holds Back and Forward on this page while `ask` decides, such as while a
+ * form has unsaved changes. The browser changes the URL before any handler
+ * runs, so the guard stops the router's and the `subscribeUrl` listeners and
+ * puts the page's entry back. `ask` gets the function that makes the move.
+ * One guard at a time. Returns the function that stops the guard.
+ */
+export function guardHistoryMoves(ask: (move: () => void) => void): () => void {
+  const pageUrl = window.location.href;
+  const pageState: unknown = window.history.state;
+  function guard(event: PopStateEvent) {
+    if (historyMoveAllowed) {
+      historyMoveAllowed = false;
+      return;
+    }
+    event.stopImmediatePropagation();
+    window.history.pushState(pageState, "", pageUrl);
+    ask(() => {
+      historyMoveAllowed = true;
+      window.history.back();
+    });
+  }
+  historyGuard = guard;
+  return () => {
+    if (historyGuard === guard) historyGuard = null;
+  };
+}
+
 /** The URL that a subtree has in place of the app's. */
 export interface SubtreeUrl {
   pathname: string;

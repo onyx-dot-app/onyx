@@ -56,6 +56,7 @@ from onyx.db.persona import (
     get_personas_by_ids,
     is_persona_editable_by_user,
     lock_persona_for_share__no_commit,
+    lock_persona_integration_links__no_commit,
     mark_persona_as_deleted,
     mark_persona_as_not_deleted,
     mark_persona_user_files_for_sync,
@@ -677,6 +678,7 @@ def patch_persona_fields(
     # integrations that have an OpenAPI or an old MCP tool, so the stored
     # links go with them.
     if "tool_ids" in sent and "integrations" not in sent:
+        lock_persona_integration_links__no_commit(persona_id, db_session)
         stored["integrations"] = [
             PersonaIntegrationLink(
                 integration_id=integration_id, action_settings=settings

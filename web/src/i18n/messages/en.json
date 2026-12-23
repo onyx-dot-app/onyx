@@ -11044,7 +11044,8 @@
         "saving": "Saving…",
         "saved": "Saved the agent.",
         "failed": "Couldn't save the agent: {detail}",
-        "uploading": "Wait for the files to finish uploading."
+        "uploading": "Wait for the files to finish uploading.",
+        "reloadFailed": "The page did not reload. Reload it to see the saved changes."
       },
       "on": "On",
       "off": "Off",
@@ -11058,7 +11059,9 @@
       "settings": {
         "globalDefault": "The default model",
         "labels": "Labels",
-        "overrides": "{count, plural, one {# argument} other {# arguments}}"
+        "overrides": "{count, plural, one {# argument} other {# arguments}}",
+        "modelLoading": "Loading…",
+        "modelUnavailable": "A model that is not available"
       },
       "create": {
         "description": "Give the agent a name and instructions. Its page then sets its knowledge, tools and settings."

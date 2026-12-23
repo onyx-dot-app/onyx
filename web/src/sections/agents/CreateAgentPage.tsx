@@ -12,6 +12,7 @@ import { createAgent, parseErrorDetail } from "@/lib/agents/svc";
 import type { Agent } from "@/lib/agents/types";
 import { usePanel } from "@/lib/customize/hooks";
 import { agentPageHref } from "@/lib/customize/paths";
+import { useSettings } from "@/lib/settings/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { draftKey } from "@/hooks/useDraft";
 import {
@@ -22,7 +23,9 @@ import {
 } from "@/sections/agents/editor/AgentFields";
 import {
   agentFormValues,
+  createRequest,
   useAgentFormSchema,
+  useBuiltInTools,
   type AgentFormValues,
 } from "@/sections/agents/editor/agentForm";
 import { CreatePage } from "@/sections/customize/CustomizePanel";
@@ -32,7 +35,8 @@ import {
 } from "@/sections/customize/useListCrumb";
 
 /** A new agent: its name, description and instructions. Create opens the
- * agent's page, where its tabs set the rest, as a new skill's page does. */
+ * agent's page, where its tabs set the rest, as a new skill's page does. A
+ * restored draft of the editor before the tabs keeps its other fields. */
 export default function CreateAgentPage() {
   const t = useTranslations("agents");
   const navigation = useNavigation();
@@ -40,33 +44,17 @@ export default function CreateAgentPage() {
   const crumb = useListCrumb("agents");
   const listPath = customizeListPath("agents", panel);
   const refreshAgents = useRefreshAgentLists();
-  const schema = useAgentFormSchema();
+  const schema = useAgentFormSchema("create");
+  const { tools, isLoading: toolsLoading } = useBuiltInTools();
+  const { vectorDbEnabled } = useSettings();
   const clearDraftRef = useRef<(() => void) | null>(null);
 
   async function create(values: AgentFormValues): Promise<void> {
     let response: Response;
     try {
-      response = await createAgent({
-        name: values.name,
-        description: values.description,
-        system_prompt: values.instructions,
-        replace_base_system_prompt: false,
-        task_prompt: "",
-        datetime_aware: false,
-        allow_delegation: false,
-        document_set_ids: [],
-        is_public: false,
-        users: [],
-        groups: [],
-        starter_messages: null,
-        tool_ids: [],
-        integrations: [],
-        search_start_date: null,
-        uploaded_image_id: null,
-        icon_name: null,
-        label_ids: null,
-        user_file_ids: [],
-      });
+      response = await createAgent(
+        createRequest(values, tools, vectorDbEnabled)
+      );
     } catch (error) {
       toast.error(t("editor.toasts.genericError", { error: String(error) }));
       return;
@@ -124,7 +112,10 @@ export default function CreateAgentPage() {
                   >
                     {t("page.edit.cancel")}
                   </Button>
-                  <Button type="submit" disabled={isSubmitting || !isValid}>
+                  <Button
+                    type="submit"
+                    disabled={isSubmitting || !isValid || toolsLoading}
+                  >
                     {t("editor.header.create.label")}
                   </Button>
                 </>

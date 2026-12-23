@@ -5,6 +5,7 @@ import {
   makeAccess,
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
+import { toast } from "@opal/layouts";
 import CustomizeAgentPage from "@/sections/customize/CustomizeAgentPage";
 import messages from "@/i18n/messages/en.json";
 
@@ -450,5 +451,109 @@ test("the header's Edit opens the shown tab's editor; the tab has no Edit of its
   expect(mockReplace).toHaveBeenCalledWith(
     "/app/customize/agents/7?tab=instructions&edit=1",
     expect.anything()
+  );
+});
+
+test("a reload while a tab is open does not send another editor's change", async () => {
+  mockSearch = "tab=overview&edit=1";
+  let loads = 0;
+  const fetchMock = mockFetch({
+    "/api/persona/7": () => ({
+      ...agent,
+      default_model_configuration_id: null,
+      permissions: { edit: true },
+      // Another editor changes the description after the form opens.
+      description: loads++ === 0 ? "Old" : "New",
+    }),
+    "/api/integrations": linear,
+    "PATCH /api/persona/7/avatar": null,
+    "PATCH /api/persona/7/fields": { id: 7 },
+  });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  const form = await screen.findByRole("form", { name: "Overview" });
+  await userEvent.type(
+    form.querySelector<HTMLInputElement>("input[name='starter_messages.0']")!,
+    "Hi"
+  );
+  // The avatar save reloads the agent while the form is open.
+  await userEvent.click(
+    screen.getByRole("button", { name: copy.avatar.change })
+  );
+  await userEvent.click(await screen.findByRole("button", { name: "Info" }));
+  await waitFor(() => expect(loads).toBeGreaterThan(1));
+  await userEvent.click(
+    within(form).getByRole("button", { name: editCopy.save })
+  );
+
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PATCH", "/api/persona/7/fields")).toEqual({
+      starter_messages: [{ message: "Hi", name: "Hi" }],
+    })
+  );
+});
+
+test("a stored cutoff in the future does not block an Instructions save", async () => {
+  mockSearch = "tab=instructions&edit=1";
+  const fetchMock = mockEditor({ search_start_date: "2999-01-01T00:00:00Z" });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  const form = await screen.findByRole("form", { name: "Instructions" });
+  await userEvent.type(
+    form.querySelector<HTMLTextAreaElement>("textarea[name='instructions']")!,
+    " more"
+  );
+  await userEvent.click(
+    within(form).getByRole("button", { name: editCopy.save })
+  );
+
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PATCH", "/api/persona/7/fields")).toEqual({
+      system_prompt: "Old instructions more",
+    })
+  );
+});
+
+test("an id that is not a number shows that the agent is not found", async () => {
+  mockFetch({});
+  render(<CustomizeAgentPage agentId={Number("abc")} />);
+
+  expect(
+    await screen.findByText(
+      "This agent is not available to you, or it was removed."
+    )
+  ).toBeVisible();
+});
+
+test("a save whose reload fails says so", async () => {
+  mockSearch = "tab=instructions&edit=1";
+  const warning = jest.spyOn(toast, "warning");
+  let loads = 0;
+  mockFetch({
+    "/api/persona/7": () =>
+      loads++ === 0
+        ? {
+            ...agent,
+            default_model_configuration_id: null,
+            system_prompt: "Old instructions",
+            permissions: { edit: true },
+          }
+        : new Response("down", { status: 500 }),
+    "/api/integrations": linear,
+    "PATCH /api/persona/7/fields": { id: 7 },
+  });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  const form = await screen.findByRole("form", { name: "Instructions" });
+  await userEvent.type(
+    form.querySelector<HTMLTextAreaElement>("textarea[name='instructions']")!,
+    " more"
+  );
+  await userEvent.click(
+    within(form).getByRole("button", { name: editCopy.save })
+  );
+
+  await waitFor(() =>
+    expect(warning).toHaveBeenCalledWith(editCopy.reloadFailed)
   );
 });

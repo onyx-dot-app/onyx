@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from onyx.configs.constants import DocumentSource
 from onyx.db.enums import (
@@ -190,9 +190,10 @@ class PersonaUpsertRequest(BaseModel):
     # Individual documents attached for scoped search; same None semantics
     document_ids: list[str] | None = None
 
-    system_prompt: str
+    # None keeps the stored prompt; a new agent gets an empty one.
+    system_prompt: str | None
     replace_base_system_prompt: bool = False
-    task_prompt: str
+    task_prompt: str | None
     datetime_aware: bool
     # None keeps the stored value.
     allow_delegation: bool | None = None
@@ -212,7 +213,8 @@ class PersonaUpsertRequest(BaseModel):
 class PersonaPatchRequest(BaseModel):
     """A change to some fields of an agent. A field that the request does not
     send keeps its stored value, also one that the sender cannot read, such
-    as a model the sender cannot use. A field sent as null takes null."""
+    as a model the sender cannot use. Only the model and the knowledge cutoff
+    date can be sent as null, which clears them."""
 
     name: str | None = None
     description: str | None = None
@@ -231,6 +233,24 @@ class PersonaPatchRequest(BaseModel):
     tool_ids: list[int] | None = None
     integrations: list[PersonaIntegrationLink] | None = None
     label_ids: list[int] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _null_only_for_clearable_fields(cls, data: object) -> object:
+        if isinstance(data, dict):
+            nulls = sorted(
+                str(key)
+                for key, value in data.items()
+                if value is None and key not in _CLEARABLE_PATCH_FIELDS
+            )
+            if nulls:
+                raise ValueError(f"These fields cannot be null: {', '.join(nulls)}.")
+        return data
+
+
+_CLEARABLE_PATCH_FIELDS = frozenset(
+    {"default_model_configuration_id", "search_start_date"}
+)
 
 
 class MinimalPersonaSnapshot(BaseModel):

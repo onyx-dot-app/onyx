@@ -1,6 +1,6 @@
 "use client";
 
-import { useNavigation } from "@opal/navigation";
+import { guardHistoryMoves, useNavigation } from "@opal/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Route } from "next";
 import { useUnsavedChangesNavigation } from "@/providers/UnsavedChangesNavigationProvider";
@@ -104,11 +104,15 @@ export default function useUnsavedChangesGuard({
       );
     }
 
+    // Back and Forward stay in the document, so no unload or click sees them.
+    const stopHistoryGuard = guardHistoryMoves(requestLeave);
+
     window.addEventListener("beforeunload", warnBeforeUnload);
     document.addEventListener("click", guardInternalLink, true);
     return () => {
       window.removeEventListener("beforeunload", warnBeforeUnload);
       document.removeEventListener("click", guardInternalLink, true);
+      stopHistoryGuard();
     };
   }, [isDirty, requestLeave, navigation]);
 

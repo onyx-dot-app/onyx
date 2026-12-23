@@ -22212,7 +22212,8 @@ export interface components {
          * PersonaPatchRequest
          * @description A change to some fields of an agent. A field that the request does not
          *     send keeps its stored value, also one that the sender cannot read, such
-         *     as a model the sender cannot use. A field sent as null takes null.
+         *     as a model the sender cannot use. Only the model and the knowledge cutoff
+         *     date can be sent as null, which clears them.
          */
         PersonaPatchRequest: {
             /** Name */
@@ -22405,14 +22406,14 @@ export interface components {
             /** Document Ids */
             document_ids?: string[] | null;
             /** System Prompt */
-            system_prompt: string;
+            system_prompt: string | null;
             /**
              * Replace Base System Prompt
              * @default false
              */
             replace_base_system_prompt: boolean;
             /** Task Prompt */
-            task_prompt: string;
+            task_prompt: string | null;
             /** Datetime Aware */
             datetime_aware: boolean;
             /** Allow Delegation */

@@ -152,7 +152,7 @@ const nextConfig = {
         permanent: false,
       },
       {
-        source: "/app/agents/edit/:id",
+        source: "/app/agents/edit/:id(\\d+)",
         destination: "/app/customize/agents/:id?tab=overview&edit=1",
         permanent: false,
       },

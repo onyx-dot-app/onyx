@@ -119,16 +119,23 @@ and per-agent usage stats.
   The header's gear opens the shown tab's form in place (`?tab=<tab>&edit=1`,
   `sections/agents/editor/AgentTabForm.tsx`); a tab has no Edit of its own.
   The fields are `sections/agents/editor/AgentFields.tsx`;
-  `useUnsavedChangesGuard` asks before a tab change or a
-  leave. Save sends only the tab's changed fields
+  `useUnsavedChangesGuard` asks before a tab change, a leave, or browser
+  Back and Forward (`guardHistoryMoves` in `@opal/navigation`). A form
+  validates only its own fields and compares against the values when the
+  edit started. Save sends only the tab's changed fields
   (`sections/agents/editor/agentForm.ts:tabPatch`) to
-  `PATCH /persona/{id}/fields` (`PersonaPatchRequest`), which fills every
-  unsent field from the stored agent and runs the whole-agent save. A whole-agent
+  `PATCH /persona/{id}/fields` (`PersonaPatchRequest`; only the model and the
+  cutoff take null), which fills every unsent field from the stored agent and
+  runs the whole-agent save. A save keeps stored built-in tools that no switch
+  shows, and the server checks only the tools a save adds
+  (`upsert_persona`). A whole-agent
   `PATCH /persona/{id}` from the page would clear fields the viewer cannot read,
   such as a model they cannot use, so the page never sends one.
 - **Create.** `/new` of both panels is a short page
   (`web/src/sections/agents/CreateAgentPage.tsx`: name, description,
-  instructions, with a local draft) that opens the agent's page. The old
+  instructions, with a local draft; a draft of the old editor keeps its other
+  fields through `createRequest` in `sections/agents/editor/agentForm.ts`) that opens the agent's page. An
+  id that is not a number shows not found. The old
   `/<id>/edit` URLs, and `/app/agents/edit/<id>`, open the Overview editor
   (`sections/agents/AgentEditRedirect.tsx`, `next.config.js`).
 - **Activity tab.** The agent page shows an Activity tab

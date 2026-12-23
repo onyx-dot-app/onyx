@@ -13,7 +13,7 @@ import {
   toIntegrationInput,
   type AgentIntegrationDraft,
 } from "@/lib/agents/integrations";
-import type { FullAgent } from "@/lib/agents/types";
+import type { AgentUpsertParameters, FullAgent } from "@/lib/agents/types";
 import type { AgentEditableTab } from "@/lib/customize/paths";
 import {
   IMAGE_GENERATION_TOOL_ID,
@@ -51,6 +51,21 @@ export function useBuiltInTools() {
 
 function hasTool(agent: FullAgent | undefined, id: string): boolean {
   return agent?.tools?.some((tool) => tool.in_code_tool_id === id) ?? false;
+}
+
+/** The agent's built-in tools that no switch shows: an unavailable tool, or
+ * one without a switch. A save keeps them. */
+function keptTools(agent: FullAgent | undefined, tools: BuiltInTools) {
+  const switched = new Set(
+    [tools.search, tools.imageGeneration, tools.webSearch, tools.openUrl].map(
+      (tool) => tool?.id
+    )
+  );
+  return (agent?.tools ?? []).flatMap((tool) =>
+    tool.in_code_tool_id && !switched.has(tool.id)
+      ? [{ id: tool.id, in_code_tool_id: tool.in_code_tool_id }]
+      : []
+  );
 }
 
 /** The form values of an agent; a new agent when `agent` is undefined. */
@@ -93,14 +108,41 @@ export function agentFormValues(
     open_url: !!tools.openUrl && hasTool(agent, OPEN_URL_TOOL_ID),
     integrations: (agent?.integrations ?? []).map(draftFromLink),
     label_ids: agent?.labels?.map((label) => label.id) ?? [],
+    kept_tools: keptTools(agent, tools),
   };
 }
 
 export type AgentFormValues = ReturnType<typeof agentFormValues>;
 
-export function useAgentFormSchema() {
+/** The fields that each form shows and saves. */
+const FORM_FIELDS = {
+  create: ["name", "description", "instructions"],
+  overview: ["description", "starter_messages"],
+  instructions: ["instructions", "reminders", "replace_base_system_prompt"],
+  knowledge: [
+    "enable_knowledge",
+    "document_set_ids",
+    "document_ids",
+    "hierarchy_node_ids",
+    "user_file_ids",
+    "selected_sources",
+  ],
+  tools: ["integrations"],
+  settings: [
+    "default_model_configuration_id",
+    "knowledge_cutoff_date",
+    "integrations",
+  ],
+} as const satisfies Record<
+  AgentEditableTab | "create",
+  readonly (keyof AgentFormValues)[]
+>;
+
+/** The validation of one form: only the fields that it shows, so a stored
+ * value that the form cannot change never blocks its save. */
+export function useAgentFormSchema(form: AgentEditableTab | "create") {
   const t = useTranslations("agents");
-  return Yup.object().shape({
+  return Yup.object({
     name: Yup.string().required(t("editor.validation.nameRequired")),
     description: Yup.string()
       .max(
@@ -141,7 +183,7 @@ export function useAgentFormSchema() {
       t("editor.argumentOverrides.invalid"),
       (drafts) => !drafts || !hasArgumentOverrideErrors(drafts)
     ),
-  });
+  }).pick(FORM_FIELDS[form]);
 }
 
 /** The filled conversation starters, or null for none. */
@@ -152,17 +194,22 @@ export function starterMessagesOf(values: AgentFormValues) {
   return starters.length > 0 ? starters : null;
 }
 
-/** The built-in tools that the values turn on. */
+/** The built-in tools that the values turn on, and the kept tools. Knowledge
+ * off removes search, also when search is unavailable. */
 export function builtInToolIds(
   values: AgentFormValues,
   tools: BuiltInTools,
   vectorDbEnabled: boolean
 ): number[] {
+  const kept = values.kept_tools.filter(
+    (tool) => values.enable_knowledge || tool.in_code_tool_id !== SEARCH_TOOL_ID
+  );
   return [
     values.enable_knowledge && vectorDbEnabled ? tools.search : undefined,
     values.image_generation ? tools.imageGeneration : undefined,
     values.web_search ? tools.webSearch : undefined,
     values.open_url ? tools.openUrl : undefined,
+    ...kept,
   ].flatMap((tool) => (tool ? [tool.id] : []));
 }
 
@@ -254,4 +301,38 @@ export function tabPatch(
       break;
   }
   return patch;
+}
+
+/** A new agent from the create form. A draft of the editor before the tabs
+ * restores all fields, so the request carries all of them. */
+export function createRequest(
+  values: AgentFormValues,
+  tools: BuiltInTools,
+  vectorDbEnabled: boolean
+): AgentUpsertParameters {
+  const knowledge = values.enable_knowledge;
+  return {
+    name: values.name,
+    description: values.description,
+    system_prompt: values.instructions,
+    task_prompt: values.reminders,
+    replace_base_system_prompt: values.replace_base_system_prompt,
+    datetime_aware: false,
+    allow_delegation: values.allow_delegation,
+    starter_messages: starterMessagesOf(values),
+    default_model_configuration_id: values.default_model_configuration_id,
+    search_start_date: values.knowledge_cutoff_date,
+    document_set_ids: knowledge ? values.document_set_ids : [],
+    user_file_ids: knowledge ? values.user_file_ids : [],
+    hierarchy_node_ids: knowledge ? values.hierarchy_node_ids : [],
+    document_ids: knowledge ? values.document_ids : [],
+    tool_ids: builtInToolIds(values, tools, vectorDbEnabled),
+    integrations: values.integrations.map(toIntegrationInput),
+    label_ids: values.label_ids,
+    is_public: false,
+    users: [],
+    groups: [],
+    uploaded_image_id: null,
+    icon_name: null,
+  };
 }

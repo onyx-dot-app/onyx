@@ -1545,6 +1545,19 @@ def _mark_files_need_persona_sync(
     )
 
 
+def lock_persona_integration_links__no_commit(
+    persona_id: int, db_session: Session
+) -> None:
+    """Serializes the writes of the persona__integration rows of one agent,
+    until the transaction ends. Read the stored links after this, so a write
+    does not put back links that another save changed."""
+    db_session.execute(
+        select(Persona.id)
+        .where(Persona.id == persona_id)
+        .with_for_update(key_share=True)
+    )
+
+
 def upsert_persona(
     user: User | None,
     name: str,
@@ -1617,12 +1630,7 @@ def upsert_persona(
     if existing_persona is not None and (
         integration_links is not None or tool_ids is not None
     ):
-        # Serializes the writes of persona__integration rows of one agent.
-        db_session.execute(
-            select(Persona.id)
-            .where(Persona.id == existing_persona.id)
-            .with_for_update(key_share=True)
-        )
+        lock_persona_integration_links__no_commit(existing_persona.id, db_session)
 
     # Built-in tools stay on persona__tool. An old custom or MCP tool id adds
     # its integration; old rows of those tools stay as they are.
@@ -1752,8 +1760,13 @@ def upsert_persona(
         if not attached_documents and document_ids:
             raise ValueError("documents not found or not accessible")
 
-    # ensure all specified tools are valid
-    if tools:
+    # A tool must be available when a save adds it. A tool that the agent
+    # already has stays, also one that became unavailable since.
+    stored_tool_ids = (
+        {tool.id for tool in existing_persona.tools} if existing_persona else set()
+    )
+    added_tools = [tool for tool in tools or [] if tool.id not in stored_tool_ids]
+    if added_tools:
         if user_files is not None:
             files_after_save: Sequence[UserFile] = user_files
         elif existing_persona is not None:
@@ -1761,7 +1774,7 @@ def upsert_persona(
             files_after_save = existing_persona.user_files
         else:
             files_after_save = ()
-        validate_persona_tools(tools, db_session, files_after_save)
+        validate_persona_tools(added_tools, db_session, files_after_save)
 
     if existing_persona:
         # Built-in personas can only be updated through YAML configuration.

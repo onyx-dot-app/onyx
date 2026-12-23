@@ -11044,7 +11044,8 @@
         "saving": "저장 중…",
         "saved": "에이전트를 저장했습니다.",
         "failed": "에이전트를 저장할 수 없습니다: {detail}",
-        "uploading": "파일 업로드가 끝날 때까지 기다리세요."
+        "uploading": "파일 업로드가 끝날 때까지 기다리세요.",
+        "reloadFailed": "페이지가 새로 고쳐지지 않았습니다. 저장한 변경 사항을 보려면 페이지를 새로 고치세요."
       },
       "on": "켜짐",
       "off": "꺼짐",
@@ -11058,7 +11059,9 @@
       "settings": {
         "globalDefault": "기본 모델",
         "labels": "레이블",
-        "overrides": "{count, plural, other {인수 #개}}"
+        "overrides": "{count, plural, other {인수 #개}}",
+        "modelLoading": "불러오는 중…",
+        "modelUnavailable": "사용할 수 없는 모델"
       },
       "create": {
         "description": "에이전트의 이름과 지침을 입력하세요. 지식, 도구, 설정은 그다음 에이전트 페이지에서 정합니다."

@@ -4,6 +4,10 @@ read, such as a model the editor cannot use."""
 
 import json
 
+from sqlalchemy import update
+
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.models import Persona
 from onyx.integrations.models import ActionSettings, LinkValue
 from onyx.tools.constants import OPEN_URL_TOOL_ID
 from tests.integration.common_utils.constants import API_SERVER_URL
@@ -196,3 +200,53 @@ def test_a_built_in_tool_toggle_keeps_the_integration_links(
     links = {link["integration_id"]: link for link in stored["integrations"]}
     assert integration_id in links
     assert links[integration_id]["action_settings"]["default"] == "ask"
+
+
+def test_a_rename_keeps_a_stored_null_prompt(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+) -> None:
+    """An old agent can store null prompts (it uses the default prompt). A
+    save that does not send the prompts keeps them null."""
+    persona = PersonaManager.create(user_performing_action=admin_user)
+    with get_session_with_current_tenant() as db_session:
+        db_session.execute(
+            update(Persona)
+            .where(Persona.id == persona.id)
+            .values(system_prompt=None, task_prompt=None)
+        )
+        db_session.commit()
+
+    client.patch(
+        f"{API_SERVER_URL}/persona/{persona.id}/fields",
+        json={"name": "Renamed agent"},
+        headers=admin_user.headers,
+    ).raise_for_status()
+
+    with get_session_with_current_tenant() as db_session:
+        stored = db_session.get_one(Persona, persona.id)
+        assert stored.name == "Renamed agent"
+        assert stored.system_prompt is None
+        assert stored.task_prompt is None
+
+
+def test_only_the_model_and_cutoff_take_null(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+) -> None:
+    persona = PersonaManager.create(
+        user_performing_action=admin_user, system_prompt="Old instructions"
+    )
+    for field in ("name", "system_prompt", "tool_ids", "allow_delegation"):
+        response = client.patch(
+            f"{API_SERVER_URL}/persona/{persona.id}/fields",
+            json={field: None},
+            headers=admin_user.headers,
+        )
+        assert response.status_code == 422, (field, response.text)
+    client.patch(
+        f"{API_SERVER_URL}/persona/{persona.id}/fields",
+        json={"search_start_date": None},
+        headers=admin_user.headers,
+    ).raise_for_status()
+    assert _agent(persona.id, admin_user)["system_prompt"] == "Old instructions"

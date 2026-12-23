@@ -8,6 +8,7 @@ export {
   useNavigation,
   useUrl,
   subscribeUrl,
+  guardHistoryMoves,
   usePathname,
   useQuery,
   useSearchParams,

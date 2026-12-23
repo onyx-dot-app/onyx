@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Form, Formik, useFormikContext } from "formik";
 import { Button } from "@opal/components";
@@ -69,8 +69,8 @@ export interface AgentTabFormProps {
   onDirtyChange: (dirty: boolean) => void;
   /** Runs `leave` now, or after the user confirms losing unsaved changes. */
   confirmLeave: (leave: () => void) => void;
-  /** Reloads the agent after a save. */
-  onSaved: () => Promise<void>;
+  /** Reloads the agent after a save; false when the reload failed. */
+  onSaved: () => Promise<boolean>;
   /** The tab as a reader sees it. */
   view: ReactNode;
   /** The tab's fields, in a form of the agent's values. */
@@ -79,27 +79,45 @@ export interface AgentTabFormProps {
 
 /**
  * One tab of an agent's page. The header's Edit changes the tab in place, as
- * a skill's header Edit does, and Save sends only this tab's changed fields, so a save
- * never clears a field of another tab.
+ * a skill's header Edit does, and Save sends only this tab's changed fields,
+ * so a save never clears a field of another tab.
  */
 export default function AgentTabForm({
+  editing,
+  view,
+  ...props
+}: AgentTabFormProps) {
+  if (!editing) return <>{view}</>;
+  return <TabEditor {...props} />;
+}
+
+function TabEditor({
   agent,
   tab,
   label,
   tools,
-  editing,
   onEditingChange,
   onDirtyChange,
   confirmLeave,
   onSaved,
-  view,
   fields,
-}: AgentTabFormProps) {
+}: Omit<AgentTabFormProps, "editing" | "view">) {
   const t = useTranslations("agents.page.edit");
   const { vectorDbEnabled } = useSettings();
-  const schema = useAgentFormSchema();
+  const schema = useAgentFormSchema(tab);
   const [saving, setSaving] = useState(false);
-  const initial = agentFormValues(agent, tools);
+  // The values when the edit started. A reload of the agent while the form
+  // is open does not change them, so a save sends only what the user changed.
+  const [initial] = useState(() => agentFormValues(agent, tools));
+  // A save that ends after the user left this editor does not close the
+  // editor that is open then.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
 
   async function save(values: AgentFormValues): Promise<void> {
     const patch = tabPatch(tab, values, initial, tools, vectorDbEnabled);
@@ -119,16 +137,15 @@ export default function AgentTabForm({
       setSaving(false);
       return;
     }
-    await onSaved();
+    const reloaded = await onSaved();
+    toast.success(t("saved"));
+    if (!reloaded) toast.warning(t("reloadFailed"));
+    if (!open.current) return;
     setSaving(false);
     // The form closes, so its unsaved state goes with it.
     onDirtyChange(false);
     onEditingChange(false);
-    toast.success(t("saved"));
   }
-
-  // The header's Edit opens the form of the shown tab.
-  if (!editing) return <>{view}</>;
 
   return (
     <Formik

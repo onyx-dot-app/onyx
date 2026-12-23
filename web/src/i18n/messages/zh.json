@@ -11044,7 +11044,8 @@
         "saving": "正在保存…",
         "saved": "已保存智能体。",
         "failed": "无法保存智能体：{detail}",
-        "uploading": "请等待文件上传完成。"
+        "uploading": "请等待文件上传完成。",
+        "reloadFailed": "页面未重新加载。请重新加载页面以查看已保存的更改。"
       },
       "on": "开启",
       "off": "关闭",
@@ -11058,7 +11059,9 @@
       "settings": {
         "globalDefault": "默认模型",
         "labels": "标签",
-        "overrides": "{count, plural, other {# 个参数}}"
+        "overrides": "{count, plural, other {# 个参数}}",
+        "modelLoading": "正在加载…",
+        "modelUnavailable": "不可用的模型"
       },
       "create": {
         "description": "为智能体设置名称和指令。之后在它的页面上设置知识、工具和设置。"

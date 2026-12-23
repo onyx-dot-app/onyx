@@ -7,21 +7,28 @@ import {
   grantAddAgents,
 } from "@tests/e2e/utils/grantPermissions";
 
+/** What a test made, for cleanup by ID. */
+interface Created {
+  grantGroupIds: number[];
+  agentIds: number[];
+}
+
 /** Signs in a new user who may add agents, creates their agent and opens
- * its Settings tab, which holds the Default Model selector. Returns the ID of
- * the grant group, for cleanup. */
+ * its Settings tab, which holds the Default Model selector. Adds the grant
+ * group and the agent to `created` as soon as each exists. */
 async function openNewAgentSettings(
   page: Page,
-  browser: Browser
-): Promise<number> {
+  browser: Browser,
+  created: Created
+): Promise<void> {
   const { email } = await loginAsRandomUser(page);
-  const grantGroupId = await grantAddAgents(browser, email);
+  created.grantGroupIds.push(await grantAddAgents(browser, email));
   const editor = new AgentEditorPage(page);
   await editor.goto();
   await editor.fill({ name: `Model picker agent ${Date.now()}` });
   const agentId = await editor.create();
+  created.agentIds.push(agentId);
   await editor.editTab(agentId, "Settings");
-  return grantGroupId;
 }
 
 /**
@@ -46,7 +53,7 @@ test("Restricted LLM Provider should not appear for unauthorized users", async (
   const restrictedGroupName = `Restricted Group ${Date.now()}`;
   let groupId: number | null = null;
   let providerId: number | null = null;
-  const grantGroupIds: number[] = [];
+  const created: Created = { grantGroupIds: [], agentIds: [] };
 
   const client = new OnyxApiClient(page.request);
 
@@ -65,7 +72,7 @@ test("Restricted LLM Provider should not appear for unauthorized users", async (
 
     // Step 4: Logout and login as a random user (who won't be in the restricted group)
     await page.context().clearCookies();
-    grantGroupIds.push(await openNewAgentSettings(page, browser));
+    await openNewAgentSettings(page, browser, created);
 
     const agentEditor = new AgentEditorPage(page);
     await agentEditor.expectDefaultModelOptions({
@@ -91,7 +98,8 @@ test("Restricted LLM Provider should not appear for unauthorized users", async (
       await client.deleteUserGroup(groupId);
       console.log(`Deleted user group with ID: ${groupId}`);
     }
-    await deleteGrantGroups(browser, grantGroupIds);
+    for (const agentId of created.agentIds) await client.deleteAgent(agentId);
+    await deleteGrantGroups(browser, created.grantGroupIds);
   }
 });
 
@@ -133,12 +141,16 @@ test("Default Model selector shows available models", async ({
   browser,
 }) => {
   await page.context().clearCookies();
-  const grantGroupId = await openNewAgentSettings(page, browser);
+  const created: Created = { grantGroupIds: [], agentIds: [] };
   try {
+    await openNewAgentSettings(page, browser, created);
     await new AgentEditorPage(page).expectDefaultModelOptions({
       visible: [/default/i],
     });
   } finally {
-    await deleteGrantGroups(browser, [grantGroupId]);
+    // The user owns the agent, so the user deletes it.
+    const client = new OnyxApiClient(page.request);
+    for (const agentId of created.agentIds) await client.deleteAgent(agentId);
+    await deleteGrantGroups(browser, created.grantGroupIds);
   }
 });

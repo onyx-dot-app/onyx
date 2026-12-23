@@ -11044,7 +11044,8 @@
         "saving": "Enregistrement…",
         "saved": "Agent enregistré.",
         "failed": "Impossible d'enregistrer l'agent : {detail}",
-        "uploading": "Attendez la fin du téléversement des fichiers."
+        "uploading": "Attendez la fin du téléversement des fichiers.",
+        "reloadFailed": "La page ne s'est pas rechargée. Rechargez-la pour voir les modifications enregistrées."
       },
       "on": "Activé",
       "off": "Désactivé",
@@ -11058,7 +11059,9 @@
       "settings": {
         "globalDefault": "Le modèle par défaut",
         "labels": "Libellés",
-        "overrides": "{count, plural, one {# argument} other {# arguments}}"
+        "overrides": "{count, plural, one {# argument} other {# arguments}}",
+        "modelLoading": "Chargement…",
+        "modelUnavailable": "Un modèle qui n'est pas disponible"
       },
       "create": {
         "description": "Donnez un nom et des instructions à l'agent. Sa page définit ensuite ses connaissances, ses outils et ses paramètres."

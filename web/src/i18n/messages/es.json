@@ -11044,7 +11044,8 @@
         "saving": "Guardando…",
         "saved": "Agente guardado.",
         "failed": "No se pudo guardar el agente: {detail}",
-        "uploading": "Espere a que terminen de subirse los archivos."
+        "uploading": "Espere a que terminen de subirse los archivos.",
+        "reloadFailed": "La página no se recargó. Recárguela para ver los cambios guardados."
       },
       "on": "Activado",
       "off": "Desactivado",
@@ -11058,7 +11059,9 @@
       "settings": {
         "globalDefault": "El modelo predeterminado",
         "labels": "Etiquetas",
-        "overrides": "{count, plural, one {# argumento} other {# argumentos}}"
+        "overrides": "{count, plural, one {# argumento} other {# argumentos}}",
+        "modelLoading": "Cargando…",
+        "modelUnavailable": "Un modelo que no está disponible"
       },
       "create": {
         "description": "Dale al agente un nombre e instrucciones. Después, su página define su conocimiento, herramientas y configuración."

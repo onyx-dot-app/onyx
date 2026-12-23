@@ -11044,7 +11044,8 @@
         "saving": "保存中…",
         "saved": "エージェントを保存しました。",
         "failed": "エージェントを保存できませんでした: {detail}",
-        "uploading": "ファイルのアップロードが終わるまでお待ちください。"
+        "uploading": "ファイルのアップロードが終わるまでお待ちください。",
+        "reloadFailed": "ページが再読み込みされませんでした。保存した変更を表示するには、ページを再読み込みしてください。"
       },
       "on": "オン",
       "off": "オフ",
@@ -11058,7 +11059,9 @@
       "settings": {
         "globalDefault": "デフォルトのモデル",
         "labels": "ラベル",
-        "overrides": "{count, plural, other {# 個の引数}}"
+        "overrides": "{count, plural, other {# 個の引数}}",
+        "modelLoading": "読み込み中…",
+        "modelUnavailable": "利用できないモデル"
       },
       "create": {
         "description": "エージェントに名前と指示を付けます。ナレッジ、ツール、設定はその後エージェントのページで設定します。"

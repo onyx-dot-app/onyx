@@ -11044,7 +11044,8 @@
         "saving": "Salvando…",
         "saved": "Agente salvo.",
         "failed": "Não foi possível salvar o agente: {detail}",
-        "uploading": "Aguarde o envio dos arquivos terminar."
+        "uploading": "Aguarde o envio dos arquivos terminar.",
+        "reloadFailed": "A página não foi recarregada. Recarregue-a para ver as alterações salvas."
       },
       "on": "Ativado",
       "off": "Desativado",
@@ -11058,7 +11059,9 @@
       "settings": {
         "globalDefault": "O modelo padrão",
         "labels": "Rótulos",
-        "overrides": "{count, plural, one {# argumento} other {# argumentos}}"
+        "overrides": "{count, plural, one {# argumento} other {# argumentos}}",
+        "modelLoading": "Carregando…",
+        "modelUnavailable": "Um modelo que não está disponível"
       },
       "create": {
         "description": "Dê ao agente um nome e instruções. Depois, a página dele define o conhecimento, as ferramentas e as configurações."

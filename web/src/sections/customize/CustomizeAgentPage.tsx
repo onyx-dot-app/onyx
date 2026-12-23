@@ -35,6 +35,7 @@ import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { useUser } from "@/providers/UserProvider";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
+import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
@@ -145,7 +146,8 @@ function AgentPanel({
 }: {
   agent: FullAgent;
   from: AgentPageFrom;
-  refresh: () => Promise<void>;
+  /** Reloads the agent; false when the reload failed. */
+  refresh: () => Promise<boolean>;
 }) {
   const t = useTranslations("agents");
   const tabCopy = useTranslations("agents.page.tabs");
@@ -249,7 +251,8 @@ function AgentPanel({
           onDirtyChange={setDirty}
           confirmLeave={unsaved.requestLeave}
           onSaved={async () => {
-            await Promise.all([refresh(), refreshAgents()]);
+            const [reloaded] = await Promise.all([refresh(), refreshAgents()]);
+            return reloaded;
           }}
           view={view}
           fields={fields}
@@ -321,7 +324,12 @@ function AgentPanel({
         editable(
           "settings",
           tabCopy("settings"),
-          <SettingsView agent={agent} onChanged={refresh} />,
+          <SettingsView
+            agent={agent}
+            onChanged={async () => {
+              await refresh();
+            }}
+          />,
           <SettingsFields agent={agent} />
         ),
         ...(showActivity
@@ -463,14 +471,26 @@ export default function CustomizeAgentPage({
 }: CustomizeAgentPageProps) {
   const t = useTranslations("customize.detail");
   const crumb = useListCrumb("agents");
-  const { agent, isLoading, error, refresh } = useAgent(agentId);
+  // An id that is not a number, such as in a typed link, finds no agent.
+  const valid = Number.isInteger(agentId);
+  const { agent, isLoading, error, refresh } = useAgent(valid ? agentId : null);
   if (agent)
     return (
       <AgentPanel
         agent={agent}
         from={from}
         refresh={async () => {
-          await refresh();
+          // A fetch that fails throws, where a plain revalidation keeps the
+          // old agent and reports nothing.
+          try {
+            await refresh(
+              errorHandlingFetcher<FullAgent>(SWR_KEYS.agent(agentId)),
+              { revalidate: false }
+            );
+            return true;
+          } catch {
+            return false;
+          }
         }}
       />
     );
@@ -480,7 +500,9 @@ export default function CustomizeAgentPage({
       title=""
       loading={isLoading}
       error={false}
-      notFound={error ? t("notFoundMessage", { kind: "agent" }) : false}
+      notFound={
+        error || !valid ? t("notFoundMessage", { kind: "agent" }) : false
+      }
     />
   );
 }

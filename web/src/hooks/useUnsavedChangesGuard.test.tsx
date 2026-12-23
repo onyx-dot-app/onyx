@@ -109,4 +109,32 @@ describe("useUnsavedChangesGuard", () => {
     act(() => result.current.discardAndLeave());
     expect(mockReplace).toHaveBeenCalledWith("/target?tab=one#section");
   });
+
+  it("asks before browser Back leaves dirty changes, and goes back on discard", () => {
+    const router = jest.fn();
+    window.addEventListener("popstate", router);
+    const pushState = jest.spyOn(window.history, "pushState");
+    const back = jest.spyOn(window.history, "back").mockImplementation(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    const pageState: unknown = window.history.state;
+    const { result, unmount } = renderHook(() =>
+      useUnsavedChangesGuard({ isDirty: true })
+    );
+
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    // The router never sees the Back, and the page's entry is back.
+    expect(router).not.toHaveBeenCalled();
+    expect(pushState).toHaveBeenCalledWith(pageState, "", window.location.href);
+    expect(result.current.confirmationOpen).toBe(true);
+
+    act(() => result.current.discardAndLeave());
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(router).toHaveBeenCalledTimes(1);
+
+    unmount();
+    window.removeEventListener("popstate", router);
+  });
 });
