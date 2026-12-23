@@ -355,13 +355,11 @@ def test_spaces_403_names_the_oauth_scope() -> None:
         )
 
 
-def test_spaces_403_names_the_classic_scope_for_a_scoped_token() -> None:
+def test_spaces_403_names_the_v2_scope_for_a_scoped_token() -> None:
     gateway = _gateway()
     gateway.list_spaces.side_effect = _http_error(403)
 
-    with pytest.raises(
-        InsufficientPermissionsError, match="read:confluence-space.summary"
-    ):
+    with pytest.raises(InsufficientPermissionsError, match="read:space:confluence"):
         _run("confluence_spaces_visible", _context(gateway, _form(scoped_token=True)))
 
 

@@ -169,11 +169,9 @@ def _access_hint(
     *,
     oauth_scope: str,
     user_permission: str,
-    scoped_token_scope: str | None = None,
 ) -> str:
-    """What to grant, in the terms of the credential type.
-    ``scoped_token_scope`` is for an operation whose API differs between OAuth
-    and scoped tokens; it defaults to ``oauth_scope``."""
+    """What to grant, in the terms of the credential type. A scoped API token
+    needs the same scope as an OAuth token."""
     if OAUTH_REFRESH_TOKEN_KEY in context.credential_json:
         return (
             f"The OAuth token needs the `{oauth_scope}` scope. Connect Confluence "
@@ -181,9 +179,8 @@ def _access_hint(
         )
     if config.scoped_token:
         return (
-            f"The scoped API token needs the `{scoped_token_scope or oauth_scope}` "
-            "scope. Create a token with the read scopes in the Onyx Confluence "
-            "docs."
+            f"The scoped API token needs the `{oauth_scope}` scope. Create a "
+            "token with the read scopes in the Onyx Confluence docs."
         )
     return f"The token acts as its Confluence user. Give that user {user_permission}."
 
@@ -194,14 +191,13 @@ def _need(
     *,
     oauth_scope: str,
     user_permission: str,
-    scoped_token_scope: str | None = None,
 ) -> str:
     """The row description's line of what a denied probe needs, for the
     account type in use. ``_access_hint`` is the full text for the message."""
     if OAUTH_REFRESH_TOKEN_KEY in context.credential_json:
         return f"Required scope: {oauth_scope}"
     if config.scoped_token:
-        return f"Required scope: {scoped_token_scope or oauth_scope}"
+        return f"Required scope: {oauth_scope}"
     return f"Give the token's user {user_permission}."
 
 
@@ -594,27 +590,22 @@ class _SpacesVisibleCheck(_ConfluenceCheck):
             display_name="List spaces",
             remediation=(
                 "Give the token's user view permission on the spaces to index. "
-                "OAuth: the `read:space:confluence` scope. Scoped API token: the "
-                "`read:confluence-space.summary` scope."
+                "OAuth or scoped API token: the `read:space:confluence` scope."
             ),
         )
 
     def run(self, context: CapabilityCheckContext) -> CheckOutput:
         config = self.config(context)
-        # OAuth lists spaces through the v2 API (granular scope); scoped
-        # tokens use v1 (classic scope).
         hint = _access_hint(
             context,
             config,
             oauth_scope="read:space:confluence",
-            scoped_token_scope="read:confluence-space.summary",
             user_permission="view permission on the spaces to index",
         )
         need = _need(
             context,
             config,
             oauth_scope="read:space:confluence",
-            scoped_token_scope="read:confluence-space.summary",
             user_permission="view permission on the spaces to index",
         )
         try:
@@ -1642,8 +1633,8 @@ class _CloudSpacePermissionsCheck(_ConfluenceCheck):
             display_name="Read space permissions",
             remediation=(
                 "Make the token's user a space admin of every space to sync, or "
-                "a Confluence admin. OAuth: the `read:confluence-space.summary` "
-                "scope."
+                "a Confluence admin. OAuth or scoped API token: the "
+                "`read:space:confluence` scope."
             ),
         )
 
