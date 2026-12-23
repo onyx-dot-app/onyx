@@ -5,7 +5,9 @@ The retrieval re-check (and the hierarchy re-check) call ``handle_revoked`` and
 REVOKED. These functions never write Postgres or the document index. They add
 the documents to the user's exclusion set and send one revoke task per user
 pair. The task checks again with the source and only then removes the pair's
-rows through the batch cleanup that pruning also uses.
+rows through the batch cleanup that pruning also uses. A SYNC_CHECK target
+(a synced grant checked at search time) gets one task per connector instead,
+which removes the user's email from the document's ACL.
 
 One task per (pair, document): a pending key, set with SET NX, lives as long
 as the task message (``PENDING_TTL_S``). A document whose key is set gets no
@@ -43,6 +45,11 @@ RECHECK_REVOKED = AccessResult.REVOKED.value.encode()
 
 def revoke_pending_key(cc_pair_id: int, document_id: str) -> str:
     return f"personal_index:revoke_pending:{cc_pair_id}:{document_id}"
+
+
+def sync_revoke_pending_key(connector_id: int, user_id: UUID, document_id: str) -> str:
+    """The pending key of a SYNC_CHECK revoke."""
+    return f"personal_index:revoke_sync_pending:{connector_id}:{user_id}:{document_id}"
 
 
 def revoke_node_pending_key(cc_pair_id: int, hierarchy_node_id: int) -> str:
@@ -142,7 +149,9 @@ def handle_revoked(
        sends ONE ``PERSONAL_INDEX_REVOKE_DOCUMENTS`` task per pair with the
        documents whose key was new.
     3. CONTENT_WINDOW: nothing more (no pair row exists).
-    4. SYNC_CHECK: nothing more until stack C (F14) adds its task.
+    4. SYNC_CHECK: sets the pending key per (connector, user, document) with
+       SET NX, and sends ONE ``PERSONAL_INDEX_REVOKE_SYNC_GRANT`` task per
+       connector with the documents whose key was new.
     HIDDEN targets are never checked, so they are ignored.
 
     Errors are logged, not raised: the caller drops the chunks either way."""
@@ -151,7 +160,11 @@ def handle_revoked(
     add_excluded_documents(tenant_id, user_id, {doc_id for _, doc_id in revoked})
 
     documents_by_pair: dict[int, set[str]] = defaultdict(set)
+    documents_by_sync_connector: dict[int, set[str]] = defaultdict(set)
     for target, document_id in revoked:
+        if target.kind == CheckKind.SYNC_CHECK:
+            documents_by_sync_connector[target.connector_id].add(document_id)
+            continue
         if target.kind != CheckKind.USER_PAIR:
             continue
         if target.cc_pair_id is None:
@@ -161,10 +174,25 @@ def handle_revoked(
             )
             continue
         documents_by_pair[target.cc_pair_id].add(document_id)
-    if not documents_by_pair:
+    if not documents_by_pair and not documents_by_sync_connector:
         return
 
     cache = get_cache_backend(tenant_id=tenant_id)
+    for connector_id, document_ids in documents_by_sync_connector.items():
+        _claim_and_send(
+            cache,
+            {
+                document_id: sync_revoke_pending_key(connector_id, user_id, document_id)
+                for document_id in sorted(document_ids)
+            },
+            OnyxCeleryTask.PERSONAL_INDEX_REVOKE_SYNC_GRANT,
+            "document_ids",
+            {
+                "connector_id": connector_id,
+                "user_id": str(user_id),
+                "tenant_id": tenant_id,
+            },
+        )
     for cc_pair_id, document_ids in documents_by_pair.items():
         _claim_and_send(
             cache,
