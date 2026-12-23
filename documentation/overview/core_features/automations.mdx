@@ -25,7 +25,7 @@ Use automations for work that has a predictable cadence and a clear definition o
 
 An automation runs as the user who created it. Each run executes one chat turn with the default Agent and its default model, using the owner's current Onyx permissions and company knowledge access.
 
-Each run can use only the [integrations](/overview/core_features/integrations) turned on for that automation: MCP servers, OpenAPI and GraphQL integrations, and [apps](/admins/plugins/apps) from the Onyx catalog. If a sandbox command tries to call a custom API action set to **Ask**, Onyx blocks the request because commands cannot show an approval card. The Agent can call the integration action directly instead, which pauses for your approval.
+Each run can use only the [integrations](/overview/core_features/integrations) turned on for that automation: MCP servers, OpenAPI and GraphQL integrations, and [apps](/admins/plugins/apps) from the Onyx catalog. If a sandbox command calls a custom API action set to **Ask**, the request runs only when the Auto Approval Model approves it. Otherwise Onyx blocks it, because commands in a run cannot show an approval card. The Agent can call the integration action directly instead, which pauses for your approval when the model does not approve it.
 
 Runs that browse the web use the sandbox browser. A run never uses your Chrome, also when **Your Chrome** is your default browser.
 
