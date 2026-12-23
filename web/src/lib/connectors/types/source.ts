@@ -19,6 +19,7 @@ export enum ValidSources {
   Outline = "outline",
   Confluence = "confluence",
   Jira = "jira",
+  JiraServiceManagement = "jira_service_management",
   Productboard = "productboard",
   Slab = "slab",
   Coda = "coda",
@@ -125,6 +126,7 @@ export type ConfigurableSources = Exclude<
   | ValidSources.UserFile
   | ValidSources.ChatArtifact // Files published in chat, indexed by the server
   | ValidSources.CraftFile // User Library - managed through dedicated UI
+  | ValidSources.JiraServiceManagement
 >;
 
 export const oauthSupportedSources: ConfigurableSources[] = [
