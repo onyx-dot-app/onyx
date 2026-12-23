@@ -7205,8 +7205,7 @@
         "emailDomains": {
           "description": "Limite el registro y el inicio de sesión con contraseña a dominios de correo específicos.",
           "title": "Restringir los dominios de correo",
-          "selfLockoutTooltip": "Su propio dominio de correo no está en la lista. Añádalo primero, o esta restricción le dejará sin acceso.",
-          "passwordOffTooltip": "El inicio de sesión con contraseña está desactivado, por lo que esta restricción no tiene efecto. Actívelo para cambiarla."
+          "selfLockoutTooltip": "Su propio dominio de correo no está en la lista. Añádalo primero, o esta restricción le dejará sin acceso."
         },
         "idpExpiry": {
           "description": "Cierra la sesión de los usuarios cuando caduca la sesión del proveedor OAuth/OIDC de origen.",

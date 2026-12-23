@@ -7205,8 +7205,7 @@
         "emailDomains": {
           "description": "Limite o cadastro e o login com senha a domínios de e-mail específicos.",
           "title": "Restringir domínios de e-mail",
-          "selfLockoutTooltip": "Seu próprio domínio de e-mail não está na lista. Adicione-o primeiro, ou esta restrição bloqueia seu acesso.",
-          "passwordOffTooltip": "O login com senha está desativado, então esta restrição não tem efeito. Ative o login com senha para alterá-la."
+          "selfLockoutTooltip": "Seu próprio domínio de e-mail não está na lista. Adicione-o primeiro, ou esta restrição bloqueia seu acesso."
         },
         "idpExpiry": {
           "description": "Encerre a sessão dos usuários quando a sessão do provedor OAuth/OIDC expirar.",

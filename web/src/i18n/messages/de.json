@@ -7205,8 +7205,7 @@
         "emailDomains": {
           "description": "Beschränken Sie Registrierung und Passwortanmeldung auf bestimmte E-Mail-Domains.",
           "title": "E-Mail-Domains beschränken",
-          "selfLockoutTooltip": "Ihre eigene E-Mail-Domain steht nicht in der Liste. Fügen Sie sie zuerst hinzu, sonst sperrt diese Einschränkung Sie aus.",
-          "passwordOffTooltip": "Die Passwortanmeldung ist aus, daher hat diese Einschränkung keine Wirkung. Schalten Sie die Passwortanmeldung ein, um sie zu ändern."
+          "selfLockoutTooltip": "Ihre eigene E-Mail-Domain steht nicht in der Liste. Fügen Sie sie zuerst hinzu, sonst sperrt diese Einschränkung Sie aus."
         },
         "idpExpiry": {
           "description": "Benutzer abmelden, wenn die Sitzung beim vorgelagerten OAuth-/OIDC-Anbieter abläuft.",

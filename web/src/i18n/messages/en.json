@@ -7205,8 +7205,7 @@
         "emailDomains": {
           "description": "Limit sign-up and password sign-in to specific email domains.",
           "title": "Restrict Email Domains",
-          "selfLockoutTooltip": "Your own email domain is not in the list. Add it first, or this restriction locks you out.",
-          "passwordOffTooltip": "Password login is off, so this restriction has no effect. Turn password login on to change it."
+          "selfLockoutTooltip": "Your own email domain is not in the list. Add it first, or this restriction locks you out."
         },
         "idpExpiry": {
           "description": "Log users out when the upstream OAuth/OIDC provider session expires.",

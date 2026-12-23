@@ -634,38 +634,18 @@ export default function SecurityHardeningPage() {
                         description={t(
                           "authentication.emailDomains.description"
                         )}
-                        // The list covers sign-up and password sign-in.
-                        // With password login off it has no effect, so the
-                        // switch shows off. The saved value stays, and
-                        // applies again when password login is on.
-                        checked={
-                          draft.email_domains_restricted &&
-                          draft.password_auth_enabled
-                        }
+                        checked={draft.email_domains_restricted}
                         onCheckedChange={(checked) =>
                           void saveSettings({
                             email_domains_restricted: checked,
                           })
                         }
-                        disabled={
-                          !draft.password_auth_enabled || emailDomainsLockYouOut
-                        }
-                        disabledTooltip={
-                          draft.password_auth_enabled
-                            ? t(
-                                "authentication.emailDomains.selfLockoutTooltip"
-                              )
-                            : t(
-                                "authentication.emailDomains.passwordOffTooltip"
-                              )
-                        }
+                        disabled={emailDomainsLockYouOut}
+                        disabledTooltip={t(
+                          "authentication.emailDomains.selfLockoutTooltip"
+                        )}
                       />
-                      <Fold
-                        open={
-                          draft.email_domains_restricted &&
-                          draft.password_auth_enabled
-                        }
-                      >
+                      <Fold open={draft.email_domains_restricted}>
                         <Section
                           padding={[4, 0, 0, 0]}
                           alignItems="stretch"

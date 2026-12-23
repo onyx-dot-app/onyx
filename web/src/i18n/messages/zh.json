@@ -7205,8 +7205,7 @@
         "emailDomains": {
           "description": "将注册和密码登录限制为特定的邮箱域名。",
           "title": "限制邮箱域名",
-          "selfLockoutTooltip": "您自己的邮箱域名不在列表中。请先添加，否则此限制会将您锁在外面。",
-          "passwordOffTooltip": "密码登录已关闭，因此此限制不起作用。开启密码登录后才能更改。"
+          "selfLockoutTooltip": "您自己的邮箱域名不在列表中。请先添加，否则此限制会将您锁在外面。"
         },
         "idpExpiry": {
           "description": "当上游 OAuth/OIDC 提供商的会话过期时，让用户退出登录。",
