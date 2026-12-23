@@ -231,8 +231,13 @@ const targetPoint = async (
   if (input.handle !== undefined) {
     await input.handle.scrollIntoViewIfNeeded({ timeout: timeout() });
     const box = await input.handle.boundingBox();
-    if (box) return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     const viewport = page.viewportSize();
+    if (box) {
+      // The middle of the part in view: the center of a tall element can be offscreen.
+      const middle = (start: number, size: number, limit = Infinity) =>
+        (Math.max(start, 0) + Math.min(start + size, limit)) / 2;
+      return { x: middle(box.x, box.width, viewport?.width), y: middle(box.y, box.height, viewport?.height) };
+    }
     return { x: (viewport?.width ?? 0) / 2, y: (viewport?.height ?? 0) / 2 };
   }
   if (locator === null) return { x: input.x ?? 0, y: input.y ?? 0 };
@@ -906,10 +911,10 @@ export const drag = async (page: Page, input: DragInput, pointer: PointerReporte
       await pointer(await targetPoint(page, null, input.target, remaining), "move");
       await to.hover({ timeout: remaining() });
       // Some pages start the drag on the first long move, and find the drop target on the next.
-      const end = await targetPoint(page, null, input.target, remaining);
-      await page.mouse.move(end.x, end.y, { steps: 5 });
+      // force: a preview that follows the pointer now covers the drop target.
+      await to.hover({ force: true, timeout: remaining() });
     } catch (cause) {
-      // Release outside the page, so that nothing receives the drop.
+      // Release outside the page, so that no drop target receives it.
       await page.mouse.move(-1, -1).catch(noop);
       throw cause;
     } finally {
