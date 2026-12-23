@@ -7,7 +7,10 @@ from onyx.connectors.factory import (
     build_connector_kwargs,
     identify_connector_class,
 )
-from onyx.connectors.interfaces import PermissionRecheckConnector
+from onyx.connectors.interfaces import (
+    CheckpointedSlimConnector,
+    PermissionRecheckConnector,
+)
 from onyx.connectors.personal_index.token_source import IntegrationTokenSource
 from onyx.db.models import Connector
 
@@ -42,4 +45,18 @@ def is_personal_index_eligible(source: DocumentSource) -> bool:
     return (
         issubclass(connector_class, PermissionRecheckConnector)
         and connector_class.same_content_for_every_reader
+    )
+
+
+def supports_content_credential(source: DocumentSource) -> bool:
+    """The source can be a template with an admin content credential (stack
+    B): it is eligible, and its user pairs can run a listing-only attempt
+    (a slim listing with the user's token, ``supports_listing_only``)."""
+    if not is_personal_index_eligible(source):
+        return False
+    connector_class = identify_connector_class(source)
+    return (
+        issubclass(connector_class, PermissionRecheckConnector)
+        and connector_class.supports_listing_only
+        and issubclass(connector_class, CheckpointedSlimConnector)
     )

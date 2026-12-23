@@ -10757,7 +10757,8 @@ export interface paths {
         put?: never;
         /**
          * Create Template
-         * @description Creates a template with no user pairs. Users connect it later.
+         * @description Creates a template with no user pairs. Users connect it later. With a
+         *     content credential, the content pair starts its first index at once.
          */
         post: operations["create_template"];
         delete?: never;
@@ -26604,6 +26605,24 @@ export interface components {
             cc_pair_id: number;
             validation: components["schemas"]["ProposedPairingValidation"];
         };
+        /**
+         * TemplateContentPair
+         * @description The template's content pair: it fetches content with the admin
+         *     credential and grants no one.
+         */
+        TemplateContentPair: {
+            /** Cc Pair Id */
+            cc_pair_id: number;
+            /** Credential Id */
+            credential_id: number;
+            status: components["schemas"]["ConnectorCredentialPairStatus"];
+            /** Last Successful Index Time */
+            last_successful_index_time: string | null;
+            /** Docs Indexed */
+            docs_indexed: number;
+            /** In Repeated Error State */
+            in_repeated_error_state: boolean;
+        };
         /** TemplateCreateRequest */
         TemplateCreateRequest: {
             /** Name */
@@ -26640,6 +26659,10 @@ export interface components {
              * @default true
              */
             connect_enabled: boolean;
+            /** Content Credential Id */
+            content_credential_id?: number | null;
+            /** Relist Freq */
+            relist_freq?: number | null;
         };
         /** TemplateDetail */
         TemplateDetail: {
@@ -26677,6 +26700,9 @@ export interface components {
             connect_group_ids: number[];
             /** Deleting At */
             deleting_at: string | null;
+            /** Relist Freq */
+            relist_freq: number | null;
+            content_pair: components["schemas"]["TemplateContentPair"] | null;
             /** Children */
             children: components["schemas"]["TemplateChild"][];
         };
@@ -30353,6 +30379,7 @@ export type TaskStatus = components['schemas']['TaskStatus'];
 export type TemperatureDefaultRequest = components['schemas']['TemperatureDefaultRequest'];
 export type TemplateChild = components['schemas']['TemplateChild'];
 export type TemplateChildValidation = components['schemas']['TemplateChildValidation'];
+export type TemplateContentPair = components['schemas']['TemplateContentPair'];
 export type TemplateCreateRequest = components['schemas']['TemplateCreateRequest'];
 export type TemplateDetail = components['schemas']['TemplateDetail'];
 export type TemplateEditApplyRequest = components['schemas']['TemplateEditApplyRequest'];

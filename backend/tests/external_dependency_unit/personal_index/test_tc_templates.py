@@ -209,7 +209,7 @@ def _template(
     # Drive and Confluence get the re-check interface in later PRs; the
     # template rules under test do not depend on it.
     with patch(f"{_TEMPLATES_MODULE}.is_personal_index_eligible", return_value=True):
-        template = create_template__no_commit(db_session, request)
+        template = create_template__no_commit(db_session, request, rows.alice)
     db_session.commit()
     cleanup.connector_ids.append(template.id)
     return template
@@ -753,6 +753,7 @@ def test_create_template_refuses_a_source_without_the_recheck_interface(
                 connector_specific_config={"base_url": "https://example.com"},
                 integration_id=created.integration.id,
             ),
+            created.alice,
         )
     assert exc.value.error_code == OnyxErrorCode.INVALID_INPUT
     assert "cannot be a personal index template" in exc.value.detail

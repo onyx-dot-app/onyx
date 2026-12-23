@@ -16,6 +16,7 @@ from ee.onyx.db.personal_index_templates import (
     fetch_template_children,
     fetch_templates,
 )
+from ee.onyx.personal_index.connect import request_first_index
 from ee.onyx.personal_index.templates import (
     create_template__no_commit,
     delete_template__no_commit,
@@ -27,6 +28,7 @@ from ee.onyx.server.personal_index.flag import ensure_personal_index_enabled
 from ee.onyx.server.personal_index.models import (
     ConnectSettingsUpdateRequest,
     TemplateChild,
+    TemplateContentPair,
     TemplateCreateRequest,
     TemplateDetail,
     TemplateEditApplyRequest,
@@ -77,6 +79,7 @@ def _detail(db_session: Session, template: Connector) -> TemplateDetail:
     if template.integration_id is None:
         raise RuntimeError(f"Bug: template {template.id} has no integration.")
     counts = count_template_pairs(db_session, [template.id]).get(template.id)
+    content_pair = get_content_pair(db_session, template.id)
     return TemplateDetail(
         connector_id=template.id,
         name=template.name,
@@ -85,7 +88,7 @@ def _detail(db_session: Session, template: Connector) -> TemplateDetail:
         connect_enabled=template.connect_enabled,
         connected_count=counts.connected_count if counts else 0,
         error_count=counts.error_count if counts else 0,
-        has_content_pair=get_content_pair(db_session, template.id) is not None,
+        has_content_pair=content_pair is not None,
         input_type=template.input_type,
         connector_specific_config=template.connector_specific_config,
         refresh_freq=template.refresh_freq,
@@ -95,6 +98,19 @@ def _detail(db_session: Session, template: Connector) -> TemplateDetail:
         connect_public=template.connect_public,
         connect_group_ids=fetch_connect_group_ids(db_session, template.id),
         deleting_at=template.deleting_at,
+        relist_freq=template.relist_freq,
+        content_pair=(
+            TemplateContentPair(
+                cc_pair_id=content_pair.id,
+                credential_id=content_pair.credential_id,
+                status=content_pair.status,
+                last_successful_index_time=content_pair.last_successful_index_time,
+                docs_indexed=content_pair.total_docs_indexed,
+                in_repeated_error_state=content_pair.in_repeated_error_state,
+            )
+            if content_pair is not None
+            else None
+        ),
         children=[
             TemplateChild(
                 cc_pair_id=child.cc_pair_id,
@@ -115,10 +131,14 @@ def create_template(
     user: User = Depends(require_permission(Permission.MANAGE_CONNECTORS)),
     db_session: Session = Depends(get_session),
 ) -> TemplateDetail:
-    """Creates a template with no user pairs. Users connect it later."""
+    """Creates a template with no user pairs. Users connect it later. With a
+    content credential, the content pair starts its first index at once."""
     ensure_personal_index_enabled(user)
-    template = create_template__no_commit(db_session, request)
+    template = create_template__no_commit(db_session, request, user)
     db_session.commit()
+    content_pair = get_content_pair(db_session, template.id)
+    if content_pair is not None:
+        request_first_index(get_current_tenant_id(), db_session, content_pair.id)
     emit_audit_event(
         AuditAction.CONNECTOR_CREATE,
         AuditOutcome.SUCCESS,
@@ -129,6 +149,7 @@ def create_template(
             "source": template.source.value,
             "personal_index_template": True,
             "integration_id": request.integration_id,
+            "content_credential_id": request.content_credential_id,
         },
     )
     return _detail(db_session, template)

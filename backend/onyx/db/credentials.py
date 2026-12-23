@@ -336,7 +336,8 @@ def credential_usable_for_source(
 
 TEMPLATE_CREDENTIAL_SWAP_REFUSAL = (
     "This connector is a personal index template. Each user pair uses its "
-    "user's own sign-in; its credential cannot be swapped."
+    "user's own sign-in, and the content credential is fixed at creation; "
+    "no credential of the template can be swapped."
 )
 
 
@@ -349,7 +350,7 @@ def swap_cc_pair_credential__no_commit(
     pair by their ON UPDATE CASCADE key. When the credential owner changes on a
     pair without perm sync, the documents are marked for metadata sync, because
     their access holds the owner's email."""
-    if cc_pair.role == CCPairRole.USER:
+    if cc_pair.role != CCPairRole.STANDARD:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, TEMPLATE_CREDENTIAL_SWAP_REFUSAL)
     if (
         db_session.scalar(
