@@ -1,5 +1,7 @@
 import type {
+  PasswordLoginHandoffResponse,
   SsoProviderHandoffResponse,
+  SsoSignInLocksResponse,
   SsoProviderRedirectUriTemplatesResponse,
 } from "@onyx-ai/shared/api";
 import useSWR, { useSWRConfig } from "swr";
@@ -92,12 +94,49 @@ export function useLoadSSOProviderHandoff() {
   };
 }
 
+/** Who cannot sign in when password login is off. */
+export function usePasswordLoginHandoff(enabled: boolean) {
+  return useSWR<PasswordLoginHandoffResponse>(
+    enabled ? SWR_KEYS.adminSecurityPasswordLoginHandoff : null,
+    errorHandlingFetcher
+  );
+}
+
+/**
+ * Loads the password login handoff on request, and keeps it for
+ * `usePasswordLoginHandoff`. For a decision made in a click handler.
+ */
+export function useLoadPasswordLoginHandoff() {
+  const { mutate } = useSWRConfig();
+  return async () => {
+    const key = SWR_KEYS.adminSecurityPasswordLoginHandoff;
+    return mutate<PasswordLoginHandoffResponse>(
+      key,
+      errorHandlingFetcher<PasswordLoginHandoffResponse>(key),
+      { revalidate: false }
+    );
+  };
+}
+
+/**
+ * The switches that the backend refuses to turn off, because no admin could
+ * sign in afterwards. Refresh it after a change to a provider's enabled
+ * state or to password login.
+ */
+export function useSSOSignInLocks() {
+  return useSWR<SsoSignInLocksResponse>(
+    SWR_KEYS.adminSsoSignInLocks,
+    errorHandlingFetcher
+  );
+}
+
 /** Why the backend refuses to flip a provider's enabled switch. */
-export type SSOProviderLock = "lastSignIn" | "tier";
+export type SSOProviderLock = "lastSignIn" | "adminLockout" | "tier";
 
 /**
  * The backend's rule for one provider's enabled switch, so the switch can show
- * as disabled before a click. `null` when the switch is free. Mirrors `_reject_disabling_last_sign_in` and
+ * as disabled before a click. `null` when the switch is free. Mirrors
+ * `_reject_disabling_last_sign_in`, `_reject_stranding_every_admin` and
  * `_require_enterprise_tier_for_additional_enabled_provider` in
  * backend/onyx/server/manage/sso/api.py. Nothing is locked until the data
  * loads; the backend still checks each request.
@@ -110,6 +149,8 @@ export function useSSOProviderEnabledLock(
   const { data: security } = useSWR<
     Pick<SecuritySettings, "password_auth_enabled">
   >(SWR_KEYS.adminSecuritySettings, errorHandlingFetcher);
+
+  const { data: signInLocks } = useSSOSignInLocks();
 
   const otherEnabled = Boolean(
     providers?.some((other) => other.id !== provider.id && other.enabled)
@@ -126,5 +167,12 @@ export function useSSOProviderEnabledLock(
     otherEnabled &&
     !tierAtLeast(settings?.tier, Tier.ENTERPRISE);
 
-  return lastSignIn ? "lastSignIn" : tierBlocksEnable ? "tier" : null;
+  // No admin could sign in with this provider off.
+  const adminLockout =
+    provider.enabled &&
+    Boolean(signInLocks?.admin_lockout_provider_ids.includes(provider.id));
+
+  if (lastSignIn) return "lastSignIn";
+  if (adminLockout) return "adminLockout";
+  return tierBlocksEnable ? "tier" : null;
 }

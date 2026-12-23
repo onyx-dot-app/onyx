@@ -308,6 +308,12 @@ class SecuritySettingsOverrides(BaseModel):
         return [d.strip().lower() for d in v if d.strip()]
 
 
+class PasswordLoginHandoffResponse(BaseModel):
+    # Users who cannot sign in when password login is off: a password is their
+    # only way in.
+    stranded_user_emails: list[str]
+
+
 def _derive_operator_locked_fields() -> frozenset[str]:
     """Names of fields whose ``operator_locked`` marker is True.
 

@@ -7214,7 +7214,8 @@
         "passwordLockdown": {
           "description": "Everyone signs in and registers through SSO only. Requires at least one enabled SSO provider.",
           "title": "Disable Password Login & Signup",
-          "noProviderTooltip": "Turn on an SSO provider first. Without one, no one can sign in when password login is off. See [SSO Providers](/admin/sso-providers)."
+          "noProviderTooltip": "Turn on an SSO provider first. Without one, no one can sign in when password login is off. See [SSO Providers](/admin/sso-providers).",
+          "noAdminTooltip": "No admin signs in through SSO yet. Sign in through an [SSO provider](/admin/sso-providers) as an admin first, or no admin can sign in when password login is off."
         },
         "renamedClaim": {
           "description": "Let users whose email was renamed sign in through another provider to the account that holds their current email, when that account has no provider link left. Turn on only while moving users off a deleted SSO provider.",
@@ -7316,7 +7317,8 @@
       },
       "toasts": {
         "securitySettingsUpdateFailed": "Failed to update security settings",
-        "settingsUpdateFailed": "Failed to update settings"
+        "settingsUpdateFailed": "Failed to update settings",
+        "strandedCheckFailed": "Could not check which users this change strands. Try again."
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7404,6 +7406,17 @@
         "queryText": {
           "title": "Include Query Text",
           "description": "Add what the user typed to chat and search events. Onyx adds it only when query history is normal."
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "Turn Off Password Login",
+          "submit": {
+            "label": "Turn Off"
+          },
+          "stranded": {
+            "description": "A password is their only way to sign in. They will not be able to sign in anymore until you turn password login on again."
+          }
         }
       }
     },
@@ -8244,7 +8257,8 @@
       "testProvider": {
         "tooltip": "Test Sign In",
         "disabledTooltip": "Turn this provider on to test its sign-in."
-      }
+      },
+      "adminLockoutTooltip": "No admin signs in through another enabled provider or with a password. Turning this provider off would lock every admin out."
     },
     "standardAnswers": {
       "categoryBubble": {

@@ -4,15 +4,19 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
+from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
 from onyx.auth.sso_url_guard import UnsafeSSOUrl, validate_idp_url
+from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.models import User
+from onyx.db.sso_provider import fetch_password_only_user_emails
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.security.models import (
     OPERATOR_LOCKED_FIELDS,
+    PasswordLoginHandoffResponse,
     SecuritySettings,
     SecuritySettingsOverrides,
 )
@@ -75,6 +79,18 @@ def get_pinned_fields_endpoint(
 ) -> list[str]:
     """Fields currently pinned by env vars, so the UI can lock their inputs."""
     return sorted(env_pinned_active_fields())
+
+
+@admin_router.get("/password-login-handoff")
+def get_password_login_handoff_endpoint(
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> PasswordLoginHandoffResponse:
+    """Who cannot sign in when password login is off, so the admin sees them
+    before the switch."""
+    return PasswordLoginHandoffResponse(
+        stranded_user_emails=fetch_password_only_user_emails(db_session)
+    )
 
 
 @admin_router.put("")

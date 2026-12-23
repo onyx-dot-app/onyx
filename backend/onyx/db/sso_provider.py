@@ -13,8 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import SAML_CONF_DIR, VALID_EMAIL_DOMAINS
-from onyx.configs.constants import KV_LEGACY_SAML_IMPORTED_KEY
-from onyx.db.enums import SSOProviderType
+from onyx.configs.constants import (
+    ANONYMOUS_USER_EMAIL,
+    KV_LEGACY_SAML_IMPORTED_KEY,
+    NO_AUTH_PLACEHOLDER_USER_EMAIL,
+)
+from onyx.db.api_key_email import api_key_email_clause
+from onyx.db.enums import AccountType, SSOProviderType
 from onyx.db.models import OAuthAccount, SSOProvider, User
 from onyx.key_value_store.factory import get_kv_store
 from onyx.key_value_store.interface import KeyValueStore, KvKeyNotFoundError
@@ -397,6 +402,42 @@ def admin_sign_in_survives_provider_off(
         bool(names & other_enabled_names) or (password_auth_enabled and not names)
         for names in provider_names_by_admin.values()
     )
+
+
+def fetch_password_only_user_emails(db_session: Session) -> list[str]:
+    """Emails, in order, of the active users who cannot sign in when password
+    login is off: they have no provider link, so a password is their only way
+    in (see User.password_configured)."""
+    links = OAuthAccount.__table__.c
+    user_columns = User.__table__.c
+    stmt = (
+        select(user_columns.email)
+        .where(
+            user_columns.is_active.is_(True),
+            user_columns.account_type == AccountType.STANDARD,
+            user_columns.id.not_in(select(links.user_id)),
+            ~api_key_email_clause(user_columns.email),
+            user_columns.email != ANONYMOUS_USER_EMAIL,
+            user_columns.email != NO_AUTH_PLACEHOLDER_USER_EMAIL,
+        )
+        .order_by(user_columns.email)
+    )
+    return list(db_session.scalars(stmt).all())
+
+
+def admin_has_enabled_provider_link(
+    db_session: Session, admin_user_ids: list[UUID]
+) -> bool:
+    """True when an admin can sign in with password login off: the admin has a
+    link to an enabled provider."""
+    links = OAuthAccount.__table__.c
+    enabled_names = select(SSOProvider.name).where(SSOProvider.enabled.is_(True))
+    stmt = (
+        select(links.user_id)
+        .where(links.user_id.in_(admin_user_ids), links.oauth_name.in_(enabled_names))
+        .limit(1)
+    )
+    return db_session.execute(stmt).first() is not None
 
 
 async def lock_sso_provider_for_share(

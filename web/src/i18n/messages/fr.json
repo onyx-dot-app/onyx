@@ -7214,7 +7214,8 @@
         "passwordLockdown": {
           "description": "Tout le monde se connecte et s'inscrit uniquement via SSO. Nécessite au moins un fournisseur SSO activé.",
           "title": "Désactiver la connexion et l'inscription par mot de passe",
-          "noProviderTooltip": "Activez d'abord un fournisseur SSO. Sans lui, personne ne peut se connecter lorsque la connexion par mot de passe est désactivée. Voir [Fournisseurs SSO](/admin/sso-providers)."
+          "noProviderTooltip": "Activez d'abord un fournisseur SSO. Sans lui, personne ne peut se connecter lorsque la connexion par mot de passe est désactivée. Voir [Fournisseurs SSO](/admin/sso-providers).",
+          "noAdminTooltip": "Aucun administrateur ne se connecte encore via SSO. Connectez-vous d'abord en tant qu'administrateur via un [fournisseur SSO](/admin/sso-providers), sinon aucun administrateur ne pourra se connecter une fois la connexion par mot de passe désactivée."
         },
         "renamedClaim": {
           "description": "Permet aux utilisateurs dont l'adresse e-mail a été renommée de se connecter via un autre fournisseur au compte qui porte leur adresse actuelle, lorsque ce compte n'a plus de lien avec un fournisseur. Activez uniquement pendant la migration depuis un fournisseur SSO supprimé.",
@@ -7316,7 +7317,8 @@
       },
       "toasts": {
         "securitySettingsUpdateFailed": "Échec de la mise à jour des paramètres de sécurité",
-        "settingsUpdateFailed": "Échec de la mise à jour des paramètres"
+        "settingsUpdateFailed": "Échec de la mise à jour des paramètres",
+        "strandedCheckFailed": "Impossible de vérifier quels utilisateurs ce changement bloque. Réessayez."
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7404,6 +7406,17 @@
         "queryText": {
           "title": "Inclure le texte de la requête",
           "description": "Ajoute ce que l'utilisateur a saisi aux événements de chat et de recherche. Onyx l'ajoute uniquement lorsque l'historique des requêtes est normal."
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "Désactiver la connexion par mot de passe",
+          "submit": {
+            "label": "Désactiver"
+          },
+          "stranded": {
+            "description": "Un mot de passe est leur seul moyen de se connecter. Ils ne pourront plus se connecter tant que vous n'aurez pas réactivé la connexion par mot de passe."
+          }
         }
       }
     },
@@ -8244,7 +8257,8 @@
       "testProvider": {
         "tooltip": "Tester la connexion",
         "disabledTooltip": "Activez ce fournisseur pour tester sa connexion."
-      }
+      },
+      "adminLockoutTooltip": "Aucun administrateur ne se connecte via un autre fournisseur activé ni avec un mot de passe. Désactiver ce fournisseur bloquerait tous les administrateurs."
     },
     "standardAnswers": {
       "categoryBubble": {

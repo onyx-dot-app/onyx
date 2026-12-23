@@ -21,11 +21,13 @@ from onyx.db.engine.async_sql_engine import get_async_session_context_manager
 from onyx.db.enums import SSOProviderType
 from onyx.db.models import OAuthAccount, SSOProvider, User
 from onyx.db.sso_provider import (
+    admin_has_enabled_provider_link,
     admin_sign_in_survives_provider_off,
     count_sso_provider_links,
     create_sso_provider,
     delete_sso_provider_links__no_commit,
     delete_sso_provider_row__no_commit,
+    fetch_password_only_user_emails,
     fetch_sso_provider_stranded_user_emails,
     set_sso_provider_enabled,
 )
@@ -320,3 +322,43 @@ def test_provider_off_must_leave_an_admin_who_can_sign_in(db_session: Session) -
         assert survives([sso_admin], False) is False
     finally:
         _cleanup(db_session, [sso_admin, second_admin], [name, other_name])
+
+
+def test_password_login_off_strands_the_users_with_no_provider_link(
+    db_session: Session,
+) -> None:
+    provider = _create_provider(db_session, "password-off-idp")
+    name = provider.name
+    password_user: User = create_test_user(db_session, "password_only")
+    linked_user: User = create_test_user(db_session, "password_off_linked")
+    inactive_user: User = create_test_user(db_session, "password_off_inactive")
+    _attach_link(db_session, linked_user, name)
+    inactive_user.is_active = False
+    db_session.commit()
+
+    try:
+        stranded = fetch_password_only_user_emails(db_session)
+        assert password_user.email in stranded
+        assert linked_user.email not in stranded
+        assert inactive_user.email not in stranded
+    finally:
+        _cleanup(db_session, [password_user, linked_user, inactive_user], [name])
+
+
+def test_password_login_off_needs_an_admin_with_an_enabled_provider(
+    db_session: Session,
+) -> None:
+    provider = _create_provider(db_session, "password-off-admin-idp")
+    name = provider.name
+    admin: User = create_test_user(db_session, "password_off_admin", is_admin=True)
+
+    try:
+        # The admin has only a password.
+        assert admin_has_enabled_provider_link(db_session, [admin.id]) is False
+        _attach_link(db_session, admin, name)
+        assert admin_has_enabled_provider_link(db_session, [admin.id]) is True
+        # A link is a way in only while its provider is on.
+        set_sso_provider_enabled(db_session, provider.id, False)
+        assert admin_has_enabled_provider_link(db_session, [admin.id]) is False
+    finally:
+        _cleanup(db_session, [admin], [name])

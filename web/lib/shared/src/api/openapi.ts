@@ -5743,6 +5743,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/security/password-login-handoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Password Login Handoff Endpoint
+         * @description Who cannot sign in when password login is off, so the admin sees them
+         *     before the switch.
+         */
+        get: operations["get_password_login_handoff_endpoint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/sso/provider-type": {
         parameters: {
             query?: never;
@@ -5852,6 +5873,27 @@ export interface paths {
          *     not create a user, a link or a session.
          */
         get: operations["start_sso_provider_sign_in_test"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/sso/sign-in-locks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sso Sign In Locks Endpoint
+         * @description The turn-offs that _reject_stranding_every_admin and the security
+         *     settings save refuse, so the admin UI can disable those switches.
+         */
+        get: operations["sso_sign_in_locks_endpoint"];
         put?: never;
         post?: never;
         delete?: never;
@@ -21774,6 +21816,11 @@ export interface components {
             /** Total Items */
             total_items: number;
         };
+        /** PasswordLoginHandoffResponse */
+        PasswordLoginHandoffResponse: {
+            /** Stranded User Emails */
+            stranded_user_emails: string[];
+        };
         /** PatScopeOption */
         PatScopeOption: {
             scope: components["schemas"]["Permission"];
@@ -23477,6 +23524,17 @@ export interface components {
             config?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /**
+         * SSOSignInLocksResponse
+         * @description The switches that the backend refuses to turn off, because no admin
+         *     could sign in afterwards. The admin UI disables them before a click.
+         */
+        SSOSignInLocksResponse: {
+            /** Admin Lockout Provider Ids */
+            admin_lockout_provider_ids: number[];
+            /** Admin Lockout Password Login */
+            admin_lockout_password_login: boolean;
         };
         /**
          * SSRFProtectionLevel
@@ -29547,6 +29605,7 @@ export type PaginatedReturnIndexAttemptSnapshot = components['schemas']['Paginat
 export type PaginatedReturnMinimalPersonaSnapshot = components['schemas']['PaginatedReturn_MinimalPersonaSnapshot_'];
 export type PaginatedReturnPersonaSnapshot = components['schemas']['PaginatedReturn_PersonaSnapshot_'];
 export type PaginatedReturnSyncAttemptErrorSnapshot = components['schemas']['PaginatedReturn_SyncAttemptErrorSnapshot_'];
+export type PasswordLoginHandoffResponse = components['schemas']['PasswordLoginHandoffResponse'];
 export type PatScopeOption = components['schemas']['PatScopeOption'];
 export type PendingBackfillSnapshot = components['schemas']['PendingBackfillSnapshot'];
 export type PendingChatMessage = components['schemas']['PendingChatMessage'];
@@ -29677,6 +29736,7 @@ export type SsoProviderRedirectUriTemplatesResponse = components['schemas']['SSO
 export type SsoProviderResponse = components['schemas']['SSOProviderResponse'];
 export type SsoProviderType = components['schemas']['SSOProviderType'];
 export type SsoProviderUpdateRequest = components['schemas']['SSOProviderUpdateRequest'];
+export type SsoSignInLocksResponse = components['schemas']['SSOSignInLocksResponse'];
 export type SsrfProtectionLevel = components['schemas']['SSRFProtectionLevel'];
 export type SandboxNodeStatus = components['schemas']['SandboxNodeStatus'];
 export type SandboxRuntime = components['schemas']['SandboxRuntime'];
@@ -40046,6 +40106,26 @@ export interface operations {
             };
         };
     };
+    get_password_login_handoff_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordLoginHandoffResponse"];
+                };
+            };
+        };
+    };
     list_supported_sso_provider_types: {
         parameters: {
             query?: never;
@@ -40267,6 +40347,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sso_sign_in_locks_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SSOSignInLocksResponse"];
                 };
             };
         };

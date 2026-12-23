@@ -6,25 +6,21 @@ import { useTranslations } from "next-intl";
 import {
   Button,
   CopyButton,
-  FoldButton,
-  MessageCard,
   InputSwitch,
   SelectCard,
-  ShadowDiv,
-  Tag,
   Text,
   useCreateModal,
 } from "@opal/components";
 import { Hoverable } from "@opal/core";
 import { useSearchableGrid } from "@opal/hooks";
 import { GridSearchInput, SearchableListBody } from "@/lib/common/components";
+import StrandedUsersCard from "@/sections/sso/StrandedUsersCard";
 import {
   SvgAlertTriangle,
   SvgPlus,
   SvgPlay,
   SvgSettings,
   SvgTrash,
-  SvgUser,
 } from "@opal/icons";
 import {
   ConfirmationModalLayout,
@@ -46,6 +42,7 @@ import {
   useSSOProviderHandoff,
   useSSOProviderEnabledLock,
   useSSOProviders,
+  useSSOSignInLocks,
 } from "@/lib/sso/hooks";
 import {
   deleteSSOProvider,
@@ -121,7 +118,6 @@ interface SSOProviderUsersProps {
 function SSOProviderStrandedUsers({ provider }: SSOProviderUsersProps) {
   const t = useTranslations("admin.ssoProviders.modals.disableProvider");
   const { data: handoff } = useSSOProviderHandoff(provider.id);
-  const [open, setOpen] = useState(false);
 
   // The modal opens only after the check loads the users.
   if (!handoff) return null;
@@ -134,45 +130,10 @@ function SSOProviderStrandedUsers({ provider }: SSOProviderUsersProps) {
       </InputPadder>
     );
   }
-  const foldLabel = t(open ? "stranded.hide" : "stranded.show");
   return (
-    <MessageCard
-      outerPadding={1}
-      innerPadding={1}
-      variant="warning"
-      title={t("stranded.title", {
-        count: handoff.stranded_user_emails.length,
-      })}
+    <StrandedUsersCard
+      emails={handoff.stranded_user_emails}
       description={t("stranded.description")}
-      rightChildren={
-        <FoldButton
-          open={open}
-          size="md"
-          tooltip={foldLabel}
-          aria-label={foldLabel}
-          onClick={() => setOpen((current) => !current)}
-        />
-      }
-      // Folded by default: the users show when the admin asks for them.
-      bottomChildren={
-        open ? (
-          <ShadowDiv variant="mask" className="max-h-40">
-            <Section
-              flexDirection="row"
-              justifyContent="start"
-              alignItems="start"
-              height="fit"
-              gap={1}
-              padding={1}
-              wrap
-            >
-              {handoff.stranded_user_emails.map((email) => (
-                <Tag key={email} icon={SvgUser} title={email} truncate />
-              ))}
-            </Section>
-          </ShadowDiv>
-        ) : undefined
-      }
     />
   );
 }
@@ -180,7 +141,10 @@ function SSOProviderStrandedUsers({ provider }: SSOProviderUsersProps) {
 /** One provider: its switch, its settings modal and its confirmations. */
 function SSOProviderCard({ provider }: SSOProviderCardProps) {
   const t = useTranslations("admin.ssoProviders");
-  const { mutate } = useSSOProviders();
+  const { mutate: mutateProviders } = useSSOProviders();
+  const { mutate: mutateSignInLocks } = useSSOSignInLocks();
+  // Each switch lock depends on which providers are on.
+  const mutate = () => Promise.all([mutateProviders(), mutateSignInLocks()]);
   const editModal = useCreateModal();
   const deleteModal = useCreateModal();
   // Warns before the switch turns the provider off.
@@ -202,6 +166,7 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
   const enabledLock = useSSOProviderEnabledLock(provider);
   const lockTooltips = {
     lastSignIn: markdown(t("lastSignInTooltip")),
+    adminLockout: t("adminLockoutTooltip"),
     tier: t("addProvider.gatedTooltip"),
   };
   // The card keeps its hover look while one of its modals is open.
@@ -515,7 +480,15 @@ export default function SSOProvidersPage() {
   const t = useTranslations("admin.ssoProviders");
   const createModal = useCreateModal();
   const settings = useSettings();
-  const { data: providers, error, isLoading, mutate } = useSSOProviders();
+  const {
+    data: providers,
+    error,
+    isLoading,
+    mutate: mutateProviders,
+  } = useSSOProviders();
+  const { mutate: mutateSignInLocks } = useSSOSignInLocks();
+  // Each switch lock depends on which providers are on.
+  const mutate = () => Promise.all([mutateProviders(), mutateSignInLocks()]);
 
   // Mirrors the backend gate: below Enterprise, adding is blocked only while
   // another provider is enabled (new providers are created enabled).

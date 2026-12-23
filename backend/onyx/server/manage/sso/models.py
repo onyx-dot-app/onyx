@@ -49,6 +49,16 @@ class SSODomainRecordsRequest(BaseModel):
     domains: list[str]
 
 
+class SSOSignInLocksResponse(BaseModel):
+    """The switches that the backend refuses to turn off, because no admin
+    could sign in afterwards. The admin UI disables them before a click."""
+
+    # Enabled providers whose turn-off leaves no admin who can sign in.
+    admin_lockout_provider_ids: list[int]
+    # True when turning password login off leaves no admin who can sign in.
+    admin_lockout_password_login: bool
+
+
 class SSOProviderHandoffResponse(BaseModel):
     linked_users: int
     renamed_users: int

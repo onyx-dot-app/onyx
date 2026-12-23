@@ -7214,7 +7214,8 @@
         "passwordLockdown": {
           "description": "Alle melden sich ausschließlich über SSO an und registrieren sich darüber. Erfordert mindestens einen aktivierten SSO-Anbieter.",
           "title": "Anmeldung und Registrierung mit Passwort deaktivieren",
-          "noProviderTooltip": "Aktivieren Sie zuerst einen SSO-Anbieter. Ohne ihn kann sich niemand anmelden, wenn die Passwortanmeldung deaktiviert ist. Siehe [SSO-Anbieter](/admin/sso-providers)."
+          "noProviderTooltip": "Aktivieren Sie zuerst einen SSO-Anbieter. Ohne ihn kann sich niemand anmelden, wenn die Passwortanmeldung deaktiviert ist. Siehe [SSO-Anbieter](/admin/sso-providers).",
+          "noAdminTooltip": "Noch meldet sich kein Admin über SSO an. Melden Sie sich zuerst als Admin über einen [SSO-Anbieter](/admin/sso-providers) an, sonst kann sich bei ausgeschalteter Passwortanmeldung kein Admin anmelden."
         },
         "renamedClaim": {
           "description": "Lässt Benutzer, deren E-Mail-Adresse umbenannt wurde, sich über einen anderen Anbieter beim Konto mit ihrer aktuellen E-Mail-Adresse anmelden, wenn dieses Konto keine Anbieterverknüpfung mehr hat. Nur während des Umzugs von einem gelöschten SSO-Anbieter einschalten.",
@@ -7316,7 +7317,8 @@
       },
       "toasts": {
         "securitySettingsUpdateFailed": "Die Sicherheitseinstellungen konnten nicht aktualisiert werden",
-        "settingsUpdateFailed": "Die Einstellungen konnten nicht aktualisiert werden"
+        "settingsUpdateFailed": "Die Einstellungen konnten nicht aktualisiert werden",
+        "strandedCheckFailed": "Es konnte nicht geprüft werden, welche Benutzer diese Änderung aussperrt. Versuchen Sie es erneut."
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7404,6 +7406,17 @@
         "queryText": {
           "title": "Abfragetext einschließen",
           "description": "Fügt Chat- und Suchereignissen hinzu, was der Benutzer eingegeben hat. Onyx fügt ihn nur hinzu, wenn der Abfrageverlauf auf normal steht."
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "Passwortanmeldung ausschalten",
+          "submit": {
+            "label": "Ausschalten"
+          },
+          "stranded": {
+            "description": "Ein Passwort ist ihre einzige Möglichkeit zur Anmeldung. Sie können sich nicht mehr anmelden, bis Sie die Passwortanmeldung wieder einschalten."
+          }
         }
       }
     },
@@ -8244,7 +8257,8 @@
       "testProvider": {
         "tooltip": "Anmeldung testen",
         "disabledTooltip": "Aktivieren Sie diesen Anbieter, um die Anmeldung zu testen."
-      }
+      },
+      "adminLockoutTooltip": "Kein Admin meldet sich über einen anderen aktivierten Anbieter oder mit einem Passwort an. Das Ausschalten dieses Anbieters würde alle Admins aussperren."
     },
     "standardAnswers": {
       "categoryBubble": {

@@ -7214,7 +7214,8 @@
         "passwordLockdown": {
           "description": "Todos entram e se cadastram somente por SSO. Requer pelo menos um provedor de SSO ativado.",
           "title": "Desativar login e cadastro por senha",
-          "noProviderTooltip": "Ative primeiro um provedor de SSO. Sem ele, ninguém pode entrar quando o login por senha está desativado. Consulte [Provedores de SSO](/admin/sso-providers)."
+          "noProviderTooltip": "Ative primeiro um provedor de SSO. Sem ele, ninguém pode entrar quando o login por senha está desativado. Consulte [Provedores de SSO](/admin/sso-providers).",
+          "noAdminTooltip": "Nenhum administrador entra por SSO ainda. Entre primeiro como administrador por um [provedor de SSO](/admin/sso-providers); caso contrário, nenhum administrador poderá entrar com o login por senha desativado."
         },
         "renamedClaim": {
           "description": "Permite que usuários cujo e-mail foi renomeado entrem por outro provedor na conta que tem seu e-mail atual, quando essa conta não tem mais vínculo com um provedor. Ative apenas enquanto migra usuários de um provedor SSO excluído.",
@@ -7316,7 +7317,8 @@
       },
       "toasts": {
         "securitySettingsUpdateFailed": "Falha ao atualizar as configurações de segurança",
-        "settingsUpdateFailed": "Falha ao atualizar as configurações"
+        "settingsUpdateFailed": "Falha ao atualizar as configurações",
+        "strandedCheckFailed": "Não foi possível verificar quais usuários esta alteração bloqueia. Tente novamente."
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7404,6 +7406,17 @@
         "queryText": {
           "title": "Incluir o texto da consulta",
           "description": "Adiciona o que o usuário digitou aos eventos de chat e pesquisa. O Onyx o adiciona somente quando o histórico de consultas é normal."
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "Desativar o login por senha",
+          "submit": {
+            "label": "Desativar"
+          },
+          "stranded": {
+            "description": "A senha é a única forma de eles entrarem. Eles não poderão entrar até que você ative o login por senha novamente."
+          }
         }
       }
     },
@@ -8244,7 +8257,8 @@
       "testProvider": {
         "tooltip": "Testar login",
         "disabledTooltip": "Ative este provedor para testar o login."
-      }
+      },
+      "adminLockoutTooltip": "Nenhum administrador entra por outro provedor ativado nem com senha. Desativar este provedor bloquearia todos os administradores."
     },
     "standardAnswers": {
       "categoryBubble": {

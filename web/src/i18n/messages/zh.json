@@ -7214,7 +7214,8 @@
         "passwordLockdown": {
           "description": "所有人只能通过 SSO 登录和注册。需要至少启用一个 SSO 提供商。",
           "title": "禁用密码登录和注册",
-          "noProviderTooltip": "请先开启一个 SSO 提供商。没有已开启的提供商时，关闭密码登录后将无人能够登录。请参阅[SSO 提供商](/admin/sso-providers)。"
+          "noProviderTooltip": "请先开启一个 SSO 提供商。没有已开启的提供商时，关闭密码登录后将无人能够登录。请参阅[SSO 提供商](/admin/sso-providers)。",
+          "noAdminTooltip": "还没有管理员通过 SSO 登录。请先以管理员身份通过 [SSO 提供商](/admin/sso-providers) 登录，否则关闭密码登录后将没有管理员可以登录。"
         },
         "renamedClaim": {
           "description": "允许电子邮件被改名的用户通过其他提供商登录当前电子邮件对应的账户，前提是该账户不再有任何提供商关联。仅在从已删除的 SSO 提供商迁移用户期间开启。",
@@ -7316,7 +7317,8 @@
       },
       "toasts": {
         "securitySettingsUpdateFailed": "更新安全设置失败",
-        "settingsUpdateFailed": "更新设置失败"
+        "settingsUpdateFailed": "更新设置失败",
+        "strandedCheckFailed": "无法检查此更改会使哪些用户被困。请重试。"
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7404,6 +7406,17 @@
         "queryText": {
           "title": "包含查询文本",
           "description": "将用户输入的内容添加到聊天和搜索事件中。仅当查询历史为正常时才会添加。"
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "关闭密码登录",
+          "submit": {
+            "label": "关闭"
+          },
+          "stranded": {
+            "description": "密码是他们唯一的登录方式。在您重新开启密码登录之前，他们将无法登录。"
+          }
         }
       }
     },
@@ -8244,7 +8257,8 @@
       "testProvider": {
         "tooltip": "测试登录",
         "disabledTooltip": "开启此提供商后才能测试登录。"
-      }
+      },
+      "adminLockoutTooltip": "没有管理员通过其他已启用的提供商或密码登录。关闭此提供商会使所有管理员无法登录。"
     },
     "standardAnswers": {
       "categoryBubble": {

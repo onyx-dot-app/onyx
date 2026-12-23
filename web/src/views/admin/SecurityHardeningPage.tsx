@@ -12,6 +12,7 @@ import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
 import { InputNumber } from "@opal/components";
 import { InputSingleSelect } from "@opal/components";
 import {
+  ConfirmationModalLayout,
   Content,
   InputColumns,
   InputHorizontal,
@@ -21,6 +22,7 @@ import {
   toast,
 } from "@opal/layouts";
 import {
+  Button,
   Card,
   Fold,
   InputTypeInTag,
@@ -29,11 +31,18 @@ import {
   MessageCard,
   Text,
   type TagItem,
+  useCreateModal,
 } from "@opal/components";
 import { Disabled } from "@opal/core";
-import { SvgLock } from "@opal/icons";
+import { SvgAlertTriangle, SvgLock } from "@opal/icons";
 import { markdown } from "@opal/utils";
-import { useSSOProviders } from "@/lib/sso/hooks";
+import {
+  useLoadPasswordLoginHandoff,
+  usePasswordLoginHandoff,
+  useSSOProviders,
+  useSSOSignInLocks,
+} from "@/lib/sso/hooks";
+import StrandedUsersCard from "@/sections/sso/StrandedUsersCard";
 import { useSettings } from "@/lib/settings/hooks";
 import { usePlaygroundRestriction } from "@/lib/playground/hooks";
 import { PlaygroundRestrictedFeature } from "@/lib/playground/types";
@@ -55,6 +64,13 @@ import SalesActionButton from "@/sections/playground-sales/SalesActionButton";
 const route = ADMIN_ROUTES.SECURITY_HARDENING;
 
 const SPECIAL_PASSWORD_CHARACTERS = "!@#$%^&*()_+-=[]{}|;:,.<>?";
+// The limits of the backend (onyx/server/security/models.py).
+const PASSWORD_MAX_LENGTH_FLOOR = 4;
+const PASSWORD_LENGTH_CAP = 256;
+
+// A length saves when the field settles (blur, Enter or a stepper), not on
+// each keystroke: a half-typed number is not a value the admin chose.
+function ignoreTyping() {}
 
 // Write shape: a partial patch. The backend treats only the keys present in the
 // PUT body as explicit overrides; absent keys keep their stored value, while an
@@ -199,6 +215,13 @@ export default function SecurityHardeningPage() {
     ssoProviders !== undefined &&
     !ssoProviders.some((provider) => provider.enabled);
 
+  // Mirrors the admin rule in the same store: password login cannot go off
+  // while no admin signs in through an enabled SSO provider.
+  const { data: signInLocks, mutate: mutateSignInLocks } = useSSOSignInLocks();
+  const passwordLockdownLocksOutAdmins =
+    settings?.password_auth_enabled === true &&
+    signInLocks?.admin_lockout_password_login === true;
+
   // Invite-only lives in workspace settings, not SecuritySettings, so it has
   // its own save path.
   const workspaceSettings = useSettings();
@@ -254,6 +277,13 @@ export default function SecurityHardeningPage() {
   // exist. Only the last queued save adopts the server response, so a
   // mid-queue response never erases a later edit's optimistic state (which
   // full-value fields like the domain list read back at click time).
+  // Warns before password login goes off, when that strands users.
+  const passwordOffModal = useCreateModal();
+  const [checkingStranded, setCheckingStranded] = useState(false);
+  const loadPasswordLoginHandoff = useLoadPasswordLoginHandoff();
+  const { data: passwordLoginHandoff } = usePasswordLoginHandoff(
+    passwordOffModal.isOpen
+  );
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const savesQueued = useRef(0);
 
@@ -373,6 +403,33 @@ export default function SecurityHardeningPage() {
     setDomainInput("");
   }
 
+  // The SSO switch locks depend on password login.
+  async function savePasswordLogin(enabled: boolean): Promise<void> {
+    await saveSettings({ password_auth_enabled: enabled });
+    await mutateSignInLocks();
+  }
+
+  // Turning password login off strands the users who have only a password.
+  // The warning shows only when there are such users. A failed check changes
+  // nothing.
+  async function handlePasswordLoginOff(): Promise<void> {
+    if (checkingStranded) return;
+    setCheckingStranded(true);
+    let strandedUsers: number;
+    try {
+      const handoff = await loadPasswordLoginHandoff();
+      if (!handoff) throw new Error(t("toasts.strandedCheckFailed"));
+      strandedUsers = handoff.stranded_user_emails.length;
+    } catch {
+      toast.error(t("toasts.strandedCheckFailed"));
+      return;
+    } finally {
+      setCheckingStranded(false);
+    }
+    if (strandedUsers === 0) void savePasswordLogin(false);
+    else passwordOffModal.toggle(true);
+  }
+
   function removeDomain(id: string) {
     const current = draft?.valid_email_domains ?? [];
     void saveSettings({
@@ -388,6 +445,36 @@ export default function SecurityHardeningPage() {
         description={t("page.description")}
         divider
       />
+
+      <passwordOffModal.Provider>
+        <ConfirmationModalLayout
+          padding={2}
+          gap={0}
+          icon={SvgAlertTriangle}
+          title={t("modals.disablePasswordLogin.title")}
+          submit={
+            <Button
+              variant="danger"
+              onClick={() => {
+                passwordOffModal.toggle(false);
+                void savePasswordLogin(false);
+              }}
+            >
+              {t("modals.disablePasswordLogin.submit.label")}
+            </Button>
+          }
+        >
+          {/* The modal opens only after the check loads the users. */}
+          {passwordLoginHandoff && (
+            <StrandedUsersCard
+              emails={passwordLoginHandoff.stranded_user_emails}
+              description={t(
+                "modals.disablePasswordLogin.stranded.description"
+              )}
+            />
+          )}
+        </ConfirmationModalLayout>
+      </passwordOffModal.Provider>
 
       <SettingsLayouts.Body>
         <Section gap={3} alignItems="stretch" height="fit">
@@ -540,12 +627,14 @@ export default function SecurityHardeningPage() {
                       "authentication.passwordLockdown.description"
                     )}
                     checked={!draft.password_auth_enabled}
-                    onCheckedChange={(checked) =>
-                      void saveSettings({ password_auth_enabled: !checked })
-                    }
+                    onCheckedChange={(checked) => {
+                      if (checked) void handlePasswordLoginOff();
+                      else void savePasswordLogin(true);
+                    }}
                     disabled={
                       pinnedFields.includes("password_auth_enabled") ||
-                      passwordLockdownNeedsProvider
+                      passwordLockdownNeedsProvider ||
+                      passwordLockdownLocksOutAdmins
                     }
                     disabledTooltip={
                       pinnedFields.includes("password_auth_enabled")
@@ -556,7 +645,13 @@ export default function SecurityHardeningPage() {
                                 "authentication.passwordLockdown.noProviderTooltip"
                               )
                             )
-                          : undefined
+                          : passwordLockdownLocksOutAdmins
+                            ? markdown(
+                                t(
+                                  "authentication.passwordLockdown.noAdminTooltip"
+                                )
+                              )
+                            : undefined
                     }
                   />
                 )}
@@ -588,11 +683,18 @@ export default function SecurityHardeningPage() {
                       >
                         <InputNumber
                           value={draft.password_min_length}
-                          onChange={(value) =>
-                            void saveSettings({ password_min_length: value })
-                          }
+                          onChange={ignoreTyping}
+                          onCommit={(value) => {
+                            if (
+                              value !== null &&
+                              value !== draft.password_min_length
+                            )
+                              void saveSettings({ password_min_length: value });
+                          }}
+                          allowEmpty={false}
                           min={1}
-                          max={1024}
+                          // The minimum cannot go above the maximum.
+                          max={draft.password_max_length}
                           placeholder={t(
                             "passwordPolicy.lengthInput.placeholder"
                           )}
@@ -605,11 +707,21 @@ export default function SecurityHardeningPage() {
                       >
                         <InputNumber
                           value={draft.password_max_length}
-                          onChange={(value) =>
-                            void saveSettings({ password_max_length: value })
-                          }
-                          min={1}
-                          max={1024}
+                          onChange={ignoreTyping}
+                          onCommit={(value) => {
+                            if (
+                              value !== null &&
+                              value !== draft.password_max_length
+                            )
+                              void saveSettings({ password_max_length: value });
+                          }}
+                          allowEmpty={false}
+                          // The maximum cannot go below the minimum.
+                          min={Math.max(
+                            PASSWORD_MAX_LENGTH_FLOOR,
+                            draft.password_min_length
+                          )}
+                          max={PASSWORD_LENGTH_CAP}
                           placeholder={t(
                             "passwordPolicy.lengthInput.placeholder"
                           )}

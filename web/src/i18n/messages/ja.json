@@ -7214,7 +7214,8 @@
         "passwordLockdown": {
           "description": "全員が SSO のみでサインインおよび登録します。有効な SSO プロバイダーが 1 つ以上必要です。",
           "title": "パスワードでのログインと登録を無効化",
-          "noProviderTooltip": "先に SSO プロバイダーをオンにしてください。オンのプロバイダーがないと、パスワードログインをオフにしたときに誰もサインインできません。[SSO プロバイダー](/admin/sso-providers) を参照してください。"
+          "noProviderTooltip": "先に SSO プロバイダーをオンにしてください。オンのプロバイダーがないと、パスワードログインをオフにしたときに誰もサインインできません。[SSO プロバイダー](/admin/sso-providers) を参照してください。",
+          "noAdminTooltip": "SSO でサインインする管理者がまだいません。先に管理者として [SSO プロバイダー](/admin/sso-providers) でサインインしてください。そうしないと、パスワードログインをオフにしたときに管理者がサインインできなくなります。"
         },
         "renamedClaim": {
           "description": "メールアドレスが変更されたユーザーが、プロバイダーとの関連付けが残っていない現在のメールアドレスのアカウントに、別のプロバイダーからサインインできるようにします。削除した SSO プロバイダーからユーザーを移行する間だけ有効にしてください。",
@@ -7316,7 +7317,8 @@
       },
       "toasts": {
         "securitySettingsUpdateFailed": "セキュリティ設定を更新できませんでした",
-        "settingsUpdateFailed": "設定を更新できませんでした"
+        "settingsUpdateFailed": "設定を更新できませんでした",
+        "strandedCheckFailed": "この変更で取り残されるユーザーを確認できませんでした。もう一度お試しください。"
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7404,6 +7406,17 @@
         "queryText": {
           "title": "クエリテキストを含める",
           "description": "ユーザーが入力した内容をチャットと検索のイベントに追加します。クエリ履歴が通常の場合にのみ追加されます。"
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "パスワードログインをオフにする",
+          "submit": {
+            "label": "オフにする"
+          },
+          "stranded": {
+            "description": "パスワードが唯一のサインイン方法です。パスワードログインを再びオンにするまで、サインインできなくなります。"
+          }
         }
       }
     },
@@ -8244,7 +8257,8 @@
       "testProvider": {
         "tooltip": "サインインをテスト",
         "disabledTooltip": "サインインをテストするには、このプロバイダーをオンにしてください。"
-      }
+      },
+      "adminLockoutTooltip": "他の有効なプロバイダーまたはパスワードでサインインする管理者がいません。このプロバイダーをオフにすると、すべての管理者がサインインできなくなります。"
     },
     "standardAnswers": {
       "categoryBubble": {

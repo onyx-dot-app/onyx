@@ -7214,7 +7214,8 @@
         "passwordLockdown": {
           "description": "Todos inician sesión y se registran solo mediante SSO. Requiere al menos un proveedor de SSO activado.",
           "title": "Desactivar el inicio de sesión y el registro con contraseña",
-          "noProviderTooltip": "Activa primero un proveedor de SSO. Sin él, nadie puede iniciar sesión cuando el inicio de sesión con contraseña está desactivado. Consulta [Proveedores de SSO](/admin/sso-providers)."
+          "noProviderTooltip": "Activa primero un proveedor de SSO. Sin él, nadie puede iniciar sesión cuando el inicio de sesión con contraseña está desactivado. Consulta [Proveedores de SSO](/admin/sso-providers).",
+          "noAdminTooltip": "Ningún administrador inicia sesión con SSO todavía. Inicie sesión primero como administrador con un [proveedor de SSO](/admin/sso-providers); de lo contrario, ningún administrador podrá iniciar sesión con el inicio de sesión con contraseña desactivado."
         },
         "renamedClaim": {
           "description": "Permite que los usuarios cuyo correo electrónico fue renombrado inicien sesión con otro proveedor en la cuenta que tiene su correo actual, cuando esa cuenta ya no tiene ningún vínculo con un proveedor. Active esto solo mientras migra usuarios desde un proveedor SSO eliminado.",
@@ -7316,7 +7317,8 @@
       },
       "toasts": {
         "securitySettingsUpdateFailed": "No se pudo actualizar la configuración de seguridad",
-        "settingsUpdateFailed": "No se pudo actualizar la configuración"
+        "settingsUpdateFailed": "No se pudo actualizar la configuración",
+        "strandedCheckFailed": "No se pudo comprobar qué usuarios quedan bloqueados con este cambio. Inténtalo de nuevo."
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7404,6 +7406,17 @@
         "queryText": {
           "title": "Incluir el texto de la consulta",
           "description": "Agrega lo que escribió el usuario a los eventos de chat y búsqueda. Onyx lo agrega solo cuando el historial de consultas es normal."
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "Desactivar el inicio de sesión con contraseña",
+          "submit": {
+            "label": "Desactivar"
+          },
+          "stranded": {
+            "description": "La contraseña es su única forma de iniciar sesión. No podrán iniciar sesión hasta que vuelva a activar el inicio de sesión con contraseña."
+          }
         }
       }
     },
@@ -8244,7 +8257,8 @@
       "testProvider": {
         "tooltip": "Probar inicio de sesión",
         "disabledTooltip": "Activa este proveedor para probar su inicio de sesión."
-      }
+      },
+      "adminLockoutTooltip": "Ningún administrador inicia sesión con otro proveedor activado ni con contraseña. Desactivar este proveedor dejaría fuera a todos los administradores."
     },
     "standardAnswers": {
       "categoryBubble": {

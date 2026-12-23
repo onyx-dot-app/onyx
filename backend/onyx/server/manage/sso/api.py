@@ -12,6 +12,7 @@ from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission, SSOProviderType
 from onyx.db.models import SSOProvider, User
 from onyx.db.sso_provider import (
+    admin_has_enabled_provider_link,
     admin_sign_in_survives_provider_off,
     count_sso_provider_links,
     create_sso_provider,
@@ -44,6 +45,7 @@ from onyx.server.manage.sso.models import (
     SSOProviderRedirectUriTemplatesResponse,
     SSOProviderResponse,
     SSOProviderUpdateRequest,
+    SSOSignInLocksResponse,
 )
 from onyx.server.oidc_multi import sign_in_test_authorize_response
 from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
@@ -383,6 +385,28 @@ async def start_sso_provider_sign_in_test(
             "Turn the SSO provider on before testing its sign-in.",
         )
     return await sign_in_test_authorize_response(db_session, provider.name, request)
+
+
+@admin_router.get("/sign-in-locks")
+def sso_sign_in_locks_endpoint(
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> SSOSignInLocksResponse:
+    """The turn-offs that _reject_stranding_every_admin and the security
+    settings save refuse, so the admin UI can disable those switches."""
+    admin_user_ids = get_active_admin_user_ids(db_session)
+    password_auth_enabled = load_effective_uncached().password_auth_enabled
+    return SSOSignInLocksResponse(
+        admin_lockout_provider_ids=[
+            provider.id
+            for provider in fetch_sso_providers(db_session, enabled_only=True)
+            if not admin_sign_in_survives_provider_off(
+                db_session, provider.name, admin_user_ids, password_auth_enabled
+            )
+        ],
+        admin_lockout_password_login=password_auth_enabled
+        and not admin_has_enabled_provider_link(db_session, admin_user_ids),
+    )
 
 
 @admin_router.get("/provider/{provider_id}/handoff")

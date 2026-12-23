@@ -369,6 +369,14 @@ def _patch_enabled_providers(
     )
 
 
+def _patch_admin_sso_link(monkeypatch: pytest.MonkeyPatch, linked: bool) -> None:
+    monkeypatch.setattr(
+        security_store,
+        "admin_has_enabled_provider_link",
+        lambda *_a, **_kw: linked,
+    )
+
+
 def test_put_rejects_disabling_auth_with_no_enabled_provider(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -388,6 +396,7 @@ def test_put_allows_disabling_auth_with_enabled_provider(
 ) -> None:
     """The override persists in the KV store, never as a row column."""
     _patch_enabled_providers(monkeypatch, [object()])
+    _patch_admin_sso_link(monkeypatch, True)
 
     result = _put({"password_auth_enabled": False})
     assert result.password_auth_enabled is False
@@ -395,11 +404,26 @@ def test_put_allows_disabling_auth_with_enabled_provider(
     assert _load_row_as_dict() == {}
 
 
+def test_put_rejects_disabling_auth_when_no_admin_signs_in_through_sso(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A provider is on, but no admin has a link to one: with password login
+    off no admin can sign in to turn it on again, so the save is refused."""
+    _patch_enabled_providers(monkeypatch, [object()])
+    _patch_admin_sso_link(monkeypatch, False)
+
+    with pytest.raises(OnyxError) as exc_info:
+        _put({"password_auth_enabled": False})
+    assert exc_info.value.error_code is OnyxErrorCode.INVALID_INPUT
+    assert _load_kv(KV_PASSWORD_AUTH_ENABLED_KEY) == "missing"
+
+
 def test_put_explicit_null_clears_kill_switch(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Clearing the override restores the env default (enabled)."""
     _patch_enabled_providers(monkeypatch, [object()])
+    _patch_admin_sso_link(monkeypatch, True)
     _put({"password_auth_enabled": False})
 
     result = _put({"password_auth_enabled": None})
