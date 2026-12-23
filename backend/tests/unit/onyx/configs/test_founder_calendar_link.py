@@ -14,6 +14,9 @@ from onyx.configs.app_configs import _load_founder_calendar_link
         ("cal.com/onyx", ""),
         ("https://", ""),
         ("https://[cal.com/onyx", ""),
+        ("https://:443/15min", ""),
+        ("https://cal.com:notaport/x", ""),
+        ("https://cal.com:8443/x", "https://cal.com:8443/x"),
     ],
 )
 def test_only_a_web_link_is_kept(

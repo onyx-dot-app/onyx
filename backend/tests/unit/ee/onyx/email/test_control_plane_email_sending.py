@@ -127,6 +127,8 @@ class TestFounderFeedback:
     def test_goes_with_the_calendar_link_and_the_workspace_unsubscribe_link(
         self, send: MagicMock, user: MagicMock
     ) -> None:
+        before = CURRENT_TENANT_ID_CONTEXTVAR.get()
+
         reply = sending.send(_founder())
 
         assert reply.outcome is EmailOutcome.SENT
@@ -136,7 +138,7 @@ class TestFounderFeedback:
         token = rendered.unsubscribe_url.split("token=", 1)[1]
         assert unsubscribe.read_token(token) == (TENANT, user.id)
         assert user.tenants_seen == [(TENANT, TENANT)]
-        assert CURRENT_TENANT_ID_CONTEXTVAR.get() != TENANT
+        assert CURRENT_TENANT_ID_CONTEXTVAR.get() == before
 
     @pytest.mark.usefixtures("user")
     def test_goes_again_when_asked_again(self, send: MagicMock) -> None:
@@ -172,11 +174,12 @@ class TestFounderFeedback:
     @pytest.mark.usefixtures("user")
     def test_the_workspace_is_left_after_a_failed_send(self, send: MagicMock) -> None:
         send.side_effect = ConnectionError("smtp down")
+        before = CURRENT_TENANT_ID_CONTEXTVAR.get()
 
         with pytest.raises(OnyxError):
             sending.send(_founder())
 
-        assert CURRENT_TENANT_ID_CONTEXTVAR.get() != TENANT
+        assert CURRENT_TENANT_ID_CONTEXTVAR.get() == before
 
     @pytest.mark.usefixtures("user")
     def test_waits_while_the_calendar_link_is_not_set(

@@ -285,3 +285,24 @@ class TestLicenseFile:
             text == "-----BEGIN ONYX LICENSE-----\nabc==\n-----END ONYX LICENSE-----\n"
         )
         assert normalize_license_file(text) == "abc=="
+
+
+class TestVerifyLogs:
+    def test_a_malformed_license_is_logged_without_its_contents(self) -> None:
+        """A validation error's message repeats the decoded license."""
+        blob = base64.b64encode(
+            json.dumps(
+                {"payload": {"organization_name": "PrivateCo"}, "signature": "c2ln"}
+            ).encode()
+        ).decode()
+
+        with (
+            patch("ee.onyx.utils.license.logger") as logger,
+            pytest.raises(ValueError) as refused,
+        ):
+            verify_license_signature(blob)
+
+        logged = str(logger.mock_calls)
+        assert "PrivateCo" not in logged
+        assert "PrivateCo" not in str(refused.value)
+        assert "payload.tenant_id (missing)" in logged

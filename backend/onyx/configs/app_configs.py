@@ -506,9 +506,11 @@ def _load_founder_calendar_link() -> str:
         return ""
     try:
         parts = urllib.parse.urlsplit(link)
+        # Reading the port raises for one that is not a number.
+        has_host = bool(parts.hostname) and (parts.port is None or parts.port > 0)
     except ValueError:
-        parts = None
-    if parts is None or parts.scheme not in ("http", "https") or not parts.netloc:
+        parts, has_host = None, False
+    if parts is None or parts.scheme not in ("http", "https") or not has_host:
         logger.error("FOUNDER_CALENDAR_LINK=%r is not an http or https URL", link)
         return ""
     return link
