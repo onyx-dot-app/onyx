@@ -1,3 +1,4 @@
+import type { LibraryFileView, LibraryVersionView } from "@onyx-ai/shared/api";
 import type { EndpointLineError } from "@/lib/integrations/types";
 
 /** JSON body of a backend error response. `OnyxError` and the request
@@ -10,6 +11,12 @@ export interface ErrorResponseBody {
   line_errors?: EndpointLineError[];
   /** The name a CONFLICT refused because it is already in use. */
   taken_name?: string;
+  /** The newest version, on a stale Library version write (CONFLICT). */
+  current_version?: number;
+  /** The file, on a stale Library version write (CONFLICT). */
+  current?: LibraryFileView;
+  /** The file's newest version, on a stale Library version write (CONFLICT). */
+  newest?: LibraryVersionView | null;
   /** The usage type a RATE_LIMITED refusal is for, such as "users". */
   limit_type?: string;
   /** The limit policy that refused the request, such as "playground". */
@@ -127,17 +134,19 @@ export function isNotFoundError(error: unknown): boolean {
   return error instanceof FetchError && error.status === 404;
 }
 
+type OnErrorRetry = NonNullable<import("swr").SWRConfiguration["onErrorRetry"]>;
+
 /**
- * SWR `onErrorRetry` callback that suppresses automatic retries for
- * auth or tier-gated errors (401/402/403). Pass this to any SWR hook whose
- * endpoint requires auth or a specific tier so that unauthenticated /
- * under-tier pages don't spam the backend with retries.
+ * Retries a failed SWR read with exponential backoff (2 s, 4 s, ... up to
+ * 30 s). A tab that is hidden at retry time retries when it is visible again.
  */
-export const skipRetryOnAuthError: NonNullable<
-  import("swr").SWRConfiguration["onErrorRetry"]
-> = (error, _key, _config, revalidate, { retryCount }) => {
-  if (isAuthStatusError(error)) return;
-  // For non-auth errors, retry with exponential backoff
+export const retryWithBackoff: OnErrorRetry = (
+  _error,
+  _key,
+  _config,
+  revalidate,
+  { retryCount }
+) => {
   if (
     _config.errorRetryCount !== undefined &&
     retryCount >= _config.errorRetryCount
@@ -161,7 +170,20 @@ export const skipRetryOnAuthError: NonNullable<
   }, delay);
 };
 
-async function parseFetcherResponse<T>(res: Response): Promise<T> {
+/**
+ * SWR `onErrorRetry` callback that suppresses automatic retries for
+ * auth or tier-gated errors (401/402/403). Pass this to any SWR hook whose
+ * endpoint requires auth or a specific tier so that unauthenticated /
+ * under-tier pages don't spam the backend with retries.
+ */
+export const skipRetryOnAuthError: OnErrorRetry = (error, ...rest) => {
+  if (isAuthStatusError(error)) return;
+  retryWithBackoff(error, ...rest);
+};
+
+/** The JSON body of an ok Response; a `FetchError` (or `RedirectError` on
+ * 403) with the backend reason otherwise. */
+export async function parseFetcherResponse<T>(res: Response): Promise<T> {
   if (res.status === 403) {
     const error = await fetchErrorFrom(res, DEFAULT_AUTH_ERROR_MSG);
     throw new RedirectError(

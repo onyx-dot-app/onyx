@@ -9,10 +9,11 @@ import { isFilePending } from "@/lib/projects/utils";
 import { isImageFile } from "@/lib/utils";
 import { cn } from "@opal/utils";
 import { SvgFileText, SvgX } from "@opal/icons";
+import type { IconFunctionComponent, RichStr } from "@opal/types";
 import { Interactive, Hoverable } from "@opal/core";
 import { AttachmentItemButton, Button, ProgressRing } from "@opal/components";
 import { Section } from "@opal/layouts";
-import { useUploadProgress } from "@/lib/projects/hooks";
+import { useUploadProgress } from "@/lib/upload/progress";
 
 interface RemovableProps {
   onRemove?: () => void;
@@ -174,9 +175,7 @@ export function FileCard({
     return name.slice(lastDotIndex + 1).toUpperCase();
   }, [file.name]);
 
-  const isImage = useMemo(() => {
-    return isImageFile(file.name);
-  }, [file.name]);
+  const isImage = useMemo(() => isImageFile(file.name), [file.name]);
 
   const imageUrl = useMemo(() => {
     if (isImage && file.file_id) {
@@ -223,18 +222,44 @@ export function FileCard({
           : typeLabel;
 
   return (
-    <Removable
+    <AttachmentChip
+      icon={isProcessing ? IconLoader : SvgFileText}
+      title={file.name}
+      description={description}
+      onOpen={
+        onFileClick && !isProcessing ? () => onFileClick(file) : undefined
+      }
       onRemove={removeFile && removable ? () => removeFile(file.id) : undefined}
-    >
+    />
+  );
+}
+
+interface AttachmentChipProps {
+  icon: IconFunctionComponent;
+  title: string | RichStr;
+  description: string | RichStr;
+  /** Without it, the chip is not a control. */
+  onOpen?: () => void;
+  onRemove?: () => void;
+}
+
+/** A composer attachment that is not an image: its icon, name and a short
+ * description, such as its type. */
+export function AttachmentChip({
+  icon,
+  title,
+  description,
+  onOpen,
+  onRemove,
+}: AttachmentChipProps) {
+  return (
+    <Removable onRemove={onRemove}>
       <div className="min-w-0 max-w-48">
         <Interactive.Container border size="fit" width="full">
           <AttachmentItemButton
-            // A card that cannot open its file is not a control.
-            {...(onFileClick && !isProcessing
-              ? { onClick: () => onFileClick(file) }
-              : { presentational: true })}
-            icon={isProcessing ? IconLoader : SvgFileText}
-            title={file.name}
+            {...(onOpen ? { onClick: onOpen } : { presentational: true })}
+            icon={icon}
+            title={title}
             description={description}
           />
         </Interactive.Container>

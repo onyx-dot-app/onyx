@@ -7,7 +7,6 @@ import { Project } from "@/lib/projects/types";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useAppPosition } from "@/lib/navigation/hooks";
-import { useUploadProgressStore } from "@/lib/projects/uploadProgress";
 
 export function useProjects() {
   const { data, error, mutate } = useSWR<Project[]>(
@@ -59,14 +58,4 @@ export function useActiveProject(): Project | null {
 
     return null;
   }, [appPosition, projects]);
-}
-
-/** The fraction of the file's upload request sent, once known. */
-export function useUploadProgress(tempId: string): number | undefined {
-  return useUploadProgressStore((state) => state.progressByTempId[tempId]);
-}
-
-/** Changes each time a held upload settles (`holdUploads`). */
-export function useHeldUploadsSettled(): number {
-  return useUploadProgressStore((state) => state.heldSettled);
 }

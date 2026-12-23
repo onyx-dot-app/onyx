@@ -29,7 +29,6 @@ import {
   fetchProjects as svcFetchProjects,
   createProject as svcCreateProject,
   uploadFiles as svcUploadFiles,
-  isUploadCancelled,
   getRecentFiles as svcGetRecentFiles,
   getFilesInProject as svcGetFilesInProject,
   getProject as svcGetProject,
@@ -44,7 +43,8 @@ import {
   linkFileToProject as svcLinkFileToProject,
 } from "@/lib/projects/svc";
 import { isFilePending } from "@/lib/projects/utils";
-import { trackUpload } from "@/lib/projects/uploadProgress";
+import { trackUpload } from "@/lib/upload/progress";
+import { isUploadCancelled } from "@/lib/upload/postWithProgress";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { ChatFileType } from "@/app/app/types";

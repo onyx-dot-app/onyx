@@ -1,5 +1,6 @@
 "use client";
 
+import type React from "react";
 import type { RichStr } from "@opal/types";
 import { useOpalStrings } from "@opal/strings";
 import { IllustrationContent } from "@opal/layouts/illustration-content/components";
@@ -11,10 +12,12 @@ interface ErrorStateProps {
   title: string | RichStr;
   /** Replaces the generic "Something went wrong" description. */
   description?: string | RichStr;
+  /** A recovery action, e.g. a "Try again" button, under the description. */
+  action?: React.ReactNode;
 }
 
 /** Content that failed to load, in place of a page body or a list. */
-function ErrorState({ title, description }: ErrorStateProps) {
+function ErrorState({ title, description, action }: ErrorStateProps) {
   const strings = useOpalStrings();
   return (
     <PageCenter>
@@ -23,6 +26,7 @@ function ErrorState({ title, description }: ErrorStateProps) {
         title={title}
         description={description ?? strings.errorStateDescription}
       />
+      {action}
     </PageCenter>
   );
 }
