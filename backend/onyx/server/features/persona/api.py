@@ -33,7 +33,6 @@ from onyx.db.file_record import get_filerecord_by_file_id_optional
 from onyx.db.integration_access import load_user_integration_states
 from onyx.db.integration_policy import (
     list_persona_integration_snapshots,
-    list_persona_link_settings,
     list_persona_mcp_tools,
     list_persona_openapi_tools,
 )
@@ -87,7 +86,6 @@ from onyx.file_store.serving import (
     RESPONSE_POLICY_VERSION,
     resolve_inline_disposition,
 )
-from onyx.integrations.models import PersonaIntegrationLink
 from onyx.server.documents.models import PaginatedReturn
 from onyx.server.features.persona.constants import (
     ADMIN_AGENTS_RESOURCE,
@@ -669,20 +667,8 @@ def patch_persona_fields(
         "uploaded_image_id": persona.uploaded_image_id,
         "icon_name": persona.icon_name,
         "document_set_ids": [document_set.id for document_set in persona.document_sets],
-        # The explicit links keep every integration and its settings as
-        # stored; the built-in tools are the rest of the agent's tools.
-        "tool_ids": [
-            tool.id for tool in persona.tools if tool.in_code_tool_id is not None
-        ],
-        "integrations": [
-            PersonaIntegrationLink(
-                integration_id=integration_id, action_settings=settings
-            )
-            for integration_id, settings in list_persona_link_settings(
-                db_session, persona_id
-            ).items()
-        ],
-        # Sharing, labels, files, attachments and delegation: None keeps them.
+        # Tools, integration links, sharing, labels, files, attachments and
+        # delegation: None keeps them.
     }
     merged = PersonaUpsertRequest.model_validate(
         {**stored, **request.model_dump(exclude_unset=True)}

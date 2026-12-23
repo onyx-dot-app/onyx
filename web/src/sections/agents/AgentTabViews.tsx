@@ -33,7 +33,7 @@ function IntegrationList({ agent }: { agent: FullAgent }) {
   const { data: member } = useMemberIntegrations(links.length > 0);
   if (links.length === 0)
     return (
-      <Text font="main-ui-body" color="text-03">
+      <Text as="p" font="main-ui-body" color="text-03">
         {t("none")}
       </Text>
     );

@@ -166,7 +166,10 @@ class PersonaUpsertRequest(BaseModel):
     starter_messages: list[StarterMessage] | None = None
     users: list[UUID] | None = None
     groups: list[int] | None = None
-    tool_ids: list[int]
+    # None keeps the stored tools, without checking that each is still
+    # available, so a change of other fields never fails on a tool that an
+    # admin turned off since.
+    tool_ids: list[int] | None = None
     # The integrations of the agent with their action settings. None keeps
     # the current links, except the links of integrations that have an
     # OpenAPI tool or an old MCP tool: tool_ids replaces those, so a link that

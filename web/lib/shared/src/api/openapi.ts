@@ -22383,7 +22383,7 @@ export interface components {
             /** Groups */
             groups?: number[] | null;
             /** Tool Ids */
-            tool_ids: number[];
+            tool_ids?: number[] | null;
             /** Integrations */
             integrations?: components["schemas"]["PersonaIntegrationLink"][] | null;
             /** Remove Image */

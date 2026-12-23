@@ -434,8 +434,12 @@ function AgentPanel({
           onClose={() => setDeleting(false)}
         >
           <Section alignItems="start" gap={2}>
-            <Text color="text-05">{t("editor.deleteModal.body.warning")}</Text>
-            <Text color="text-05">{t("editor.deleteModal.body.confirm")}</Text>
+            <Text as="p" color="text-05">
+              {t("editor.deleteModal.body.warning")}
+            </Text>
+            <Text as="p" color="text-05">
+              {t("editor.deleteModal.body.confirm")}
+            </Text>
           </Section>
         </ConfirmationModalLayout>
       )}

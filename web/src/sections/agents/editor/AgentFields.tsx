@@ -429,7 +429,7 @@ function LabelsField() {
         placeholder={t("editor.share.labels.placeholder")}
         icon={SvgTag}
       />
-      <Text font="secondary-body" color="text-03">
+      <Text as="p" font="secondary-body" color="text-03">
         {t("editor.share.labels.description")}
       </Text>
     </Section>
