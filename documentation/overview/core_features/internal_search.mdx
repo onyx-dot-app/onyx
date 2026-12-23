@@ -1,0 +1,77 @@
+---
+title: "Internal Search and RAG"
+description: "Get cited answers from your organization's indexed knowledge in Chat, Agents, and Search mode"
+icon: "magnifying-glass"
+---
+
+Internal Search gives LLM answers the context of your organization's knowledge. [Connectors](/overview/core_features/connectors) index documents, metadata, and access permissions from your team's applications into **OpenSearch**. Internal Search finds the most relevant passages, and Onyx cites each source in the answer.
+
+<Info>
+  Onyx enforces each user's source permissions on every search result. Document permission sync is available on the Enterprise plan and on Onyx Cloud.
+</Info>
+
+## How Internal Search works
+
+When you search in Chat, an Agent, or Search mode, Onyx runs these steps:
+
+- **Filters**: When your question names a source (such as "in Zendesk") or a time range (such as "last quarter"), Onyx can apply that filter. Admins can turn off automatic filter detection in **Admin Panel → Chat Preferences**.
+- **Hybrid search**: Onyx runs semantic (vector) and keyword searches in OpenSearch at the same time and merges the results. Onyx also searches federated sources, such as Slack, through their own search APIs.
+- **Passage selection**: Onyx picks the most relevant passages from the results and gives them to the LLM with the text around them.
+
+Your own published files from [Artifacts](/overview/core_features/code_and_files) also appear in your unscoped searches. Other users, knowledge-scoped Agents, and Project chats never see them.
+
+## Search in chat
+
+The **Internal Search** action gives [Chat](/overview/core_features/chat) and your [Agents](/overview/core_features/agents) access to indexed knowledge. By default, the model decides when to search.
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/actions.webp"
+  alt="Chat actions menu with the Internal Search sources panel open"
+/>
+
+### Choose search sources for a chat
+
+To control search behavior for the current chat:
+
+<Steps>
+  <Step title="Open the actions menu">
+    Select the actions button in the chat input bar.
+  </Step>
+  <Step title="Force, block, or scope Internal Search">
+    Select the **Internal Search** row to force searching for the chat. Select it again to let the model decide. To block Internal Search for the chat, select the slash button on the row. To choose sources, select the arrow on the **Internal Search** row.
+  </Step>
+  <Step title="Choose specific sources">
+    Select the Connectors or Document Sets that you want to search. Your selection applies to every search in the chat. Select **Back** to return to the actions list.
+  </Step>
+</Steps>
+
+<Note>
+  If you deselect every source in the sources menu, Internal Search returns no results rather than running an unfiltered search.
+</Note>
+
+Retrieved documents appear in the [Sources Panel](/overview/core_features/chat#sources-panel) on the right, grouped into **Cited**, **Also Found** (or **Found in Search**), and **Attached Files**. For complex questions that require multiple research rounds across many documents, use [Deep Research](/overview/core_features/deep_research).
+
+## Search mode
+
+Use **Search** mode when you want to browse ranked document cards directly instead of generating a chat answer.
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/search_ui.webp"
+  alt="Search mode with ranked document results and source filters"
+/>
+
+Open **Search** mode with the mode switcher at the top left of the page, next to the sidebar. To start every new session in Search mode, set **Default App Mode** under **Settings → Chat Preferences → Interactions**.
+
+<Note>
+  Search mode requires the Enterprise plan or Onyx Cloud, and an admin can disable it for the workspace. If the mode button shows only **Chat**, ask your admin.
+</Note>
+
+### Filter results in Search mode
+
+Use the filters above the results to narrow them:
+
+- **Time**: select **All Time**, **Past 24 hours**, **Past week**, **Past month**, or **Past year** to show only documents updated in that period.
+- **Tags**: select one or more tags to show only documents with those tags.
+- **Sources**: select a source in the list beside the results to show only documents from that source.
