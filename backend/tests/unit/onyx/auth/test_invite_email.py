@@ -34,4 +34,4 @@ def test_the_invite_email_names_the_inviter_and_links_to_sign_up(
         assert "invited by admin@example.com" in body
         assert "https://onyx.example.com/auth/signup?email=new@example.com" in body
         assert ("login with Google" in body) is multi_tenant
-    assert send_email.call_args.kwargs["inline_png"] == ("logo.png", b"png")
+    assert send_email.call_args.kwargs["inline_images"] == [("logo.png", b"png")]

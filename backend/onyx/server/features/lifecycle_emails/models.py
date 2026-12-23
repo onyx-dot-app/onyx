@@ -3,7 +3,6 @@ when it goes, by a day range in a period, a condition, or both; and the record
 of what a person was sent."""
 
 import hashlib
-import html
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
@@ -12,10 +11,10 @@ from urllib.parse import quote
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from onyx.auth.email_utils import build_cta_button, build_html_email
-from onyx.configs.app_configs import WEB_DOMAIN
-from onyx.configs.constants import ONYX_DEFAULT_APPLICATION_NAME
 from onyx.db.models import User
+from onyx.server.features.email_layout.blocks import Block, Chip, Chips, Link, Paragraph
+from onyx.server.features.email_layout.layout import render_email
+from onyx.server.features.email_layout.models import Branding, Footer, RenderedEmail
 
 
 class Period(BaseModel):
@@ -64,58 +63,6 @@ class AfterEnd(EmailRange):
         return period.end + self.from_day * day, period.end + self.to_day * day
 
 
-class Block(BaseModel, ABC):
-    """One piece of an email body. ``{placeholders}`` in its text are filled
-    from the fields given at render time."""
-
-    model_config = ConfigDict(frozen=True)
-
-    @abstractmethod
-    def as_text(self, fields: Mapping[str, str]) -> str: ...
-
-    @abstractmethod
-    def as_html(self, fields: Mapping[str, str]) -> str: ...
-
-
-class Paragraph(Block):
-    text: str
-
-    def as_text(self, fields: Mapping[str, str]) -> str:
-        return self.text.format_map(fields)
-
-    def as_html(self, fields: Mapping[str, str]) -> str:
-        return f"<p>{html.escape(self.as_text(fields))}</p>"
-
-
-class _LinkBlock(Block):
-    """Opens ``path`` on the web app. Field values in the path are URL-encoded."""
-
-    label: str
-    path: str
-
-    def _link(self, fields: Mapping[str, str]) -> str:
-        encoded = {name: quote(value, safe="") for name, value in fields.items()}
-        return f"{WEB_DOMAIN}{self.path.format_map(encoded)}"
-
-    def as_text(self, fields: Mapping[str, str]) -> str:
-        return f"{self.label.format_map(fields)}: {self._link(fields)}"
-
-
-class Button(_LinkBlock):
-    def as_html(self, fields: Mapping[str, str]) -> str:
-        button = build_cta_button(
-            html.escape(self.label.format_map(fields)),
-            html.escape(self._link(fields)),
-        )
-        return f"<p>{button}</p>"
-
-
-class Link(_LinkBlock):
-    def as_html(self, fields: Mapping[str, str]) -> str:
-        label = html.escape(self.label.format_map(fields))
-        return f'<p><a href="{html.escape(self._link(fields))}">{label}</a></p>'
-
-
 class DataBlock(BaseModel, ABC):
     """A body piece that reads data for one person when the email is resolved,
     and turns into plain blocks."""
@@ -132,37 +79,33 @@ def _literal(text: str) -> str:
 
 
 class PromptLinks(DataBlock):
-    """``intro``, then one link or button per prompt that ``source`` returns,
-    each opening a chat with the prompt filled in, then ``outro``. Nothing
-    when there are no prompts."""
+    """``intro``, then one link per prompt that ``source`` returns, or one
+    stack of chips, each opening a chat with the prompt filled in, then
+    ``outro``. Nothing when there are no prompts."""
 
     intro: str
     source: Callable[[Session, User], list[str]]
-    as_buttons: bool = False
+    as_chips: bool = False
     outro: str | None = None
 
     def resolve(self, db_session: Session, user: User) -> tuple[Block, ...]:
         prompts = self.source(db_session, user)
         if not prompts:
             return ()
-        block = Button if self.as_buttons else Link
+        links = [
+            (_literal(prompt), f"/app?user-prompt={quote(prompt, safe='')}")
+            for prompt in prompts
+        ]
+        choices: tuple[Block, ...] = (
+            (Chips(chips=tuple(Chip(label=label, path=path) for label, path in links)),)
+            if self.as_chips
+            else tuple(Link(label=label, path=path) for label, path in links)
+        )
         return (
             Paragraph(text=self.intro),
-            *(
-                block(
-                    label=_literal(prompt),
-                    path=f"/app?user-prompt={quote(prompt, safe='')}",
-                )
-                for prompt in prompts
-            ),
+            *choices,
             *([Paragraph(text=self.outro)] if self.outro else []),
         )
-
-
-class RenderedEmail(BaseModel):
-    subject: str
-    text: str
-    html: str
 
 
 class EmailDefinition(BaseModel):
@@ -175,6 +118,11 @@ class EmailDefinition(BaseModel):
     subject: str
     heading: str
     body: tuple[Block | DataBlock, ...]
+    # Shown after the subject in the inbox.
+    preheader: str = ""
+    # The footer's sentence on why the person got the email. ``{recipient}``
+    # is filled with their address.
+    reason: str = ""
 
     def resolve(self, db_session: Session, user: User) -> "EmailDefinition":
         """This email with its data blocks turned into plain blocks for ``user``."""
@@ -188,27 +136,25 @@ class EmailDefinition(BaseModel):
 
     def render(
         self,
-        fields: Mapping[str, str] | None = None,
-        application_name: str = ONYX_DEFAULT_APPLICATION_NAME,
+        fields: Mapping[str, str],
+        branding: Branding,
+        recipient: str,
     ) -> RenderedEmail:
-        """Fills the placeholders and builds the plain-text and HTML bodies.
-        Data blocks must be resolved first."""
+        """Fills the placeholders and lays the email out. Data blocks must be
+        resolved first."""
         blocks: list[Block] = []
         for block in self.body:
             if isinstance(block, DataBlock):
                 raise RuntimeError(f"Bug: resolve email {self.key} before rendering")
             blocks.append(block)
-        values = fields or {}
-        heading = self.heading.format_map(values)
-        return RenderedEmail(
-            subject=self.subject.format_map(values),
-            text="\n\n".join([heading, *(block.as_text(values) for block in blocks)])
-            + "\n",
-            html=build_html_email(
-                application_name,
-                html.escape(heading),
-                "".join(block.as_html(values) for block in blocks),
-            ),
+        return render_email(
+            branding,
+            self.subject,
+            self.heading,
+            blocks,
+            fields,
+            Footer(recipient=recipient, reason=self.reason),
+            self.preheader,
         )
 
 
