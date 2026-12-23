@@ -1359,7 +1359,8 @@ def sync_model_configurations(
     """Sync model configurations for a dynamic provider (OpenRouter, Bedrock, Ollama, etc.).
 
     Inserts NEW models and, for existing ones, adds any newly-reported capability
-    flag (VISION/REASONING). Flags are only added, never removed; is_enabled and
+    flag (VISION/REASONING) and fills max_input_tokens when it is unset (not on
+    Ollama or Bedrock). Flags are only added, never removed; is_enabled and a stored
     max_input_tokens are preserved. Caveat: an admin-removed flow is re-added on
     the next sync (ENG-4233).
 
@@ -1426,6 +1427,20 @@ def sync_model_configurations(
 
         if model.is_router and not existing.is_router:
             existing.is_router = True
+            upgraded_count += 1
+
+        # A stored value on Ollama becomes num_ctx, so filling it would change
+        # how much context an existing model allocates. Bedrock's value can be
+        # a 32k guess for a model it does not know, which a fill would freeze.
+        # The column is a 32-bit integer.
+        if (
+            existing.max_input_tokens is None
+            and model.max_input_tokens is not None
+            and 0 < model.max_input_tokens < 2**31
+            and provider.provider
+            not in (LlmProviderNames.OLLAMA_CHAT, LlmProviderNames.BEDROCK)
+        ):
+            existing.max_input_tokens = model.max_input_tokens
             upgraded_count += 1
 
         # Existing model: add newly-reported capability flags (additive only).
