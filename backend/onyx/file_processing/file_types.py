@@ -162,6 +162,11 @@ def get_file_ext(file_path_or_name: str | Path) -> str:
     return extension.lower()
 
 
+def get_bare_mime_type(mime_type: str) -> str:
+    """Lowercase type with no parameters: "Text/Plain; charset=utf-8" gives "text/plain"."""
+    return mime_type.split(";")[0].strip().lower()
+
+
 def is_indexable_file_type(
     file_name: str, mime_type: str | None, allow_images: bool
 ) -> bool:
@@ -172,7 +177,7 @@ def is_indexable_file_type(
     extension, because text extraction selects its parser by extension. A
     connector that reads some mime types with its own code checks those types
     before it calls this function."""
-    mime = (mime_type or "").split(";", 1)[0].strip().lower()
+    mime = get_bare_mime_type(mime_type or "")
     extension = get_file_ext(file_name)
     if (
         mime in OnyxMimeTypes.IMAGE_MIME_TYPES
