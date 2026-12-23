@@ -84,7 +84,11 @@ history list or chat search. After a run ends, the user can send follow-ups
 in the same chat; those turns keep the task's integration settings.
 
 A run's chat never uses the owner's Chrome, whatever the default browser
-(`backend/onyx/chat/process_message.py`). When a run reaches an Ask action, the turn parks, the run shows "Awaiting
+(`backend/onyx/chat/process_message.py`). The run's chat saves the Auto
+approval mode in its tool options (`backend/onyx/scheduled_tasks/executor.py`),
+so the Auto Approve Model decides each Ask call first; a task has no approval
+mode setting. When a run reaches an Ask action that the model does not
+approve, the turn parks, the run shows "Awaiting
 approval", and the owner gets a notification. The owner approves in the chat
 and the turn continues. A run that nobody approves is cancelled at the next
 fire (which then runs) or 24 hours after its last approval request. The
@@ -216,7 +220,8 @@ run_scheduled_task -> onyx/scheduled_tasks/executor.py:run_scheduled_task_logic
     an owner who cannot chat -> FAILED (owner_cannot_chat), an ACTIVE task
     PAUSED (a COMPLETED task stays COMPLETED),
     one notification
-  2 create the chat (default agent), link run.chat_session_id, RUNNING:
+  2 create the chat (default agent, Auto approval mode), link
+    run.chat_session_id, RUNNING:
     one commit, under the run's row lock
   3 run_chat_turn(prompt, approval_mode=INTERACTIVE)  completes or parks
   4 sync_chat_run__no_commit: the response status gives the run status

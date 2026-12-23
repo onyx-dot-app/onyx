@@ -511,14 +511,10 @@ def apply_tool_options(
 def with_chat_auto(
     held: Mapping[int, AgentIntegration], auto: bool
 ) -> dict[int, AgentIntegration]:
-    """``held`` with ``auto`` for a chat in the Auto mode. A task link does
-    not take it: the task's settings decide its run."""
+    """``held`` with ``auto`` for a chat in the Auto mode. The chat of an
+    automation run is always in the Auto mode."""
     return {
-        integration_id: (
-            agent_integration
-            if agent_integration.task_link
-            else agent_integration.model_copy(update={"chat_auto": auto})
-        )
+        integration_id: agent_integration.model_copy(update={"chat_auto": auto})
         for integration_id, agent_integration in held.items()
     }
 

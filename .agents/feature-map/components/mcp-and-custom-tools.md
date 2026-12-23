@@ -1301,8 +1301,9 @@ Ask into Allow. (6) `ApprovalMode.NO_APPROVER` turns Ask into Blocked;
 shown as Manual, or `auto`). In the Auto mode (`ToolOptions.chat_auto`), an
 Ask that is left becomes Auto, unless the Ask is the locked admin or link
 value (the user's own Ask over an admin or link Allow still becomes Auto). A
-task link does not take the mode (`integrations/policy.py:with_chat_auto`),
-and a bot run is `NO_APPROVER`, so step 6 blocks first. An `always_asks`
+task link takes the mode too (`integrations/policy.py:with_chat_auto`): an
+automation run's chat is always Auto. A bot run is `NO_APPROVER`, so step 6
+blocks first. An `always_asks`
 action skips the user's Allow and steps 5 to 7, so it never reaches the Auto
 Approve Model. No link that holds the integration
 blocks each action. `integrations/policy.py:decide_action_policy` applies the
