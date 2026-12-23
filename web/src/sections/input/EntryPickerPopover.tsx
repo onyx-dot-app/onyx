@@ -255,11 +255,13 @@ function buildMenuChildren({
       <SectionHeader key={`${group.key}-header`} label={group.label} />
     );
     for (const entry of group.entries) {
+      // The hover handler runs later, after `idx` moved on.
+      const rowIndex = idx;
       const rowProps = {
-        selected: idx === selectedIndex,
-        onHover: () => onHover(idx),
+        selected: rowIndex === selectedIndex,
+        onHover: () => onHover(rowIndex),
         onPick: () => onSelect(entry),
-        rowIndex: idx,
+        rowIndex,
       };
       children.push(
         entry.kind === "skill" ? (

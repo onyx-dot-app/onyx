@@ -2322,16 +2322,14 @@ export function useMentionMenu({
 interface UsePlaceholderMenuOptions {
   /** The placeholders that the prompt fills in, with their values now. */
   placeholders: readonly PickerPlaceholder[];
-  deleteToken: (token: CaretText) => boolean;
-  insertText: (text: string) => void;
+  replaceToken: (token: CaretText, text: string) => boolean;
 }
 
 /** The `{{` menu of a prompt input: the placeholders that the prompt fills
  * in. A pick replaces the typed `{{query` with the whole token, as text. */
 export function usePlaceholderMenu({
   placeholders,
-  deleteToken,
-  insertText,
+  replaceToken,
 }: UsePlaceholderMenuOptions): UseEntryPickerResult {
   const entries = useMemo(
     (): PickerSections => ({
@@ -2343,10 +2341,9 @@ export function usePlaceholderMenu({
   );
   const onSelect = useCallback(
     (entry: PickerEntry, token: CaretText) => {
-      if (entry.kind !== "placeholder" || !deleteToken(token)) return;
-      insertText(entry.token);
+      if (entry.kind === "placeholder") replaceToken(token, entry.token);
     },
-    [deleteToken, insertText]
+    [replaceToken]
   );
   return useEntryPicker({
     trigger: PLACEHOLDER_TRIGGER,

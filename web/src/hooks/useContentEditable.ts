@@ -133,6 +133,9 @@ export interface UseContentEditableReturn {
   insertMentionTile: (mention: Mention, token: CaretText) => boolean;
   /** Add a mention tile and a space after all the text. */
   appendMentionTile: (mention: Mention) => void;
+  /** Replace `token` (the word around the caret) with `text`, as one undo
+   * step. */
+  replaceToken: (token: CaretText, text: string) => boolean;
   pasteText: (text: string) => void;
   /** Whether to show the "paste again to expand" hint — true while a paste tile exists. */
   pasteExpandHintVisible: boolean;
@@ -962,6 +965,20 @@ export function useContentEditable({
     [syncFromDOM, resize, pushUndoSnapshot, createMentionTile]
   );
 
+  const replaceToken = useCallback(
+    (token: CaretText, text: string): boolean => {
+      const el = ref.current;
+      if (!el) return false;
+      pushUndoSnapshot();
+      if (!deleteTokenAtCursor(el, token)) return false;
+      insertTextAtCursorUtil(el, text);
+      syncFromDOM();
+      resize();
+      return true;
+    },
+    [syncFromDOM, resize, pushUndoSnapshot]
+  );
+
   const appendMentionTile = useCallback(
     (mention: Mention) => {
       const el = ref.current;
@@ -1338,6 +1355,7 @@ export function useContentEditable({
     insertTileAtCursor,
     expandTile,
     insertMentionTile,
+    replaceToken,
     appendMentionTile,
     pasteText,
     pasteExpandHintVisible,

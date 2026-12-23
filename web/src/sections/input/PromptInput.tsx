@@ -164,8 +164,7 @@ export default function PromptInput({
   );
   const placeholderMenu = usePlaceholderMenu({
     placeholders: placeholderList,
-    deleteToken: editor.deleteToken,
-    insertText: editor.pasteText,
+    replaceToken: editor.replaceToken,
   });
   const [focused, setFocused] = useState(false);
   const t = useTranslations("chat.input.richTile.mentionTile");

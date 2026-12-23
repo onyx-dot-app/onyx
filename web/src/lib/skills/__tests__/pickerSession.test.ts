@@ -114,6 +114,17 @@ describe("reduceOnInput", () => {
     expect(reduceOnInput(state, atEnd("/company"), "/", anything)).toBe(state);
   });
 
+  it("keeps a suppressed two-character trigger alive across a space", () => {
+    const state = {
+      ...open(0, "user.na", "{{"),
+      suppressed: true,
+      open: false,
+    };
+    expect(reduceOnInput(state, atEnd("{{user.na "), "{{", anything)).toBe(
+      state
+    );
+  });
+
   it("fully resets once the tracked slash is deleted", () => {
     expect(
       reduceOnInput(suppressed(0, "comp"), atEnd("comp"), "/", anything)

@@ -79,7 +79,10 @@ function skillTiles() {
 // jsdom has no layout; the `/` menu anchors at the caret's rect.
 const rangeRect = Range.prototype.getBoundingClientRect;
 const rangeRects = Range.prototype.getClientRects;
+const scrollIntoView = Element.prototype.scrollIntoView;
 beforeAll(() => {
+  // The menu scrolls its highlighted row into view.
+  Element.prototype.scrollIntoView = () => undefined;
   Range.prototype.getBoundingClientRect = () => new DOMRect();
   // SAFETY: the code reads only `[0]` of the list, which is absent here.
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
@@ -87,6 +90,7 @@ beforeAll(() => {
 afterAll(() => {
   Range.prototype.getBoundingClientRect = rangeRect;
   Range.prototype.getClientRects = rangeRects;
+  Element.prototype.scrollIntoView = scrollIntoView;
 });
 
 beforeEach(() => {
@@ -455,4 +459,32 @@ it("leaves the citation placeholder out of the menu", async () => {
   expect(
     await screen.findByTestId("skill-picker-popover")
   ).not.toHaveTextContent("{{CITATION_GUIDANCE}}");
+});
+
+it("undoes a placeholder pick in one step", async () => {
+  const user = setupUser();
+  render(<Field initial="" placeholders="agent" />);
+  const input = screen.getByRole("textbox");
+  await user.type(input, "Hi {{{{user.na");
+  await screen.findByTestId("skill-picker-popover");
+  await user.keyboard("{Enter}");
+  expect(changes.at(-1)?.text).toBe("Hi {{user.name}}");
+
+  await user.keyboard("{Control>}z{/Control}");
+
+  expect(changes.at(-1)?.text).toBe("Hi {{user.na");
+});
+
+it("picks the placeholder row under the pointer", async () => {
+  const user = setupUser();
+  render(<Field initial="" placeholders="system" />);
+  await user.type(screen.getByRole("textbox"), "{{{{");
+  const menu = await screen.findByTestId("skill-picker-popover");
+  const row = menu.querySelector('[data-row-index="1"]');
+  if (!row) throw new Error("No second row");
+
+  fireEvent.mouseEnter(row);
+  await user.keyboard("{Enter}");
+
+  expect(changes.at(-1)?.text).toBe("{{REMINDER_TAG_DESCRIPTION}}");
 });
