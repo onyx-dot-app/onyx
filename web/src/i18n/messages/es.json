@@ -7193,7 +7193,7 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "Añade un dominio (p. ej., onyx.app)",
-          "subDescription": "Solo los correos de estos dominios pueden registrarse o iniciar sesión, por cualquier método. Cada proveedor de SSO puede restringirlo más con su propia lista.",
+          "subDescription": "Solo los correos de estos dominios pueden registrarse o iniciar sesión con contraseña. Cada proveedor de SSO tiene su propia lista en su configuración.",
           "title": "Dominios de correo permitidos",
           "invalid": "Introduzca un dominio de correo válido, como onyx.app",
           "emptyWarning": "Aún no hay dominios, así que cualquiera puede registrarse. Añada un dominio para restringir el registro."
@@ -7203,7 +7203,7 @@
           "title": "Permitir usuarios anónimos"
         },
         "emailDomains": {
-          "description": "Limite el registro y el inicio de sesión a dominios de correo específicos.",
+          "description": "Limite el registro y el inicio de sesión con contraseña a dominios de correo específicos.",
           "title": "Restringir los dominios de correo",
           "selfLockoutTooltip": "Su propio dominio de correo no está en la lista. Añádalo primero, o esta restricción le dejará sin acceso."
         },
@@ -8115,11 +8115,10 @@
           },
           "emailDomainsField": {
             "description": "Solo los correos de estos dominios pueden iniciar sesión con este proveedor.",
-            "optionalDescription": "Solo los correos de estos dominios pueden iniciar sesión con este proveedor. Déjelo vacío para permitir todos los dominios que permite el espacio de trabajo.",
+            "optionalDescription": "Solo los correos de estos dominios pueden iniciar sesión con este proveedor. Se recomienda, pero puedes dejarlo vacío para permitir cualquiera.",
             "placeholder": "Añade un dominio (p. ej., onyx.app)",
             "title": "Dominios de correo permitidos",
-            "recommendedSuffix": "(Recomendado)",
-            "outsideWorkspaceWarning": "Los dominios marcados no están en la lista del espacio de trabajo en Seguridad y refuerzo, por lo que esos correos no pueden iniciar sesión."
+            "recommendedSuffix": "(Recomendado)"
           },
           "header": {
             "createDescription": "Añade un proveedor de SSO para el inicio de sesión.",

@@ -7193,7 +7193,7 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "添加域名（例如 onyx.app）",
-          "subDescription": "只有这些域名的邮箱才能通过任何方式注册或登录。每个 SSO 提供商可以用自己的列表进一步缩小范围。",
+          "subDescription": "只有这些域名的邮箱才能注册或使用密码登录。每个 SSO 提供商在其设置中有自己的列表。",
           "title": "允许的邮箱域名",
           "invalid": "请输入有效的邮箱域名，例如 onyx.app",
           "emptyWarning": "尚未添加域名，因此任何人都可以注册。添加域名以限制注册。"
@@ -7203,7 +7203,7 @@
           "title": "允许匿名用户"
         },
         "emailDomains": {
-          "description": "将注册和登录限制为特定的邮箱域名。",
+          "description": "将注册和密码登录限制为特定的邮箱域名。",
           "title": "限制邮箱域名",
           "selfLockoutTooltip": "您自己的邮箱域名不在列表中。请先添加，否则此限制会将您锁在外面。"
         },
@@ -8115,11 +8115,10 @@
           },
           "emailDomainsField": {
             "description": "只有这些域名下的邮箱才能通过此提供商登录。",
-            "optionalDescription": "只有这些域名的邮箱才能通过此提供商登录。留空则允许工作区允许的所有域名。",
+            "optionalDescription": "只有这些域名下的邮箱才能通过此提供商登录。建议填写，也可以留空以允许任何域名。",
             "placeholder": "添加域名（例如 onyx.app）",
             "title": "允许的邮箱域名",
-            "recommendedSuffix": "（推荐）",
-            "outsideWorkspaceWarning": "标记的域名不在“安全与加固”的工作区列表中，因此这些邮箱无法登录。"
+            "recommendedSuffix": "（推荐）"
           },
           "header": {
             "createDescription": "添加用于登录的 SSO 提供商。",

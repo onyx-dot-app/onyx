@@ -182,5 +182,7 @@ async def put_security_settings_endpoint(
         present_keys,
         actor,
         acting_user_id,
-        user.email if acting_user_id is not None else None,
+        # The list governs password accounts. An admin with a provider link
+        # signs in through SSO, which the list does not cover.
+        user.email if acting_user_id is not None and user.password_configured else None,
     )

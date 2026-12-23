@@ -117,45 +117,23 @@ def _provider(**overrides: object) -> SSOProvider:
 
 
 def test_domain_gate_empty_allows_any() -> None:
-    saml_multi._enforce_allowed_email_domain(_provider(), "x@anything.com", ())
+    saml_multi._enforce_allowed_email_domain(_provider(), "x@anything.com")
 
 
 def test_domain_gate_allows_listed_domain() -> None:
     provider = _provider(allowed_email_domains=["companya.com"])
-    saml_multi._enforce_allowed_email_domain(provider, "user@CompanyA.com", ())
+    saml_multi._enforce_allowed_email_domain(provider, "user@CompanyA.com")
 
 
 def test_domain_gate_strips_whitespace() -> None:
     provider = _provider(allowed_email_domains=["companya.com"])
-    saml_multi._enforce_allowed_email_domain(provider, "user@companya.com ", ())
+    saml_multi._enforce_allowed_email_domain(provider, "user@companya.com ")
 
 
 def test_domain_gate_denies_other_domain() -> None:
     provider = _provider(allowed_email_domains=["companya.com"])
     with pytest.raises(OnyxError):
-        saml_multi._enforce_allowed_email_domain(provider, "user@companyb.com", ())
-
-
-def test_domain_gate_applies_the_workspace_list_first() -> None:
-    """The workspace list is the outer filter. A provider's list narrows it
-    and never widens it."""
-    workspace = ("companya.com",)
-    # No provider list: the workspace list alone decides.
-    saml_multi._enforce_allowed_email_domain(_provider(), "u@companya.com", workspace)
-    with pytest.raises(OnyxError):
-        saml_multi._enforce_allowed_email_domain(
-            _provider(), "u@companyb.com", workspace
-        )
-    # The provider allows a domain that the workspace does not.
-    wider = _provider(allowed_email_domains=["companya.com", "companyb.com"])
-    with pytest.raises(OnyxError):
-        saml_multi._enforce_allowed_email_domain(wider, "u@companyb.com", workspace)
-    # The provider allows fewer domains than the workspace.
-    narrower = _provider(allowed_email_domains=["companya.com"])
-    with pytest.raises(OnyxError):
-        saml_multi._enforce_allowed_email_domain(
-            narrower, "u@companyb.com", ("companya.com", "companyb.com")
-        )
+        saml_multi._enforce_allowed_email_domain(provider, "user@companyb.com")
 
 
 def test_resolve_by_name_fail_closed_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -392,7 +370,6 @@ def _stub_callback(
         lambda _db, _name: (_provider(), _config()),
     )
     monkeypatch.setattr(saml_multi, "upsert_saml_user", _fake_upsert)
-    monkeypatch.setattr(saml_multi, "_workspace_email_domains", lambda: ())
     monkeypatch.setattr(saml_multi, "capture_saml_login_claims", _fake_capture)
     monkeypatch.setattr(
         saml_multi, "apply_default_password_lockdown_on_sso_login", _fake_capture

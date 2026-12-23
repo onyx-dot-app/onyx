@@ -100,9 +100,7 @@ async def _login(
     settings = _build_env_defaults().model_copy(
         update={"allow_renamed_account_claim": renamed_claim_open}
     )
-    monkeypatch.setattr(
-        users_module, "get_security_settings", lambda **_kwargs: settings
-    )
+    monkeypatch.setattr(users_module, "get_security_settings", lambda: settings)
     async with get_async_session_context_manager() as session:
         manager: UserManager = UserManager(
             SQLAlchemyUserDatabase(session, User, OAuthAccount)

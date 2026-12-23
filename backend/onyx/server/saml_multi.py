@@ -3,7 +3,6 @@ import hashlib
 import secrets
 import time
 import uuid
-from collections.abc import Sequence
 from typing import Any, NoReturn, TypedDict
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -44,7 +43,6 @@ from onyx.server.saml import (
     prepare_from_fastapi_request,
     upsert_saml_user,
 )
-from onyx.server.security.store import get_security_settings
 from onyx.utils.fleet_telemetry import LoginFailure
 from onyx.utils.logger import setup_logger
 
@@ -368,34 +366,18 @@ def _extract_user_email(auth: OneLogin_Saml2_Auth, config: SAMLProviderConfig) -
     )
 
 
-def _workspace_email_domains() -> Sequence[str]:
-    # No fallback: the defaults allow every domain, which would let an email
-    # past the workspace list.
-    return get_security_settings(allow_fallback=False).valid_email_domains
+def _enforce_allowed_email_domain(provider: SSOProvider, email: str) -> None:
+    if not provider.allowed_email_domains:
+        return
 
-
-def _enforce_allowed_email_domain(
-    provider: SSOProvider, email: str, workspace_email_domains: Sequence[str]
-) -> None:
-    """The workspace list is the outer filter for every way in. The provider's
-    own list narrows it: the email must pass both. An empty list allows every
-    domain."""
     _, _, email_domain = email.rpartition("@")
-    email_domain = email_domain.strip().lower()
+    if email_domain.strip().lower() in provider.allowed_email_domains:
+        return
 
-    if workspace_email_domains and email_domain not in workspace_email_domains:
-        raise OnyxError(
-            OnyxErrorCode.UNAUTHORIZED,
-            "email domain not permitted for this workspace",
-        )
-    if (
-        provider.allowed_email_domains
-        and email_domain not in provider.allowed_email_domains
-    ):
-        raise OnyxError(
-            OnyxErrorCode.UNAUTHORIZED,
-            "email domain not permitted for this provider",
-        )
+    raise OnyxError(
+        OnyxErrorCode.UNAUTHORIZED,
+        "email domain not permitted for this provider",
+    )
 
 
 @router.get("/authorize")
@@ -498,7 +480,7 @@ async def _process_saml_callback(request: Request, db_session: Session) -> Respo
 
     _reject_replayed_assertion(auth)
     user_email = _extract_user_email(auth, config)
-    _enforce_allowed_email_domain(provider, user_email, _workspace_email_domains())
+    _enforce_allowed_email_domain(provider, user_email)
 
     relay_state = req["post_data"].get("RelayState")
     login = _SamlLoginTicket(
@@ -538,7 +520,7 @@ async def _complete_saml_login(
     login_cookie_name = _require_login_cookie(request, login)
     # The provider may have been disabled or deleted since the callback ran.
     provider, _config = _resolve_saml_provider(db_session, login.provider_name)
-    _enforce_allowed_email_domain(provider, login.email, _workspace_email_domains())
+    _enforce_allowed_email_domain(provider, login.email)
 
     user = await upsert_saml_user(email=login.email)
     # A deactivated account must not receive a session. The OIDC path gates this

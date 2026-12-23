@@ -7193,7 +7193,7 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "Adicione um domínio (ex.: onyx.app)",
-          "subDescription": "Somente e-mails desses domínios podem se cadastrar ou entrar, por qualquer método. Cada provedor de SSO pode restringir mais com sua própria lista.",
+          "subDescription": "Somente e-mails desses domínios podem se cadastrar ou entrar com senha. Cada provedor de SSO tem sua própria lista nas configurações.",
           "title": "Domínios de e-mail permitidos",
           "invalid": "Insira um domínio de e-mail válido, como onyx.app",
           "emptyWarning": "Ainda não há domínios, então qualquer pessoa pode se registrar. Adicione um domínio para restringir o registro."
@@ -7203,7 +7203,7 @@
           "title": "Permitir usuários anônimos"
         },
         "emailDomains": {
-          "description": "Limite o cadastro e o login a domínios de e-mail específicos.",
+          "description": "Limite o cadastro e o login com senha a domínios de e-mail específicos.",
           "title": "Restringir domínios de e-mail",
           "selfLockoutTooltip": "Seu próprio domínio de e-mail não está na lista. Adicione-o primeiro, ou esta restrição bloqueia seu acesso."
         },
@@ -8115,11 +8115,10 @@
           },
           "emailDomainsField": {
             "description": "Somente e-mails destes domínios podem entrar por este provedor.",
-            "optionalDescription": "Somente e-mails desses domínios podem entrar por este provedor. Deixe vazio para permitir todos os domínios que o workspace permite.",
+            "optionalDescription": "Somente e-mails destes domínios podem entrar por este provedor. Recomendado, mas você pode deixar vazio para permitir qualquer um.",
             "placeholder": "Adicione um domínio (ex.: onyx.app)",
             "title": "Domínios de e-mail permitidos",
-            "recommendedSuffix": "(Recomendado)",
-            "outsideWorkspaceWarning": "Os domínios marcados não estão na lista do workspace em Segurança e reforço, então esses e-mails não podem entrar."
+            "recommendedSuffix": "(Recomendado)"
           },
           "header": {
             "createDescription": "Adicione um provedor de SSO para a entrada.",

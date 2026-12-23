@@ -119,8 +119,8 @@ async def test_asyncmock_is_not_required_for_the_lookup() -> None:
 async def test_password_sign_in_checks_the_workspace_email_domains(
     email: str, allowed: bool
 ) -> None:
-    """The workspace list is the outer filter for every way in. A correct
-    password does not get an email outside the list in."""
+    """A correct password does not get an email outside the workspace list
+    in."""
     user = MagicMock(email=email)
     manager = _manager()
     manager.user_db = MagicMock(get_by_email=AsyncMock(return_value=user))

@@ -669,8 +669,8 @@ def test_a_new_email_domain_list_turns_the_restriction_on() -> None:
 
 
 def test_an_email_domain_list_must_keep_the_admin_who_saves_it() -> None:
-    """Every sign-in method checks the list, so a list without the acting
-    admin's own domain locks that admin out. A list that does not change is
+    """Password sign-in checks the list, so a list without the domain of an
+    acting admin who signs in with a password locks that admin out. A list that does not change is
     not checked again."""
 
     def save(body: dict[str, Any], email: str | None) -> SecuritySettings:

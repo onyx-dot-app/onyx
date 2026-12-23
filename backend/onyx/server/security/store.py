@@ -303,8 +303,9 @@ def email_domain_is_allowed(email: str, allowed_domains: Sequence[str]) -> bool:
 def _assert_email_domains_keep_acting_admin(
     acting_user_email: str | None, effective: SecuritySettings
 ) -> None:
-    """Refuse an email domain list that shuts out the admin who saves it:
-    every sign-in method checks the list."""
+    """Refuse an email domain list that shuts out the admin who saves it.
+    ``acting_user_email`` is set only for an admin who signs in with a
+    password: the list does not cover a sign-in through an SSO provider."""
     if acting_user_email is None or email_domain_is_allowed(
         acting_user_email, effective.valid_email_domains
     ):

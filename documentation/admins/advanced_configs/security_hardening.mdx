@@ -64,7 +64,7 @@ Self-hosted only. Requires an invitation to join the workspace. This is the same
 
 ### Restrict Email Domains
 
-Self-hosted only. Limits registration and every sign-in method, including each SSO provider, to email addresses in the **Allowed Email Domains** list. You cannot save a list that leaves out your own email domain. An SSO provider can have its own list, which narrows this list for that provider and never widens it. Existing users outside the list are refused at their next SSO login. The restriction is active while the toggle is on and the list has at least one domain. Turning the toggle off keeps the list, so the same domains apply when you turn it on again. While the toggle is off, a `VALID_EMAIL_DOMAINS` value from the environment does not apply. Onyx accepts only well-formed domains, such as `onyx.app`.
+Self-hosted only. Limits registration, password sign-in, and JWT login to email addresses in the **Allowed Email Domains** list. It does not apply to a sign-in through an [SSO provider](/deployment/authentication/sso_providers): each provider has its own **Allowed Email Domains** list in its settings. Existing users outside the list are refused at their next password sign-in. If you sign in with a password, you cannot save a list that leaves out your own email domain. The restriction is active while the toggle is on and the list has at least one domain. Turning the toggle off keeps the list, so the same domains apply when you turn it on again. While the toggle is off, a `VALID_EMAIL_DOMAINS` value from the environment does not apply. Onyx accepts only well-formed domains, such as `onyx.app`.
 
 Environment default: `VALID_EMAIL_DOMAINS`, comma-separated. The older singular `VALID_EMAIL_DOMAIN` is still read.
 

@@ -99,7 +99,7 @@ async def _run_oauth_callback(
     monkeypatch.setattr(
         users_module,
         "get_security_settings",
-        lambda **_kwargs: _build_env_defaults().model_copy(
+        lambda: _build_env_defaults().model_copy(
             update={"track_external_idp_expiry": track_external_idp_expiry}
         ),
     )
@@ -267,7 +267,7 @@ def test_ext_perm_user_first_web_login_does_not_wedge(
         users_module,
         "get_security_settings",
         # Off by default, and the setting that would otherwise commit first.
-        lambda **_kwargs: _build_env_defaults().model_copy(
+        lambda: _build_env_defaults().model_copy(
             update={"track_external_idp_expiry": False}
         ),
     )

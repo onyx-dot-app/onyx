@@ -35,7 +35,7 @@ Each provider is a card. Use the search field to find a provider by its name, ty
     | --- | --- |
     | **Name** | A unique lowercase slug: letters, numbers, and hyphens. It is part of the sign-in URL and cannot change later. |
     | **Display Name** | The label on the sign-in button. |
-    | **Allowed Email Domains** | Only emails on these domains can sign in through this provider. The workspace list in **Security & Hardening** also applies, so a domain that is not in that list cannot sign in. Recommended on self-hosted. Required on Onyx Cloud. |
+    | **Allowed Email Domains** | Only emails on these domains can sign in through this provider. Recommended on self-hosted. Required on Onyx Cloud. |
   </Step>
   <Step title="Fill in the provider-specific fields">
     Complete the fields for your provider type. Register the **Redirect URI** (Google and OIDC) or **ACS (Reply) URL** (SAML) in your identity provider. The modal shows it below **Name** after you enter a name, so you can copy it before you create the provider.
@@ -162,7 +162,7 @@ With password login off, the login page shows only SSO buttons. Password sign-in
 Related settings in the same section:
 
 - **Restrict Open Sign-Up**: only invited users can create an account.
-- **Allowed Email Domains**: limits sign-up and sign-in to these domains for all methods.
+- **Allowed Email Domains**: limits sign-up and password sign-in to these domains. It does not apply to a sign-in through an SSO provider, which uses the provider's own list.
 - **Sync Session Expiry with Identity Provider**: ends the Onyx session when the provider session ends.
 
 ## Notes

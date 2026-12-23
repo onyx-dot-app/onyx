@@ -231,7 +231,11 @@ export default function SecurityHardeningPage() {
   // Turning the restriction on puts the saved list in force. The admin on
   // this page must be in it.
   const { user } = useCurrentUser();
-  const ownEmailDomain = user?.email.split("@").pop()?.toLowerCase();
+  // The list governs password accounts, so it cannot lock out an admin who
+  // signs in through SSO.
+  const ownEmailDomain = user?.password_configured
+    ? user.email.split("@").pop()?.toLowerCase()
+    : undefined;
   const emailDomainsLockYouOut =
     settings?.email_domains_restricted === false &&
     settings.saved_email_domains.length > 0 &&
