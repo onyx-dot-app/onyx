@@ -686,3 +686,44 @@ test("the Settings tab says when the agent's model did not load", async () => {
 
   expect(await screen.findByText(copy.settings.modelLoadFailed)).toBeVisible();
 });
+
+test("a value set back while a save runs is saved by the next save", async () => {
+  mockSearch = "tab=instructions&edit=1";
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/agents/7?tab=instructions&edit=1"
+  );
+  const success = jest.spyOn(toast, "success");
+  let finishSave: (value: unknown) => void = () => undefined;
+  let saves = 0;
+  const fetchMock = mockEditor({}, () =>
+    saves++ === 0
+      ? new Promise((resolve) => {
+          finishSave = resolve;
+        })
+      : { id: 7 }
+  );
+  render(<CustomizeAgentPage agentId={7} />);
+
+  const textarea = field<HTMLTextAreaElement>(
+    await shownTab(),
+    "textarea[name='instructions']"
+  );
+  await userEvent.type(textarea, " more");
+  await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
+  await waitFor(() => expect(saveCalls(fetchMock)).toHaveLength(1));
+  // The user sets the field back to its stored value while the save runs.
+  await userEvent.clear(textarea);
+  await userEvent.type(textarea, "Old instructions");
+  finishSave({ id: 7 });
+  await waitFor(() => expect(success).toHaveBeenCalledWith(editCopy.saved));
+
+  await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
+
+  await waitFor(() => expect(saveCalls(fetchMock)).toHaveLength(2));
+  const [, second] = saveCalls(fetchMock);
+  expect(JSON.parse(String(second?.[1]?.body))).toEqual({
+    system_prompt: "Old instructions",
+  });
+});

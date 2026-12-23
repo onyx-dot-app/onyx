@@ -71,7 +71,7 @@ export default function AgentEditor(props: AgentEditorProps) {
       validateOnMount
       initialStatus={{ warnings: {} }}
     >
-      <AgentDraftState {...props} initial={initial} />
+      <AgentDraftState {...props} />
     </Formik>
   );
 }
@@ -107,15 +107,23 @@ function AgentDraftState({
   onDirtyChange,
   onSaved,
   children,
-  initial,
-}: AgentEditorProps & { initial: AgentFormValues }) {
+}: AgentEditorProps) {
   const t = useTranslations("agents.page.edit");
   const { vectorDbEnabled } = useSettings();
-  const { values, dirty, validateForm, setTouched } =
-    useFormikContext<AgentFormValues>();
+  const {
+    values,
+    // The stored values: the values when edit mode opened, then those of the
+    // last save. A reload of the agent during edit mode does not change them.
+    initialValues: initial,
+    dirty,
+    validateForm,
+    setTouched,
+    resetForm,
+    setValues,
+  } = useFormikContext<AgentFormValues>();
   const { uploading } = useFileStatus(values.user_file_ids);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState<string | null>(null);
+  const [saved, setSaved] = useState<AgentFormValues | null>(null);
   // A save that ends after its edit session closed, also after the user
   // opened edit mode again, must not close the new session.
   const [session] = useState(() => (sessionCount += 1));
@@ -174,17 +182,24 @@ function AgentDraftState({
     setSaving(false);
     // The values that this save sent; the effect below closes edit mode only
     // when the user changed nothing while it ran.
-    setSaved(JSON.stringify(values));
+    setSaved(values);
   }
 
   useEffect(() => {
     if (saved === null) return;
     setSaved(null);
-    if (JSON.stringify(values) !== saved) return;
+    if (JSON.stringify(values) !== JSON.stringify(saved)) {
+      // The user changed a field while the save ran: edit mode stays, and
+      // the saved values become what the next save compares against.
+      const later = values;
+      resetForm({ values: saved });
+      void setValues(later, false);
+      return;
+    }
     // Edit mode closes, so its unsaved state goes with it.
     onDirtyChange(false);
     close();
-  }, [saved, values, onDirtyChange, close]);
+  }, [saved, values, onDirtyChange, close, resetForm, setValues]);
 
   return (
     <>
