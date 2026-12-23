@@ -12,6 +12,7 @@ import React, {
   useLayoutEffect,
   useState,
 } from "react";
+import { AnswerQuestion } from "@/lib/answerText/interactive/state";
 import { cn } from "@opal/utils";
 import {
   Packet,
@@ -796,33 +797,41 @@ const AgentMessage = React.memo(function AgentMessage({
                                   className="overflow-x-visible focus:outline-hidden select-text cursor-text"
                                   onCopy={handleCopy}
                                 >
-                                  <RendererComponent
-                                    packets={group.packets}
-                                    nestedCalls={group.nestedCalls}
-                                    chatState={effectiveChatState}
-                                    messageNodeId={nodeId}
-                                    hasTimelineThinking={
-                                      section.toolGroups.length > 0
+                                  <AnswerQuestion.Provider
+                                    value={
+                                      parentMessage?.type === "user"
+                                        ? parentMessage.message
+                                        : ""
                                     }
-                                    onComplete={() => {
-                                      if (group === lastAnswerGroup)
-                                        onRenderComplete();
-                                    }}
-                                    restoredTextLength={visibleGroups.get(
-                                      segment.key
-                                    )}
-                                    animate={!stopPacketSeen && isLastSection}
-                                    stopPacketSeen={stopPacketSeen}
-                                    stopReason={stopReason}
                                   >
-                                    {(results) => (
-                                      <>
-                                        {results.map((r, i) => (
-                                          <div key={i}>{r.content}</div>
-                                        ))}
-                                      </>
-                                    )}
-                                  </RendererComponent>
+                                    <RendererComponent
+                                      packets={group.packets}
+                                      nestedCalls={group.nestedCalls}
+                                      chatState={effectiveChatState}
+                                      messageNodeId={nodeId}
+                                      hasTimelineThinking={
+                                        section.toolGroups.length > 0
+                                      }
+                                      onComplete={() => {
+                                        if (group === lastAnswerGroup)
+                                          onRenderComplete();
+                                      }}
+                                      restoredTextLength={visibleGroups.get(
+                                        segment.key
+                                      )}
+                                      animate={!stopPacketSeen && isLastSection}
+                                      stopPacketSeen={stopPacketSeen}
+                                      stopReason={stopReason}
+                                    >
+                                      {(results) => (
+                                        <>
+                                          {results.map((r, i) => (
+                                            <div key={i}>{r.content}</div>
+                                          ))}
+                                        </>
+                                      )}
+                                    </RendererComponent>
+                                  </AnswerQuestion.Provider>
                                 </div>
                               ),
                             };

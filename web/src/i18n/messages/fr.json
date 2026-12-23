@@ -12302,6 +12302,20 @@
           "message": "Ce fichier n'est pas disponible."
         }
       },
+      "calculator": {
+        "scaleWarning": "Graphique masqué en raison d’une possible erreur d’échelle en milliers ou millions de dollars.",
+        "scaleHelp": "Vérifiez les montants initiaux et reposez la question avec les montants complets en dollars.",
+        "csv": "Télécharger le CSV",
+        "zoomOut": "Réinitialiser le zoom",
+        "ofPrevious": "{percent} de l’étape précédente",
+        "zoom": "Faites glisser pour agrandir le graphique",
+        "window": "{from} – {to} · Indicateurs sur toute la période",
+        "table": "Données",
+        "chart": "Graphique",
+        "reset": "Réinitialiser les valeurs",
+        "source": "Afficher les formules",
+        "preview": "Afficher la calculatrice"
+      },
       "mermaidDiagram": {
         "label": "Diagramme",
         "viewToggle": {

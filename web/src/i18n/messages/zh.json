@@ -12302,6 +12302,20 @@
           "message": "此文件不可用。"
         }
       },
+      "calculator": {
+        "scaleWarning": "美元金额可能相差一千倍或一百万倍，图表已隐藏。",
+        "scaleHelp": "请核对原始金额，使用完整的美元数值重新提问。",
+        "csv": "下载 CSV",
+        "zoomOut": "重置缩放",
+        "ofPrevious": "上一阶段的 {percent}",
+        "zoom": "在图表上拖动以放大",
+        "window": "{from} – {to} · 指标涵盖整个期间",
+        "table": "查看数据",
+        "chart": "查看图表",
+        "reset": "重置数值",
+        "source": "显示公式",
+        "preview": "显示计算器"
+      },
       "mermaidDiagram": {
         "label": "图表",
         "viewToggle": {

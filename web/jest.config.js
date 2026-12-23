@@ -14,6 +14,7 @@
 // Entries are regex fragments matched against the package name.
 const esmPackages = [
   "jose",
+  "@jitl",
   "next-intl",
   "use-intl",
   "intl-messageformat",

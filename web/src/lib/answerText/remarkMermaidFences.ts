@@ -43,14 +43,16 @@ export function remarkMermaidFences() {
       node.children?.forEach(visit);
       const start = node.position?.start;
       const end = node.position?.end;
+      const dil = node.lang === "dil" && !node.meta;
       if (
         node.type !== "code" ||
         start?.offset === undefined ||
         end?.offset === undefined ||
-        parseCodeFence(
-          node.lang ?? undefined,
-          node.meta ?? undefined
-        ).language?.toLowerCase() !== "mermaid"
+        (!dil &&
+          parseCodeFence(
+            node.lang ?? undefined,
+            node.meta ?? undefined
+          ).language?.toLowerCase() !== "mermaid")
       )
         return;
       const opener = /`{3,}|~{3,}/y;
@@ -78,7 +80,10 @@ export function remarkMermaidFences() {
       const state: MermaidFenceState = closed ? "closed" : "open";
       node.data = {
         ...node.data,
-        hProperties: { ...node.data?.hProperties, dataMermaid: state },
+        hProperties: {
+          ...node.data?.hProperties,
+          ...(dil ? { dataInteractive: state } : { dataMermaid: state }),
+        },
       };
     };
     visit(tree);

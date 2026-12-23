@@ -1,13 +1,23 @@
 "use client";
+import dynamic from "next/dynamic";
 
 import { createContext, useContext } from "react";
 import type { ExtraProps } from "react-markdown";
 import type { Element, ElementContent } from "hast";
 import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
 import { parseCodeFence } from "@onyx-ai/shared/utils";
+import { DilState } from "./interactive/state";
 import { MermaidBlock } from "@/lib/answerText/mermaidBlock";
 import { readMermaidFenceState } from "@/lib/answerText/remarkMermaidFences";
 
+const DilAnswer = dynamic(
+  () => import("./interactive/DilAnswer").then((m) => m.DilAnswer),
+  {
+    loading: () => (
+      <div aria-busy="true" className="h-14 rounded-12 bg-background-tint-01" />
+    ),
+  }
+);
 /** The markdown still grows: code blocks keep their last line plain. */
 export const StreamingCodeContext = createContext(false);
 
@@ -44,6 +54,17 @@ export function AnswerCodeBlock({
     code?.data?.meta ?? undefined
   );
   const source = code ? textOf(code.children).replace(/\n$/, "") : "";
+  const interactive = useContext(DilState) && code?.properties.dataInteractive;
+  if (interactive === "open" || interactive === "closed") {
+    return (
+      <DilAnswer
+        source={source}
+        open={interactive === "open"}
+        streaming={streaming}
+        offset={node?.position?.start.offset ?? 0}
+      />
+    );
+  }
   const mermaid = readMermaidFenceState(code?.properties.dataMermaid);
   return (
     // not-prose: the answer's typography styles tables, so without it every
