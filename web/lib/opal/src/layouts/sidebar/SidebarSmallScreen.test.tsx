@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { render, screen, userEvent } from "@tests/setup/test-utils";
+import { act, render, screen, userEvent } from "@tests/setup/test-utils";
 import {
   SidebarLayouts,
   SidebarStateProvider,
@@ -11,6 +11,15 @@ jest.mock("@opal/hooks/useScreenSize", () => ({
   __esModule: true,
   default: () => screenSize,
 }));
+
+beforeEach(() => {
+  screenSize.isSmallScreen = true;
+  jest.useFakeTimers();
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+});
 
 function Folded() {
   return <p>{useSidebarState().folded ? "folded" : "unfolded"}</p>;
@@ -41,7 +50,9 @@ function Sidebar() {
 }
 
 test("on a small screen the rail's fold button opens a peek, then closes it", async () => {
-  const user = userEvent.setup();
+  const user = userEvent.setup({
+    advanceTimers: jest.advanceTimersByTime,
+  });
   render(<Sidebar />);
   expect(screen.getByText("no peek")).toBeInTheDocument();
 
@@ -50,7 +61,10 @@ test("on a small screen the rail's fold button opens a peek, then closes it", as
   expect(screen.getByText("folded")).toBeInTheDocument();
 
   await user.click(screen.getByRole("button", { name: "Close Sidebar" }));
-  expect(await screen.findByText("no peek")).toBeInTheDocument();
+  act(() => {
+    jest.runOnlyPendingTimers();
+  });
+  expect(screen.getByText("no peek")).toBeInTheDocument();
   expect(
     screen.getByRole("button", { name: "Open Sidebar" })
   ).toBeInTheDocument();
@@ -71,8 +85,9 @@ test("the fold state set at full width comes back after a small screen", () => {
 });
 
 test("a touch outside the sidebar closes a peek the fold button opened", async () => {
-  screenSize.isSmallScreen = true;
-  const user = userEvent.setup();
+  const user = userEvent.setup({
+    advanceTimers: jest.advanceTimersByTime,
+  });
   render(
     <>
       <Sidebar />
@@ -86,5 +101,8 @@ test("a touch outside the sidebar closes a peek the fold button opened", async (
     keys: "[TouchA]",
     target: screen.getByText("page"),
   });
-  expect(await screen.findByText("no peek")).toBeInTheDocument();
+  act(() => {
+    jest.runOnlyPendingTimers();
+  });
+  expect(screen.getByText("no peek")).toBeInTheDocument();
 });
