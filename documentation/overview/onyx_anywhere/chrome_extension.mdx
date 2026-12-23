@@ -1,0 +1,120 @@
+---
+title: "Chrome Extension"
+description: "Use Onyx from any web page, side panel, address bar, or new tab in Google Chrome"
+icon: "puzzle-piece"
+---
+
+Use the Onyx Chrome extension to ask Onyx from any web page, open a per-tab side panel, replace your new-tab page with Onyx, or let a chat act in your Chrome browser.
+
+<img
+  className="rounded-image"
+  src="/assets/overview/onyx_anywhere/onyx_chrome_extension.webp"
+  alt="A Chrome window with the Onyx side panel summarizing the open web page"
+/>
+
+<Note>
+  The extension works with Onyx Cloud and self-hosted Onyx on all editions. It uses your normal Onyx browser session and does not store a separate credential.
+</Note>
+
+## Features
+
+- **Per-tab side panel**: Open an independent Onyx chat side panel on any tab.
+- **Chat browser control**: Let an Onyx Agent work in your Chrome with your existing sign-ins and per-site approvals.
+- **Selection search**: Highlight text on any page and send it directly to Onyx.
+- **Address bar search**: Query Onyx from the Chrome omnibox with the `onyx` keyword.
+- **Optional new-tab page**: Replace Chrome's default new-tab page with Onyx.
+
+## Getting started
+
+<Tabs>
+  <Tab title="Onyx Cloud">
+    Install the extension from the [Chrome Web Store](https://chromewebstore.google.com/detail/onyx/dacfbnglakogghooelgjflkhjcdbemia). On first launch, enter `https://cloud.onyx.app` in **Root Domain** on the welcome page, then select **Continue** and **Get Started**. Sign in to your Onyx Cloud account in Chrome and the extension connects automatically.
+  </Tab>
+  <Tab title="Self-Hosted">
+    Your administrator provides the extension and the URL of your Onyx server. On first launch, the extension opens a welcome page. Enter your Onyx server URL if your administrator did not preconfigure it by browser policy.
+  </Tab>
+</Tabs>
+
+### Updating to version 1.3
+
+Version 1.3 adds the `debugger`, `tabGroups`, and `alarms` permissions so chats can control your Chrome tabs. After Chrome updates the extension, Chrome disables it and shows a prompt in the extensions menu. Accept the new permissions to turn the extension back on while keeping your settings. If your administrator installed the extension by policy, Chrome does not prompt you.
+
+If you decline those permissions after an update, Chrome keeps the extension disabled until you accept them or remove the extension.
+
+## Using the extension
+
+### Side panel
+
+Click the Onyx icon in the Chrome toolbar and select **Open Onyx Panel**, or press the shortcut shown on that row. The popup syncs its light or dark theme with Onyx and displays **Chat browser control** status beside a globe icon (**Connected**, **Offline**, **Sign in to Onyx**, **Turned off**, or **Not available**).
+
+<img
+  className="rounded-image"
+  src="/assets/overview/onyx_anywhere/chrome_extension_popup.webp"
+  alt="Onyx extension popup showing Use Onyx as new tab page, Chat browser control status Connected, Open Onyx Panel, and Extension Settings"
+  width="320"
+/>
+
+- **Independent per-tab panels**: Each Chrome tab has its own side panel, page URL context, text selection, and browser-control scope. Switching tabs hides the panel unless you also opened a panel in the other tab. Return to the first tab to resume its chat.
+- **Automatic tab groups**: Opening a side panel places that tab into a new **Onyx** tab group. Closing the panel removes the **Onyx** group and restores the tab to its previous group when possible.
+- **Read this tab**: Select **Read this tab** to include the current page as context for your question. When your administrator enables chat browser control, this button is hidden because the side panel chat can access your tab directly (the button remains visible in multi-model chats, which do not use a browser).
+
+### Selection search
+
+<Steps>
+  <Step title="Highlight text">
+    Select text on any web page.
+  </Step>
+  <Step title="Send to Onyx">
+    Click the Onyx icon that appears next to your selection.
+  </Step>
+  <Step title="Ask in the current tab">
+    Onyx opens the side panel for that tab with the selected text filled into the prompt.
+  </Step>
+</Steps>
+
+### Address bar
+
+Type `onyx` in the Chrome address bar, press `Tab`, type your question, and press `Enter` to open the answer in Onyx chat.
+
+### Keyboard shortcuts
+
+| Platform | Toggle New-Tab Page | Open Side Panel |
+| --- | --- | --- |
+| macOS | `Cmd+Shift+O` | `Ctrl+O` |
+| Windows | `Ctrl+Shift+O` | `Alt+O` |
+| Linux | `Ctrl+Shift+O` | `Ctrl+O` |
+
+You can customize these shortcuts at `chrome://extensions/shortcuts`.
+
+## Let a chat use Your Chrome
+
+A chat can work in your Chrome browser with your existing sign-ins. Use this for sites that only your browser can reach, such as internal tools behind SSO or a corporate network. An admin must turn on **Use the User's Chrome** in **Admin Panel → Chat Preferences** under **Browser**. It is off by default.
+
+- **Side panel chats** use your Chrome automatically, starting on the tab where you opened the panel.
+- **Web app chats** use your Chrome when you turn on **Your Chrome** in the chat's **Actions** menu.
+
+Onyx asks you to approve each site before the Agent uses it. To stop access, click the Onyx icon in the Chrome toolbar and select **Stop**, or close the side panel.
+
+The Agent does not type into standard password fields, run arbitrary page scripts, upload files, or take screenshots. While the Agent controls a tab, Chrome shows a debugging banner, unless your admin installed the extension by policy.
+
+<Warning>
+  Page text, URLs, and form values from pages the Agent uses are sent to Onyx and to your organization's AI model provider. Approve only the sites required for your task.
+</Warning>
+
+For site approvals, monitoring, switching browsers, and all the ways to stop access, see [Browser Agent](/overview/core_features/browser_agent#use-your-chrome).
+
+## Settings and options
+
+Click the Onyx icon in the Chrome toolbar and select **Extension Settings** (or right-click the icon and select **Options**) to configure:
+
+- **General → Root Domain**: The URL of your Onyx server.
+- **General → Use Onyx as new tab page**: Enable or disable the Onyx new-tab override.
+- **Search Engine → Use Onyx in the address bar**: Shows instructions for searching Onyx from Chrome's address bar with the `onyx` keyword (read-only).
+
+<Info>
+  When your administrator manages the extension with a Chrome policy, **Root Domain**, **Use Onyx as new tab page**, and browser control can be locked.
+</Info>
+
+## Deployment
+
+For self-hosted installation and managed Chrome policies (`onyxExtensionDomain`, `onyxExtensionDefaultNewTab`, and `onyxBrowserControlDisabled`), see the [Chrome Extension Deployment Guide](/deployment/configuration/chrome_extension).
