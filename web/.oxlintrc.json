@@ -168,6 +168,29 @@
       }
     },
     {
+      "files": ["**/*.test.ts", "**/*.test.tsx"],
+      "plugins": ["jest"],
+      "rules": {
+        "jest/expect-expect": [
+          "error",
+          // Includes the test helpers that assert, such as `expectRequest`.
+          { "assertFunctionNames": ["expect", "expect*"] }
+        ],
+        "jest/no-commented-out-tests": "error",
+        // It also rejects an assertion in a loop or in a mock.
+        "jest/no-conditional-expect": "off",
+        "jest/no-focused-tests": "error",
+        "jest/no-identical-title": "error",
+        "jest/no-standalone-expect": "error",
+        // `require-test-skip-reason` accepts a skip that has a reason.
+        "jest/no-disabled-tests": "off",
+        // Tests that only check that a call throws need no message.
+        "jest/require-to-throw-message": "off",
+        // It does not recognize a promise that a test awaits later.
+        "jest/valid-expect": "off"
+      }
+    },
+    {
       "files": ["tests/e2e/**"],
       "rules": {
         "anti-slop/no-late-network-wait-in-tests": "error"
@@ -492,7 +515,6 @@
         "src/lib/agents/components/AgentButton.tsx",
         "src/lib/agents/components/AgentViewerModal.tsx",
         "src/lib/agents/components/MoveCustomAgentChatModal.tsx",
-        "src/lib/agents/components/ShareAgentModal.tsx",
         "src/lib/app/components/Logo.tsx",
         "src/lib/auth/components.tsx",
         "src/lib/connectors/components/ConnectorGroupRestrictionPicker.tsx",
@@ -531,13 +553,9 @@
         "src/sections/input/BaseInputBar.tsx",
         "src/sections/input/PasteTilePopover.tsx",
         "src/sections/input/QueuedMessageBar.tsx",
-        "src/sections/modals/AddPeoplePicker.tsx",
         "src/sections/modals/ConfirmEntityModal.tsx",
-        "src/sections/modals/ShareAccessRow.tsx",
-        "src/sections/modals/TransferOwnershipView.tsx",
         "src/sections/modals/languageModels/CustomModal.tsx",
         "src/sections/modals/languageModels/shared.tsx",
-        "src/sections/modals/skills/ShareSkillModal.tsx",
         "src/sections/model-selector/ModelSelectorContent.tsx",
         "src/sections/model-selector/MultiModelSelector.tsx",
         "src/lib/onboarding/components/OnboardingFlow.tsx",
@@ -595,10 +613,6 @@
         "tests/e2e/admin/connector/ConnectorCatalogPage.ts",
         "tests/e2e/admin/connector/IndexingStatusPage.ts",
         "tests/e2e/admin/connector/web_connector_setup_visual.spec.ts",
-        "tests/e2e/admin/default-agent.spec.ts",
-        "tests/e2e/admin/disable_default_agent.spec.ts",
-        "tests/e2e/admin/discord-bot/fixtures.ts",
-        "tests/e2e/admin/discord-bot/guilds-list.spec.ts",
         "tests/e2e/admin/group-manager/page-access.spec.ts",
         "tests/e2e/admin/index-settings/IndexSettingsPage.ts",
         "tests/e2e/admin/index-settings/index_settings.spec.ts",
@@ -608,7 +622,6 @@
         "tests/e2e/admin/theme/appearance_theme_settings.spec.ts",
         "tests/e2e/admin/voice/stt-only.spec.ts",
         "tests/e2e/admin/web-search/web_content_providers.spec.ts",
-        "tests/e2e/admin/web-search/web_search_providers.spec.ts",
         "tests/e2e/agents/create_and_edit_agent.spec.ts",
         "tests/e2e/agents/llm_provider_rbac.spec.ts",
         "tests/e2e/agents/persona_avatar.spec.ts",
@@ -616,18 +629,15 @@
         "tests/e2e/auth/anonymous_chat.spec.ts",
         "tests/e2e/auth/email_verification.spec.ts",
         "tests/e2e/auth/login.spec.ts",
-        "tests/e2e/auth/pat_management.spec.ts",
         "tests/e2e/auth/signup.spec.ts",
         "tests/e2e/chat/chat-search-command-menu.spec.ts",
         "tests/e2e/chat/chat_file_uploads.spec.ts",
         "tests/e2e/chat/chat_session_not_found.spec.ts",
-        "tests/e2e/chat/default_agent.spec.ts",
         "tests/e2e/chat/default_app_mode.spec.ts",
         "tests/e2e/chat/file_preview_modal.spec.ts",
         "tests/e2e/chat/input_bar_behaviors.spec.ts",
         "tests/e2e/chat/input_focus_retention.spec.ts",
         "tests/e2e/chat/live_agent.spec.ts",
-        "tests/e2e/chat/llm_runtime_selection.spec.ts",
         "tests/e2e/chat/message_edit_regenerate.spec.ts",
         "tests/e2e/chat/message_feedback.spec.ts",
         "tests/e2e/chat/project_files_visual_regression.spec.ts",
@@ -656,20 +666,15 @@
         "src/hooks/useChatController.test.tsx",
         "src/lib/chat/hooks.test.tsx",
         "src/lib/chat/settleChatSession.test.ts",
-        "src/lib/connectors/checks/hooks.test.tsx",
         "src/lib/tools/toolConfiguration.test.tsx",
         "src/refresh-components/commandmenu/CommandMenu.test.tsx",
         "src/sections/input/AppInputBar.test.tsx",
         "src/sections/input/__tests__/dropzonePaste.test.tsx",
         "src/views/admin/connectors/ConnectorDetailPage/ActivityPanel.test.tsx",
-        "tests/e2e/admin/default-agent.spec.ts",
-        "tests/e2e/admin/discord-bot/guilds-list.spec.ts",
         "tests/e2e/admin/theme/appearance_theme_settings.spec.ts",
         "tests/e2e/admin/usage_report_status.spec.ts",
         "tests/e2e/agents/create_and_edit_agent.spec.ts",
         "tests/e2e/agents/user_file_attachment.spec.ts",
-        "tests/e2e/auth/password_managements.spec.ts",
-        "tests/e2e/auth/pat_management.spec.ts",
         "tests/e2e/chat/ChatPage.ts",
         "tests/e2e/chat/chat_message_rendering.spec.ts",
         "tests/e2e/chat/current_agent.spec.ts",
@@ -703,11 +708,8 @@
     },
     {
       "files": [
-        "tests/e2e/admin/web-search/web_search_providers.spec.ts",
         "tests/e2e/auth/password_managements.spec.ts",
         "tests/e2e/chat/current_agent.spec.ts",
-        "tests/e2e/chat/scroll_behavior.spec.ts",
-        "tests/e2e/chat/welcome_page.spec.ts",
         "tests/e2e/connectors/federated_slack.spec.ts"
       ],
       "rules": {

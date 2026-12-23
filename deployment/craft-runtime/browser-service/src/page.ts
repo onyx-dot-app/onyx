@@ -12,6 +12,7 @@ const MAX_EVALUATION_BYTES = 64_000;
 export const MAX_SNAPSHOT_CHARS = 20_000;
 const SCREENSHOT_TIMEOUT_MS = 3_000;
 const WAIT_POLL_MS = 100;
+const CHANGE_BUDGET_MS = 900;
 const TARGET_COUNT_MS = 250;
 const MAX_TARGET_CHARS = 200;
 const SNAPSHOT_TIMEOUT_MS = 10_000;
@@ -231,10 +232,10 @@ const PAGE_STATE_SCRIPT = `(() => {
 const pageChanged = () =>
   new OperationError("failed", "The page changed while capturing its snapshot. Take another snapshot.");
 
-const snapshotTimedOut = () =>
+const snapshotTimedOut = (timeoutMs: number) =>
   new OperationError(
     "timeout",
-    `Snapshot capture timed out after ${SNAPSHOT_TIMEOUT_MS}ms. Try the snapshot again.`,
+    `Snapshot capture timed out after ${timeoutMs}ms. Try the snapshot again.`,
   );
 
 const frameUnanswered = () =>
@@ -250,10 +251,10 @@ const VALUE_TOO_LONG = "A password field holds a value too long to hide, so no s
 const frameSessions = new WeakMap<Frame, Promise<CDPSession>>();
 
 /** Returns undefined on failure or frame timeout. */
-const answered = <A>(promise: Promise<A>) => {
+const answered = <A>(promise: Promise<A>, waitMs: number) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), FRAME_ANSWER_MS);
+    timer = setTimeout(() => resolve(undefined), waitMs);
   });
   return Promise.race([promise.catch(() => undefined), late]).finally(() => clearTimeout(timer));
 };
@@ -343,7 +344,7 @@ const openReaders = async (page: Page, cdp: CDPSession) => {
   ];
   return {
     readers,
-    read: async (before?: ReadonlyArray<unknown>) => {
+    read: async (waitMs: number, before?: ReadonlyArray<unknown>) => {
       const now = page.frames();
       if (now.length !== frames.length || now.some((frame, i) => frame !== frames[i])) {
         throw pageChanged();
@@ -351,7 +352,7 @@ const openReaders = async (page: Page, cdp: CDPSession) => {
       return Promise.all(
         readers.map((reader, i) => {
           if (i === 0) return reader.read().catch(() => Promise.reject(pageChanged()));
-          return before && !before[i] ? undefined : answered(reader.read());
+          return before && !before[i] ? undefined : answered(reader.read(), waitMs);
         }),
       );
     },
@@ -435,15 +436,17 @@ const capture = async (page: Page, cdp: CDPSession, deadline: number): Promise<S
   invalidateRefs(page);
   const generation = state.generation;
   const { readers, read } = await openReaders(page, cdp);
-  const before = await read();
+  // A frame that does not answer must leave the tree most of the time left.
+  const before = await read(Math.min(FRAME_ANSWER_MS, Math.floor((deadline - Date.now()) / 2)));
   const pageState = readPageState(cdp);
   void pageState.catch(noop);
+  const remaining = deadline - Date.now();
   const tree = await page.ariaSnapshot({
     mode: "ai",
     boxes: true,
-    timeout: Math.max(1, deadline - Date.now() - SNAPSHOT_MARGIN_MS),
+    timeout: Math.max(1, remaining - Math.min(SNAPSHOT_MARGIN_MS, Math.floor(remaining / 5))),
   });
-  const after = await read(before);
+  const after = await read(Math.min(FRAME_ANSWER_MS, Math.max(0, deadline - Date.now())), before);
   // A value that changed meanwhile may be in the tree under neither reading.
   if (after.some((values, i) => values && JSON.stringify(values) !== JSON.stringify(before[i])))
     throw pageChanged();
@@ -475,11 +478,12 @@ const capture = async (page: Page, cdp: CDPSession, deadline: number): Promise<S
 /** Snapshots begun per page; observers' snapshots aren't queued, so two can overlap. */
 const snapshotTurns = new WeakMap<Page, number>();
 
-export const snapshot = async (page: Page, cdp: CDPSession): Promise<SnapshotResult> => {
-  const deadline = Date.now() + SNAPSHOT_TIMEOUT_MS;
+export const snapshot = async (page: Page, cdp: CDPSession, budgetMs: number): Promise<SnapshotResult> => {
+  const timeoutMs = Math.min(budgetMs, SNAPSHOT_TIMEOUT_MS);
+  const deadline = Date.now() + timeoutMs;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(snapshotTimedOut()), SNAPSHOT_TIMEOUT_MS);
+    timer = setTimeout(() => reject(snapshotTimedOut(timeoutMs)), timeoutMs);
   });
   const turn = (snapshotTurns.get(page) ?? 0) + 1;
   snapshotTurns.set(page, turn);
@@ -495,7 +499,7 @@ export const snapshot = async (page: Page, cdp: CDPSession): Promise<SnapshotRes
   try {
     return await Promise.race([captured, expired]);
   } catch (cause) {
-    throw isTimeout(cause) ? snapshotTimedOut() : cause;
+    throw isTimeout(cause) ? snapshotTimedOut(timeoutMs) : cause;
   } finally {
     clearTimeout(timer);
   }
@@ -869,19 +873,80 @@ export const evaluate = async (cdp: CDPSession, expression: string, timeoutMs: n
   return value ?? null;
 };
 
+// Keep page text inside the isolated world. A navigation destroys the handle.
+const WATCH_CHANGE = `(() => {
+  const read = () => (document.body?.innerText ?? "").slice(0, 20000);
+  const before = read();
+  return (budget) => new Promise(resolve => {
+    const changed = () => {
+      const text = read();
+      if (text === before || document.querySelector('[aria-busy="true"], progress:not([value])')) return false;
+      return !text.split("\\n").some(line => /^(loading|processing|saving|please wait)[.… ]*$/i.test(line.trim()));
+    };
+    if (changed()) return resolve();
+    const observer = new MutationObserver(() => { if (changed()) finish(); });
+    const finish = () => { observer.disconnect(); clearTimeout(timer); resolve(); };
+    const timer = setTimeout(finish, budget);
+    observer.observe(document, { subtree: true, childList: true, characterData: true,
+      attributes: true, attributeFilter: ["aria-busy", "hidden", "open"] });
+  });
+})()`;
+
+const startWatch = async (cdp: CDPSession, frameId: string, expression = WATCH_CHANGE) => {
+  const { executionContextId } = await cdp.send("Page.createIsolatedWorld", { frameId, worldName: "onyx-browser" });
+  const { result } = await cdp.send("Runtime.evaluate", { expression, contextId: executionContextId });
+  return result.objectId;
+};
+
+export const watchChange = async (cdp: CDPSession, frameId: string, remaining: number) => {
+  const setup = startWatch(cdp, frameId).catch(noop);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), Math.min(100, remaining / 4));
+  });
+  const handle = await Promise.race([setup, expired]).finally(() => clearTimeout(timer));
+  if (!handle) void setup.then((objectId) => {
+    if (objectId) void cdp.send("Runtime.releaseObject", { objectId }).catch(noop);
+  });
+  return handle;
+};
+
+export const finishWatch = async (cdp: CDPSession, objectId: string, remaining: number) => {
+  // Reserve at least half of the remaining call budget for the snapshot.
+  const budget = Math.min(CHANGE_BUDGET_MS, Math.floor(remaining / 2));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    if (budget <= 0) return;
+    await Promise.race([
+      cdp.send("Runtime.callFunctionOn", {
+        objectId, functionDeclaration: "function(ms) { return this(ms); }",
+        arguments: [{ value: budget }], awaitPromise: true,
+      }),
+      new Promise((resolve) => { timer = setTimeout(resolve, budget); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    void cdp.send("Runtime.releaseObject", { objectId }).catch(noop);
+  }
+};
+
 export const waitFor = async (page: Page, input: WaitForInput) => {
   const { text, urlIncludes, timeoutMs } = input;
   const locator = targetLocator(page, input);
   const checks: Array<() => Promise<boolean>> = [];
   if (locator !== null) checks.push(async () => (await locator.count()) > 0);
   if (text !== undefined) {
-    // A navigation can destroy the context mid-check; that counts as not yet.
-    checks.push(() =>
-      page
-        .evaluate(`(document.body?.innerText ?? "").includes(${JSON.stringify(text)})`)
-        .then((found) => found === true)
-        .catch(() => false),
-    );
+    // The snapshot shows child frames, so a match there counts. A navigation can destroy
+    // a context mid-check, and a frame can stop answering; both count as not yet.
+    const expression = `(document.body?.innerText ?? "").includes(${JSON.stringify(text)})`;
+    checks.push(() => new Promise<boolean>((resolve) => {
+      const frames = page.frames();
+      let left = frames.length;
+      if (left === 0) resolve(false);
+      for (const frame of frames)
+        void pageAnswer(frame.evaluate(expression), FRAME_ANSWER_MS).then((hit) => hit === true, () => false)
+          .then((hit) => { if (hit) resolve(true); else if (--left === 0) resolve(false); });
+    }));
   }
   if (urlIncludes !== undefined) checks.push(async () => page.url().includes(urlIncludes));
   let timer: ReturnType<typeof setTimeout> | undefined;

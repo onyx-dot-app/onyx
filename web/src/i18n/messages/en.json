@@ -3686,6 +3686,10 @@
             "grant_end_users": {
               "label": "Grant End Users Access",
               "description": "With permission sync, also give end users (requesters, CCs, and members of organizations that share tickets) access to their tickets that have no internal notes. This reads the comments of each of those tickets on every sync, which makes syncing much slower on large accounts. When off, only agents and admins get access to tickets."
+            },
+            "permission_email_domains": {
+              "label": "Permission Email Domains",
+              "description": "With permission sync, give access only to Zendesk users whose email is in one of these domains, like `acme.com`. Use this when your Zendesk account has many more users (for example, customers) than people who use Onyx. Leave empty to give access to every user."
             }
           }
         },
@@ -9441,6 +9445,10 @@
           "title": "Connect a search engine to set up web search."
         },
         "description": "External search engine API used for web search result URLs, snippets, and metadata.",
+        "googlePseShutdown": {
+          "description": "Google is shutting down the API that Google PSE uses. Connect another search engine and set it as default. Serper also returns Google results.",
+          "title": "Google PSE stops working on January 1, 2027"
+        },
         "selectPrompt": {
           "title": "Select a search engine to enable web search."
         },
@@ -10496,7 +10504,9 @@
       "bulk": {
         "deleteTitle": "{count, plural, one {Delete # integration?} other {Delete # integrations?}}",
         "deleted": "{count, plural, one {# integration deleted} other {# integrations deleted}}",
-        "deleteFailure": "{count, plural, one {# integration could not be deleted} other {# integrations could not be deleted}}"
+        "deleteFailure": "{count, plural, one {# integration could not be deleted} other {# integrations could not be deleted}}",
+        "accessSaved": "{count, plural, one {Changed the access of # integration} other {Changed the access of # integrations}}",
+        "accessFailure": "{count, plural, one {Could not change the access of # integration} other {Could not change the access of # integrations}}"
       },
       "select": "Select {name}",
       "selectReason": {
@@ -10508,26 +10518,19 @@
         "title": "Access",
         "description": "Who in the organization can connect this integration.",
         "select": "Access of {name}",
+        "everyoneLevel": "For everyone",
         "saved": "Saved the access of {name}.",
         "saveFailed": "Could not save the access.",
         "off": "Only the groups and users you add can connect it.",
         "available": "Members can connect it.",
         "required": "Each member must connect it before they can use chat.",
         "needsSetup": "Finish the setup first.",
-        "everyone": "Access",
+        "add": "Add users and groups",
         "groups": {
-          "title": "Groups",
-          "description": "Each group follows the Access setting above. Give a group its own setting to make the integration more or less available to its members.",
-          "empty": "No group settings.",
-          "add": "Add groups",
-          "item": "{name} · {setting}",
           "select": "Setting for {name}"
         },
         "users": {
-          "title": "Users",
-          "description": "Users you add here can always connect it.",
-          "empty": "No users.",
-          "add": "Add users"
+          "select": "Setting for {name}"
         },
         "summary": "{state}{groups, plural, =0 {} one { · # group setting} other { · # group settings}}{users, plural, =0 {} one { · # user} other { · # users}}",
         "edit": "Edit Access",
@@ -11203,9 +11206,6 @@
             "label": "Owner"
           }
         },
-        "publicPermissionMenu": {
-          "ariaLabel": "Change organization permission"
-        },
         "row": {
           "updateAccess": {
             "ariaLabel": "Update access for {name}"
@@ -11237,6 +11237,13 @@
         },
         "ownerOption": {
           "disabledTooltip": "Owner cannot be unshared."
+        },
+        "scopeDescription": {
+          "private": "Only the people with access can use it.",
+          "public": "Everyone in the organization can use this agent."
+        },
+        "organizationAccess": {
+          "title": "Everyone in the organization"
         }
       },
       "viewer": {
@@ -13436,14 +13443,8 @@
           "groupSuggestion": {
             "description": "Group"
           },
-          "permissionMenu": {
-            "ariaLabel": "Select staged permission"
-          },
           "searchInput": {
             "placeholder": "Add users, groups, and accounts"
-          },
-          "sharedTag": {
-            "label": "Shared"
           }
         },
         "cancelButton": {
@@ -13516,6 +13517,9 @@
           "trailingButton": {
             "tooltip": "Transfer Ownership"
           }
+        },
+        "generalAccess": {
+          "title": "General access"
         }
       },
       "unsavedChanges": {
@@ -16838,9 +16842,9 @@
         },
         "header": {
           "transferTitle": "Transfer *{name}*",
-          "title": "Share {name}",
-          "moveTitle": "Move {name} to your organization",
-          "requestTitle": "Request {name} for your organization"
+          "title": "Share *{name}*",
+          "moveTitle": "Move *{name}* to your organization",
+          "requestTitle": "Request *{name}* for your organization"
         },
         "loading": {
           "message": "Loading sharing details..."
@@ -16885,7 +16889,6 @@
         "accessTitle": "Who can access",
         "peopleTitle": "People with access",
         "published": {
-          "title": "Organization",
           "description": "Published. Everyone in the organization can use this skill.",
           "reviewDescription": "Everyone in the organization can use this skill after an admin approves it.",
           "draftDescription": "Everyone in the organization can use this skill after you publish it."
@@ -16917,12 +16920,10 @@
           "remove": "Remove {name}",
           "settingOnly": "Group setting only",
           "section": "Install for {name}",
-          "sameAsEveryone": "Same as everyone"
+          "sameAsEveryone": "Same as everyone",
+          "installSummary": "Install: {setting}"
         },
         "plugin": {
-          "installation": {
-            "description": "Choose how this plugin is installed for everyone with access."
-          },
           "published": {
             "description": "Published. Everyone in the organization can use this plugin.",
             "reviewDescription": "Everyone in the organization can use this plugin after an admin approves it.",
@@ -16937,13 +16938,15 @@
           },
           "publishOff": {
             "description": "An admin turned off publishing to the organization. Ask an admin to publish this plugin."
+          },
+          "installation": {
+            "description": "Choose how this plugin is installed for everyone with access."
           }
         },
         "groupsLoadFailed": "Onyx could not load your groups, so group shares cannot change.",
         "retry": "Try again",
         "publishActionLoadFailed": "Onyx could not check what a publish does, so this skill cannot be published yet.",
         "groupSharesLocked": "This skill is shared with a group you do not manage, so you cannot change its group shares. Ask an organization-wide skill manager.",
-        "generalAccessTitle": "General access",
         "privateDescription": "Only the people with access can use it.",
         "pendingReview": {
           "title": "Waiting for admin review",
@@ -17119,7 +17122,9 @@
       "shareTitle": "{count, plural, one {Update Access for # Skill} other {Update Access for # Skills}}",
       "shareDescription": "Apply these changes to every selected skill. Settings left unchanged keep their current values.",
       "unchanged": "Keep unchanged",
+      "keepDescription": "Each one keeps its current access.",
       "everyone": "Everyone in the organization",
+      "everyoneDescription": "Everyone can use them after you apply.",
       "addAccessDescription": "Add these people and groups to every selected skill. People and groups you list get the chosen permission. Everyone else keeps their current access.",
       "apply": "{count, plural, one {Apply to # skill} other {Apply to # skills}}",
       "moreActions": "More actions",

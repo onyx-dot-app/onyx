@@ -74,14 +74,5 @@ for (const theme of THEMES) {
       const newSessionBtn = page.getByTestId("AppSidebar/new-session");
       await expect(newSessionBtn).toBeVisible({ timeout: 10000 });
     });
-
-    test.skip("send button is visible in the input bar", async ({ page }) => {
-      const sendButton = page.locator("#onyx-chat-input-send-button");
-      await expect(sendButton).toBeVisible({ timeout: 10000 });
-
-      await expectElementScreenshot(sendButton, {
-        name: `welcome-${theme}-send-button`,
-      });
-    });
   });
 }

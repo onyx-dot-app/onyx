@@ -39,21 +39,6 @@ export class ToolsPopover {
     return this.popover.getByRole("menuitem", { name }).first();
   }
 
-  async setToolEnabled(name: string, enabled: boolean): Promise<void> {
-    await this.open();
-    const row = this.toolRow(name);
-    await row.hover();
-    const desiredAction = enabled ? "Disable" : "Enable";
-    const currentAction = row.getByRole("button", {
-      name: enabled ? "Enable" : "Disable",
-      exact: true,
-    });
-    if (await currentAction.isVisible()) await currentAction.click();
-    await expect(
-      row.getByRole("button", { name: desiredAction, exact: true })
-    ).toBeVisible();
-  }
-
   async openSearchSources(): Promise<void> {
     await this.open();
     await this.toolRow("Internal Search")

@@ -157,7 +157,9 @@ it("offers teardown for registrations left behind by a stopped API worker", asyn
   await user.click(
     await screen.findByRole("button", { name: "Tear down local integrations" })
   );
-  await screen.findByRole("button", { name: "Launch local integrations" });
+  expect(
+    await screen.findByRole("button", { name: "Launch local integrations" })
+  ).toBeInTheDocument();
 });
 
 it("ignores a delayed launch after the reopened panel tears down the services", async () => {

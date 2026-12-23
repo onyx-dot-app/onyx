@@ -7,11 +7,11 @@ import time
 from http import HTTPStatus
 from urllib.parse import parse_qsl, urlencode
 
+from cachetools import TTLCache
 from fastapi import APIRouter, Request
 from fastmcp.server.auth.auth import TokenHandler
 from mcp.server.auth.handlers.authorize import (
     AuthorizationHandler,
-    AuthorizationRequest,
 )
 from mcp.server.auth.handlers.revoke import RevocationHandler
 from mcp.server.auth.handlers.token import TokenErrorResponse
@@ -45,9 +45,11 @@ from onyx.oauth_provider.config import (
     canonical_mcp_resource,
     require_oauth_provider_settings,
 )
+from onyx.oauth_provider.models import OAuthProviderSettings
 from onyx.server.middleware.rate_limiting import get_auth_rate_limiters
 from onyx.server.oauth_provider.provider import (
     AuthorizationClientSnapshot,
+    OAuthClientMetadataFetchFailed,
     OAuthClientMetadataUnavailable,
     OnyxOAuthProvider,
 )
@@ -67,6 +69,10 @@ _CORS = {
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, MCP-Protocol-Version",
 }
+# Repeated authorization requests reuse a failure to load a client's document.
+# Consent and token exchange always fetch again: they consume one-time requests
+# and codes, so a stale failure would end a sign-in that could succeed.
+_METADATA_FETCH_FAILURES: TTLCache[str, bool] = TTLCache(maxsize=1024, ttl=30)
 _UNAVAILABLE_ERRORS = (
     *OAUTH_PROVIDER_STORAGE_ERRORS,
     RedisError,
@@ -268,6 +274,28 @@ async def register(request: Request) -> Response:
     )
 
 
+async def _authorization_provider(
+    settings: OAuthProviderSettings, client_id: str | None
+) -> OnyxOAuthProvider:
+    """A provider that resolves the client once, so the SDK handler and its error
+    path cannot fetch again. A client whose metadata URL does not load is unknown."""
+    provider = OnyxOAuthProvider(settings)
+    if not client_id:
+        return provider
+    client = None
+    if client_id not in _METADATA_FETCH_FAILURES:
+        try:
+            client = await provider.get_client(client_id)
+        except OAuthClientMetadataFetchFailed:
+            _METADATA_FETCH_FAILURES[client_id] = True
+    return OnyxOAuthProvider(
+        settings,
+        authorization_client=AuthorizationClientSnapshot(
+            client_id=client_id, client=client
+        ),
+    )
+
+
 @router.api_route("/authorize", methods=["GET", "POST"])
 async def authorize(request: Request) -> Response:
     settings = require_oauth_provider_settings()
@@ -290,23 +318,8 @@ async def authorize(request: Request) -> Response:
             prepared = Request(scope)
         else:
             prepared = _request_with_form(request, values)
-        try:
-            authorization = AuthorizationRequest.model_validate(values)
-        except ValidationError:
-            response = await AuthorizationHandler(OnyxOAuthProvider(settings)).handle(
-                prepared
-            )
-        else:
-            client = await OnyxOAuthProvider(settings).get_client(
-                authorization.client_id
-            )
-            provider = OnyxOAuthProvider(
-                settings,
-                authorization_client=AuthorizationClientSnapshot(
-                    client_id=authorization.client_id, client=client
-                ),
-            )
-            response = await AuthorizationHandler(provider).handle(prepared)
+        provider = await _authorization_provider(settings, values.get("client_id"))
+        response = await AuthorizationHandler(provider).handle(prepared)
     except ValueError:
         return _oauth_error("invalid_request", "Invalid authorization parameters")
     except _UNAVAILABLE_ERRORS:

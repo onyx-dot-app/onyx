@@ -461,3 +461,26 @@ jobs:
             exit 1
           fi
           echo "All acceptance tests passed."
+
+  notify-slack:
+    needs: [terraform-provider-required]
+    if: "!cancelled() && github.event_name == 'schedule'"
+    runs-on: ubuntu-slim
+    environment: ci-protected
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Send Slack alert
+        uses: ./.github/actions/test-run-alert
+        with:
+          github-token: ${{ github.token }}
+          webhook-url: ${{ secrets.SLACK_WEBHOOK }}
+          needs: ${{ toJSON(needs) }}
+          name: "Nightly Terraform provider tests"

@@ -1605,14 +1605,15 @@ def later_last_modified() -> ColumnElement[datetime]:
     )
 
 
-def mark_cc_pair_documents_for_sync__no_commit(
-    db_session: Session, cc_pair_ids: Collection[int]
-) -> None:
-    """Marks the indexed documents of these pairs as modified, so metadata sync
-    rewrites their chunk access."""
-    if not cc_pair_ids:
-        return
-    cc_pair_document_ids = (
+# Each UPDATE marks at most this many documents, so that it stays far under a
+# statement_timeout on the role. A pair can hold millions of documents.
+_SYNC_MARK_BATCH_SIZE = 5000
+
+
+def select_indexed_cc_pair_document_ids(cc_pair_ids: Collection[int]) -> Select:
+    """The ids of the indexed documents of these pairs. A document of more than
+    one of the pairs comes once for each pair."""
+    return (
         select(DocumentByConnectorCredentialPair.id)
         .join(
             ConnectorCredentialPair,
@@ -1623,15 +1624,43 @@ def mark_cc_pair_documents_for_sync__no_commit(
                 == ConnectorCredentialPair.credential_id,
             ),
         )
-        .where(ConnectorCredentialPair.id.in_(cc_pair_ids))
-    )
-    db_session.execute(
-        update(DbDocument)
+        .join(DbDocument, DbDocument.id == DocumentByConnectorCredentialPair.id)
         .where(
-            DbDocument.id.in_(cc_pair_document_ids),
+            ConnectorCredentialPair.id.in_(cc_pair_ids),
             DbDocument.chunk_count.is_not(None),
         )
-        .values(last_modified=later_last_modified())
+    )
+
+
+def mark_documents_for_sync__no_commit(
+    db_session: Session, document_ids: Select[tuple[str]]
+) -> None:
+    """Marks the documents that `document_ids` selects as modified, so metadata
+    sync rewrites their chunk access.
+
+    A server-side cursor streams the ids, and each batch is a separate UPDATE.
+    All batches stay in the caller's transaction, so the marks still commit
+    together with the change that needs them."""
+    streamed_ids = db_session.scalars(
+        document_ids.execution_options(yield_per=_SYNC_MARK_BATCH_SIZE)
+    )
+    for batch in streamed_ids.partitions():
+        db_session.execute(
+            update(DbDocument)
+            .where(DbDocument.id.in_(batch))
+            .values(last_modified=later_last_modified())
+        )
+
+
+def mark_cc_pair_documents_for_sync__no_commit(
+    db_session: Session, cc_pair_ids: Collection[int]
+) -> None:
+    """Marks the indexed documents of these pairs as modified, so metadata sync
+    rewrites their chunk access."""
+    if not cc_pair_ids:
+        return
+    mark_documents_for_sync__no_commit(
+        db_session, select_indexed_cc_pair_document_ids(cc_pair_ids)
     )
 
 

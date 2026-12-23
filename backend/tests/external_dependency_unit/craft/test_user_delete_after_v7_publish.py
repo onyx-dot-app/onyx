@@ -4,9 +4,7 @@ author, so the delete sets its author to NULL."""
 
 import io
 import zipfile
-from collections.abc import Iterator
 
-import pytest
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
@@ -15,7 +13,7 @@ from onyx.db.models import Marketplace, Plugin, User
 from onyx.db.skill import create_custom_skill__no_commit, set_skill_public_permission
 from onyx.db.users import delete_user_from_db__no_commit
 from onyx.file_store.file_store import get_default_file_store
-from onyx.skills.ingest import delete_bundle_blob, ingest_skill_bundle
+from onyx.skills.ingest import ingest_skill_bundle
 from tests.external_dependency_unit.craft.db_helpers import make_user
 
 _old_skill_table = sa.table(
@@ -28,15 +26,6 @@ _old_skill_table = sa.table(
     sa.column("public_permission", sa.String),
     sa.column("author_user_id", sa.Uuid),
 )
-
-
-@pytest.fixture
-def bundle_ids() -> Iterator[list[str]]:
-    ids: list[str] = []
-    yield ids
-    file_store = get_default_file_store()
-    for bundle_file_id in ids:
-        delete_bundle_blob(file_store, bundle_file_id)
 
 
 def _bundle(name: str) -> bytes:

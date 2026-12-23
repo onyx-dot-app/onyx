@@ -416,10 +416,23 @@ fn popup_title(url: &Url) -> String {
     }
 }
 
-pub fn open_external(app: &AppHandle, url: &str) {
-    if let Err(e) = app.opener().open_url(url, None::<&str>) {
-        log::warn!("could not open {}: {}", log_safe(url), open_error_kind(&e));
+/// False if the browser could not be started.
+pub fn open_external(app: &AppHandle, url: &str) -> bool {
+    let opened = app.opener().open_url(url, None::<&str>);
+    if let Err(e) = &opened {
+        log::warn!("could not open {}: {}", log_safe(url), open_error_kind(e));
     }
+    opened.is_ok()
+}
+
+/// Tells the page, which may wait for an OAuth sign-in in the browser.
+fn report_open_failure(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Some(window) = app.get_webview_window(LABEL) {
+            let _ = window.eval("window.dispatchEvent(new Event(\"onyx:open-failed\"));");
+        }
+    });
 }
 
 /// The kind of an opener error. Its message can hold the whole URL (the
@@ -713,13 +726,16 @@ pub async fn open_url(
         .on_navigation(
             move |url| match main_navigation(url, &nav_server_url, handoff_token()) {
                 MainNavigation::Load => {
+                    crate::oauth_handoff::page_loads(url);
                     if matches!(url.scheme(), "http" | "https") {
                         crate::offline::watch_load(&nav_app, url);
                     }
                     true
                 }
                 MainNavigation::Open(target) => {
-                    open_external(&nav_app, target.as_str());
+                    if !open_external(&nav_app, target.as_str()) {
+                        report_open_failure(&nav_app);
+                    }
                     false
                 }
                 MainNavigation::SignIn(target) => {
@@ -818,8 +834,7 @@ pub fn main_navigation(url: &Url, server_url: &Url, token: &str) -> MainNavigati
             Some(target)
                 if !token.is_empty()
                     && pair("t").as_deref() == Some(token)
-                    && matches!(target.scheme(), "http" | "https" | "mailto" | "tel")
-                    && target.origin() != server_url.origin() =>
+                    && matches!(target.scheme(), "http" | "https" | "mailto" | "tel") =>
             {
                 if is_web_sign_in(&target, server_url) {
                     MainNavigation::SignIn(target)
@@ -851,14 +866,18 @@ fn handoff_token() -> &'static str {
     })
 }
 
-/// Gives the main window's page the handoff token, before its own scripts.
+/// Gives the main window's page the handoff token, before its own scripts, and
+/// tells it that OAuth sign-ins can go through the browser and come back
+/// (`oauth_handoff`). The page adds its `claimOAuthCallback` to the object.
 /// The script runs in the top frame only; on Windows, where scripts also run
 /// in embedded frames, it returns there before it reads the token.
 fn handoff_script(token: &str) -> String {
     format!(
         "(() => {{ if (window.top !== window.self) return; \
          Object.defineProperty(window, \"__ONYX_DESKTOP__\", \
-         {{ value: Object.freeze({{ handoffToken: {token:?} }}) }}); }})();"
+         {{ value: Object.defineProperties({{}}, {{ \
+         handoffToken: {{ value: {token:?} }}, \
+         oauthHandoff: {{ value: true }} }}) }}); }})();"
     )
 }
 
@@ -1117,14 +1136,16 @@ mod tests {
             main_navigation(&handoff("", portal.as_str()), &server, ""),
             MainNavigation::Refuse
         );
-        // Only outside web, mail and phone links; never a script or the server.
+        // Only web, mail and phone links; never a script.
         assert_eq!(
             main_navigation(&handoff(token, "javascript:alert(1)"), &server, token),
             MainNavigation::Refuse
         );
+        // An OAuth provider can share the server's origin behind a proxy.
+        let same_origin = Url::parse("https://onyx.example/idp/authorize?state=s").unwrap();
         assert_eq!(
-            main_navigation(&handoff(token, "https://onyx.example/app"), &server, token),
-            MainNavigation::Refuse
+            main_navigation(&handoff(token, same_origin.as_str()), &server, token),
+            MainNavigation::Open(same_origin)
         );
         // The server's own pages load as before.
         let app = Url::parse("https://onyx.example/app").unwrap();

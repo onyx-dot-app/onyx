@@ -21,10 +21,10 @@ def test_persona_label_management(reset: None) -> None:  # noqa: ARG001
     )
     print(f"Created persona label {persona_label.name} with id {persona_label.id}")
 
-    assert PersonaLabelManager.verify(
+    PersonaLabelManager.verify(
         label=persona_label,
         user_performing_action=admin_user,
-    ), "Persona label was not found after creation"
+    )
 
     regular_user: DATestUser = UserManager.create(name="regular_user")
 
@@ -40,23 +40,22 @@ def test_persona_label_management(reset: None) -> None:  # noqa: ARG001
     assert exc_info.value.response is not None
     assert exc_info.value.response.status_code == 403
 
-    assert PersonaLabelManager.verify(
+    PersonaLabelManager.verify(
         label=persona_label,
         user_performing_action=admin_user,
-    ), "Persona label should not have been updated by non-admin user"
-
-    result = PersonaLabelManager.delete(
-        label=persona_label,
-        user_performing_action=regular_user,
-    )
-    assert result is False, (
-        "Regular user should not be able to delete the persona label"
     )
 
-    assert PersonaLabelManager.verify(
+    with pytest.raises(httpx2.HTTPStatusError) as exc_info:
+        PersonaLabelManager.delete(
+            label=persona_label,
+            user_performing_action=regular_user,
+        )
+    assert exc_info.value.response.status_code == 403
+
+    PersonaLabelManager.verify(
         label=persona_label,
         user_performing_action=admin_user,
-    ), "Persona label should not have been deleted by non-admin user"
+    )
 
     updated_persona_label.name = f"Updated {persona_label.name}"
     updated_persona_label = PersonaLabelManager.update(
@@ -65,19 +64,17 @@ def test_persona_label_management(reset: None) -> None:  # noqa: ARG001
     )
     print(f"Updated persona label to {updated_persona_label.name}")
 
-    assert PersonaLabelManager.verify(
+    PersonaLabelManager.verify(
         label=updated_persona_label,
         user_performing_action=admin_user,
-    ), "Persona label was not updated by admin"
+    )
 
-    success = PersonaLabelManager.delete(
+    PersonaLabelManager.delete(
         label=persona_label,
         user_performing_action=admin_user,
     )
-    assert success, "Admin user should be able to delete the persona label"
     print(f"Deleted persona label {persona_label.name} with id {persona_label.id}")
 
-    assert not PersonaLabelManager.verify(
-        label=persona_label,
-        user_performing_action=admin_user,
-    ), "Persona label should not exist after deletion by admin"
+    assert persona_label.id not in {
+        label.id for label in PersonaLabelManager.get_all(admin_user)
+    }, "Persona label should not exist after deletion by admin"

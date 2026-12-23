@@ -17,7 +17,6 @@ import {
   expect,
   gotoGuildDetailPage,
 } from "@tests/e2e/admin/discord-bot/fixtures";
-import { DiscordGuildPage } from "@tests/e2e/pages/DiscordGuildPage";
 
 // Disable retries for Discord bot tests - attempt once at most
 test.describe.configure({ retries: 0 });
@@ -27,35 +26,28 @@ test.describe("Guild Detail Page & Channel Configuration", () => {
     adminPage,
     mockRegisteredGuild,
   }) => {
-    await gotoGuildDetailPage(adminPage, mockRegisteredGuild.id);
+    const guildPage = await gotoGuildDetailPage(
+      adminPage,
+      mockRegisteredGuild.id
+    );
 
     await expect(adminPage).toHaveURL(
       new RegExp(`/admin/discord-bot/${mockRegisteredGuild.id}`)
     );
 
-    await expect(
-      adminPage.locator(`text=${mockRegisteredGuild.name}`)
-    ).toBeVisible();
+    await expect(guildPage.serverName(mockRegisteredGuild.name)).toBeVisible();
   });
 
   test("guild default agent dropdown shows options", async ({
     adminPage,
     mockRegisteredGuild,
   }) => {
-    await gotoGuildDetailPage(adminPage, mockRegisteredGuild.id);
-    const guildPage = new DiscordGuildPage(adminPage);
+    const guildPage = await gotoGuildDetailPage(
+      adminPage,
+      mockRegisteredGuild.id
+    );
 
-    await expect(guildPage.defaultAgentHeading).toBeVisible({
-      timeout: 10000,
-    });
-
-    if (
-      await guildPage.defaultAgentSelect
-        .isVisible({ timeout: 5000 })
-        .catch(() => false)
-    ) {
-      await guildPage.expectDefaultAgentOptions();
-    }
+    await guildPage.expectDefaultAgentOptions();
   });
 });
 
@@ -64,57 +56,51 @@ test.describe("Channel Configuration", () => {
     adminPage,
     mockRegisteredGuild,
   }) => {
-    await gotoGuildDetailPage(adminPage, mockRegisteredGuild.id);
+    const guildPage = await gotoGuildDetailPage(
+      adminPage,
+      mockRegisteredGuild.id
+    );
 
-    const channelTable = adminPage.locator("table");
-    await expect(channelTable).toBeVisible({ timeout: 10000 });
+    await expect(guildPage.channelTable).toBeVisible();
+    for (const channel of mockRegisteredGuild.channels) {
+      await expect(guildPage.channelRow(channel.channel_name)).toBeVisible();
+    }
 
-    await expect(adminPage.locator("text=general")).toBeVisible();
-    await expect(adminPage.locator("text=help-forum")).toBeVisible();
-    await expect(adminPage.locator("text=private-support")).toBeVisible();
-
-    await expect(
-      adminPage.locator('button:has-text("Enable All")')
-    ).toBeVisible();
-    await expect(
-      adminPage.locator('button:has-text("Disable All")')
-    ).toBeVisible();
-    await expect(
-      adminPage.locator('button:has-text("Update Configuration")')
-    ).toBeVisible();
+    await expect(guildPage.enableAllButton).toBeVisible();
+    await expect(guildPage.disableAllButton).toBeVisible();
+    await expect(guildPage.updateButton).toBeVisible();
   });
 
   test("channels table has correct columns", async ({
     adminPage,
     mockRegisteredGuild,
   }) => {
-    await gotoGuildDetailPage(adminPage, mockRegisteredGuild.id);
+    const guildPage = await gotoGuildDetailPage(
+      adminPage,
+      mockRegisteredGuild.id
+    );
 
-    await expect(adminPage.locator("th:has-text('Channel')")).toBeVisible();
-    await expect(adminPage.locator("th:has-text('Enabled')")).toBeVisible();
-    await expect(
-      adminPage.locator("th:has-text('Require @mention')")
-    ).toBeVisible();
-    await expect(
-      adminPage.locator("th:has-text('Thread Only Mode')")
-    ).toBeVisible();
-    await expect(
-      adminPage.locator("th:has-text('Agent Override')")
-    ).toBeVisible();
+    for (const column of [
+      "Channel",
+      "Enabled",
+      "Require @mention",
+      "Thread Only Mode",
+      "Agent Override",
+    ]) {
+      await expect(guildPage.columnHeader(column)).toBeVisible();
+    }
   });
 
   test("channel enabled toggle updates state", async ({
     adminPage,
     mockRegisteredGuild,
   }) => {
-    await gotoGuildDetailPage(adminPage, mockRegisteredGuild.id);
+    const guildPage = await gotoGuildDetailPage(
+      adminPage,
+      mockRegisteredGuild.id
+    );
 
-    const generalRow = adminPage.locator("tr").filter({
-      hasText: "general",
-    });
-
-    // Find the first switch in that row (Enabled toggle)
-    const enabledToggle = generalRow.locator('[role="switch"]').first();
+    const enabledToggle = guildPage.channelSwitches("general").first();
     await expect(enabledToggle).toBeVisible({ timeout: 10000 });
 
     const initialState = await enabledToggle.getAttribute("aria-checked");
@@ -131,14 +117,12 @@ test.describe("Channel Configuration", () => {
     adminPage,
     mockRegisteredGuild,
   }) => {
-    await gotoGuildDetailPage(adminPage, mockRegisteredGuild.id);
+    const guildPage = await gotoGuildDetailPage(
+      adminPage,
+      mockRegisteredGuild.id
+    );
 
-    const generalRow = adminPage.locator("tr").filter({
-      hasText: "general",
-    });
-
-    const switches = generalRow.locator('[role="switch"]');
-    const requireMentionToggle = switches.nth(1);
+    const requireMentionToggle = guildPage.channelSwitches("general").nth(1);
 
     await expect(requireMentionToggle).toBeVisible({ timeout: 10000 });
 
@@ -157,107 +141,91 @@ test.describe("Channel Configuration", () => {
     adminPage,
     mockRegisteredGuild,
   }) => {
-    await gotoGuildDetailPage(adminPage, mockRegisteredGuild.id);
+    const guildPage = await gotoGuildDetailPage(
+      adminPage,
+      mockRegisteredGuild.id
+    );
 
-    const generalRow = adminPage.locator("tr").filter({
-      hasText: "general",
-    });
-
-    // Find switches - third one should be "thread only mode"
-    const switches = generalRow.locator('[role="switch"]');
-    const threadOnlyToggle = switches.nth(2);
-
-    await expect(threadOnlyToggle).toBeVisible({ timeout: 10000 });
-
+    const threadOnlyToggle = guildPage.channelSwitches("general").nth(2);
+    await expect(threadOnlyToggle).toHaveAttribute("aria-checked", "false");
     await threadOnlyToggle.click();
-
-    const newState = await threadOnlyToggle.getAttribute("aria-checked");
-    expect(newState).toBe("true");
+    await expect(threadOnlyToggle).toHaveAttribute("aria-checked", "true");
   });
 
   test("forum channels do not show thread only toggle", async ({
     adminPage,
     mockRegisteredGuild,
   }) => {
-    await gotoGuildDetailPage(adminPage, mockRegisteredGuild.id);
+    const guildPage = await gotoGuildDetailPage(
+      adminPage,
+      mockRegisteredGuild.id
+    );
 
-    const forumRow = adminPage.locator("tr").filter({
-      hasText: "help-forum",
-    });
-
-    // Forum channels should only have 2 switches (Enabled, Require @mention)
-    // Thread Only Mode is not applicable to forums
-    const switches = forumRow.locator('[role="switch"]');
-    const count = await switches.count();
-
-    expect(count).toBe(2);
+    // Forum channels have only Enabled and Require @mention.
+    await expect(guildPage.channelSwitches("help-forum")).toHaveCount(2);
   });
 
   test("enable all button works", async ({
     adminPage,
     mockRegisteredGuild,
   }) => {
-    await gotoGuildDetailPage(adminPage, mockRegisteredGuild.id);
+    const guildPage = await gotoGuildDetailPage(
+      adminPage,
+      mockRegisteredGuild.id
+    );
+    // One channel starts disabled, so this fails if the button does nothing.
+    await expect(
+      guildPage.channelSwitches("help-forum").first()
+    ).toHaveAttribute("aria-checked", "false");
 
-    const enableAllButton = adminPage.locator('button:has-text("Enable All")');
-    await expect(enableAllButton).toBeVisible({ timeout: 10000 });
-    await enableAllButton.click();
+    await guildPage.enableAllButton.click();
 
-    const rows = adminPage.locator("tbody tr");
-    const rowCount = await rows.count();
-
-    for (let i = 0; i < rowCount; i++) {
-      const toggle = rows.nth(i).locator('[role="switch"]').first();
-      if (await toggle.isVisible()) {
-        await expect(toggle).toHaveAttribute("aria-checked", "true");
-      }
-    }
+    await guildPage.expectChannelsEnabled(
+      mockRegisteredGuild.channels.map((channel) => channel.channel_name),
+      true
+    );
   });
 
   test("disable all button works", async ({
     adminPage,
     mockRegisteredGuild,
   }) => {
-    await gotoGuildDetailPage(adminPage, mockRegisteredGuild.id);
-
-    const disableAllButton = adminPage.locator(
-      'button:has-text("Disable All")'
+    const guildPage = await gotoGuildDetailPage(
+      adminPage,
+      mockRegisteredGuild.id
     );
-    await expect(disableAllButton).toBeVisible({ timeout: 10000 });
-    await disableAllButton.click();
+    await expect(guildPage.channelSwitches("general").first()).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
 
-    const rows = adminPage.locator("tbody tr");
-    const rowCount = await rows.count();
+    await guildPage.disableAllButton.click();
 
-    for (let i = 0; i < rowCount; i++) {
-      const toggle = rows.nth(i).locator('[role="switch"]').first();
-      if (await toggle.isVisible()) {
-        await expect(toggle).toHaveAttribute("aria-checked", "false");
-      }
-    }
+    await guildPage.expectChannelsEnabled(
+      mockRegisteredGuild.channels.map((channel) => channel.channel_name),
+      false
+    );
   });
 
   test("unsaved changes indicator appears", async ({
     adminPage,
     mockRegisteredGuild,
   }) => {
-    await gotoGuildDetailPage(adminPage, mockRegisteredGuild.id);
+    const guildPage = await gotoGuildDetailPage(
+      adminPage,
+      mockRegisteredGuild.id
+    );
 
-    const unsavedMessage = adminPage.locator("text=You have unsaved changes");
-    const messageContainer = adminPage
-      .locator("div.sticky")
-      .filter({ has: unsavedMessage })
-      .first();
+    await expect(guildPage.unsavedChangesBar).toHaveCSS("opacity", "0");
 
-    await expect(messageContainer).toHaveCSS("opacity", "0");
-
-    const generalRow = adminPage.locator("tr").filter({
-      hasText: "general",
-    });
-    const enabledToggle = generalRow.locator('[role="switch"]').first();
+    const enabledToggle = guildPage.channelSwitches("general").first();
     await enabledToggle.click();
 
-    await expect(messageContainer).toHaveCSS("opacity", "1", { timeout: 5000 });
-    await expect(unsavedMessage).toBeVisible({ timeout: 5000 });
+    await expect(guildPage.unsavedChangesBar).toHaveCSS("opacity", "1", {
+      timeout: 5000,
+    });
+    await expect(guildPage.unsavedChangesMessage).toBeVisible({
+      timeout: 5000,
+    });
   });
 });

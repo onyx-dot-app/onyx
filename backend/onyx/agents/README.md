@@ -306,7 +306,7 @@ A call whose `before_tool_call` request the user approves runs without asking `T
 The runtime logs a `withdraw_input` that raises, so the waiting call still ends.
 The requests of a run that ends are the application's to close; the run store does it when it releases the run.
 Answers live in `RunProgress.human_tool_answers`. A request ends with the answer recorded there, or none, and the run reports it in `input_ended`.
-To stop a run with answers, such as the user's rejection on Stop, submit them and cancel while holding `Run.execution_lock`; the run applies them only after it sees the cancellation.
+To stop a run with answers, such as the user's rejection on Stop, call `Run.cancel(answers=...)`; the run applies them only after it sees the cancellation. Do not hold `Run.execution_lock` in that call. The cancellation callbacks can wait for a tool that needs the lock to report progress.
 A direct call whose answer denies it or supplies its result keeps that result, so the model sees it in later runs.
 The runtime sets `PendingToolInput.approval` on the requests that `ToolApprovals` opens. That owner answers and withdraws only those requests; hook and question-tool requests do not have it.
 `PendingToolInput.display_name` and `display_arguments` carry the application's name for the action and what it shows of the call to the card that shows the request.
@@ -738,6 +738,14 @@ The runtime summarizes the history in transcript batches instead when one of the
 When the runtime sets a new checkpoint (a summary or a cut), it publishes `ContextCompactedEvent`.
 Chat streams it as a `context_compaction` packet for the top-level response.
 
+### Long-context price tiers
+
+Some models bill the whole request at higher rates when its prompt is above a size, such as 5x above 100K tokens for Claude Haiku 5.5 or 2x input and 1.5x output above 272K for GPT-6.
+The catalog gives these tiers (`llm/cost.py:context_tier_below`).
+A run does not use the tiers: it compacts only at the 85% trigger, and its recent tail is 20% of the budget.
+Chat uses the tiers when it compacts an idle chat before its prompt cache expires (`onyx/chat/COMPRESSION.md`).
+That caller passes the prompt size to `context_budget`, so above a tier the recent tail is 20% of the tier size, and the compacted request costs the lower rates.
+
 A caller that compacts only to save cache writes passes `batch_fallback=False`; it then gets `ContextLimitError` instead of transcript batches.
 Chat compaction before the prompt cache expires does this (`onyx/chat/COMPRESSION.md`).
 
@@ -908,7 +916,7 @@ There is no durable generic control ledger. Human messages sent to a running res
 Tool approval decisions are saved in `approval_request`, and answers to questions in `question_request`, before their API returns, which then dispatches.
 A run that waits for them has handed off, so the resumed run reads the saved decisions and answers; requests have no deadline.
 When a run ends, the run store closes its open requests as it releases the run; a program's call that stops waiting while its run goes on ends its request through `withdraw_input`.
-The user's Stop first saves the user's rejection of the requests that the root run and its foreground descendants wait on, and the cancellation of the root's questions, then gives each of those runs its answers through `Run.submit` and cancels it, under the run's execution lock, so the requests end rejected, as with Reject, and each question call has a result.
+The user's Stop first saves the user's rejection of the requests that the root run and its foreground descendants wait on, and the cancellation of the root's questions, then cancels each of those runs with its answers (`Run.cancel(answers=...)`), so the requests end rejected, as with Reject, and each question call has a result.
 The existing chat Stop route keeps its cache signal; child Stop requests also use tenant-scoped cache state.
 An expired owner is reported as interrupted when its response is inspected. Uncertain external work is never automatically replayed.
 

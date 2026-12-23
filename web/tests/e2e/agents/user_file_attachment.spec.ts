@@ -184,42 +184,6 @@ async function uploadTestFile(
   );
 }
 
-async function selectFileByName(page: Page, fileName: string): Promise<void> {
-  const fileNameWithoutExt = fileName.replace(".txt", "");
-
-  // Try to find and click the row containing the file name
-  // First try by aria-label
-  let fileRow = page.locator(`[aria-label^="user-file-row-"]`, {
-    has: page.locator(`text=${fileNameWithoutExt}`),
-  });
-
-  if ((await fileRow.count()) === 0) {
-    fileRow = page.locator("[data-selected]", {
-      has: page.locator(`text=${fileNameWithoutExt}`),
-    });
-  }
-
-  if ((await fileRow.count()) === 0) {
-    fileRow = page
-      .locator("div", {
-        has: page.locator(`text=${fileNameWithoutExt}`),
-      })
-      .filter({
-        has: page.locator('[role="checkbox"], input[type="checkbox"]'),
-      })
-      .first();
-  }
-
-  if ((await fileRow.count()) > 0) {
-    await fileRow.click();
-  } else {
-    await page.locator(`text=${fileNameWithoutExt}`).first().click();
-  }
-
-  await page.waitForTimeout(300);
-  console.log(`[test] Selected file: ${fileName}`);
-}
-
 test.describe("User File Attachment to Assistant", () => {
   const grantGroupIds: number[] = [];
 
@@ -264,8 +228,7 @@ test.describe("User File Attachment to Assistant", () => {
 
     await uploadTestFile(page, testFileName, testFileContent);
 
-    // NOTE: We do NOT call selectFileByName here because uploadTestFile
-    // already adds the file to user_file_ids. Clicking again would toggle it OFF.
+    // uploadTestFile also attaches the file. A click on its row would detach it.
 
     // Verify file appears in the UI (use first() since file may appear in multiple places)
     const fileText = page.getByText(testFileName).first();
@@ -341,8 +304,7 @@ test.describe("User File Attachment to Assistant", () => {
 
     await uploadTestFile(page, testFileName2, testFileContent);
 
-    // NOTE: We do NOT call selectFileByName because uploadTestFile
-    // already adds files to user_file_ids. Clicking would toggle them OFF.
+    // uploadTestFile also attaches each file. A click on a row would detach it.
 
     const agentId = await createAgentAndGetId(page);
 

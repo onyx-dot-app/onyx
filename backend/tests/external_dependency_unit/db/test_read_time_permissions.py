@@ -3,6 +3,7 @@ grants as they are committed when the user row loads. Plain row writes, with
 no helper in between, change them on the next load, and every reload of the
 row (refresh, expiry, rollback) reads them again."""
 
+import asyncio
 from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -458,6 +459,9 @@ async def test_auth_loaders_read_permissions_in_the_user_statement(
         assert all('"user"' in sql for sql in permission_reads)
     finally:
         event.remove(engine, "before_cursor_execute", capture)
+        # resolve_pat updates last_used_at in a task. The delete below blocks the
+        # event loop, so a row lock that the task still holds is never released.
+        await asyncio.gather(*asyncio.all_tasks() - {asyncio.current_task()})
         db_session.rollback()
         db_session.execute(
             delete(PersonalAccessToken).where(PersonalAccessToken.id == pat.id)

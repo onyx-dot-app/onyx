@@ -32,6 +32,8 @@ from tests.integration.tests.mcp.test_mcp_server_search import (
 DOCUMENT_TEMPLATE = DOCUMENT_URI_PREFIX + "{document_id}"
 RESOURCE_NOT_FOUND = -32002
 
+pytestmark = pytest.mark.usefixtures("onyx_mcp_server")
+
 
 def _read_document(headers: dict[str, str], uri: str) -> dict[str, Any]:
     async def _action(session: ClientSession) -> dict[str, Any]:

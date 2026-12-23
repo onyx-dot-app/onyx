@@ -28,6 +28,7 @@ import {
   type PickerSession,
 } from "@/lib/skills/pickerSession";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { sharedValue } from "@/lib/utils";
 import type { PluginUsageResponse } from "@onyx-ai/shared/api";
 import { useFormatBytes } from "@/hooks/useFormatBytes";
 import { useTranslations } from "next-intl";
@@ -1031,6 +1032,79 @@ export function usePluginBulkSelection({
   };
 }
 
+interface InstallationMenuItemOptions {
+  disabled?: boolean;
+  onSelect: (policy: SkillInstallationPolicy | null) => void;
+}
+
+/** The Install setting item of an admin menu, with its submenu of levels,
+ * for one skill or a selection of skills. A level that every skill has shows
+ * a check. */
+export function useInstallationMenuItem(): (
+  skills: readonly CustomSkill[],
+  options: InstallationMenuItemOptions
+) => DropdownMenuItem {
+  const shareCopy = useTranslations("skills.modals.share");
+  const policyCopy = useInstallationPolicyCopy();
+  return (skills, { disabled, onSelect }) => {
+    const current = sharedValue(
+      skills.map((skill) => skill.installation_policy)
+    );
+    const inherit = {
+      scope: "skill" as const,
+      policy:
+        sharedValue(skills.map((skill) => skill.default_installation_policy)) ??
+        null,
+    };
+    const effective = sharedValue(
+      skills.map(
+        (skill) =>
+          skill.installation_policy ?? skill.default_installation_policy
+      )
+    );
+    const choices: (SkillInstallationPolicy | null)[] = [
+      null,
+      ...companyPolicyLevels(
+        skills.some((skill) => skill.public_permission !== null),
+        current ?? null
+      ),
+    ];
+    const view: DropdownView = {
+      items: [
+        {
+          kind: "action",
+          id: "back",
+          icon: SvgChevronLeft,
+          title: shareCopy("installation.title"),
+          onSelect: (views) => views.pop(),
+        },
+        ...choices.map(
+          (policy): DropdownMenuItem => ({
+            kind: "action",
+            id: `installation-${policy ?? "inherit"}`,
+            icon: policy === current ? SvgCheck : undefined,
+            title: policyCopy.label(policy, inherit),
+            description: policyCopy.description(policy),
+            onSelect: () => onSelect(policy),
+          })
+        ),
+      ],
+    };
+    return {
+      kind: "action",
+      id: "installation",
+      icon: SvgUsers,
+      title: shareCopy("installation.title"),
+      description:
+        effective === undefined || effective === null
+          ? undefined
+          : policyCopy.label(effective),
+      disabled,
+      onSelect: (views) => views.push(view),
+    };
+  };
+}
+
 interface AdminRowMenuOptions {
   noun: PluginNoun;
   /** The plugin of a row that is one skill of a plugin. That row only opens. */
@@ -1055,8 +1129,7 @@ export function useAdminRowMenu({
   onOpenVersions,
 }: AdminRowMenuOptions): (skill: Skill) => DropdownMenuItem[] {
   const t = useTranslations("skills.adminTable");
-  const shareCopy = useTranslations("skills.modals.share");
-  const policyCopy = useInstallationPolicyCopy();
+  const installationItem = useInstallationMenuItem();
   const listCopy = useTranslations("skills");
   const { describeError } = useSkillLimitCopy();
   const { mutate, cache } = useSWRConfig();
@@ -1091,41 +1164,6 @@ export function useAdminRowMenu({
     }
   }
 
-  function installationView(skill: CustomSkill): DropdownView {
-    const inherit = {
-      scope: "skill" as const,
-      policy: skill.default_installation_policy,
-    };
-    const choices: (SkillInstallationPolicy | null)[] = [
-      null,
-      ...companyPolicyLevels(
-        skill.public_permission !== null,
-        skill.installation_policy
-      ),
-    ];
-    return {
-      items: [
-        {
-          kind: "action",
-          id: "back",
-          icon: SvgChevronLeft,
-          title: shareCopy("installation.title"),
-          onSelect: (views) => views.pop(),
-        },
-        ...choices.map(
-          (policy): DropdownMenuItem => ({
-            kind: "action",
-            id: `installation-${policy ?? "inherit"}`,
-            icon: policy === skill.installation_policy ? SvgCheck : undefined,
-            title: policyCopy.label(policy, inherit),
-            description: policyCopy.description(policy),
-            onSelect: () => void setInstallation(skill, policy),
-          })
-        ),
-      ],
-    };
-  }
-
   async function copyLink(skill: Skill): Promise<void> {
     const href = noun === "plugin" ? pluginHref(skill.id) : skillHref(skill.id);
     try {
@@ -1149,8 +1187,6 @@ export function useAdminRowMenu({
     if (!isCustomSkill(skill) || pluginOf(skill) !== null) return [open];
     const manages = canManageSkill(skill);
     const shares = canShareSkill(skill);
-    const effective =
-      skill.installation_policy ?? skill.default_installation_policy;
     const items: DropdownMenuItem[] = [open];
     // A synced plugin gets its versions from its repository.
     if (onUploadVersion && manages && !skill.content_locked)
@@ -1171,16 +1207,12 @@ export function useAdminRowMenu({
       });
     // The server takes no install setting for a personal marketplace's plugin.
     if (isOrganizationManager && shares)
-      items.push({
-        kind: "action",
-        id: "installation",
-        icon: SvgUsers,
-        title: shareCopy("installation.title"),
-        description:
-          effective === null ? undefined : policyCopy.label(effective),
-        disabled: saving.has(skill.id),
-        onSelect: (views) => views.push(installationView(skill)),
-      });
+      items.push(
+        installationItem([skill], {
+          disabled: saving.has(skill.id),
+          onSelect: (policy) => void setInstallation(skill, policy),
+        })
+      );
     if (shares)
       items.push({
         kind: "action",

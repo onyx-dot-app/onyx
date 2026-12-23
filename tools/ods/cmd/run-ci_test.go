@@ -117,7 +117,7 @@ func TestRunCI_forEditsCreatesReplacementPR(t *testing.T) {
 		"--base", "main",
 		"--head", gitrelEditableBranch,
 		"--title", "feat: from a fork [edit of #7353]",
-		"--body", "> [!IMPORTANT]\n> This PR supersedes #7353. Merge this PR and close #7353 without merging.\n\n## Original PR description\n\nPR body\n\n- [ ] [Optional] Please cherry-pick this PR to the latest release version.",
+		"--body", "> [!IMPORTANT]\n> This PR supersedes #7353. Merge this PR and close #7353 without merging.\n\n## Original PR description\n\nPR body\n\n- [ ] Cherry-pick to the latest release\n- [ ] Cherry-pick to the second-latest release\n- [ ] Cherry-pick to the third-latest release\n\n*Release versions are determined at merge time.*",
 	})
 }
 

@@ -358,9 +358,11 @@ class TestAccessToken:
         client._session = MagicMock()
         client._session.post.return_value = _response(503, {"reason": "down"})
 
-        with pytest.raises(requests.HTTPError) as exc:
-            client._get_access_token()
+        with patch("onyx.connectors.zoom.rate_limit.time.sleep") as sleep:
+            with pytest.raises(requests.HTTPError) as exc:
+                client._get_access_token()
 
+        assert [c.args[0] for c in sleep.call_args_list] == [2.0, 4.0, 8.0, 16.0]
         assert not isinstance(exc.value, ConnectorValidationError)
         assert "down" in str(exc.value)
 

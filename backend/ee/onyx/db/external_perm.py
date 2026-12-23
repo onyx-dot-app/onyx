@@ -11,14 +11,16 @@ from sqlalchemy import (
     select,
     tuple_,
     union,
-    update,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from onyx.access.utils import build_ext_group_name_for_onyx, resolve_email_aliases
 from onyx.configs.constants import DocumentSource
-from onyx.db.document import later_last_modified
+from onyx.db.document import (
+    mark_documents_for_sync__no_commit,
+    select_indexed_cc_pair_document_ids,
+)
 from onyx.db.models import (
     ConnectorCredentialPair,
     Document,
@@ -107,27 +109,11 @@ def _mark_group_documents_for_sync__no_commit(
     and a document permission sync sees no change when only the group changed."""
     if not external_group_ids:
         return
-    cc_pair_document_ids = (
-        select(DocumentByConnectorCredentialPair.id)
-        .join(
-            ConnectorCredentialPair,
-            and_(
-                DocumentByConnectorCredentialPair.connector_id
-                == ConnectorCredentialPair.connector_id,
-                DocumentByConnectorCredentialPair.credential_id
-                == ConnectorCredentialPair.credential_id,
-            ),
-        )
-        .where(ConnectorCredentialPair.id == cc_pair_id)
-    )
-    db_session.execute(
-        update(Document)
-        .where(
-            Document.id.in_(cc_pair_document_ids),
-            Document.chunk_count.is_not(None),
-            Document.external_user_group_ids.overlap(list(external_group_ids)),
-        )
-        .values(last_modified=later_last_modified())
+    mark_documents_for_sync__no_commit(
+        db_session,
+        select_indexed_cc_pair_document_ids([cc_pair_id]).where(
+            Document.external_user_group_ids.overlap(list(external_group_ids))
+        ),
     )
 
 

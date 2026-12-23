@@ -13,7 +13,7 @@ import re
 import time
 import uuid
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime, timezone
 from typing import Any, Literal
 from urllib.parse import parse_qsl, quote, unquote
@@ -93,6 +93,11 @@ _RESYNC_MESSAGE = (
 )
 
 
+# A test on simulated time sends its time in this header, in seconds. The RU
+# limits and the pauses then use it.
+SIMULATED_TIME_HEADER = "x-mock-time"
+
+
 class ApiRequest(BaseModel):
     method: str
     surface: Surface
@@ -102,6 +107,11 @@ class ApiRequest(BaseModel):
     query: dict[str, str]
     headers: dict[str, str]
     body: bytes = b""
+
+
+def quota_time(headers: Mapping[str, str]) -> float:
+    simulated = headers.get(SIMULATED_TIME_HEADER)
+    return float(simulated) if simulated is not None else time.monotonic()
 
 
 class OpSpec(BaseModel):
@@ -332,7 +342,7 @@ class MockMicrosoftApi:
         decision = (
             None
             if spec.name == "download_url.get"
-            else self.quota.consume(app, cost, time.monotonic())
+            else self.quota.consume(app, cost, quota_time(request.headers))
         )
         if decision is not None:
             if self.settings.latency.enabled:

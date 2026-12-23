@@ -361,6 +361,25 @@ select = [
   "LOG",
   "PERF",
   "PIE",
+  # Tests that cannot fail: comparisons with a constant or with themselves.
+  "PLR0124",
+  "PLR0133",
+  "PLW0129",
+  # The pytest rules with no violations. PT029 is a preview rule. The others
+  # still have violations: add each one after its last violation is fixed.
+  "PT002",
+  "PT008",
+  "PT010",
+  "PT014",
+  "PT015",
+  "PT016",
+  "PT020",
+  "PT023",
+  "PT024",
+  "PT025",
+  "PT026",
+  "PT030",
+  "PT031",
   "S",
   "TID",
   "W",
@@ -415,8 +434,6 @@ known-first-party = ["onyx", "ee", "tests", "shared_configs", "model_server"]
 # A deliberate exception goes on the line: `# noqa: S101 - <reason>`.
 # Scope the assert, timeout, datetime, and dataclass checks to application code.
 "!backend/{onyx,ee,shared_configs,model_server}/**" = ["S101", "S113", "DTZ", "TID251"]
-# pytest files that live in the application tree.
-"backend/onyx/connectors/salesforce/shelve_stuff/*test_salesforce_shelves.py" = ["S101"]
 # Vendored skill scripts; they run in the sandbox, not in the backend.
 "backend/onyx/skills/builtin/pptx/**" = ["S101"]
 # Vendored sandbox scripts use stdlib dataclasses.

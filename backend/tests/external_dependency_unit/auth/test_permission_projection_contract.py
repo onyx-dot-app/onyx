@@ -56,7 +56,6 @@ from onyx.db.enums import (
     AccessType,
     ConnectorCredentialPairStatus,
     ConnectorManageRole,
-    MCPServerStatus,
     Permission,
     PermissionAuthority,
     PersonaSharePermission,
@@ -68,9 +67,7 @@ from onyx.db.models import (
     Credential,
     DocumentSet,
     DocumentSet__UserGroup,
-    MCPServer,
     Persona,
-    Persona__Tool,
     Persona__User,
     Persona__UserGroup,
     Plugin,
@@ -109,7 +106,6 @@ from onyx.server.features.persona.models import PersonaUpsertRequest
 from onyx.server.manage.administrative import create_deletion_attempt_for_connector_id
 from tests.external_dependency_unit.conftest import create_test_user
 from tests.external_dependency_unit.craft.db_helpers import make_skill
-from tests.external_dependency_unit.integration_helpers import add_mcp_server
 
 
 def _guard_raises(
@@ -904,23 +900,6 @@ def _make_tool(
     db_session.add(tool)
     db_session.flush()
     return tool
-
-
-def _make_mcp_server(db_session: Session, *, owner_email: str) -> MCPServer:
-    server = add_mcp_server(
-        db_session,
-        owner=owner_email,
-        name=f"proj-mcp-{uuid4().hex[:12]}",
-        server_url="https://mcp.example.com",
-    )
-    server.status = MCPServerStatus.CONNECTED
-    db_session.flush()
-    return server
-
-
-def _link_persona_tool(db_session: Session, persona: Persona, tool: Tool) -> None:
-    db_session.add(Persona__Tool(persona_id=persona.id, tool_id=tool.id))
-    db_session.commit()
 
 
 def _make_skill(

@@ -560,6 +560,25 @@ def get_session() -> Generator[Session, None, None]:
 
 
 @contextmanager
+def read_snapshot(db_session: Session) -> Generator[None, None, None]:
+    """Run read-only queries that all see one snapshot of the database.
+
+    Under the default READ COMMITTED each statement sees the commits before it,
+    so related rows that load in separate statements (`selectinload`) can
+    disagree while another transaction writes them.
+
+    The rollbacks discard unsaved changes, so commit them first. They also
+    expire the loaded objects, so no object keeps values from outside the
+    snapshot."""
+    db_session.rollback()
+    db_session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    try:
+        yield
+    finally:
+        db_session.rollback()
+
+
+@contextmanager
 def get_db_readonly_user_session_with_current_tenant() -> Generator[
     Session, None, None
 ]:

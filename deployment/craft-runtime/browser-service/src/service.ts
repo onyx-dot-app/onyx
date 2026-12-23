@@ -69,8 +69,6 @@ const STATUS_READ_MS = 250;
 const SCREENCAST_ACK_PACE_MS = 100;
 const SCREENCAST_SETTLE_MS = 200;
 const MAX_SOCKET_BUFFER_BYTES = 8 * 1024 * 1024;
-const AGENT_CURSOR_MOVE_MS = 160;
-const AGENT_CURSOR_CLICK_LEAD_MS = 40;
 // A page can start downloads without a gesture, so each chat has a budget. Downloads are saved
 // with the chat session (archive limit 1 GiB), and a failed save keeps the VM from idle stop.
 // The budget counts saved bytes and the bytes of all downloads that still run.
@@ -359,6 +357,24 @@ type SiteGuard = {
   readonly refused: PromiseWithResolvers<void>;
   readonly ended: PromiseWithResolvers<void>;
 };
+
+
+/** A quoted tree value without its quotes and escapes. */
+const unquote = (text: string) => (/^"(?:[^"\\]|\\.)*"$/.test(text) ? text.slice(1, -1).replace(/\\(.)/g, "$1") : text);
+
+/** The names and text of a snapshot's page tree, without its header, roles, attributes and properties. */
+const pageTreeText = (snapshot: string) =>
+  snapshot
+    .slice(snapshot.indexOf("\n\n") + 2)
+    .split("\n")
+    .filter((line) => !/^\s*- \//.test(line))
+    .map((line) => {
+      // A line is "- role", an optional quoted name, [attributes], then ": text".
+      const rest = line.replace(/^\s*- [^\s:"]+/, "");
+      const parts = /^\s*("(?:[^"\\]|\\.)*")?(?:\s*\[[^\]]*\])*\s*(?::\s?(.*))?$/.exec(rest);
+      return parts ? `${unquote(parts[1] ?? "")} ${unquote(parts[2] ?? "")}` : rest;
+    })
+    .join("\n");
 
 export class BrowserService {
   private readonly context: BrowserContext;
@@ -1026,9 +1042,66 @@ export class BrowserService {
       },
     };
     gate.checked();
+    const observe = optBoolean(params, "observe");
+    const text = optString(params, "waitForText");
+    const deadline = performance.now() + timeoutMs;
     const result = await this.dispatch(chat, method, params, gate, timeoutMs);
-    gate.checked();
-    return result;
+    if ((!observe && text === undefined) || !("tab" in result) || method === "snapshot") {
+      gate.checked();
+      return result;
+    }
+
+    // Keep the action's tab, site checks and deadline even if a click opens another tab.
+    const tab = result.tab.id;
+    const completed = { ...result, actionCompleted: true };
+    let timedOut = false;
+    try {
+      gate.checked();
+      if (text !== undefined) {
+        assertTimeLeft(deadline);
+        // Leave part of the caller's budget for evidence even when the expected
+        // text never appears. A rejection is as useful to the agent as a receipt.
+        const remaining = remainingMs(deadline);
+        const reserve = Math.min(500, Math.floor(remaining / 5));
+        try {
+          await this.dispatch(chat, "waitFor", { tab, text }, gate, remaining - reserve, false);
+        } catch (error) {
+          if (toOperationError(error).code !== "timeout") throw error;
+          timedOut = true;
+        }
+      }
+      assertTimeLeft(deadline);
+      // The observation does not select its tab: another call can select a tab while the action waits.
+      const snapshot = await this.dispatch(chat, "snapshot", { tab }, gate, remainingMs(deadline), false);
+      gate.checked();
+      // A text wait reads innerText, which leaves out shadow roots; the page tree is what the agent gets.
+      if (timedOut && !pageTreeText("text" in snapshot ? String(snapshot.text) : "").includes(text ?? "")) return {
+        ...completed, ...snapshot, observationStatus: "condition_timeout", expectedTextFound: false,
+        observationError: "Action completed. The wait expired. Check the current page below before acting. Do not repeat a write to get confirmation.",
+      };
+      return { ...completed, ...snapshot, observationStatus: "observed", ...(text === undefined ? {} : { expectedTextFound: true }) };
+    } catch {
+      // Keep the completed write even if a takeover now refuses the page.
+      let refused: OperationError | undefined;
+      try {
+        gate.checked();
+      } catch (error) {
+        refused = toOperationError(error);
+      }
+      return {
+        ...completed,
+        // A viewer can move the tab to another site after the takeover.
+        ...(refused === undefined ? {} : {
+          tab: {
+            ...result.tab, url: "about:blank", title: "",
+            dialog: result.tab.dialog && { ...result.tab.dialog, message: "", origin: null },
+            redacted: true, redactedReason: refused.message,
+          },
+        }),
+        observationStatus: "unavailable",
+        observationError: "Action completed. Read the page with browser_snapshot. Do not repeat a write to get confirmation.",
+      };
+    }
   }
 
   /** The backend asks about a site only after a sign-in, and names it as the browser does. */
@@ -1067,7 +1140,8 @@ export class BrowserService {
     params: Record<string, unknown>,
     gate: SiteGate,
     timeoutMs: number,
-  ): Promise<unknown> {
+    select = true,
+  ) {
     const deadlineMs = performance.now() + timeoutMs;
     const { origins } = gate;
     switch (method) {
@@ -1099,10 +1173,10 @@ export class BrowserService {
       case "snapshot": {
         const tab = this.resolveTab(chat, params);
         const wantScreenshot = optBoolean(params, "screenshot") === true;
-        const { text, screenshot } = await this.agentRead(tab, deadlineMs, async () => {
+        const { text, screenshot } = await this.agentRead(tab, deadlineMs, select, async () => {
           const document = tab.document;
           await this.checkSite(gate, tab);
-          const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp);
+          const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp, remainingMs(deadlineMs));
           const png = wantScreenshot
             ? await this.withScreencastsPaused(tab, () => BrowserPage.captureViewport(tab.cdp, { format: "png" }))
             : undefined;
@@ -1122,10 +1196,24 @@ export class BrowserService {
       }
       case "act": {
         const tab = this.resolveTab(chat, params);
-        const message = await this.agentWrite(tab, gate, deadlineMs, async () => {
-          await this.checkSite(gate, tab, deadlineMs);
-          return this.act(tab, params, deadlineMs);
-        });
+        let watch: Awaited<ReturnType<typeof BrowserPage.watchChange>>;
+        let completed = false;
+        let message;
+        try {
+          message = await this.agentWrite(tab, gate, deadlineMs, async () => {
+            await this.checkSite(gate, tab, deadlineMs);
+            watch = params.observe && params.waitForText == null &&
+              (params.action === "click" || (params.action === "press" && params.key === "Enter"))
+              ? await BrowserPage.watchChange(tab.cdp, tab.targetId, remainingMs(deadlineMs)) : undefined;
+            assertTimeLeft(deadlineMs);
+            return this.act(tab, params, deadlineMs);
+          });
+          completed = true;
+        } finally {
+          // The site guard ends with the input, as for an action without observe: a read must not refuse a completed write.
+          if (watch) await BrowserPage.finishWatch(tab.cdp, watch,
+            completed && !tab.dialog ? remainingMs(deadlineMs) : 0).catch(noop);
+        }
         return {
           tab: await this.freshTabJson(tab, origins),
           ...(message === undefined ? {} : { message }),
@@ -1162,7 +1250,7 @@ export class BrowserService {
                   return tab.document === document;
                 };
               };
-        await this.agentRead(tab, deadlineMs, async () => {
+        await this.agentRead(tab, deadlineMs, select, async () => {
           await this.checkSite(gate, tab);
           return BrowserPage.waitFor(tab.page, { ...input, startCheck, timeoutMs: remainingMs(deadlineMs) });
         });
@@ -1356,10 +1444,10 @@ export class BrowserService {
   }
 
   /** Reads queue behind agent work, but run at once while a human controls the tab. */
-  private agentRead<A>(tab: Tab, deadlineMs: number, run: () => Promise<A>): Promise<A> {
+  private agentRead<A>(tab: Tab, deadlineMs: number, select: boolean, run: () => Promise<A>): Promise<A> {
     const guarded = async () => {
       if (tab.dialog) throw dialogPending();
-      this.setCurrent(tab.chat, tab);
+      if (select) this.setCurrent(tab.chat, tab);
       return run();
     };
     if (tab.control.controller !== null) return tab.control.observe(guarded);
@@ -1537,10 +1625,8 @@ export class BrowserService {
           this.send(viewer, { type: "pointer", phase: next, x, y, sequence });
       };
       show("move");
-      await sleepUntil(Date.now() + AGENT_CURSOR_MOVE_MS);
       if (phase !== "click") return;
       show("click");
-      await sleepUntil(Date.now() + AGENT_CURSOR_CLICK_LEAD_MS);
     };
   }
 
