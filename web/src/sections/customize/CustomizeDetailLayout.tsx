@@ -116,6 +116,8 @@ function FactsCard({ facts, footer }: FactsCardProps) {
 type DetailOverviewProps = {
   facts: FactsCardProps["facts"];
   footer?: ReactNode;
+  /** The facts card goes under the description at each width. */
+  stacked?: boolean;
 } & (
   | {
       /** The text beside the facts, labeled "Description" unless `label`
@@ -143,12 +145,13 @@ export function DetailOverview({
   main,
   facts,
   footer,
+  stacked,
   children,
 }: DetailOverviewProps) {
   const t = useTranslations("customize.detail");
   const factsCard = <FactsCard facts={facts} footer={footer} />;
   if (main !== undefined)
-    return <DetailColumns main={main} facts={factsCard} />;
+    return <DetailColumns main={main} facts={factsCard} stacked={stacked} />;
   if (description === undefined) return factsCard;
   const label = description.label ?? t("description");
   return (
@@ -172,6 +175,7 @@ export function DetailOverview({
         </>
       }
       facts={factsCard}
+      stacked={stacked}
     />
   );
 }

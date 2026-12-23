@@ -433,6 +433,22 @@ test("a reader gets no Edit", async () => {
   ).toBeVisible();
   expect(screen.queryByRole("form")).not.toBeInTheDocument();
   expect(
-    screen.queryByRole("button", { name: editCopy.edit })
+    screen.queryByRole("button", { name: "Edit agent" })
   ).not.toBeInTheDocument();
+});
+
+test("the header's Edit opens the shown tab's editor; the tab has no Edit of its own", async () => {
+  mockSearch = "tab=instructions";
+  mockEditor();
+  render(<CustomizeAgentPage agentId={7} />);
+
+  const panel = await screen.findByRole("tabpanel");
+  expect(
+    within(panel).queryByRole("button", { name: /^Edit/ })
+  ).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Edit agent" }));
+  expect(mockReplace).toHaveBeenCalledWith(
+    "/app/customize/agents/7?tab=instructions&edit=1",
+    expect.anything()
+  );
 });

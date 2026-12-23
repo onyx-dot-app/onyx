@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { Button, Text } from "@opal/components";
+import { Button, LineItemButton, Text } from "@opal/components";
 import { SvgBubbleText, SvgEye, SvgEyeOff } from "@opal/icons";
 import { Section, toast } from "@opal/layouts";
 import { useNavigation } from "@opal/navigation";
@@ -128,13 +128,15 @@ export function useAgentOverviewFacts() {
       result.push({
         label: t("modals.viewer.conversationStarters.title"),
         value: richNodes(
-          <Section gap={0.25} alignItems="start" height="auto">
+          <Section gap={0.25} alignItems="stretch" height="auto">
             {starters.map((starter, index) => (
-              <Button
+              // A row, not a button: a long starter wraps in the card.
+              <LineItemButton
                 key={index}
-                size="sm"
-                prominence="tertiary"
                 icon={SvgBubbleText}
+                title={starter.message}
+                font="main-ui-body"
+                padding={0}
                 {...navigation.linkTo(
                   `/app?${new URLSearchParams({
                     [SEARCH_PARAM_NAMES.AGENT_ID]: String(agent.id),
@@ -142,9 +144,7 @@ export function useAgentOverviewFacts() {
                     [SEARCH_PARAM_NAMES.SEND_ON_LOAD]: "true",
                   })}`
                 )}
-              >
-                {starter.message}
-              </Button>
+              />
             ))}
           </Section>
         ),

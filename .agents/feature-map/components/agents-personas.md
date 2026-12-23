@@ -114,11 +114,12 @@ and per-agent usage stats.
   a new one (`web/src/sections/agents/AgentAvatarPicker.tsx`), which saves at
   once through its own route `PATCH /persona/{id}/avatar`.
 - **Tabs edited in place.** Overview, Instructions, Knowledge, Tools and
-  Settings each show facts (`web/src/sections/agents/AgentTabViews.tsx`) and an
-  Edit that opens the tab's form in place (`?tab=<tab>&edit=1`,
-  `sections/agents/editor/AgentTabForm.tsx`), as a skill's Contents tab does.
-  The fields are `sections/agents/editor/AgentFields.tsx`; the gear opens the
-  shown tab's editor; `useUnsavedChangesGuard` asks before a tab change or a
+  Settings each show facts (`web/src/sections/agents/AgentTabViews.tsx`); the
+  Overview stacks the description and facts cards (`DetailOverview stacked`).
+  The header's gear opens the shown tab's form in place (`?tab=<tab>&edit=1`,
+  `sections/agents/editor/AgentTabForm.tsx`); a tab has no Edit of its own.
+  The fields are `sections/agents/editor/AgentFields.tsx`;
+  `useUnsavedChangesGuard` asks before a tab change or a
   leave. Save sends only the tab's changed fields
   (`sections/agents/editor/agentForm.ts:tabPatch`) to
   `PATCH /persona/{id}/fields` (`PersonaPatchRequest`), which fills every

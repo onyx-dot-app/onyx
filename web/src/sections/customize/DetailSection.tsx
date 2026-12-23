@@ -7,6 +7,7 @@ import { Hoverable } from "@opal/core";
 import { SvgEdit } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import type { RichStr } from "@opal/types";
+import { cn } from "@opal/utils";
 
 export interface DetailSectionSave {
   /** The section has unsaved changes. The footer shows only then. */
@@ -173,11 +174,15 @@ interface DetailColumnsProps {
   main: ReactNode;
   /** The facts card beside them. */
   facts: ReactNode;
+  /** The facts go under the main cards at each width, for facts with long
+   * values. */
+  stacked?: boolean;
 }
 
-/** The two columns of an Overview. Below the lg breakpoint, the facts go
- * under the main cards. */
-export function DetailColumns({ main, facts }: DetailColumnsProps) {
+/** The two columns of an Overview. Below the lg breakpoint, or when
+ * `stacked`, the facts go under the main cards. */
+export function DetailColumns({ main, facts, stacked }: DetailColumnsProps) {
+  const basis = stacked ? "basis-full" : "basis-full lg:basis-0";
   return (
     <Section flexDirection="row" alignItems="start" gap={4} height="auto" wrap>
       <Section
@@ -186,7 +191,7 @@ export function DetailColumns({ main, facts }: DetailColumnsProps) {
         height="auto"
         grow={2}
         // No width of its own, so a one-line row in a card cuts its text.
-        className="min-w-0 basis-full lg:basis-0"
+        className={cn("min-w-0", basis)}
       >
         {main}
       </Section>
@@ -194,7 +199,7 @@ export function DetailColumns({ main, facts }: DetailColumnsProps) {
         alignItems="stretch"
         height="auto"
         grow={1}
-        className="basis-full lg:basis-0"
+        className={cn("min-w-0", basis)}
       >
         {facts}
       </Section>

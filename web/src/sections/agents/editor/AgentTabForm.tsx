@@ -4,7 +4,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Form, Formik, useFormikContext } from "formik";
 import { Button } from "@opal/components";
-import { SvgEdit } from "@opal/icons";
 import { Section, toast } from "@opal/layouts";
 import { patchAgent } from "@/lib/agents/svc";
 import type { FullAgent } from "@/lib/agents/types";
@@ -64,8 +63,6 @@ export interface AgentTabFormProps {
   /** The tab's label, the accessible name of its form. */
   label: string;
   tools: BuiltInTools;
-  /** The user can change the agent. */
-  canEdit: boolean;
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
   /** Tells the page whether there are unsaved changes, for its leave guard. */
@@ -81,8 +78,8 @@ export interface AgentTabFormProps {
 }
 
 /**
- * One tab of an agent's page. Edit changes the tab in place, as a skill's
- * Contents tab does, and Save sends only this tab's changed fields, so a save
+ * One tab of an agent's page. The header's Edit changes the tab in place, as
+ * a skill's header Edit does, and Save sends only this tab's changed fields, so a save
  * never clears a field of another tab.
  */
 export default function AgentTabForm({
@@ -90,7 +87,6 @@ export default function AgentTabForm({
   tab,
   label,
   tools,
-  canEdit,
   editing,
   onEditingChange,
   onDirtyChange,
@@ -131,29 +127,8 @@ export default function AgentTabForm({
     toast.success(t("saved"));
   }
 
-  if (!editing)
-    return (
-      <Section gap={1} alignItems="stretch" height="auto">
-        {canEdit && (
-          <Section
-            flexDirection="row"
-            justifyContent="end"
-            height="auto"
-            gap={0.5}
-          >
-            <Button
-              prominence="secondary"
-              icon={SvgEdit}
-              aria-label={t("editTab", { tab: label })}
-              onClick={() => onEditingChange(true)}
-            >
-              {t("edit")}
-            </Button>
-          </Section>
-        )}
-        {view}
-      </Section>
-    );
+  // The header's Edit opens the form of the shown tab.
+  if (!editing) return <>{view}</>;
 
   return (
     <Formik

@@ -11039,14 +11039,12 @@
         "settings": "Configurações"
       },
       "edit": {
-        "edit": "Editar",
         "cancel": "Cancelar",
         "save": "Salvar",
         "saving": "Salvando…",
         "saved": "Agente salvo.",
         "failed": "Não foi possível salvar o agente: {detail}",
-        "uploading": "Aguarde o envio dos arquivos terminar.",
-        "editTab": "Editar {tab}"
+        "uploading": "Aguarde o envio dos arquivos terminar."
       },
       "on": "Ativado",
       "off": "Desativado",

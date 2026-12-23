@@ -82,10 +82,10 @@ export class AgentEditorPage {
     await expect(this.tabForm(tab)).toBeVisible();
   }
 
-  /** Opens the editor of the tab on show, with its Edit button. */
+  /** Opens the editor of the tab on show, with the header's Edit button. */
   async startEditing(tab: AgentEditorTab): Promise<void> {
     await this.page
-      .getByRole("button", { name: new RegExp(`^Edit ${tab}`) })
+      .getByRole("button", { name: "Edit agent", exact: true })
       .click();
     await expect(this.tabForm(tab)).toBeVisible();
   }

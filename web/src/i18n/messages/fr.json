@@ -11039,14 +11039,12 @@
         "settings": "Paramètres"
       },
       "edit": {
-        "edit": "Modifier",
         "cancel": "Annuler",
         "save": "Enregistrer",
         "saving": "Enregistrement…",
         "saved": "Agent enregistré.",
         "failed": "Impossible d'enregistrer l'agent : {detail}",
-        "uploading": "Attendez la fin du téléversement des fichiers.",
-        "editTab": "Modifier {tab}"
+        "uploading": "Attendez la fin du téléversement des fichiers."
       },
       "on": "Activé",
       "off": "Désactivé",

@@ -11039,14 +11039,12 @@
         "settings": "Einstellungen"
       },
       "edit": {
-        "edit": "Bearbeiten",
         "cancel": "Abbrechen",
         "save": "Speichern",
         "saving": "Wird gespeichert…",
         "saved": "Agent gespeichert.",
         "failed": "Der Agent konnte nicht gespeichert werden: {detail}",
-        "uploading": "Warten Sie, bis die Dateien hochgeladen sind.",
-        "editTab": "{tab} bearbeiten"
+        "uploading": "Warten Sie, bis die Dateien hochgeladen sind."
       },
       "on": "An",
       "off": "Aus",

@@ -244,7 +244,6 @@ function AgentPanel({
           tab={tab}
           label={label}
           tools={tools}
-          canEdit={canEdit}
           editing={editing && requested === tab}
           onEditingChange={(next) => go(tab, next)}
           onDirtyChange={setDirty}
@@ -287,6 +286,7 @@ function AgentPanel({
           "overview",
           tabCopy("overview"),
           <DetailOverview
+            stacked
             description={{ text: agent.description }}
             facts={overviewFacts(
               agent,

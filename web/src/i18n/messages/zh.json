@@ -11039,14 +11039,12 @@
         "settings": "设置"
       },
       "edit": {
-        "edit": "编辑",
         "cancel": "取消",
         "save": "保存",
         "saving": "正在保存…",
         "saved": "已保存智能体。",
         "failed": "无法保存智能体：{detail}",
-        "uploading": "请等待文件上传完成。",
-        "editTab": "编辑{tab}"
+        "uploading": "请等待文件上传完成。"
       },
       "on": "开启",
       "off": "关闭",

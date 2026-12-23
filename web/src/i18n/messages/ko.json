@@ -11039,14 +11039,12 @@
         "settings": "설정"
       },
       "edit": {
-        "edit": "편집",
         "cancel": "취소",
         "save": "저장",
         "saving": "저장 중…",
         "saved": "에이전트를 저장했습니다.",
         "failed": "에이전트를 저장할 수 없습니다: {detail}",
-        "uploading": "파일 업로드가 끝날 때까지 기다리세요.",
-        "editTab": "{tab} 편집"
+        "uploading": "파일 업로드가 끝날 때까지 기다리세요."
       },
       "on": "켜짐",
       "off": "꺼짐",
