@@ -26,7 +26,6 @@ import { useUser } from "@/providers/UserProvider";
 import { Enter, LinkButton, MessageCard } from "@opal/components";
 
 import PlansView from "./PlansView";
-import CheckoutView from "./CheckoutView";
 import BillingDetailsView from "./BillingDetailsView";
 import DowngradeToCommunityLink from "@/app/admin/billing/DowngradeToCommunityLink";
 import LicenseActivationCard from "./LicenseActivationCard";
@@ -39,7 +38,7 @@ const BILLING_ACTIVATING_KEY = "billing_license_activating_until";
 // Types
 // ----------------------------------------------------------------------------
 
-type BillingView = "plans" | "details" | "checkout" | null;
+type BillingView = "plans" | "details" | null;
 
 interface ViewConfig {
   icon: React.FunctionComponent<IconProps>;
@@ -390,12 +389,6 @@ export default function BillingPage() {
       };
     }
     switch (view) {
-      case "checkout":
-        return {
-          icon: SvgArrowUpCircle,
-          title: t("header.upgradePlan.title"),
-          showBackButton: false,
-        };
       case "plans":
         return {
           icon: hasSubscription ? SvgWallet : SvgArrowUpCircle,
@@ -418,7 +411,7 @@ export default function BillingPage() {
 
   const viewConfig = getViewConfig();
 
-  const changeView = (newView: "plans" | "details" | "checkout") => {
+  const changeView = (newView: "plans" | "details") => {
     if (newView === view) return;
     setView(newView);
   };
@@ -426,9 +419,7 @@ export default function BillingPage() {
   const handleBack = () => {
     const hasEntitlement =
       hasSubscription || (isSelfHosted && licenseData?.has_license);
-    if (view === "checkout") {
-      changeView(hasEntitlement ? "details" : "plans");
-    } else if (view === "plans" && hasEntitlement) {
+    if (view === "plans" && hasEntitlement) {
       changeView("details");
     }
   };
@@ -437,12 +428,9 @@ export default function BillingPage() {
     if (isLoading || view === null) return null;
 
     const views: Record<typeof view, React.ReactNode> = {
-      checkout: <CheckoutView onAdjustPlan={() => changeView("plans")} />,
       plans: (
         <PlansView
-          hasSubscription={!!hasSubscription}
-          hasLicense={!!licenseData?.has_license}
-          onCheckout={() => changeView("checkout")}
+          isCurrentPlan={!!hasSubscription || !!licenseData?.has_license}
           hideFeatures={showLicenseActivationInput}
         />
       ),
