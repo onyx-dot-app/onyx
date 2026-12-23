@@ -124,27 +124,12 @@ export enum Permission {
   FULL_ADMIN_PANEL_ACCESS = "admin",
 }
 
-export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
-  [AccountType.STANDARD]: "Standard",
-  [AccountType.BOT]: "Slack Bot",
-  [AccountType.EXT_PERM_USER]: "External User",
-  [AccountType.SERVICE_ACCOUNT]: "Service Account",
-  [AccountType.ANONYMOUS]: "Anonymous",
-};
-
 export enum UserStatus {
   ACTIVE = "active",
   INACTIVE = "inactive",
   INVITED = "invited",
   REQUESTED = "requested",
 }
-
-export const USER_STATUS_LABELS: Record<UserStatus, string> = {
-  [UserStatus.ACTIVE]: "Active",
-  [UserStatus.INACTIVE]: "Inactive",
-  [UserStatus.INVITED]: "Invite Pending",
-  [UserStatus.REQUESTED]: "Request to Join",
-};
 
 export interface User {
   id: string;

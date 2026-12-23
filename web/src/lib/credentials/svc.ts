@@ -77,15 +77,6 @@ export async function deleteCredential<T>(
   });
 }
 
-export async function forceDeleteCredential<T>(credentialId: number) {
-  return await fetch(`/api/manage/credential/force/${credentialId}`, {
-    method: "DELETE",
-    headers: {
-      "Content-Type": "application/json",
-    },
-  });
-}
-
 /** The settings of a new connector-credential pair, as the backend reads them. */
 export function credentialPairMetadata(
   name: string,
