@@ -1,6 +1,7 @@
 "use client";
 
-import { useScheduledRunTaskId } from "@/lib/sidebar/hooks";
+import { useAppPosition } from "@/lib/navigation/hooks";
+import { useScheduledRunOfChat } from "@/lib/scheduledTasks/hooks";
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -55,13 +56,18 @@ function saveInOrder(sessionId: string, on: boolean): Promise<void> {
 export function useChromeSwitchAvailable(): boolean {
   const settings = useSettings();
   const { incognitoEnabled } = useIncognito();
-  // An automation run's chat always uses the sandbox browser.
-  const runTaskId = useScheduledRunTaskId();
+  // An automation run's chat always uses the sandbox browser. The row stays
+  // hidden until the run lookup says the chat is not a run's.
+  const appPosition = useAppPosition();
+  const chatId = appPosition.chat();
+  const { data: run, isLoading } = useScheduledRunOfChat(chatId);
+  const runChat =
+    appPosition.scheduledRunTask() !== null || run != null || isLoading;
   // The side panel always uses the Chrome that it runs in
   return (
     (settings.chrome_browser_available ?? false) &&
     !incognitoEnabled &&
-    runTaskId === null &&
+    !runChat &&
     getExtensionContext().context !== "side_panel"
   );
 }
