@@ -115,17 +115,25 @@ export function preserveFailedMessages(
 }
 
 /**
- * Saved history ready to display, with the live stream a reader should replay.
+ * Saved history ready for a reader, with the live stream it should replay.
  * Rows that hold a replay cursor of the same stream keep the output this
  * browser already received; other rows replay from the stream's start.
+ * `shownTree` is what the chat shows until the first replay batch: a row that
+ * replays from the start keeps the output already on screen, such as a parked
+ * answer's steps when its continuation starts.
  */
 export function prepareSavedChat(
   saved: Map<number, Message>,
   local: Map<number, Message> | undefined,
   stream: ChatStream | null | undefined
-): { messageTree: Map<number, Message>; replayStream: ChatStream | null } {
+): {
+  messageTree: Map<number, Message>;
+  shownTree: Map<number, Message>;
+  replayStream: ChatStream | null;
+} {
   const responses = stream ? streamResponses(saved, stream) : null;
-  if (!stream || !responses) return { messageTree: saved, replayStream: null };
+  if (!stream || !responses)
+    return { messageTree: saved, shownTree: saved, replayStream: null };
   const localResponses = local ? streamResponses(local, stream) : null;
   const retained = localResponses?.every(
     (response) => response.replay?.streamId === stream.stream_id
@@ -133,16 +141,17 @@ export function prepareSavedChat(
     ? localResponses
     : undefined;
   const messageTree = new Map(saved);
+  const shownTree = new Map(saved);
   responses.forEach((node, index) => {
-    const kept = retained?.[index];
-    if (kept)
-      messageTree.set(node.nodeId, {
-        ...kept,
-        nodeId: node.nodeId,
-        parentNodeId: node.parentNodeId,
-        childrenNodeIds: node.childrenNodeIds,
-        latestChildNodeId: node.latestChildNodeId,
-      });
+    const localResponse = localResponses?.[index];
+    const received: Message | undefined = localResponse && {
+      ...localResponse,
+      nodeId: node.nodeId,
+      parentNodeId: node.parentNodeId,
+      childrenNodeIds: node.childrenNodeIds,
+      latestChildNodeId: node.latestChildNodeId,
+    };
+    if (received && retained) messageTree.set(node.nodeId, received);
     else
       messageTree.set(node.nodeId, {
         ...node,
@@ -162,8 +171,14 @@ export function prepareSavedChat(
         packetCount: 0,
         replay: undefined,
       });
+    shownTree.set(
+      node.nodeId,
+      received?.type === "assistant" && received.packets.length > 0
+        ? received
+        : messageTree.get(node.nodeId)!
+    );
   });
-  return { messageTree, replayStream: stream };
+  return { messageTree, shownTree, replayStream: stream };
 }
 
 /**
@@ -325,14 +340,14 @@ export function refreshChatSession(
       }
       const merged = mergeSavedHistory(saved, current);
       const stream = saved.current_stream ?? null;
-      const { messageTree, replayStream } = prepareSavedChat(
+      const { messageTree, shownTree, replayStream } = prepareSavedChat(
         merged.messageTree,
         current.messageTree,
         stream
       );
       const busy = Boolean(saved.is_processing || saved.current_stream);
       store.applyLoadedSession(sessionId, saved, chatLoad, {
-        messageTree,
+        messageTree: shownTree,
         hasOlderMessages: merged.hasOlderMessages,
         selectedNodeIdForDocDisplay: merged.selectedNodeIdForDocDisplay,
         chatState: busy ? "streaming" : "input",
@@ -435,6 +450,8 @@ export async function settleChatSession({
       local.chatState !== "cancelling" &&
       streamResponses(local.messageTree, stream)?.some(
         (response) =>
+          // An unread stream's rows still show the stop of an earlier one.
+          streamUnread ||
           response.streamLost ||
           !response.packets.some((packet) => packet.obj.type === "stop")
       )
