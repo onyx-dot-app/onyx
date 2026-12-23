@@ -536,9 +536,10 @@ changes ([[#change-marks-layout]]).
     before the Library move to My files by the indexing beat
     (`db/library_backfill.py`); a file of a deleted
     or subagent chat stays. A chat file has no search document: every change sets it REMOVED
-    (`db/chat.py:_INDEX_AFTER_CHANGE`). The migration makes the old chat files
-    PENDING, and the indexing pickup of a chat file deletes its document
-    (`start_chat_artifact_indexing`). The sandbox tools reach a chat file only
+    (`db/chat.py:_INDEX_AFTER_CHANGE`). The migration changes no rows. The
+    indexing beat makes the old chat files that still have a document PENDING,
+    500 a tick (`db/chat.py:mark_old_chat_file_documents_for_removal`), and the
+    pickup of a chat file deletes its document (`start_chat_artifact_indexing`). The sandbox tools reach a chat file only
     from its own chat (`db/chat.py:_tool_reachable_file`, `in_chat`); a
     save for a user checks it under the row lock
     (`db/library_placement.py:require_owner_under_lock`, `chat_session_id`).
