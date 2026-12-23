@@ -21,6 +21,7 @@ import { GridSearchInput, SearchableListBody } from "@/lib/common/components";
 import {
   SvgAlertTriangle,
   SvgPlus,
+  SvgPlay,
   SvgSettings,
   SvgTrash,
   SvgUser,
@@ -46,7 +47,11 @@ import {
   useSSOProviderEnabledLock,
   useSSOProviders,
 } from "@/lib/sso/hooks";
-import { deleteSSOProvider, setSSOProviderEnabled } from "@/lib/sso/svc";
+import {
+  deleteSSOProvider,
+  setSSOProviderEnabled,
+  startSSOProviderSignInTest,
+} from "@/lib/sso/svc";
 import { SSO_PROVIDER_DETAILS } from "@/lib/sso/utils";
 import { SSOProviderModal } from "@/sections/modals/sso/SSOProviderModal";
 
@@ -248,6 +253,28 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
     else disableModal.toggle(true);
   }
 
+  // The popup opens in the click, before the request: a browser blocks a
+  // window that opens after an await.
+  async function handleSignInTest(): Promise<void> {
+    const popup = window.open(
+      "about:blank",
+      "sso-sign-in-test",
+      "popup,width=520,height=720"
+    );
+    try {
+      const url = new URL(await startSSOProviderSignInTest(provider.id));
+      // The URL comes from the provider's settings. Another scheme, such as
+      // javascript:, would run in this origin.
+      if (url.protocol !== "https:" && url.protocol !== "http:") {
+        throw new Error(t("toasts.unexpectedError"));
+      }
+      if (popup) popup.location.href = url.href;
+    } catch (error) {
+      popup?.close();
+      showError(error);
+    }
+  }
+
   async function handleDelete(): Promise<void> {
     setDeleting(true);
     try {
@@ -433,6 +460,28 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
                       }}
                     />
                   </Hoverable.Item>
+                  {/* SAML sign-in has its own flow, with no test. */}
+                  {provider.provider_type !== "SAML" && (
+                    <Hoverable.Item
+                      group="SSOProviderCard"
+                      variant="appear-on-hover"
+                    >
+                      <Button
+                        icon={SvgPlay}
+                        prominence="tertiary"
+                        tooltip={
+                          provider.enabled
+                            ? t("testProvider.tooltip")
+                            : t("testProvider.disabledTooltip")
+                        }
+                        disabled={isPending || !provider.enabled}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void handleSignInTest();
+                        }}
+                      />
+                    </Hoverable.Item>
+                  )}
                   <Button
                     icon={SvgSettings}
                     prominence="tertiary"

@@ -15,8 +15,11 @@ import json
 import uuid
 from collections.abc import AsyncGenerator, Generator
 from contextlib import contextmanager
+from enum import Enum
 from typing import Any
+from urllib.parse import urlencode
 
+import httpx
 from cachetools import TTLCache
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -24,7 +27,9 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi_users.authentication import Strategy
 from httpx_oauth.clients.google import GoogleOAuth2
 from httpx_oauth.clients.openid import BASE_SCOPES
-from httpx_oauth.oauth2 import BaseOAuth2, GetAccessTokenError
+from httpx_oauth.exceptions import GetIdEmailError
+from httpx_oauth.oauth2 import BaseOAuth2, GetAccessTokenError, OAuth2Token
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from onyx.auth.mobile_sso.sso_completion import apply_mobile_state
@@ -76,6 +81,7 @@ from onyx.db.sso_provider import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.fleet_telemetry import LoginFailure
+from onyx.utils.logger import setup_logger
 from onyx.utils.url import sanitize_next_url
 from shared_configs.configs import MULTI_TENANT
 from shared_configs.contextvars import (
@@ -83,6 +89,8 @@ from shared_configs.contextvars import (
     SESSION_TENANT_OVERRIDE_CONTEXTVAR,
     get_current_tenant_id,
 )
+
+logger = setup_logger()
 
 router = APIRouter(prefix="/auth/oidc")
 
@@ -94,6 +102,10 @@ _NO_WORKSPACE_DETAIL = (
 # Named in the OAuth state so the callback can reach the workspace whose
 # provider row started the flow.
 _STATE_TENANT_KEY = "tenant_id"
+# Set only by the admin sign-in test. The callback then reports what the
+# provider returned and stops before it reads or writes a user.
+_STATE_SIGN_IN_TEST_KEY = "sign_in_test"
+SIGN_IN_TEST_RESULT_PATH = "/auth/sso-test"
 
 _CLIENT_CACHE_TTL_SECONDS = 600
 # Hardcoded off: linking a second IdP to an existing account by verified email is
@@ -327,6 +339,47 @@ async def oidc_login_for_provider(
     app_code_challenge: str | None = Query(None),
     db_session: Session = Depends(get_authorize_session),
 ) -> Response:
+    return await _authorize_response(
+        db_session,
+        provider_name,
+        request,
+        redirect=redirect,
+        mobile_redirect_uri=mobile_redirect_uri,
+        app_state=app_state,
+        app_code_challenge=app_code_challenge,
+        sign_in_test=False,
+    )
+
+
+async def sign_in_test_authorize_response(
+    db_session: Session, provider_name: str, request: Request
+) -> Response:
+    """Start a sign-in test: the authorization URL of a real login, with a
+    signed state that makes the callback stop before it reads or writes a
+    user. Only the admin API calls this, so only an admin can mint that state."""
+    return await _authorize_response(
+        db_session,
+        provider_name,
+        request,
+        redirect=False,
+        mobile_redirect_uri=None,
+        app_state=None,
+        app_code_challenge=None,
+        sign_in_test=True,
+    )
+
+
+async def _authorize_response(
+    db_session: Session,
+    provider_name: str,
+    request: Request,
+    *,
+    redirect: bool,
+    mobile_redirect_uri: str | None,
+    app_state: str | None,
+    app_code_challenge: str | None,
+    sign_in_test: bool,
+) -> Response:
     provider, config = _resolve_oidc_provider(db_session, provider_name)
     client = await _get_oauth_client(provider, config)
     redirect_uri = _callback_uri(provider, config)
@@ -344,6 +397,8 @@ async def oidc_login_for_provider(
         _STATE_TENANT_KEY: get_current_tenant_id(),
         CSRF_TOKEN_KEY: csrf_token,
     }
+    if sign_in_test:
+        state_data[_STATE_SIGN_IN_TEST_KEY] = True
     # No-op for web; for a native app, marks the signed state so the shared
     # login completion returns the app's one-time code.
     apply_mobile_state(state_data, mobile_redirect_uri, app_state, app_code_challenge)
@@ -391,6 +446,198 @@ async def oidc_login_for_provider(
             value=code_verifier,
         )
 
+    return response
+
+
+class _CallbackFlow(BaseModel):
+    model_config = ConfigDict(arbitrary_types_allowed=True, frozen=True)
+
+    client: BaseOAuth2[Any]
+    config: dict[str, Any]
+    redirect_uri: str
+    allowed_email_domains: list[str]
+    provider_id: int
+    enforce_verified_domain: bool
+
+
+async def _load_callback_flow(provider_name: str) -> _CallbackFlow:
+    with get_session_with_current_tenant() as db_session:
+        provider, config = _resolve_oidc_provider(db_session, provider_name)
+        return _CallbackFlow(
+            client=await _get_oauth_client(provider, config),
+            config=config,
+            redirect_uri=_callback_uri(provider, config),
+            allowed_email_domains=list(provider.allowed_email_domains),
+            provider_id=provider.id,
+            # A tenant-controlled OIDC IdP can assert any address, so its login
+            # may only vouch for a domain the workspace has verified. Google
+            # cannot assert a domain it does not own, so it is trusted as-is.
+            enforce_verified_domain=(
+                provider.provider_type is not SSOProviderType.GOOGLE_OAUTH
+            ),
+        )
+
+
+async def _exchange_code(
+    request: Request,
+    flow: _CallbackFlow,
+    code: str,
+    state: str,
+    state_data: dict[str, Any],
+) -> tuple[OAuth2Token, bool]:
+    """Trade the authorization code for a token. Returns it with the flow's
+    PKCE mode."""
+    # The state pins the flow's PKCE mode. States without the claim fall
+    # back to the row's setting so logins in flight across a deploy complete.
+    use_pkce = (
+        bool(state_data["pkce"]) if "pkce" in state_data else _pkce_enabled(flow.config)
+    )
+    code_verifier: str | None = None
+    if use_pkce:
+        code_verifier = request.cookies.get(get_pkce_cookie_name(state))
+        if not code_verifier:
+            raise OnyxError(
+                OnyxErrorCode.VALIDATION_ERROR,
+                "Missing PKCE verifier cookie in OAuth callback",
+            )
+
+    try:
+        token = await flow.client.get_access_token(
+            code, flow.redirect_uri, code_verifier
+        )
+    except GetAccessTokenError as e:
+        log_token_exchange_failure(e)
+        raise OnyxError(
+            OnyxErrorCode.VALIDATION_ERROR,
+            "Authorization code exchange failed",
+        ) from e
+    return token, use_pkce
+
+
+class SignInTestFailure(str, Enum):
+    """Why a sign-in test failed. The result page has a message for each."""
+
+    DENIED = "denied"
+    INVALID = "invalid"
+    PROVIDER = "provider"
+    EXCHANGE = "exchange"
+    IDENTITY = "identity"
+
+
+def _provider_error_reason(response: httpx.Response | None) -> str:
+    """The provider's own reason for an error, such as an API that is not
+    enabled. Only the standard error fields: a raw body can hold user data."""
+    if response is None:
+        return ""
+    try:
+        body = response.json()
+    except ValueError:
+        return "body is not JSON"
+    if not isinstance(body, dict):
+        return "body is not a JSON object"
+    error = body.get("error")
+    if isinstance(error, dict):
+        reason, detail = error.get("status"), error.get("message")
+    else:
+        reason, detail = error, body.get("error_description")
+    return f"{reason or ''} {detail or ''}".strip()[:600]
+
+
+def _is_sign_in_test(request: Request, state: str | None, provider_name: str) -> bool:
+    """True only for a valid state that the admin sign-in test signed. A state
+    that fails validation is not a test, so the login path rejects it."""
+    if state is None:
+        return False
+    try:
+        state_data = decode_and_validate_oauth_state(
+            request=request,
+            state_value=state,
+            state_secret=USER_AUTH_SECRET,
+            expected_provider_name=provider_name,
+        )
+    except OnyxError:
+        return False
+    return state_data.get(_STATE_SIGN_IN_TEST_KEY) is True
+
+
+async def _run_sign_in_test(
+    request: Request,
+    provider_name: str,
+    code: str | None,
+    state: str,
+    error: str | None,
+) -> tuple[SignInTestFailure | None, str | None, str]:
+    """Do what a login does up to the verified identity, and no more."""
+    if error is not None:
+        return SignInTestFailure.DENIED, None, ""
+    if code is None:
+        return SignInTestFailure.INVALID, None, ""
+    state_data = decode_and_validate_oauth_state(
+        request=request,
+        state_value=state,
+        state_secret=USER_AUTH_SECRET,
+        expected_provider_name=provider_name,
+    )
+    with _pinned_workspace(_state_workspace(state_data)):
+        try:
+            flow = await _load_callback_flow(provider_name)
+        except OnyxError as e:
+            logger.warning(
+                "Sign-in test of %s: provider not usable: %s", provider_name, e
+            )
+            return SignInTestFailure.PROVIDER, None, ""
+        try:
+            token, _ = await _exchange_code(request, flow, code, state, state_data)
+        except OnyxError as e:
+            logger.warning(
+                "Sign-in test of %s: code exchange failed: %s", provider_name, e
+            )
+            return SignInTestFailure.EXCHANGE, None, ""
+        try:
+            _, account_email = await flow.client.get_id_email(token["access_token"])
+        except GetIdEmailError as e:
+            reason = _provider_error_reason(e.response)
+            logger.warning(
+                "Sign-in test of %s: no verified identity: %s (provider answered %s: %s)",
+                provider_name,
+                e,
+                e.response.status_code if e.response is not None else "nothing",
+                reason,
+            )
+            return SignInTestFailure.IDENTITY, None, reason
+    if account_email is None:
+        return SignInTestFailure.IDENTITY, None, ""
+    return None, account_email, ""
+
+
+async def _finish_sign_in_test(
+    request: Request,
+    provider_name: str,
+    code: str | None,
+    state: str | None,
+    error: str | None,
+) -> Response:
+    """End a sign-in test on its result page. This path has no user manager
+    and no session strategy, so it cannot create a user, a link or a session."""
+    if state is None:
+        raise RuntimeError("Bug: a sign-in test has a validated state")
+    failure, account_email, provider_answer = await _run_sign_in_test(
+        request, provider_name, code, state, error
+    )
+    params = {"provider": provider_name}
+    if failure is not None:
+        params["failure"] = failure.value
+        # The provider's own words, for the admin who runs the test.
+        if provider_answer:
+            params["answer"] = provider_answer
+    elif account_email is not None:
+        params["email"] = account_email
+    response = RedirectResponse(
+        f"{WEB_DOMAIN}{SIGN_IN_TEST_RESULT_PATH}?{urlencode(params)}",
+        status_code=302,
+    )
+    if request.cookies.get(get_pkce_cookie_name(state)) is not None:
+        delete_pkce_cookie(response, state)
     return response
 
 
@@ -445,6 +692,9 @@ async def oidc_login_callback_for_provider(
     strategy: Strategy[User, uuid.UUID] = Depends(auth_backend.get_strategy),
     user_manager: UserManager = Depends(get_user_manager),
 ) -> Response:
+    if _is_sign_in_test(request, state, provider_name):
+        return await _finish_sign_in_test(request, provider_name, code, state, error)
+
     if error is not None:
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
@@ -474,44 +724,11 @@ async def oidc_login_callback_for_provider(
     # Everything below runs inside the pinned workspace: the client cache is
     # keyed on the current tenant, and session issuance reads the override.
     with _pinned_workspace(pinned_tenant_id):
-        with get_session_with_current_tenant() as db_session:
-            provider, config = _resolve_oidc_provider(db_session, provider_name)
-            client = await _get_oauth_client(provider, config)
-            redirect_uri = _callback_uri(provider, config)
-            allowed_email_domains = list(provider.allowed_email_domains)
-            provider_id = provider.id
-            # A tenant-controlled OIDC IdP can assert any address, so its login
-            # may only vouch for a domain the workspace has verified. Google
-            # cannot assert a domain it does not own, so it is trusted as-is.
-            enforce_verified_domain = (
-                provider.provider_type is not SSOProviderType.GOOGLE_OAUTH
-            )
-
-        # The state pins the flow's PKCE mode. States without the claim fall
-        # back to the row's setting so logins in flight across a deploy complete.
-        use_pkce = (
-            bool(state_data["pkce"]) if "pkce" in state_data else _pkce_enabled(config)
-        )
-        code_verifier: str | None = None
-        if use_pkce:
-            code_verifier = request.cookies.get(get_pkce_cookie_name(state))
-            if not code_verifier:
-                raise OnyxError(
-                    OnyxErrorCode.VALIDATION_ERROR,
-                    "Missing PKCE verifier cookie in OAuth callback",
-                )
-
-        try:
-            token = await client.get_access_token(code, redirect_uri, code_verifier)
-        except GetAccessTokenError as e:
-            log_token_exchange_failure(e)
-            raise OnyxError(
-                OnyxErrorCode.VALIDATION_ERROR,
-                "Authorization code exchange failed",
-            ) from e
+        flow = await _load_callback_flow(provider_name)
+        token, use_pkce = await _exchange_code(request, flow, code, state, state_data)
 
         redirect_response = await complete_login_flow(
-            oauth_client=client,
+            oauth_client=flow.client,
             token=token,
             state_data=state_data,
             request=request,
@@ -520,9 +737,9 @@ async def oidc_login_callback_for_provider(
             strategy=strategy,
             associate_by_email=_ALLOW_AUTO_LINK,
             is_verified_by_default=True,
-            allowed_email_domains_override=allowed_email_domains,
-            enforce_verified_domain=enforce_verified_domain,
-            sso_provider_id=provider_id,
+            allowed_email_domains_override=flow.allowed_email_domains,
+            enforce_verified_domain=flow.enforce_verified_domain,
+            sso_provider_id=flow.provider_id,
         )
 
     if use_pkce:

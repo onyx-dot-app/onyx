@@ -8238,7 +8238,11 @@
       "search": {
         "item": "提供商"
       },
-      "lastSignInTooltip": "密码登录已关闭，且这是唯一启用的提供商。请先在[安全与加固](/admin/security)中开启密码登录。"
+      "lastSignInTooltip": "密码登录已关闭，且这是唯一启用的提供商。请先在[安全与加固](/admin/security)中开启密码登录。",
+      "testProvider": {
+        "tooltip": "测试登录",
+        "disabledTooltip": "开启此提供商后才能测试登录。"
+      }
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -11678,6 +11682,24 @@
       },
       "sendFailed": {
         "toast": "发送新的验证邮件失败 - {errorDetail}"
+      }
+    },
+    "ssoTest": {
+      "success": {
+        "title": "通过 {provider} 登录正常",
+        "description": "提供商返回了 {email}。此测试没有创建或更改任何账户。"
+      },
+      "failure": {
+        "title": "通过 {provider} 登录失败",
+        "denied": "提供商拒绝了登录，或登录已取消。",
+        "invalid": "测试未完成。请关闭此窗口并重新开始测试。",
+        "provider": "提供商已关闭或不再存在。请开启后重新开始测试。",
+        "exchange": "提供商拒绝了授权码交换。请检查客户端密钥和重定向 URI。",
+        "identity": "登录成功，但提供商没有返回已验证的邮箱地址。",
+        "providerAnswer": "提供商的回应：{answer}"
+      },
+      "closeButton": {
+        "label": "关闭"
       }
     }
   },

@@ -8238,7 +8238,11 @@
       "search": {
         "item": "provedores"
       },
-      "lastSignInTooltip": "O login por senha está desativado e este é o único provedor ativado. Ative primeiro o login por senha em [Segurança e proteção](/admin/security)."
+      "lastSignInTooltip": "O login por senha está desativado e este é o único provedor ativado. Ative primeiro o login por senha em [Segurança e proteção](/admin/security).",
+      "testProvider": {
+        "tooltip": "Testar login",
+        "disabledTooltip": "Ative este provedor para testar o login."
+      }
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -11678,6 +11682,24 @@
       },
       "sendFailed": {
         "toast": "Não foi possível enviar um novo e-mail de verificação: {errorDetail}"
+      }
+    },
+    "ssoTest": {
+      "success": {
+        "title": "O login com {provider} funciona",
+        "description": "O provedor retornou {email}. O teste não criou nem alterou nenhuma conta."
+      },
+      "failure": {
+        "title": "O login com {provider} falhou",
+        "denied": "O provedor recusou o login, ou o login foi cancelado.",
+        "invalid": "O teste não foi concluído. Feche esta janela e inicie o teste novamente.",
+        "provider": "O provedor está desativado ou não existe mais. Ative-o e inicie o teste novamente.",
+        "exchange": "O provedor recusou a troca do código. Verifique o segredo do cliente e o URI de redirecionamento.",
+        "identity": "O login funcionou, mas o provedor não retornou um e-mail verificado.",
+        "providerAnswer": "O provedor respondeu: {answer}"
+      },
+      "closeButton": {
+        "label": "Fechar"
       }
     }
   },

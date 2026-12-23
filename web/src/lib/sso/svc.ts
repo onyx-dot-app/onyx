@@ -101,6 +101,20 @@ export async function deleteSSOProvider(providerId: number): Promise<void> {
   );
 }
 
+/**
+ * Start a sign-in test. Returns the provider's sign-in URL for the admin's
+ * browser to open. The test makes no user, link or session.
+ */
+export async function startSSOProviderSignInTest(
+  providerId: number
+): Promise<string> {
+  const { authorization_url } = await ssoRequest<{ authorization_url: string }>(
+    `${SWR_KEYS.adminSsoProviders}/${providerId}/sign-in-test`,
+    "GET"
+  );
+  return authorization_url;
+}
+
 export interface SSOLoginDomains {
   domains: SsoLoginDomainStatus[];
 }

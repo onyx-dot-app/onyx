@@ -8238,7 +8238,11 @@
       "search": {
         "item": "proveedores"
       },
-      "lastSignInTooltip": "El inicio de sesión con contraseña está desactivado y este es el único proveedor habilitado. Activa primero el inicio de sesión con contraseña en [Seguridad y protección](/admin/security)."
+      "lastSignInTooltip": "El inicio de sesión con contraseña está desactivado y este es el único proveedor habilitado. Activa primero el inicio de sesión con contraseña en [Seguridad y protección](/admin/security).",
+      "testProvider": {
+        "tooltip": "Probar inicio de sesión",
+        "disabledTooltip": "Activa este proveedor para probar su inicio de sesión."
+      }
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -11678,6 +11682,24 @@
       },
       "sendFailed": {
         "toast": "No se pudo enviar un nuevo correo de verificación: {errorDetail}"
+      }
+    },
+    "ssoTest": {
+      "success": {
+        "title": "El inicio de sesión con {provider} funciona",
+        "description": "El proveedor devolvió {email}. La prueba no creó ni cambió ninguna cuenta."
+      },
+      "failure": {
+        "title": "El inicio de sesión con {provider} falló",
+        "denied": "El proveedor rechazó el inicio de sesión, o se canceló.",
+        "invalid": "La prueba no terminó. Cierra esta ventana e inicia la prueba de nuevo.",
+        "provider": "El proveedor está desactivado o ya no existe. Actívalo e inicia la prueba de nuevo.",
+        "exchange": "El proveedor rechazó el intercambio del código. Revisa el secreto de cliente y la URI de redirección.",
+        "identity": "El inicio de sesión funcionó, pero el proveedor no devolvió un correo electrónico verificado.",
+        "providerAnswer": "El proveedor respondió: {answer}"
+      },
+      "closeButton": {
+        "label": "Cerrar"
       }
     }
   },

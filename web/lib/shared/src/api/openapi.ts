@@ -5838,6 +5838,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/sso/provider/{provider_id}/sign-in-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start Sso Provider Sign In Test
+         * @description Start a test of a provider's sign-in. The admin's browser opens the
+         *     returned URL. The callback reports what the provider returned, and it does
+         *     not create a user, a link or a session.
+         */
+        get: operations["start_sso_provider_sign_in_test"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/sso/provider/{provider_id}/handoff": {
         parameters: {
             query?: never;
@@ -40205,6 +40227,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SSOProviderResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_sso_provider_sign_in_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

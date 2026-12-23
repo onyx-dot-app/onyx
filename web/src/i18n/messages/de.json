@@ -8238,7 +8238,11 @@
       "search": {
         "item": "Anbieter"
       },
-      "lastSignInTooltip": "Die Passwortanmeldung ist deaktiviert, und dies ist der einzige aktivierte Anbieter. Aktivieren Sie zuerst die Passwortanmeldung unter [Sicherheit & Härtung](/admin/security)."
+      "lastSignInTooltip": "Die Passwortanmeldung ist deaktiviert, und dies ist der einzige aktivierte Anbieter. Aktivieren Sie zuerst die Passwortanmeldung unter [Sicherheit & Härtung](/admin/security).",
+      "testProvider": {
+        "tooltip": "Anmeldung testen",
+        "disabledTooltip": "Aktivieren Sie diesen Anbieter, um die Anmeldung zu testen."
+      }
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -11678,6 +11682,24 @@
       },
       "sendFailed": {
         "toast": "Es konnte keine neue Bestätigungs-E-Mail gesendet werden: {errorDetail}"
+      }
+    },
+    "ssoTest": {
+      "success": {
+        "title": "Die Anmeldung über {provider} funktioniert",
+        "description": "Der Anbieter hat {email} zurückgegeben. Der Test hat kein Konto erstellt oder geändert."
+      },
+      "failure": {
+        "title": "Die Anmeldung über {provider} ist fehlgeschlagen",
+        "denied": "Der Anbieter hat die Anmeldung abgelehnt, oder die Anmeldung wurde abgebrochen.",
+        "invalid": "Der Test wurde nicht abgeschlossen. Schließen Sie dieses Fenster und starten Sie den Test erneut.",
+        "provider": "Der Anbieter ist deaktiviert oder existiert nicht mehr. Aktivieren Sie ihn und starten Sie den Test erneut.",
+        "exchange": "Der Anbieter hat den Code-Austausch abgelehnt. Prüfen Sie das Client-Secret und die Weiterleitungs-URI.",
+        "identity": "Die Anmeldung hat funktioniert, aber der Anbieter hat keine verifizierte E-Mail-Adresse zurückgegeben.",
+        "providerAnswer": "Antwort des Anbieters: {answer}"
+      },
+      "closeButton": {
+        "label": "Schließen"
       }
     }
   },
