@@ -109,12 +109,17 @@ export function subscribeUrl(listener: () => void): () => void {
 // a new guard replaces the one that allowed the move.
 let historyMoveAllowed = false;
 // Set while the guard undoes a move, so the popstate of that undo is quiet.
-let historyMoveUndone = false;
+// Set while the guard undoes a move: the question waits for the undo's own
+// popstate, so nothing renders while the URL still names the other page.
+let historyMoveUndone: (() => void) | null = null;
 let historyGuard: ((event: PopStateEvent) => void) | null = null;
 
 function onHistoryMove(event: PopStateEvent) {
   if (historyGuard) historyGuard(event);
-  else historyMoveAllowed = historyMoveUndone = false;
+  else {
+    historyMoveAllowed = false;
+    historyMoveUndone = null;
+  }
 }
 
 /**
@@ -149,19 +154,27 @@ export function guardHistoryMoves(ask: (move: () => void) => void): () => void {
     }
     event.stopImmediatePropagation();
     if (historyMoveUndone) {
-      historyMoveUndone = false;
+      const askNow = historyMoveUndone;
+      historyMoveUndone = null;
+      askNow();
       return;
     }
+    // Next can write the page's entry without the depth until the next
+    // commit; the last `go` still knows it.
+    const fromDepth =
+      pageDepth ??
+      (depthStamp?.href === pageUrl ? depthStamp.depth : null) ??
+      0;
     // An entry without a depth is the first one of the tab, or one from
     // before the app: depth 0, as for `clampedBack`.
-    const steps = (entryDepth() ?? 0) - (pageDepth ?? 0);
+    const steps = (entryDepth() ?? 0) - fromDepth;
     if (steps !== 0) {
-      historyMoveUndone = true;
+      historyMoveUndone = () =>
+        ask(() => {
+          historyMoveAllowed = true;
+          window.history.go(steps);
+        });
       window.history.go(-steps);
-      ask(() => {
-        historyMoveAllowed = true;
-        window.history.go(steps);
-      });
       return;
     }
     window.history.pushState(pageState, "", pageUrl);

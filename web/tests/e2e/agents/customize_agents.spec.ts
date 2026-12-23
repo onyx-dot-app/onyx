@@ -122,3 +122,43 @@ test("old /app/agents URLs redirect to Customize → Agents", async ({
     await client.deleteAgent(agentId);
   }
 });
+
+test("browser Back with unsaved changes asks, and Cancel keeps the history", async ({
+  page,
+}) => {
+  const client = new OnyxApiClient(page.request);
+  const name = `Back guard agent ${Date.now()}`;
+  const agentId = await client.createAgent(name);
+  try {
+    const customize = new CustomizePage(page);
+    const editor = new AgentEditorPage(page);
+    // A full page load: its history entry has no navigation depth.
+    await customize.goto("Agents");
+    await customize.search(name);
+    await customize.openAgent(name);
+    await customize.editAgent();
+    await editor.expectEditing("Overview");
+    await editor.descriptionInput.fill("Changed but not saved");
+    const entries = await page.evaluate(() => window.history.length);
+
+    await page.goBack();
+    await expect(editor.unsavedDialog).toBeVisible();
+    await editor.keepEditing();
+    await expect(page).toHaveURL(
+      new RegExp(`/app/customize/agents/${agentId}\\?tab=overview&edit=1$`)
+    );
+    expect(await page.evaluate(() => window.history.length)).toBe(entries);
+    await expect(editor.descriptionInput).toHaveValue("Changed but not saved");
+
+    await page.goBack();
+    await editor.discardChanges();
+    await expect(page).toHaveURL(/\/app\/customize\/agents(\?|$)/);
+    // The page's entry is still in history.
+    await page.goForward();
+    await expect(page).toHaveURL(
+      new RegExp(`/app/customize/agents/${agentId}`)
+    );
+  } finally {
+    await client.deleteAgent(agentId);
+  }
+});

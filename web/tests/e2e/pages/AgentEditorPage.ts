@@ -115,6 +115,24 @@ export class AgentEditorPage {
     await this.expectEditing(tab);
   }
 
+  /** The dialog that asks before unsaved changes go. */
+  get unsavedDialog(): Locator {
+    return this.page.getByRole("dialog");
+  }
+
+  /** Answers the unsaved-changes dialog with Cancel: the changes stay. */
+  async keepEditing(): Promise<void> {
+    await this.unsavedDialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(this.unsavedDialog).toBeHidden();
+  }
+
+  /** Answers the unsaved-changes dialog with Discard changes. */
+  async discardChanges(): Promise<void> {
+    await this.unsavedDialog
+      .getByRole("button", { name: "Discard changes" })
+      .click();
+  }
+
   /** Saves the changes of every tab; edit mode closes. */
   async save(): Promise<void> {
     // Save is busy while files upload.
