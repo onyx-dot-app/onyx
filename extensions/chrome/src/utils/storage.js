@@ -55,13 +55,6 @@ export async function getOnyxDomain() {
   return normalizeOnyxDomain(result[CHROME_SPECIFIC_STORAGE_KEYS.ONYX_DOMAIN]);
 }
 
-export function setOnyxDomain(domain, callback) {
-  chrome.storage.local.set(
-    { [CHROME_SPECIFIC_STORAGE_KEYS.ONYX_DOMAIN]: normalizeOnyxDomain(domain) },
-    callback
-  );
-}
-
 // Returns undefined when the user has never chosen, so callers can fall back
 // to their own default.
 export async function getUseOnyxAsDefaultNewTab() {

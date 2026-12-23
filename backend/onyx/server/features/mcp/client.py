@@ -9,9 +9,8 @@ import re
 import time
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
 from contextlib import AsyncExitStack, asynccontextmanager
-from enum import Enum
 from types import TracebackType
-from typing import Annotated, Any, Dict, Self, TypeVar, cast
+from typing import Annotated, Any, Self, TypeVar, cast
 
 import anyio
 import mcp.client.sse as mcp_sse
@@ -111,46 +110,6 @@ async def _sse_within_origin(
 mcp_sse.sse_within_origin = _sse_within_origin
 
 ONYX_MCP_CLIENT_INFO = Implementation(name="onyx", version=__version__)
-
-
-class MCPMessageType(str, Enum):
-    """MCP message types"""
-
-    REQUEST = "request"
-    RESPONSE = "response"
-    NOTIFICATION = "notification"
-
-
-class MCPMessage(BaseModel):
-    """Base MCP message following JSON-RPC 2.0"""
-
-    jsonrpc: str = "2.0"
-    method: str | None = None
-    params: Dict[str, Any] | None = None
-    id: Any | None = None
-    result: Any | None = None
-    error: Dict[str, Any] | None = None
-
-    def to_dict(self) -> Dict[str, Any]:
-        """Convert to JSON-RPC message dict"""
-        msg: Dict[str, Any] = {"jsonrpc": self.jsonrpc}
-
-        if self.id is not None:
-            msg["id"] = self.id
-
-        if self.method is not None:
-            msg["method"] = self.method
-
-        if self.params is not None:
-            msg["params"] = self.params
-
-        if self.result is not None:
-            msg["result"] = self.result
-
-        if self.error is not None:
-            msg["error"] = self.error
-
-        return msg
 
 
 class _StructuredContentStash(ReadStream[SessionMessage | Exception]):

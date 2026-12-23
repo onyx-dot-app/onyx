@@ -843,16 +843,6 @@ export interface ChatPacket {
   obj: ChatObj;
 }
 
-export interface StopPacket {
-  placement: Placement;
-  obj: StopObj;
-}
-
-export interface CitationPacket {
-  placement: Placement;
-  obj: CitationObj;
-}
-
 // New specific tool packet types
 export interface SearchToolPacket {
   placement: Placement;
@@ -911,11 +901,6 @@ export interface PostgresToolPacket {
 export interface ReasoningPacket {
   placement: Placement;
   obj: ReasoningObj;
-}
-
-export interface SectionEndPacket {
-  placement: Placement;
-  obj: SectionEndObj;
 }
 
 export interface DeepResearchPlanPacket {

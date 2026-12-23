@@ -1,5 +1,3 @@
-SOURCES_KEY = "sources"
-
 SOURCE_SCOPE_DECISION_PROMPT = """
 You scope an internal search to its relevant sources. When the conversation EXPLICITLY \
 names source(s) to search, scope to them; when it names none, return [] (search every \

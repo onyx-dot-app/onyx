@@ -182,10 +182,6 @@ class DiscordCacheManager:
         """Get API key for a tenant."""
         return self._api_keys.get(tenant_id)
 
-    def remove_guild(self, guild_id: int) -> None:
-        """Remove a guild from cache."""
-        self._guild_tenants.pop(guild_id, None)
-
     def get_all_guild_ids(self) -> list[int]:
         """Get all cached guild IDs."""
         return list(self._guild_tenants.keys())

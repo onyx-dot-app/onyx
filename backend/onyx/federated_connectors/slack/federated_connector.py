@@ -280,7 +280,7 @@ class SlackFederatedConnector(FederatedConnector):
             bot_token: Optional bot token for slack bot
 
         Returns:
-            Search results in SlackSearchResponse format
+            Search results
         """
         logger.debug("Slack federated search called with entities: %s", entities)
 

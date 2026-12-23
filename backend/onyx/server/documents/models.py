@@ -1278,14 +1278,6 @@ class CCPairFullInfo(BaseModel):
         )
 
 
-class CeleryTaskStatus(BaseModel):
-    id: str
-    name: str
-    status: TaskStatus
-    start_time: datetime | None
-    register_time: datetime | None
-
-
 class FailedConnectorIndexingStatus(BaseModel):
     """Simplified version of ConnectorIndexingStatus for failed indexing attempts"""
 
@@ -1502,17 +1494,6 @@ class CCPairSummary(BaseModel):
     name: str
     source: DocumentSource
     access_type: AccessType
-
-    @classmethod
-    def from_cc_pair_descriptor(
-        cls, descriptor: ConnectorCredentialPairDescriptor
-    ) -> "CCPairSummary":
-        return cls(
-            id=descriptor.id,
-            name=descriptor.name,
-            source=descriptor.connector.source,
-            access_type=descriptor.access_type,
-        )
 
 
 class RunConnectorRequest(BaseModel):

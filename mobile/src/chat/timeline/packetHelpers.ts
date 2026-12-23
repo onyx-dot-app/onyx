@@ -100,9 +100,6 @@ export const isPythonToolPackets = (packets: Packet[]): boolean =>
           CODE_INTERPRETER_TOOL_TYPES.PYTHON),
   );
 
-export const isReasoningPackets = (packets: Packet[]): boolean =>
-  packets.some((p) => p.obj.type === PacketType.REASONING_START);
-
 export const stepSupportsCollapsedStreaming = (packets: Packet[]): boolean =>
   packets.some(
     (p) =>

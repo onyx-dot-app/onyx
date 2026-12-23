@@ -180,35 +180,6 @@
     }
   },
   "actions": {
-    "actionButtons": {
-      "authenticateButton": {
-        "ariaLabel": "Configurar autenticación para {serverName}",
-        "label": "Configurar autenticación"
-      },
-      "deleteButton": {
-        "ariaLabel": "Eliminar el servidor {serverName}",
-        "tooltip": "Eliminar el servidor"
-      },
-      "disconnectButton": {
-        "ariaLabel": "Desconectar el servidor {serverName}",
-        "tooltip": "Desconectar el servidor"
-      },
-      "fetchingTools": {
-        "label": "Obteniendo las herramientas..."
-      },
-      "manageButton": {
-        "ariaLabel": "Gestionar el servidor {serverName}",
-        "tooltip": "Gestionar el servidor"
-      },
-      "reconnectButton": {
-        "ariaLabel": "Volver a conectar con {serverName}",
-        "label": "Volver a conectar"
-      },
-      "viewToolsButton": {
-        "ariaLabel": "Ver las herramientas de {serverName}",
-        "label": "{count, plural, one {Ver # herramienta} other {Ver # herramientas}}"
-      }
-    },
     "actionCard": {
       "card": {
         "ariaLabel": "Tarjeta de acción de {title}"
@@ -396,20 +367,6 @@
     },
     "placeholders": {
       "oauthScope": "https://www.googleapis.com/auth/logging.read"
-    },
-    "mcpSetup": {
-      "contactingServer": "Contactando con el servidor",
-      "detectingAuthentication": "Detectando la autenticación",
-      "stageWaiting": "En espera",
-      "progress": "Progreso de configuración",
-      "serverStep": "Servidor",
-      "connectionStep": "Conexión",
-      "detectedTransport": "Transporte: {transport}",
-      "authenticationUndetected": "Elige el método de autenticación en la siguiente página.",
-      "details": "Detalles",
-      "serverDetails": "Detalles del servidor",
-      "authentication": "Autenticación",
-      "back": "Atrás"
     }
   },
   "admin": {
@@ -1677,8 +1634,7 @@
         "reIndex": {
           "tooltip": {
             "indexing": "No se puede reindexar mientras la indexación está en curso",
-            "invalid": "Corrige la configuración del conector antes de reindexar",
-            "paused": "Reanuda el conector antes de reindexar"
+            "invalid": "Corrige la configuración del conector antes de reindexar"
           }
         },
         "toggleStatus": {
@@ -2405,12 +2361,6 @@
         "connectWithTab": {
           "label": "OAuth"
         },
-        "createCredentialButton": {
-          "label": "Crear una nueva"
-        },
-        "credentialModal": {
-          "title": "Crear una credencial de {source}"
-        },
         "credentialsLoadFailed": {
           "description": "Ahora no se pueden configurar credenciales. Recarga la página o inténtalo más tarde.",
           "title": "No se pudieron cargar tus credenciales"
@@ -2440,14 +2390,8 @@
         "newAccountButton": {
           "label": "Nueva cuenta de {source}"
         },
-        "oauthRedirectFailed": {
-          "message": "No pudimos redirigirte para iniciar sesión con {source}. Inténtalo de nuevo."
-        },
         "oauthStartFailed": {
           "toast": "No se pudo iniciar OAuth"
-        },
-        "oauthUrlFailed": {
-          "toast": "No se pudo obtener la URL de OAuth"
         },
         "retryButton": {
           "label": "Reintentar"
@@ -6668,8 +6612,6 @@
         "toasts": {
           "providerEnableFailed": "No se pudo activar el proveedor: {message}",
           "providerUpdateFailed": "No se pudo actualizar el proveedor: {message}",
-          "testApiKeyFailed": "Ocurrió un error al probar la clave de API.",
-          "testCustomProviderFailed": "Ocurrió un error al probar el proveedor personalizado.",
           "testProviderFailed": "Ocurrió un error al probar el proveedor."
         },
         "validation": {
@@ -14471,17 +14413,8 @@
       }
     },
     "documentDisplay": {
-      "contextDocs": {
-        "text": "{count, plural, one {# documento de contexto} other {# documentos de contexto}}"
-      },
       "openDocument": {
         "ariaLabel": "Abrir documento: {title}"
-      },
-      "question": {
-        "title": "Pregunta"
-      },
-      "subqueries": {
-        "text": "{count, plural, one {# subconsulta} other {# subconsultas}}"
       },
       "updated": {
         "text": "Actualizado el {date}"
@@ -15001,7 +14934,6 @@
       "url": "https://",
       "azure": {
         "endpoint": "https://tu-recurso.services.ai.azure.com",
-        "imageGenerationsUrl": "https://tu-recurso.cognitiveservices.azure.com/openai/deployments/nombre-del-despliegue/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://nombre_de_tu_recurso.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://region_de_tu_recurso.tts.speech.microsoft.com/"
       },
@@ -15017,8 +14949,7 @@
         "apiBase": "http://localhost:8000/v1"
       },
       "vertexAi": {
-        "projectId": "mi-proyecto-vertex",
-        "location": "global"
+        "projectId": "mi-proyecto-vertex"
       }
     },
     "languageSelect": {

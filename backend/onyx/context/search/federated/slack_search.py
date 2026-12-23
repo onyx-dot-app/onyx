@@ -241,14 +241,6 @@ def fetch_and_cache_channel_metadata(
     return {}
 
 
-def get_available_channels(
-    access_token: str, team_id: str, include_private: bool = False
-) -> list[str]:
-    """Fetch list of available channel names using cached metadata."""
-    metadata = fetch_and_cache_channel_metadata(access_token, team_id, include_private)
-    return [meta["name"] for meta in metadata.values() if meta["name"]]
-
-
 def get_cached_user_profile(
     access_token: str, team_id: str, user_id: str
 ) -> str | None:
@@ -720,10 +712,6 @@ def merge_slack_messages(
     merged_messages.sort(key=lambda x: x.slack_score, reverse=True)
 
     return merged_messages, docid_to_message, all_filtered_channels
-
-
-class SlackRateLimitError(Exception):
-    """Raised when Slack API returns a rate limit error (429)."""
 
 
 class ThreadContextResult:
