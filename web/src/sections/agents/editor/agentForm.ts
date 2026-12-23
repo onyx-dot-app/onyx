@@ -396,18 +396,15 @@ export function agentPatch(
   return patch;
 }
 
-/** The integrations of a restored draft with an argument override that is
- * not valid; Create leaves those overrides out and says so. */
-export function integrationsWithInvalidOverrides(
-  values: AgentFormValues
-): string[] {
-  return values.integrations
-    .filter((draft) =>
-      draft.argument_overrides.some(
-        (row) => argumentOverrideError(row) !== null
-      )
-    )
-    .map((draft) => draft.integration_name);
+/** The argument overrides of a restored draft that are not valid, as
+ * "Integration: argument = value". Create leaves them out and shows them, so
+ * the user can set them again on the agent's Settings tab. */
+export function invalidOverrides(values: AgentFormValues): string[] {
+  return values.integrations.flatMap((draft) =>
+    draft.argument_overrides
+      .filter((row) => argumentOverrideError(row) !== null)
+      .map((row) => `${draft.integration_name}: ${row.argument} = ${row.value}`)
+  );
 }
 
 /** A new agent from the create form. A draft of the editor before the tabs

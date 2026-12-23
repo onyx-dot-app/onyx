@@ -11067,7 +11067,7 @@
       },
       "create": {
         "description": "Donnez un nom et des instructions à l'agent. Sa page définit ensuite ses connaissances, ses outils et ses paramètres.",
-        "overridesLeftOut": "Certains remplacements d'arguments d'outils de {names} n'étaient pas valides : l'agent a été créé sans eux. Définissez-les à nouveau dans l'onglet Paramètres.",
+        "overridesLeftOut": "Certains remplacements d'arguments d'outils du brouillon n'étaient pas valides : l'agent a été créé sans eux. Définissez-les à nouveau dans l'onglet Paramètres :",
         "retryShare": "Partager à nouveau"
       }
     }

@@ -31,7 +31,7 @@ import {
 import {
   agentFormValues,
   createRequest,
-  integrationsWithInvalidOverrides,
+  invalidOverrides,
   useAgentFormSchema,
   useBuiltInTools,
   type AgentFormValues,
@@ -119,11 +119,13 @@ export default function CreateAgentPage() {
       };
       await share();
     }
-    const leftOut = integrationsWithInvalidOverrides(values);
+    // The toast stays, so the user can copy the values it lists.
+    const leftOut = invalidOverrides(values);
     if (leftOut.length > 0)
-      toast.warning(
-        t("page.create.overridesLeftOut", { names: leftOut.join(", ") })
-      );
+      toast.warning(t("page.create.overridesLeftOut"), {
+        description: leftOut.join("\n"),
+        duration: Infinity,
+      });
     // clear() and not a plain delete, so a pending debounced write stops too.
     clearDraftRef.current?.();
     toast.success(t("editor.toasts.created", { name: agent.name }));
