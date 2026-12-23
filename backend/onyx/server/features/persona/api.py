@@ -33,6 +33,7 @@ from onyx.db.file_record import get_filerecord_by_file_id_optional
 from onyx.db.integration_access import load_user_integration_states
 from onyx.db.integration_policy import (
     list_persona_integration_snapshots,
+    list_persona_link_settings,
     list_persona_mcp_tools,
     list_persona_openapi_tools,
 )
@@ -86,6 +87,7 @@ from onyx.file_store.serving import (
     RESPONSE_POLICY_VERSION,
     resolve_inline_disposition,
 )
+from onyx.integrations.models import PersonaIntegrationLink
 from onyx.server.documents.models import PaginatedReturn
 from onyx.server.features.persona.constants import (
     ADMIN_AGENTS_RESOURCE,
@@ -670,9 +672,20 @@ def patch_persona_fields(
         # Tools, integration links, sharing, labels, files, attachments and
         # delegation: None keeps them.
     }
-    merged = PersonaUpsertRequest.model_validate(
-        {**stored, **request.model_dump(exclude_unset=True)}
-    )
+    sent = request.model_dump(exclude_unset=True)
+    # New tool_ids without integrations would replace the links of the
+    # integrations that have an OpenAPI or an old MCP tool, so the stored
+    # links go with them.
+    if "tool_ids" in sent and "integrations" not in sent:
+        stored["integrations"] = [
+            PersonaIntegrationLink(
+                integration_id=integration_id, action_settings=settings
+            )
+            for integration_id, settings in list_persona_link_settings(
+                db_session, persona_id
+            ).items()
+        ]
+    merged = PersonaUpsertRequest.model_validate({**stored, **sent})
     return _save_persona(persona_id, merged, user, db_session)
 
 

@@ -2,10 +2,17 @@
 (`PATCH /persona/{id}/fields`), so it keeps the fields that the editor cannot
 read, such as a model the editor cannot use."""
 
+import json
+
+from onyx.integrations.models import ActionSettings, LinkValue
+from onyx.tools.constants import OPEN_URL_TOOL_ID
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
+from tests.integration.common_utils.integration_rows import link_persona
+from tests.integration.common_utils.managers.integration import IntegrationManager
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
 from tests.integration.common_utils.managers.persona import PersonaManager
+from tests.integration.common_utils.managers.tool import ToolManager
 from tests.integration.common_utils.test_models import DATestUser
 
 
@@ -134,3 +141,58 @@ def test_a_tab_save_keeps_a_tool_that_became_unavailable(
     stored = _agent(persona.id, admin_user)
     assert stored["system_prompt"] == "New instructions"
     assert web_search_id in [tool["id"] for tool in stored["tools"]]
+
+
+_PING_SPEC = {
+    "openapi": "3.0.0",
+    "info": {"title": "Ping", "description": "Ping", "version": "1.0.0"},
+    "servers": [{"url": "https://example.com"}],
+    "paths": {
+        "/ping": {
+            "get": {
+                "operationId": "ping",
+                "summary": "Ping the service",
+                "responses": {"200": {"description": "OK"}},
+            }
+        }
+    },
+}
+
+
+def test_a_built_in_tool_toggle_keeps_the_integration_links(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+) -> None:
+    """The Tools and Knowledge tabs send built-in tool_ids without the
+    integrations; the agent's OpenAPI integration and its settings stay."""
+    integration_id = IntegrationManager.create(
+        {
+            "name": "ping-patch-fields",
+            "description": "Ping a service",
+            "auth_mode": "none",
+            "auth_method": None,
+            "config": {"shape": "openapi", "openapi_document": json.dumps(_PING_SPEC)},
+        },
+        admin_user,
+    ).id
+    open_url_id = next(
+        tool.id
+        for tool in ToolManager.list_tools(user_performing_action=admin_user)
+        if tool.in_code_tool_id == OPEN_URL_TOOL_ID
+    )
+    persona = PersonaManager.create(
+        user_performing_action=admin_user, tool_ids=[open_url_id]
+    )
+    link_persona(persona.id, integration_id, ActionSettings(default=LinkValue.ASK))
+
+    client.patch(
+        f"{API_SERVER_URL}/persona/{persona.id}/fields",
+        json={"tool_ids": []},
+        headers=admin_user.headers,
+    ).raise_for_status()
+
+    stored = _agent(persona.id, admin_user)
+    assert open_url_id not in [tool["id"] for tool in stored["tools"]]
+    links = {link["integration_id"]: link for link in stored["integrations"]}
+    assert integration_id in links
+    assert links[integration_id]["action_settings"]["default"] == "ask"
