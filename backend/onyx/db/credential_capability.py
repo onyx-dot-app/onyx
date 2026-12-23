@@ -592,7 +592,7 @@ def get_connector_configs_by_ids(
             Connector.id.in_(connector_ids)
         )
     )
-    return dict(rows.tuples())
+    return dict(rows.tuples().all())
 
 
 def get_capability_report_rows_for_source(
