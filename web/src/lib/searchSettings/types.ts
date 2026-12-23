@@ -218,9 +218,3 @@ export interface SavedSearchSettings
   // Read-only; server-set, always true for new settings.
   use_port_flow: boolean;
 }
-
-export interface LLMContextualCost {
-  provider_name: string;
-  model_name: string;
-  cost: number;
-}
