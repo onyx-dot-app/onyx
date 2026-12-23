@@ -237,6 +237,26 @@ trial-ended email reaches a tenant in its read-only week.
 `LIFECYCLE_EMAIL_DAY_SECONDS` sets the length of a day, so a test of a
 shortened trial gets every email.
 
+**Control plane emails.** The control plane names an email and gives its facts in
+`POST /control-plane/emails` (`ee/onyx/server/tenants/control_plane_api.py:email_router`,
+`control_plane_email_dep`: a token with its own `email:send` scope, so a token for
+the tenant routes cannot send email). The data plane writes, lays out and sends it
+(`ee/onyx/email/control_plane/models.py` holds the three requests, told apart by
+`key`; `ee/onyx/email/control_plane/catalog.py` the copy;
+`ee/onyx/email/control_plane/sending.py:send` the handlers) and stores
+nothing: whether an email went is the control plane's record. `founder_feedback`
+goes to the person who created a workspace, as an optional email with the
+`FOUNDER_CALENDAR_LINK` button, so it stops after an unsubscribe; the request has
+no link. `license_expiry` goes to the person who registered a self-hosted license,
+who has no workspace: the admins' license email with another footer reason.
+`license_delivery` verifies the signed license, shows its facts, attaches it as
+`onyx-license.lic` (`format_license_file`), copies the registrant and gets no
+archive copy; `license_data` is in the Sentry scrubber's denylist. The reply is
+`{"outcome": "sent" | "opted_out"}`; a failure is an HTTP error (404 unknown
+workspace or person, 400 a license that does not verify, 503 email or the
+calendar link not set, 502 a failed send), and the control plane treats a 5xx as
+"ask again later".
+
 **Sign-up codes.** When `CLOUD_SIGNUP_CODES` holds codes, a new tenant needs
 one. `ee/onyx/server/tenants/provisioning.py:check_cloud_signup_code` refuses
 with `CLOUD_SIGNUP_CODE_REQUIRED`, which has a page on `/auth/error`. It runs in

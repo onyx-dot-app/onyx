@@ -63,6 +63,12 @@ def normalize_license_file(content: str) -> str:
     return "".join(content.split())
 
 
+def format_license_file(license_data: str) -> str:
+    """The .lic file for a signed license blob, which normalize_license_file
+    reads back."""
+    return f"{_PEM_BEGIN}\n{license_data}\n{_PEM_END}\n"
+
+
 _LICENSE_CLAIM_COOLDOWN_KEY = "license_claim_cooldown"
 _LICENSE_CLAIM_COOLDOWN_SEC = 10
 

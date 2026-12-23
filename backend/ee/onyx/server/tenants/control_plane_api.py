@@ -1,12 +1,19 @@
 """Routes the control plane calls on the data plane: product gating, tier
-updates, tenant decommission, playground usage limits and the playground tenant
-delete. Mounted on every multi-tenant deployment, the playground included. The
-billing routes in billing_api.py are not."""
+updates, tenant decommission, playground usage limits, the playground tenant
+delete, and the emails the control plane asks for (POST /control-plane/emails;
+the control plane treats a 2xx as done, a 4xx as done with an error and a 5xx as
+"ask again later"). Mounted on every multi-tenant deployment, the playground
+included. The billing routes in billing_api.py are not."""
 
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Response
 
+from ee.onyx.email.control_plane.models import (
+    ControlPlaneEmailResponse,
+    EmailRequest,
+)
+from ee.onyx.email.control_plane.sending import send
 from ee.onyx.server.billing.billing_cache import invalidate_billing_cache
 from ee.onyx.server.metrics.tenant_decommission_metrics import (
     inc_decommission_refused,
@@ -15,6 +22,7 @@ from ee.onyx.server.metrics.tenant_decommission_metrics import (
 from ee.onyx.server.tenants.access import (
     control_plane_decommission_dep,
     control_plane_dep,
+    control_plane_email_dep,
 )
 from ee.onyx.server.tenants.decommission import (
     check_decommission_eligibility,
@@ -63,6 +71,7 @@ from shared_configs.configs import IS_PLAYGROUND
 logger = setup_logger()
 
 router = APIRouter(prefix="/tenants")
+email_router = APIRouter(prefix="/control-plane")
 
 # Shorter than the control plane's hourly call, so a task no worker took is
 # dropped before the next call queues another.
@@ -257,3 +266,10 @@ def report_and_queue_tenant_delete(
     return TenantDataDeleteReport(
         tenant_id=tenant_id, status=status, reason=reason, counts=counts
     )
+
+
+@email_router.post("/emails")
+def send_control_plane_email(
+    email_request: EmailRequest, _: None = Depends(control_plane_email_dep)
+) -> ControlPlaneEmailResponse:
+    return send(email_request)

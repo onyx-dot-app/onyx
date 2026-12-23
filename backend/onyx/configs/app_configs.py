@@ -497,6 +497,20 @@ EMAIL_SENDER_IDENTITY = os.environ.get("EMAIL_SENDER_IDENTITY") or ""
 # Where replies go when a sender does not choose. Empty sends replies to EMAIL_FROM.
 EMAIL_REPLY_TO = os.environ.get("EMAIL_REPLY_TO") or ""
 
+
+def _load_founder_calendar_link() -> str:
+    """The link behind the founder's "Pick a time" button. A value that is not
+    an http or https URL is logged and treated as unset."""
+    link = (os.environ.get("FOUNDER_CALENDAR_LINK") or "").strip()
+    parts = urllib.parse.urlsplit(link)
+    if link and (parts.scheme not in ("http", "https") or not parts.netloc):
+        logger.error("FOUNDER_CALENDAR_LINK=%r is not an http or https URL", link)
+        return ""
+    return link
+
+
+FOUNDER_CALENDAR_LINK = _load_founder_calendar_link()
+
 # If set, Onyx will listen to the `expires_at` returned by the identity
 # provider (e.g. Okta, Google, etc.) and force the user to re-authenticate
 # after this time has elapsed. Disabled since by default many auth providers

@@ -12029,6 +12029,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/control-plane/emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send Control Plane Email */
+        post: operations["send_control_plane_email"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tenants/leave-team": {
         parameters: {
             query?: never;
@@ -16000,6 +16017,10 @@ export interface components {
             /** Contextual Rag Model Configuration Id */
             contextual_rag_model_configuration_id: number | null;
         };
+        /** ControlPlaneEmailResponse */
+        ControlPlaneEmailResponse: {
+            outcome: components["schemas"]["EmailOutcome"];
+        };
         /** CostOverride */
         CostOverride: {
             /** Model Configuration Id */
@@ -17408,6 +17429,12 @@ export interface components {
          * @enum {string}
          */
         EmailInviteStatus: "SENT" | "NOT_CONFIGURED" | "SEND_FAILED" | "DISABLED";
+        /**
+         * EmailOutcome
+         * @description What happened to an optional email.
+         * @enum {string}
+         */
+        EmailOutcome: "sent" | "opted_out";
         /** EmbeddingModelDetail */
         EmbeddingModelDetail: {
             /** Id */
@@ -17932,6 +17959,25 @@ export interface components {
          * @enum {string}
          */
         FolderPosition: "on_top" | "mixed";
+        /**
+         * FounderFeedbackRequest
+         * @description The founder's request for a short call, to the person who created a
+         *     workspace.
+         */
+        FounderFeedbackRequest: {
+            /**
+             * Recipient
+             * Format: email
+             */
+            recipient: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            key: "founder_feedback";
+            /** Tenant Id */
+            tenant_id: string;
+        };
         /** FullModelVersionResponse */
         FullModelVersionResponse: {
             current_settings: components["schemas"]["SavedSearchSettings"];
@@ -19762,6 +19808,54 @@ export interface components {
         /** LanguageRequest */
         LanguageRequest: {
             language: components["schemas"]["SupportedLanguage"] | null;
+        };
+        /**
+         * LicenseDeliveryRequest
+         * @description A new Enterprise license, attached, to the person the control plane
+         *     chose, with a copy to ``cc``. It names no workspace.
+         */
+        LicenseDeliveryRequest: {
+            /**
+             * Recipient
+             * Format: email
+             */
+            recipient: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            key: "license_delivery";
+            /** Cc */
+            cc?: string | null;
+            /** License Data */
+            license_data: string;
+        };
+        /**
+         * LicenseExpiryRequest
+         * @description A license expiry warning to the person who registered a self-hosted
+         *     license. It names no workspace.
+         */
+        LicenseExpiryRequest: {
+            /**
+             * Recipient
+             * Format: email
+             */
+            recipient: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            key: "license_expiry";
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "t_30d" | "t_14d" | "t_1d" | "grace";
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
         };
         /** LicenseFetchResponse */
         LicenseFetchResponse: {
@@ -29082,6 +29176,7 @@ export type ConnectorWithCredentialCreateRequest = components['schemas']['Connec
 export type ContainerVersions = components['schemas']['ContainerVersions'];
 export type ContextCompaction = components['schemas']['ContextCompaction'];
 export type ContextualRagModelUpdateResponse = components['schemas']['ContextualRagModelUpdateResponse'];
+export type ControlPlaneEmailResponse = components['schemas']['ControlPlaneEmailResponse'];
 export type CostOverride = components['schemas']['CostOverride'];
 export type CostOverrideCreateRequest = components['schemas']['CostOverrideCreateRequest'];
 export type CostOverrideUpdateRequest = components['schemas']['CostOverrideUpdateRequest'];
@@ -29184,6 +29279,7 @@ export type EffectiveSpendingLimit = components['schemas']['EffectiveSpendingLim
 export type EffectiveSpendingLimitsResponse = components['schemas']['EffectiveSpendingLimitsResponse'];
 export type ElicitationPrompt = components['schemas']['ElicitationPrompt'];
 export type EmailInviteStatus = components['schemas']['EmailInviteStatus'];
+export type EmailOutcome = components['schemas']['EmailOutcome'];
 export type EmbeddingModelDetail = components['schemas']['EmbeddingModelDetail'];
 export type EmbeddingProvider = components['schemas']['EmbeddingProvider'];
 export type EnableKgConfigRequest = components['schemas']['EnableKGConfigRequest'];
@@ -29221,6 +29317,7 @@ export type FileToolProgress = components['schemas']['FileToolProgress'];
 export type FileUploadResponse = components['schemas']['FileUploadResponse'];
 export type FindingOption = components['schemas']['FindingOption'];
 export type FolderPosition = components['schemas']['FolderPosition'];
+export type FounderFeedbackRequest = components['schemas']['FounderFeedbackRequest'];
 export type FullModelVersionResponse = components['schemas']['FullModelVersionResponse'];
 export type FullPersonaSnapshot = components['schemas']['FullPersonaSnapshot'];
 export type FullUserSnapshot = components['schemas']['FullUserSnapshot'];
@@ -29355,6 +29452,8 @@ export type LlmProviderView = components['schemas']['LLMProviderView'];
 export type LmStudioFinalModelResponse = components['schemas']['LMStudioFinalModelResponse'];
 export type LmStudioModelsRequest = components['schemas']['LMStudioModelsRequest'];
 export type LanguageRequest = components['schemas']['LanguageRequest'];
+export type LicenseDeliveryRequest = components['schemas']['LicenseDeliveryRequest'];
+export type LicenseExpiryRequest = components['schemas']['LicenseExpiryRequest'];
 export type LicenseFetchResponse = components['schemas']['LicenseFetchResponse'];
 export type LicensePayload = components['schemas']['LicensePayload'];
 export type LicenseResponse = components['schemas']['LicenseResponse'];
@@ -52034,6 +52133,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TenantDataDeleteReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_control_plane_email: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FounderFeedbackRequest"] | components["schemas"]["LicenseExpiryRequest"] | components["schemas"]["LicenseDeliveryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlPlaneEmailResponse"];
                 };
             };
             /** @description Validation Error */

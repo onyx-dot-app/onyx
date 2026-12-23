@@ -560,6 +560,7 @@
   "POST /chat/sessions/{chat_session_id}/browser/clear": "basic",
   "POST /chat/sessions/{chat_session_id}/browser/upload": "basic",
   "POST /chat/stop-chat-session/{chat_session_id}": "write:chat",
+  "POST /control-plane/emails": "control_plane_email_dep",
   "POST /email/unsubscribe": "none",
   "POST /enterprise-settings/refresh-token": "current_user_with_expired_token",
   "POST /evals/eval_run": "current_cloud_superuser",

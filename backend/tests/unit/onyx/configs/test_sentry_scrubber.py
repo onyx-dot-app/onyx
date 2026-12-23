@@ -72,3 +72,15 @@ def test_build_event_scrubber_is_recursive_and_extends_denylist() -> None:
     # so a non-recursive one would never reach the nested headers.x-api-key
     assert scrubber.recursive is True
     assert "x-api-key" in scrubber.denylist
+
+
+def test_scrubber_redacts_a_license_in_a_request_body() -> None:
+    """The control plane posts a signed license, which a deployment presents
+    as a credential."""
+    event = {"request": {"data": {"key": "license_delivery", "license_data": "blob"}}}
+
+    build_event_scrubber().scrub_event(event)
+
+    data = event["request"]["data"]
+    assert isinstance(data["license_data"], AnnotatedValue)
+    assert data["key"] == "license_delivery"

@@ -98,7 +98,9 @@ theme page saves through `/api/admin/banner` and then calls
 stage and calls `ee/onyx/utils/license_notifications.py:notify_admins_for_stage`,
 which creates the rows and emails newly notified admins. The banner and email
 copy and the email itself are in `ee/onyx/email/license.py` (`build_license_copy`,
-`LICENSE_EXPIRY_EMAIL`). The read path calls
+`LICENSE_EXPIRY_EMAIL`). The control plane's warning to the person who
+registered a self-hosted license reuses that copy and email through
+`POST /control-plane/emails` ([[multi-tenancy]]). The read path calls
 `ensure_license_expiry_notification_for_user` through
 `fetch_ee_implementation_or_noop`, with no email. It does nothing under
 `MULTI_TENANT`.
