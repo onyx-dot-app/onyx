@@ -21,6 +21,7 @@ import {
 } from "@opal/layouts";
 import {
   Card,
+  Fold,
   InputTypeInTag,
   InputTypeIn,
   InputSwitch,
@@ -28,6 +29,7 @@ import {
   Text,
   type TagItem,
 } from "@opal/components";
+import { Disabled } from "@opal/core";
 import { SvgLock } from "@opal/icons";
 import { markdown } from "@opal/utils";
 import { useSSOProviders } from "@/lib/sso/hooks";
@@ -182,11 +184,10 @@ export default function SecurityHardeningPage() {
   // card hides where the backend would refuse the save.
   const showPasswordLockdown = !isMultiTenant && isSingleTenantRuntime;
 
-  const { data: settings, isLoading: settingsLoading } =
-    useSWR<SecuritySettings>(
-      SWR_KEYS.adminSecuritySettings,
-      errorHandlingFetcher
-    );
+  const { data: settings, error: settingsError } = useSWR<SecuritySettings>(
+    SWR_KEYS.adminSecuritySettings,
+    errorHandlingFetcher
+  );
 
   // Mirrors the backend rule in onyx/server/security/store.py: password login
   // cannot go off while no SSO provider is enabled. Not locked until the
@@ -235,7 +236,7 @@ export default function SecurityHardeningPage() {
     },
     [workspaceSettings, t]
   );
-  const { data: pinnedFields } = useSWR<string[]>(
+  const { data: pinnedFields, error: pinnedFieldsError } = useSWR<string[]>(
     SWR_KEYS.adminSecurityPinnedFields,
     errorHandlingFetcher
   );
@@ -335,9 +336,12 @@ export default function SecurityHardeningPage() {
     [doSave]
   );
 
-  if (settingsLoading || !draft) {
+  // The body renders one time, when all of its data is here: a part that
+  // waits for pinned fields must not appear after the rest.
+  const loadError = settingsError ?? pinnedFieldsError;
+  if (!draft || !pinnedFields) {
     return (
-      <SettingsLayouts.Root loading>
+      <SettingsLayouts.Root loading error={!!loadError}>
         <SettingsLayouts.Header
           icon={route.icon}
           title={adminRouteTitle(route)}
@@ -476,44 +480,54 @@ export default function SecurityHardeningPage() {
                     />
                   )}
 
-                  <ToggleRow
-                    title={t("authentication.emailDomains.title")}
-                    description={t("authentication.emailDomains.description")}
-                    checked={showDomains}
-                    onCheckedChange={(checked) => {
-                      if (checked) {
-                        setForceShowDomains(true);
-                      } else {
-                        setForceShowDomains(false);
-                        void saveSettings({ valid_email_domains: [] });
-                      }
-                    }}
-                  />
-
-                  {showDomains && (
-                    <InputVertical
-                      title={t("authentication.allowedEmailDomains.title")}
-                      subDescription={t(
-                        "authentication.allowedEmailDomains.subDescription"
-                      )}
-                      withLabel
-                    >
-                      <InputTypeInTag
-                        tags={validDomains}
-                        onRemoveTag={removeDomain}
-                        onAdd={addDomain}
-                        value={domainInput}
-                        onChange={setDomainInput}
-                        placeholder={t(
-                          "authentication.allowedEmailDomains.placeholder"
-                        )}
-                      />
-                    </InputVertical>
-                  )}
+                  {/* The toggle and its field share one zero-gap group, with
+                      the space over the field inside the fold, so a closed
+                      fold adds no space. */}
+                  <Section gap={0} alignItems="stretch" height="fit">
+                    <ToggleRow
+                      title={t("authentication.emailDomains.title")}
+                      description={t("authentication.emailDomains.description")}
+                      checked={showDomains}
+                      onCheckedChange={(checked) => {
+                        if (checked) {
+                          setForceShowDomains(true);
+                        } else {
+                          setForceShowDomains(false);
+                          void saveSettings({ valid_email_domains: [] });
+                        }
+                      }}
+                    />
+                    <Fold open={showDomains}>
+                      <Section
+                        padding={[4, 0, 0, 0]}
+                        alignItems="stretch"
+                        height="fit"
+                      >
+                        <InputVertical
+                          title={t("authentication.allowedEmailDomains.title")}
+                          subDescription={t(
+                            "authentication.allowedEmailDomains.subDescription"
+                          )}
+                          withLabel
+                        >
+                          <InputTypeInTag
+                            tags={validDomains}
+                            onRemoveTag={removeDomain}
+                            onAdd={addDomain}
+                            value={domainInput}
+                            onChange={setDomainInput}
+                            placeholder={t(
+                              "authentication.allowedEmailDomains.placeholder"
+                            )}
+                          />
+                        </InputVertical>
+                      </Section>
+                    </Fold>
+                  </Section>
                 </>
               )}
 
-              {showPasswordLockdown && pinnedFields && (
+              {showPasswordLockdown && (
                 <ToggleRow
                   title={t("authentication.passwordLockdown.title")}
                   description={t("authentication.passwordLockdown.description")}
@@ -541,104 +555,116 @@ export default function SecurityHardeningPage() {
             </Section>
           </Card>
 
-          {/* Password policy (single-tenant only) */}
+          {/* Password policy (single-tenant only). It has no effect while
+              password login is off, so the card is disabled then. */}
           {!isMultiTenant && (
-            <Card border="solid" rounding={4}>
-              <Section>
-                <Content
-                  font="main-ui-action"
-                  title={t("passwordPolicy.section.title")}
-                  description={t("passwordPolicy.section.description")}
-                />
+            <Disabled
+              disabled={!draft.password_auth_enabled}
+              tooltip={t("passwordPolicy.offTooltip")}
+              tooltipSide="end"
+              tooltipAlign="follow"
+            >
+              <Card border="solid" rounding={4}>
+                <Section>
+                  <Content
+                    font="main-ui-action"
+                    title={t("passwordPolicy.section.title")}
+                    description={t("passwordPolicy.section.description")}
+                  />
 
-                <div className="flex w-full items-start gap-4">
-                  <div className="flex-1">
-                    <InputVertical
-                      title={t("passwordPolicy.minLength.title")}
-                      suffix={t("passwordPolicy.charactersSuffix.label")}
-                      withLabel
-                    >
-                      <InputNumber
-                        value={draft.password_min_length}
-                        onChange={(value) =>
-                          void saveSettings({ password_min_length: value })
-                        }
-                        min={1}
-                        max={1024}
-                        placeholder={t(
-                          "passwordPolicy.lengthInput.placeholder"
-                        )}
-                      />
-                    </InputVertical>
-                  </div>
-                  <div className="flex-1">
-                    <InputVertical
-                      title={t("passwordPolicy.maxLength.title")}
-                      suffix={t("passwordPolicy.charactersSuffix.label")}
-                      withLabel
-                    >
-                      <InputNumber
-                        value={draft.password_max_length}
-                        onChange={(value) =>
-                          void saveSettings({ password_max_length: value })
-                        }
-                        min={1}
-                        max={1024}
-                        placeholder={t(
-                          "passwordPolicy.lengthInput.placeholder"
-                        )}
-                      />
-                    </InputVertical>
-                  </div>
-                </div>
+                  <Section
+                    flexDirection="row"
+                    alignItems="start"
+                    height="fit"
+                    gap={1}
+                  >
+                    <div className="flex-1">
+                      <InputVertical
+                        title={t("passwordPolicy.minLength.title")}
+                        suffix={t("passwordPolicy.charactersSuffix.label")}
+                        withLabel
+                      >
+                        <InputNumber
+                          value={draft.password_min_length}
+                          onChange={(value) =>
+                            void saveSettings({ password_min_length: value })
+                          }
+                          min={1}
+                          max={1024}
+                          placeholder={t(
+                            "passwordPolicy.lengthInput.placeholder"
+                          )}
+                        />
+                      </InputVertical>
+                    </div>
+                    <div className="flex-1">
+                      <InputVertical
+                        title={t("passwordPolicy.maxLength.title")}
+                        suffix={t("passwordPolicy.charactersSuffix.label")}
+                        withLabel
+                      >
+                        <InputNumber
+                          value={draft.password_max_length}
+                          onChange={(value) =>
+                            void saveSettings({ password_max_length: value })
+                          }
+                          min={1}
+                          max={1024}
+                          placeholder={t(
+                            "passwordPolicy.lengthInput.placeholder"
+                          )}
+                        />
+                      </InputVertical>
+                    </div>
+                  </Section>
 
-                <ToggleRow
-                  title={t("passwordPolicy.requireUppercase.title")}
-                  checked={draft.password_require_uppercase}
-                  onCheckedChange={(checked) =>
-                    void saveSettings({ password_require_uppercase: checked })
-                  }
-                />
+                  <ToggleRow
+                    title={t("passwordPolicy.requireUppercase.title")}
+                    checked={draft.password_require_uppercase}
+                    onCheckedChange={(checked) =>
+                      void saveSettings({ password_require_uppercase: checked })
+                    }
+                  />
 
-                <ToggleRow
-                  title={t("passwordPolicy.requireLowercase.title")}
-                  checked={draft.password_require_lowercase}
-                  onCheckedChange={(checked) =>
-                    void saveSettings({ password_require_lowercase: checked })
-                  }
-                />
+                  <ToggleRow
+                    title={t("passwordPolicy.requireLowercase.title")}
+                    checked={draft.password_require_lowercase}
+                    onCheckedChange={(checked) =>
+                      void saveSettings({ password_require_lowercase: checked })
+                    }
+                  />
 
-                <ToggleRow
-                  title={t("passwordPolicy.requireNumber.title")}
-                  checked={draft.password_require_digit}
-                  onCheckedChange={(checked) =>
-                    void saveSettings({ password_require_digit: checked })
-                  }
-                />
+                  <ToggleRow
+                    title={t("passwordPolicy.requireNumber.title")}
+                    checked={draft.password_require_digit}
+                    onCheckedChange={(checked) =>
+                      void saveSettings({ password_require_digit: checked })
+                    }
+                  />
 
-                <ToggleRow
-                  title={t("passwordPolicy.requireSpecialChar.title")}
-                  description={markdown(
-                    // Kept as an argument: the literal contains `{}`, which ICU
-                    // would otherwise parse as a message argument.
-                    t("passwordPolicy.requireSpecialChar.description", {
-                      characters: SPECIAL_PASSWORD_CHARACTERS,
-                    })
-                  )}
-                  checked={draft.password_require_special_char}
-                  onCheckedChange={(checked) =>
-                    void saveSettings({
-                      password_require_special_char: checked,
-                    })
-                  }
-                />
-              </Section>
-            </Card>
+                  <ToggleRow
+                    title={t("passwordPolicy.requireSpecialChar.title")}
+                    description={markdown(
+                      // Kept as an argument: the literal contains `{}`, which ICU
+                      // would otherwise parse as a message argument.
+                      t("passwordPolicy.requireSpecialChar.description", {
+                        characters: SPECIAL_PASSWORD_CHARACTERS,
+                      })
+                    )}
+                    checked={draft.password_require_special_char}
+                    onCheckedChange={(checked) =>
+                      void saveSettings({
+                        password_require_special_char: checked,
+                      })
+                    }
+                  />
+                </Section>
+              </Card>
+            </Disabled>
           )}
 
-          {/* External JWT auth (single-tenant only). Absent while the
-              pinned state is unknown, editability must never fail open. */}
-          {!isMultiTenant && pinnedFields && (
+          {/* External JWT auth (single-tenant only). */}
+          {!isMultiTenant && (
             <Card border="solid" rounding={4}>
               <Section>
                 <Content

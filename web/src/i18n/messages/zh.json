@@ -7311,7 +7311,8 @@
         "section": {
           "description": "所有新密码的要求。仅适用于基本身份验证。",
           "title": "密码策略"
-        }
+        },
+        "offTooltip": "密码登录已关闭，因此密码策略不起作用。请开启密码登录后再修改。"
       },
       "toasts": {
         "securitySettingsUpdateFailed": "更新安全设置失败",

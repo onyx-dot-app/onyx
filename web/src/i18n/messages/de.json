@@ -7311,7 +7311,8 @@
         "section": {
           "description": "Anforderungen an alle neuen Passwörter. Gilt nur für die Basisauthentifizierung.",
           "title": "Passwortrichtlinie"
-        }
+        },
+        "offTooltip": "Die Passwortanmeldung ist deaktiviert, daher hat die Passwortrichtlinie keine Wirkung. Aktivieren Sie die Passwortanmeldung, um sie zu ändern."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "Die Sicherheitseinstellungen konnten nicht aktualisiert werden",

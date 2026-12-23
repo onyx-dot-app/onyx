@@ -7311,7 +7311,8 @@
         "section": {
           "description": "Requirements for all new passwords. Applies to basic auth only.",
           "title": "Password Policy"
-        }
+        },
+        "offTooltip": "Password login is off, so the password policy has no effect. Turn password login on to change it."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "Failed to update security settings",

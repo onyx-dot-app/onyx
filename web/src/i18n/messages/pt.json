@@ -7311,7 +7311,8 @@
         "section": {
           "description": "Requisitos para todas as novas senhas. Aplica-se somente à autenticação básica.",
           "title": "Política de senhas"
-        }
+        },
+        "offTooltip": "O login por senha está desativado, portanto a política de senhas não tem efeito. Ative o login por senha para alterá-la."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "Falha ao atualizar as configurações de segurança",

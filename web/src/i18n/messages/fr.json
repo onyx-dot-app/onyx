@@ -7311,7 +7311,8 @@
         "section": {
           "description": "Exigences pour tous les nouveaux mots de passe. S'applique uniquement à l'authentification de base.",
           "title": "Politique de mots de passe"
-        }
+        },
+        "offTooltip": "La connexion par mot de passe est désactivée, la politique de mot de passe n'a donc aucun effet. Activez-la pour la modifier."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "Échec de la mise à jour des paramètres de sécurité",

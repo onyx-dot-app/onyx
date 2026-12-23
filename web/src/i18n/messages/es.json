@@ -7311,7 +7311,8 @@
         "section": {
           "description": "Requisitos para todas las contraseñas nuevas. Solo se aplica a la autenticación básica.",
           "title": "Política de contraseñas"
-        }
+        },
+        "offTooltip": "El inicio de sesión con contraseña está desactivado, así que la política de contraseñas no tiene efecto. Actívalo para cambiarla."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "No se pudo actualizar la configuración de seguridad",

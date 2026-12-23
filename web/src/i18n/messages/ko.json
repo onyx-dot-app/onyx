@@ -7311,7 +7311,8 @@
         "section": {
           "description": "모든 새 비밀번호에 적용되는 요건입니다. 기본 인증에만 적용됩니다.",
           "title": "비밀번호 정책"
-        }
+        },
+        "offTooltip": "비밀번호 로그인이 꺼져 있어 비밀번호 정책이 적용되지 않습니다. 변경하려면 비밀번호 로그인을 켜세요."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "보안 설정을 업데이트하지 못했습니다",
