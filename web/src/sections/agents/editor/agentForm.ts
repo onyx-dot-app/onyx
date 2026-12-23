@@ -1,4 +1,5 @@
 import type { PersonaPatchRequest } from "@onyx-ai/shared/api";
+import type { FormikErrors } from "formik";
 import { useTranslations } from "next-intl";
 import * as Yup from "yup";
 import type { ValidSources } from "@/lib/connectors/types/source";
@@ -14,7 +15,10 @@ import {
   type AgentIntegrationDraft,
 } from "@/lib/agents/integrations";
 import type { AgentUpsertParameters, FullAgent } from "@/lib/agents/types";
-import type { AgentEditableTab } from "@/lib/customize/paths";
+import {
+  AGENT_EDITABLE_TABS,
+  type AgentEditableTab,
+} from "@/lib/customize/paths";
 import {
   IMAGE_GENERATION_TOOL_ID,
   OPEN_URL_TOOL_ID,
@@ -114,35 +118,14 @@ export function agentFormValues(
 
 export type AgentFormValues = ReturnType<typeof agentFormValues>;
 
-/** The fields that each form shows and saves. */
-const FORM_FIELDS = {
-  create: ["name", "description", "instructions"],
-  overview: ["description", "starter_messages"],
-  instructions: ["instructions", "reminders", "replace_base_system_prompt"],
-  knowledge: [
-    "enable_knowledge",
-    "document_set_ids",
-    "document_ids",
-    "hierarchy_node_ids",
-    "user_file_ids",
-    "selected_sources",
-  ],
-  tools: ["integrations"],
-  settings: [
-    "default_model_configuration_id",
-    "knowledge_cutoff_date",
-    "integrations",
-  ],
-} as const satisfies Record<
-  AgentEditableTab | "create",
-  readonly (keyof AgentFormValues)[]
->;
+/** The fields of the create form. */
+const CREATE_FIELDS = ["name", "description", "instructions"] as const;
 
-/** The validation of one form: only the fields that it shows, so a stored
- * value that the form cannot change never blocks its save. */
-export function useAgentFormSchema(form: AgentEditableTab | "create") {
+/** The validation of the agent's edit form, or of the short create form,
+ * which validates only the fields that it shows. */
+export function useAgentFormSchema(form: "agent" | "create") {
   const t = useTranslations("agents");
-  return Yup.object({
+  const schema = Yup.object({
     name: Yup.string().required(t("editor.validation.nameRequired")),
     description: Yup.string()
       .max(
@@ -183,7 +166,104 @@ export function useAgentFormSchema(form: AgentEditableTab | "create") {
       t("editor.argumentOverrides.invalid"),
       (drafts) => !drafts || !hasArgumentOverrideErrors(drafts)
     ),
-  }).pick(FORM_FIELDS[form]);
+  });
+  return form === "create" ? schema.pick(CREATE_FIELDS) : schema;
+}
+
+/** The part of the values that each tab shows, for its unsaved-changes dot.
+ * The Tools tab sets the integrations and their actions; the Settings tab
+ * sets their argument overrides. */
+const TAB_PARTS = {
+  overview: (values: AgentFormValues) => [
+    values.description,
+    values.starter_messages,
+  ],
+  instructions: (values: AgentFormValues) => [
+    values.instructions,
+    values.reminders,
+    values.replace_base_system_prompt,
+  ],
+  knowledge: (values: AgentFormValues) => [
+    values.enable_knowledge,
+    values.document_set_ids,
+    values.document_ids,
+    values.hierarchy_node_ids,
+    values.user_file_ids,
+  ],
+  tools: (values: AgentFormValues) => [
+    values.image_generation,
+    values.web_search,
+    values.open_url,
+    values.integrations.map((draft) => [
+      draft.integration_id,
+      draft.default,
+      draft.actions,
+    ]),
+  ],
+  settings: (values: AgentFormValues) => [
+    values.default_model_configuration_id,
+    values.knowledge_cutoff_date,
+    values.allow_delegation,
+    values.label_ids,
+    values.integrations.map((draft) => [
+      draft.integration_id,
+      draft.argument_overrides,
+    ]),
+  ],
+} satisfies Record<AgentEditableTab, (values: AgentFormValues) => unknown[]>;
+
+/** The tabs whose values differ from the values when the edit started. The
+ * values are plain data, so their JSON tells a change. */
+export function changedTabs(
+  values: AgentFormValues,
+  initial: AgentFormValues
+): Set<AgentEditableTab> {
+  return new Set(
+    AGENT_EDITABLE_TABS.filter(
+      (tab) =>
+        JSON.stringify(TAB_PARTS[tab](values)) !==
+        JSON.stringify(TAB_PARTS[tab](initial))
+    )
+  );
+}
+
+/** The tab that shows each field that can have an error. */
+const ERROR_TABS: Partial<Record<keyof AgentFormValues, AgentEditableTab>> = {
+  description: "overview",
+  starter_messages: "overview",
+  instructions: "instructions",
+  reminders: "instructions",
+  document_set_ids: "knowledge",
+  document_ids: "knowledge",
+  hierarchy_node_ids: "knowledge",
+  user_file_ids: "knowledge",
+  default_model_configuration_id: "settings",
+  knowledge_cutoff_date: "settings",
+  integrations: "settings",
+};
+
+/** The first tab, in page order, with a field that has an error, and the
+ * name of that field's input, such as `starter_messages.3` for a list. */
+export function firstError(
+  errors: FormikErrors<AgentFormValues>
+): { tab: AgentEditableTab; field: string } | null {
+  const fields = Object.keys(errors).flatMap((key) =>
+    isFormField(key) && ERROR_TABS[key] ? [key] : []
+  );
+  for (const tab of AGENT_EDITABLE_TABS) {
+    const field = fields.find((key) => ERROR_TABS[key] === tab);
+    if (!field) continue;
+    const error: unknown = errors[field];
+    const index = Array.isArray(error)
+      ? error.findIndex((item) => Boolean(item))
+      : -1;
+    return { tab, field: index >= 0 ? `${field}.${index}` : field };
+  }
+  return null;
+}
+
+function isFormField(key: string): key is keyof AgentFormValues {
+  return key in ERROR_TABS;
 }
 
 /** The filled conversation starters, or null for none. */
@@ -228,78 +308,60 @@ function integrationLinks(
 }
 
 /**
- * The fields that a tab's save sends: only those of the tab that changed, so
- * a save never writes back a field that the editor cannot read, such as a
- * model hidden from the viewer.
+ * The fields that a save sends: only those that changed since the edit
+ * started, on every tab, so a save never writes back a field that the editor
+ * cannot read, such as a model hidden from the viewer. One request saves them
+ * all, so they go live together.
  */
-export function tabPatch(
-  tab: AgentEditableTab,
+export function agentPatch(
   values: AgentFormValues,
   initial: AgentFormValues,
   tools: BuiltInTools,
   vectorDbEnabled: boolean
 ): PersonaPatchRequest {
   const patch: PersonaPatchRequest = {};
-  // The values are plain data (strings, numbers, dates and arrays of them),
-  // so their JSON tells a change.
   const changed = (...keys: (keyof AgentFormValues)[]) =>
     keys.some(
       (key) => JSON.stringify(values[key]) !== JSON.stringify(initial[key])
     );
+  if (changed("description")) patch.description = values.description;
+  if (changed("starter_messages"))
+    patch.starter_messages = starterMessagesOf(values);
+  if (changed("instructions")) patch.system_prompt = values.instructions;
+  if (changed("reminders")) patch.task_prompt = values.reminders;
+  if (changed("replace_base_system_prompt"))
+    patch.replace_base_system_prompt = values.replace_base_system_prompt;
+  // Knowledge off keeps nothing attached, as the switch says.
+  const on = values.enable_knowledge;
+  if (changed("enable_knowledge", "document_set_ids"))
+    patch.document_set_ids = on ? values.document_set_ids : [];
+  if (changed("enable_knowledge", "user_file_ids"))
+    patch.user_file_ids = on ? values.user_file_ids : [];
+  if (changed("enable_knowledge", "hierarchy_node_ids"))
+    patch.hierarchy_node_ids = on ? values.hierarchy_node_ids : [];
+  if (changed("enable_knowledge", "document_ids"))
+    patch.document_ids = on ? values.document_ids : [];
   const toolIds = builtInToolIds(values, tools, vectorDbEnabled);
-  const toolsChanged =
-    toolIds.join() !== builtInToolIds(initial, tools, vectorDbEnabled).join();
-  switch (tab) {
-    case "overview":
-      if (changed("description")) {
-        patch.description = values.description;
-        // Onyx calls an agent by its description, so an agent without one
-        // cannot be called.
-        if (values.description.trim() === "" && initial.allow_delegation)
-          patch.allow_delegation = false;
-      }
-      if (changed("starter_messages"))
-        patch.starter_messages = starterMessagesOf(values);
-      break;
-    case "instructions":
-      if (changed("instructions")) patch.system_prompt = values.instructions;
-      if (changed("reminders")) patch.task_prompt = values.reminders;
-      if (changed("replace_base_system_prompt"))
-        patch.replace_base_system_prompt = values.replace_base_system_prompt;
-      break;
-    case "knowledge": {
-      // Knowledge off keeps nothing attached, as the switch says.
-      const on = values.enable_knowledge;
-      if (changed("enable_knowledge", "document_set_ids"))
-        patch.document_set_ids = on ? values.document_set_ids : [];
-      if (changed("enable_knowledge", "user_file_ids"))
-        patch.user_file_ids = on ? values.user_file_ids : [];
-      if (changed("enable_knowledge", "hierarchy_node_ids"))
-        patch.hierarchy_node_ids = on ? values.hierarchy_node_ids : [];
-      if (changed("enable_knowledge", "document_ids"))
-        patch.document_ids = on ? values.document_ids : [];
-      if (toolsChanged) patch.tool_ids = toolIds;
-      break;
-    }
-    case "tools":
-      if (toolsChanged) patch.tool_ids = toolIds;
-      if (changed("integrations"))
-        patch.integrations = integrationLinks(values);
-      break;
-    case "settings":
-      if (changed("default_model_configuration_id"))
-        patch.default_model_configuration_id =
-          values.default_model_configuration_id;
-      if (changed("knowledge_cutoff_date"))
-        patch.search_start_date =
-          values.knowledge_cutoff_date?.toISOString() ?? null;
-      if (changed("allow_delegation"))
-        patch.allow_delegation = values.allow_delegation;
-      if (changed("integrations"))
-        patch.integrations = integrationLinks(values);
-      if (changed("label_ids")) patch.label_ids = values.label_ids;
-      break;
-  }
+  if (toolIds.join() !== builtInToolIds(initial, tools, vectorDbEnabled).join())
+    patch.tool_ids = toolIds;
+  if (changed("integrations")) patch.integrations = integrationLinks(values);
+  if (changed("default_model_configuration_id"))
+    patch.default_model_configuration_id =
+      values.default_model_configuration_id;
+  if (changed("knowledge_cutoff_date"))
+    patch.search_start_date =
+      values.knowledge_cutoff_date?.toISOString() ?? null;
+  if (changed("allow_delegation"))
+    patch.allow_delegation = values.allow_delegation;
+  // Onyx calls an agent by its description, so emptying it turns calls off,
+  // unless the user set that switch too.
+  else if (
+    changed("description") &&
+    values.description.trim() === "" &&
+    initial.allow_delegation
+  )
+    patch.allow_delegation = false;
+  if (changed("label_ids")) patch.label_ids = values.label_ids;
   return patch;
 }
 

@@ -11041,11 +11041,12 @@
       "edit": {
         "cancel": "Cancelar",
         "save": "Guardar",
-        "saving": "Guardando…",
         "saved": "Agente guardado.",
         "failed": "No se pudo guardar el agente: {detail}",
         "uploading": "Espere a que terminen de subirse los archivos.",
-        "reloadFailed": "La página no se recargó. Recárguela para ver los cambios guardados."
+        "reloadFailed": "La página no se recargó. Recárguela para ver los cambios guardados.",
+        "unsaved": "Cambios sin guardar",
+        "invalid": "Corrija los campos marcados y luego guarde."
       },
       "on": "Activado",
       "off": "Desactivado",

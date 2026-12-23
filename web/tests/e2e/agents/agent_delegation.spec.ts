@@ -23,19 +23,19 @@ test("the delegation switch needs a description and keeps its value after save",
 
     await editor.editTab(agentId, "Overview");
     await editor.descriptionInput.fill("Checks facts in research drafts.");
-    await editor.saveTab("Overview");
+    await editor.save();
 
     await editor.editTab(agentId, "Settings");
     await expect(editor.allowDelegationSwitch).toBeEnabled();
     await editor.enableDelegation();
-    await editor.saveTab("Settings");
+    await editor.save();
     await editor.editTab(agentId, "Settings");
     await expect(editor.allowDelegationSwitch).toBeChecked();
 
     // A save that clears the description turns the switch off.
     await editor.editTab(agentId, "Overview");
     await editor.clearDescription();
-    await editor.saveTab("Overview");
+    await editor.save();
     await editor.editTab(agentId, "Settings");
     await expect(editor.allowDelegationSwitch).not.toBeChecked();
     await expect(editor.allowDelegationSwitch).toBeDisabled();

@@ -238,7 +238,7 @@ test.describe("User File Attachment to Assistant", () => {
     // Verify file appears in the UI (use first() since file may appear in multiple places)
     const fileText = page.getByText(testFileName).first();
     await expect(fileText).toBeVisible();
-    await editor.saveTab("Knowledge");
+    await editor.save();
 
     console.log(
       `[test] Saved the files of assistant ${agentName} (ID ${agentId}), now verifying file persistence...`
@@ -311,7 +311,7 @@ test.describe("User File Attachment to Assistant", () => {
     await uploadTestFile(page, testFileName2, testFileContent);
 
     // uploadTestFile also attaches each file. A click on a row would detach it.
-    await editor.saveTab("Knowledge");
+    await editor.save();
 
     await editor.editTab(agentId, "Knowledge");
     await page.waitForLoadState("networkidle");

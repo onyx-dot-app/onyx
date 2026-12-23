@@ -11041,11 +11041,12 @@
       "edit": {
         "cancel": "Abbrechen",
         "save": "Speichern",
-        "saving": "Wird gespeichert…",
         "saved": "Agent gespeichert.",
         "failed": "Der Agent konnte nicht gespeichert werden: {detail}",
         "uploading": "Warten Sie, bis die Dateien hochgeladen sind.",
-        "reloadFailed": "Die Seite wurde nicht neu geladen. Laden Sie sie neu, um die gespeicherten Änderungen zu sehen."
+        "reloadFailed": "Die Seite wurde nicht neu geladen. Laden Sie sie neu, um die gespeicherten Änderungen zu sehen.",
+        "unsaved": "Nicht gespeicherte Änderungen",
+        "invalid": "Korrigieren Sie die markierten Felder und speichern Sie dann."
       },
       "on": "An",
       "off": "Aus",

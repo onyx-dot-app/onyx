@@ -119,7 +119,7 @@ test.describe("Agent integration action settings", () => {
     );
     await editor.expectSettingNotOffered(ARCHIVE_ACTION, "Allow");
     await editor.setActionSetting(DELETE_ACTION, "Blocked");
-    await editor.saveTab("Tools");
+    await editor.save();
 
     const client = new OnyxApiClient(page.request);
     const agent = await client.getAssistant(agentId);

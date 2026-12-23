@@ -50,16 +50,16 @@ export function agentPageTabHref(
   return tab === "overview" ? path : `${path}?tab=${tab}`;
 }
 
-/** An agent's page with the editor of a tab open. */
+/** An agent's page in edit mode, on a tab. */
 export function agentEditHref(
   agentId: number,
   panel: CustomizePanel,
-  tab: AgentEditableTab = "overview"
-): `${ReturnType<typeof agentPageHref>}?tab=${AgentEditableTab}&edit=1` {
+  tab: AgentPageTab = "overview"
+): `${ReturnType<typeof agentPageHref>}?tab=${AgentPageTab}&edit=1` {
   return `${agentPageHref(agentId, panel)}?tab=${tab}&edit=1`;
 }
 
-/** The tabs of an agent's page that an editor changes in place. */
+/** The tabs of an agent's page that edit mode changes. */
 export const AGENT_EDITABLE_TABS = [
   "overview",
   "instructions",

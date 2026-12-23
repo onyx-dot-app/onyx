@@ -113,30 +113,36 @@ and per-agent usage stats.
   page has Unlist instead and no Enable). An editor clicks the avatar to pick
   a new one (`web/src/sections/agents/AgentAvatarPicker.tsx`), which saves at
   once through its own route `PATCH /persona/{id}/avatar`.
-- **Tabs edited in place.** Overview, Instructions, Knowledge, Tools and
-  Settings each show facts (`web/src/sections/agents/AgentTabViews.tsx`); the
-  Overview stacks the description and facts cards (`DetailOverview stacked`).
-  The header's gear opens the shown tab's form in place (`?tab=<tab>&edit=1`,
-  `sections/agents/editor/AgentTabForm.tsx`); a tab has no Edit of its own.
-  The fields are `sections/agents/editor/AgentFields.tsx`;
-  `useUnsavedChangesGuard` asks before a tab change, a leave, or browser
-  Back and Forward (`guardHistoryMoves` in `@opal/navigation`). A form
-  validates only its own fields and compares against the values when the
-  edit started. Save sends only the tab's changed fields
-  (`sections/agents/editor/agentForm.ts:tabPatch`) to
+- **One edit mode.** Overview, Instructions, Knowledge, Tools and Settings
+  each show facts (`web/src/sections/agents/AgentTabViews.tsx`); the Overview
+  stacks the description and facts cards (`DetailOverview stacked`). The
+  header's gear opens edit mode on the shown tab (`?tab=<tab>&edit=1`, also
+  on Activity, which stays read-only): one Formik for the whole page
+  (`sections/agents/editor/AgentEditor.tsx`), every tab's fields
+  (`sections/agents/editor/AgentFields.tsx`) kept mounted, so a tab change
+  keeps values, errors, uploads and warnings and asks nothing. The header then
+  has only Cancel and Save; a tab with changes has a dot
+  (`changedTabs` in `sections/agents/editor/agentForm.ts`). Save validates every tab and shows the first
+  tab with an error (`firstError`), then sends one
   `PATCH /persona/{id}/fields` (`PersonaPatchRequest`; only the model and the
-  cutoff take null), which fills every unsent field from the stored agent and
-  runs the whole-agent save. A save keeps stored built-in tools that no switch
-  shows, and the server checks only the tools a save adds
-  (`upsert_persona`). A whole-agent
+  cutoff take null) with the changed fields of all tabs (`agentPatch`),
+  against the values when edit mode opened. The route fills every unsent
+  field from the stored agent and runs the whole-agent save in one
+  transaction, so a failed part saves nothing; the draft stays open.
+  `useUnsavedChangesGuard` asks on Cancel with changes and before a leave,
+  also browser Back and Forward (`guardHistoryMoves` in `@opal/navigation`).
+  The name and the avatar save at once from the header, also in edit mode. A
+  save keeps stored built-in tools that no switch shows, and the server checks
+  only the tools a save adds (`upsert_persona`). A whole-agent
   `PATCH /persona/{id}` from the page would clear fields the viewer cannot read,
   such as a model they cannot use, so the page never sends one.
 - **Create.** `/new` of both panels is a short page
   (`web/src/sections/agents/CreateAgentPage.tsx`: name, description,
   instructions, with a local draft; a draft of the old editor keeps its other
-  fields through `createRequest` in `sections/agents/editor/agentForm.ts`) that opens the agent's page. An
-  id that is not a number shows not found. The old
-  `/<id>/edit` URLs, and `/app/agents/edit/<id>`, open the Overview editor
+  fields through `createRequest` in `sections/agents/editor/agentForm.ts`)
+  that opens the agent's page. An id that is not a number shows not found. The
+  old
+  `/<id>/edit` URLs, and `/app/agents/edit/<id>`, open edit mode on Overview
   (`sections/agents/AgentEditRedirect.tsx`, `next.config.js`).
 - **Activity tab.** The agent page shows an Activity tab
   (`web/src/sections/agents/AgentStats.tsx`: daily messages and unique users

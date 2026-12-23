@@ -1,0 +1,175 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
+import { Formik, setNestedObjectValues, useFormikContext } from "formik";
+import { toast } from "@opal/layouts";
+import { patchAgent } from "@/lib/agents/svc";
+import type { FullAgent } from "@/lib/agents/types";
+import type { AgentEditableTab } from "@/lib/customize/paths";
+import { useSettings } from "@/lib/settings/hooks";
+import {
+  agentFormValues,
+  agentPatch,
+  changedTabs,
+  firstError,
+  useAgentFormSchema,
+  type AgentFormValues,
+  type BuiltInTools,
+} from "@/sections/agents/editor/agentForm";
+import {
+  FormWarningsEffect,
+  useFileStatus,
+} from "@/sections/agents/editor/AgentFields";
+
+/** What the page shows of the draft: the tabs with changes, and Save and
+ * Cancel for its header. */
+export interface AgentDraft {
+  /** The tabs whose values differ from the stored agent. */
+  changed: Set<AgentEditableTab>;
+  dirty: boolean;
+  saving: boolean;
+  save: () => void;
+  cancel: () => void;
+}
+
+export interface AgentEditorProps {
+  agent: FullAgent;
+  tools: BuiltInTools;
+  /** Shows a tab, such as the first tab with an error. */
+  showTab: (tab: AgentEditableTab) => void;
+  /** Ends edit mode, if the user is still on the page; a save can end
+   * after the user left it. */
+  close: () => void;
+  /** Runs `leave` now, or after the user confirms losing unsaved changes. */
+  confirmLeave: (leave: () => void) => void;
+  /** Tells the page whether there are unsaved changes, for its leave guard. */
+  onDirtyChange: (dirty: boolean) => void;
+  /** Reloads the agent after a save; false when the reload failed. */
+  onSaved: () => Promise<boolean>;
+  /** The page, with the draft's Save, Cancel and changed tabs. */
+  children: (draft: AgentDraft) => ReactNode;
+}
+
+/**
+ * Edit mode of an agent's page: one form for every tab, so values, errors,
+ * uploads and warnings stay when the user changes tabs. Save sends the fields
+ * that changed on all tabs in one request, so they go live together.
+ */
+export default function AgentEditor(props: AgentEditorProps) {
+  const schema = useAgentFormSchema("agent");
+  // The values when the edit started. A reload of the agent while the form
+  // is open does not change them, so a save sends only what the user changed.
+  const [initial] = useState(() => agentFormValues(props.agent, props.tools));
+  return (
+    <Formik
+      initialValues={initial}
+      validationSchema={schema}
+      // Save validates and sends the request itself (`AgentDraftState`).
+      onSubmit={() => undefined}
+      validateOnMount
+      initialStatus={{ warnings: {} }}
+    >
+      <AgentDraftState {...props} initial={initial} />
+    </Formik>
+  );
+}
+
+/** Moves focus to the field once its tab shows. */
+function focusField(field: string): void {
+  // Two frames: the URL changes the tab first, then the tab shows.
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      const panel = document.querySelector(
+        '[role="tabpanel"][data-state="active"]'
+      );
+      const target =
+        panel?.querySelector<HTMLElement>(`[name="${field}"]`) ??
+        panel?.querySelector<HTMLElement>('[aria-invalid="true"]') ??
+        null;
+      target?.focus();
+    })
+  );
+}
+
+function AgentDraftState({
+  agent,
+  tools,
+  showTab,
+  close,
+  confirmLeave,
+  onDirtyChange,
+  onSaved,
+  children,
+  initial,
+}: AgentEditorProps & { initial: AgentFormValues }) {
+  const t = useTranslations("agents.page.edit");
+  const { vectorDbEnabled } = useSettings();
+  const { values, dirty, validateForm, setTouched } =
+    useFormikContext<AgentFormValues>();
+  const { uploading } = useFileStatus(values.user_file_ids);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    onDirtyChange(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
+
+  async function save(): Promise<void> {
+    if (saving) return;
+    if (uploading) {
+      toast.warning(t("uploading"));
+      return;
+    }
+    const errors = await validateForm();
+    if (Object.keys(errors).length > 0) {
+      // Every error shows, and the user goes to the first one.
+      await setTouched(setNestedObjectValues(errors, true), false);
+      const first = firstError(errors);
+      if (first) {
+        showTab(first.tab);
+        focusField(first.field);
+      } else {
+        toast.error(t("invalid"));
+      }
+      return;
+    }
+    const patch = agentPatch(values, initial, tools, vectorDbEnabled);
+    if (Object.keys(patch).length === 0) {
+      close();
+      return;
+    }
+    setSaving(true);
+    try {
+      await patchAgent(agent.id, patch);
+    } catch (error) {
+      // Edit mode stays open with the draft, so the user can try again.
+      toast.error(
+        t("failed", {
+          detail: error instanceof Error ? error.message : String(error),
+        })
+      );
+      setSaving(false);
+      return;
+    }
+    const reloaded = await onSaved();
+    toast.success(t("saved"));
+    if (!reloaded) toast.warning(t("reloadFailed"));
+    setSaving(false);
+    // Edit mode closes, so its unsaved state goes with it.
+    onDirtyChange(false);
+    close();
+  }
+
+  return (
+    <>
+      <FormWarningsEffect />
+      {children({
+        changed: changedTabs(values, initial),
+        dirty,
+        saving,
+        save: () => void save(),
+        cancel: () => confirmLeave(close),
+      })}
+    </>
+  );
+}

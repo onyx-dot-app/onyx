@@ -23,8 +23,8 @@ import type { FullAgent } from "@/lib/agents/types";
 import { checkUserOwnsAgent } from "@/lib/agents/utils";
 import {
   agentEditHref,
+  agentPageHref,
   agentPageTabHref,
-  isAgentEditableTab,
   parseAgentPageTab,
   type AgentEditableTab,
   type AgentPageTab,
@@ -58,10 +58,13 @@ import {
   SettingsFields,
   ToolsFields,
 } from "@/sections/agents/editor/AgentFields";
-import AgentTabForm from "@/sections/agents/editor/AgentTabForm";
+import AgentEditor, {
+  type AgentDraft,
+} from "@/sections/agents/editor/AgentEditor";
 import { useBuiltInTools } from "@/sections/agents/editor/agentForm";
 import { useAdminAgentMenu } from "@/sections/agents/useAdminAgentMenu";
 import CustomizePanel, {
+  type DetailHeader,
   type DetailTab,
 } from "@/sections/customize/CustomizePanel";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
@@ -151,6 +154,7 @@ function AgentPanel({
 }) {
   const t = useTranslations("agents");
   const tabCopy = useTranslations("agents.page.tabs");
+  const editCopy = useTranslations("agents.page.edit");
   const skillPage = useTranslations("customize.skillPage");
   const headerCopy = useTranslations("customize.detail.header");
   const catalogCopy = useTranslations("customize.catalog");
@@ -185,15 +189,13 @@ function AgentPanel({
   const canDelete = can(agent, "delete");
   const showActivity = enterpriseTier && can(agent, "view_stats");
   const requested = parseAgentPageTab(searchParams.get("tab"));
-  const editing =
-    canEdit &&
-    searchParams.get("edit") === "1" &&
-    isAgentEditableTab(requested);
+  // Edit mode covers every tab; the URL keeps it across a reload.
+  const editing = canEdit && searchParams.get("edit") === "1";
   const unsaved = useUnsavedChangesGuard({ isDirty: editing && dirty });
 
   function go(tab: AgentPageTab, edit: boolean): void {
     navigation.go(
-      edit && isAgentEditableTab(tab)
+      edit
         ? agentEditHref(agent.id, from, tab)
         : agentPageTabHref(agent.id, from, tab),
       { replace: true, scroll: false }
@@ -229,38 +231,6 @@ function AgentPanel({
     navigation.go(listPath, { replace: true });
   }
 
-  function editable(
-    tab: AgentEditableTab,
-    label: string,
-    view: React.ReactNode,
-    fields: React.ReactNode,
-    marker?: string
-  ): DetailTab<AgentPageTab> {
-    return {
-      value: tab,
-      label,
-      marker,
-      content: (
-        <AgentTabForm
-          agent={agent}
-          tab={tab}
-          label={label}
-          tools={tools}
-          editing={editing && requested === tab}
-          onEditingChange={(next) => go(tab, next)}
-          onDirtyChange={setDirty}
-          confirmLeave={unsaved.requestLeave}
-          onSaved={async () => {
-            const [reloaded] = await Promise.all([refresh(), refreshAgents()]);
-            return reloaded;
-          }}
-          view={view}
-          fields={fields}
-        />
-      ),
-    };
-  }
-
   // An agent gives no access: a chat runs without an integration the viewer
   // cannot use.
   const integrations = agent.integrations ?? [];
@@ -281,179 +251,239 @@ function AgentPanel({
     : [];
   const knowledge = knowledgeCount(agent);
   const toolCount = toolsCount(agent, tools);
-  // The switches start from the built-in tools, so the tabs wait for them.
-  const tabs: DetailTab<AgentPageTab>[] | null = toolsLoading
-    ? null
-    : [
-        editable(
-          "overview",
-          tabCopy("overview"),
-          <DetailOverview
-            stacked
-            description={{ text: agent.description }}
-            facts={overviewFacts(
-              agent,
-              placement ? sourceText(placement.source) : owner,
-              unusable
-            )}
-          />,
-          <OverviewFields />
-        ),
-        editable(
-          "instructions",
-          tabCopy("instructions"),
-          <InstructionsView agent={agent} />,
-          <InstructionsFields />
-        ),
-        editable(
-          "knowledge",
-          knowledge > 0
-            ? tabCopy("knowledgeCount", { count: knowledge })
-            : tabCopy("knowledge"),
-          <KnowledgeView agent={agent} tools={tools} />,
-          <KnowledgeFields agent={agent} />
-        ),
-        editable(
-          "tools",
-          toolCount > 0
-            ? tabCopy("toolsCount", { count: toolCount })
-            : tabCopy("tools"),
-          <ToolsView agent={agent} tools={tools} />,
-          <ToolsFields tools={tools} />
-        ),
-        editable(
-          "settings",
-          tabCopy("settings"),
-          <SettingsView
-            agent={agent}
-            onChanged={async () => {
-              await refresh();
-            }}
-          />,
-          <SettingsFields agent={agent} />
-        ),
-        ...(showActivity
-          ? [
-              {
-                value: "activity" as const,
-                label: tabCopy("activity"),
-                content: <AgentStats agentId={agent.id} />,
-              },
-            ]
-          : []),
-      ];
 
-  return (
-    <CustomizePanel
-      trail={[crumb]}
-      avatar={<HeaderAvatar agent={agent} editable={canEdit} />}
-      title={agent.name}
-      description={owner}
-      onTitleSave={
-        canEdit
-          ? async (name) => {
-              const trimmed = name.trim();
-              if (!trimmed) return t("editor.validation.nameRequired");
-              try {
-                await patchAgent(agent.id, { name: trimmed });
-              } catch (error) {
-                return error instanceof Error ? error.message : String(error);
+  /** The tabs, with their views, or their fields in edit mode. In edit mode
+   * every tab stays mounted, so its fields keep their state. */
+  function tabs(draft: AgentDraft | null): DetailTab<AgentPageTab>[] | null {
+    // The switches start from the built-in tools, so the tabs wait for them.
+    if (toolsLoading) return null;
+    function editable(
+      tab: AgentEditableTab,
+      label: string,
+      view: React.ReactNode,
+      fields: React.ReactNode
+    ): DetailTab<AgentPageTab> {
+      return {
+        value: tab,
+        label,
+        marker: draft?.changed.has(tab) ? editCopy("unsaved") : undefined,
+        keepMounted: !!draft,
+        content: draft ? (
+          <Section gap={2} alignItems="stretch" height="auto">
+            {fields}
+          </Section>
+        ) : (
+          view
+        ),
+      };
+    }
+    return [
+      editable(
+        "overview",
+        tabCopy("overview"),
+        <DetailOverview
+          stacked
+          description={{ text: agent.description }}
+          facts={overviewFacts(
+            agent,
+            placement ? sourceText(placement.source) : owner,
+            unusable
+          )}
+        />,
+        <OverviewFields />
+      ),
+      editable(
+        "instructions",
+        tabCopy("instructions"),
+        <InstructionsView agent={agent} />,
+        <InstructionsFields />
+      ),
+      editable(
+        "knowledge",
+        knowledge > 0
+          ? tabCopy("knowledgeCount", { count: knowledge })
+          : tabCopy("knowledge"),
+        <KnowledgeView agent={agent} tools={tools} />,
+        <KnowledgeFields agent={agent} />
+      ),
+      editable(
+        "tools",
+        toolCount > 0
+          ? tabCopy("toolsCount", { count: toolCount })
+          : tabCopy("tools"),
+        <ToolsView agent={agent} tools={tools} />,
+        <ToolsFields tools={tools} />
+      ),
+      editable(
+        "settings",
+        tabCopy("settings"),
+        <SettingsView
+          agent={agent}
+          onChanged={async () => {
+            await refresh();
+          }}
+        />,
+        <SettingsFields agent={agent} />
+      ),
+      ...(showActivity
+        ? [
+            {
+              value: "activity" as const,
+              label: tabCopy("activity"),
+              content: <AgentStats agentId={agent.id} />,
+            },
+          ]
+        : []),
+    ];
+  }
+
+  /** The header in view mode. */
+  const viewHeader: DetailHeader = {
+    edit: canEdit
+      ? {
+          label: headerCopy("edit", { kind: "agent" }),
+          onClick: () => go(requested, true),
+        }
+      : undefined,
+    remove: canDelete
+      ? {
+          label: headerCopy("delete", { kind: "agent" }),
+          onClick: () => setDeleting(true),
+        }
+      : undefined,
+    secondary: actions.share
+      ? {
+          label: t("card.share.tooltip"),
+          icon: SvgShare,
+          onClick: actions.share,
+        }
+      : undefined,
+    // The admin page manages the agent for the organization, so it has no
+    // personal add or disable. A Required agent cannot be turned off; its
+    // badge says so.
+    primary:
+      admin || actions.required
+        ? undefined
+        : actions.enable
+          ? { on: false, onClick: actions.enable, pending: actions.pending }
+          : actions.turnOff
+            ? { on: true, onClick: actions.turnOff, pending: actions.pending }
+            : undefined,
+    tryInChat: { onClick: actions.startChat },
+    overflow: {
+      label: catalogCopy("state.menuLabel", { name: agent.name }),
+      items: (admin ? [adminMenu.visibility(agent)] : [actions.pin]).filter(
+        (item) => item !== null
+      ),
+    },
+  };
+
+  /** In edit mode the header has only Cancel and Save: the other actions
+   * would leave the page, change the agent beside the draft, or delete it. */
+  function editHeader(draft: AgentDraft): DetailHeader {
+    return {
+      secondary: {
+        label: editCopy("cancel"),
+        onClick: draft.cancel,
+        disabled: draft.saving,
+      },
+      primary: {
+        label: editCopy("save"),
+        onClick: draft.save,
+        pending: draft.saving,
+      },
+    };
+  }
+
+  function panel(draft: AgentDraft | null) {
+    return (
+      <CustomizePanel
+        trail={[crumb]}
+        avatar={<HeaderAvatar agent={agent} editable={canEdit} />}
+        title={agent.name}
+        description={owner}
+        // The name and the avatar save at once, also in edit mode: the draft
+        // has neither.
+        onTitleSave={
+          canEdit
+            ? async (name) => {
+                const trimmed = name.trim();
+                if (!trimmed) return t("editor.validation.nameRequired");
+                try {
+                  await patchAgent(agent.id, { name: trimmed });
+                } catch (error) {
+                  return error instanceof Error ? error.message : String(error);
+                }
+                await Promise.all([refresh(), refreshAgents()]);
+                return null;
               }
-              await Promise.all([refresh(), refreshAgents()]);
-              return null;
+            : undefined
+        }
+        badge={
+          actions.required
+            ? { title: catalogCopy("state.required"), color: "info" }
+            : undefined
+        }
+        canLeave={() => !(editing && dirty)}
+        loading={false}
+        error={false}
+        tabs={tabs(draft)}
+        tab={requested}
+        // A tab change keeps edit mode and the draft.
+        onTabChange={(next) => go(next, !!draft)}
+        header={draft ? editHeader(draft) : viewHeader}
+      >
+        <UnsavedChangesModal
+          open={unsaved.confirmationOpen}
+          onCancel={unsaved.cancelLeave}
+          onDiscard={unsaved.discardAndLeave}
+        />
+        {deleting && (
+          <ConfirmationModalLayout
+            icon={SvgTrash}
+            title={t("editor.deleteModal.title")}
+            submit={
+              <Button variant="danger" onClick={() => void remove()}>
+                {t("editor.delete.button.label")}
+              </Button>
             }
-          : undefined
-      }
-      badge={
-        actions.required
-          ? { title: catalogCopy("state.required"), color: "info" }
-          : undefined
-      }
-      canLeave={() => !(editing && dirty)}
-      loading={false}
-      error={false}
-      tabs={tabs}
-      tab={requested}
-      onTabChange={(next) => unsaved.requestLeave(() => go(next, false))}
-      header={{
-        edit: canEdit
-          ? {
-              label: headerCopy("edit", { kind: "agent" }),
-              onClick: () =>
-                go(
-                  isAgentEditableTab(requested) ? requested : "overview",
-                  true
-                ),
-            }
-          : undefined,
-        remove: canDelete
-          ? {
-              label: headerCopy("delete", { kind: "agent" }),
-              onClick: () => setDeleting(true),
-            }
-          : undefined,
-        secondary: actions.share
-          ? {
-              label: t("card.share.tooltip"),
-              icon: SvgShare,
-              onClick: actions.share,
-            }
-          : undefined,
-        // The admin page manages the agent for the organization, so it has
-        // no personal add or disable. A Required agent cannot be turned off;
-        // its badge says so.
-        primary:
-          admin || actions.required
-            ? undefined
-            : actions.enable
-              ? { on: false, onClick: actions.enable, pending: actions.pending }
-              : actions.turnOff
-                ? {
-                    on: true,
-                    onClick: actions.turnOff,
-                    pending: actions.pending,
-                  }
-                : undefined,
-        tryInChat: {
-          onClick: () => unsaved.requestLeave(actions.startChat),
-        },
-        overflow: {
-          label: catalogCopy("state.menuLabel", { name: agent.name }),
-          items: (admin ? [adminMenu.visibility(agent)] : [actions.pin]).filter(
-            (item) => item !== null
-          ),
-        },
+            onClose={() => setDeleting(false)}
+          >
+            <Section alignItems="start" gap={2}>
+              <Text as="p" color="text-05">
+                {t("editor.deleteModal.body.warning")}
+              </Text>
+              <Text as="p" color="text-05">
+                {t("editor.deleteModal.body.confirm")}
+              </Text>
+            </Section>
+          </ConfirmationModalLayout>
+        )}
+        {actions.modal}
+        {admin && adminMenu.modals}
+      </CustomizePanel>
+    );
+  }
+
+  if (!editing || toolsLoading) return panel(null);
+  return (
+    <AgentEditor
+      agent={agent}
+      tools={tools}
+      showTab={(tab) => go(tab, true)}
+      close={() => {
+        if (window.location.pathname === agentPageHref(agent.id, from))
+          go(requested, false);
+      }}
+      confirmLeave={unsaved.requestLeave}
+      onDirtyChange={setDirty}
+      onSaved={async () => {
+        const [reloaded] = await Promise.all([refresh(), refreshAgents()]);
+        return reloaded;
       }}
     >
-      <UnsavedChangesModal
-        open={unsaved.confirmationOpen}
-        onCancel={unsaved.cancelLeave}
-        onDiscard={unsaved.discardAndLeave}
-      />
-      {deleting && (
-        <ConfirmationModalLayout
-          icon={SvgTrash}
-          title={t("editor.deleteModal.title")}
-          submit={
-            <Button variant="danger" onClick={() => void remove()}>
-              {t("editor.delete.button.label")}
-            </Button>
-          }
-          onClose={() => setDeleting(false)}
-        >
-          <Section alignItems="start" gap={2}>
-            <Text as="p" color="text-05">
-              {t("editor.deleteModal.body.warning")}
-            </Text>
-            <Text as="p" color="text-05">
-              {t("editor.deleteModal.body.confirm")}
-            </Text>
-          </Section>
-        </ConfirmationModalLayout>
-      )}
-      {actions.modal}
-      {admin && adminMenu.modals}
-    </CustomizePanel>
+      {panel}
+    </AgentEditor>
   );
 }
 

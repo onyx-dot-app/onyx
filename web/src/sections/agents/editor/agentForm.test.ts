@@ -1,7 +1,8 @@
 import {
   agentFormValues,
   createRequest,
-  tabPatch,
+  agentPatch,
+  changedTabs,
 } from "@/sections/agents/editor/agentForm";
 
 // The catalog lists no tool, so no switch shows: search is unavailable now,
@@ -16,8 +17,7 @@ const stored = {
 };
 
 test("Knowledge off removes an unavailable search tool and keeps the others", () => {
-  const patch = tabPatch(
-    "knowledge",
+  const patch = agentPatch(
     { ...stored, enable_knowledge: false },
     stored,
     {},
@@ -27,9 +27,8 @@ test("Knowledge off removes an unavailable search tool and keeps the others", ()
   expect(patch.tool_ids).toEqual([9]);
 });
 
-test("a Knowledge save that keeps Knowledge on sends no tools", () => {
-  const patch = tabPatch(
-    "knowledge",
+test("a save that keeps Knowledge on sends no tools", () => {
+  const patch = agentPatch(
     { ...stored, document_set_ids: [3] },
     stored,
     {},
@@ -57,4 +56,36 @@ test("a restored draft of the old editor creates the agent with all its fields",
       },
     ],
   });
+});
+
+test("a change on two tabs marks both, and an override change marks Settings", () => {
+  const integration = {
+    integration_id: 5,
+    integration_name: "Linear",
+    default: "ask" as const,
+    actions: {},
+    argument_overrides: [],
+  };
+  const initial = { ...stored, integrations: [integration] };
+
+  expect(
+    changedTabs(
+      { ...initial, description: "New", instructions: "New" },
+      initial
+    )
+  ).toEqual(new Set(["overview", "instructions"]));
+  expect(
+    changedTabs(
+      {
+        ...initial,
+        integrations: [
+          {
+            ...integration,
+            argument_overrides: [{ action: 1, argument: "team", value: "A" }],
+          },
+        ],
+      },
+      initial
+    )
+  ).toEqual(new Set(["settings"]));
 });

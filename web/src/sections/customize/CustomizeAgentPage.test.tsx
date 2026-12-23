@@ -76,6 +76,8 @@ afterEach(() => {
   mockEnterpriseTier = true;
   mockReplace.mockReset();
   jest.restoreAllMocks();
+  // A tab change writes the URL, which the next test would start from.
+  window.history.replaceState(null, "", "/");
 });
 
 test("names the agent's integrations the viewer cannot use", async () => {
@@ -327,7 +329,7 @@ test("the admin menu has no stats item", async () => {
   ).not.toBeInTheDocument();
 });
 
-test("the admin page's gear opens the tab's editor in the admin panel", async () => {
+test("the admin page's gear opens edit mode in the admin panel", async () => {
   mockPathname = "/admin/agents/7";
   mockAgentAndStats({ permissions: { edit: true } });
   render(<CustomizeAgentPage agentId={7} from="admin" />);
@@ -341,10 +343,27 @@ test("the admin page's gear opens the tab's editor in the admin panel", async ()
   );
 });
 
+test("Edit keeps the user on the Activity tab", async () => {
+  mockSearch = "tab=activity";
+  mockAgentAndStats({ permissions: { edit: true, view_stats: true } });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Edit agent" })
+  );
+  expect(mockReplace).toHaveBeenCalledWith(
+    "/app/customize/agents/7?tab=activity&edit=1",
+    expect.anything()
+  );
+});
+
 const editCopy = copy.edit;
 
 /** The agent's routes for an editor, with the partial save. */
-function mockEditor(over: Record<string, unknown> = {}) {
+function mockEditor(
+  over: Record<string, unknown> = {},
+  save: unknown = { id: 7 }
+) {
   return mockFetch({
     "/api/persona/7": {
       ...agent,
@@ -355,73 +374,138 @@ function mockEditor(over: Record<string, unknown> = {}) {
       ...over,
     },
     "/api/integrations": linear,
-    "PATCH /api/persona/7/fields": { id: 7 },
+    "PATCH /api/persona/7/fields": save,
   });
 }
 
-test.each([
-  [
-    "instructions",
-    "Instructions",
-    "textarea[name='instructions']",
-    "New instructions",
-    { system_prompt: "New instructions" },
-  ],
-  [
-    "overview",
-    "Overview",
-    "textarea[name='description']",
-    "Answers billing questions",
-    { description: "Answers billing questions" },
-  ],
-])(
-  "the %s tab saves only its own changed fields",
-  async (tab, label, selector, text, body) => {
-    mockSearch = `tab=${tab}&edit=1`;
-    const fetchMock = mockEditor();
-    render(<CustomizeAgentPage agentId={7} />);
-
-    const form = await screen.findByRole("form", { name: label });
-    const field = form.querySelector<HTMLTextAreaElement>(selector);
-    expect(field).not.toBeNull();
-    await userEvent.clear(field!);
-    await userEvent.type(field!, text);
-    await userEvent.click(
-      within(form).getByRole("button", { name: editCopy.save })
+/** The tab on show. In edit mode every tab stays mounted, hidden by a CSS
+ * class that the test DOM does not apply, so the active state tells it. */
+async function shownTab(tab = /./): Promise<HTMLElement> {
+  let panel: HTMLElement | null = null;
+  await waitFor(() => {
+    panel = document.querySelector<HTMLElement>(
+      '[role="tabpanel"][data-state="active"]'
     );
+    expect(panel?.id).toMatch(tab);
+  });
+  return panel!;
+}
 
-    // Nothing else is sent, so the model hidden from the editor stays.
-    await waitFor(() =>
-      expect(requestBody(fetchMock, "PATCH", "/api/persona/7/fields")).toEqual(
-        body
-      )
-    );
-    expect(
-      fetchMock.mock.calls.some(
-        ([input, init]) =>
-          String(input) === "/api/persona/7" && init?.method === "PATCH"
-      )
-    ).toBe(false);
-  }
-);
+function field<T extends HTMLElement>(panel: HTMLElement, selector: string): T {
+  const element = panel.querySelector<T>(selector);
+  if (!element) throw new Error(`No ${selector} on the tab`);
+  return element;
+}
 
-test("a tab change with unsaved edits asks first", async () => {
-  mockSearch = "tab=instructions&edit=1";
+function saveCalls(fetchMock: jest.SpyInstance) {
+  return fetchMock.mock.calls.filter(
+    ([input, init]) =>
+      String(input) === "/api/persona/7/fields" && init?.method === "PATCH"
+  );
+}
+
+test("edits on two tabs save together in one request, with no dialog between tabs", async () => {
+  mockSearch = "tab=overview&edit=1";
+  const fetchMock = mockEditor();
+  render(<CustomizeAgentPage agentId={7} />);
+
+  const overview = await shownTab();
+  await userEvent.clear(field(overview, "textarea[name='description']"));
+  await userEvent.type(
+    field(overview, "textarea[name='description']"),
+    "Answers billing questions"
+  );
+  await userEvent.click(screen.getByRole("tab", { name: /^Instructions/ }));
+  const instructions = await shownTab(/instructions$/);
+  await userEvent.type(
+    field(instructions, "textarea[name='instructions']"),
+    " more"
+  );
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  // The Overview tab has a dot for its unsaved change.
+  expect(
+    screen.getByRole("tab", {
+      name: new RegExp(`^${copy.tabs.overview}.*${editCopy.unsaved}`),
+    })
+  ).toBeVisible();
+
+  await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
+
+  await waitFor(() => expect(saveCalls(fetchMock)).toHaveLength(1));
+  expect(requestBody(fetchMock, "PATCH", "/api/persona/7/fields")).toEqual({
+    description: "Answers billing questions",
+    system_prompt: "Old instructions more",
+  });
+});
+
+test("Cancel with unsaved changes on another tab asks first", async () => {
+  mockSearch = "tab=overview&edit=1";
   mockEditor();
   render(<CustomizeAgentPage agentId={7} />);
 
-  const form = await screen.findByRole("form", { name: "Instructions" });
   await userEvent.type(
-    form.querySelector<HTMLTextAreaElement>("textarea[name='instructions']")!,
-    " more"
+    field(await shownTab(), "input[name='starter_messages.0']"),
+    "Hi"
   );
-  await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
+  await userEvent.click(screen.getByRole("tab", { name: /^Instructions/ }));
+  await shownTab(/instructions$/);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: editCopy.cancel }));
 
   expect(await screen.findByRole("dialog")).toBeVisible();
-  expect(mockReplace).not.toHaveBeenCalledWith(
-    "/app/customize/agents/7",
-    expect.anything()
+});
+
+test("Save with an error on another tab shows that tab and its field", async () => {
+  mockSearch = "tab=overview&edit=1";
+  // The second starter gets the error, so the focus must find that one.
+  const fetchMock = mockEditor({
+    starter_messages: [{ name: "First", message: "First" }],
+  });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  const overview = await shownTab();
+  const starter = field<HTMLInputElement>(
+    overview,
+    "input[name='starter_messages.1']"
   );
+  await userEvent.click(starter);
+  await userEvent.paste("x".repeat(201));
+  await userEvent.click(screen.getByRole("tab", { name: /^Instructions/ }));
+  await shownTab(/instructions$/);
+  await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
+
+  await waitFor(() =>
+    expect(
+      screen.getByRole("tab", { name: /^Overview/, selected: true })
+    ).toBeVisible()
+  );
+  await waitFor(() => expect(starter).toHaveFocus());
+  expect(saveCalls(fetchMock)).toHaveLength(0);
+});
+
+test("a failed save keeps edit mode and the draft of every tab", async () => {
+  mockSearch = "tab=overview&edit=1";
+  const failure = jest.spyOn(toast, "error");
+  mockEditor({}, () => new Response('{"detail":"down"}', { status: 500 }));
+  render(<CustomizeAgentPage agentId={7} />);
+
+  const starter = field<HTMLInputElement>(
+    await shownTab(),
+    "input[name='starter_messages.0']"
+  );
+  await userEvent.type(starter, "Hi");
+  await userEvent.click(screen.getByRole("tab", { name: /^Instructions/ }));
+  const instructions = field<HTMLTextAreaElement>(
+    await shownTab(/instructions$/),
+    "textarea[name='instructions']"
+  );
+  await userEvent.type(instructions, " more");
+  await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
+
+  await waitFor(() => expect(failure).toHaveBeenCalled());
+  expect(screen.getByRole("button", { name: editCopy.save })).toBeVisible();
+  expect(instructions).toHaveValue("Old instructions more");
+  expect(starter).toHaveValue("Hi");
 });
 
 test("a reader gets no Edit", async () => {
@@ -432,29 +516,15 @@ test("a reader gets no Edit", async () => {
   expect(
     await screen.findByRole("tab", { name: "Instructions", selected: true })
   ).toBeVisible();
-  expect(screen.queryByRole("form")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: editCopy.save })
+  ).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: "Edit agent" })
   ).not.toBeInTheDocument();
 });
 
-test("the header's Edit opens the shown tab's editor; the tab has no Edit of its own", async () => {
-  mockSearch = "tab=instructions";
-  mockEditor();
-  render(<CustomizeAgentPage agentId={7} />);
-
-  const panel = await screen.findByRole("tabpanel");
-  expect(
-    within(panel).queryByRole("button", { name: /^Edit/ })
-  ).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "Edit agent" }));
-  expect(mockReplace).toHaveBeenCalledWith(
-    "/app/customize/agents/7?tab=instructions&edit=1",
-    expect.anything()
-  );
-});
-
-test("a reload while a tab is open does not send another editor's change", async () => {
+test("a reload during edit mode does not send another editor's change", async () => {
   mockSearch = "tab=overview&edit=1";
   let loads = 0;
   const fetchMock = mockFetch({
@@ -462,7 +532,7 @@ test("a reload while a tab is open does not send another editor's change", async
       ...agent,
       default_model_configuration_id: null,
       permissions: { edit: true },
-      // Another editor changes the description after the form opens.
+      // Another editor changes the description after edit mode opens.
       description: loads++ === 0 ? "Old" : "New",
     }),
     "/api/integrations": linear,
@@ -471,45 +541,21 @@ test("a reload while a tab is open does not send another editor's change", async
   });
   render(<CustomizeAgentPage agentId={7} />);
 
-  const form = await screen.findByRole("form", { name: "Overview" });
   await userEvent.type(
-    form.querySelector<HTMLInputElement>("input[name='starter_messages.0']")!,
+    field(await shownTab(), "input[name='starter_messages.0']"),
     "Hi"
   );
-  // The avatar save reloads the agent while the form is open.
+  // The avatar saves at once and reloads the agent during edit mode.
   await userEvent.click(
     screen.getByRole("button", { name: copy.avatar.change })
   );
   await userEvent.click(await screen.findByRole("button", { name: "Info" }));
   await waitFor(() => expect(loads).toBeGreaterThan(1));
-  await userEvent.click(
-    within(form).getByRole("button", { name: editCopy.save })
-  );
+  await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
 
   await waitFor(() =>
     expect(requestBody(fetchMock, "PATCH", "/api/persona/7/fields")).toEqual({
       starter_messages: [{ message: "Hi", name: "Hi" }],
-    })
-  );
-});
-
-test("a stored cutoff in the future does not block an Instructions save", async () => {
-  mockSearch = "tab=instructions&edit=1";
-  const fetchMock = mockEditor({ search_start_date: "2999-01-01T00:00:00Z" });
-  render(<CustomizeAgentPage agentId={7} />);
-
-  const form = await screen.findByRole("form", { name: "Instructions" });
-  await userEvent.type(
-    form.querySelector<HTMLTextAreaElement>("textarea[name='instructions']")!,
-    " more"
-  );
-  await userEvent.click(
-    within(form).getByRole("button", { name: editCopy.save })
-  );
-
-  await waitFor(() =>
-    expect(requestBody(fetchMock, "PATCH", "/api/persona/7/fields")).toEqual({
-      system_prompt: "Old instructions more",
     })
   );
 });
@@ -544,14 +590,11 @@ test("a save whose reload fails says so", async () => {
   });
   render(<CustomizeAgentPage agentId={7} />);
 
-  const form = await screen.findByRole("form", { name: "Instructions" });
   await userEvent.type(
-    form.querySelector<HTMLTextAreaElement>("textarea[name='instructions']")!,
+    field(await shownTab(), "textarea[name='instructions']"),
     " more"
   );
-  await userEvent.click(
-    within(form).getByRole("button", { name: editCopy.save })
-  );
+  await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
 
   await waitFor(() =>
     expect(warning).toHaveBeenCalledWith(editCopy.reloadFailed)

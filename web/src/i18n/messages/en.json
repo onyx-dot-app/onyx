@@ -11041,11 +11041,12 @@
       "edit": {
         "cancel": "Cancel",
         "save": "Save",
-        "saving": "Saving…",
         "saved": "Saved the agent.",
         "failed": "Couldn't save the agent: {detail}",
         "uploading": "Wait for the files to finish uploading.",
-        "reloadFailed": "The page did not reload. Reload it to see the saved changes."
+        "reloadFailed": "The page did not reload. Reload it to see the saved changes.",
+        "unsaved": "Unsaved changes",
+        "invalid": "Fix the marked fields, then save."
       },
       "on": "On",
       "off": "Off",

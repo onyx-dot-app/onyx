@@ -46,7 +46,7 @@ test("an admin edits another user's agent without leaving the admin panel", asyn
     const editor = new AgentEditorPage(page);
     await expect(editor.descriptionInput).toHaveValue("Before the admin edit");
     await editor.descriptionInput.fill("After the admin edit");
-    await editor.saveTab("Overview");
+    await editor.save();
 
     await expect(page).toHaveURL(new RegExp(`/admin/agents/${agentId}$`));
     await agents.expectDescription("After the admin edit");

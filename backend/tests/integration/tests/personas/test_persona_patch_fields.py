@@ -250,3 +250,37 @@ def test_only_the_model_and_cutoff_take_null(
         headers=admin_user.headers,
     ).raise_for_status()
     assert _agent(persona.id, admin_user)["system_prompt"] == "Old instructions"
+
+
+def test_a_mixed_save_that_fails_saves_nothing(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+) -> None:
+    """Edit mode saves the changes of every tab in one request. The
+    integration part fails after the prompt part is applied, and the prompt
+    stays as stored."""
+    persona = PersonaManager.create(
+        user_performing_action=admin_user,
+        description="Answers billing questions",
+        system_prompt="Old instructions",
+    )
+
+    response = client.patch(
+        f"{API_SERVER_URL}/persona/{persona.id}/fields",
+        json={
+            "description": "Answers every question",
+            "system_prompt": "New instructions",
+            "integrations": [
+                {
+                    "integration_id": 999_999,
+                    "action_settings": {"default": "ask"},
+                }
+            ],
+        },
+        headers=admin_user.headers,
+    )
+    assert response.status_code == 400, response.text
+
+    stored = _agent(persona.id, admin_user)
+    assert stored["system_prompt"] == "Old instructions"
+    assert stored["description"] == "Answers billing questions"

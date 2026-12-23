@@ -253,26 +253,38 @@ test.describe("Assistant Creation and Edit Verification", () => {
         hide: ["[data-testid='model-selector']"],
       });
 
+      // One edit mode changes four tabs, and one Save sends them together.
       await editor.editTab(agentId, "Overview");
       await getStarterMessageInput(page).fill(assistantStarterMessage);
-      await editor.saveTab("Overview");
 
-      await editor.editTab(agentId, "Instructions");
+      await editor.showTab("Instructions");
       await getReminderTextarea(page).fill(assistantReminder);
-      await editor.saveTab("Instructions");
 
-      await editor.editTab(agentId, "Knowledge");
+      await editor.showTab("Knowledge");
       const knowledgeToggle = getKnowledgeToggle(page);
       await knowledgeToggle.scrollIntoViewIfNeeded();
       await expect(knowledgeToggle).not.toBeDisabled();
       await knowledgeToggle.click();
       await navigateToDocumentSetsView(page);
       await selectDocumentSet(page, documentSetId);
-      await editor.saveTab("Knowledge");
 
-      await editor.editTab(agentId, "Settings");
+      await editor.showTab("Settings");
       await setKnowledgeCutoffDate(page);
-      await editor.saveTab("Settings");
+      // A tab change keeps the other tabs' changes.
+      await editor.showTab("Overview");
+      await expect(getStarterMessageInput(page)).toHaveValue(
+        assistantStarterMessage
+      );
+      const saves: string[] = [];
+      page.on("request", (request) => {
+        if (
+          request.method() === "PATCH" &&
+          /\/api\/persona\/\d+\/fields$/.test(new URL(request.url()).pathname)
+        )
+          saves.push(request.url());
+      });
+      await editor.save();
+      expect(saves).toHaveLength(1);
 
       const createdAgent = await onyxApiClient.getAssistant(agentId);
       expect(
@@ -282,7 +294,7 @@ test.describe("Assistant Creation and Edit Verification", () => {
       expect(createdAgent.task_prompt).toBe(assistantReminder);
       expect(createdAgent.search_start_date).not.toBeNull();
 
-      // Each tab's editor opens with the saved values.
+      // Edit mode opens with the saved values.
       await editor.editTab(agentId, "Overview");
       await expect(getDescriptionInput(page)).toHaveValue(agentDescription);
       await expect(getStarterMessageInput(page)).toHaveValue(
@@ -290,7 +302,7 @@ test.describe("Assistant Creation and Edit Verification", () => {
       );
       await getDescriptionInput(page).fill(editedAssistantDescription);
       await getStarterMessageInput(page).fill(editedAssistantStarterMessage);
-      await editor.saveTab("Overview");
+      await editor.save();
 
       await editor.editTab(agentId, "Instructions");
       await expect(getInstructionsTextarea(page)).toHaveValue(
@@ -299,7 +311,7 @@ test.describe("Assistant Creation and Edit Verification", () => {
       await expect(getReminderTextarea(page)).toHaveValue(assistantReminder);
       await getInstructionsTextarea(page).fill(editedAssistantInstructions);
       await getReminderTextarea(page).fill(editedAssistantReminder);
-      await editor.saveTab("Instructions");
+      await editor.save();
 
       await editor.rename(editedAssistantName);
 

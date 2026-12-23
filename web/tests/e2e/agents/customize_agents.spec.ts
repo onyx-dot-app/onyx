@@ -31,7 +31,7 @@ test("Customize → Agents creates, lists, edits and shares an agent", async ({
     await page.waitForURL(
       `**/app/customize/agents/${agentId}?tab=overview&edit=1`
     );
-    await expect(editor.tabForm("Overview")).toBeVisible();
+    await editor.expectEditing("Overview");
     await editor.rename(`${name} edited`);
 
     await customize.goto("Agents");
@@ -117,7 +117,7 @@ test("old /app/agents URLs redirect to Customize → Agents", async ({
     await expect(page).toHaveURL(
       new RegExp(`/app/customize/agents/${agentId}\\?tab=overview&edit=1$`)
     );
-    await expect(new AgentEditorPage(page).tabForm("Overview")).toBeVisible();
+    await new AgentEditorPage(page).expectEditing("Overview");
   } finally {
     await client.deleteAgent(agentId);
   }
