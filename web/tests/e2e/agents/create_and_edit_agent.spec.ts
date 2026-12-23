@@ -1,4 +1,4 @@
-import { test, expect, Page, Browser } from "@tests/e2e/fixtures/base";
+import { test, expect, Browser } from "@tests/e2e/fixtures/base";
 import { loginAs, loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { AgentEditorPage } from "@tests/e2e/pages/AgentEditorPage";
@@ -8,102 +8,6 @@ import {
   grantWorkerPermissions,
   cleanupPermissionGroup,
 } from "@tests/e2e/utils/permissions";
-
-const getNameInput = (page: Page) => page.locator('input[name="name"]');
-const getDescriptionInput = (page: Page) =>
-  page.locator('textarea[name="description"]');
-const getInstructionsTextarea = (page: Page) =>
-  page.locator('textarea[name="instructions"]');
-const getReminderTextarea = (page: Page) =>
-  page.locator('textarea[name="reminders"]');
-const getKnowledgeToggle = (page: Page) =>
-  page.locator('button[role="switch"][name="enable_knowledge"]');
-
-// Helper function to set date using the Opal InputDatePicker (sets today).
-// The picker is a segmented MM/DD/YYYY field — type the segments and commit
-// with Enter; there is no "Select Date" button or Today action.
-const setKnowledgeCutoffDate = async (page: Page) => {
-  const dateGroup = page
-    .locator('label:has-text("Knowledge Cutoff Date")')
-    .locator("..")
-    .locator('[role="group"][aria-label="Date"]');
-
-  const today = new Date();
-  await dateGroup.getByLabel("Month").fill(String(today.getMonth() + 1));
-  await dateGroup.getByLabel("Day").fill(String(today.getDate()));
-  await dateGroup.getByLabel("Year").fill(String(today.getFullYear()));
-  await dateGroup.getByLabel("Year").press("Enter");
-
-  // The commit is async React state; the zero-padded values are the signal
-  // that it landed rather than reverting the draft.
-  await expect(dateGroup.getByLabel("Month")).toHaveValue(
-    String(today.getMonth() + 1).padStart(2, "0")
-  );
-  await expect(dateGroup.getByLabel("Day")).toHaveValue(
-    String(today.getDate()).padStart(2, "0")
-  );
-  await expect(dateGroup.getByLabel("Year")).toHaveValue(
-    String(today.getFullYear())
-  );
-};
-const getStarterMessageInput = (page: Page, index: number = 0) =>
-  page.locator(`input[name="starter_messages.${index}"]`);
-
-const navigateToDocumentSetsView = async (page: Page) => {
-  // First, check if we need to click "View / Edit" or "Add" button to open the knowledge panel
-  const viewEditButton = page.getByLabel("knowledge-view-edit");
-  const addButton = page.getByLabel("knowledge-add-button");
-
-  if (await viewEditButton.isVisible()) {
-    await viewEditButton.click();
-  } else if (await addButton.isVisible()) {
-    await addButton.click();
-  }
-
-  const documentSetsButton = page.getByLabel("knowledge-add-document-sets");
-  if (await documentSetsButton.isVisible()) {
-    await documentSetsButton.click();
-  } else {
-    const sidebarDocumentSets = page.getByLabel(
-      "knowledge-sidebar-document-sets"
-    );
-    if (await sidebarDocumentSets.isVisible()) {
-      await sidebarDocumentSets.click();
-    }
-  }
-
-  await page.waitForTimeout(500);
-};
-
-const selectDocumentSet = async (page: Page, documentSetId: number) => {
-  const documentSetRow = page.getByLabel(`document-set-row-${documentSetId}`);
-  await expect(documentSetRow).toBeVisible({ timeout: 5000 });
-  await documentSetRow.click();
-};
-
-const navigateToFilesView = async (page: Page) => {
-  // First, check if we need to click "View / Edit" or "Add" button to open the knowledge panel
-  const viewEditButton = page.getByLabel("knowledge-view-edit");
-  const addButton = page.getByLabel("knowledge-add-button");
-
-  if (await viewEditButton.isVisible()) {
-    await viewEditButton.click();
-  } else if (await addButton.isVisible()) {
-    await addButton.click();
-  }
-
-  const filesButton = page.getByLabel("knowledge-add-files");
-  if (await filesButton.isVisible()) {
-    await filesButton.click();
-  } else {
-    const sidebarFiles = page.getByLabel("knowledge-sidebar-files");
-    if (await sidebarFiles.isVisible()) {
-      await sidebarFiles.click();
-    }
-  }
-
-  await page.waitForTimeout(500);
-};
 
 test.describe("Assistant Creation and Edit Verification", () => {
   test.describe.configure({ mode: "serial" });
@@ -144,24 +48,23 @@ test.describe("Assistant Creation and Edit Verification", () => {
 
       const editor = new AgentEditorPage(page);
       await editor.goto();
-      await getNameInput(page).fill(agentName);
-      await getDescriptionInput(page).fill(agentDescription);
-      await getInstructionsTextarea(page).fill(assistantInstructions);
+      await editor.fill({
+        name: agentName,
+        description: agentDescription,
+        instructions: assistantInstructions,
+      });
       userFilesAssistantId = await editor.create();
 
       // Without connectors, the Knowledge tab offers the user's files.
       await editor.editTab(userFilesAssistantId, "Knowledge");
-      const knowledgeToggle = getKnowledgeToggle(page);
-      await knowledgeToggle.scrollIntoViewIfNeeded();
-      await expect(knowledgeToggle).toHaveAttribute("aria-checked", "false");
-      await knowledgeToggle.click();
+      await expect(editor.knowledgeToggle).toHaveAttribute(
+        "aria-checked",
+        "false"
+      );
+      await editor.enableKnowledge();
 
-      await navigateToFilesView(page);
-
-      const addFileButton = page.getByRole("button", {
-        name: /add file/i,
-      });
-      await expect(addFileButton).toBeVisible();
+      await editor.openFiles();
+      await expect(editor.addFileButton).toBeVisible();
 
       console.log(
         `[test] Successfully created assistant without connectors: ${agentName}`
@@ -217,10 +120,6 @@ test.describe("Assistant Creation and Edit Verification", () => {
         [ccPairId]
       );
 
-      // Navigate to a page to ensure session is fully established
-      await page.goto("/app");
-      await page.waitForLoadState("networkidle");
-
       await page.context().clearCookies();
       await loginAsWorkerUser(page, testInfo.workerIndex);
 
@@ -240,39 +139,38 @@ test.describe("Assistant Creation and Edit Verification", () => {
       // the agent's page sets the rest and saves on its own.
       const editor = new AgentEditorPage(page);
       await editor.goto();
-      await getNameInput(page).fill(agentName);
-      await getDescriptionInput(page).fill(agentDescription);
-      await getInstructionsTextarea(page).fill(assistantInstructions);
+      await editor.fill({
+        name: agentName,
+        description: agentDescription,
+        instructions: assistantInstructions,
+      });
       knowledgeAssistantId = await editor.create();
       const agentId = knowledgeAssistantId;
 
-      const mainContainer = page.locator("[data-main-container]");
-      await expect(mainContainer).toBeVisible();
-      await expectElementScreenshot(mainContainer, {
+      await expect(editor.mainContainer).toBeVisible();
+      await expectElementScreenshot(editor.mainContainer, {
         name: "welcome-page-with-assistant-main",
         hide: ["[data-testid='model-selector']"],
       });
 
       // One edit mode changes four tabs, and one Save sends them together.
       await editor.editTab(agentId, "Overview");
-      await getStarterMessageInput(page).fill(assistantStarterMessage);
+      await editor.starterMessageInput().fill(assistantStarterMessage);
 
       await editor.showTab("Instructions");
-      await getReminderTextarea(page).fill(assistantReminder);
+      await editor.remindersInput.fill(assistantReminder);
 
       await editor.showTab("Knowledge");
-      const knowledgeToggle = getKnowledgeToggle(page);
-      await knowledgeToggle.scrollIntoViewIfNeeded();
-      await expect(knowledgeToggle).not.toBeDisabled();
-      await knowledgeToggle.click();
-      await navigateToDocumentSetsView(page);
-      await selectDocumentSet(page, documentSetId);
+      await expect(editor.knowledgeToggle).not.toBeDisabled();
+      await editor.enableKnowledge();
+      await editor.openDocumentSets();
+      await editor.selectDocumentSet(documentSetId);
 
       await editor.showTab("Settings");
-      await setKnowledgeCutoffDate(page);
+      await editor.setKnowledgeCutoffToday();
       // A tab change keeps the other tabs' changes.
       await editor.showTab("Overview");
-      await expect(getStarterMessageInput(page)).toHaveValue(
+      await expect(editor.starterMessageInput()).toHaveValue(
         assistantStarterMessage
       );
       const saves: string[] = [];
@@ -296,21 +194,19 @@ test.describe("Assistant Creation and Edit Verification", () => {
 
       // Edit mode opens with the saved values.
       await editor.editTab(agentId, "Overview");
-      await expect(getDescriptionInput(page)).toHaveValue(agentDescription);
-      await expect(getStarterMessageInput(page)).toHaveValue(
+      await expect(editor.descriptionInput).toHaveValue(agentDescription);
+      await expect(editor.starterMessageInput()).toHaveValue(
         assistantStarterMessage
       );
-      await getDescriptionInput(page).fill(editedAssistantDescription);
-      await getStarterMessageInput(page).fill(editedAssistantStarterMessage);
+      await editor.descriptionInput.fill(editedAssistantDescription);
+      await editor.starterMessageInput().fill(editedAssistantStarterMessage);
       await editor.save();
 
       await editor.editTab(agentId, "Instructions");
-      await expect(getInstructionsTextarea(page)).toHaveValue(
-        assistantInstructions
-      );
-      await expect(getReminderTextarea(page)).toHaveValue(assistantReminder);
-      await getInstructionsTextarea(page).fill(editedAssistantInstructions);
-      await getReminderTextarea(page).fill(editedAssistantReminder);
+      await expect(editor.instructionsInput).toHaveValue(assistantInstructions);
+      await expect(editor.remindersInput).toHaveValue(assistantReminder);
+      await editor.instructionsInput.fill(editedAssistantInstructions);
+      await editor.remindersInput.fill(editedAssistantReminder);
       await editor.save();
 
       await editor.rename(editedAssistantName);
@@ -328,14 +224,12 @@ test.describe("Assistant Creation and Edit Verification", () => {
       expect(editedAgent.search_start_date).not.toBeNull();
 
       await editor.editTab(agentId, "Knowledge");
-      await expect(getKnowledgeToggle(page)).toHaveAttribute(
+      await expect(editor.knowledgeToggle).toHaveAttribute(
         "aria-checked",
         "true"
       );
-      await navigateToDocumentSetsView(page);
-      const documentSetRowAfterEdit = page.getByLabel(
-        `document-set-row-${documentSetId}`
-      );
+      await editor.openDocumentSets();
+      const documentSetRowAfterEdit = editor.documentSetRow(documentSetId);
       await expect(documentSetRowAfterEdit).toBeVisible();
       await expect(documentSetRowAfterEdit).toHaveAttribute(
         "data-selected",

@@ -41,12 +41,23 @@ export class AgentEditorPage {
   readonly defaultModelTrigger: Locator;
   readonly defaultModelListbox: Locator;
   readonly allowDelegationSwitch: Locator;
+  readonly remindersInput: Locator;
+  readonly knowledgeToggle: Locator;
+  readonly addFileButton: Locator;
+  /** The main area of the app, under the sidebar. */
+  readonly mainContainer: Locator;
 
   constructor(page: Page) {
     this.page = page;
     this.nameInput = page.locator('input[name="name"]');
     this.instructionsInput = page.locator('textarea[name="instructions"]');
     this.descriptionInput = page.locator('textarea[name="description"]');
+    this.remindersInput = page.locator('textarea[name="reminders"]');
+    this.knowledgeToggle = page.locator(
+      'button[role="switch"][name="enable_knowledge"]'
+    );
+    this.addFileButton = page.getByRole("button", { name: /add file/i });
+    this.mainContainer = page.locator("[data-main-container]");
     this.createButton = page.getByRole("button", { name: "Create" });
     this.saveButton = page.getByRole("button", { name: "Save", exact: true });
     // The Default Model picker is a select inside its labelled row; its
@@ -154,6 +165,110 @@ export class AgentEditorPage {
     if (details.instructions) {
       await this.instructionsInput.fill(details.instructions);
     }
+  }
+
+  starterMessageInput(index = 0): Locator {
+    return this.page.locator(`input[name="starter_messages.${index}"]`);
+  }
+
+  /** Sets the Knowledge Cutoff Date of the Settings tab to today. */
+  async setKnowledgeCutoffToday(): Promise<void> {
+    const date = this.page
+      .locator('label:has-text("Knowledge Cutoff Date")')
+      .locator("..")
+      .locator('[role="group"][aria-label="Date"]');
+    const today = new Date();
+    const month = String(today.getMonth() + 1);
+    const day = String(today.getDate());
+    const year = String(today.getFullYear());
+    await date.getByLabel("Month").fill(month);
+    await date.getByLabel("Day").fill(day);
+    await date.getByLabel("Year").fill(year);
+    await date.getByLabel("Year").press("Enter");
+    // The commit is async; the zero-padded values show that it landed.
+    await expect(date.getByLabel("Month")).toHaveValue(month.padStart(2, "0"));
+    await expect(date.getByLabel("Day")).toHaveValue(day.padStart(2, "0"));
+    await expect(date.getByLabel("Year")).toHaveValue(year);
+  }
+
+  /** Turns on the Knowledge switch of the Knowledge tab. */
+  async enableKnowledge(): Promise<void> {
+    await this.knowledgeToggle.scrollIntoViewIfNeeded();
+    await this.knowledgeToggle.click();
+    await expect(this.knowledgeToggle).toHaveAttribute("aria-checked", "true");
+  }
+
+  /** Opens a section of the knowledge panel. With no knowledge selected, the
+   * panel shows the add view; else it shows the sidebar. */
+  private async openKnowledgeSection(
+    section: "document-sets" | "files"
+  ): Promise<void> {
+    const open = this.page
+      .getByLabel("knowledge-view-edit")
+      .or(this.page.getByLabel("knowledge-add-button"));
+    await open.first().click();
+    const entry = this.page
+      .getByLabel(`knowledge-add-${section}`)
+      .or(this.page.getByLabel(`knowledge-sidebar-${section}`));
+    await entry.first().click();
+  }
+
+  async openDocumentSets(): Promise<void> {
+    await this.openKnowledgeSection("document-sets");
+  }
+
+  async openFiles(): Promise<void> {
+    await this.openKnowledgeSection("files");
+    await expect(this.addFileButton).toBeVisible();
+  }
+
+  documentSetRow(documentSetId: number): Locator {
+    return this.page.getByLabel(`document-set-row-${documentSetId}`);
+  }
+
+  async selectDocumentSet(documentSetId: number): Promise<void> {
+    const row = this.documentSetRow(documentSetId);
+    await expect(row).toBeVisible();
+    await row.click();
+  }
+
+  /** Text of a file in the knowledge panel. */
+  fileText(name: string): Locator {
+    return this.page.getByText(name).first();
+  }
+
+  /** The selected row of a file in the knowledge panel. */
+  selectedFileRow(name: string): Locator {
+    return this.page.locator("[data-selected='true']", {
+      has: this.page.getByText(name),
+    });
+  }
+
+  /** Uploads a text file from the files view. The upload also attaches the
+   * file to the agent. */
+  async uploadFile(name: string, content: string): Promise<void> {
+    await expect(this.addFileButton).toBeEnabled();
+    const fileChooser = this.page.waitForEvent("filechooser");
+    await this.addFileButton.click();
+    const uploaded = this.page.waitForResponse(
+      (response) =>
+        response.url().includes("/api/user/projects/file/upload") &&
+        response.request().method() === "POST"
+    );
+    await (
+      await fileChooser
+    ).setFiles({
+      name,
+      mimeType: "text/plain",
+      buffer: Buffer.from(content, "utf-8"),
+    });
+    expect((await uploaded).ok()).toBe(true);
+    await expect(
+      this.page
+        .locator('[aria-label^="user-file-row-"]')
+        .filter({ hasText: name })
+        .first()
+    ).toBeVisible();
   }
 
   async enableDelegation(): Promise<void> {
