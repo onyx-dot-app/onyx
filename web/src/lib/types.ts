@@ -564,11 +564,7 @@ export interface SecuritySettings {
   ssrf_protection_level: SSRFProtectionLevel;
   mask_credential_prefix: boolean;
   llm_custom_config_env_injection: boolean;
-  // The domains in force: empty while email_domains_restricted is off.
   valid_email_domains: string[];
-  email_domains_restricted: boolean;
-  // The saved list, kept while the restriction is off.
-  saved_email_domains: string[];
   password_min_length: number;
   password_max_length: number;
   password_require_uppercase: boolean;

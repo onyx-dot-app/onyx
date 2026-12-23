@@ -7194,9 +7194,7 @@
         "allowedEmailDomains": {
           "placeholder": "添加域名（例如 onyx.app）",
           "subDescription": "新用户只能使用此域名列表中的邮箱注册新账户。",
-          "title": "允许的邮箱域名",
-          "invalid": "请输入有效的邮箱域名，例如 onyx.app",
-          "emptyWarning": "尚未添加域名，因此任何人都可以注册。添加域名以限制注册。"
+          "title": "允许的邮箱域名"
         },
         "anonymousUsers": {
           "description": "允许任何人**无需登录**即可开始聊天。他们看不到其他聊天，也无法创建智能体或更改设置。",

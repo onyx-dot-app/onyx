@@ -14,7 +14,6 @@ from onyx.configs.constants import (
     KV_ALLOW_RENAMED_ACCOUNT_CLAIM_KEY,
     KV_ALLOW_SAME_PROVIDER_SUBJECT_RELINK_KEY,
     KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY,
-    KV_EMAIL_DOMAINS_RESTRICTED_KEY,
     KV_PASSWORD_AUTH_ENABLED_KEY,
     OnyxRedisLocks,
 )
@@ -128,8 +127,6 @@ def _build_env_defaults() -> SecuritySettings:
         mask_credential_prefix=_cfg.MASK_CREDENTIAL_PREFIX,
         llm_custom_config_env_injection=not MULTI_TENANT,
         valid_email_domains=tuple(_cfg.VALID_EMAIL_DOMAINS),
-        email_domains_restricted=bool(_cfg.VALID_EMAIL_DOMAINS),
-        saved_email_domains=tuple(_cfg.VALID_EMAIL_DOMAINS),
         password_min_length=_cfg.PASSWORD_MIN_LENGTH,
         password_max_length=_cfg.PASSWORD_MAX_LENGTH,
         password_require_uppercase=_cfg.PASSWORD_REQUIRE_UPPERCASE,
@@ -175,20 +172,6 @@ def merge_with_env(overrides: SecuritySettingsOverrides) -> SecuritySettings:
     for name in ("valid_email_domains", "audit_event_categories"):
         if isinstance(merged[name], list):
             merged[name] = tuple(merged[name])
-    # The saved list is in force only while the restriction is on. With no
-    # switch value, a list with a domain means on.
-    saved_domains: tuple[str, ...] = merged["valid_email_domains"]
-    restricted_override = (
-        None
-        if "email_domains_restricted" in locked
-        else override_values.get("email_domains_restricted")
-    )
-    restricted = (
-        bool(saved_domains) if restricted_override is None else restricted_override
-    )
-    merged["saved_email_domains"] = saved_domains
-    merged["email_domains_restricted"] = restricted
-    merged["valid_email_domains"] = saved_domains if restricted else ()
     return SecuritySettings(**merged)
 
 
@@ -198,7 +181,6 @@ KV_BACKED_OVERRIDE_KEYS: dict[str, str] = {
     "password_auth_enabled": KV_PASSWORD_AUTH_ENABLED_KEY,
     "allow_same_provider_subject_relink": KV_ALLOW_SAME_PROVIDER_SUBJECT_RELINK_KEY,
     "allow_renamed_account_claim": KV_ALLOW_RENAMED_ACCOUNT_CLAIM_KEY,
-    "email_domains_restricted": KV_EMAIL_DOMAINS_RESTRICTED_KEY,
 }
 
 
@@ -412,17 +394,6 @@ def apply_patch(
     with security_settings_write_lock():
         existing = _load_raw_overrides_unlocked()
         merged = _apply_present_keys(existing, patch, present_keys)
-        # A caller that saves a list means it to apply. Without this, a
-        # switch that was turned off earlier leaves the new list out of force
-        # with no sign. A caller that wants a list held while off sends both.
-        if (
-            "valid_email_domains" in present_keys
-            and "email_domains_restricted" not in present_keys
-            and merged.valid_email_domains
-            and merged.email_domains_restricted is False
-        ):
-            merged = merged.model_copy(update={"email_domains_restricted": True})
-            present_keys = present_keys | {"email_domains_restricted"}
         try:
             # SecuritySettings invariants run via model_validator on construction.
             effective = merge_with_env(merged)

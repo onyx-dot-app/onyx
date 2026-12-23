@@ -261,13 +261,7 @@ class SecuritySettingsOverrides(BaseModel):
     llm_custom_config_env_injection: bool | None = Field(
         default=None, json_schema_extra=_operator_locked()
     )
-    # The saved list. It applies only while email_domains_restricted is on.
     valid_email_domains: list[str] | None = Field(
-        default=None, json_schema_extra=_operator_locked()
-    )
-    # Unset means on exactly when the list has a domain, which is the rule
-    # from before this switch. KV-backed, so it needs no schema migration.
-    email_domains_restricted: bool | None = Field(
         default=None, json_schema_extra=_operator_locked()
     )
     password_min_length: int | None = Field(
@@ -395,12 +389,7 @@ class SecuritySettings(BaseModel):
     ssrf_protection_level: SSRFProtectionLevel
     mask_credential_prefix: bool
     llm_custom_config_env_injection: bool
-    # The domains in force: empty while email_domains_restricted is off. Every
-    # sign-in check reads this field.
     valid_email_domains: tuple[str, ...]
-    email_domains_restricted: bool = False
-    # The saved list, kept while the restriction is off. For the admin UI.
-    saved_email_domains: tuple[str, ...] = ()
     password_min_length: int
     password_max_length: int
     password_require_uppercase: bool

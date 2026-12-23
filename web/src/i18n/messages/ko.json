@@ -7194,9 +7194,7 @@
         "allowedEmailDomains": {
           "placeholder": "도메인 추가(예: onyx.app)",
           "subDescription": "신규 사용자는 이 도메인 목록에 있는 이메일로만 계정을 등록할 수 있습니다.",
-          "title": "허용된 이메일 도메인",
-          "invalid": "onyx.app과 같은 올바른 이메일 도메인을 입력하세요",
-          "emptyWarning": "아직 도메인이 없어 누구나 가입할 수 있습니다. 가입을 제한하려면 도메인을 추가하세요."
+          "title": "허용된 이메일 도메인"
         },
         "anonymousUsers": {
           "description": "누구나 **로그인 없이** 채팅을 시작할 수 있습니다. 다른 채팅은 볼 수 없으며 에이전트를 만들거나 설정을 변경할 수 없습니다.",
