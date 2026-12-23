@@ -37,6 +37,7 @@ from onyx.integrations.models import ApprovalMode
 from onyx.server.metrics.scheduled_task_metrics import observe_dispatch_lag
 from onyx.server.query_and_chat.models import SendMessageRequest
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
+from onyx.tools.models import ChatApprovalMode, ToolOptions
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import CURRENT_USER_ID_CONTEXTVAR
 
@@ -133,6 +134,9 @@ def _start_run(
             user_id=user.id,
             persona_id=DEFAULT_PERSONA_ID,
         )
+        # Nobody watches a run: the Auto Approve Model decides each action
+        # that asks, and an action it does not find safe waits for the owner.
+        chat_session.tool_options = ToolOptions(approval_mode=ChatApprovalMode.AUTO)
         queued_at = run.started_at
         started_at = datetime.now(tz=timezone.utc)
         mark_run_status(
