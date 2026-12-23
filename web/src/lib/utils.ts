@@ -158,8 +158,6 @@ export const IMAGE_EXTENSIONS = [
   "bmp",
 ] as const;
 
-export type ImageExtension = (typeof IMAGE_EXTENSIONS)[number];
-
 /**
  * Checks whether a provided extension string corresponds to an image extension.
  * Accepts values with any casing and without a leading dot.

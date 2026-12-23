@@ -9,10 +9,6 @@ export type DocumentSortField = "name" | "last_updated";
 export type DocumentSortDirection = "asc" | "desc";
 export type FolderPosition = "on_top" | "mixed";
 
-export interface HierarchyNodesRequest {
-  source: ValidSources;
-}
-
 export interface HierarchyNodesResponse {
   nodes: HierarchyNodeSummary[];
 }

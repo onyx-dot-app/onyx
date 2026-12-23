@@ -385,12 +385,6 @@ export interface PaginatedIndexAttemptErrors {
   total_items: number;
 }
 
-/** Request body for `POST /manage/admin/indexing/targeted-reindex`. */
-export interface TargetedReindexRequest {
-  error_ids?: number[];
-  targets?: { cc_pair_id: number; document_id: string }[];
-}
-
 /** Job status payload from `GET /manage/admin/indexing/targeted-reindex/{job_id}`. */
 export interface TargetedReindexJobStatus {
   id: number;
