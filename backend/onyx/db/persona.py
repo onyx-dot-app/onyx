@@ -1739,7 +1739,7 @@ def upsert_persona(
     if document_set_ids is not None and knowledge_guard_applies and user is not None:
         existing_set_ids = (
             {ds.id for ds in existing_persona.document_sets}
-            if existing_persona
+            if existing_persona and not recycling_deleted
             else set()
         )
         added_set_ids = set(document_set_ids) - existing_set_ids
@@ -1763,7 +1763,7 @@ def upsert_persona(
         if knowledge_guard_applies and user is not None:
             existing_file_ids = (
                 {uf.id for uf in existing_persona.user_files}
-                if existing_persona
+                if existing_persona and not recycling_deleted
                 else set()
             )
             for user_file in user_files:
@@ -1809,7 +1809,7 @@ def upsert_persona(
     if hierarchy_node_ids is not None and knowledge_guard_applies and user is not None:
         existing_node_ids = (
             {node.id for node in existing_persona.hierarchy_nodes}
-            if existing_persona
+            if existing_persona and not recycling_deleted
             else set()
         )
         added_node_ids = set(hierarchy_node_ids) - existing_node_ids
