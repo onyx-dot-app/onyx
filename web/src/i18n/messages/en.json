@@ -180,20 +180,9 @@
     }
   },
   "actions": {
-    "actionCard": {
-      "card": {
-        "ariaLabel": "{title} action card"
-      }
-    },
     "actionLineItem": {
       "addConnectors": {
         "label": "Add Connectors"
-      },
-      "configure": {
-        "tooltip": "Configure"
-      },
-      "configureConnectors": {
-        "label": "Configure Connectors"
       },
       "disable": {
         "label": "Disable"
@@ -212,33 +201,19 @@
       }
     },
     "cardHeader": {
-      "disconnected": {
-        "label": "(Disconnected)"
-      },
-      "notAuthenticated": {
-        "label": "(Not Authenticated)"
-      },
       "renameButton": {
-        "ariaLabel": "Rename {title}",
         "tooltip": "Rename"
-      }
-    },
-    "cardSkeleton": {
-      "card": {
-        "ariaLabel": "Loading action card"
       }
     },
     "disconnectModal": {
       "body": {
-        "confirmation": "Are you sure you want to proceed?",
         "description": "All tools connected to {name} will stop working. You can reconnect to this server later if needed."
       },
       "cancelButton": {
         "label": "Cancel"
       },
       "confirmButton": {
-        "label": "Disconnect",
-        "pendingLabel": "Disconnecting..."
+        "label": "Disconnect"
       },
       "deleteButton": {
         "label": "Disconnect & Delete"
@@ -304,34 +279,16 @@
       "disableAllSources": {
         "label": "Disable All Sources"
       },
-      "disableAllTools": {
-        "label": "Disable All Tools"
-      },
       "enableAllSources": {
         "label": "Enable All Sources"
       },
-      "enableAllTools": {
-        "label": "Enable All Tools"
-      },
       "manageActions": {
         "tooltip": "Manage Actions"
-      },
-      "mcpTools": {
-        "searchPlaceholder": "Search {server} tools"
-      },
-      "moreActions": {
-        "label": "More Actions"
-      },
-      "reauthenticate": {
-        "label": "Re-authenticate"
       },
       "search": {
         "placeholder": "Search actions..."
       },
       "selectionSaveFailed": "Could not save the tool selection for this chat.",
-      "serverFallback": {
-        "label": "server"
-      },
       "sourceFilters": {
         "searchPlaceholder": "Search Filters"
       },
@@ -357,11 +314,7 @@
       }
     },
     "toolsSection": {
-      "foldButton": {
-        "label": "Fold"
-      },
       "search": {
-        "ariaLabel": "Search tools",
         "placeholder": "Search tools…"
       }
     },
@@ -11913,7 +11866,6 @@
       },
       "incognitoStart": {
         "ariaLabel": "Start incognito chat",
-        "lockedTooltip": "Incognito can only be set before the chat starts",
         "tooltip": "Incognito Chat"
       },
       "mode": {
@@ -12043,14 +11995,6 @@
         },
         "image": {
           "alt": "Chat attachment"
-        },
-        "viewFullImage": {
-          "label": "View the full image"
-        }
-      },
-      "inputBarPreviewImage": {
-        "image": {
-          "alt": "preview"
         },
         "viewFullImage": {
           "label": "View the full image"
@@ -12884,17 +12828,11 @@
           }
         },
         "python": {
-          "error": {
-            "label": "Error:"
-          },
           "generatedFiles": {
             "label": "{count, plural, one {Generated # file} other {Generated # files}}"
           },
           "noOutput": {
             "text": "No output"
-          },
-          "output": {
-            "label": "Output:"
           },
           "running": {
             "status": "Running Python..."
@@ -12959,9 +12897,6 @@
         },
         "thoughtUnknownDuration": {
           "label": "Worked"
-        },
-        "toggleRow": {
-          "ariaLabel": "Toggle timeline"
         },
         "webSearch": {
           "searching": {
@@ -14388,14 +14323,6 @@
         "placeholder": "Search connectors..."
       }
     },
-    "datePicker": {
-      "selectDate": {
-        "label": "Select Date"
-      },
-      "todayButton": {
-        "label": "Today"
-      }
-    },
     "dateRange": {
       "anyTime": {
         "text": "Any time..."
@@ -14418,14 +14345,6 @@
       },
       "updated": {
         "text": "Updated {date}"
-      }
-    },
-    "dropdown": {
-      "default": {
-        "label": "Default"
-      },
-      "selectOption": {
-        "placeholder": "Select an option..."
       }
     },
     "editable": {
@@ -14599,9 +14518,7 @@
       "fileValidation": {
         "noTypeDefinition": "No file type definition found for field: {name}",
         "selectionError": "File selection error",
-        "unknownError": "Unknown error",
-        "validating": "Validating file...",
-        "validationError": "Validation error"
+        "unknownError": "Unknown error"
       },
       "markdown": {
         "editorLabel": "Markdown",
@@ -15294,9 +15211,6 @@
     "llmStep": {
       "adminPanel": {
         "label": "View in Admin Panel"
-      },
-      "connectedCount": {
-        "label": "{count, plural, one {# model connected} other {# models connected}}"
       },
       "description": "{appName} supports both self-hosted models and popular providers.",
       "edit": {
@@ -16117,8 +16031,7 @@
       },
       "title": "Memory",
       "toasts": {
-        "saveFailed": "Failed to save preferences",
-        "saved": "Preferences saved"
+        "saveFailed": "Failed to save preferences"
       },
       "updateMemories": {
         "description": "Let {appName} save and update memories as you chat.",

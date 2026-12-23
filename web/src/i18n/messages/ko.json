@@ -180,20 +180,9 @@
     }
   },
   "actions": {
-    "actionCard": {
-      "card": {
-        "ariaLabel": "{title} 액션 카드"
-      }
-    },
     "actionLineItem": {
       "addConnectors": {
         "label": "커넥터 추가"
-      },
-      "configure": {
-        "tooltip": "구성"
-      },
-      "configureConnectors": {
-        "label": "커넥터 구성"
       },
       "disable": {
         "label": "사용 안 함"
@@ -212,33 +201,19 @@
       }
     },
     "cardHeader": {
-      "disconnected": {
-        "label": "(연결 해제됨)"
-      },
-      "notAuthenticated": {
-        "label": "(인증되지 않음)"
-      },
       "renameButton": {
-        "ariaLabel": "{title} 이름 변경",
         "tooltip": "이름 변경"
-      }
-    },
-    "cardSkeleton": {
-      "card": {
-        "ariaLabel": "액션 카드를 불러오는 중"
       }
     },
     "disconnectModal": {
       "body": {
-        "confirmation": "계속하시겠습니까?",
         "description": "{name}에 연결된 모든 도구가 작동을 멈춥니다. 필요하면 나중에 이 서버에 다시 연결할 수 있습니다."
       },
       "cancelButton": {
         "label": "취소"
       },
       "confirmButton": {
-        "label": "연결 해제",
-        "pendingLabel": "연결을 해제하는 중..."
+        "label": "연결 해제"
       },
       "deleteButton": {
         "label": "연결 해제 및 삭제"
@@ -304,34 +279,16 @@
       "disableAllSources": {
         "label": "모든 소스 사용 안 함"
       },
-      "disableAllTools": {
-        "label": "모든 도구 사용 안 함"
-      },
       "enableAllSources": {
         "label": "모든 소스 사용"
       },
-      "enableAllTools": {
-        "label": "모든 도구 사용"
-      },
       "manageActions": {
         "tooltip": "작업 관리"
-      },
-      "mcpTools": {
-        "searchPlaceholder": "{server} 도구 검색"
-      },
-      "moreActions": {
-        "label": "추가 작업"
-      },
-      "reauthenticate": {
-        "label": "다시 인증"
       },
       "search": {
         "placeholder": "작업 검색..."
       },
       "selectionSaveFailed": "이 채팅의 도구 선택을 저장할 수 없습니다.",
-      "serverFallback": {
-        "label": "서버"
-      },
       "sourceFilters": {
         "searchPlaceholder": "필터 검색"
       },
@@ -357,11 +314,7 @@
       }
     },
     "toolsSection": {
-      "foldButton": {
-        "label": "접기"
-      },
       "search": {
-        "ariaLabel": "도구 검색",
         "placeholder": "도구 검색…"
       }
     },
@@ -11913,7 +11866,6 @@
       },
       "incognitoStart": {
         "ariaLabel": "시크릿 채팅 시작",
-        "lockedTooltip": "시크릿 모드는 채팅 시작 전에만 설정할 수 있습니다",
         "tooltip": "시크릿 채팅"
       },
       "mode": {
@@ -12043,14 +11995,6 @@
         },
         "image": {
           "alt": "채팅 첨부 파일"
-        },
-        "viewFullImage": {
-          "label": "전체 이미지 보기"
-        }
-      },
-      "inputBarPreviewImage": {
-        "image": {
-          "alt": "미리보기"
         },
         "viewFullImage": {
           "label": "전체 이미지 보기"
@@ -12884,17 +12828,11 @@
           }
         },
         "python": {
-          "error": {
-            "label": "오류:"
-          },
           "generatedFiles": {
             "label": "{count, plural, one {파일 #개 생성됨} other {파일 #개 생성됨}}"
           },
           "noOutput": {
             "text": "출력 없음"
-          },
-          "output": {
-            "label": "출력:"
           },
           "running": {
             "status": "Python 실행 중..."
@@ -12959,9 +12897,6 @@
         },
         "thoughtUnknownDuration": {
           "label": "작업함"
-        },
-        "toggleRow": {
-          "ariaLabel": "타임라인 전환"
         },
         "webSearch": {
           "searching": {
@@ -14388,14 +14323,6 @@
         "placeholder": "커넥터 검색..."
       }
     },
-    "datePicker": {
-      "selectDate": {
-        "label": "날짜 선택"
-      },
-      "todayButton": {
-        "label": "오늘"
-      }
-    },
     "dateRange": {
       "anyTime": {
         "text": "모든 기간..."
@@ -14418,14 +14345,6 @@
       },
       "updated": {
         "text": "업데이트: {date}"
-      }
-    },
-    "dropdown": {
-      "default": {
-        "label": "기본값"
-      },
-      "selectOption": {
-        "placeholder": "옵션을 선택하세요..."
       }
     },
     "editable": {
@@ -14599,9 +14518,7 @@
       "fileValidation": {
         "noTypeDefinition": "필드에 대한 파일 형식 정의를 찾을 수 없습니다: {name}",
         "selectionError": "파일 선택 오류",
-        "unknownError": "알 수 없는 오류",
-        "validating": "파일 검증 중...",
-        "validationError": "검증 오류"
+        "unknownError": "알 수 없는 오류"
       },
       "markdown": {
         "editorLabel": "Markdown",
@@ -15294,9 +15211,6 @@
     "llmStep": {
       "adminPanel": {
         "label": "관리자 패널에서 보기"
-      },
-      "connectedCount": {
-        "label": "{count, plural, one {모델 #개 연결됨} other {모델 #개 연결됨}}"
       },
       "description": "{appName}는 자체 호스팅 모델과 널리 쓰이는 제공자를 모두 지원합니다.",
       "edit": {
@@ -16117,8 +16031,7 @@
       },
       "title": "메모리",
       "toasts": {
-        "saveFailed": "환경설정을 저장하지 못했습니다",
-        "saved": "환경설정이 저장되었습니다"
+        "saveFailed": "환경설정을 저장하지 못했습니다"
       },
       "updateMemories": {
         "description": "채팅하는 동안 {appName}가 메모리를 저장하고 갱신하도록 합니다.",

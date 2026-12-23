@@ -180,20 +180,9 @@
     }
   },
   "actions": {
-    "actionCard": {
-      "card": {
-        "ariaLabel": "Aktionskarte {title}"
-      }
-    },
     "actionLineItem": {
       "addConnectors": {
         "label": "Konnektoren hinzufügen"
-      },
-      "configure": {
-        "tooltip": "Konfigurieren"
-      },
-      "configureConnectors": {
-        "label": "Konnektoren konfigurieren"
       },
       "disable": {
         "label": "Deaktivieren"
@@ -212,33 +201,19 @@
       }
     },
     "cardHeader": {
-      "disconnected": {
-        "label": "(Getrennt)"
-      },
-      "notAuthenticated": {
-        "label": "(Nicht authentifiziert)"
-      },
       "renameButton": {
-        "ariaLabel": "{title} umbenennen",
         "tooltip": "Umbenennen"
-      }
-    },
-    "cardSkeleton": {
-      "card": {
-        "ariaLabel": "Aktionskarte wird geladen"
       }
     },
     "disconnectModal": {
       "body": {
-        "confirmation": "Möchten Sie wirklich fortfahren?",
         "description": "Alle mit {name} verbundenen Tools funktionieren nicht mehr. Sie können sich später bei Bedarf erneut mit diesem Server verbinden."
       },
       "cancelButton": {
         "label": "Abbrechen"
       },
       "confirmButton": {
-        "label": "Trennen",
-        "pendingLabel": "Wird getrennt..."
+        "label": "Trennen"
       },
       "deleteButton": {
         "label": "Trennen & löschen"
@@ -304,34 +279,16 @@
       "disableAllSources": {
         "label": "Alle Quellen deaktivieren"
       },
-      "disableAllTools": {
-        "label": "Alle Tools deaktivieren"
-      },
       "enableAllSources": {
         "label": "Alle Quellen aktivieren"
       },
-      "enableAllTools": {
-        "label": "Alle Tools aktivieren"
-      },
       "manageActions": {
         "tooltip": "Aktionen verwalten"
-      },
-      "mcpTools": {
-        "searchPlaceholder": "{server}-Tools durchsuchen"
-      },
-      "moreActions": {
-        "label": "Weitere Aktionen"
-      },
-      "reauthenticate": {
-        "label": "Erneut authentifizieren"
       },
       "search": {
         "placeholder": "Aktionen durchsuchen..."
       },
       "selectionSaveFailed": "Die Tool-Auswahl für diesen Chat konnte nicht gespeichert werden.",
-      "serverFallback": {
-        "label": "Server"
-      },
       "sourceFilters": {
         "searchPlaceholder": "Filter durchsuchen"
       },
@@ -357,11 +314,7 @@
       }
     },
     "toolsSection": {
-      "foldButton": {
-        "label": "Einklappen"
-      },
       "search": {
-        "ariaLabel": "Tools durchsuchen",
         "placeholder": "Tools durchsuchen…"
       }
     },
@@ -11913,7 +11866,6 @@
       },
       "incognitoStart": {
         "ariaLabel": "Inkognito-Chat starten",
-        "lockedTooltip": "Inkognito kann nur vor Beginn des Chats aktiviert werden",
         "tooltip": "Inkognito-Chat"
       },
       "mode": {
@@ -12043,14 +11995,6 @@
         },
         "image": {
           "alt": "Chat-Anhang"
-        },
-        "viewFullImage": {
-          "label": "Bild in voller Größe ansehen"
-        }
-      },
-      "inputBarPreviewImage": {
-        "image": {
-          "alt": "Vorschau"
         },
         "viewFullImage": {
           "label": "Bild in voller Größe ansehen"
@@ -12884,17 +12828,11 @@
           }
         },
         "python": {
-          "error": {
-            "label": "Fehler:"
-          },
           "generatedFiles": {
             "label": "{count, plural, one {# Datei generiert} other {# Dateien generiert}}"
           },
           "noOutput": {
             "text": "Keine Ausgabe"
-          },
-          "output": {
-            "label": "Ausgabe:"
           },
           "running": {
             "status": "Python wird ausgeführt..."
@@ -12959,9 +12897,6 @@
         },
         "thoughtUnknownDuration": {
           "label": "Hat gearbeitet"
-        },
-        "toggleRow": {
-          "ariaLabel": "Zeitleiste umschalten"
         },
         "webSearch": {
           "searching": {
@@ -14388,14 +14323,6 @@
         "placeholder": "Konnektoren durchsuchen..."
       }
     },
-    "datePicker": {
-      "selectDate": {
-        "label": "Datum auswählen"
-      },
-      "todayButton": {
-        "label": "Heute"
-      }
-    },
     "dateRange": {
       "anyTime": {
         "text": "Beliebiger Zeitraum..."
@@ -14418,14 +14345,6 @@
       },
       "updated": {
         "text": "Aktualisiert am {date}"
-      }
-    },
-    "dropdown": {
-      "default": {
-        "label": "Standard"
-      },
-      "selectOption": {
-        "placeholder": "Option auswählen..."
       }
     },
     "editable": {
@@ -14599,9 +14518,7 @@
       "fileValidation": {
         "noTypeDefinition": "Keine Dateityp-Definition für das Feld gefunden: {name}",
         "selectionError": "Fehler bei der Dateiauswahl",
-        "unknownError": "Unbekannter Fehler",
-        "validating": "Datei wird validiert...",
-        "validationError": "Validierungsfehler"
+        "unknownError": "Unbekannter Fehler"
       },
       "markdown": {
         "editorLabel": "Markdown",
@@ -15294,9 +15211,6 @@
     "llmStep": {
       "adminPanel": {
         "label": "Im Admin-Bereich anzeigen"
-      },
-      "connectedCount": {
-        "label": "{count, plural, one {# Modell verbunden} other {# Modelle verbunden}}"
       },
       "description": "{appName} unterstützt sowohl selbst gehostete Modelle als auch gängige Anbieter.",
       "edit": {
@@ -16117,8 +16031,7 @@
       },
       "title": "Erinnerungen",
       "toasts": {
-        "saveFailed": "Einstellungen konnten nicht gespeichert werden",
-        "saved": "Einstellungen gespeichert"
+        "saveFailed": "Einstellungen konnten nicht gespeichert werden"
       },
       "updateMemories": {
         "description": "Lassen Sie {appName} Erinnerungen speichern und aktualisieren, während Sie chatten.",

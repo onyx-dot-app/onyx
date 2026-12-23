@@ -180,20 +180,9 @@
     }
   },
   "actions": {
-    "actionCard": {
-      "card": {
-        "ariaLabel": "{title} アクションカード"
-      }
-    },
     "actionLineItem": {
       "addConnectors": {
         "label": "コネクタを追加"
-      },
-      "configure": {
-        "tooltip": "設定"
-      },
-      "configureConnectors": {
-        "label": "コネクタを設定"
       },
       "disable": {
         "label": "無効にする"
@@ -212,33 +201,19 @@
       }
     },
     "cardHeader": {
-      "disconnected": {
-        "label": "(切断済み)"
-      },
-      "notAuthenticated": {
-        "label": "(未認証)"
-      },
       "renameButton": {
-        "ariaLabel": "{title} の名前を変更",
         "tooltip": "名前を変更"
-      }
-    },
-    "cardSkeleton": {
-      "card": {
-        "ariaLabel": "アクションカードを読み込み中"
       }
     },
     "disconnectModal": {
       "body": {
-        "confirmation": "続行してもよろしいですか？",
         "description": "{name} に接続されているすべてのツールが動作しなくなります。必要に応じて、後でこのサーバーに再接続できます。"
       },
       "cancelButton": {
         "label": "キャンセル"
       },
       "confirmButton": {
-        "label": "切断",
-        "pendingLabel": "切断中..."
+        "label": "切断"
       },
       "deleteButton": {
         "label": "切断して削除"
@@ -304,34 +279,16 @@
       "disableAllSources": {
         "label": "すべてのソースを無効にする"
       },
-      "disableAllTools": {
-        "label": "すべてのツールを無効にする"
-      },
       "enableAllSources": {
         "label": "すべてのソースを有効にする"
       },
-      "enableAllTools": {
-        "label": "すべてのツールを有効にする"
-      },
       "manageActions": {
         "tooltip": "アクションを管理"
-      },
-      "mcpTools": {
-        "searchPlaceholder": "{server} のツールを検索"
-      },
-      "moreActions": {
-        "label": "その他のアクション"
-      },
-      "reauthenticate": {
-        "label": "再認証"
       },
       "search": {
         "placeholder": "アクションを検索..."
       },
       "selectionSaveFailed": "このチャットのツール選択を保存できませんでした。",
-      "serverFallback": {
-        "label": "サーバー"
-      },
       "sourceFilters": {
         "searchPlaceholder": "フィルターを検索"
       },
@@ -357,11 +314,7 @@
       }
     },
     "toolsSection": {
-      "foldButton": {
-        "label": "折りたたむ"
-      },
       "search": {
-        "ariaLabel": "ツールを検索",
         "placeholder": "ツールを検索…"
       }
     },
@@ -11913,7 +11866,6 @@
       },
       "incognitoStart": {
         "ariaLabel": "シークレットチャットを開始",
-        "lockedTooltip": "シークレットはチャット開始前にのみ設定できます",
         "tooltip": "シークレットチャット"
       },
       "mode": {
@@ -12043,14 +11995,6 @@
         },
         "image": {
           "alt": "チャットの添付ファイル"
-        },
-        "viewFullImage": {
-          "label": "画像全体を表示"
-        }
-      },
-      "inputBarPreviewImage": {
-        "image": {
-          "alt": "プレビュー"
         },
         "viewFullImage": {
           "label": "画像全体を表示"
@@ -12884,17 +12828,11 @@
           }
         },
         "python": {
-          "error": {
-            "label": "エラー:"
-          },
           "generatedFiles": {
             "label": "{count, plural, one {# 件のファイルを生成しました} other {# 件のファイルを生成しました}}"
           },
           "noOutput": {
             "text": "出力なし"
-          },
-          "output": {
-            "label": "出力:"
           },
           "running": {
             "status": "Python を実行中..."
@@ -12959,9 +12897,6 @@
         },
         "thoughtUnknownDuration": {
           "label": "作業しました"
-        },
-        "toggleRow": {
-          "ariaLabel": "タイムラインを切り替え"
         },
         "webSearch": {
           "searching": {
@@ -14388,14 +14323,6 @@
         "placeholder": "コネクタを検索..."
       }
     },
-    "datePicker": {
-      "selectDate": {
-        "label": "日付を選択"
-      },
-      "todayButton": {
-        "label": "今日"
-      }
-    },
     "dateRange": {
       "anyTime": {
         "text": "期間指定なし..."
@@ -14418,14 +14345,6 @@
       },
       "updated": {
         "text": "更新日: {date}"
-      }
-    },
-    "dropdown": {
-      "default": {
-        "label": "デフォルト"
-      },
-      "selectOption": {
-        "placeholder": "オプションを選択..."
       }
     },
     "editable": {
@@ -14599,9 +14518,7 @@
       "fileValidation": {
         "noTypeDefinition": "フィールドのファイルタイプ定義が見つかりません: {name}",
         "selectionError": "ファイル選択エラー",
-        "unknownError": "不明なエラー",
-        "validating": "ファイルを検証中...",
-        "validationError": "検証エラー"
+        "unknownError": "不明なエラー"
       },
       "markdown": {
         "editorLabel": "Markdown",
@@ -15294,9 +15211,6 @@
     "llmStep": {
       "adminPanel": {
         "label": "管理パネルで表示"
-      },
-      "connectedCount": {
-        "label": "{count, plural, one {# 個のモデルを接続済み} other {# 個のモデルを接続済み}}"
       },
       "description": "{appName} はセルフホストのモデルと主要なプロバイダーの両方に対応しています。",
       "edit": {
@@ -16117,8 +16031,7 @@
       },
       "title": "メモリ",
       "toasts": {
-        "saveFailed": "設定の保存に失敗しました",
-        "saved": "設定を保存しました"
+        "saveFailed": "設定の保存に失敗しました"
       },
       "updateMemories": {
         "description": "チャット中に {appName} がメモリを保存・更新できるようにします。",
