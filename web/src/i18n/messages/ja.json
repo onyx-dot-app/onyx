@@ -1386,12 +1386,8 @@
         "description": "組織全体のチャット設定と既定値です。ユーザーは一部を個人設定で変更できます。"
       },
       "mcpServer": {
-        "authTooltip": "この MCP サーバーのツールを有効にする前に、認証してください。",
         "expandButton": {
           "label": "展開"
-        },
-        "foldButton": {
-          "label": "折りたたむ"
         },
         "search": {
           "placeholder": "ツールを検索..."
@@ -1457,7 +1453,6 @@
         "memoryDreamingModelUpdateFailed": "メモリモデルを更新できませんでした"
       },
       "tools": {
-        "description": "チャットで使用できるツールと機能です。エージェントには適用されません。",
         "pluginsNote": "MCP サーバーと OpenAPI アプリは[連携]({url})で管理します。",
         "imageGeneration": {
           "description": "AI ツールを使用して画像を生成・加工します。",
@@ -1498,7 +1493,6 @@
     "connector": {
       "advancedConfig": {
         "duration": {
-          "days": "{count, plural, one {# 日} other {# 日}}",
           "hours": "{count, plural, one {# 時間} other {# 時間}}",
           "minutes": "{count, plural, one {# 分} other {# 分}}"
         }
@@ -1514,10 +1508,7 @@
         }
       },
       "credentialForm": {
-        "errorToast": "エラー: {detail}",
-        "successToast": "成功しました！",
         "updateButton": {
-          "ariaLabel": "認証情報を更新",
           "label": "更新"
         }
       },
@@ -1528,11 +1519,6 @@
       "deletionError": {
         "description": "コネクターの削除中にこのエラーが発生しました。「削除」ボタンをクリックすると、削除をもう一度実行できます。",
         "title": "削除エラー"
-      },
-      "docsLink": {
-        "checkOutDocs": {
-          "text": "このコネクタの設定について詳しくは<link>ドキュメント</link>をご覧ください。"
-        }
       },
       "fileManagement": {
         "addFilesButton": {
@@ -1587,14 +1573,6 @@
           "updateFailed": "ファイルの更新に失敗しました"
         },
         "units": "{count, plural, other {件のファイル}}"
-      },
-      "fileUpload": {
-        "dropzone": {
-          "message": "{multiple, select, true {ファイル} other {ファイル}}をここにドラッグ＆ドロップするか、クリックして{multiple, select, true {ファイル} other {ファイル}}を選択してください"
-        },
-        "selectedFiles": {
-          "heading": "{multiple, select, true {選択されたファイル} other {選択されたファイル}}"
-        }
       },
       "groupRestriction": {
         "empty": {
@@ -1712,91 +1690,6 @@
           },
           "postProcessing": {
             "label": "後処理"
-          }
-        },
-        "stages": {
-          "batchLoad": {
-            "label": "バッチ読み込み"
-          },
-          "batchTotal": {
-            "label": "バッチ合計"
-          },
-          "batchUnaccounted": {
-            "label": "未計上"
-          },
-          "checkpointLoad": {
-            "label": "チェックポイント読み込み"
-          },
-          "chunking": {
-            "label": "チャンク分割"
-          },
-          "connectorFetch": {
-            "label": "コネクター取得"
-          },
-          "connectorValidation": {
-            "label": "コネクター検証"
-          },
-          "contextualRag": {
-            "label": "Contextual RAG"
-          },
-          "coordLockAcquireWait": {
-            "label": "調整ロック取得待ち"
-          },
-          "coordinationUpdate": {
-            "label": "調整更新"
-          },
-          "docBatchEnqueue": {
-            "label": "ドキュメントバッチのキュー投入"
-          },
-          "docBatchStore": {
-            "label": "ドキュメントバッチ保存"
-          },
-          "docDbPrepare": {
-            "label": "ドキュメント DB の準備"
-          },
-          "docLockAcquireWait": {
-            "label": "ドキュメントロックの取得待ち"
-          },
-          "docprocessingSetup": {
-            "label": "ドキュメント処理のセットアップ"
-          },
-          "embedding": {
-            "label": "Embedding"
-          },
-          "enrichmentPrep": {
-            "label": "エンリッチメントの準備"
-          },
-          "finalization": {
-            "label": "最終処理"
-          },
-          "gcCollect": {
-            "label": "ガベージコレクション"
-          },
-          "hierarchyUpsert": {
-            "label": "階層のアップサート"
-          },
-          "imageProcessing": {
-            "label": "画像処理"
-          },
-          "permissionValidation": {
-            "label": "権限の検証"
-          },
-          "postIndexDbUpdate": {
-            "label": "インデックス後の DB 更新"
-          },
-          "queueWait": {
-            "label": "キューの待ち時間"
-          },
-          "vectorDbWrite": {
-            "label": "ベクトル DB への書き込み"
-          },
-          "embeddingRateLimitWait": {
-            "label": "埋め込みレート制限の待機",
-            "description": "インデックス設定で設定した埋め込みのレート制限により、埋め込みリクエストが待機した時間。Embedding の一部で、埋め込みスレッド全体の合計です。"
-          },
-          "embeddingProviderThrottleWait": {
-            "label": "プロバイダーの制限による待機",
-            "description": "埋め込みプロバイダーがリクエストを制限した後に、埋め込みリクエストが待機した時間。Embedding の一部で、埋め込みスレッド全体の合計です。"
           }
         }
       },
@@ -2024,9 +1917,7 @@
           "indexed": "件インデックス済み",
           "synced": "件同期済み",
           "removed": "件削除",
-          "checksRun": "{count, plural, other {# 件のチェックを実行}}",
-          "memberships": "件のメンバーシップ",
-          "checks": "件のチェックを実行"
+          "checksRun": "{count, plural, other {# 件のチェックを実行}}"
         },
         "counts": {
           "newDocs": "{count, plural, other {この実行でインデックスに新しく追加されたドキュメント # 件}}",
@@ -2069,7 +1960,6 @@
           "pastRuns": "{count, plural, other {過去の実行 # 件}}",
           "description": "実行はバックグラウンドでスケジュールされるため、表示されるまでに少し時間がかかる場合があります。"
         },
-        "units": "{count, plural, other {件の実行}}",
         "errorModal": {
           "indexing": "インデックス実行のエラー",
           "doc_permission_sync": "ドキュメント権限の同期エラー",
@@ -2245,8 +2135,7 @@
         },
         "trace": {
           "header": "スタックトレース • 実行 ID: {id}",
-          "copy": "スタックトレースをコピー",
-          "runId": "実行 ID: {id}"
+          "copy": "スタックトレースをコピー"
         },
         "actions": {
           "resolve": "解決",
@@ -4047,8 +3936,7 @@
         },
         "model": {
           "description": "選択したこのモデルにコストの上書きを適用します。",
-          "label": "モデル",
-          "placeholder": "モデルを選択"
+          "label": "モデル"
         },
         "outputRate": {
           "label": "出力単価"
@@ -4089,14 +3977,6 @@
       }
     },
     "credentials": {
-      "card": {
-        "createdOn": {
-          "label": "<i>{date}</i> に作成"
-        },
-        "createdOnBy": {
-          "label": "<i>{date}</i> に <i>{email}</i> が作成"
-        }
-      },
       "create": {
         "accountEmailField": {
           "subDescription": "API トークンを所有するアカウントのメールアドレスを使用してください。"
@@ -4615,9 +4495,6 @@
       "feedback": {
         "loadError": {
           "message": "ドキュメントの読み込み中にエラーが発生しました - {detail}"
-        },
-        "loading": {
-          "label": "読み込み中"
         },
         "mostDisliked": {
           "title": "低評価が最も多いドキュメント"
@@ -5982,7 +5859,6 @@
         "modelNameRequired": "モデル名は必須です",
         "reducedDimensionTooLarge": "モデルの次元数より小さくする必要があります",
         "serviceAccountJsonInvalid": "有効な Google サービスアカウントの JSON ファイルを指定してください",
-        "serviceAccountJsonRequired": "サービスアカウント JSON は必須です",
         "targetUrlRequired": "ターゲット URL は必須です",
         "urlInvalid": "有効な URL を入力してください",
         "googleProjectRequired": "GCP プロジェクト ID が必要です"
@@ -6163,7 +6039,6 @@
         "title": "チャットモデル"
       },
       "deleteModal": {
-        "defaultProviderWarning": "デフォルトのプロバイダーは削除できません。削除する前に、別のプロバイダーをデフォルトに設定してください。",
         "description": "プロバイダー **{provider}** のすべての LLM モデルが削除され、以降のチャットで使用できなくなります。チャット履歴は保持されます。",
         "lastProviderNote": "チャットを引き続き使用するには、別のプロバイダーを接続してください。",
         "submit": {
@@ -8576,8 +8451,6 @@
         "initialIndexing": "初回インデックス作成",
         "interrupted": "中断",
         "invalid": "無効",
-        "invalidConnectorTooltip": "コネクタが無効な状態です。認証情報を更新するか、新しいコネクタを作成してください。",
-        "notStarted": "未開始",
         "paused": "一時停止中",
         "scheduled": "予定済み",
         "synced": "同期済み",
@@ -8586,9 +8459,7 @@
         "pruned": "プルーニング済み",
         "checking": "チェック中",
         "passed": "完了",
-        "failedToRun": "実行できませんでした",
-        "completedWithErrors": "エラーありで完了",
-        "error": "エラー"
+        "failedToRun": "実行できませんでした"
       }
     },
     "systemInfo": {
@@ -9531,9 +9402,7 @@
       "failedToRun": "チェックを実行できませんでした。もう一度お試しください。",
       "requiredFailed": "{count, plural, one {必須チェック # 件が失敗} other {必須チェック # 件が失敗}}",
       "state": {
-        "inProgress": "チェックを実行中...",
-        "completed": "チェックが完了しました。",
-        "waiting": "コネクタ設定を待機中..."
+        "inProgress": "チェックを実行中..."
       },
       "advisory": {
         "title": "一部のコンテンツはインデックスされません。",
@@ -9662,9 +9531,7 @@
           },
           "error": {
             "title": "設定が無効です"
-          },
-          "blocks": "新しい設定は検証に失敗しました。適用する前に修正してください。",
-          "warns": "一部の任意のチェックが失敗しました。適用は可能です。"
+          }
         },
         "warnings": {
           "title": "警告"

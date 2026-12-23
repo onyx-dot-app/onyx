@@ -1386,12 +1386,8 @@
         "description": "إعدادات المحادثة وقيمها الافتراضية على مستوى المؤسسة. يمكن للمستخدمين تجاوز بعضها في إعداداتهم الشخصية."
       },
       "mcpServer": {
-        "authTooltip": "صادق على خادم MCP هذا قبل تفعيل أدواته.",
         "expandButton": {
           "label": "توسيع"
-        },
-        "foldButton": {
-          "label": "طي"
         },
         "search": {
           "placeholder": "البحث في الأدوات..."
@@ -1457,7 +1453,6 @@
         "memoryDreamingModelUpdateFailed": "تعذر تحديث نموذج الذاكرة"
       },
       "tools": {
-        "description": "الأدوات والقدرات المتاحة للمحادثة. لا ينطبق هذا على الوكلاء.",
         "pluginsNote": "أدِر خوادم MCP وتطبيقات OpenAPI من [التكاملات]({url}).",
         "imageGeneration": {
           "description": "توليد الصور ومعالجتها باستخدام أدوات مدعومة بالذكاء الاصطناعي.",
@@ -1498,7 +1493,6 @@
     "connector": {
       "advancedConfig": {
         "duration": {
-          "days": "{count, plural, one {# يوم} other {# أيام}}",
           "hours": "{count, plural, one {# ساعة} other {# ساعات}}",
           "minutes": "{count, plural, one {# دقيقة} other {# دقائق}}"
         }
@@ -1514,10 +1508,7 @@
         }
       },
       "credentialForm": {
-        "errorToast": "خطأ: {detail}",
-        "successToast": "تم بنجاح!",
         "updateButton": {
-          "ariaLabel": "تحديث بيانات الاعتماد",
           "label": "تحديث"
         }
       },
@@ -1528,11 +1519,6 @@
       "deletionError": {
         "description": "حدث هذا الخطأ أثناء محاولة حذف الموصل. يمكنك إعادة محاولة الحذف بالنقر على زر \"حذف\".",
         "title": "خطأ في الحذف"
-      },
-      "docsLink": {
-        "checkOutDocs": {
-          "text": "راجع <link>مستنداتنا</link> لمزيد من المعلومات حول إعداد هذا الموصّل."
-        }
       },
       "fileManagement": {
         "addFilesButton": {
@@ -1587,14 +1573,6 @@
           "updateFailed": "فشل تحديث الملفات"
         },
         "units": "{count, plural, one {ملف} other {ملفات}}"
-      },
-      "fileUpload": {
-        "dropzone": {
-          "message": "اسحب وأفلت {multiple, select, true {ملفات} other {ملفًا}} هنا، أو انقر لتحديد {multiple, select, true {ملفات} other {ملف}}"
-        },
-        "selectedFiles": {
-          "heading": "{multiple, select, true {الملفات المحددة} other {الملف المحدد}}"
-        }
       },
       "groupRestriction": {
         "empty": {
@@ -1712,91 +1690,6 @@
           },
           "postProcessing": {
             "label": "المعالجة اللاحقة"
-          }
-        },
-        "stages": {
-          "batchLoad": {
-            "label": "تحميل الدفعة"
-          },
-          "batchTotal": {
-            "label": "إجمالي الدفعة"
-          },
-          "batchUnaccounted": {
-            "label": "غير محسوب"
-          },
-          "checkpointLoad": {
-            "label": "تحميل نقطة التحقق"
-          },
-          "chunking": {
-            "label": "التقسيم"
-          },
-          "connectorFetch": {
-            "label": "جلب الموصل"
-          },
-          "connectorValidation": {
-            "label": "التحقق من الموصل"
-          },
-          "contextualRag": {
-            "label": "RAG السياقي"
-          },
-          "coordLockAcquireWait": {
-            "label": "انتظار قفل التنسيق"
-          },
-          "coordinationUpdate": {
-            "label": "تحديث التنسيق"
-          },
-          "docBatchEnqueue": {
-            "label": "إدراج دفعة المستندات في الطابور"
-          },
-          "docBatchStore": {
-            "label": "تخزين دفعة المستندات"
-          },
-          "docDbPrepare": {
-            "label": "تجهيز قاعدة بيانات المستندات"
-          },
-          "docLockAcquireWait": {
-            "label": "انتظار قفل المستند"
-          },
-          "docprocessingSetup": {
-            "label": "إعداد معالجة المستندات"
-          },
-          "embedding": {
-            "label": "التضمين"
-          },
-          "enrichmentPrep": {
-            "label": "تجهيز الإثراء"
-          },
-          "finalization": {
-            "label": "الإنهاء"
-          },
-          "gcCollect": {
-            "label": "جمع القمامة"
-          },
-          "hierarchyUpsert": {
-            "label": "تحديث التسلسل الهرمي"
-          },
-          "imageProcessing": {
-            "label": "معالجة الصور"
-          },
-          "permissionValidation": {
-            "label": "التحقق من الأذونات"
-          },
-          "postIndexDbUpdate": {
-            "label": "تحديث قاعدة البيانات بعد الفهرسة"
-          },
-          "queueWait": {
-            "label": "انتظار الطابور"
-          },
-          "vectorDbWrite": {
-            "label": "الكتابة في قاعدة المتجهات"
-          },
-          "embeddingRateLimitWait": {
-            "label": "انتظار حد معدل التضمين",
-            "description": "الوقت الذي انتظرته طلبات التضمين بسبب حد المعدل المحدد في إعدادات الفهرس. جزء من التضمين، ومجموع عبر خيوط التضمين."
-          },
-          "embeddingProviderThrottleWait": {
-            "label": "انتظار تقييد المزوّد",
-            "description": "الوقت الذي انتظرته طلبات التضمين بعد أن قيّدها مزوّد التضمين. جزء من التضمين، ومجموع عبر خيوط التضمين."
           }
         }
       },
@@ -2024,9 +1917,7 @@
           "indexed": "مفهرس",
           "synced": "متزامن",
           "removed": "تمت إزالتها",
-          "checksRun": "{count, plural, zero {لم يتم تشغيل أي فحص} one {تم تشغيل فحص واحد} two {تم تشغيل فحصين} few {تم تشغيل # فحوصات} many {تم تشغيل # فحصًا} other {تم تشغيل # فحص}}",
-          "memberships": "عضويات",
-          "checks": "فحوصات تم تشغيلها"
+          "checksRun": "{count, plural, zero {لم يتم تشغيل أي فحص} one {تم تشغيل فحص واحد} two {تم تشغيل فحصين} few {تم تشغيل # فحوصات} many {تم تشغيل # فحصًا} other {تم تشغيل # فحص}}"
         },
         "counts": {
           "newDocs": "{count, plural, one {مستند واحد جديد على الفهرس في هذا التشغيل} other {# مستندات جديدة على الفهرس في هذا التشغيل}}",
@@ -2069,7 +1960,6 @@
           "pastRuns": "{count, plural, one {عملية تشغيل سابقة واحدة} other {# عمليات تشغيل سابقة}}",
           "description": "تتم جدولة عمليات التشغيل في الخلفية وقد يستغرق ظهورها بعض الوقت."
         },
-        "units": "{count, plural, one {تشغيل} other {عمليات تشغيل}}",
         "errorModal": {
           "indexing": "خطأ في تشغيل الفهرسة",
           "doc_permission_sync": "خطأ في مزامنة أذونات المستندات",
@@ -2245,8 +2135,7 @@
         },
         "trace": {
           "header": "تتبع المكدس • معرّف التشغيل: {id}",
-          "copy": "نسخ تتبع المكدس",
-          "runId": "معرّف التشغيل: {id}"
+          "copy": "نسخ تتبع المكدس"
         },
         "actions": {
           "resolve": "حل",
@@ -4047,8 +3936,7 @@
         },
         "model": {
           "description": "طبّق تجاوزًا للتكلفة على هذا النموذج المحدد.",
-          "label": "النموذج",
-          "placeholder": "اختر نموذجًا"
+          "label": "النموذج"
         },
         "outputRate": {
           "label": "سعر الإخراج"
@@ -4089,14 +3977,6 @@
       }
     },
     "credentials": {
-      "card": {
-        "createdOn": {
-          "label": "تم الإنشاء في <i>{date}</i>"
-        },
-        "createdOnBy": {
-          "label": "تم الإنشاء في <i>{date}</i> بواسطة <i>{email}</i>"
-        }
-      },
       "create": {
         "accountEmailField": {
           "subDescription": "استخدم البريد الإلكتروني للحساب الذي يملك رمز API."
@@ -4615,9 +4495,6 @@
       "feedback": {
         "loadError": {
           "message": "خطأ في تحميل المستندات - {detail}"
-        },
-        "loading": {
-          "label": "جارٍ التحميل"
         },
         "mostDisliked": {
           "title": "المستندات الأكثر رفضًا"
@@ -5982,7 +5859,6 @@
         "modelNameRequired": "اسم النموذج مطلوب",
         "reducedDimensionTooLarge": "يجب أن يكون أصغر من بُعد النموذج",
         "serviceAccountJsonInvalid": "يجب أن يكون ملف JSON صالحًا لحساب خدمة Google",
-        "serviceAccountJsonRequired": "JSON حساب الخدمة مطلوب",
         "targetUrlRequired": "عنوان URL الهدف مطلوب",
         "urlInvalid": "يجب أن يكون عنوان URL صالحًا",
         "googleProjectRequired": "معرّف مشروع GCP مطلوب"
@@ -6163,7 +6039,6 @@
         "title": "نموذج الدردشة"
       },
       "deleteModal": {
-        "defaultProviderWarning": "لا يمكن حذف الموفر الافتراضي. اختر موفرًا آخر كافتراضي قبل حذف هذا.",
         "description": "ستُزال جميع نماذج LLM من الموفر **{provider}** ولن تتاح للمحادثات المستقبلية. سيُحتفظ بسجل المحادثات.",
         "lastProviderNote": "اربط موفرًا آخر لمواصلة استخدام المحادثات.",
         "submit": {
@@ -8576,8 +8451,6 @@
         "initialIndexing": "فهرسة أولية",
         "interrupted": "متقطعة",
         "invalid": "غير صالحة",
-        "invalidConnectorTooltip": "الموصل في حالة غير صالحة. يرجى تحديث بيانات الاعتماد أو إنشاء موصل جديد.",
-        "notStarted": "لم تبدأ",
         "paused": "موقوف مؤقتًا",
         "scheduled": "مجدولة",
         "synced": "تمت المزامنة",
@@ -8586,9 +8459,7 @@
         "pruned": "تم التقليم",
         "checking": "جارٍ الفحص",
         "passed": "مكتمل",
-        "failedToRun": "تعذر التشغيل",
-        "completedWithErrors": "اكتملت مع أخطاء",
-        "error": "خطأ"
+        "failedToRun": "تعذر التشغيل"
       }
     },
     "systemInfo": {
@@ -9531,9 +9402,7 @@
       "failedToRun": "تعذّر تشغيل عمليات التحقق. حاول مرة أخرى.",
       "requiredFailed": "{count, plural, one {فشل فحص مطلوب واحد} other {فشل # فحوصات مطلوبة}}",
       "state": {
-        "inProgress": "عمليات التحقق قيد التنفيذ...",
-        "completed": "اكتملت عمليات التحقق.",
-        "waiting": "بانتظار إعدادات الموصل..."
+        "inProgress": "عمليات التحقق قيد التنفيذ..."
       },
       "advisory": {
         "title": "لن تتم فهرسة بعض المحتوى.",
@@ -9662,9 +9531,7 @@
           },
           "error": {
             "title": "الإعدادات غير صالحة"
-          },
-          "blocks": "فشلت الإعدادات الجديدة في التحقق. أصلحها قبل التطبيق.",
-          "warns": "فشلت بعض الفحوصات الاختيارية. لا يزال بإمكانك التطبيق."
+          }
         },
         "warnings": {
           "title": "تحذيرات"

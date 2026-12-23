@@ -1386,12 +1386,8 @@
         "description": "Organization-wide chat settings and defaults. Users can override some of these in their personal settings."
       },
       "mcpServer": {
-        "authTooltip": "Authenticate this MCP server before enabling its tools.",
         "expandButton": {
           "label": "Expand"
-        },
-        "foldButton": {
-          "label": "Fold"
         },
         "search": {
           "placeholder": "Search tools..."
@@ -1457,7 +1453,6 @@
         "memoryDreamingModelUpdateFailed": "Failed to update memory model"
       },
       "tools": {
-        "description": "Tools and capabilities available for chat to use. This does not apply to agents.",
         "pluginsNote": "Manage MCP servers and OpenAPI apps in [Integrations]({url}).",
         "imageGeneration": {
           "description": "Generate and manipulate images using AI-powered tools.",
@@ -1498,7 +1493,6 @@
     "connector": {
       "advancedConfig": {
         "duration": {
-          "days": "{count, plural, one {# day} other {# days}}",
           "hours": "{count, plural, one {# hour} other {# hours}}",
           "minutes": "{count, plural, one {# minute} other {# minutes}}"
         }
@@ -1514,10 +1508,7 @@
         }
       },
       "credentialForm": {
-        "errorToast": "Error: {detail}",
-        "successToast": "Success!",
         "updateButton": {
-          "ariaLabel": "Update credentials",
           "label": "Update"
         }
       },
@@ -1528,11 +1519,6 @@
       "deletionError": {
         "description": "This error occurred while attempting to delete the connector. You may re-attempt a deletion by clicking the \"Delete\" button.",
         "title": "Deletion Error"
-      },
-      "docsLink": {
-        "checkOutDocs": {
-          "text": "Check out <link>our docs</link> for more info on configuring this connector."
-        }
       },
       "fileManagement": {
         "addFilesButton": {
@@ -1587,14 +1573,6 @@
           "updateFailed": "Failed to update files"
         },
         "units": "{count, plural, one {file} other {files}}"
-      },
-      "fileUpload": {
-        "dropzone": {
-          "message": "Drag and drop {multiple, select, true {some files} other {a file}} here, or click to select {multiple, select, true {files} other {a file}}"
-        },
-        "selectedFiles": {
-          "heading": "{multiple, select, true {Selected Files} other {Selected File}}"
-        }
       },
       "groupRestriction": {
         "empty": {
@@ -1712,91 +1690,6 @@
           },
           "postProcessing": {
             "label": "Post-Processing"
-          }
-        },
-        "stages": {
-          "batchLoad": {
-            "label": "Batch load"
-          },
-          "batchTotal": {
-            "label": "Batch total"
-          },
-          "batchUnaccounted": {
-            "label": "Unaccounted"
-          },
-          "checkpointLoad": {
-            "label": "Checkpoint load"
-          },
-          "chunking": {
-            "label": "Chunking"
-          },
-          "connectorFetch": {
-            "label": "Connector fetch"
-          },
-          "connectorValidation": {
-            "label": "Connector validation"
-          },
-          "contextualRag": {
-            "label": "Contextual RAG"
-          },
-          "coordLockAcquireWait": {
-            "label": "Coord lock acquire wait"
-          },
-          "coordinationUpdate": {
-            "label": "Coordination update"
-          },
-          "docBatchEnqueue": {
-            "label": "Doc batch enqueue"
-          },
-          "docBatchStore": {
-            "label": "Doc batch store"
-          },
-          "docDbPrepare": {
-            "label": "Doc DB prepare"
-          },
-          "docLockAcquireWait": {
-            "label": "Doc lock acquire wait"
-          },
-          "docprocessingSetup": {
-            "label": "Docprocessing setup"
-          },
-          "embedding": {
-            "label": "Embedding"
-          },
-          "enrichmentPrep": {
-            "label": "Enrichment prep"
-          },
-          "finalization": {
-            "label": "Finalization"
-          },
-          "gcCollect": {
-            "label": "Garbage collection"
-          },
-          "hierarchyUpsert": {
-            "label": "Hierarchy upsert"
-          },
-          "imageProcessing": {
-            "label": "Image processing"
-          },
-          "permissionValidation": {
-            "label": "Permission validation"
-          },
-          "postIndexDbUpdate": {
-            "label": "Post-index DB update"
-          },
-          "queueWait": {
-            "label": "Queue wait"
-          },
-          "vectorDbWrite": {
-            "label": "Vector DB write"
-          },
-          "embeddingRateLimitWait": {
-            "label": "Embedding rate limit wait",
-            "description": "Time embedding requests waited for the embedding rate limit set on Index Settings. Part of Embedding, summed over embedding threads."
-          },
-          "embeddingProviderThrottleWait": {
-            "label": "Embedding provider throttle wait",
-            "description": "Time embedding requests waited after the embedding provider rate-limited them. Part of Embedding, summed over embedding threads."
           }
         }
       },
@@ -2024,9 +1917,7 @@
           "indexed": "indexed",
           "synced": "synced",
           "removed": "removed",
-          "checksRun": "{count, plural, one {# check run} other {# checks run}}",
-          "memberships": "memberships",
-          "checks": "checks run"
+          "checksRun": "{count, plural, one {# check run} other {# checks run}}"
         },
         "counts": {
           "newDocs": "{count, plural, one {# document new to the index in this run} other {# documents new to the index in this run}}",
@@ -2069,7 +1960,6 @@
           "pastRuns": "{count, plural, one {# Past Run} other {# Past Runs}}",
           "description": "Runs are scheduled in the background and may take a moment to appear."
         },
-        "units": "{count, plural, one {run} other {runs}}",
         "errorModal": {
           "indexing": "Index Run Error",
           "doc_permission_sync": "Document Permission Sync Error",
@@ -2245,8 +2135,7 @@
         },
         "trace": {
           "header": "Stack Trace • Run ID: {id}",
-          "copy": "Copy the stack trace",
-          "runId": "Run ID: {id}"
+          "copy": "Copy the stack trace"
         },
         "actions": {
           "resolve": "Resolve",
@@ -4047,8 +3936,7 @@
         },
         "model": {
           "description": "Apply a cost override on this chosen model.",
-          "label": "Model",
-          "placeholder": "Select a model"
+          "label": "Model"
         },
         "outputRate": {
           "label": "Output rate"
@@ -4089,14 +3977,6 @@
       }
     },
     "credentials": {
-      "card": {
-        "createdOn": {
-          "label": "Created <i>{date}</i>"
-        },
-        "createdOnBy": {
-          "label": "Created <i>{date}</i> by <i>{email}</i>"
-        }
-      },
       "create": {
         "accountEmailField": {
           "subDescription": "Use the account email that owns the API token."
@@ -4615,9 +4495,6 @@
       "feedback": {
         "loadError": {
           "message": "Error loading documents - {detail}"
-        },
-        "loading": {
-          "label": "Loading"
         },
         "mostDisliked": {
           "title": "Most Disliked Documents"
@@ -5982,7 +5859,6 @@
         "modelNameRequired": "Model name is required",
         "reducedDimensionTooLarge": "Must be smaller than the model dimension",
         "serviceAccountJsonInvalid": "Must be a valid Google service account JSON file",
-        "serviceAccountJsonRequired": "Service account JSON is required",
         "targetUrlRequired": "Target URL is required",
         "urlInvalid": "Must be a valid URL",
         "googleProjectRequired": "GCP Project ID is required"
@@ -6163,7 +6039,6 @@
         "title": "Chat Model"
       },
       "deleteModal": {
-        "defaultProviderWarning": "Cannot delete the default provider. Select another provider as the default prior to deleting this one.",
         "description": "All LLM models from provider **{provider}** will be removed and unavailable for future chats. Chat history will be preserved.",
         "lastProviderNote": "Connect another provider to continue using chats.",
         "submit": {
@@ -8576,8 +8451,6 @@
         "initialIndexing": "Initial Indexing",
         "interrupted": "Interrupted",
         "invalid": "Invalid",
-        "invalidConnectorTooltip": "Connector is in an invalid state. Please update the credentials or create a new connector.",
-        "notStarted": "Not Started",
         "paused": "Paused",
         "scheduled": "Scheduled",
         "synced": "Synced",
@@ -8586,9 +8459,7 @@
         "pruned": "Pruned",
         "checking": "Checking",
         "passed": "Completed",
-        "failedToRun": "Failed to run",
-        "completedWithErrors": "Completed with errors",
-        "error": "Error"
+        "failedToRun": "Failed to run"
       }
     },
     "systemInfo": {
@@ -9531,9 +9402,7 @@
       "failedToRun": "Checks failed to run. Try again.",
       "requiredFailed": "{count, plural, one {# required check failed} other {# required checks failed}}",
       "state": {
-        "inProgress": "Checks in progress...",
-        "completed": "Checks completed.",
-        "waiting": "Waiting for connector settings..."
+        "inProgress": "Checks in progress..."
       },
       "advisory": {
         "title": "Some content won't be indexed.",
@@ -9662,9 +9531,7 @@
           },
           "error": {
             "title": "The settings are not valid"
-          },
-          "blocks": "The new settings failed validation. Fix them before you apply.",
-          "warns": "Some optional checks failed. You can still apply."
+          }
         },
         "warnings": {
           "title": "Warnings"
