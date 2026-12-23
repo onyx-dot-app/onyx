@@ -947,6 +947,23 @@ def test_community_downgrade_deletes_personal_index_pairs_and_makes_none_public(
     created, cleanup = rows
     template = _template(db_session, created, cleanup)
     user_pair = _user_pair(db_session, template, created.alice, cleanup)
+    content_credential = Credential(
+        source=template.source,
+        credential_json={},
+        user_id=created.alice.id,
+        admin_public=False,
+    )
+    db_session.add(content_credential)
+    db_session.flush()
+    content_pair = ConnectorCredentialPair(
+        connector_id=template.id,
+        credential_id=content_credential.id,
+        name=f"pi-tc-content-{uuid4().hex[:8]}",
+        status=ConnectorCredentialPairStatus.ACTIVE,
+        access_type=AccessType.PERSONAL,
+        role=CCPairRole.CONTENT,
+    )
+    db_session.add(content_pair)
     standard_pair = make_cc_pair(db_session, commit=False)
     standard_pair.access_type = AccessType.PRIVATE
     db_session.flush()
@@ -958,9 +975,11 @@ def test_community_downgrade_deletes_personal_index_pairs_and_makes_none_public(
 
         assert standard_pair.id in made_public
         assert user_pair.id not in made_public
-        db_session.refresh(user_pair)
-        assert user_pair.status == ConnectorCredentialPairStatus.DELETING
-        assert user_pair.access_type == AccessType.PERSONAL
+        assert content_pair.id not in made_public
+        for pair in (user_pair, content_pair):
+            db_session.refresh(pair)
+            assert pair.status == ConnectorCredentialPairStatus.DELETING
+            assert pair.access_type == AccessType.PERSONAL
         db_session.refresh(standard_pair)
         assert standard_pair.access_type == AccessType.PUBLIC
         db_session.refresh(template)

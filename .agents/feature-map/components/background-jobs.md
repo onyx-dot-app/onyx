@@ -245,6 +245,11 @@ The first prune counts from the creation of the pair's credential (the
 connect), not from the template's creation: the first index already listed
 everything. Index attempts are not the anchor, because their cleanup moves the
 earliest one forward.
+When a personal index content pair (`role = CONTENT`) lets a document go (its
+prune, or its deletion), `_plan_cleanup_batch__no_commit` also removes the rows
+of the user pairs of the same template: the document is deleted unless a pair
+of another connector links it. User pairs of such a template only list IDs, so
+they must not keep content that the content pair no longer maintains.
 
 **User exports.** Query-history and manual usage exports claim their pending task row with a
 conditional update. The hourly cleanup fails pending rows after one hour plus

@@ -78,7 +78,8 @@ it from the stored list and writes the separate public boolean field instead.
 indexing -> access/access.py:get_access_for_documents
   -> fetch_versioned_implementation("_get_access_for_documents")
      CE: db/document.py:get_access_info_for_documents
-         user emails = credential owners of the document's non-synced cc-pairs
+         user emails = credential owners of the document's non-synced cc-pairs,
+                       except personal index content pairs (role CONTENT)
          is_public   = any live cc-pair of the document is PUBLIC
      EE: the CE result, plus
          group names from the data-access groups of the document's PRIVATE
@@ -282,7 +283,10 @@ folder the source confirmed, and the route fills `recheck_notices`.
 12. `non-synced-private-to-owner` **A non-synced document with no explicit
     sharing is private to the credential owner.**
     `onyx/db/document.py:get_access_info_for_documents` adds only the owner's email. Other users
-    need public access, a group, or a sync.
+    need public access, a group, or a sync. A personal index content pair (`role = CONTENT`)
+    adds no email and is never an open pair (`build_user_cc_pair_access_filter`): it holds an
+    admin credential and grants no one. Its documents reach a user only through the user's
+    own user pair.
 13. `no-default-group-shares` **Do not share a resource with a default group
     (Basic or Admin).** `onyx/db/user_group.py:assert_not_shared_with_default_group`
     refuses it, because Basic holds every user and Admin every admin. Use the

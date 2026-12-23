@@ -18,6 +18,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.engine.time_utils import get_db_current_time
 from onyx.db.enums import (
     AccessType,
+    CCPairRole,
     ConnectorCredentialPairStatus,
     ConnectorManageRole,
     IndexingMode,
@@ -82,7 +83,11 @@ def build_user_cc_pair_access_filter(user_id: UUID) -> ColumnElement[bool]:
     ("open" pairs): PUBLIC pairs, and non-perm-synced pairs where the user owns
     the credential or is in a data-access group of the pair. Perm-synced pairs are
     never open; their documents need an ACL match. Does not exclude non-granting
-    pairs (see granting_cc_pair_clause)."""
+    pairs (see granting_cc_pair_clause).
+
+    A personal index content pair (role CONTENT) is never open: it holds an
+    admin credential and grants no one. Its documents reach a user only through
+    the user's own user pair."""
     credential_owner = (
         select(1)
         .select_from(Credential)
@@ -111,11 +116,18 @@ def build_user_cc_pair_access_filter(user_id: UUID) -> ColumnElement[bool]:
     group_access_clause_fn = fetch_versioned_implementation(
         "onyx.db.connector_credential_pair", "_build_user_group_cc_pair_access_clause"
     )
-    return or_(
-        ConnectorCredentialPair.access_type == AccessType.PUBLIC,
-        and_(
-            ConnectorCredentialPair.access_type.notin_(AccessType.perm_synced_types()),
-            or_(credential_owner, personal_creator, group_access_clause_fn(user_id)),
+    return and_(
+        ConnectorCredentialPair.role != CCPairRole.CONTENT,
+        or_(
+            ConnectorCredentialPair.access_type == AccessType.PUBLIC,
+            and_(
+                ConnectorCredentialPair.access_type.notin_(
+                    AccessType.perm_synced_types()
+                ),
+                or_(
+                    credential_owner, personal_creator, group_access_clause_fn(user_id)
+                ),
+            ),
         ),
     )
 
