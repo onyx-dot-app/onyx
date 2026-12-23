@@ -6,6 +6,9 @@ import {
   within,
 } from "@tests/setup/test-utils";
 import userEvent from "@testing-library/user-event";
+import { act } from "react";
+import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
+import { vmFileUrl } from "@/lib/chat/artifactLink";
 import {
   MarkdownImage,
   MarkdownLinkContent,
@@ -17,6 +20,16 @@ jest.mock("react-markdown", () => ({
 }));
 
 describe("MarkdownImage", () => {
+  test("an image of the chat's VM loads from the VM", () => {
+    act(() => useChatSessionStore.getState().setCurrentSession("chat-1"));
+    render(<MarkdownImage src="out/chart.png" alt="Chart" />);
+    expect(screen.getByAltText("Chart")).toHaveAttribute(
+      "src",
+      vmFileUrl({ chatSessionId: "chat-1", path: "out/chart.png" })
+    );
+    act(() => useChatSessionStore.getState().setCurrentSession(null));
+  });
+
   test("loads an unsized image immediately and opens it on click", async () => {
     render(<MarkdownImage src="https://example.com/chart.png" alt="Chart" />);
 

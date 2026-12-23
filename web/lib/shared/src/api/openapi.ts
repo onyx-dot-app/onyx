@@ -425,6 +425,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/sessions/{chat_session_id}/vm-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Chat Vm File
+         * @description A file of the chat's working directory in the owner's VM, at a path
+         *     that an answer linked (`workspace_link_path`): a scratch file, which the
+         *     chat does not keep. Only the chat's owner reads it. A type that a browser
+         *     may run is an attachment. 404 when the path is outside the working
+         *     directory, or no file or VM is there.
+         */
+        get: operations["get_chat_vm_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/sessions/{chat_session_id}/library-files/{artifact_id}": {
         parameters: {
             query?: never;
@@ -31508,6 +31532,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatArtifactFile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_chat_vm_file: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                chat_session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
