@@ -18,5 +18,3 @@ export const timelineTokens = {
   agentMessagePaddingLeft: 1.92,
   timelineCommonTextPadding: 1.92,
 } as const;
-
-export type TimelineTokens = typeof timelineTokens;

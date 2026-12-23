@@ -308,11 +308,6 @@ export interface ReasoningDone extends BaseObj {
   type: "reasoning_done";
 }
 
-export interface StreamingCitation {
-  citation_num: number;
-  document_id: string;
-}
-
 export interface CitationStart extends BaseObj {
   type: "citation_start";
 }
