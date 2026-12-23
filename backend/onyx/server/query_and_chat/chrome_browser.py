@@ -30,6 +30,7 @@ from onyx.db.chat import get_owned_chat_session, set_chat_session_use_chrome
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import Permission
 from onyx.db.models import User
+from onyx.db.scheduled_task import get_run_of_chat_session
 from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -160,6 +161,12 @@ def set_chrome_switch(
         return
     _check_access(chat_session_id, user)
     with get_session_with_current_tenant() as db_session:
+        # Nobody watches an automation run, so its chat never uses Chrome.
+        if get_run_of_chat_session(db_session, chat_session_id, user.id):
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                "An automation's chat uses the sandbox browser.",
+            )
         set_chat_session_use_chrome(db_session, chat_session_id, user.id, True)
 
 

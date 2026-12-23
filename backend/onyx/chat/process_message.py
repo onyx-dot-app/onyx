@@ -784,9 +784,18 @@ def prepare_chat_turn(
             # (`ChatSession.use_chrome`) decides; the request's `browser` sets
             # it, and a chat's first turn takes a grant it already has or the
             # owner's default browser. Chrome needs no sandbox, and extension
-            # surfaces never get the sandbox's browser.
+            # surfaces never get the sandbox's browser. Nobody watches an
+            # automation run, so it never gets the owner's Chrome.
+            scheduled_run_chat = (
+                get_run_of_chat_session(db_session, chat_session.id, user.id)
+                is not None
+            )
             tenant_id = get_current_tenant_id()
-            chrome_ok = owned_turn and load_browser_enabled(chrome=True)
+            chrome_ok = (
+                owned_turn
+                and not scheduled_run_chat
+                and load_browser_enabled(chrome=True)
+            )
             installations = (
                 connected_installations(tenant_id, user.id) if chrome_ok else []
             )
@@ -825,6 +834,7 @@ def prepare_chat_turn(
                 and not user.is_anonymous
                 and chat_session.user_id == user.id
                 and chat_session.incognito_record_mode is None
+                and not scheduled_run_chat
                 and load_browser_enabled(chrome=True)
             ):
                 if new_msg_req.browser is not None:
@@ -950,10 +960,6 @@ def prepare_chat_turn(
                 and not agent_host
                 and len(selected_models) == 1
             )
-            scheduled_run_chat = (
-                get_run_of_chat_session(db_session, chat_session.id, user.id)
-                is not None
-            )
             # The scheduled task tools; only a turn with a person to ask gets
             # the create and update tools, whose calls can ask
             # (chat/execution.py). The chat of a scheduled run gets none, so a
@@ -967,7 +973,6 @@ def prepare_chat_turn(
             )
             browser_switch = (
                 question_tool
-                and not scheduled_run_chat
                 and new_msg_req.origin in (MessageOrigin.WEBAPP, MessageOrigin.UNSET)
                 and chrome_ok
                 and sandbox_browser
