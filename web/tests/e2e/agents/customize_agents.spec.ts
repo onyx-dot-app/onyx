@@ -147,7 +147,10 @@ test("browser Back with unsaved changes asks, and Cancel keeps the history", asy
     await expect(page).toHaveURL(
       new RegExp(`/app/customize/agents/${agentId}\\?tab=overview&edit=1$`)
     );
-    expect(await page.evaluate(() => window.history.length)).toBe(entries);
+    // The guard's undo lands a moment after the dialog shows.
+    await expect
+      .poll(() => page.evaluate(() => window.history.length))
+      .toBe(entries);
     await expect(editor.descriptionInput).toHaveValue("Changed but not saved");
 
     await page.goBack();
