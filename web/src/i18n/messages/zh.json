@@ -13592,12 +13592,6 @@
       "copyButton": {
         "tooltip": "复制内容"
       },
-      "sourceButton": {
-        "tooltip": "显示源代码"
-      },
-      "previewButton": {
-        "tooltip": "显示预览"
-      },
       "downloadButton": {
         "label": "下载文件",
         "tooltip": "下载"
@@ -13640,6 +13634,9 @@
         },
         "actualSize": {
           "label": "实际大小"
+        },
+        "fit": {
+          "label": "适应窗口"
         }
       },
       "pdf": {
@@ -13668,6 +13665,14 @@
         "error": {
           "description": "无法加载该 PDF 文件。"
         }
+      },
+      "notReady": {
+        "title": "尚无预览",
+        "description": "Onyx 可以为此文件生成预览，最多需要一分钟。",
+        "error": "无法生成预览。请重试。"
+      },
+      "makePreviewButton": {
+        "label": "生成预览"
       }
     },
     "modelSelector": {

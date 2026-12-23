@@ -13592,12 +13592,6 @@
       "copyButton": {
         "tooltip": "نسخ المحتوى"
       },
-      "sourceButton": {
-        "tooltip": "إظهار المصدر"
-      },
-      "previewButton": {
-        "tooltip": "إظهار المعاينة"
-      },
       "downloadButton": {
         "label": "تنزيل الملف",
         "tooltip": "تنزيل"
@@ -13640,6 +13634,9 @@
         },
         "actualSize": {
           "label": "الحجم الفعلي"
+        },
+        "fit": {
+          "label": "ملاءمة النافذة"
         }
       },
       "pdf": {
@@ -13668,6 +13665,14 @@
         "error": {
           "description": "تعذّر تحميل ملف PDF."
         }
+      },
+      "notReady": {
+        "title": "لا توجد معاينة بعد",
+        "description": "يمكن لـ Onyx إنشاء معاينة لهذا الملف. قد يستغرق ذلك دقيقة.",
+        "error": "تعذّر إنشاء المعاينة. حاول مرة أخرى."
+      },
+      "makePreviewButton": {
+        "label": "إنشاء معاينة"
       }
     },
     "modelSelector": {

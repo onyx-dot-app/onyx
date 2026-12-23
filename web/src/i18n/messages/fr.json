@@ -13592,12 +13592,6 @@
       "copyButton": {
         "tooltip": "Copier le contenu"
       },
-      "sourceButton": {
-        "tooltip": "Afficher la source"
-      },
-      "previewButton": {
-        "tooltip": "Afficher l'aperçu"
-      },
       "downloadButton": {
         "label": "Télécharger le fichier",
         "tooltip": "Télécharger"
@@ -13640,6 +13634,9 @@
         },
         "actualSize": {
           "label": "Taille réelle"
+        },
+        "fit": {
+          "label": "Ajuster à la fenêtre"
         }
       },
       "pdf": {
@@ -13668,6 +13665,14 @@
         "error": {
           "description": "Le fichier PDF n'a pas pu être chargé."
         }
+      },
+      "notReady": {
+        "title": "Pas encore d’aperçu",
+        "description": "Onyx peut créer un aperçu de ce fichier. Cela peut prendre jusqu’à une minute.",
+        "error": "L’aperçu n’a pas pu être créé. Réessayez."
+      },
+      "makePreviewButton": {
+        "label": "Créer un aperçu"
       }
     },
     "modelSelector": {

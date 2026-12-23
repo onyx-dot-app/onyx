@@ -33,11 +33,14 @@ const mockPdfLoad: {
   pageSizes: Record<number, [number, number]>;
   // Settles before the document returns a page
   pageReady: Promise<void>;
+  // A page loads but never finishes drawing
+  holdRender: boolean;
 } = {
   fail: false,
   pageFail: null,
   pageSizes: {},
   pageReady: Promise.resolve(),
+  holdRender: false,
 };
 
 function mockPdfPage(pageNumber: number): MockPdfPage {
@@ -79,6 +82,7 @@ jest.mock("react-pdf", () => ({
     onLoadSuccess,
     onLoadError,
     onRenderError,
+    onRenderSuccess,
   }: {
     pageNumber: number;
     scale?: number;
@@ -86,6 +90,7 @@ jest.mock("react-pdf", () => ({
     onLoadSuccess?: (page: MockPdfPage) => void;
     onLoadError?: (error: Error) => void;
     onRenderError?: (error: Error) => void;
+    onRenderSuccess?: () => void;
   }) => {
     useEffect(() => {
       if (mockPdfLoad.pageFail === null)
@@ -94,6 +99,8 @@ jest.mock("react-pdf", () => ({
       if (mockPdfLoad.pageFail === "load") onLoadError?.(new Error("load"));
       if (mockPdfLoad.pageFail === "render")
         onRenderError?.(new Error("render"));
+      else if (mockPdfLoad.pageFail === null && !mockPdfLoad.holdRender)
+        onRenderSuccess?.();
     }, []);
     return (
       <div
@@ -148,6 +155,7 @@ beforeEach(() => {
   mockPdfLoad.pageFail = null;
   mockPdfLoad.pageSizes = {};
   mockPdfLoad.pageReady = Promise.resolve();
+  mockPdfLoad.holdRender = false;
 });
 
 describe("loading and failure", () => {
@@ -258,8 +266,7 @@ describe("text formats", () => {
     expect(view.container.querySelector("pre[aria-hidden]")?.textContent).toBe(
       "1\n2"
     );
-    expect(screen.getByRole("button", { name: "Copy content" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Show source" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copy content" })).toBeNull();
     expectDownloadLink("Download", "main.js");
     await waitFor(() =>
       expect(
@@ -268,7 +275,7 @@ describe("text formats", () => {
     );
   });
 
-  test("HTML renders in a sandboxed frame that sends no requests, and toggles to its source", async () => {
+  test("HTML renders in a sandboxed frame that sends no requests", async () => {
     const html =
       '<html><head><title>Q3</title></head><body><h1 class="x">Report</h1></body></html>\n';
     jest
@@ -284,6 +291,7 @@ describe("text formats", () => {
       /^<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="default-src 'none';[^"]*form-action 'none'">/
     );
     expect(srcdoc.replace(/^<!DOCTYPE html><meta [^>]*>/, "")).toBe(html);
+    expect(view.container.querySelector("code")).toBeNull();
     // No script runs and nothing loads from the network, so the page cannot
     // send its contents out
     const prologue = srcdoc.match(/^<!DOCTYPE html><meta [^>]*>/)?.[0];
@@ -297,19 +305,10 @@ describe("text formats", () => {
       parsed.head.querySelector('meta[http-equiv="Content-Security-Policy"]')
     ).not.toBeNull();
     expectDownloadLink("Download", "page.html");
-
-    fireEvent.click(screen.getByRole("button", { name: "Show source" }));
-    expect(view.container.querySelector("iframe")).toBeNull();
-    expect(view.container.querySelector("code")).toHaveTextContent(
-      '<h1 class="x">Report</h1>'
-    );
-    expect(screen.getByText("2 lines")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Show source" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Show preview" }));
-    expect(view.container.querySelector("iframe")).not.toBeNull();
   });
 
-  test("SVG renders as an image and toggles to its source", async () => {
+  test("SVG renders as an image", async () => {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="4"/></svg>';
     jest
       .mocked(fetchChatFile)
@@ -322,10 +321,9 @@ describe("text formats", () => {
       `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Show source" }));
-    expect(screen.queryByRole("img", { name: "logo.svg" })).toBeNull();
-    expect(view.container.querySelector("code")).toHaveTextContent("<circle");
-    await waitForHighlightedCode("svg");
+    expect(view.container.querySelector("code")).toBeNull();
+    expectDownloadLink("Download", "logo.svg");
+    expect(screen.queryByRole("button", { name: "Show source" })).toBeNull();
   });
 
   test("an SVG the browser cannot draw shows its source", async () => {
@@ -340,7 +338,7 @@ describe("text formats", () => {
     expect(view.container.querySelector("code")).toHaveTextContent(
       "<svg><broken"
     );
-    expect(screen.getByRole("button", { name: "Copy content" })).toBeVisible();
+    expectDownloadLink("Download", "bad.svg");
     await waitForHighlightedCode("svg");
   });
 
@@ -461,10 +459,8 @@ describe("text formats", () => {
     );
     expect(view.container.querySelector("script")).toBeNull();
     expectDownloadLink("Download", "notes.md");
-
-    fireEvent.click(screen.getByRole("button", { name: "Show source" }));
-    expect(screen.queryByRole("heading", { name: "Q3" })).toBeNull();
-    expect(view.container.querySelector("code")?.textContent).toMatch(/^# Q3/);
+    expect(screen.queryByRole("button", { name: "Show source" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copy content" })).toBeNull();
   });
 
   test("markdown highlights its tagged fenced code and leaves untagged code plain", async () => {
@@ -557,10 +553,7 @@ describe("text formats", () => {
     expect(within(table).getByText("Smith, Jane")).toBeInTheDocument();
     expect(within(table).getAllByRole("row")).toHaveLength(3);
     expectDownloadLink("Download", "sales.csv");
-
-    fireEvent.click(screen.getByRole("button", { name: "Show source" }));
-    expect(screen.queryByRole("table")).toBeNull();
-    expect(screen.getByText(/North,"Smith, Jane"/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show source" })).toBeNull();
   });
 
   test("a CSV keeps an empty last record and fills a short row with one cell", async () => {
@@ -625,6 +618,23 @@ describe("documents", () => {
     );
     expect(screen.getByText(/Preview limited to/)).toBeVisible();
     expectDownloadLink("Download", "book.xlsx");
+  });
+
+  test("a PDF keeps the drawn page on screen until the next one is drawn", async () => {
+    jest
+      .mocked(fetchChatFile)
+      .mockResolvedValue(
+        fileResponse("%PDF-1.4", "application/pdf", "report.pdf")
+      );
+    renderPreview("report.pdf");
+    expect(await screen.findByText("1 / 3")).toBeVisible();
+
+    mockPdfLoad.holdRender = true;
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    const pages = screen.getAllByTestId("pdf-page");
+    expect(pages.map((page) => page.dataset.page)).toEqual(["2", "1"]);
+    expect(pages[0]!.closest("[aria-hidden]")).not.toBeNull();
+    expect(pages[1]!.closest("[aria-hidden]")).toBeNull();
   });
 
   test("a PDF shows its pages with page controls and a download", async () => {
@@ -936,5 +946,209 @@ describe("images and other files", () => {
     expect(await screen.findByText("File too large to preview")).toBeVisible();
     expect(screen.getByText(/Files up to 5 MB/)).toBeVisible();
     expectDownloadLink("Download File", "huge.log");
+  });
+});
+
+describe("page variant and host slots", () => {
+  type BodyProps = Omit<
+    React.ComponentProps<typeof FilePreviewBody>,
+    "preview" | "fileName"
+  >;
+
+  function PageOf({ name, ...props }: { name: string } & BodyProps) {
+    const preview = useChatFilePreview("file-1", name);
+    return (
+      <FilePreviewBody
+        preview={preview}
+        fileName={name}
+        variant="page"
+        {...props}
+      />
+    );
+  }
+
+  function renderPage(name: string, props: BodyProps = {}) {
+    return render(
+      <FilePreviewScope>
+        <PageOf name={name} {...props} />
+      </FilePreviewScope>
+    );
+  }
+
+  test("a page shows markdown at reading size, with no footer or download", async () => {
+    jest
+      .mocked(fetchChatFile)
+      .mockResolvedValue(fileResponse("# Q3\n\nText", "text/markdown", "q.md"));
+    const view = renderPage("q.md");
+
+    expect(await screen.findByRole("heading", { name: "Q3" })).toBeVisible();
+    expect(view.container.querySelector(".document-text")).not.toBeNull();
+    expect(screen.queryByRole("link", { name: "Download" })).toBeNull();
+  });
+
+  test("a host wraps the default rendering of a kind", async () => {
+    jest
+      .mocked(fetchChatFile)
+      .mockResolvedValue(fileResponse("hello", "text/plain", "notes.txt"));
+    renderPage("notes.txt", {
+      renderContent: (data, content) => (
+        <div data-testid="host-chrome" data-kind={data.kind}>
+          {content}
+        </div>
+      ),
+    });
+
+    const chrome = await screen.findByTestId("host-chrome");
+    expect(chrome).toHaveAttribute("data-kind", "code");
+    expect(within(chrome).getByText("hello")).toBeVisible();
+  });
+
+  test("a page shows a drawing that the browser cannot draw as the error card", async () => {
+    jest
+      .mocked(fetchChatFile)
+      .mockResolvedValue(
+        fileResponse("<svg><broken", "image/svg+xml", "bad.svg")
+      );
+    const view = renderPage("bad.svg");
+
+    fireEvent.error(await screen.findByRole("img", { name: "bad.svg" }));
+    expect(await screen.findByText("Cannot preview this file")).toBeVisible();
+    expect(view.container.querySelector("code")).toBeNull();
+  });
+
+  test("the default card shows the host's action after its download", async () => {
+    jest
+      .mocked(fetchChatFile)
+      .mockResolvedValue(fileResponse("zip", "application/zip", "archive.zip"));
+    renderPage("archive.zip", {
+      fallbackAction: <button type="button">Ask Onyx</button>,
+    });
+
+    expect(
+      await screen.findByRole("button", { name: "Ask Onyx" })
+    ).toBeVisible();
+    expectDownloadLink("Download File", "archive.zip");
+  });
+
+  test("a page image sits on a checkerboard and toggles fit and actual size", async () => {
+    jest
+      .mocked(fetchChatFile)
+      .mockResolvedValue(fileResponse("png", "image/png", "chart.png"));
+    renderPage("chart.png");
+
+    const image = await screen.findByRole("img", { name: "chart.png" });
+    expect(screen.getByTestId("file-preview-image-page")).toHaveStyle({
+      backgroundSize: "1rem 1rem",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Actual size" }));
+    expect(image).toHaveClass("max-w-none");
+    const fit = screen.getByRole("button", { name: "Fit to window" });
+    expect(fit).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(image);
+    expect(image).toHaveClass("object-contain");
+  });
+
+  test("with keepPreviousData, the old version stays on screen while the new one loads", async () => {
+    function Versioned({ fileId }: { fileId: string }) {
+      const preview = useChatFilePreview(fileId, "notes.txt", {
+        keepPreviousData: true,
+      });
+      return (
+        <FilePreviewBody
+          preview={preview}
+          fileName="notes.txt"
+          variant="page"
+        />
+      );
+    }
+    let respond: (response: Response) => void = () => undefined;
+    jest
+      .mocked(fetchChatFile)
+      .mockResolvedValueOnce(fileResponse("first", "text/plain", "notes.txt"))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          respond = resolve;
+        })
+      );
+    const view = render(
+      <FilePreviewScope>
+        <Versioned fileId="v1" />
+      </FilePreviewScope>
+    );
+    expect(await screen.findByText("first")).toBeVisible();
+
+    view.rerender(
+      <FilePreviewScope>
+        <Versioned fileId="v2" />
+      </FilePreviewScope>
+    );
+    expect(screen.getByText("first")).toBeVisible();
+    expect(screen.queryByRole("status", { name: "Loading" })).toBeNull();
+    await act(async () =>
+      respond(fileResponse("second", "text/plain", "notes.txt"))
+    );
+    expect(await screen.findByText("second")).toBeVisible();
+  });
+});
+
+describe("office files loaded without a conversion", () => {
+  function StoredOnly({ name }: { name: string }) {
+    const preview = useChatFilePreview("file-1", name, {
+      autoConvert: false,
+    });
+    return <FilePreviewBody preview={preview} fileName={name} />;
+  }
+
+  const notReady = new FetchError("Failed to load document.", 409, {
+    error_code: "PREVIEW_NOT_READY",
+    detail: "No stored preview",
+  });
+
+  test("a file with no stored PDF offers to make one, which then shows", async () => {
+    jest
+      .mocked(fetchChatFile)
+      .mockRejectedValueOnce(notReady)
+      .mockResolvedValueOnce(
+        fileResponse("%PDF-1.4", "application/pdf", "preview.pdf")
+      );
+    render(
+      <FilePreviewScope>
+        <StoredOnly name="deck.pptx" />
+      </FilePreviewScope>
+    );
+
+    expect(await screen.findByText("No preview yet")).toBeVisible();
+    expect(fetchChatFile).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Make a preview" }));
+    expect(await screen.findByText("1 / 3")).toBeVisible();
+    expect(fetchChatFile).toHaveBeenLastCalledWith(
+      "file-1",
+      "convertPdf",
+      expect.any(AbortSignal)
+    );
+  });
+
+  test("a conversion that fails says so and keeps the button", async () => {
+    jest
+      .mocked(fetchChatFile)
+      .mockRejectedValueOnce(notReady)
+      .mockRejectedValueOnce(
+        new FetchError("Failed to load document.", 503, null)
+      );
+    render(
+      <FilePreviewScope>
+        <StoredOnly name="deck.pptx" />
+      </FilePreviewScope>
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Make a preview" })
+    );
+    expect(
+      await screen.findByText("The preview could not be made. Try again.")
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Make a preview" })
+    ).toBeEnabled();
   });
 });
