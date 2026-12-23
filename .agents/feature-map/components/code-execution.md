@@ -346,7 +346,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         it); a chat with no saved switch takes the
                                         request's browser, then a grant
                                         (relay.load_grant), then the user's default
-                                        browser, and saves it (needs no sandbox); a
+                                        browser, and saves it (needs no sandbox); an
+                                        automation run's chat never uses Chrome
+                                        (scheduled_run_chat; PUT /browser/chrome
+                                        refuses it); a
                                         parked response resumes on the browser that its
                                         checkpoint names (parked_response_browser), so
                                         an approved call fails rather than move; the
