@@ -2,8 +2,12 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import cast
 
-from onyx.connectors.capability_checks.indexing_hold_models import IndexingHold
-from onyx.db.enums import ConnectorCredentialPairStatus, IndexingStatus
+from onyx.connectors.capability_checks.indexing_hold_models import IndexingHoldReason
+from onyx.db.enums import (
+    ConnectorCredentialPairStatus,
+    ConnectorSyncState,
+    IndexingStatus,
+)
 from onyx.db.models import ConnectorCredentialPair, IndexAttempt
 from onyx.db.permission_sync_attempt import (
     REPEATED_SYNC_FAILURE_THRESHOLD,
@@ -31,26 +35,43 @@ def _attempt(status: IndexingStatus) -> IndexAttempt:
     return cast(IndexAttempt, SimpleNamespace(status=status))
 
 
+def _status(
+    cc_pair: ConnectorCredentialPair,
+    latest: IndexAttempt | None,
+    *,
+    indexing_hold_reason: IndexingHoldReason | None = None,
+    permission_sync_state: ConnectorSyncState | None = None,
+    group_sync_state: ConnectorSyncState | None = None,
+) -> IndexingConnectorStatus:
+    return _connector_status(
+        cc_pair,
+        latest,
+        indexing_hold_reason=indexing_hold_reason,
+        permission_sync_state=permission_sync_state,
+        group_sync_state=group_sync_state,
+    )
+
+
 def test_deleting_and_paused_outrank_all() -> None:
     assert (
-        _connector_status(
+        _status(
             _pair(
                 ConnectorCredentialPairStatus.DELETING,
                 in_repeated_error_state=True,
             ),
             _attempt(IndexingStatus.IN_PROGRESS),
-            permission_sync_state="failed_repeated",
+            permission_sync_state=ConnectorSyncState.FAILED_ESCALATED,
         )
         == IndexingConnectorStatus.DELETING
     )
     assert (
-        _connector_status(
+        _status(
             _pair(
                 ConnectorCredentialPairStatus.PAUSED,
                 in_repeated_error_state=True,
             ),
             _attempt(IndexingStatus.FAILED),
-            group_sync_state="failed_repeated",
+            group_sync_state=ConnectorSyncState.FAILED_ESCALATED,
         )
         == IndexingConnectorStatus.PAUSED
     )
@@ -58,35 +79,25 @@ def test_deleting_and_paused_outrank_all() -> None:
 
 def test_hard_stop_failed_outranks_live_run() -> None:
     assert (
-        _connector_status(
+        _status(
             _pair(ConnectorCredentialPairStatus.INVALID),
             _attempt(IndexingStatus.IN_PROGRESS),
         )
         == IndexingConnectorStatus.FAILED
     )
-    hold = IndexingHold(
-        reason="required_checks_failed",
-        failed_checks=[],
-        index_attempt_id=None,
-    )
     assert (
-        _connector_status(
+        _status(
             _pair(ConnectorCredentialPairStatus.SCHEDULED),
             _attempt(IndexingStatus.NOT_STARTED),
-            indexing_hold=hold,
+            indexing_hold_reason=IndexingHoldReason.REQUIRED_CHECKS_FAILED,
         )
         == IndexingConnectorStatus.FAILED
     )
-    checks_running = IndexingHold(
-        reason="checks_running",
-        failed_checks=[],
-        index_attempt_id=None,
-    )
     assert (
-        _connector_status(
+        _status(
             _pair(ConnectorCredentialPairStatus.SCHEDULED),
             _attempt(IndexingStatus.NOT_STARTED),
-            indexing_hold=checks_running,
+            indexing_hold_reason=IndexingHoldReason.CHECKS_RUNNING,
         )
         == IndexingConnectorStatus.SCHEDULED
     )
@@ -94,13 +105,13 @@ def test_hard_stop_failed_outranks_live_run() -> None:
 
 def test_live_retry_outranks_repeated_failure() -> None:
     assert (
-        _connector_status(
+        _status(
             _pair(
                 ConnectorCredentialPairStatus.ACTIVE,
                 in_repeated_error_state=True,
             ),
             _attempt(IndexingStatus.IN_PROGRESS),
-            permission_sync_state="failed_repeated",
+            permission_sync_state=ConnectorSyncState.FAILED_ESCALATED,
         )
         == IndexingConnectorStatus.INDEXING
     )
@@ -109,38 +120,38 @@ def test_live_retry_outranks_repeated_failure() -> None:
 def test_active_stays_indexed_on_transient_or_syncing_states() -> None:
     active = _pair(ConnectorCredentialPairStatus.ACTIVE)
     assert (
-        _connector_status(active, _attempt(IndexingStatus.FAILED))
+        _status(active, _attempt(IndexingStatus.FAILED))
         == IndexingConnectorStatus.INDEXED
     )
     assert (
-        _connector_status(active, _attempt(IndexingStatus.NOT_STARTED))
+        _status(active, _attempt(IndexingStatus.NOT_STARTED))
         == IndexingConnectorStatus.INDEXED
     )
     assert (
-        _connector_status(active, _attempt(IndexingStatus.CANCELED))
+        _status(active, _attempt(IndexingStatus.CANCELED))
         == IndexingConnectorStatus.INDEXED
     )
     assert (
-        _connector_status(
+        _status(
             active,
             _attempt(IndexingStatus.SUCCESS),
-            permission_sync_state="syncing",
+            permission_sync_state=ConnectorSyncState.SYNCING,
         )
         == IndexingConnectorStatus.INDEXED
     )
     assert (
-        _connector_status(
+        _status(
             active,
             _attempt(IndexingStatus.SUCCESS),
-            permission_sync_state="failed_transient",
+            permission_sync_state=ConnectorSyncState.FAILED_TRANSIENT,
         )
         == IndexingConnectorStatus.INDEXED
     )
     assert (
-        _connector_status(
+        _status(
             active,
             _attempt(IndexingStatus.SUCCESS),
-            group_sync_state="failed_transient",
+            group_sync_state=ConnectorSyncState.FAILED_TRANSIENT,
         )
         == IndexingConnectorStatus.INDEXED
     )
@@ -149,30 +160,30 @@ def test_active_stays_indexed_on_transient_or_syncing_states() -> None:
 def test_repeated_or_initial_failures_escalate_to_failed() -> None:
     active = _pair(ConnectorCredentialPairStatus.ACTIVE)
     assert (
-        _connector_status(
+        _status(
             active,
             _attempt(IndexingStatus.SUCCESS),
-            permission_sync_state="failed_repeated",
+            permission_sync_state=ConnectorSyncState.FAILED_ESCALATED,
         )
         == IndexingConnectorStatus.FAILED
     )
     assert (
-        _connector_status(
+        _status(
             active,
             _attempt(IndexingStatus.SUCCESS),
-            group_sync_state="failed_repeated",
+            group_sync_state=ConnectorSyncState.FAILED_ESCALATED,
         )
         == IndexingConnectorStatus.FAILED
     )
     assert (
-        _connector_status(
+        _status(
             _pair(ConnectorCredentialPairStatus.INITIAL_INDEXING),
             _attempt(IndexingStatus.FAILED),
         )
         == IndexingConnectorStatus.FAILED
     )
     assert (
-        _connector_status(
+        _status(
             _pair(
                 ConnectorCredentialPairStatus.ACTIVE,
                 in_repeated_error_state=True,
@@ -183,19 +194,17 @@ def test_repeated_or_initial_failures_escalate_to_failed() -> None:
     )
 
 
-def test_classify_sync_failure() -> None:
+def test_classify_sync_failure_thresholds() -> None:
     now = datetime.now(timezone.utc)
     assert _classify_sync_failure(0, None) is None
     assert _classify_sync_failure(0, now) is None
-    # Never succeeded -> even 1 failure is treated as initial failure (failed_repeated).
-    assert _classify_sync_failure(1, None) == "failed_repeated"
-    # Previously succeeded -> below threshold is transient, at threshold is repeated.
-    assert _classify_sync_failure(1, now) == "failed_transient"
+    assert _classify_sync_failure(1, None) == ConnectorSyncState.FAILED_ESCALATED
+    assert _classify_sync_failure(1, now) == ConnectorSyncState.FAILED_TRANSIENT
     assert (
         _classify_sync_failure(REPEATED_SYNC_FAILURE_THRESHOLD - 1, now)
-        == "failed_transient"
+        == ConnectorSyncState.FAILED_TRANSIENT
     )
     assert (
         _classify_sync_failure(REPEATED_SYNC_FAILURE_THRESHOLD, now)
-        == "failed_repeated"
+        == ConnectorSyncState.FAILED_ESCALATED
     )

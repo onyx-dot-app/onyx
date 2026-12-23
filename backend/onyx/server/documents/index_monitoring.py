@@ -16,12 +16,14 @@ from onyx.auth.permissions import (
 )
 from onyx.auth.scoped_permissions import get_visible_user_group_ids
 from onyx.configs.constants import DEFAULT_CC_PAIR_ID, DocumentSource
-from onyx.connectors.capability_checks.indexing_hold import get_first_indexing_hold
-from onyx.connectors.capability_checks.indexing_hold_models import IndexingHold
+from onyx.connectors.capability_checks.indexing_hold import (
+    get_first_indexing_hold_reasons_by_pair,
+)
+from onyx.connectors.capability_checks.indexing_hold_models import IndexingHoldReason
 from onyx.db.cc_pair_runs import (
     count_matching_runs,
+    count_open_runs_by_pair,
     count_pairs_indexing,
-    count_runs_by_pair,
     resolve_matching_runs__no_commit,
 )
 from onyx.db.cc_pair_runs_models import CCPairRunFilter, CCPairRunPage
@@ -40,6 +42,7 @@ from onyx.db.enums import (
     CCPairRunKind,
     CCPairRunStatusGroup,
     ConnectorCredentialPairStatus,
+    ConnectorSyncState,
     IndexingStatus,
     Permission,
     PermissionAuthority,
@@ -54,8 +57,8 @@ from onyx.db.index_attempt import (
 )
 from onyx.db.models import ConnectorCredentialPair, IndexAttempt, User
 from onyx.db.permission_sync_attempt import (
-    SyncHealthState,
     get_sync_health_by_pair,
+    shared_group_sync_sources,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -79,7 +82,6 @@ from onyx.server.documents.models import (
     CCPairRunsResolveMatchingResponse,
     CCPairThroughputWindow,
     ConnectorCredentialPairIdentifier,
-    ConnectorSyncState,
     IndexAttemptSnapshot,
     IndexingConnectorRow,
     IndexingConnectorsResponse,
@@ -95,7 +97,6 @@ from onyx.utils.audit import (
     actor_from_user,
     emit_audit_event,
 )
-from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 
 router = APIRouter(prefix="/manage/admin/index-monitoring")
 
@@ -103,11 +104,10 @@ _CONNECTORS_MAX_PAGE_SIZE = 100
 _RUNS_MAX_PAGE_SIZE = 50
 _SEARCH_MAX_LENGTH = 200
 
-# The list's sort rank per bucket. Running pairs share the top rank, and open
+# The list's sort rank per bucket. Running pairs take rank 1, and open
 # errors take rank 3 unless the pair runs or failed.
 _STATUS_RANK: dict[IndexingConnectorStatus, int] = {
     IndexingConnectorStatus.INDEXING: 1,
-    IndexingConnectorStatus.SYNCING: 1,
     IndexingConnectorStatus.FAILED: 2,
     IndexingConnectorStatus.DELETING: 4,
     IndexingConnectorStatus.SCHEDULED: 5,
@@ -249,21 +249,21 @@ def _connector_status(
     cc_pair: ConnectorCredentialPair,
     latest: IndexAttempt | None,
     *,
-    indexing_hold: IndexingHold | None = None,
-    permission_sync_state: SyncHealthState | None = None,
-    group_sync_state: SyncHealthState | None = None,
+    indexing_hold_reason: IndexingHoldReason | None,
+    permission_sync_state: ConnectorSyncState | None,
+    group_sync_state: ConnectorSyncState | None,
 ) -> IndexingConnectorStatus:
-    """The pair's bucket, following the unified connector status priority:
-    Deleting > Paused > Hard-stop Failed (Invalid / failed pre-index check hold)
-    > Live Indexing > Runtime Failed (repeated indexing, failed initial index,
-    or initial/repeated permission/group sync failure) > Indexed (ACTIVE) > Scheduled."""
+    """The pair's status bucket on the overview page."""
     if cc_pair.status == ConnectorCredentialPairStatus.DELETING:
         return IndexingConnectorStatus.DELETING
     if cc_pair.status == ConnectorCredentialPairStatus.PAUSED:
         return IndexingConnectorStatus.PAUSED
     if cc_pair.status == ConnectorCredentialPairStatus.INVALID:
         return IndexingConnectorStatus.FAILED
-    if indexing_hold is not None and indexing_hold.reason != "checks_running":
+    if (
+        indexing_hold_reason is not None
+        and indexing_hold_reason != IndexingHoldReason.CHECKS_RUNNING
+    ):
         return IndexingConnectorStatus.FAILED
     if latest is not None and latest.status == IndexingStatus.IN_PROGRESS:
         return IndexingConnectorStatus.INDEXING
@@ -280,10 +280,11 @@ def _connector_status(
     ):
         return IndexingConnectorStatus.FAILED
     if (
-        permission_sync_state == "failed_repeated"
-        or group_sync_state == "failed_repeated"
+        permission_sync_state == ConnectorSyncState.FAILED_ESCALATED
+        or group_sync_state == ConnectorSyncState.FAILED_ESCALATED
     ):
         return IndexingConnectorStatus.FAILED
+    # Active pairs with a single CANCELED or non-repeated FAILED refresh stay INDEXED.
     if cc_pair.status == ConnectorCredentialPairStatus.ACTIVE:
         return IndexingConnectorStatus.INDEXED
     return IndexingConnectorStatus.SCHEDULED
@@ -301,39 +302,25 @@ def _open_error_counts(
     cc_pairs: list[ConnectorCredentialPair],
 ) -> dict[int, tuple[OpenErrorCounts, int]]:
     """Per pair, its latest attempt's open errors and the row's total, which
-    adds the prune and check runs the activity panel lists as open."""
+    adds the prune, check, and sync runs the activity panel lists as open."""
     attempt_counts = get_open_error_counts_for_index_attempts(
         db_session,
         [latest[cc_pair.id].id for cc_pair in cc_pairs if cc_pair.id in latest],
     )
-    shared_sources = _shared_group_sync_sources()
+    shared_sources = shared_group_sync_sources()
     filters = open_level_filters(
         CCPairRunsResolveMatchingRequest(),
         [cc_pair.id for cc_pair in cc_pairs],
         None,
         shared_sources,
     )
-    open_runs = count_runs_by_pair(db_session, _OPEN_ERROR_RUN_KINDS, filters)
-    shared_group_extra: dict[int, int] = {}
-    perm_shared_pairs = [
-        cc_pair
-        for cc_pair in cc_pairs
-        if cc_pair.access_type.is_perm_synced()
-        and cc_pair.connector.source in shared_sources
-    ]
-    if perm_shared_pairs:
-        group_runs = count_runs_by_pair(db_session, [CCPairRunKind.GROUP_SYNC], filters)
-        pair_source = {cc_pair.id: cc_pair.connector.source for cc_pair in cc_pairs}
-        source_totals: dict[DocumentSource, int] = {}
-        for pair_id, run_count in group_runs.items():
-            src = pair_source.get(pair_id)
-            if src is not None and src in shared_sources:
-                source_totals[src] = source_totals.get(src, 0) + run_count
-        for cc_pair in perm_shared_pairs:
-            total_for_source = source_totals.get(cc_pair.connector.source, 0)
-            missing = total_for_source - group_runs[cc_pair.id]
-            if missing > 0:
-                shared_group_extra[cc_pair.id] = missing
+    open_runs = count_open_runs_by_pair(
+        db_session,
+        _OPEN_ERROR_RUN_KINDS,
+        filters,
+        cc_pairs,
+        shared_sources,
+    )
     counts: dict[int, tuple[OpenErrorCounts, int]] = {}
     for cc_pair in cc_pairs:
         attempt = latest.get(cc_pair.id)
@@ -344,9 +331,7 @@ def _open_error_counts(
         )
         counts[cc_pair.id] = (
             open_errors,
-            open_errors.total
-            + open_runs[cc_pair.id]
-            + shared_group_extra.get(cc_pair.id, 0),
+            open_errors.total + open_runs[cc_pair.id],
         )
     return counts
 
@@ -382,36 +367,29 @@ def get_indexing_connectors(
     name, and ``status`` keeps the pairs in any of its buckets."""
     pairs = _readable_cc_pairs(db_session, user)
     latest = _latest_index_attempts(db_session)
-    shared_group_sources = _shared_group_sync_sources()
+    shared_group_sources = shared_group_sync_sources()
     doc_sync_states, group_sync_states = get_sync_health_by_pair(
         db_session, list(pairs.values()), shared_group_sources
     )
-    indexing_holds: dict[int, IndexingHold] = {}
-    for cc_pair_id, cc_pair in pairs.items():
-        if (
-            cc_pair.status
-            not in (
-                ConnectorCredentialPairStatus.DELETING,
-                ConnectorCredentialPairStatus.PAUSED,
-                ConnectorCredentialPairStatus.INVALID,
-            )
-            and latest.get(cc_pair_id) is None
-        ):
-            hold = get_first_indexing_hold(db_session, cc_pair)
-            if hold is not None:
-                # Overview only needs the hold reason; omit failed_checks so
-                # read-only viewers never receive private check details.
-                indexing_holds[cc_pair_id] = IndexingHold(
-                    reason=hold.reason,
-                    failed_checks=[],
-                    index_attempt_id=None,
-                )
+    hold_candidates = [
+        cc_pair
+        for cc_pair in pairs.values()
+        if cc_pair.status
+        not in (
+            ConnectorCredentialPairStatus.DELETING,
+            ConnectorCredentialPairStatus.PAUSED,
+            ConnectorCredentialPairStatus.INVALID,
+        )
+    ]
+    indexing_hold_reasons = get_first_indexing_hold_reasons_by_pair(
+        db_session, hold_candidates
+    )
     query = (q or "").strip().lower() or None
     statuses = {
         cc_pair_id: _connector_status(
             cc_pair,
             latest.get(cc_pair_id),
-            indexing_hold=indexing_holds.get(cc_pair_id),
+            indexing_hold_reason=indexing_hold_reasons.get(cc_pair_id),
             permission_sync_state=doc_sync_states.get(cc_pair_id),
             group_sync_state=group_sync_states.get(cc_pair_id),
         )
@@ -500,17 +478,9 @@ def get_indexing_connectors(
             group_names=names,
             queue_position=queue_positions.get(cc_pair.id),
             in_repeated_error_state=cc_pair.in_repeated_error_state,
-            indexing_hold=indexing_holds.get(cc_pair.id),
-            permission_sync_state=(
-                ConnectorSyncState(doc_sync_states[cc_pair.id])
-                if cc_pair.id in doc_sync_states
-                else None
-            ),
-            group_sync_state=(
-                ConnectorSyncState(group_sync_states[cc_pair.id])
-                if cc_pair.id in group_sync_states
-                else None
-            ),
+            indexing_hold_reason=indexing_hold_reasons.get(cc_pair.id),
+            permission_sync_state=doc_sync_states.get(cc_pair.id),
+            group_sync_state=group_sync_states.get(cc_pair.id),
             permissions=cc_pair_permissions(
                 can_operate=cc_pair.id in operate_ids,
                 can_edit=cc_pair.id in edit_ids,
@@ -530,16 +500,6 @@ def get_indexing_connectors(
             else []
         ),
     )
-
-
-def _shared_group_sync_sources() -> set[DocumentSource]:
-    """The sources whose group sync covers every pair of the source at once."""
-    sources: set[DocumentSource] = fetch_ee_implementation_or_noop(
-        "onyx.external_permissions.sync_params",
-        "get_all_cc_pair_agnostic_group_sync_sources",
-        noop_return_value=set(),
-    )()
-    return sources
 
 
 def _pair_of_run(
@@ -618,7 +578,7 @@ def _operated_open_levels(
         request,
         sorted(operate_ids),
         None,
-        _shared_group_sync_sources() & operated_sources,
+        shared_group_sync_sources() & operated_sources,
     )
     kinds = [
         kind for kind in CCPairRunKind if request.kinds is None or kind in request.kinds
@@ -721,7 +681,7 @@ def get_indexing_runs(
     # pair ran it. A reader of any pair of that source sees it on their pair's
     # page, so the feed includes it too and names a pair they can read.
     readable_sources = {cc_pair.connector.source for cc_pair in pairs.values()}
-    shared_sources = _shared_group_sync_sources() & readable_sources
+    shared_sources = shared_group_sync_sources() & readable_sources
     run_filter = CCPairRunFilter(
         cc_pair_ids=list(pairs),
         source=None,

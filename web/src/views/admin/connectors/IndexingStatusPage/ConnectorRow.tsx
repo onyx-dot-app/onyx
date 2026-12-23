@@ -105,7 +105,7 @@ export default function ConnectorRow({
     row.cc_pair_status,
     row.status,
     attempt?.status,
-    row.indexing_hold
+    row.indexing_hold_reason
   );
   // Open errors only, so the badge clears once Retry or Resolve closes them.
   const warnings = row.open_error_count;
@@ -156,8 +156,8 @@ export default function ConnectorRow({
       return t("detail.checkCredentials");
     }
     if (
-      row.indexing_hold != null &&
-      row.indexing_hold.reason !== "checks_running"
+      row.indexing_hold_reason != null &&
+      row.indexing_hold_reason !== "checks_running"
     ) {
       return t("detail.checksFailedHeld");
     }
@@ -193,10 +193,10 @@ export default function ConnectorRow({
         ) {
           return t("detail.initialIndexFailed");
         }
-        if (row.permission_sync_state === "failed_repeated") {
+        if (row.permission_sync_state === "failed_escalated") {
           return t("detail.permissionSyncFailing");
         }
-        if (row.group_sync_state === "failed_repeated") {
+        if (row.group_sync_state === "failed_escalated") {
           return t("detail.groupSyncFailing");
         }
         return t("detail.lastRefreshFailed");
@@ -240,7 +240,7 @@ export default function ConnectorRow({
           : t("detail.lastIndexed", { when: timeAgo(ended, locale) ?? "-" });
       }
       case "scheduled":
-        if (row.indexing_hold?.reason === "checks_running") {
+        if (row.indexing_hold_reason === "checks_running") {
           return t("detail.checksRunning");
         }
         if (

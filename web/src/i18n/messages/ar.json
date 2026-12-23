@@ -6159,16 +6159,15 @@
         },
         "statusFilter": {
           "label": "الحالة",
-          "all": "كل الحالات",
-          "running": "قيد التنفيذ"
+          "all": "كل الحالات"
         },
         "counts": {
           "indexed": "{count, plural, one {موصل واحد مفهرس} other {# موصلات مفهرسة}}",
-          "running": "{indexing, plural, other {# قيد الفهرسة}}، {syncing, plural, other {# قيد المزامنة}}",
           "failed": "{count, plural, one {موصل واحد فشل} other {# موصلات فشلت}}",
           "paused": "{count, plural, one {موصل واحد متوقف مؤقتًا} other {# موصلات متوقفة مؤقتًا}}",
           "scheduled": "{count, plural, one {موصل واحد مجدول} other {# موصلات مجدولة}}",
-          "deleting": "{count, plural, one {موصل واحد قيد الحذف} other {# موصلات قيد الحذف}}"
+          "deleting": "{count, plural, one {موصل واحد قيد الحذف} other {# موصلات قيد الحذف}}",
+          "indexing": "{count, plural, one {جارٍ فهرسة موصل واحد} other {جارٍ فهرسة # موصلات}}"
         },
         "access": {
           "public": "عام لمؤسستك",

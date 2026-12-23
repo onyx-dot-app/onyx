@@ -10,6 +10,7 @@ import {
   bucketStatusTag,
   ccPairStatusTag,
   connectorRowStatusTag,
+  type PermissionsSyncStatusInput,
   permissionsSyncStatusTag,
   runKindLabelKey,
   runStatusTag,
@@ -194,10 +195,24 @@ describe("permissionsSyncStatusTag", () => {
     const tag = permissionsSyncStatusTag({
       ...baseInput,
       lastSynced: "2026-01-01T00:00:00Z",
-      groupSyncState: "failed_repeated",
+      groupSyncState: "failed_escalated",
     });
     expect(tag.labelKey).toBe("failed");
     expect(tag.color).toBe("error");
+  });
+
+  it("ignores a stale failed group sync run when groupSyncState is null after reset", () => {
+    const tag = permissionsSyncStatusTag({
+      ...baseInput,
+      ccPairStatus: ConnectorCredentialPairStatus.ACTIVE,
+      lastSynced: null,
+      groupSyncState: null,
+      groupSyncRun: {
+        kind: "group_sync",
+        attempt: { status: "failed" },
+      } as unknown as PermissionsSyncStatusInput["groupSyncRun"],
+    });
+    expect(tag.labelKey).toBe("scheduled");
   });
 
   it("keeps synced when a periodic sync is canceled after a prior sync", () => {

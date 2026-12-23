@@ -913,10 +913,10 @@ function PermissionsSyncCard({
       return tList("detail.checkCredentials");
     }
     if (shownTag.labelKey === "failed") {
-      if (ccPair.permission_sync_state === "failed_repeated") {
+      if (ccPair.permission_sync_state === "failed_escalated") {
         return t("statusCard.sync.permissionSyncFailing");
       }
-      if (ccPair.group_sync_state === "failed_repeated") {
+      if (ccPair.group_sync_state === "failed_escalated") {
         return t("statusCard.sync.groupSyncFailing");
       }
       if (

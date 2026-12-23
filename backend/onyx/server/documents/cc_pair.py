@@ -20,7 +20,6 @@ from onyx.background.indexing.models import IndexAttemptErrorPydantic
 from onyx.configs.constants import (
     CHECK_FOR_INDEXING_EXPIRES_SECONDS,
     PUBLIC_API_TAGS,
-    DocumentSource,
     OnyxCeleryPriority,
     OnyxCeleryTask,
 )
@@ -112,6 +111,7 @@ from onyx.db.permission_sync_attempt import (
     get_latest_doc_permission_sync_attempt_for_cc_pair,
     get_sync_health_by_pair,
     lock_open_doc_permission_sync_attempt__no_commit,
+    shared_group_sync_sources,
 )
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.sync_record import fetch_latest_sync_record
@@ -154,7 +154,6 @@ from onyx.server.documents.models import (
     CCStatusUpdateRequest,
     ConnectorCredentialPairIdentifier,
     ConnectorCredentialPairMetadata,
-    ConnectorSyncState,
     DocumentSyncStatus,
     IndexAttemptErrorsResolveRequest,
     IndexAttemptErrorsResolveResponse,
@@ -177,7 +176,6 @@ from onyx.utils.audit import (
     emit_audit_event,
 )
 from onyx.utils.logger import setup_logger
-from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
@@ -747,13 +745,8 @@ def get_cc_pair_full_info(
             )
         )
 
-    shared_group_sources: set[DocumentSource] = fetch_ee_implementation_or_noop(
-        "onyx.external_permissions.sync_params",
-        "get_all_cc_pair_agnostic_group_sync_sources",
-        noop_return_value=set(),
-    )()
     doc_sync_states, group_sync_states = get_sync_health_by_pair(
-        db_session, [cc_pair], shared_group_sources
+        db_session, [cc_pair], shared_group_sync_sources()
     )
 
     return CCPairFullInfo.from_models(
@@ -823,16 +816,8 @@ def get_cc_pair_full_info(
             if has_queued_index_attempt(db_session, cc_pair_id)
             else None
         ),
-        permission_sync_state=(
-            ConnectorSyncState(doc_sync_states[cc_pair.id])
-            if cc_pair.id in doc_sync_states
-            else None
-        ),
-        group_sync_state=(
-            ConnectorSyncState(group_sync_states[cc_pair.id])
-            if cc_pair.id in group_sync_states
-            else None
-        ),
+        permission_sync_state=doc_sync_states.get(cc_pair.id),
+        group_sync_state=group_sync_states.get(cc_pair.id),
     )
 
 

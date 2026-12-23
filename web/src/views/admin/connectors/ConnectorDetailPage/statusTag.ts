@@ -18,6 +18,7 @@ import {
   type ConnectorSyncState,
   type IndexingConnectorStatus,
   type IndexingHold,
+  type IndexingHoldReason,
   type PruneRunStatus,
 } from "@/lib/connectors/types";
 import type { ValidStatuses } from "@/lib/types";
@@ -203,7 +204,7 @@ export function connectorRowStatusTag(
   ccPairStatus: ConnectorCredentialPairStatus,
   status: IndexingConnectorStatus,
   lastAttemptStatus: ValidStatuses | null | undefined,
-  indexingHold?: IndexingHold | null
+  indexingHoldReason?: IndexingHoldReason | null
 ): StatusTag {
   if (ccPairStatus === ConnectorCredentialPairStatus.DELETING) {
     return TAGS.deleting;
@@ -214,7 +215,7 @@ export function connectorRowStatusTag(
   if (ccPairStatus === ConnectorCredentialPairStatus.INVALID) {
     return TAGS.failed;
   }
-  if (isFailedCheckHold(indexingHold)) {
+  if (indexingHoldReason != null && indexingHoldReason !== "checks_running") {
     return TAGS.failed;
   }
   if (status === "indexing") {
@@ -249,7 +250,7 @@ export interface PermissionsSyncStatusInput {
 }
 
 function isSyncFailed(state: ConnectorSyncState | null | undefined): boolean {
-  return state === "failed_transient" || state === "failed_repeated";
+  return state === "failed_transient" || state === "failed_escalated";
 }
 
 /** Combined Permissions Sync card tag across document permission sync and group membership sync.
@@ -283,11 +284,17 @@ export function permissionsSyncStatusTag({
   if (ccPairStatus === ConnectorCredentialPairStatus.INVALID) {
     return TAGS.failed;
   }
+  const docFailed =
+    permissionSyncState !== undefined
+      ? isSyncFailed(permissionSyncState)
+      : docSyncRun?.attempt.status === "failed";
+  const groupFailed =
+    groupSyncState !== undefined
+      ? isSyncFailed(groupSyncState)
+      : groupSyncRun?.attempt.status === "failed";
   if (
-    isSyncFailed(permissionSyncState) ||
-    isSyncFailed(groupSyncState) ||
-    docSyncRun?.attempt.status === "failed" ||
-    groupSyncRun?.attempt.status === "failed" ||
+    docFailed ||
+    groupFailed ||
     (loadFailed && lastAttemptStatus === "failed")
   ) {
     return TAGS.failed;

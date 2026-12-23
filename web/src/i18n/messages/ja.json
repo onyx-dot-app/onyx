@@ -1910,9 +1910,9 @@
           "lastSyncFailed": "前回の同期に失敗",
           "lastSyncCanceled": "前回の同期を中止",
           "syncQueued": "同期をキュー待ち",
-          "permissionSyncFailing": "権限同期が連続失敗",
+          "permissionSyncFailing": "権限同期が失敗中",
           "groupSyncFailed": "グループ同期に失敗",
-          "groupSyncFailing": "グループ同期が連続失敗"
+          "groupSyncFailing": "グループ同期が失敗中"
         },
         "actions": {
           "showActivities": "アクティビティを表示",
@@ -6159,16 +6159,15 @@
         },
         "statusFilter": {
           "label": "ステータス",
-          "all": "すべてのステータス",
-          "running": "進行中"
+          "all": "すべてのステータス"
         },
         "counts": {
           "indexed": "{count, plural, other {# 件のコネクタがインデックス済み}}",
-          "running": "{indexing, plural, other {インデックス中 # 件}}、{syncing, plural, other {同期中 # 件}}",
           "failed": "{count, plural, other {# 件のコネクタが失敗}}",
           "paused": "{count, plural, other {# 件のコネクタが一時停止中}}",
           "scheduled": "{count, plural, other {# 件のコネクタが予定済み}}",
-          "deleting": "{count, plural, other {# 件のコネクタを削除中}}"
+          "deleting": "{count, plural, other {# 件のコネクタを削除中}}",
+          "indexing": "{count, plural, other {# 件のコネクタをインデックス作成中}}"
         },
         "access": {
           "public": "組織全体に公開",
@@ -6199,9 +6198,9 @@
           "syncingGroups": "グループを同期中",
           "syncingDocsAndGroups": "文書とグループを同期中",
           "permissionSyncFailed": "権限同期に失敗",
-          "permissionSyncFailing": "権限同期が連続失敗",
+          "permissionSyncFailing": "権限同期が失敗中",
           "groupSyncFailed": "グループ同期に失敗",
-          "groupSyncFailing": "グループ同期が連続失敗"
+          "groupSyncFailing": "グループ同期が失敗中"
         },
         "docs": {
           "label": "ドキュメント",

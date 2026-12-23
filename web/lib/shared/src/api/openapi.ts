@@ -15943,7 +15943,7 @@ export interface components {
          * @description Health of a connector's doc permission sync or external group sync.
          * @enum {string}
          */
-        ConnectorSyncState: "syncing" | "failed_transient" | "failed_repeated";
+        ConnectorSyncState: "syncing" | "failed_transient" | "failed_escalated";
         /** ConnectorUpdateRequest */
         ConnectorUpdateRequest: {
             /** Name */
@@ -18877,14 +18877,11 @@ export interface components {
             group_names: string[];
             /** Queue Position */
             queue_position: number | null;
-            /**
-             * In Repeated Error State
-             * @default false
-             */
+            /** In Repeated Error State */
             in_repeated_error_state: boolean;
-            indexing_hold?: components["schemas"]["IndexingHold"] | null;
-            permission_sync_state?: components["schemas"]["ConnectorSyncState"] | null;
-            group_sync_state?: components["schemas"]["ConnectorSyncState"] | null;
+            indexing_hold_reason: components["schemas"]["IndexingHoldReason"] | null;
+            permission_sync_state: components["schemas"]["ConnectorSyncState"] | null;
+            group_sync_state: components["schemas"]["ConnectorSyncState"] | null;
             /** Permissions */
             permissions: {
                 [key: string]: boolean;
@@ -18895,7 +18892,7 @@ export interface components {
          * @description How the status page buckets a pair. The list sorts by rank, not member order.
          * @enum {string}
          */
-        IndexingConnectorStatus: "indexing" | "failed" | "paused" | "deleting" | "scheduled" | "indexed" | "syncing";
+        IndexingConnectorStatus: "indexing" | "failed" | "paused" | "deleting" | "scheduled" | "indexed";
         /**
          * IndexingConnectorsResponse
          * @description One page of the readable pairs, sorted by rank then name.

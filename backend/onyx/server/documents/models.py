@@ -18,7 +18,10 @@ from onyx.configs.constants import DocumentSource
 from onyx.connectors.capability_checks.findings_setting import (
     shown_check_results,
 )
-from onyx.connectors.capability_checks.indexing_hold_models import IndexingHold
+from onyx.connectors.capability_checks.indexing_hold_models import (
+    IndexingHold,
+    IndexingHoldReason,
+)
 from onyx.connectors.capability_checks.models import (
     CapabilityCheckResult,
     CredentialCapabilityReport,
@@ -40,6 +43,7 @@ from onyx.db.enums import (
     CCPairRunStatusGroup,
     ConnectorCredentialPairStatus,
     ConnectorManageRole,
+    ConnectorSyncState,
     HierarchyNodeType,
     PermissionSyncStatus,
     ProcessingMode,
@@ -970,14 +974,6 @@ class IndexingRunsResponse(BaseModel):
     status_counts: dict[CCPairRunStatusGroup, int]
 
 
-class ConnectorSyncState(str, Enum):
-    """Health of a connector's doc permission sync or external group sync."""
-
-    SYNCING = "syncing"
-    FAILED_TRANSIENT = "failed_transient"
-    FAILED_REPEATED = "failed_repeated"
-
-
 class IndexingConnectorStatus(str, Enum):
     """How the status page buckets a pair. The list sorts by rank, not member order."""
 
@@ -987,7 +983,6 @@ class IndexingConnectorStatus(str, Enum):
     DELETING = "deleting"
     SCHEDULED = "scheduled"
     INDEXED = "indexed"
-    SYNCING = "syncing"
 
 
 class IndexingConnectorRow(BaseModel):
@@ -1014,10 +1009,10 @@ class IndexingConnectorRow(BaseModel):
     # while the latest waits there. The queue serves first runs ahead of
     # repeats, so a repeat can wait a little longer than its place says.
     queue_position: int | None
-    in_repeated_error_state: bool = False
-    indexing_hold: IndexingHold | None = None
-    permission_sync_state: ConnectorSyncState | None = None
-    group_sync_state: ConnectorSyncState | None = None
+    in_repeated_error_state: bool
+    indexing_hold_reason: IndexingHoldReason | None
+    permission_sync_state: ConnectorSyncState | None
+    group_sync_state: ConnectorSyncState | None
     permissions: dict[str, bool]
 
 

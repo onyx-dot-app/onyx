@@ -1614,6 +1614,26 @@ def cc_pair_has_dispatched_index_attempts(db_session: Session, cc_pair_id: int) 
     )
 
 
+def cc_pair_ids_with_dispatched_index_attempts(
+    db_session: Session, cc_pair_ids: list[int]
+) -> set[int]:
+    """The subset of ``cc_pair_ids`` with at least one dispatched non-backfill
+    index attempt."""
+    if not cc_pair_ids:
+        return set()
+    return set(
+        db_session.scalars(
+            select(IndexAttempt.connector_credential_pair_id)
+            .where(
+                IndexAttempt.connector_credential_pair_id.in_(cc_pair_ids),
+                IndexAttempt.is_backfill.is_(False),
+                ~_is_never_dispatched_attempt(),
+            )
+            .distinct()
+        )
+    )
+
+
 def _is_queued_attempt() -> ColumnElement[bool]:
     """Handed to the docfetching queue and not started. An attempt held for
     capability checks has no task yet, and a targeted reindex runs on its own

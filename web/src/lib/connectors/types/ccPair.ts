@@ -1,4 +1,5 @@
 import type {
+  ConnectorSyncState,
   DocumentTypeCount,
   HierarchyBreakdownEntry,
   PendingBackfillSnapshot,
@@ -34,10 +35,7 @@ export enum PermissionSyncStatusEnum {
   SUCCESS = "success",
 }
 
-export type ConnectorSyncState =
-  | "syncing"
-  | "failed_transient"
-  | "failed_repeated";
+export type { ConnectorSyncState };
 
 export interface CCPairFullInfo {
   id: number;

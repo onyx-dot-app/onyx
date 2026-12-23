@@ -6159,16 +6159,15 @@
         },
         "statusFilter": {
           "label": "Estado",
-          "all": "Todos los estados",
-          "running": "En curso"
+          "all": "Todos los estados"
         },
         "counts": {
           "indexed": "{count, plural, one {# conector indexado} other {# conectores indexados}}",
-          "running": "{indexing, plural, other {# indexando}}, {syncing, plural, other {# sincronizando}}",
           "failed": "{count, plural, one {# conector con error} other {# conectores con error}}",
           "paused": "{count, plural, one {# conector pausado} other {# conectores pausados}}",
           "scheduled": "{count, plural, one {# conector programado} other {# conectores programados}}",
-          "deleting": "{count, plural, one {# conector eliminándose} other {# conectores eliminándose}}"
+          "deleting": "{count, plural, one {# conector eliminándose} other {# conectores eliminándose}}",
+          "indexing": "{count, plural, one {# conector indexando} other {# conectores indexando}}"
         },
         "access": {
           "public": "Público para tu organización",
