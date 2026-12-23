@@ -45,6 +45,7 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
+from onyx.microvm.configs import HARNESS_SANDBOX_CONFIGURED
 from onyx.prompts.chat_prompts import (
     ANSWER_COMPLETENESS_REMINDER,
     ANSWER_COVERAGE_GUIDANCE,
@@ -66,6 +67,8 @@ from onyx.prompts.sandbox_tools import (
     ENVIRONMENT_SECTION,
     FILE_EDIT_GUIDANCE,
     FILE_EDIT_SHELL_USE,
+    FILES_NEED_ADMIN_SECTION,
+    FILES_NEED_REGULAR_CHAT_SECTION,
     SHELL_SEPARATOR_GUIDANCE,
 )
 from onyx.prompts.tool_prompts import (
@@ -654,7 +657,8 @@ def build_system_prompt(
     # description. The search guidance covers every search tool, so it has no
     # heading and opens the tools section, followed by URL reading after a web
     # search, the sandbox tools' lines and the code mode section. The
-    # environment section, the only text that names one chat, ends the prompt.
+    # environment section, the only text that names one chat, ends the prompt;
+    # without sandbox tools, the files section takes its place.
     leading: list[str] = []
     # The sandbox tools' names as the prompt calls them: the file tools, in
     # the tool order, and the command tool; and the chat's working directory.
@@ -727,11 +731,12 @@ def build_system_prompt(
     if leading:
         system_prompt += TOOL_SECTION_HEADER + "\n".join(leading)
     if workdir is not None:
-        system_prompt = (
-            f"{system_prompt.rstrip()}\n\n"
-            f"{ENVIRONMENT_SECTION.format(workdir=workdir)}\n"
-        )
-    return system_prompt
+        last_section = ENVIRONMENT_SECTION.format(workdir=workdir)
+    elif HARNESS_SANDBOX_CONFIGURED:
+        last_section = FILES_NEED_REGULAR_CHAT_SECTION
+    else:
+        last_section = FILES_NEED_ADMIN_SECTION
+    return f"{system_prompt.rstrip()}\n\n{last_section}\n"
 
 
 # The contents of one step's search results after deduplication, by the
