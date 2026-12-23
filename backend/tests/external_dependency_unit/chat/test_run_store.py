@@ -249,6 +249,15 @@ def store(
     )
 
 
+def notify_inbox(owner: ChatRunStore) -> None:
+    """Make the next poll read the inbox, for a row that a test inserts itself.
+
+    The product notifies the store when it saves inbox work. Without this, an
+    earlier poll can already have used the last notification."""
+    owner._pending_dispatch = True
+    owner._next_input_poll = 0.0
+
+
 def text(reply: str) -> AssistantMessage:
     return AssistantMessage(content=[TextContent(text=reply)])
 
@@ -2427,6 +2436,7 @@ def test_follow_ups_answer_unread_results_under_a_hidden_question(
             == child.id
         )
         result_id = f"{AGENT_RESULT_MESSAGE_PREFIX}{leaf.latest_run_id}"
+        monkeypatch.setattr("onyx.chat.run_store.INPUT_POLL_SECONDS", 0)
         db_session.add(
             ChatInput(
                 recipient_session_id=UUID(child.agent_id),
@@ -2438,7 +2448,7 @@ def test_follow_ups_answer_unread_results_under_a_hidden_question(
             )
         )
         db_session.commit()
-        monkeypatch.setattr("onyx.chat.run_store.INPUT_POLL_SECONDS", 0)
+        notify_inbox(owner)
         owner.poll_control()
         latest_child = next(
             info for info in view.discover_agents() if info.id == child.agent_id
@@ -3113,6 +3123,7 @@ def test_results_follow_up_restores_through_the_spawner_after_another_sender(
             )
         )
         db_session.commit()
+        notify_inbox(owner)
         follow_up_id = message_run_id
         for _ in range(500):
             follow_up_id = agent_info("/root/research").latest_run_id

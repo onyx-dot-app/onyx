@@ -352,11 +352,11 @@ export default function useChatSessionController({
             sendAcknowledged: Promise.resolve(currentStream),
           });
       }
-      const { messageTree: newMessageMap, replayStream } = prepareSavedChat(
-        savedMessages,
-        localMessages,
-        currentStream
-      );
+      const {
+        messageTree: newMessageMap,
+        shownTree,
+        replayStream,
+      } = prepareSavedChat(savedMessages, localMessages, currentStream);
       const newMessageHistory = getLatestMessageChain(newMessageMap);
       const localTip = getLatestMessageChain(localMessages).at(-1);
 
@@ -386,7 +386,7 @@ export default function useChatSessionController({
             chatSession,
             chatLoad,
             {
-              messageTree: newMessageMap,
+              messageTree: shownTree,
               hasOlderMessages,
               olderMessagesFailed: false,
             }

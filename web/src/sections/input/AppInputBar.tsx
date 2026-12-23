@@ -534,13 +534,19 @@ const AppInputBar = React.memo(function AppInputBar({
     initialContent
       ? null
       : chatDraftStorageKey;
-  const editorScope = JSON.stringify([
-    draftConversation,
-    draftOwner,
-    incognitoEnabled,
-    incognitoEnabled ? incognitoSessionId : null,
-  ]);
-  const submitScope = JSON.stringify([editorScope, isSearchMode]);
+  const scopeFor = (owner: string | null) =>
+    JSON.stringify([
+      draftConversation,
+      owner,
+      incognitoEnabled,
+      incognitoEnabled ? incognitoSessionId : null,
+    ]);
+  const editorScope = scopeFor(draftOwner);
+  const scopeBeforeUser = scopeFor(null);
+  const submitScopeFor = (scope: string) =>
+    JSON.stringify([scope, isSearchMode]);
+  const submitScope = submitScopeFor(editorScope);
+  const submitScopeBeforeUser = submitScopeFor(scopeBeforeUser);
   const {
     draft: chatDraft,
     loaded: chatDraftLoaded,
@@ -591,14 +597,31 @@ const AppInputBar = React.memo(function AppInputBar({
 
   useEffect(() => {
     if (previousScopeRef.current === editorScope) return;
+    const userLoaded = previousScopeRef.current === scopeBeforeUser;
     previousScopeRef.current = editorScope;
     if (!disabled) attachmentsScope = editorScope;
+    // The composer takes input before the user loads, so that input is the
+    // loaded user's: the text, the files and a held send stay.
+    if (userLoaded) {
+      setHeldSendKey((held) =>
+        held === submitScopeBeforeUser ? submitScope : null
+      );
+      return;
+    }
     setHeldSendKey(null);
     dropHeldUploads(editingRef.current?.stash.files ?? []);
     setEditing(null);
     clearMessage();
     setCurrentMessageFiles([]);
-  }, [editorScope, disabled, clearMessage, setCurrentMessageFiles]);
+  }, [
+    editorScope,
+    scopeBeforeUser,
+    submitScope,
+    submitScopeBeforeUser,
+    disabled,
+    clearMessage,
+    setCurrentMessageFiles,
+  ]);
 
   // A link's content fills the composer once it takes input and the `/`
   // menu offers each skill it picks, with the caret at its end. It runs

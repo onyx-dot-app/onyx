@@ -463,6 +463,24 @@ test("a different account cannot restore the previous account's draft", async ()
   expect(screen.getByRole("textbox")).not.toHaveTextContent("account A draft");
 });
 
+test("text typed before the user loads stays, and an account change clears it", async () => {
+  mockUser = null;
+  const { rerender } = render(<Composer />);
+  const message = () => screen.getByRole("textbox");
+  await setupUser().type(message(), "typed early");
+
+  mockUser = { id: "test-user", preferences: {} };
+  rerender(<Composer />);
+  expect(message()).toHaveTextContent("typed early");
+  expect(localStorage.getItem(draftKey("chat", ":test-user:new"))).toContain(
+    "typed early"
+  );
+
+  mockUser = { id: "another-user", preferences: {} };
+  rerender(<Composer />);
+  expect(message()).toBeEmptyDOMElement();
+});
+
 test("incognito keeps its draft out of storage and restores the regular draft on exit", async () => {
   const user = setupUser();
   const { rerender } = render(<Composer />);
