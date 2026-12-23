@@ -362,11 +362,11 @@ describe("browser service", () => {
     });
     // The site check names the element that a call acts on.
     assert.equal((await ok(own.socketPath, chat, "site", { selector: "#btn" })).target, '- button "Press me"');
-    const observed = await ok(own.socketPath, chat, "navigate", {
+    await ok(own.socketPath, chat, "navigate", {
       url: `${site.crossUrl}/form`,
-      observe: true,
       origins: [site.crossUrl],
     });
+    const observed = await ok(own.socketPath, chat, "snapshot", { origins: [site.crossUrl] });
     const pressRef = refFor(observed.text as string, 'button "Press me"');
     assert.equal((await ok(own.socketPath, chat, "site", { ref: pressRef })).target, '- button "Press me"');
     // A link keeps its URL; a field's value and a child's text stay out.
@@ -391,12 +391,15 @@ describe("browser service", () => {
       (await ok(own.socketPath, chat, "site", { selector: "#leak" })).target,
       '- button "Send ••••••••"',
     );
-    // A navigation names the page that it goes to.
-    assert.deepEqual(await ok(own.socketPath, chat, "site", { url: `${site.url}/second` }), {
-      signedIn: true,
-      origin: site.url,
-      page: { url: `${site.url}/second`, title: null },
-    });
+    // A navigation names the page that it goes to, without query strings or fragments.
+    assert.deepEqual(
+      await ok(own.socketPath, chat, "site", { url: `${site.url}/second?token=secret#frag` }),
+      {
+        signedIn: true,
+        origin: site.url,
+        page: { url: `${site.url}/second`, title: null },
+      },
+    );
     // A call checked before the takeover has neither origins nor anySite, so it does not run.
     assert.equal(errorCode(await call(own.socketPath, chat, "snapshot", {}, { raw: true })), "site_not_allowed");
     assert.equal(errorCode(await call(own.socketPath, chat, "status", {}, { raw: true })), "site_not_allowed");

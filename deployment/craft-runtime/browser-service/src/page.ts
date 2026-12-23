@@ -19,7 +19,11 @@ const SNAPSHOT_TIMEOUT_MS = 10_000;
 const SNAPSHOT_MARGIN_MS = 2_000;
 const FRAME_ANSWER_MS = 1_000;
 
-export type Target = { readonly ref?: string | undefined; readonly selector?: string | undefined };
+export type Target = {
+  readonly ref?: string | undefined;
+  readonly selector?: string | undefined;
+  readonly handle?: ElementHandle | undefined;
+};
 export type Point = { readonly x: number; readonly y: number };
 type Timed = { readonly timeoutMs: number };
 
@@ -126,37 +130,59 @@ export const findTarget = async (page: Page, cdp: CDPSession, input: Target): Pr
     if (locator === undefined) return null;
     const handle = await locator.elementHandle({ timeout: left() });
     if (handle === null) return null;
-    const { readers, read } = await openReaders(page, cdp);
-    const before = await read(left());
-    const lines = (await locator.ariaSnapshot({ timeout: left() })).split("\n");
-    const after = await read(left());
-    // Playwright resolves refs from its last snapshot only, which is now this element's. An
-    // unchanged element gets the same ref again, so a page snapshot makes the agent's refs work.
-    if (pageRefs.get(page)?.refs.size) await page.ariaSnapshot({ mode: "ai", timeout: left() });
-    // The locator resolves again for the snapshot: the label must be this element's.
-    const again = await locator.elementHandle({ timeout: left() });
-    if (again === null || !(await sameElement(handle, again))) return null;
-    void again.dispose().catch(noop);
-    // The masked values of the element's own frame must be known; its name can repeat one.
-    const frame = await handle.ownerFrame();
-    const ownReader = readers.findIndex((reader) => frame !== null && reader.frames.includes(frame));
-    if (before[ownReader] === undefined || after[ownReader] === undefined) return null;
-    const own = /^- [\w-]+(?: "(?:[^"\\]|\\.)*")?/.exec(lines[0] ?? "")?.[0];
-    if (own === undefined) return null;
-    const url = lines.find((line) => /^ {2}- \/url: /.test(line));
-    const label = withoutTreeDataPayloads(url === undefined ? own : `${own}\n${url}`);
-    const dotted = dottedPattern([...new Set([...before, ...after].flatMap((values) => values ?? []))]);
-    return {
-      label: (dotted ? label.replace(dotted, MASKED_VALUE) : label).slice(0, TARGET_LABEL_CHARS),
-      handle,
-    };
+    let owned: ElementHandle | null = handle;
+    try {
+      const { readers, read } = await openReaders(page, cdp);
+      const before = await read();
+      const lines = (await locator.ariaSnapshot({ timeout: left() })).split("\n");
+      const after = await read();
+      // Playwright resolves refs from its last snapshot only, which is now this element's. An
+      // unchanged element gets the same ref again, so a page snapshot makes the agent's refs work.
+      if (pageRefs.get(page)?.refs.size) await page.ariaSnapshot({ mode: "ai", timeout: left() });
+      // The locator resolves again for the snapshot: the label must be this element's.
+      const again = await locator.elementHandle({ timeout: left() });
+      try {
+        if (again === null || !(await sameElement(handle, again))) return null;
+      } finally {
+        void again?.dispose().catch(noop);
+      }
+      // The masked values of the element's own frame must be known; its name can repeat one.
+      const frame = await handle.ownerFrame();
+      const ownReader = readers.findIndex((reader) => frame !== null && reader.frames.includes(frame));
+      if (before[ownReader] === undefined || after[ownReader] === undefined) return null;
+      const own = /^- [\w-]+(?: "(?:[^"\\]|\\.)*")?/.exec(lines[0] ?? "")?.[0];
+      if (own === undefined) return null;
+      const url = lines.find((line) => /^ {2}- \/url: /.test(line));
+      const label = withoutTreeDataPayloads(url === undefined ? own : `${own}\n${url}`);
+      const dotted = dottedPattern([...new Set([...before, ...after].flatMap((values) => values ?? []))]);
+      owned = null;
+      return {
+        label: (dotted ? label.replace(dotted, MASKED_VALUE) : label).slice(0, TARGET_LABEL_CHARS),
+        handle,
+      };
+    } finally {
+      void owned?.dispose().catch(noop);
+    }
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
   const expired = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), TARGET_LABEL_MS);
+    timer = setTimeout(() => {
+      timedOut = true;
+      resolve(null);
+    }, TARGET_LABEL_MS);
   });
+  const lookup = find()
+    .then((found) => {
+      if (timedOut && found !== null) {
+        void found.handle.dispose().catch(noop);
+        return null;
+      }
+      return found;
+    })
+    .catch(() => null);
   try {
-    return await Promise.race([find().catch(() => null), expired]);
+    return await Promise.race([lookup, expired]);
   } finally {
     clearTimeout(timer);
   }
@@ -194,9 +220,20 @@ const scrollIntoView = async (locator: Locator, timeout: number) => {
 const targetPoint = async (
   page: Page,
   locator: Locator | null,
-  input: { readonly x?: number | undefined; readonly y?: number | undefined },
+  input: {
+    readonly x?: number | undefined;
+    readonly y?: number | undefined;
+    readonly handle?: ElementHandle | undefined;
+  },
   timeout: () => number,
 ): Promise<Point> => {
+  if (input.handle !== undefined) {
+    await input.handle.scrollIntoViewIfNeeded({ timeout: timeout() });
+    const box = await input.handle.boundingBox();
+    if (box) return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const viewport = page.viewportSize();
+    return { x: (viewport?.width ?? 0) / 2, y: (viewport?.height ?? 0) / 2 };
+  }
   if (locator === null) return { x: input.x ?? 0, y: input.y ?? 0 };
   await scrollIntoView(locator, timeout());
   const box = await locator.boundingBox({ timeout: timeout() });
@@ -576,7 +613,7 @@ export const click = async (
 ) => {
   const deadline = Date.now() + input.timeoutMs;
   const remaining = () => Math.max(1, deadline - Date.now());
-  const locator = targetLocator(page, input);
+  const locator = input.handle ? null : targetLocator(page, input);
   try {
     await clickTarget(page, locator, input, remaining, pointer);
   } catch (cause) {
@@ -619,8 +656,9 @@ const clickTarget = async (
   const point = await targetPoint(page, locator, input, timeout);
   await pointer(point, "click");
   const options = { button: input.button ?? "left", clickCount: input.clickCount ?? 1 } as const;
-  const clicked =
-    locator === null
+  const clicked = input.handle
+    ? input.handle.click({ ...options, timeout: timeout() })
+    : locator === null
       ? page.mouse.click(point.x, point.y, options)
       : locator.click({ ...options, timeout: timeout() });
   await untilDialog(page, clicked);
@@ -745,16 +783,25 @@ const typeKeys = async (page: Page, text: string, deadline: number) => {
 export const type = async (page: Page, input: TypeInput) => {
   const deadline = Date.now() + input.timeoutMs;
   const remaining = () => Math.max(1, deadline - Date.now());
-  const locator = targetLocator(page, input);
-  if (locator !== null && input.clear) {
+  const handle = input.handle;
+  const locator = handle ? null : targetLocator(page, input);
+  if ((handle !== undefined || locator !== null) && input.clear) {
     // Pickers and sliders take a value such as 2026-01-31 only from fill.
     const timeout = remaining();
-    if (await pageAnswer(locator.evaluate(valueOnlyInput, undefined, { timeout }), timeout)) {
-      await locator.fill(input.text, { timeout: remaining() });
+    const isValueOnly = handle
+      ? await pageAnswer(handle.evaluate(valueOnlyInput), timeout)
+      : await pageAnswer(locator!.evaluate(valueOnlyInput, undefined, { timeout }), timeout);
+    if (isValueOnly) {
+      if (handle) await handle.fill(input.text, { timeout: remaining() });
+      else await locator!.fill(input.text, { timeout: remaining() });
       return;
     }
-    await locator.fill("", { timeout: remaining() });
-    if ((await locator.evaluate(focusTextTarget, undefined, { timeout: remaining() })) !== true) {
+    if (handle) await handle.fill("", { timeout: remaining() });
+    else await locator!.fill("", { timeout: remaining() });
+    const keptFocus = handle
+      ? await pageAnswer(handle.evaluate(focusTextTarget), remaining())
+      : await locator!.evaluate(focusTextTarget, undefined, { timeout: remaining() });
+    if (keptFocus !== true) {
       throw new OperationError(
         "not_editable",
         "The field was cleared but could not keep focus, so no text was typed.",
@@ -763,8 +810,9 @@ export const type = async (page: Page, input: TypeInput) => {
     await typeKeys(page, input.text, deadline);
     return;
   }
-  const focused =
-    locator === null
+  const focused = handle
+    ? await pageAnswer(handle.evaluate(focusTextTarget), remaining())
+    : locator === null
       ? await pageAnswer(page.evaluate(focusTextTarget, null), remaining())
       : await locator.evaluate(focusTextTarget, undefined, { timeout: remaining() });
   if (focused !== true) {
@@ -783,8 +831,12 @@ export const type = async (page: Page, input: TypeInput) => {
 export const hover = async (page: Page, input: HoverInput, pointer: PointerReporter = noPointer) => {
   const deadline = Date.now() + input.timeoutMs;
   const remaining = () => Math.max(1, deadline - Date.now());
-  const locator = targetLocator(page, input);
+  const locator = input.handle ? null : targetLocator(page, input);
   await pointer(await targetPoint(page, locator, input, remaining), "move");
+  if (input.handle) {
+    await input.handle.hover({ timeout: remaining() });
+    return;
+  }
   if (locator === null) {
     await page.mouse.move(input.x ?? 0, input.y ?? 0);
     return;
@@ -799,20 +851,20 @@ const requiredLocator = (page: Page, input: Target): Locator => {
 };
 
 export const select = async (page: Page, input: SelectInput): Promise<Array<string>> => {
-  const locator = requiredLocator(page, input);
+  const handle = input.handle;
+  const locator = handle ? null : requiredLocator(page, input);
   const timeout = input.timeoutMs;
-  const options = await locator.evaluate(
-    (element) =>
-      element.tagName === "SELECT"
-        ? Array.from(
-            (element as unknown as { options: ArrayLike<{ value: string; label: string }> })
-              .options,
-            ({ value, label }) => ({ value, label: label.trim() }),
-          )
-        : null,
-    undefined,
-    { timeout },
-  );
+  const readOptions = (element: { readonly tagName: string }) =>
+    element.tagName === "SELECT"
+      ? Array.from(
+          (element as unknown as { options: ArrayLike<{ value: string; label: string }> })
+            .options,
+          ({ value, label }) => ({ value, label: label.trim() }),
+        )
+      : null;
+  const options = handle
+    ? await pageAnswer(handle.evaluate(readOptions), timeout)
+    : await locator!.evaluate(readOptions, undefined, { timeout });
   if (options === null)
     throw new OperationError(
       "not_editable",
@@ -821,16 +873,36 @@ export const select = async (page: Page, input: SelectInput): Promise<Array<stri
   const present = (entry: string) =>
     options.some((option) => option.value === entry || option.label === entry.trim());
   // Strings match a value or a label, so Playwright can also wait for an option the page adds later.
-  if (!input.values.every(present)) return locator.selectOption(input.values, { timeout });
+  if (!input.values.every(present)) {
+    return handle
+      ? handle.selectOption(input.values, { timeout })
+      : locator!.selectOption(input.values, { timeout });
+  }
   const choices = input.values.map((entry) =>
     options.some((option) => option.value === entry) ? { value: entry } : { label: entry.trim() },
   );
-  return locator.selectOption(choices, { timeout });
+  return handle
+    ? handle.selectOption(choices, { timeout })
+    : locator!.selectOption(choices, { timeout });
 };
 
 export const drag = async (page: Page, input: DragInput, pointer: PointerReporter = noPointer) => {
   const deadline = Date.now() + input.timeoutMs;
   const remaining = () => Math.max(1, deadline - Date.now());
+  if (input.source.handle && input.target.handle) {
+    const start = await targetPoint(page, null, input.source, remaining);
+    await pointer(start, "move");
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    try {
+      const end = await targetPoint(page, null, input.target, remaining);
+      await pointer(end, "move");
+      await page.mouse.move(end.x, end.y, { steps: 5 });
+    } finally {
+      await page.mouse.up().catch(noop);
+    }
+    return;
+  }
   const source = requiredLocator(page, input.source);
   const target = requiredLocator(page, input.target);
   await pointer(await targetPoint(page, source, {}, remaining), "move");
@@ -846,6 +918,10 @@ export const drag = async (page: Page, input: DragInput, pointer: PointerReporte
 };
 
 export const setInputFiles = async (page: Page, input: UploadInput) => {
+  if (input.handle) {
+    await input.handle.setInputFiles([...input.files], { timeout: input.timeoutMs });
+    return true;
+  }
   const locator = targetLocator(page, input);
   if (locator === null) return false;
   await locator.setInputFiles([...input.files], { timeout: input.timeoutMs });
@@ -858,6 +934,13 @@ export const press = async (page: Page, input: PressInput) => {
 
 export const scroll = async (page: Page, input: ScrollInput) => {
   const delta: [number, number] = [input.deltaX ?? 0, input.deltaY ?? 0];
+  if (input.handle) {
+    await input.handle.evaluate(
+      (element, [x, y]) => (element as unknown as { scrollBy(x: number, y: number): void }).scrollBy(x, y),
+      delta,
+    );
+    return;
+  }
   const locator = targetLocator(page, input);
   if (locator === null) {
     await page.evaluate(`scrollBy(${delta[0]}, ${delta[1]})`);
