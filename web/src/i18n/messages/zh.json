@@ -7193,7 +7193,7 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "添加域名（例如 onyx.app）",
-          "subDescription": "只有这些域名的邮箱才能通过任何方式注册或登录。每个 SSO 提供商可以用自己的列表进一步缩小范围。",
+          "subDescription": "只有这些域名的邮箱才能注册，或通过 SSO、邮件链接或 JWT 登录。每个 SSO 提供商可以用自己的列表进一步缩小范围。已有密码的用户仍可使用密码登录。",
           "title": "允许的邮箱域名",
           "invalid": "请输入有效的邮箱域名，例如 onyx.app",
           "emptyWarning": "尚未添加域名，因此任何人都可以注册。添加域名以限制注册。"

@@ -1461,7 +1461,18 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
 
         async with self._tenant_session_with_bound_user_db(tenant_id) as db_session:
             verify_email_in_whitelist(account_email, tenant_id, oauth_name, account_id)
-            oauth_security_settings = get_security_settings()
+            try:
+                # Strict: the fallback defaults usually allow every domain,
+                # which would let a blocked domain in while the read fails.
+                oauth_security_settings = get_security_settings(allow_fallback=False)
+            except Exception as e:
+                logger.exception(
+                    "Could not read the security settings for %s", tenant_id
+                )
+                raise OnyxError(
+                    OnyxErrorCode.SERVICE_UNAVAILABLE,
+                    "Could not check the sign-in settings. Try again in a moment.",
+                ) from e
             verify_sso_email_domain(
                 account_email,
                 workspace_email_domains=oauth_security_settings.valid_email_domains,

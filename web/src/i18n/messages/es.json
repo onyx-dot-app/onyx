@@ -7193,7 +7193,7 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "Añade un dominio (p. ej., onyx.app)",
-          "subDescription": "Solo los correos de estos dominios pueden registrarse o iniciar sesión, por cualquier método. Cada proveedor de SSO puede restringirlo más con su propia lista.",
+          "subDescription": "Solo los correos de estos dominios pueden registrarse, o iniciar sesión con SSO, un enlace por correo o JWT. Cada proveedor de SSO puede restringirlo más con su propia lista. Un usuario que ya tiene contraseña puede seguir iniciando sesión con ella.",
           "title": "Dominios de correo permitidos",
           "invalid": "Introduzca un dominio de correo válido, como onyx.app",
           "emptyWarning": "Aún no hay dominios, así que cualquiera puede registrarse. Añada un dominio para restringir el registro."

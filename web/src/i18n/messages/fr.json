@@ -7193,7 +7193,7 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "Ajoutez un domaine (ex. onyx.app)",
-          "subDescription": "Seules les adresses e-mail de ces domaines peuvent s'inscrire ou se connecter, quelle que soit la méthode. Chaque fournisseur SSO peut restreindre davantage avec sa propre liste.",
+          "subDescription": "Seules les adresses e-mail de ces domaines peuvent s'inscrire, ou se connecter via SSO, un lien par e-mail ou JWT. Chaque fournisseur SSO peut restreindre davantage avec sa propre liste. Un utilisateur qui a déjà un mot de passe peut toujours se connecter avec.",
           "title": "Domaines de messagerie autorisés",
           "invalid": "Saisissez un domaine e-mail valide, par exemple onyx.app",
           "emptyWarning": "Aucun domaine pour l'instant, donc tout le monde peut s'inscrire. Ajoutez un domaine pour restreindre l'inscription."
