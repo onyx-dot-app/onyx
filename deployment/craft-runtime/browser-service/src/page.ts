@@ -895,11 +895,11 @@ export const drag = async (page: Page, input: DragInput, pointer: PointerReporte
   const remaining = () => Math.max(1, deadline - Date.now());
   if (input.source.handle && input.target.handle) {
     const start = await targetPoint(page, null, input.source, remaining);
-    const end = await targetPoint(page, null, input.target, remaining);
     await pointer(start, "move");
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
     try {
+      const end = await targetPoint(page, null, input.target, remaining);
       await pointer(end, "move");
       await page.mouse.move(end.x, end.y, { steps: 5 });
     } finally {
