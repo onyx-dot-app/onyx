@@ -9,7 +9,21 @@ on:
     # the `relevant` filter in discover-test-dirs decides. A draft skips the
     # slow suites, so they run again when the draft state changes.
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+  # Two PRs can pass alone and fail together, so main runs every directory.
+  # `paths` does not apply to tag pushes.
   push:
+    branches:
+      - main
+    paths:
+      - "backend/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/pr-external-dependency-unit-tests.yml"
+      - ".github/actions/setup-python-and-install-dependencies/**"
+      - ".github/actions/login-ecr-pullthrough-cache/**"
+      - "deployment/docker_compose/docker-compose.yml"
+      - "deployment/docker_compose/docker-compose.dev.yml"
+      - "deployment/helm/**"
     tags:
       - "v*.*.*"
 
@@ -98,6 +112,12 @@ jobs:
         run: |
           root=backend/tests/external_dependency_unit
           all=$(find "$root" -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort)
+          # Each job runs directories, so no job would run a test file at the root.
+          stray=$(find "$root" -maxdepth 1 -name 'test_*.py')
+          if [ -n "$stray" ]; then
+            echo "::error::Move these files into a directory of $root, or no job runs them:" $stray
+            exit 1
+          fi
           # A PR that changes only the Helm chart or Python files inside test
           # directories runs only the directories it can affect: the changed
           # directory and every directory that imports the changed module.
@@ -143,8 +163,9 @@ jobs:
             [ -n "$selected" ] || selected="$all"
           fi
           # These directories need their own job setup, so each runs alone:
-          # auth starts the mock OIDC server, craft_helm needs Helm, utils
-          # needs Chromium, and smb (connectors/smb) needs Samba. The other directories run as one pool, which
+          # auth starts the mock OIDC server, craft_helm needs Helm and no
+          # services, utils needs Chromium, and smb (connectors/smb) needs
+          # Samba. The other directories run as one pool, which
           # pytest-split cuts into jobs of equal duration with
           # backend/tests/external_dependency_unit/.test_durations.
           solo_dirs="auth craft_helm utils"
@@ -174,6 +195,12 @@ jobs:
             if [ "$dir" = connectors ]; then
               add_jobs smb smb "$root/connectors/smb" 1
               pool_paths="$pool_paths --ignore=$root/connectors/smb"
+            fi
+            # The Azure Blob tests need Azurite, so they run alone too.
+            if [ "$dir" = file_store ]; then
+              azure_tests="$root/file_store/test_azure_blob_file_store.py"
+              add_jobs azure-blob azure-blob "$azure_tests" 1
+              pool_paths="$pool_paths --ignore=$azure_tests"
             fi
           done
           if [ "$pool_dirs" -gt 0 ]; then
@@ -250,18 +277,23 @@ jobs:
             done
           helm dependency build deployment/helm/charts/onyx
 
+      # The Helm tests only render the chart, so the steps below that start,
+      # migrate or read a service skip them.
       - name: Configure AWS credentials
+        if: matrix.test-dir.dir != 'craft_helm'
         uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c # ratchet:aws-actions/configure-aws-credentials@v6.2.3
         with:
           role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
           aws-region: us-east-2
 
       - name: Log in to ECR pull-through cache
+        if: matrix.test-dir.dir != 'craft_helm'
         uses: ./.github/actions/login-ecr-pullthrough-cache
         with:
           ecr-registry: ${{ vars.ECR_REGISTRY }}
 
       - name: Create .env file for Docker Compose
+        if: matrix.test-dir.dir != 'craft_helm'
         run: |
           cat <<EOF > deployment/docker_compose/.env
           COMPOSE_PROFILES=s3-filestore
@@ -269,6 +301,7 @@ jobs:
           EOF
 
       - name: Set up Standard Dependencies
+        if: matrix.test-dir.dir != 'craft_helm'
         run: |
           cd deployment/docker_compose
           docker compose \
@@ -282,6 +315,7 @@ jobs:
             opensearch
 
       - name: Run migrations
+        if: matrix.test-dir.dir != 'craft_helm'
         working-directory: backend
         env:
           # With no AUTH_TYPE, a migration installs a trigger that fires on
@@ -306,6 +340,24 @@ jobs:
           done
           curl -sf "$ready" >/dev/null \
             || { echo "mock OIDC server never became ready"; exit 1; }
+
+      # The Azure Storage emulator. The Azure SDK can use a newer API version
+      # than the emulator knows, hence --skipApiVersionCheck. The tests fail
+      # when they cannot reach it.
+      - name: Start Azurite
+        if: matrix.test-dir.dir == 'azure-blob'
+        env:
+          AZURITE_IMAGE: mcr.microsoft.com/azure-storage/azurite:3.38.0@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec
+        run: |
+          docker run -d --name azurite -p 10000:10000 "$AZURITE_IMAGE" \
+            azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck
+          # Any HTTP reply, also an error status, means that it serves.
+          for _ in $(seq 1 30); do
+            curl -s -o /dev/null http://localhost:10000/ && break
+            sleep 1
+          done
+          curl -s -o /dev/null http://localhost:10000/ \
+            || { docker logs azurite; echo "Azurite never became ready"; exit 1; }
 
       # A file server and an Active Directory domain for the Windows file
       # share connector tests. Fail if it never becomes ready, otherwise the
@@ -367,7 +419,7 @@ jobs:
           retention-days: 7
 
       - name: Collect Docker logs on failure
-        if: failure()
+        if: failure() && matrix.test-dir.dir != 'craft_helm'
         run: |
           mkdir -p docker-logs
           cd deployment/docker_compose
@@ -400,9 +452,32 @@ jobs:
           echo "Docker logs collected in docker-logs directory"
 
       - name: Upload Docker logs
-        if: failure()
+        if: failure() && matrix.test-dir.dir != 'craft_helm'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: docker-logs-${{ matrix.test-dir.name }}
           path: docker-logs/
           retention-days: 7
+
+  notify-slack:
+    needs: [discover-test-dirs, external-dependency-unit-tests]
+    if: "!cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main'"
+    runs-on: ubuntu-slim
+    environment: ci-protected
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Send Slack alert
+        uses: ./.github/actions/test-run-alert
+        with:
+          github-token: ${{ github.token }}
+          webhook-url: ${{ secrets.SLACK_WEBHOOK }}
+          needs: ${{ toJSON(needs) }}
+          name: "External dependency unit tests on main"

@@ -1,8 +1,10 @@
 import { BroadcastChannel as NativeBroadcastChannel } from "node:worker_threads";
+import { loadPage } from "@opal/navigation";
 import { FetchError } from "@/lib/fetcher";
 import { isDesktopOAuthCallback } from "@/lib/oauth/desktopCallback";
 import {
   desktopOAuthReturnUrl,
+  handOffSignIn,
   launchOAuth,
   notifyOAuthComplete,
   oauthFailureDetail,
@@ -10,6 +12,11 @@ import {
   reportOAuthCallback,
   stripDesktopOAuthState,
 } from "@/lib/oauth/launch";
+
+jest.mock("@opal/navigation", () => ({
+  ...jest.requireActual("@opal/navigation"),
+  loadPage: jest.fn(),
+}));
 
 const originalBroadcastChannel = window.BroadcastChannel;
 const channels: NativeBroadcastChannel[] = [];
@@ -223,6 +230,73 @@ test("desktop opens the system browser with a marked state", async () => {
   await promise;
 });
 
+/** The bridge as the native app's `handoff_script` defines it. */
+function defineNativeBridge() {
+  window.__TAURI_INTERNALS__ = { invoke: jest.fn() };
+  Object.defineProperty(window, "__ONYX_DESKTOP__", {
+    configurable: true,
+    value: Object.defineProperties(
+      {},
+      { handoffToken: { value: "token" }, oauthHandoff: { value: true } }
+    ),
+  });
+}
+
+test.each([
+  "https://provider.example",
+  // Behind a proxy, a provider can share this origin.
+  window.location.origin,
+])(
+  "the native desktop app opens %s in the browser and takes the callback back",
+  async (provider) => {
+    defineNativeBridge();
+    const open = jest.spyOn(window, "open");
+    const promise = launchOAuth(
+      async () => `${provider}/authorize?state=abc_123`
+    );
+    await flush();
+    expect(open).not.toHaveBeenCalled();
+    expect(window.__TAURI_INTERNALS__?.invoke).not.toHaveBeenCalled();
+    const handoff = new URL(jest.mocked(loadPage).mock.lastCall?.[0] ?? "");
+    expect(handoff.pathname).toBe("/__desktop/open");
+    expect(handoff.searchParams.get("url")).toBe(
+      `${provider}/authorize?state=abc_123.desktop`
+    );
+    const callback = `${window.location.origin}/mcp/oauth/callback?code=c1&state=abc_123`;
+    expect(window.__ONYX_DESKTOP__?.claimOAuthCallback?.(callback)).toBe(true);
+    expect(document.querySelector("iframe")?.src).toBe(callback);
+    notifyOAuthComplete("abc_123");
+    await promise;
+  }
+);
+
+test("the native desktop app hands a sign-in to the browser as the provider wrote it", () => {
+  defineNativeBridge();
+  const url =
+    "https://provider.example/authorize?scope=a%20b&state=s%2B1&prompt=consent";
+  expect(handOffSignIn(url)).toBe(true);
+  const handoff = new URL(jest.mocked(loadPage).mock.lastCall?.[0] ?? "");
+  expect(handoff.searchParams.get("url")).toBe(
+    "https://provider.example/authorize?scope=a%20b&state=s%2B1.desktop&prompt=consent"
+  );
+});
+
+test("a sign-in stays with the caller outside the native app or without a state", () => {
+  jest.mocked(loadPage).mockClear();
+  expect(handOffSignIn(authUrl)).toBe(false);
+  defineNativeBridge();
+  expect(handOffSignIn("https://provider.example/authorize")).toBe(false);
+  expect(loadPage).not.toHaveBeenCalled();
+});
+
+test("the native desktop app reports a browser that did not open", async () => {
+  defineNativeBridge();
+  const promise = launchOAuth(async () => authUrl);
+  await flush();
+  window.dispatchEvent(new Event("onyx:open-failed"));
+  await expect(promise).rejects.toMatchObject({ reason: "request_failed" });
+});
+
 test("desktop completes a claimed callback in a hidden frame of the waiting page", async () => {
   window.__TAURI_INTERNALS__ = {
     invoke: jest.fn().mockResolvedValue(undefined),
@@ -289,6 +363,9 @@ test("desktop callbacks are recognised only on allowlisted paths", () => {
       "/admin/connectors/google_drive/oauth/callback",
       "s.desktop"
     )
+  ).toBe(true);
+  expect(
+    isDesktopOAuthCallback("/admin/connectors/gmail/auth/callback", "s.desktop")
   ).toBe(true);
   expect(
     isDesktopOAuthCallback("/connector/oauth/callback/slack", "s.desktop")

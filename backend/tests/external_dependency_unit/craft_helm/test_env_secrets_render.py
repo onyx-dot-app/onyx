@@ -10,8 +10,8 @@ import yaml
 
 from tests.external_dependency_unit.craft_helm.rendering import (
     render_chart,
-    skip_or_fail,
 )
+from tests.utils.skip_or_fail import skip_or_fail
 
 _API = "templates/api-deployment.yaml"
 _NON_BACKEND = [

@@ -1,7 +1,7 @@
 import { test, expect } from "@tests/e2e/fixtures/base";
 import type { Page } from "@playwright/test";
 import { loginAsRandomUser } from "@tests/e2e/utils/auth";
-import { sendMessage, startNewChat } from "@tests/e2e/utils/chatActions";
+import { sendMessage } from "@tests/e2e/utils/chatActions";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { SettingsAppearancePage } from "@tests/e2e/pages/SettingsAppearancePage";
 import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
@@ -38,46 +38,6 @@ test.describe("Chat Scroll Behavior", () => {
       page.getByTestId("AppSidebar/new-session").waitFor(),
       page.getByText("Projects").first().waitFor(),
     ]);
-  });
-
-  // TODO(Nik): https://linear.app/onyx-app/issue/ENG-3422/playwright-tests-for-scroll-behavior
-  test.skip("Opening existing conversation positions correctly", async ({
-    page,
-  }) => {
-    await setAutoScroll(page, false);
-
-    await sendMessage(
-      page,
-      "Message 1: Creating some content to enable scrolling"
-    );
-    await sendMessage(page, "Message 2: More content for the scroll test");
-
-    await page.reload();
-    await Promise.all([
-      page.getByTestId("AppSidebar/new-session").waitFor(),
-      page.getByText("Projects").first().waitFor(),
-    ]);
-
-    await page
-      .locator('[data-scroll-ready="true"]')
-      .waitFor({ timeout: 30000 });
-
-    const lastUserMessage = page.locator("#onyx-human-message").last();
-    await lastUserMessage.waitFor({ state: "visible", timeout: 30000 });
-
-    const isPositionedCorrectly = await lastUserMessage.evaluate(
-      (el: HTMLElement) => {
-        const scrollContainer = el.closest(".overflow-y-auto");
-        if (!scrollContainer) return false;
-
-        const containerRect = scrollContainer.getBoundingClientRect();
-        const elementRect = el.getBoundingClientRect();
-
-        return elementRect.top - containerRect.top < 100;
-      }
-    );
-
-    expect(isPositionedCorrectly).toBe(true);
   });
 
   test("Auto-scroll ON: scrolls to bottom on new message", async ({ page }) => {

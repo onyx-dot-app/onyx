@@ -20,7 +20,11 @@ from onyx.db.models import (
 )
 from onyx.llm import cost as cost_mod
 from onyx.llm import cost_overrides
-from onyx.llm.cost import compute_cost_cents, get_model_price_per_million
+from onyx.llm.cost import (
+    compute_cost_cents,
+    context_tier_below,
+    get_model_price_per_million,
+)
 from onyx.llm.model_catalog import find_model_cost
 from onyx.tracing.flows import LLMFlow
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
@@ -836,3 +840,47 @@ class TestGetOverride:
             output_cost_per_mtok=2.0,
             cache_read_cost_per_mtok=None,
         )
+
+
+@pytest.mark.parametrize(
+    ("model", "provider", "prompt", "tier"),
+    [
+        ("claude-haiku-5-5", "anthropic", 100_000, None),
+        ("claude-haiku-5-5", "anthropic", 100_001, 100_000),
+        ("gpt-6-sol", "openai", 272_000, None),
+        ("gpt-6-sol", "openai", 900_000, 272_000),
+        ("gemini-3.1-pro-preview", "gemini", 200_001, 200_000),
+        # Two tiers: the highest one below the prompt.
+        ("qwen/qwen3.7-flash", "openrouter", 40_000, 32_000),
+        ("qwen/qwen3.7-flash", "openrouter", 300_000, 256_000),
+        # Flat price across the context window.
+        ("claude-sonnet-5-5", "anthropic", 900_000, None),
+        ("llama3", "ollama_chat", 900_000, None),
+        ("claude-unpriced-test-model", "anthropic", 900_000, None),
+    ],
+)
+def test_context_tier_below(
+    model: str, provider: str, prompt: int, tier: int | None
+) -> None:
+    assert context_tier_below(model, provider, prompt) == tier
+
+
+def test_context_tier_below_reads_tiers_as_pricing_does(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    blocks: dict[str, dict[str, Any]] = {
+        "legacy": {"input": 1, "context_over_200k": {"input": 2}},
+        # Explicit tiers win over the legacy block, as in pricing.
+        "both": {
+            "input": 1,
+            "context_over_200k": {"input": 2},
+            "tiers": [{"tier": {"type": "context", "size": 128_000}, "input": 2}],
+        },
+    }
+    monkeypatch.setattr(cost_mod, "find_model_cost", lambda _p, model: blocks[model])
+    assert context_tier_below("legacy", "x", 200_001) == 200_000
+    assert context_tier_below("legacy", "x", 150_000) is None
+    assert context_tier_below("both", "x", 150_000) == 128_000
+    assert compute_cost_cents("both", "x", 150_000, 0)[0] == pytest.approx(
+        150_000 * 2 / 1_000_000 * 100
+    )

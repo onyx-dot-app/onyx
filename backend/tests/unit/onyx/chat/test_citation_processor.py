@@ -130,8 +130,6 @@ def test_default_initialization() -> None:
     assert processor.hold == ""
     assert processor.cited_documents_in_order == []
     assert processor.cited_document_ids == set()
-    assert processor.recent_cited_documents == set()
-    assert processor.non_citation_count == 0
 
 
 def test_initialization_with_custom_stop_stream() -> None:
@@ -218,12 +216,7 @@ def test_single_citation(mock_search_docs: CitationMapping) -> None:
 
     output, citations = process_tokens(processor, ["Text [", "1", "] here."])
 
-    assert (
-        "Text [" not in output
-        or "Text [" in output
-        and "[[1]](https://example.com/doc1)" in output
-    )
-    assert "here." in output
+    assert output == "Text [[1]](https://example.com/doc1) here."
     assert len(citations) == 1
     assert citations[0].citation_number == 1
     assert citations[0].document_id == "doc_1"
@@ -346,7 +339,7 @@ def test_leading_space_with_existing_space(
     processor.update_citation_mapping({1: mock_search_docs[1]})
 
     output, _ = process_tokens(processor, ["Text ", "[", "1", "] here."])
-    assert "Text " in output or "Text [[1]](https://example.com/doc1)" in output
+    assert output == "Text [[1]](https://example.com/doc1) here."
 
 
 def test_leading_space_without_existing_space(
@@ -522,30 +515,10 @@ def test_repeated_citations_keep_links_but_emit_metadata_once(
 
     output2, citations2 = process_tokens(processor, ["Second [", "1", "]"])
     assert "[[1]](https://example.com/doc1)" in output2
-    assert len(citations2) == 0  # Recent citation
+    assert len(citations2) == 0
 
-    processor.reset_recent_citations()
-
-    _, citations3 = process_tokens(processor, ["Third [", "1", "]"])
-    assert len(citations3) == 0  # Still no CitationInfo (already in cited_documents)
-
-
-def test_non_citation_count_threshold_resets_recent(
-    mock_search_docs: CitationMapping,
-) -> None:
-    """Test that non-citation count threshold (5) resets recent citations."""
-    processor = DynamicCitationProcessor()
-    processor.update_citation_mapping({1: mock_search_docs[1]})
-
-    _, citations1 = process_tokens(processor, ["First [", "1", "]"])
-    assert len(citations1) == 1
-
-    _, citations2 = process_tokens(processor, ["Second [", "1", "]"])
-    assert len(citations2) == 0  # Recent citation
-
-    _, citations3 = process_tokens(processor, ["Long text here [", "1", "]"])
-    # After >5 non-citation chars, recent citations should be cleared
-    # But since doc_1 is already in cited_documents, no new CitationInfo
+    output3, citations3 = process_tokens(processor, ["Third [", "1", "][", "1", "]"])
+    assert output3.count("[[1]](https://example.com/doc1)") == 2
     assert len(citations3) == 0
 
 
@@ -578,16 +551,17 @@ def test_invalid_citation_format_skipped(
     assert "Text [abc] here." in output
 
 
-def test_empty_citation_content_handled(mock_search_docs: CitationMapping) -> None:
-    """Test that empty citation content is handled."""
+def test_unmapped_number_in_a_citation_list_is_dropped(
+    mock_search_docs: CitationMapping,
+) -> None:
+    """Test that a list keeps its mapped numbers and drops the others."""
     processor = DynamicCitationProcessor()
     processor.update_citation_mapping({1: mock_search_docs[1]})
 
-    # Empty citation like [,] should be handled - empty parts are skipped
     output, citations = process_tokens(processor, ["Text [", "1", ",", " ", "2", "]"])
 
-    # Should process both citations, skipping empty parts
-    assert len(citations) >= 1  # At least one valid citation
+    assert output == "Text [[1]](https://example.com/doc1)"
+    assert [c.citation_number for c in citations] == [1]
 
 
 def test_citation_with_non_integer_skipped(
@@ -598,11 +572,10 @@ def test_citation_with_non_integer_skipped(
     processor = DynamicCitationProcessor()
     processor.update_citation_mapping({1: mock_search_docs[1]})
 
-    # This won't match the pattern, but if it did, it would be skipped
     output, citations = process_tokens(processor, ["Text [", "1.5", "]"])
 
-    # The pattern requires integers, so this won't match
-    assert len(citations) == 0 or "[1.5]" in output
+    assert output == "Text [1.5]"
+    assert len(citations) == 0
 
 
 def test_unicode_bracket_citation(mock_search_docs: CitationMapping) -> None:
@@ -916,12 +889,7 @@ def test_stop_token_detection_stops_processing() -> None:
     for token in ["Text ", "ST", "OP"]:
         results.extend(processor.process_token(token))
 
-    # Try to add more text after stop token
-    results.extend(processor.process_token(" more text"))
-
-    # Processing should stop at STOP token - no results after STOP
-    output = "".join(r for r in results if isinstance(r, str))
-    assert "STOP" not in output or output == ""
+    assert results == ["Text "]
 
 
 def test_partial_stop_token_held_back() -> None:
@@ -933,8 +901,7 @@ def test_partial_stop_token_held_back() -> None:
     for token in ["Text ", "ST"]:
         results.extend(processor.process_token(token))
 
-    output = "".join(r for r in results if isinstance(r, str))
-    assert "Text " in output or output == ""
+    assert results == ["Text "]
 
 
 def test_stop_token_at_different_positions() -> None:
@@ -1714,7 +1681,7 @@ class TestCitationModeKeepMarkers:
 
         output, _ = process_tokens(processor, ["Text [", "1", "] more text."])
 
-        assert "Text [1] more text." in output or "Text [1]more text." in output
+        assert output == "Text [1] more text."
 
 
 class TestCitationModeHyperlink:
@@ -1729,8 +1696,7 @@ class TestCitationModeHyperlink:
 
         output, citations = process_tokens(processor, ["Text [", "1", "] here."])
 
-        assert "[[1]](https://example.com/doc1)" in output
-        assert "Text [1]" not in output or "[[1]]" in output
+        assert output == "Text [[1]](https://example.com/doc1) here."
         assert len(citations) == 1
         assert citations[0].citation_number == 1
         assert citations[0].document_id == "doc_1"
@@ -2239,9 +2205,7 @@ class TestRemoveModeSpacingEdgeCases:
             processor, ["First sentence. [", "1", "] Second sentence."]
         )
 
-        assert "[1]" not in output
-        assert "First sentence." in output
-        assert "Second sentence." in output
+        assert output == "First sentence. Second sentence."
 
     def test_remove_mode_citation_before_question_mark(
         self, mock_search_docs: CitationMapping
@@ -2252,9 +2216,7 @@ class TestRemoveModeSpacingEdgeCases:
 
         output, _ = process_tokens(processor, ["Is this true [", "1", "]?"])
 
-        assert "[1]" not in output
-        # Should not have space before question mark
-        assert "true ?" not in output
+        assert output == "Is this true?"
 
     def test_remove_mode_citation_before_exclamation(
         self, mock_search_docs: CitationMapping
@@ -2265,9 +2227,7 @@ class TestRemoveModeSpacingEdgeCases:
 
         output, _ = process_tokens(processor, ["Amazing [", "1", "]!"])
 
-        assert "[1]" not in output
-        # Should not have space before exclamation
-        assert "Amazing !" not in output
+        assert output == "Amazing!"
 
     def test_remove_mode_citation_before_semicolon(
         self, mock_search_docs: CitationMapping
@@ -2278,9 +2238,7 @@ class TestRemoveModeSpacingEdgeCases:
 
         output, _ = process_tokens(processor, ["First part [", "1", "]; second part."])
 
-        assert "[1]" not in output
-        # Should not have space before semicolon
-        assert "part ;" not in output
+        assert output == "First part; second part."
 
     def test_remove_mode_citation_before_closing_paren(
         self, mock_search_docs: CitationMapping
@@ -2291,9 +2249,7 @@ class TestRemoveModeSpacingEdgeCases:
 
         output, _ = process_tokens(processor, ["(see this [", "1", "])"])
 
-        assert "[1]" not in output
-        # Should not have space before closing paren
-        assert "this )" not in output
+        assert output == "(see this)"
 
     def test_remove_mode_citation_before_closing_bracket(
         self, mock_search_docs: CitationMapping
@@ -2304,7 +2260,7 @@ class TestRemoveModeSpacingEdgeCases:
 
         output, _ = process_tokens(processor, ["[see this [", "1", "]]"])
 
-        assert "[[1]]" not in output
+        assert output == "[see this]"
 
 
 class TestKeepMarkersEdgeCases:
@@ -2323,7 +2279,7 @@ class TestKeepMarkersEdgeCases:
         )  # Split into individual characters
         output, _ = process_tokens(processor, tokens)
 
-        assert "[1]" in output
+        assert output == original_text
 
     def test_keep_markers_with_citation_not_in_mapping(
         self, mock_search_docs: CitationMapping
@@ -2334,8 +2290,7 @@ class TestKeepMarkersEdgeCases:
 
         output, citations = process_tokens(processor, ["Text [", "99", "] here."])
 
-        # Citation 99 is not in mapping, but text should still be preserved
-        # (behavior depends on implementation - citation may be kept or removed)
+        assert output == "Text [99] here."
         assert len(citations) == 0
         assert 99 not in processor.get_seen_citations()
 

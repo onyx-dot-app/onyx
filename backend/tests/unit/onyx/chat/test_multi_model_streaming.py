@@ -2068,6 +2068,7 @@ def test_overflowed_stream_storage_finishes_retention_cleanup(
             )
             assert overflowed.wait(2)
             assert not chat_workers[0].done()
+            release.set()
             list(reader)
             assert save.call_count == 1
             assert buffer.append_line.call_count == 1

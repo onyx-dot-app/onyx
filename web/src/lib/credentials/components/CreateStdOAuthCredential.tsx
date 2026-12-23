@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import type { OAuthAdditionalKwargDescription } from "@onyx-ai/shared/api";
 import { getConnectorOauthRedirectUrl } from "@/lib/connectors/svc";
+import { handOffSignIn } from "@/lib/oauth/launch";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { FormikField } from "@/refresh-components/form/FormikField";
 import { OAuthSignInRow } from "@/lib/credentials/components/OAuthSignInRow";
@@ -44,7 +45,8 @@ export function CreateStdOAuthCredential({
         sourceType,
         values
       );
-      navigation.load(redirectUrl);
+      if (handOffSignIn(redirectUrl)) formikHelpers.setSubmitting(false);
+      else navigation.load(redirectUrl);
     } catch (error) {
       setErrorMessage(
         error instanceof Error

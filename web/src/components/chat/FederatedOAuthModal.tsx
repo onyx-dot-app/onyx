@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { handOffSignIn } from "@/lib/oauth/launch";
 import { getSourceMetadata } from "@/lib/connectors/utils";
 import { useTranslations } from "next-intl";
 import { Card, Modal } from "@opal/components";
@@ -138,6 +139,11 @@ export default function FederatedOAuthModal() {
                         prominence="secondary"
                         target="_blank"
                         href={connector.authorize_url}
+                        onClick={(event) => {
+                          if (handOffSignIn(connector.authorize_url)) {
+                            event.preventDefault();
+                          }
+                        }}
                       >
                         {t("connectButton.label")}
                       </Button>

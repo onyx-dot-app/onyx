@@ -16,7 +16,6 @@ from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import Permission
 from onyx.db.file_record import get_filerecord_by_file_id_optional
 from onyx.db.models import Plugin, PluginVersion, User
-from onyx.db.users import delete_user_from_db__no_commit
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
@@ -43,22 +42,6 @@ from tests.external_dependency_unit.permission_grants import (
     delete_grant_group,
     grant_only,
 )
-
-
-@pytest.fixture(scope="module")
-def created_user_ids() -> Iterator[list[UUID]]:
-    """Users the module made. They go after the last test, once the skill
-    table restore has removed their skills."""
-    ids: list[UUID] = []
-    yield ids
-    with get_session_with_tenant(
-        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
-    ) as session:
-        for user_id in ids:
-            user = session.get(User, user_id)
-            if user is not None:
-                delete_user_from_db__no_commit(user, session)
-        session.commit()
 
 
 @pytest.fixture

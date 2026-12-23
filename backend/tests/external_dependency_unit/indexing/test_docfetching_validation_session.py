@@ -23,7 +23,7 @@ from onyx.db.models import ConnectorCredentialPair, IndexAttempt
 from onyx.db.search_settings import get_current_search_settings
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.indexing_helpers import (
-    cleanup_cc_pair,
+    cleanup_cc_pair_and_attempts,
     make_cc_pair,
 )
 
@@ -39,12 +39,7 @@ def cc_pair(
     try:
         yield pair
     finally:
-        db_session.rollback()
-        db_session.query(IndexAttempt).filter(
-            IndexAttempt.connector_credential_pair_id == pair.id
-        ).delete(synchronize_session="fetch")
-        db_session.commit()
-        cleanup_cc_pair(db_session, pair)
+        cleanup_cc_pair_and_attempts(db_session, pair)
 
 
 def _terminate_idle(pids: set[int]) -> int:

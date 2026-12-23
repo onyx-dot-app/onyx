@@ -2989,11 +2989,13 @@ def test_results_follow_up_restores_through_the_spawner_after_another_sender(
     A's latest run was started by B, not by its spawner root, so its follow-up
     must still restore A through the root.
     """
-    owner = store(branch)
+    # Only this thread polls, so a queued run is tracked before its id is read.
+    owner = unpolled_store(branch)
     coordinator = AgentCoordinator()
 
     def agent_info(path: str) -> AgentInfo:
         for _ in range(500):
+            owner.poll_control()
             info = next(
                 (info for info in owner.list_agents() if info.path == path), None
             )
@@ -3113,7 +3115,6 @@ def test_results_follow_up_restores_through_the_spawner_after_another_sender(
         db_session.commit()
         follow_up_id = message_run_id
         for _ in range(500):
-            owner.poll_control()
             follow_up_id = agent_info("/root/research").latest_run_id
             if follow_up_id != message_run_id:
                 break

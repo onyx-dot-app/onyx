@@ -369,8 +369,8 @@ def _blocking_program_tool(opened: threading.Event) -> AgentTool:
 def test_a_stopped_run_ends_its_requests_with_the_recorded_answers(
     rejected: bool, nested: bool
 ) -> None:
-    """A Stop submits its rejection before it cancels: the requests end with
-    that answer, and a direct call keeps the denial as its result, so later
+    """A Stop cancels with its rejection, and an answer to an unknown request
+    does not block it: the requests end with the rejection, and a direct call keeps the denial as its result, so later
     runs see it. The run withdraws no request when it ends; its application
     closes them."""
     approvals = Approvals({"send": _request("send-request")})
@@ -398,11 +398,8 @@ def test_a_stopped_run_ends_its_requests_with_the_recorded_answers(
     else:
         _until_suspended(run)
 
-    # The run applies the answer only after it sees the Stop.
-    with run.execution_lock:
-        if rejected:
-            run.submit(rejection)
-        run.cancel("user")
+    unknown = rejection.model_copy(update={"request_id": "unknown-request"})
+    run.cancel("user", answers=[unknown, *([rejection] if rejected else [])])
 
     assert run.wait_for_idle(5)
     assert run.snapshot().status == RunStatus.CANCELLED

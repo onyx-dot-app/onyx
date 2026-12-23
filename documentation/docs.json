@@ -21,22 +21,46 @@
           {
             "group": "Core Features",
             "pages": [
+              "overview/core_features/chat",
               "overview/core_features/internal_search",
               "overview/core_features/connectors",
-              "overview/core_features/chat",
               "overview/core_features/agents",
-              "overview/core_features/plugins",
-              "overview/core_features/skills",
-              "overview/core_features/web_search",
-              "overview/core_features/image_generation",
-              "overview/core_features/voice_mode",
+              "overview/core_features/projects",
+              "overview/core_features/code_and_files",
               "overview/core_features/automations"
+            ]
+          },
+          {
+            "group": "Chat Capabilities",
+            "pages": [
+              "overview/core_features/web_search",
+              "overview/core_features/deep_research",
+              "overview/core_features/browser_agent",
+              "overview/core_features/image_generation",
+              "overview/core_features/voice_mode"
+            ]
+          },
+          {
+            "group": "Customize",
+            "pages": [
+              "overview/core_features/skills",
+              "overview/core_features/integrations",
+              "overview/core_features/plugins",
+              "overview/core_features/plugin_hooks"
+            ]
+          },
+          {
+            "group": "Your Settings",
+            "pages": [
+              "overview/getting_started/personalization",
+              "overview/core_features/memory"
             ]
           },
           {
             "group": "Onyx Anywhere",
             "pages": [
               "overview/onyx_anywhere/desktop_app",
+              "overview/onyx_anywhere/mobile_app",
               "overview/onyx_anywhere/chrome_extension",
               "overview/onyx_anywhere/website_widget",
               "overview/onyx_anywhere/slack",
@@ -336,7 +360,7 @@
               "admins/managing_features/chat",
               "admins/agents/overview",
               {
-                "group": "Plugins",
+                "group": "Integrations and Plugins",
                 "icon": "plug",
                 "pages": [
                   "admins/plugins/overview",
@@ -348,6 +372,7 @@
               },
               {
                 "group": "Built-in Actions",
+                "icon": "toolbox",
                 "pages": [
                   "admins/actions/web_search",
                   "admins/actions/image_generation",
@@ -375,6 +400,7 @@
               "admins/advanced_configs/security_hardening",
               "admins/advanced_configs/hook_extensions",
               "admins/advanced_configs/tracing",
+              "admins/advanced_configs/service_status",
               "admins/advanced_configs/terraform_provider",
               "admins/getting_started/slack_bot_setup",
               "admins/miscellaneous/discord_bot"
@@ -781,6 +807,10 @@
   },
   "redirects": [
     {
+      "source": "/admins/advanced_configs/sandbox_status",
+      "destination": "/admins/advanced_configs/service_status#chat-sandbox"
+    },
+    {
       "source": "/deployment/production/code_interpreter",
       "destination": "/admins/managing_features/chat"
     },
@@ -959,10 +989,6 @@
     {
       "source": "/deployment/miscellaneous/enterprise_edition",
       "destination": "/deployment/enterprise_edition"
-    },
-    {
-      "source": "/overview/onyx_anywhere/mobile_app",
-      "destination": "/overview/onyx_anywhere/desktop_app"
     },
     {
       "source": "/connectors/overview",

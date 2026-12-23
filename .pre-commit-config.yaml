@@ -436,6 +436,15 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-commit]
+      # Runs on every commit: a CI change can also drop a test file.
+      - id: test-files-run
+        name: every test file runs in CI
+        description: "Fail when no runner in backend/lint/test_runners.toml selects a tracked test file"
+        language: python
+        entry: python -m backend.lint.check_test_files_run
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
       # Runs on every commit so a deleted file with a baseline entry fails in
       # the same commit. Regenerate the baseline with
       # `check_no_response_model.py --write-baseline`.

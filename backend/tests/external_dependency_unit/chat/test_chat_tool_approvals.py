@@ -40,6 +40,7 @@ from onyx.agents.tools import (
     ChildRunWait,
     PendingToolInput,
     ToolInvocation,
+    ToolProgress,
 )
 from onyx.cache.factory import get_cache_backend
 from onyx.chat import restoration, run_store
@@ -1211,6 +1212,53 @@ def test_a_stop_rejects_the_requests_of_a_foreground_agent_that_parked(
     finally:
         release.set()
     until(lambda: _poll(owned) and not owned.owner.has_owned_work)
+
+
+def test_a_stop_does_not_deadlock_with_a_tool_that_reports_under_its_lock(
+    chat: ApprovalChat, owned_runs: list[OwnedRun]
+) -> None:
+    """A code mode cell reports progress while it holds its own lock, which its
+    cancellation callback also takes."""
+    started, stopping = threading.Event(), threading.Event()
+    callback_got_lock: list[bool] = []
+
+    def execute(invocation: ToolInvocation) -> ToolResult:
+        lock = threading.Lock()
+
+        def wake() -> None:
+            stopping.set()
+            # The timeout ends the deadlock, so a failure does not hang the test.
+            callback_got_lock.append(lock.acquire(timeout=5))
+            if callback_got_lock[-1]:
+                lock.release()
+
+        with invocation.cancellation.on_cancel(wake), lock:
+            started.set()
+            assert stopping.wait(30)
+            invocation.update(ToolProgress(content="stopping"))
+        return ToolResult(content="reported")
+
+    owned = _start(
+        chat,
+        owned_runs,
+        reply=_replies(
+            AssistantMessage(content=[ToolCall(id="call", name="cell", arguments={})])
+        ),
+        tools=[
+            AgentTool(
+                definition=ToolDefinition(name="cell", description="", parameters={}),
+                execute=execute,
+            )
+        ],
+        gated=[],
+    )
+    assert started.wait(10)
+
+    owned.owner.reject_waiting_inputs()
+
+    assert callback_got_lock == [True]
+    assert owned.run.wait_for_idle(10)
+    assert owned.run.status == RunStatus.CANCELLED
 
 
 def test_ownerless_repair_keeps_a_parked_response(

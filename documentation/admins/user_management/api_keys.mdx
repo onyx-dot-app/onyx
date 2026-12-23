@@ -14,7 +14,7 @@ A service account is a non-human user that exists only to call the Onyx API. Cre
   A service account is a distinct user in Onyx, so you can trace its activity, keep its chat sessions private, and scope resources to it. It cannot sign in with a password. It authenticates only with its API key.
 </Note>
 
-## How a Service Account Gets Its Access
+## How a Service Account gets its access
 
 A service account has no permissions of its own. Its access is the combination of the permissions of every **group** you assign it, exactly like a person's access.
 
@@ -33,7 +33,7 @@ Assigning several groups adds their permissions together.
 
 For how groups and permissions fit together, see [Understanding Permissions](/admins/permissions/understanding_permissions).
 
-## Restricting a Key to Agents
+## Restricting a key to Agents
 
 Turn on **Restrict to Specific Agents** and select one or more agents.
 
@@ -54,7 +54,7 @@ The key then:
 
 Use this for a key that other people can read, such as the key of a [website widget](/deployment/configuration/website_widget#api-key-security).
 
-## Chat History
+## Chat history
 
 **Can Read Chat History** is on by default, so an application can list its earlier chats and continue one.
 
@@ -64,7 +64,7 @@ Turn it off for a key that many people share. Without chat history, the key cann
   The history setting does not block reading a chat by its ID. Anyone who has the key and a chat's ID can read and continue that chat. Chat IDs are random and cannot be guessed, but a key in public HTML is visible to every visitor. When chats must stay separate between visitors, give each visitor their own credential.
 </Warning>
 
-## Who Can Manage Service Accounts
+## Who can manage Service Accounts
 
 Managing service accounts requires the **Manage Service Accounts** permission, which an admin grants to a group. Admins always have it.
 
@@ -98,11 +98,11 @@ For each account you can:
   Regenerating or deleting a key breaks any application still using the old one.
 </Warning>
 
-## Personal Access Tokens
+## Personal access tokens
 
 Service accounts are for applications. When you want a token that acts as a **person**, use a Personal Access Token instead.
 
-Any user with the **Create User Access Token** permission can create one from **Settings** > **3rd Party Access**. Under **Access Tokens**, click **New Access Token**, then set:
+Any user with the **Create User Access Token** permission can create one from **Settings → 3rd Party Access**. Under **Access Tokens**, click **New Access Token**, then set:
 
 | Field | Options |
 | --- | --- |

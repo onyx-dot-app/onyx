@@ -64,7 +64,10 @@ from fastapi_users.router.common import ErrorCode, ErrorModel
 from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
 from fastapi_users_db_sqlalchemy.access_token import SQLAlchemyAccessTokenDatabase
 from httpx_oauth.exceptions import GetIdEmailError
-from httpx_oauth.integrations.fastapi import OAuth2AuthorizeCallback
+from httpx_oauth.integrations.fastapi import (
+    OAuth2AuthorizeCallback,
+    OAuth2AuthorizeCallbackError,
+)
 from httpx_oauth.oauth2 import BaseOAuth2, GetAccessTokenError, OAuth2Token
 from pydantic import BaseModel
 
@@ -90,7 +93,10 @@ from onyx.auth.mobile_sso.sso_completion import (
     complete_mobile_sso,
     is_mobile_sso,
 )
-from onyx.auth.oidc_client import log_token_exchange_failure
+from onyx.auth.oidc_client import (
+    is_authorization_code_rejected,
+    log_token_exchange_failure,
+)
 from onyx.auth.pat import get_hashed_pat_from_request
 from onyx.auth.permissions import get_effective_permissions, has_global_permission
 from onyx.auth.pkce import generate_pkce_pair
@@ -3735,8 +3741,32 @@ def get_oauth_router(
     async def null_access_token_state() -> tuple[OAuth2Token, Optional[str]] | None:
         return None
 
+    async def exchanged_access_token_state(
+        request: Request,
+        code: Optional[str] = None,
+        code_verifier: Optional[str] = None,
+        state: Optional[str] = None,
+        error: Optional[str] = None,
+    ) -> tuple[OAuth2Token, Optional[str]]:
+        try:
+            return await oauth2_authorize_callback(
+                request, code, code_verifier, state, error
+            )
+        except OAuth2AuthorizeCallbackError as e:
+            exchange_error = e.__cause__
+            if not isinstance(exchange_error, GetAccessTokenError):
+                raise
+            count_failure(LoginFailure.OAUTH)
+            log_token_exchange_failure(exchange_error)
+            raise OnyxError(
+                OnyxErrorCode.VALIDATION_ERROR
+                if is_authorization_code_rejected(exchange_error)
+                else OnyxErrorCode.BAD_GATEWAY,
+                "Authorization code exchange failed",
+            ) from e
+
     access_token_state_dependency = (
-        oauth2_authorize_callback if not enable_pkce else null_access_token_state
+        exchanged_access_token_state if not enable_pkce else null_access_token_state
     )
 
     if csrf_token_cookie_secure is None:

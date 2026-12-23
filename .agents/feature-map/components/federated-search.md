@@ -112,10 +112,14 @@ chunks like any other lane.
 **Entity config.** Channel filters, DM inclusion and the default search window
 come from `FederatedConnector.config`. Search does not read the `entities`
 column on `FederatedConnector__DocumentSet`; the document-set API only stores
-and returns it. On the `SearchTool` path the config shapes only the Slack query
+and returns it. On the `SearchTool` path the config shapes the Slack query
 string (`context/search/federated/slack_search_utils.py:build_channel_query_filter`)
-and the extra DM queries in `slack_retrieval`. It does not filter results by
-channel type ([[#slack-results-have-no-acl]]). The admin form shows the fields
+and the extra DM queries in `slack_retrieval`. `query_slack` then drops each
+result whose channel name the config does not allow
+(`context/search/federated/slack_search_utils.py:is_match_in_channel_scope`).
+With a channel list, it also drops direct messages unless `include_dm` is on,
+and group messages unless `include_group_dm` is on. With `search_all_channels`, it does
+not filter by channel type ([[#slack-results-have-no-acl]]). The admin form shows the fields
 of `federated_connectors/slack/federated_connector.py:SlackFederatedConnector.entities_schema`,
 and search parses the stored config with
 `federated_connectors/slack/models.py:SlackEntities`. A new config field needs
@@ -136,7 +140,7 @@ both.
    review ([[slack-bot]], [[access-control]]). Check these places first in a
    leak report:
    - `context/search/federated/slack_search.py:_should_skip_channel` is the only channel-type filter that runs on this
-     path. It drops private channels, IMs and MPIMs only when `bot_token` is
+     path with `search_all_channels`. It drops private channels, IMs and MPIMs only when `bot_token` is
      set and `include_dm` is false, so it never runs for a web user's token.
      It keeps the private channel the question came from
      (`allowed_private_channel`). If it cannot read the channel type, it drops
@@ -201,10 +205,17 @@ both.
 - **Part of the connector config has no effect in chat.**
   `SearchTool._run_slack_search` passes `team_id=None` to `slack_retrieval`,
   so it loads no channel metadata. Without it, the `include_private_channels`,
-  `include_dm` and `include_group_dm` post-filter does not run, glob channel
-  patterns match no channel, and `exclude_channels` with
-  `search_all_channels` adds no exclusion. A web user's token then returns
-  every channel type that the token can read. The registry path
+  `include_dm` and `include_group_dm` post-filter does not run. The Slack query
+  does not narrow by glob patterns, and with `search_all_channels` it does not
+  narrow by `exclude_channels`. With a channel list, the query leaves out an
+  excluded channel that the list names. Results
+  outside the configured channels are still dropped, but only after Slack has
+  applied the message limit, so a search can return fewer results. A Slack
+  message URL in the question skips this check: `_fetch_thread_from_url` can
+  return a thread from an excluded channel. With
+  `search_all_channels`, a web user's token returns every channel type that the
+  token can read. With a channel list, `is_match_in_channel_scope` still
+  applies `include_dm` and `include_group_dm`. The registry path
   (`SlackFederatedConnector.search`) looks up `team_id`, but nothing calls it.
 - **The EE Search page never returns Slack results.** It calls
   `search_pipeline` directly, so it reaches only the registry path, which skips

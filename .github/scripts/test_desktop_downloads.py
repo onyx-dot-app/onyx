@@ -35,7 +35,9 @@ class KindTest(unittest.TestCase):
         for name in (
             "Onyx_x64.exe.sig",
             "Onyx_universal.app.tar.gz.sig",
+            "Onyx_universal.app.tar.gz.v600.sig",
             "latest.json",
+            "latest-v2.json",
             "onyx-cli_linux_amd64.tar.gz",
             "Onyx_universal.txt",
         ):
@@ -54,7 +56,8 @@ class ReportTest(unittest.TestCase):
                     asset("Onyx_x64.exe", 5),
                     asset("Onyx_x64.exe.sig", 99),
                     asset("Onyx_amd64.deb", 2),
-                    asset("latest.json", 7),
+                    asset("latest.json", 4),
+                    asset("latest-v2.json", 3),
                 ],
             },
             {

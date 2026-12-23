@@ -15,7 +15,11 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import MCPTransport
 from onyx.db.integration import list_mcp_servers
 from onyx.tools.tool_name import model_tool_name
-from tests.integration.common_utils.constants import API_SERVER_URL
+from tests.integration.common_utils.constants import (
+    API_SERVER_URL,
+    MCP_SERVER_HOST,
+    MCP_SERVER_PORT,
+)
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.test_models import DATestUser
 
@@ -26,6 +30,7 @@ NO_AUTH_MCP_SERVER_PORT = int(os.getenv("MOCK_MCP_SERVER_PORT", "8010"))
 NO_AUTH_MCP_SERVER_URL = (
     f"http://{NO_AUTH_MCP_SERVER_HOST}:{NO_AUTH_MCP_SERVER_PORT}/mcp"
 )
+BACKEND_DIR = Path(__file__).resolve().parents[4]
 NO_AUTH_MCP_SERVER_SCRIPT = (
     Path(__file__).resolve().parents[2]
     / "mock_services"
@@ -56,20 +61,18 @@ class ConnectedMCPServer(BaseModel):
         return model_tool_name(NO_AUTH_SERVER_NAME, tool_name)
 
 
-def serve_mock_mcp_server(
-    script: Path, port: int, *args: str
+def _serve(
+    command: list[str],
+    cwd: Path,
+    host: str,
+    port: int,
+    startup_timeout: float,
+    env: dict[str, str] | None = None,
 ) -> Generator[None, None, None]:
-    """Run a mock MCP server script on `port` until the generator closes."""
-    if not script.exists():
-        raise FileNotFoundError(
-            f"Expected MCP server script at {script}, but it was not found"
-        )
-    process = subprocess.Popen(
-        [sys.executable, str(script), *args, str(port)],
-        cwd=script.parent,
-    )
+    """Run an MCP server process until the generator closes."""
+    process = subprocess.Popen(command, cwd=cwd, env=env)
     try:
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + startup_timeout
         while True:
             if process.poll() is not None:
                 raise RuntimeError(
@@ -77,7 +80,7 @@ def serve_mock_mcp_server(
                 )
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
                 sock.settimeout(0.5)
-                if sock.connect_ex((NO_AUTH_MCP_SERVER_HOST, port)) == 0:
+                if sock.connect_ex((host, port)) == 0:
                     break
             if time.monotonic() > deadline:
                 raise TimeoutError(
@@ -91,6 +94,43 @@ def serve_mock_mcp_server(
             process.wait(timeout=5)
         except subprocess.TimeoutExpired:
             process.kill()
+
+
+def serve_mock_mcp_server(
+    script: Path, port: int, *args: str
+) -> Generator[None, None, None]:
+    """Run a mock MCP server script on `port` until the generator closes."""
+    if not script.exists():
+        raise FileNotFoundError(
+            f"Expected MCP server script at {script}, but it was not found"
+        )
+    yield from _serve(
+        [sys.executable, str(script), *args, str(port)],
+        cwd=script.parent,
+        host=NO_AUTH_MCP_SERVER_HOST,
+        port=port,
+        startup_timeout=10,
+    )
+
+
+@pytest.fixture(scope="module")
+def onyx_mcp_server(streaming_api: str) -> Generator[None, None, None]:
+    """Run the Onyx MCP server at MCP_SERVER_URL, on top of the test session's
+    API server."""
+    yield from _serve(
+        [sys.executable, "-m", "onyx.mcp_server_main"],
+        cwd=BACKEND_DIR,
+        host=MCP_SERVER_HOST,
+        port=int(MCP_SERVER_PORT),
+        startup_timeout=60,
+        env={
+            **os.environ,
+            "MCP_SERVER_ENABLED": "true",
+            "API_SERVER_URL_OVERRIDE_FOR_HTTP_REQUESTS": streaming_api,
+            # Dev mode ignores the API server override.
+            "DEV_MODE": "false",
+        },
+    )
 
 
 @pytest.fixture(scope="session")

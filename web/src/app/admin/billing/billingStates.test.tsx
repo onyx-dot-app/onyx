@@ -79,9 +79,11 @@ jest.mock("@/lib/billing/svc", () => ({
 }));
 
 const DAY_MS = 86_400_000;
+// Read once: the page compares these dates, so equal offsets must give equal dates.
+const NOW = Date.now();
 
 function isoInDays(days: number): string {
-  return new Date(Date.now() + days * DAY_MS).toISOString();
+  return new Date(NOW + days * DAY_MS).toISOString();
 }
 
 function makeBilling(
