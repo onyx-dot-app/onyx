@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"net"
-	"net/url"
 	"strings"
 )
 
@@ -63,17 +62,6 @@ func NewConfigFromEnvironment(env []string) *Config {
 		}
 	}
 	return config
-}
-
-// ConnectionString returns a PostgreSQL connection string.
-func (c *Config) ConnectionString() string {
-	u := url.URL{
-		Scheme: "postgresql",
-		User:   url.UserPassword(c.User, c.Password),
-		Host:   net.JoinHostPort(c.Host, c.Port),
-		Path:   "/" + c.Database,
-	}
-	return u.String()
 }
 
 // PgDumpArgs returns common arguments for pg_dump.

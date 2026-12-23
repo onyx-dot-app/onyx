@@ -89,25 +89,6 @@ func CopyToContainer(container, src, dst string) error {
 	return cmd.Run()
 }
 
-// GetContainerIP returns the IP address of a container. It returns the first
-// available network IP if the container has multiple networks.
-func GetContainerIP(container string) (string, error) {
-	cmd := exec.Command("docker", "inspect", "-f",
-		"{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}", container)
-	output, err := cmd.Output()
-	if err != nil {
-		return "", fmt.Errorf("failed to get container IP: %w", err)
-	}
-
-	// Take the first IP if there are multiple
-	ips := strings.Fields(string(output))
-	if len(ips) == 0 {
-		return "", fmt.Errorf("container %s has no IP address", container)
-	}
-
-	return ips[0], nil
-}
-
 // GetHostPort runs "docker port <container> <containerPort>" and returns the
 // host-side port number. Returns an error if the container is not running or the
 // port is not mapped.
