@@ -405,9 +405,10 @@ def admin_sign_in_survives_provider_off(
 
 
 def fetch_password_only_user_emails(db_session: Session) -> list[str]:
-    """Emails, in order, of the active users who cannot sign in when password
-    login is off: they have no provider link, so a password is their only way
-    in (see User.password_configured)."""
+    """Emails, in order, of the active users who sign in with a password: they
+    have no provider link (see User.password_configured). With password login
+    off, each can sign in only through SSO with the same email, which works
+    when the identity provider knows that email."""
     links = OAuthAccount.__table__.c
     user_columns = User.__table__.c
     stmt = (

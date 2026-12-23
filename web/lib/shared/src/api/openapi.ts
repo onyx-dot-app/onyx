@@ -5752,8 +5752,8 @@ export interface paths {
         };
         /**
          * Get Password Login Handoff Endpoint
-         * @description Who cannot sign in when password login is off, so the admin sees them
-         *     before the switch.
+         * @description Who signs in with a password, so the admin sees them before password
+         *     login goes off.
          */
         get: operations["get_password_login_handoff_endpoint"];
         put?: never;

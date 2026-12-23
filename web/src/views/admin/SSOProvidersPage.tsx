@@ -133,6 +133,9 @@ function SSOProviderStrandedUsers({ provider }: SSOProviderUsersProps) {
   return (
     <StrandedUsersCard
       emails={handoff.stranded_user_emails}
+      title={t("stranded.title", {
+        count: handoff.stranded_user_emails.length,
+      })}
       description={t("stranded.description")}
     />
   );

@@ -8,18 +8,21 @@ import { Section } from "@opal/layouts";
 import type { RichStr } from "@opal/types";
 
 interface StrandedUsersCardProps {
-  /** The users who cannot sign in after the change. */
+  /** The users the change affects. */
   emails: string[];
-  /** Why the change strands them. */
+  /** How many they are, in words. */
+  title: string | RichStr;
+  /** What the change does to them. */
   description: string | RichStr;
 }
 
 /**
- * The warning in a confirmation modal for a change that takes the only way to
- * sign in from some users. It names how many, and shows them on request.
+ * The warning in a confirmation modal for a change that takes a way to sign
+ * in from some users. It names how many, and shows them on request.
  */
 export default function StrandedUsersCard({
   emails,
+  title,
   description,
 }: StrandedUsersCardProps) {
   const t = useTranslations(
@@ -33,7 +36,7 @@ export default function StrandedUsersCard({
       outerPadding={1}
       innerPadding={1}
       variant="warning"
-      title={t("title", { count: emails.length })}
+      title={title}
       description={description}
       rightChildren={
         <FoldButton

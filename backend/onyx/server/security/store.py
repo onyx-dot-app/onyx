@@ -37,6 +37,7 @@ from onyx.server.security.models import (
     SecuritySettings,
     SecuritySettingsOverrides,
     SSRFProtectionLevel,
+    validation_error_message,
 )
 from onyx.utils.audit import (
     DEFAULT_AUDIT_EVENT_CATEGORIES,
@@ -414,7 +415,7 @@ def apply_patch(
             # SecuritySettings invariants run via model_validator on construction.
             effective = merge_with_env(merged)
         except ValidationError as e:
-            raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e))
+            raise OnyxError(OnyxErrorCode.INVALID_INPUT, validation_error_message(e))
         _assert_login_path_survives(effective)
         # Only for the save that turns it off: the first admin SSO sign-in
         # turns it off through apply_default_password_lockdown.

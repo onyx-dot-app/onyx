@@ -7251,8 +7251,7 @@
         "section": {
           "description": "Accept RS256 bearer tokens signed by your identity provider. Values set by environment variables are pinned and cannot be edited here.",
           "title": "External JWT Authentication"
-        },
-        "needsKeyUrlTooltip": "Set the Public Key URL first. Without it, Onyx accepts no JWT, so this value has no effect."
+        }
       },
       "networkSafety": {
         "envInjection": {
@@ -7421,7 +7420,8 @@
             "label": "Turn Off"
           },
           "stranded": {
-            "description": "A password is their only way to sign in. They will not be able to sign in anymore until you turn password login on again."
+            "title": "{count, plural, one {# user signs in with a password} other {# users sign in with a password}}",
+            "description": "Each can still sign in through SSO with the same email. A user your identity provider does not know cannot sign in until you turn password login on again."
           }
         }
       }

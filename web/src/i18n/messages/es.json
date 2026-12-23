@@ -7251,8 +7251,7 @@
         "section": {
           "description": "Acepta tokens bearer RS256 firmados por tu proveedor de identidad. Los valores definidos por variables de entorno quedan fijados y no se pueden editar aquí.",
           "title": "Autenticación JWT externa"
-        },
-        "needsKeyUrlTooltip": "Defina primero la URL de la clave pública. Sin ella, Onyx no acepta ningún JWT, por lo que este valor no tiene efecto."
+        }
       },
       "networkSafety": {
         "envInjection": {
@@ -7421,7 +7420,8 @@
             "label": "Desactivar"
           },
           "stranded": {
-            "description": "La contraseña es su única forma de iniciar sesión. No podrán iniciar sesión hasta que vuelva a activar el inicio de sesión con contraseña."
+            "title": "{count, plural, one {# usuario inicia sesión con contraseña} other {# usuarios inician sesión con contraseña}}",
+            "description": "Cada uno puede seguir iniciando sesión con SSO con el mismo correo. Un usuario que su proveedor de identidad no conoce no podrá iniciar sesión hasta que vuelva a activar el inicio de sesión con contraseña."
           }
         }
       }

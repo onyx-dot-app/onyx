@@ -94,7 +94,7 @@ export function useLoadSSOProviderHandoff() {
   };
 }
 
-/** Who cannot sign in when password login is off. */
+/** Who signs in with a password, for the warning before it goes off. */
 export function usePasswordLoginHandoff(enabled: boolean) {
   return useSWR<PasswordLoginHandoffResponse>(
     enabled ? SWR_KEYS.adminSecurityPasswordLoginHandoff : null,

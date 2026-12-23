@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import useSWR, { mutate } from "swr";
 import { useAuthTypeMetadata } from "@/lib/auth/hooks";
-import { errorHandlingFetcher } from "@/lib/fetcher";
+import { errorHandlingFetcher, parseErrorDetail } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
@@ -117,8 +117,6 @@ interface JwtTextRowProps {
   value: string;
   placeholder: string;
   pinned: boolean;
-  /** Why the field has no effect now. It is disabled while this is set. */
-  disabledTooltip?: string;
   onCommit: (value: string) => Promise<void>;
 }
 
@@ -128,7 +126,6 @@ function JwtTextRow({
   value,
   placeholder,
   pinned,
-  disabledTooltip,
   onCommit,
 }: JwtTextRowProps) {
   const t = useTranslations("admin.security");
@@ -161,13 +158,7 @@ function JwtTextRow({
   }
 
   return (
-    <InputVertical
-      title={title}
-      subDescription={description}
-      disabled={disabledTooltip !== undefined}
-      disabledTooltip={disabledTooltip}
-      withLabel
-    >
+    <InputVertical title={title} subDescription={description} withLabel>
       <InputTypeIn
         value={text}
         placeholder={placeholder}
@@ -312,8 +303,12 @@ export default function SecurityHardeningPage() {
           body: JSON.stringify(updates),
         });
         if (!response.ok) {
-          const errorMsg = (await response.json()).detail;
-          throw new Error(errorMsg);
+          throw new Error(
+            await parseErrorDetail(
+              response,
+              t("toasts.securitySettingsUpdateFailed")
+            )
+          );
         }
         // PUT returns the new effective settings — adopt them as the source of
         // truth so the UI matches what was actually persisted/merged.
@@ -390,12 +385,6 @@ export default function SecurityHardeningPage() {
     );
   }
 
-  // The audience and the issuer are checked only on a token that the key
-  // URL verifies.
-  const jwtNeedsKeyUrlTooltip = draft.jwt_public_key_url
-    ? undefined
-    : t("jwt.needsKeyUrlTooltip");
-
   // A malformed entry becomes an error tag. It stays on this page and is
   // never saved.
   const domainTags: TagItem[] = [
@@ -436,8 +425,9 @@ export default function SecurityHardeningPage() {
     await mutateSignInLocks();
   }
 
-  // Turning password login off strands the users who have only a password.
-  // The warning shows only when there are such users. A failed check changes
+  // Turning password login off takes the password from the users who have
+  // only that. Each can sign in through SSO only when the identity provider
+  // knows the email. The warning shows only when there are such users. A failed check changes
   // nothing.
   async function handlePasswordLoginOff(): Promise<void> {
     if (checkingStranded) return;
@@ -497,6 +487,9 @@ export default function SecurityHardeningPage() {
           {passwordLoginHandoff && (
             <StrandedUsersCard
               emails={passwordLoginHandoff.stranded_user_emails}
+              title={t("modals.disablePasswordLogin.stranded.title", {
+                count: passwordLoginHandoff.stranded_user_emails.length,
+              })}
               description={t(
                 "modals.disablePasswordLogin.stranded.description"
               )}
@@ -851,7 +844,6 @@ export default function SecurityHardeningPage() {
                     value={draft.jwt_expected_audience ?? ""}
                     placeholder={t("placeholders.audience")}
                     pinned={pinnedFields.includes("jwt_expected_audience")}
-                    disabledTooltip={jwtNeedsKeyUrlTooltip}
                     onCommit={(value) =>
                       saveSettings({ jwt_expected_audience: value || null })
                     }
@@ -863,7 +855,6 @@ export default function SecurityHardeningPage() {
                     value={draft.jwt_expected_issuer ?? ""}
                     placeholder={t("placeholders.issuer")}
                     pinned={pinnedFields.includes("jwt_expected_issuer")}
-                    disabledTooltip={jwtNeedsKeyUrlTooltip}
                     onCommit={(value) =>
                       saveSettings({ jwt_expected_issuer: value || null })
                     }

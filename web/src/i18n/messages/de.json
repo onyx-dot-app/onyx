@@ -7251,8 +7251,7 @@
         "section": {
           "description": "Akzeptieren Sie RS256-Bearer-Token, die von Ihrem Identitätsanbieter signiert wurden. Werte, die über Umgebungsvariablen gesetzt sind, sind festgelegt und können hier nicht bearbeitet werden.",
           "title": "Externe JWT-Authentifizierung"
-        },
-        "needsKeyUrlTooltip": "Legen Sie zuerst die Public-Key-URL fest. Ohne sie akzeptiert Onyx kein JWT, daher hat dieser Wert keine Wirkung."
+        }
       },
       "networkSafety": {
         "envInjection": {
@@ -7421,7 +7420,8 @@
             "label": "Ausschalten"
           },
           "stranded": {
-            "description": "Ein Passwort ist ihre einzige Möglichkeit zur Anmeldung. Sie können sich nicht mehr anmelden, bis Sie die Passwortanmeldung wieder einschalten."
+            "title": "{count, plural, one {# Benutzer meldet sich mit einem Passwort an} other {# Benutzer melden sich mit einem Passwort an}}",
+            "description": "Jeder kann sich weiterhin über SSO mit derselben E-Mail-Adresse anmelden. Ein Benutzer, den Ihr Identitätsanbieter nicht kennt, kann sich nicht anmelden, bis Sie die Passwortanmeldung wieder einschalten."
           }
         }
       }

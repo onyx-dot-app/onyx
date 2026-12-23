@@ -7251,8 +7251,7 @@
         "section": {
           "description": "接受由您的身份提供商签名的 RS256 bearer token。由环境变量设置的值已固定，无法在此编辑。",
           "title": "外部 JWT 身份验证"
-        },
-        "needsKeyUrlTooltip": "请先设置公钥 URL。没有它，Onyx 不接受任何 JWT，因此此值不起作用。"
+        }
       },
       "networkSafety": {
         "envInjection": {
@@ -7421,7 +7420,8 @@
             "label": "关闭"
           },
           "stranded": {
-            "description": "密码是他们唯一的登录方式。在您重新开启密码登录之前，他们将无法登录。"
+            "title": "{count, plural, other {# 位用户使用密码登录}}",
+            "description": "每位用户仍可使用相同的邮箱通过 SSO 登录。身份提供商不认识的用户将无法登录，直到您重新开启密码登录。"
           }
         }
       }

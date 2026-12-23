@@ -7251,8 +7251,7 @@
         "section": {
           "description": "Acceptez les jetons bearer RS256 signés par votre fournisseur d'identité. Les valeurs définies par des variables d'environnement sont fixées et ne peuvent pas être modifiées ici.",
           "title": "Authentification JWT externe"
-        },
-        "needsKeyUrlTooltip": "Définissez d'abord l'URL de la clé publique. Sans elle, Onyx n'accepte aucun JWT, cette valeur n'a donc aucun effet."
+        }
       },
       "networkSafety": {
         "envInjection": {
@@ -7421,7 +7420,8 @@
             "label": "Désactiver"
           },
           "stranded": {
-            "description": "Un mot de passe est leur seul moyen de se connecter. Ils ne pourront plus se connecter tant que vous n'aurez pas réactivé la connexion par mot de passe."
+            "title": "{count, plural, one {# utilisateur se connecte avec un mot de passe} other {# utilisateurs se connectent avec un mot de passe}}",
+            "description": "Chacun peut toujours se connecter via SSO avec la même adresse e-mail. Un utilisateur que votre fournisseur d'identité ne connaît pas ne pourra pas se connecter tant que vous n'aurez pas réactivé la connexion par mot de passe."
           }
         }
       }

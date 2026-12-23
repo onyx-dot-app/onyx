@@ -7251,8 +7251,7 @@
         "section": {
           "description": "Aceite tokens bearer RS256 assinados pelo seu provedor de identidade. Valores definidos por variáveis de ambiente são fixados e não podem ser editados aqui.",
           "title": "Autenticação JWT externa"
-        },
-        "needsKeyUrlTooltip": "Defina primeiro a URL da chave pública. Sem ela, o Onyx não aceita nenhum JWT, então este valor não tem efeito."
+        }
       },
       "networkSafety": {
         "envInjection": {
@@ -7421,7 +7420,8 @@
             "label": "Desativar"
           },
           "stranded": {
-            "description": "A senha é a única forma de eles entrarem. Eles não poderão entrar até que você ative o login por senha novamente."
+            "title": "{count, plural, one {# usuário entra com senha} other {# usuários entram com senha}}",
+            "description": "Cada um ainda pode entrar por SSO com o mesmo e-mail. Um usuário que seu provedor de identidade não conhece não poderá entrar até que você ative o login por senha novamente."
           }
         }
       }

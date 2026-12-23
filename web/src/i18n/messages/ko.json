@@ -7251,8 +7251,7 @@
         "section": {
           "description": "ID 제공자가 서명한 RS256 bearer token을 허용합니다. 환경 변수로 설정한 값은 고정되며 여기서 편집할 수 없습니다.",
           "title": "외부 JWT 인증"
-        },
-        "needsKeyUrlTooltip": "먼저 공개 키 URL을 설정하세요. 없으면 Onyx가 JWT를 받지 않으므로 이 값은 효과가 없습니다."
+        }
       },
       "networkSafety": {
         "envInjection": {
@@ -7421,7 +7420,8 @@
             "label": "끄기"
           },
           "stranded": {
-            "description": "비밀번호가 이 사용자들의 유일한 로그인 방법입니다. 비밀번호 로그인을 다시 켤 때까지 로그인할 수 없습니다."
+            "title": "{count, plural, other {사용자 #명이 비밀번호로 로그인합니다}}",
+            "description": "각 사용자는 같은 이메일로 SSO를 통해 계속 로그인할 수 있습니다. ID 제공자가 모르는 사용자는 비밀번호 로그인을 다시 켤 때까지 로그인할 수 없습니다."
           }
         }
       }

@@ -22,6 +22,7 @@ from onyx.server.security.models import (
     PasswordLoginHandoffResponse,
     SecuritySettings,
     SecuritySettingsOverrides,
+    validation_error_message,
 )
 from onyx.server.security.store import (
     apply_patch,
@@ -63,7 +64,7 @@ def _parse_put_body(raw: bytes) -> tuple[SecuritySettingsOverrides, set[str]]:
     try:
         overrides = SecuritySettingsOverrides.model_validate(payload_dict)
     except ValidationError as e:
-        raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e))
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, validation_error_message(e))
 
     payload_dict_typed: dict[str, Any] = payload_dict
     return overrides, set(payload_dict_typed.keys())
@@ -89,8 +90,8 @@ def get_password_login_handoff_endpoint(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> PasswordLoginHandoffResponse:
-    """Who cannot sign in when password login is off, so the admin sees them
-    before the switch."""
+    """Who signs in with a password, so the admin sees them before password
+    login goes off."""
     return PasswordLoginHandoffResponse(
         stranded_user_emails=fetch_password_only_user_emails(db_session)
     )
