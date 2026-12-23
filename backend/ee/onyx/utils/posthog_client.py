@@ -50,30 +50,44 @@ if MARKETING_POSTHOG_API_KEY:
 
 
 def capture_and_sync_with_alternate_posthog(
-    alternate_distinct_id: str, event: str, properties: dict[str, Any]
+    alternate_distinct_id: str,
+    event: str,
+    properties: dict[str, Any],
+    session_id: str | None = None,
 ) -> None:
     """
     Identify in both PostHog projects and capture the event in marketing.
     - Marketing keeps the marketing distinct_id (for feature flags).
-    - Cloud identify uses the cloud distinct_id
+    - Cloud identify uses the cloud distinct_id.
+    - ``session_id`` (if provided) is attached as ``$session_id`` on the
+      marketing capture event only, not as a person property.
     """
     if not marketing_posthog:
         return
 
-    props = properties.copy()
+    person_props = properties.copy()
+    explicit_session_id = person_props.pop("$session_id", None)
+    resolved_session_id = session_id or (
+        explicit_session_id if isinstance(explicit_session_id, str) else None
+    )
+    capture_props = person_props.copy()
+    if resolved_session_id:
+        capture_props["$session_id"] = resolved_session_id
 
     try:
-        marketing_posthog.set(distinct_id=alternate_distinct_id, properties=props)
+        marketing_posthog.set(
+            distinct_id=alternate_distinct_id, properties=person_props
+        )
         marketing_posthog.capture(
-            event, distinct_id=alternate_distinct_id, properties=props
+            event, distinct_id=alternate_distinct_id, properties=capture_props
         )
         marketing_posthog.flush()
     except Exception as e:
         logger.error("Error capturing marketing posthog event: %s", e)
 
     try:
-        if posthog and (cloud_user_id := props.get("onyx_cloud_user_id")):
-            cloud_props = props.copy()
+        if posthog and (cloud_user_id := person_props.get("onyx_cloud_user_id")):
+            cloud_props = person_props.copy()
             cloud_props.pop("onyx_cloud_user_id", None)
 
             posthog.set(distinct_id=cloud_user_id, properties=cloud_props)
@@ -111,10 +125,53 @@ def get_anon_id_from_request(request: Any) -> str | None:
     return None
 
 
+def extract_session_id_from_posthog_cookie(
+    parsed_cookie: dict[str, Any] | None,
+) -> str | None:
+    """Extract the active PostHog session ID from a parsed SDK cookie.
+
+    ``posthog-js`` stores ``$sesid`` as
+    ``[last_activity_ms, session_id, session_start_ms]``.
+    """
+    if not parsed_cookie:
+        return None
+
+    sesid = parsed_cookie.get("$sesid")
+    if (
+        isinstance(sesid, list)
+        and len(sesid) >= 2
+        and isinstance(sesid[1], str)
+        and sesid[1].strip()
+    ):
+        return sesid[1].strip()
+
+    return None
+
+
+def get_session_id_from_request(request: Any) -> str | None:
+    """Extract the active PostHog session ID from the app PostHog cookie."""
+    if not POSTHOG_API_KEY:
+        return None
+
+    cookie_name = f"ph_{POSTHOG_API_KEY}_posthog"
+    if (cookie_value := request.cookies.get(cookie_name)) and (
+        parsed := parse_posthog_cookie(cookie_value)
+    ):
+        return extract_session_id_from_posthog_cookie(parsed)
+
+    return None
+
+
 def get_marketing_posthog_cookie_name() -> str | None:
     if not MARKETING_POSTHOG_API_KEY:
         return None
     return f"onyx_custom_ph_{MARKETING_POSTHOG_API_KEY}_posthog"
+
+
+def get_marketing_posthog_sdk_cookie_name() -> str | None:
+    if not MARKETING_POSTHOG_API_KEY:
+        return None
+    return f"ph_{MARKETING_POSTHOG_API_KEY}_posthog"
 
 
 def parse_posthog_cookie(cookie_value: str) -> dict[str, Any] | None:

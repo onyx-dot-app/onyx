@@ -1827,10 +1827,22 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 tenant_id=tenant_id,
             )
 
+            app_session_id: str | None = None
+            if request:
+                get_session_id_from_request = fetch_ee_implementation_or_noop(
+                    module="onyx.utils.posthog_client",
+                    attribute="get_session_id_from_request",
+                    noop_return_value=None,
+                )
+                app_session_id = get_session_id_from_request(request)
+
             mt_cloud_telemetry(
                 tenant_id=tenant_id,
                 distinct_id=str(user.id),
                 event=MilestoneRecordType.USER_SIGNED_UP,
+                properties=(
+                    {"$session_id": app_session_id} if app_session_id else None
+                ),
             )
 
             if user_count == 1:
@@ -1866,9 +1878,19 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             attribute="get_marketing_posthog_cookie_name",
             noop_return_value=None,
         )
+        get_marketing_posthog_sdk_cookie_name = fetch_ee_implementation_or_noop(
+            module="onyx.utils.posthog_client",
+            attribute="get_marketing_posthog_sdk_cookie_name",
+            noop_return_value=None,
+        )
         parse_posthog_cookie = fetch_ee_implementation_or_noop(
             module="onyx.utils.posthog_client",
             attribute="parse_posthog_cookie",
+            noop_return_value=None,
+        )
+        extract_session_id_from_posthog_cookie = fetch_ee_implementation_or_noop(
+            module="onyx.utils.posthog_client",
+            attribute="extract_session_id_from_posthog_cookie",
             noop_return_value=None,
         )
         capture_and_sync_with_alternate_posthog = fetch_ee_implementation_or_noop(
@@ -1877,42 +1899,70 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             noop_return_value=None,
         )
 
-        if (
-            request
-            and user_count is not None
-            and (marketing_cookie_name := get_marketing_posthog_cookie_name())
-            and (marketing_cookie_value := request.cookies.get(marketing_cookie_name))
-            and (parsed_cookie := parse_posthog_cookie(marketing_cookie_value))
-        ):
-            marketing_anonymous_id = parsed_cookie["distinct_id"]
-
-            # Technically, USER_SIGNED_UP is only fired from the cloud site when
-            # it is the first user in a tenant. However, it is semantically correct
-            # for the marketing site and should probably be refactored for the cloud site
-            # to also be semantically correct.
-            properties = {
-                "email": user.email,
-                "onyx_cloud_user_id": str(user.id),
-                "tenant_id": str(tenant_id) if tenant_id else None,
-                "account_type": user.account_type.value,
-                "is_first_user": user_count == 1,
-                "source": "marketing_site_signup",
-                "conversion_timestamp": datetime.now(timezone.utc).isoformat(),
-            }
-
-            # Add all other values from the marketing cookie (featureFlags, etc.)
-            for (
-                key,
-                value,
-            ) in parsed_cookie.items():
-                if key != "distinct_id":
-                    properties.setdefault(key, value)
-
-            capture_and_sync_with_alternate_posthog(
-                alternate_distinct_id=marketing_anonymous_id,
-                event=MilestoneRecordType.USER_SIGNED_UP,
-                properties=properties,
+        if request and user_count is not None:
+            marketing_cookie_name = get_marketing_posthog_cookie_name()
+            marketing_cookie_value = (
+                request.cookies.get(marketing_cookie_name)
+                if marketing_cookie_name
+                else None
             )
+            parsed_custom_cookie = (
+                parse_posthog_cookie(marketing_cookie_value)
+                if marketing_cookie_value
+                else None
+            )
+
+            marketing_sdk_cookie_name = get_marketing_posthog_sdk_cookie_name()
+            marketing_sdk_cookie_value = (
+                request.cookies.get(marketing_sdk_cookie_name)
+                if marketing_sdk_cookie_name
+                else None
+            )
+            parsed_sdk_cookie = (
+                parse_posthog_cookie(marketing_sdk_cookie_value)
+                if marketing_sdk_cookie_value
+                else None
+            )
+
+            marketing_anonymous_id = (
+                parsed_custom_cookie["distinct_id"]
+                if parsed_custom_cookie
+                else parsed_sdk_cookie["distinct_id"]
+                if parsed_sdk_cookie
+                else None
+            )
+
+            if marketing_anonymous_id:
+                marketing_session_id = extract_session_id_from_posthog_cookie(
+                    parsed_sdk_cookie
+                ) or extract_session_id_from_posthog_cookie(parsed_custom_cookie)
+
+                # Technically, USER_SIGNED_UP is only fired from the cloud site when
+                # it is the first user in a tenant. However, it is semantically correct
+                # for the marketing site and should probably be refactored for the cloud site
+                # to also be semantically correct.
+                properties: dict[str, Any] = {
+                    "email": user.email,
+                    "onyx_cloud_user_id": str(user.id),
+                    "tenant_id": str(tenant_id) if tenant_id else None,
+                    "account_type": user.account_type.value,
+                    "is_first_user": user_count == 1,
+                    "source": "marketing_site_signup",
+                    "conversion_timestamp": datetime.now(timezone.utc).isoformat(),
+                }
+
+                # Add all other values from the marketing middleware cookie (featureFlags, etc.)
+                if parsed_custom_cookie:
+                    for key, value in parsed_custom_cookie.items():
+                        if key != "distinct_id" and not key.startswith("$"):
+                            properties.setdefault(key, value)
+
+                capture_and_sync_with_alternate_posthog(
+                    alternate_distinct_id=marketing_anonymous_id,
+                    event=MilestoneRecordType.USER_SIGNED_UP,
+                    properties=properties,
+                    session_id=marketing_session_id,
+                )
 
         logger.debug("User %s has registered.", user.id)
 

@@ -131,6 +131,95 @@ def test_marketing_signup_syncs_both_projects(
     ]
 
 
+def test_marketing_signup_attaches_session_id_only_to_capture(
+    app_events: SentEvents, marketing_events: SentEvents
+) -> None:
+    session_id = "0193a8b2-7c4d-7e8f-9a0b-1c2d3e4f5a6b"
+    ee_posthog_client.capture_and_sync_with_alternate_posthog(
+        alternate_distinct_id="marketing-anon-1",
+        event="user_signed_up",
+        properties={"email": "user@example.com", "onyx_cloud_user_id": "u-1"},
+        session_id=session_id,
+    )
+
+    assert marketing_events[0]["$set"] == {
+        "email": "user@example.com",
+        "onyx_cloud_user_id": "u-1",
+    }
+    assert "$session_id" not in marketing_events[0]["$set"]
+    assert marketing_events[1]["event"] == "user_signed_up"
+    assert marketing_events[1]["properties"]["$session_id"] == session_id
+    assert app_events[0]["$set"] == {"email": "user@example.com"}
+    assert "$session_id" not in app_events[0]["$set"]
+
+
+def test_extract_session_id_from_posthog_cookie() -> None:
+    session_id = "0193a8b2-7c4d-7e8f-9a0b-1c2d3e4f5a6b"
+    assert (
+        ee_posthog_client.extract_session_id_from_posthog_cookie(
+            {
+                "distinct_id": "anon-1",
+                "$sesid": [1700000000000, session_id, 1699999000000],
+            }
+        )
+        == session_id
+    )
+    assert ee_posthog_client.extract_session_id_from_posthog_cookie(None) is None
+    assert (
+        ee_posthog_client.extract_session_id_from_posthog_cookie(
+            {"distinct_id": "anon-1"}
+        )
+        is None
+    )
+    assert (
+        ee_posthog_client.extract_session_id_from_posthog_cookie(
+            {"$sesid": [1700000000000, "   "]}
+        )
+        is None
+    )
+    assert (
+        ee_posthog_client.extract_session_id_from_posthog_cookie(
+            {"$sesid": "not-a-list"}
+        )
+        is None
+    )
+
+
+def test_get_session_id_from_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+    from types import SimpleNamespace
+    from urllib.parse import quote
+
+    session_id = "0193a8b2-7c4d-7e8f-9a0b-1c2d3e4f5a6b"
+    monkeypatch.setattr(ee_posthog_client, "POSTHOG_API_KEY", "phc_app")
+    cookie_value = quote(
+        json.dumps(
+            {
+                "distinct_id": "anon-1",
+                "$sesid": [1700000000000, session_id, 1699999000000],
+            }
+        )
+    )
+    request = SimpleNamespace(cookies={"ph_phc_app_posthog": cookie_value})
+    assert ee_posthog_client.get_session_id_from_request(request) == session_id
+    assert (
+        ee_posthog_client.get_session_id_from_request(SimpleNamespace(cookies={}))
+        is None
+    )
+
+
+def test_get_marketing_posthog_sdk_cookie_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ee_posthog_client, "MARKETING_POSTHOG_API_KEY", "phc_mkt")
+    assert (
+        ee_posthog_client.get_marketing_posthog_sdk_cookie_name()
+        == "ph_phc_mkt_posthog"
+    )
+    monkeypatch.setattr(ee_posthog_client, "MARKETING_POSTHOG_API_KEY", None)
+    assert ee_posthog_client.get_marketing_posthog_sdk_cookie_name() is None
+
+
 def test_alias_user_links_anonymous_id(app_events: SentEvents) -> None:
     ee_posthog_client.alias_user(distinct_id="u-1", anonymous_id="anon-1")
 
