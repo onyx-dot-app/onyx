@@ -372,11 +372,11 @@ export function SettingsView({
   const t = useTranslations("agents");
   const format = useFormatter();
   const { appName } = useSettings();
-  const {
-    llmProviders,
-    isLoading: modelsLoading,
-    error: modelsError,
-  } = useLanguageModelsForAgent(agent.id);
+  const { llmProviders, isLoading: modelsLoading } = useLanguageModelsForAgent(
+    agent.id
+  );
+  // The request ended without providers: it failed.
+  const modelsFailed = !modelsLoading && llmProviders === undefined;
   const { labels } = useAgentLabels();
   const model = (llmProviders ?? [])
     .flatMap((provider) => provider.model_configurations)
@@ -405,7 +405,7 @@ export function SettingsView({
                 ? t("page.settings.globalDefault")
                 : model
                   ? modelTitle(model)
-                  : modelsError
+                  : modelsFailed
                     ? t("page.settings.modelLoadFailed")
                     : modelsLoading
                       ? t("page.settings.modelLoading")
