@@ -241,6 +241,8 @@ class TestLicenseDelivery:
         assert "Acme &lt;Corp&gt;" in rendered.html
         assert "Seats: 25" in rendered.text
         assert "Billing period ends: 2027-01-01" in rendered.text
+        assert "Admin Panel → Plans & Billing" in rendered.text
+        assert "Activate License Key" in rendered.text
         assert rendered.unsubscribe_url is None
 
     def test_has_no_organization_row_without_a_name(

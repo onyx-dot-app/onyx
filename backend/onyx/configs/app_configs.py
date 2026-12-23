@@ -502,8 +502,13 @@ def _load_founder_calendar_link() -> str:
     """The link behind the founder's "Pick a time" button. A value that is not
     an http or https URL is logged and treated as unset."""
     link = (os.environ.get("FOUNDER_CALENDAR_LINK") or "").strip()
-    parts = urllib.parse.urlsplit(link)
-    if link and (parts.scheme not in ("http", "https") or not parts.netloc):
+    if not link:
+        return ""
+    try:
+        parts = urllib.parse.urlsplit(link)
+    except ValueError:
+        parts = None
+    if parts is None or parts.scheme not in ("http", "https") or not parts.netloc:
         logger.error("FOUNDER_CALENDAR_LINK=%r is not an http or https URL", link)
         return ""
     return link

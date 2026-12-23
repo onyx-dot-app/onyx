@@ -13,6 +13,7 @@ from onyx.configs.app_configs import _load_founder_calendar_link
         ("javascript:alert(1)", ""),
         ("cal.com/onyx", ""),
         ("https://", ""),
+        ("https://[cal.com/onyx", ""),
     ],
 )
 def test_only_a_web_link_is_kept(
