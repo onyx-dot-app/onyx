@@ -6,8 +6,8 @@
 //! callback on its own server, where the main window has the session.
 
 use std::collections::VecDeque;
-use std::sync::Mutex;
-use std::time::Duration;
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use tauri::{AppHandle, Manager};
 use tauri_plugin_deep_link::DeepLinkExt;
@@ -20,6 +20,11 @@ const HOST: &str = "oauth-callback";
 const STATE_SUFFIX: &str = ".desktop";
 /// How long the waiting page has to take the callback.
 const CLAIM_TIMEOUT: Duration = Duration::from_secs(2);
+/// How much longer the app waits for the answer of a page that took it.
+const ANSWER_TIME: Duration = Duration::from_secs(1);
+/// The longest usual time from a link to its page: the claim, then the
+/// session check and renewal in `windows::route_to`.
+const DELIVERY_TIME: Duration = Duration::from_secs(15);
 const REMEMBERED_CALLBACKS: usize = 32;
 
 /// The callback pages of the web app; the same list as
@@ -75,24 +80,54 @@ fn callback_url(server: &Url, link: &Url) -> Option<Url> {
     Some(url)
 }
 
-/// False if `url` was delivered before. The browser page can open the same
-/// link again (its button), but the code works only once.
-fn first_delivery(url: &Url) -> bool {
-    static SEEN: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
-    let mut seen = SEEN.lock().unwrap_or_else(|p| p.into_inner());
-    if seen.iter().any(|known| known == url.as_str()) {
-        return false;
+/// The callbacks that the app got. The browser page can open the same link
+/// again (its button), but the code works only once.
+#[derive(Default)]
+struct Received(VecDeque<(String, Instant, bool)>);
+
+impl Received {
+    /// Whether to deliver `url` now: not if a page got it, or if a delivery
+    /// started a moment ago. A delivery that failed can be tried again.
+    fn accept(&mut self, url: &Url, now: Instant) -> bool {
+        let known = self.0.iter().position(|(known, ..)| known == url.as_str());
+        if let Some(index) = known {
+            let (_, at, delivered) = &self.0[index];
+            if *delivered || now.duration_since(*at) < DELIVERY_TIME {
+                return false;
+            }
+            self.0.remove(index);
+        } else if self.0.len() == REMEMBERED_CALLBACKS {
+            self.0.pop_front();
+        }
+        self.0.push_back((url.to_string(), now, false));
+        true
     }
-    if seen.len() == REMEMBERED_CALLBACKS {
-        seen.pop_front();
+
+    fn delivered(&mut self, url: &Url) {
+        for (known, _, delivered) in &mut self.0 {
+            *delivered |= known == url.as_str();
+        }
     }
-    seen.push_back(url.to_string());
-    true
 }
 
-fn claim_script(url: &Url) -> String {
+static RECEIVED: Mutex<Received> = Mutex::new(Received(VecDeque::new()));
+
+fn received() -> MutexGuard<'static, Received> {
+    RECEIVED.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// Called for each page that the main window loads.
+pub fn page_loads(url: &Url) {
+    received().delivered(url);
+}
+
+/// The page may take the callback only before `deadline` (Unix milliseconds):
+/// after it, the main window loads the callback.
+fn claim_script(url: &Url, deadline: u128) -> String {
     let url = serde_json::Value::from(url.as_str());
-    format!("window.__ONYX_DESKTOP__?.claimOAuthCallback?.({url}) === true")
+    format!(
+        "Date.now() < {deadline} && window.__ONYX_DESKTOP__?.claimOAuthCallback?.({url}) === true"
+    )
 }
 
 /// Whether a launch argument is an integration callback. `handle_callback`
@@ -116,7 +151,9 @@ pub fn launch_path(app: &AppHandle) -> Option<String> {
     let links = app.deep_link().get_current().ok()??;
     let link = links.iter().find(|link| is_callback(link))?;
     let url = callback_on_server(app, link)?;
-    first_delivery(&url).then(|| crate::offline::path_of(&url))
+    received()
+        .accept(&url, Instant::now())
+        .then(|| crate::offline::path_of(&url))
 }
 
 /// Handles `onyx://oauth-callback?origin=..&path=..` from the browser.
@@ -124,20 +161,23 @@ pub fn handle_callback(app: &AppHandle, link: &Url) {
     if !is_callback(link) {
         return;
     }
-    let url = callback_on_server(app, link);
+    let link = link.clone();
     let app = app.clone();
     // Not in the deep-link listener: a window that is built there deadlocks.
     tauri::async_runtime::spawn(async move {
-        let Some(url) = url else {
+        let Some(url) = callback_on_server(&app, &link) else {
             log::warn!("ignored an integration sign-in callback that is not for this server");
             crate::windows::show_primary(&app);
             return;
         };
-        if !first_delivery(&url) {
+        if !received().accept(&url, Instant::now()) {
             if let Some(window) = app.get_webview_window(main_window::LABEL) {
                 crate::windows::bring_forward(&app, &window);
             }
-        } else if !claimed_by_page(&app, &url).await {
+        } else if claimed_by_page(&app, &url).await {
+            received().delivered(&url);
+        // The user can change the server during the claim.
+        } else if callback_on_server(&app, &link).as_ref() == Some(&url) {
             crate::windows::route_to(&app, &crate::offline::path_of(&url));
         }
     });
@@ -154,15 +194,19 @@ async fn claimed_by_page(app: &AppHandle, url: &Url) -> bool {
     if !window.url().is_ok_and(|page| page.origin() == url.origin()) {
         return false;
     }
+    let deadline = SystemTime::now() + CLAIM_TIMEOUT;
+    let deadline = deadline
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |time| time.as_millis());
     let (answer, mut answers) = tokio::sync::mpsc::unbounded_channel();
-    let asked = window.eval_with_callback(claim_script(url), move |result| {
+    let asked = window.eval_with_callback(claim_script(url, deadline), move |result| {
         let _ = answer.send(result.trim() == "true");
     });
     if asked.is_err() {
         return false;
     }
     let claimed = matches!(
-        tokio::time::timeout(CLAIM_TIMEOUT, answers.recv()).await,
+        tokio::time::timeout(CLAIM_TIMEOUT + ANSWER_TIME, answers.recv()).await,
         Ok(Some(true))
     );
     if claimed {
@@ -240,19 +284,24 @@ mod tests {
     }
 
     #[test]
-    fn a_repeated_callback_is_delivered_once() {
-        let url =
-            Url::parse("https://onyx.example.com/mcp/oauth/callback?code=once&state=s").unwrap();
-        assert!(first_delivery(&url));
-        assert!(!first_delivery(&url));
+    fn a_callback_is_delivered_once_but_a_failed_delivery_can_be_retried() {
+        let url = Url::parse("https://onyx.example.com/mcp/oauth/callback?code=a&state=s").unwrap();
+        let mut received = Received::default();
+        let start = Instant::now();
+        assert!(received.accept(&url, start));
+        assert!(!received.accept(&url, start), "a delivery is running");
+        let later = start + DELIVERY_TIME;
+        assert!(received.accept(&url, later), "no page got it");
+        received.delivered(&url);
+        assert!(!received.accept(&url, later + DELIVERY_TIME));
     }
 
     #[test]
     fn the_claim_script_quotes_the_url() {
         let url = Url::parse("https://onyx.example.com/mcp/oauth/callback?code=a\"b").unwrap();
         assert_eq!(
-            claim_script(&url),
-            "window.__ONYX_DESKTOP__?.claimOAuthCallback?.(\"https://onyx.example.com/mcp/oauth/callback?code=a%22b\") === true"
+            claim_script(&url, 5),
+            "Date.now() < 5 && window.__ONYX_DESKTOP__?.claimOAuthCallback?.(\"https://onyx.example.com/mcp/oauth/callback?code=a%22b\") === true"
         );
     }
 }

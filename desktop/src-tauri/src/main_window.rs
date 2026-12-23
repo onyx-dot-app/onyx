@@ -416,10 +416,23 @@ fn popup_title(url: &Url) -> String {
     }
 }
 
-pub fn open_external(app: &AppHandle, url: &str) {
-    if let Err(e) = app.opener().open_url(url, None::<&str>) {
-        log::warn!("could not open {}: {}", log_safe(url), open_error_kind(&e));
+/// False if the browser could not be started.
+pub fn open_external(app: &AppHandle, url: &str) -> bool {
+    let opened = app.opener().open_url(url, None::<&str>);
+    if let Err(e) = &opened {
+        log::warn!("could not open {}: {}", log_safe(url), open_error_kind(e));
     }
+    opened.is_ok()
+}
+
+/// Tells the page, which may wait for an OAuth sign-in in the browser.
+fn report_open_failure(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Some(window) = app.get_webview_window(LABEL) {
+            let _ = window.eval("window.dispatchEvent(new Event(\"onyx:open-failed\"));");
+        }
+    });
 }
 
 /// The kind of an opener error. Its message can hold the whole URL (the
@@ -713,13 +726,16 @@ pub async fn open_url(
         .on_navigation(
             move |url| match main_navigation(url, &nav_server_url, handoff_token()) {
                 MainNavigation::Load => {
+                    crate::oauth_handoff::page_loads(url);
                     if matches!(url.scheme(), "http" | "https") {
                         crate::offline::watch_load(&nav_app, url);
                     }
                     true
                 }
                 MainNavigation::Open(target) => {
-                    open_external(&nav_app, target.as_str());
+                    if !open_external(&nav_app, target.as_str()) {
+                        report_open_failure(&nav_app);
+                    }
                     false
                 }
                 MainNavigation::SignIn(target) => {

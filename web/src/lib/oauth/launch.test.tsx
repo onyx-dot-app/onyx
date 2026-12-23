@@ -269,6 +269,14 @@ test.each([
   }
 );
 
+test("the native desktop app reports a browser that did not open", async () => {
+  defineNativeBridge();
+  const promise = launchOAuth(async () => authUrl);
+  await flush();
+  window.dispatchEvent(new Event("onyx:open-failed"));
+  await expect(promise).rejects.toMatchObject({ reason: "request_failed" });
+});
+
 test("desktop completes a claimed callback in a hidden frame of the waiting page", async () => {
   window.__TAURI_INTERNALS__ = {
     invoke: jest.fn().mockResolvedValue(undefined),

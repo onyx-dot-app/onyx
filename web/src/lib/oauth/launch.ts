@@ -43,6 +43,8 @@ const CLOSED_TAB_GRACE_MS = 1000;
 const CLOSED_TAB_POLL_MS = 1000;
 // A claimed callback that never reports must not leave a spinner running.
 const CLAIMED_CALLBACK_TIMEOUT_MS = 60 * 1000;
+// The native desktop app sends this when it could not start the browser.
+const DESKTOP_OPEN_FAILED_EVENT = "onyx:open-failed";
 // Marks a tab that `launchOAuth` opened, so only its callback closes itself.
 const LAUNCHED_TAB_KEY = "onyx:oauth-launch";
 const completionType = "onyx:oauth-complete";
@@ -293,6 +295,7 @@ export function launchOAuth(
       window.removeEventListener("focus", checkClosedTab);
       document.removeEventListener("visibilitychange", checkClosedTab);
       window.removeEventListener("message", receiveCompletion);
+      window.removeEventListener(DESKTOP_OPEN_FAILED_EVENT, failToOpen);
       signal?.removeEventListener("abort", cancel);
       channel?.removeEventListener("message", receiveBroadcastCompletion);
       channel?.close();
@@ -300,6 +303,9 @@ export function launchOAuth(
       if (error || !inBrowser) popup?.close();
       if (error) reject(error);
       else resolve(completion);
+    }
+    function failToOpen() {
+      finish(new OAuthLaunchError("request_failed"));
     }
     function cancel() {
       finish(new OAuthLaunchError("cancelled"));
@@ -393,6 +399,7 @@ export function launchOAuth(
           );
         });
         url.searchParams.set("state", rawState + DESKTOP_STATE_SUFFIX);
+        window.addEventListener(DESKTOP_OPEN_FAILED_EVENT, failToOpen);
         try {
           await openInSystemBrowser(url);
           onOpened?.();
