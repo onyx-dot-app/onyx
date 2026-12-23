@@ -2,7 +2,7 @@ from io import BytesIO
 from unittest.mock import MagicMock, patch
 
 from onyx.connectors.file.connector import LocalFileConnector
-from onyx.connectors.models import Document
+from onyx.connectors.models import Document, TextSection
 from onyx.db.models import FileRecord
 
 MODULE = "onyx.connectors.file.connector"
@@ -76,3 +76,14 @@ def test_custom_id_upload_names_its_file() -> None:
     assert len(documents) == 1
     assert documents[0].id == "custom-id"
     assert documents[0].file_id == "file-3"
+
+
+def test_title_only_file_keeps_its_metadata_link() -> None:
+    record = FileRecord(
+        file_id="file-4", display_name="notes.txt", file_type="text/plain"
+    )
+    link = "https://example.com/notes"
+
+    [document] = _load(record, b"   ", {"notes.txt": {"link": link}})
+
+    assert document.sections == [TextSection(link=link, text="")]
