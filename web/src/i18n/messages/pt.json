@@ -7218,7 +7218,8 @@
           "description": "Todos entram e se cadastram somente por SSO. Requer pelo menos um provedor de SSO ativado.",
           "title": "Desativar login e cadastro por senha",
           "noProviderTooltip": "Ative primeiro um provedor de SSO. Sem ele, ninguém pode entrar quando o login por senha está desativado. Consulte [Provedores de SSO](/admin/sso-providers).",
-          "noAdminTooltip": "Nenhum administrador entra por SSO ainda. Entre primeiro como administrador por um [provedor de SSO](/admin/sso-providers); caso contrário, nenhum administrador poderá entrar com o login por senha desativado."
+          "noAdminTooltip": "Nenhum administrador entra por SSO ainda. Entre primeiro como administrador por um [provedor de SSO](/admin/sso-providers); caso contrário, nenhum administrador poderá entrar com o login por senha desativado.",
+          "selfLockoutTooltip": "Você entra com senha. Entre primeiro por um [provedor de SSO](/admin/sso-providers); caso contrário, desativar o login por senha bloqueará você."
         },
         "renamedClaim": {
           "description": "Permite que usuários cujo e-mail foi renomeado entrem por outro provedor na conta que tem seu e-mail atual, quando essa conta não tem mais vínculo com um provedor. Ative apenas enquanto migra usuários de um provedor SSO excluído.",
@@ -8264,7 +8265,8 @@
         "tooltip": "Testar login",
         "disabledTooltip": "Ative este provedor para testar o login."
       },
-      "adminLockoutTooltip": "Nenhum administrador entra por outro provedor ativado nem com senha. Desativar este provedor bloquearia todos os administradores."
+      "adminLockoutTooltip": "Nenhum administrador entra por outro provedor ativado nem com senha. Desativar este provedor bloquearia todos os administradores.",
+      "selfLockoutTooltip": "Você entra por este provedor e não tem outra forma de entrar. Desativá-lo bloquearia você."
     },
     "standardAnswers": {
       "categoryBubble": {

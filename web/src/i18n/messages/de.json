@@ -7218,7 +7218,8 @@
           "description": "Alle melden sich ausschließlich über SSO an und registrieren sich darüber. Erfordert mindestens einen aktivierten SSO-Anbieter.",
           "title": "Anmeldung und Registrierung mit Passwort deaktivieren",
           "noProviderTooltip": "Aktivieren Sie zuerst einen SSO-Anbieter. Ohne ihn kann sich niemand anmelden, wenn die Passwortanmeldung deaktiviert ist. Siehe [SSO-Anbieter](/admin/sso-providers).",
-          "noAdminTooltip": "Noch meldet sich kein Admin über SSO an. Melden Sie sich zuerst als Admin über einen [SSO-Anbieter](/admin/sso-providers) an, sonst kann sich bei ausgeschalteter Passwortanmeldung kein Admin anmelden."
+          "noAdminTooltip": "Noch meldet sich kein Admin über SSO an. Melden Sie sich zuerst als Admin über einen [SSO-Anbieter](/admin/sso-providers) an, sonst kann sich bei ausgeschalteter Passwortanmeldung kein Admin anmelden.",
+          "selfLockoutTooltip": "Sie melden sich mit einem Passwort an. Melden Sie sich zuerst über einen [SSO-Anbieter](/admin/sso-providers) an, sonst sperrt das Ausschalten der Passwortanmeldung Sie aus."
         },
         "renamedClaim": {
           "description": "Lässt Benutzer, deren E-Mail-Adresse umbenannt wurde, sich über einen anderen Anbieter beim Konto mit ihrer aktuellen E-Mail-Adresse anmelden, wenn dieses Konto keine Anbieterverknüpfung mehr hat. Nur während des Umzugs von einem gelöschten SSO-Anbieter einschalten.",
@@ -8264,7 +8265,8 @@
         "tooltip": "Anmeldung testen",
         "disabledTooltip": "Aktivieren Sie diesen Anbieter, um die Anmeldung zu testen."
       },
-      "adminLockoutTooltip": "Kein Admin meldet sich über einen anderen aktivierten Anbieter oder mit einem Passwort an. Das Ausschalten dieses Anbieters würde alle Admins aussperren."
+      "adminLockoutTooltip": "Kein Admin meldet sich über einen anderen aktivierten Anbieter oder mit einem Passwort an. Das Ausschalten dieses Anbieters würde alle Admins aussperren.",
+      "selfLockoutTooltip": "Sie melden sich über diesen Anbieter an und haben keine andere Anmeldemöglichkeit. Das Ausschalten würde Sie aussperren."
     },
     "standardAnswers": {
       "categoryBubble": {

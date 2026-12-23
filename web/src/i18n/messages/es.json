@@ -7218,7 +7218,8 @@
           "description": "Todos inician sesión y se registran solo mediante SSO. Requiere al menos un proveedor de SSO activado.",
           "title": "Desactivar el inicio de sesión y el registro con contraseña",
           "noProviderTooltip": "Activa primero un proveedor de SSO. Sin él, nadie puede iniciar sesión cuando el inicio de sesión con contraseña está desactivado. Consulta [Proveedores de SSO](/admin/sso-providers).",
-          "noAdminTooltip": "Ningún administrador inicia sesión con SSO todavía. Inicie sesión primero como administrador con un [proveedor de SSO](/admin/sso-providers); de lo contrario, ningún administrador podrá iniciar sesión con el inicio de sesión con contraseña desactivado."
+          "noAdminTooltip": "Ningún administrador inicia sesión con SSO todavía. Inicie sesión primero como administrador con un [proveedor de SSO](/admin/sso-providers); de lo contrario, ningún administrador podrá iniciar sesión con el inicio de sesión con contraseña desactivado.",
+          "selfLockoutTooltip": "Usted inicia sesión con contraseña. Inicie sesión primero con un [proveedor de SSO](/admin/sso-providers); de lo contrario, desactivar el inicio de sesión con contraseña le dejará fuera."
         },
         "renamedClaim": {
           "description": "Permite que los usuarios cuyo correo electrónico fue renombrado inicien sesión con otro proveedor en la cuenta que tiene su correo actual, cuando esa cuenta ya no tiene ningún vínculo con un proveedor. Active esto solo mientras migra usuarios desde un proveedor SSO eliminado.",
@@ -8264,7 +8265,8 @@
         "tooltip": "Probar inicio de sesión",
         "disabledTooltip": "Activa este proveedor para probar su inicio de sesión."
       },
-      "adminLockoutTooltip": "Ningún administrador inicia sesión con otro proveedor activado ni con contraseña. Desactivar este proveedor dejaría fuera a todos los administradores."
+      "adminLockoutTooltip": "Ningún administrador inicia sesión con otro proveedor activado ni con contraseña. Desactivar este proveedor dejaría fuera a todos los administradores.",
+      "selfLockoutTooltip": "Usted inicia sesión con este proveedor y no tiene otra forma de iniciar sesión. Desactivarlo le dejaría fuera."
     },
     "standardAnswers": {
       "categoryBubble": {

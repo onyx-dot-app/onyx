@@ -7218,7 +7218,8 @@
           "description": "모든 사용자가 SSO로만 로그인하고 가입합니다. 활성화된 SSO 제공자가 하나 이상 필요합니다.",
           "title": "비밀번호 로그인 및 가입 비활성화",
           "noProviderTooltip": "먼저 SSO 공급자를 켜세요. 켜진 공급자가 없으면 비밀번호 로그인을 껐을 때 아무도 로그인할 수 없습니다. [SSO 제공자](/admin/sso-providers)를 참조하세요.",
-          "noAdminTooltip": "아직 SSO로 로그인하는 관리자가 없습니다. 먼저 관리자로 [SSO 제공자](/admin/sso-providers)를 통해 로그인하세요. 그렇지 않으면 비밀번호 로그인을 껐을 때 어떤 관리자도 로그인할 수 없습니다."
+          "noAdminTooltip": "아직 SSO로 로그인하는 관리자가 없습니다. 먼저 관리자로 [SSO 제공자](/admin/sso-providers)를 통해 로그인하세요. 그렇지 않으면 비밀번호 로그인을 껐을 때 어떤 관리자도 로그인할 수 없습니다.",
+          "selfLockoutTooltip": "비밀번호로 로그인하고 있습니다. 먼저 [SSO 제공자](/admin/sso-providers)를 통해 로그인하세요. 그렇지 않으면 비밀번호 로그인을 껐을 때 로그인할 수 없게 됩니다."
         },
         "renamedClaim": {
           "description": "이메일이 변경된 사용자가 공급자 연결이 남아 있지 않은 현재 이메일의 계정에 다른 공급자를 통해 로그인할 수 있게 합니다. 삭제된 SSO 공급자에서 사용자를 옮기는 동안에만 켜세요.",
@@ -8264,7 +8265,8 @@
         "tooltip": "로그인 테스트",
         "disabledTooltip": "로그인을 테스트하려면 이 공급자를 켜세요."
       },
-      "adminLockoutTooltip": "다른 활성화된 제공자나 비밀번호로 로그인하는 관리자가 없습니다. 이 제공자를 끄면 모든 관리자가 로그인할 수 없게 됩니다."
+      "adminLockoutTooltip": "다른 활성화된 제공자나 비밀번호로 로그인하는 관리자가 없습니다. 이 제공자를 끄면 모든 관리자가 로그인할 수 없게 됩니다.",
+      "selfLockoutTooltip": "이 제공자를 통해 로그인하고 있으며 다른 로그인 방법이 없습니다. 끄면 로그인할 수 없게 됩니다."
     },
     "standardAnswers": {
       "categoryBubble": {

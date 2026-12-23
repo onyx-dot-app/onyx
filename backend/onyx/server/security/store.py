@@ -3,6 +3,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
+from uuid import UUID
 
 from cachetools import TTLCache
 from pydantic import ValidationError
@@ -266,10 +267,20 @@ def _assert_login_path_survives(effective: SecuritySettings) -> None:
             )
 
 
-def _assert_admin_sign_in_survives() -> None:
-    """Refuse turning password login off when no admin signs in through an
-    enabled SSO provider, because then no one can turn it on again."""
+def _assert_admin_sign_in_survives(acting_user_id: UUID | None) -> None:
+    """Refuse turning password login off when it locks out the admin who
+    turns it off, or when no admin signs in through an enabled SSO provider,
+    because then no one can turn it on again."""
     with get_session_with_current_tenant() as db_session:
+        if acting_user_id is not None and not admin_has_enabled_provider_link(
+            db_session, [acting_user_id]
+        ):
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                "You do not sign in through an enabled SSO provider. Sign in "
+                "through SSO before turning off password login, or you lock "
+                "yourself out.",
+            )
         if admin_has_enabled_provider_link(
             db_session, get_active_admin_user_ids(db_session)
         ):
@@ -389,6 +400,7 @@ def apply_patch(
     patch: SecuritySettingsOverrides,
     present_keys: set[str],
     actor: AuditActor | None = None,
+    acting_user_id: UUID | None = None,
 ) -> SecuritySettings:
     """Public write entry point. Holds the shared write lock for the full
     read-modify-write so concurrent writers can't clobber each other.
@@ -424,7 +436,7 @@ def apply_patch(
             and not effective.password_auth_enabled
             and merge_with_env(existing).password_auth_enabled
         ):
-            _assert_admin_sign_in_survives()
+            _assert_admin_sign_in_survives(acting_user_id)
         _store_overrides_unlocked(merged)
         _audit_settings_change(existing, merged, present_keys, actor)
         return effective

@@ -169,6 +169,7 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
   const enabledLock = useSSOProviderEnabledLock(provider);
   const lockTooltips = {
     lastSignIn: markdown(t("lastSignInTooltip")),
+    selfLockout: t("selfLockoutTooltip"),
     adminLockout: t("adminLockoutTooltip"),
     tier: t("addProvider.gatedTooltip"),
   };

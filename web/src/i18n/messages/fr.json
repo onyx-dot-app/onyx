@@ -7218,7 +7218,8 @@
           "description": "Tout le monde se connecte et s'inscrit uniquement via SSO. Nécessite au moins un fournisseur SSO activé.",
           "title": "Désactiver la connexion et l'inscription par mot de passe",
           "noProviderTooltip": "Activez d'abord un fournisseur SSO. Sans lui, personne ne peut se connecter lorsque la connexion par mot de passe est désactivée. Voir [Fournisseurs SSO](/admin/sso-providers).",
-          "noAdminTooltip": "Aucun administrateur ne se connecte encore via SSO. Connectez-vous d'abord en tant qu'administrateur via un [fournisseur SSO](/admin/sso-providers), sinon aucun administrateur ne pourra se connecter une fois la connexion par mot de passe désactivée."
+          "noAdminTooltip": "Aucun administrateur ne se connecte encore via SSO. Connectez-vous d'abord en tant qu'administrateur via un [fournisseur SSO](/admin/sso-providers), sinon aucun administrateur ne pourra se connecter une fois la connexion par mot de passe désactivée.",
+          "selfLockoutTooltip": "Vous vous connectez avec un mot de passe. Connectez-vous d'abord via un [fournisseur SSO](/admin/sso-providers), sinon la désactivation de la connexion par mot de passe vous bloquera."
         },
         "renamedClaim": {
           "description": "Permet aux utilisateurs dont l'adresse e-mail a été renommée de se connecter via un autre fournisseur au compte qui porte leur adresse actuelle, lorsque ce compte n'a plus de lien avec un fournisseur. Activez uniquement pendant la migration depuis un fournisseur SSO supprimé.",
@@ -8264,7 +8265,8 @@
         "tooltip": "Tester la connexion",
         "disabledTooltip": "Activez ce fournisseur pour tester sa connexion."
       },
-      "adminLockoutTooltip": "Aucun administrateur ne se connecte via un autre fournisseur activé ni avec un mot de passe. Désactiver ce fournisseur bloquerait tous les administrateurs."
+      "adminLockoutTooltip": "Aucun administrateur ne se connecte via un autre fournisseur activé ni avec un mot de passe. Désactiver ce fournisseur bloquerait tous les administrateurs.",
+      "selfLockoutTooltip": "Vous vous connectez via ce fournisseur et n'avez aucun autre moyen de vous connecter. Le désactiver vous bloquerait."
     },
     "standardAnswers": {
       "categoryBubble": {

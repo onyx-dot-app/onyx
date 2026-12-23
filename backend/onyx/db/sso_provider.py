@@ -18,7 +18,7 @@ from onyx.configs.constants import (
     KV_LEGACY_SAML_IMPORTED_KEY,
     NO_AUTH_PLACEHOLDER_USER_EMAIL,
 )
-from onyx.db.api_key_email import api_key_email_clause
+from onyx.db.api_key_email import api_key_email_clause, is_api_key_email_address
 from onyx.db.enums import AccountType, SSOProviderType
 from onyx.db.models import OAuthAccount, SSOProvider, User
 from onyx.key_value_store.factory import get_kv_store
@@ -402,6 +402,41 @@ def admin_sign_in_survives_provider_off(
         bool(names & other_enabled_names) or (password_auth_enabled and not names)
         for names in provider_names_by_admin.values()
     )
+
+
+def sign_in_user_id(user: User | None) -> UUID | None:
+    """The id of a user who signs in on the web, so a change to a sign-in
+    method can lock that user out. None for a caller that does not: an API key
+    authenticates with its key."""
+    if (
+        user is None
+        or not user.account_type.is_web_login()
+        or is_api_key_email_address(user.email)
+    ):
+        return None
+    return user.id
+
+
+def user_sign_in_survives_provider_off(
+    db_session: Session, name: str, user_id: UUID
+) -> bool:
+    """False when turning this provider off locks this user out: the user
+    signs in through it and has no link to another enabled provider. A user
+    with a provider link has no password (see User.password_configured)."""
+    links = OAuthAccount.__table__.c
+    provider_names = set(
+        db_session.scalars(
+            select(links.oauth_name).where(links.user_id == user_id)
+        ).all()
+    )
+    if name not in provider_names:
+        return True
+    other_enabled_names = {
+        provider.name
+        for provider in fetch_sso_providers(db_session, enabled_only=True)
+        if provider.name != name
+    }
+    return bool(provider_names & other_enabled_names)
 
 
 def fetch_password_only_user_emails(db_session: Session) -> list[str]:

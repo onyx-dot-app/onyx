@@ -131,12 +131,17 @@ export function useSSOSignInLocks() {
 }
 
 /** Why the backend refuses to flip a provider's enabled switch. */
-export type SSOProviderLock = "lastSignIn" | "adminLockout" | "tier";
+export type SSOProviderLock =
+  | "lastSignIn"
+  | "selfLockout"
+  | "adminLockout"
+  | "tier";
 
 /**
  * The backend's rule for one provider's enabled switch, so the switch can show
  * as disabled before a click. `null` when the switch is free. Mirrors
- * `_reject_disabling_last_sign_in`, `_reject_stranding_every_admin` and
+ * `_reject_disabling_last_sign_in`, `_reject_stranding_yourself`,
+ * `_reject_stranding_every_admin` and
  * `_require_enterprise_tier_for_additional_enabled_provider` in
  * backend/onyx/server/manage/sso/api.py. Nothing is locked until the data
  * loads; the backend still checks each request.
@@ -172,7 +177,13 @@ export function useSSOProviderEnabledLock(
     provider.enabled &&
     Boolean(signInLocks?.admin_lockout_provider_ids.includes(provider.id));
 
+  // The admin on this page could not sign in with this provider off.
+  const selfLockout =
+    provider.enabled &&
+    Boolean(signInLocks?.self_lockout_provider_ids.includes(provider.id));
+
   if (lastSignIn) return "lastSignIn";
+  if (selfLockout) return "selfLockout";
   if (adminLockout) return "adminLockout";
   return tierBlocksEnable ? "tier" : null;
 }

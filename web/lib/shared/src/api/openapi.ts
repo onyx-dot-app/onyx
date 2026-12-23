@@ -5890,8 +5890,9 @@ export interface paths {
         };
         /**
          * Sso Sign In Locks Endpoint
-         * @description The turn-offs that _reject_stranding_every_admin and the security
-         *     settings save refuse, so the admin UI can disable those switches.
+         * @description The turn-offs that _reject_stranding_yourself,
+         *     _reject_stranding_every_admin and the security settings save refuse, so
+         *     the admin UI can disable those switches.
          */
         get: operations["sso_sign_in_locks_endpoint"];
         put?: never;
@@ -23527,10 +23528,15 @@ export interface components {
         };
         /**
          * SSOSignInLocksResponse
-         * @description The switches that the backend refuses to turn off, because no admin
-         *     could sign in afterwards. The admin UI disables them before a click.
+         * @description The switches that the backend refuses to turn off, because the admin
+         *     who asks, or every admin, could not sign in afterwards. The admin UI
+         *     disables them before a click.
          */
         SSOSignInLocksResponse: {
+            /** Self Lockout Provider Ids */
+            self_lockout_provider_ids: number[];
+            /** Self Lockout Password Login */
+            self_lockout_password_login: boolean;
             /** Admin Lockout Provider Ids */
             admin_lockout_provider_ids: number[];
             /** Admin Lockout Password Login */

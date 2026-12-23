@@ -219,6 +219,10 @@ export default function SecurityHardeningPage() {
   // Mirrors the admin rule in the same store: password login cannot go off
   // while no admin signs in through an enabled SSO provider.
   const { data: signInLocks, mutate: mutateSignInLocks } = useSSOSignInLocks();
+  // The admin on this page must have another way in.
+  const passwordLockdownLocksYouOut =
+    settings?.password_auth_enabled === true &&
+    signInLocks?.self_lockout_password_login === true;
   const passwordLockdownLocksOutAdmins =
     settings?.password_auth_enabled === true &&
     signInLocks?.admin_lockout_password_login === true;
@@ -669,6 +673,7 @@ export default function SecurityHardeningPage() {
                     disabled={
                       pinnedFields.includes("password_auth_enabled") ||
                       passwordLockdownNeedsProvider ||
+                      passwordLockdownLocksYouOut ||
                       passwordLockdownLocksOutAdmins
                     }
                     disabledTooltip={
@@ -680,13 +685,19 @@ export default function SecurityHardeningPage() {
                                 "authentication.passwordLockdown.noProviderTooltip"
                               )
                             )
-                          : passwordLockdownLocksOutAdmins
+                          : passwordLockdownLocksYouOut
                             ? markdown(
                                 t(
-                                  "authentication.passwordLockdown.noAdminTooltip"
+                                  "authentication.passwordLockdown.selfLockoutTooltip"
                                 )
                               )
-                            : undefined
+                            : passwordLockdownLocksOutAdmins
+                              ? markdown(
+                                  t(
+                                    "authentication.passwordLockdown.noAdminTooltip"
+                                  )
+                                )
+                              : undefined
                     }
                   />
                 )}

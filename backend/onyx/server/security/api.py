@@ -14,6 +14,7 @@ from onyx.db.models import User
 from onyx.db.sso_provider import (
     fetch_password_only_user_emails,
     is_valid_email_domain,
+    sign_in_user_id,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -174,4 +175,6 @@ async def put_security_settings_endpoint(
 
     actor = actor_from_user(user)
     # Sync DB + Redis IO — offload so the event loop isn't blocked.
-    return await run_in_threadpool(apply_patch, overrides, present_keys, actor)
+    return await run_in_threadpool(
+        apply_patch, overrides, present_keys, actor, sign_in_user_id(user)
+    )

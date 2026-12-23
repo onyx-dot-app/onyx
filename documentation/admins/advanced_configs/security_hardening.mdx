@@ -70,7 +70,7 @@ Environment default: `VALID_EMAIL_DOMAINS`, comma-separated. The older singular 
 
 ### Disable Password Login & Signup
 
-Self-hosted only. Refuses password login and password signup so everyone signs in and signs up through SSO. Admins can still create password users from the Users page. Onyx refuses to save this while no SSO provider is enabled, or while no admin has signed in through an enabled SSO provider, so you cannot lock yourself out. Before the change, Onyx shows the users who have only a password. Each of them can still sign in through SSO with the same email. A user that your identity provider does not know cannot sign in.
+Self-hosted only. Refuses password login and password signup so everyone signs in and signs up through SSO. Admins can still create password users from the Users page. Onyx refuses to save this while no SSO provider is enabled, or while you have not signed in through an enabled SSO provider, so you cannot lock yourself out. Before the change, Onyx shows the users who have only a password. Each of them can still sign in through SSO with the same email. A user that your identity provider does not know cannot sign in.
 
 Environment pin: `PASSWORD_AUTH_ENABLED`. Set it to `false` to turn password login and password signup off at deploy time, before the first start, or to `true` to keep them on. While it is set, it wins over the saved value and admins cannot change this setting.
 

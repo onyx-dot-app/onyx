@@ -7218,7 +7218,8 @@
           "description": "Everyone signs in and registers through SSO only. Requires at least one enabled SSO provider.",
           "title": "Disable Password Login & Signup",
           "noProviderTooltip": "Turn on an SSO provider first. Without one, no one can sign in when password login is off. See [SSO Providers](/admin/sso-providers).",
-          "noAdminTooltip": "No admin signs in through SSO yet. Sign in through an [SSO provider](/admin/sso-providers) as an admin first, or no admin can sign in when password login is off."
+          "noAdminTooltip": "No admin signs in through SSO yet. Sign in through an [SSO provider](/admin/sso-providers) as an admin first, or no admin can sign in when password login is off.",
+          "selfLockoutTooltip": "You sign in with a password. Sign in through an [SSO provider](/admin/sso-providers) first, or turning off password login locks you out."
         },
         "renamedClaim": {
           "description": "Let users whose email was renamed sign in through another provider to the account that holds their current email, when that account has no provider link left. Turn on only while moving users off a deleted SSO provider.",
@@ -8264,7 +8265,8 @@
         "tooltip": "Test Sign In",
         "disabledTooltip": "Turn this provider on to test its sign-in."
       },
-      "adminLockoutTooltip": "No admin signs in through another enabled provider or with a password. Turning this provider off would lock every admin out."
+      "adminLockoutTooltip": "No admin signs in through another enabled provider or with a password. Turning this provider off would lock every admin out.",
+      "selfLockoutTooltip": "You sign in through this provider and have no other way to sign in. Turning it off would lock you out."
     },
     "standardAnswers": {
       "categoryBubble": {
