@@ -112,14 +112,21 @@ let historyMoveAllowed = false;
 let historyMoveUndone = false;
 let historyGuard: ((event: PopStateEvent) => void) | null = null;
 
-// Window listeners run in the order they were added, and the router adds its
-// popstate listener when the app mounts. This one is added when the module
-// loads, before that, so a guard sees a Back or Forward first.
-if (typeof window !== "undefined") {
-  window.addEventListener("popstate", (event) => {
-    if (historyGuard) historyGuard(event);
-    else historyMoveAllowed = historyMoveUndone = false;
-  });
+function onHistoryMove(event: PopStateEvent) {
+  if (historyGuard) historyGuard(event);
+  else historyMoveAllowed = historyMoveUndone = false;
+}
+
+/**
+ * Lets `guardHistoryMoves` see Back and Forward before the router does. Window
+ * listeners run in the order they were added, and the router adds its
+ * popstate listener when the app hydrates, so the app calls this before
+ * that, from its client instrumentation. Returns the function that removes
+ * the listener.
+ */
+export function listenForHistoryGuards(): () => void {
+  window.addEventListener("popstate", onHistoryMove);
+  return () => window.removeEventListener("popstate", onHistoryMove);
 }
 
 /**

@@ -29,6 +29,8 @@ export interface AgentDraft {
   changed: Set<AgentEditableTab>;
   dirty: boolean;
   saving: boolean;
+  /** Files still upload; Save waits for them. */
+  uploading: boolean;
   save: () => void;
   cancel: () => void;
 }
@@ -92,8 +94,10 @@ function focusField(field: string): void {
   );
 }
 
-/** The edit session that is open, one at a time. */
-let openSession: string | null = null;
+/** The edit session that is open, one at a time, and the number of
+ * sessions so far, which gives each its id. */
+let openSession: number | null = null;
+let sessionCount = 0;
 
 function AgentDraftState({
   agent,
@@ -114,7 +118,7 @@ function AgentDraftState({
   const [saving, setSaving] = useState(false);
   // A save that ends after its edit session closed, also after the user
   // opened edit mode again, must not close the new session.
-  const [session] = useState(() => crypto.randomUUID());
+  const [session] = useState(() => (sessionCount += 1));
   useEffect(() => {
     openSession = session;
     return () => {
@@ -180,6 +184,7 @@ function AgentDraftState({
         changed: changedTabs(values, initial),
         dirty,
         saving,
+        uploading,
         save: () => void save(),
         cancel: () => confirmLeave(close),
       })}

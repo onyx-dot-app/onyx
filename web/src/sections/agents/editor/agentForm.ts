@@ -296,7 +296,7 @@ export function builtInToolIds(
 /** The integrations as the server takes them, with its defaults filled. */
 function integrationLinks(
   values: AgentFormValues
-): NonNullable<PersonaPatchRequest["integrations"]> {
+): NonNullable<PersonaPatchRequest["set_integrations"]> {
   return values.integrations.map(toIntegrationInput).map((link) => ({
     integration_id: link.integration_id,
     action_settings: {
@@ -341,10 +341,30 @@ export function agentPatch(
     patch.hierarchy_node_ids = on ? values.hierarchy_node_ids : [];
   if (changed("enable_knowledge", "document_ids"))
     patch.document_ids = on ? values.document_ids : [];
+  // Tools and integration links go as changes, so a save does not undo
+  // another editor's change to the tools or links this one did not change.
   const toolIds = builtInToolIds(values, tools, vectorDbEnabled);
-  if (toolIds.join() !== builtInToolIds(initial, tools, vectorDbEnabled).join())
-    patch.tool_ids = toolIds;
-  if (changed("integrations")) patch.integrations = integrationLinks(values);
+  const initialToolIds = builtInToolIds(initial, tools, vectorDbEnabled);
+  const addTools = toolIds.filter((id) => !initialToolIds.includes(id));
+  const removeTools = initialToolIds.filter((id) => !toolIds.includes(id));
+  if (addTools.length > 0) patch.add_tool_ids = addTools;
+  if (removeTools.length > 0) patch.remove_tool_ids = removeTools;
+  const links = integrationLinks(values);
+  const initialLinks = integrationLinks(initial);
+  const setLinks = links.filter(
+    (link) =>
+      JSON.stringify(link) !==
+      JSON.stringify(
+        initialLinks.find((old) => old.integration_id === link.integration_id)
+      )
+  );
+  const removeLinks = initialLinks
+    .filter(
+      (old) => !links.some((link) => link.integration_id === old.integration_id)
+    )
+    .map((old) => old.integration_id);
+  if (setLinks.length > 0) patch.set_integrations = setLinks;
+  if (removeLinks.length > 0) patch.remove_integration_ids = removeLinks;
   if (changed("default_model_configuration_id"))
     patch.default_model_configuration_id =
       values.default_model_configuration_id;

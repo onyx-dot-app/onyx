@@ -130,7 +130,12 @@ and per-agent usage stats.
   field from the stored agent and runs the whole-agent save in one
   transaction, so a failed part saves nothing; the draft stays open.
   `useUnsavedChangesGuard` asks on Cancel with changes and before a leave,
-  also browser Back and Forward (`guardHistoryMoves` in `@opal/navigation`).
+  also browser Back and Forward (`guardHistoryMoves` in `@opal/navigation`,
+  whose listener `web/src/instrumentation-client.ts` adds before hydration,
+  so before the router's). Built-in tools and integration links go as changes
+  (`add_tool_ids`, `remove_tool_ids`, `set_integrations`,
+  `remove_integration_ids`) that the route applies to the stored values
+  under the save lock, so a save does not undo another editor's change.
   The name and the avatar save at once from the header, also in edit mode. A
   save keeps stored built-in tools that no switch shows, and the server checks
   only the tools a save adds (`upsert_persona`). A whole-agent

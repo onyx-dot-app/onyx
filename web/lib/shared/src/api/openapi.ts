@@ -22243,10 +22243,14 @@ export interface components {
             hierarchy_node_ids?: number[] | null;
             /** Document Ids */
             document_ids?: string[] | null;
-            /** Tool Ids */
-            tool_ids?: number[] | null;
-            /** Integrations */
-            integrations?: components["schemas"]["PersonaIntegrationLink"][] | null;
+            /** Add Tool Ids */
+            add_tool_ids?: number[] | null;
+            /** Remove Tool Ids */
+            remove_tool_ids?: number[] | null;
+            /** Set Integrations */
+            set_integrations?: components["schemas"]["PersonaIntegrationLink"][] | null;
+            /** Remove Integration Ids */
+            remove_integration_ids?: number[] | null;
             /** Label Ids */
             label_ids?: number[] | null;
         };

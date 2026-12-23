@@ -1,4 +1,5 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
+import { listenForHistoryGuards } from "@opal/navigation";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import {
   UnsavedChangesNavigationProvider,
@@ -15,6 +16,14 @@ jest.mock("next/navigation", () => ({
 }));
 
 describe("useUnsavedChangesGuard", () => {
+  // The app's provider installs this before the router's listener; here it
+  // goes before each test's stand-in router.
+  let stopListening: () => void = () => undefined;
+  beforeEach(() => {
+    stopListening = listenForHistoryGuards();
+  });
+  afterEach(() => stopListening());
+
   afterEach(() => {
     cleanup();
     jest.restoreAllMocks();

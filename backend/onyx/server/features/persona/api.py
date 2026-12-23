@@ -676,18 +676,46 @@ def patch_persona_fields(
         # Tools, integration links, sharing, labels, files, attachments and
         # delegation: None keeps them.
     }
-    sent = request.model_dump(exclude_unset=True)
-    # New tool_ids without integrations would replace the links of the
-    # integrations that have an OpenAPI or an old MCP tool, so the stored
-    # links go with them.
-    if "tool_ids" in sent and "integrations" not in sent:
+    sent = request.model_dump(
+        exclude_unset=True,
+        exclude={
+            "add_tool_ids",
+            "remove_tool_ids",
+            "set_integrations",
+            "remove_integration_ids",
+        },
+    )
+    # The tool and link changes apply to the stored values, read under the
+    # lock.
+    add = request.add_tool_ids or []
+    remove = set(request.remove_tool_ids or [])
+    if add or remove:
+        built_in = [tool.id for tool in persona.tools if tool.in_code_tool_id]
+        stored["tool_ids"] = [
+            tool_id for tool_id in built_in if tool_id not in remove
+        ] + [
+            tool_id
+            for tool_id in dict.fromkeys(add)
+            if tool_id not in built_in and tool_id not in remove
+        ]
+    # New tool ids without links would replace the links of the integrations
+    # that have an OpenAPI or an old MCP tool, so the stored links go with
+    # them.
+    if (
+        "tool_ids" in stored
+        or request.set_integrations is not None
+        or request.remove_integration_ids is not None
+    ):
+        links = list_persona_link_settings(db_session, persona_id)
+        for link in request.set_integrations or []:
+            links[link.integration_id] = link.action_settings
+        for integration_id in request.remove_integration_ids or []:
+            links.pop(integration_id, None)
         stored["integrations"] = [
             PersonaIntegrationLink(
                 integration_id=integration_id, action_settings=settings
             )
-            for integration_id, settings in list_persona_link_settings(
-                db_session, persona_id
-            ).items()
+            for integration_id, settings in links.items()
         ]
     merged = PersonaUpsertRequest.model_validate({**stored, **sent})
     return _save_persona(persona_id, merged, user, db_session)

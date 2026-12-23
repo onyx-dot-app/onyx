@@ -24,7 +24,8 @@ test("Knowledge off removes an unavailable search tool and keeps the others", ()
     true
   );
 
-  expect(patch.tool_ids).toEqual([9]);
+  expect(patch.remove_tool_ids).toEqual([1]);
+  expect(patch.add_tool_ids).toBeUndefined();
 });
 
 test("a save that keeps Knowledge on sends no tools", () => {
@@ -88,4 +89,31 @@ test("a change on two tabs marks both, and an override change marks Settings", (
       initial
     )
   ).toEqual(new Set(["settings"]));
+});
+
+test("a link change sends only that link, and a removed link its id", () => {
+  const link = (integration_id: number, value: "ask" | "allow") => ({
+    integration_id,
+    integration_name: `Integration ${integration_id}`,
+    default: value,
+    actions: {},
+    argument_overrides: [],
+  });
+  const initial = {
+    ...stored,
+    integrations: [link(5, "ask"), link(6, "ask"), link(7, "ask")],
+  };
+
+  const patch = agentPatch(
+    { ...initial, integrations: [link(5, "allow"), link(6, "ask")] },
+    initial,
+    {},
+    true
+  );
+
+  expect(patch.set_integrations?.map((item) => item.integration_id)).toEqual([
+    5,
+  ]);
+  expect(patch.remove_integration_ids).toEqual([7]);
+  expect(patch.add_tool_ids).toBeUndefined();
 });

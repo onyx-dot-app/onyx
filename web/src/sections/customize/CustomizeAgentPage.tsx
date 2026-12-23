@@ -390,7 +390,8 @@ function AgentPanel({
       primary: {
         label: editCopy("save"),
         onClick: draft.save,
-        pending: draft.saving,
+        pending: draft.saving || draft.uploading,
+        tooltip: draft.uploading ? editCopy("uploading") : undefined,
       },
     };
   }

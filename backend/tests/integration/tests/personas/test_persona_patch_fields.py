@@ -167,8 +167,8 @@ def test_a_built_in_tool_toggle_keeps_the_integration_links(
     reset: None,  # noqa: ARG001
     admin_user: DATestUser,
 ) -> None:
-    """The Tools and Knowledge tabs send built-in tool_ids without the
-    integrations; the agent's OpenAPI integration and its settings stay."""
+    """A tool change without link changes keeps the agent's OpenAPI
+    integration and its settings."""
     integration_id = IntegrationManager.create(
         {
             "name": "ping-patch-fields",
@@ -191,7 +191,7 @@ def test_a_built_in_tool_toggle_keeps_the_integration_links(
 
     client.patch(
         f"{API_SERVER_URL}/persona/{persona.id}/fields",
-        json={"tool_ids": []},
+        json={"remove_tool_ids": [open_url_id]},
         headers=admin_user.headers,
     ).raise_for_status()
 
@@ -242,7 +242,7 @@ def test_only_the_model_cutoff_and_starters_take_null(
         json={"starter_messages": [{"name": "Hi", "message": "Hi"}]},
         headers=admin_user.headers,
     ).raise_for_status()
-    for field in ("name", "system_prompt", "tool_ids", "allow_delegation"):
+    for field in ("name", "system_prompt", "add_tool_ids", "allow_delegation"):
         response = client.patch(
             f"{API_SERVER_URL}/persona/{persona.id}/fields",
             json={field: None},
@@ -278,7 +278,7 @@ def test_a_mixed_save_that_fails_saves_nothing(
         json={
             "description": "Answers every question",
             "system_prompt": "New instructions",
-            "integrations": [
+            "set_integrations": [
                 {
                     "integration_id": 999_999,
                     "action_settings": {"default": "ask"},
@@ -292,3 +292,97 @@ def test_a_mixed_save_that_fails_saves_nothing(
     stored = _agent(persona.id, admin_user)
     assert stored["system_prompt"] == "Old instructions"
     assert stored["description"] == "Answers billing questions"
+
+
+def _built_in_tool_id(user: DATestUser, in_code_tool_id: str) -> int:
+    return next(
+        tool.id
+        for tool in ToolManager.list_tools(user_performing_action=user)
+        if tool.in_code_tool_id == in_code_tool_id
+    )
+
+
+def test_a_tool_change_keeps_another_editors_tool_change(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+) -> None:
+    """Two edit sessions open on the same agent. One turns Open URL off and
+    saves; the other then turns Web Search on. Open URL stays off."""
+    client.post(
+        f"{API_SERVER_URL}/admin/web-search/search-providers",
+        json={
+            "name": "Tool change search",
+            "provider_type": "exa",
+            "api_key": "test-key",
+            "api_key_changed": True,
+            "activate": True,
+        },
+        headers=admin_user.headers,
+    ).raise_for_status()
+    open_url_id = _built_in_tool_id(admin_user, OPEN_URL_TOOL_ID)
+    web_search_id = _built_in_tool_id(admin_user, "WebSearchTool")
+    persona = PersonaManager.create(
+        user_performing_action=admin_user, tool_ids=[open_url_id]
+    )
+
+    client.patch(
+        f"{API_SERVER_URL}/persona/{persona.id}/fields",
+        json={"remove_tool_ids": [open_url_id]},
+        headers=admin_user.headers,
+    ).raise_for_status()
+    client.patch(
+        f"{API_SERVER_URL}/persona/{persona.id}/fields",
+        json={"add_tool_ids": [web_search_id]},
+        headers=admin_user.headers,
+    ).raise_for_status()
+
+    tools = [tool["id"] for tool in _agent(persona.id, admin_user)["tools"]]
+    assert web_search_id in tools
+    assert open_url_id not in tools
+
+
+def test_a_link_change_keeps_another_editors_link_change(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+) -> None:
+    """Two edit sessions change two different integrations of an agent. Each
+    save keeps the other's change."""
+    first, second = (
+        IntegrationManager.create(
+            {
+                "name": f"ping-links-{index}",
+                "description": "Ping a service",
+                "auth_mode": "none",
+                "auth_method": None,
+                "config": {
+                    "shape": "openapi",
+                    "openapi_document": json.dumps(_PING_SPEC),
+                },
+            },
+            admin_user,
+        ).id
+        for index in (1, 2)
+    )
+    persona = PersonaManager.create(user_performing_action=admin_user)
+    link_persona(persona.id, first, ActionSettings(default=LinkValue.ASK))
+    link_persona(persona.id, second, ActionSettings(default=LinkValue.ASK))
+
+    for integration_id in (first, second):
+        client.patch(
+            f"{API_SERVER_URL}/persona/{persona.id}/fields",
+            json={
+                "set_integrations": [
+                    {
+                        "integration_id": integration_id,
+                        "action_settings": {"default": "allow"},
+                    }
+                ]
+            },
+            headers=admin_user.headers,
+        ).raise_for_status()
+
+    links = {
+        link["integration_id"]: link["action_settings"]["default"]
+        for link in _agent(persona.id, admin_user)["integrations"]
+    }
+    assert links == {first: "allow", second: "allow"}

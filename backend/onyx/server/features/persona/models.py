@@ -230,9 +230,14 @@ class PersonaPatchRequest(BaseModel):
     user_file_ids: list[str] | None = None
     hierarchy_node_ids: list[int] | None = None
     document_ids: list[str] | None = None
-    # The built-in tools of the agent; its integrations keep their links.
-    tool_ids: list[int] | None = None
-    integrations: list[PersonaIntegrationLink] | None = None
+    # Changes to the stored built-in tools and integration links, not lists
+    # to store: a save changes only the tools and the links that the sender
+    # changed, so it does not undo another editor's change to the others.
+    add_tool_ids: list[int] | None = None
+    remove_tool_ids: list[int] | None = None
+    # Links that the sender added or changed; the other stored links stay.
+    set_integrations: list[PersonaIntegrationLink] | None = None
+    remove_integration_ids: list[int] | None = None
     label_ids: list[int] | None = None
 
     @model_validator(mode="before")

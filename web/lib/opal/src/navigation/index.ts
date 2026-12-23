@@ -9,6 +9,7 @@ export {
   useUrl,
   subscribeUrl,
   guardHistoryMoves,
+  listenForHistoryGuards,
   usePathname,
   useQuery,
   useSearchParams,

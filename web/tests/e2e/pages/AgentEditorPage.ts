@@ -106,6 +106,8 @@ export class AgentEditorPage {
 
   /** Saves the changes of every tab; edit mode closes. */
   async save(): Promise<void> {
+    // Save is busy while files upload.
+    await expect(this.saveButton).not.toHaveAttribute("aria-busy", "true");
     await this.saveButton.click();
     await expect(this.saveButton).toBeHidden();
   }
