@@ -40,23 +40,18 @@ export function useImageDropzone({
   disabled = false,
   accept = ACCEPTED_IMAGE_TYPES,
 }: UseImageDropzoneOptions): UseImageDropzoneReturn {
-  const {
-    drag,
-    getRootProps,
-    fileInput,
-    openFilePicker,
-    isFileDialogActive,
-  } = useFilePicker({
-    onFiles: (files) => {
-      const file = files[0];
-      if (file) onImageAccepted(file);
-    },
-    onRejected: onImageRejected,
-    accept,
-    multiple: false,
-    allOrNothing: true,
-    disabled,
-  });
+  const { drag, getRootProps, fileInput, openFilePicker, isFileDialogActive } =
+    useFilePicker({
+      onFiles: (files) => {
+        const file = files[0];
+        if (file) onImageAccepted(file);
+      },
+      onRejected: onImageRejected,
+      accept,
+      multiple: false,
+      allOrNothing: true,
+      disabled,
+    });
 
   return {
     isDragActive: drag === "over",
