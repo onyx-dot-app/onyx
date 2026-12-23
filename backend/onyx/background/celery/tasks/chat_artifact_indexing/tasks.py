@@ -2,8 +2,8 @@
 processing queue. A publish sends the task of each artifact it made PENDING
 (indexing/chat_artifact_index.py); the beat sends the rest: lost sends,
 retries, and every artifact after an embedding model swap. Only Library
-files have a search document; the pickup of a chat file removes its
-document. While the Library is on, the beat also moves chat files into
+files have a search document; the beat sends the chat files that still have
+one from before the Library, and their pickups remove the documents. While the Library is on, the beat also moves chat files into
 their owners' My files (library_backfill.py)."""
 
 from uuid import UUID
@@ -27,7 +27,11 @@ from onyx.configs.constants import (
     OnyxRedisLocks,
 )
 from onyx.connectors.models import Document, TextSection
-from onyx.db.chat import fetch_pending_chat_artifact_ids, start_chat_artifact_indexing
+from onyx.db.chat import (
+    fetch_pending_chat_artifact_ids,
+    mark_old_chat_file_documents_for_removal,
+    start_chat_artifact_indexing,
+)
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.library_backfill import move_chat_files_to_library
 from onyx.db.search_settings import get_current_search_settings
@@ -47,6 +51,8 @@ from onyx.indexing.indexing_pipeline import run_indexing_pipeline
 
 # Chat files that one beat tick moves into the Library.
 LIBRARY_MOVE_BATCH_SIZE = 500
+# Chat files whose old search documents one beat tick sends for removal.
+OLD_DOCUMENT_REMOVAL_BATCH_SIZE = 500
 
 
 def _move_chat_files_to_library(tenant_id: str) -> None:
@@ -104,6 +110,10 @@ def check_for_chat_artifact_indexing(self: Task, *, tenant_id: str) -> None:
             )
             return
         with get_session_with_current_tenant() as db_session:
+            mark_old_chat_file_documents_for_removal(
+                db_session, limit=min(room, OLD_DOCUMENT_REMOVAL_BATCH_SIZE)
+            )
+            db_session.commit()
             artifact_ids = fetch_pending_chat_artifact_ids(db_session, limit=room)
         sent = send_chat_artifact_index_tasks(
             artifact_ids,

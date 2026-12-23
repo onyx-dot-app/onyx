@@ -2846,6 +2846,34 @@ def fetch_pending_chat_artifact_ids(db_session: Session, limit: int) -> list[UUI
     )
 
 
+def mark_old_chat_file_documents_for_removal(db_session: Session, limit: int) -> int:
+    """Make at most `limit` chat files PENDING that still have a search
+    document from before the Library, from ix_chat_artifact_chat_file_indexed,
+    so the beat sends them and their pickups remove the documents. Returns
+    how many. Does not commit."""
+    stale = and_(
+        ChatArtifact.root_id.is_(None),
+        ChatArtifact.index_status.in_(
+            [ChatArtifactIndexStatus.INDEXED, ChatArtifactIndexStatus.FAILED]
+        ),
+    )
+    batch = (
+        select(ChatArtifact.id)
+        .where(stale)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+        .scalar_subquery()
+    )
+    return len(
+        db_session.scalars(
+            update(ChatArtifact)
+            .where(ChatArtifact.id.in_(batch), stale)
+            .values(**_INDEX_PENDING)
+            .returning(ChatArtifact.id)
+        ).all()
+    )
+
+
 def pending_chat_artifact_ids(
     db_session: Session, artifact_ids: Sequence[UUID]
 ) -> set[UUID]:
