@@ -99,9 +99,9 @@ def test_the_upgrade_keeps_old_chat_files_out_of_the_library(
     old_database: tuple[str, Engine],
 ) -> None:
     database, engine = old_database
-    indexed = _seed_chat_file(engine, "INDEXED")
-    failed = _seed_chat_file(engine, "FAILED")
-    removed = _seed_chat_file(engine, "REMOVED")
+    _seed_chat_file(engine, "INDEXED")
+    _seed_chat_file(engine, "FAILED")
+    _seed_chat_file(engine, "REMOVED")
 
     _upgrade(database, _LIBRARY)
 
@@ -119,14 +119,9 @@ def test_the_upgrade_keeps_old_chat_files_out_of_the_library(
     assert roots == 0
     for row in rows.values():
         assert (row.folder_id, row.root_id, row.name) == (None, None, None)
-    # The indexing beat sends the files with a document, and its pickup
-    # removes the document of a file outside the Library.
-    assert (rows[indexed].index_status, rows[indexed].index_attempts) == (
-        "PENDING",
-        0,
-    )
-    assert (rows[failed].index_status, rows[failed].index_attempts) == ("PENDING", 0)
-    assert (rows[removed].index_status, rows[removed].index_attempts) == (
-        "REMOVED",
-        2,
-    )
+    # The migration changes no index state: the beat removes the documents.
+    assert {(row.index_status, row.index_attempts) for row in rows.values()} == {
+        ("INDEXED", 2),
+        ("FAILED", 2),
+        ("REMOVED", 2),
+    }

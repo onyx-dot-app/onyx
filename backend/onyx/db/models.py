@@ -6013,6 +6013,14 @@ class ChatArtifact(Base):
             "id",
             postgresql_where=text("index_status = 'PENDING'"),
         ),
+        # The chat files whose search document the indexing beat removes.
+        Index(
+            "ix_chat_artifact_chat_file_indexed",
+            "id",
+            postgresql_where=text(
+                "root_id IS NULL AND index_status IN ('INDEXED', 'FAILED')"
+            ),
+        ),
         # Concurrent creates and renames in one folder cannot take one name.
         Index(
             "uq_chat_artifact_folder_name",

@@ -6,12 +6,11 @@ owner and path become nullable, and their foreign keys ON DELETE SET NULL.
 
 The schema changes run in the migration transaction, in with_bounded_lock_wait.
 Then the migration commits and, on an AUTOCOMMIT connection, builds the
-chat_artifact and chat_artifact_version indexes CONCURRENTLY, sends the existing
-chat files back to the chat artifact indexing beat, and validates the new
-constraints. Before the Library, search indexed every chat file; the beat's
-pickup removes the document of a file outside the Library. While the Library
-is on, the beat moves the chat files into their owners' My files and indexes
-them again (library_backfill.py).
+chat_artifact and chat_artifact_version indexes CONCURRENTLY and validates the
+new constraints. It changes no rows: the chat artifact indexing beat removes
+the old search documents of chat files after the app starts, and while the
+Library is on it moves the chat files into their owners' My files
+(library_backfill.py).
 (1) The two tables hold one row per chat file and per saved version: millions
 on the largest deployment. (2) Chat file publishes, uploads, renames and
 restores write them, and a user notices a blocked chat. (3) The migration runs
@@ -19,9 +18,8 @@ once per tenant schema, and a concurrent build waits for the older
 transactions of every schema. A retry after the commit skips the schema
 changes and repeats only the idempotent second part.
 
-When chat_artifact is empty, as in a new tenant schema, there is nothing to
-send to the beat: the indexes are built plainly and the constraints validated in the
-migration transaction. (1) The plain build runs only when chat_artifact has no
+When chat_artifact is empty, as in a new tenant schema, the indexes are built
+plainly and the constraints validated in the migration transaction. (1) The plain build runs only when chat_artifact has no
 rows, so chat_artifact_version (its child) has none either. (2) With no rows,
 the build holds its locks for milliseconds. (3) It does not wait for the
 transactions of other schemas, as a concurrent build does.
@@ -96,8 +94,6 @@ LOCK_TIMEOUT = "60s"
 MAX_ATTEMPTS = 10
 RETRY_DELAY_SEC = 5
 
-# The chat files that one statement sends back to the indexing beat.
-REINDEX_BATCH_SIZE = 1000
 _INDEXES = (
     (
         "uq_chat_artifact_folder_name",
@@ -143,6 +139,12 @@ _INDEXES = (
         "ix_chat_artifact_chat_file_created_at",
         "CREATE INDEX CONCURRENTLY {name} ON {schema}.chat_artifact "
         "(created_at, id) WHERE root_id IS NULL AND user_id IS NOT NULL",
+    ),
+    # The chat files whose search document the indexing beat removes.
+    (
+        "ix_chat_artifact_chat_file_indexed",
+        "CREATE INDEX CONCURRENTLY {name} ON {schema}.chat_artifact (id) "
+        "WHERE root_id IS NULL AND index_status IN ('INDEXED', 'FAILED')",
     ),
 )
 
@@ -510,33 +512,6 @@ def upgrade() -> None:  # noqa: C901
                             MAX_ATTEMPTS,
                         )
                         time.sleep(RETRY_DELAY_SEC)
-
-            # ---- Make each chat file that can have a search document PENDING
-            # with no pickups, in batches by id. The beat sends it, and its
-            # pickup deletes the document of a file outside the Library.
-            last_id = None
-            while True:
-                batch_end = conn.execute(
-                    sa.text(
-                        "SELECT max(id::text)::uuid FROM (SELECT id FROM chat_artifact "
-                        "WHERE (CAST(:last_id AS uuid) IS NULL OR id > :last_id) "
-                        "ORDER BY id LIMIT :batch_size) batch"
-                    ),
-                    {"last_id": last_id, "batch_size": REINDEX_BATCH_SIZE},
-                ).scalar_one()
-                if batch_end is None:
-                    break
-                conn.execute(
-                    sa.text(
-                        "UPDATE chat_artifact SET index_status = 'PENDING', "
-                        "index_attempts = 0 "
-                        "WHERE (CAST(:last_id AS uuid) IS NULL OR id > :last_id) "
-                        "AND id <= :batch_end AND root_id IS NULL "
-                        "AND index_status <> 'REMOVED'"
-                    ),
-                    {"last_id": last_id, "batch_end": batch_end},
-                )
-                last_id = batch_end
 
             # ---- Validate the constraints. Retry a validation that another
             # transaction blocks.
