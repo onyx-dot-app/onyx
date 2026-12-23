@@ -18,12 +18,12 @@ Use the search box and the filters to find Agents. You can filter by owner, by g
 
 From the menu of an Agent, you can:
 
-- **Edit** the Agent.
+- **Edit** the Agent. The Agent's page opens with the editor of its **Overview** tab.
 - **Share** an Agent and set its availability. See [Agent Availability](#agent-availability).
 - **Unlist** or **Relist** an Agent. Unlisted Agents do not appear in **Customize → Agents**, but users who have the link can still use them.
 - **Delete** the Agent.
 
-The editor and the Agent's page stay in the Admin Panel. An admin with the **Manage Agents** permission for the whole organization can edit every Agent, also the Agents of other users. After you save, the Agent's page opens.
+The Agent's page stays in the Admin Panel. Each tab of the page (**Overview**, **Instructions**, **Knowledge**, **Tools** and **Settings**) has an **Edit** button that changes the tab in place, and **Save** changes only the fields of that tab. An admin with the **Manage Agents** permission for the whole organization can edit every Agent, also the Agents of other users.
 
 ### Agent activity
 
@@ -81,21 +81,21 @@ When a user is in more than one group, the most open setting applies. **Required
 
 <Steps>
   <Step title="Name and Prompt your Agent">
-    Open **Customize → Agents** or **Admin Panel > Agents** and click **Add**. Write the Agent's **Instructions** and add **Conversation Starters** to show users example prompts for this Agent.
+    Open **Customize → Agents** or **Admin Panel > Agents** and click **Add**. Enter the Agent's **Name**, **Description** and **Instructions**, then click **Create**. The Agent's page opens. To show users example prompts for this Agent, add **Conversation Starters** on its **Overview** tab.
 
     <img
       className="rounded-image"
       src="/assets/admins/agents/create_agent_1.webp"
-      alt="Onyx Agent Configuration page"
+      alt="The Create Agent page with Name, Description and Instructions"
     />
   </Step>
   <Step title="Attach Knowledge to your Agent">
-    Use the **Knowledge** section to control what the Agent can search.
+    On the **Knowledge** tab, click **Edit** to control what the Agent can search.
 
     <img
       className="rounded-image"
       src="/assets/admins/agents/create_agent_2.webp"
-      alt="Onyx Agent Knowledge configuration"
+      alt="The Knowledge tab of an Agent's page in edit mode"
     />
 
     If knowledge is enabled but nothing is selected, the Agent searches everything the current user can access:
@@ -122,29 +122,27 @@ When a user is in more than one group, the most open setting applies. **Required
     Sharing an Agent does not share its documents. Each user only sees search results they are allowed to see.
   </Step>
   <Step title="Give your Agent Actions">
-    Use **Actions** to let the Agent do work. Turn on the built-in tools that the Agent needs, such as Web Search and Image Generation.
+    On the **Tools** tab, click **Edit** to let the Agent do work. Turn on the built-in tools that the Agent needs, such as Web Search and Image Generation.
 
     Then use **Integrations** to give the Agent the MCP servers and apps from [Plugins](/admins/plugins/overview). Select **Add an integration** and pick an integration. The list shows each integration that you can use. To remove an integration, click its delete icon.
 
-    An Agent gives no access to its integrations. A person who can use the Agent but not one of its integrations chats without that integration. When the Agent is shared, the editor shows a warning on each integration that is not available to the whole organization.
+    An Agent gives no access to its integrations. A person who can use the Agent but not one of its integrations chats without that integration. When the Agent is shared, the **Tools** tab shows a warning on each integration that is not available to the whole organization.
 
     <img
       className="rounded-image"
       src="/assets/admins/agents/agent_actions.webp"
-      alt="Onyx Agent Configuration page"
+      alt="The Tools tab of an Agent's page in edit mode, with the built-in tools and Add an integration"
     />
   </Step>
   <Step title="Agent Configuration (Advanced)">
-    Set who can use the Agent. Make it available to **Anyone in your organization**, or share it with specific users or groups. An Agent that is only shared with you is private.
+    Click **Share** in the header to set who can use the Agent. Make it available to **Anyone in your organization**, or share it with specific users or groups. An Agent that is only shared with you is private.
 
-    Set the **Default Model** for the Agent.
-
-    In **More Info**, you can also set a **Knowledge Cutoff Date**, add **Prompt Reminders**, or **Overwrite System Prompts** to remove the base Onyx system prompt. Turn on **Let Onyx Call This Agent** to let Onyx start the Agent as a subagent. See [Let Onyx Call This Agent](/overview/core_features/agents#let-onyx-call-this-agent).
+    On the **Settings** tab, set the **Default Model** for the Agent and a **Knowledge Cutoff Date**. On the **Instructions** tab, add **Reminders**, or turn on **Overwrite System Prompt** to remove the base Onyx system prompt. On the **Settings** tab, turn on **Let Onyx Call This Agent** to let Onyx start the Agent as a subagent. See [Let Onyx Call This Agent](/overview/core_features/agents#let-onyx-call-this-agent).
 
     <img
       className="rounded-image"
       src="/assets/admins/agents/agent_advanced.webp"
-      alt="Onyx Agent advanced configuration options"
+      alt="The Settings tab of an Agent's page in edit mode, with Default Model, Knowledge Cutoff Date and Let Onyx Call This Agent"
     />
   </Step>
 </Steps>
@@ -170,7 +168,7 @@ The first row of each card, **Default for New Actions**, applies to each action 
 
 In a chat in the **Auto** approval mode, the Auto Approval Model decides each call of an action that asks. When the admin policy is final, an action that asks because of the integration setting or the Agent setting shows an approval card in each mode. See [Approval mode of a chat](/admins/plugins/overview#approval-mode-of-a-chat).
 
-The Agent editor shows why **Allow** is not available: in a note under the first row, in the description of an action that always asks, or in the tooltip of the information icon beside an action that an admin blocked. If an Agent already has **Allow** on a locked action, the editor shows it and you can change it, but the action follows the integration policy.
+The Agent's **Tools** tab shows why **Allow** is not available: in a note under the first row, in the description of an action that always asks, or in the tooltip of the information icon beside an action that an admin blocked. If an Agent already has **Allow** on a locked action, the editor shows it and you can change it, but the action follows the integration policy.
 
 The **Result** column shows the setting that applies to each action, for example **Asks (integration setting)**. Under the table, the card tells you one time how to run the actions that ask with no prompt:
 
