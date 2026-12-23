@@ -6,18 +6,10 @@ import {
 } from "@/chat/streamingModels";
 import { isGroupEndPacket } from "@/chat/timeline/packetHelpers";
 
-export function hasToolError(packets: Packet[]): boolean {
-  return packets.some((p) => p.obj.type === PacketType.ERROR);
-}
-
 // A group is complete once a parent-level SECTION_END or ERROR arrives. Nested calls end with
 // their own SECTION_END and do not count.
 export function isToolComplete(packets: Packet[]): boolean {
   return packets.some(isGroupEndPacket);
-}
-
-export function getToolKey(turn_index: number, tab_index: number): string {
-  return `${turn_index}-${tab_index}`;
 }
 
 export function parseToolKey(key: string): {
