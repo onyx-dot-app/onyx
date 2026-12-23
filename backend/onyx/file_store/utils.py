@@ -6,7 +6,6 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from onyx.configs.app_configs import WEB_DOMAIN
 from onyx.configs.constants import (
     CHAT_SESSION_ID_FILE_METADATA_KEY,
     GENERATED_IMAGE_DISPLAY_NAME,
@@ -447,7 +446,3 @@ def verify_user_files(
 
 def build_frontend_file_url(file_id: str) -> str:
     return f"/api/chat/file/{file_id}"
-
-
-def build_full_frontend_file_url(file_id: str) -> str:
-    return f"{WEB_DOMAIN}/api/chat/file/{file_id}"

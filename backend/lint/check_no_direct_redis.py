@@ -60,7 +60,6 @@ _CLIENT_ACCESSORS = frozenset(
         "get_shared_redis_client",
         "get_shared_redis_replica_client",
         "get_raw_redis_client",
-        "get_raw_redis_replica_client",
         "get_async_redis_connection",
         "redis_pool",
         "RedisPool",

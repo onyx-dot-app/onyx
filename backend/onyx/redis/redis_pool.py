@@ -192,13 +192,6 @@ class RedisPool:
         """
         return redis.Redis(connection_pool=self._pool)
 
-    def get_raw_replica_client(self) -> Redis:
-        """
-        Returns a Redis client with direct access to the replica connection pool,
-        without tenant prefixing.
-        """
-        return redis.Redis(connection_pool=self._replica_pool)
-
     @staticmethod
     def create_pool(
         host: str = REDIS_HOST,
@@ -405,19 +398,6 @@ def get_raw_redis_client() -> Redis:
     Warning: Be careful with this client as it bypasses tenant isolation.
     """
     return redis_pool.get_raw_client()
-
-
-def get_raw_redis_replica_client() -> Redis:
-    """
-    Returns a Redis replica client that doesn't apply tenant prefixing to keys.
-
-    Similar to get_raw_redis_client(), but connects to a read replica when available.
-    Use this for read-heavy operations that need direct Redis access without
-    tenant isolation or key prefixing.
-
-    Warning: Be careful with this client as it bypasses tenant isolation.
-    """
-    return redis_pool.get_raw_replica_client()
 
 
 # Async Redis connections are cached PER EVENT LOOP, not globally. redis-py binds

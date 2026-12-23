@@ -163,14 +163,6 @@ class InMemoryChatFile(BaseModel):
                 "Should not be trying to convert a non-image file to base64"
             )
 
-    def to_file_descriptor(self) -> FileDescriptor:
-        return {
-            "id": str(self.file_id),
-            "type": self.file_type,
-            "name": self.filename,
-            "user_file_id": str(self.file_id) if self.file_id else None,
-        }
-
 
 class StoredFileFacts(BaseModel):
     """What decides the document a stored connector file gives, besides its

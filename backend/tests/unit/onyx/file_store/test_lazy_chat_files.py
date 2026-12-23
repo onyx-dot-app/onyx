@@ -63,20 +63,6 @@ class TestLazyShimContract:
         _ = f.token_count
         assert calls["n"] == 0
 
-    def test_to_file_descriptor_does_not_materialize(self) -> None:
-        calls = {"n": 0}
-        f = ChatLoadedFile.lazy_loaded(
-            file_id="abc",
-            file_type=ChatFileType.PLAIN_TEXT,
-            filename="x.txt",
-            content_text=None,
-            token_count=0,
-            loader=lambda: (calls.__setitem__("n", calls["n"] + 1), b"data")[1],
-        )
-        fd = f.to_file_descriptor()
-        assert fd["id"] == "abc"
-        assert calls["n"] == 0
-
     def test_to_base64_materializes_image(self) -> None:
         calls = {"n": 0}
         f = ChatLoadedFile.lazy_loaded(
