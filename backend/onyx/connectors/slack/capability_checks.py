@@ -1694,7 +1694,8 @@ class _ListedChannel(BaseModel):
 
 
 def _grid_workspaces(slack_client: SlackSourceOperations) -> dict[str, str | None]:
-    """Grid team id to workspace name via ``auth.teams.list``."""
+    """Grid team id to workspace name, for the workspaces that the bot token
+    reaches (``list_token_teams``)."""
     return {
         team["id"]: team.get("name")
         for page in list_token_teams(slack_client)
