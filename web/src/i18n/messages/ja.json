@@ -8157,7 +8157,8 @@
       },
       "toasts": {
         "unexpectedError": "予期しないエラーが発生しました。",
-        "strandedCheckFailed": "この変更で取り残されるユーザーを確認できませんでした。もう一度お試しください。"
+        "strandedCheckFailed": "この変更で取り残されるユーザーを確認できませんでした。もう一度お試しください。",
+        "popupBlocked": "ブラウザーがサインインウィンドウをブロックしました。このサイトのポップアップを許可して、もう一度お試しください。"
       },
       "providerTypes": {
         "googleOauth": {

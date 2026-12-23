@@ -128,6 +128,7 @@
   "GET /admin/sso/provider-redirect-uri-template": "admin",
   "GET /admin/sso/provider-type": "admin",
   "GET /admin/sso/provider/{provider_id}/handoff": "admin",
+  "GET /admin/sso/provider/{provider_id}/sign-in-test": "admin",
   "GET /admin/tracing/providers": "admin",
   "GET /admin/usage-report": "admin",
   "GET /admin/usage-report-jobs": "admin",

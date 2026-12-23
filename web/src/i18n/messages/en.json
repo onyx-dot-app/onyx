@@ -8157,7 +8157,8 @@
       },
       "toasts": {
         "unexpectedError": "Unexpected error occurred.",
-        "strandedCheckFailed": "Could not check which users this change strands. Try again."
+        "strandedCheckFailed": "Could not check which users this change strands. Try again.",
+        "popupBlocked": "The browser blocked the sign-in window. Allow pop-ups for this site and try again."
       },
       "providerTypes": {
         "googleOauth": {

@@ -8157,7 +8157,8 @@
       },
       "toasts": {
         "unexpectedError": "예기치 않은 오류가 발생했습니다.",
-        "strandedCheckFailed": "이 변경으로 로그인하지 못하게 되는 사용자를 확인할 수 없습니다. 다시 시도하세요."
+        "strandedCheckFailed": "이 변경으로 로그인하지 못하게 되는 사용자를 확인할 수 없습니다. 다시 시도하세요.",
+        "popupBlocked": "브라우저가 로그인 창을 차단했습니다. 이 사이트의 팝업을 허용한 후 다시 시도하세요."
       },
       "providerTypes": {
         "googleOauth": {

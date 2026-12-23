@@ -8157,7 +8157,8 @@
       },
       "toasts": {
         "unexpectedError": "发生意外错误。",
-        "strandedCheckFailed": "无法检查此更改会使哪些用户被困。请重试。"
+        "strandedCheckFailed": "无法检查此更改会使哪些用户被困。请重试。",
+        "popupBlocked": "浏览器阻止了登录窗口。请允许此网站的弹出窗口，然后重试。"
       },
       "providerTypes": {
         "googleOauth": {

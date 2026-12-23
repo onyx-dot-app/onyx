@@ -8157,7 +8157,8 @@
       },
       "toasts": {
         "unexpectedError": "Ein unerwarteter Fehler ist aufgetreten.",
-        "strandedCheckFailed": "Es konnte nicht geprüft werden, welche Benutzer diese Änderung aussperrt. Versuchen Sie es erneut."
+        "strandedCheckFailed": "Es konnte nicht geprüft werden, welche Benutzer diese Änderung aussperrt. Versuchen Sie es erneut.",
+        "popupBlocked": "Der Browser hat das Anmeldefenster blockiert. Erlauben Sie Pop-ups für diese Website und versuchen Sie es erneut."
       },
       "providerTypes": {
         "googleOauth": {

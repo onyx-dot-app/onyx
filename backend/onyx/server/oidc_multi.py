@@ -569,7 +569,9 @@ async def _run_sign_in_test(
 ) -> tuple[SignInTestFailure | None, str | None, str]:
     """Do what a login does up to the verified identity, and no more."""
     if error is not None:
-        return SignInTestFailure.DENIED, None, ""
+        # The standard error fields of the provider's redirect.
+        description = request.query_params.get("error_description") or ""
+        return SignInTestFailure.DENIED, None, f"{error} {description}".strip()[:600]
     if code is None:
         return SignInTestFailure.INVALID, None, ""
     state_data = decode_and_validate_oauth_state(
@@ -592,7 +594,14 @@ async def _run_sign_in_test(
             logger.warning(
                 "Sign-in test of %s: code exchange failed: %s", provider_name, e
             )
-            return SignInTestFailure.EXCHANGE, None, ""
+            cause = e.__cause__
+            return (
+                SignInTestFailure.EXCHANGE,
+                None,
+                _provider_error_reason(cause.response)
+                if isinstance(cause, GetAccessTokenError)
+                else "",
+            )
         try:
             _, account_email = await flow.client.get_id_email(token["access_token"])
         except GetIdEmailError as e:

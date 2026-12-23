@@ -1,4 +1,7 @@
-import type { SsoLoginDomainStatus } from "@onyx-ai/shared/api";
+import type {
+  OAuth2AuthorizeResponse,
+  SsoLoginDomainStatus,
+} from "@onyx-ai/shared/api";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { SSOProviderOption, SSOProviderType } from "@/lib/auth/types";
 import { FetchError, parseErrorDetail } from "@/lib/fetcher";
@@ -108,7 +111,7 @@ export async function deleteSSOProvider(providerId: number): Promise<void> {
 export async function startSSOProviderSignInTest(
   providerId: number
 ): Promise<string> {
-  const { authorization_url } = await ssoRequest<{ authorization_url: string }>(
+  const { authorization_url } = await ssoRequest<OAuth2AuthorizeResponse>(
     `${SWR_KEYS.adminSsoProviders}/${providerId}/sign-in-test`,
     "GET"
   );

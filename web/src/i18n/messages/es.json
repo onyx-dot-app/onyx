@@ -8157,7 +8157,8 @@
       },
       "toasts": {
         "unexpectedError": "Ocurrió un error inesperado.",
-        "strandedCheckFailed": "No se pudo comprobar qué usuarios quedan bloqueados con este cambio. Inténtalo de nuevo."
+        "strandedCheckFailed": "No se pudo comprobar qué usuarios quedan bloqueados con este cambio. Inténtalo de nuevo.",
+        "popupBlocked": "El navegador bloqueó la ventana de inicio de sesión. Permite las ventanas emergentes para este sitio e inténtalo de nuevo."
       },
       "providerTypes": {
         "googleOauth": {
