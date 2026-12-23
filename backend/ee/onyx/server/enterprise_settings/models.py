@@ -123,9 +123,6 @@ class EnterpriseSettings(ThemeColors):
             )
         return v
 
-    def check_validity(self) -> None:
-        return
-
 
 class AnalyticsScriptUpload(BaseModel):
     script: str

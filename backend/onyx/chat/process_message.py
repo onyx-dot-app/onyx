@@ -221,7 +221,6 @@ from onyx.utils.timing import log_function_time, log_generator_function_time
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
-ERROR_TYPE_CANCELLED = "cancelled"
 USER_INPUT_PENDING = (
     "Answer the pending requests or questions before you send a message"
 )
