@@ -113,6 +113,7 @@ from onyx.db.approval_request import (
     has_pending_approval_requests,
     record_approval_decision__no_commit,
 )
+from onyx.db.browser_sites import allow_browser_site__no_commit
 from onyx.db.chat import (
     add_chat_session__no_commit,
     add_chats_to_session_from_slack_thread,
@@ -215,8 +216,8 @@ from onyx.file_store.serving import (
 )
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 from onyx.integrations.actions import resolve_action_names
-from onyx.integrations.models import ApprovalMode
-from onyx.integrations.policy import action_always_asks
+from onyx.integrations.models import SANDBOX_SITE_ACTION_PREFIX, ApprovalMode
+from onyx.integrations.policy import action_always_asks, can_approve_always
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.factory import (
     get_llm_for_persona,
@@ -2596,6 +2597,13 @@ def _chat_choice(
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT, "A tool call has no command to approve for"
         )
+    if choice == ApprovalChoice.APPROVE_ALWAYS and not can_approve_always(
+        approval.builtin_action, approval.reason
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Only a sandbox browser site can be always allowed",
+        )
     # An action that asks each time, or a call a plugin hook asked about,
     # takes a chat approval as a single one.
     if choice == ApprovalChoice.APPROVE_SESSION and (
@@ -2666,6 +2674,17 @@ def decide_approval(
     decision, decided_via = saved_answer_or_conflict(
         choice, approval.decision, approval.decided_via
     )
+    if (
+        choice == ApprovalChoice.APPROVE_ALWAYS
+        and decision == ApprovalDecision.APPROVED
+        and approval.builtin_action is not None
+    ):
+        allow_browser_site__no_commit(
+            db_session,
+            approval.chat_session_id,
+            user.id,
+            approval.builtin_action.removeprefix(SANDBOX_SITE_ACTION_PREFIX),
+        )
     return ApprovalDecisionResponse(
         approval_id=approval_id,
         decision=decision,

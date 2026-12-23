@@ -58,6 +58,7 @@ function ToolApprovalCard({ request, model }: ToolApprovalCardProps) {
             request.can_approve_for_command === true ||
             request.can_approve_for_chat !== false
           }
+          canApproveAlways={request.can_approve_always === true}
           onDecide={decide}
         />
       )}

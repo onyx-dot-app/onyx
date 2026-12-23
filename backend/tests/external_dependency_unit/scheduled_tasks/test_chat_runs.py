@@ -44,6 +44,10 @@ from onyx.configs.constants import (
     OnyxCeleryTask,
 )
 from onyx.configs.sandbox_configs import SCHEDULED_RUN_QUEUE_RESIDENCY_SECONDS
+from onyx.db.browser_sites import (
+    allow_browser_site__no_commit,
+    get_browser_allowed_sites,
+)
 from onyx.db.chat import (
     create_chat_session,
     delete_chat_session,
@@ -990,6 +994,35 @@ def test_a_run_lets_the_auto_approve_model_decide_a_task_ask(
         )[send_report]
         is EffectivePolicy.AUTO
     )
+
+
+def test_an_always_allowed_site_goes_to_the_automation_in_its_run_chat(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    """In the chat of an automation run, "always allow" adds the site to the
+    automation; elsewhere to the user. A run's chat uses both lists."""
+    task = _task(db_session, owner)
+    run, _ = _run_with_response(db_session, task, RunStatus.RUNNING)
+    assert run.chat_session_id is not None
+    chat = create_chat_session(
+        db_session, description="chat", user_id=owner.id, persona_id=DEFAULT_PERSONA_ID
+    )
+
+    allow_browser_site__no_commit(
+        db_session, run.chat_session_id, owner.id, "https://a.example"
+    )
+    allow_browser_site__no_commit(db_session, chat.id, owner.id, "https://b.example")
+    db_session.commit()
+
+    assert get_browser_allowed_sites(db_session, run.chat_session_id) == {
+        "https://a.example",
+        "https://b.example",
+    }
+    assert get_browser_allowed_sites(db_session, chat.id) == {"https://b.example"}
+    db_session.refresh(task)
+    assert task.browser_allowed_sites == ["https://a.example"]
 
 
 def test_a_run_over_budget_fails_before_its_chat(

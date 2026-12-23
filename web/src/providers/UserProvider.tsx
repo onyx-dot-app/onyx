@@ -29,6 +29,7 @@ import { AuthTypeMetadata } from "@/lib/auth/types";
 import { updateUserPersonalization as persistPersonalization } from "@/lib/users/svc";
 import { useTheme } from "next-themes";
 import { isSupportedLocale, type Locale } from "@/i18n/config";
+import type { BrowserAllowedSitesRequest } from "@onyx-ai/shared/api";
 
 const EMPTY_PERMISSIONS: string[] = [];
 
@@ -47,7 +48,8 @@ interface VoiceSettingsRequestBody {
 
 type PreferenceRequestBody =
   | Partial<UserPreferences>
-  | VoiceSettingsRequestBody;
+  | VoiceSettingsRequestBody
+  | BrowserAllowedSitesRequest;
 
 /** Only "resolved" lets a null user mean signed out. "unavailable" means /api/me keeps failing for a possibly valid session. */
 export type UserResolution = "loading" | "unavailable" | "resolved";
@@ -69,14 +71,15 @@ export interface UserContextType {
   authTypeMetadata: AuthTypeMetadata | undefined;
   /**
    * Saves a preference change: applies `patch` to the cached user at once,
-   * sends it to `endpoint` as a PATCH with `body` (the patch by default), and
-   * on failure restores the cached user and shows an error toast. Resolves to
-   * whether the save succeeded.
+   * sends it to `endpoint` with `method` (PATCH by default) and `body` (the
+   * patch by default), and on failure restores the cached user and shows an
+   * error toast. Resolves to whether the save succeeded.
    */
   updatePreferences: (
     patch: Partial<UserPreferences>,
     endpoint: string,
-    body?: PreferenceRequestBody
+    body?: PreferenceRequestBody,
+    method?: "PATCH" | "PUT"
   ) => Promise<boolean>;
   /** Saves only the given personalization fields; rejects on failure. */
   updateUserPersonalization: (
@@ -244,7 +247,8 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     async (
       patch: Partial<UserPreferences>,
       endpoint: string,
-      body: PreferenceRequestBody = patch
+      body: PreferenceRequestBody = patch,
+      method: "PATCH" | "PUT" = "PATCH"
     ): Promise<boolean> => {
       if (!fetchedUser) return false;
       // One queue per preference: a query string that carries the value
@@ -265,7 +269,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
             )
               .then(() =>
                 fetch(endpoint, {
-                  method: "PATCH",
+                  method,
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify(body),
                   // A save that hangs fails, so the later ones still go out
@@ -275,7 +279,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
               .then((response) => {
                 if (!response.ok) {
                   throw new Error(
-                    `PATCH ${endpoint} failed: ${response.status}`
+                    `${method} ${endpoint} failed: ${response.status}`
                   );
                 }
               });

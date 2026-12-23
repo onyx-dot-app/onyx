@@ -136,6 +136,8 @@ export interface ScheduledTaskDetail {
   last_run: ScheduledRunSummary | null;
   integration_problems: TaskIntegrationProblem[];
   integrations: TaskIntegrationLink[];
+  /** Sandbox browser sites that the task's runs use without asking. */
+  browser_allowed_sites: string[];
   created_at: string;
   updated_at: string;
 }
@@ -164,6 +166,7 @@ export interface ScheduledTaskPatchBody {
   timezone?: string;
   status?: Exclude<ScheduledTaskStatus, "COMPLETED">;
   integrations?: TaskIntegrationLink[];
+  browser_allowed_sites?: string[];
 }
 
 export interface ScheduledTaskListResponse {

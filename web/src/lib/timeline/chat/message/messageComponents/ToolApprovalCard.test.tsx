@@ -414,6 +414,25 @@ describe("Decision outcomes", () => {
     );
   });
 
+  it("posts approve_always for a site that the user always allows", async () => {
+    const fetchMock = respond(200, decided("APPROVED"));
+    render(
+      <ToolApprovalCard request={{ ...request, can_approve_always: true }} />
+    );
+
+    await setupUser().click(
+      screen.getByRole("button", { name: copy.approveAlways.tooltip })
+    );
+
+    await waitFor(() => expectLocalStatus("approved"));
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/chat/approvals/approval-1/decision",
+      expect.objectContaining({
+        body: JSON.stringify({ decision: "approve_always" }),
+      })
+    );
+  });
+
   it("shows a disabled tool when the policy rejects the approval", async () => {
     respond(200, decided("REJECTED", "POLICY"));
     render(<Harness />);

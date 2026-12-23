@@ -179,6 +179,34 @@ describe("pending", () => {
     ]);
   });
 
+  it("offers Always Allow for a site, before Approve once", async () => {
+    const { onDecide } = renderCard({
+      canApproveAlways: true,
+      canApproveForSession: false,
+    });
+
+    const buttons = screen
+      .getAllByRole("button")
+      .filter((button) => !button.hasAttribute("aria-expanded"))
+      .map((button) => button.textContent);
+    expect(buttons).toEqual([
+      copy.reject.button,
+      copy.approveAlways.button,
+      copy.approveOnce.button,
+    ]);
+    await setupUser().click(
+      screen.getByRole("button", { name: copy.approveAlways.tooltip })
+    );
+    expect(onDecide).toHaveBeenCalledWith("approve_always");
+  });
+
+  it("offers no Always Allow by default", () => {
+    renderCard();
+    expect(
+      screen.queryByText(copy.approveAlways.button)
+    ).not.toBeInTheDocument();
+  });
+
   it("names who asks in its one title line", () => {
     const { rerender, onDecide } = renderCard();
     expect(

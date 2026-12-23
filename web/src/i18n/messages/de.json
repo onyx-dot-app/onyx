@@ -14060,7 +14060,11 @@
         "inputLabel": "Dateien für die Seite",
         "error": "Die Dateien konnten nicht hochgeladen werden. Versuchen Sie es erneut."
       },
-      "answerError": "Die Antwort an die Seite ist fehlgeschlagen. Versuchen Sie es erneut."
+      "answerError": "Die Antwort an die Seite ist fehlgeschlagen. Versuchen Sie es erneut.",
+      "allowedSites": {
+        "placeholder": "Website eingeben, z. B. mail.example, und Enter drücken",
+        "invalid": "Geben Sie eine Webadresse ein, z. B. mail.example."
+      }
     },
     "browserSwitch": {
       "chromeTitle": "{requester} möchte dein Chrome verwenden",
@@ -14879,7 +14883,11 @@
       "submitError": "Ihre Entscheidung konnte nicht gesendet werden. Versuchen Sie es erneut.",
       "actionWithDescription": "{action}: {description}",
       "title": "{requester} möchte {headline} ausführen",
-      "defaultRequester": "Onyx"
+      "defaultRequester": "Onyx",
+      "approveAlways": {
+        "button": "Immer erlauben",
+        "tooltip": "Diese Website ohne erneute Nachfrage verwenden. Im Chat einer Automatisierung verwendet sie nur diese Automatisierung."
+      }
     },
     "noModels": {
       "admin": "{kind, select, language {Keine Sprach-Modelle gefunden.} router {Keine Router-Modelle gefunden.} chat {Keine Chat-Modelle gefunden.} decision {Keine Entscheidungsmodelle gefunden.} image {Keine Bild-Modelle gefunden.} voice {Keine Sprach-Modelle gefunden.} other {Keine Sprach-Modelle gefunden.}} Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
@@ -15805,6 +15813,10 @@
         "description": "Wählen Sie, was Enter und die Senden-Taste während einer Antwort tun. Strg/Cmd+Enter reiht immer eine Folgenachricht ein.",
         "afterStep": "Nach dem aktuellen Schritt",
         "interrupt": "Aktuelle Arbeit unterbrechen"
+      },
+      "browserAllowedSites": {
+        "title": "Immer erlaubte Websites",
+        "description": "Websites, die der Sandbox-Browser ohne Rückfrage verwendet. Fügen Sie hier eine Website hinzu oder wählen Sie auf einer Genehmigungskarte „Immer erlauben“."
       }
     },
     "connectors": {
@@ -17982,6 +17994,10 @@
           "readOnly": "Der Editor kann diesen Zeitplan nicht anzeigen. Beim Speichern bleibt er erhalten.",
           "completed": "Diese Automatisierung ist abgeschlossen. Ihr Zeitplan hat keine weiteren Ausführungen.",
           "nextRuns": "Nächste Ausführungen in {timeZone}: {runs}"
+        },
+        "browserSites": {
+          "label": "Browser-Websites",
+          "description": "Websites, die der Sandbox-Browser in den Ausführungen dieser Automatisierung ohne Rückfrage verwendet."
         }
       },
       "detailsTitle": "Details"

@@ -23,6 +23,7 @@ it("renders the workspace automation schedule without recalculating it in the br
     next_runs: ["2026-11-02T09:00:00Z"],
     pending_dispatch_at: "2026-11-02T09:00:00Z",
     integration_problems: [],
+    browser_allowed_sites: [],
     integrations: [],
     unviewed_run_count: 0,
     last_run: null,

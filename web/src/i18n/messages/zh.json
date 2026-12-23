@@ -14060,7 +14060,11 @@
         "inputLabel": "页面文件",
         "error": "无法上传文件。请重试。"
       },
-      "answerError": "无法响应该页面。请重试。"
+      "answerError": "无法响应该页面。请重试。",
+      "allowedSites": {
+        "placeholder": "输入网站（例如 mail.example）并按 Enter 键",
+        "invalid": "请输入网址，例如 mail.example。"
+      }
     },
     "browserSwitch": {
       "chromeTitle": "{requester} 想使用你的 Chrome",
@@ -14879,7 +14883,11 @@
       "submitError": "无法提交你的决定。请重试。",
       "actionWithDescription": "{action}：{description}",
       "title": "{requester} 想要运行 {headline}",
-      "defaultRequester": "Onyx"
+      "defaultRequester": "Onyx",
+      "approveAlways": {
+        "button": "始终允许",
+        "tooltip": "以后使用此网站时不再询问。在自动化的聊天中，只有该自动化使用它。"
+      }
     },
     "noModels": {
       "admin": "{kind, select, language {未找到语言模型。} router {未找到路由模型。} chat {未找到聊天模型。} decision {未找到决策模型。} image {未找到图像模型。} voice {未找到语音模型。} other {未找到语言模型。}}请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
@@ -15805,6 +15813,10 @@
         "description": "选择在回答过程中按 Enter 键和发送按钮的行为。Ctrl/Cmd+Enter 始终将后续消息加入队列。",
         "afterStep": "当前步骤完成后",
         "interrupt": "中断当前工作"
+      },
+      "browserAllowedSites": {
+        "title": "始终允许的网站",
+        "description": "沙盒浏览器无需询问即可使用的网站。在此添加网站，或在审批卡片上选择“始终允许”。"
       }
     },
     "connectors": {
@@ -17982,6 +17994,10 @@
           "readOnly": "编辑器无法显示此计划。保存时会保留该计划。",
           "completed": "此自动化已完成。其计划没有更多运行。",
           "nextRuns": "后续运行（{timeZone}）：{runs}"
+        },
+        "browserSites": {
+          "label": "浏览器网站",
+          "description": "沙盒浏览器在此自动化运行中无需询问即可使用的网站。"
         }
       },
       "detailsTitle": "详细信息"

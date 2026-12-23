@@ -55,6 +55,7 @@ function task(status: ScheduledTaskDetail["status"]): ScheduledTaskDetail {
     last_run: null,
     integrations: [],
     integration_problems: [],
+    browser_allowed_sites: [],
     human_readable_schedule: "Once on Jan 5, 2026 at 9:00 AM",
     created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-01T00:00:00Z",

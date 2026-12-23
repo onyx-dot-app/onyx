@@ -283,6 +283,7 @@ def automation_views(
                     for issue in task.problems
                     if issue.integration_id is not None
                 ],
+                browser_allowed_sites=[],
             )
         )
     return result

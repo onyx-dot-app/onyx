@@ -14060,7 +14060,11 @@
         "inputLabel": "ページに渡すファイル",
         "error": "ファイルをアップロードできませんでした。もう一度お試しください。"
       },
-      "answerError": "ページに応答できませんでした。もう一度お試しください。"
+      "answerError": "ページに応答できませんでした。もう一度お試しください。",
+      "allowedSites": {
+        "placeholder": "mail.example などのサイトを入力して Enter キーを押します",
+        "invalid": "mail.example などのウェブアドレスを入力してください。"
+      }
     },
     "browserSwitch": {
       "chromeTitle": "{requester} があなたの Chrome の使用を求めています",
@@ -14879,7 +14883,11 @@
       "submitError": "決定を送信できませんでした。もう一度お試しください。",
       "actionWithDescription": "{action}: {description}",
       "title": "{requester} が {headline} を実行しようとしています",
-      "defaultRequester": "Onyx"
+      "defaultRequester": "Onyx",
+      "approveAlways": {
+        "button": "常に許可",
+        "tooltip": "今後確認せずにこのサイトを使用します。オートメーションのチャットでは、そのオートメーションだけが使用します。"
+      }
     },
     "noModels": {
       "admin": "{kind, select, language {言語モデルが見つかりません。} router {ルーターモデルが見つかりません。} chat {チャットモデルが見つかりません。} decision {判定モデルが見つかりません。} image {画像モデルが見つかりません。} voice {音声モデルが見つかりません。} other {言語モデルが見つかりません。}}続行する前に、[AI プロバイダー]({url}) ページで設定してください。",
@@ -15805,6 +15813,10 @@
         "description": "応答中のEnterキーと送信ボタンの動作を選択します。Ctrl/Cmd+Enterは常に次のメッセージをキューに追加します。",
         "afterStep": "現在のステップの後",
         "interrupt": "現在の処理を中断"
+      },
+      "browserAllowedSites": {
+        "title": "常に許可するサイト",
+        "description": "サンドボックスブラウザが確認なしで使用するサイトです。ここでサイトを追加するか、承認カードで［常に許可］を選択します。"
       }
     },
     "connectors": {
@@ -17982,6 +17994,10 @@
           "readOnly": "エディターではこのスケジュールを表示できません。保存してもスケジュールは変わりません。",
           "completed": "このオートメーションは完了しました。スケジュールにこれ以上の実行はありません。",
           "nextRuns": "次回の実行（{timeZone}）: {runs}"
+        },
+        "browserSites": {
+          "label": "ブラウザーのサイト",
+          "description": "このオートメーションの実行で、サンドボックスブラウザが確認なしで使用するサイトです。"
         }
       },
       "detailsTitle": "詳細"

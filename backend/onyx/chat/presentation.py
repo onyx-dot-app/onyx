@@ -67,7 +67,7 @@ from onyx.chat.tool_results import (
 )
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
 from onyx.db.enums import ApprovalDecidedVia
-from onyx.integrations.policy import always_asks
+from onyx.integrations.policy import always_asks, can_approve_always
 from onyx.llm.models import AssistantMessage, ToolCall, ToolResultMessage, UserMessage
 from onyx.prompts.connector_tools import CONNECTED_NOTICE
 from onyx.server.query_and_chat.placement import Placement
@@ -786,6 +786,9 @@ def replay_response(
                             and (key := approval.builtin_action or approval.action_key)
                             is not None
                             and not always_asks(approval.integration_kind, key),
+                            can_approve_always=can_approve_always(
+                                approval.builtin_action, approval.reason
+                            ),
                             agent_name=approval.agent_name,
                             app_name=approval.app_name,
                             reason=approval.reason,

@@ -31,6 +31,8 @@ OTHER_REQUEST_ACTION_KEY = "unspecified"
 BUILTIN_ACTION_PREFIX = "onyx:"
 SCHEDULED_TASK_CREATE_ACTION = f"{BUILTIN_ACTION_PREFIX}scheduled_tasks.create"
 SCHEDULED_TASK_RESUME_ACTION = f"{BUILTIN_ACTION_PREFIX}scheduled_tasks.resume"
+# One site of the sandbox browser, such as `onyx:browser.site:https://a.example`.
+SANDBOX_SITE_ACTION_PREFIX = f"{BUILTIN_ACTION_PREFIX}browser.site:"
 ALWAYS_ASK_BUILTIN_ACTIONS = frozenset(
     {SCHEDULED_TASK_CREATE_ACTION, SCHEDULED_TASK_RESUME_ACTION}
 )

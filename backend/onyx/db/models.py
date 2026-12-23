@@ -772,6 +772,10 @@ class UserPreferences(Base):
         default=DefaultBrowser.SANDBOX,
         server_default=DefaultBrowser.SANDBOX.value,
     )
+    # The origins that the sandbox browser uses without asking, in each chat.
+    browser_allowed_sites: Mapped[list[str]] = mapped_column(
+        postgresql.ARRAY(String), nullable=False, default=[], server_default="{}"
+    )
     interface_font: Mapped[InterfaceFont] = mapped_column(
         Enum(
             InterfaceFont,
@@ -9462,6 +9466,11 @@ class ScheduledTask(Base):
     )
     deleted: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    # The origins that the sandbox browser uses without asking in the task's
+    # runs, besides the owner's own list.
+    browser_allowed_sites: Mapped[list[str]] = mapped_column(
+        postgresql.ARRAY(String), nullable=False, default=list, server_default="{}"
     )
 
     created_at: Mapped[datetime.datetime] = mapped_column(

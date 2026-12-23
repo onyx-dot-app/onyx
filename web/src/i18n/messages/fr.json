@@ -14060,7 +14060,11 @@
         "inputLabel": "Fichiers pour la page",
         "error": "Impossible de téléverser les fichiers. Réessayez."
       },
-      "answerError": "Impossible de répondre à la page. Réessayez."
+      "answerError": "Impossible de répondre à la page. Réessayez.",
+      "allowedSites": {
+        "placeholder": "Saisissez un site, par exemple mail.example, puis appuyez sur Entrée",
+        "invalid": "Saisissez une adresse web, par exemple mail.example."
+      }
     },
     "browserSwitch": {
       "chromeTitle": "{requester} souhaite utiliser votre Chrome",
@@ -14879,7 +14883,11 @@
       "submitError": "Impossible d'envoyer votre décision. Réessayez.",
       "actionWithDescription": "{action} : {description}",
       "title": "{requester} veut exécuter {headline}",
-      "defaultRequester": "Onyx"
+      "defaultRequester": "Onyx",
+      "approveAlways": {
+        "button": "Toujours autoriser",
+        "tooltip": "Utiliser ce site sans redemander. Dans le chat d'une automatisation, seule cette automatisation l'utilise."
+      }
     },
     "noModels": {
       "admin": "{kind, select, language {Aucun modèle de langage trouvé.} router {Aucun modèle de routage trouvé.} chat {Aucun modèle de chat trouvé.} decision {Aucun modèle de décision trouvé.} image {Aucun modèle d'image trouvé.} voice {Aucun modèle vocal trouvé.} other {Aucun modèle de langage trouvé.}} Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer.",
@@ -15805,6 +15813,10 @@
         "description": "Choisissez l’action d’Entrée et du bouton d’envoi pendant une réponse. Ctrl/Cmd+Entrée met toujours le message en attente.",
         "afterStep": "Après l’étape en cours",
         "interrupt": "Interrompre le travail en cours"
+      },
+      "browserAllowedSites": {
+        "title": "Sites toujours autorisés",
+        "description": "Sites que le navigateur du bac à sable utilise sans vous demander. Ajoutez un site ici ou sélectionnez Toujours autoriser sur une carte d’approbation."
       }
     },
     "connectors": {
@@ -17982,6 +17994,10 @@
           "readOnly": "L'éditeur ne peut pas afficher cette planification. L'enregistrement la conserve.",
           "completed": "Cette automatisation est terminée. Sa planification ne prévoit plus d'exécution.",
           "nextRuns": "Prochaines exécutions ({timeZone}) : {runs}"
+        },
+        "browserSites": {
+          "label": "Sites du navigateur",
+          "description": "Sites que le navigateur du bac à sable utilise sans demander lors des exécutions de cette automatisation."
         }
       },
       "detailsTitle": "Détails"

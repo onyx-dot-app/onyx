@@ -397,7 +397,11 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         refs, so page.ts:findTarget takes a page snapshot
                                         after it) and one grant read;
                                         the scope is `auto` in an Auto chat
-                                        (ChatTurnSetup.chat_auto),
+                                        (ChatTurnSetup.chat_auto). The allowed sites also
+                                        include the user's list and, in a run's chat, the
+                                        automation's list (db/browser_sites.py), so a listed
+                                        site asks neither the user nor the model;
+                                        `approve_always` on the card adds to one of them,
                                         and keeps the sites that the call may use in the
                                         cache for that tool call only (once: that call
                                         only), keyed by chat, run ID, call ID and call

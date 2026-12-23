@@ -14060,7 +14060,11 @@
         "inputLabel": "Archivos para la página",
         "error": "No se pudieron subir los archivos. Inténtalo de nuevo."
       },
-      "answerError": "No se pudo responder a la página. Inténtalo de nuevo."
+      "answerError": "No se pudo responder a la página. Inténtalo de nuevo.",
+      "allowedSites": {
+        "placeholder": "Escribe un sitio, como mail.example, y pulsa Intro",
+        "invalid": "Escribe una dirección web, como mail.example."
+      }
     },
     "browserSwitch": {
       "chromeTitle": "{requester} quiere usar tu Chrome",
@@ -14879,7 +14883,11 @@
       "submitError": "No se pudo enviar tu decisión. Inténtalo de nuevo.",
       "actionWithDescription": "{action}: {description}",
       "title": "{requester} quiere ejecutar {headline}",
-      "defaultRequester": "Onyx"
+      "defaultRequester": "Onyx",
+      "approveAlways": {
+        "button": "Permitir siempre",
+        "tooltip": "Usar este sitio sin volver a preguntar. En el chat de una automatización, solo esa automatización lo usa."
+      }
     },
     "noModels": {
       "admin": "{kind, select, language {No se encontraron modelos de lenguaje.} router {No se encontraron modelos de enrutamiento.} chat {No se encontraron modelos de chat.} decision {No se encontraron modelos de decisión.} image {No se encontraron modelos de imagen.} voice {No se encontraron modelos de voz.} other {No se encontraron modelos de lenguaje.}} Configura uno en la página [Proveedores de IA]({url}) antes de continuar.",
@@ -15805,6 +15813,10 @@
         "description": "Elige qué hacen Enter y el botón de envío durante una respuesta. Ctrl/Cmd+Enter siempre pone el mensaje en cola.",
         "afterStep": "Después del paso actual",
         "interrupt": "Interrumpir el trabajo actual"
+      },
+      "browserAllowedSites": {
+        "title": "Sitios siempre permitidos",
+        "description": "Sitios que el navegador del sandbox usa sin preguntarte. Añade un sitio aquí o selecciona Permitir siempre en una tarjeta de aprobación."
       }
     },
     "connectors": {
@@ -17982,6 +17994,10 @@
           "readOnly": "El editor no puede mostrar esta programación. Al guardar, se conserva.",
           "completed": "Esta automatización está completada. Su programación no tiene más ejecuciones.",
           "nextRuns": "Próximas ejecuciones en {timeZone}: {runs}"
+        },
+        "browserSites": {
+          "label": "Sitios del navegador",
+          "description": "Sitios que el navegador del sandbox usa sin preguntar en las ejecuciones de esta automatización."
         }
       },
       "detailsTitle": "Detalles"

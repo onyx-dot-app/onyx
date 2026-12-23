@@ -112,6 +112,7 @@ class UserPreferenceValues(TypedDict, total=False):
     theme_contrast: int | None
     default_app_mode: DefaultAppMode
     default_browser: DefaultBrowser
+    browser_allowed_sites: list[str]
     interface_font: InterfaceFont
     response_font: ResponseFont
     motion: MotionPreference

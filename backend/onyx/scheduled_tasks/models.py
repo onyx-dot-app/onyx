@@ -88,6 +88,8 @@ class TaskUpdate(BaseModel):
     timezone: str | None = None
     status: RequestedTaskStatus | None = None
     integrations: list[IntegrationLinkConfiguration] | None = None
+    # Origins (browser_sites.browser_site_origins).
+    browser_allowed_sites: list[str] | None = None
 
 
 class RunSummary(BaseModel):
@@ -163,6 +165,9 @@ class ScheduledTaskDetail(_ScheduledTaskBase):
     # The integrations of the task that a run cannot use now, for the editor.
     integration_problems: list[TaskIntegrationProblem]
     integrations: list[IntegrationLinkConfiguration]
+    # The sites that the sandbox browser uses without asking in the task's
+    # runs, besides the owner's own list.
+    browser_allowed_sites: list[str]
 
 
 class SchedulePreview(BaseModel):
