@@ -527,35 +527,54 @@ class CCPairManager:
             time.sleep(1)
 
     @staticmethod
+    def _start_sync(
+        path: str,
+        cc_pair: DATestCCPair,
+        user_performing_action: DATestUser,
+        timeout: float,
+    ) -> None:
+        """Start a sync. A pair runs one sync of a kind at a time, so a 409 means
+        that an earlier one still runs. That one can have read the source before
+        the change under test, and it stamps its start time, so waiting for a sync
+        newer than the change would wait for the next beat. Ask again until the
+        earlier one ends."""
+        start = time.monotonic()
+        while True:
+            response = client.post(
+                url=f"{API_SERVER_URL}/manage/admin/cc-pair/{cc_pair.id}/{path}",
+                headers=user_performing_action.headers,
+            )
+            if response.status_code != 409:
+                response.raise_for_status()
+                return
+            if time.monotonic() - start > timeout:
+                raise TimeoutError(
+                    f"{path} could not start within {timeout} seconds: {response.text}"
+                )
+            time.sleep(1)
+
+    @staticmethod
     def sync(
         cc_pair: DATestCCPair,
         user_performing_action: DATestUser,
+        timeout: float = MAX_DELAY,
     ) -> None:
-        """This function triggers a permission sync.
-        Naming / intent of this function probably could use improvement, but currently it's letting
-        409 Conflict pass through since if it's running that's what we were trying to do anyway.
-        """
-        result = client.post(
-            url=f"{API_SERVER_URL}/manage/admin/cc-pair/{cc_pair.id}/sync-permissions",
-            headers=user_performing_action.headers,
+        """Start a permission sync and a group sync that both begin after this
+        call. `timeout` limits the wait for an earlier sync to end."""
+        CCPairManager._start_sync(
+            "sync-permissions", cc_pair, user_performing_action, timeout
         )
-        if result.status_code != 409:
-            result.raise_for_status()
-
-        CCPairManager.sync_groups(cc_pair, user_performing_action)
-        time.sleep(2)
+        CCPairManager.sync_groups(cc_pair, user_performing_action, timeout)
 
     @staticmethod
     def sync_groups(
         cc_pair: DATestCCPair,
         user_performing_action: DATestUser,
+        timeout: float = MAX_DELAY,
     ) -> None:
-        group_sync_result = client.post(
-            url=f"{API_SERVER_URL}/manage/admin/cc-pair/{cc_pair.id}/sync-groups",
-            headers=user_performing_action.headers,
+        CCPairManager._start_sync(
+            "sync-groups", cc_pair, user_performing_action, timeout
         )
-        if group_sync_result.status_code != 409:
-            group_sync_result.raise_for_status()
 
     @staticmethod
     def get_doc_sync_task(

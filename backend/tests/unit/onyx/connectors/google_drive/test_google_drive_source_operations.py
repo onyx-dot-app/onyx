@@ -1293,3 +1293,18 @@ def test_a_refusal_that_outlasts_the_retries_stays_an_error() -> None:
     assert isinstance(error, GoogleDriveHttpError) and error.rate_limited
     # 3 tries in this test's retry policy.
     assert len(refusals) == 2
+
+
+def test_the_admin_lookup_retries_a_server_error() -> None:
+    gateway = _gateway()
+    lookup = mock.Mock()
+    lookup.execute.side_effect = [_http_error(503), {"isAdmin": True}]
+    directory = mock.Mock()
+    directory.users.return_value.get.return_value = lookup
+
+    with (
+        _patch_creds(mock.Mock(spec=OAuthCredentials)),
+        mock.patch.object(gateway, "_directory", return_value=directory),
+    ):
+        assert gateway.get_admin_user().is_admin
+    assert lookup.execute.call_count == 2

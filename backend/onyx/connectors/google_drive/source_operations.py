@@ -1553,11 +1553,12 @@ class GoogleDriveSourceOperations(SourceOperations):
     def get_admin_user(self) -> GoogleDirectoryUser:
         """The primary admin's directory entry. Fails when the primary admin
         cannot use the Workspace directory API."""
-        user = _LimitedRequest(
+        request = _LimitedRequest(
             self._directory().users().get(userKey=self._auth().primary_admin_email),
             None,
             _ADMIN_API,
-        ).execute()
+        )
+        user = _retry_transient_drive_call(request.execute)()
         return GoogleDirectoryUser(
             is_admin=bool(user.get("isAdmin", False)),
             is_delegated_admin=bool(user.get("isDelegatedAdmin", False)),

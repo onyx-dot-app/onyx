@@ -1307,6 +1307,24 @@ class TestDownloadRedirects:
         assert client.download_transcript_vtt(_ZOOM_DOWNLOAD_URL) == "WEBVTT\n"
         assert safe_get.call_args.args[0] == "https://zoom.us/rec/other.vtt"
 
+    @patch("onyx.connectors.zoom.client.ssrf_safe_get")
+    @patch("onyx.connectors.zoom.client.validate_outbound_http_url")
+    def test_a_server_error_from_the_storage_host_is_sent_again(
+        self,
+        ssrf: MagicMock,  # noqa: ARG002
+        safe_get: MagicMock,
+    ) -> None:
+        safe_get.side_effect = [_response(503), _response(200, text="WEBVTT\n")]
+        client = _client()
+        client._session = MagicMock()
+        client._session.get.return_value = _response(
+            302, location="https://cdn.example.com/t.vtt"
+        )
+
+        with patch("onyx.connectors.zoom.rate_limit.time.sleep"):
+            assert client.download_transcript_vtt(_ZOOM_DOWNLOAD_URL) == "WEBVTT\n"
+        assert safe_get.call_count == 2
+
 
 # Read from a live recording on "Only people with access". Note
 # share_recording still says "publicly"; the passcode is what the model drops.

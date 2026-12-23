@@ -147,9 +147,7 @@ def _sync(
     `changed_at` is taken before the step's first Drive change. A doc sync
     stamps its start time, so one stamped after `changed_at` saw every change.
     A sync that applies a change before the step ends also stamps the doc after
-    `changed_at`. The beat may start a sync right after indexing; the sync
-    request then finds it open and starts no other, so waiting for a sync newer
-    than the request would wait for the next beat."""
+    `changed_at`."""
     CCPairManager.sync(cc_pair=env.cc_pair, user_performing_action=env.admin_user)
     CCPairManager.wait_for_sync(
         cc_pair=env.cc_pair,

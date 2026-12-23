@@ -10,8 +10,8 @@ an error response, so callers never handle ``jira`` SDK exceptions.
 
 Capability checks call operations with ``fast=True``: a separate client with a
 request timeout and no retries, so a slow or unreachable Jira cannot hold a
-check. Indexing and permission sync use the default client: no timeout, and
-the SDK's retries.
+check. Indexing and permission sync use the default client: no timeout, the
+SDK's retries, and retries of server errors.
 """
 
 import contextlib
@@ -23,6 +23,8 @@ import requests
 from jira import JIRA
 from jira.exceptions import JIRAError
 from more_itertools import chunked
+from requests.adapters import HTTPAdapter
+from urllib3.util import Retry
 
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.capabilities import CredentialCapability
@@ -53,6 +55,19 @@ _FAST_TIMEOUT_SECONDS = 10
 # The SDK's defaults, which indexing keeps: no timeout, 3 retries.
 _INDEXING_TIMEOUT_SECONDS: int | None = None
 _INDEXING_MAX_RETRIES = 3
+# The SDK does not retry these statuses, or a 503 without a Retry-After. It
+# keeps the waits for a Retry-After. Every call only reads, so a repeated POST
+# is safe.
+_SERVER_ERROR_RETRY = Retry(
+    total=3,
+    connect=0,
+    read=False,
+    backoff_factor=1,
+    status_forcelist=[500, 502, 503, 504],
+    allowed_methods=["GET", "POST"],
+    respect_retry_after_header=False,
+    raise_on_status=False,
+)
 
 
 class JiraCloudIdError(Exception):
@@ -253,6 +268,10 @@ class JiraSourceOperations(SourceOperations):
             get_server_info=False,
             **auth,
         )
+        if not fast:
+            client._session.mount(  # ty: ignore[unresolved-attribute]
+                api_url, HTTPAdapter(max_retries=_SERVER_ERROR_RETRY)
+            )
         connector_http_session(client._session)
         server_info: dict[str, Any] = client.server_info()
         client._version = tuple(server_info["versionNumbers"])

@@ -630,10 +630,14 @@ class ZoomClient:
         if response.is_redirect:
             location = urljoin(download_url, response.headers["Location"])
             try:
-                response = ssrf_safe_get(
-                    location,
-                    timeout=REQUEST_TIMEOUT_SECONDS,
-                    https_only=True,
+                response = self._rate_limiter.call(
+                    description,
+                    endpoint.tier,
+                    lambda: ssrf_safe_get(
+                        location,
+                        timeout=REQUEST_TIMEOUT_SECONDS,
+                        https_only=True,
+                    ),
                 )
             except SSRFException as e:
                 raise ValueError(
