@@ -5,9 +5,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ee.onyx.server.playground_emails import sending
-from ee.onyx.server.playground_emails.catalog import READY
-from ee.onyx.server.playground_emails.sending import send_quietly
+from ee.onyx.email.playground import sending
+from ee.onyx.email.playground.catalog import READY
+from ee.onyx.email.playground.sending import send_quietly
 
 
 @pytest.fixture

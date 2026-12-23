@@ -6,9 +6,9 @@ from time import monotonic
 
 from celery import shared_task
 
-from ee.onyx.server.playground_emails.sending import PLAYGROUND_EMAILS_ON
-from ee.onyx.server.playground_emails.signups import tell_refused_signups
-from ee.onyx.server.playground_emails.trial_emails import (
+from ee.onyx.email.playground.sending import PLAYGROUND_EMAILS_ON
+from ee.onyx.email.playground.signups import tell_refused_signups
+from ee.onyx.email.playground.trial import (
     TRIAL_EMAILS,
     trial_email_fields,
 )

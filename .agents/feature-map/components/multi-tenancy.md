@@ -171,7 +171,7 @@ gives no Reply-To. The SMTP, SES and SendGrid senders are in
 email to HTML files with no database.
 
 **Playground emails.** The texts are entries in
-`ee/onyx/server/playground_emails/catalog.py`, built from the generic email
+`ee/onyx/email/playground/catalog.py`, built from the generic email
 definition (`onyx/email/definition.py`): an email is a subject,
 a preheader, a heading, body blocks and the footer's reason sentence, and it
 renders itself through the email layout with the branding from
@@ -195,7 +195,7 @@ then skips optional emails; the trial-ending notices and sign-up emails keep
 going. `send_email` sends no archive copy of an email with an unsubscribe
 link, because the copy would carry the person's link.
 A sign-up that builds its tenant sends "your workspace is ready". A refused sign-up is noted by
-`ee/onyx/server/playground_emails/signups.py:note_refused_signup`: the address
+`ee/onyx/email/playground/signups.py:note_refused_signup`: the address
 goes into the day's refused set and gets one "we got your request" email a day.
 After a pool run that leaves tenants, the pool task sends
 `CLOUD_PLAYGROUND_TELL_REFUSED_SIGNUPS` to the light worker
@@ -210,7 +210,7 @@ every playground email. Email sends time out after 30 seconds.
 **Playground trial emails.** A per-tenant beat task on the light worker,
 `ee/onyx/background/celery/tasks/playground_emails/tasks.py:playground_send_due_email`,
 sends the workspace creator the trial email that is due now, from the
-`EmailSequence` `ee/onyx/server/playground_emails/trial_emails.py:TRIAL_EMAILS`. Its
+`EmailSequence` `ee/onyx/email/playground/trial.py:TRIAL_EMAILS`. Its
 beat interval is 30 minutes, which cloud multiplies by the beat multiplier
 (`CLOUD_BEAT_MULTIPLIER_DEFAULT`, 8), so it runs about every 4 hours. The trial from
 the control plane is the period. The generic engine

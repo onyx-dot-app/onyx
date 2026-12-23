@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
-from ee.onyx.server.playground_emails.catalog import ACCOUNT_REASON
+from ee.onyx.email.playground.catalog import ACCOUNT_REASON
 from onyx.db.connector_credential_pair import has_indexed_added_cc_pairs
 from onyx.db.models import User
 from onyx.db.playground_checklist import (

@@ -4,7 +4,7 @@ address may not be theirs."""
 
 import pytest
 
-from ee.onyx.server.playground_emails.catalog import (
+from ee.onyx.email.playground.catalog import (
     ACCOUNT_REASON,
     READY,
     SIGN_IN_PATH,

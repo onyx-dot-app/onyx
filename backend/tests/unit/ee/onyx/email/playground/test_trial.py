@@ -8,8 +8,8 @@ from uuid import uuid4
 
 import pytest
 
-from ee.onyx.server.playground_emails import trial_emails
-from ee.onyx.server.playground_emails.trial_emails import (
+from ee.onyx.email.playground import trial as trial_module
+from ee.onyx.email.playground.trial import (
     CRAFT_PROMPTS,
     TRIAL_EMAILS,
     suggested_questions_for,
@@ -64,7 +64,7 @@ def facts(monkeypatch: pytest.MonkeyPatch) -> dict[str, bool]:
         ("sandbox_tools_available", "sandboxes"),
         ("has_teammate", "teammate"),
     ]:
-        monkeypatch.setattr(trial_emails, name, lambda *_args, fact=fact: state[fact])
+        monkeypatch.setattr(trial_module, name, lambda *_args, fact=fact: state[fact])
     return state
 
 
@@ -104,7 +104,7 @@ def test_conditions(
 def test_fields_give_the_domain_and_the_use_case_prompt(
     use_case: UseCase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(trial_emails, "use_case_for", lambda _user: use_case)
+    monkeypatch.setattr(trial_module, "use_case_for", lambda _user: use_case)
 
     assert trial_email_fields(USER, TRIAL.end, DELETE_AT) == {
         "domain": "@acme.com",
@@ -117,7 +117,7 @@ def test_fields_give_the_domain_and_the_use_case_prompt(
 def test_without_a_delete_date_the_data_goes_a_week_after_the_end(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(trial_emails, "use_case_for", lambda _user: UseCase.HR)
+    monkeypatch.setattr(trial_module, "use_case_for", lambda _user: UseCase.HR)
 
     fields = trial_email_fields(USER, TRIAL.end + timedelta(days=30), None)
 
@@ -136,8 +136,8 @@ def test_day1_shows_three_questions_read_without_side_effects(
             state=SuggestionsState.READY,
         )
     )
-    monkeypatch.setattr(trial_emails, "get_suggestions", get_suggestions)
-    monkeypatch.setattr(trial_emails, "get_current_tenant_id", lambda: "tenant")
+    monkeypatch.setattr(trial_module, "get_suggestions", get_suggestions)
+    monkeypatch.setattr(trial_module, "get_current_tenant_id", lambda: "tenant")
 
     assert suggested_questions_for(DB, USER) == [
         "Question 0?",
@@ -151,15 +151,15 @@ def test_day1_shows_three_questions_read_without_side_effects(
 def person_data(monkeypatch: pytest.MonkeyPatch) -> None:
     """The questions and the use case the emails read for the person."""
     monkeypatch.setattr(
-        trial_emails,
+        trial_module,
         "get_suggestions",
         lambda *_args, **_kwargs: PersonSuggestions(
             questions=[ShownQuestion(id="1", message="What is new?", private=False)],
             state=SuggestionsState.READY,
         ),
     )
-    monkeypatch.setattr(trial_emails, "get_current_tenant_id", lambda: "tenant")
-    monkeypatch.setattr(trial_emails, "use_case_for", lambda _user: UseCase.HR)
+    monkeypatch.setattr(trial_module, "get_current_tenant_id", lambda: "tenant")
+    monkeypatch.setattr(trial_module, "use_case_for", lambda _user: UseCase.HR)
 
 
 def _render(email: EmailDefinition) -> RenderedEmail:

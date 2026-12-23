@@ -20,8 +20,8 @@ from typing import cast
 
 from sqlalchemy.orm import Session
 
-from ee.onyx.server.playground_emails.catalog import READY, SIGNUP_FULL, SIGNUPS_OPEN
-from ee.onyx.server.playground_emails.trial_emails import CRAFT_PROMPTS, TRIAL_EMAILS
+from ee.onyx.email.playground.catalog import READY, SIGNUP_FULL, SIGNUPS_OPEN
+from ee.onyx.email.playground.trial import CRAFT_PROMPTS, TRIAL_EMAILS
 from onyx.db.models import User
 from onyx.email.account import (
     build_forgot_password_email,
