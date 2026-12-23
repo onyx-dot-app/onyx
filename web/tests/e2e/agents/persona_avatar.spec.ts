@@ -103,7 +103,7 @@ test.describe("Persona avatar", () => {
     await page.waitForLoadState("networkidle");
 
     const avatarImg = page
-      .locator(`img[src="/api/persona/${agentId}/avatar"]`)
+      .locator(`img[src^="/api/persona/${agentId}/avatar"]`)
       .first();
     await expect(avatarImg).toBeVisible({ timeout: 10000 });
 
