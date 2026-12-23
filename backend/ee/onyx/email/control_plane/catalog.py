@@ -73,9 +73,10 @@ def license_delivery_email(payload: LicensePayload) -> EmailDefinition:
             Paragraph(
                 text="To activate it:\n"
                 "1. In Onyx, open Admin Panel → Plans & Billing\n"
-                "2. Click Activate License Key, or Update License Key if a license "
-                "is already active\n"
-                "3. Upload the attached license file"
+                "2. At the bottom of the page, click Activate License Key, or Update "
+                "License Key if a license is already active\n"
+                "3. Attach the license file and click Activate License, or Update "
+                "License"
             ),
             Note(
                 text="If your deployment can reach the internet, the license may "

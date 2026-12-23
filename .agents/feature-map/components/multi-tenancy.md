@@ -183,7 +183,8 @@ asked to sign up; the others say a workspace was created with the address. Every
 `onyx/email/sender.py`: `send_required_email`, or `send_optional_email`, which
 returns `opted_out` and sends nothing after the person unsubscribed; each refuses
 an email whose `optional` flag says the other one. An
-email marked `optional` (the four trial nudges) carries an unsubscribe link and
+email marked `optional` (the four trial nudges and the founder feedback request)
+carries an unsubscribe link and
 the RFC 8058 one-click headers
 (`onyx/email/unsubscribe.py`: a JWT with no expiry
 that names the workspace and the person, signed with `USER_AUTH_SECRET` for its
