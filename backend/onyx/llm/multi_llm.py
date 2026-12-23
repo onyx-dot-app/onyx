@@ -194,9 +194,6 @@ if TYPE_CHECKING:
     from litellm.exceptions import BadRequestError
 
 
-LEGACY_MAX_TOKENS_KWARG = "max_tokens"
-STANDARD_MAX_TOKENS_KWARG = "max_completion_tokens"
-
 # Azure api-versions that route to the modern /openai/v1/* surface. Mirrors
 # LiteLLM's BaseAzureLLM._is_azure_v1_api_version.
 _AZURE_V1_API_VERSIONS = frozenset({"preview", "latest", "v1"})
