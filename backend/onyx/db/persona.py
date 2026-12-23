@@ -653,6 +653,16 @@ def create_update_persona(
             except Exception:
                 raise ValueError("Invalid user_file_ids; must be UUID strings")
 
+        # On a create, null means none: a create can reuse a deleted agent of
+        # the same name, which must not keep that agent's prompts or tools.
+        creating = persona_id is None
+        system_prompt = create_persona_request.system_prompt
+        task_prompt = create_persona_request.task_prompt
+        tool_ids = create_persona_request.tool_ids
+        if creating:
+            system_prompt = system_prompt or ""
+            task_prompt = task_prompt or ""
+            tool_ids = tool_ids or []
         persona = upsert_persona(
             persona_id=persona_id,
             user=user,
@@ -660,13 +670,13 @@ def create_update_persona(
             description=create_persona_request.description,
             name=create_persona_request.name,
             document_set_ids=create_persona_request.document_set_ids,
-            tool_ids=create_persona_request.tool_ids,
+            tool_ids=tool_ids,
             integration_links=create_persona_request.integrations,
             is_public=create_persona_request.is_public,
             default_model_configuration_id=create_persona_request.default_model_configuration_id,
             starter_messages=create_persona_request.starter_messages,
-            system_prompt=create_persona_request.system_prompt,
-            task_prompt=create_persona_request.task_prompt,
+            system_prompt=system_prompt,
+            task_prompt=task_prompt,
             datetime_aware=create_persona_request.datetime_aware,
             replace_base_system_prompt=create_persona_request.replace_base_system_prompt,
             allow_delegation=create_persona_request.allow_delegation,

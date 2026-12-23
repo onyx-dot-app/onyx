@@ -386,3 +386,40 @@ def test_a_link_change_keeps_another_editors_link_change(
         for link in _agent(persona.id, admin_user)["integrations"]
     }
     assert links == {first: "allow", second: "allow"}
+
+
+def test_a_create_with_null_prompts_does_not_reuse_a_deleted_agents_prompts(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+) -> None:
+    """A create can reuse the row of a deleted agent with the same name. Null
+    prompts and tools on a create mean none, not the deleted agent's."""
+    old = PersonaManager.create(
+        user_performing_action=admin_user,
+        name="Recycled agent",
+        system_prompt="Old instructions",
+        task_prompt="Old reminders",
+    )
+    PersonaManager.delete(old, user_performing_action=admin_user)
+
+    response = client.post(
+        f"{API_SERVER_URL}/persona",
+        json={
+            "name": "Recycled agent",
+            "description": "",
+            "system_prompt": None,
+            "task_prompt": None,
+            "datetime_aware": False,
+            "document_set_ids": [],
+            "users": [],
+            "groups": [],
+            "starter_messages": None,
+            "is_public": False,
+        },
+        headers=admin_user.headers,
+    )
+    response.raise_for_status()
+
+    stored = _agent(response.json()["id"], admin_user)
+    assert stored["system_prompt"] == ""
+    assert stored["task_prompt"] == ""
