@@ -1317,15 +1317,6 @@ export class OnyxApiClient {
     );
   }
 
-  /** The integrations of the user of this client, with their states. */
-  async listMemberIntegrations(): Promise<MemberIntegration[]> {
-    const response = await this.get("/integrations");
-    return await this.handleResponse<MemberIntegration[]>(
-      response,
-      "Failed to list the integrations of the user"
-    );
-  }
-
   /** Creates an agent that links the given integrations. */
   async createAgentWithIntegrations(
     name: string,
@@ -1366,13 +1357,6 @@ export class OnyxApiClient {
   > {
     const response = await this.get("/tool/openapi");
     return await this.handleResponse(response, "Failed to list OpenAPI tools");
-  }
-
-  async findToolByName(
-    name: string
-  ): Promise<{ id: number; name: string; description: string } | null> {
-    const tools = await this.listOpenApiTools();
-    return tools.find((tool) => tool.name === name) ?? null;
   }
 
   async createAgent(
@@ -1436,63 +1420,6 @@ export class OnyxApiClient {
     );
   }
 
-  async updateAgentSharing(
-    agentId: number,
-    options: {
-      userIds?: string[];
-      groupIds?: number[];
-      isPublic?: boolean;
-      labelIds?: number[];
-    }
-  ): Promise<void> {
-    const response = await this.request.patch(
-      `${this.baseUrl}/persona/${agentId}/share`,
-      {
-        data: {
-          user_ids: options.userIds,
-          group_ids: options.groupIds,
-          is_public: options.isPublic,
-          label_ids: options.labelIds,
-        },
-      }
-    );
-    await this.handleResponse(
-      response,
-      `Failed to update sharing for assistant ${agentId}`
-    );
-    this.log(
-      `Updated assistant sharing: ${agentId} (is_public=${String(
-        options.isPublic
-      )})`
-    );
-  }
-
-  /** Create an agent (persona) with the given tools attached. Returns its id. */
-  async createAgentWithMcpTools(
-    name: string,
-    toolIds: number[],
-    options: CreateAgentOptions = {}
-  ): Promise<number> {
-    const response = await this.post("/persona", {
-      name,
-      description: options.description ?? `${name} (e2e)`,
-      system_prompt: options.instructions ?? "",
-      task_prompt: "",
-      datetime_aware: true,
-      document_set_ids: [],
-      is_public: options.isPublic ?? false,
-      users: options.userIds ?? [],
-      groups: options.groupIds ?? [],
-      tool_ids: toolIds,
-    });
-    const data = await this.handleResponse<{ id: number }>(
-      response,
-      `Failed to create agent ${name}`
-    );
-    this.log(`Created agent ${name} (ID: ${data.id})`);
-    return data.id;
-  }
-
   /** Read the default assistant's currently enabled tool ids + system prompt. */
   async getDefaultAssistantConfig(): Promise<{
     tool_ids: number[];
@@ -1504,6 +1431,35 @@ export class OnyxApiClient {
       response,
       "Failed to fetch default assistant configuration"
     );
+  }
+
+  /** Add built-in tools by code id, such as "SearchTool". Throws when one is
+   * not available, so a broken setup cannot hide a missing tool. */
+  async addBuiltInToolsToDefaultAssistant(codeIds: string[]): Promise<void> {
+    const response = await this.get("/tool");
+    const tools = await this.handleResponse<
+      Array<{ id: number; in_code_tool_id: string | null }>
+    >(response, "Failed to list tools");
+    const toolIds = codeIds.map((codeId) => {
+      const tool = tools.find((t) => t.in_code_tool_id === codeId);
+      if (!tool) throw new Error(`Tool ${codeId} is not available`);
+      return tool.id;
+    });
+    await this.addToolsToDefaultAssistant(toolIds);
+  }
+
+  /** Save the default assistant's prompt. Null restores the built-in one. */
+  async updateDefaultAssistant(update: {
+    system_prompt: string | null;
+  }): Promise<void> {
+    const response = await this.patch("/admin/default-assistant", update);
+    await this.handleResponse(response, "Failed to update default assistant");
+  }
+
+  /** Save only the given workspace settings. */
+  async updateSettings(update: Record<string, unknown>): Promise<void> {
+    const response = await this.patch("/admin/settings", update);
+    await this.handleResponse(response, "Failed to update settings");
   }
 
   /**
@@ -1520,35 +1476,6 @@ export class OnyxApiClient {
       "Failed to add tools to default assistant"
     );
     this.log(`Added ${toolIds.length} tool(s) to the default assistant`);
-  }
-
-  async listAgents(options?: {
-    includeDeleted?: boolean;
-    getEditable?: boolean;
-  }): Promise<any[]> {
-    const params = new URLSearchParams();
-    if (options?.includeDeleted) {
-      params.set("include_deleted", "true");
-    }
-    if (options?.getEditable ?? true) {
-      params.set("get_editable", "true");
-    }
-    const query = params.toString();
-    const response = await this.get(
-      `/admin/persona${query ? `?${query}` : ""}`
-    );
-    return await this.handleResponse<any[]>(
-      response,
-      "Failed to list assistants"
-    );
-  }
-
-  async findAgentByName(
-    name: string,
-    options?: { includeDeleted?: boolean; getEditable?: boolean }
-  ): Promise<any | null> {
-    const assistants = await this.listAgents(options);
-    return assistants.find((assistant) => assistant.name === name) ?? null;
   }
 
   async registerUser(email: string, password: string): Promise<{ id: string }> {
@@ -1740,74 +1667,6 @@ export class OnyxApiClient {
   }
 
   /**
-   * Lists all Discord guild configurations.
-   *
-   * @returns Array of guild configs
-   */
-  async listDiscordGuilds(): Promise<
-    Array<{
-      id: number;
-      guild_id: string | null;
-      guild_name: string | null;
-      enabled: boolean;
-    }>
-  > {
-    const response = await this.get("/manage/admin/discord-bot/guilds");
-    return await this.handleResponse(response, "Failed to list Discord guilds");
-  }
-
-  /**
-   * Gets a specific Discord guild configuration.
-   *
-   * @param guildId - The internal guild config ID
-   * @returns The guild config or null if not found
-   */
-  async getDiscordGuild(guildId: number): Promise<{
-    id: number;
-    guild_id: string | null;
-    guild_name: string | null;
-    enabled: boolean;
-    default_persona_id: number | null;
-  } | null> {
-    const response = await this.get(
-      `/manage/admin/discord-bot/guilds/${guildId}`
-    );
-    if (response.status() === 404) {
-      return null;
-    }
-    return await this.handleResponse(
-      response,
-      `Failed to get Discord guild ${guildId}`
-    );
-  }
-
-  /**
-   * Updates a Discord guild configuration.
-   *
-   * @param guildId - The internal guild config ID
-   * @param updates - The fields to update
-   * @returns The updated guild config
-   */
-  async updateDiscordGuild(
-    guildId: number,
-    updates: { enabled?: boolean; default_persona_id?: number | null }
-  ): Promise<{
-    id: number;
-    guild_id: string | null;
-    guild_name: string | null;
-    enabled: boolean;
-  }> {
-    const response = await this.request.patch(
-      `${this.baseUrl}/manage/admin/discord-bot/guilds/${guildId}`,
-      { data: updates }
-    );
-    return await this.handleResponse(
-      response,
-      `Failed to update Discord guild ${guildId}`
-    );
-  }
-
-  /**
    * Deletes a Discord guild configuration.
    *
    * @param guildId - The internal guild config ID
@@ -1825,63 +1684,6 @@ export class OnyxApiClient {
     this.log(`Deleted Discord guild config: ${guildId}`);
   }
 
-  /**
-   * Lists channels for a Discord guild configuration.
-   *
-   * @param guildConfigId - The internal guild config ID
-   * @returns Array of channel configs
-   */
-  async listDiscordChannels(guildConfigId: number): Promise<
-    Array<{
-      id: number;
-      channel_id: string;
-      channel_name: string;
-      channel_type: string;
-      enabled: boolean;
-    }>
-  > {
-    const response = await this.get(
-      `/manage/admin/discord-bot/guilds/${guildConfigId}/channels`
-    );
-    return await this.handleResponse(
-      response,
-      `Failed to list channels for guild ${guildConfigId}`
-    );
-  }
-
-  /**
-   * Updates a Discord channel configuration.
-   *
-   * @param guildConfigId - The internal guild config ID
-   * @param channelConfigId - The internal channel config ID
-   * @param updates - The fields to update
-   * @returns The updated channel config
-   */
-  async updateDiscordChannel(
-    guildConfigId: number,
-    channelConfigId: number,
-    updates: {
-      enabled?: boolean;
-      thread_only_mode?: boolean;
-      require_bot_invocation?: boolean;
-      persona_override_id?: number | null;
-    }
-  ): Promise<{
-    id: number;
-    channel_id: string;
-    channel_name: string;
-    enabled: boolean;
-  }> {
-    const response = await this.request.patch(
-      `${this.baseUrl}/manage/admin/discord-bot/guilds/${guildConfigId}/channels/${channelConfigId}`,
-      { data: updates }
-    );
-    return await this.handleResponse(
-      response,
-      `Failed to update channel ${channelConfigId}`
-    );
-  }
-
   async deactivateUser(email: string): Promise<void> {
     const response = await this.request.patch(
       `${this.baseUrl}/manage/admin/deactivate-user`,
@@ -1889,15 +1691,6 @@ export class OnyxApiClient {
     );
     await this.handleResponse(response, `Failed to deactivate user ${email}`);
     this.log(`Deactivated user: ${email}`);
-  }
-
-  async activateUser(email: string): Promise<void> {
-    const response = await this.request.patch(
-      `${this.baseUrl}/manage/admin/activate-user`,
-      { data: { user_email: email } }
-    );
-    await this.handleResponse(response, `Failed to activate user ${email}`);
-    this.log(`Activated user: ${email}`);
   }
 
   async deleteUser(email: string): Promise<void> {
@@ -1922,18 +1715,6 @@ export class OnyxApiClient {
     const response = await this.put("/manage/admin/users", { emails });
     await this.handleResponse(response, `Failed to invite users`);
     this.log(`Invited users: ${emails.join(", ")}`);
-  }
-
-  async setPersonalName(name: string): Promise<void> {
-    const response = await this.request.patch(
-      `${this.baseUrl}/user/personalization`,
-      { data: { name } }
-    );
-    await this.handleResponse(
-      response,
-      `Failed to set personal name to ${name}`
-    );
-    this.log(`Set personal name: ${name}`);
   }
 
   /**

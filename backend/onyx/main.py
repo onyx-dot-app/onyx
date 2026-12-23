@@ -80,6 +80,7 @@ from onyx.server.auth.captcha_api import CaptchaCookieMiddleware, LoginCaptchaMi
 from onyx.server.auth.captcha_api import router as captcha_router
 from onyx.server.auth.magic_link_api import router as magic_link_router
 from onyx.server.auth.mobile import router as mobile_auth_router
+from onyx.server.auth.verify_email_api import router as verify_email_router
 from onyx.server.auth_check import check_router_auth
 from onyx.server.documents.cc_pair import router as cc_pair_router
 from onyx.server.documents.connector import router as connector_router
@@ -109,6 +110,9 @@ from onyx.server.features.integrations.api import (
 from onyx.server.features.integrations.api import router as integrations_router
 from onyx.server.features.integrations.connections_api import (
     router as integration_connections_router,
+)
+from onyx.server.features.lifecycle_emails.api import (
+    router as lifecycle_email_router,
 )
 from onyx.server.features.mcp.api import admin_router as mcp_admin_router
 from onyx.server.features.mcp.api import router as mcp_router
@@ -767,6 +771,7 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     include_router_with_global_prefix_prepended(application, tracing_admin_router)
     include_router_with_global_prefix_prepended(application, voice_router)
     include_router_with_global_prefix_prepended(application, voice_websocket_router)
+    include_router_with_global_prefix_prepended(application, lifecycle_email_router)
     include_router_with_global_prefix_prepended(application, cost_override_router)
     include_router_with_global_prefix_prepended(application, user_usage_router)
     include_router_with_global_prefix_prepended(application, admin_usage_router)
@@ -821,7 +826,7 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     )
     include_auth_router_with_prefix(
         application,
-        fastapi_users.get_verify_router(UserRead),
+        verify_email_router,
         prefix="/auth",
     )
     include_auth_router_with_prefix(

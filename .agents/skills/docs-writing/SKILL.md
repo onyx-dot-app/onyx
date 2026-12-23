@@ -93,7 +93,7 @@ Use the current product names. One word for one idea, the same word on every pag
 | Connector | Integration, data source (as a product noun) |
 | Admin Panel | admin dashboard, settings page |
 | OpenSearch | Vespa |
-| Community Edition, Business, Enterprise, Onyx Cloud | EE, paid tier (undefined) |
+| Community Edition, Enterprise, Onyx Cloud | EE, Business, paid tier (undefined) |
 | Document Set, User Group, Indexing Status | ad-hoc variants |
 
 Use the exact label the UI shows, in bold, for anything the reader clicks or types into: **Admin Panel → Connectors**,
@@ -145,10 +145,9 @@ Every page must be in `docs.json` or reachable by a `redirects` entry. Removed p
 - Use `<Steps>` / `<Step title="...">` for procedures, not numbered Markdown lists.
 - Use shared snippets from `snippets/` instead of repeating a block:
   `navigate-to-ai-models.mdx`, `standard-ai-model-configs.mdx`, `enterprise-edition-info.mdx`,
-  `business-edition-info.mdx`, `contact-us.mdx`.
-- Tier gating: import the matching `*-edition-info.mdx` snippet at the top of a Business or
-  Enterprise page. Say "Onyx Cloud includes every Business and Enterprise feature" only through the snippet,
-  not in new prose.
+  `contact-us.mdx`.
+- Tier gating: import `enterprise-edition-info.mdx` at the top of an Enterprise page. Say that
+  Onyx Cloud includes every Enterprise feature only through the snippet, not in new prose.
 - Callouts (`<Note>`, `<Tip>`, `<Warning>`, `<Info>`) only when they change what the reader
   does. A `<Warning>` states the condition and the consequence.
 - Tables for parameters, env vars, and option lists. Bullets for unordered facts.
@@ -182,7 +181,7 @@ Every page must be in `docs.json` or reachable by a `redirects` entry. Removed p
   admin user, seeded data that looks real (a connector, an agent, a chat), no personal data.
   Admin forms scroll in an inner container, so grow the viewport instead of `fullPage`.
   Hide the Next.js dev overlay (`nextjs-portal`) before every shot.
-- Business and Enterprise pages need a license on the stack. Upload it through
+- Enterprise pages need a license on the stack. Upload it through
   **Admin Panel → Billing**; never commit it.
 - Vendor-console screenshots (Google Cloud, Atlassian, Slack) stay unless the vendor flow
   changed.

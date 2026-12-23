@@ -131,14 +131,6 @@ export class AdminSecurityPage {
       .first();
   }
 
-  /** Second icon button in the custom input reopens the preset dropdown. */
-  get retentionMoreButton(): Locator {
-    return this.retentionField()
-      .locator(".opal-input")
-      .getByRole("button")
-      .nth(1);
-  }
-
   get reduceRetentionModal(): Locator {
     return this.page.getByText("Reduce chat retention?");
   }

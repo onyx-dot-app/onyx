@@ -599,23 +599,23 @@ def test_missing_provider_routes_return_not_found(client: TestClient) -> None:
 
 
 def _gated_bridge(*_args: Any, **_kwargs: Any) -> Any:
-    """Stands in for the EE tier bridge as a below-Business tenant."""
+    """Stands in for the EE tier bridge as a Community tenant."""
 
     def _deny() -> None:
         raise OnyxError(
             OnyxErrorCode.FEATURE_NOT_AVAILABLE,
-            "Multiple enabled SSO providers require the Business or Enterprise plan.",
+            "Multiple enabled SSO providers require the Enterprise plan.",
         )
 
     return _deny
 
 
 @pytest.mark.usefixtures("only_test_providers_enabled")
-def test_second_enabled_provider_requires_business_tier(
+def test_second_enabled_provider_requires_enterprise_tier(
     client: TestClient,
     provider_names: list[str],
 ) -> None:
-    """Below Business, a second simultaneously enabled provider is blocked
+    """Below Enterprise, a second simultaneously enabled provider is blocked
     while single-provider management stays fully allowed: toggling the only
     provider works, and a second create passes once the first is disabled."""
     first_name = _new_provider_name()

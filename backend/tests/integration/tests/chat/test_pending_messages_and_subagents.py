@@ -667,7 +667,7 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
 
             _wait_until(answered, f"the queued turn answers: {answer}")
     finally:
-        assert PersonaManager.delete(persona, user_performing_action=admin_user)
+        PersonaManager.delete(persona, user_performing_action=admin_user)
         IntegrationManager.delete(integration_id, admin_user).raise_for_status()
     namespace = model_tool_name(f"options-{nonce}", "").removesuffix("__")
 

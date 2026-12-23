@@ -149,6 +149,9 @@ def accept_invite(
                     for account in user.oauth_accounts
                 ],
             )
+        except OnyxError:
+            # The seat could not be billed, and the person needs the reason.
+            raise
         except Exception as e:
             logger.exception("Failed to accept invite: %s", str(e))
             raise OnyxError(OnyxErrorCode.INTERNAL_ERROR, "Failed to accept invitation")

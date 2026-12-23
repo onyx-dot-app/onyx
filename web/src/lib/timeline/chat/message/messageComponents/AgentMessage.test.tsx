@@ -3126,3 +3126,65 @@ test("replay never changes the live drain flag, stops audio, or offers a connect
     useChatSessionStore.getState().sessions.get(SESSION_ID)?.isStreamDraining
   ).toBe(true);
 });
+
+describe("context compaction", () => {
+  const label = en.chat.messages.agentMessage.contextCompacted.text;
+
+  function renderCompaction(packets: Packet[], contextCompacted?: boolean) {
+    return render(
+      <AgentMessage
+        rawPackets={packets}
+        packetCount={packets.length}
+        chatState={chatState}
+        nodeId={NEW_ANSWER_NODE_ID}
+        llmManager={null}
+        hideFooter
+        disableTTS
+        contextCompacted={contextCompacted}
+      />
+    );
+  }
+
+  test("a live compaction shows the divider after the answer", async () => {
+    seedSessionAwaitingAnswer();
+    const compaction: Packet = {
+      placement,
+      obj: { type: PacketType.CONTEXT_COMPACTION },
+    };
+    const view = renderCompaction([
+      answerPackets[0]!,
+      compaction,
+      ...answerPackets.slice(1),
+    ]);
+    try {
+      const divider = await screen.findByRole("separator", { name: label });
+      expect(
+        screen.getByText("A quick answer.").compareDocumentPosition(divider)
+      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test("a saved compaction shows the same divider", async () => {
+    seedSessionAwaitingAnswer();
+    const view = renderCompaction(answerPackets, true);
+    try {
+      await screen.findByText("A quick answer.");
+      expect(screen.getByRole("separator", { name: label })).toBeTruthy();
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test("an answer that did not compact shows no divider", async () => {
+    seedSessionAwaitingAnswer();
+    const view = renderCompaction(answerPackets);
+    try {
+      await screen.findByText("A quick answer.");
+      expect(screen.queryByRole("separator", { name: label })).toBeNull();
+    } finally {
+      view.unmount();
+    }
+  });
+});

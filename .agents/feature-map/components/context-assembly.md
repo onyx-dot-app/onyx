@@ -32,7 +32,7 @@
   large is searched instead ([[projects]]).
 - **Long chats** keep working. When a request reaches about 85% of the model's
   usable input, older history is summarized before the model call. Subagents
-  do the same. The user does not see the summary.
+  do the same. The user sees a "Context compacted" divider, not the summary.
 - **Admins** can override the built-in system prompt on the default assistant.
   A null `system_prompt` inherits the built-in prompt. An empty string is an explicit
   override. An agent can replace the base prompt fully.
@@ -344,7 +344,9 @@ Regeneration validates the cutoff against the selected history. `chat/COMPRESSIO
 An idle chat on a model with a known cache lifetime can also get a summary
 shortly before its prompt cache entry expires (`chat/cache_expiry.py`): a
 turn that ends sends a delayed Celery task when compaction costs no more than
-half the cache write it saves. Shortly before the entry expires, the task
+half of what it saves on the next turn's first request. That saving counts the
+cache write and, when the compacted request falls below a long-context price
+tier, the tier premium on the full request. Shortly before the entry expires, the task
 rebuilds the next turn's first request without a new message
 (`Agent.step_request`) and saves the summary on the latest response. It passes
 `batch_fallback=False`, so it never summarizes uncached transcript batches.
@@ -541,10 +543,8 @@ request again with those markers, and the rest of the run does the same.
 
 ## Known issues
 
-- **`COMPRESSION_TRIGGER_RATIO` is a false lead.** `configs/chat_configs.py`
-  still reads it, but nothing uses it. The trigger is a constant in
-  `agents/compaction.py`. `LOG_ONYX_MODEL_INTERACTIONS` in
-  `configs/app_configs.py` is also read but unused, and logs nothing.
+- **`LOG_ONYX_MODEL_INTERACTIONS` does nothing.** `configs/app_configs.py`
+  still reads it, but nothing uses it, and it logs nothing.
 - **A context-limit failure looks like an unknown error.** The user sees a
   retryable "unexpected error" when the fixed parts do not fit
   ([[#fixed-parts-must-fit]]).
@@ -602,8 +602,7 @@ request again with those markers, and the rest of the run does the same.
   `backend/tests/external_dependency_unit/answer/test_chat_compaction.py`: it
   patches `get_llm_for_persona` with a scripted model, sends a long turn, then
   lowers the model's `max_input_tokens` so the next turn compacts. A `SUMMARY`
-  row appears in `chat_message` with its parent on the response. Setting
-  `COMPRESSION_TRIGGER_RATIO` does nothing.
+  row appears in `chat_message` with its parent on the response.
 
 ---
 

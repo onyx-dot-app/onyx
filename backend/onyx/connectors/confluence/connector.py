@@ -138,8 +138,6 @@ _SLIM_ATTACHMENT_MAX_ATTEMPTS = 3
 ONE_HOUR = 3600
 ONE_DAY = ONE_HOUR * 24
 
-MAX_CACHED_IDS = 100
-
 
 def _get_page_id(page: dict[str, Any], allow_missing: bool = False) -> str:
     if allow_missing and "id" not in page:
@@ -613,7 +611,7 @@ class ConfluenceConnector(
                     # Must equal the Document.id the success path builds
                     # (page_url), because consumers match failures to documents
                     # by this value. page_id is a last resort so the id is never
-                    # empty; batched_doc_ids drops failures with a falsy id.
+                    # empty; pruning drops failures with a falsy id.
                     document_id=page_url or page_id,
                     document_link=page_url,
                 ),

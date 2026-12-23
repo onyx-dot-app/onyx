@@ -81,15 +81,18 @@ export async function requestEmailVerification(email: string): Promise<void> {
   }
 }
 
-export async function verifyEmail(token: string): Promise<void> {
+export async function verifyEmail(
+  token: string,
+  password: string
+): Promise<void> {
   const response = await fetch("/api/auth/verify", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ token }),
+    body: JSON.stringify({ token, password }),
   });
 
   if (!response.ok) {
-    let detail = "unknown error";
+    let detail = "";
     try {
       detail = (await response.json()).detail;
     } catch {}

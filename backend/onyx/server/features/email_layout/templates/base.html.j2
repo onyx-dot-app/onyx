@@ -1,0 +1,115 @@
+{#
+  The shell of every email. c is the light colours by role, d the dark ones, t
+  the text presets and font the font stack, all from the design tokens.
+  The first <style> block is copied into style="" attributes and removed at
+  render time; it holds only rules that work inline. The kept block holds what
+  cannot be inline: the web font and the dark-mode overrides.
+#}
+{% macro type(preset) -%}
+font-family: {{ font }}; font-size: {{ t[preset].size }}px; line-height: {{ t[preset].line }}px; font-weight: {{ t[preset].weight }}; letter-spacing: {{ t[preset].spacing }}px;
+{%- endmacro %}
+{% macro dark_rules(text, background) -%}
+    {{ background }}.page { background: {{ d.page }} !important; }
+    {{ background }}.card { background: {{ d.card }} !important; border-color: {{ d.border }} !important; }
+    {{ background }}.btn { background: {{ d.button }} !important; }
+    {{ background }}.chip { background: {{ d.chip }} !important; border-color: {{ d.border }} !important; }
+    {{ text }}.h1, {{ text }}.name { color: {{ d.heading }} !important; }
+    {{ text }}.p, {{ text }}.chip a, {{ text }}.fact { color: {{ d.body }} !important; }
+    {{ text }}.link { color: {{ d.link }} !important; }
+    {{ text }}.btn a { color: {{ d.button_text }} !important; }
+    {{ text }}.muted, {{ text }}.muted a, {{ text }}.note, {{ text }}.fact-label { color: {{ d.muted }} !important; }
+{%- endmacro %}
+<!DOCTYPE html>
+<html lang="en" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+<title>{{ heading }}</title>
+<style>
+  body { margin: 0; padding: 0; background: {{ c.page }}; -webkit-text-size-adjust: 100%; }
+  table { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+  .page { background: {{ c.page }}; }
+  .card { background: {{ c.card }}; border: 1px solid {{ c.border }}; border-radius: 16px; padding: 32px; }
+  .logo { display: block; border: 0; margin: 0 0 24px; }
+  .logo-dark { display: none; }
+  .brand { margin: 0 0 24px; }
+  .brand img { display: block; border: 0; }
+  .name { padding: 0 0 0 12px; {{ type("heading-section") }} color: {{ c.heading }}; }
+  .h1 { margin: 0 0 12px; {{ type("heading-headline") }} color: {{ c.heading }}; }
+  .p { margin: 0 0 16px; {{ type("main-content-body") }} color: {{ c.body }}; word-break: break-word; }
+  .link { color: {{ c.link }}; font-weight: 500; text-decoration: none; }
+  .btn { border-radius: 12px; background: {{ c.button }}; }
+  .btn a { display: block; padding: 10px 20px; {{ type("main-ui-body") }} color: {{ c.button_text }}; text-decoration: none; border-radius: 12px; }
+  .chip { border-radius: 12px; background: {{ c.chip }}; border: 1px solid {{ c.border }}; }
+  .chip a { display: block; padding: 9px 16px; {{ type("main-ui-body") }} color: {{ c.body }}; text-decoration: none; }
+  .note { margin: 4px 0 0; {{ type("main-ui-muted") }} color: {{ c.muted }}; }
+  .fact-label { padding: 0 16px 4px 0; vertical-align: top; {{ type("main-ui-body") }} color: {{ c.muted }}; }
+  .fact { padding: 0 0 4px; {{ type("main-ui-body") }} color: {{ c.body }}; word-break: break-word; }
+  .muted { margin: 0; {{ type("secondary-body") }} color: {{ c.muted }}; }
+  .muted + .muted { margin-top: 8px; }
+  .muted a { color: {{ c.muted }}; text-decoration: underline; }
+  .preheader { display: none; max-height: 0; overflow: hidden; mso-hide: all; font-size: 1px; line-height: 1px; color: {{ c.page }}; }
+</style>
+<!--[if !mso]><!-->
+<style data-css-inline="keep">
+  @import url("https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&display=swap");
+  :root { color-scheme: light dark; supported-color-schemes: light dark; }
+  a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }
+  @media (prefers-color-scheme: dark) {
+    body { background: {{ d.page }} !important; }
+{{ dark_rules("", "") }}
+    .logo-light { display: none !important; }
+    .logo-dark { display: block !important; }
+  }
+  {# Outlook.com recolours by itself and marks what it changed. #}
+{{ dark_rules("[data-ogsc] ", "[data-ogsb] ") }}
+</style>
+<!--<![endif]-->
+<!--[if mso]><style>table, td, a, p, h1 { font-family: Arial, sans-serif !important; }</style><![endif]-->
+</head>
+<body>
+{% if preheader %}
+<div class="preheader">{{ preheader }}{% for _ in range(40) %}&zwnj;&nbsp;{% endfor %}</div>
+{% endif %}
+<table role="presentation" class="page" width="100%" cellpadding="0" cellspacing="0" border="0">
+  <tr>
+    <td align="center" style="padding: 32px 16px;">
+      <!--[if mso]><table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 560px;">
+        <tr>
+          <td class="card">
+{% set logo_width, logo_height = branding.logo_size %}
+{% if branding.wordmark %}
+            <img class="logo logo-light" src="cid:{{ logo_light_cid }}" width="{{ logo_width }}" height="{{ logo_height }}" alt="{{ branding.name }}">
+            <!--[if !mso]><!--><img class="logo logo-dark" src="cid:{{ logo_dark_cid }}" width="{{ logo_width }}" height="{{ logo_height }}" alt="{{ branding.name }}"><!--<![endif]-->
+{% else %}
+            <table role="presentation" class="brand" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td><img src="cid:{{ logo_light_cid }}" width="{{ logo_width }}" height="{{ logo_height }}" alt=""></td>
+                <td class="name">{{ branding.name }}</td>
+              </tr>
+            </table>
+{% endif %}
+            <h1 class="h1">{{ heading }}</h1>
+{% for block in blocks %}
+            {{ block }}
+{% endfor %}
+          </td>
+        </tr>
+        <tr>
+          <td style="padding: 20px 8px 0;">
+{% for line in footer %}
+            <p class="muted">{{ line }}</p>
+{% endfor %}
+          </td>
+        </tr>
+      </table>
+      <!--[if mso]></td></tr></table><![endif]-->
+    </td>
+  </tr>
+</table>
+</body>
+</html>

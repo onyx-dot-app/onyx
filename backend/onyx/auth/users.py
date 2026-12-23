@@ -64,7 +64,10 @@ from fastapi_users.router.common import ErrorCode, ErrorModel
 from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
 from fastapi_users_db_sqlalchemy.access_token import SQLAlchemyAccessTokenDatabase
 from httpx_oauth.exceptions import GetIdEmailError
-from httpx_oauth.integrations.fastapi import OAuth2AuthorizeCallback
+from httpx_oauth.integrations.fastapi import (
+    OAuth2AuthorizeCallback,
+    OAuth2AuthorizeCallbackError,
+)
 from httpx_oauth.oauth2 import BaseOAuth2, GetAccessTokenError, OAuth2Token
 from pydantic import BaseModel
 
@@ -90,7 +93,10 @@ from onyx.auth.mobile_sso.sso_completion import (
     complete_mobile_sso,
     is_mobile_sso,
 )
-from onyx.auth.oidc_client import log_token_exchange_failure
+from onyx.auth.oidc_client import (
+    is_authorization_code_rejected,
+    log_token_exchange_failure,
+)
 from onyx.auth.pat import get_hashed_pat_from_request
 from onyx.auth.permissions import get_effective_permissions, has_global_permission
 from onyx.auth.pkce import generate_pkce_pair
@@ -354,6 +360,8 @@ def generate_password() -> str:
 # only after it proves its email address (see on_after_verify), so a
 # registrant cannot claim the first admin with an address they do not own.
 ADMIN_WAITS_FOR_VERIFICATION = not MULTI_TENANT and REQUIRE_EMAIL_VERIFICATION
+
+VERIFY_WRONG_PASSWORD_CODE = "VERIFY_USER_WRONG_PASSWORD"
 
 
 def _assign_default_groups__no_commit(
@@ -647,50 +655,82 @@ def verify_email_domain(
 def enforce_seat_limit(
     db_session: Session,
     seats_needed: int = 1,
-    lock_session: Session | None = None,
+    reactivated_email: str | None = None,
 ) -> None:
     """Raise ``OnyxError(SEAT_LIMIT_EXCEEDED)`` if seats would be exceeded.
 
-    Self-hosted runs ``check_seat_availability``; cloud delegates to
-    ``enforce_cloud_seat_limit`` which auto-bills via Stripe. Use
+    Self-hosted runs ``check_seat_availability``. Use
     ``enforce_seat_limit_locked`` when followed by a write in the same
     transaction.
+
+    Cloud bills the seat through Stripe, and takes the seat lock itself. The
+    write either adds a user, or makes a deactivated one active: name that
+    one with ``reactivated_email``. An invitation holds no seat, so the new
+    user of an invited person is billed here.
     """
     if MULTI_TENANT:
+        tenant_id = get_current_tenant_id()
+        if reactivated_email is None:
+            fetch_ee_implementation_or_noop(
+                "onyx.server.tenants.billing",
+                "bill_new_user_seat",
+                lambda **_kw: None,
+            )(db_session=db_session, tenant_id=tenant_id)
+            return
         fetch_ee_implementation_or_noop(
             "onyx.server.tenants.billing",
-            "enforce_cloud_seat_limit",
+            "bill_reactivated_seat",
             lambda **_kw: None,
-        )(
-            seats_needed=seats_needed,
-            tenant_id=get_current_tenant_id(),
-            db_session=lock_session,
-        )
+        )(db_session=db_session, tenant_id=tenant_id, email=reactivated_email)
         return
 
     result = fetch_ee_implementation_or_noop(
         "onyx.db.license", "check_seat_availability", None
     )(db_session, seats_needed=seats_needed)
-
     if result is not None and not result.available:
         raise OnyxError(OnyxErrorCode.SEAT_LIMIT_EXCEEDED, result.error_message)
 
 
-def enforce_seat_limit_locked(db_session: Session, seats_needed: int = 1) -> None:
-    """Acquire the tenant advisory lock on ``db_session``, then enforce.
+def enforce_seat_limit_locked(
+    db_session: Session,
+    seats_needed: int = 1,
+    reactivated_email: str | None = None,
+) -> None:
+    """Take the tenant's seat lock, then enforce. The lock is held until
+    ``db_session``'s transaction ends, so the seat-consuming write that
+    follows (e.g. ``activate_user``) is covered.
 
-    Self-hosted: lock + ``check_seat_availability`` on the caller's
-    session — held until caller commits.
+    Self-hosted: the lock is on ``db_session``.
 
-    Cloud: lock + ``get_tenant_count`` + Stripe modify also held on the
-    caller's session — released on caller commit so the seat-consuming
-    write (e.g. ``activate_user``) is covered.
+    Cloud: the billing takes it on the catalog database, where invites and
+    SCIM take it. The tenant's own database can be another one, and a lock
+    there would not exclude them.
     """
-    fetch_ee_implementation_or_noop("onyx.db.license", "acquire_seat_lock", None)(
-        db_session, get_current_tenant_id()
+    if not MULTI_TENANT:
+        fetch_ee_implementation_or_noop("onyx.db.license", "acquire_seat_lock", None)(
+            db_session, get_current_tenant_id()
+        )
+
+    enforce_seat_limit(
+        db_session, seats_needed=seats_needed, reactivated_email=reactivated_email
     )
 
-    enforce_seat_limit(db_session, seats_needed=seats_needed, lock_session=db_session)
+
+async def _take_new_user_seat(session: AsyncSession) -> None:
+    """Take the seat of the user that ``session`` is about to add, and hold
+    the seat lock until its transaction ends.
+
+    Cloud waits for the seat lock and for Stripe on blocking connections, so
+    it runs in a thread. On the event loop, a second sign-up that waits for
+    the lock would stall the first one, which holds it until its commit.
+    """
+    if not MULTI_TENANT:
+        await session.run_sync(lambda s: enforce_seat_limit_locked(s, seats_needed=1))
+        return
+    # The lock is released when this transaction ends. Begin it here, so the
+    # thread finds it open and does no I/O on the session.
+    await session.connection()
+    await asyncio.to_thread(enforce_seat_limit_locked, session.sync_session)
 
 
 def _user_currently_counts_toward_seats(user: User) -> bool:
@@ -705,9 +745,9 @@ def _user_currently_counts_toward_seats(user: User) -> bool:
 def _upgrade_will_add_seat(user_before: User, will_become_active: bool) -> bool:
     """Whether promoting to STANDARD will consume a seat.
 
-    Cloud counts ``UserTenantMapping`` rows, not user attributes — an
-    upgrade leaves the mapping count unchanged, so always seat-neutral
-    in MT. Self-hosted compares the per-user predicate before vs after.
+    Cloud counts active users with a membership row, not user attributes, so
+    a promotion is seat-neutral here. Self-hosted compares the per-user
+    predicate before vs after.
     """
     if MULTI_TENANT:
         return False
@@ -832,9 +872,21 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             check = fetch_ee_implementation_or_noop(
                 "onyx.db.user_tenant_mapping", "is_active_member", False
             )
-            if not await asyncio.to_thread(
+            is_member = await asyncio.to_thread(
                 check, login.tenant_id, user.email, login.oauth_subject
-            ):
+            )
+            if not is_member:
+                # The sign-in is the acceptance of a sole pending invitation.
+                # It can bill a seat, so it waits for the credential check
+                # that every caller has passed by now.
+                is_member = await asyncio.to_thread(
+                    fetch_ee_implementation_or_noop(
+                        "onyx.db.user_tenant_mapping", "accept_sole_invitation", False
+                    ),
+                    user.email,
+                    login.tenant_id,
+                )
+            if not is_member:
                 raise OnyxError(
                     OnyxErrorCode.UNAUTHENTICATED, "Workspace membership changed."
                 )
@@ -893,15 +945,13 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
 
         return user
 
-    async def verify(self, token: str, request: Optional[Request] = None) -> User:
-        # Single-tenant: inherit fastapi-users default; the injected
-        # self.user_db is already bound to the correct schema.
-        if not MULTI_TENANT:
-            self._check_verify_token_domain(token)
-            return await super().verify(token, request)
-
-        # Verification can precede login. Resolve the workspace from the
-        # signed email address even if the browser has another user's cookie.
+    async def verify(  # ty: ignore[invalid-method-override]
+        self, token: str, password: str, request: Optional[Request] = None
+    ) -> User:
+        """The link proves the inbox and the password proves the registrant.
+        With the link alone, the owner of an address, or a mail scanner that
+        opens links, would activate an account that somebody else registered
+        and holds the password of."""
         try:
             data = decode_jwt(
                 token,
@@ -917,46 +967,68 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         except KeyError:
             raise exceptions.InvalidVerifyToken()
 
+        # Single-tenant: the injected self.user_db is already bound to the
+        # correct schema.
+        if not MULTI_TENANT:
+            return await self._verify_in_workspace(user_id, email, password, request)
+
+        # Verification can precede login. Resolve the workspace from the
+        # signed email address even if the browser has another user's cookie.
         try:
             tenant_id = _tenant_for_email(email)
         except exceptions.UserNotExists:
             raise exceptions.InvalidVerifyToken()
 
         async with self._tenant_session_with_bound_user_db(tenant_id):
-            user = await self.user_db.get_by_email(email)
-            if user is None:
-                raise exceptions.InvalidVerifyToken()
+            return await self._verify_in_workspace(user_id, email, password, request)
 
-            try:
-                parsed_id = self.parse_id(user_id)
-            except exceptions.InvalidID:
-                raise exceptions.InvalidVerifyToken()
+    async def _verify_in_workspace(
+        self, user_id: str, email: str, password: str, request: Optional[Request]
+    ) -> User:
+        user = await self.user_db.get_by_email(email)
+        if user is None or not user.is_active:
+            raise exceptions.InvalidVerifyToken()
 
-            if parsed_id != user.id:
-                raise exceptions.InvalidVerifyToken()
-
-            if user.is_verified:
-                raise exceptions.UserAlreadyVerified()
-
-            _verify_email_domain_strict(email)
-            verified_user = await self.user_db.update(user, {"is_verified": True})
-
-            await self.on_after_verify(verified_user, request)
-            return verified_user
-
-    def _check_verify_token_domain(self, token: str) -> None:
-        """A token that does not decode is left to the fastapi-users check."""
         try:
-            data = decode_jwt(
-                token,
-                self.verification_token_secret,
-                [self.verification_token_audience],
-            )
-        except jwt.PyJWTError:
-            return
-        email = data.get("email")
-        if isinstance(email, str):
-            _verify_email_domain_strict(email)
+            parsed_id = self.parse_id(user_id)
+        except exceptions.InvalidID:
+            raise exceptions.InvalidVerifyToken()
+
+        if parsed_id != user.id:
+            raise exceptions.InvalidVerifyToken()
+
+        if user.is_verified:
+            raise exceptions.UserAlreadyVerified()
+
+        _verify_email_domain_strict(email)
+
+        password_matches, _ = self.password_helper.verify_and_update(
+            password, user.hashed_password
+        )
+        if not password_matches:
+            raise OnyxError(OnyxErrorCode.INVALID_INPUT, VERIFY_WRONG_PASSWORD_CODE)
+
+        verified_user = await self.user_db.update(user, {"is_verified": True})
+        await self.on_after_verify(verified_user, request)
+        return verified_user
+
+    async def claim_unverified_account(self, user: User) -> User:
+        """Verify an account for a person who proved the address without its
+        password, through SSO or an email link. Somebody else may have
+        registered it, so where verification matters their password and
+        sessions stop working first."""
+        if user.is_verified or not user.is_active:
+            return user
+        # Without required verification, an unverified account is a normal one
+        # and its owner keeps the password.
+        if user_needs_to_be_verified() or (
+            user.email in get_default_admin_user_emails()
+        ):
+            await self._update(user, {"password": generate_password()})
+            await self.revoke_sessions(user)
+        user = await self.user_db.update(user, {"is_verified": True})
+        await self.on_after_verify(user)
+        return user
 
     async def on_after_verify(
         self,
@@ -1092,9 +1164,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     lambda s: get_user_by_email(user_create.email, s)
                 )
                 if existing is None:
-                    await self.user_db.session.run_sync(
-                        lambda s: enforce_seat_limit_locked(s, seats_needed=1)
-                    )
+                    await _take_new_user_seat(self.user_db.session)
 
                 user_created = False
                 try:
@@ -1297,9 +1367,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         there: the caller links its identity first, then seeds the pinned
         agents and calls ``on_after_register``.
         """
-        await self.user_db.session.run_sync(
-            lambda s: enforce_seat_limit_locked(s, seats_needed=1)
-        )
+        await _take_new_user_seat(self.user_db.session)
         password = self.password_helper.generate()
         return await self.user_db.create(
             {
@@ -1523,9 +1591,18 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             if override is not None:
                 # A pinned login skipped the provisioning that records
                 # membership. Record it here, before the link below needs the row.
-                fetch_ee_implementation_or_noop(
-                    "onyx.db.user_tenant_mapping", "ensure_tenant_membership", None
-                )(user.email, tenant_id, oauth_name, account_id)
+                # In a thread: a first login waits for the seat lock and Stripe.
+                await asyncio.to_thread(
+                    fetch_ee_implementation_or_noop(
+                        "onyx.db.user_tenant_mapping",
+                        "ensure_tenant_membership",
+                        None,
+                    ),
+                    user.email,
+                    tenant_id,
+                    oauth_name,
+                    account_id,
+                )
 
             # Keyed on the stored email rather than the one the IdP just sent.
             # The membership row moves onto the new address at the rekey below.
@@ -1580,6 +1657,8 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 user = await self._promote_placeholder_to_web_login(
                     db_session, user, is_verified=is_verified_by_default
                 )
+            elif is_verified_by_default:
+                user = await self.claim_unverified_account(user)
 
             # this is needed if an organization toggles track_external_idp_expiry from
             # true to false; otherwise the oidc expiry will always be old and the user
@@ -1686,10 +1765,8 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 user = await self._promote_placeholder_to_web_login(
                     db_session, user, is_verified=True
                 )
-            elif not user.is_verified:
-                # The click proved the inbox, which is all verification asks.
-                user = await self.user_db.update(user, {"is_verified": True})
-                await self.on_after_verify(user)
+            else:
+                user = await self.claim_unverified_account(user)
 
             remove_user_from_invited_users_after_login(user.email, user.id, tenant_id)
             self._login = _AuthenticatedLogin(user, tenant_id)
@@ -2767,6 +2844,7 @@ async def _get_or_create_user_from_jwt(
                 )
                 return None
 
+    user = await user_manager.claim_unverified_account(user)
     await _sync_jwt_oidc_expiry(user_manager, user, payload)
     return user
 
@@ -3686,8 +3764,32 @@ def get_oauth_router(
     async def null_access_token_state() -> tuple[OAuth2Token, Optional[str]] | None:
         return None
 
+    async def exchanged_access_token_state(
+        request: Request,
+        code: Optional[str] = None,
+        code_verifier: Optional[str] = None,
+        state: Optional[str] = None,
+        error: Optional[str] = None,
+    ) -> tuple[OAuth2Token, Optional[str]]:
+        try:
+            return await oauth2_authorize_callback(
+                request, code, code_verifier, state, error
+            )
+        except OAuth2AuthorizeCallbackError as e:
+            exchange_error = e.__cause__
+            if not isinstance(exchange_error, GetAccessTokenError):
+                raise
+            count_failure(LoginFailure.OAUTH)
+            log_token_exchange_failure(exchange_error)
+            raise OnyxError(
+                OnyxErrorCode.VALIDATION_ERROR
+                if is_authorization_code_rejected(exchange_error)
+                else OnyxErrorCode.BAD_GATEWAY,
+                "Authorization code exchange failed",
+            ) from e
+
     access_token_state_dependency = (
-        oauth2_authorize_callback if not enable_pkce else null_access_token_state
+        exchanged_access_token_state if not enable_pkce else null_access_token_state
     )
 
     if csrf_token_cookie_secure is None:

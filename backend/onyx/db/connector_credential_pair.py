@@ -286,11 +286,6 @@ def get_cc_pair_access_sets_for_user(
     return access_sets
 
 
-class ConnectorType(str, Enum):
-    STANDARD = "standard"
-    USER_FILE = "user_file"
-
-
 class ConnectorStateSnapshot(BaseModel):
     cc_pair_id: int
     cc_pair_name: str

@@ -22,6 +22,10 @@ History loading selects the summary from the chosen branch. The runtime finds it
 It discards the checkpoint and logs the reason if that cutoff is absent or splits a tool-call group.
 Reusing a summary creates no new summary row.
 
+The user sees each compaction. A response that compacts its context streams a `context_compaction` packet.
+A loaded chat sets `ChatMessageDetail.context_compacted` on each response that has a summary row under it (`db/chat.py:compacted_response_ids`).
+The web shows a "Context compacted" divider after that response.
+
 When the cacheable prefix of the step's request holds the summarized history, the summary request extends it, so it sees attachment text that is still in the model context.
 The batch fallback receives file names and IDs instead of uploaded attachment text.
 Both receive findings discussed in assistant messages and tool results.
@@ -41,7 +45,14 @@ Regeneration validates the cutoff against the selected history before using it.
 ## Compaction before the prompt cache expires
 
 A user who returns after the provider's cache entry expires makes the next turn write the whole history to the cache again.
-`chat/cache_expiry.py` compacts an idle chat shortly before that happens, when compaction costs at most half of the write it saves:
+`chat/cache_expiry.py` compacts an idle chat shortly before that happens, when compaction costs at most half of what it saves the next turn.
+The saving is the next turn's first request without compaction less the same request after it, both priced in full, so a compacted request below a long-context price tier saves the tier premium on all of its tokens (`agents/README.md`, "Long-context price tiers").
+The next turn's first request holds the last request's whole prompt, cached or not, its answer, and what the next turn adds: a user message the size of the last question and a new reminder the size of the last one (`follow_up_tokens`).
+This is an estimate: a longer follow-up can still put the compacted request above a tier.
+The summary is priced at the longest length that compaction accepts (`SUMMARY_LENGTH_TOLERANCE` times the target).
+The compaction request holds the same history without the next message: it reads the cached prefix and writes the rest of the prompt and the answer.
+The summarized tokens, the summary budget and the compaction instruction are cl100k counts, so they are scaled by the provider's prompt tokens per counted token on the turn's last request (`provider_token_scale`).
+The task gets the same scale, so it keeps the recent tail that the scheduler priced:
 
 - Only models whose prompt cache adapter gives a lifetime qualify (`cache_lifetime_seconds`), and only a turn that the server starts with the question tool: one model, no bot or incognito chat, and a deployment with Celery workers.
   The light worker consumes the `chat_compaction` queue (`CELERY_WORKER_QUEUES`); a deployment that starts it with its own `-Q` list must include that queue, or the tasks expire unused.

@@ -55,68 +55,23 @@ class ProjectManager:
     def delete(
         project_id: int,
         user_performing_action: DATestUser,
-    ) -> bool:
+    ) -> None:
         """Delete a project via API."""
         response = client.delete(
             f"{API_SERVER_URL}/user/projects/{project_id}",
             headers=user_performing_action.headers,
         )
-        return response.status_code == 204
+        response.raise_for_status()
 
     @staticmethod
     def verify_deleted(
         project_id: int,
         user_performing_action: DATestUser,
-    ) -> bool:
+    ) -> None:
         """Verify that a project has been deleted by ensuring it's not in list."""
-        response = client.get(
-            f"{API_SERVER_URL}/user/projects",
-            headers=user_performing_action.headers,
-        )
-        response.raise_for_status()
-        projects = [UserProjectSnapshot.model_validate(obj) for obj in response.json()]
-        return all(p.id != project_id for p in projects)
-
-    @staticmethod
-    def verify_files_unlinked(
-        project_id: int,
-        user_performing_action: DATestUser,
-    ) -> bool:
-        """Verify that all files have been unlinked from the project via API."""
-        response = client.get(
-            f"{API_SERVER_URL}/user/projects/files/{project_id}",
-            headers=user_performing_action.headers,
-        )
-        if response.status_code == 404:
-            return True
-        if response.is_error:
-            return False
-        files = [UserFileSnapshot.model_validate(obj) for obj in response.json()]
-        return len(files) == 0
-
-    @staticmethod
-    def verify_chat_sessions_unlinked(
-        project_id: int,
-        user_performing_action: DATestUser,
-    ) -> bool:
-        """Verify that all chat sessions have been unlinked from the project via API."""
-        response = client.get(
-            f"{API_SERVER_URL}/user/projects/{project_id}",
-            headers=user_performing_action.headers,
-        )
-        if response.status_code == 404:
-            return True
-        if response.is_error:
-            return False
-        try:
-            project = UserProjectSnapshot.model_validate(response.json())
-            chat_sessions = getattr(  # ods: ignore[getattr]
-                project, "chat_sessions", []
-            )
-            return len(chat_sessions or []) == 0
-        except Exception:
-            # If response doesn't include chat_sessions, assume unlinked
-            return True
+        projects = ProjectManager.get_all(user_performing_action)
+        if any(project.id == project_id for project in projects):
+            raise ValueError(f"Project {project_id} still exists")
 
     @staticmethod
     def upload_files(
@@ -159,8 +114,6 @@ class ProjectManager:
             f"{API_SERVER_URL}/user/projects/files/{project_id}",
             headers=user_performing_action.headers,
         )
-        if response.status_code == 404:
-            return []
         response.raise_for_status()
         return [UserFileSnapshot.model_validate(obj) for obj in response.json()]
 

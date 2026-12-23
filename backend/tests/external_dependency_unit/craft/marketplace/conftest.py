@@ -5,19 +5,16 @@ import pytest
 from sqlalchemy.orm import Session
 
 from onyx.cache.factory import get_cache_backend
-from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.marketplace import (
     delete_github_marketplace__no_commit,
     get_github_marketplace,
 )
 from onyx.db.models import User
-from onyx.db.users import delete_user_from_db__no_commit
 from onyx.file_store.file_store import FileStore, get_default_file_store
 from onyx.server.features.skill import marketplace_api
 from onyx.skills import ingest
 from onyx.skills.ingest import delete_bundle_blob
 from onyx.skills.marketplace import sync
-from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.craft.db_helpers import make_user
 from tests.external_dependency_unit.craft.fake_github import (
     FakeGitHub,
@@ -53,20 +50,6 @@ def staged_file_ids(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
     monkeypatch.setattr(ingest, "save_skill_bundle_bytes", spy)
     return stored
-
-
-@pytest.fixture(scope="module")
-def created_user_ids() -> Iterator[list[UUID]]:
-    ids: list[UUID] = []
-    yield ids
-    with get_session_with_tenant(
-        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
-    ) as session:
-        for user_id in ids:
-            user = session.get(User, user_id)
-            if user is not None:
-                delete_user_from_db__no_commit(user, session)
-        session.commit()
 
 
 @pytest.fixture

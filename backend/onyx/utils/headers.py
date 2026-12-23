@@ -3,28 +3,11 @@ from typing import TypedDict
 from fastapi.datastructures import Headers
 
 from onyx.configs.model_configs import LITELLM_EXTRA_HEADERS
-from onyx.utils.logger import setup_logger
-
-logger = setup_logger()
 
 
 class HeaderItemDict(TypedDict):
     key: str
     value: str
-
-
-def clean_header_list(headers_to_clean: list[HeaderItemDict]) -> dict[str, str]:
-    cleaned_headers: dict[str, str] = {}
-    for item in headers_to_clean:
-        key = item["key"]
-        value = item["value"]
-        if key in cleaned_headers:
-            logger.warning(
-                "Duplicate header %s found in custom headers, ignoring...", key
-            )
-            continue
-        cleaned_headers[key] = value
-    return cleaned_headers
 
 
 def get_relevant_headers(

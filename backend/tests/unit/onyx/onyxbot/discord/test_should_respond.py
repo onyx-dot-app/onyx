@@ -3,7 +3,7 @@
 Tests the decision tree for when the bot should respond to messages.
 """
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import discord
 import pytest
@@ -30,7 +30,6 @@ class TestBasicShouldRespond:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with patch(
                 "onyx.onyxbot.discord.handle_message.get_guild_config_by_discord_id",
@@ -58,7 +57,6 @@ class TestBasicShouldRespond:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -95,7 +93,6 @@ class TestBasicShouldRespond:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -127,7 +124,6 @@ class TestBasicShouldRespond:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -167,7 +163,6 @@ class TestBasicShouldRespond:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -209,7 +204,6 @@ class TestBasicShouldRespond:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -440,7 +434,6 @@ class TestThreadOnlyMode:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -477,7 +470,6 @@ class TestThreadOnlyMode:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -541,7 +533,6 @@ class TestEdgeCases:
         ) as mock_session:
             mock_db = MagicMock()
             mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
 
             with (
                 patch(
@@ -551,9 +542,10 @@ class TestEdgeCases:
                 patch(
                     "onyx.onyxbot.discord.handle_message.get_channel_config_by_discord_ids",
                     return_value=mock_channel_config,
-                ),
+                ) as get_channel_config,
             ):
                 result = await should_respond(msg, "tenant1", mock_bot_user)
 
         assert result.should_respond is True
         assert result.persona_id == 5
+        get_channel_config.assert_called_once_with(ANY, msg.guild.id, thread.parent.id)

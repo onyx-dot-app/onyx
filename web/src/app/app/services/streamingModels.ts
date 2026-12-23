@@ -12,6 +12,7 @@ import type {
   ChangedSkill,
   ChatHeartbeat,
   CitationInfo,
+  ContextCompaction,
   CustomToolErrorInfo,
   CustomToolStart,
   DeepResearchPlanDelta,
@@ -56,6 +57,9 @@ export enum PacketType {
   STOP = "stop",
   SECTION_END = "section_end",
   ERROR = "error",
+  // The response summarized the chat's older messages to stay within the
+  // model's input budget. Later turns continue from the summary.
+  CONTEXT_COMPACTION = "context_compaction",
 
   // Specific tool packets
   SEARCH_TOOL_START = "search_tool_start",
@@ -807,6 +811,7 @@ export type ObjTypes =
   | NewToolObj
   | ReasoningObj
   | StopObj
+  | ContextCompaction
   | ChatHeartbeatObj
   | ReplayEnd
   | SectionEndObj
@@ -836,16 +841,6 @@ export interface Packet {
 export interface ChatPacket {
   placement: Placement;
   obj: ChatObj;
-}
-
-export interface StopPacket {
-  placement: Placement;
-  obj: StopObj;
-}
-
-export interface CitationPacket {
-  placement: Placement;
-  obj: CitationObj;
 }
 
 // New specific tool packet types
@@ -906,11 +901,6 @@ export interface PostgresToolPacket {
 export interface ReasoningPacket {
   placement: Placement;
   obj: ReasoningObj;
-}
-
-export interface SectionEndPacket {
-  placement: Placement;
-  obj: SectionEndObj;
 }
 
 export interface DeepResearchPlanPacket {

@@ -37,10 +37,10 @@
 - **"Powered by Onyx"** is not an admin setting. An operator hides it with the
   `HIDE_ONYX_BRANDING` env var. It works only on the Enterprise tier.
 - **A CE workspace** has no theme page. A visit to `/admin/theme` redirects to
-  the app with a message. The backend holds the admin settings API at the
-  Business tier, and the custom analytics script and SCIM token routes under
-  it at Enterprise ([[editions-and-gating]]). A lower tier gets a "requires the
-  plan" error.
+  the app with a message. The backend holds the admin settings API, with the
+  custom analytics script and SCIM token routes under it, at the Enterprise
+  tier ([[editions-and-gating]]). A lower tier gets a "requires the plan"
+  error.
 - **The banner API is not tier-gated.** The banner editor is on the theme page,
   but a CE admin can set a banner through the API ([[notifications]]).
 
@@ -88,7 +88,18 @@ branding in the first HTML call `web/src/lib/app/svcSS.ts:fetchAppName`, which
 delegates to `web/src/lib/settings/svcSS.ts:fetchEnterpriseSettingsSS`, or call
 that helper directly.
 Backend email and usage-report code reads `load_runtime_settings`, which fills
-in the default application name.
+in the default application name. Emails take their branding from
+`onyx/server/features/email_layout/branding.py:load_branding`: the Onyx wordmark
+(`backend/static/images/email-logo-light.png` and `-dark.png`, rendered from the
+Opal logo components by `web/tools/email-logos.tsx`) unless the workspace set
+its own name or `use_custom_logo`, in which case the email shows the uploaded
+logo, or the Onyx mark, fitted to a 200 by 40 box with the name beside it.
+The magic link and the lifecycle emails can go where no workspace is read, so
+they pass `signed_out=True`: on multi-tenant they always carry the wordmark,
+and on single-tenant they follow the workspace branding as above.
+The playground sales lead goes to the sales inbox, and the licence expiry email
+is about the Onyx license, so both use `onyx_branding()` and always carry the
+wordmark.
 
 **Admin page gating.** `web/src/proxy.ts:EE_ROUTES` always rewrites
 `/admin/theme` to `/ee/admin/theme`. `web/src/app/ee/layout.tsx` gates the page
@@ -141,7 +152,6 @@ welcome and auth pages); and the theme page's preview
 4. `write-tier-per-route` **Tier checks on the write path are per route, except
    the help link and theme colors.** `ee/onyx/server/middleware/tier_gate.py:tier_gate_middleware`
    holds the `/admin/enterprise-settings` routes, logo upload included, at
-   `Tier.BUSINESS`, and the analytics script and SCIM routes under it at
    `Tier.ENTERPRISE` (`ee/onyx/configs/license_enforcement_config.py:PATH_PREFIX_MIN_TIER`,
    longest prefix wins). Inside that
    route, only the help link and theme have a field check:

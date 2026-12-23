@@ -5,7 +5,7 @@ Each test uses a unique tenant, so runs cannot collide."""
 
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from uuid import uuid4
 
 import pytest
@@ -24,20 +24,6 @@ from onyx.redis.redis_rate_window import (
 )
 
 _API = "drive"
-
-
-@pytest.fixture
-def tenant_id() -> Iterator[str]:
-    tenant = f"tenant_test_{uuid4().hex[:12]}"
-    yield tenant
-    client = get_redis_client(tenant_id=tenant)
-    for key in client.scan_iter("*"):
-        client.delete(key)
-
-
-@pytest.fixture
-def windows(tenant_id: str) -> RedisRateWindows:
-    return RedisRateWindows(get_redis_client(tenant_id=tenant_id))
 
 
 def _eval_calls() -> int:

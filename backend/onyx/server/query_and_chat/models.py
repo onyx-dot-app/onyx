@@ -13,7 +13,7 @@ from onyx.browser_extension.models import (
     Installation,
 )
 from onyx.chat.mention_models import Mentions, RecordedMention
-from onyx.configs.constants import DocumentSource, MessageType, SessionType
+from onyx.configs.constants import DocumentSource, MessageType
 from onyx.context.search.models import BaseFilters, SavedSearchDoc, SearchDoc, Tag
 from onyx.db.enums import (
     ApprovalDecidedVia,
@@ -404,10 +404,6 @@ class ChatSessionUpdateRequest(BaseModel):
     sharing_status: ChatSessionSharedStatus
 
 
-class DeleteAllSessionsRequest(BaseModel):
-    session_type: SessionType
-
-
 class RenameChatSessionResponse(BaseModel):
     new_name: str  # This is only really useful if the name is generated
 
@@ -537,6 +533,9 @@ class ChatMessageDetail(BaseModel):
     preferred_response_id: int | None = None
     model_display_name: str | None = None
     is_multi_model_response: bool = False
+    # A context summary is saved under this response: the next message
+    # continues from the summary, not the full history.
+    context_compacted: bool = False
     # Absent on messages written before this was captured.
     request_params: GenerationRequestParams | None = None
 

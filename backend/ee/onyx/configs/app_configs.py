@@ -111,8 +111,6 @@ SLACK_PERMISSION_DOC_SYNC_FREQUENCY = int(
     os.environ.get("SLACK_PERMISSION_DOC_SYNC_FREQUENCY") or 5 * 60
 )
 
-NUM_PERMISSION_WORKERS = int(os.environ.get("NUM_PERMISSION_WORKERS") or 2)
-
 
 #####
 # Teams
@@ -173,6 +171,14 @@ LINEAR_PERMISSION_GROUP_SYNC_FREQUENCY = int(
 LINEAR_PERMISSION_DOC_SYNC_FREQUENCY = int(
     os.environ.get("LINEAR_PERMISSION_DOC_SYNC_FREQUENCY") or 60 * 60
 )
+
+#####
+# DealCloud
+#####
+
+# In seconds. A doc sync lists every entry id in scope, and a group sync reads
+# every user group.
+DEALCLOUD_PERMISSION_SYNC_FREQUENCY = 30 * 60
 
 #####
 # YouTrack

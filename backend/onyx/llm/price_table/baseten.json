@@ -96,7 +96,7 @@
       "family": "deepseek-pro",
       "limit": {
         "context": 1048576,
-        "output": 262144
+        "output": 384000
       },
       "modalities": {
         "input": [
@@ -202,6 +202,66 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-10-17",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "deepseek-ai/DeepSeek-V4.1-Flash-1214": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.005,
+        "input": 0.25,
+        "output": 1
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-14",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "deepseek-ai/DeepSeek-V4.1-Flash-1214-Fast": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.01,
+        "input": 0.5,
+        "output": 2
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "DeepSeek V4.1 Flash 1214 Fast",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-14",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -399,8 +459,8 @@
       },
       "family": "gpt-oss",
       "limit": {
-        "context": 128072,
-        "output": 128072
+        "context": 131072,
+        "output": 131072
       },
       "modalities": {
         "input": [
@@ -579,7 +639,7 @@
       "family": "glm-flash",
       "limit": {
         "context": 1048576,
-        "output": 131072
+        "output": 524288
       },
       "modalities": {
         "input": [

@@ -3,15 +3,6 @@ import type { CheckFindingKey } from "@/lib/connectors/checks/types";
 import type { CredentialValues } from "@/lib/credentials/types";
 import type { PlaygroundRestrictedFeature } from "@/lib/playground/types";
 
-export type InputType =
-  | "list"
-  | "text"
-  | "select"
-  | "multiselect"
-  | "boolean"
-  | "number"
-  | "file";
-
 export type StringWithDescription = {
   value: string;
   name: string;

@@ -41,7 +41,7 @@ ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} \
     go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/host-agent ./cmd/host-agent
 
-FROM ${BASE_IMAGE_REGISTRY}/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS xfsprogs
+FROM ${BASE_IMAGE_REGISTRY}/library/debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS xfsprogs
 ARG DEBIAN_FRONTEND=noninteractive
 # /out gets mkfs.xfs, the libraries it links that the base image does not have,
 # and the dpkg records (status.d, as distroless images do) and copyright files
@@ -67,7 +67,7 @@ RUN set -eu; \
       cp "/usr/share/doc/${pkg}/copyright" "/out/usr/share/doc/${pkg}/"; \
     done
 
-FROM ${BASE_IMAGE_REGISTRY}/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+FROM ${BASE_IMAGE_REGISTRY}/library/debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates e2fsprogs util-linux \

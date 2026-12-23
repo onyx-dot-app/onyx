@@ -56,7 +56,7 @@ def test_ses_request_shape_without_configuration_set(
             return original(**request)
 
         with patch.object(ses_client, "send_email", side_effect=capture):
-            _send(inline_png=("logo.png", b"\x89PNG"), reply_to="sam@example.com")
+            _send(inline_images=[("logo.png", b"\x89PNG")], reply_to="sam@example.com")
         stubber.assert_no_pending_responses()
 
     message = message_from_bytes(captured["Content"]["Raw"]["Data"])

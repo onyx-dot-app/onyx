@@ -187,22 +187,14 @@
   @apply -mb-0.5;
 }
 
-/* The sidebar's tint-02 is the tertiary hover fill, so its fold buttons hover
-   one step darker, as its tabs do. The rail is tint-03, so its fold button
-   hovers on tint-04. */
+/* The sidebar's tint-02 is the tertiary hover fill, so its fold button hovers
+   one step darker, as its tabs do. */
 .opal-sidebar-header__topbar
   .interactive[data-interactive-variant="default"][data-interactive-prominence="tertiary"]:is(
     :hover,
     [data-interaction="hover"]
   ):not([data-disabled], [data-passive]) {
   @apply bg-background-tint-03;
-}
-.opal-sidebar-rail__fold-button
-  .interactive[data-interactive-variant="default"][data-interactive-prominence="tertiary"]:is(
-    :hover,
-    [data-interaction="hover"]
-  ):not([data-disabled], [data-passive]) {
-  @apply bg-background-tint-04;
 }
 
 .opal-sidebar-rail__logo {
@@ -215,7 +207,7 @@
 }
 
 .opal-sidebar-rail__fold-button {
-  @apply absolute inset-x-0 top-0 z-10 flex items-center justify-center opacity-0;
+  @apply absolute inset-x-0 top-0 z-10 flex flex-col justify-center opacity-0;
   transition: opacity var(--duration-sidebar-fold) ease-in-out;
 }
 
@@ -241,11 +233,18 @@
 }
 
 .opal-sidebar-rail__tabs {
-  @apply flex flex-col flex-1 min-h-0 gap-0;
+  @apply flex flex-col flex-1 min-h-0 gap-2 overflow-y-auto overflow-x-hidden;
+  scrollbar-width: none;
+}
+.opal-sidebar-rail__tabs::-webkit-scrollbar {
+  display: none;
+}
+.opal-sidebar-rail__tabs > * {
+  @apply shrink-0;
 }
 
 .opal-sidebar-rail__footer {
-  @apply flex flex-col shrink-0 gap-0;
+  @apply flex flex-col shrink-0 gap-2;
 }
 
 .opal-sidebar-root__overlay {

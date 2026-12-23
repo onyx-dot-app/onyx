@@ -1,7 +1,7 @@
 import base64
 import smtplib
 import threading
-from datetime import UTC, datetime
+from collections.abc import Sequence
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -19,6 +19,7 @@ from sendgrid.helpers.mail import (
     FileContent,
     FileName,
     FileType,
+    Header,
     Mail,
     ReplyTo,
     To,
@@ -30,6 +31,7 @@ from onyx.configs.app_configs import (
     EMAIL_FROM,
     EMAIL_PROVIDER,
     EMAIL_PROVIDER_SES,
+    EMAIL_REPLY_TO,
     MAGIC_LINK_TTL_SECONDS,
     SENDGRID_API_KEY,
     SES_CONFIGURATION_SET,
@@ -39,14 +41,13 @@ from onyx.configs.app_configs import (
     SMTP_SERVER,
     SMTP_STARTTLS,
     SMTP_USER,
-    WEB_DOMAIN,
 )
-from onyx.configs.constants import ONYX_DEFAULT_APPLICATION_NAME, ONYX_DISCORD_URL
 from onyx.db.models import User
-from onyx.server.runtime.onyx_runtime import OnyxRuntime
+from onyx.server.features.email_layout.blocks import Button, Note, Paragraph, literal
+from onyx.server.features.email_layout.branding import load_branding
+from onyx.server.features.email_layout.layout import render_email
+from onyx.server.features.email_layout.models import Branding, Footer, RenderedEmail
 from onyx.utils.logger import setup_logger
-from onyx.utils.url import add_url_params
-from onyx.utils.variable_functionality import fetch_versioned_implementation
 from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
@@ -58,163 +59,6 @@ _EMAIL_SEND_TIMEOUT_SECONDS = 30
 _ses_client: Any = None
 _ses_client_lock = threading.Lock()
 
-HTML_EMAIL_TEMPLATE = """\
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width" />
-  <title>{title}</title>
-  <style>
-    body, table, td, a {{
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      text-size-adjust: 100%;
-      margin: 0;
-      padding: 0;
-      -webkit-font-smoothing: antialiased;
-      -webkit-text-size-adjust: none;
-    }}
-    body {{
-      background-color: #f7f7f7;
-      color: #333;
-    }}
-    .body-content {{
-      color: #333;
-    }}
-    .email-container {{
-      width: 100%;
-      max-width: 600px;
-      margin: 0 auto;
-      background-color: #ffffff;
-      border-radius: 6px;
-      overflow: hidden;
-      border: 1px solid #eaeaea;
-    }}
-    .header {{
-      background-color: #000000;
-      padding: 20px;
-      text-align: center;
-    }}
-    .header img {{
-      max-width: 140px;
-      width: 140px;
-      height: auto;
-      filter: brightness(1.1) contrast(1.2);
-      border-radius: 8px;
-      padding: 5px;
-    }}
-    .body-content {{
-      padding: 20px 30px;
-    }}
-    .title {{
-      font-size: 20px;
-      font-weight: bold;
-      margin: 0 0 10px;
-    }}
-    .message {{
-      font-size: 16px;
-      line-height: 1.5;
-      margin: 0 0 20px;
-    }}
-    .cta-button {{
-      display: inline-block;
-      padding: 14px 24px;
-      background-color: #0055FF;
-      color: #ffffff !important;
-      text-decoration: none;
-      border-radius: 4px;
-      font-weight: 600;
-      font-size: 16px;
-      margin-top: 10px;
-      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-      text-align: center;
-    }}
-    .footer {{
-      font-size: 13px;
-      color: #6A7280;
-      text-align: center;
-      padding: 20px;
-    }}
-    .footer a {{
-      color: #6b7280;
-      text-decoration: underline;
-    }}
-  </style>
-</head>
-<body>
-  <table role="presentation" class="email-container" cellpadding="0" cellspacing="0">
-    <tr>
-      <td class="header">
-        <img
-          style="background-color: #ffffff; border-radius: 8px;"
-          src="cid:logo.png"
-          alt="{application_name} Logo"
-        >
-      </td>
-    </tr>
-    <tr>
-      <td class="body-content">
-        <h1 class="title">{heading}</h1>
-        <div class="message">
-          {message}
-        </div>
-        {cta_block}
-      </td>
-    </tr>
-    <tr>
-      <td class="footer">
-        © {year} {application_name}. All rights reserved.
-        {community_link_fragment}
-      </td>
-    </tr>
-  </table>
-</body>
-</html>
-"""
-
-
-def _load_application_name() -> str:
-    """The name the admin gave the deployment, or the default when there is none."""
-    try:
-        load_runtime_settings_fn = fetch_versioned_implementation(
-            "onyx.server.enterprise_settings.store", "load_runtime_settings"
-        )
-        settings = load_runtime_settings_fn()
-        return settings.application_name or ONYX_DEFAULT_APPLICATION_NAME
-    except ModuleNotFoundError:
-        return ONYX_DEFAULT_APPLICATION_NAME
-
-
-def build_cta_button(text: str, link: str) -> str:
-    """A call-to-action button in the layout of ``HTML_EMAIL_TEMPLATE``."""
-    return f'<a class="cta-button" href="{link}">{text}</a>'
-
-
-def build_html_email(
-    application_name: str | None,
-    heading: str,
-    message: str,
-    cta_text: str | None = None,
-    cta_link: str | None = None,
-) -> str:
-    community_link_fragment = ""
-    if application_name == ONYX_DEFAULT_APPLICATION_NAME:
-        community_link_fragment = f'<br>Have questions? Join our Discord community <a href="{ONYX_DISCORD_URL}">here</a>.'
-
-    if cta_text and cta_link:
-        cta_block = build_cta_button(cta_text, cta_link)
-    else:
-        cta_block = ""
-    return HTML_EMAIL_TEMPLATE.format(
-        application_name=application_name,
-        title=heading,
-        heading=heading,
-        message=message,
-        cta_block=cta_block,
-        community_link_fragment=community_link_fragment,
-        year=datetime.now(UTC).astimezone().year,
-    )
-
 
 def send_email(
     user_email: str,
@@ -222,16 +66,23 @@ def send_email(
     html_body: str,
     text_body: str,
     mail_from: str = EMAIL_FROM,
-    inline_png: tuple[str, bytes] | None = None,
+    inline_images: Sequence[tuple[str, bytes]] = (),
     *,
     archive: bool = True,
     reply_to: str | None = None,
+    unsubscribe_url: str | None = None,
 ) -> None:
-    """``archive=False`` keeps the email out of the archive copies. Use it for
+    """``inline_images`` are (content ID, PNG bytes) pairs the HTML shows.
+    ``archive=False`` keeps the email out of the archive copies. Use it for
     an email whose content is a credential, such as a sign-in link.
-    ``reply_to`` sends replies to that address instead of the sender."""
+    ``reply_to`` sends replies to that address instead of the sender, and
+    defaults to ``EMAIL_REPLY_TO``. ``unsubscribe_url`` adds the one-click
+    unsubscribe headers that mail providers show as a button, and keeps the
+    email out of the archive copies, which would carry the person's link."""
     if not EMAIL_CONFIGURED:
         raise ValueError("Email is not configured.")
+    reply_to = reply_to or EMAIL_REPLY_TO or None
+    archive = archive and not unsubscribe_url
 
     if EMAIL_PROVIDER == EMAIL_PROVIDER_SES:
         send_email_with_ses(
@@ -240,9 +91,10 @@ def send_email(
             html_body,
             text_body,
             mail_from,
-            inline_png,
+            inline_images,
             archive=archive,
             reply_to=reply_to,
+            unsubscribe_url=unsubscribe_url,
         )
         return
 
@@ -253,9 +105,10 @@ def send_email(
             html_body,
             text_body,
             mail_from,
-            inline_png,
+            inline_images,
             archive=archive,
             reply_to=reply_to,
+            unsubscribe_url=unsubscribe_url,
         )
         return
 
@@ -265,10 +118,22 @@ def send_email(
         html_body,
         text_body,
         mail_from,
-        inline_png,
+        inline_images,
         archive=archive,
         reply_to=reply_to,
+        unsubscribe_url=unsubscribe_url,
     )
+
+
+def _unsubscribe_headers(unsubscribe_url: str | None) -> list[tuple[str, str]]:
+    """The RFC 8058 headers. A mail provider posts to the URL when the person
+    presses its unsubscribe button."""
+    if not unsubscribe_url:
+        return []
+    return [
+        ("List-Unsubscribe", f"<{unsubscribe_url}>"),
+        ("List-Unsubscribe-Post", "List-Unsubscribe=One-Click"),
+    ]
 
 
 def _get_archive_bcc_addresses(
@@ -296,10 +161,11 @@ def send_email_with_sendgrid(
     html_body: str,
     text_body: str,
     mail_from: str = EMAIL_FROM,
-    inline_png: tuple[str, bytes] | None = None,
+    inline_images: Sequence[tuple[str, bytes]] = (),
     *,
     archive: bool = True,
     reply_to: str | None = None,
+    unsubscribe_url: str | None = None,
 ) -> None:
     from_email = Email(mail_from) if mail_from else Email("noreply@onyx.app")
     to_email = To(user_email)
@@ -317,10 +183,10 @@ def send_email_with_sendgrid(
         mail.reply_to = ReplyTo(reply_to)
 
     mail.add_content(Content("text/html", html_body))
+    for name, value in _unsubscribe_headers(unsubscribe_url):
+        mail.add_header(Header(name, value))
 
-    if inline_png:
-        image_name, image_data = inline_png
-
+    for image_name, image_data in inline_images:
         encoded_image = base64.b64encode(image_data).decode()
         attachment = Attachment()
         attachment.file_content = FileContent(encoded_image)
@@ -346,8 +212,9 @@ def _build_mime_message(
     html_body: str,
     text_body: str,
     mail_from: str,
-    inline_png: tuple[str, bytes] | None,
+    inline_images: Sequence[tuple[str, bytes]],
     reply_to: str | None,
+    unsubscribe_url: str | None,
 ) -> MIMEMultipart:
     msg = MIMEMultipart("alternative")
     msg["Subject"] = subject
@@ -357,21 +224,24 @@ def _build_mime_message(
     msg["Message-ID"] = make_msgid(domain="onyx.app")
     if reply_to:
         msg["Reply-To"] = reply_to
+    for name, value in _unsubscribe_headers(unsubscribe_url):
+        msg[name] = value
 
     # Add text part first (lowest priority)
     text_part = MIMEText(text_body, "plain")
     msg.attach(text_part)
 
-    if inline_png:
+    if inline_images:
         related = MIMEMultipart("related")
 
         html_part = MIMEText(html_body, "html")
         related.attach(html_part)
 
-        img = MIMEImage(inline_png[1], _subtype="png")
-        img.add_header("Content-ID", f"<{inline_png[0]}>")
-        img.add_header("Content-Disposition", "inline", filename=inline_png[0])
-        related.attach(img)
+        for image_name, image_data in inline_images:
+            img = MIMEImage(image_data, _subtype="png")
+            img.add_header("Content-ID", f"<{image_name}>")
+            img.add_header("Content-Disposition", "inline", filename=image_name)
+            related.attach(img)
 
         msg.attach(related)
     else:
@@ -386,16 +256,24 @@ def send_email_with_smtplib(
     html_body: str,
     text_body: str,
     mail_from: str = EMAIL_FROM,
-    inline_png: tuple[str, bytes] | None = None,
+    inline_images: Sequence[tuple[str, bytes]] = (),
     *,
     archive: bool = True,
     reply_to: str | None = None,
+    unsubscribe_url: str | None = None,
 ) -> None:
     archive_bcc_addresses = _get_archive_bcc_addresses(user_email, archive)
     if not mail_from:
         raise ValueError("EMAIL_FROM must be set when SMTP_USER is not provided")
     msg = _build_mime_message(
-        user_email, subject, html_body, text_body, mail_from, inline_png, reply_to
+        user_email,
+        subject,
+        html_body,
+        text_body,
+        mail_from,
+        inline_images,
+        reply_to,
+        unsubscribe_url,
     )
 
     with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=_EMAIL_SEND_TIMEOUT_SECONDS) as s:
@@ -447,13 +325,14 @@ def send_email_with_ses(
     html_body: str,
     text_body: str,
     mail_from: str = EMAIL_FROM,
-    inline_png: tuple[str, bytes] | None = None,
+    inline_images: Sequence[tuple[str, bytes]] = (),
     *,
     archive: bool = True,
     reply_to: str | None = None,
+    unsubscribe_url: str | None = None,
 ) -> None:
     """Send through Amazon SES. Credentials come from the default AWS chain.
-    A raw MIME message keeps the inline logo that the HTML references."""
+    A raw MIME message keeps the inline images that the HTML references."""
     if not mail_from:
         raise ValueError("EMAIL_FROM must be set to send email through SES")
     archive_bcc_addresses = _get_archive_bcc_addresses(user_email, archive)
@@ -465,8 +344,9 @@ def send_email_with_ses(
         html_body,
         text_body,
         from_address,
-        inline_png,
+        inline_images,
         _to_ses_address(reply_to) if reply_to else None,
+        unsubscribe_url,
     )
     destination: dict[str, Any] = {"ToAddresses": [to_address]}
     if archive_bcc_addresses:
@@ -487,97 +367,104 @@ def send_email_with_ses(
         raise
 
 
-def send_subscription_cancellation_email(user_email: str) -> None:
-    """This is templated but isn't meaningful for whitelabeling."""
-
-    application_name = _load_application_name()
-
-    onyx_file = OnyxRuntime.get_emailable_logo()
-
-    subject = f"Your {application_name} Subscription Has Been Canceled"
-    heading = "Subscription Canceled"
-    message = (
-        "<p>We're sorry to see you go.</p>"
-        "<p>Your subscription has been canceled and will end on your next billing date.</p>"
-        "<p>If you change your mind, you can always come back!</p>"
-    )
-    cta_text = "Renew Subscription"
-    cta_link = "https://www.onyx.app/pricing"
-    html_content = build_html_email(
-        application_name,
-        heading,
-        message,
-        cta_text,
-        cta_link,
-    )
-    text_content = (
-        "We're sorry to see you go.\n"
-        "Your subscription has been canceled and will end on your next billing date.\n"
-        "If you change your mind, visit https://www.onyx.app/pricing"
-    )
+def send_rendered_email(
+    user_email: str,
+    rendered: RenderedEmail,
+    mail_from: str = EMAIL_FROM,
+    *,
+    archive: bool = True,
+    reply_to: str | None = None,
+) -> None:
+    """Sends an email built by the email layout, with its images and, for an
+    email the person can stop, the unsubscribe headers."""
     send_email(
         user_email,
-        subject,
-        html_content,
-        text_content,
-        inline_png=("logo.png", onyx_file.data),
+        rendered.subject,
+        rendered.html,
+        rendered.text,
+        mail_from,
+        inline_images=rendered.images,
+        archive=archive,
+        reply_to=reply_to,
+        unsubscribe_url=rendered.unsubscribe_url,
     )
+
+
+def build_subscription_cancellation_email(
+    branding: Branding, user_email: str
+) -> RenderedEmail:
+    return render_email(
+        branding,
+        subject="Your {app} subscription has been canceled",
+        heading="Subscription canceled",
+        blocks=[
+            Paragraph(text="We're sorry to see you go."),
+            Paragraph(
+                text="Your subscription has been canceled and will end on your "
+                "next billing date. If you change your mind, you can always come back."
+            ),
+            Button(label="Renew subscription", path="https://www.onyx.app/pricing"),
+        ],
+        fields={},
+        footer=Footer(
+            recipient=user_email,
+            reason="Sent to {recipient} because the subscription for this address "
+            "was canceled.",
+        ),
+    )
+
+
+def send_subscription_cancellation_email(user_email: str) -> None:
+    rendered = build_subscription_cancellation_email(load_branding(), user_email)
+    send_rendered_email(user_email, rendered)
 
 
 def build_user_email_invite(
-    from_email: str, to_email: str, application_name: str
-) -> tuple[str, str]:
-    heading = "You've Been Invited!"
-
-    message = f"<p>You have been invited by {from_email} to join an organization on {application_name}.</p>"
-    if MULTI_TENANT:
-        message += (
-            "<p>To join the organization, please click the button below to set a password "
-            "or login with Google and complete your registration.</p>"
-        )
-    else:
-        message += "<p>To join the organization, please click the button below to set a password and complete your registration.</p>"
-
-    cta_text = "Join Organization"
-    cta_link = f"{WEB_DOMAIN}/auth/signup?email={to_email}"
-
-    html_content = build_html_email(
-        application_name,
-        heading,
-        message,
-        cta_text,
-        cta_link,
+    branding: Branding, user_email: str, inviter_email: str
+) -> RenderedEmail:
+    how = "set a password or sign in with Google" if MULTI_TENANT else "set a password"
+    return render_email(
+        branding,
+        subject="Invitation to join {app}",
+        heading="You've been invited",
+        blocks=[
+            Paragraph(text="{inviter} invited you to join an organization on {app}."),
+            Paragraph(text=f"Click the button below to {how} and finish signing up."),
+            Button(label="Join organization", path="/auth/signup?email={email}"),
+        ],
+        fields={"inviter": inviter_email, "email": user_email},
+        footer=Footer(
+            recipient=user_email,
+            reason="Sent to {recipient} because someone invited this address.",
+        ),
     )
-
-    # Plain-text fallback for clients that don't render HTML.
-    text_content = (
-        f"You have been invited by {from_email} to join an organization on {application_name}.\n"
-        "To join the organization, please visit the following link:\n"
-        f"{WEB_DOMAIN}/auth/signup?email={to_email}\n"
-    )
-    if MULTI_TENANT:
-        text_content += "You'll be asked to set a password or login with Google to complete your registration."
-
-    return text_content, html_content
 
 
 def send_user_email_invite(user_email: str, current_user: User) -> None:
-    application_name = _load_application_name()
+    rendered = build_user_email_invite(load_branding(), user_email, current_user.email)
+    send_rendered_email(user_email, rendered)
 
-    onyx_file = OnyxRuntime.get_emailable_logo()
 
-    subject = f"Invitation to Join {application_name} Organization"
-
-    text_content, html_content = build_user_email_invite(
-        current_user.email, user_email, application_name
-    )
-
-    send_email(
-        user_email,
-        subject,
-        html_content,
-        text_content,
-        inline_png=("logo.png", onyx_file.data),
+def build_forgot_password_email(
+    branding: Branding, user_email: str, token: str
+) -> RenderedEmail:
+    return render_email(
+        branding,
+        subject="Reset your {app} password",
+        heading="Reset your password",
+        blocks=[
+            Paragraph(
+                text="Click the button below to reset your password. "
+                "The link expires in 24 hours."
+            ),
+            Button(label="Reset password", path="/auth/reset-password?token={token}"),
+        ],
+        fields={"token": token},
+        footer=Footer(
+            recipient=user_email,
+            reason="Sent to {recipient} because a password reset was requested "
+            "for this address.",
+        ),
     )
 
 
@@ -586,35 +473,30 @@ def send_forgot_password_email(
     token: str,
     mail_from: str = EMAIL_FROM,
 ) -> None:
-    # Builds a forgot password email with or without fancy HTML
-    application_name = _load_application_name()
+    rendered = build_forgot_password_email(load_branding(), user_email, token)
+    # The link resets the password, so it stays out of the archive copies.
+    send_rendered_email(user_email, rendered, mail_from, archive=False)
 
-    onyx_file = OnyxRuntime.get_emailable_logo()
 
-    subject = f"Reset Your {application_name} Password"
-    heading = "Reset Your Password"
-    message = "<p>Please click the button below to reset your password. This link will expire in 24 hours.</p>"
-    cta_text = "Reset Password"
-    cta_link = f"{WEB_DOMAIN}/auth/reset-password?token={token}"
-    html_content = build_html_email(
-        application_name,
-        heading,
-        message,
-        cta_text,
-        cta_link,
-    )
-    text_content = (
-        f"Please click the following link to reset your password. This link will expire in 24 hours.\n"
-        f"{cta_link}"
-    )
-    send_email(
-        user_email,
-        subject,
-        html_content,
-        text_content,
-        mail_from,
-        inline_png=("logo.png", onyx_file.data),
-        archive=False,
+def build_user_verification_email(
+    branding: Branding, user_email: str, token: str, new_organization: bool
+) -> RenderedEmail:
+    path = "/auth/verify-email?token={token}"
+    if new_organization:
+        path += "&first_user=true"
+    return render_email(
+        branding,
+        subject="{app} email verification",
+        heading="Verify your email",
+        blocks=[
+            Paragraph(text="Click the button below to verify your email address."),
+            Button(label="Verify email", path=path, show_url=True),
+        ],
+        fields={"token": token},
+        footer=Footer(
+            recipient=user_email,
+            reason="Sent to {recipient} because this address was used to sign up.",
+        ),
     )
 
 
@@ -624,90 +506,46 @@ def send_user_verification_email(
     new_organization: bool = False,
     mail_from: str = EMAIL_FROM,
 ) -> None:
-    application_name = _load_application_name()
-
-    onyx_file = OnyxRuntime.get_emailable_logo()
-
-    subject = f"{application_name} Email Verification"
-    link = f"{WEB_DOMAIN}/auth/verify-email?token={token}"
-    if new_organization:
-        link = add_url_params(link, {"first_user": "true"})
-    message = (
-        f"<p>Click the following link to verify your email address:</p><p>{link}</p>"
+    rendered = build_user_verification_email(
+        load_branding(), user_email, token, new_organization
     )
-    html_content = build_html_email(
-        application_name,
-        "Verify Your Email",
-        message,
-    )
-    text_content = f"Click the following link to verify your email address: {link}"
-    send_email(
-        user_email,
-        subject,
-        html_content,
-        text_content,
-        mail_from,
-        inline_png=("logo.png", onyx_file.data),
-    )
+    send_rendered_email(user_email, rendered, mail_from)
 
 
 def build_magic_link_email(
-    application_name: str, link: str, minutes_valid: int
-) -> tuple[str, str]:
-    """Plain-text and HTML bodies of the sign-in link email."""
-    heading = f"Sign in to {application_name}"
-    message = (
-        f"<p>Click the button below to sign in to {application_name}. "
-        f"The link works once and expires in {minutes_valid} minutes.</p>"
-        "<p>If you did not ask for this email, you can ignore it. "
-        "Nothing happens until the link is clicked.</p>"
+    branding: Branding, user_email: str, link: str, minutes_valid: int
+) -> RenderedEmail:
+    """The sign-in link email."""
+    return render_email(
+        branding,
+        subject="Sign in to {app}",
+        heading="Sign in to {app}",
+        blocks=[
+            Paragraph(
+                text="Click the button below to sign in to {app}. "
+                "The link works once and expires in {minutes} minutes."
+            ),
+            Button(label="Sign in", path=literal(link)),
+            Note(
+                text="If you did not ask for this email, you can ignore it. "
+                "Nothing happens until the link is clicked."
+            ),
+        ],
+        fields={"minutes": str(minutes_valid)},
+        footer=Footer(
+            recipient=user_email,
+            reason="Sent to {recipient} because a sign-in link was requested for "
+            "this address.",
+        ),
     )
-    html_content = build_html_email(
-        application_name,
-        heading,
-        message,
-        "Sign in",
-        link,
-    )
-    text_content = (
-        f"Sign in to {application_name} with this link. "
-        f"It works once and expires in {minutes_valid} minutes.\n"
-        f"{link}\n"
-        "If you did not ask for this email, you can ignore it. "
-        "Nothing happens until the link is clicked.\n"
-    )
-    return text_content, html_content
-
-
-def load_email_branding() -> tuple[str, bytes]:
-    """The application name and logo for an email that may go to a person with
-    no workspace. On multi-tenant a signed-out request cannot read a workspace,
-    so the deployment's own name and logo apply."""
-    if MULTI_TENANT:
-        return (
-            ONYX_DEFAULT_APPLICATION_NAME,
-            OnyxRuntime.get_emailable_logo(workspace_branding=False).data,
-        )
-    return _load_application_name(), OnyxRuntime.get_emailable_logo().data
 
 
 def send_magic_link_email(
     user_email: str, link: str, mail_from: str = EMAIL_FROM
 ) -> None:
-    application_name, logo = load_email_branding()
+    branding = load_branding(signed_out=True)
     minutes_valid = max(1, MAGIC_LINK_TTL_SECONDS // 60)
-
-    text_content, html_content = build_magic_link_email(
-        application_name, link, minutes_valid
-    )
-    send_email(
-        user_email,
-        f"Sign in to {application_name}",
-        html_content,
-        text_content,
-        mail_from,
-        inline_png=("logo.png", logo),
-        # The link signs the recipient in. An archive copy would let anyone
-        # who reads the archive do the same.
-        archive=False,
-    )
+    rendered = build_magic_link_email(branding, user_email, link, minutes_valid)
+    # The link signs the recipient in. An archive copy would let anyone who
+    # reads the archive do the same.
+    send_rendered_email(user_email, rendered, mail_from, archive=False)

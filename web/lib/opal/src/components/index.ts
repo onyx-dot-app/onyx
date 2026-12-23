@@ -12,12 +12,6 @@ export {
   type ButtonProps,
 } from "@opal/components/buttons/button/components";
 
-/* AvatarButton */
-export {
-  AvatarButton,
-  type AvatarButtonProps,
-} from "@opal/components/buttons/avatar-button/components";
-
 /* FilePickerButton */
 export {
   FilePickerButton,
@@ -133,6 +127,13 @@ export {
   default as InputNumber,
   type InputNumberProps,
 } from "@opal/components/inputs/numbers/input-number/components";
+
+/* InputSlider */
+export {
+  InputSlider,
+  type InputSliderProps,
+  type InputSliderOption,
+} from "@opal/components/inputs/numbers/input-slider/components";
 
 /* InputSingleUpload */
 export {
@@ -501,6 +502,14 @@ export {
 
 /* Code */
 export { Code } from "@opal/components/code/components";
+
+/* DiagramPanel */
+export {
+  DiagramPanel,
+  type DiagramPanelProps,
+  type DiagramPanelHeaderProps,
+  type DiagramPanelViewProps,
+} from "@opal/components/diagram-panel/components";
 
 /* CodePanel */
 export {

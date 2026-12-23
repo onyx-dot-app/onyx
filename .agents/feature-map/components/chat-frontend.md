@@ -29,6 +29,17 @@
   client cannot confirm the turn, the send button changes to a manual check,
   and the typed text stays. A failed refresh of a server-started turn uses the
   same recovery action.
+- **A user sees when the chat compacted its context.** A response that
+  summarized older messages ends with a "Context compacted" divider
+  (`lib/timeline/components/ContextCompactedDivider.tsx`), from its live
+  `context_compaction` packet or the saved `context_compacted` field. The
+  server can compact an idle chat in the background before its prompt cache
+  expires. When the tab shows again or the window takes focus, an idle chat
+  whose latest response ended at least 1 minute ago loads its latest page and
+  only marks the compacted responses
+  (`lib/chat/hooks.ts:useCompactionCheckOnReturn`). The packet processor drops
+  `context_compaction` before grouping, because its `turn_index` would end
+  the open tool steps early.
 - **A user types while an answer streams.** Enter and the send arrow add text
   at the next model step by default. The account's Send Behavior setting can
   make them interrupt instead. Ctrl/Cmd+Enter always queues the next turn.
@@ -645,7 +656,7 @@
   tab, back on its tile, or on the Files tab for a file without one, or the
   active document's tab, then closes the panel. Multi-model turns have no sandbox, so they publish no files.
 - **A user reads a diagram in an answer.** A closed ```` ```mermaid ````
-  fence renders as a diagram in the code panel (`lib/answerText/mermaidBlock.tsx`),
+  fence renders as a diagram in an Opal `DiagramPanel` (`lib/answerText/mermaidBlock.tsx`),
   in every view built on `lib/answerText/remarkPlugins.ts:markdownRemarkPlugins`:
   answers, deep research reports, markdown file previews and `MinimalMarkdown`.
   A plugin list never names the same plugin twice, because unified merges
@@ -1919,12 +1930,7 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     `ChatSendRejectedError`, or the usage-limit packet). It rejects only for a
     5xx, 408 or network failure before the ID line; after that only a
     `recovery` settlement can return to `input`.
-14. `group-packets-false-lead` **False lead:
-    `app/app/services/packetUtils.ts:groupPacketsByTurnIndex` has no
-    production caller.** Grouping happens in `processPackets`
-    ([[#packet-list-append-only]]).
-
-15. `scroll-follow-intent` **The user's input sets the scroll mode; layout keeps it.**
+14. `scroll-follow-intent` **The user's input sets the scroll mode; layout keeps it.**
     `lib/chatScroll/components/ChatScrollContainer.tsx` attaches one
     `lib/chatScroll/scrollController.ts` per session. The controller owns
     three modes. In `following`, it keeps the view at the end as content

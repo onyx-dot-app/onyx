@@ -26,7 +26,15 @@ To connect an application that is not in the catalog, add its MCP server (see [M
 ## Upgrade from an earlier release
 
 <Warning>
-  The upgrade deletes each built-in App of earlier releases, such as Slack, Gmail, or Zendesk, and each URL-pattern custom App that is not a custom API. It also deletes their sign-ins, user connections, OAuth clients, and action policies. After the upgrade, set up each app again from the catalog, and tell users to connect again. The action policies start from the defaults. An automation that used a deleted App keeps it as a deleted integration: runs go on without it, and the automation form shows **Remove from automation** (see [Automations](/overview/core_features/automations)). On Onyx Cloud too, admins set up each app again in **Admin Panel → Integrations** (see [Onyx Cloud](#onyx-cloud)). A URL-pattern custom App with one pattern that ends in `/*`, such as `https://api.example.com/v1/*`, became a custom API in an earlier release. The upgrade keeps it with its sign-ins and action policies. The catalog has no Zendesk app. To call an API that has no app in the catalog, add a custom API (see [OpenAPI](/admins/plugins/openapi)).
+  The upgrade deletes each built-in App of earlier releases, such as Slack, Gmail, or Zendesk, and each URL-pattern custom App that is not a custom API. It also deletes their sign-ins, user connections, OAuth clients, and action policies.
+
+  After the upgrade, set up each app again from the catalog, and tell users to connect again. The action policies start from the defaults.
+
+  An automation that used a deleted App keeps it as a deleted integration: runs go on without it, and the automation form shows **Remove from automation** (see [Automations](/overview/core_features/automations)). On Onyx Cloud too, admins set up each app again in **Admin Panel → Integrations** (see [Onyx Cloud](#onyx-cloud)).
+
+  A URL-pattern custom App with one pattern that ends in `/*`, such as `https://api.example.com/v1/*`, became a custom API in an earlier release. The upgrade keeps it with its sign-ins and action policies.
+
+  The catalog has no Zendesk app. To call an API that has no app in the catalog, add a custom API (see [OpenAPI](/admins/plugins/openapi)).
 </Warning>
 
 ## Requirements
@@ -63,7 +71,7 @@ To connect an application that is not in the catalog, add its MCP server (see [M
     Onyx builds the URI from `WEB_DOMAIN`. The scheme, host, and path must match exactly. Then enter the **Client ID** and the **Client Secret** of the OAuth app. Linear and Notion need no OAuth app. Their **Before Users Connect** section lists the approval that a workspace can require. Notion uses the same redirect URI for its approval. For Google Workspace, the step that adds the scopes shows the **Scopes Onyx Will Request** for the selected apps. Onyx does not ask for a user's access token. Each user signs in later.
   </Step>
   <Step title="Set the access">
-    Under **Access**, select **Restricted**, **Available**, or **Required**. **Restricted** gives the app only to you and to the groups and users that you add. **Available** lets each member connect the app. **Required** turns it on for each member. If one organization account signs in after **Set up**, **Required** is off until you finish the setup. Under **Groups** and **Users**, add the groups and the users that get the app. Only a user with the organization-wide **Manage Actions** permission sets the organization access. A user with **Manage Actions** for some groups adds only those groups and their members. See [Access](/admins/plugins/overview#access).
+    Under **Access**, select the **Only those invited** or the **Anyone in your organization** card. **Only those invited** (**Restricted** in the integration list) gives the app only to you and to the groups and users that you add. For **Anyone in your organization**, choose **Available** or **Required** under **For everyone**. **Available** lets each member connect the app. **Required** turns it on for each member. If one organization account signs in after **Set up**, **Required** is off until you finish the setup. Add the groups and the users that get the app in the field at the top. Each one shows as a row. Only a user with the organization-wide **Manage Actions** permission sets the organization access. A user with **Manage Actions** for some groups adds only those groups and their members. See [Access](/admins/plugins/overview#access).
   </Step>
   <Step title="Set up the app">
     Click **Set up**. Onyx opens the **Actions** tab of the app. If the setup is not complete, Onyx opens the **Configuration** tab instead.
@@ -72,7 +80,7 @@ To connect an application that is not in the catalog, add its MCP server (see [M
     On the **Actions** tab, review the policy of each tool. If the tools did not load yet, they load after the first sign-in. See [Set action policies](#set-action-policies).
   </Step>
   <Step title="Test as a user">
-    Connect a test account in [Customize → Integrations](/overview/core_features/plugins#connect-an-integration). In Chat, test one read and one change.
+    Connect a test account in [Customize → Integrations](/overview/core_features/integrations#browse-and-connect-integrations). In Chat, test one read and one change.
   </Step>
 </Steps>
 
@@ -198,7 +206,11 @@ To change the OAuth client later, open the **Configuration** tab of the app and 
 
 ## Products
 
-Onyx shows an app as one integration. Chat can use the tools of the products of the app that are on. At setup, you select the products under **Apps**. To change them later, open the **Configuration** tab of the app, select the products under **Apps**, and click **Save**. The OAuth app of Onyx serves only some products. Your own OAuth app serves all the products. A product that the OAuth app cannot serve is unavailable. When you change the OAuth app, Onyx keeps your selection and turns on only the selected products that the new OAuth app serves. A product that becomes available stays off until you select it under **Apps**. When a product that Onyx turns on needs more access than a user gave, the user sees **Connect again to give more access.** and must connect again.
+Onyx shows an app as one integration. Chat can use the tools of the products of the app that are on. At setup, you select the products under **Apps**. To change them later, open the **Configuration** tab of the app, select the products under **Apps**, and click **Save**.
+
+The OAuth app of Onyx serves only some products. Your own OAuth app serves all the products. A product that the OAuth app cannot serve is unavailable. When you change the OAuth app, Onyx keeps your selection and turns on only the selected products that the new OAuth app serves. A product that becomes available stays off until you select it under **Apps**.
+
+When a product that Onyx turns on needs more access than a user gave, the user sees **Connect again to give more access.** and must connect again.
 
 ## User sign-in
 
@@ -291,7 +303,7 @@ In the page header of the app, click **Delete**. Onyx removes the app from each 
 </AccordionGroup>
 
 <CardGroup cols={2}>
-  <Card title="Integrations for users" icon="user" href="/overview/core_features/plugins#connect-an-integration">
+  <Card title="Integrations for users" icon="user" href="/overview/core_features/integrations#browse-and-connect-integrations">
     Connect accounts, turn integrations on, and review approvals.
   </Card>
 

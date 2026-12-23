@@ -29,6 +29,7 @@ from onyx.context.search.federated.slack_search_utils import (
     build_slack_queries,
     get_channel_type,
     get_channel_type_for_missing_scope,
+    is_match_in_channel_scope,
     is_recency_query,
     should_include_message,
 )
@@ -238,14 +239,6 @@ def fetch_and_cache_channel_metadata(
         )
 
     return {}
-
-
-def get_available_channels(
-    access_token: str, team_id: str, include_private: bool = False
-) -> list[str]:
-    """Fetch list of available channel names using cached metadata."""
-    metadata = fetch_and_cache_channel_metadata(access_token, team_id, include_private)
-    return [meta["name"] for meta in metadata.values() if meta["name"]]
 
 
 def get_cached_user_profile(
@@ -536,7 +529,11 @@ def query_slack(
     entities: dict[str, Any] | None = None,
     available_channels: list[str] | None = None,
     channel_metadata_dict: dict[str, ChannelMetadata] | None = None,
+    channel_scope: dict[str, Any] | None = None,
 ) -> SlackQueryResult:
+    """``entities`` builds the query. ``channel_scope`` is the connector config
+    that results are checked against, when it differs from ``entities``."""
+    channel_scope = channel_scope or entities
     has_channel_override = query_string.startswith("__CHANNEL_OVERRIDE__")
 
     if has_channel_override:
@@ -611,6 +608,12 @@ def query_slack(
             or not channel_name
             or not username
         ):
+            continue
+
+        if channel_scope and not is_match_in_channel_scope(
+            match["channel"], channel_scope
+        ):
+            filtered_channels.append(f"{channel_name}({channel_id})")
             continue
 
         if _should_skip_channel(
@@ -709,10 +712,6 @@ def merge_slack_messages(
     merged_messages.sort(key=lambda x: x.slack_score, reverse=True)
 
     return merged_messages, docid_to_message, all_filtered_channels
-
-
-class SlackRateLimitError(Exception):
-    """Raised when Slack API returns a rate limit error (429)."""
 
 
 class ThreadContextResult:
@@ -1011,6 +1010,8 @@ def slack_retrieval(
     if entities:
         try:
             parsed_entities = SlackEntities(**entities)
+            # The stored config can hold "false", which is a true value.
+            entities = parsed_entities.model_dump(exclude_unset=True)
             if limit is None:
                 query_limit = parsed_entities.max_messages_per_query
                 logger.debug(
@@ -1091,18 +1092,17 @@ def slack_retrieval(
         for query_string in query_strings
     )
 
-    # If include_dm is True AND we're not already searching all channels,
+    # If direct or group messages are on AND we're not already searching all channels,
     # add additional searches without channel filters.
     # This allows searching DMs/group DMs while still searching the specified channels.
     # Skip this if search_all_channels is already True (would be duplicate queries).
     if (
         entities
-        and entities.get("include_dm")
+        and (entities.get("include_dm") or entities.get("include_group_dm"))
         and not entities.get("search_all_channels")
     ):
-        # Create a minimal entities dict that won't add channel filters
-        # This ensures we search ALL conversations (DMs, group DMs, private channels)
-        # BUT we still want to exclude channels specified in exclude_channels
+        # Slack cannot search only direct messages, so this query has no channel
+        # filter, and the check against `entities` drops the unlisted channels.
         dm_entities = {
             "include_dm": True,
             "include_private_channels": entities.get("include_private_channels", False),
@@ -1127,6 +1127,7 @@ def slack_retrieval(
                     dm_entities,
                     available_channels,
                     channel_metadata_dict,
+                    entities,
                 ),
             )
             for query_string in query_strings

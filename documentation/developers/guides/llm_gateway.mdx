@@ -9,7 +9,7 @@ The Onyx LLM Gateway gives applications one endpoint for the language models you
 Use the gateway when you want an application, automation, or coding tool to use organization-approved models without storing a separate provider key.
 
 <Note>
-  An administrator can turn the gateway off for the whole workspace with the **Enable LLM Gateway** switch in **Admin Panel** > **LLM Gateway**. While it is off, every gateway request is rejected and the gateway scope is hidden from the token picker.
+  An administrator can turn the gateway off for the whole workspace with the **Enable LLM Gateway** switch in **Admin Panel → LLM Gateway**. While it is off, every gateway request is rejected and the gateway scope is hidden from the token picker.
 </Note>
 
 ## What the gateway provides
@@ -19,7 +19,7 @@ Use the gateway when you want an application, automation, or coding tool to use 
 - An [Anthropic Messages endpoint](https://platform.claude.com/docs/en/api/messages) and [token-count endpoint](https://platform.claude.com/docs/en/api/messages/count_tokens).
 - A `GET /models` endpoint that lists the models your Onyx identity can access.
 
-The gateway does not replace your model-provider configuration. An administrator still configures providers and decides which models are visible in **Admin Panel** > [Language Models](/admins/ai_models/overview).
+The gateway does not replace your model-provider configuration. An administrator still configures providers and decides which models are enabled in **Admin Panel →** [AI Providers](/admins/ai_models/overview).
 
 <img
   className="rounded-image"
@@ -31,20 +31,18 @@ The gateway does not replace your model-provider configuration. An administrator
 
 You need all of the following:
 
-- Your workspace is on the Business or Enterprise plan, or on Onyx Cloud.
-- An Onyx administrator has configured a language model and made it visible.
+- Your workspace is on the Enterprise plan or on Onyx Cloud.
+- An Onyx admin has configured a language model and enabled it.
 - Your Onyx account has access to that model.
-- A Personal Access Token (PAT) with the **LLM Gateway — Use** scope.
+- A Personal Access Token (PAT) with the **LLM Gateway: Use** (`use:llm_gateway`) scope.
 
-Create a [Personal Access Token](/developers/overview#personal-access-tokens) from **Settings** > **3rd Party Access**
-
-> **New Access Token**, or click **New token** in **Settings** > **3rd Party Access** > **LLM Gateway**. Under **Permissions**, choose **Limited access** and select **LLM Gateway — Use**. Onyx shows the token only once.
+Create a [Personal Access Token](/developers/overview#personal-access-tokens) from **Settings → 3rd Party Access → New Access Token**, or click **New token** in **Settings → 3rd Party Access → LLM Gateway**. Under **Permissions**, choose **Limited access** and select **LLM Gateway: Use**. Onyx shows the token only once.
 
 A full-access token does not work with the gateway. The gateway accepts only tokens with an explicit scope, and it rejects API keys and browser sessions.
 
 ## Gateway address
 
-**Settings** > **3rd Party Access** > **LLM Gateway** shows the **Gateway URL** for your deployment. For a standard Onyx deployment, it is:
+**Settings → 3rd Party Access → LLM Gateway** shows the **Gateway URL** for your deployment. For a standard Onyx deployment, it is:
 
 ```text
 https://your-onyx-domain.com/api/gateway/v1
@@ -61,7 +59,7 @@ export ONYX_GATEWAY_API_KEY="onyx_pat_..."
 
 ## Find an available model
 
-The easiest way to find a model ID is in the **Models** section of **Settings** > **3rd Party Access** > **LLM Gateway**. The section appears only when your plan includes the gateway and at least one model is visible and accessible to your account. The copied value already has the required format:
+The easiest way to find a model ID is in the **Models** section of **Settings → 3rd Party Access → LLM Gateway**. The section appears only when your plan includes the gateway and at least one model is enabled and accessible to your account. The copied value already has the required format:
 
 <img
   className="rounded-image"
@@ -78,7 +76,7 @@ For example, `12/gpt-6-luna` means:
 - `12` is the Onyx ID for the configured provider.
 - `gpt-6-luna` is the model name configured for that provider.
 
-Use the copied value exactly as the `model` value in your client. Do not replace the provider ID with the provider name. Only models that are visible and marked for chat appear. There is no fallback to a default model: an unknown ID returns `404`.
+Use the copied value exactly as the `model` value in your client. Do not replace the provider ID with the provider name. Only models that are enabled for chat appear. There is no fallback to a default model: an unknown ID returns `404`.
 
 You can also list the same IDs from your application:
 
@@ -151,7 +149,7 @@ Use the gateway with [Claude Code](https://docs.anthropic.com/en/docs/claude-cod
 
 ### Claude Code
 
-Set the gateway's parent endpoint as the Anthropic base URL, then use a Claude model ID from **Settings** > **3rd Party Access** > **LLM Gateway**:
+Set the gateway's parent endpoint as the Anthropic base URL, then use a Claude model ID from **Settings → 3rd Party Access → LLM Gateway**:
 
 ```bash
 export ANTHROPIC_BASE_URL="https://your-onyx-domain.com/api/gateway"
@@ -186,7 +184,7 @@ export ONYX_GATEWAY_API_KEY="onyx_pat_..."
 codex -p onyx
 ```
 
-The configured model must be an OpenAI-compatible model ID from **Settings** > **3rd Party Access** > **LLM Gateway**.
+The configured model must be an OpenAI-compatible model ID from **Settings → 3rd Party Access → LLM Gateway**.
 
 ### OpenCode
 
@@ -245,18 +243,18 @@ Both default to on.
 | Error | What to check |
 | --- | --- |
 | `401` or `403` | Use a PAT with the **LLM Gateway — Use** scope. A full-access token, an API key, or a browser session is rejected. Check that the user still has model access. |
-| `402` | The workspace plan does not include the gateway. Upgrade to Business or Enterprise. |
+| `402` | The workspace plan does not include the gateway. Upgrade to Enterprise. |
 | `FEATURE_DISABLED` | An administrator turned the gateway off in **Admin Panel** > **LLM Gateway**. |
 | Model not found (`404`) | Copy the model ID again from **Settings** > **3rd Party Access** > **LLM Gateway**. The provider ID is part of the identifier. |
 | Rate limited (`429`) | Ask an administrator to review the user, group, or workspace spending limit in **Admin Panel** > **Usage**. |
-| Model unavailable | Ask an administrator to configure the provider or make the model visible in **Language Models**. |
+| Model unavailable | Ask an administrator to configure the provider or enable the model in **Admin Panel → AI Providers**. |
 | Wrong token counts | `count_tokens` falls back to a rough local estimate when the provider cannot be reached. |
 
 ## Next steps
 
 <CardGroup cols={2}>
   <Card title="Configure language models" icon="sliders" href="/admins/ai_models/overview">
-    Add providers and control which models are visible.
+    Add providers and choose which models are enabled.
   </Card>
 
   <Card title="Create a Personal Access Token" icon="key" href="/developers/overview#personal-access-tokens">

@@ -1,19 +1,16 @@
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { SvgBubbleText, SvgEdit, SvgLock, SvgOrganization } from "@opal/icons";
+import { SvgBubbleText, SvgEdit } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import { SharePermissionMenuOption } from "@/lib/permissions/components";
 
-export type ShareScope = "PRIVATE" | "PUBLIC";
 export type ShareAccessPermission = "EDITOR" | "VIEWER";
 
 // Message keys under `chat.modals.share`, not copy — the literal union keeps
 // `t()` statically checked while the definitions stay a plain module.
 type ShareOptionLabelKey =
   | "permissionMenu.canUse.label"
-  | "permissionMenu.canEdit.label"
-  | "scope.invitedOnly.label"
-  | "scope.organization.label";
+  | "permissionMenu.canEdit.label";
 
 interface ShareOptionDefinition<T extends string> {
   value: T;
@@ -35,37 +32,11 @@ const PERMISSION_OPTION_DEFINITIONS: ShareOptionDefinition<ShareAccessPermission
     },
   ];
 
-const SCOPE_OPTION_DEFINITIONS: ShareOptionDefinition<ShareScope>[] = [
-  {
-    icon: SvgLock,
-    labelKey: "scope.invitedOnly.label",
-    value: "PRIVATE",
-  },
-  {
-    icon: SvgOrganization,
-    labelKey: "scope.organization.label",
-    value: "PUBLIC",
-  },
-];
-
 export function useSharePermissionOptions(): SharePermissionMenuOption<ShareAccessPermission>[] {
   const t = useTranslations("chat.modals.share");
   return useMemo(
     () =>
       PERMISSION_OPTION_DEFINITIONS.map(({ icon, labelKey, value }) => ({
-        icon,
-        label: t(labelKey),
-        value,
-      })),
-    [t]
-  );
-}
-
-export function useShareScopeOptions(): SharePermissionMenuOption<ShareScope>[] {
-  const t = useTranslations("chat.modals.share");
-  return useMemo(
-    () =>
-      SCOPE_OPTION_DEFINITIONS.map(({ icon, labelKey, value }) => ({
         icon,
         label: t(labelKey),
         value,

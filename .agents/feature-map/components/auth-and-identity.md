@@ -8,7 +8,7 @@
 **Edition:** CE has password, Google, OIDC and SAML login, sessions, API keys,
 PATs, the OAuth provider and action OAuth. EE adds SCIM, domain-verified SSO
 routing and the cloud superuser. A second enabled SSO provider needs the
-Business tier.
+Enterprise tier.
 
 ---
 
@@ -254,8 +254,15 @@ serialized by the group membership lock). Verification only adds Admin; it
 does not change other group memberships. If that grant fails after the
 account is verified, login retries it only while no account holds admin
 access, active or not (`onyx/auth/users.py:grant_first_admin_if_missing`). Verification checks the allowed
-email domains again with a strict settings read. A magic link click that
-verifies an account runs the same hook.
+email domains again with a strict settings read.
+
+`POST /auth/verify` (`onyx/server/auth/verify_email_api.py`) needs the account
+password next to the emailed token, so an address owner or a mail scanner that
+opens the link cannot activate an account that somebody else registered. SSO,
+SAML, JWT and magic link logins prove the address without the password. They
+verify an existing account through `UserManager.claim_unverified_account`,
+which first replaces its password and revokes its sessions when verification
+is required.
 
 **OAuth provider.** The routes mount only when `WEB_DOMAIN` is HTTPS, or HTTP on
 a loopback host (`oauth_provider/config.py:OAUTH_PROVIDER_SETTINGS`). The

@@ -14,7 +14,10 @@ from onyx.cache.redis_backend import RedisCacheBackend
 from onyx.configs.constants import CacheBackendType
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.manage import invite_rate_limit
-from onyx.server.manage.invite_rate_limit import enforce_invite_rate_limit
+from onyx.server.manage.invite_rate_limit import (
+    enforce_invite_rate_limit,
+    refund_invite_rate_limit,
+)
 
 
 def test_audit_dedup_claims_the_window_once(
@@ -73,8 +76,8 @@ def test_invite_limiter_checks_every_bucket_before_it_counts(
     cache: CacheBackend, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(invite_rate_limit, "_INVITE_ADMIN_PER_MIN", 100)
-    monkeypatch.setattr(invite_rate_limit, "_INVITE_ADMIN_PER_DAY", 5)
-    monkeypatch.setattr(invite_rate_limit, "_INVITE_TENANT_PER_DAY", 100)
+    monkeypatch.setattr(invite_rate_limit, "TRIAL_INVITES_PER_ADMIN_PER_DAY", 5)
+    monkeypatch.setattr(invite_rate_limit, "TRIAL_INVITES_PER_TENANT_PER_DAY", 100)
     admin = uuid4()
     tenant = f"tenant_{uuid4().hex}"
     tenant_key = f"ratelimit:invite_put:tenant:{tenant}:day"
@@ -122,3 +125,38 @@ def test_credential_audit_dedups_only_on_redis(
 
     assert first is True
     assert second is (not is_redis)
+
+
+def test_invite_limiter_refund_takes_back_one_request(
+    cache: CacheBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(invite_rate_limit, "_INVITE_ADMIN_PER_MIN", 100)
+    monkeypatch.setattr(invite_rate_limit, "TRIAL_INVITES_PER_ADMIN_PER_DAY", 100)
+    monkeypatch.setattr(invite_rate_limit, "TRIAL_INVITES_PER_TENANT_PER_DAY", 100)
+    admin, other_admin = uuid4(), uuid4()
+    tenant = f"tenant_{uuid4().hex}"
+    tenant_key = f"ratelimit:invite_put:tenant:{tenant}:day"
+    keys = [tenant_key] + [
+        f"ratelimit:invite_put:admin:{user}:{window}"
+        for user in (admin, other_admin)
+        for window in ("day", "min")
+    ]
+    try:
+        enforce_invite_rate_limit(cache, other_admin, num_invites=4, tenant_id=tenant)
+        receipt = enforce_invite_rate_limit(
+            cache, admin, num_invites=10, tenant_id=tenant
+        )
+        assert cache.get(tenant_key) == b"14"
+
+        refund_invite_rate_limit(cache, receipt)
+
+        assert cache.get(tenant_key) == b"4"
+        assert cache.get(f"ratelimit:invite_put:admin:{admin}:day") is None
+        assert cache.get(f"ratelimit:invite_put:admin:{other_admin}:day") == b"4"
+        assert 0 < cache.ttl(tenant_key) <= 86400
+        probe = cache.lock(invite_rate_limit._LOCK_KEY, timeout=1)
+        assert probe.acquire(blocking=False)
+        probe.release()
+    finally:
+        for key in keys:
+            cache.delete(key)

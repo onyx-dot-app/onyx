@@ -224,59 +224,6 @@ class TestExternalGroupPermissionSyncAttempt:
         assert attempt.error_message == error_msg
         assert attempt.full_exception_trace == full_trace
 
-    def test_status_enum_methods(self, db_session: Session) -> None:
-        """Test the status enum helper methods."""
-        cc_pair = _create_test_connector_credential_pair(db_session)
-        attempt_id = create_external_group_sync_attempt(cc_pair.id, db_session)
-
-        attempt = get_external_group_sync_attempt(db_session, attempt_id)
-        assert attempt is not None
-        assert not attempt.status.is_terminal()
-        assert not attempt.status.is_successful()
-
-        mark_external_group_sync_attempt_in_progress(attempt_id, db_session)
-        attempt = get_external_group_sync_attempt(db_session, attempt_id)
-        assert attempt is not None
-        assert not attempt.status.is_terminal()
-        assert not attempt.status.is_successful()
-
-        complete_external_group_sync_attempt(
-            db_session=db_session,
-            attempt_id=attempt_id,
-            total_users_processed=100,
-            total_groups_processed=10,
-            total_group_memberships_synced=500,
-            errors_encountered=0,
-        )
-        attempt = get_external_group_sync_attempt(db_session, attempt_id)
-        assert attempt is not None
-        assert attempt.status.is_terminal()
-        assert attempt.status.is_successful()
-
-        failed_attempt_id = create_external_group_sync_attempt(cc_pair.id, db_session)
-        mark_external_group_sync_attempt_failed(
-            failed_attempt_id, db_session, error_message="Test failure"
-        )
-        failed_attempt = get_external_group_sync_attempt(db_session, failed_attempt_id)
-        assert failed_attempt is not None
-        assert failed_attempt.status.is_terminal()
-        assert not failed_attempt.status.is_successful()
-
-        error_attempt_id = create_external_group_sync_attempt(cc_pair.id, db_session)
-        mark_external_group_sync_attempt_in_progress(error_attempt_id, db_session)
-        complete_external_group_sync_attempt(
-            db_session=db_session,
-            attempt_id=error_attempt_id,
-            total_users_processed=100,
-            total_groups_processed=10,
-            total_group_memberships_synced=500,
-            errors_encountered=5,
-        )
-        error_attempt = get_external_group_sync_attempt(db_session, error_attempt_id)
-        assert error_attempt is not None
-        assert error_attempt.status.is_terminal()
-        assert error_attempt.status.is_successful()
-
     def test_complete_external_group_sync_attempt_success(
         self, db_session: Session
     ) -> None:

@@ -9,7 +9,7 @@ import { OpenSearchSizingCalculator } from "/snippets/opensearch-sizing-calculat
 
 <ResourcingOverview />
 
-## Local Deployment (Docker)
+## Local deployment (Docker)
 
 You can control the resources available to Docker in the **Resources** section of the Docker Desktop settings menu.
 
@@ -17,7 +17,7 @@ You can control the resources available to Docker in the **Resources** section o
   Often old, unused Docker images take up sizeable disk space. To clean up dangling images, run `docker image prune`.
 </Info>
 
-## Cloud Providers (AWS, GCP, etc.)
+## Cloud providers (AWS, GCP, etc.)
 
 For small to mid scale deployments, we recommend deploying Onyx to a single instance in your cloud provider of choice.
 
@@ -38,7 +38,7 @@ For small to mid scale deployments, we recommend deploying Onyx to a single inst
 | Azure | `D4s_v3` |
 | DigitalOcean | Meet the preferred resources in the table above |
 
-## Container-Specific Resourcing (Standard)
+## Container-specific resourcing (standard)
 
 For more efficient scaling, you can dedicate resources to each Onyx container using Kubernetes, such as AWS EKS or Google GKE. The [Terraform modules](/deployment/local/terraform) for AWS, GCP, and Azure include node pool sizes for small, medium, and large deployments.
 
@@ -60,7 +60,7 @@ See the [Onyx Helm chart](https://github.com/onyx-dot-app/onyx/blob/main/deploym
 
 All together, this comes out to a total available node size of at least ~12 CPU and ~24GB of Memory.
 
-## Container-Specific Resourcing (Lite)
+## Container-specific resourcing (Lite)
 
 Docker Compose Lite starts five services. File storage, cache data, and sessions use PostgreSQL.
 
@@ -73,14 +73,14 @@ Docker Compose Lite starts five services. File storage, cache data, and sessions
 | `mcp_server` | 250m (1/4) | 256 Mi |
 
 <Info>
-  Memory usage in Lite mode scales with the number of user-uploaded files, since PostgreSQL handles file storage, caching, and session management. Helm Lite starts additional workloads unless you disable them explicitly; see the [Helm Lite configuration](/deployment/configuration/configuration#deploying-onyx-lite-with-helm).
+  Memory usage in Lite mode scales with the number of user-uploaded files, since PostgreSQL handles file storage, caching, and session management. Helm Lite starts additional workloads unless you disable them explicitly; see [Onyx Lite configuration](/deployment/configuration/configuration#onyx-lite).
 </Info>
 
-## OpenSearch Sizing
+## OpenSearch sizing
 
 In Standard mode, OpenSearch is the component that grows with your data. OpenSearch stores the indexed documents and runs the searches. The other Onyx components keep the sizes in the tables above.
 
-### Sizing Calculator
+### Sizing calculator
 
 Use the calculator to estimate the OpenSearch storage, memory, and cluster size for your data. Step 1 estimates what your data needs. Start from your total storage, from the item count of each source, such as 2 million Google Docs, or from your number of employees. Step 2 puts that data on OpenSearch nodes and sizes them for your peak search load.
 
@@ -148,7 +148,7 @@ GET _cat/indices/danswer_chunk*?v&h=index,docs.count,pri.store.size,store.size
 
 `docs.count` is the number of chunks. `pri.store.size` is the size of one copy.
 
-### When to Scale
+### When to scale
 
 | Signal | Action |
 | --- | --- |
@@ -160,7 +160,7 @@ GET _cat/indices/danswer_chunk*?v&h=index,docs.count,pri.store.size,store.size
 
 You can add data nodes, storage, memory, and replicas later without a reindex. The number of primary shards is fixed when Onyx creates the index. To change it, Onyx must build a new index.
 
-On a self-hosted Business or Enterprise deployment, **Admin Panel → Service Status** shows these signals for your cluster. For each data node, it shows the disk use and the vector memory against the file cache. It also shows the search rate and the 90th percentile search time for each minute of the last 30 minutes, and the issues that need action.
+On a self-hosted Enterprise deployment, **Admin Panel → Service Status** shows these signals for your cluster. For each data node, it shows the disk use and the vector memory against the file cache. It also shows the search rate and the 90th percentile search time for each minute of the last 30 minutes, and the issues that need action.
 
 ### Example
 
@@ -179,7 +179,7 @@ At 1 question per second, the searches need about 37 vCPUs at peak. The 2 nodes 
 
 Onyx applies both settings when it creates an index. To change the replica count of an existing index, update the index setting `number_of_replicas` in OpenSearch.
 
-## Next Steps
+## Next steps
 
 <CardGroup cols={2}>
   <Card title="Guide: Deploy Onyx Locally" icon="microchip" href="/deployment/local/docker">

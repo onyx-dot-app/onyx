@@ -82,3 +82,14 @@ def test_a_lifecycle_email_day_can_be_shortened() -> None:
     name = "LIFECYCLE_EMAIL_DAY_SECONDS"
 
     assert _import_app_configs({name: "3600"}, [name]) == {name: 3600}
+
+
+@pytest.mark.parametrize(
+    "raw, expected", [("", 15), ("abc", 15), ("400", 400), ("0", 0)]
+)
+def test_a_bad_daily_invite_limit_keeps_the_default(raw: str, expected: int) -> None:
+    """The setting is for cloud trials only, so a bad value must not stop a
+    deployment that never reads it. 0 still turns the limit off."""
+    name = "TRIAL_INVITES_PER_TENANT_PER_DAY"
+
+    assert _import_app_configs({name: raw}, [name]) == {name: expected}

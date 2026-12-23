@@ -25,9 +25,6 @@ export const MCP_INTERNAL_URL =
 export const SERVER_SIDE_ONLY__AUTH_COOKIE_NAME =
   process.env.AUTH_COOKIE_NAME || "fastapiusersauth";
 
-export const SEARCH_TYPE_COOKIE_NAME = "search_type";
-export const AGENTIC_SEARCH_TYPE_COOKIE_NAME = "agentic_type";
-
 /** The query parameter that names the page an add-connector page goes back
  * to once the connector is added. */
 export const CONNECTOR_RETURN_PARAM = "return_to";
@@ -83,16 +80,8 @@ export const NEXT_PUBLIC_INCLUDE_ERROR_POPUP_SUPPORT_LINK =
 // Restrict markdown links to safe protocols
 export const ALLOWED_URL_PROTOCOLS = ["http:", "https:", "mailto:"] as const;
 
-export const MAX_CHARACTERS_PERSONA_DESCRIPTION = 5000000;
 export const MAX_CHARACTERS_AGENT_DESCRIPTION = 500;
-export const MAX_STARTER_MESSAGES = 4;
 export const MAX_CHARACTERS_STARTER_MESSAGE = 200;
-export const STARTER_MESSAGES_EXAMPLES = [
-  "Give me an overview of some documents.",
-  "Find the latest sales report.",
-  "Compile a list of our engineering goals for this quarter.",
-  "Summarize my goals for today.",
-];
 
 export const CREDENTIAL_NAME = "name";
 export const CREDENTIAL_SOURCE = "source";
@@ -106,9 +95,6 @@ export const MODAL_ROOT_ID = "modal-root";
 export const UNNAMED_CHAT = "New Chat";
 
 export const DEFAULT_AGENT_ID = 0;
-export const GENERAL_ASSISTANT_ID = -1;
-export const IMAGE_ASSISTANT_ID = -2;
-export const ART_ASSISTANT_ID = -3;
 
 export const MAX_FILES_TO_SHOW = 3;
 
@@ -119,10 +105,8 @@ export {
   LARGE_BREAKPOINT_PX,
 } from "@opal/constants";
 export const DEFAULT_AVATAR_SIZE_PX = 18;
-export const HORIZON_DISTANCE_PX = 800;
 export const DEFAULT_LOGO_SIZE_PX = 24;
 
 export const DEFAULT_CONTEXT_TOKENS = 120_000;
-export const MAX_CHUNKS_FED_TO_CHAT = 25;
 
 export const DEFAULT_PAGE_SIZE = 10;

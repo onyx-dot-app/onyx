@@ -16,9 +16,7 @@ from tests.integration.common_utils.test_models import DATestAPIKey, DATestUser
 from tests.integration.tests.permissions._access_matrix import (
     USER_KINDS,
     Endpoint,
-    assert_response,
-    call_endpoint,
-    resolve_credentials,
+    assert_access_case,
 )
 
 pytestmark = pytest.mark.skipif(
@@ -65,9 +63,7 @@ def test_access_matrix(
     request: pytest.FixtureRequest,
     permission_admin_user: DATestUser,  # noqa: ARG001 -- ensures module_reset ran
 ) -> None:
-    headers, cookies = resolve_credentials(user_kind, request)
-    resp = call_endpoint(method, path, body, headers, cookies)
-    assert_response(resp, method, path, user_kind, expected)
+    assert_access_case(method, path, body, user_kind, expected, request)
 
 
 @pytest.mark.parametrize("user_kind,expected", USER_KINDS)
@@ -81,6 +77,4 @@ def test_implied_read_access_matrix(
     request: pytest.FixtureRequest,
     permission_admin_user: DATestUser,  # noqa: ARG001 -- ensures module_reset ran
 ) -> None:
-    headers, cookies = resolve_credentials(user_kind, request)
-    resp = call_endpoint(method, path, body, headers, cookies)
-    assert_response(resp, method, path, user_kind, expected)
+    assert_access_case(method, path, body, user_kind, expected, request)

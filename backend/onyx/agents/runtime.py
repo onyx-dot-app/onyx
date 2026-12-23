@@ -40,6 +40,7 @@ from onyx.agents.events import (
     AgentEvent,
     AgentStartEvent,
     AgentSuspendedEvent,
+    ContextCompactedEvent,
     InputEndedEvent,
     InputRequiredEvent,
     MessageEndEvent,
@@ -714,11 +715,36 @@ class Run:
                 state = state.model_copy(update={"child_runs": []})
             return state.model_copy(deep=True)
 
-    def cancel(self, reason: CancelReason = "requested") -> None:
+    def cancel(
+        self,
+        reason: CancelReason = "requested",
+        *,
+        answers: Sequence[HumanToolAnswer] = (),
+    ) -> None:
+        """Cancel the run and end its waiting requests with `answers`. The run
+        applies them only after it sees the cancellation. An answer that the
+        run does not take is logged and never blocks the cancellation.
+
+        Do not call this while holding `execution_lock`: a cancellation
+        callback can wait for a tool that needs the lock to report progress."""
         with self.execution_lock:
             if self._released or self._completed.done():
                 return
-        self.cancellation_signal.cancel(reason)
+            for answer in answers:
+                try:
+                    self.submit(answer)
+                except InputNotWaiting:
+                    logger.debug(
+                        "Run %s no longer waits for request %s",
+                        self.id,
+                        answer.request_id,
+                    )
+                except Exception:
+                    logger.exception(
+                        "Run %s did not take an answer as it was cancelled", self.id
+                    )
+            notify = self.cancellation_signal.begin_cancel(reason)
+        notify()
         self._wake_execution()
 
     def suspend(self) -> None:
@@ -2299,6 +2325,8 @@ def _compact_context(
     with run.execution_lock:
         cancellation_signal.check()
         run._state.checkpoint = selected_checkpoint
+    if run.event_delivery and selected_checkpoint != previous:
+        run.event_delivery.publish(ContextCompactedEvent(**run.event_context))
     return _limit_output(output, candidate_request, candidate_size)
 
 

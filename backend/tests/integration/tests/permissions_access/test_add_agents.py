@@ -19,7 +19,7 @@ from tests.integration.common_utils.test_models import DATestAPIKey, DATestUser
 from tests.integration.tests.permissions._access_matrix import (
     USER_KINDS,
     Endpoint,
-    assert_response,
+    assert_access_case,
     call_endpoint,
     resolve_credentials,
 )
@@ -77,14 +77,13 @@ def test_access_matrix(
     request: pytest.FixtureRequest,
     permission_admin_user: DATestUser,  # noqa: ARG001 -- ensures module_reset ran
 ) -> None:
-    headers, cookies = resolve_credentials(user_kind, request)
     if body is _CREATE_AGENT_BODY:
         # an admin's duplicate-name lookup is unscoped, so a shared name 400s here
         # and assert_response reads that as "allowed"
         body = {**body, "name": f"perm-test-agent-{user_kind}-{uuid4()}"}
 
-    resp = call_endpoint(method, path, body, headers, cookies)
-    assert_response(resp, method, path, user_kind, expected)
+    resp = assert_access_case(method, path, body, user_kind, expected, request)
 
     if body is not None and resp.status_code == 200 and "id" in resp.json():
+        headers, cookies = resolve_credentials(user_kind, request)
         call_endpoint("DELETE", f"/persona/{resp.json()['id']}", None, headers, cookies)

@@ -1,144 +1,115 @@
 /**
- * E2E Test: Personal Access Token (PAT) Management
- * Tests complete user flow: login → create → authenticate → delete
+ * Personal access tokens on the 3rd Party Access settings tab: create, copy,
+ * use against the API, and revoke.
  */
+import { request } from "@playwright/test";
 import { test, expect } from "@tests/e2e/fixtures/base";
 import { loginAsRandomUser } from "@tests/e2e/utils/auth";
 import { SettingsThirdPartyAccessPage } from "@tests/e2e/pages/SettingsThirdPartyAccessPage";
 
-const ME_URL = "http://localhost:3000/api/me";
-
-test("PAT Complete Workflow", async ({ page }, testInfo) => {
-  test.skip(
-    testInfo.project.name === "admin",
-    "Test requires clean user auth state"
-  );
-
-  await page.context().clearCookies();
-  const { email } = await loginAsRandomUser(page);
-
-  await page.goto("/app");
-  await page.waitForLoadState("networkidle");
-
-  const pat = new SettingsThirdPartyAccessPage(page);
-  await pat.goto();
-
-  const tokenName = `E2E Test Token ${Date.now()}`;
-  await pat.openCreateModal();
-  await pat.fillName(tokenName);
-  await pat.selectExpiration("7 days");
-  await pat.submit();
-
-  const tokenValue = await pat.waitForCreatedToken();
-  expect(tokenValue).toContain("onyx_pat_");
-
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await pat.copyCreatedToken();
-  await page.waitForTimeout(500);
-  const clipboardText = await page.evaluate(() =>
-    navigator.clipboard.readText()
-  );
-  expect(clipboardText).toBe(tokenValue);
-
-  await pat.close();
-  await pat.expectListed(tokenName);
-
-  const testContext = await page.context().browser()!.newContext();
-  const apiResponse = await testContext.request.get(ME_URL, {
-    headers: { Authorization: `Bearer ${tokenValue}` },
+/** GET `path` with the token only: no session cookie. */
+async function getWithToken(
+  baseURL: string | undefined,
+  token: string,
+  path: string
+): Promise<{ status: number; body: string }> {
+  const context = await request.newContext({
+    baseURL,
+    storageState: { cookies: [], origins: [] },
+    extraHTTPHeaders: { Authorization: `Bearer ${token}` },
   });
-  expect(apiResponse.ok()).toBeTruthy();
-  expect((await apiResponse.json()).email).toBe(email);
-  await testContext.close();
-
-  await pat.revokeToken(tokenName);
-  await pat.expectNotListed(tokenName);
-
-  const revokedContext = await page.context().browser()!.newContext();
-  const revokedResponse = await revokedContext.request.get(ME_URL, {
-    headers: { Authorization: `Bearer ${tokenValue}` },
-  });
-  await revokedContext.close();
-  expect(revokedResponse.status()).toBe(403);
-});
-
-test("PAT Multiple Tokens Management", async ({ page }, testInfo) => {
-  test.skip(
-    testInfo.project.name === "admin",
-    "Test requires clean user auth state"
-  );
-
-  await page.context().clearCookies();
-  await loginAsRandomUser(page);
-
-  await page.goto("/app");
-  await page.waitForLoadState("networkidle");
-
-  const pat = new SettingsThirdPartyAccessPage(page);
-  await pat.goto();
-
-  const tokens = [
-    { name: `Token 1 - ${Date.now()}`, expiration: "7 days" },
-    { name: `Token 2 - ${Date.now() + 1}`, expiration: "30 days" },
-    { name: `Token 3 - ${Date.now() + 2}`, expiration: "No expiration" },
-  ];
-
-  for (const token of tokens) {
-    await pat.openCreateModal();
-    await pat.fillName(token.name);
-    await pat.selectExpiration(token.expiration);
-    await pat.submit();
-    await pat.waitForCreatedToken();
-    await pat.close();
-    await pat.expectListed(token.name);
+  try {
+    const response = await context.get(path);
+    return { status: response.status(), body: await response.text() };
+  } finally {
+    await context.dispose();
   }
+}
 
-  for (const token of tokens) {
-    await pat.expectListed(token.name);
-  }
+test.describe("Personal access tokens", () => {
+  let email: string;
 
-  await pat.revokeToken(tokens[1]!.name);
-  await pat.expectNotListed(tokens[1]!.name);
-  await pat.expectListed(tokens[0]!.name);
-  await pat.expectListed(tokens[2]!.name);
-});
-
-test("PAT Scoped Token (limited access)", async ({ page }, testInfo) => {
-  test.skip(
-    testInfo.project.name === "admin",
-    "Test requires clean user auth state"
-  );
-
-  await page.context().clearCookies();
-  await loginAsRandomUser(page);
-
-  await page.goto("/app");
-  await page.waitForLoadState("networkidle");
-
-  const pat = new SettingsThirdPartyAccessPage(page);
-  await pat.goto();
-
-  const tokenName = `Scoped Token ${Date.now()}`;
-  await pat.openCreateModal();
-  await pat.fillName(tokenName);
-  await pat.chooseLimitedAccess();
-  await pat.toggleScope("Search Read");
-  await pat.submit();
-
-  const tokenValue = await pat.waitForCreatedToken();
-  await pat.close();
-
-  await pat.expectRowText(/Created today.*Read search/);
-
-  const ctx = await page.context().browser()!.newContext();
-  const meResponse = await ctx.request.get(ME_URL, {
-    headers: { Authorization: `Bearer ${tokenValue}` },
+  test.beforeEach(async ({ page }) => {
+    await page.context().clearCookies();
+    ({ email } = await loginAsRandomUser(page));
   });
-  expect(meResponse.ok()).toBeTruthy();
-  const patsResponse = await ctx.request.get(
-    "http://localhost:3000/api/user/pats",
-    { headers: { Authorization: `Bearer ${tokenValue}` } }
-  );
-  expect(patsResponse.status()).toBe(403);
-  await ctx.close();
+
+  test("a created token can be copied and used until it is revoked", async ({
+    page,
+    baseURL,
+  }) => {
+    await page
+      .context()
+      .grantPermissions(["clipboard-read", "clipboard-write"]);
+    const tokens = new SettingsThirdPartyAccessPage(page);
+    await tokens.load();
+
+    await tokens.openCreateModal();
+    await tokens.fillName("Workflow token");
+    await tokens.selectExpiration("7 days");
+    const token = await tokens.submit();
+    expect(token).toMatch(/^onyx_pat_/);
+    await tokens.copyCreatedToken(token);
+    await tokens.closeCreatedToken();
+    await expect(tokens.tokenRow("Workflow token")).toContainText(
+      "Full access"
+    );
+
+    const me = await getWithToken(baseURL, token, "/api/me");
+    expect(me.status).toBe(200);
+    expect(JSON.parse(me.body).email).toBe(email);
+
+    await tokens.revokeToken("Workflow token");
+    await expect(tokens.tokenRow("Workflow token")).toHaveCount(0);
+
+    const revoked = await getWithToken(baseURL, token, "/api/me");
+    expect(revoked.status).toBe(403);
+  });
+
+  test("revoking one of several tokens keeps the others", async ({ page }) => {
+    const tokens = new SettingsThirdPartyAccessPage(page);
+    await tokens.load();
+
+    for (const { name, expiration } of [
+      { name: "Token 1", expiration: "7 days" },
+      { name: "Token 2", expiration: "365 days" },
+      { name: "Token 3", expiration: "No expiration" },
+    ]) {
+      await tokens.openCreateModal();
+      await tokens.fillName(name);
+      await tokens.selectExpiration(expiration);
+      await tokens.submit();
+      await tokens.closeCreatedToken();
+      await expect(tokens.tokenRow(name)).toBeVisible();
+    }
+    await expect(tokens.tokenRow("Token 1")).toContainText("Expires in");
+    await expect(tokens.tokenRow("Token 3")).toContainText("Never expires");
+
+    await tokens.revokeToken("Token 2");
+
+    await expect(tokens.tokenRow("Token 2")).toHaveCount(0);
+    await expect(tokens.tokenRow("Token 1")).toBeVisible();
+    await expect(tokens.tokenRow("Token 3")).toBeVisible();
+  });
+
+  test("a limited token reaches only what its scope allows", async ({
+    page,
+    baseURL,
+  }) => {
+    const tokens = new SettingsThirdPartyAccessPage(page);
+    await tokens.load();
+
+    await tokens.openCreateModal();
+    await tokens.fillName("Search token");
+    await tokens.chooseLimitedAccess();
+    await tokens.toggleScope("Search Read");
+    const token = await tokens.submit();
+    await tokens.closeCreatedToken();
+    await expect(tokens.tokenRow("Search token")).toContainText("Read search");
+
+    const me = await getWithToken(baseURL, token, "/api/me");
+    expect(me.status).toBe(200);
+    const pats = await getWithToken(baseURL, token, "/api/user/pats");
+    expect(pats.status).toBe(403);
+  });
 });

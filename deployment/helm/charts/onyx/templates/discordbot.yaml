@@ -25,6 +25,9 @@ spec:
     metadata:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- with include (print $.Template.BasePath "/discordbot-secret.yaml") . | trim }}
+        checksum/bot-token: {{ . | sha256sum }}
+        {{- end }}
       {{- with .Values.discordbot.podAnnotations }}
         {{- toYaml . | nindent 8 }}
       {{- end }}
@@ -42,6 +45,9 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "onyx.serviceAccountName" . }}
+      {{- with include "onyx.automountServiceAccountToken" (list . "discordbot" .Values.discordbot) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       securityContext:
         {{- toYaml .Values.discordbot.podSecurityContext | nindent 8 }}
       {{- with .Values.discordbot.nodeSelector }}
@@ -81,16 +87,18 @@ spec:
             {{- toYaml . | nindent 12 }}
             {{- end }}
             # Discord bot token - required for bot to connect
-            {{- if .Values.discordbot.botToken }}
-            - name: DISCORD_BOT_TOKEN
-              value: {{ .Values.discordbot.botToken | quote }}
-            {{- end }}
             {{- if .Values.discordbot.botTokenSecretName }}
             - name: DISCORD_BOT_TOKEN
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.discordbot.botTokenSecretName }}
                   key: {{ .Values.discordbot.botTokenSecretKey | default "token" }}
+            {{- else if .Values.discordbot.botToken }}
+            - name: DISCORD_BOT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "onyx.resourceName" (list . "discordbot-token") }}
+                  key: token
             {{- end }}
             # Command prefix for bot commands (default: "!")
             {{- if .Values.discordbot.invokeChar }}

@@ -1,4 +1,4 @@
-export { clamp, roundTo } from "./numbers";
+export { clamp } from "./numbers";
 export { formatBytes, stripBidiControls, truncate } from "./format";
 export { SCHEDULE_TOOLS, type ScheduleToolKind } from "./scheduledTasks";
 export { parseCodeFence, type CodeFence } from "./codeFence";

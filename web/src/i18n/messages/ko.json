@@ -180,49 +180,9 @@
     }
   },
   "actions": {
-    "actionButtons": {
-      "authenticateButton": {
-        "ariaLabel": "{serverName} 인증 설정",
-        "label": "인증 설정"
-      },
-      "deleteButton": {
-        "ariaLabel": "{serverName} 서버 삭제",
-        "tooltip": "서버 삭제"
-      },
-      "disconnectButton": {
-        "ariaLabel": "{serverName} 서버 연결 해제",
-        "tooltip": "서버 연결 해제"
-      },
-      "fetchingTools": {
-        "label": "도구를 가져오는 중..."
-      },
-      "manageButton": {
-        "ariaLabel": "{serverName} 서버 관리",
-        "tooltip": "서버 관리"
-      },
-      "reconnectButton": {
-        "ariaLabel": "{serverName}에 다시 연결",
-        "label": "다시 연결"
-      },
-      "viewToolsButton": {
-        "ariaLabel": "{serverName}의 도구 보기",
-        "label": "{count, plural, one {도구 #개 보기} other {도구 #개 보기}}"
-      }
-    },
-    "actionCard": {
-      "card": {
-        "ariaLabel": "{title} 액션 카드"
-      }
-    },
     "actionLineItem": {
       "addConnectors": {
         "label": "커넥터 추가"
-      },
-      "configure": {
-        "tooltip": "구성"
-      },
-      "configureConnectors": {
-        "label": "커넥터 구성"
       },
       "disable": {
         "label": "사용 안 함"
@@ -241,33 +201,19 @@
       }
     },
     "cardHeader": {
-      "disconnected": {
-        "label": "(연결 해제됨)"
-      },
-      "notAuthenticated": {
-        "label": "(인증되지 않음)"
-      },
       "renameButton": {
-        "ariaLabel": "{title} 이름 변경",
         "tooltip": "이름 변경"
-      }
-    },
-    "cardSkeleton": {
-      "card": {
-        "ariaLabel": "액션 카드를 불러오는 중"
       }
     },
     "disconnectModal": {
       "body": {
-        "confirmation": "계속하시겠습니까?",
         "description": "{name}에 연결된 모든 도구가 작동을 멈춥니다. 필요하면 나중에 이 서버에 다시 연결할 수 있습니다."
       },
       "cancelButton": {
         "label": "취소"
       },
       "confirmButton": {
-        "label": "연결 해제",
-        "pendingLabel": "연결을 해제하는 중..."
+        "label": "연결 해제"
       },
       "deleteButton": {
         "label": "연결 해제 및 삭제"
@@ -333,34 +279,16 @@
       "disableAllSources": {
         "label": "모든 소스 사용 안 함"
       },
-      "disableAllTools": {
-        "label": "모든 도구 사용 안 함"
-      },
       "enableAllSources": {
         "label": "모든 소스 사용"
       },
-      "enableAllTools": {
-        "label": "모든 도구 사용"
-      },
       "manageActions": {
         "tooltip": "작업 관리"
-      },
-      "mcpTools": {
-        "searchPlaceholder": "{server} 도구 검색"
-      },
-      "moreActions": {
-        "label": "추가 작업"
-      },
-      "reauthenticate": {
-        "label": "다시 인증"
       },
       "search": {
         "placeholder": "작업 검색..."
       },
       "selectionSaveFailed": "이 채팅의 도구 선택을 저장할 수 없습니다.",
-      "serverFallback": {
-        "label": "서버"
-      },
       "sourceFilters": {
         "searchPlaceholder": "필터 검색"
       },
@@ -386,30 +314,12 @@
       }
     },
     "toolsSection": {
-      "foldButton": {
-        "label": "접기"
-      },
       "search": {
-        "ariaLabel": "도구 검색",
         "placeholder": "도구 검색…"
       }
     },
     "placeholders": {
       "oauthScope": "https://www.googleapis.com/auth/logging.read"
-    },
-    "mcpSetup": {
-      "contactingServer": "서버에 연결 중",
-      "detectingAuthentication": "인증 방식 감지 중",
-      "stageWaiting": "대기 중",
-      "progress": "설정 진행 상황",
-      "serverStep": "서버",
-      "connectionStep": "연결",
-      "detectedTransport": "전송: {transport}",
-      "authenticationUndetected": "다음 페이지에서 인증 방법을 선택하세요.",
-      "details": "세부 정보",
-      "serverDetails": "서버 세부 정보",
-      "authentication": "인증",
-      "back": "뒤로"
     }
   },
   "admin": {
@@ -649,6 +559,9 @@
         },
         "youtrack": {
           "description": "이슈 추적 및 프로젝트 관리"
+        },
+        "dealcloud": {
+          "description": "딜, 회사 및 연락처"
         },
         "canvas": {
           "description": "강좌, 페이지, 공지"
@@ -1002,17 +915,10 @@
         }
       },
       "checkout": {
-        "adjustPlan": {
-          "label": "요금제 조정"
-        },
         "annual": {
           "label": "연간"
         },
-        "annualBadge": {
-          "label": "20% 절약"
-        },
         "billingCycle": {
-          "description": "1개월 무료 체험 이후",
           "title": "결제 주기"
         },
         "continueToPayment": {
@@ -1027,21 +933,15 @@
         "monthly": {
           "label": "월간"
         },
-        "perSeatMonth": {
-          "label": "시트당/월"
-        },
         "plan": {
-          "title": "Business"
-        },
-        "price": {
-          "label": "${price}"
+          "title": "Enterprise 플랜 갱신"
         },
         "seats": {
           "description": "{count, plural, one {현재 사용자와 Slack 계정에는 최소 # 시트가 필요합니다.} other {현재 사용자와 Slack 계정에는 최소 # 시트가 필요합니다.}}",
           "title": "시트 수"
         },
-        "trialBilling": {
-          "text": "1개월 무료 체험이 끝나면 <value>{date}</value>에 결제됩니다."
+        "cancel": {
+          "label": "취소"
         }
       },
       "downgrade": {
@@ -1104,6 +1004,9 @@
         },
         "viewPlans": {
           "title": "요금제 보기"
+        },
+        "renewPlan": {
+          "title": "요금제 갱신"
         }
       },
       "info": {
@@ -1218,24 +1121,6 @@
         }
       },
       "plans": {
-        "business": {
-          "button": {
-            "label": "Business 플랜 시작하기"
-          },
-          "description": "연간 결제 시 시트당 월 요금\n월간 결제 시 시트당 $25",
-          "features": {
-            "apiKeys": "서비스 계정 API 키",
-            "documentPermissions": "문서 권한 상속",
-            "encryption": "보안 정보 암호화",
-            "queryHistory": "질의 기록 및 사용량 대시보드",
-            "rbac": "역할 기반 접근 제어(RBAC)",
-            "selfHosting": "자체 호스팅(선택)",
-            "theming": "맞춤 테마"
-          },
-          "featuresPrefix": "팀을 위한 AI로 더 많은 일을 처리하세요.",
-          "pricing": "$20",
-          "title": "Business"
-        },
         "card": {
           "ariaLabel": "{plan} 요금제 카드"
         },
@@ -1255,13 +1140,17 @@
             "scim": "SCIM / 그룹 동기화",
             "support": "Enterprise SLA 및 우선 지원",
             "usageLimits": "설정 가능한 사용량 한도",
-            "whiteLabeling": "완전한 화이트 라벨링"
+            "whiteLabeling": "완전한 화이트 라벨링",
+            "apiKeys": "서비스 계정 API 키",
+            "documentPermissions": "문서 권한 상속",
+            "encryption": "보안 정보 암호화",
+            "queryHistory": "질의 기록 및 사용량 대시보드",
+            "rbac": "역할 기반 접근 제어(RBAC)",
+            "selfHosting": "자체 호스팅(선택)",
+            "theming": "맞춤 테마"
           },
-          "featuresPrefix": "Business 플랜의 모든 기능에 더해:",
+          "featuresPrefix": "팀을 위한 AI로 더 많은 일을 처리하세요.",
           "title": "Enterprise"
-        },
-        "includedInPlan": {
-          "label": "요금제에 포함됨"
         }
       },
       "seats": {
@@ -1308,9 +1197,6 @@
         }
       },
       "subscription": {
-        "businessPlan": {
-          "name": "Business 플랜"
-        },
         "connectToStripe": {
           "label": "Stripe에 연결"
         },
@@ -1338,6 +1224,9 @@
         "syncing": {
           "label": "동기화 중..."
         },
+        "trial": {
+          "subtitle": "무료 체험"
+        },
         "trialDays": {
           "subtitle": "체험이 {days}일 후에 끝납니다. {date}에 결제가 필요합니다"
         },
@@ -1347,23 +1236,22 @@
         "trialTomorrow": {
           "subtitle": "체험이 내일 끝납니다. {date}에 결제가 필요합니다"
         },
-        "upgradeNow": {
-          "label": "지금 업그레이드"
-        },
-        "upgrading": {
-          "label": "업그레이드 중..."
-        },
         "validUntil": {
           "subtitle": "{date}까지 유효"
         },
         "viewPlanDetails": {
           "label": "요금제 상세 보기"
+        },
+        "renewPlan": {
+          "label": "요금제 갱신"
+        },
+        "trialEnds": {
+          "subtitle": "체험이 {date}에 끝납니다"
         }
       },
       "toasts": {
-        "endTrialFailed": "체험을 종료하지 못했습니다",
         "licenseSyncFailed": "라이선스 동기화에 실패했습니다",
-        "paymentMethodRequired": "먼저 결제 수단을 추가한 다음 다시 업그레이드하세요.",
+        "portalFailed": "결제 포털을 열지 못했습니다",
         "syncLicenseFailed": "라이선스를 동기화하지 못했습니다"
       }
     },
@@ -1451,12 +1339,8 @@
         "description": "조직 전체에 적용되는 채팅 설정과 기본값입니다. 사용자는 개인 설정에서 일부 항목을 변경할 수 있습니다."
       },
       "mcpServer": {
-        "authTooltip": "도구를 활성화하기 전에 이 MCP 서버를 인증하세요.",
         "expandButton": {
           "label": "펼치기"
-        },
-        "foldButton": {
-          "label": "접기"
         },
         "search": {
           "placeholder": "도구 검색..."
@@ -1522,7 +1406,6 @@
         "memoryDreamingModelUpdateFailed": "메모리 모델을 업데이트하지 못했습니다"
       },
       "tools": {
-        "description": "채팅에서 사용할 수 있는 도구와 기능입니다. 에이전트에는 적용되지 않습니다.",
         "pluginsNote": "MCP 서버와 OpenAPI 앱은 [연동]({url})에서 관리하세요.",
         "imageGeneration": {
           "description": "AI 기반 도구로 이미지를 생성하고 편집합니다.",
@@ -1563,7 +1446,6 @@
     "connector": {
       "advancedConfig": {
         "duration": {
-          "days": "{count, plural, one {#일} other {#일}}",
           "hours": "{count, plural, one {#시간} other {#시간}}",
           "minutes": "{count, plural, one {#분} other {#분}}"
         }
@@ -1579,10 +1461,7 @@
         }
       },
       "credentialForm": {
-        "errorToast": "오류: {detail}",
-        "successToast": "성공했습니다!",
         "updateButton": {
-          "ariaLabel": "자격 증명 업데이트",
           "label": "업데이트"
         }
       },
@@ -1593,11 +1472,6 @@
       "deletionError": {
         "description": "커넥터를 삭제하는 중에 이 오류가 발생했습니다. \"삭제\" 버튼을 클릭하여 삭제를 다시 시도할 수 있습니다.",
         "title": "삭제 오류"
-      },
-      "docsLink": {
-        "checkOutDocs": {
-          "text": "이 커넥터 구성에 대한 자세한 내용은 <link>문서</link>를 참조하세요."
-        }
       },
       "fileManagement": {
         "addFilesButton": {
@@ -1653,14 +1527,6 @@
         },
         "units": "{count, plural, other {파일}}"
       },
-      "fileUpload": {
-        "dropzone": {
-          "message": "{multiple, select, true {파일들을} other {파일을}} 여기에 끌어다 놓거나 클릭하여 {multiple, select, true {파일을} other {파일을}} 선택하세요"
-        },
-        "selectedFiles": {
-          "heading": "{multiple, select, true {선택된 파일} other {선택된 파일}}"
-        }
-      },
       "groupRestriction": {
         "empty": {
           "description": "제한하려면 그룹이 필요합니다. 소스에서 동기화된 액세스를 유지하려면 제한을 끄세요.",
@@ -1699,8 +1565,7 @@
         "reIndex": {
           "tooltip": {
             "indexing": "인덱싱이 이미 진행 중이면 재인덱싱할 수 없습니다",
-            "invalid": "재인덱싱하기 전에 커넥터 구성을 수정하세요",
-            "paused": "재인덱싱하기 전에 커넥터를 다시 시작하세요"
+            "invalid": "재인덱싱하기 전에 커넥터 구성을 수정하세요"
           }
         },
         "toggleStatus": {
@@ -1778,91 +1643,6 @@
           },
           "postProcessing": {
             "label": "후처리"
-          }
-        },
-        "stages": {
-          "batchLoad": {
-            "label": "배치 로드"
-          },
-          "batchTotal": {
-            "label": "배치 전체"
-          },
-          "batchUnaccounted": {
-            "label": "미분류"
-          },
-          "checkpointLoad": {
-            "label": "체크포인트 로드"
-          },
-          "chunking": {
-            "label": "청킹"
-          },
-          "connectorFetch": {
-            "label": "커넥터 가져오기"
-          },
-          "connectorValidation": {
-            "label": "커넥터 검증"
-          },
-          "contextualRag": {
-            "label": "컨텍스트 기반 RAG"
-          },
-          "coordLockAcquireWait": {
-            "label": "조정 잠금 대기"
-          },
-          "coordinationUpdate": {
-            "label": "조정 업데이트"
-          },
-          "docBatchEnqueue": {
-            "label": "문서 배치 큐 등록"
-          },
-          "docBatchStore": {
-            "label": "문서 배치 저장"
-          },
-          "docDbPrepare": {
-            "label": "문서 DB 준비"
-          },
-          "docLockAcquireWait": {
-            "label": "문서 잠금 획득 대기"
-          },
-          "docprocessingSetup": {
-            "label": "문서 처리 설정"
-          },
-          "embedding": {
-            "label": "Embedding"
-          },
-          "enrichmentPrep": {
-            "label": "보강 준비"
-          },
-          "finalization": {
-            "label": "마무리"
-          },
-          "gcCollect": {
-            "label": "가비지 컬렉션"
-          },
-          "hierarchyUpsert": {
-            "label": "계층 업서트"
-          },
-          "imageProcessing": {
-            "label": "이미지 처리"
-          },
-          "permissionValidation": {
-            "label": "권한 검증"
-          },
-          "postIndexDbUpdate": {
-            "label": "인덱싱 후 DB 업데이트"
-          },
-          "queueWait": {
-            "label": "큐 대기"
-          },
-          "vectorDbWrite": {
-            "label": "벡터 DB 쓰기"
-          },
-          "embeddingRateLimitWait": {
-            "label": "임베딩 요청 한도 대기",
-            "description": "인덱스 설정에서 지정한 임베딩 요청 한도 때문에 임베딩 요청이 기다린 시간입니다. 임베딩의 일부이며 임베딩 스레드 전체의 합계입니다."
-          },
-          "embeddingProviderThrottleWait": {
-            "label": "제공자 제한 대기",
-            "description": "임베딩 제공자가 요청을 제한한 후 임베딩 요청이 기다린 시간입니다. 임베딩의 일부이며 임베딩 스레드 전체의 합계입니다."
           }
         }
       },
@@ -2099,9 +1879,7 @@
           "indexed": "인덱싱됨",
           "synced": "동기화됨",
           "removed": "개 제거됨",
-          "checksRun": "{count, plural, other {#개 검사 실행됨}}",
-          "memberships": "멤버십",
-          "checks": "개 검사 실행됨"
+          "checksRun": "{count, plural, other {#개 검사 실행됨}}"
         },
         "counts": {
           "newDocs": "{count, plural, other {이번 실행에서 인덱스에 새로 추가된 문서 #개}}",
@@ -2144,7 +1922,6 @@
           "pastRuns": "{count, plural, other {지난 실행 #개}}",
           "description": "실행은 백그라운드에서 예약되며 표시되기까지 잠시 걸릴 수 있습니다."
         },
-        "units": "{count, plural, other {실행}}",
         "errorModal": {
           "indexing": "인덱스 실행 오류",
           "doc_permission_sync": "문서 권한 동기화 오류",
@@ -2320,8 +2097,7 @@
         },
         "trace": {
           "header": "스택 트레이스 • 실행 ID: {id}",
-          "copy": "스택 트레이스 복사",
-          "runId": "실행 ID: {id}"
+          "copy": "스택 트레이스 복사"
         },
         "actions": {
           "resolve": "해결",
@@ -2436,12 +2212,6 @@
         "connectWithTab": {
           "label": "OAuth"
         },
-        "createCredentialButton": {
-          "label": "새로 만들기"
-        },
-        "credentialModal": {
-          "title": "{source} 자격 증명 만들기"
-        },
         "credentialsLoadFailed": {
           "description": "지금은 자격 증명을 설정할 수 없습니다. 페이지를 새로고침하거나 나중에 다시 시도하세요.",
           "title": "자격 증명을 불러오지 못했습니다"
@@ -2471,14 +2241,8 @@
         "newAccountButton": {
           "label": "새 {source} 계정"
         },
-        "oauthRedirectFailed": {
-          "message": "{source} 로그인 페이지로 이동하지 못했습니다. 다시 시도하세요."
-        },
         "oauthStartFailed": {
           "toast": "OAuth를 시작할 수 없습니다"
-        },
-        "oauthUrlFailed": {
-          "toast": "OAuth URL을 가져오지 못했습니다"
         },
         "retryButton": {
           "label": "다시 시도"
@@ -2988,6 +2752,19 @@
             "projects": {
               "label": "프로젝트",
               "description": "인덱싱할 프로젝트의 짧은 이름입니다(예: ABC). 비워 두면 토큰이 읽을 수 있는 모든 프로젝트를 인덱싱합니다."
+            }
+          }
+        },
+        "dealcloud": {
+          "description": "DealCloud 커넥터 구성",
+          "fields": {
+            "base_url": {
+              "label": "DealCloud 사이트 URL",
+              "description": "DealCloud 사이트 주소입니다(예: https://example.dealcloud.com)."
+            },
+            "entry_types": {
+              "label": "개체",
+              "description": "인덱싱할 개체의 API 이름입니다(예: Company, Deal). 비워 두면 API 사용자가 읽을 수 있는 모든 개체(Attachment 제외)를 인덱싱합니다."
             }
           }
         },
@@ -3704,6 +3481,10 @@
             "grant_end_users": {
               "label": "최종 사용자에게 액세스 권한 부여",
               "description": "권한 동기화 시 내부 메모가 없는 티켓에 대한 액세스 권한을 최종 사용자(요청자, 참조인, 티켓을 공유하는 조직의 구성원)에게도 부여합니다. 이를 위해 동기화할 때마다 해당 티켓의 댓글을 모두 읽으므로 대규모 계정에서는 동기화가 크게 느려집니다. 끄면 상담원과 관리자만 티켓에 액세스할 수 있습니다."
+            },
+            "permission_email_domains": {
+              "label": "권한 이메일 도메인",
+              "description": "권한 동기화 시 이메일이 이러한 도메인(예: `acme.com`) 중 하나에 속하는 Zendesk 사용자에게만 액세스 권한을 부여합니다. Zendesk 계정에 Onyx를 사용하는 사람보다 훨씬 많은 사용자(예: 고객)가 있을 때 사용하세요. 비워 두면 모든 사용자에게 액세스 권한을 부여합니다."
             }
           }
         },
@@ -4117,8 +3898,7 @@
         },
         "model": {
           "description": "선택한 이 모델에 비용 재정의를 적용합니다.",
-          "label": "모델",
-          "placeholder": "모델 선택"
+          "label": "모델"
         },
         "outputRate": {
           "label": "출력 요금"
@@ -4159,14 +3939,6 @@
       }
     },
     "credentials": {
-      "card": {
-        "createdOn": {
-          "label": "<i>{date}</i>에 생성됨"
-        },
-        "createdOnBy": {
-          "label": "<i>{date}</i>에 <i>{email}</i>이(가) 생성함"
-        }
-      },
       "create": {
         "accountEmailField": {
           "subDescription": "API 토큰을 소유한 계정의 이메일을 사용하세요."
@@ -4227,6 +3999,7 @@
         "secretAccessKey": "{source} 시크릿 액세스 키",
         "accountId": "{source} 계정 ID",
         "apiToken": "API 토큰",
+        "apiKey": "{source} API 키",
         "clientId": "{source} 클라이언트 ID",
         "clientSecret": "{source} 클라이언트 시크릿",
         "clientToken": "{source} 클라이언트 토큰",
@@ -4286,6 +4059,7 @@
         "jiraUserEmail": "Jira Cloud에 필요합니다.",
         "lumappsServiceUser": "대신 인덱싱할 사용자입니다.",
         "youtrackToken": "인덱싱할 모든 프로젝트를 읽을 수 있는 YouTrack 사용자의 영구 토큰입니다. YouTrack 프로필의 계정 보안에서 만드세요.",
+        "dealcloudApiKey": "인덱싱할 모든 개체를 읽을 수 있는 DealCloud 사용자의 API 키입니다. 사용자의 DealCloud 프로필의 API Key에서 활성화하고 복사하세요. 사용자의 그룹에 API 기능이 필요합니다.",
         "azureDatalakeAccountKey": "Azure Portal에서 스토리지 계정을 열고 보안 + 네트워킹, 액세스 키를 차례로 엽니다.",
         "smbDomain": "선택 사항입니다. Active Directory 도메인의 NetBIOS 또는 DNS 이름입니다. 파일 서버의 로컬 계정이면 비워 두세요.",
         "smbKerberosRealm": "Active Directory 도메인의 DNS 이름(대문자)입니다. 예: CORP.EXAMPLE.COM.",
@@ -4683,9 +4457,6 @@
       "feedback": {
         "loadError": {
           "message": "문서를 불러오는 중 오류가 발생했습니다 - {detail}"
-        },
-        "loading": {
-          "label": "불러오는 중"
         },
         "mostDisliked": {
           "title": "낮은 평가를 가장 많이 받은 문서"
@@ -6050,7 +5821,6 @@
         "modelNameRequired": "모델 이름은 필수입니다",
         "reducedDimensionTooLarge": "모델 차원보다 작아야 합니다",
         "serviceAccountJsonInvalid": "유효한 Google 서비스 계정 JSON 파일이어야 합니다",
-        "serviceAccountJsonRequired": "서비스 계정 JSON은 필수입니다",
         "targetUrlRequired": "대상 URL은 필수입니다",
         "urlInvalid": "유효한 URL이어야 합니다",
         "googleProjectRequired": "GCP 프로젝트 ID가 필요합니다"
@@ -6251,7 +6021,6 @@
         "title": "채팅 모델"
       },
       "deleteModal": {
-        "defaultProviderWarning": "기본 제공자는 삭제할 수 없습니다. 이 제공자를 삭제하기 전에 다른 제공자를 기본으로 선택하세요.",
         "description": "**{provider}** 제공자의 모든 LLM 모델이 제거되어 이후 채팅에서 사용할 수 없습니다. 채팅 기록은 유지됩니다.",
         "lastProviderNote": "채팅을 계속 사용하려면 다른 제공자를 연결하세요.",
         "submit": {
@@ -6700,8 +6469,6 @@
         "toasts": {
           "providerEnableFailed": "제공자를 활성화하지 못했습니다: {message}",
           "providerUpdateFailed": "제공자를 업데이트하지 못했습니다: {message}",
-          "testApiKeyFailed": "API 키를 테스트하는 중 오류가 발생했습니다.",
-          "testCustomProviderFailed": "사용자 지정 제공자를 테스트하는 중 오류가 발생했습니다.",
           "testProviderFailed": "제공자를 테스트하는 중 오류가 발생했습니다."
         },
         "validation": {
@@ -7239,6 +7006,13 @@
     },
     "scim": {
       "card": {
+        "baseUrl": {
+          "copy": {
+            "tooltip": "SCIM 기본 URL 복사"
+          },
+          "description": "ID 제공자의 SCIM 설정에 이 URL을 입력하세요.",
+          "title": "SCIM 기본 URL"
+        },
         "connected": {
           "label": "연결됨"
         },
@@ -7850,10 +7624,6 @@
         "deleteFailedWithDetail": "API 키를 삭제하지 못했습니다: {detail}",
         "regenerateFailed": "API 키를 재생성하지 못했습니다.",
         "regenerateFailedWithDetail": "API 키를 재생성하지 못했습니다: {detail}"
-      },
-      "trialNotice": {
-        "description": "체험판 계정에는 API 키 접근 권한이 포함되지 않습니다. 이 기능을 사용하려면 유료 구독을 구매하세요.",
-        "title": "API 키를 생성하려면 유료 요금제로 업그레이드하세요."
       }
     },
     "shared": {
@@ -8282,7 +8052,7 @@
         "button": {
           "label": "공급자 추가"
         },
-        "gatedTooltip": "여러 SSO 공급자를 동시에 사용하려면 Business 또는 Enterprise 요금제가 필요합니다."
+        "gatedTooltip": "여러 SSO 공급자를 동시에 사용하려면 Enterprise 요금제가 필요합니다."
       },
       "copyRedirectUri": {
         "tooltip": "리디렉션 URI 복사"
@@ -8663,8 +8433,6 @@
         "initialIndexing": "초기 인덱싱",
         "interrupted": "중단됨",
         "invalid": "유효하지 않음",
-        "invalidConnectorTooltip": "커넥터가 유효하지 않은 상태입니다. 자격 증명을 업데이트하거나 새 커넥터를 만드세요.",
-        "notStarted": "시작되지 않음",
         "paused": "일시 중지됨",
         "scheduled": "예약됨",
         "synced": "동기화됨",
@@ -8674,8 +8442,6 @@
         "checking": "검사 중",
         "passed": "완료",
         "failedToRun": "실행 실패",
-        "completedWithErrors": "오류와 함께 완료됨",
-        "error": "오류",
         "refreshing": "새로고침 중",
         "waiting": "대기 중"
       }
@@ -8768,10 +8534,7 @@
         "label": "로그인 페이지 부제목"
       },
       "logo": {
-        "label": "애플리케이션 로고",
-        "updateButton": {
-          "label": "업데이트"
-        }
+        "label": "애플리케이션 로고"
       },
       "logoStyle": {
         "both": {
@@ -9479,6 +9242,10 @@
           "title": "웹 검색을 설정하려면 검색 엔진을 연결하세요."
         },
         "description": "웹 검색 결과의 URL, 스니펫, 메타데이터에 사용하는 외부 검색 엔진 API입니다.",
+        "googlePseShutdown": {
+          "description": "Google이 Google PSE에서 사용하는 API를 종료합니다. 다른 검색 엔진을 연결하고 기본값으로 설정하세요. Serper도 Google 검색 결과를 제공합니다.",
+          "title": "Google PSE는 2027년 1월 1일부터 작동하지 않습니다"
+        },
         "selectPrompt": {
           "title": "웹 검색을 사용하려면 검색 엔진을 선택하세요."
         },
@@ -9559,7 +9326,7 @@
           "description": "끄면 모든 게이트웨이 엔드포인트가 요청을 거부하고, 기존 토큰이 작동을 멈추며, 토큰 선택기에서 게이트웨이 범위가 숨겨집니다."
         }
       },
-      "tierTooltip": "LLM 게이트웨이는 Business 또는 Enterprise 플랜이 필요합니다.",
+      "tierTooltip": "LLM 게이트웨이는 Enterprise 플랜이 필요합니다.",
       "scopeNote": {
         "title": "각 사용자는 설정 → 타사 액세스 → LLM 게이트웨이에서 자체 토큰과 연결 정보를 구성합니다."
       },
@@ -9619,9 +9386,7 @@
       "failedToRun": "검사를 실행하지 못했습니다. 다시 시도하세요.",
       "requiredFailed": "{count, plural, one {필수 검사 #개 실패} other {필수 검사 #개 실패}}",
       "state": {
-        "inProgress": "검사 진행 중...",
-        "completed": "검사가 완료되었습니다.",
-        "waiting": "커넥터 설정을 기다리는 중..."
+        "inProgress": "검사 진행 중..."
       },
       "advisory": {
         "title": "일부 콘텐츠는 인덱싱되지 않습니다.",
@@ -9750,9 +9515,7 @@
           },
           "error": {
             "title": "설정이 유효하지 않습니다"
-          },
-          "blocks": "새 설정이 유효성 검사에 실패했습니다. 적용하기 전에 수정하세요.",
-          "warns": "일부 선택 검사에 실패했습니다. 그래도 적용할 수 있습니다."
+          }
         },
         "warnings": {
           "title": "경고"
@@ -10534,7 +10297,9 @@
       "bulk": {
         "deleteTitle": "{count, plural, other {통합 #개를 삭제할까요?}}",
         "deleted": "{count, plural, other {통합 #개 삭제됨}}",
-        "deleteFailure": "{count, plural, other {통합 #개를 삭제할 수 없음}}"
+        "deleteFailure": "{count, plural, other {통합 #개를 삭제할 수 없음}}",
+        "accessSaved": "{count, plural, other {통합 #개의 액세스를 변경했습니다}}",
+        "accessFailure": "{count, plural, other {통합 #개의 액세스를 변경할 수 없습니다}}"
       },
       "select": "{name} 선택",
       "selectReason": {
@@ -10546,26 +10311,19 @@
         "title": "액세스",
         "description": "조직에서 이 통합을 연결할 수 있는 사람.",
         "select": "{name}의 액세스",
+        "everyoneLevel": "모두",
         "saved": "{name}의 액세스를 저장했습니다.",
         "saveFailed": "액세스를 저장할 수 없습니다.",
         "off": "추가한 그룹과 사용자만 연결할 수 있습니다.",
         "available": "멤버가 연결할 수 있습니다.",
         "required": "각 멤버는 채팅을 사용하기 전에 연결해야 합니다.",
         "needsSetup": "먼저 설정을 완료하세요.",
-        "everyone": "액세스",
+        "add": "사용자 및 그룹 추가",
         "groups": {
-          "title": "그룹",
-          "description": "각 그룹은 위의 액세스 설정을 따릅니다. 그룹에 자체 설정을 지정하면 해당 구성원에게 통합을 더 많이 또는 더 적게 제공할 수 있습니다.",
-          "empty": "그룹 설정이 없습니다.",
-          "add": "그룹 추가",
-          "item": "{name} · {setting}",
           "select": "{name} 설정"
         },
         "users": {
-          "title": "사용자",
-          "description": "여기에서 추가한 사용자는 항상 연결할 수 있습니다.",
-          "empty": "사용자가 없습니다.",
-          "add": "사용자 추가"
+          "select": "{name} 설정"
         },
         "summary": "{state}{groups, plural, =0 {} other { · 그룹 설정 #개}}{users, plural, =0 {} other { · 사용자 #명}}",
         "edit": "액세스 편집",
@@ -11241,9 +10999,6 @@
             "label": "소유자"
           }
         },
-        "publicPermissionMenu": {
-          "ariaLabel": "조직 권한 변경"
-        },
         "row": {
           "updateAccess": {
             "ariaLabel": "{name}의 액세스 권한 업데이트"
@@ -11275,6 +11030,13 @@
         },
         "ownerOption": {
           "disabledTooltip": "소유자의 공유는 해제할 수 없습니다."
+        },
+        "scopeDescription": {
+          "private": "액세스 권한이 있는 사용자만 사용할 수 있습니다.",
+          "public": "조직의 모든 사용자가 이 에이전트를 사용할 수 있습니다."
+        },
+        "organizationAccess": {
+          "title": "조직의 모든 사용자"
         }
       },
       "viewer": {
@@ -11736,7 +11498,7 @@
       },
       "longTerm": {
         "company": {
-          "description": "Business 또는 Enterprise, 문의하기",
+          "description": "Enterprise, 문의하기",
           "title": "회사용 Onyx"
         },
         "compare": {
@@ -11899,8 +11661,23 @@
       "getNewEmailLink": {
         "label": "새 인증 메일 받기"
       },
+      "heading": {
+        "title": "이메일 인증"
+      },
       "missingToken": {
         "error": "인증 token이 없습니다. 새 인증 메일을 요청해 보세요."
+      },
+      "passwordField": {
+        "label": "비밀번호"
+      },
+      "prompt": {
+        "text": "가입할 때 설정한 비밀번호를 입력해 인증을 완료하세요."
+      },
+      "resetPasswordLink": {
+        "label": "비밀번호 재설정"
+      },
+      "submitButton": {
+        "label": "이메일 인증하기"
       },
       "unknownError": {
         "text": "알 수 없는 오류"
@@ -11908,8 +11685,8 @@
       "verificationFailed": {
         "error": "이메일을 인증하지 못했습니다 - {errorDetail}. 새 인증 메일을 요청해 보세요."
       },
-      "verifying": {
-        "text": "이메일을 인증하는 중..."
+      "wrongPassword": {
+        "error": "비밀번호가 올바르지 않습니다. 이 계정을 직접 만들지 않았다면 인증하기 전에 비밀번호를 재설정하세요."
       }
     },
     "waitingOnVerification": {
@@ -12002,7 +11779,6 @@
       },
       "incognitoStart": {
         "ariaLabel": "시크릿 채팅 시작",
-        "lockedTooltip": "시크릿 모드는 채팅 시작 전에만 설정할 수 있습니다",
         "tooltip": "시크릿 채팅"
       },
       "mode": {
@@ -12132,14 +11908,6 @@
         },
         "image": {
           "alt": "채팅 첨부 파일"
-        },
-        "viewFullImage": {
-          "label": "전체 이미지 보기"
-        }
-      },
-      "inputBarPreviewImage": {
-        "image": {
-          "alt": "미리보기"
         },
         "viewFullImage": {
           "label": "전체 이미지 보기"
@@ -12339,6 +12107,9 @@
         },
         "approvalExpired": {
           "text": "승인 요청에 제때 응답하지 않아 예약된 실행이 중지되었습니다."
+        },
+        "contextCompacted": {
+          "text": "컨텍스트 압축됨"
         }
       },
       "callout": {
@@ -12970,17 +12741,11 @@
           }
         },
         "python": {
-          "error": {
-            "label": "오류:"
-          },
           "generatedFiles": {
             "label": "{count, plural, one {파일 #개 생성됨} other {파일 #개 생성됨}}"
           },
           "noOutput": {
             "text": "출력 없음"
-          },
-          "output": {
-            "label": "출력:"
           },
           "running": {
             "status": "Python 실행 중..."
@@ -13045,9 +12810,6 @@
         },
         "thoughtUnknownDuration": {
           "label": "작업함"
-        },
-        "toggleRow": {
-          "ariaLabel": "타임라인 전환"
         },
         "webSearch": {
           "searching": {
@@ -13471,14 +13233,8 @@
           "groupSuggestion": {
             "description": "그룹"
           },
-          "permissionMenu": {
-            "ariaLabel": "지정할 권한 선택"
-          },
           "searchInput": {
             "placeholder": "사용자, 그룹, 계정 추가"
-          },
-          "sharedTag": {
-            "label": "공유됨"
           }
         },
         "cancelButton": {
@@ -13551,6 +13307,9 @@
           "trailingButton": {
             "tooltip": "소유권 이전"
           }
+        },
+        "generalAccess": {
+          "title": "일반 액세스"
         }
       },
       "unsavedChanges": {
@@ -14392,9 +14151,9 @@
       },
       "paymentReminder": {
         "billingButton": {
-          "label": "결제 정보 업데이트"
+          "label": "요금제 및 결제 보기"
         },
-        "text": "**경고:** 체험 기간이 5일 이내에 종료되지만 결제 수단이 추가되지 않았습니다."
+        "text": "**경고:** 체험 기간이 5일 이내에 종료됩니다. 워크스페이스를 유지하려면 영업팀에 문의하세요."
       }
     },
     "agentAvatar": {
@@ -14477,14 +14236,6 @@
         "placeholder": "커넥터 검색..."
       }
     },
-    "datePicker": {
-      "selectDate": {
-        "label": "날짜 선택"
-      },
-      "todayButton": {
-        "label": "오늘"
-      }
-    },
     "dateRange": {
       "anyTime": {
         "text": "모든 기간..."
@@ -14502,28 +14253,11 @@
       }
     },
     "documentDisplay": {
-      "contextDocs": {
-        "text": "{count, plural, one {컨텍스트 문서 #개} other {컨텍스트 문서 #개}}"
-      },
       "openDocument": {
         "ariaLabel": "문서 열기: {title}"
       },
-      "question": {
-        "title": "질문"
-      },
-      "subqueries": {
-        "text": "{count, plural, one {하위 쿼리 #개} other {하위 쿼리 #개}}"
-      },
       "updated": {
         "text": "업데이트: {date}"
-      }
-    },
-    "dropdown": {
-      "default": {
-        "label": "기본값"
-      },
-      "selectOption": {
-        "placeholder": "옵션을 선택하세요..."
       }
     },
     "editable": {
@@ -14543,7 +14277,7 @@
     "errorPages": {
       "accessRestricted": {
         "billingAdminHint": {
-          "text": "관리자라면 <billingLink>관리자 결제</billingLink> 페이지에서 라이선스를 {hadLicense, select, true {갱신} other {활성화}}하거나 Stripe를 통해 가입하거나 결제 관련 지원은 <supportLink>support@onyx.app</supportLink>으로 문의하세요."
+          "text": "관리자라면 <billingLink>관리자 결제</billingLink> 페이지에서 라이선스를 {hadLicense, select, true {갱신} other {활성화}}하거나 영업팀에 문의해 라이선스를 받거나 결제 관련 지원은 <supportLink>support@onyx.app</supportLink>으로 문의하세요."
         },
         "downgradeButton": {
           "label": "Community로 다운그레이드"
@@ -14590,6 +14324,15 @@
         },
         "updatePayment": {
           "description": "액세스를 복원하고 {appName}의 강력한 기능을 계속 이용하려면 결제 정보를 업데이트해 주세요."
+        },
+        "contactSalesButton": {
+          "label": "영업팀 문의"
+        },
+        "contactAdmin": {
+          "description": "{appName}에 다시 액세스하려면 워크스페이스 관리자에게 문의해 주세요."
+        },
+        "contactSales": {
+          "description": "{appName}을(를) 계속 사용하려면 영업팀에 문의하여 구독을 설정해 주세요."
         }
       },
       "configError": {
@@ -14688,9 +14431,7 @@
       "fileValidation": {
         "noTypeDefinition": "필드에 대한 파일 형식 정의를 찾을 수 없습니다: {name}",
         "selectionError": "파일 선택 오류",
-        "unknownError": "알 수 없는 오류",
-        "validating": "파일 검증 중...",
-        "validationError": "검증 오류"
+        "unknownError": "알 수 없는 오류"
       },
       "markdown": {
         "editorLabel": "Markdown",
@@ -14892,10 +14633,6 @@
       "free": {
         "title": "무료 플랜"
       },
-      "business": {
-        "title": "비즈니스 플랜",
-        "tooltip": "이 기능은 [Onyx Business 또는 Enterprise 버전](/admin/billing)에서만 사용할 수 있습니다."
-      },
       "enterprise": {
         "title": "엔터프라이즈 플랜",
         "tooltip": "이 기능은 [Onyx Enterprise 버전](/admin/billing)에서만 사용할 수 있습니다."
@@ -15027,7 +14764,6 @@
       "url": "https://",
       "azure": {
         "endpoint": "https://riseoseu.services.ai.azure.com",
-        "imageGenerationsUrl": "https://riseoseu.cognitiveservices.azure.com/openai/deployments/baepo-ireum/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://riseoseu_ireum.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://riseoseu_jiyeok.tts.speech.microsoft.com/"
       },
@@ -15043,8 +14779,7 @@
         "apiBase": "http://localhost:8000/v1"
       },
       "vertexAi": {
-        "projectId": "nae-vertex-peurojekteu",
-        "location": "global"
+        "projectId": "nae-vertex-peurojekteu"
       }
     },
     "languageSelect": {
@@ -15389,9 +15124,6 @@
     "llmStep": {
       "adminPanel": {
         "label": "관리자 패널에서 보기"
-      },
-      "connectedCount": {
-        "label": "{count, plural, one {모델 #개 연결됨} other {모델 #개 연결됨}}"
       },
       "description": "{appName}는 자체 호스팅 모델과 널리 쓰이는 제공자를 모두 지원합니다.",
       "edit": {
@@ -15740,11 +15472,25 @@
       "select": "파일 선택"
     },
     "inputImage": {
-      "alt": "이미지",
-      "dropRejected": "파일이 거부되었습니다",
+      "upload": "이미지 업로드",
       "edit": "이미지 편집",
+      "editButton": "편집",
+      "replace": "이미지 바꾸기",
       "remove": "이미지 제거",
-      "upload": "이미지 업로드"
+      "options": "이미지 옵션",
+      "invalidType": "PNG, JPEG 또는 WebP 이미지를 선택하세요.",
+      "tooLarge": "10MB 이하의 이미지를 선택하세요.",
+      "loadFailed": "이미지를 열지 못했습니다. 다시 시도하세요.",
+      "saveFailed": "이미지를 저장하지 못했습니다. 다시 시도하세요.",
+      "cropTitle": "이미지 자르기",
+      "cropDescription": "드래그하거나 화살표 키로 위치를 조정하세요. 슬라이더나 스크롤로 확대/축소하세요.",
+      "cropArea": "자르기 영역",
+      "zoom": "확대/축소",
+      "zoomIn": "확대",
+      "zoomOut": "축소",
+      "reset": "초기화",
+      "cancel": "취소",
+      "save": "저장"
     },
     "keyValue": {
       "addLine": "줄 추가",
@@ -15931,10 +15677,6 @@
         "copyButton": "token 복사",
         "description": "계속하기 전에 이 token을 저장하세요. 다시 표시되지 않습니다.",
         "title": "액세스 token"
-      },
-      "upsell": {
-        "description": "액세스 token을 사용하려면 유료 구독이 활성 상태여야 합니다.",
-        "upgradeButton": "요금제 업그레이드"
       }
     },
     "appearance": {
@@ -16202,8 +15944,7 @@
       },
       "title": "메모리",
       "toasts": {
-        "saveFailed": "환경설정을 저장하지 못했습니다",
-        "saved": "환경설정이 저장되었습니다"
+        "saveFailed": "환경설정을 저장하지 못했습니다"
       },
       "updateMemories": {
         "description": "채팅하는 동안 {appName}가 메모리를 저장하고 갱신하도록 합니다.",
@@ -16244,10 +15985,6 @@
         }
       },
       "photo": {
-        "errors": {
-          "tooLarge": "10MB 이하의 이미지를 선택하세요.",
-          "invalidType": "PNG, JPEG 또는 WebP 이미지를 선택하세요."
-        },
         "description": "PNG, JPEG 또는 WebP, 최대 10MB.",
         "toasts": {
           "updateFailed": "프로필 사진을 업데이트하지 못했습니다. 다시 시도하세요."
@@ -16258,40 +15995,6 @@
         },
         "uploadButton": {
           "ariaLabel": "프로필 사진 업로드"
-        },
-        "menu": {
-          "label": "프로필 사진 옵션",
-          "replace": {
-            "label": "사진 바꾸기"
-          },
-          "remove": {
-            "label": "삭제"
-          }
-        },
-        "cropModal": {
-          "title": "사진 자르기",
-          "description": "드래그하거나 화살표 키로 위치를 조정하세요. 슬라이더나 스크롤로 확대/축소하세요.",
-          "area": {
-            "ariaLabel": "자르기 영역"
-          },
-          "zoom": {
-            "ariaLabel": "확대/축소"
-          },
-          "zoomIn": {
-            "ariaLabel": "확대"
-          },
-          "zoomOut": {
-            "ariaLabel": "축소"
-          },
-          "reset": {
-            "label": "초기화"
-          },
-          "cancel": {
-            "label": "취소"
-          },
-          "save": {
-            "label": "저장"
-          }
         }
       },
       "preferredName": {
@@ -16896,9 +16599,9 @@
         },
         "header": {
           "transferTitle": "*{name}* 이전",
-          "title": "{name} 공유",
-          "moveTitle": "{name}을(를) 조직으로 이동",
-          "requestTitle": "{name}을(를) 조직에 요청"
+          "title": "*{name}* 공유",
+          "moveTitle": "*{name}*을(를) 조직으로 이동",
+          "requestTitle": "*{name}*을(를) 조직에 요청"
         },
         "loading": {
           "message": "공유 정보를 불러오는 중..."
@@ -16943,7 +16646,6 @@
         "accessTitle": "액세스 범위",
         "peopleTitle": "액세스 권한이 있는 사용자",
         "published": {
-          "title": "조직",
           "description": "게시됨. 조직의 모든 사용자가 이 스킬을 사용할 수 있습니다.",
           "reviewDescription": "관리자가 승인하면 조직의 모든 사람이 이 스킬을 사용할 수 있습니다.",
           "draftDescription": "게시하면 조직의 모든 사용자가 이 스킬을 사용할 수 있습니다."
@@ -16975,12 +16677,10 @@
           "remove": "{name} 제거",
           "settingOnly": "그룹 설정만",
           "section": "{name} 설치",
-          "sameAsEveryone": "모두와 동일"
+          "sameAsEveryone": "모두와 동일",
+          "installSummary": "설치: {setting}"
         },
         "plugin": {
-          "installation": {
-            "description": "액세스 권한이 있는 모든 사용자에게 이 플러그인을 설치하는 방식을 선택하세요."
-          },
           "published": {
             "description": "게시됨. 조직의 모든 사용자가 이 플러그인을 사용할 수 있습니다.",
             "reviewDescription": "관리자가 승인하면 조직의 모든 사람이 이 플러그인을 사용할 수 있습니다.",
@@ -16995,13 +16695,15 @@
           },
           "publishOff": {
             "description": "관리자가 조직 게시를 껐습니다. 관리자에게 이 플러그인 게시를 요청하세요."
+          },
+          "installation": {
+            "description": "액세스 권한이 있는 모든 사용자에게 이 플러그인을 설치하는 방식을 선택하세요."
           }
         },
         "groupsLoadFailed": "Onyx가 그룹을 불러오지 못해 그룹 공유를 변경할 수 없습니다.",
         "retry": "다시 시도",
         "publishActionLoadFailed": "Onyx가 게시 동작을 확인하지 못해 아직 이 스킬을 게시할 수 없습니다.",
         "groupSharesLocked": "이 스킬은 관리하지 않는 그룹과 공유되어 있어 그룹 공유를 변경할 수 없습니다. 조직 전체 스킬 관리자에게 요청하세요.",
-        "generalAccessTitle": "일반 액세스",
         "privateDescription": "액세스 권한이 있는 사용자만 사용할 수 있습니다.",
         "pendingReview": {
           "title": "관리자 검토 대기 중",
@@ -17177,7 +16879,9 @@
       "shareTitle": "{count, plural, one {스킬 #개의 액세스 업데이트} other {스킬 #개의 액세스 업데이트}}",
       "shareDescription": "선택한 모든 스킬에 변경 사항을 적용합니다. 변경하지 않은 설정은 현재 값을 유지합니다.",
       "unchanged": "변경하지 않음",
+      "keepDescription": "각 항목이 현재 액세스를 유지합니다.",
       "everyone": "조직의 모든 사용자",
+      "everyoneDescription": "적용하면 모든 사용자가 사용할 수 있습니다.",
       "addAccessDescription": "선택한 모든 스킬에 이 사용자와 그룹을 추가합니다. 지정한 사용자와 그룹에는 선택한 권한이 적용됩니다. 그 외 사용자는 현재 액세스 권한을 유지합니다.",
       "apply": "{count, plural, one {스킬 #개에 적용} other {스킬 #개에 적용}}",
       "moreActions": "추가 작업",

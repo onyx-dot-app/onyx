@@ -26,7 +26,7 @@ from onyx.agents.compaction import (
     request_tokens,
     working_messages,
 )
-from onyx.agents.events import AgentEvent
+from onyx.agents.events import AgentEvent, AgentEventType
 from onyx.agents.models import (
     AgentState,
     CompactionCheckpoint,
@@ -67,6 +67,7 @@ from onyx.chat.models import (
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.chat.prompt_utils import prepare_prompt
 from onyx.configs.constants import MessageType
+from onyx.configs.model_configs import GEN_AI_INPUT_TOKEN_SAFETY_MARGIN
 from onyx.file_store.models import ChatFileType, ChatLoadedFile
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.exceptions import LLMContextLimitError, LLMTimeoutError
@@ -695,6 +696,8 @@ def test_provider_context_rejection_preserves_execution_settings(
     starts = [event for event in events if event.type == "message_start"]
     ends = [event for event in events if event.type == "message_end"]
     assert len(starts) == len(ends) == 1
+    # The chat shows the compaction that let the rejected request fit.
+    assert [event.type for event in events].count(AgentEventType.CONTEXT_COMPACTED) == 1
     assert starts[0].message_id == ends[0].message_id == result.output.id
     assert ends[0].status == ExecutionStatus.COMPLETE
     assert ends[0].message.error_message is None
@@ -2123,3 +2126,36 @@ def test_compaction_retains_the_user_task_instead_of_an_agent_result(
         messages[0],
         *messages[covered_index + 1 :],
     ]
+
+
+# Haiku's input limit after the safety margin.
+LIMIT = int(1_000_000 * (1 - GEN_AI_INPUT_TOKEN_SAFETY_MARGIN))
+
+
+@pytest.mark.parametrize(
+    ("prompt_tokens", "token_scale", "recent"),
+    [
+        # Below the tier the tail is 20% of the limit; above it, 20% of the
+        # tier, so the compacted request costs the base rates.
+        (50_000, 1.0, int(LIMIT * 0.2)),
+        (130_000, 1.0, 20_000),
+        # At 1.2 provider tokens per counted token, the 100K tier is 83_333
+        # counted tokens.
+        (130_000, 1.2, 16_666),
+    ],
+)
+def test_context_budget_of_a_model_with_a_price_tier(
+    prompt_tokens: int, token_scale: float, recent: int
+) -> None:
+    # Claude Haiku 5.5 bills a whole request above 100K prompt tokens at 5x.
+    model = ContextModel(
+        max_input_tokens=1_000_000,
+        model_provider="anthropic",
+        model_name="claude-haiku-5-5",
+    )
+    budget = context_budget(model, prompt_tokens=prompt_tokens, token_scale=token_scale)
+    assert (budget.input_limit, budget.trigger, budget.recent) == (
+        LIMIT,
+        int(LIMIT * 0.85),
+        recent,
+    )

@@ -45,11 +45,6 @@ export class GroupsAdminPage {
     return this.page.getByRole("button", { name: "New Group" });
   }
 
-  /** Returns all group cards on the list page. */
-  get groupCards(): Locator {
-    return this.page.locator("[data-card]");
-  }
-
   /**
    * Returns a group card by name.
    * Cards use ContentAction which renders the title as text — match by content.
@@ -83,11 +78,6 @@ export class GroupsAdminPage {
     return this.page.getByPlaceholder("Name your group");
   }
 
-  /** The member search input on create/edit pages. */
-  get memberSearchInput(): Locator {
-    return this.page.getByPlaceholder("Search users and accounts...");
-  }
-
   /** The "Create" button on the create page. */
   get createButton(): Locator {
     return this.page.getByRole("button", { name: "Create", exact: true });
@@ -101,18 +91,6 @@ export class GroupsAdminPage {
   /** Fill in the group name on create/edit pages. */
   async setGroupName(name: string) {
     await this.groupNameInput.fill(name);
-  }
-
-  /** Search for members in the members table. */
-  async searchMembers(term: string) {
-    await this.memberSearchInput.fill(term);
-  }
-
-  /** Select a member row by checking their checkbox (create page / add mode). */
-  async selectMember(emailOrName: string) {
-    const row = this.page.getByRole("row").filter({ hasText: emailOrName });
-    const checkbox = row.getByRole("checkbox");
-    await checkbox.click();
   }
 
   /** Submit the create form. */
@@ -182,15 +160,6 @@ export class GroupsAdminPage {
     await expect(this.addMembersButton).toBeVisible();
   }
 
-  /**
-   * Remove a member from the member view via the minus button.
-   * Only works in member view (not add mode).
-   */
-  async removeMember(emailOrName: string) {
-    const row = this.page.getByRole("row").filter({ hasText: emailOrName });
-    await row.getByRole("button").last().click();
-  }
-
   /** Flip one permission switch, matched by its row's display name. */
   async togglePermission(displayName: string) {
     await this.permissionSwitch(displayName).click();
@@ -218,15 +187,6 @@ export class GroupsAdminPage {
   /** Confirm deletion in the modal. */
   async confirmDelete() {
     await this.deleteModal.getByRole("button", { name: "Delete" }).click();
-  }
-
-  /** Cancel deletion in the modal. */
-  async cancelDelete() {
-    await this.deleteModal
-      .getByRole("button")
-      .filter({ hasText: /close|cancel/i })
-      .first()
-      .click();
   }
 
   async expectToast(message: string | RegExp) {

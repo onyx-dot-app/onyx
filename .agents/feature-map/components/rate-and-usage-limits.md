@@ -28,9 +28,10 @@ limits are CE.
   the group page's budgets and `POST /admin/usage/reset` are locked
   (`PlaygroundRestrictedFeature.SPENDING_LIMITS`): Onyx sets the playground's
   limits, and the Usage page notes that Onyx pays for its models.
-- **A cloud tenant** that passes its weekly LLM cost, indexed chunks or API calls
-  gets a 429 that names the metric and asks it to upgrade or wait. A trial has
-  lower limits than a paid tenant. Its own admin cannot raise the limit.
+- **A cloud tenant** that passes its weekly LLM cost gets a 429 that asks it to
+  use its own LLM API key or wait. A trial has a lower limit than a paid tenant.
+  Its own admin cannot raise the limit. Cloud does not limit indexed chunks or
+  API calls, on a trial or a paid tenant.
 - **A playground admin** sees the data caps, all but storage, before hitting
   them: the catalog,
   the connectors list and the add-connector form carry a "Playground limits"
@@ -66,9 +67,8 @@ limits are CE.
   minute for the team, outside Craft; past that a call is not made, and the
   AI is told to say it is a playground limit and to try again in a minute.
   Nothing shows this limit beforehand.
-- **An API key or PAT caller on cloud** has a weekly call allowance on the chat
-  and search routes. A trial tenant's allowance is zero by default, so its API
-  calls get a 429 that says the API needs a paid plan.
+- **An API key or PAT caller on cloud** has no call limit, on a trial or a paid
+  tenant. The calls are still counted.
 - **Signup and invite limits** are invisible in normal use. They stop scripted
   abuse, such as one IP creating many accounts.
 - **A playground team** is one company of up to 5 people, pending invites
@@ -87,8 +87,8 @@ which one you are touching before you change it.
 | Mechanism | Limits | Scope | Storage | Entry point |
 |---|---|---|---|---|
 | Token and cost budgets | LLM tokens or cents in a period, on all models or selected models, set by an admin | GLOBAL, USER, USER_GROUP, USER_GROUP_MEMBER | `user_usage` daily rollup | `check_token_rate_limits`, `check_model_spend_limits` |
-| Tenant usage limits | Weekly LLM cost, indexed chunks, API calls, non-streaming calls, set by the Onyx control plane | Tenant, trial or paid | `tenant_usage_counter`, one row per usage type per period | `check_usage_and_raise`, `check_llm_cost_limit_for_provider` |
-| API key and PAT call cap | One tenant usage limit, counted per request | Tenant | `tenant_usage_counter` row for `api_calls` | `check_api_key_usage` |
+| Tenant usage limits | Weekly LLM cost on cloud. The playground also limits indexed chunks. Set by the Onyx control plane | Tenant, trial or paid | `tenant_usage_counter`, one row per usage type per period | `check_usage_and_raise`, `check_llm_cost_limit_for_provider` |
+| API key and PAT call count | Counted per request. No cloud policy limits it | Tenant | `tenant_usage_counter` row for `api_calls` | `check_api_key_usage` |
 | HTTP rate limits | Requests to the auth and OAuth provider routers, to chat feedback, and to the playground's Talk to sales leads | IP and User-Agent, or user | Redis (`fastapi_limiter`) | `get_auth_rate_limiters`, `get_user_scoped_rate_limiters` (feedback, Talk to sales) |
 | Signup and invite limits | Scripted abuse on cloud | IP, admin, tenant | Cache backend, plus `tenant_invite_counter` | `enforce_signup_rate_limit`, `enforce_invite_rate_limit` |
 | Sandbox fair-use limits | Starts of chat sandboxes on cloud, by the sandboxes already running ([[craft-sandboxes]]) | Tenant by billing tier; all non-paying tenants when the share is on | Cache backend sets | `sandbox_start_admission` |

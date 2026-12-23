@@ -81,11 +81,7 @@ from onyx.utils.variable_functionality import (
 from shared_configs.configs import (
     IS_PLAYGROUND,
     MULTI_TENANT,
-    USAGE_LIMIT_API_CALLS_PAID,
-    USAGE_LIMIT_API_CALLS_TRIAL,
-    USAGE_LIMIT_CHUNKS_INDEXED_PAID,
     USAGE_LIMIT_CHUNKS_INDEXED_PLAYGROUND,
-    USAGE_LIMIT_CHUNKS_INDEXED_TRIAL,
     USAGE_LIMIT_CONNECTORS_PLAYGROUND,
     USAGE_LIMIT_CUSTOM_APIS_PLAYGROUND,
     USAGE_LIMIT_DEEP_RESEARCH_RUNS_PER_USER_PLAYGROUND,
@@ -95,8 +91,6 @@ from shared_configs.configs import (
     USAGE_LIMIT_LLM_COST_CENTS_TRIAL,
     USAGE_LIMIT_MCP_SERVERS_PLAYGROUND,
     USAGE_LIMIT_MESSAGES_PER_USER_PLAYGROUND,
-    USAGE_LIMIT_NON_STREAMING_CALLS_PAID,
-    USAGE_LIMIT_NON_STREAMING_CALLS_TRIAL,
     USAGE_LIMIT_STORAGE_MB_PLAYGROUND,
     USAGE_LIMIT_USERS_PLAYGROUND,
     USAGE_LIMIT_WINDOW_SECONDS,
@@ -169,16 +163,6 @@ CLOUD_TRIAL = LimitPolicy(
         UsageType.LLM_COST: _weekly_tenant_counter(
             USAGE_LIMIT_LLM_COST_CENTS_TRIAL, TenantUsageLimitKeys.LLM_COST_CENTS_TRIAL
         ),
-        UsageType.CHUNKS_INDEXED: _weekly_tenant_counter(
-            USAGE_LIMIT_CHUNKS_INDEXED_TRIAL, TenantUsageLimitKeys.CHUNKS_INDEXED_TRIAL
-        ),
-        UsageType.API_CALLS: _weekly_tenant_counter(
-            USAGE_LIMIT_API_CALLS_TRIAL, TenantUsageLimitKeys.API_CALLS_TRIAL
-        ),
-        UsageType.NON_STREAMING_API_CALLS: _weekly_tenant_counter(
-            USAGE_LIMIT_NON_STREAMING_CALLS_TRIAL,
-            TenantUsageLimitKeys.NON_STREAMING_CALLS_TRIAL,
-        ),
     },
 )
 
@@ -187,16 +171,6 @@ CLOUD_PAID = LimitPolicy(
     allowances={
         UsageType.LLM_COST: _weekly_tenant_counter(
             USAGE_LIMIT_LLM_COST_CENTS_PAID, TenantUsageLimitKeys.LLM_COST_CENTS_PAID
-        ),
-        UsageType.CHUNKS_INDEXED: _weekly_tenant_counter(
-            USAGE_LIMIT_CHUNKS_INDEXED_PAID, TenantUsageLimitKeys.CHUNKS_INDEXED_PAID
-        ),
-        UsageType.API_CALLS: _weekly_tenant_counter(
-            USAGE_LIMIT_API_CALLS_PAID, TenantUsageLimitKeys.API_CALLS_PAID
-        ),
-        UsageType.NON_STREAMING_API_CALLS: _weekly_tenant_counter(
-            USAGE_LIMIT_NON_STREAMING_CALLS_PAID,
-            TenantUsageLimitKeys.NON_STREAMING_CALLS_PAID,
         ),
     },
 )
@@ -781,33 +755,14 @@ def _refusal_detail(
     words when the limit opens again."""
     if policy.name is LimitPolicyName.PLAYGROUND:
         return _playground_refusal_detail(usage_type, e)
+    # LLM cost is the one limit of the cloud policies.
     user_type = "trial" if policy.name is LimitPolicyName.CLOUD_TRIAL else "paid"
-    if usage_type == UsageType.LLM_COST:
-        return (
-            f"LLM usage limit exceeded for {user_type} account. "
-            f"Current cost: ${e.current / 100:.2f}, "
-            f"Limit: ${e.limit / 100:.2f} per week. "
-            "Please use your own LLM API key, upgrade your plan,"
-            " or wait for the next billing period (1 week)."
-        )
-    if usage_type == UsageType.CHUNKS_INDEXED:
-        return (
-            f"Document indexing limit exceeded for {user_type} account. "
-            f"Indexed: {int(e.current)} chunks, Limit: {int(e.limit)} per week. "
-            "Please upgrade your plan or wait for the next billing period."
-        )
-    if usage_type == UsageType.API_CALLS:
-        if user_type == "trial" and e.limit == 0:
-            return "API access is not available on trial accounts. Please upgrade to a paid plan to use the API and chat widget."
-        return (
-            f"API call limit exceeded for {user_type} account. "
-            f"Calls: {int(e.current)}, Limit: {int(e.limit)} per week. "
-            "Please upgrade your plan or wait for the next billing period."
-        )
     return (
-        f"Non-streaming API call limit exceeded for {user_type} account. "
-        f"Calls: {int(e.current)}, Limit: {int(e.limit)} per week. "
-        "Please upgrade your plan or wait for the next billing period."
+        f"LLM usage limit exceeded for {user_type} account. "
+        f"Current cost: ${e.current / 100:.2f}, "
+        f"Limit: ${e.limit / 100:.2f} per week. "
+        "Please use your own LLM API key"
+        " or wait for the next billing period (1 week)."
     )
 
 

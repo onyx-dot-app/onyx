@@ -42,6 +42,8 @@ export interface UsePacketProcessorResult {
 
   stopPacketSeen: boolean;
   stopReason: StopReason | undefined;
+  /** The response summarized the chat's older messages while it ran. */
+  contextCompacted: boolean;
   /** Packets through the latest accepted user message. */
   acceptedPacketCount: number;
   /** Images and visuals, each placed at the call that made it. */
@@ -193,6 +195,7 @@ export function usePacketProcessor(
 
     stopPacketSeen: state.stopPacketSeen,
     stopReason: state.stopReason,
+    contextCompacted: state.contextCompacted,
     acceptedPacketCount: state.acceptedPacketCount,
     placedOutputs: state.placedOutputs,
     publishedFiles: state.publishedFiles,

@@ -230,12 +230,11 @@ repos:
         name: Check YAML
         # --unsafe relaxes check-yaml to syntax-only, so it accepts the
         # non-standard YAML this repo uses on purpose: custom tags
-        # (CloudFormation `!Ref`, docker-compose `!reset`) and multi-document
-        # files (e.g. vendored CRDs). Helm chart templates are excluded instead —
-        # their Go templating (`{{ ... }}`) isn't parseable as YAML at all.
+        # (docker-compose `!reset`) and multi-document files (e.g. vendored
+        # CRDs). Helm chart templates are excluded instead — their Go
+        # templating (`{{ ... }}`) isn't parseable as YAML at all.
         args: ["--unsafe"]
-        exclude: >-
-          (?x)^deployment/helm/charts/onyx/(templates|templates_disabled)/
+        exclude: ^deployment/helm/charts/onyx/templates/
 
   - repo: https://github.com/rhysd/actionlint
     rev: a443f344ff32813837fa49f7aa6cbc478d770e62 # frozen: v1.7.9
@@ -318,6 +317,14 @@ repos:
         pass_filenames: false
         stages: [pre-commit]
         files: ^\.github/(workflows/.+\.ya?ml|scripts/check_pr_workflow_concurrency\.py)$
+      - id: workflow-credentials
+        name: Workflow jobs use the right environment and cache for credentials
+        language: python
+        entry: python .github/scripts/check_workflow_credentials.py
+        additional_dependencies: [PyYAML==6.0.3]
+        pass_filenames: false
+        stages: [pre-commit]
+        files: ^\.github/((workflows/.+|actions/.+/action)\.ya?ml|scripts/check_workflow_credentials\.py)$
       - id: cancel-superseded-runs-tests
         name: cancel_superseded_runs tests
         language: system
@@ -426,6 +433,15 @@ repos:
         name: ratchet sleeps and unexplained skips in Python tests
         language: python
         entry: python -m backend.lint.check_test_flakes
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+      # Runs on every commit: a CI change can also drop a test file.
+      - id: test-files-run
+        name: every test file runs in CI
+        description: "Fail when no runner in backend/lint/test_runners.toml selects a tracked test file"
+        language: python
+        entry: python -m backend.lint.check_test_files_run
         pass_filenames: false
         always_run: true
         stages: [pre-commit]
@@ -550,6 +566,18 @@ repos:
         pass_filenames: false
         files: ^web/lib/(opal/src/.*\.css|opal/scripts/bundle-css\.mjs|shared/(tokens/.*\.json|style-dictionary\.config\.mjs))$
         stages: [post-checkout, post-merge, post-rewrite]
+
+      # The backend's email tokens are generated from the design tokens and
+      # committed, because the backend image has no Node. Rebuild them and fail
+      # when the committed file differs.
+      - id: email-tokens-check
+        name: email tokens are current
+        description: "Check that the backend email tokens match web/lib/shared/tokens"
+        language: system
+        entry: bash -c 'set -e; cd web; bun install --frozen-lockfile --prefer-offline >/dev/null; bun run --cwd lib/shared build:tokens >/dev/null; cd ..; if ! git diff --quiet -- backend/onyx/server/features/email_layout/_tokens.py; then echo "Email tokens are stale. Run bun run --cwd web/lib/shared build:tokens and commit backend/onyx/server/features/email_layout/_tokens.py"; exit 1; fi'
+        pass_filenames: false
+        files: ^(web/lib/shared/(tokens/.*\.json|style-dictionary\.config\.mjs)|backend/onyx/server/features/email_layout/_tokens\.py)$
+        stages: [pre-commit]
 
       # Turbopack's persistent dev cache (.next) tracks file content, but can't see
       # dependency / build-config changes that cross its boundary: a checkout, pull, or

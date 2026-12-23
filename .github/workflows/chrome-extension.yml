@@ -3,7 +3,7 @@ concurrency:
   group: Chrome-Extension-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.run_id }}
   cancel-in-progress: true
 
-# Type checks and builds the Chrome extension's pages (extensions/chrome).
+# Type checks, tests and builds the Chrome extension (extensions/chrome).
 on:
   pull_request:
     paths:
@@ -50,6 +50,10 @@ jobs:
       - name: Type check
         working-directory: ./extensions/chrome
         run: bun run typecheck
+
+      - name: Run tests
+        working-directory: ./extensions/chrome
+        run: bun run test
 
       - name: Build the pages
         working-directory: ./extensions/chrome

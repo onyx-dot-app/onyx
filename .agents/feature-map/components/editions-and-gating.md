@@ -110,7 +110,7 @@ whole route      tier_gate_middleware       longest prefix in PATH_PREFIX_MIN_TI
                                             -> get_tier() -> tier_at_least -> 402 + required_tier
 one field        inline tier_at_least(current tier, Tier.X)
                  settings admin_patch_settings, PAT scopes, EE admin_ee_put_settings
-CE helper        fetch_ee_implementation_or_noop("onyx.utils.tier", "require_business_tier_for_...")
+CE helper        fetch_ee_implementation_or_noop("onyx.utils.tier", "require_enterprise_tier_for_...")
                  connector pairing access, security settings, SSO providers
 web              useTierAtLeast / tierAtLeast on settings.tier; app/ee/layout.tsx on ee_features_enabled
 ```
@@ -124,9 +124,8 @@ tenant middleware has set the tenant. `GET /settings` returns `tier` and
 **Settings writes.** `backend/onyx/server/settings/api.py:admin_patch_settings`
 merges the fields the caller sent under the store's lock
 ([[chat-preferences#settings-write-under-lock]]). It gates paid fields inline
-when their value changes: `search_ui_enabled` and
-`llm_gateway_enabled` need Business, and `maximum_chat_retention_days` needs
-Enterprise.
+when their value changes: `search_ui_enabled`, `llm_gateway_enabled` and
+`maximum_chat_retention_days` need Enterprise.
 
 **Feature flags.**
 `backend/onyx/feature_flags/factory.py:get_default_feature_flag_provider`
@@ -195,7 +194,7 @@ to the no-op when no PostHog client is configured.
    after the API prefix is stripped.**
    (`backend/ee/onyx/configs/license_enforcement_config.py:PATH_PREFIX_MIN_TIER`)
    A nested path can need a higher tier than
-   its parent, as `/admin/enterprise-settings/scim` does. A plain string prefix
+   its parent. Every entry is `ENTERPRISE`, so no path does. A plain string prefix
    also matches a sibling that shares the start, such as `/analytics-foo` under
    `/analytics`.
 9. `tier-gate-fails-closed` **The tier gate fails closed.** When
@@ -210,7 +209,7 @@ to the no-op when no PostHog client is configured.
     `backend/onyx/server/settings/models.py:Tier` and
     `web/src/lib/tiers/types.ts:Tier` must match. `LLM_GATEWAY_MIN_TIER` exists in
     `backend/onyx/server/gateway/configs.py` and in `web/src/lib/tiers/utils.ts`.
-    The settings write gate for `llm_gateway_enabled` writes `Tier.BUSINESS`
+    The settings write gate for `llm_gateway_enabled` writes `Tier.ENTERPRISE`
     itself instead of reading `LLM_GATEWAY_MIN_TIER`. It must agree with the
     gateway prefix in `PATH_PREFIX_MIN_TIER`.
 12. `flags-off-self-hosted` **Feature flags are off on self-hosted unless
@@ -279,8 +278,8 @@ to the no-op when no PostHog client is configured.
   applies the `ee_features_enabled` redirect. A missing gate leaves the feature
   open on Community and no test fails, so add a case to
   `backend/tests/unit/ee/onyx/server/middleware/test_tier_gate.py`.
-- `add-paid-field` **Add a paid field in a shared route.** Copy `search_ui_enabled` (Business)
-  or `maximum_chat_retention_days` (Enterprise) in
+- `add-paid-field` **Add a paid field in a shared route.** Copy `search_ui_enabled`
+  or `maximum_chat_retention_days` in
   `backend/onyx/server/settings/api.py:admin_patch_settings`: compare the old and
   new values, and raise `FEATURE_NOT_AVAILABLE` when
   `tier_at_least(get_current_tier(), ...)` fails. Lock the admin control with
@@ -321,9 +320,8 @@ to the no-op when no PostHog client is configured.
 ## Verification
 
 - Unit tests: `backend/tests/unit/onyx/utils/`,
-  `backend/tests/unit/ee/onyx/server/middleware/` and
+  `backend/tests/unit/ee/onyx/server/middleware/`,
+  `backend/tests/unit/ee/onyx/feature_flags/` and
   `backend/tests/unit/ee/onyx/utils/`; web tier helpers in `web/src/lib/tiers/`.
-- External dependency tests: `backend/tests/external_dependency_unit/tier/` and
-  `backend/tests/external_dependency_unit/feature_flags/`.
 - By hand: call a paid route on a deployment with no license. It must return 402
   with `required_tier`.

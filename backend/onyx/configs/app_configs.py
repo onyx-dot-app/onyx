@@ -33,6 +33,12 @@ def _int_env(name: str, default: int) -> int | None:
         return None
 
 
+def _int_env_or_default(name: str, default: int) -> int:
+    """``_int_env``, with ``default`` for a value that is not an integer."""
+    value = _int_env(name, default)
+    return default if value is None else value
+
+
 def _non_negative_int_env(name: str, default: int) -> int:
     """Parse an int env var, falling back to ``default`` when unset or negative."""
     value = int(os.environ.get(name) or default)
@@ -480,6 +486,17 @@ else:
         SENDGRID_API_KEY
     )
 
+# The links and the sender line at the foot of every email. An empty value
+# leaves that link or line out.
+EMAIL_HELP_URL = os.environ.get("EMAIL_HELP_URL", "https://www.onyx.app/contact")
+EMAIL_PRIVACY_URL = os.environ.get(
+    "EMAIL_PRIVACY_URL", "https://www.onyx.app/legal/privacy-policy"
+)
+# The sender's name and postal address, such as "Onyx · Example, Inc. · 1 Main St".
+EMAIL_SENDER_IDENTITY = os.environ.get("EMAIL_SENDER_IDENTITY") or ""
+# Where replies go when a sender does not choose. Empty sends replies to EMAIL_FROM.
+EMAIL_REPLY_TO = os.environ.get("EMAIL_REPLY_TO") or ""
+
 # If set, Onyx will listen to the `expires_at` returned by the identity
 # provider (e.g. Okta, Google, etc.) and force the user to re-authenticate
 # after this time has elapsed. Disabled since by default many auth providers
@@ -492,7 +509,6 @@ TRACK_EXTERNAL_IDP_EXPIRY = (
 #####
 # DB Configs
 #####
-DOCUMENT_INDEX_NAME = "danswer_index"
 
 OPENSEARCH_HOST = os.environ.get("OPENSEARCH_HOST") or "localhost"
 OPENSEARCH_REST_API_PORT = int(os.environ.get("OPENSEARCH_REST_API_PORT") or 9200)
@@ -1898,9 +1914,6 @@ USER_USAGE_TRACKING_ENABLED = (
     os.environ.get("USER_USAGE_TRACKING_ENABLED", "true").lower() != "false"
 )
 
-CUSTOM_ANSWER_VALIDITY_CONDITIONS = json.loads(
-    os.environ.get("CUSTOM_ANSWER_VALIDITY_CONDITIONS", "[]")
-)
 
 SYSTEM_RECURSION_LIMIT = int(os.environ.get("SYSTEM_RECURSION_LIMIT") or "1000")
 
@@ -1936,11 +1949,6 @@ AUTO_LLM_CONFIG_URL = os.environ.get(
 # These environment variables will be deprecated soon.
 # To configure image generation, please visit the Image Generation page in the Admin Panel.
 #####
-# Azure Image Configurations
-AZURE_IMAGE_API_VERSION = os.environ.get("AZURE_IMAGE_API_VERSION")
-AZURE_IMAGE_API_KEY = os.environ.get("AZURE_IMAGE_API_KEY")
-AZURE_IMAGE_API_BASE = os.environ.get("AZURE_IMAGE_API_BASE")
-AZURE_IMAGE_DEPLOYMENT_NAME = os.environ.get("AZURE_IMAGE_DEPLOYMENT_NAME")
 
 IMAGE_MODEL_NAME = os.environ.get("IMAGE_MODEL_NAME", "gpt-image-2.5-flare")
 IMAGE_MODEL_PROVIDER = os.environ.get("IMAGE_MODEL_PROVIDER", "openai")
@@ -1955,6 +1963,14 @@ USER_DIRECTORY_ADMIN_ONLY = (
 
 # Limit on number of users a free trial tenant can invite (cloud only)
 NUM_FREE_TRIAL_USER_INVITES = int(os.environ.get("NUM_FREE_TRIAL_USER_INVITES", "10"))
+# Daily invite limits of a free trial tenant (cloud only). Each of the three
+# limits applies by itself, so raise them together. 0 turns a daily limit off.
+TRIAL_INVITES_PER_ADMIN_PER_DAY = _int_env_or_default(
+    "TRIAL_INVITES_PER_ADMIN_PER_DAY", 10
+)
+TRIAL_INVITES_PER_TENANT_PER_DAY = _int_env_or_default(
+    "TRIAL_INVITES_PER_TENANT_PER_DAY", 15
+)
 
 DATA_PLANE_SECRET = os.environ.get(
     "DATA_PLANE_SECRET", ""

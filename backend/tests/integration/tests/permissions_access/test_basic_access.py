@@ -12,9 +12,7 @@ import pytest
 from tests.integration.common_utils.test_models import DATestUser
 from tests.integration.tests.permissions._access_matrix import (
     Endpoint,
-    assert_response,
-    call_endpoint,
-    resolve_credentials,
+    assert_access_case,
 )
 
 BASIC_USER_KINDS: list[tuple[str, str]] = [
@@ -69,9 +67,7 @@ def test_access_matrix(
     request: pytest.FixtureRequest,
     permission_admin_user: DATestUser,  # noqa: ARG001 -- ensures reset ran
 ) -> None:
-    headers, cookies = resolve_credentials(user_kind, request)
-    resp = call_endpoint(method, path, body, headers, cookies)
-    assert_response(resp, method, path, user_kind, expected)
+    assert_access_case(method, path, body, user_kind, expected, request)
 
 
 @pytest.mark.parametrize("user_kind,expected", BASIC_USER_KINDS)
@@ -85,6 +81,4 @@ def test_implied_token_access_matrix(
     request: pytest.FixtureRequest,
     permission_admin_user: DATestUser,  # noqa: ARG001 -- ensures reset ran
 ) -> None:
-    headers, cookies = resolve_credentials(user_kind, request)
-    resp = call_endpoint(method, path, body, headers, cookies)
-    assert_response(resp, method, path, user_kind, expected)
+    assert_access_case(method, path, body, user_kind, expected, request)

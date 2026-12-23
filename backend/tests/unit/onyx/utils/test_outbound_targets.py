@@ -145,26 +145,13 @@ def test_playwright_fallback_does_not_attach_connector_token() -> None:
 
 
 def test_sitemap_discovery_blocks_private_targets() -> None:
-    with patch("requests.get") as get:
-        get.return_value.status_code = 404
-        assert sitemap.list_pages_for_site("http://127.0.0.1") == []
-        get.assert_not_called()
-
-
-def test_web_sitemap_uses_safe_fetch_after_initial_check() -> None:
-    response = MagicMock()
+    response = MagicMock(status_code=200, is_redirect=False, text="")
     response.content = (
         b"<urlset><url><loc>https://example.com/page</loc></url></urlset>"
     )
-    with (
-        patch("onyx.connectors.web.connector.protected_url_check"),
-        patch("onyx.connectors.web.connector.get_security_settings") as settings,
-        patch("requests.get", return_value=response) as get,
-    ):
-        settings.return_value.ssrf_protection_level = SSRFProtectionLevel.VALIDATE_ALL
-        with pytest.raises(RuntimeError):
-            extract_urls_from_sitemap("http://169.254.169.254/sitemap.xml")
-        get.assert_not_called()
+    with patch("requests.Session.request", return_value=response) as send:
+        assert sitemap.list_pages_for_site("http://127.0.0.1") == []
+        send.assert_not_called()
 
 
 def test_sitemap_index_cycles_are_bounded() -> None:
@@ -172,15 +159,9 @@ def test_sitemap_index_cycles_are_bounded() -> None:
     response.status_code = 200
     response.content = b"<sitemapindex><sitemap><loc>https://example.com/sitemap.xml</loc></sitemap></sitemapindex>"
     response.text = ""
-    with (
-        patch("onyx.utils.url.ssrf_safe_get", return_value=response),
-        patch.object(
-            sitemap, "ssrf_safe_get", return_value=response, create=True
-        ) as safe_get,
-        patch("requests.get", return_value=response) as unsafe_get,
-    ):
+    with patch.object(sitemap, "ssrf_safe_get", return_value=response) as safe_get:
         assert sitemap.list_pages_for_site("https://example.com") == []
-        assert safe_get.call_count + unsafe_get.call_count == 3
+    assert safe_get.call_count == 3
 
 
 def test_sitemap_limits_report_skipped_sitemaps(

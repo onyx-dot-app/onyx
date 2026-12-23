@@ -102,29 +102,3 @@ export async function expectMcpToolInvoked(
   expect(counts.delta).toBeGreaterThan(0);
   expect(counts.debug).toBeGreaterThan(0);
 }
-
-/** Assert the tool did NOT run because its integration is off in this chat. */
-export async function expectMcpToolNotInvoked(
-  page: Page,
-  toolName: string,
-  excludedIntegrationId: number
-): Promise<void> {
-  const requestPromise = page.waitForRequest(
-    (request) =>
-      request.method() === "POST" &&
-      new URL(request.url()).pathname === "/api/chat/send-chat-message"
-  );
-  const counts = await sendMcpToolCall(page, toolName);
-  const body = (await requestPromise).postDataJSON();
-  expect(body.tool_options.allowed).toEqual(
-    expect.not.arrayContaining([
-      expect.objectContaining({
-        type: "integration",
-        integration_id: excludedIntegrationId,
-      }),
-    ])
-  );
-  expect(counts.start).toBe(0);
-  expect(counts.delta).toBe(0);
-  expect(counts.debug).toBe(0);
-}

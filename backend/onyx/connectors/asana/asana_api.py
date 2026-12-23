@@ -255,6 +255,3 @@ class AsanaAPI:
     def format_date(self, date_str: str) -> str:
         date = datetime.fromisoformat(date_str)
         return time.strftime("%Y-%m-%d", date.timetuple())
-
-    def get_time(self) -> str:
-        return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())

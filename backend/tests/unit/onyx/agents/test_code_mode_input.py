@@ -1041,7 +1041,7 @@ def test_a_program_that_parks_right_after_its_offer_takes_the_answer(
                 threading.current_thread().name == "code-mode-cell-1"
                 and self is runs[0].work.held
             ):
-                suspending.wait(2)
+                suspending.wait(0.5)
 
         def marked_suspend(
             self: CodeCells, results: Sequence[ToolResultMessage]

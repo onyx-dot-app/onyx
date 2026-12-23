@@ -1,0 +1,79 @@
+---
+title: "Mobile App"
+description: "Chat with Onyx, use your Agents and Projects, and approve actions on iOS and Android"
+icon: "mobile"
+---
+
+Use the Onyx Mobile App on iOS and Android to chat with your Onyx Agents, browse Projects and past sessions, view inline visuals and Mermaid diagrams, and respond to tool approvals and Agent questions from your phone. The mobile app is available on all editions.
+
+## Features
+
+- **Streaming chat and citations**: Watch answers and reasoning stream in real time, open citations in a sources sheet, and stop generation at any time.
+- **Inline visuals and Mermaid diagrams**: Render interactive visuals and Mermaid diagrams directly inside chat messages.
+- **Agents, models, and Projects**: Switch Agents and models, browse past chat sessions from the sidebar, open Projects, turn on Deep Research, prefer an Action, and toggle plugins or sources.
+- **File and photo attachments**: Attach documents or photos from your device library.
+- **Tool approvals and Agent questions**: Approve or reject tool calls (including automation approvals) and answer multi-step Agent questions inline.
+
+## Sign in
+
+<Steps>
+  <Step title="Enter your server URL">
+    Launch the app and enter the URL of your Onyx server, such as `https://onyx.example.com` or `https://cloud.onyx.app`.
+  </Step>
+  <Step title="Authenticate">
+    Sign in with your email and password, or select **Google** to sign in through your system browser. After Google sign-in finishes, the browser redirects back to the app via `onyx://auth/callback`.
+  </Step>
+</Steps>
+
+Onyx Mobile keeps your session in the secure storage of your device. When you switch servers, the app clears its local data, so data from one server never shows on another.
+
+<Info>
+  Mobile SSO currently supports email/password and Google sign-in. OIDC and SAML providers do not yet support mobile sign-in.
+</Info>
+
+## Chat, visuals, and approvals
+
+### Chats, Projects, and composer controls
+
+Open the sidebar to start a new chat, resume a past session, or open a Project. From the composer, you can pick an Agent and model, attach documents or photos from your photo library, enable Deep Research, prefer a specific Action, and toggle plugins or sources on or off.
+
+- Disabling a plugin on mobile saves per Agent on the server and also applies in the Onyx web app.
+- Your preferred Action, Deep Research switch, and source filters stay local to your device.
+- Generated images appear above the answer text.
+
+### Inline visuals and Mermaid diagrams
+
+Onyx Mobile shows interactive visuals and Mermaid diagrams inside answers, the same as the web app.
+
+- Visuals cannot read your session. Onyx Mobile asks you to confirm before a visual opens a link or sends a message.
+- If your Onyx server does not serve the visual runtime, visuals show a link to open the chat in the web app, and Mermaid diagrams display their source code.
+
+### Tool approvals and Agent questions
+
+- **Tool approvals**: When an Agent requests approval to run an Action, tap **Approve once**, **Approve for this chat** (or **Approve for this command**), or **Reject**. Requests to create or resume an automation show a compact card with schedule details, integration and skill counts, and **Create** / **Resume** or **Reject** buttons.
+- **Agent questions**: When an Agent asks questions before proceeding, answer one question per page on the question card (supporting single-select, multi-select, and **Other**), or type a message in the composer to answer all waiting questions at once.
+
+## Current limitations
+
+The following web features are not available in Onyx Mobile yet:
+
+- Regenerating or editing sent messages
+- Submitting thumbs-up or thumbs-down feedback
+- Comparing multiple models side by side
+- Voice mode
+- Taking photos directly with the camera (attach existing photos from your library instead)
+- Push notifications
+- OIDC and SAML sign-in
+
+## Self-hosted server settings
+
+Self-hosted operators can configure mobile Google SSO handoff with these environment variables on the API server:
+
+| Environment Variable | Default | Description |
+| --- | --- | --- |
+| `MOBILE_SSO_CODE_TTL_SECONDS` | `60` | Lifetime in seconds of the one-time code returned after browser Google SSO before the app exchanges it for a session token. |
+| `MOBILE_ALLOWED_REDIRECT_URIS` | `onyx://auth/callback` | Allowed deep-link redirect URIs for mobile SSO completion. |
+
+## Building from source
+
+To build and run Onyx Mobile locally for iOS or Android, see [`mobile/README.md`](https://github.com/onyx-dot-app/onyx/blob/main/mobile/README.md) in the Onyx repository.

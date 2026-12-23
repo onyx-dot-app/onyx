@@ -505,4 +505,4 @@ class ChatSessionManager:
         )
 
         # For hard delete, even with include_deleted=true, the record should not exist
-        return response.status_code != 200
+        return response.status_code == 404

@@ -4,15 +4,15 @@ description: "Turn a REST API with an OpenAPI schema into tools for Chat and cus
 icon: "code"
 ---
 
-An OpenAPI plugin connects Onyx to a REST API. You import an [OpenAPI](https://swagger.io/specification/) schema, or you type one line for each endpoint, and Onyx turns each operation into a tool. Agents read the operation descriptions and parameters to decide when and how to call the API.
+An OpenAPI integration connects Onyx to a REST API. You import an [OpenAPI](https://swagger.io/specification/) schema, or you type one line for each endpoint, and Onyx turns each operation into a tool. Agents read the operation descriptions and parameters to decide when and how to call the API.
 
-OpenAPI plugins work in default Chat and in custom agents.
+OpenAPI integrations work in default Chat and in custom agents.
 
-Users with the **Manage Actions** permission can add and edit OpenAPI plugins. Only full admins can change default Chat availability.
+Users with the **Manage Actions** permission can add and edit OpenAPI integrations. Only full admins can change default Chat availability.
 
-Use an OpenAPI plugin for internal services, such as a ticket system or an inventory API, when no MCP server exists.
+Use an OpenAPI integration for internal services, such as a ticket system or an inventory API, when no MCP server exists.
 
-## Add an OpenAPI plugin
+## Add an OpenAPI integration
 
 <Steps>
   <Step title="Select a custom API">
@@ -39,7 +39,15 @@ Use an OpenAPI plugin for internal services, such as a ticket system or an inven
     - An operation with a request body that is not `application/json`, for example a file upload.
     - An operation with a method other than `GET`, `POST`, `PUT`, `PATCH` or `DELETE`.
 
-    Onyx shows the number of skipped operations, for example "1 skipped." Open **Skipped endpoints** to see each one and the reason. If the schema is not OpenAPI 3, or no operation is left, Onyx shows the error under the URL. If the URL is not an OpenAPI schema or a GraphQL endpoint, Onyx treats it as a REST API with no schema. If the URL answers 404 Not Found, Onyx stays on this step and shows "Onyx found no API at this URL." Correct the URL, or click **Add the endpoints by hand** to add it as a REST API with no schema. If Onyx cannot reach the URL, Onyx stays on this step and shows "Onyx cannot reach this URL. Check it." For example, the server does not answer, times out or fails to connect, or SSRF Protection blocks the URL. Correct the URL, or click **Add the endpoints by hand**. Onyx then shows "Onyx cannot reach this URL. Add the endpoints below." If SSRF Protection blocks the URL, Onyx shows that reason above the endpoints. When you add the endpoints by hand after a 404, **Base URL** starts as the origin of the URL, for example `https://api.example.com`. If the URL answers the OpenAPI check with more than 5 MB, Onyx cannot check it for a schema and shows a warning. Continue and add the API as a REST API with no schema, or upload a smaller schema file. If the URL is a schema file, enter the base URL of the API in **Base URL**. If a GraphQL endpoint answers with a schema larger than 5 MB, Onyx shows an error. Upload a smaller SDL file instead.
+    Onyx shows the number of skipped operations, for example "1 skipped." Open **Skipped endpoints** to see each one and the reason. If the schema is not OpenAPI 3, or no operation is left, Onyx shows the error under the URL.
+
+    If the URL is not an OpenAPI schema or a GraphQL endpoint, Onyx treats it as a REST API with no schema. If the URL answers 404 Not Found, Onyx stays on this step and shows "Onyx found no API at this URL." Correct the URL, or click **Add the endpoints by hand** to add it as a REST API with no schema.
+
+    If Onyx cannot reach the URL, Onyx stays on this step and shows "Onyx cannot reach this URL. Check it." For example, the server does not answer, times out or fails to connect, or SSRF Protection blocks the URL. Correct the URL, or click **Add the endpoints by hand**. Onyx then shows "Onyx cannot reach this URL. Add the endpoints below." If SSRF Protection blocks the URL, Onyx shows that reason above the endpoints.
+
+    When you add the endpoints by hand after a 404, **Base URL** starts as the origin of the URL, for example `https://api.example.com`.
+
+    If the URL answers the OpenAPI check with more than 5 MB, Onyx cannot check it for a schema and shows a warning. Continue and add the API as a REST API with no schema, or upload a smaller schema file. If the URL is a schema file, enter the base URL of the API in **Base URL**. If a GraphQL endpoint answers with a schema larger than 5 MB, Onyx shows an error. Upload a smaller SDL file instead.
 
     For an API with no schema, add each endpoint in **Endpoints** by choosing the **Method** (`GET`, `POST`, `PUT`, `PATCH`, or `DELETE`), entering the **Path**, and giving it an **Action Name**. Click **Add endpoint** to add more rows, or click **Edit as text** to edit one endpoint per line (`METHOD /path Name`).
 
@@ -85,8 +93,8 @@ To change the schema, edit the **Schema** field on the **Overview** tab and clic
 | --- | --- | --- |
 | **No sign-in** | None | Onyx sends requests without credentials. |
 | **API key** | **Organization** | Onyx adds the headers that you set, such as `Authorization: Bearer {api_key}`, to every request. An admin enters the values. All users share these credentials. |
-| **API key** | **Each User** | Each user enters a key in [Customize → Integrations](/overview/core_features/plugins) before the agent can call the API for them. |
-| **OAuth** | **Each User** | Each user connects their own account in [Customize → Integrations](/overview/core_features/plugins) before the agent can call the API for them. |
+| **API key** | **Each User** | Each user enters a key in [Customize → Integrations](/overview/core_features/integrations) before the agent can call the API for them. |
+| **OAuth** | **Each User** | Each user connects their own account in [Customize → Integrations](/overview/core_features/integrations) before the agent can call the API for them. |
 | **OAuth** | **Organization** | An admin connects one account in the **Sign-in** section of the **Configuration** tab. |
 | **Pass-through (Onyx login)** | None | Onyx sends the user's Onyx sign-in token to the API. It needs Google or OIDC login. Only an admin who manages actions for the whole organization can select it. |
 

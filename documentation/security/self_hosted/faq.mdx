@@ -16,7 +16,7 @@ Self-hosting Onyx keeps all data inside your own infrastructure. You control dat
 
 Teams with the highest security requirements often self-host. Self-hosting needs more operational work than Onyx Cloud, so we recommend Cloud unless you need to self-host.
 
-The Community edition is free to self-host. The Business and Enterprise plans are also available self-hosted. You subscribe from the admin panel, and Onyx issues a license to your instance. See [Plans & Billing](/admins/billing/overview).
+The Community edition is free to self-host. The Enterprise plan is also available self-hosted. To get it, [contact sales](https://www.onyx.app/contact-sales). Onyx issues a license key, and you activate it in the Admin Panel. See [Plans & Billing](/admins/billing/overview).
 
 ### Can I run Onyx completely offline in an air-gapped fashion?
 
@@ -26,7 +26,7 @@ For an air-gapped deployment:
 
 - Set `ONYX_AIRGAPPED=true` so Onyx does not fetch model catalogs or release notes from GitHub.
 - Set `DISABLE_TELEMETRY=true` to stop fleet telemetry.
-- Upload a Business or Enterprise license file manually. See [Plans & Billing](/admins/billing/overview).
+- Upload an Enterprise license file manually. See [Plans & Billing](/admins/billing/overview).
 - Use `onyx-cli deploy upgrade --offline` to move to a staged version. See [Onyx CLI](/deployment/local/onyx_cli).
 
 ### How do I keep my Onyx deployment up to date or get security patches?

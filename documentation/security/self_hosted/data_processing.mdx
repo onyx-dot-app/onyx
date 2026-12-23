@@ -50,4 +50,4 @@ Chat runs agent code in isolated sandboxes on your own infrastructure: Firecrack
 
 ### Secrets
 
-Onyx stores connector credentials, LLM API keys, and plugin credentials in Postgres. The Business and Enterprise plans encrypt these secrets at rest with `ENCRYPTION_KEY_SECRET`. The Community edition stores them without encryption. See [Plans & Billing](/admins/billing/overview) and [Configuration](/deployment/configuration/configuration).
+Onyx stores connector credentials, LLM API keys, and plugin credentials in Postgres. Onyx encrypts these secrets at rest when you set an encryption key: `ENCRYPTION_KEY_SECRET`, or `ENCRYPTION_KEYS` with `ENCRYPTION_WRITE_KEY_ID`. Encryption depends on the key, not on the license. Without a key, Onyx stores the secrets without encryption. A build that does not contain the Enterprise Edition code does not encrypt, with or without a key. See [Plans & Billing](/admins/billing/overview) and [Configuration](/deployment/configuration/configuration).

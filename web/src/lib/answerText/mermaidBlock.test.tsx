@@ -207,7 +207,9 @@ test("a fence that closes mid-stream switches to the diagram once, in the same p
   rerender(<AnswerMarkdown content={fence(source)} streaming />);
   // Until the diagram is ready, the code stays: no placeholder in between.
   expect(screen.getByText(/A\d+ --> B/)).toBeInTheDocument();
-  expect(container.querySelector(".answer-mermaid-pending")).toBeNull();
+  expect(
+    container.querySelector(".opal-diagram-panel-view[data-pending]")
+  ).toBeNull();
 
   await screen.findByRole("img", { name: "Diagram" });
   expect(container.querySelector(".opal-code-panel")).toBe(panel);
@@ -228,7 +230,9 @@ test("a fence that closed earlier in a streaming answer is a diagram", async () 
     />
   );
 
-  expect(container.querySelector(".answer-mermaid-pending")).not.toBeNull();
+  expect(
+    container.querySelector(".opal-diagram-panel-view[data-pending]")
+  ).not.toBeNull();
   expect(
     await screen.findByRole("img", { name: "Diagram" })
   ).toBeInTheDocument();

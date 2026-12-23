@@ -500,6 +500,13 @@
       "mode": "ocr",
       "name": "parse-v5.0"
     },
+    "parse-v5.1": {
+      "limit": {
+        "context": 8192
+      },
+      "mode": "ocr",
+      "name": "parse-v5.1"
+    },
     "rerank-english-v3.0": {
       "cost": {
         "input": 0.0,

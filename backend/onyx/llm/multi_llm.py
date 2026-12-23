@@ -38,6 +38,7 @@ from onyx.llm.cancellation import (
     check_cancelled,
     generation_scope,
     isolated_context,
+    wait_before_retry,
 )
 from onyx.llm.constants import MODEL_PREFIX_TO_VENDOR, LlmProviderNames
 from onyx.llm.custom_config_mapping import (
@@ -51,6 +52,7 @@ from onyx.llm.exceptions import (
     LLMImageInputError,
     LLMRateLimitError,
     LLMTimeoutError,
+    litellm_exception_to_error_msg,
     litellm_exception_to_safe_error,
     rejects_image_input,
 )
@@ -144,6 +146,7 @@ from onyx.tracing.llm_utils import (
 from onyx.utils.encryption import mask_env_value_for_logging
 from onyx.utils.logger import setup_logger
 from onyx.utils.redaction import scrub_sensitive_values
+from onyx.utils.retry_after import parse_retry_after_seconds
 
 OPENAI_REASONING_EFFORT: dict[ReasoningEffort, str] = {
     ReasoningEffort.AUTO: "medium",  # Default to medium when auto is requested
@@ -190,9 +193,6 @@ if TYPE_CHECKING:
     from litellm import ModelResponse as LiteLLMModelResponse
     from litellm.exceptions import BadRequestError
 
-
-LEGACY_MAX_TOKENS_KWARG = "max_tokens"
-STANDARD_MAX_TOKENS_KWARG = "max_completion_tokens"
 
 # Azure api-versions that route to the modern /openai/v1/* surface. Mirrors
 # LiteLLM's BaseAzureLLM._is_azure_v1_api_version.
@@ -424,6 +424,44 @@ def _as_onyx_llm_error(error: Exception) -> Exception:
         return error
     mapped.__cause__ = cause
     return mapped
+
+
+# The wait before the retry after a rate limit, when the provider gives no
+# Retry-After: it doubles on each attempt. No wait is longer than the cap.
+RATE_LIMIT_BACKOFF_BASE_S = 2.0
+RATE_LIMIT_BACKOFF_MAX_S = 30.0
+
+
+def _rate_limit_backoff_s(rate_limit: LLMRateLimitError, attempt: int) -> float:
+    """The provider's Retry-After in seconds, or an exponential backoff."""
+    import httpx
+    from litellm.exceptions import RateLimitError
+
+    cause = rate_limit.__cause__
+    retry_after: str | None = None
+    if isinstance(cause, RateLimitError):
+        if isinstance(cause.response, httpx.Response):
+            retry_after = cause.response.headers.get("retry-after")
+        # Some LiteLLM mappings (Anthropic) raise without the provider
+        # response and set its headers on this attribute only.
+        provider_headers = getattr(  # ods: ignore[getattr]
+            cause, "litellm_response_headers", None
+        )
+        if retry_after is None and isinstance(provider_headers, Mapping):
+            retry_after = httpx.Headers(provider_headers).get("retry-after")
+    delay = parse_retry_after_seconds(retry_after)
+    if delay is None:
+        delay = RATE_LIMIT_BACKOFF_BASE_S * 2**attempt
+    return min(delay, RATE_LIMIT_BACKOFF_MAX_S)
+
+
+def _is_quota_error(rate_limit: LLMRateLimitError) -> bool:
+    """A 429 for an exhausted quota fails the same way on each try."""
+    # A display override of the message must not hide the quota code.
+    code = litellm_exception_to_error_msg(
+        rate_limit, None, custom_error_msg_mappings=None
+    )[1]
+    return code == "BUDGET_EXCEEDED"
 
 
 def _consume_stream_until_deadline[T](stream: Iterable[T], deadline: float) -> list[T]:
@@ -2173,6 +2211,7 @@ class LitellmLLM(LLM):
         from litellm import HTTPHandler
         from litellm.exceptions import APIConnectionError as LiteLLMAPIConnectionError
         from litellm.exceptions import InternalServerError as LiteLLMInternalServerError
+        from litellm.exceptions import RateLimitError as LiteLLMRateLimitError
         from litellm.exceptions import (
             ServiceUnavailableError as LiteLLMServiceUnavailableError,
         )
@@ -2189,6 +2228,9 @@ class LitellmLLM(LLM):
             LiteLLMAPIConnectionError,
             LiteLLMServiceUnavailableError,
             LiteLLMInternalServerError,
+            LiteLLMRateLimitError,
+            # _completion maps a 429 of the initial request to this error.
+            LLMRateLimitError,
         )
         max_attempts: int = 1 + LLM_FIRST_CHUNK_MAX_RETRIES
         yielded_any: bool = False
@@ -2320,8 +2362,14 @@ class LitellmLLM(LLM):
                         type(e).__name__,
                     )
                     return
-                if yielded_any or attempt >= max_attempts - 1:
-                    raise _as_onyx_llm_error(e)
+                mapped = _as_onyx_llm_error(e)
+                rate_limit = mapped if isinstance(mapped, LLMRateLimitError) else None
+                if (
+                    yielded_any
+                    or attempt >= max_attempts - 1
+                    or (rate_limit is not None and _is_quota_error(rate_limit))
+                ):
+                    raise mapped
                 logger.warning(
                     "Retrying pre-chunk stream for model %s after %s on attempt %d/%d",
                     self.config.model_name,
@@ -2329,6 +2377,8 @@ class LitellmLLM(LLM):
                     attempt + 1,
                     max_attempts,
                 )
+                if rate_limit is not None:
+                    wait_before_retry(_rate_limit_backoff_s(rate_limit, attempt))
             finally:
                 if client is not None:
                     client.client.close()

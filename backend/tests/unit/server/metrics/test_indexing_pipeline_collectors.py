@@ -82,7 +82,7 @@ class TestCachedCollector:
     def test_scrape_during_stalled_collection_returns_stale_at_once(
         self, gated: Callable[[float, float], _GatedCollector]
     ) -> None:
-        collector = gated(60, 4.0)
+        collector = gated(60, 2.0)
         starter_results: list[list[GaugeMetricFamily]] = []
         starter = threading.Thread(
             target=lambda: starter_results.append(collector.collect())

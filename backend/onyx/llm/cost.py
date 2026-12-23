@@ -212,6 +212,52 @@ def _override_cost_cents(
     return input_cents, output_cents
 
 
+def _context_tiers(cost: dict[str, Any]) -> list[tuple[float, dict[str, Any]]]:
+    """The long-context rate cards of a catalog cost block, with the prompt
+    size above which each applies. `context_over_200k` is the legacy single
+    tier; `tiers` entries carry arbitrary context thresholds. Upstream
+    vendors the legacy block verbatim next to `tiers`, sometimes with a
+    different (correct) tier threshold, so explicit tiers win and the legacy
+    block only applies when no context tiers exist."""
+    tiers: list[tuple[float, dict[str, Any]]] = []
+    for tier_entry in cost.get("tiers") or []:
+        tier_meta: dict[str, Any] = tier_entry.get("tier") or {}
+        size: Any = tier_meta.get("size")
+        if tier_meta.get("type") == "context" and isinstance(size, (int, float)):
+            tiers.append((float(size), tier_entry))
+    legacy_tier: dict[str, Any] | None = cost.get("context_over_200k")
+    if legacy_tier and not tiers:
+        tiers.append((_LONG_CONTEXT_THRESHOLD_TOKENS, legacy_tier))
+    return tiers
+
+
+def _tier_sizes(model: str, provider: str | None) -> list[int]:
+    """The model's long-context price thresholds in provider tokens, or none
+    for a locally hosted model or one the catalog does not price."""
+    if _is_locally_hosted(model, provider):
+        return []
+    try:
+        cost = find_model_cost(provider or "", model)
+    except Exception:
+        logger.exception("Catalog lookup failed for model %s", model)
+        return []
+    if cost is None:
+        return []
+    return [int(size) for size, _ in _context_tiers(cost)]
+
+
+def context_tier_below(
+    model: str, provider: str | None, prompt_tokens: int
+) -> int | None:
+    """The largest long-context price threshold, in provider tokens, that a
+    prompt of `prompt_tokens` exceeds, or None when the catalog prices that
+    prompt at base rates."""
+    return max(
+        (size for size in _tier_sizes(model, provider) if prompt_tokens > size),
+        default=None,
+    )
+
+
 def _catalog_cost_cents(
     cost: dict[str, Any],
     prompt_tokens: int,
@@ -227,23 +273,10 @@ def _catalog_cost_cents(
     their tier rates applied to every bucket.
     """
     # Most specific applicable rate card wins: the highest long-context
-    # threshold the prompt clears. `context_over_200k` is the legacy single
-    # tier; `tiers` entries carry arbitrary context thresholds. Upstream
-    # vendors the legacy block verbatim next to `tiers` — sometimes with a
-    # different (correct) tier threshold — so explicit tiers win and the
-    # legacy block only applies when no context tiers exist.
-    candidates: list[tuple[float, dict[str, Any]]] = []
-    for tier_entry in cost.get("tiers") or []:
-        tier_meta: dict[str, Any] = tier_entry.get("tier") or {}
-        size: Any = tier_meta.get("size")
-        if tier_meta.get("type") == "context" and isinstance(size, (int, float)):
-            candidates.append((float(size), tier_entry))
-    legacy_tier: dict[str, Any] | None = cost.get("context_over_200k")
-    if legacy_tier and not candidates:
-        candidates.append((_LONG_CONTEXT_THRESHOLD_TOKENS, legacy_tier))
+    # threshold the prompt clears.
     rates = cost
     best: float = -1.0
-    for threshold, tier_rates in candidates:
+    for threshold, tier_rates in _context_tiers(cost):
         if prompt_tokens > threshold and threshold > best:
             best = threshold
             rates = tier_rates

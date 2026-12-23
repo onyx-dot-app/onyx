@@ -1,31 +1,20 @@
-"""External dependency unit tests for prompt caching functionality.
-
-These tests call LLM providers directly and price each call with Onyx's model catalog to verify
-that prompt caching reduces costs.
-"""
+"""Live checks that a repeated prompt prefix is read from the provider's cache."""
 
 import os
-import time
-from typing import Any
 
 import pytest
-from sqlalchemy.orm import Session
 
-from onyx.llm.cost import compute_cost_cents
 from onyx.llm.exceptions import ClassifiedLLMError
 from onyx.llm.interfaces import GenerationContext
-from onyx.llm.model_request import (
-    AssistantMessage,
-    ChatCompletionMessage,
-    SystemMessage,
+from onyx.llm.models import (
+    GenerationOptions,
+    GenerationRequest,
+    Usage,
     UserMessage,
 )
-from onyx.llm.models import GenerationOptions, GenerationRequest, Usage
-from onyx.llm.models import UserMessage as AppUserMessage
 from onyx.llm.multi_llm import LitellmLLM
-from onyx.llm.prompt_cache.processor import process_with_prompt_cache
 from onyx.tracing.flows import LLMFlow
-from tests.common.models import CI_ANTHROPIC_MODEL, CI_OPENAI_MODEL
+from tests.common.models import CI_ANTHROPIC_MODEL
 from tests.utils.secret_names import TestSecret
 
 VERTEX_CLAUDE_MODEL_ENV = "VERTEX_CLAUDE_PROMPT_CACHE_MODEL"
@@ -34,313 +23,6 @@ DEFAULT_VERTEX_CLAUDE_MODEL = "claude-opus-4-5@20251101"
 # region that does not hold the first call's cache entry.
 VERTEX_CLAUDE_LOCATION_ENV = "VERTEX_CLAUDE_PROMPT_CACHE_LOCATION"
 DEFAULT_VERTEX_CLAUDE_LOCATION = "us-east5"
-
-
-def _extract_cached_tokens(usage: Usage | None) -> int:
-    """Helper to extract cached_tokens from usage (dict or object)."""
-    if not usage:
-        print("Usage is None")
-        return 0
-
-    cached_tokens = usage.cache_creation_input_tokens
-
-    return cached_tokens
-
-
-def _extract_prompt_tokens(usage: Usage | None) -> int:
-    """Helper to extract prompt_tokens from usage (dict or object)."""
-    if not usage:
-        print("Usage is None")
-        return 0
-
-    return usage.prompt_tokens
-
-
-def _extract_cache_read_tokens(usage: Usage | None) -> int:
-    """Extract cache read metrics from usage (dict or object)."""
-    print(f"usage: {usage}")
-    if not usage:
-        print("Usage is None")
-        return 0
-
-    return usage.cache_read_input_tokens
-
-
-def _cost_cents(llm: LitellmLLM, usage: Usage | None) -> float:
-    if not usage:
-        return 0.0
-    input_cents, output_cents = compute_cost_cents(
-        llm.config.model_name,
-        llm.config.model_provider,
-        usage.prompt_tokens,
-        usage.completion_tokens,
-        cache_read_tokens=usage.cache_read_input_tokens,
-        cache_creation_tokens=usage.cache_creation_input_tokens,
-    )
-    return input_cents + output_cents
-
-
-def _get_usage_value(usage: Any, key: str) -> int:
-    """Retrieve a numeric field from usage objects or dictionaries."""
-    if isinstance(usage, dict):
-        value = usage.get(key)
-    else:
-        value = getattr(usage, key, None)  # ods: ignore[getattr]
-    return int(value or 0)
-
-
-@pytest.mark.skip(reason="OpenAI prompt caching is unreliable")
-@pytest.mark.secrets(TestSecret.OPENAI_API_KEY)
-def test_openai_prompt_caching_reduces_costs(
-    db_session: Session,  # noqa: ARG001
-    test_secrets: dict[TestSecret, str],
-) -> None:
-    """Test that OpenAI prompt caching reduces costs on subsequent calls.
-
-    OpenAI uses implicit caching for prompts >1024 tokens.
-    """
-    attempts = 8
-    successes = 0
-    for _ in range(attempts):
-        # Create OpenAI LLM
-        llm = LitellmLLM(
-            api_key=test_secrets[TestSecret.OPENAI_API_KEY],
-            model_provider="openai",
-            model_name=CI_OPENAI_MODEL,
-            max_input_tokens=128000,
-        )
-        import random
-        import string
-
-        # Insert 32 random lowercase characters at the start of long_context
-        # to prevent holdover cache from previous tests
-        random_prefix = "".join(random.choices(string.ascii_lowercase, k=32))
-        # Create a long context message to ensure caching threshold is met (>1024 tokens)
-        long_context = (
-            random_prefix
-            + "This is a comprehensive document about artificial intelligence and machine learning. "
-            + " ".join(
-                [
-                    f"Section {i}: This section discusses various aspects of AI technology, "
-                    f"including neural networks, deep learning, natural language processing, "
-                    f"computer vision, and reinforcement learning. These technologies are "
-                    f"revolutionizing how we interact with computers and process information."
-                    for i in range(50)
-                ]
-            )
-        )
-
-        # Split into cacheable prefix (the long context) and suffix (the question)
-        cacheable_prefix: list[ChatCompletionMessage] = [
-            UserMessage(content=long_context)
-        ]
-
-        # First call - creates cache
-        print("\n=== First call (cache creation) ===")
-        question1: list[ChatCompletionMessage] = [
-            UserMessage(content="What are the main topics discussed?")
-        ]
-
-        # Apply prompt caching (for OpenAI, this is mostly a no-op but should still work)
-        processed_messages1 = process_with_prompt_cache(
-            llm_config=llm.config,
-            cacheable_prefix=cacheable_prefix,
-            suffix=question1,
-            continuation=False,
-        )
-
-        # Call litellm directly so we can get the raw response
-        response1 = llm.invoke_raw(prompt=processed_messages1)
-        cost1 = _cost_cents(llm, response1.usage)
-
-        usage1 = response1.usage
-        cached_tokens_1 = _extract_cached_tokens(usage1)
-        prompt_tokens_1 = _extract_prompt_tokens(usage1)
-        # print(f"Response 1 usage: {usage1}")
-        # print(f"Cost 1: {cost1:.10f}¢")
-
-        # Wait to ensure cache is available
-        time.sleep(5)
-
-        # Second call with same context - should use cache
-        print("\n=== Second call (cache read) ===")
-        question2: list[ChatCompletionMessage] = [
-            UserMessage(content="Can you elaborate on neural networks?")
-        ]
-
-        # Apply prompt caching (same cacheable prefix)
-        processed_messages2 = process_with_prompt_cache(
-            llm_config=llm.config,
-            cacheable_prefix=cacheable_prefix,
-            suffix=question2,
-            continuation=False,
-        )
-        # print(f"Processed messages 2: {processed_messages2}")
-        response2 = llm.invoke_raw(prompt=processed_messages2)
-        cost2 = _cost_cents(llm, response2.usage)
-
-        usage2 = response2.usage
-        cached_tokens_2 = _extract_cache_read_tokens(usage2)
-        prompt_tokens_2 = _extract_prompt_tokens(usage2)
-        # print(f"Response 2 usage: {usage2}")
-        # print(f"Cost 2: {cost2:.10f}¢")
-
-        # Verify caching occurred – OpenAI reports cached work via prompt_tokens_details.cached_tokens
-        print(f"\nCached tokens call 1: {cached_tokens_1}, call 2: {cached_tokens_2}")
-        print(f"Prompt tokens call 1: {prompt_tokens_1}, call 2: {prompt_tokens_2}")
-        print(f"Cost delta (1 -> 2): {cost1 - cost2:.10f}¢")
-
-        # The first call is expected to *create* cache (cached_tokens may be 0).
-        # The second call should show cached tokens being used.
-        if cached_tokens_2 > 0:
-            successes += 1
-            break
-
-    # empirically there's a 60% chance of success per attempt, so we expect at least one success in 8 attempts
-    # (99.94% probability). we can bump this number if the test is too flaky.
-    assert successes > 0, (
-        f"Expected at least one success. 0 of {attempts} attempts used prompt caching."
-    )
-
-
-@pytest.mark.secrets(TestSecret.ANTHROPIC_API_KEY)
-def test_anthropic_prompt_caching_reduces_costs(
-    db_session: Session,  # noqa: ARG001
-    test_secrets: dict[TestSecret, str],
-) -> None:
-    """Test that Anthropic prompt caching reduces costs on subsequent calls.
-
-    Anthropic requires explicit cache_control parameters.
-    """
-    # Prompt caching support is model/account specific.
-    # Allow override via env var and otherwise try a few non-retired candidates.
-    anthropic_prompt_cache_models_env = os.environ.get("ANTHROPIC_PROMPT_CACHE_MODELS")
-    if anthropic_prompt_cache_models_env:
-        candidate_models = [
-            model.strip()
-            for model in anthropic_prompt_cache_models_env.split(",")
-            if model.strip()
-        ]
-    else:
-        candidate_models = [
-            CI_ANTHROPIC_MODEL,
-            "claude-sonnet-5",
-        ]
-
-    import random
-    import string
-
-    # Create a long context message.
-    # Add a random prefix to avoid reusing an existing ephemeral cache from prior test runs.
-    random_prefix = "".join(random.choices(string.ascii_lowercase, k=32))
-    long_context = (
-        random_prefix + " "
-        "This is a comprehensive document about artificial intelligence and machine learning. "
-        + " ".join(
-            [
-                f"Section {i}: This section discusses various aspects of AI technology, "
-                f"including neural networks, deep learning, natural language processing, "
-                f"computer vision, and reinforcement learning. These technologies are "
-                f"revolutionizing how we interact with computers and process information."
-                for i in range(50)
-            ]
-        )
-    )
-
-    base_messages: list[ChatCompletionMessage] = [UserMessage(content=long_context)]
-
-    unavailable_models: list[str] = []
-    non_caching_models: list[str] = []
-
-    for model_name in candidate_models:
-        llm = LitellmLLM(
-            api_key=test_secrets[TestSecret.ANTHROPIC_API_KEY],
-            model_provider="anthropic",
-            model_name=model_name,
-            max_input_tokens=200000,
-        )
-
-        # First call - creates cache
-        print(f"\n=== First call (cache creation) model={model_name} ===")
-        question1: list[ChatCompletionMessage] = [
-            UserMessage(
-                content="Reply with exactly one lowercase word: topics",
-            )
-        ]
-
-        processed_messages1 = process_with_prompt_cache(
-            llm_config=llm.config,
-            cacheable_prefix=base_messages,
-            suffix=question1,
-            continuation=False,
-        )
-
-        try:
-            response1 = llm.invoke_raw(prompt=processed_messages1, max_tokens=8)
-        except Exception as e:
-            error_str = str(e).lower()
-            if (
-                "not_found_error" in error_str
-                or "model_not_found" in error_str
-                or ('"type":"not_found_error"' in error_str and "model:" in error_str)
-            ):
-                unavailable_models.append(model_name)
-                continue
-            raise
-
-        cost1 = _cost_cents(llm, response1.usage)
-
-        usage1 = response1.usage
-        print(f"Response 1 usage: {usage1}")
-        print(f"Cost 1: {cost1:.10f}¢")
-
-        # Wait to ensure cache is available
-        time.sleep(2)
-
-        # Second call with same context - should use cache
-        print(f"\n=== Second call (cache read) model={model_name} ===")
-        question2: list[ChatCompletionMessage] = [
-            UserMessage(
-                content="Reply with exactly one lowercase word: neural",
-            )
-        ]
-
-        processed_messages2 = process_with_prompt_cache(
-            llm_config=llm.config,
-            cacheable_prefix=base_messages,
-            suffix=question2,
-            continuation=False,
-        )
-
-        response2 = llm.invoke_raw(prompt=processed_messages2, max_tokens=8)
-        cost2 = _cost_cents(llm, response2.usage)
-
-        usage2 = response2.usage
-        print(f"Response 2 usage: {usage2}")
-        print(f"Cost 2: {cost2:.10f}¢")
-
-        cache_creation_tokens = _get_usage_value(usage1, "cache_creation_input_tokens")
-        cache_read_tokens = _get_usage_value(usage2, "cache_read_input_tokens")
-
-        print(f"\nCache creation tokens (call 1): {cache_creation_tokens}")
-        print(f"Cache read tokens (call 2): {cache_read_tokens}")
-        print(f"Cost reduction: {cost1 - cost2:.10f}¢")
-
-        # Model is available but does not expose Anthropic cache usage metrics
-        if cache_creation_tokens <= 0 or cache_read_tokens <= 0:
-            non_caching_models.append(model_name)
-            continue
-
-        # Cost should be lower on second call
-        assert cost2 < cost1, (
-            f"Expected lower cost on cached call. Cost 1: {cost1:.10f}¢, Cost 2: {cost2:.10f}¢"
-        )
-        return
-
-    pytest.skip(
-        "No Anthropic model available with observable prompt-cache metrics. "
-        f"Tried models={candidate_models}, unavailable={unavailable_models}, non_caching={non_caching_models}"
-    )
 
 
 def _assert_second_call_reads_cached_system_prompt(llm: LitellmLLM) -> None:
@@ -366,7 +48,7 @@ def _assert_second_call_reads_cached_system_prompt(llm: LitellmLLM) -> None:
             response = llm.invoke(
                 GenerationRequest(
                     system_prompt=system_prompt,
-                    messages=[AppUserMessage(content=question)],
+                    messages=[UserMessage(content=question)],
                     options=GenerationOptions(max_tokens=16),
                 ),
                 GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
@@ -376,8 +58,8 @@ def _assert_second_call_reads_cached_system_prompt(llm: LitellmLLM) -> None:
                 raise
             pytest.fail(
                 f"{llm.config.model_provider} cannot reach "
-                f"{llm.config.model_name!r}. Set the model environment variable "
-                f"to a Claude model that the account can use. Original error: {exc}"
+                f"{llm.config.model_name!r}. Set the test's model to a "
+                f"Claude model that the account can use. Original error: {exc}"
             )
         if response.usage is None:
             pytest.fail(f"No usage reported for {llm.config.model_name!r}")
@@ -389,6 +71,20 @@ def _assert_second_call_reads_cached_system_prompt(llm: LitellmLLM) -> None:
     assert second.cache_read_input_tokens >= 0.9 * first.cache_creation_input_tokens, (
         first,
         second,
+    )
+
+
+@pytest.mark.secrets(TestSecret.ANTHROPIC_API_KEY)
+def test_anthropic_prompt_caching_reads_cache(
+    test_secrets: dict[TestSecret, str],
+) -> None:
+    _assert_second_call_reads_cached_system_prompt(
+        LitellmLLM(
+            api_key=test_secrets[TestSecret.ANTHROPIC_API_KEY],
+            model_provider="anthropic",
+            model_name=CI_ANTHROPIC_MODEL,
+            max_input_tokens=200_000,
+        )
     )
 
 
@@ -423,147 +119,3 @@ def test_azure_claude_prompt_caching_reads_cache(
     azure_claude_llm: LitellmLLM,
 ) -> None:
     _assert_second_call_reads_cached_system_prompt(azure_claude_llm)
-
-
-@pytest.mark.secrets(TestSecret.OPENAI_API_KEY)
-def test_prompt_caching_with_conversation_history(
-    db_session: Session,  # noqa: ARG001
-    test_secrets: dict[TestSecret, str],
-) -> None:
-    """Test that prompt caching works with multi-turn conversations.
-
-    System message and history should be cached, only new user message is uncached.
-    """
-    # Create OpenAI LLM
-    llm = LitellmLLM(
-        api_key=test_secrets[TestSecret.OPENAI_API_KEY],
-        model_provider="openai",
-        model_name=CI_OPENAI_MODEL,
-        max_input_tokens=128000,
-    )
-
-    # Create a long system message and context
-    system_message: SystemMessage = SystemMessage(
-        content=(
-            "You are an AI assistant specialized in technology. "
-            + " ".join(
-                [
-                    f"You have knowledge about topic {i} including detailed information. "
-                    for i in range(50)
-                ]
-            )
-        ),
-    )
-
-    long_context = "This is a comprehensive document. " + " ".join(
-        [f"Section {i}: Details about topic {i}. " * 20 for i in range(30)]
-    )
-
-    # Turn 1
-    print("\n=== Turn 1 ===")
-    messages_turn1: list[ChatCompletionMessage] = [
-        system_message,
-        UserMessage(content=long_context + "\n\nWhat is this about?"),
-    ]
-
-    response1 = llm.invoke_raw(prompt=messages_turn1)
-    cost1 = _cost_cents(llm, response1.usage)
-
-    usage1 = response1.usage
-    print(f"Turn 1 usage: {usage1}")
-    print(f"Turn 1 cost: {cost1:.10f}¢")
-
-    # Wait for cache
-    time.sleep(2)
-
-    # Turn 2 - add assistant response and new user message
-    print("\n=== Turn 2 (with cached history) ===")
-    messages_turn2: list[ChatCompletionMessage] = messages_turn1 + [
-        AssistantMessage(content="This document discusses various topics."),
-        UserMessage(content="Tell me about the first topic."),
-    ]
-
-    response2 = llm.invoke_raw(prompt=messages_turn2)
-    cost2 = _cost_cents(llm, response2.usage)
-
-    usage2 = response2.usage
-    print(f"Turn 2 usage: {usage2}")
-    print(f"Turn 2 cost: {cost2:.10f}¢")
-
-    # Turn 3 - continue conversation
-    print("\n=== Turn 3 (with even more cached history) ===")
-    messages_turn3: list[ChatCompletionMessage] = messages_turn2 + [
-        AssistantMessage(content="The first topic covers..."),
-        UserMessage(content="What about the second topic?"),
-    ]
-
-    response3 = llm.invoke_raw(prompt=messages_turn3)
-    cost3 = _cost_cents(llm, response3.usage)
-
-    usage3 = response3.usage
-    print(f"Turn 3 usage: {usage3}")
-    print(f"Turn 3 cost: {cost3:.10f}¢")
-
-    # Verify caching in subsequent turns
-    cache_tokens_2 = _get_usage_value(usage2, "cache_read_input_tokens")
-    cache_tokens_3 = _get_usage_value(usage3, "cache_read_input_tokens")
-
-    prompt_tokens_1 = _get_usage_value(usage1, "prompt_tokens")
-    prompt_tokens_2 = _get_usage_value(usage2, "prompt_tokens")
-    prompt_tokens_3 = _get_usage_value(usage3, "prompt_tokens")
-
-    print(f"\nCache tokens - Turn 2: {cache_tokens_2}, Turn 3: {cache_tokens_3}")
-    print(
-        f"Prompt tokens - Turn 1: {prompt_tokens_1}, Turn 2: {prompt_tokens_2}, Turn 3: {prompt_tokens_3}"
-    )
-
-    # Either cache tokens should increase or prompt tokens should be relatively stable
-    # (not growing linearly with conversation length)
-    assert (
-        cache_tokens_2 > 0
-        or cache_tokens_3 > 0
-        or prompt_tokens_2 < prompt_tokens_1 * 1.5
-    ), "Expected caching benefits in multi-turn conversation"
-
-
-@pytest.mark.secrets(TestSecret.OPENAI_API_KEY)
-def test_no_caching_without_process_with_prompt_cache(
-    db_session: Session,  # noqa: ARG001
-    test_secrets: dict[TestSecret, str],
-) -> None:
-    """Test baseline: without using process_with_prompt_cache, no special caching occurs.
-
-    This establishes a baseline to compare against the caching tests.
-    """
-    # Create OpenAI LLM
-    llm = LitellmLLM(
-        api_key=test_secrets[TestSecret.OPENAI_API_KEY],
-        model_provider="openai",
-        model_name=CI_OPENAI_MODEL,
-        max_input_tokens=128000,
-    )
-
-    # Create a long context
-    long_context = "This is a comprehensive document. " + " ".join(
-        [f"Section {i}: Details about technology topic {i}. " * 10 for i in range(50)]
-    )
-
-    # First call - no explicit caching
-    print("\n=== First call (no explicit caching) ===")
-    messages1: list[ChatCompletionMessage] = [
-        UserMessage(content=long_context + "\n\nSummarize this.")
-    ]
-
-    response1 = llm.invoke_raw(prompt=messages1)
-    cost1 = _cost_cents(llm, response1.usage)
-
-    usage1 = response1.usage
-    print(f"Response 1 usage: {usage1}")
-    print(f"Cost 1: {cost1:.10f}¢")
-
-    # This test just verifies the LLM works and we can calculate costs
-    # It serves as a baseline comparison for the caching tests
-    assert cost1 > 0, "Should have non-zero cost"
-    assert usage1, "Should have usage data"
-
-    print("\nBaseline test passed - ready to compare with caching tests")

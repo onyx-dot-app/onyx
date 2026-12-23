@@ -14,8 +14,6 @@ import {
 import { OnyxDocument } from "@/lib/search/types";
 import { ValidSources } from "@/lib/connectors/types/source";
 
-export const MAX_TITLE_LENGTH = 25;
-
 export const getMetadataTags = (metadata?: {
   [key: string]: string;
 }): string[] | undefined => {

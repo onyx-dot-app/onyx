@@ -7345,6 +7345,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/email/unsubscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show Unsubscribe */
+        get: operations["show_unsubscribe"];
+        put?: never;
+        /**
+         * Unsubscribe
+         * @description Stops the person's optional emails. A browser gets a page; a mail
+         *     provider's one-click request gets plain text, with no redirect.
+         */
+        post: operations["unsubscribe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/cost-overrides": {
         parameters: {
             query?: never;
@@ -11707,10 +11729,10 @@ export interface paths {
         put?: never;
         /**
          * Create Checkout Session
-         * @description Create a Stripe checkout session for new subscription or renewal.
+         * @description Create a Stripe checkout session to renew a subscription.
          *
-         *     For new customers, no license/tenant is required.
-         *     For renewals, existing license (self-hosted) or tenant_id (cloud) is used.
+         *     The existing license (self-hosted) or tenant_id (cloud) names the tenant.
+         *     The control plane refuses a request that names none.
          *
          *     After checkout completion:
          *     - Self-hosted: Use /license/claim to retrieve the license
@@ -11791,33 +11813,6 @@ export interface paths {
          *     to fetch the regenerated license.
          */
         post: operations["update_seats_admin_billing_seats_update_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/billing/end-trial": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * End Trial
-         * @description End the current trial immediately and charge the customer's card.
-         *
-         *     Cloud-only. The control plane sets `trial_end="now"` on the Stripe
-         *     subscription; Stripe attempts to charge the attached payment method, and
-         *     the resulting webhook transitions the subscription to active.
-         *
-         *     Returns 402 (forwarded from the control plane) when no payment method is
-         *     attached. The frontend handles that by routing to the customer portal.
-         */
-        post: operations["end_trial"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12289,8 +12284,8 @@ export interface paths {
          * Proxy Create Checkout Session
          * @description Proxy checkout session creation to control plane.
          *
-         *     Auth: Optional license (new customers don't have one yet).
-         *     If license provided, expired is OK (for renewals).
+         *     Auth: A signed license that names a tenant. An expired one is OK (for
+         *     renewals). The control plane decides if that tenant may still buy.
          */
         post: operations["proxy_create_checkout_session"];
         delete?: never;
@@ -12531,7 +12526,8 @@ export interface paths {
          * Delete User
          * @description Delete a user (RFC 7644 §3.6).
          *
-         *     Deactivates the user and removes the SCIM mapping. Note that Okta
+         *     Deactivates the user and removes the SCIM mapping. On cloud it also
+         *     removes the workspace membership, as an admin delete does. Note that Okta
          *     typically uses PATCH active=false instead of DELETE.
          *     A second DELETE returns 404 per RFC 7644 §3.6.
          */
@@ -13757,11 +13753,6 @@ export interface components {
              */
             email: string;
         };
-        /** Body_verify_verify_auth_verify_post */
-        Body_verify_verify_auth_verify_post: {
-            /** Token */
-            token: string;
-        };
         /** BoostDoc */
         BoostDoc: {
             /** Document Id */
@@ -14838,6 +14829,11 @@ export interface components {
              * @default false
              */
             is_multi_model_response: boolean;
+            /**
+             * Context Compacted
+             * @default false
+             */
+            context_compacted: boolean;
             request_params?: components["schemas"]["GenerationRequestParams"] | null;
         };
         /** ChatMessageIdentifier */
@@ -15994,6 +15990,14 @@ export interface components {
             /** Nginx */
             nginx: string;
         };
+        /** ContextCompaction */
+        ContextCompaction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "context_compaction";
+        };
         /** ContextualRagModelUpdateResponse */
         ContextualRagModelUpdateResponse: {
             /** Contextual Rag Model Configuration Id */
@@ -17019,7 +17023,7 @@ export interface components {
          * DocumentSource
          * @enum {string}
          */
-        DocumentSource: "ingestion_api" | "slack" | "web" | "google_drive" | "gmail" | "github" | "gitbook" | "gitlab" | "guru" | "bookstack" | "outline" | "confluence" | "jira" | "slab" | "productboard" | "file" | "coda" | "canvas" | "notion" | "zulip" | "linear" | "hubspot" | "document360" | "gong" | "google_sites" | "zendesk" | "loopio" | "box" | "dropbox" | "sharepoint" | "onedrive" | "teams" | "outlook" | "salesforce" | "discourse" | "axero" | "clickup" | "mediawiki" | "wikipedia" | "asana" | "s3" | "r2" | "google_cloud_storage" | "oci_storage" | "xenforo" | "not_applicable" | "discord" | "freshdesk" | "fireflies" | "zoom" | "egnyte" | "airtable" | "highspot" | "drupal_wiki" | "imap" | "bitbucket" | "testrail" | "braintrust" | "lumapps" | "youtrack" | "azure_datalake" | "smb" | "mock_connector" | "user_file" | "chat_artifact" | "craft_file";
+        DocumentSource: "ingestion_api" | "slack" | "web" | "google_drive" | "gmail" | "github" | "gitbook" | "gitlab" | "guru" | "bookstack" | "outline" | "confluence" | "jira" | "slab" | "productboard" | "file" | "coda" | "canvas" | "notion" | "zulip" | "linear" | "hubspot" | "document360" | "gong" | "google_sites" | "zendesk" | "loopio" | "box" | "dropbox" | "sharepoint" | "onedrive" | "teams" | "outlook" | "salesforce" | "discourse" | "axero" | "clickup" | "mediawiki" | "wikipedia" | "asana" | "s3" | "r2" | "google_cloud_storage" | "oci_storage" | "xenforo" | "not_applicable" | "discord" | "freshdesk" | "fireflies" | "zoom" | "egnyte" | "airtable" | "highspot" | "drupal_wiki" | "imap" | "bitbucket" | "testrail" | "braintrust" | "lumapps" | "youtrack" | "azure_datalake" | "smb" | "dealcloud" | "mock_connector" | "user_file" | "chat_artifact" | "craft_file";
         /** DocumentSummary */
         DocumentSummary: {
             /** Id */
@@ -17452,18 +17456,6 @@ export interface components {
              * Format: date-time
              */
             coverage_start: string;
-        };
-        /**
-         * EndTrialResponse
-         * @description Response from ending a trial early.
-         */
-        EndTrialResponse: {
-            /** Success */
-            success: boolean;
-            /** Stripe Subscription Id */
-            stripe_subscription_id: string;
-            /** Status */
-            status: string;
         };
         /**
          * EnterpriseSettings
@@ -21677,7 +21669,7 @@ export interface components {
         Packet: {
             placement: components["schemas"]["Placement"];
             /** Obj */
-            obj: components["schemas"]["UserMessagePacket"] | components["schemas"]["IntegrationConnected"] | components["schemas"]["OverallStop"] | components["schemas"]["SectionEnd"] | components["schemas"]["PacketException"] | components["schemas"]["ChatHeartbeat"] | components["schemas"]["AgentResponseStart"] | components["schemas"]["AgentResponseDelta"] | components["schemas"]["SearchToolStart"] | components["schemas"]["SearchToolQueriesDelta"] | components["schemas"]["SearchToolFilterDelta"] | components["schemas"]["SearchToolDocumentsDelta"] | components["schemas"]["ImageGenerationToolStart"] | components["schemas"]["ImageGenerationToolHeartbeat"] | components["schemas"]["ImageGenerationFinal"] | components["schemas"]["WidgetGuideStart"] | components["schemas"]["ShowWidgetStart"] | components["schemas"]["OpenUrlStart"] | components["schemas"]["OpenUrlUrls"] | components["schemas"]["OpenUrlDocuments"] | components["schemas"]["PythonToolStart"] | components["schemas"]["PythonToolDelta"] | components["schemas"]["CustomToolStart"] | components["schemas"]["CustomToolArgs"] | components["schemas"]["CustomToolDelta"] | components["schemas"]["ToolApprovalRequest"] | components["schemas"]["ToolApprovalResolved"] | components["schemas"]["ToolQuestionRequest"] | components["schemas"]["ToolQuestionResolved"] | components["schemas"]["ReplayEnd"] | components["schemas"]["FileReaderStart"] | components["schemas"]["FileReaderResult"] | components["schemas"]["MemoryToolStart"] | components["schemas"]["MemoryToolDelta"] | components["schemas"]["MemoryToolNoAccess"] | components["schemas"]["PostgresToolStart"] | components["schemas"]["PostgresToolDocuments"] | components["schemas"]["ReasoningStart"] | components["schemas"]["ReasoningDelta"] | components["schemas"]["ReasoningDone"] | components["schemas"]["CitationInfo"] | components["schemas"]["ToolCallDebug"] | components["schemas"]["ToolCallArgumentDelta"] | components["schemas"]["DeepResearchPlanStart"] | components["schemas"]["DeepResearchPlanDelta"] | components["schemas"]["ResearchAgentStart"] | components["schemas"]["IntermediateReportStart"] | components["schemas"]["IntermediateReportDelta"] | components["schemas"]["IntermediateReportCitedDocs"] | components["schemas"]["CodeModeStart"] | components["schemas"]["CodeModeDelta"] | components["schemas"]["ExecCommandStart"] | components["schemas"]["WriteStdinStart"] | components["schemas"]["ExecOutputDelta"] | components["schemas"]["ExecEnd"] | components["schemas"]["FileToolProgress"] | components["schemas"]["ApplyPatchStart"] | components["schemas"]["ApplyPatchEnd"] | components["schemas"]["PublishFilesStart"] | components["schemas"]["PublishFilesEnd"];
+            obj: components["schemas"]["UserMessagePacket"] | components["schemas"]["IntegrationConnected"] | components["schemas"]["OverallStop"] | components["schemas"]["ContextCompaction"] | components["schemas"]["SectionEnd"] | components["schemas"]["PacketException"] | components["schemas"]["ChatHeartbeat"] | components["schemas"]["AgentResponseStart"] | components["schemas"]["AgentResponseDelta"] | components["schemas"]["SearchToolStart"] | components["schemas"]["SearchToolQueriesDelta"] | components["schemas"]["SearchToolFilterDelta"] | components["schemas"]["SearchToolDocumentsDelta"] | components["schemas"]["ImageGenerationToolStart"] | components["schemas"]["ImageGenerationToolHeartbeat"] | components["schemas"]["ImageGenerationFinal"] | components["schemas"]["WidgetGuideStart"] | components["schemas"]["ShowWidgetStart"] | components["schemas"]["OpenUrlStart"] | components["schemas"]["OpenUrlUrls"] | components["schemas"]["OpenUrlDocuments"] | components["schemas"]["PythonToolStart"] | components["schemas"]["PythonToolDelta"] | components["schemas"]["CustomToolStart"] | components["schemas"]["CustomToolArgs"] | components["schemas"]["CustomToolDelta"] | components["schemas"]["ToolApprovalRequest"] | components["schemas"]["ToolApprovalResolved"] | components["schemas"]["ToolQuestionRequest"] | components["schemas"]["ToolQuestionResolved"] | components["schemas"]["ReplayEnd"] | components["schemas"]["FileReaderStart"] | components["schemas"]["FileReaderResult"] | components["schemas"]["MemoryToolStart"] | components["schemas"]["MemoryToolDelta"] | components["schemas"]["MemoryToolNoAccess"] | components["schemas"]["PostgresToolStart"] | components["schemas"]["PostgresToolDocuments"] | components["schemas"]["ReasoningStart"] | components["schemas"]["ReasoningDelta"] | components["schemas"]["ReasoningDone"] | components["schemas"]["CitationInfo"] | components["schemas"]["ToolCallDebug"] | components["schemas"]["ToolCallArgumentDelta"] | components["schemas"]["DeepResearchPlanStart"] | components["schemas"]["DeepResearchPlanDelta"] | components["schemas"]["ResearchAgentStart"] | components["schemas"]["IntermediateReportStart"] | components["schemas"]["IntermediateReportDelta"] | components["schemas"]["IntermediateReportCitedDocs"] | components["schemas"]["CodeModeStart"] | components["schemas"]["CodeModeDelta"] | components["schemas"]["ExecCommandStart"] | components["schemas"]["WriteStdinStart"] | components["schemas"]["ExecOutputDelta"] | components["schemas"]["ExecEnd"] | components["schemas"]["FileToolProgress"] | components["schemas"]["ApplyPatchStart"] | components["schemas"]["ApplyPatchEnd"] | components["schemas"]["PublishFilesStart"] | components["schemas"]["PublishFilesEnd"];
         };
         /** PacketException */
         PacketException: {
@@ -25976,14 +25968,6 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
-        /**
-         * StripePortalFlowType
-         * @description Stripe billing portal `flow_data.type` values supported by the API.
-         *
-         *     Mirrors `shared.enums.StripePortalFlowType` on the control plane.
-         * @enum {string}
-         */
-        StripePortalFlowType: "payment_method_update";
         /** SubscriptionSessionResponse */
         SubscriptionSessionResponse: {
             /** Sessionid */
@@ -26504,7 +26488,7 @@ export interface components {
          * Tier
          * @enum {string}
          */
-        Tier: "community" | "business" | "enterprise";
+        Tier: "community" | "enterprise";
         /** TierUpdateRequest */
         TierUpdateRequest: {
             /** Tenant Id */
@@ -28128,6 +28112,13 @@ export interface components {
             /** Provider Id */
             provider_id?: number | null;
         };
+        /** VerifyEmailRequest */
+        VerifyEmailRequest: {
+            /** Token */
+            token: string;
+            /** Password */
+            password: string;
+        };
         /** VersionResponse */
         VersionResponse: {
             /** Backend Version */
@@ -28513,7 +28504,6 @@ export interface components {
         ee__onyx__server__billing__models__CreateCustomerPortalSessionRequest: {
             /** Return Url */
             return_url?: string | null;
-            flow_type?: components["schemas"]["StripePortalFlowType"] | null;
         };
         /**
          * CreateCustomerPortalSessionResponse
@@ -28953,7 +28943,6 @@ export type BodyUploadLicenseLicenseUploadPost = components['schemas']['Body_upl
 export type BodyUploadUserFilesUserProjectsFileUploadPost = components['schemas']['Body_upload_user_files_user_projects_file_upload_post'];
 export type BodyUploadUserProfileImageUserProfileImagePost = components['schemas']['Body_upload_user_profile_image_user_profile_image_post'];
 export type BodyVerifyRequestTokenAuthRequestVerifyTokenPost = components['schemas']['Body_verify_request_token_auth_request_verify_token_post'];
-export type BodyVerifyVerifyAuthVerifyPost = components['schemas']['Body_verify_verify_auth_verify_post'];
 export type BoostDoc = components['schemas']['BoostDoc'];
 export type BoostUpdateRequest = components['schemas']['BoostUpdateRequest'];
 export type BrowserTarget = components['schemas']['BrowserTarget'];
@@ -29106,6 +29095,7 @@ export type ConnectorSyncState = components['schemas']['ConnectorSyncState'];
 export type ConnectorUpdateRequest = components['schemas']['ConnectorUpdateRequest'];
 export type ConnectorWithCredentialCreateRequest = components['schemas']['ConnectorWithCredentialCreateRequest'];
 export type ContainerVersions = components['schemas']['ContainerVersions'];
+export type ContextCompaction = components['schemas']['ContextCompaction'];
 export type ContextualRagModelUpdateResponse = components['schemas']['ContextualRagModelUpdateResponse'];
 export type CostOverride = components['schemas']['CostOverride'];
 export type CostOverrideCreateRequest = components['schemas']['CostOverrideCreateRequest'];
@@ -29212,7 +29202,6 @@ export type EmailInviteStatus = components['schemas']['EmailInviteStatus'];
 export type EmbeddingModelDetail = components['schemas']['EmbeddingModelDetail'];
 export type EmbeddingProvider = components['schemas']['EmbeddingProvider'];
 export type EnableKgConfigRequest = components['schemas']['EnableKGConfigRequest'];
-export type EndTrialResponse = components['schemas']['EndTrialResponse'];
 export type EnterpriseSettings = components['schemas']['EnterpriseSettings'];
 export type EntitySpecResponse = components['schemas']['EntitySpecResponse'];
 export type EntityType = components['schemas']['EntityType'];
@@ -29789,7 +29778,6 @@ export type StopSubagentsRequest = components['schemas']['StopSubagentsRequest']
 export type StopSubagentsResponse = components['schemas']['StopSubagentsResponse'];
 export type StoredRunProgress = components['schemas']['StoredRunProgress'];
 export type StreamingError = components['schemas']['StreamingError'];
-export type StripePortalFlowType = components['schemas']['StripePortalFlowType'];
 export type SubscriptionSessionResponse = components['schemas']['SubscriptionSessionResponse'];
 export type SupportedLanguage = components['schemas']['SupportedLanguage'];
 export type SwitchoverType = components['schemas']['SwitchoverType'];
@@ -29929,6 +29917,7 @@ export type VectorQuantizationLevelSupport = components['schemas']['VectorQuanti
 export type VectorQuantizationSupport = components['schemas']['VectorQuantizationSupport'];
 export type VercelAiGatewayFinalModelResponse = components['schemas']['VercelAIGatewayFinalModelResponse'];
 export type VercelAiGatewayModelsRequest = components['schemas']['VercelAIGatewayModelsRequest'];
+export type VerifyEmailRequest = components['schemas']['VerifyEmailRequest'];
 export type VersionResponse = components['schemas']['VersionResponse'];
 export type VertexEmbeddingConfig = components['schemas']['VertexEmbeddingConfig'];
 export type VisionProviderResponse = components['schemas']['VisionProviderResponse'];
@@ -42821,6 +42810,69 @@ export interface operations {
             };
         };
     };
+    show_unsubscribe: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unsubscribe: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                    "text/plain": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_cost_overrides: {
         parameters: {
             query?: never;
@@ -47103,7 +47155,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Body_verify_verify_auth_verify_post"];
+                "application/json": components["schemas"]["VerifyEmailRequest"];
             };
         };
         responses: {
@@ -47114,15 +47166,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserRead"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorModel"];
                 };
             };
             /** @description Validation Error */
@@ -51687,26 +51730,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    end_trial: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EndTrialResponse"];
                 };
             };
         };

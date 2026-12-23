@@ -180,49 +180,9 @@
     }
   },
   "actions": {
-    "actionButtons": {
-      "authenticateButton": {
-        "ariaLabel": "إعداد المصادقة لـ {serverName}",
-        "label": "إعداد المصادقة"
-      },
-      "deleteButton": {
-        "ariaLabel": "حذف الخادم {serverName}",
-        "tooltip": "حذف الخادم"
-      },
-      "disconnectButton": {
-        "ariaLabel": "قطع الاتصال بالخادم {serverName}",
-        "tooltip": "قطع الاتصال بالخادم"
-      },
-      "fetchingTools": {
-        "label": "جارٍ جلب الأدوات..."
-      },
-      "manageButton": {
-        "ariaLabel": "إدارة الخادم {serverName}",
-        "tooltip": "إدارة الخادم"
-      },
-      "reconnectButton": {
-        "ariaLabel": "إعادة الاتصال بـ {serverName}",
-        "label": "إعادة الاتصال"
-      },
-      "viewToolsButton": {
-        "ariaLabel": "عرض أدوات {serverName}",
-        "label": "{count, plural, one {عرض أداة واحدة} other {عرض # أدوات}}"
-      }
-    },
-    "actionCard": {
-      "card": {
-        "ariaLabel": "بطاقة الإجراء {title}"
-      }
-    },
     "actionLineItem": {
       "addConnectors": {
         "label": "إضافة موصّلات"
-      },
-      "configure": {
-        "tooltip": "تكوين"
-      },
-      "configureConnectors": {
-        "label": "تكوين الموصّلات"
       },
       "disable": {
         "label": "تعطيل"
@@ -241,33 +201,19 @@
       }
     },
     "cardHeader": {
-      "disconnected": {
-        "label": "(غير متصل)"
-      },
-      "notAuthenticated": {
-        "label": "(غير مُصادَق)"
-      },
       "renameButton": {
-        "ariaLabel": "إعادة تسمية {title}",
         "tooltip": "إعادة تسمية"
-      }
-    },
-    "cardSkeleton": {
-      "card": {
-        "ariaLabel": "جارٍ تحميل بطاقة الإجراء"
       }
     },
     "disconnectModal": {
       "body": {
-        "confirmation": "هل أنت متأكد من رغبتك في المتابعة؟",
         "description": "ستتوقف جميع الأدوات المتصلة بـ {name} عن العمل. يمكنك إعادة الاتصال بهذا الخادم لاحقًا عند الحاجة."
       },
       "cancelButton": {
         "label": "إلغاء"
       },
       "confirmButton": {
-        "label": "قطع الاتصال",
-        "pendingLabel": "جارٍ قطع الاتصال..."
+        "label": "قطع الاتصال"
       },
       "deleteButton": {
         "label": "قطع الاتصال والحذف"
@@ -333,34 +279,16 @@
       "disableAllSources": {
         "label": "تعطيل جميع المصادر"
       },
-      "disableAllTools": {
-        "label": "تعطيل جميع الأدوات"
-      },
       "enableAllSources": {
         "label": "تمكين جميع المصادر"
       },
-      "enableAllTools": {
-        "label": "تمكين جميع الأدوات"
-      },
       "manageActions": {
         "tooltip": "إدارة الإجراءات"
-      },
-      "mcpTools": {
-        "searchPlaceholder": "البحث في أدوات {server}"
-      },
-      "moreActions": {
-        "label": "المزيد من الإجراءات"
-      },
-      "reauthenticate": {
-        "label": "إعادة المصادقة"
       },
       "search": {
         "placeholder": "البحث في الإجراءات..."
       },
       "selectionSaveFailed": "تعذر حفظ اختيار الأدوات لهذه المحادثة.",
-      "serverFallback": {
-        "label": "الخادم"
-      },
       "sourceFilters": {
         "searchPlaceholder": "البحث في عوامل التصفية"
       },
@@ -386,30 +314,12 @@
       }
     },
     "toolsSection": {
-      "foldButton": {
-        "label": "طي"
-      },
       "search": {
-        "ariaLabel": "البحث في الأدوات",
         "placeholder": "البحث في الأدوات…"
       }
     },
     "placeholders": {
       "oauthScope": "https://www.googleapis.com/auth/logging.read"
-    },
-    "mcpSetup": {
-      "contactingServer": "جارٍ الاتصال بالخادم",
-      "detectingAuthentication": "جارٍ اكتشاف المصادقة",
-      "stageWaiting": "في الانتظار",
-      "progress": "تقدم الإعداد",
-      "serverStep": "الخادم",
-      "connectionStep": "الاتصال",
-      "detectedTransport": "النقل: {transport}",
-      "authenticationUndetected": "اختر طريقة المصادقة في الصفحة التالية.",
-      "details": "التفاصيل",
-      "serverDetails": "تفاصيل الخادم",
-      "authentication": "المصادقة",
-      "back": "رجوع"
     }
   },
   "admin": {
@@ -649,6 +559,9 @@
         },
         "youtrack": {
           "description": "متتبع المشكلات وإدارة المشاريع"
+        },
+        "dealcloud": {
+          "description": "الصفقات والشركات وجهات الاتصال"
         },
         "canvas": {
           "description": "الدورات والصفحات والإعلانات"
@@ -1002,17 +915,10 @@
         }
       },
       "checkout": {
-        "adjustPlan": {
-          "label": "تعديل الخطة"
-        },
         "annual": {
           "label": "سنوي"
         },
-        "annualBadge": {
-          "label": "وفّر 20%"
-        },
         "billingCycle": {
-          "description": "بعد فترتك التجريبية المجانية لمدة شهر",
           "title": "دورة الفوترة"
         },
         "continueToPayment": {
@@ -1027,21 +933,15 @@
         "monthly": {
           "label": "شهري"
         },
-        "perSeatMonth": {
-          "label": "لكل مقعد/شهر"
-        },
         "plan": {
-          "title": "Business"
-        },
-        "price": {
-          "label": "${price}"
+          "title": "تجديد خطة Enterprise"
         },
         "seats": {
           "description": "{count, plural, one {مطلوب مقعد واحد كحد أدنى لمستخدميك وحسابات Slack الحالية.} other {مطلوب # مقاعد كحد أدنى لمستخدميك وحسابات Slack الحالية.}}",
           "title": "المقاعد"
         },
-        "trialBilling": {
-          "text": "ستتم فوترتك في <value>{date}</value> بعد انتهاء فترتك التجريبية المجانية لمدة شهر."
+        "cancel": {
+          "label": "إلغاء"
         }
       },
       "downgrade": {
@@ -1104,6 +1004,9 @@
         },
         "viewPlans": {
           "title": "عرض الخطط"
+        },
+        "renewPlan": {
+          "title": "تجديد الخطة"
         }
       },
       "info": {
@@ -1218,24 +1121,6 @@
         }
       },
       "plans": {
-        "business": {
-          "button": {
-            "label": "الحصول على خطة Business"
-          },
-          "description": "لكل مقعد/شهر بفوترة سنوية\nأو 25$ لكل مقعد بفوترة شهرية",
-          "features": {
-            "apiKeys": "مفاتيح API لحسابات الخدمة",
-            "documentPermissions": "وراثة أذونات المستندات",
-            "encryption": "تشفير الأسرار",
-            "queryHistory": "سجل الاستعلامات ولوحة الاستخدام",
-            "rbac": "التحكم في الوصول حسب الدور (RBAC)",
-            "selfHosting": "الاستضافة الذاتية (اختياري)",
-            "theming": "سمات مخصصة"
-          },
-          "featuresPrefix": "أنجز المزيد من العمل بالذكاء الاصطناعي لفريقك.",
-          "pricing": "$20",
-          "title": "Business"
-        },
         "card": {
           "ariaLabel": "بطاقة خطة {plan}"
         },
@@ -1255,13 +1140,17 @@
             "scim": "SCIM / مزامنة المجموعات",
             "support": "اتفاقيات مستوى خدمة ودعم ذو أولوية",
             "usageLimits": "حدود استخدام قابلة للتهيئة",
-            "whiteLabeling": "علامة بيضاء كاملة"
+            "whiteLabeling": "علامة بيضاء كاملة",
+            "apiKeys": "مفاتيح API لحسابات الخدمة",
+            "documentPermissions": "وراثة أذونات المستندات",
+            "encryption": "تشفير الأسرار",
+            "queryHistory": "سجل الاستعلامات ولوحة الاستخدام",
+            "rbac": "التحكم في الوصول حسب الدور (RBAC)",
+            "selfHosting": "الاستضافة الذاتية (اختياري)",
+            "theming": "سمات مخصصة"
           },
-          "featuresPrefix": "كل ما في خطة Business، بالإضافة إلى:",
+          "featuresPrefix": "أنجز المزيد من العمل بالذكاء الاصطناعي لفريقك.",
           "title": "Enterprise"
-        },
-        "includedInPlan": {
-          "label": "مضمّن في خطتك"
         }
       },
       "seats": {
@@ -1308,9 +1197,6 @@
         }
       },
       "subscription": {
-        "businessPlan": {
-          "name": "خطة Business"
-        },
         "connectToStripe": {
           "label": "الاتصال بـ Stripe"
         },
@@ -1338,6 +1224,9 @@
         "syncing": {
           "label": "جارٍ المزامنة..."
         },
+        "trial": {
+          "subtitle": "فترة تجريبية مجانية"
+        },
         "trialDays": {
           "subtitle": "تنتهي الفترة التجريبية خلال {days} أيام. الدفع مطلوب في {date}"
         },
@@ -1347,23 +1236,22 @@
         "trialTomorrow": {
           "subtitle": "تنتهي الفترة التجريبية غدًا. الدفع مطلوب في {date}"
         },
-        "upgradeNow": {
-          "label": "الترقية الآن"
-        },
-        "upgrading": {
-          "label": "جارٍ الترقية..."
-        },
         "validUntil": {
           "subtitle": "صالح حتى {date}"
         },
         "viewPlanDetails": {
           "label": "عرض تفاصيل الخطة"
+        },
+        "renewPlan": {
+          "label": "تجديد الخطة"
+        },
+        "trialEnds": {
+          "subtitle": "تنتهي الفترة التجريبية في {date}"
         }
       },
       "toasts": {
-        "endTrialFailed": "فشل إنهاء الفترة التجريبية",
         "licenseSyncFailed": "فشلت مزامنة الترخيص",
-        "paymentMethodRequired": "أضف طريقة دفع أولًا، ثم حاول الترقية مرة أخرى.",
+        "portalFailed": "تعذّر فتح بوابة الفوترة",
         "syncLicenseFailed": "فشلت مزامنة الترخيص"
       }
     },
@@ -1451,12 +1339,8 @@
         "description": "إعدادات المحادثة وقيمها الافتراضية على مستوى المؤسسة. يمكن للمستخدمين تجاوز بعضها في إعداداتهم الشخصية."
       },
       "mcpServer": {
-        "authTooltip": "صادق على خادم MCP هذا قبل تفعيل أدواته.",
         "expandButton": {
           "label": "توسيع"
-        },
-        "foldButton": {
-          "label": "طي"
         },
         "search": {
           "placeholder": "البحث في الأدوات..."
@@ -1522,7 +1406,6 @@
         "memoryDreamingModelUpdateFailed": "تعذر تحديث نموذج الذاكرة"
       },
       "tools": {
-        "description": "الأدوات والقدرات المتاحة للمحادثة. لا ينطبق هذا على الوكلاء.",
         "pluginsNote": "أدِر خوادم MCP وتطبيقات OpenAPI من [التكاملات]({url}).",
         "imageGeneration": {
           "description": "توليد الصور ومعالجتها باستخدام أدوات مدعومة بالذكاء الاصطناعي.",
@@ -1563,7 +1446,6 @@
     "connector": {
       "advancedConfig": {
         "duration": {
-          "days": "{count, plural, one {# يوم} other {# أيام}}",
           "hours": "{count, plural, one {# ساعة} other {# ساعات}}",
           "minutes": "{count, plural, one {# دقيقة} other {# دقائق}}"
         }
@@ -1579,10 +1461,7 @@
         }
       },
       "credentialForm": {
-        "errorToast": "خطأ: {detail}",
-        "successToast": "تم بنجاح!",
         "updateButton": {
-          "ariaLabel": "تحديث بيانات الاعتماد",
           "label": "تحديث"
         }
       },
@@ -1593,11 +1472,6 @@
       "deletionError": {
         "description": "حدث هذا الخطأ أثناء محاولة حذف الموصل. يمكنك إعادة محاولة الحذف بالنقر على زر \"حذف\".",
         "title": "خطأ في الحذف"
-      },
-      "docsLink": {
-        "checkOutDocs": {
-          "text": "راجع <link>مستنداتنا</link> لمزيد من المعلومات حول إعداد هذا الموصّل."
-        }
       },
       "fileManagement": {
         "addFilesButton": {
@@ -1653,14 +1527,6 @@
         },
         "units": "{count, plural, one {ملف} other {ملفات}}"
       },
-      "fileUpload": {
-        "dropzone": {
-          "message": "اسحب وأفلت {multiple, select, true {ملفات} other {ملفًا}} هنا، أو انقر لتحديد {multiple, select, true {ملفات} other {ملف}}"
-        },
-        "selectedFiles": {
-          "heading": "{multiple, select, true {الملفات المحددة} other {الملف المحدد}}"
-        }
-      },
       "groupRestriction": {
         "empty": {
           "description": "يتطلب التقييد مجموعة. أوقف التقييد للإبقاء على الوصول المتزامن من المصدر.",
@@ -1699,8 +1565,7 @@
         "reIndex": {
           "tooltip": {
             "indexing": "لا يمكن إعادة الفهرسة أثناء وجود فهرسة قيد التنفيذ",
-            "invalid": "أصلح إعدادات الموصل قبل إعادة الفهرسة",
-            "paused": "استأنف الموصل قبل إعادة الفهرسة"
+            "invalid": "أصلح إعدادات الموصل قبل إعادة الفهرسة"
           }
         },
         "toggleStatus": {
@@ -1778,91 +1643,6 @@
           },
           "postProcessing": {
             "label": "المعالجة اللاحقة"
-          }
-        },
-        "stages": {
-          "batchLoad": {
-            "label": "تحميل الدفعة"
-          },
-          "batchTotal": {
-            "label": "إجمالي الدفعة"
-          },
-          "batchUnaccounted": {
-            "label": "غير محسوب"
-          },
-          "checkpointLoad": {
-            "label": "تحميل نقطة التحقق"
-          },
-          "chunking": {
-            "label": "التقسيم"
-          },
-          "connectorFetch": {
-            "label": "جلب الموصل"
-          },
-          "connectorValidation": {
-            "label": "التحقق من الموصل"
-          },
-          "contextualRag": {
-            "label": "RAG السياقي"
-          },
-          "coordLockAcquireWait": {
-            "label": "انتظار قفل التنسيق"
-          },
-          "coordinationUpdate": {
-            "label": "تحديث التنسيق"
-          },
-          "docBatchEnqueue": {
-            "label": "إدراج دفعة المستندات في الطابور"
-          },
-          "docBatchStore": {
-            "label": "تخزين دفعة المستندات"
-          },
-          "docDbPrepare": {
-            "label": "تجهيز قاعدة بيانات المستندات"
-          },
-          "docLockAcquireWait": {
-            "label": "انتظار قفل المستند"
-          },
-          "docprocessingSetup": {
-            "label": "إعداد معالجة المستندات"
-          },
-          "embedding": {
-            "label": "التضمين"
-          },
-          "enrichmentPrep": {
-            "label": "تجهيز الإثراء"
-          },
-          "finalization": {
-            "label": "الإنهاء"
-          },
-          "gcCollect": {
-            "label": "جمع القمامة"
-          },
-          "hierarchyUpsert": {
-            "label": "تحديث التسلسل الهرمي"
-          },
-          "imageProcessing": {
-            "label": "معالجة الصور"
-          },
-          "permissionValidation": {
-            "label": "التحقق من الأذونات"
-          },
-          "postIndexDbUpdate": {
-            "label": "تحديث قاعدة البيانات بعد الفهرسة"
-          },
-          "queueWait": {
-            "label": "انتظار الطابور"
-          },
-          "vectorDbWrite": {
-            "label": "الكتابة في قاعدة المتجهات"
-          },
-          "embeddingRateLimitWait": {
-            "label": "انتظار حد معدل التضمين",
-            "description": "الوقت الذي انتظرته طلبات التضمين بسبب حد المعدل المحدد في إعدادات الفهرس. جزء من التضمين، ومجموع عبر خيوط التضمين."
-          },
-          "embeddingProviderThrottleWait": {
-            "label": "انتظار تقييد المزوّد",
-            "description": "الوقت الذي انتظرته طلبات التضمين بعد أن قيّدها مزوّد التضمين. جزء من التضمين، ومجموع عبر خيوط التضمين."
           }
         }
       },
@@ -2099,9 +1879,7 @@
           "indexed": "مفهرس",
           "synced": "متزامن",
           "removed": "تمت إزالتها",
-          "checksRun": "{count, plural, zero {لم يتم تشغيل أي فحص} one {تم تشغيل فحص واحد} two {تم تشغيل فحصين} few {تم تشغيل # فحوصات} many {تم تشغيل # فحصًا} other {تم تشغيل # فحص}}",
-          "memberships": "عضويات",
-          "checks": "فحوصات تم تشغيلها"
+          "checksRun": "{count, plural, zero {لم يتم تشغيل أي فحص} one {تم تشغيل فحص واحد} two {تم تشغيل فحصين} few {تم تشغيل # فحوصات} many {تم تشغيل # فحصًا} other {تم تشغيل # فحص}}"
         },
         "counts": {
           "newDocs": "{count, plural, one {مستند واحد جديد على الفهرس في هذا التشغيل} other {# مستندات جديدة على الفهرس في هذا التشغيل}}",
@@ -2144,7 +1922,6 @@
           "pastRuns": "{count, plural, one {عملية تشغيل سابقة واحدة} other {# عمليات تشغيل سابقة}}",
           "description": "تتم جدولة عمليات التشغيل في الخلفية وقد يستغرق ظهورها بعض الوقت."
         },
-        "units": "{count, plural, one {تشغيل} other {عمليات تشغيل}}",
         "errorModal": {
           "indexing": "خطأ في تشغيل الفهرسة",
           "doc_permission_sync": "خطأ في مزامنة أذونات المستندات",
@@ -2320,8 +2097,7 @@
         },
         "trace": {
           "header": "تتبع المكدس • معرّف التشغيل: {id}",
-          "copy": "نسخ تتبع المكدس",
-          "runId": "معرّف التشغيل: {id}"
+          "copy": "نسخ تتبع المكدس"
         },
         "actions": {
           "resolve": "حل",
@@ -2436,12 +2212,6 @@
         "connectWithTab": {
           "label": "OAuth"
         },
-        "createCredentialButton": {
-          "label": "إنشاء جديد"
-        },
-        "credentialModal": {
-          "title": "إنشاء بيانات اعتماد {source}"
-        },
         "credentialsLoadFailed": {
           "description": "لا يمكن إعداد بيانات الاعتماد الآن. أعد تحميل الصفحة أو حاول لاحقًا.",
           "title": "تعذّر تحميل بيانات الاعتماد"
@@ -2471,14 +2241,8 @@
         "newAccountButton": {
           "label": "حساب {source} جديد"
         },
-        "oauthRedirectFailed": {
-          "message": "تعذّر تحويلك لتسجيل الدخول عبر {source}. يرجى المحاولة مرة أخرى."
-        },
         "oauthStartFailed": {
           "toast": "تعذّر بدء OAuth"
-        },
-        "oauthUrlFailed": {
-          "toast": "فشل جلب عنوان URL الخاص بـ OAuth"
         },
         "retryButton": {
           "label": "إعادة المحاولة"
@@ -2988,6 +2752,19 @@
             "projects": {
               "label": "المشاريع",
               "description": "الأسماء المختصرة للمشاريع المراد فهرستها (مثل ABC). اتركه فارغًا لفهرسة كل المشاريع التي يمكن للرمز قراءتها."
+            }
+          }
+        },
+        "dealcloud": {
+          "description": "تهيئة موصل DealCloud",
+          "fields": {
+            "base_url": {
+              "label": "عنوان URL لموقع DealCloud",
+              "description": "عنوان موقع DealCloud الخاص بك، مثل https://example.dealcloud.com."
+            },
+            "entry_types": {
+              "label": "الكائنات",
+              "description": "أسماء API للكائنات المراد فهرستها (مثل Company و Deal). اتركه فارغًا لفهرسة كل الكائنات التي يمكن لمستخدم API قراءتها، ما عدا Attachment."
             }
           }
         },
@@ -3704,6 +3481,10 @@
             "grant_end_users": {
               "label": "منح المستخدمين النهائيين حق الوصول",
               "description": "عند مزامنة الأذونات، يمنح أيضًا المستخدمين النهائيين (مقدمي الطلبات والمضافين في النسخة والأعضاء في المؤسسات التي تشارك التذاكر) حق الوصول إلى تذاكرهم التي لا تحتوي على ملاحظات داخلية. يتطلب ذلك قراءة تعليقات كل تذكرة من هذه التذاكر في كل مزامنة، مما يبطئ المزامنة كثيرًا في الحسابات الكبيرة. عند إيقافه، يصل إلى التذاكر الوكلاء والمسؤولون فقط."
+            },
+            "permission_email_domains": {
+              "label": "نطاقات البريد الإلكتروني للأذونات",
+              "description": "عند مزامنة الأذونات، يُمنح الوصول فقط لمستخدمي Zendesk الذين ينتمي بريدهم الإلكتروني إلى أحد هذه النطاقات، مثل `acme.com`. استخدم هذا الخيار عندما يضم حساب Zendesk عددًا من المستخدمين (مثل العملاء) أكبر بكثير من الأشخاص الذين يستخدمون Onyx. اتركه فارغًا لمنح الوصول لجميع المستخدمين."
             }
           }
         },
@@ -4117,8 +3898,7 @@
         },
         "model": {
           "description": "طبّق تجاوزًا للتكلفة على هذا النموذج المحدد.",
-          "label": "النموذج",
-          "placeholder": "اختر نموذجًا"
+          "label": "النموذج"
         },
         "outputRate": {
           "label": "سعر الإخراج"
@@ -4159,14 +3939,6 @@
       }
     },
     "credentials": {
-      "card": {
-        "createdOn": {
-          "label": "تم الإنشاء في <i>{date}</i>"
-        },
-        "createdOnBy": {
-          "label": "تم الإنشاء في <i>{date}</i> بواسطة <i>{email}</i>"
-        }
-      },
       "create": {
         "accountEmailField": {
           "subDescription": "استخدم البريد الإلكتروني للحساب الذي يملك رمز API."
@@ -4227,6 +3999,7 @@
         "secretAccessKey": "مفتاح الوصول السري إلى {source}",
         "accountId": "معرّف حساب {source}",
         "apiToken": "رمز API",
+        "apiKey": "مفتاح API لـ {source}",
         "clientId": "معرّف عميل {source}",
         "clientSecret": "سر عميل {source}",
         "clientToken": "رمز عميل {source}",
@@ -4286,6 +4059,7 @@
         "jiraUserEmail": "مطلوب لـ Jira Cloud.",
         "lumappsServiceUser": "المستخدم الذي تتم الفهرسة نيابةً عنه.",
         "youtrackToken": "رمز دائم لمستخدم YouTrack يمكنه قراءة كل المشاريع المراد فهرستها. أنشئه في ملفك الشخصي في YouTrack ضمن أمان الحساب.",
+        "dealcloudApiKey": "مفتاح API لمستخدم DealCloud يمكنه قراءة كل الكائنات المراد فهرستها. فعّله وانسخه من ملف المستخدم الشخصي في DealCloud ضمن API Key. تحتاج مجموعة المستخدم إلى صلاحية API.",
         "azureDatalakeAccountKey": "في مدخل Azure، افتح حساب التخزين، ثم الأمان + الشبكات، ثم مفاتيح الوصول.",
         "smbDomain": "اختياري. اسم NetBIOS أو اسم DNS لنطاق Active Directory. اتركه فارغًا لحساب محلي على خادم الملفات.",
         "smbKerberosRealm": "اسم DNS لنطاق Active Directory بأحرف كبيرة، مثل CORP.EXAMPLE.COM.",
@@ -4683,9 +4457,6 @@
       "feedback": {
         "loadError": {
           "message": "خطأ في تحميل المستندات - {detail}"
-        },
-        "loading": {
-          "label": "جارٍ التحميل"
         },
         "mostDisliked": {
           "title": "المستندات الأكثر رفضًا"
@@ -6050,7 +5821,6 @@
         "modelNameRequired": "اسم النموذج مطلوب",
         "reducedDimensionTooLarge": "يجب أن يكون أصغر من بُعد النموذج",
         "serviceAccountJsonInvalid": "يجب أن يكون ملف JSON صالحًا لحساب خدمة Google",
-        "serviceAccountJsonRequired": "JSON حساب الخدمة مطلوب",
         "targetUrlRequired": "عنوان URL الهدف مطلوب",
         "urlInvalid": "يجب أن يكون عنوان URL صالحًا",
         "googleProjectRequired": "معرّف مشروع GCP مطلوب"
@@ -6251,7 +6021,6 @@
         "title": "نموذج الدردشة"
       },
       "deleteModal": {
-        "defaultProviderWarning": "لا يمكن حذف الموفر الافتراضي. اختر موفرًا آخر كافتراضي قبل حذف هذا.",
         "description": "ستُزال جميع نماذج LLM من الموفر **{provider}** ولن تتاح للمحادثات المستقبلية. سيُحتفظ بسجل المحادثات.",
         "lastProviderNote": "اربط موفرًا آخر لمواصلة استخدام المحادثات.",
         "submit": {
@@ -6700,8 +6469,6 @@
         "toasts": {
           "providerEnableFailed": "فشل تفعيل الموفر: {message}",
           "providerUpdateFailed": "فشل تحديث الموفر: {message}",
-          "testApiKeyFailed": "حدث خطأ أثناء اختبار مفتاح API.",
-          "testCustomProviderFailed": "حدث خطأ أثناء اختبار الموفر المخصص.",
           "testProviderFailed": "حدث خطأ أثناء اختبار الموفر."
         },
         "validation": {
@@ -7239,6 +7006,13 @@
     },
     "scim": {
       "card": {
+        "baseUrl": {
+          "copy": {
+            "tooltip": "نسخ عنوان URL الأساسي لـ SCIM"
+          },
+          "description": "أدخل هذا العنوان في إعدادات SCIM لدى موفر الهوية.",
+          "title": "عنوان URL الأساسي لـ SCIM"
+        },
         "connected": {
           "label": "متصل"
         },
@@ -7850,10 +7624,6 @@
         "deleteFailedWithDetail": "فشل حذف مفتاح API: {detail}",
         "regenerateFailed": "فشلت إعادة توليد مفتاح API.",
         "regenerateFailedWithDetail": "فشلت إعادة توليد مفتاح API: {detail}"
-      },
-      "trialNotice": {
-        "description": "الحسابات التجريبية لا تشمل الوصول عبر مفاتيح API. اشترِ اشتراكًا مدفوعًا لفتح هذه الميزة.",
-        "title": "قم بالترقية إلى خطة مدفوعة لإنشاء مفاتيح API."
       }
     },
     "shared": {
@@ -8282,7 +8052,7 @@
         "button": {
           "label": "إضافة موفر"
         },
-        "gatedTooltip": "تفعيل عدة موفري SSO متاح في خطة Business أو Enterprise."
+        "gatedTooltip": "تفعيل عدة موفري SSO متاح في خطة Enterprise."
       },
       "copyRedirectUri": {
         "tooltip": "نسخ عنوان إعادة التوجيه"
@@ -8663,8 +8433,6 @@
         "initialIndexing": "فهرسة أولية",
         "interrupted": "متقطعة",
         "invalid": "غير صالحة",
-        "invalidConnectorTooltip": "الموصل في حالة غير صالحة. يرجى تحديث بيانات الاعتماد أو إنشاء موصل جديد.",
-        "notStarted": "لم تبدأ",
         "paused": "موقوف مؤقتًا",
         "scheduled": "مجدولة",
         "synced": "تمت المزامنة",
@@ -8674,8 +8442,6 @@
         "checking": "جارٍ الفحص",
         "passed": "مكتمل",
         "failedToRun": "تعذر التشغيل",
-        "completedWithErrors": "اكتملت مع أخطاء",
-        "error": "خطأ",
         "refreshing": "جاري التحديث",
         "waiting": "في الانتظار"
       }
@@ -8768,10 +8534,7 @@
         "label": "العنوان الفرعي لصفحة تسجيل الدخول"
       },
       "logo": {
-        "label": "شعار التطبيق",
-        "updateButton": {
-          "label": "تحديث"
-        }
+        "label": "شعار التطبيق"
       },
       "logoStyle": {
         "both": {
@@ -9479,6 +9242,10 @@
           "title": "اربط محرك بحث لإعداد البحث في الويب."
         },
         "description": "واجهة محرك البحث الخارجي المستخدمة لعناوين URL لنتائج البحث والمقتطفات والبيانات الوصفية.",
+        "googlePseShutdown": {
+          "description": "ستوقف Google واجهة API التي يستخدمها Google PSE. اربط محرك بحث آخر وعيّنه كافتراضي. يعرض Serper أيضًا نتائج Google.",
+          "title": "سيتوقف Google PSE عن العمل في 1 يناير 2027"
+        },
         "selectPrompt": {
           "title": "اختر محرك بحث لتفعيل البحث في الويب."
         },
@@ -9559,7 +9326,7 @@
           "description": "عند إيقافه، ترفض جميع نقاط نهاية البوابة الطلبات، وتتوقف الرموز الموجودة عن العمل، ويُخفى نطاق البوابة من منتقي الرموز."
         }
       },
-      "tierTooltip": "تتطلب بوابة LLM خطة Business أو Enterprise.",
+      "tierTooltip": "تتطلب بوابة LLM خطة Enterprise.",
       "scopeNote": {
         "title": "يقوم كل مستخدم بتكوين رمزه الخاص وتفاصيل الاتصال ضمن الإعدادات → وصول الجهات الخارجية → بوابة LLM."
       },
@@ -9619,9 +9386,7 @@
       "failedToRun": "تعذّر تشغيل عمليات التحقق. حاول مرة أخرى.",
       "requiredFailed": "{count, plural, one {فشل فحص مطلوب واحد} other {فشل # فحوصات مطلوبة}}",
       "state": {
-        "inProgress": "عمليات التحقق قيد التنفيذ...",
-        "completed": "اكتملت عمليات التحقق.",
-        "waiting": "بانتظار إعدادات الموصل..."
+        "inProgress": "عمليات التحقق قيد التنفيذ..."
       },
       "advisory": {
         "title": "لن تتم فهرسة بعض المحتوى.",
@@ -9750,9 +9515,7 @@
           },
           "error": {
             "title": "الإعدادات غير صالحة"
-          },
-          "blocks": "فشلت الإعدادات الجديدة في التحقق. أصلحها قبل التطبيق.",
-          "warns": "فشلت بعض الفحوصات الاختيارية. لا يزال بإمكانك التطبيق."
+          }
         },
         "warnings": {
           "title": "تحذيرات"
@@ -10534,7 +10297,9 @@
       "bulk": {
         "deleteTitle": "{count, plural, one {حذف تكامل واحد؟} other {حذف # تكاملات؟}}",
         "deleted": "{count, plural, one {تم حذف تكامل واحد} other {تم حذف # تكاملات}}",
-        "deleteFailure": "{count, plural, one {تعذّر حذف تكامل واحد} other {تعذّر حذف # تكاملات}}"
+        "deleteFailure": "{count, plural, one {تعذّر حذف تكامل واحد} other {تعذّر حذف # تكاملات}}",
+        "accessSaved": "{count, plural, one {تم تغيير وصول تكامل واحد} other {تم تغيير وصول # تكاملات}}",
+        "accessFailure": "{count, plural, one {تعذر تغيير وصول تكامل واحد} other {تعذر تغيير وصول # تكاملات}}"
       },
       "select": "تحديد {name}",
       "selectReason": {
@@ -10546,26 +10311,19 @@
         "title": "الوصول",
         "description": "من في المؤسسة يمكنه ربط هذا التكامل.",
         "select": "وصول {name}",
+        "everyoneLevel": "للجميع",
         "saved": "تم حفظ وصول {name}.",
         "saveFailed": "تعذّر حفظ الوصول.",
         "off": "يمكن فقط للمجموعات والمستخدمين الذين تضيفهم ربطه.",
         "available": "يستطيع الأعضاء ربطه.",
         "required": "يجب على كل عضو ربطه قبل استخدام الدردشة.",
         "needsSetup": "أكمل الإعداد أولاً.",
-        "everyone": "الوصول",
+        "add": "إضافة مستخدمين ومجموعات",
         "groups": {
-          "title": "المجموعات",
-          "description": "تتبع كل مجموعة إعداد الوصول أعلاه. امنح مجموعة إعدادًا خاصًا بها لجعل التكامل متاحًا لأعضائها بدرجة أكبر أو أقل.",
-          "empty": "لا توجد إعدادات للمجموعات.",
-          "add": "إضافة مجموعات",
-          "item": "{name} · {setting}",
           "select": "إعداد {name}"
         },
         "users": {
-          "title": "المستخدمون",
-          "description": "يستطيع المستخدمون الذين تضيفهم هنا ربطه دائمًا.",
-          "empty": "لا يوجد مستخدمون.",
-          "add": "إضافة مستخدمين"
+          "select": "إعداد {name}"
         },
         "summary": "{state}{groups, plural, =0 {} one { · إعداد مجموعة واحد} two { · إعدادا مجموعة} few { · # إعدادات مجموعات} many { · # إعداد مجموعة} other { · # إعداد مجموعة}}{users, plural, =0 {} one { · مستخدم واحد} two { · مستخدمان} few { · # مستخدمين} many { · # مستخدمًا} other { · # مستخدم}}",
         "edit": "تعديل الوصول",
@@ -11241,9 +10999,6 @@
             "label": "مالك"
           }
         },
-        "publicPermissionMenu": {
-          "ariaLabel": "تغيير إذن المؤسسة"
-        },
         "row": {
           "updateAccess": {
             "ariaLabel": "تحديث صلاحية الوصول لـ {name}"
@@ -11275,6 +11030,13 @@
         },
         "ownerOption": {
           "disabledTooltip": "لا يمكن إلغاء مشاركة المالك."
+        },
+        "scopeDescription": {
+          "private": "يمكن فقط للأشخاص الذين لديهم حق الوصول استخدامه.",
+          "public": "يمكن لكل من في المؤسسة استخدام هذا الوكيل."
+        },
+        "organizationAccess": {
+          "title": "كل من في المؤسسة"
         }
       },
       "viewer": {
@@ -11736,7 +11498,7 @@
       },
       "longTerm": {
         "company": {
-          "description": "Business أو Enterprise، تحدّث إلينا",
+          "description": "Enterprise، تحدّث إلينا",
           "title": "Onyx لشركتك"
         },
         "compare": {
@@ -11899,8 +11661,23 @@
       "getNewEmailLink": {
         "label": "طلب بريد تحقق جديد"
       },
+      "heading": {
+        "title": "تحقق من بريدك الإلكتروني"
+      },
       "missingToken": {
         "error": "رمز التحقق مفقود. جرّب طلب بريد تحقق جديد."
+      },
+      "passwordField": {
+        "label": "كلمة المرور"
+      },
+      "prompt": {
+        "text": "أدخل كلمة المرور التي سجّلت بها لإكمال التحقق."
+      },
+      "resetPasswordLink": {
+        "label": "إعادة تعيين كلمة المرور"
+      },
+      "submitButton": {
+        "label": "تحقق من البريد الإلكتروني"
       },
       "unknownError": {
         "text": "خطأ غير معروف"
@@ -11908,8 +11685,8 @@
       "verificationFailed": {
         "error": "فشل التحقق من بريدك الإلكتروني - {errorDetail}. يرجى طلب بريد تحقق جديد."
       },
-      "verifying": {
-        "text": "جارٍ التحقق من بريدك الإلكتروني..."
+      "wrongPassword": {
+        "error": "كلمة المرور غير صحيحة. إذا لم تنشئ هذا الحساب، فأعد تعيين كلمة المرور قبل التحقق."
       }
     },
     "waitingOnVerification": {
@@ -12002,7 +11779,6 @@
       },
       "incognitoStart": {
         "ariaLabel": "بدء محادثة تخفٍ",
-        "lockedTooltip": "لا يمكن تفعيل التخفي إلا قبل بدء المحادثة",
         "tooltip": "محادثة تخفٍ"
       },
       "mode": {
@@ -12132,14 +11908,6 @@
         },
         "image": {
           "alt": "مرفق المحادثة"
-        },
-        "viewFullImage": {
-          "label": "عرض الصورة الكاملة"
-        }
-      },
-      "inputBarPreviewImage": {
-        "image": {
-          "alt": "معاينة"
         },
         "viewFullImage": {
           "label": "عرض الصورة الكاملة"
@@ -12339,6 +12107,9 @@
         },
         "approvalExpired": {
           "text": "توقف التشغيل المجدول لأن أحدًا لم يرد على طلب الموافقة في الوقت المحدد."
+        },
+        "contextCompacted": {
+          "text": "تم ضغط السياق"
         }
       },
       "callout": {
@@ -12970,17 +12741,11 @@
           }
         },
         "python": {
-          "error": {
-            "label": "خطأ:"
-          },
           "generatedFiles": {
             "label": "{count, plural, one {تم توليد ملف واحد} other {تم توليد # ملفات}}"
           },
           "noOutput": {
             "text": "لا يوجد إخراج"
-          },
-          "output": {
-            "label": "الإخراج:"
           },
           "running": {
             "status": "جارٍ تشغيل Python..."
@@ -13045,9 +12810,6 @@
         },
         "thoughtUnknownDuration": {
           "label": "عمل"
-        },
-        "toggleRow": {
-          "ariaLabel": "تبديل الخط الزمني"
         },
         "webSearch": {
           "searching": {
@@ -13471,14 +13233,8 @@
           "groupSuggestion": {
             "description": "مجموعة"
           },
-          "permissionMenu": {
-            "ariaLabel": "اختيار الإذن المرحلي"
-          },
           "searchInput": {
             "placeholder": "أضف مستخدمين ومجموعات وحسابات"
-          },
-          "sharedTag": {
-            "label": "مُشارك"
           }
         },
         "cancelButton": {
@@ -13551,6 +13307,9 @@
           "trailingButton": {
             "tooltip": "نقل الملكية"
           }
+        },
+        "generalAccess": {
+          "title": "الوصول العام"
         }
       },
       "unsavedChanges": {
@@ -14392,9 +14151,9 @@
       },
       "paymentReminder": {
         "billingButton": {
-          "label": "تحديث معلومات الفوترة"
+          "label": "عرض الخطط والفوترة"
         },
-        "text": "**تحذير:** تنتهي فترتك التجريبية خلال أقل من 5 أيام ولم تتم إضافة أي طريقة دفع."
+        "text": "**تحذير:** تنتهي فترتك التجريبية خلال أقل من 5 أيام. تواصل مع فريق المبيعات للاحتفاظ بمساحة العمل."
       }
     },
     "agentAvatar": {
@@ -14477,14 +14236,6 @@
         "placeholder": "البحث عن الموصّلات..."
       }
     },
-    "datePicker": {
-      "selectDate": {
-        "label": "تحديد التاريخ"
-      },
-      "todayButton": {
-        "label": "اليوم"
-      }
-    },
     "dateRange": {
       "anyTime": {
         "text": "أي وقت..."
@@ -14502,28 +14253,11 @@
       }
     },
     "documentDisplay": {
-      "contextDocs": {
-        "text": "{count, plural, one {# مستند سياق} other {# مستندات سياق}}"
-      },
       "openDocument": {
         "ariaLabel": "فتح المستند: {title}"
       },
-      "question": {
-        "title": "سؤال"
-      },
-      "subqueries": {
-        "text": "{count, plural, one {# استعلام فرعي} other {# استعلامات فرعية}}"
-      },
       "updated": {
         "text": "آخر تحديث {date}"
-      }
-    },
-    "dropdown": {
-      "default": {
-        "label": "افتراضي"
-      },
-      "selectOption": {
-        "placeholder": "اختر خيارًا..."
       }
     },
     "editable": {
@@ -14543,7 +14277,7 @@
     "errorPages": {
       "accessRestricted": {
         "billingAdminHint": {
-          "text": "إذا كنت المسؤول، فيرجى زيارة صفحة <billingLink>فوترة المسؤول</billingLink> من أجل {hadLicense, select, true {تجديد} other {تفعيل}} ترخيصك، أو التسجيل عبر Stripe، أو التواصل مع <supportLink>support@onyx.app</supportLink> للمساعدة في الفوترة."
+          "text": "إذا كنت المسؤول، فيرجى زيارة صفحة <billingLink>فوترة المسؤول</billingLink> من أجل {hadLicense, select, true {تجديد} other {تفعيل}} ترخيصك، أو التواصل مع فريق المبيعات للحصول على ترخيص، أو التواصل مع <supportLink>support@onyx.app</supportLink> للمساعدة في الفوترة."
         },
         "downgradeButton": {
           "label": "الرجوع إلى إصدار المجتمع"
@@ -14590,6 +14324,15 @@
         },
         "updatePayment": {
           "description": "لاستعادة وصولك ومواصلة الاستفادة من ميزات {appName} القوية، يرجى تحديث معلومات الدفع الخاصة بك."
+        },
+        "contactSalesButton": {
+          "label": "التواصل مع المبيعات"
+        },
+        "contactAdmin": {
+          "description": "اطلب من مسؤول مساحة العمل استعادة الوصول إلى {appName}."
+        },
+        "contactSales": {
+          "description": "لمواصلة استخدام {appName}، يرجى التواصل مع فريق المبيعات لإعداد اشتراك."
         }
       },
       "configError": {
@@ -14688,9 +14431,7 @@
       "fileValidation": {
         "noTypeDefinition": "لم يتم العثور على تعريف نوع الملف للحقل: {name}",
         "selectionError": "خطأ في تحديد الملف",
-        "unknownError": "خطأ غير معروف",
-        "validating": "جارٍ التحقق من الملف...",
-        "validationError": "خطأ في التحقق"
+        "unknownError": "خطأ غير معروف"
       },
       "markdown": {
         "editorLabel": "Markdown",
@@ -14892,10 +14633,6 @@
       "free": {
         "title": "الخطة المجانية"
       },
-      "business": {
-        "title": "خطة الأعمال",
-        "tooltip": "هذه الميزة متاحة فقط في [نسخة Business أو Enterprise من Onyx](/admin/billing)."
-      },
       "enterprise": {
         "title": "خطة المؤسسات",
         "tooltip": "هذه الميزة متاحة فقط في [نسخة Enterprise من Onyx](/admin/billing)."
@@ -15027,7 +14764,6 @@
       "url": "https://",
       "azure": {
         "endpoint": "https://mawriduk.services.ai.azure.com",
-        "imageGenerationsUrl": "https://mawriduk.cognitiveservices.azure.com/openai/deployments/ism-alnashr/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://ism_almawrid.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://mintaqat_almawrid.tts.speech.microsoft.com/"
       },
@@ -15043,8 +14779,7 @@
         "apiBase": "http://localhost:8000/v1"
       },
       "vertexAi": {
-        "projectId": "mashrue-vertex",
-        "location": "global"
+        "projectId": "mashrue-vertex"
       }
     },
     "languageSelect": {
@@ -15389,9 +15124,6 @@
     "llmStep": {
       "adminPanel": {
         "label": "عرض في لوحة الإدارة"
-      },
-      "connectedCount": {
-        "label": "{count, plural, one {# نموذج متصل} other {# نماذج متصلة}}"
       },
       "description": "يدعم {appName} النماذج المستضافة ذاتيًا والموفرين الشائعين.",
       "edit": {
@@ -15740,11 +15472,25 @@
       "select": "اختر ملفًا"
     },
     "inputImage": {
-      "alt": "صورة",
-      "dropRejected": "تم رفض الملف",
+      "upload": "رفع صورة",
       "edit": "تعديل الصورة",
+      "editButton": "تعديل",
+      "replace": "استبدال الصورة",
       "remove": "إزالة الصورة",
-      "upload": "رفع صورة"
+      "options": "خيارات الصورة",
+      "invalidType": "اختر صورة بتنسيق PNG أو JPEG أو WebP.",
+      "tooLarge": "اختر صورة بحجم 10 ميغابايت أو أقل.",
+      "loadFailed": "تعذّر فتح الصورة. حاول مرة أخرى.",
+      "saveFailed": "تعذّر حفظ الصورة. حاول مرة أخرى.",
+      "cropTitle": "قص الصورة",
+      "cropDescription": "اسحب الصورة أو استخدم مفاتيح الأسهم لتغيير موضعها. استخدم شريط التمرير أو عجلة الماوس للتكبير.",
+      "cropArea": "منطقة القص",
+      "zoom": "التكبير",
+      "zoomIn": "تكبير",
+      "zoomOut": "تصغير",
+      "reset": "إعادة تعيين",
+      "cancel": "إلغاء",
+      "save": "حفظ"
     },
     "keyValue": {
       "addLine": "إضافة سطر",
@@ -15931,10 +15677,6 @@
         "copyButton": "نسخ الرمز",
         "description": "احفظ هذا الرمز قبل المتابعة. لن يُعرض مرة أخرى.",
         "title": "رمز الوصول"
-      },
-      "upsell": {
-        "description": "تتطلب رموز الوصول اشتراكًا مدفوعًا نشطًا.",
-        "upgradeButton": "ترقية الخطة"
       }
     },
     "appearance": {
@@ -16202,8 +15944,7 @@
       },
       "title": "الذاكرة",
       "toasts": {
-        "saveFailed": "فشل حفظ التفضيلات",
-        "saved": "تم حفظ التفضيلات"
+        "saveFailed": "فشل حفظ التفضيلات"
       },
       "updateMemories": {
         "description": "اسمح لـ {appName} بحفظ الذكريات وتحديثها أثناء الدردشة.",
@@ -16244,10 +15985,6 @@
         }
       },
       "photo": {
-        "errors": {
-          "tooLarge": "اختر صورة بحجم 10 ميغابايت أو أقل.",
-          "invalidType": "اختر صورة بتنسيق PNG أو JPEG أو WebP."
-        },
         "description": "PNG أو JPEG أو WebP، بحد أقصى 10 ميغابايت.",
         "toasts": {
           "updateFailed": "تعذّر تحديث صورة ملفك الشخصي. حاول مرة أخرى."
@@ -16258,40 +15995,6 @@
         },
         "uploadButton": {
           "ariaLabel": "تحميل صورة للملف الشخصي"
-        },
-        "menu": {
-          "label": "خيارات صورة الملف الشخصي",
-          "replace": {
-            "label": "استبدال الصورة"
-          },
-          "remove": {
-            "label": "إزالة"
-          }
-        },
-        "cropModal": {
-          "title": "قص الصورة",
-          "description": "اسحب الصورة أو استخدم مفاتيح الأسهم لتغيير موضعها. استخدم شريط التمرير أو عجلة الماوس للتكبير.",
-          "area": {
-            "ariaLabel": "منطقة القص"
-          },
-          "zoom": {
-            "ariaLabel": "التكبير"
-          },
-          "zoomIn": {
-            "ariaLabel": "تكبير"
-          },
-          "zoomOut": {
-            "ariaLabel": "تصغير"
-          },
-          "reset": {
-            "label": "إعادة تعيين"
-          },
-          "cancel": {
-            "label": "إلغاء"
-          },
-          "save": {
-            "label": "حفظ"
-          }
         }
       },
       "preferredName": {
@@ -16896,9 +16599,9 @@
         },
         "header": {
           "transferTitle": "نقل *{name}*",
-          "title": "مشاركة {name}",
-          "moveTitle": "نقل {name} إلى مؤسستك",
-          "requestTitle": "طلب إضافة {name} إلى مؤسستك"
+          "title": "مشاركة *{name}*",
+          "moveTitle": "نقل *{name}* إلى مؤسستك",
+          "requestTitle": "طلب إضافة *{name}* إلى مؤسستك"
         },
         "loading": {
           "message": "جارٍ تحميل تفاصيل المشاركة..."
@@ -16943,7 +16646,6 @@
         "accessTitle": "من يمكنه الوصول",
         "peopleTitle": "الأشخاص الذين لديهم حق الوصول",
         "published": {
-          "title": "المؤسسة",
           "description": "منشورة. يمكن لكل شخص في المؤسسة استخدام هذه المهارة.",
           "reviewDescription": "يمكن لكل من في المؤسسة استخدام هذه المهارة بعد موافقة المسؤول.",
           "draftDescription": "يمكن لكل شخص في المؤسسة استخدام هذه المهارة بعد نشرها."
@@ -16975,12 +16677,10 @@
           "remove": "إزالة {name}",
           "settingOnly": "إعداد المجموعة فقط",
           "section": "التثبيت لـ {name}",
-          "sameAsEveryone": "مثل الجميع"
+          "sameAsEveryone": "مثل الجميع",
+          "installSummary": "التثبيت: {setting}"
         },
         "plugin": {
-          "installation": {
-            "description": "اختر طريقة تثبيت هذا المكوّن الإضافي لكل من لديه حق الوصول."
-          },
           "published": {
             "description": "منشور. يمكن لكل من في المؤسسة استخدام هذا المكوّن الإضافي.",
             "reviewDescription": "يمكن لكل من في المؤسسة استخدام هذا المكوّن الإضافي بعد موافقة المسؤول.",
@@ -16995,13 +16695,15 @@
           },
           "publishOff": {
             "description": "أوقف المسؤول النشر إلى المؤسسة. اطلب من المسؤول نشر هذا المكوّن الإضافي."
+          },
+          "installation": {
+            "description": "اختر طريقة تثبيت هذا المكوّن الإضافي لكل من لديه حق الوصول."
           }
         },
         "groupsLoadFailed": "تعذّر على Onyx تحميل مجموعاتك، لذا لا يمكن تغيير مشاركات المجموعات.",
         "retry": "حاول مرة أخرى",
         "publishActionLoadFailed": "تعذّر على Onyx التحقق مما يفعله النشر، لذا لا يمكن نشر هذه المهارة بعد.",
         "groupSharesLocked": "هذه المهارة مشتركة مع مجموعة لا تديرها، لذا لا يمكنك تغيير مشاركات المجموعات الخاصة بها. اطلب ذلك من مدير مهارات على مستوى المؤسسة.",
-        "generalAccessTitle": "الوصول العام",
         "privateDescription": "يمكن فقط للأشخاص الذين لديهم حق الوصول استخدامه.",
         "pendingReview": {
           "title": "في انتظار مراجعة المسؤول",
@@ -17177,7 +16879,9 @@
       "shareTitle": "{count, plural, zero {تحديث الوصول} one {تحديث الوصول إلى مهارة واحدة} two {تحديث الوصول إلى مهارتين} few {تحديث الوصول إلى # مهارات} many {تحديث الوصول إلى # مهارة} other {تحديث الوصول إلى # مهارة}}",
       "shareDescription": "طبّق هذه التغييرات على كل مهارة محددة. تحتفظ الإعدادات التي لم تتغير بقيمها الحالية.",
       "unchanged": "الإبقاء دون تغيير",
+      "keepDescription": "يحتفظ كل منها بالوصول الحالي.",
       "everyone": "الجميع في المؤسسة",
+      "everyoneDescription": "يمكن للجميع استخدامها بعد التطبيق.",
       "addAccessDescription": "أضف هؤلاء الأشخاص والمجموعات إلى كل مهارة محددة. يحصل الأشخاص والمجموعات المدرجون على الصلاحية المختارة. ويحتفظ الآخرون بصلاحيات الوصول الحالية.",
       "apply": "{count, plural, zero {تطبيق} one {تطبيق على مهارة واحدة} two {تطبيق على مهارتين} few {تطبيق على # مهارات} many {تطبيق على # مهارة} other {تطبيق على # مهارة}}",
       "moreActions": "المزيد من الإجراءات",

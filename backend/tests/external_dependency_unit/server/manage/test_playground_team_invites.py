@@ -100,7 +100,7 @@ def test_cancelling_an_invite_frees_a_place(
     with patch.object(
         manage_users, "team_admission", wraps=usage_limits.team_admission
     ) as admission:
-        remove_invited_user(UserByEmail(user_email=first), admin, db_session)
+        remove_invited_user(UserByEmail(user_email=first), admin)
     admission.assert_called_once_with(get_current_tenant_id())
     bulk_invite_users([second], admin, db_session)
 

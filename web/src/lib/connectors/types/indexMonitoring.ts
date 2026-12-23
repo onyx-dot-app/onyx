@@ -1,6 +1,5 @@
 import type {
   CCPairRun,
-  CCPairRunStatusGroup,
   CCPairThroughputResponse,
   ConnectorCredentialPairStatus,
   ConnectorSyncState,
@@ -105,11 +104,4 @@ export interface CCPairRef {
 export interface IndexingRun {
   cc_pair: CCPairRef;
   run: CCPairRun;
-}
-
-/** Mirrors `IndexingRunsResponse`. `status_counts` ignores the status filter. */
-export interface IndexingRunsResponse {
-  items: IndexingRun[];
-  total_items: number;
-  status_counts: Record<CCPairRunStatusGroup, number>;
 }

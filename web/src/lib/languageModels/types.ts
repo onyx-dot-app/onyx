@@ -110,12 +110,6 @@ export interface WellKnownLLMProviderDescriptor {
   recommended_default_model: SimpleKnownModel | null;
 }
 
-export interface LLMModelDescriptor {
-  modelName: string;
-  provider: string;
-  maxTokens: number;
-}
-
 /** A provider's voice settings: the default voice, the spoken language(s)
  *  and provider-specific keys such as Azure's `speech_region`. Never holds
  *  credentials. */
@@ -155,10 +149,6 @@ export interface LLMProviderView {
   /** Set when the listing was asked to page models: the first unloaded
    *  offset, or null when every model is included. */
   next_model_configuration_offset?: number | null;
-}
-
-export interface VisionProvider extends LLMProviderView {
-  vision_models: string[];
 }
 
 export interface LLMProviderDescriptor {
@@ -385,10 +375,6 @@ export interface VercelAIGatewayModelResponse {
   supports_reasoning: boolean;
 }
 
-export interface VertexAIFetchParams {
-  model_configurations?: ModelConfiguration[];
-}
-
 export interface LMStudioFetchParams {
   api_base?: string;
   api_key?: string;
@@ -396,16 +382,6 @@ export interface LMStudioFetchParams {
   provider_id?: number;
   signal?: AbortSignal;
 }
-
-export type FetchModelsParams =
-  | BedrockFetchParams
-  | OllamaFetchParams
-  | OpenRouterFetchParams
-  | LiteLLMProxyFetchParams
-  | BifrostFetchParams
-  | OpenAICompatibleFetchParams
-  | VertexAIFetchParams
-  | LMStudioFetchParams;
 
 export type ModelOptionProvider = Pick<
   LLMProviderDescriptor,

@@ -574,6 +574,7 @@ export function processRawChatHistory(
       message.citations = messageInfo?.citations || {};
       message.processingDurationSeconds =
         messageInfo.processing_duration_seconds;
+      message.contextCompacted = messageInfo.context_compacted ?? false;
     }
 
     messages.set(messageInfo.message_id, message);

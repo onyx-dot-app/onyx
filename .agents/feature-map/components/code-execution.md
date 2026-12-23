@@ -361,6 +361,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
   browser_tools.py (SEQUENTIAL, one     each call is one BrowserBackend.call:
   group)                                SandboxBrowser is one HarnessSandbox.browser_call (one
                                         Dial to the VM's browser service, named by the chat);
+                                        Observed actions report actionCompleted and
+                                        observationStatus. An inline text wait that
+                                        expires (condition_timeout) can include
+                                        the current snapshot without replaying the action.
                                         browser_extension/relay.py:ChromeBrowser pushes the
                                         call onto the installation's cache list and waits on
                                         its result list (bounded polls; a lost extension or a
