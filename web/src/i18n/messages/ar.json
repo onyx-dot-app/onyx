@@ -180,20 +180,9 @@
     }
   },
   "actions": {
-    "actionCard": {
-      "card": {
-        "ariaLabel": "بطاقة الإجراء {title}"
-      }
-    },
     "actionLineItem": {
       "addConnectors": {
         "label": "إضافة موصّلات"
-      },
-      "configure": {
-        "tooltip": "تكوين"
-      },
-      "configureConnectors": {
-        "label": "تكوين الموصّلات"
       },
       "disable": {
         "label": "تعطيل"
@@ -212,33 +201,19 @@
       }
     },
     "cardHeader": {
-      "disconnected": {
-        "label": "(غير متصل)"
-      },
-      "notAuthenticated": {
-        "label": "(غير مُصادَق)"
-      },
       "renameButton": {
-        "ariaLabel": "إعادة تسمية {title}",
         "tooltip": "إعادة تسمية"
-      }
-    },
-    "cardSkeleton": {
-      "card": {
-        "ariaLabel": "جارٍ تحميل بطاقة الإجراء"
       }
     },
     "disconnectModal": {
       "body": {
-        "confirmation": "هل أنت متأكد من رغبتك في المتابعة؟",
         "description": "ستتوقف جميع الأدوات المتصلة بـ {name} عن العمل. يمكنك إعادة الاتصال بهذا الخادم لاحقًا عند الحاجة."
       },
       "cancelButton": {
         "label": "إلغاء"
       },
       "confirmButton": {
-        "label": "قطع الاتصال",
-        "pendingLabel": "جارٍ قطع الاتصال..."
+        "label": "قطع الاتصال"
       },
       "deleteButton": {
         "label": "قطع الاتصال والحذف"
@@ -304,34 +279,16 @@
       "disableAllSources": {
         "label": "تعطيل جميع المصادر"
       },
-      "disableAllTools": {
-        "label": "تعطيل جميع الأدوات"
-      },
       "enableAllSources": {
         "label": "تمكين جميع المصادر"
       },
-      "enableAllTools": {
-        "label": "تمكين جميع الأدوات"
-      },
       "manageActions": {
         "tooltip": "إدارة الإجراءات"
-      },
-      "mcpTools": {
-        "searchPlaceholder": "البحث في أدوات {server}"
-      },
-      "moreActions": {
-        "label": "المزيد من الإجراءات"
-      },
-      "reauthenticate": {
-        "label": "إعادة المصادقة"
       },
       "search": {
         "placeholder": "البحث في الإجراءات..."
       },
       "selectionSaveFailed": "تعذر حفظ اختيار الأدوات لهذه المحادثة.",
-      "serverFallback": {
-        "label": "الخادم"
-      },
       "sourceFilters": {
         "searchPlaceholder": "البحث في عوامل التصفية"
       },
@@ -357,11 +314,7 @@
       }
     },
     "toolsSection": {
-      "foldButton": {
-        "label": "طي"
-      },
       "search": {
-        "ariaLabel": "البحث في الأدوات",
         "placeholder": "البحث في الأدوات…"
       }
     },
@@ -11928,7 +11881,6 @@
       },
       "incognitoStart": {
         "ariaLabel": "بدء محادثة تخفٍ",
-        "lockedTooltip": "لا يمكن تفعيل التخفي إلا قبل بدء المحادثة",
         "tooltip": "محادثة تخفٍ"
       },
       "mode": {
@@ -12058,14 +12010,6 @@
         },
         "image": {
           "alt": "مرفق المحادثة"
-        },
-        "viewFullImage": {
-          "label": "عرض الصورة الكاملة"
-        }
-      },
-      "inputBarPreviewImage": {
-        "image": {
-          "alt": "معاينة"
         },
         "viewFullImage": {
           "label": "عرض الصورة الكاملة"
@@ -12899,17 +12843,11 @@
           }
         },
         "python": {
-          "error": {
-            "label": "خطأ:"
-          },
           "generatedFiles": {
             "label": "{count, plural, one {تم توليد ملف واحد} other {تم توليد # ملفات}}"
           },
           "noOutput": {
             "text": "لا يوجد إخراج"
-          },
-          "output": {
-            "label": "الإخراج:"
           },
           "running": {
             "status": "جارٍ تشغيل Python..."
@@ -12974,9 +12912,6 @@
         },
         "thoughtUnknownDuration": {
           "label": "عمل"
-        },
-        "toggleRow": {
-          "ariaLabel": "تبديل الخط الزمني"
         },
         "webSearch": {
           "searching": {
@@ -14403,14 +14338,6 @@
         "placeholder": "البحث عن الموصّلات..."
       }
     },
-    "datePicker": {
-      "selectDate": {
-        "label": "تحديد التاريخ"
-      },
-      "todayButton": {
-        "label": "اليوم"
-      }
-    },
     "dateRange": {
       "anyTime": {
         "text": "أي وقت..."
@@ -14433,14 +14360,6 @@
       },
       "updated": {
         "text": "آخر تحديث {date}"
-      }
-    },
-    "dropdown": {
-      "default": {
-        "label": "افتراضي"
-      },
-      "selectOption": {
-        "placeholder": "اختر خيارًا..."
       }
     },
     "editable": {
@@ -14614,9 +14533,7 @@
       "fileValidation": {
         "noTypeDefinition": "لم يتم العثور على تعريف نوع الملف للحقل: {name}",
         "selectionError": "خطأ في تحديد الملف",
-        "unknownError": "خطأ غير معروف",
-        "validating": "جارٍ التحقق من الملف...",
-        "validationError": "خطأ في التحقق"
+        "unknownError": "خطأ غير معروف"
       },
       "markdown": {
         "editorLabel": "Markdown",
@@ -15309,9 +15226,6 @@
     "llmStep": {
       "adminPanel": {
         "label": "عرض في لوحة الإدارة"
-      },
-      "connectedCount": {
-        "label": "{count, plural, one {# نموذج متصل} other {# نماذج متصلة}}"
       },
       "description": "يدعم {appName} النماذج المستضافة ذاتيًا والموفرين الشائعين.",
       "edit": {
@@ -16132,8 +16046,7 @@
       },
       "title": "الذاكرة",
       "toasts": {
-        "saveFailed": "فشل حفظ التفضيلات",
-        "saved": "تم حفظ التفضيلات"
+        "saveFailed": "فشل حفظ التفضيلات"
       },
       "updateMemories": {
         "description": "اسمح لـ {appName} بحفظ الذكريات وتحديثها أثناء الدردشة.",

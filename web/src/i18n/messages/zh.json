@@ -180,20 +180,9 @@
     }
   },
   "actions": {
-    "actionCard": {
-      "card": {
-        "ariaLabel": "{title} 操作卡片"
-      }
-    },
     "actionLineItem": {
       "addConnectors": {
         "label": "添加连接器"
-      },
-      "configure": {
-        "tooltip": "配置"
-      },
-      "configureConnectors": {
-        "label": "配置连接器"
       },
       "disable": {
         "label": "禁用"
@@ -212,33 +201,19 @@
       }
     },
     "cardHeader": {
-      "disconnected": {
-        "label": "（已断开连接）"
-      },
-      "notAuthenticated": {
-        "label": "（未验证身份）"
-      },
       "renameButton": {
-        "ariaLabel": "重命名 {title}",
         "tooltip": "重命名"
-      }
-    },
-    "cardSkeleton": {
-      "card": {
-        "ariaLabel": "正在加载操作卡片"
       }
     },
     "disconnectModal": {
       "body": {
-        "confirmation": "确定要继续吗？",
         "description": "连接到 {name} 的所有工具将停止工作。如有需要，您可以稍后重新连接此服务器。"
       },
       "cancelButton": {
         "label": "取消"
       },
       "confirmButton": {
-        "label": "断开连接",
-        "pendingLabel": "正在断开连接..."
+        "label": "断开连接"
       },
       "deleteButton": {
         "label": "断开连接并删除"
@@ -304,34 +279,16 @@
       "disableAllSources": {
         "label": "禁用所有来源"
       },
-      "disableAllTools": {
-        "label": "禁用所有工具"
-      },
       "enableAllSources": {
         "label": "启用所有来源"
       },
-      "enableAllTools": {
-        "label": "启用所有工具"
-      },
       "manageActions": {
         "tooltip": "管理操作"
-      },
-      "mcpTools": {
-        "searchPlaceholder": "搜索 {server} 工具"
-      },
-      "moreActions": {
-        "label": "更多操作"
-      },
-      "reauthenticate": {
-        "label": "重新验证"
       },
       "search": {
         "placeholder": "搜索操作..."
       },
       "selectionSaveFailed": "无法保存此聊天的工具选择。",
-      "serverFallback": {
-        "label": "服务器"
-      },
       "sourceFilters": {
         "searchPlaceholder": "搜索筛选器"
       },
@@ -357,11 +314,7 @@
       }
     },
     "toolsSection": {
-      "foldButton": {
-        "label": "折叠"
-      },
       "search": {
-        "ariaLabel": "搜索工具",
         "placeholder": "搜索工具…"
       }
     },
@@ -11928,7 +11881,6 @@
       },
       "incognitoStart": {
         "ariaLabel": "开始无痕聊天",
-        "lockedTooltip": "只能在聊天开始前设置无痕模式",
         "tooltip": "无痕聊天"
       },
       "mode": {
@@ -12058,14 +12010,6 @@
         },
         "image": {
           "alt": "聊天附件"
-        },
-        "viewFullImage": {
-          "label": "查看完整图片"
-        }
-      },
-      "inputBarPreviewImage": {
-        "image": {
-          "alt": "预览"
         },
         "viewFullImage": {
           "label": "查看完整图片"
@@ -12899,17 +12843,11 @@
           }
         },
         "python": {
-          "error": {
-            "label": "错误："
-          },
           "generatedFiles": {
             "label": "{count, plural, one {已生成 # 个文件} other {已生成 # 个文件}}"
           },
           "noOutput": {
             "text": "无输出"
-          },
-          "output": {
-            "label": "输出："
           },
           "running": {
             "status": "正在运行 Python..."
@@ -12974,9 +12912,6 @@
         },
         "thoughtUnknownDuration": {
           "label": "已工作"
-        },
-        "toggleRow": {
-          "ariaLabel": "切换时间线"
         },
         "webSearch": {
           "searching": {
@@ -14403,14 +14338,6 @@
         "placeholder": "搜索连接器..."
       }
     },
-    "datePicker": {
-      "selectDate": {
-        "label": "选择日期"
-      },
-      "todayButton": {
-        "label": "今天"
-      }
-    },
     "dateRange": {
       "anyTime": {
         "text": "任何时间..."
@@ -14433,14 +14360,6 @@
       },
       "updated": {
         "text": "更新于 {date}"
-      }
-    },
-    "dropdown": {
-      "default": {
-        "label": "默认"
-      },
-      "selectOption": {
-        "placeholder": "选择一个选项..."
       }
     },
     "editable": {
@@ -14614,9 +14533,7 @@
       "fileValidation": {
         "noTypeDefinition": "未找到字段的文件类型定义：{name}",
         "selectionError": "文件选择错误",
-        "unknownError": "未知错误",
-        "validating": "正在验证文件...",
-        "validationError": "验证错误"
+        "unknownError": "未知错误"
       },
       "markdown": {
         "editorLabel": "Markdown",
@@ -15309,9 +15226,6 @@
     "llmStep": {
       "adminPanel": {
         "label": "在管理面板中查看"
-      },
-      "connectedCount": {
-        "label": "{count, plural, one {已连接 # 个模型} other {已连接 # 个模型}}"
       },
       "description": "{appName} 同时支持自托管模型和主流提供商。",
       "edit": {
@@ -16132,8 +16046,7 @@
       },
       "title": "记忆",
       "toasts": {
-        "saveFailed": "保存偏好设置失败",
-        "saved": "偏好设置已保存"
+        "saveFailed": "保存偏好设置失败"
       },
       "updateMemories": {
         "description": "允许 {appName} 在你聊天时保存并更新记忆。",
