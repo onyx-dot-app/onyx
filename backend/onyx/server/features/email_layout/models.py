@@ -54,6 +54,9 @@ class Footer(BaseModel):
     recipient: str
     # Why the person got the email. ``{recipient}`` is filled with their address.
     reason: str
+    # Where the person stops emails like this one; None for an email they
+    # cannot stop.
+    unsubscribe_url: str | None = None
 
 
 class RenderedEmail(BaseModel):
@@ -62,3 +65,6 @@ class RenderedEmail(BaseModel):
     html: str
     # (content ID, PNG bytes) for each image the HTML shows.
     images: tuple[tuple[str, bytes], ...]
+    # The footer's unsubscribe link, which the sender also puts in the
+    # one-click unsubscribe headers.
+    unsubscribe_url: str | None = None

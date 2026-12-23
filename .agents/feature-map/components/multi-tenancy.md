@@ -176,7 +176,23 @@ a preheader, a heading, body blocks and the footer's reason sentence, and it
 renders itself through the email layout with the branding from
 `onyx/server/features/email_layout/branding.py:load_branding`. The trial nudges
 say they are trial emails; the two emails to refused sign-ups say the address
-asked to sign up; the others say a workspace was created with the address.
+asked to sign up; the others say a workspace was created with the address. An
+email marked `optional` (the four trial nudges) carries an unsubscribe link and
+the RFC 8058 one-click headers
+(`onyx/server/features/lifecycle_emails/unsubscribe.py`: a JWT with no expiry
+that names the workspace and the person, signed with `USER_AUTH_SECRET` for its
+own audience; no link when the secret is empty). The public route
+`onyx/server/features/lifecycle_emails/api.py` (`/email/unsubscribe?token=...`,
+the token in the query string so the API's access log leaves it out; listed in
+`PUBLIC_ENDPOINT_SPECS` and in `TENANT_RESOLUTION_SKIP_PATHS`, so the browser's
+session and the workspace gates never apply; 60 requests an hour per
+address) shows a confirm page on GET, because mail link scanners open every
+link, and opts out on POST. The opt-out has its own key,
+`KV_LIFECYCLE_EMAILS_OPT_OUT_KEY`, apart from the sent record that older
+workers rewrite, and the claim checks it under the person's lock. The engine
+then skips optional emails; the trial-ending notices and sign-up emails keep
+going. `send_email` sends no archive copy of an email with an unsubscribe
+link, because the copy would carry the person's link.
 A sign-up that builds its tenant sends "your workspace is ready". A refused sign-up is noted by
 `ee/onyx/server/playground_emails/signups.py:note_refused_signup`: the address
 goes into the day's refused set and gets one "we got your request" email a day.

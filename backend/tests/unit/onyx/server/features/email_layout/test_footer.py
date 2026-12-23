@@ -61,3 +61,12 @@ def test_the_recipient_and_reason_are_escaped() -> None:
     footer = Footer(recipient="<x>@example.com", reason="To {recipient} & you.")
 
     assert footer_lines(footer)[0] == "To &lt;x&gt;@example.com &amp; you."
+
+
+def test_an_unsubscribe_link_comes_first() -> None:
+    footer = FOOTER.model_copy(update={"unsubscribe_url": "https://example.com/u"})
+
+    assert footer_lines(footer)[1].startswith(
+        '<a href="https://example.com/u">Unsubscribe</a>'
+    )
+    assert footer_text(footer).split("\n")[1] == "Unsubscribe: https://example.com/u"
