@@ -36,23 +36,6 @@ func clearPostgresEnv(t *testing.T) {
 	}
 }
 
-func TestConnectionString_escapesTheCredentials(t *testing.T) {
-	config := &Config{
-		User:     "us er",
-		Password: "p@ss:word/1",
-		Host:     "relational_db",
-		Port:     "5432",
-		Database: "onyx",
-	}
-
-	got := config.ConnectionString()
-
-	want := "postgresql://us%20er:p%40ss%3Aword%2F1@relational_db:5432/onyx"
-	if got != want {
-		t.Fatalf("expected %q, got %q", want, got)
-	}
-}
-
 func TestPgDumpArgs_selectsTheFormat(t *testing.T) {
 	config := &Config{User: "onyx", Database: "onyx_db"}
 

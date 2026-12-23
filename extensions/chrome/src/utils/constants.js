@@ -1,8 +1,3 @@
-export const THEMES = {
-  LIGHT: "light",
-  DARK: "dark",
-};
-
 export const DEFAULT_ONYX_DOMAIN = "http://localhost:3000";
 
 export const SIDE_PANEL_PATH = "/nrf/side-panel";
