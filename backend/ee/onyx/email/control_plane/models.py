@@ -56,7 +56,7 @@ class LicenseDeliveryRequest(ControlPlaneEmail):
     chose, with a copy to ``cc``. It names no workspace."""
 
     # The license is a credential, so no validation error repeats it.
-    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    model_config = ConfigDict(hide_input_in_errors=True)
 
     key: Literal["license_delivery"]
     cc: EmailStr | None = None

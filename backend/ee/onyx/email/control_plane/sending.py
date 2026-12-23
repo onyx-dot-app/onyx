@@ -15,7 +15,7 @@ from ee.onyx.email.control_plane.models import (
     LicenseDeliveryRequest,
     LicenseExpiryRequest,
 )
-from ee.onyx.email.license import build_license_copy
+from ee.onyx.email.license import build_license_copy, send_license_expiry_email
 from ee.onyx.utils.license import format_license_file, verify_license_signature
 from ee.onyx.utils.license_expiry import get_grace_days_remaining
 from onyx.configs.app_configs import EMAIL_CONFIGURED, FOUNDER_CALENDAR_LINK
@@ -42,6 +42,7 @@ def _founder_feedback(request: FounderFeedbackRequest) -> EmailOutcome:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "No workspace with this id")
     token = CURRENT_TENANT_ID_CONTEXTVAR.set(request.tenant_id)
     try:
+        # The session closes before the send, so no connection waits on mail.
         with get_session_with_tenant(tenant_id=request.tenant_id) as db_session:
             user = get_user_by_email(request.recipient, db_session)
             if user is None:
@@ -49,10 +50,11 @@ def _founder_feedback(request: FounderFeedbackRequest) -> EmailOutcome:
                     OnyxErrorCode.USER_NOT_FOUND,
                     "No user with this address in the workspace",
                 )
-            email = founder_feedback_email(FOUNDER_CALENDAR_LINK)
-            return send_optional_email(
-                user.id, user.email, email.resolve(db_session, user), {}
+            user_id, address = user.id, user.email
+            email = founder_feedback_email(FOUNDER_CALENDAR_LINK).resolve(
+                db_session, user
             )
+        return send_optional_email(user_id, address, email, {})
     finally:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
@@ -61,11 +63,12 @@ def _license_expiry(request: LicenseExpiryRequest) -> EmailOutcome:
     heading, message, subject = build_license_copy(
         request.stage, request.expires_at, get_grace_days_remaining(request.expires_at)
     )
-    send_required_email(
+    send_license_expiry_email(
         request.recipient,
         LICENSE_EXPIRY_REGISTRANT,
-        {"subject": subject, "heading": heading, "message": message},
-        branding=onyx_branding(),
+        heading=heading,
+        message=message,
+        subject=subject,
     )
     return EmailOutcome.SENT
 

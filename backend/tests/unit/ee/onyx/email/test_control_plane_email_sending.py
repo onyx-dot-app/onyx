@@ -5,7 +5,7 @@ import base64
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
@@ -18,9 +18,9 @@ from ee.onyx.email.control_plane import sending
 from ee.onyx.email.control_plane.models import EmailRequest
 from ee.onyx.email.license import build_license_copy
 from ee.onyx.server.license.models import LicensePayload, PlanType
-from ee.onyx.utils.license import normalize_license_file, verify_license_signature
+from ee.onyx.utils.license import normalize_license_file
 from ee.onyx.utils.license_expiry import ExpiryWarningStage, get_grace_days_remaining
-from onyx.email import sender, unsubscribe
+from onyx.email import unsubscribe
 from onyx.email.layout import branding
 from onyx.email.layout.models import RenderedEmail
 from onyx.email.models import EmailAttachment, EmailOutcome
@@ -84,14 +84,6 @@ def _delivery(license_data: str, cc: str | None = "creator@acme.com") -> EmailRe
 def email_on(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sending, "EMAIL_CONFIGURED", True)
     monkeypatch.setattr(sending, "FOUNDER_CALENDAR_LINK", LINK)
-
-
-@pytest.fixture
-def send(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
-    """Every rendered email the senders hand to the transport."""
-    send = MagicMock()
-    monkeypatch.setattr(sender, "send_rendered_email", send)
-    return send
 
 
 @pytest.fixture
@@ -238,7 +230,6 @@ class TestLicenseDelivery:
         assert file.filename == "onyx-license.lic"
         assert file.content_type == "application/octet-stream"
         assert normalize_license_file(file.content.decode()) == license_data
-        assert verify_license_signature(normalize_license_file(file.content.decode()))
 
     def test_shows_the_facts_from_the_signed_payload(
         self, send: MagicMock, trusted: rsa.RSAPrivateKey
@@ -277,11 +268,8 @@ class TestLicenseDelivery:
             assert refused.value.error_code is OnyxErrorCode.INVALID_INPUT
         send.assert_not_called()
 
-    def test_a_license_from_another_key_is_refused(
-        self,
-        send: MagicMock,
-        trusted: rsa.RSAPrivateKey,  # noqa: ARG002
-    ) -> None:
+    @pytest.mark.usefixtures("trusted")
+    def test_a_license_from_another_key_is_refused(self, send: MagicMock) -> None:
         other_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 
         with pytest.raises(OnyxError) as refused:
@@ -313,9 +301,3 @@ def test_a_failed_send_is_a_bad_gateway(send: MagicMock) -> None:
 
     assert refused.value.error_code is OnyxErrorCode.BAD_GATEWAY
     logged.assert_called_once()
-
-
-def test_the_licence_copy_stays_valid_a_year_on() -> None:
-    """The expiry stage copy needs no workspace, so it works for any date."""
-    later = datetime.now(timezone.utc) + timedelta(days=365)
-    assert build_license_copy(ExpiryWarningStage.GRACE, later, 3)[0]

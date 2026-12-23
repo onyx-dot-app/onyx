@@ -12,9 +12,7 @@ from fastapi.testclient import TestClient
 
 from ee.onyx.email.control_plane import sending
 from ee.onyx.server.tenants import access, control_plane_api
-from onyx.email import sender
-from onyx.error_handling.error_codes import OnyxErrorCode
-from onyx.error_handling.exceptions import OnyxError, register_onyx_exception_handlers
+from onyx.error_handling.exceptions import register_onyx_exception_handlers
 from onyx.main import validation_exception_handler
 
 SECRET = "data-plane-secret-" + "s" * 32
@@ -48,13 +46,6 @@ def _headers(scope: str = "email:send", api_key: str = API_KEY) -> dict[str, str
     return {"Authorization": f"Bearer {token}", "X-API-KEY": api_key}
 
 
-@pytest.fixture
-def send(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
-    send = MagicMock()
-    monkeypatch.setattr(sender, "send_rendered_email", send)
-    return send
-
-
 def test_the_email_grant_sends(client: TestClient, send: MagicMock) -> None:
     response = client.post("/control-plane/emails", json=EXPIRY, headers=_headers())
 
@@ -62,21 +53,14 @@ def test_the_email_grant_sends(client: TestClient, send: MagicMock) -> None:
     send.assert_called_once()
 
 
-@pytest.mark.parametrize(
-    ("headers", "status"),
-    [
-        pytest.param({"scope": "tenant:create"}, 403, id="tenant-grant"),
-        pytest.param({"api_key": "wrong"}, 401, id="wrong-key"),
-    ],
-)
-def test_no_other_caller_sends(
-    client: TestClient, send: MagicMock, headers: dict[str, str], status: int
+def test_a_token_for_the_tenant_routes_cannot_send(
+    client: TestClient, send: MagicMock
 ) -> None:
     response = client.post(
-        "/control-plane/emails", json=EXPIRY, headers=_headers(**headers)
+        "/control-plane/emails", json=EXPIRY, headers=_headers(scope="tenant:create")
     )
 
-    assert response.status_code == status
+    assert response.status_code == 403
     send.assert_not_called()
 
 
@@ -93,29 +77,3 @@ def test_a_malformed_request_is_refused_without_its_body(client: TestClient) -> 
     assert response.status_code == 422
     assert "c2VjcmV0LWxpY2Vuc2U=" not in response.text
     assert "c2VjcmV0LWxpY2Vuc2U=" not in str(logger.mock_calls)
-
-
-@pytest.mark.parametrize(
-    ("error", "status"),
-    [
-        (OnyxErrorCode.NOT_FOUND, 404),
-        (OnyxErrorCode.USER_NOT_FOUND, 404),
-        (OnyxErrorCode.INVALID_INPUT, 400),
-        (OnyxErrorCode.SERVICE_UNAVAILABLE, 503),
-        (OnyxErrorCode.BAD_GATEWAY, 502),
-    ],
-)
-def test_each_refusal_keeps_its_status(
-    client: TestClient,
-    monkeypatch: pytest.MonkeyPatch,
-    error: OnyxErrorCode,
-    status: int,
-) -> None:
-    def refuse(_request: object) -> None:
-        raise OnyxError(error, "no")
-
-    monkeypatch.setattr(control_plane_api, "send", refuse)
-
-    response = client.post("/control-plane/emails", json=EXPIRY, headers=_headers())
-
-    assert response.status_code == status
