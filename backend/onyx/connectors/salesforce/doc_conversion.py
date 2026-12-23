@@ -13,9 +13,6 @@ from onyx.connectors.salesforce.utils import (
     NAME_FIELD,
     SalesforceObject,
 )
-from onyx.utils.logger import setup_logger
-
-logger = setup_logger()
 
 ID_PREFIX = "SALESFORCE_"
 
