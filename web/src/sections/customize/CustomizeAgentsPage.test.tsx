@@ -111,8 +111,7 @@ test("a guest sees the agents they can read, with no states or controls", async 
     screen.queryByText(messages.customize.agents.loadFailed)
   ).not.toBeInTheDocument();
   // A guest cannot open an agent's page, so the card opens a chat.
-  expect(within(organization).getByText("Guest Agent").closest("a")).toHaveAttribute(
-    "href",
-    "/app?agentId=42"
-  );
+  expect(
+    within(organization).getByText("Guest Agent").closest("a")
+  ).toHaveAttribute("href", "/app?agentId=42");
 });
