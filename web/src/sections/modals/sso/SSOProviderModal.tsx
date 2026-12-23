@@ -67,6 +67,9 @@ interface SSOProviderFormValues {
   display_name: string;
   config: Record<string, string | boolean | string[]>;
   allowed_email_domains: string[];
+  // Malformed entries that the field rejected. Never sent. The form does not
+  // submit while there is one, or a rejected entry would save as "no list".
+  rejected_email_domains: string[];
 }
 
 // Every config key across all provider types (deduped by name, since provider
@@ -136,6 +139,9 @@ function buildValidationSchema(t: SSOTranslate) {
           .of(Yup.string())
           .min(1, t("modals.provider.validation.emailDomainsMin"))
       : Yup.array().of(Yup.string()).optional(),
+    rejected_email_domains: Yup.array()
+      .of(Yup.string())
+      .max(0, t("modals.provider.emailDomainsField.invalid")),
   });
 }
 
@@ -194,10 +200,10 @@ interface TagListFieldProps {
   placeholder?: string;
   // Applied to each entry before dedupe/store (trim always runs first).
   transform?: (value: string) => string;
-  // An entry that fails this becomes an error tag. It stays in this field
-  // and never reaches the form value, with `invalidMessage` under the field.
+  // An entry that fails this becomes an error tag, kept in the form field
+  // `rejectedName`. The schema refuses a submit while that field has an entry.
   validate?: (value: string) => boolean;
-  invalidMessage?: string;
+  rejectedName?: string;
 }
 
 // Formik-bound Opal InputTypeInTag for string[] values. Always writes an array, so
@@ -207,11 +213,15 @@ function TagListField({
   placeholder,
   transform,
   validate,
-  invalidMessage,
+  rejectedName,
 }: TagListFieldProps) {
   const [field, meta, helpers] = useField<string[]>(name);
+  const [rejectedField, rejectedMeta, rejectedHelpers] = useField<
+    string[] | undefined
+  >(rejectedName ?? `${name}__rejected`);
   const [input, setInput] = useState("");
-  const [rejected, setRejected] = useState<string[]>([]);
+  const rejected = rejectedField.value ?? [];
+  const setRejected = (next: string[]) => void rejectedHelpers.setValue(next);
   const values = field.value ?? [];
   const tags: TagItem[] = [
     ...values.map((value) => ({ id: value, label: value })),
@@ -244,8 +254,8 @@ function TagListField({
       {typeof meta.error === "string" && (
         <InputErrorText>{meta.error}</InputErrorText>
       )}
-      {rejected.length > 0 && invalidMessage && (
-        <InputErrorText>{invalidMessage}</InputErrorText>
+      {typeof rejectedMeta.error === "string" && (
+        <InputErrorText>{rejectedMeta.error}</InputErrorText>
       )}
     </>
   );
@@ -359,6 +369,7 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
     display_name: provider?.display_name ?? "",
     config: initialConfig(provider?.config ?? {}),
     allowed_email_domains: provider?.allowed_email_domains ?? [],
+    rejected_email_domains: [],
   };
 
   async function handleSubmit(
@@ -591,9 +602,7 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
                           )}
                           transform={(value) => value.toLowerCase()}
                           validate={isValidEmailDomain}
-                          invalidMessage={t(
-                            "modals.provider.emailDomainsField.invalid"
-                          )}
+                          rejectedName="rejected_email_domains"
                         />
                       </InputVertical>
 
