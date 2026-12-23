@@ -377,6 +377,7 @@ class DocumentSource(str, Enum):
     BRAINTRUST = "braintrust"
     LUMAPPS = "lumapps"
     YOUTRACK = "youtrack"
+    JIRA_SERVICE_MANAGEMENT = "jira_service_management"
     AZURE_DATALAKE = "azure_datalake"
     SMB = "smb"
     DEALCLOUD = "dealcloud"
@@ -1087,6 +1088,7 @@ DocumentSourceDescription: dict[DocumentSource, str] = {
     DocumentSource.BRAINTRUST: "LLM eval experiments, datasets, and prompts",
     DocumentSource.LUMAPPS: "Intranet pages, news, and content",
     DocumentSource.YOUTRACK: "Issues and project tracking",
+    DocumentSource.JIRA_SERVICE_MANAGEMENT: "Service desk requests, incidents, and customer queues",
     DocumentSource.AZURE_DATALAKE: "Files in Azure Data Lake Storage containers",
     DocumentSource.SMB: "Files on Windows file shares (SMB)",
     DocumentSource.DEALCLOUD: "Deals, companies, contacts, and CRM records",
