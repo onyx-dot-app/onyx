@@ -996,7 +996,7 @@ class S3BackedFileStore(PresignableFileStore):
                     sha256_hash.update(file_content)
                 else:
                     sha256_hash.update(str(file_content).encode())
-                hash256 = sha256_hash.hexdigest()
+                hash256 = base64.b64encode(sha256_hash.digest()).decode()
                 kwargs["ChecksumSHA256"] = hash256
             if hasattr(content, "seek"):
                 content.seek(0)  # Reset position for potential re-reads
