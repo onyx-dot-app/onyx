@@ -1879,9 +1879,18 @@
           "last": "Zuletzt synchronisiert {when}",
           "never": "Noch nicht synchronisiert",
           "neverTooltip": "Indexierte Dokumente sind erst durchsuchbar, wenn ihre Berechtigungen synchronisiert sind.",
-          "waitingForFirstIndex": "Wartet auf die erste Indexierung",
+          "waitingForFirstIndex": "Nach Erstindexierung",
           "docsLabel": "Dokumente mit synchronisierten Berechtigungen",
-          "groupsLabel": "Gruppenmitgliedschaften"
+          "groupsLabel": "Gruppenmitgliedschaften",
+          "syncingDocs": "Dokumente werden synchr.",
+          "syncingGroups": "Gruppen werden synchronisiert",
+          "syncingDocsAndGroups": "Dok. & Gruppen werden synchr.",
+          "lastSyncFailed": "Letzte Sync. fehlgeschlagen",
+          "lastSyncCanceled": "Letzte Sync. abgebrochen",
+          "syncQueued": "Sync. in Warteschlange",
+          "permissionSyncFailing": "Berechtigungssync. schlägt fehl",
+          "groupSyncFailed": "Gruppensync. fehlgeschlagen",
+          "groupSyncFailing": "Gruppensync. schlägt fehl"
         },
         "actions": {
           "showActivities": "Aktivitäten anzeigen",
@@ -6147,16 +6156,15 @@
         },
         "statusFilter": {
           "label": "Status",
-          "all": "Alle Status",
-          "running": "In Bearbeitung"
+          "all": "Alle Status"
         },
         "counts": {
           "indexed": "{count, plural, one {# Konnektor indexiert} other {# Konnektoren indexiert}}",
-          "running": "{indexing, plural, other {# in Indexierung}}, {syncing, plural, other {# in Synchronisierung}}",
           "failed": "{count, plural, one {# Konnektor fehlgeschlagen} other {# Konnektoren fehlgeschlagen}}",
           "paused": "{count, plural, one {# Konnektor pausiert} other {# Konnektoren pausiert}}",
           "scheduled": "{count, plural, one {# Konnektor geplant} other {# Konnektoren geplant}}",
-          "deleting": "{count, plural, one {# Konnektor wird gelöscht} other {# Konnektoren werden gelöscht}}"
+          "deleting": "{count, plural, one {# Konnektor wird gelöscht} other {# Konnektoren werden gelöscht}}",
+          "indexing": "{count, plural, one {# Konnektor wird indexiert} other {# Konnektoren werden indexiert}}"
         },
         "access": {
           "public": "Öffentlich für Ihre Organisation",
@@ -6168,7 +6176,28 @@
         "detail": {
           "queued": "{position, selectordinal, other {#.}} in der Warteschlange",
           "lastIndexed": "Zuletzt indexiert {when}",
-          "neverIndexed": "Noch nicht indexiert"
+          "neverIndexed": "Noch nicht indexiert",
+          "deleting": "Connector wird gelöscht",
+          "checkCredentials": "Zugangsdaten prüfen",
+          "checksFailedHeld": "Prüfungen fehlgeschlagen",
+          "checksRunning": "Vorabprüfungen laufen",
+          "repeatedFailures": "Wiederholte Fehler",
+          "initialIndexFailed": "Erstindexierung fehlgeschlagen",
+          "lastIndexCanceled": "Letzte Indexierung abgebrochen",
+          "lastRefreshFailed": "Aktualisierung fehlgeschlagen",
+          "lastRefreshCanceled": "Aktualisierung abgebrochen",
+          "nextRefreshQueued": "Nächste Akt. #{position}",
+          "retrying": "Erneuter Versuch",
+          "retryingRate": "Wiederholung · {rate} Dok./Min.",
+          "backfilling": "Nachindexierung",
+          "backfillingRate": "Nachindex. · {rate} Dok./Min.",
+          "syncingPermissions": "Berechtigungen werden synchr.",
+          "syncingGroups": "Gruppen werden synchronisiert",
+          "syncingDocsAndGroups": "Dok. & Gruppen werden synchr.",
+          "permissionSyncFailed": "Berechtigungssync. fehlgeschl.",
+          "permissionSyncFailing": "Berechtigungssync. schlägt fehl",
+          "groupSyncFailed": "Gruppensync. fehlgeschlagen",
+          "groupSyncFailing": "Gruppensync. schlägt fehl"
         },
         "docs": {
           "label": "Dokumente",
@@ -8646,7 +8675,9 @@
         "passed": "Abgeschlossen",
         "failedToRun": "Nicht ausgeführt",
         "completedWithErrors": "Mit Fehlern abgeschlossen",
-        "error": "Fehler"
+        "error": "Fehler",
+        "refreshing": "Aktualisierung",
+        "waiting": "Wartend"
       }
     },
     "systemInfo": {

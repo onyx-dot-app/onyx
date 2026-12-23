@@ -18,7 +18,10 @@ from onyx.configs.constants import DocumentSource
 from onyx.connectors.capability_checks.findings_setting import (
     shown_check_results,
 )
-from onyx.connectors.capability_checks.indexing_hold_models import IndexingHold
+from onyx.connectors.capability_checks.indexing_hold_models import (
+    IndexingHold,
+    IndexingHoldReason,
+)
 from onyx.connectors.capability_checks.models import (
     CapabilityCheckResult,
     CredentialCapabilityReport,
@@ -40,6 +43,7 @@ from onyx.db.enums import (
     CCPairRunStatusGroup,
     ConnectorCredentialPairStatus,
     ConnectorManageRole,
+    ConnectorSyncState,
     HierarchyNodeType,
     PermissionSyncStatus,
     ProcessingMode,
@@ -979,7 +983,6 @@ class IndexingConnectorStatus(str, Enum):
     DELETING = "deleting"
     SCHEDULED = "scheduled"
     INDEXED = "indexed"
-    SYNCING = "syncing"
 
 
 class IndexingConnectorRow(BaseModel):
@@ -1006,6 +1009,10 @@ class IndexingConnectorRow(BaseModel):
     # while the latest waits there. The queue serves first runs ahead of
     # repeats, so a repeat can wait a little longer than its place says.
     queue_position: int | None
+    in_repeated_error_state: bool
+    indexing_hold_reason: IndexingHoldReason | None
+    permission_sync_state: ConnectorSyncState | None
+    group_sync_state: ConnectorSyncState | None
     permissions: dict[str, bool]
 
 
@@ -1140,6 +1147,8 @@ class CCPairFullInfo(BaseModel):
     # Set while the first index attempt waits on the capability checks.
     indexing_hold: IndexingHold | None = None
     queue_position: int | None = None
+    permission_sync_state: ConnectorSyncState | None = None
+    group_sync_state: ConnectorSyncState | None = None
     pending_backfills: list[PendingBackfillSnapshot]
 
     @classmethod
@@ -1196,6 +1205,8 @@ class CCPairFullInfo(BaseModel):
         has_named_checks: bool = False,
         indexing_hold: IndexingHold | None = None,
         queue_position: int | None = None,
+        permission_sync_state: ConnectorSyncState | None = None,
+        group_sync_state: ConnectorSyncState | None = None,
     ) -> "CCPairFullInfo":
         # figure out if we need to artificially deflate the number of docs indexed.
         # This is required since the total number of docs indexed by a CC Pair is
@@ -1271,6 +1282,8 @@ class CCPairFullInfo(BaseModel):
             processing_mode=cc_pair_model.processing_mode,
             indexing_hold=indexing_hold,
             queue_position=queue_position,
+            permission_sync_state=permission_sync_state,
+            group_sync_state=group_sync_state,
             pending_backfills=[
                 PendingBackfillSnapshot.from_pending(pending)
                 for pending in cc_pair_model.pending_backfills

@@ -170,6 +170,7 @@ function ActivityCountTags({ failures, errors }: ActivityCountTagsProps) {
           color="error"
           titleColor="text-04"
           size={6}
+          variant="ghost"
           tooltip={t("counts.failures", { count: failures })}
         />
       )}
@@ -179,6 +180,7 @@ function ActivityCountTags({ failures, errors }: ActivityCountTagsProps) {
           title={format.number(errors)}
           titleColor="text-04"
           size={6}
+          variant="ghost"
           tooltip={t("counts.errors", { count: errors })}
         />
       )}
