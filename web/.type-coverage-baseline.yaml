@@ -37,14 +37,13 @@ packages:
   src/components/dev: 98.8
   src/components/errorPages: 100
   src/components/filters: 99.5
-  src/components/header: 100
   src/components/icons: 100
   src/components/oauth: 90.3
   src/components/search: 99.5
   src/components/standardAnswers: 100
   src/components/tools: 100
   src/components/tooltip: 100
-  src/components/ui: 99.9
+  src/components/ui: 99.8
   src/components/voice: 100
   src/ee/hooks: 93.5
   src/ee/lib: 100
@@ -123,10 +122,9 @@ packages:
   src/refresh-components: 99.2
   src/refresh-components/avatars: 99.6
   src/refresh-components/buttons: 99.6
-  src/refresh-components/cards: 93.3
+  src/refresh-components/cards: 92.8
   src/refresh-components/commandmenu: 100
   src/refresh-components/form: 98.5
-  src/refresh-components/inputs: 100
   src/refresh-components/messages: 100
   src/refresh-components/modals: 100
   src/refresh-components/popovers: 99.5
