@@ -180,35 +180,6 @@
     }
   },
   "actions": {
-    "actionButtons": {
-      "authenticateButton": {
-        "ariaLabel": "Configurer l’authentification pour {serverName}",
-        "label": "Configurer l’authentification"
-      },
-      "deleteButton": {
-        "ariaLabel": "Supprimer le serveur {serverName}",
-        "tooltip": "Supprimer le serveur"
-      },
-      "disconnectButton": {
-        "ariaLabel": "Déconnecter le serveur {serverName}",
-        "tooltip": "Déconnecter le serveur"
-      },
-      "fetchingTools": {
-        "label": "Récupération des outils..."
-      },
-      "manageButton": {
-        "ariaLabel": "Gérer le serveur {serverName}",
-        "tooltip": "Gérer le serveur"
-      },
-      "reconnectButton": {
-        "ariaLabel": "Se reconnecter à {serverName}",
-        "label": "Se reconnecter"
-      },
-      "viewToolsButton": {
-        "ariaLabel": "Voir les outils de {serverName}",
-        "label": "{count, plural, one {Voir # outil} other {Voir # outils}}"
-      }
-    },
     "actionCard": {
       "card": {
         "ariaLabel": "Carte de l'action {title}"
@@ -396,20 +367,6 @@
     },
     "placeholders": {
       "oauthScope": "https://www.googleapis.com/auth/logging.read"
-    },
-    "mcpSetup": {
-      "contactingServer": "Connexion au serveur",
-      "detectingAuthentication": "Détection de l’authentification",
-      "stageWaiting": "En attente",
-      "progress": "Progression de la configuration",
-      "serverStep": "Serveur",
-      "connectionStep": "Connexion",
-      "detectedTransport": "Transport : {transport}",
-      "authenticationUndetected": "Choisissez la méthode d'authentification à la page suivante.",
-      "details": "Détails",
-      "serverDetails": "Détails du serveur",
-      "authentication": "Authentification",
-      "back": "Retour"
     }
   },
   "admin": {
@@ -1677,8 +1634,7 @@
         "reIndex": {
           "tooltip": {
             "indexing": "Impossible de réindexer pendant qu'une indexation est déjà en cours",
-            "invalid": "Corrigez la configuration du connecteur avant de réindexer",
-            "paused": "Reprenez le connecteur avant de réindexer"
+            "invalid": "Corrigez la configuration du connecteur avant de réindexer"
           }
         },
         "toggleStatus": {
@@ -2405,12 +2361,6 @@
         "connectWithTab": {
           "label": "OAuth"
         },
-        "createCredentialButton": {
-          "label": "Créer"
-        },
-        "credentialModal": {
-          "title": "Créer un identifiant pour {source}"
-        },
         "credentialsLoadFailed": {
           "description": "Les identifiants ne peuvent pas être configurés pour le moment. Rechargez la page ou réessayez plus tard.",
           "title": "Impossible de charger vos identifiants"
@@ -2440,14 +2390,8 @@
         "newAccountButton": {
           "label": "Nouveau compte {source}"
         },
-        "oauthRedirectFailed": {
-          "message": "Nous n'avons pas pu vous rediriger pour vous connecter avec {source}. Veuillez réessayer."
-        },
         "oauthStartFailed": {
           "toast": "Impossible de démarrer OAuth"
-        },
-        "oauthUrlFailed": {
-          "toast": "Échec de la récupération de l'URL OAuth"
         },
         "retryButton": {
           "label": "Réessayer"
@@ -15001,7 +14945,6 @@
       "url": "https://",
       "azure": {
         "endpoint": "https://votre-ressource.services.ai.azure.com",
-        "imageGenerationsUrl": "https://votre-ressource.cognitiveservices.azure.com/openai/deployments/nom-du-deploiement/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://nom_de_votre_ressource.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://region_de_votre_ressource.tts.speech.microsoft.com/"
       },
@@ -15017,8 +14960,7 @@
         "apiBase": "http://localhost:8000/v1"
       },
       "vertexAi": {
-        "projectId": "mon-projet-vertex",
-        "location": "global"
+        "projectId": "mon-projet-vertex"
       }
     },
     "languageSelect": {

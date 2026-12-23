@@ -180,35 +180,6 @@
     }
   },
   "actions": {
-    "actionButtons": {
-      "authenticateButton": {
-        "ariaLabel": "Authentifizierung für {serverName} einrichten",
-        "label": "Authentifizierung einrichten"
-      },
-      "deleteButton": {
-        "ariaLabel": "Server {serverName} löschen",
-        "tooltip": "Server löschen"
-      },
-      "disconnectButton": {
-        "ariaLabel": "Server {serverName} trennen",
-        "tooltip": "Server trennen"
-      },
-      "fetchingTools": {
-        "label": "Tools werden abgerufen..."
-      },
-      "manageButton": {
-        "ariaLabel": "Server {serverName} verwalten",
-        "tooltip": "Server verwalten"
-      },
-      "reconnectButton": {
-        "ariaLabel": "Erneut mit {serverName} verbinden",
-        "label": "Erneut verbinden"
-      },
-      "viewToolsButton": {
-        "ariaLabel": "Tools für {serverName} anzeigen",
-        "label": "{count, plural, one {# Tool anzeigen} other {# Tools anzeigen}}"
-      }
-    },
     "actionCard": {
       "card": {
         "ariaLabel": "Aktionskarte {title}"
@@ -396,20 +367,6 @@
     },
     "placeholders": {
       "oauthScope": "https://www.googleapis.com/auth/logging.read"
-    },
-    "mcpSetup": {
-      "contactingServer": "Server kontaktieren",
-      "detectingAuthentication": "Authentifizierung erkennen",
-      "stageWaiting": "Warten",
-      "progress": "Einrichtungsfortschritt",
-      "serverStep": "Server",
-      "connectionStep": "Verbindung",
-      "detectedTransport": "Transport: {transport}",
-      "authenticationUndetected": "Wählen Sie die Authentifizierungsmethode auf der nächsten Seite.",
-      "details": "Details",
-      "serverDetails": "Serverdetails",
-      "authentication": "Authentifizierung",
-      "back": "Zurück"
     }
   },
   "admin": {
@@ -1677,8 +1634,7 @@
         "reIndex": {
           "tooltip": {
             "indexing": "Eine Neuindexierung ist nicht möglich, während bereits eine Indexierung läuft",
-            "invalid": "Korrigieren Sie die Konnektorkonfiguration vor der Neuindexierung",
-            "paused": "Setzen Sie den Konnektor vor der Neuindexierung fort"
+            "invalid": "Korrigieren Sie die Konnektorkonfiguration vor der Neuindexierung"
           }
         },
         "toggleStatus": {
@@ -2405,12 +2361,6 @@
         "connectWithTab": {
           "label": "OAuth"
         },
-        "createCredentialButton": {
-          "label": "Neu erstellen"
-        },
-        "credentialModal": {
-          "title": "Anmeldedaten für {source} erstellen"
-        },
         "credentialsLoadFailed": {
           "description": "Anmeldedaten können gerade nicht eingerichtet werden. Laden Sie die Seite neu oder versuchen Sie es später erneut.",
           "title": "Anmeldedaten konnten nicht geladen werden"
@@ -2440,14 +2390,8 @@
         "newAccountButton": {
           "label": "Neues {source}-Konto"
         },
-        "oauthRedirectFailed": {
-          "message": "Wir konnten Sie nicht zur Anmeldung bei {source} weiterleiten. Bitte versuchen Sie es erneut."
-        },
         "oauthStartFailed": {
           "toast": "OAuth kann nicht gestartet werden"
-        },
-        "oauthUrlFailed": {
-          "toast": "Die OAuth-URL konnte nicht abgerufen werden"
         },
         "retryButton": {
           "label": "Erneut versuchen"
@@ -15001,7 +14945,6 @@
       "url": "https://",
       "azure": {
         "endpoint": "https://ihre-ressource.services.ai.azure.com",
-        "imageGenerationsUrl": "https://ihre-ressource.cognitiveservices.azure.com/openai/deployments/bereitstellungsname/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://ihr_ressourcenname.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://ihre_ressourcenregion.tts.speech.microsoft.com/"
       },
@@ -15017,8 +14960,7 @@
         "apiBase": "http://localhost:8000/v1"
       },
       "vertexAi": {
-        "projectId": "mein-vertex-projekt",
-        "location": "global"
+        "projectId": "mein-vertex-projekt"
       }
     },
     "languageSelect": {

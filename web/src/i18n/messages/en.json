@@ -180,35 +180,6 @@
     }
   },
   "actions": {
-    "actionButtons": {
-      "authenticateButton": {
-        "ariaLabel": "Set up authentication for {serverName}",
-        "label": "Set up authentication"
-      },
-      "deleteButton": {
-        "ariaLabel": "Delete {serverName} server",
-        "tooltip": "Delete Server"
-      },
-      "disconnectButton": {
-        "ariaLabel": "Disconnect {serverName} server",
-        "tooltip": "Disconnect Server"
-      },
-      "fetchingTools": {
-        "label": "Fetching tools..."
-      },
-      "manageButton": {
-        "ariaLabel": "Manage {serverName} server",
-        "tooltip": "Manage Server"
-      },
-      "reconnectButton": {
-        "ariaLabel": "Reconnect to {serverName}",
-        "label": "Reconnect"
-      },
-      "viewToolsButton": {
-        "ariaLabel": "View tools for {serverName}",
-        "label": "{count, plural, one {View # tool} other {View # tools}}"
-      }
-    },
     "actionCard": {
       "card": {
         "ariaLabel": "{title} action card"
@@ -396,20 +367,6 @@
     },
     "placeholders": {
       "oauthScope": "https://www.googleapis.com/auth/logging.read"
-    },
-    "mcpSetup": {
-      "contactingServer": "Contacting server",
-      "detectingAuthentication": "Detecting authentication",
-      "stageWaiting": "Waiting",
-      "progress": "Setup progress",
-      "serverStep": "Server",
-      "connectionStep": "Connection",
-      "detectedTransport": "Transport: {transport}",
-      "authenticationUndetected": "Choose the authentication method on the next page.",
-      "details": "Details",
-      "serverDetails": "Server details",
-      "authentication": "Authentication",
-      "back": "Back"
     }
   },
   "admin": {
@@ -1677,8 +1634,7 @@
         "reIndex": {
           "tooltip": {
             "indexing": "Cannot re-index while indexing is already in progress",
-            "invalid": "Fix the connector configuration before re-indexing",
-            "paused": "Resume the connector before re-indexing"
+            "invalid": "Fix the connector configuration before re-indexing"
           }
         },
         "toggleStatus": {
@@ -2405,12 +2361,6 @@
         "connectWithTab": {
           "label": "OAuth"
         },
-        "createCredentialButton": {
-          "label": "Create New"
-        },
-        "credentialModal": {
-          "title": "Create a {source} credential"
-        },
         "credentialsLoadFailed": {
           "description": "Credentials can't be set up right now. Reload the page or try again later.",
           "title": "Couldn't load your credentials"
@@ -2440,14 +2390,8 @@
         "newAccountButton": {
           "label": "New {source} Account"
         },
-        "oauthRedirectFailed": {
-          "message": "We couldn't redirect you to sign in with {source}. Please try again."
-        },
         "oauthStartFailed": {
           "toast": "Unable to start OAuth"
-        },
-        "oauthUrlFailed": {
-          "toast": "Failed to fetch OAuth URL"
         },
         "retryButton": {
           "label": "Retry"
@@ -15001,7 +14945,6 @@
       "url": "https://",
       "azure": {
         "endpoint": "https://your-resource.services.ai.azure.com",
-        "imageGenerationsUrl": "https://your-resource.cognitiveservices.azure.com/openai/deployments/deployment-name/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://your_resource_name.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://your_resource_region.tts.speech.microsoft.com/"
       },
@@ -15017,8 +14960,7 @@
         "apiBase": "http://localhost:8000/v1"
       },
       "vertexAi": {
-        "projectId": "my-vertex-project",
-        "location": "global"
+        "projectId": "my-vertex-project"
       }
     },
     "languageSelect": {

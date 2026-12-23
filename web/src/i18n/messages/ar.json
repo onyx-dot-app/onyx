@@ -180,35 +180,6 @@
     }
   },
   "actions": {
-    "actionButtons": {
-      "authenticateButton": {
-        "ariaLabel": "إعداد المصادقة لـ {serverName}",
-        "label": "إعداد المصادقة"
-      },
-      "deleteButton": {
-        "ariaLabel": "حذف الخادم {serverName}",
-        "tooltip": "حذف الخادم"
-      },
-      "disconnectButton": {
-        "ariaLabel": "قطع الاتصال بالخادم {serverName}",
-        "tooltip": "قطع الاتصال بالخادم"
-      },
-      "fetchingTools": {
-        "label": "جارٍ جلب الأدوات..."
-      },
-      "manageButton": {
-        "ariaLabel": "إدارة الخادم {serverName}",
-        "tooltip": "إدارة الخادم"
-      },
-      "reconnectButton": {
-        "ariaLabel": "إعادة الاتصال بـ {serverName}",
-        "label": "إعادة الاتصال"
-      },
-      "viewToolsButton": {
-        "ariaLabel": "عرض أدوات {serverName}",
-        "label": "{count, plural, one {عرض أداة واحدة} other {عرض # أدوات}}"
-      }
-    },
     "actionCard": {
       "card": {
         "ariaLabel": "بطاقة الإجراء {title}"
@@ -396,20 +367,6 @@
     },
     "placeholders": {
       "oauthScope": "https://www.googleapis.com/auth/logging.read"
-    },
-    "mcpSetup": {
-      "contactingServer": "جارٍ الاتصال بالخادم",
-      "detectingAuthentication": "جارٍ اكتشاف المصادقة",
-      "stageWaiting": "في الانتظار",
-      "progress": "تقدم الإعداد",
-      "serverStep": "الخادم",
-      "connectionStep": "الاتصال",
-      "detectedTransport": "النقل: {transport}",
-      "authenticationUndetected": "اختر طريقة المصادقة في الصفحة التالية.",
-      "details": "التفاصيل",
-      "serverDetails": "تفاصيل الخادم",
-      "authentication": "المصادقة",
-      "back": "رجوع"
     }
   },
   "admin": {
@@ -1677,8 +1634,7 @@
         "reIndex": {
           "tooltip": {
             "indexing": "لا يمكن إعادة الفهرسة أثناء وجود فهرسة قيد التنفيذ",
-            "invalid": "أصلح إعدادات الموصل قبل إعادة الفهرسة",
-            "paused": "استأنف الموصل قبل إعادة الفهرسة"
+            "invalid": "أصلح إعدادات الموصل قبل إعادة الفهرسة"
           }
         },
         "toggleStatus": {
@@ -2405,12 +2361,6 @@
         "connectWithTab": {
           "label": "OAuth"
         },
-        "createCredentialButton": {
-          "label": "إنشاء جديد"
-        },
-        "credentialModal": {
-          "title": "إنشاء بيانات اعتماد {source}"
-        },
         "credentialsLoadFailed": {
           "description": "لا يمكن إعداد بيانات الاعتماد الآن. أعد تحميل الصفحة أو حاول لاحقًا.",
           "title": "تعذّر تحميل بيانات الاعتماد"
@@ -2440,14 +2390,8 @@
         "newAccountButton": {
           "label": "حساب {source} جديد"
         },
-        "oauthRedirectFailed": {
-          "message": "تعذّر تحويلك لتسجيل الدخول عبر {source}. يرجى المحاولة مرة أخرى."
-        },
         "oauthStartFailed": {
           "toast": "تعذّر بدء OAuth"
-        },
-        "oauthUrlFailed": {
-          "toast": "فشل جلب عنوان URL الخاص بـ OAuth"
         },
         "retryButton": {
           "label": "إعادة المحاولة"
@@ -15001,7 +14945,6 @@
       "url": "https://",
       "azure": {
         "endpoint": "https://mawriduk.services.ai.azure.com",
-        "imageGenerationsUrl": "https://mawriduk.cognitiveservices.azure.com/openai/deployments/ism-alnashr/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://ism_almawrid.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://mintaqat_almawrid.tts.speech.microsoft.com/"
       },
@@ -15017,8 +14960,7 @@
         "apiBase": "http://localhost:8000/v1"
       },
       "vertexAi": {
-        "projectId": "mashrue-vertex",
-        "location": "global"
+        "projectId": "mashrue-vertex"
       }
     },
     "languageSelect": {

@@ -180,35 +180,6 @@
     }
   },
   "actions": {
-    "actionButtons": {
-      "authenticateButton": {
-        "ariaLabel": "为 {serverName} 设置身份验证",
-        "label": "设置身份验证"
-      },
-      "deleteButton": {
-        "ariaLabel": "删除 {serverName} 服务器",
-        "tooltip": "删除服务器"
-      },
-      "disconnectButton": {
-        "ariaLabel": "断开 {serverName} 服务器的连接",
-        "tooltip": "断开服务器连接"
-      },
-      "fetchingTools": {
-        "label": "正在获取工具..."
-      },
-      "manageButton": {
-        "ariaLabel": "管理 {serverName} 服务器",
-        "tooltip": "管理服务器"
-      },
-      "reconnectButton": {
-        "ariaLabel": "重新连接到 {serverName}",
-        "label": "重新连接"
-      },
-      "viewToolsButton": {
-        "ariaLabel": "查看 {serverName} 的工具",
-        "label": "{count, plural, one {查看 # 个工具} other {查看 # 个工具}}"
-      }
-    },
     "actionCard": {
       "card": {
         "ariaLabel": "{title} 操作卡片"
@@ -396,20 +367,6 @@
     },
     "placeholders": {
       "oauthScope": "https://www.googleapis.com/auth/logging.read"
-    },
-    "mcpSetup": {
-      "contactingServer": "正在连接服务器",
-      "detectingAuthentication": "正在检测身份验证",
-      "stageWaiting": "等待中",
-      "progress": "设置进度",
-      "serverStep": "服务器",
-      "connectionStep": "连接",
-      "detectedTransport": "传输方式：{transport}",
-      "authenticationUndetected": "在下一页选择身份验证方式。",
-      "details": "详细信息",
-      "serverDetails": "服务器详情",
-      "authentication": "身份验证",
-      "back": "返回"
     }
   },
   "admin": {
@@ -1677,8 +1634,7 @@
         "reIndex": {
           "tooltip": {
             "indexing": "索引正在进行中，无法重新索引",
-            "invalid": "重新索引前请先修复连接器配置",
-            "paused": "重新索引前请先恢复连接器"
+            "invalid": "重新索引前请先修复连接器配置"
           }
         },
         "toggleStatus": {
@@ -2405,12 +2361,6 @@
         "connectWithTab": {
           "label": "OAuth"
         },
-        "createCredentialButton": {
-          "label": "新建"
-        },
-        "credentialModal": {
-          "title": "创建 {source} 凭据"
-        },
         "credentialsLoadFailed": {
           "description": "当前无法设置凭据。请刷新页面或稍后重试。",
           "title": "无法加载你的凭据"
@@ -2440,14 +2390,8 @@
         "newAccountButton": {
           "label": "新建 {source} 账户"
         },
-        "oauthRedirectFailed": {
-          "message": "无法将您重定向到 {source} 登录页面。请重试。"
-        },
         "oauthStartFailed": {
           "toast": "无法启动 OAuth"
-        },
-        "oauthUrlFailed": {
-          "toast": "获取 OAuth URL 失败"
         },
         "retryButton": {
           "label": "重试"
@@ -15001,7 +14945,6 @@
       "url": "https://",
       "azure": {
         "endpoint": "https://ziyuan-ming.services.ai.azure.com",
-        "imageGenerationsUrl": "https://ziyuan-ming.cognitiveservices.azure.com/openai/deployments/bushu-mingcheng/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://ziyuan_mingcheng.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://ziyuan_quyu.tts.speech.microsoft.com/"
       },
@@ -15017,8 +14960,7 @@
         "apiBase": "http://localhost:8000/v1"
       },
       "vertexAi": {
-        "projectId": "wode-vertex-xiangmu",
-        "location": "global"
+        "projectId": "wode-vertex-xiangmu"
       }
     },
     "languageSelect": {
