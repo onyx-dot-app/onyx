@@ -7340,8 +7340,8 @@
             "description": "El flujo de auditoría requiere una licencia Enterprise."
           },
           "logFormat": {
-            "title": "Use registros JSON",
-            "description": "El formato de registro es {logFormat}. Establezca LOG_FORMAT=json para que su recopilador de registros pueda analizar cada registro."
+            "title": "Los registros no están en formato JSON",
+            "description": "El formato de registro es `{logFormat}`. Establezca `LOG_FORMAT=json` para que su recopilador de registros pueda analizar cada registro."
           },
           "noEvents": "Aún no hay eventos",
           "eventSummary": "{count, plural, one {# evento} other {# eventos}} en las últimas 24 horas. Último evento {lastEvent}.",

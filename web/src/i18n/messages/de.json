@@ -7340,8 +7340,8 @@
             "description": "Der Audit-Stream erfordert eine Enterprise-Lizenz."
           },
           "logFormat": {
-            "title": "JSON-Logs verwenden",
-            "description": "Das Log-Format ist {logFormat}. Setzen Sie LOG_FORMAT=json, damit Ihr Log-Shipper jeden Log-Eintrag lesen kann."
+            "title": "Logs sind nicht im JSON-Format",
+            "description": "Das Log-Format ist `{logFormat}`. Setzen Sie `LOG_FORMAT=json`, damit Ihr Log-Shipper jeden Log-Eintrag lesen kann."
           },
           "noEvents": "Noch keine Ereignisse",
           "eventSummary": "{count, plural, one {# Ereignis} other {# Ereignisse}} in den letzten 24 Stunden. Letztes Ereignis {lastEvent}.",

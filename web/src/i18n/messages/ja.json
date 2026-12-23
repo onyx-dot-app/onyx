@@ -7340,8 +7340,8 @@
             "description": "監査ストリームには Enterprise ライセンスが必要です。"
           },
           "logFormat": {
-            "title": "JSON ログを使用する",
-            "description": "ログ形式は {logFormat} です。ログシッパーがすべてのログレコードを解析できるように LOG_FORMAT=json を設定してください。"
+            "title": "ログが JSON 形式ではありません",
+            "description": "ログ形式は `{logFormat}` です。ログシッパーがすべてのログレコードを解析できるように `LOG_FORMAT=json` を設定してください。"
           },
           "noEvents": "まだイベントはありません",
           "eventSummary": "過去 24 時間に {count, plural, one {# 件のイベント} other {# 件のイベント}}。最後のイベントは {lastEvent}。",

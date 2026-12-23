@@ -7340,8 +7340,8 @@
             "description": "O fluxo de auditoria requer uma licença Enterprise."
           },
           "logFormat": {
-            "title": "Use logs em JSON",
-            "description": "O formato de log é {logFormat}. Defina LOG_FORMAT=json para que seu coletor de logs consiga analisar cada registro."
+            "title": "Os logs não estão em formato JSON",
+            "description": "O formato de log é `{logFormat}`. Defina `LOG_FORMAT=json` para que seu coletor de logs consiga analisar cada registro."
           },
           "noEvents": "Nenhum evento ainda",
           "eventSummary": "{count, plural, one {# evento} other {# eventos}} nas últimas 24 horas. Último evento {lastEvent}.",

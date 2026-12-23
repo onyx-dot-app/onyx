@@ -7340,8 +7340,8 @@
             "description": "审计流需要 Enterprise 许可证。"
           },
           "logFormat": {
-            "title": "使用 JSON 日志",
-            "description": "日志格式为 {logFormat}。请设置 LOG_FORMAT=json，以便您的日志采集器能解析每条日志记录。"
+            "title": "日志不是 JSON 格式",
+            "description": "日志格式为 `{logFormat}`。请设置 `LOG_FORMAT=json`，以便您的日志采集器能解析每条日志记录。"
           },
           "noEvents": "暂无事件",
           "eventSummary": "过去 24 小时内有 {count, plural, one {# 个事件} other {# 个事件}}。最后一个事件 {lastEvent}。",

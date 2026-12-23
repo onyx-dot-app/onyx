@@ -7340,8 +7340,8 @@
             "description": "Le flux d'audit nécessite une licence Enterprise."
           },
           "logFormat": {
-            "title": "Utiliser des journaux JSON",
-            "description": "Le format des journaux est {logFormat}. Définissez LOG_FORMAT=json pour que votre collecteur de journaux puisse analyser chaque enregistrement."
+            "title": "Les journaux ne sont pas au format JSON",
+            "description": "Le format des journaux est `{logFormat}`. Définissez `LOG_FORMAT=json` pour que votre collecteur de journaux puisse analyser chaque enregistrement."
           },
           "noEvents": "Aucun événement pour l'instant",
           "eventSummary": "{count, plural, one {# événement} other {# événements}} au cours des dernières 24 heures. Dernier événement {lastEvent}.",

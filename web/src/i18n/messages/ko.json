@@ -7340,8 +7340,8 @@
             "description": "감사 스트림에는 Enterprise 라이선스가 필요합니다."
           },
           "logFormat": {
-            "title": "JSON 로그 사용",
-            "description": "로그 형식이 {logFormat}입니다. 로그 수집기가 모든 로그 레코드를 분석할 수 있도록 LOG_FORMAT=json으로 설정하세요."
+            "title": "로그가 JSON 형식이 아닙니다",
+            "description": "로그 형식이 `{logFormat}`입니다. 로그 수집기가 모든 로그 레코드를 분석할 수 있도록 `LOG_FORMAT=json`으로 설정하세요."
           },
           "noEvents": "아직 이벤트가 없습니다",
           "eventSummary": "지난 24시간 동안 {count, plural, one {이벤트 #개} other {이벤트 #개}}. 마지막 이벤트 {lastEvent}.",

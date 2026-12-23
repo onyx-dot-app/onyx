@@ -7340,8 +7340,8 @@
             "description": "يتطلب تدفق التدقيق ترخيص Enterprise."
           },
           "logFormat": {
-            "title": "استخدم سجلات JSON",
-            "description": "تنسيق السجل هو {logFormat}. اضبط LOG_FORMAT=json حتى يتمكن ناقل السجلات من تحليل كل سجل."
+            "title": "السجلات ليست بتنسيق JSON",
+            "description": "تنسيق السجل هو `{logFormat}`. اضبط `LOG_FORMAT=json` حتى يتمكن ناقل السجلات من تحليل كل سجل."
           },
           "noEvents": "لا توجد أحداث بعد",
           "eventSummary": "{count, plural, one {حدث واحد} other {# أحداث}} خلال آخر 24 ساعة. آخر حدث {lastEvent}.",

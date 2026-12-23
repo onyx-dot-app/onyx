@@ -167,44 +167,54 @@ function AuditStreamStatusCard() {
     );
   }
 
+  const warnings = status
+    ? [
+        !status.enabled && {
+          key: "notEnabled",
+          title: t("status.notEnabled.title"),
+          description: t("status.notEnabled.description"),
+        },
+        status.log_format !== "json" && {
+          key: "logFormat",
+          title: t("status.logFormat.title"),
+          description: markdown(
+            t("status.logFormat.description", {
+              logFormat: status.log_format,
+            })
+          ),
+        },
+      ].filter((warning) => warning !== false)
+    : [];
+
+  // The warnings are siblings of the card, so they sit above it with the
+  // same gap as the cards of the section.
   return (
-    <Card border="solid" rounding={4}>
-      <Section>
-        <Content
-          font="main-ui-action"
-          title={t("status.title")}
-          description={t("status.description")}
+    <>
+      {warnings.map((warning) => (
+        <MessageCard
+          key={warning.key}
+          variant="warning"
+          title={warning.title}
+          description={warning.description}
         />
-        {!status ? (
-          <LineLoader lines={3} width="2/3" />
-        ) : (
-          <>
-            {!status.enabled && (
-              <MessageCard
-                variant="warning"
-                title={t("status.notEnabled.title")}
-                description={t("status.notEnabled.description")}
-              />
-            )}
-            {status.log_format !== "json" && (
-              <MessageCard
-                variant="warning"
-                title={t("status.logFormat.title")}
-                description={t("status.logFormat.description", {
-                  logFormat: status.log_format,
-                })}
-              />
-            )}
-            {status.classes.map((entry) => (
-              <Content
-                key={entry.event_class}
-                title={t(`status.classes.${entry.event_class}`)}
-                description={classSummary(entry)}
-              />
-            ))}
-          </>
-        )}
-      </Section>
-    </Card>
+      ))}
+      <Card border="solid" rounding={4}>
+        <Section>
+          <Content
+            font="main-ui-action"
+            title={t("status.title")}
+            description={t("status.description")}
+          />
+          {!status && <LineLoader lines={3} width="2/3" />}
+          {status?.classes.map((entry) => (
+            <Content
+              key={entry.event_class}
+              title={t(`status.classes.${entry.event_class}`)}
+              description={classSummary(entry)}
+            />
+          ))}
+        </Section>
+      </Card>
+    </>
   );
 }
