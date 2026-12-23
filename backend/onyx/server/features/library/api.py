@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
+from onyx.configs import app_configs
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.library_access import require_owned_item
@@ -47,6 +48,8 @@ from onyx.db.library_views import (
 )
 from onyx.db.models import User
 from onyx.db.utils import SortOrder
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.indexing.chat_artifact_index import (
     apply_searchable_change,
     send_chat_artifact_index_tasks,
@@ -77,7 +80,15 @@ from onyx.server.features.projects.projects_file_utils import (
     categorize_uploaded_files,
 )
 
-router = APIRouter(prefix="/library")
+
+def require_library_enabled() -> None:
+    """NOT_FOUND for every route when the Library is off, the answer for a
+    route that does not exist."""
+    if not app_configs.LIBRARY_ENABLED:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Not found")
+
+
+router = APIRouter(prefix="/library", dependencies=[Depends(require_library_enabled)])
 
 
 @router.get("/drives")

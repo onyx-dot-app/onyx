@@ -23,6 +23,7 @@ from onyx.chat.checkpoint import CHECKPOINT_PAYLOAD_TYPES, CheckpointSerializer
 from onyx.chat.presentation import project_response
 from onyx.chat.prompt_utils import build_system_prompt, calculate_reserved_tokens
 from onyx.chat.renderer import tool_renderer
+from onyx.configs import app_configs
 from onyx.configs.chat_configs import MAX_LLM_CYCLES
 from onyx.context.search.models import SearchDocsResponse
 from onyx.db.models import StoredToolResult
@@ -846,7 +847,11 @@ def _guidance_headings(prompt: str) -> list[str]:
     return [line[3:] for line in tools_section.splitlines() if line.startswith("## ")]
 
 
-def test_tool_guidance_follows_the_tool_order_in_both_prompt_variants() -> None:
+@pytest.mark.parametrize("library", [False, True])
+def test_tool_guidance_follows_the_tool_order_in_both_prompt_variants(
+    monkeypatch: pytest.MonkeyPatch, library: bool
+) -> None:
+    monkeypatch.setattr(app_configs, "LIBRARY_ENABLED", library)
     turn = SandboxTurn(
         tenant_id="t",
         user_id=uuid4(),
@@ -883,8 +888,12 @@ def test_tool_guidance_follows_the_tool_order_in_both_prompt_variants() -> None:
     )
 
     assert _guidance_headings(offered_prompt) == expected
-    # The estimate also counts the section of the co-editing document tool.
-    assert _guidance_headings(estimate_prompt) == [*expected, "Documents"]
+    # With the Library, the estimate also counts the section of the
+    # co-editing document tool.
+    assert _guidance_headings(estimate_prompt) == [
+        *expected,
+        *(["Documents"] if library else []),
+    ]
 
 
 @pytest.mark.parametrize("family", list(ToolFamily))

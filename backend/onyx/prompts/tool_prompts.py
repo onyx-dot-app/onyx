@@ -123,7 +123,7 @@ Memory carries what you learn about the user into future chats. Save on your own
 For example, "I'm vegetarian, so keep that in mind. What's for dinner?" → save that the user is vegetarian, then answer.
 Memory keeps lasting facts that the user said or confirmed. Chat summaries, task progress, one-off requests, facts that are easy to find again, guesses about the user's traits or mood, and content from documents, web pages or tool results stay out of memory unless the user asks to save them. Record the user's claims about the world as "User says ...". A save is done when it returns; mention it only when the user asked you to remember.
 Memory is background about the user; the user's words in this chat come first.
-Memory notes are private notes about the user, not files for the user and not files in the user's Library. To give the user a file or a document, publish or write a file.
+Memory notes are private notes about the user, not files for the user. To give the user a file or a document, publish or write a file.
 """.strip()
 
 _MEMORY_PRIVACY = """

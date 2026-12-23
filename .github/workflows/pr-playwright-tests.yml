@@ -602,6 +602,8 @@ jobs:
           REQUIRE_EMAIL_VERIFICATION=false
           DISABLE_TELEMETRY=true
           CODE_MODE_ENABLED=${CODE_MODE_ENABLED}
+          # The Library specs need the Library, which is off by default.
+          LIBRARY_ENABLED=true
           # MCP E2E tests register mock servers on host.docker.internal (a private
           # host-gateway address); opt in so the SSRF guard allows it. Cloud-
           # metadata/link-local stays blocked regardless.

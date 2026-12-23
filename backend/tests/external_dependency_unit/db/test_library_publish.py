@@ -2,7 +2,7 @@
 chat until a save to the Library, and a delete deletes a file for good."""
 
 from collections.abc import Generator
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -11,6 +11,7 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from onyx.agents.tools import ToolInvocation
+from onyx.configs import app_configs
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db import library_files
 from onyx.db.chat import delete_chat_artifact_files, save_chat_artifact
@@ -20,6 +21,7 @@ from onyx.db.library_delete import purge_items
 from onyx.db.library_files import save_chat_file_to_library
 from onyx.db.library_folders import create_folder
 from onyx.db.library_names import effective_file_name
+from onyx.db.library_placement import chat_file_at_path
 from onyx.db.library_roots import get_or_create_my_files_root, my_files_root_id
 from onyx.db.library_types import ItemKind, LibraryItemRef
 from onyx.db.models import (
@@ -33,7 +35,7 @@ from onyx.indexing import chat_artifact_index
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
-from onyx.server.features.sandbox.models import HarnessSandboxRef
+from onyx.server.features.sandbox.models import HarnessSandboxRef, session_workspace
 from onyx.tools.models import ToolCallException
 from onyx.tools.tool_implementations.sandbox import artifact_operations
 from onyx.tools.tool_implementations.sandbox.models import (
@@ -41,9 +43,12 @@ from onyx.tools.tool_implementations.sandbox.models import (
     ArtifactFileReference,
     LibraryListArguments,
     ManageResults,
+    PublishedFiles,
 )
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
+    LibraryCreateLibraryFileTool,
     LibraryManageLibraryTool,
+    LibraryReplaceLibraryFileTool,
     SandboxTool,
 )
 from onyx.tools.tool_implementations.sandbox.shapes import SHELL_SHAPES
@@ -178,6 +183,78 @@ def _save_to_library(
         LibraryManageLibraryTool(_turn(owner, chat)), {"operations": [operation]}
     )
     return ManageResults.model_validate_json(result.content)
+
+
+def test_a_chat_file_stays_in_its_chat_until_the_user_saves_it(
+    db_session: Session, owner: User, chat: ChatSession
+) -> None:
+    """A publish with no Library makes a chat file. When the Library is on,
+    a save moves it there."""
+    root = get_or_create_my_files_root(db_session, owner.id)
+    folder = create_folder(
+        db_session, parent=root, name=f"Plans {uuid4().hex[:6]}", actor_id=owner.id
+    )
+    db_session.commit()
+    other_chat = _other_chat(db_session, owner)
+
+    with patch.object(app_configs, "LIBRARY_ENABLED", False):
+        for content in (b"v1", b"v2"):
+            _run(
+                LibraryCreateLibraryFileTool(_turn(owner, chat, content)),
+                {"file": "notes.md"},
+            )
+
+    path = f"{session_workspace(chat.id)}/notes.md"
+    artifact_id = chat_file_at_path(db_session, chat_session_id=chat.id, path=path)
+    assert artifact_id is not None
+    # A second publish of the path adds a version to the same file.
+    assert (
+        db_session.scalar(
+            select(func.max(ChatArtifactVersion.version)).where(
+                ChatArtifactVersion.artifact_id == artifact_id
+            )
+        )
+        == 2
+    )
+    db_session.expire_all()
+    artifact = db_session.get(ChatArtifact, artifact_id)
+    assert artifact is not None
+    # A chat file: no folder, no search document.
+    assert (artifact.folder_id, artifact.root_id) == (None, None)
+    assert artifact.index_status == ChatArtifactIndexStatus.REMOVED
+    assert (artifact.user_id, artifact.chat_session_id) == (owner.id, chat.id)
+    assert _listed(owner, chat).get(artifact_id) is False
+    assert artifact_id not in _listed(owner, other_chat)
+
+    [saved] = _save_to_library(owner, chat, artifact_id, folder.id).results
+    assert (saved.ok, saved.operation, saved.note) == (True, "save_to_library", None)
+
+    db_session.expire_all()
+    artifact = db_session.get(ChatArtifact, artifact_id)
+    assert artifact is not None
+    assert (artifact.folder_id, artifact.root_id) == (folder.id, root.id)
+    assert artifact.ancestor_ids == [root.id, folder.id]
+    assert artifact.name == "notes.md"
+    assert artifact.index_status == ChatArtifactIndexStatus.PENDING
+    # The same file, with its versions, now reaches every chat of the user,
+    # and its copy in the chat still bases a replace.
+    assert _listed(owner, chat).get(artifact_id) is True
+    assert _listed(owner, other_chat).get(artifact_id) is True
+    replaced = _run(
+        LibraryReplaceLibraryFileTool(_turn(owner, chat, b"v3")),
+        {"library_file_id": str(artifact_id), "file": "notes.md"},
+    )
+    assert isinstance(replaced.details, PublishedFiles)
+    [third] = replaced.details.files
+    assert (third.artifact_id, third.version) == (artifact_id, 3)
+
+    # A second save changes nothing.
+    [again] = _save_to_library(owner, chat, artifact_id).results
+    assert again.ok
+    assert again.note == "The file was in the user's Library already; nothing changed."
+    db_session.expire_all()
+    kept = db_session.get(ChatArtifact, artifact_id)
+    assert kept is not None and kept.folder_id == folder.id
 
 
 def test_another_chat_cannot_save_a_chat_file(

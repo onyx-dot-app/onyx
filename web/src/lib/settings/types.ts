@@ -109,6 +109,9 @@ export interface Settings {
 
   vector_db_enabled?: boolean;
 
+  // LIBRARY_ENABLED env var: off hides every Library surface.
+  library_enabled?: boolean;
+
   // HIDE_ONYX_BRANDING env var, honored only on the Enterprise tier.
   hide_onyx_branding?: boolean;
 

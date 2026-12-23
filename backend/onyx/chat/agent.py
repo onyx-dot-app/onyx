@@ -54,6 +54,7 @@ from onyx.chat.tool_results import (
     tool_result_parts,
     tool_result_sources,
 )
+from onyx.configs import app_configs
 from onyx.configs.chat_configs import (
     CODE_MODE_ENABLED,
     MAX_LLM_CYCLES,
@@ -382,7 +383,9 @@ class ChatFeature(AgentFeature):
         )
         # Without sandbox tools, the prompt says that no Library file can be
         # saved, unless the turn has the document tools.
-        self.library_without_sandbox = self.sandbox_turn is None
+        self.library_without_sandbox = (
+            self.sandbox_turn is None and app_configs.LIBRARY_ENABLED
+        )
         # The plugin hooks of a new root's turn (chat/plugin_hook_events.py),
         # for its Stop hooks. None for subagents and restored roots.
         self.plugin_hooks: TurnPluginHooks | None = None
