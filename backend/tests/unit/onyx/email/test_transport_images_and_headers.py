@@ -123,8 +123,26 @@ def test_a_cc_on_a_different_domain_is_kept(smtp: MagicMock) -> None:
 
     assert smtp.send_message.call_args.kwargs["to_addrs"] == [
         "bob@fass.de",
-        "bob@faß.de",
+        "bob@xn--fa-hia.de",
     ]
+
+
+def test_smtp_sends_non_ascii_domains_in_punycode(smtp: MagicMock) -> None:
+    """A server without SMTPUTF8 refuses the whole email for one non-ASCII
+    address, so the envelope and the headers use Punycode."""
+    transport.send_email(
+        "user@bücher.de", "s", "<p>x</p>", "x", "from@example.com", cc=["bob@faß.de"]
+    )
+
+    message = _message(smtp)
+    assert smtp.send_message.call_args.kwargs["to_addrs"] == [
+        "user@xn--bcher-kva.de",
+        "bob@xn--fa-hia.de",
+    ]
+    assert (message["To"], message["Cc"]) == (
+        "user@xn--bcher-kva.de",
+        "bob@xn--fa-hia.de",
+    )
 
 
 def test_a_cc_address_is_not_archived_twice(

@@ -263,12 +263,43 @@ def _mime_attachment(file: EmailAttachment) -> MIMEBase:
     return part
 
 
+def _ascii_address(address: str) -> str:
+    """The address with a non-ASCII domain in Punycode, which SES needs and an
+    SMTP server without SMTPUTF8 needs. The stored address keeps its Unicode
+    form. email_validator uses IDNA2008, as for the stored address; the
+    IDNA2003 stdlib codec maps a domain such as faß.de to fass.de."""
+    name, addr = parseaddr(address)
+    if addr.isascii():
+        return address
+    try:
+        ascii_addr = validate_email(addr, check_deliverability=False).ascii_email
+    except EmailNotValidError:
+        return address
+    if ascii_addr is None:
+        return address
+    return formataddr((name, ascii_addr)) if name else ascii_addr
+
+
+def _with_ascii_domains(email: OutgoingEmail) -> OutgoingEmail:
+    """Every address in Punycode, for the envelope and the headers alike."""
+    return email.model_copy(
+        update={
+            "recipient": _ascii_address(email.recipient),
+            "cc": tuple(_ascii_address(address) for address in email.cc),
+            "bcc": tuple(_ascii_address(address) for address in email.bcc),
+            "mail_from": _ascii_address(email.mail_from),
+            "reply_to": _ascii_address(email.reply_to) if email.reply_to else None,
+        }
+    )
+
+
 def send_with_smtp(email: OutgoingEmail) -> None:
     """Fails only when the server refuses the recipient's own address. A
     refused Cc or archive copy is a warning; SendGrid and SES instead refuse
     the whole email."""
     if not email.mail_from:
         raise ValueError("EMAIL_FROM must be set when SMTP_USER is not provided")
+    email = _with_ascii_domains(email)
     msg = _build_mime_message(email)
 
     refused: dict[str, tuple[int, bytes]] | None = None
@@ -315,36 +346,12 @@ def _get_ses_client() -> Any:
         return _ses_client
 
 
-def _to_ses_address(address: str) -> str:
-    """SES needs Punycode for a non-ASCII domain. The stored address keeps
-    its Unicode form. email_validator uses IDNA2008, as for the stored address;
-    the IDNA2003 stdlib codec maps a domain such as faß.de to fass.de."""
-    name, addr = parseaddr(address)
-    if addr.isascii():
-        return address
-    try:
-        ascii_addr = validate_email(addr, check_deliverability=False).ascii_email
-    except EmailNotValidError:
-        return address
-    if ascii_addr is None:
-        return address
-    return formataddr((name, ascii_addr)) if name else ascii_addr
-
-
 def send_with_ses(email: OutgoingEmail) -> None:
     """Send through Amazon SES. Credentials come from the default AWS chain.
     A raw MIME message keeps the inline images and the attached files."""
     if not email.mail_from:
         raise ValueError("EMAIL_FROM must be set to send email through SES")
-    email = email.model_copy(
-        update={
-            "recipient": _to_ses_address(email.recipient),
-            "cc": tuple(_to_ses_address(address) for address in email.cc),
-            "bcc": tuple(_to_ses_address(address) for address in email.bcc),
-            "mail_from": _to_ses_address(email.mail_from),
-            "reply_to": _to_ses_address(email.reply_to) if email.reply_to else None,
-        }
-    )
+    email = _with_ascii_domains(email)
     destination: dict[str, Any] = {"ToAddresses": [email.recipient]}
     if email.cc:
         destination["CcAddresses"] = list(email.cc)
