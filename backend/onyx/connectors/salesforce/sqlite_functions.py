@@ -12,7 +12,6 @@ from onyx.connectors.salesforce.utils import (
     ACCOUNT_OBJECT_TYPE,
     ID_FIELD,
     NAME_FIELD,
-    USER_OBJECT_TYPE,
     SalesforceObject,
     remove_sqlite_db_files,
     validate_salesforce_id,
@@ -173,14 +172,6 @@ class OnyxSalesforceSQLite:
                 ) WITHOUT ROWID
             """)
 
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS user_email_map (
-                    email TEXT PRIMARY KEY,
-                    user_id TEXT,  -- Nullable to allow for users without IDs
-                    FOREIGN KEY (user_id) REFERENCES salesforce_objects(id)
-                ) WITHOUT ROWID
-            """)
-
             # Create indexes if they don't exist (SQLite ignores IF NOT EXISTS for indexes)
             def create_index_if_not_exists(
                 index_name: str, create_statement: str
@@ -239,24 +230,8 @@ class OnyxSalesforceSQLite:
             # cursor.execute("ANALYZE relationships")
             # cursor.execute("ANALYZE salesforce_objects")
             # cursor.execute("ANALYZE relationship_types")
-            # cursor.execute("ANALYZE user_email_map")
             # elapsed = time.monotonic() - start
             # logger.info(f"init_db - analyze: elapsed={elapsed:.2f}")
-            # If database already existed but user_email_map needs to be populated
-            start = time.monotonic()
-            cursor.execute("SELECT COUNT(*) FROM user_email_map")
-            elapsed = time.monotonic() - start
-            logger.info(
-                "init_db - count user_email_map: elapsed=%s", format(elapsed, ".2f")
-            )
-
-            start = time.monotonic()
-            if cursor.fetchone()[0] == 0:
-                OnyxSalesforceSQLite._update_user_email_map(cursor)
-            elapsed = time.monotonic() - start
-            logger.info(
-                "init_db - update_user_email_map: elapsed=%s", format(elapsed, ".2f")
-            )
 
     def log_stats(self) -> None:
         if self._conn is None:
@@ -525,9 +500,6 @@ class OnyxSalesforceSQLite:
                         self._conn.commit()
                         uncommitted_rows = 0
 
-            if object_type == USER_OBJECT_TYPE:
-                OnyxSalesforceSQLite._update_user_email_map(cursor)
-
         return updated_ids
 
     def get_child_ids(self, parent_id: str) -> set[str]:
@@ -685,20 +657,6 @@ class OnyxSalesforceSQLite:
                 parent_ids,
             )
             raise
-
-    @staticmethod
-    def _update_user_email_map(cursor: sqlite3.Cursor) -> None:
-        """Update the user_email_map table with current User objects.
-        Called internally by update_sf_db_with_csv when User objects are updated.
-        """
-
-        cursor.execute("""
-            INSERT OR REPLACE INTO user_email_map (email, user_id)
-            SELECT json_extract(data, '$.Email'), id
-            FROM salesforce_objects
-            WHERE object_type = 'User'
-            AND json_extract(data, '$.Email') IS NOT NULL
-            """)
 
     def make_basic_expert_info_from_record(
         self,
