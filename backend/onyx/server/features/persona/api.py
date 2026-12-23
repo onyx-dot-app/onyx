@@ -654,9 +654,14 @@ def patch_persona_fields(
     """Change only the fields that the request sends, in one transaction. The
     agent page's edit mode saves this way, so a save never writes back a field
     that the editor cannot read."""
-    # The stored values fill the unsent fields, so they are read under the
-    # lock that the save holds; a save in between cannot be written back over.
+    # Only an editor takes the lock. The stored values fill the unsent
+    # fields, so they are read again under the lock that the save holds; a
+    # save in between cannot be written back over.
+    persona = fetch_persona_by_id_for_user(
+        db_session=db_session, persona_id=persona_id, user=user, get_editable=True
+    )
     lock_persona_for_save__no_commit(persona_id, db_session)
+    db_session.expire(persona)
     persona = fetch_persona_by_id_for_user(
         db_session=db_session, persona_id=persona_id, user=user, get_editable=True
     )
