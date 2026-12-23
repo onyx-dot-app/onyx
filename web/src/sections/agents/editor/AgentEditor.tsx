@@ -27,7 +27,6 @@ import {
 export interface AgentDraft {
   /** The tabs whose values differ from the stored agent. */
   changed: Set<AgentEditableTab>;
-  dirty: boolean;
   saving: boolean;
   /** Files still upload; Save waits for them. */
   uploading: boolean;
@@ -192,7 +191,6 @@ function AgentDraftState({
       <FormWarningsEffect />
       {children({
         changed: changedTabs(values, initial),
-        dirty,
         saving,
         uploading,
         save: () => void save(),

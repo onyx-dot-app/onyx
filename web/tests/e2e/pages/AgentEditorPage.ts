@@ -107,14 +107,6 @@ export class AgentEditorPage {
     await expect(this.tab(tab)).toHaveAttribute("aria-selected", "true");
   }
 
-  /** Opens edit mode on the tab on show, with the header's Edit button. */
-  async startEditing(tab: AgentEditorTab): Promise<void> {
-    await this.page
-      .getByRole("button", { name: "Edit agent", exact: true })
-      .click();
-    await this.expectEditing(tab);
-  }
-
   /** The dialog that asks before unsaved changes go. */
   get unsavedDialog(): Locator {
     return this.page.getByRole("dialog");
