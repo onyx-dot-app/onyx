@@ -1129,9 +1129,12 @@ integrations/chat_tools.py:build_integration_chat_tools   once per model respons
                                    integration_action_id)
   Auto (an Ask in a chat in the Auto approval mode) -> the same scope with
     auto=True and the action's read_only hint; with no AUTO_APPROVAL model,
-    Auto acts as Ask
+    Auto acts as Ask; a call that a PreToolUse hook asks about (ask_reason)
+    never goes to the model
 built-in tool: tool.approval = ToolApprovalScope(builtin_action="onyx:<operation>"), set
-  where the tool is built; no policy covers it
+  where the tool is built; no policy covers it. The sandbox browser's site
+  scope is auto in an Auto chat; when the model answers, current_auto_policy
+  reads the chat's saved mode again, so a switch to Manual makes the call ask
   Tool.bind -> AgentTool.approval_tool (Tool.approval_tool, read per call)
 PreToolUse plugin hooks first (tools/plugin_hooks.py, set on the tool by
   chat/execution.py:_attach_plugin_hooks): AgentTool.prepare_arguments applies
@@ -1155,15 +1158,16 @@ agents/tool_execution.py:ToolBatch.decide_call   (direct calls, and program call
         details builtin_action replaces the scope's built-in key for this
         call, so its session grant covers only that key (the browser site
         approvals)
-     -> scope.auto: chat/auto_approval.py:decide_auto_approval, inline on the
+     -> scope.auto and no hook ask_reason: chat/auto_approval.py:decide_auto_approval, inline on the
         run's thread with no database session (LLMFlow.AUTO_APPROVAL; a
         decision model's DecisionClient answers one predicate, safe at a
         probability >= 0.9, with no reason; no model, an error, a timeout or a
         refusal -> requires_input)
         safe -> chat/tool_approvals.py:record_auto_approval   APPROVED row,
           decided_via AUTO_MODEL, decision_reason (current_auto_policy, as
-          an admin can change the action while the model decides: Blocked now
-          -> disabled result; Ask now -> as requires_input)
+          an admin can change the action, or the user the chat's mode for a
+          built-in action, while the model decides: Blocked now -> disabled
+          result; Ask now -> as requires_input)
           -> ToolProgress(ToolAutoApproval) -> decide_call publishes
           it on the call's card (tool_approval_request + tool_approval_resolved
           "approved", auto_approved, reason) and the call runs

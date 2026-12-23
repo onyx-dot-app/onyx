@@ -91,9 +91,13 @@ def test_every_browser_tool_has_a_strict_definition_and_browser_open_guides_use(
 ):
     turn = _mock_turn(ToolFamily.OPENAI)
     for tool in BROWSER_TOOLS:
-        definition = tool(SandboxBrowser(turn, asks_sites=False)).tool_definition()
+        definition = tool(
+            SandboxBrowser(turn, asks_sites=False, auto=False)
+        ).tool_definition()
         assert definition.name == tool.NAME
-    description = BrowserOpenTool(SandboxBrowser(turn, asks_sites=False)).description
+    description = BrowserOpenTool(
+        SandboxBrowser(turn, asks_sites=False, auto=False)
+    ).description
     assert "take control" in description
     assert "`new_tab` true" in description
     assert "sign in" in description
@@ -105,7 +109,7 @@ def test_act_uploads_copies_that_the_daemon_staged_from_session_paths() -> None:
     the instance that serves it: a copy is only on the VM that made it."""
     turn, sandbox = _turn({"tab": {"id": "t1"}})
     ref = turn.start_call.return_value
-    result = BrowserActTool(SandboxBrowser(turn, asks_sites=False))._run(
+    result = BrowserActTool(SandboxBrowser(turn, asks_sites=False, auto=False))._run(
         _invocation(
             {
                 "action": "upload",
@@ -131,7 +135,7 @@ def test_act_uploads_copies_that_the_daemon_staged_from_session_paths() -> None:
 
 def test_an_upload_of_no_files_clears_the_input_without_staging() -> None:
     turn, sandbox = _turn({"tab": {"id": "t1"}})
-    BrowserActTool(SandboxBrowser(turn, asks_sites=False))._run(
+    BrowserActTool(SandboxBrowser(turn, asks_sites=False, auto=False))._run(
         _invocation(
             {
                 "action": "upload",
@@ -154,7 +158,7 @@ def test_an_upload_of_no_files_clears_the_input_without_staging() -> None:
 def test_a_timeout_out_of_range_is_a_tool_error(timeout_ms: int) -> None:
     turn, sandbox = _turn({})
     with pytest.raises(ToolCallException) as refused:
-        BrowserWaitForTool(SandboxBrowser(turn, asks_sites=False))._run(
+        BrowserWaitForTool(SandboxBrowser(turn, asks_sites=False, auto=False))._run(
             _invocation({"text": "Done", "timeout_ms": timeout_ms}), MagicMock()
         )
     assert "timeout_ms" in refused.value.llm_facing_message
@@ -163,7 +167,7 @@ def test_a_timeout_out_of_range_is_a_tool_error(timeout_ms: int) -> None:
 
 def test_open_and_snapshot_map_their_arguments() -> None:
     turn, sandbox = _turn({"tab": {"id": "t2"}})
-    BrowserOpenTool(SandboxBrowser(turn, asks_sites=False))._run(
+    BrowserOpenTool(SandboxBrowser(turn, asks_sites=False, auto=False))._run(
         _invocation({"url": "example.com", "new_tab": True}), MagicMock()
     )
     assert sandbox.browser_call.call_args.args[1:] == (
@@ -172,9 +176,9 @@ def test_open_and_snapshot_map_their_arguments() -> None:
     )
 
     turn, sandbox = _turn({"tab": {"id": "t2"}, "text": "Title: Example\n- link"})
-    result = BrowserSnapshotTool(SandboxBrowser(turn, asks_sites=False))._run(
-        _invocation({}), MagicMock()
-    )
+    result = BrowserSnapshotTool(
+        SandboxBrowser(turn, asks_sites=False, auto=False)
+    )._run(_invocation({}), MagicMock())
     assert result.content == '{"tab":{"id":"t2"}}\nTitle: Example\n- link'
 
 
@@ -182,9 +186,9 @@ def test_a_screenshot_goes_to_the_chat_folder_through_the_daemon() -> None:
     turn, sandbox = _turn(
         {"tab": {"id": "t2"}, "text": "Title: Example", "screenshot": "iVBORw0K"}
     )
-    result = BrowserSnapshotTool(SandboxBrowser(turn, asks_sites=False))._run(
-        _invocation({"screenshot_path": "shots/page.png"}), MagicMock()
-    )
+    result = BrowserSnapshotTool(
+        SandboxBrowser(turn, asks_sites=False, auto=False)
+    )._run(_invocation({"screenshot_path": "shots/page.png"}), MagicMock())
     assert sandbox.browser_call.call_args.args[1:] == (
         "snapshot",
         {"screenshot": True, "anySite": True},
@@ -199,7 +203,7 @@ def test_a_screenshot_goes_to_the_chat_folder_through_the_daemon() -> None:
 
     turn, sandbox = _turn({"tab": {"id": "t2"}, "text": "Title: Example"})
     with pytest.raises(ToolCallException):
-        BrowserSnapshotTool(SandboxBrowser(turn, asks_sites=False))._run(
+        BrowserSnapshotTool(SandboxBrowser(turn, asks_sites=False, auto=False))._run(
             _invocation({"screenshot_path": "page.png"}), MagicMock()
         )
     sandbox.write_file.assert_not_called()
@@ -207,7 +211,7 @@ def test_a_screenshot_goes_to_the_chat_folder_through_the_daemon() -> None:
     # A bad path takes no snapshot, which would replace the tab's refs.
     turn, sandbox = _turn({"tab": {"id": "t2"}, "text": "Title: Example"})
     with pytest.raises(ToolCallException):
-        BrowserSnapshotTool(SandboxBrowser(turn, asks_sites=False))._run(
+        BrowserSnapshotTool(SandboxBrowser(turn, asks_sites=False, auto=False))._run(
             _invocation({"screenshot_path": "../out.png"}), MagicMock()
         )
     sandbox.browser_call.assert_not_called()
@@ -215,7 +219,9 @@ def test_a_screenshot_goes_to_the_chat_folder_through_the_daemon() -> None:
 
 def test_evaluate_keeps_its_description_from_the_service() -> None:
     turn, sandbox = _turn({"tab": {"id": "t2"}, "value": 3})
-    result = BrowserEvaluateTool(SandboxBrowser(turn, asks_sites=False))._run(
+    result = BrowserEvaluateTool(
+        SandboxBrowser(turn, asks_sites=False, auto=False)
+    )._run(
         _invocation({"description": "Count the links", "expression": "links()"}),
         MagicMock(),
     )
@@ -227,7 +233,7 @@ def test_evaluate_keeps_its_description_from_the_service() -> None:
 
     turn, sandbox = _turn({})
     with pytest.raises(ToolCallException) as refused:
-        BrowserEvaluateTool(SandboxBrowser(turn, asks_sites=False))._run(
+        BrowserEvaluateTool(SandboxBrowser(turn, asks_sites=False, auto=False))._run(
             _invocation({"expression": "links()"}), MagicMock()
         )
     assert "description" in refused.value.llm_facing_message
@@ -237,18 +243,18 @@ def test_evaluate_keeps_its_description_from_the_service() -> None:
 def test_a_cut_result_keeps_its_full_text_for_the_sandbox_spill() -> None:
     text = "x" * BROWSER_RESULT_MAX_CHARS
     turn, _ = _turn({"tab": {"id": "t2"}, "text": text})
-    result = BrowserSnapshotTool(SandboxBrowser(turn, asks_sites=False))._run(
-        _invocation({}), MagicMock()
-    )
+    result = BrowserSnapshotTool(
+        SandboxBrowser(turn, asks_sites=False, auto=False)
+    )._run(_invocation({}), MagicMock())
     full = '{"tab":{"id":"t2"}}\n' + text
     assert result.full_value == full
     assert result.content.startswith(full[:BROWSER_RESULT_MAX_CHARS])
     assert result.content != full
 
     turn, _ = _turn({"tab": {"id": "t2"}, "text": "short"})
-    result = BrowserSnapshotTool(SandboxBrowser(turn, asks_sites=False))._run(
-        _invocation({}), MagicMock()
-    )
+    result = BrowserSnapshotTool(
+        SandboxBrowser(turn, asks_sites=False, auto=False)
+    )._run(_invocation({}), MagicMock())
     assert result.full_value is None
 
 
@@ -256,18 +262,18 @@ def test_a_refused_call_and_bad_arguments_become_tool_errors() -> None:
     message = "A human controls this tab. Open a new tab."
     turn, _ = _turn(HarnessSandboxError(message))
     with pytest.raises(ToolCallException) as raised:
-        BrowserActTool(SandboxBrowser(turn, asks_sites=False))._run(
+        BrowserActTool(SandboxBrowser(turn, asks_sites=False, auto=False))._run(
             _invocation({"action": "click", "ref": "e1_1"}), MagicMock()
         )
     assert raised.value.llm_facing_message == message
 
     turn, sandbox = _turn({})
     with pytest.raises(ToolCallException):
-        BrowserNavigateTool(SandboxBrowser(turn, asks_sites=False))._run(
+        BrowserNavigateTool(SandboxBrowser(turn, asks_sites=False, auto=False))._run(
             _invocation({"url": "a.com", "history": "back"}), MagicMock()
         )
     with pytest.raises(ToolCallException):
-        BrowserActTool(SandboxBrowser(turn, asks_sites=False))._run(
+        BrowserActTool(SandboxBrowser(turn, asks_sites=False, auto=False))._run(
             _invocation({"action": "upload", "paths": ["../escape.txt"]}), MagicMock()
         )
     sandbox.browser_call.assert_not_called()
@@ -295,7 +301,7 @@ def test_invalid_switch_opens_no_card(browser: str, reason: str, error: str) -> 
 @pytest.mark.parametrize("target", list(BrowserTarget))
 def test_status_names_the_active_browser(target: BrowserTarget) -> None:
     turn, _ = _turn({"tabs": []})
-    backend = SandboxBrowser(turn, asks_sites=False)
+    backend = SandboxBrowser(turn, asks_sites=False, auto=False)
     backend.target = target
     result = BrowserStatusTool(backend)._run(_invocation({}), ToolContext())
     assert json.loads(result.content) == {"browser": target.value, "tabs": []}
@@ -326,7 +332,20 @@ class _FakeService:
         self.calls.append((method, params))
         if method == "site":
             url = params.get("url", self.back_url if "history" in params else self.url)
-            return {"signedIn": self.signed_in, "origin": _origin(str(url))}
+            site: dict[str, JsonValue] = {
+                "signedIn": self.signed_in,
+                "origin": _origin(str(url)),
+            }
+            if self.signed_in:
+                site["page"] = {"url": self.url, "title": "Inbox"}
+                site["target"] = (
+                    f'- button "{params["ref"]}"' if "ref" in params else None
+                )
+                if "targetRef" in params:
+                    site["dropTarget"] = f'- button "{params["targetRef"]}"'
+                if "ref" in params:
+                    site["binding"] = f"binding-{len(self.calls)}"
+            return site
         if method == "open":
             self.url = str(params["url"])
         origins = params.get("origins")
@@ -367,7 +386,7 @@ def test_the_sandbox_browser_asks_per_site_only_after_a_takeover(
     cache = _FakeCache()
     monkeypatch.setattr(browser_tools, "granted_sites", lambda *_args: set(granted))
     monkeypatch.setattr(browser_tools, "get_cache_backend", lambda **_kw: cache)
-    browser = SandboxBrowser(turn, asks_sites=True)
+    browser = SandboxBrowser(turn, asks_sites=True, auto=False)
     snapshot = BrowserSnapshotTool(browser)
     act = BrowserActTool(browser)
     click: dict[str, JsonValue] = {"action": "click", "ref": "e1"}
@@ -384,7 +403,7 @@ def test_the_sandbox_browser_asks_per_site_only_after_a_takeover(
         act._run(_invocation(click), MagicMock())
 
     # A turn that does not ask runs any site, also after a takeover.
-    BrowserActTool(SandboxBrowser(turn, asks_sites=False))._run(
+    BrowserActTool(SandboxBrowser(turn, asks_sites=False, auto=False))._run(
         _invocation(click), MagicMock()
     )
     assert service.calls[-1][1]["anySite"] is True
@@ -395,7 +414,12 @@ def test_the_sandbox_browser_asks_per_site_only_after_a_takeover(
     assert card is not None
     assert card.builtin_action == "onyx:browser.site:https://mail.example"
     assert card.display_name == "Sandbox browser actions on mail.example"
-    assert card.payload == {"site": "https://mail.example"}
+    # The card and the Auto Approve Model see the page and the element.
+    assert card.payload == {
+        "site": "https://mail.example",
+        "page": {"url": "https://mail.example/inbox", "title": "Inbox"},
+        "target": '- button "e1"',
+    }
 
     docs = BrowserOpenTool(browser).approval_details(
         {"url": "https://docs.example/a"}, run_id="run", call_id="call"
@@ -446,25 +470,31 @@ def test_a_site_check_belongs_to_one_tool_call(
     cache = _FakeCache()
     monkeypatch.setattr(browser_tools, "granted_sites", lambda *_args: set())
     monkeypatch.setattr(browser_tools, "get_cache_backend", lambda **_kw: cache)
-    act = BrowserActTool(SandboxBrowser(turn, asks_sites=True))
+    act = BrowserActTool(SandboxBrowser(turn, asks_sites=True, auto=False))
     click: dict[str, JsonValue] = {"action": "click", "ref": "e1"}
 
     mail = act.approval_details(click, run_id="1", call_id="call")
     assert mail is not None
-    assert mail.payload == {"site": "https://mail.example"}
+    assert mail.payload is not None and mail.payload["site"] == "https://mail.example"
     # The tab moves, and the other run's card asks about the new site. The
     # user does not approve that card.
     service.url = "https://bank.example/home"
     bank = act.approval_details(click, run_id="2", call_id="call")
     assert bank is not None
-    assert bank.payload == {"site": "https://bank.example"}
+    assert bank.payload is not None and bank.payload["site"] == "https://bank.example"
 
     # The user approves the first card: that call may use mail.example only.
     with pytest.raises(ToolCallException):
         act._run(_invocation(click, run_id="1"), MagicMock())
+    # It also acts only on the element that its check found.
     assert service.calls[-1] == (
         "act",
-        {**click, "timeoutMs": 15_000, "origins": ["https://mail.example"]},
+        {
+            **click,
+            "timeoutMs": 15_000,
+            "origins": ["https://mail.example"],
+            "binding": "binding-1",
+        },
     )
 
     # A call that no check recorded sends nothing to the browser.
@@ -500,7 +530,7 @@ def test_a_failed_site_check_gives_the_call_the_sandbox_error(
     cache = _FakeCache()
     monkeypatch.setattr(browser_tools, "granted_sites", lambda *_args: set())
     monkeypatch.setattr(browser_tools, "get_cache_backend", lambda **_kw: cache)
-    snapshot = BrowserSnapshotTool(SandboxBrowser(turn, asks_sites=True))
+    snapshot = BrowserSnapshotTool(SandboxBrowser(turn, asks_sites=True, auto=False))
 
     assert snapshot.approval_details({}, run_id="run", call_id="call") is None
     with pytest.raises(ToolCallException, match="older image"):
@@ -521,7 +551,7 @@ def test_the_site_check_names_the_page_that_the_call_uses(
     turn.chat_session_id = uuid4()
     monkeypatch.setattr(browser_tools, "granted_sites", lambda *_args: set())
     monkeypatch.setattr(browser_tools, "get_cache_backend", lambda **_kw: _FakeCache())
-    browser = SandboxBrowser(turn, asks_sites=True)
+    browser = SandboxBrowser(turn, asks_sites=True, auto=False)
 
     # A blank new tab uses no site, so it asks about none.
     assert (
@@ -559,7 +589,7 @@ def test_code_mode_uses_fresh_refs_on_each_page() -> None:
         {"text": 'button "Next" [ref=e2_2]'},
         {"text": 'button "Target" [ref=e3_3]'},
     ]
-    browser = SandboxBrowser(turn, asks_sites=False)
+    browser = SandboxBrowser(turn, asks_sites=False, auto=False)
     tool = CodeModeTool(
         [BrowserActTool(browser), BrowserSnapshotTool(browser)],
         cells=CodeCells(OPENAI_CODE_MODE),
@@ -596,7 +626,7 @@ def test_program_observes_only_at_decision_points() -> None:
         {"tab": {"id": "t2"}},
         {"tab": {"id": "t2"}, "text": "Results: Onyx"},
     ]
-    browser = SandboxBrowser(turn, asks_sites=False)
+    browser = SandboxBrowser(turn, asks_sites=False, auto=False)
     tool = CodeModeTool(
         [BrowserOpenTool(browser), BrowserActTool(browser)],
         cells=CodeCells(OPENAI_CODE_MODE),
@@ -624,7 +654,7 @@ print(result["text"])
 
 def test_old_browser_without_observations_does_not_repeat_a_write() -> None:
     turn, sandbox = _turn({"tab": {"id": "t2"}})
-    result = BrowserActTool(SandboxBrowser(turn, asks_sites=False))._run(
+    result = BrowserActTool(SandboxBrowser(turn, asks_sites=False, auto=False))._run(
         _invocation({"action": "click", "ref": "e1_1", "observe": True}),
         ToolContext(),
     )
@@ -633,3 +663,50 @@ def test_old_browser_without_observations_does_not_repeat_a_write() -> None:
     assert outcome["observationStatus"] == "unavailable"
     assert "Action completed" in outcome["observationError"]
     sandbox.browser_call.assert_called_once()
+
+
+def test_the_sandbox_site_scope_follows_the_chats_approval_mode() -> None:
+    """In a chat in the Auto mode, the Auto Approve Model decides each site
+    call first."""
+    turn, _ = _turn({})
+    auto = BrowserActTool(SandboxBrowser(turn, asks_sites=True, auto=True))
+    manual = BrowserActTool(SandboxBrowser(turn, asks_sites=True, auto=False))
+    assert auto.approval is not None and auto.approval.auto
+    assert manual.approval is not None and not manual.approval.auto
+    assert auto.approval.builtin_action == "onyx:browser.site"
+
+
+def test_a_drag_names_both_elements_and_keeps_a_list_record(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The card of a drag names the element that it drops onto, and the call
+    sends the browser's ID of both. The record of the sites stays a list,
+    which an API server of the last release can read."""
+    service = _FakeService("https://mail.example/inbox")
+    service.signed_in = True
+    turn, sandbox = _turn({})
+    sandbox.browser_call.side_effect = service
+    turn.tenant_id = "public"
+    turn.chat_session_id = uuid4()
+    cache = _FakeCache()
+    monkeypatch.setattr(browser_tools, "granted_sites", lambda *_args: set())
+    monkeypatch.setattr(browser_tools, "get_cache_backend", lambda **_kw: cache)
+    act = BrowserActTool(SandboxBrowser(turn, asks_sites=True, auto=False))
+    drag: dict[str, JsonValue] = {"action": "drag", "ref": "e1", "target_ref": "e2"}
+
+    card = act.approval_details(drag, run_id="run", call_id="call")
+    assert card is not None and card.payload is not None
+    assert card.payload["target"] == '- button "e1"'
+    assert card.payload["dropTarget"] == '- button "e2"'
+    records = {key: json.loads(value) for key, value in cache.values.items()}
+    assert ["https://mail.example"] in records.values()
+
+    act._run(_invocation(drag), MagicMock())
+    assert service.calls[-1][1]["binding"] == "binding-1"
+
+    # A check of an API server of the last release saved no binding.
+    for key in [key for key in cache.values if key.endswith(":binding")]:
+        del cache.values[key]
+    act._run(_invocation(drag), MagicMock())
+    assert "binding" not in service.calls[-1][1]
+    assert service.calls[-1][1]["origins"] == ["https://mail.example"]

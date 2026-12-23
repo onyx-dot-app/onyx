@@ -1,7 +1,7 @@
 // Ported from T3 Code apps/server/src/preview/ServerBrowserPage.ts (MIT, see LICENSE-T3).
 
 import * as NodeCrypto from "node:crypto";
-import type { CDPSession, Frame, Locator, Page } from "playwright-core";
+import type { CDPSession, ElementHandle, Frame, Locator, Page } from "playwright-core";
 import { isTimeout, OperationError, withActionabilityReason } from "./errors.ts";
 import type { UploadFile } from "./paths.ts";
 
@@ -104,6 +104,73 @@ const targetLocator = (page: Page, input: Target): Locator | null => {
 };
 
 const describeTarget = (input: Target) => JSON.stringify(input.ref ?? input.selector);
+
+const TARGET_LABEL_MS = 5_000;
+const TARGET_LABEL_CHARS = 300;
+
+const sameElement = (a: ElementHandle, b: ElementHandle) =>
+  a.evaluate((node, other) => node === other, b).catch(() => false);
+
+/** One element of a page, and its label when it was found. */
+export type FoundTarget = { readonly label: string; readonly handle: ElementHandle };
+
+/**
+ * The element that a call acts on. The label is its role and name, and a link's URL. The
+ * element's other lines (its children's text, a field's value) stay out: the site is not approved
+ * yet. Null when there is no such element, or the page does not answer in time.
+ */
+export const findTarget = async (page: Page, cdp: CDPSession, input: Target): Promise<FoundTarget | null> => {
+  const deadline = Date.now() + TARGET_LABEL_MS;
+  const left = () => Math.max(1, deadline - Date.now());
+  const find = async (): Promise<FoundTarget | null> => {
+    const locator = targetLocator(page, input)?.first();
+    if (locator === undefined) return null;
+    const handle = await locator.elementHandle({ timeout: left() });
+    if (handle === null) return null;
+    const { readers, read } = await openReaders(page, cdp);
+    const before = await read(left());
+    const lines = (await locator.ariaSnapshot({ timeout: left() })).split("\n");
+    const after = await read(left());
+    // Playwright resolves refs from its last snapshot only, which is now this element's. An
+    // unchanged element gets the same ref again, so a page snapshot makes the agent's refs work.
+    if (pageRefs.get(page)?.refs.size) await page.ariaSnapshot({ mode: "ai", timeout: left() });
+    // The locator resolves again for the snapshot: the label must be this element's.
+    const again = await locator.elementHandle({ timeout: left() });
+    if (again === null || !(await sameElement(handle, again))) return null;
+    void again.dispose().catch(noop);
+    // The masked values of the element's own frame must be known; its name can repeat one.
+    const frame = await handle.ownerFrame();
+    const ownReader = readers.findIndex((reader) => frame !== null && reader.frames.includes(frame));
+    if (before[ownReader] === undefined || after[ownReader] === undefined) return null;
+    const own = /^- [\w-]+(?: "(?:[^"\\]|\\.)*")?/.exec(lines[0] ?? "")?.[0];
+    if (own === undefined) return null;
+    const url = lines.find((line) => /^ {2}- \/url: /.test(line));
+    const label = withoutTreeDataPayloads(url === undefined ? own : `${own}\n${url}`);
+    const dotted = dottedPattern([...new Set([...before, ...after].flatMap((values) => values ?? []))]);
+    return {
+      label: (dotted ? label.replace(dotted, MASKED_VALUE) : label).slice(0, TARGET_LABEL_CHARS),
+      handle,
+    };
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), TARGET_LABEL_MS);
+  });
+  try {
+    return await Promise.race([find().catch(() => null), expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+/** Whether the call still acts on the element that was found, with the same label. */
+export const isSameTarget = async (page: Page, cdp: CDPSession, input: Target, found: FoundTarget) => {
+  const now = await findTarget(page, cdp, input);
+  if (now === null) return false;
+  const same = now.label === found.label && (await sameElement(found.handle, now.handle));
+  void now.handle.dispose().catch(noop);
+  return same;
+};
 
 export type PointerReporter = (point: Point, phase: "move" | "click") => Promise<void>;
 const noPointer: PointerReporter = async () => {};
