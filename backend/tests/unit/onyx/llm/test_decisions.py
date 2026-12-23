@@ -146,6 +146,7 @@ def test_system_one_protocol(
             DecisionProvider.VERCEL_AI_GATEWAY,
             "https://ai-gateway.vercel.sh/v1/decisions",
         ),
+        (DecisionProvider.NACE, "https://console.nace.ai/v1/decisions"),
     ],
 )
 def test_array_protocol_preserves_refusals(

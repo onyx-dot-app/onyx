@@ -64,6 +64,7 @@ PURPOSE_FLOW_TYPES: dict[LLMProviderPurpose, frozenset[LLMModelFlowType]] = {
 # The purposes each provider type can serve. Types not listed serve chat only.
 _TYPE_PURPOSES: dict[str, tuple[LLMProviderPurpose, ...]] = {
     LlmProviderNames.TYPESAFE.value: (LLMProviderPurpose.DECISION,),
+    LlmProviderNames.NACE.value: (LLMProviderPurpose.DECISION,),
     LlmProviderNames.ZOOM_AI.value: (
         LLMProviderPurpose.DECISION,
         LLMProviderPurpose.VOICE,

@@ -734,6 +734,8 @@ def get_llm(
     provider = serving_provider
     if provider == LlmProviderNames.TYPESAFE:
         raise ValueError("TypeSafe AI does not support chat generation")
+    if provider == LlmProviderNames.NACE:
+        raise ValueError("Nace AI does not support chat generation")
     if provider in VOICE_ONLY_PROVIDER_NAMES:
         raise ValueError(f"{provider} does not support chat generation")
     if temperature is None:
