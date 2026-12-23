@@ -153,6 +153,17 @@ Under the document write locks it matches again and adds its own row
 metadata sync. Busy locks keep the stubs, so the documents are downloaded.
 `stubs_listed` and `stubs_skipped` on the attempt count both, and the failure
 ratio counts every listed document.
+A user pair on a template with a content pair (stack B,
+`backend/onyx/background/indexing/listing_only.py` (`listing_only_content_pair`)) lists only:
+docfetching runs the slim listing with the user's token, adds the pair's row
+for each listed document that the content pair indexed
+(`add_rows_for_listed_documents` in `backend/onyx/background/indexing/run_docfetching.py`, version not compared),
+and stores no stub, so nothing is downloaded or converted. The attempt has
+zero batches and completes at once. A connector without
+`supports_listing_only` fails the attempt. `should_index` (`backend/onyx/background/celery/tasks/docprocessing/utils.py`)
+holds such a pair until the content pair's first successful index, then
+schedules it on `connector.relist_freq` (one day when unset), not
+`refresh_freq`.
 `background/indexing/conversion_recovery.py:check_conversion_chain` runs in
 the watchdog: when stub batches wait, no conversion task exists and the last
 dispatcher is gone, it sends the lost batches again and counts that as a
