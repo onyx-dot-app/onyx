@@ -1879,9 +1879,18 @@
           "last": "Última sincronização {when}",
           "never": "Ainda não sincronizado",
           "neverTooltip": "Os documentos indexados não serão pesquisáveis até que suas permissões sejam sincronizadas.",
-          "waitingForFirstIndex": "Aguardando a primeira indexação",
+          "waitingForFirstIndex": "Após primeira indexação",
           "docsLabel": "Documentos com permissões sincronizadas",
-          "groupsLabel": "Associações a grupos"
+          "groupsLabel": "Associações a grupos",
+          "syncingDocs": "Sincronizando docs",
+          "syncingGroups": "Sincronizando grupos",
+          "syncingDocsAndGroups": "Sinc. docs e grupos",
+          "lastSyncFailed": "Última sinc. falhou",
+          "lastSyncCanceled": "Última sinc. cancelada",
+          "syncQueued": "Sincronização na fila",
+          "permissionSyncFailing": "Sinc. de permissões falhando",
+          "groupSyncFailed": "Falha ao sinc. grupos",
+          "groupSyncFailing": "Sinc. de grupos falhando"
         },
         "actions": {
           "showActivities": "Mostrar atividades",
@@ -6147,16 +6156,15 @@
         },
         "statusFilter": {
           "label": "Status",
-          "all": "Todos os status",
-          "running": "Em andamento"
+          "all": "Todos os status"
         },
         "counts": {
           "indexed": "{count, plural, one {# conector indexado} other {# conectores indexados}}",
-          "running": "{indexing, plural, other {# indexando}}, {syncing, plural, other {# sincronizando}}",
           "failed": "{count, plural, one {# conector com falha} other {# conectores com falha}}",
           "paused": "{count, plural, one {# conector pausado} other {# conectores pausados}}",
           "scheduled": "{count, plural, one {# conector agendado} other {# conectores agendados}}",
-          "deleting": "{count, plural, one {# conector sendo excluído} other {# conectores sendo excluídos}}"
+          "deleting": "{count, plural, one {# conector sendo excluído} other {# conectores sendo excluídos}}",
+          "indexing": "{count, plural, one {# conector indexando} other {# conectores indexando}}"
         },
         "access": {
           "public": "Público para sua organização",
@@ -6168,7 +6176,28 @@
         "detail": {
           "queued": "{position, selectordinal, other {#º}} na fila",
           "lastIndexed": "Última indexação {when}",
-          "neverIndexed": "Ainda não indexado"
+          "neverIndexed": "Ainda não indexado",
+          "deleting": "Excluindo conector",
+          "checkCredentials": "Verificar credenciais",
+          "checksFailedHeld": "Verificações falharam",
+          "checksRunning": "Executando verificações",
+          "repeatedFailures": "Falhas repetidas",
+          "initialIndexFailed": "Indexação inicial falhou",
+          "lastIndexCanceled": "Última indexação cancelada",
+          "lastRefreshFailed": "Última atualização falhou",
+          "lastRefreshCanceled": "Atualização cancelada",
+          "nextRefreshQueued": "Próxima at. #{position}",
+          "retrying": "Tentando novamente",
+          "retryingRate": "Repetindo · {rate} docs/min",
+          "backfilling": "Preenchendo histórico",
+          "backfillingRate": "Preenchendo · {rate} docs/min",
+          "syncingPermissions": "Sincronizando permissões",
+          "syncingGroups": "Sincronizando grupos",
+          "syncingDocsAndGroups": "Sinc. docs e grupos",
+          "permissionSyncFailed": "Falha ao sinc. permissões",
+          "permissionSyncFailing": "Sinc. de permissões falhando",
+          "groupSyncFailed": "Falha ao sinc. grupos",
+          "groupSyncFailing": "Sinc. de grupos falhando"
         },
         "docs": {
           "label": "docs",
@@ -8646,7 +8675,9 @@
         "passed": "Concluído",
         "failedToRun": "Não executado",
         "completedWithErrors": "Concluído com erros",
-        "error": "Erro"
+        "error": "Erro",
+        "refreshing": "Atualizando",
+        "waiting": "Aguardando"
       }
     },
     "systemInfo": {

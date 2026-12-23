@@ -3,6 +3,8 @@ import type {
   CCPairRunStatusGroup,
   CCPairThroughputResponse,
   ConnectorCredentialPairStatus,
+  ConnectorSyncState,
+  IndexingHoldReason,
 } from "@/lib/connectors/types/ccPair";
 import type { ValidSources } from "@/lib/connectors/types/source";
 import type { PermissionsOf } from "@/lib/permissions/resource-actions";
@@ -28,7 +30,6 @@ export interface IndexingOverviewResponse {
 /** Mirrors `IndexingConnectorStatus`: the status page's buckets, in the rank order the API sorts rows by. */
 export const INDEXING_CONNECTOR_STATUSES = [
   "indexing",
-  "syncing",
   "failed",
   "deleting",
   "scheduled",
@@ -53,7 +54,7 @@ export interface IndexingConnectorRow {
   docs_indexed: number;
   last_success: string | null;
   latest_index_attempt: IndexAttemptSnapshot | null;
-  /** The latest attempt's open errors, whole entities included, plus the pair's open prune and check runs. */
+  /** The latest attempt's open errors, whole entities included, plus the pair's open prune, check, and sync runs. */
   open_error_count: number;
   /** The groups that read a private pair's documents and the viewer can see, so a scoped viewer can get 0. */
   group_count: number;
@@ -61,6 +62,10 @@ export interface IndexingConnectorRow {
   group_names: string[];
   /** Place in the line of queued index attempts, from 1, while the latest waits. */
   queue_position: number | null;
+  in_repeated_error_state?: boolean;
+  indexing_hold_reason?: IndexingHoldReason | null;
+  permission_sync_state?: ConnectorSyncState | null;
+  group_sync_state?: ConnectorSyncState | null;
   permissions: PermissionsOf<"CCPair">;
 }
 

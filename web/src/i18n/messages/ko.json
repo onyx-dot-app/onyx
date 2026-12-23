@@ -1879,9 +1879,18 @@
           "last": "마지막 동기화 {when}",
           "never": "아직 동기화되지 않음",
           "neverTooltip": "인덱싱된 문서는 권한이 동기화될 때까지 검색되지 않습니다.",
-          "waitingForFirstIndex": "첫 인덱싱 대기 중",
+          "waitingForFirstIndex": "첫 인덱싱 후 실행",
           "docsLabel": "권한이 동기화된 문서",
-          "groupsLabel": "그룹 멤버십"
+          "groupsLabel": "그룹 멤버십",
+          "syncingDocs": "문서 권한 동기화 중",
+          "syncingGroups": "그룹 동기화 중",
+          "syncingDocsAndGroups": "문서 및 그룹 동기화 중",
+          "lastSyncFailed": "이전 동기화 실패",
+          "lastSyncCanceled": "이전 동기화 취소됨",
+          "syncQueued": "동기화 대기열에 있음",
+          "permissionSyncFailing": "권한 동기화 계속 실패",
+          "groupSyncFailed": "그룹 동기화 실패",
+          "groupSyncFailing": "그룹 동기화 계속 실패"
         },
         "actions": {
           "showActivities": "활동 표시",
@@ -6147,16 +6156,15 @@
         },
         "statusFilter": {
           "label": "상태",
-          "all": "모든 상태",
-          "running": "진행 중"
+          "all": "모든 상태"
         },
         "counts": {
           "indexed": "{count, plural, other {커넥터 #개 인덱싱 완료}}",
-          "running": "{indexing, plural, other {인덱싱 중 #개}}, {syncing, plural, other {동기화 중 #개}}",
           "failed": "{count, plural, other {커넥터 #개 실패}}",
           "paused": "{count, plural, other {커넥터 #개 일시 중지됨}}",
           "scheduled": "{count, plural, other {커넥터 #개 예약됨}}",
-          "deleting": "{count, plural, other {커넥터 #개 삭제 중}}"
+          "deleting": "{count, plural, other {커넥터 #개 삭제 중}}",
+          "indexing": "{count, plural, other {커넥터 #개 인덱싱 중}}"
         },
         "access": {
           "public": "조직 전체에 공개",
@@ -6168,7 +6176,28 @@
         "detail": {
           "queued": "대기열 {position, selectordinal, other {#}}번째",
           "lastIndexed": "마지막 인덱싱 {when}",
-          "neverIndexed": "아직 인덱싱되지 않음"
+          "neverIndexed": "아직 인덱싱되지 않음",
+          "deleting": "커넥터 삭제 중",
+          "checkCredentials": "자격 증명 확인",
+          "checksFailedHeld": "사전 검사 실패 · 보류됨",
+          "checksRunning": "사전 검사 실행 중",
+          "repeatedFailures": "반복 오류 발생",
+          "initialIndexFailed": "초기 인덱싱 실패",
+          "lastIndexCanceled": "이전 인덱싱 취소됨",
+          "lastRefreshFailed": "이전 새로고침 실패",
+          "lastRefreshCanceled": "이전 새로고침 취소됨",
+          "nextRefreshQueued": "다음 새로고침 #{position}",
+          "retrying": "재시도 중",
+          "retryingRate": "재시도 중 · {rate} 문서/분",
+          "backfilling": "백필 중",
+          "backfillingRate": "백필 중 · {rate} 문서/분",
+          "syncingPermissions": "권한 동기화 중",
+          "syncingGroups": "그룹 동기화 중",
+          "syncingDocsAndGroups": "문서 및 그룹 동기화 중",
+          "permissionSyncFailed": "권한 동기화 실패",
+          "permissionSyncFailing": "권한 동기화 계속 실패",
+          "groupSyncFailed": "그룹 동기화 실패",
+          "groupSyncFailing": "그룹 동기화 계속 실패"
         },
         "docs": {
           "label": "문서",
@@ -8646,7 +8675,9 @@
         "passed": "완료",
         "failedToRun": "실행 실패",
         "completedWithErrors": "오류와 함께 완료됨",
-        "error": "오류"
+        "error": "오류",
+        "refreshing": "새로고침 중",
+        "waiting": "대기 중"
       }
     },
     "systemInfo": {

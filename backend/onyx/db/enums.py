@@ -90,6 +90,14 @@ class NotificationSeverity(str, PyEnum):
     ERROR = "error"
 
 
+class ConnectorSyncState(str, PyEnum):
+    """Health of a connector's doc permission sync or external group sync."""
+
+    SYNCING = "syncing"
+    FAILED_TRANSIENT = "failed_transient"
+    FAILED_ESCALATED = "failed_escalated"
+
+
 class PermissionSyncStatus(str, PyEnum):
     """Status enum for permission sync attempts"""
 

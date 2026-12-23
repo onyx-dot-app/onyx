@@ -134,24 +134,23 @@ describe("ConnectorList pills", () => {
   });
 });
 
-describe("ConnectorList running pill", () => {
-  it("filters to indexing and syncing together, shows it pressed, and clears on a second click", async () => {
+describe("ConnectorList indexing pill", () => {
+  it("filters to indexing, shows it pressed, and clears on a second click", async () => {
     page = makeConnectorsPage([
       makeConnectorRow({ cc_pair_id: 1, status: "indexing" }),
-      makeConnectorRow({ cc_pair_id: 2, status: "syncing" }),
+      makeConnectorRow({ cc_pair_id: 2, status: "indexing" }),
     ]);
     renderList();
-    const name = "1 indexing, 1 syncing";
+    const name = "2 connectors indexing";
     const pill = await screen.findByRole("button", { name });
     expect(pill).toHaveTextContent(/^2$/);
 
     await setupUser().click(pill);
-    await waitFor(() => expect(statusParams).toContain("indexing,syncing"));
+    await waitFor(() => expect(statusParams).toContain("indexing"));
     expect(screen.getByRole("button", { name })).toHaveAttribute(
       "aria-pressed",
       "true"
     );
-    expect(screen.getByText("In Progress")).toBeInTheDocument();
 
     const callsBefore = statusParams.length;
     await setupUser().click(screen.getByRole("button", { name }));
@@ -160,24 +159,12 @@ describe("ConnectorList running pill", () => {
     );
   });
 
-  it("shows one pill when only a sync runs", async () => {
-    page = makeConnectorsPage([makeConnectorRow({ status: "syncing" })]);
-    renderList();
-    const pill = await screen.findByRole("button", {
-      name: "0 indexing, 1 syncing",
-    });
-    expect(pill).toHaveTextContent(/^1$/);
-    expect(
-      screen.queryByRole("button", { name: /connectors? (indexing|syncing)$/ })
-    ).not.toBeInTheDocument();
-  });
-
-  it("draws no running pill when nothing indexes or syncs", async () => {
+  it("draws no indexing pill when nothing is indexing", async () => {
     page = makeConnectorsPage([makeConnectorRow({ status: "failed" })]);
     renderList();
     await screen.findByRole("button", { name: "1 connector failed" });
     expect(
-      screen.queryByRole("button", { name: /indexing|syncing/ })
+      screen.queryByRole("button", { name: /indexing/ })
     ).not.toBeInTheDocument();
   });
 });
