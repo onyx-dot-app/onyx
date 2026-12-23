@@ -1611,6 +1611,9 @@ describe("browser service", () => {
       "<style>div:not(:hover) > #from { visibility: hidden }</style>");`;
     await page.mouse.move(20, 14);
     assert.deepEqual(await drag(near + handle), ["ok", "down from", "up to"]);
+    // The drop lands on the part in view when the center of the target is offscreen.
+    const tall = `document.getElementById("to").style.height = "3000px";`;
+    assert.deepEqual(await drag(near + tall), ["ok", "down from", "up to"]);
     assert.deepEqual(await drag(`cover("from");`), ["timeout"]);
     // The drop target is checked after the press: the drag releases outside the page.
     assert.deepEqual(await drag(`cover("to");`), ["timeout", "down from", "up "]);
