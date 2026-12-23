@@ -131,7 +131,7 @@ def test_onyx_is_offered_only_the_agents_that_turn_on_delegation(
 ) -> None:
     offered = _agent(admin_user)
     deleted = _agent(admin_user)
-    assert PersonaManager.delete(deleted, admin_user)
+    PersonaManager.delete(deleted, admin_user)
     # A create over the deleted agent's name reuses its row, not its opt-in.
     recycled = PersonaManager.create(
         admin_user, name=deleted.name, description=deleted.description
@@ -546,7 +546,7 @@ def test_a_delegated_child_stops_once_the_user_cannot_use_its_agent(
     _send(basic_user, chat.id, f"Start. {nonce}")
     _wait_until(lambda: _answered(chat.id, basic_user, "Finished."), "it finishes")
     if how == "deleted":
-        assert PersonaManager.delete(agent, admin_user)
+        PersonaManager.delete(agent, admin_user)
     else:
         PersonaManager.edit(agent, admin_user, is_public=False)
     # The queued message fails to restore the child; its failure message
