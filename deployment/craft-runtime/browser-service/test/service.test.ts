@@ -564,16 +564,15 @@ describe("browser service", () => {
     await ok(own.socketPath, chat, "act", { action: "type", selector: "#name", text: "secret", origins: cross });
     assert.equal((await ok(own.socketPath, chat, "site", { selector: "#name" })).target, '- textbox "Name"');
     // A masked field's value stays out of a label, also when a name repeats it.
-    await own.context.pages().at(-1)!.evaluate(() => {
+    await own.context.pages().at(-1)!.evaluate(`(() => {
       const secret = document.createElement("input");
       secret.type = "password";
       secret.value = "hunter22";
-      document.body.append(secret);
       const button = document.createElement("button");
       button.id = "leak";
       button.textContent = "Send hunter22";
-      document.body.append(button);
-    });
+      document.body.append(secret, button);
+    })()`);
     assert.equal(
       (await ok(own.socketPath, chat, "site", { selector: "#leak" })).target,
       '- button "Send ••••••••"',
