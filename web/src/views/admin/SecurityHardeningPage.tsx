@@ -1156,32 +1156,29 @@ export default function SecurityHardeningPage() {
           </Section>
         </Section>
 
-        <Section gap={3} alignItems="stretch" height="fit">
-          <Content
-            font="main-content-emphasis"
-            title={t("networkSafety.section.title")}
-          />
-          {/* Cards of one section are 1rem apart. */}
-          <Section gap={4} alignItems="stretch" height="fit">
-            <Card border="solid" rounding={4}>
-              <Section>
-                <ToggleRow
-                  title={t("networkSafety.envInjection.title")}
-                  description={
-                    isMultiTenant
-                      ? t("networkSafety.envInjection.multiTenantDescription")
-                      : t("networkSafety.envInjection.description")
-                  }
-                  checked={draft.llm_custom_config_env_injection}
-                  onCheckedChange={(checked) =>
-                    void saveSettings({
-                      llm_custom_config_env_injection: checked,
-                    })
-                  }
-                  disabled={isMultiTenant}
-                />
+        {/* On Onyx Cloud the operator sets all of this, so there is nothing
+            to show. */}
+        {!isMultiTenant && (
+          <Section gap={3} alignItems="stretch" height="fit">
+            <Content
+              font="main-content-emphasis"
+              title={t("networkSafety.section.title")}
+            />
+            {/* Cards of one section are 1rem apart. */}
+            <Section gap={4} alignItems="stretch" height="fit">
+              <Card border="solid" rounding={4}>
+                <Section>
+                  <ToggleRow
+                    title={t("networkSafety.envInjection.title")}
+                    description={t("networkSafety.envInjection.description")}
+                    checked={draft.llm_custom_config_env_injection}
+                    onCheckedChange={(checked) =>
+                      void saveSettings({
+                        llm_custom_config_env_injection: checked,
+                      })
+                    }
+                  />
 
-                {!isMultiTenant && (
                   <InputHorizontal
                     title={t("networkSafety.ssrf.title")}
                     description={t("networkSafety.ssrf.description")}
@@ -1233,11 +1230,11 @@ export default function SecurityHardeningPage() {
                       />
                     </div>
                   </InputHorizontal>
-                )}
-              </Section>
-            </Card>
+                </Section>
+              </Card>
+            </Section>
           </Section>
-        </Section>
+        )}
 
         {!isMultiTenant && isSingleTenantRuntime && (
           <AuditLogsSection
