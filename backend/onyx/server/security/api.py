@@ -11,7 +11,11 @@ from onyx.auth.sso_url_guard import UnsafeSSOUrl, validate_idp_url
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.models import User
-from onyx.db.sso_provider import fetch_password_only_user_emails, sign_in_user_id
+from onyx.db.sso_provider import (
+    fetch_password_only_user_emails,
+    is_valid_email_domain,
+    sign_in_user_id,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.security.models import (
@@ -107,6 +111,17 @@ async def put_security_settings_endpoint(
             validate_idp_url(overrides.jwt_public_key_url, field="jwt_public_key_url")
         except UnsafeSSOUrl as e:
             raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e))
+
+    malformed_domains = [
+        domain
+        for domain in overrides.valid_email_domains or []
+        if not is_valid_email_domain(domain)
+    ]
+    if malformed_domains:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "These are not valid email domains: " + ", ".join(malformed_domains),
+        )
 
     # A clear refusal instead of silently storing an override the env pin
     # would render inert.

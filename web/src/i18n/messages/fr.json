@@ -7194,7 +7194,9 @@
         "allowedEmailDomains": {
           "placeholder": "Ajoutez un domaine (ex. onyx.app)",
           "subDescription": "Les nouveaux utilisateurs peuvent seulement créer un compte avec une adresse e-mail de cette liste de domaines.",
-          "title": "Domaines de messagerie autorisés"
+          "title": "Domaines de messagerie autorisés",
+          "invalid": "Saisissez un domaine e-mail valide, par exemple onyx.app",
+          "emptyWarning": "Aucun domaine pour l'instant, donc tout le monde peut s'inscrire. Ajoutez un domaine pour restreindre l'inscription."
         },
         "anonymousUsers": {
           "description": "Permettre à tous de démarrer des chats **sans se connecter**. Ils ne voient aucun autre chat et ne peuvent ni créer d'agents ni modifier les paramètres.",

@@ -7194,7 +7194,9 @@
         "allowedEmailDomains": {
           "placeholder": "Adicione um domínio (ex.: onyx.app)",
           "subDescription": "Novos usuários só podem registrar contas com e-mails desta lista de domínios.",
-          "title": "Domínios de e-mail permitidos"
+          "title": "Domínios de e-mail permitidos",
+          "invalid": "Insira um domínio de e-mail válido, como onyx.app",
+          "emptyWarning": "Ainda não há domínios, então qualquer pessoa pode se registrar. Adicione um domínio para restringir o registro."
         },
         "anonymousUsers": {
           "description": "Permite que qualquer pessoa inicie chats **sem fazer login**. Ela não vê outros chats e não pode criar agentes nem alterar configurações.",

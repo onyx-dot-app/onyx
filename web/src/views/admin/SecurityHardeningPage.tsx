@@ -36,6 +36,7 @@ import {
 import { Disabled } from "@opal/core";
 import { SvgAlertTriangle, SvgLock } from "@opal/icons";
 import { markdown } from "@opal/utils";
+import { isValidEmailDomain } from "@/lib/sso/utils";
 import {
   useLoadPasswordLoginHandoff,
   usePasswordLoginHandoff,
@@ -277,11 +278,7 @@ export default function SecurityHardeningPage() {
   const [draft, setDraft] = useState<SecuritySettings | null>(null);
   const [domainInput, setDomainInput] = useState("");
   const [lengthEdits, setLengthEdits] = useState<PasswordLengthEdits>({});
-  // The "Restrict Email Domains" toggle has no backing field — restriction is
-  // active iff the allowlist is non-empty. This lets an admin turn the toggle on
-  // and reveal the (still empty) input before typing the first domain. It stays
-  // independent of `draft` so unrelated saves don't collapse the open input.
-  const [forceShowDomains, setForceShowDomains] = useState(false);
+  const [rejectedDomains, setRejectedDomains] = useState<string[]>([]);
   // Saves are serialized through a promise chain: overlapping PUTs cannot
   // exist. Only the last queued save adopts the server response, so a
   // mid-queue response never erases a later edit's optimistic state (which
@@ -397,22 +394,37 @@ export default function SecurityHardeningPage() {
     );
   }
 
-  const validDomains: TagItem[] = draft.valid_email_domains.map((domain) => ({
-    id: domain,
-    label: domain,
-  }));
+  // A malformed entry becomes an error tag. It stays on this page and is
+  // never saved.
+  const domainTags: TagItem[] = [
+    ...draft.saved_email_domains.map((domain) => ({
+      id: domain,
+      label: domain,
+    })),
+    ...rejectedDomains.map((domain) => ({
+      id: domain,
+      label: domain,
+      error: true,
+    })),
+  ];
 
-  const showDomains = forceShowDomains || draft.valid_email_domains.length > 0;
+  // The list is written as valid_email_domains and read back as
+  // saved_email_domains, so the draft gets the new list here.
+  function saveDomains(domains: string[]) {
+    setDraft((prev) => prev && { ...prev, saved_email_domains: domains });
+    void saveSettings({ valid_email_domains: domains });
+  }
 
-  function addDomain(value: string) {
-    const trimmed = value.trim().toLowerCase();
-    if (!trimmed) return;
-    const current = draft?.valid_email_domains ?? [];
-    if (current.includes(trimmed)) {
-      setDomainInput("");
-      return;
+  function addDomain() {
+    const typed = domainInput.trim().toLowerCase();
+    if (typed === "") return;
+    const saved = draft?.saved_email_domains ?? [];
+    if (!isValidEmailDomain(typed)) {
+      if (!rejectedDomains.includes(typed))
+        setRejectedDomains([...rejectedDomains, typed]);
+    } else if (!saved.includes(typed)) {
+      saveDomains([...saved, typed]);
     }
-    void saveSettings({ valid_email_domains: [...current, trimmed] });
     setDomainInput("");
   }
 
@@ -445,10 +457,12 @@ export default function SecurityHardeningPage() {
   }
 
   function removeDomain(id: string) {
-    const current = draft?.valid_email_domains ?? [];
-    void saveSettings({
-      valid_email_domains: current.filter((domain) => domain !== id),
-    });
+    if (rejectedDomains.includes(id)) {
+      setRejectedDomains(rejectedDomains.filter((domain) => domain !== id));
+      return;
+    }
+    const saved = draft?.saved_email_domains ?? [];
+    saveDomains(saved.filter((domain) => domain !== id));
   }
 
   return (
@@ -595,17 +609,14 @@ export default function SecurityHardeningPage() {
                         description={t(
                           "authentication.emailDomains.description"
                         )}
-                        checked={showDomains}
-                        onCheckedChange={(checked) => {
-                          if (checked) {
-                            setForceShowDomains(true);
-                          } else {
-                            setForceShowDomains(false);
-                            void saveSettings({ valid_email_domains: [] });
-                          }
-                        }}
+                        checked={draft.email_domains_restricted}
+                        onCheckedChange={(checked) =>
+                          void saveSettings({
+                            email_domains_restricted: checked,
+                          })
+                        }
                       />
-                      <Fold open={showDomains}>
+                      <Fold open={draft.email_domains_restricted}>
                         <Section
                           padding={[4, 0, 0, 0]}
                           alignItems="stretch"
@@ -618,10 +629,26 @@ export default function SecurityHardeningPage() {
                             subDescription={t(
                               "authentication.allowedEmailDomains.subDescription"
                             )}
+                            // On with no domain restricts nothing, so the page says so.
+                            warning={
+                              draft.saved_email_domains.length === 0 &&
+                              rejectedDomains.length === 0
+                                ? t(
+                                    "authentication.allowedEmailDomains.emptyWarning"
+                                  )
+                                : undefined
+                            }
+                            error={
+                              rejectedDomains.length > 0
+                                ? t(
+                                    "authentication.allowedEmailDomains.invalid"
+                                  )
+                                : undefined
+                            }
                             withLabel
                           >
                             <InputTypeInTag
-                              tags={validDomains}
+                              tags={domainTags}
                               onRemoveTag={removeDomain}
                               onAdd={addDomain}
                               value={domainInput}
