@@ -1555,6 +1555,72 @@ describe("browser service", () => {
     assert.equal(await act({ ...drag, binding: dragged.binding }), "stale_ref");
   });
 
+  test("an approved drag never presses or drops on an element that covers its own", async () => {
+    const own = await startService();
+    cleanups.unshift(() => own.stop());
+    const chat = newChat();
+    await ok(own.socketPath, chat, "open", { url: `${site.url}/form` });
+    await takeOverOnce(own.socketPath, chat);
+    const page = own.context.pages().at(-1)!;
+    const origins = [site.url];
+    const drag = async (setup: string) => {
+      await page.evaluate(`(() => {
+        document.body.innerHTML = \`<div style="height: 1200px"></div>
+          <div style="position: relative; width: 90px"><button id="from">From</button></div>
+          <div style="position: relative; width: 90px; margin-top: 200px"><button id="to">To</button></div>
+          <div style="height: 2000px"></div>\`;
+        scrollTo(0, 1190);
+        const events = (window.dragEvents = []);
+        const cover = (id) => document.getElementById(id).insertAdjacentHTML("afterend",
+          '<div class="cover" style="position: absolute; inset: 0"></div>');
+        document.onmousedown = (event) => events.push("down " + event.target.id);
+        document.onmouseup = (event) => events.push("up " + (event.target.id || event.target.className));
+        ${setup}
+      })()`);
+      const text = (await ok(own.socketPath, chat, "snapshot", { origins })).text as string;
+      const ends = { selector: "#from", targetRef: refFor(text, 'button "To"') };
+      const { binding } = await ok(own.socketPath, chat, "site", ends);
+      const params = { action: "drag", ...ends, binding, origins, timeoutMs: 1_500 };
+      const code = errorCode(await call(own.socketPath, chat, "act", params));
+      return [code, ...((await page.evaluate("window.dragEvents")) as Array<string>)];
+    };
+
+    assert.deepEqual(await drag(""), ["ok", "down from", "up to"]);
+    // The drag scrolls the source out from under a fixed header.
+    const header = `document.body.insertAdjacentHTML("beforeend",
+      '<div class="cover" style="position: fixed; inset: 0 0 auto; height: 120px"></div>');`;
+    assert.deepEqual(await drag(header), ["ok", "down from", "up to"]);
+    // A preview that follows the pointer does not count as a cover.
+    const preview = `document.addEventListener("mousedown", () => {
+      document.querySelector("#from").insertAdjacentHTML("afterend",
+        '<div class="preview" style="position: fixed; z-index: 1; width: 40px; height: 20px"></div>');
+      document.addEventListener("mousemove", (event) => {
+        const { style } = document.querySelector(".preview");
+        style.left = event.clientX - 20 + "px";
+        style.top = event.clientY - 10 + "px";
+      });
+    }, { once: true });`;
+    assert.deepEqual(await drag(preview), ["ok", "down from", "up preview"]);
+    // The preview starts beside a drop target that the page cannot scroll away from it.
+    const near = `document.body.innerHTML = '<div><button id="from">From</button></div><div><button id="to">To</button></div>';
+      for (const id of ["from", "to"])
+        document.getElementById(id).style.cssText = "display: block; width: 80px; height: 12px; padding: 0; border: 0";`;
+    assert.deepEqual(await drag(near + preview), ["ok", "down from", "up preview"]);
+    // A handle that shows only while the pointer is on its row stays visible until the press.
+    const handle = `document.body.insertAdjacentHTML("beforeend",
+      "<style>div:not(:hover) > #from { visibility: hidden }</style>");`;
+    await page.mouse.move(20, 14);
+    assert.deepEqual(await drag(near + handle), ["ok", "down from", "up to"]);
+    // The drop lands on the part in view when the center of the target is offscreen.
+    const tall = `document.getElementById("to").style.height = "3000px";`;
+    assert.deepEqual(await drag(near + tall), ["ok", "down from", "up to"]);
+    assert.deepEqual(await drag(`cover("from");`), ["timeout"]);
+    // The drop target is checked after the press: the drag releases outside the page.
+    assert.deepEqual(await drag(`cover("to");`), ["timeout", "down from", "up "]);
+    const late = await drag(`document.addEventListener("mousedown", () => cover("to"), { once: true });`);
+    assert.deepEqual(late, ["timeout", "down from", "up "]);
+  });
+
   test("an element label masks the values of its own frame, and a frozen page gives no label", async () => {
     const own = await startService();
     cleanups.unshift(() => own.stop());
