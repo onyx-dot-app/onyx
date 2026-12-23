@@ -6668,8 +6668,6 @@
         "toasts": {
           "providerEnableFailed": "제공자를 활성화하지 못했습니다: {message}",
           "providerUpdateFailed": "제공자를 업데이트하지 못했습니다: {message}",
-          "testApiKeyFailed": "API 키를 테스트하는 중 오류가 발생했습니다.",
-          "testCustomProviderFailed": "사용자 지정 제공자를 테스트하는 중 오류가 발생했습니다.",
           "testProviderFailed": "제공자를 테스트하는 중 오류가 발생했습니다."
         },
         "validation": {
@@ -14471,17 +14469,8 @@
       }
     },
     "documentDisplay": {
-      "contextDocs": {
-        "text": "{count, plural, one {컨텍스트 문서 #개} other {컨텍스트 문서 #개}}"
-      },
       "openDocument": {
         "ariaLabel": "문서 열기: {title}"
-      },
-      "question": {
-        "title": "질문"
-      },
-      "subqueries": {
-        "text": "{count, plural, one {하위 쿼리 #개} other {하위 쿼리 #개}}"
       },
       "updated": {
         "text": "업데이트: {date}"
