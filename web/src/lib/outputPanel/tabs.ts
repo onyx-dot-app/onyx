@@ -1,10 +1,11 @@
 /**
- * The tab rules of the chat's right panel: a tab opens at the end and becomes active, a closed tab hands the
- * active state to the most recently used open tab, tabs move by index, and a
- * few file viewers stay mounted.
+ * The tab rules of an output panel: a tab opens at the end and becomes active,
+ * a closed tab hands the active state to the most recently used open tab, tabs
+ * move by index, and a few file viewers stay mounted. Options let a panel open
+ * a tab after the active one, cap the open tabs, and close to a neighbor.
  */
 
-interface PanelTabsState<T> {
+export interface PanelTabsState<T> {
   tabs: T[];
   activeId: string | null;
   // Most recent first; only open tabs
@@ -24,41 +25,91 @@ function panelTabHistory<T>(
   );
 }
 
-/** Opens `target` at the end, unless it is open, and makes it active. */
+interface OpenPanelTabOptions {
+  /** A new tab goes right after the active tab, or last when none is active. */
+  insertAfterActive?: boolean;
+  /** Past this many tabs, the least recently used other tab closes. */
+  maxTabs?: number;
+  /** An open tab takes the value of `target`, for example a new URL. */
+  replaceOpen?: boolean;
+}
+
+/**
+ * Opens `target` at the end, unless it is open, and makes it active. The
+ * options change where a new tab goes and how many tabs stay open.
+ */
 export function openPanelTab<T>(
-  state: Pick<PanelTabsState<T>, "tabs" | "history">,
+  state: Pick<PanelTabsState<T>, "tabs" | "history"> & {
+    activeId?: string | null;
+  },
   target: T,
-  idOf: (tab: T) => string
+  idOf: (tab: T) => string,
+  options: OpenPanelTabOptions = {}
 ): PanelTabsState<T> {
   const id = idOf(target);
-  const tabs = state.tabs.some((tab) => idOf(tab) === id)
-    ? state.tabs
-    : [...state.tabs, target];
-  return {
-    tabs,
-    activeId: id,
-    history: panelTabHistory(tabs, id, state.history, idOf),
-  };
+  let tabs: T[];
+  if (state.tabs.some((tab) => idOf(tab) === id)) {
+    tabs = options.replaceOpen
+      ? state.tabs.map((tab) => (idOf(tab) === id ? target : tab))
+      : state.tabs;
+  } else {
+    const activeIndex =
+      options.insertAfterActive && state.activeId != null
+        ? state.tabs.findIndex((tab) => idOf(tab) === state.activeId)
+        : -1;
+    const at = activeIndex < 0 ? state.tabs.length : activeIndex + 1;
+    tabs = [...state.tabs.slice(0, at), target, ...state.tabs.slice(at)];
+  }
+  let history = panelTabHistory(tabs, id, state.history, idOf);
+  const { maxTabs } = options;
+  if (maxTabs !== undefined && tabs.length > maxTabs) {
+    // A tab with no history is older than every tab in it
+    const leastRecentFirst = [
+      ...tabs.map(idOf).filter((tabId) => !history.includes(tabId)),
+      ...[...history].reverse(),
+    ].filter((tabId) => tabId !== id);
+    const evicted = new Set(
+      leastRecentFirst.slice(0, tabs.length - Math.max(1, maxTabs))
+    );
+    tabs = tabs.filter((tab) => !evicted.has(idOf(tab)));
+    history = history.filter((tabId) => !evicted.has(tabId));
+  }
+  return { tabs, activeId: id, history };
+}
+
+interface ClosePanelTabOptions {
+  /**
+   * When the active tab closes, its right neighbor becomes active, else its
+   * left one, in place of the most recently used tab.
+   */
+  toNeighbor?: boolean;
 }
 
 /**
  * Closes a tab. When it was active, the most recently used tab becomes
- * active, else its neighbor, before it first.
+ * active, else its neighbor, before it first. With `toNeighbor`, the tab
+ * after it becomes active, else the tab before it.
  */
 export function closePanelTab<T>(
   state: PanelTabsState<T>,
   id: string,
-  idOf: (tab: T) => string
+  idOf: (tab: T) => string,
+  options: ClosePanelTabOptions = {}
 ): PanelTabsState<T> {
   const index = state.tabs.findIndex((tab) => idOf(tab) === id);
   if (index < 0) return state;
   const tabs = state.tabs.filter((tab) => idOf(tab) !== id);
   const history = panelTabHistory(tabs, null, state.history, idOf);
-  const neighbor = tabs[Math.max(0, index - 1)];
-  const activeId =
-    state.activeId === id
-      ? (history[0] ?? (neighbor ? idOf(neighbor) : null))
-      : state.activeId;
+  let activeId = state.activeId;
+  if (state.activeId === id) {
+    if (options.toNeighbor) {
+      const neighbor = tabs[Math.min(index, tabs.length - 1)];
+      activeId = neighbor ? idOf(neighbor) : null;
+    } else {
+      const neighbor = tabs[Math.max(0, index - 1)];
+      activeId = history[0] ?? (neighbor ? idOf(neighbor) : null);
+    }
+  }
   return {
     tabs,
     activeId,
