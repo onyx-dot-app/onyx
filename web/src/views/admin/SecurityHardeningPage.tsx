@@ -448,6 +448,8 @@ export default function SecurityHardeningPage() {
       if (!rejectedDomains.includes(typed))
         setRejectedDomains([...rejectedDomains, typed]);
     } else if (!saved.includes(typed)) {
+      // An entry refused earlier can pass now: it must not stay as an error tag.
+      setRejectedDomains(rejectedDomains.filter((domain) => domain !== typed));
       saveDomains([...saved, typed]);
     }
     setDomainInput("");
@@ -645,7 +647,14 @@ export default function SecurityHardeningPage() {
                           "authentication.emailDomains.selfLockoutTooltip"
                         )}
                       />
-                      <Fold open={draft.email_domains_restricted}>
+                      <Fold
+                        // Open also while the switch is locked, so the admin
+                        // can add the domain that the tooltip asks for.
+                        open={
+                          draft.email_domains_restricted ||
+                          emailDomainsLockYouOut
+                        }
+                      >
                         <Section
                           padding={[4, 0, 0, 0]}
                           alignItems="stretch"
