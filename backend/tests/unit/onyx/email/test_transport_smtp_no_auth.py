@@ -1,6 +1,6 @@
 """Regression coverage for #10682: SMTP without auth / without STARTTLS.
 
-`send_email_with_smtplib` must not call `starttls()` when STARTTLS is disabled
+`send_with_smtp` must not call `starttls()` when STARTTLS is disabled
 and must not call `login()` when credentials are not configured — internal
 IP-whitelisted relays don't support either.
 """
@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from onyx.email import transport
+from onyx.email.models import OutgoingEmail
 
 
 def _smtp_with_mock_session() -> tuple[MagicMock, MagicMock]:
@@ -17,6 +18,7 @@ def _smtp_with_mock_session() -> tuple[MagicMock, MagicMock]:
     fresh MagicMock session — that session is what receives starttls / login /
     send_message calls inside the `with` block."""
     session = MagicMock(name="smtp_session")
+    session.send_message.return_value = {}
     smtp_cls = MagicMock(name="smtp_cls")
     smtp_cls.return_value.__enter__.return_value = session
     return smtp_cls, session
@@ -24,7 +26,7 @@ def _smtp_with_mock_session() -> tuple[MagicMock, MagicMock]:
 
 def _call_send(monkeypatch: pytest.MonkeyPatch, **overrides: object) -> MagicMock:
     """Patch the module-level SMTP config knobs, mock smtplib.SMTP, invoke
-    send_email_with_smtplib, and return the session mock so the test can
+    send_with_smtp, and return the session mock so the test can
     assert which methods fired."""
     defaults: dict[str, object] = {
         "SMTP_SERVER": "smtp.example.com",
@@ -32,7 +34,6 @@ def _call_send(monkeypatch: pytest.MonkeyPatch, **overrides: object) -> MagicMoc
         "SMTP_USER": "u",
         "SMTP_PASS": "p",
         "SMTP_STARTTLS": True,
-        "EMAIL_ARCHIVE_BCC_ADDRESSES": (),
     }
     defaults.update(overrides)
     for name, value in defaults.items():
@@ -40,12 +41,14 @@ def _call_send(monkeypatch: pytest.MonkeyPatch, **overrides: object) -> MagicMoc
 
     smtp_cls, session = _smtp_with_mock_session()
     with patch.object(transport.smtplib, "SMTP", smtp_cls):
-        transport.send_email_with_smtplib(
-            user_email="to@example.com",
-            subject="s",
-            html_body="<p>x</p>",
-            text_body="x",
-            mail_from="from@example.com",
+        transport.send_with_smtp(
+            OutgoingEmail(
+                recipient="to@example.com",
+                mail_from="from@example.com",
+                subject="s",
+                html="<p>x</p>",
+                text="x",
+            )
         )
     return session
 
@@ -78,25 +81,3 @@ def test_unauthenticated_relay_skips_both(monkeypatch: pytest.MonkeyPatch) -> No
     session.starttls.assert_not_called()
     session.login.assert_not_called()
     session.send_message.assert_called_once()
-
-
-def test_archive_bcc_added_to_smtp_recipients_without_header(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    session = _call_send(
-        monkeypatch,
-        EMAIL_ARCHIVE_BCC_ADDRESSES=(
-            "archive@example.com",
-            "to@example.com",
-            "ARCHIVE@example.com",
-        ),
-    )
-
-    session.send_message.assert_called_once()
-    message = session.send_message.call_args.args[0]
-    assert message["Cc"] is None
-    assert message["Bcc"] is None
-    assert session.send_message.call_args.kwargs["to_addrs"] == [
-        "to@example.com",
-        "archive@example.com",
-    ]

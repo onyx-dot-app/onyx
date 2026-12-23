@@ -1,13 +1,14 @@
 from collections.abc import Iterator
 from email import message_from_bytes
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import boto3
 import pytest
 from botocore.stub import ANY, Stubber
 
 from onyx.email import transport
+from onyx.email.models import EmailAttachment
 
 
 @pytest.fixture
@@ -19,17 +20,20 @@ def ses_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
         aws_secret_access_key="test",
     )
     monkeypatch.setattr(transport, "_ses_client", client)
+    monkeypatch.setattr(transport, "EMAIL_CONFIGURED", True)
+    monkeypatch.setattr(transport, "EMAIL_PROVIDER", "ses")
+    monkeypatch.setattr(transport, "EMAIL_REPLY_TO", "")
     monkeypatch.setattr(transport, "EMAIL_ARCHIVE_BCC_ADDRESSES", ())
     yield client
 
 
 def _send(**kwargs: Any) -> None:
-    transport.send_email_with_ses(
-        user_email="user@example.com",
-        subject="Welcome",
-        html_body='<p>Hi</p><img src="cid:logo.png">',
-        text_body="Hi",
-        mail_from="noreply@example.com",
+    transport.send_email(
+        "user@example.com",
+        "Welcome",
+        '<p>Hi</p><img src="cid:logo.png">',
+        "Hi",
+        "noreply@example.com",
         **kwargs,
     )
 
@@ -126,6 +130,7 @@ def test_ses_request_uses_punycode_for_non_ascii_domains(
                 "FromEmailAddress": "Onyx <noreply@xn--mnchen-3ya.de>",
                 "Destination": {
                     "ToAddresses": ["user@xn--bcher-kva.de"],
+                    "CcAddresses": ["owner@xn--bcher-kva.de"],
                     "BccAddresses": ["archive@xn--fa-hia.de"],
                 },
                 "Content": {"Raw": {"Data": ANY}},
@@ -139,18 +144,20 @@ def test_ses_request_uses_punycode_for_non_ascii_domains(
             return original(**request)
 
         with patch.object(ses_client, "send_email", side_effect=capture):
-            transport.send_email_with_ses(
-                user_email="user@bücher.de",
-                subject="Welcome",
-                html_body="<p>Hi</p>",
-                text_body="Hi",
-                mail_from="Onyx <noreply@münchen.de>",
+            transport.send_email(
+                "user@bücher.de",
+                "Welcome",
+                "<p>Hi</p>",
+                "Hi",
+                "Onyx <noreply@münchen.de>",
                 reply_to="sam@bücher.de",
+                cc=["owner@bücher.de"],
             )
         stubber.assert_no_pending_responses()
 
     message = message_from_bytes(captured["Content"]["Raw"]["Data"])
     assert message["To"] == "user@xn--bcher-kva.de"
+    assert message["Cc"] == "owner@xn--bcher-kva.de"
     assert message["Reply-To"] == "sam@xn--bcher-kva.de"
 
 
@@ -169,9 +176,9 @@ def test_ses_error_is_raised(ses_client: Any, monkeypatch: pytest.MonkeyPatch) -
 @pytest.mark.parametrize(
     ("provider", "sendgrid_key", "expected"),
     [
-        ("ses", "key", "send_email_with_ses"),
-        (None, "key", "send_email_with_sendgrid"),
-        (None, "", "send_email_with_smtplib"),
+        ("ses", "key", "send_with_ses"),
+        (None, "key", "send_with_sendgrid"),
+        (None, "", "send_with_smtp"),
     ],
 )
 def test_send_email_selects_backend(
@@ -183,19 +190,31 @@ def test_send_email_selects_backend(
     monkeypatch.setattr(transport, "EMAIL_CONFIGURED", True)
     monkeypatch.setattr(transport, "EMAIL_PROVIDER", provider)
     monkeypatch.setattr(transport, "SENDGRID_API_KEY", sendgrid_key)
-    backends = {
-        name: patch.object(transport, name)
-        for name in (
-            "send_email_with_ses",
-            "send_email_with_sendgrid",
-            "send_email_with_smtplib",
-        )
+    mocks = {
+        name: MagicMock()
+        for name in ("send_with_ses", "send_with_sendgrid", "send_with_smtp")
     }
-    mocks = {name: p.start() for name, p in backends.items()}
-    try:
-        transport.send_email("user@example.com", "s", "<p>x</p>", "x")
-    finally:
-        for p in backends.values():
-            p.stop()
+    for name, mock in mocks.items():
+        monkeypatch.setattr(transport, name, mock)
+
+    transport.send_email("user@example.com", "s", "<p>x</p>", "x")
+
     for name, mock in mocks.items():
         assert mock.called is (name == expected)
+
+
+def test_ses_sends_the_attached_file_in_the_raw_message(
+    ses_client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(transport, "SES_CONFIGURATION_SET", None)
+    captured: dict[str, Any] = {}
+    monkeypatch.setattr(
+        ses_client, "send_email", lambda **request: captured.update(request)
+    )
+
+    _send(attachments=[EmailAttachment(filename="onyx-license.lic", content=b"lic")])
+
+    message = message_from_bytes(captured["Content"]["Raw"]["Data"])
+    (file,) = [part for part in message.walk() if part.get_filename()]
+    assert file.get_filename() == "onyx-license.lic"
+    assert file.get_payload(decode=True) == b"lic"

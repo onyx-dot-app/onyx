@@ -1,55 +1,47 @@
-"""send_email attaches every inline image, falls back to the configured
-Reply-To, and adds the one-click unsubscribe headers only when asked, with no
-archive copy."""
+"""What each mail provider gets: inline images, attached files, the Cc
+addresses and the one-click unsubscribe headers."""
 
-from types import SimpleNamespace
-from typing import Any
-from unittest.mock import MagicMock, patch
+import base64
+from email.message import Message
+from typing import Any, cast
+from unittest.mock import MagicMock
 
 import pytest
 
 from onyx.email import transport
+from onyx.email.models import EmailAttachment
 
 UNSUBSCRIBE = "https://app.example.com/api/email/unsubscribe?token=abc"
 IMAGES = [("logo-light.png", b"\x89PNG-light"), ("logo-dark.png", b"\x89PNG-dark")]
+LICENSE = EmailAttachment(filename="onyx-license.lic", content=b"-----BEGIN-----\n")
 
 
-def _smtp_message(**kwargs: Any) -> Any:
-    smtp = MagicMock()
-    with patch.object(transport.smtplib, "SMTP") as smtp_cls:
-        smtp_cls.return_value.__enter__.return_value = smtp
-        transport.send_email_with_smtplib(
-            user_email="ada@example.com",
-            subject="s",
-            html_body="<p>x</p>",
-            text_body="x",
-            mail_from="from@example.com",
-            **kwargs,
-        )
+def _send(**kwargs: Any) -> None:
+    transport.send_email(
+        "ada@example.com", "s", "<p>x</p>", "x", "from@example.com", **kwargs
+    )
+
+
+def _message(smtp: MagicMock) -> Message:
     return smtp.send_message.call_args.args[0]
 
 
-def _sendgrid_body(**kwargs: Any) -> dict:
-    post = MagicMock(return_value=SimpleNamespace(status_code=202))
-    client = SimpleNamespace(
-        client=SimpleNamespace(mail=SimpleNamespace(send=SimpleNamespace(post=post)))
-    )
-    with patch.object(transport.sendgrid, "SendGridAPIClient", return_value=client):
-        transport.send_email_with_sendgrid(
-            user_email="ada@example.com",
-            subject="s",
-            html_body="<p>x</p>",
-            text_body="x",
-            mail_from="from@example.com",
-            **kwargs,
-        )
-    return post.call_args.kwargs["request_body"]
+def _parts(message: Message) -> list[Message]:
+    payload = message.get_payload()
+    assert isinstance(payload, list)
+    return [part for part in payload if isinstance(part, Message)]
 
 
-def test_smtp_attaches_each_image_under_its_content_id() -> None:
-    message = _smtp_message(inline_images=IMAGES)
+def _body(sendgrid_post: MagicMock) -> dict:
+    return sendgrid_post.call_args.kwargs["request_body"]
 
-    images = [part for part in message.walk() if part.get_content_type() == "image/png"]
+
+def test_smtp_attaches_each_image_under_its_content_id(smtp: MagicMock) -> None:
+    _send(inline_images=IMAGES)
+
+    images = [
+        part for part in _message(smtp).walk() if part.get_content_type() == "image/png"
+    ]
     assert [part["Content-ID"] for part in images] == [
         "<logo-light.png>",
         "<logo-dark.png>",
@@ -59,16 +51,103 @@ def test_smtp_attaches_each_image_under_its_content_id() -> None:
     ]
 
 
-def test_sendgrid_attaches_each_image_under_its_content_id() -> None:
-    attachments = _sendgrid_body(inline_images=IMAGES)["attachments"]
+def test_sendgrid_attaches_each_image_under_its_content_id(
+    sendgrid_post: MagicMock,
+) -> None:
+    _send(inline_images=IMAGES)
 
+    attachments = _body(sendgrid_post)["attachments"]
     assert {a["content_id"] for a in attachments} == {"logo-light.png", "logo-dark.png"}
     assert {a["disposition"] for a in attachments} == {"inline"}
 
 
-def test_smtp_adds_the_unsubscribe_headers_only_when_asked() -> None:
-    with_url = _smtp_message(unsubscribe_url=UNSUBSCRIBE)
-    without = _smtp_message()
+def test_smtp_keeps_the_tree_when_nothing_is_attached(smtp: MagicMock) -> None:
+    _send(inline_images=IMAGES)
+
+    message = _message(smtp)
+    assert message.get_content_type() == "multipart/alternative"
+    assert [part.get_content_type() for part in _parts(message)] == [
+        "text/plain",
+        "multipart/related",
+    ]
+
+
+def test_smtp_puts_the_file_after_the_body_with_the_headers_on_top(
+    smtp: MagicMock,
+) -> None:
+    _send(inline_images=IMAGES, attachments=[LICENSE], reply_to="sam@example.com")
+
+    message = _message(smtp)
+    body, file = _parts(message)
+    assert message.get_content_type() == "multipart/mixed"
+    assert body.get_content_type() == "multipart/alternative"
+    assert [part.get_content_type() for part in _parts(body)] == [
+        "text/plain",
+        "multipart/related",
+    ]
+    assert file.get_content_type() == "application/octet-stream"
+    assert file.get_content_disposition() == "attachment"
+    assert file.get_filename() == "onyx-license.lic"
+    assert file.get_payload(decode=True) == LICENSE.content
+    assert (message["Subject"], message["To"], message["Reply-To"]) == (
+        "s",
+        "ada@example.com",
+        "sam@example.com",
+    )
+    assert body["Subject"] is None
+
+
+def test_sendgrid_attaches_the_file_for_download(sendgrid_post: MagicMock) -> None:
+    _send(attachments=[LICENSE])
+
+    (attachment,) = _body(sendgrid_post)["attachments"]
+    assert attachment == {
+        "content": base64.b64encode(LICENSE.content).decode(),
+        "type": "application/octet-stream",
+        "filename": "onyx-license.lic",
+        "disposition": "attachment",
+    }
+
+
+def test_smtp_sends_a_copy_to_each_cc_address(smtp: MagicMock) -> None:
+    _send(cc=["sam@example.com", " ADA@example.com ", "Sam@Example.com"])
+
+    assert _message(smtp)["Cc"] == "sam@example.com"
+    assert smtp.send_message.call_args.kwargs["to_addrs"] == [
+        "ada@example.com",
+        "sam@example.com",
+    ]
+
+
+def test_a_cc_address_is_not_archived_twice(
+    monkeypatch: pytest.MonkeyPatch, smtp: MagicMock
+) -> None:
+    monkeypatch.setattr(
+        transport, "EMAIL_ARCHIVE_BCC_ADDRESSES", ("sam@example.com", "a@example.com")
+    )
+
+    _send(cc=["sam@example.com"])
+
+    assert smtp.send_message.call_args.kwargs["to_addrs"] == [
+        "ada@example.com",
+        "sam@example.com",
+        "a@example.com",
+    ]
+
+
+def test_sendgrid_names_each_cc_address(sendgrid_post: MagicMock) -> None:
+    _send(cc=["sam@example.com", "ada@example.com"])
+
+    assert _body(sendgrid_post)["personalizations"][0]["cc"] == [
+        {"email": "sam@example.com"}
+    ]
+
+
+def test_smtp_adds_the_unsubscribe_headers_only_when_asked(smtp: MagicMock) -> None:
+    _send(unsubscribe_url=UNSUBSCRIBE)
+    with_url = _message(smtp)
+    _send()
+    without = _message(smtp)
 
     assert with_url["List-Unsubscribe"] == f"<{UNSUBSCRIBE}>"
     assert with_url["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
@@ -76,69 +155,56 @@ def test_smtp_adds_the_unsubscribe_headers_only_when_asked() -> None:
     assert without["List-Unsubscribe-Post"] is None
 
 
-def test_sendgrid_adds_the_unsubscribe_headers_only_when_asked() -> None:
-    assert _sendgrid_body(unsubscribe_url=UNSUBSCRIBE)["headers"] == {
+def test_sendgrid_adds_the_unsubscribe_headers_only_when_asked(
+    sendgrid_post: MagicMock,
+) -> None:
+    _send(unsubscribe_url=UNSUBSCRIBE)
+    with_url = _body(sendgrid_post)
+    _send()
+
+    assert with_url["headers"] == {
         "List-Unsubscribe": f"<{UNSUBSCRIBE}>",
         "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     }
-    assert "headers" not in _sendgrid_body()
+    assert "headers" not in _body(sendgrid_post)
 
 
-@pytest.mark.parametrize(
-    ("given", "configured", "expected"),
-    [
-        (None, "hello@example.com", "hello@example.com"),
-        ("sam@example.com", "hello@example.com", "sam@example.com"),
-        (None, "", None),
-    ],
-)
-def test_send_email_falls_back_to_the_configured_reply_to(
-    monkeypatch: pytest.MonkeyPatch,
-    given: str | None,
-    configured: str,
-    expected: str | None,
-) -> None:
-    monkeypatch.setattr(transport, "EMAIL_CONFIGURED", True)
-    monkeypatch.setattr(transport, "EMAIL_PROVIDER", None)
-    monkeypatch.setattr(transport, "SENDGRID_API_KEY", "")
-    monkeypatch.setattr(transport, "EMAIL_REPLY_TO", configured)
-    smtp = MagicMock()
-    monkeypatch.setattr(transport, "send_email_with_smtplib", smtp)
+class TestSmtpAnswer:
+    """The send fails only when the person's own address is refused."""
 
-    transport.send_email("ada@example.com", "s", "<p>x</p>", "x", reply_to=given)
+    def test_a_refused_recipient_fails_the_send(self, smtp: MagicMock) -> None:
+        smtp.send_message.return_value = {"ada@example.com": (550, b"no")}
 
-    assert smtp.call_args.kwargs["reply_to"] == expected
+        with pytest.raises(transport.smtplib.SMTPRecipientsRefused):
+            _send(cc=["sam@example.com"])
 
+    def test_a_refused_cc_does_not(self, smtp: MagicMock) -> None:
+        smtp.send_message.return_value = {"sam@example.com": (550, b"no")}
 
-@pytest.mark.parametrize(
-    ("unsubscribe_url", "recipients"),
-    [
-        (None, ["ada@example.com", "archive@example.com"]),
-        (UNSUBSCRIBE, ["ada@example.com"]),
-    ],
-)
-def test_an_email_with_an_unsubscribe_link_gets_no_archive_copy(
-    monkeypatch: pytest.MonkeyPatch,
-    unsubscribe_url: str | None,
-    recipients: list[str],
-) -> None:
-    """An archive reader could otherwise unsubscribe the person."""
-    monkeypatch.setattr(transport, "EMAIL_CONFIGURED", True)
-    monkeypatch.setattr(transport, "EMAIL_PROVIDER", None)
-    monkeypatch.setattr(transport, "SENDGRID_API_KEY", "")
-    monkeypatch.setattr(
-        transport, "EMAIL_ARCHIVE_BCC_ADDRESSES", ("archive@example.com",)
-    )
-    smtp = MagicMock()
-    with patch.object(transport.smtplib, "SMTP") as smtp_cls:
-        smtp_cls.return_value.__enter__.return_value = smtp
-        transport.send_email(
-            "ada@example.com",
-            "s",
-            "<p>x</p>",
-            "x",
-            "from@example.com",
-            unsubscribe_url=unsubscribe_url,
+        _send(cc=["sam@example.com"])
+
+    def test_a_refused_archive_copy_does_not(
+        self, monkeypatch: pytest.MonkeyPatch, smtp: MagicMock
+    ) -> None:
+        monkeypatch.setattr(
+            transport, "EMAIL_ARCHIVE_BCC_ADDRESSES", ("archive@example.com",)
+        )
+        smtp.send_message.return_value = {"archive@example.com": (550, b"no")}
+
+        _send()
+
+    def test_a_failed_close_after_delivery_does_not(self, smtp: MagicMock) -> None:
+        connection = cast(MagicMock, transport.smtplib.SMTP).return_value
+        connection.__exit__.side_effect = transport.smtplib.SMTPServerDisconnected(
+            "gone"
         )
 
-    assert smtp.send_message.call_args.kwargs["to_addrs"] == recipients
+        _send()
+
+        smtp.send_message.assert_called_once()
+
+    def test_a_failure_before_delivery_is_raised(self, smtp: MagicMock) -> None:
+        smtp.send_message.side_effect = transport.smtplib.SMTPServerDisconnected("gone")
+
+        with pytest.raises(transport.smtplib.SMTPServerDisconnected):
+            _send()
