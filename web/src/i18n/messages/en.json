@@ -11067,7 +11067,8 @@
       },
       "create": {
         "description": "Give the agent a name and instructions. Its page then sets its knowledge, tools and settings.",
-        "overridesLeftOut": "Some tool argument overrides of {names} were not valid, so the agent was created without them. Set them again on the Settings tab."
+        "overridesLeftOut": "Some tool argument overrides of {names} were not valid, so the agent was created without them. Set them again on the Settings tab.",
+        "retryShare": "Share again"
       }
     }
   },

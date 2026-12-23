@@ -11067,7 +11067,8 @@
       },
       "create": {
         "description": "Dê ao agente um nome e instruções. Depois, a página dele define o conhecimento, as ferramentas e as configurações.",
-        "overridesLeftOut": "Algumas substituições de argumentos de ferramentas de {names} não eram válidas, então o agente foi criado sem elas. Defina-as novamente na guia Configurações."
+        "overridesLeftOut": "Algumas substituições de argumentos de ferramentas de {names} não eram válidas, então o agente foi criado sem elas. Defina-as novamente na guia Configurações.",
+        "retryShare": "Compartilhar novamente"
       }
     }
   },

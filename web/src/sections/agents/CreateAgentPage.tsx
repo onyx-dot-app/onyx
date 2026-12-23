@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Form, Formik } from "formik";
 import { mutate } from "swr";
 import { Button } from "@opal/components";
+import { SvgRefreshCw } from "@opal/icons";
 import { toast } from "@opal/layouts";
 import { useNavigation } from "@opal/navigation";
 import { useRefreshAgentLists } from "@/lib/agents/hooks";
@@ -80,24 +81,43 @@ export default function CreateAgentPage() {
     // cannot carry; they apply now, as the editor before the tabs did.
     const draft = values.shared_draft;
     if (draft) {
-      const shareError = await updateAgentShares(
-        agent.id,
-        {
-          user_shares: draft.userShares.map((share) => ({
-            user_id: share.user.id,
-            permission: share.permission,
-          })),
-          group_shares: draft.groupShares.map((share) => ({
-            group_id: share.group_id,
-            permission: share.permission,
-          })),
-          is_public: draft.isPublic,
-          public_permission: draft.publicPermission,
-        },
-        enterpriseTier
-      );
-      if (shareError)
-        toast.error(t("editor.toasts.sharingFailed", { error: shareError }));
+      const payload = {
+        user_shares: draft.userShares.map((share) => ({
+          user_id: share.user.id,
+          permission: share.permission,
+        })),
+        group_shares: draft.groupShares.map((share) => ({
+          group_id: share.group_id,
+          permission: share.permission,
+        })),
+        is_public: draft.isPublic,
+        public_permission: draft.publicPermission,
+      };
+      // A failed share keeps its levels in a toast that stays, with Retry,
+      // also after the agent's page opens; the draft goes with the create.
+      const toastId = `agent-share-${agent.id}`;
+      const share = async (): Promise<void> => {
+        const shareError = await updateAgentShares(
+          agent.id,
+          payload,
+          enterpriseTier
+        );
+        if (!shareError) {
+          toast.dismiss(toastId);
+          return;
+        }
+        toast.error(t("editor.toasts.sharingFailed", { error: shareError }), {
+          id: toastId,
+          duration: Infinity,
+          action: {
+            icon: SvgRefreshCw,
+            label: t("page.create.retryShare"),
+            showLabel: true,
+            onClick: () => void share(),
+          },
+        });
+      };
+      await share();
     }
     const leftOut = integrationsWithInvalidOverrides(values);
     if (leftOut.length > 0)

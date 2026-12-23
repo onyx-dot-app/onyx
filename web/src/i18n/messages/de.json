@@ -11067,7 +11067,8 @@
       },
       "create": {
         "description": "Geben Sie dem Agenten einen Namen und Anweisungen. Wissen, Tools und Einstellungen legen Sie danach auf seiner Seite fest.",
-        "overridesLeftOut": "Einige Tool-Argument-Überschreibungen von {names} waren ungültig, daher wurde der Agent ohne sie erstellt. Legen Sie sie auf der Registerkarte „Einstellungen“ erneut fest."
+        "overridesLeftOut": "Einige Tool-Argument-Überschreibungen von {names} waren ungültig, daher wurde der Agent ohne sie erstellt. Legen Sie sie auf der Registerkarte „Einstellungen“ erneut fest.",
+        "retryShare": "Erneut teilen"
       }
     }
   },
