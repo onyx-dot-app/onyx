@@ -40,6 +40,7 @@ from onyx.chat.process_message import (
     process_chat_query,
 )
 from onyx.chat.prompt_utils import build_chat_prompt, prepare_prompt
+from onyx.configs import app_configs
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.context.models import UserInfo, UserMemoryContext
 from onyx.context.search.models import BaseFilters, PersonaSearchInfo
@@ -313,13 +314,16 @@ def test_preparation_lists_the_chats_files_with_the_session_id(
         assert not any(line in prompt for line in lines)
 
 
+@pytest.mark.parametrize("library", [False, True])
 @pytest.mark.parametrize("sandbox", [False, True])
-def test_an_owned_turn_co_edits_with_or_without_sandbox_tools(
+def test_an_owned_turn_co_edits_only_with_the_library(
     chat_session: ChatSession,
     _mock_chat_preparation: None,
     monkeypatch: pytest.MonkeyPatch,
     sandbox: bool,
+    library: bool,
 ) -> None:
+    monkeypatch.setattr(app_configs, "LIBRARY_ENABLED", library)
     monkeypatch.setattr(
         "onyx.chat.process_message.sandbox_tools_available", lambda: sandbox
     )
@@ -339,8 +343,8 @@ def test_an_owned_turn_co_edits_with_or_without_sandbox_tools(
         llm_overrides=None,
     )
     setup.admission.release()
-    # A turn with no sandbox tools gets the document tools.
-    assert (setup.sandbox_tools, setup.library_coedit) == (sandbox, True)
+    # With the Library, a turn with no sandbox tools gets the document tools.
+    assert (setup.sandbox_tools, setup.library_coedit) == (sandbox, library)
 
 
 @pytest.fixture

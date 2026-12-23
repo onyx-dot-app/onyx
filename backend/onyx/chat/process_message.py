@@ -86,6 +86,7 @@ from onyx.chat.run_store import (
 )
 from onyx.chat.session_model import allows_external_processing, session_model
 from onyx.chat.stream_buffer import ChatStream
+from onyx.configs import app_configs
 from onyx.configs.chat_configs import CHAT_RESPONSE_WAIT_TIMEOUT_S, CODE_MODE_ENABLED
 from onyx.configs.constants import (
     DEFAULT_PERSONA_ID,
@@ -781,7 +782,7 @@ def prepare_chat_turn(
             )
             # Co-editing needs no VM: a turn without one gets the document
             # tools (sandbox_tools.DOCUMENT_TOOLS).
-            library_coedit = owned_turn
+            library_coedit = owned_turn and app_configs.LIBRARY_ENABLED
             # The browser tools drive the user's own Chrome (browser_extension/
             # relay.py) or the sandbox's browser. The side panel binds the chat
             # to its window. Elsewhere the chat's "Your Chrome" switch

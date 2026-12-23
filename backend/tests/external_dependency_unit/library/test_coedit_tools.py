@@ -10,7 +10,7 @@ import threading
 from collections.abc import Callable, Generator, Mapping
 from io import BytesIO
 from typing import IO
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
 import pptx
@@ -19,6 +19,7 @@ from pydantic import BaseModel, JsonValue
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from onyx.configs import app_configs
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db import library_files
 from onyx.db.chat import attach_chat_artifact_renders, save_chat_artifact
@@ -746,6 +747,23 @@ def test_a_new_publish_puts_the_file_in_my_files(
     assert root_id is not None and folder_id == root_id
 
 
+def test_a_publish_with_no_library_keeps_a_chat_file(
+    db_session: Session, file: CoeditFile
+) -> None:
+    owner = _Agent(file.owner, file.chat_id)
+    owner.vm.files["out/squares.py"] = b"print(1)\n"
+    with patch.object(app_configs, "LIBRARY_ENABLED", False):
+        [created] = _create(owner, "out/squares.py").files
+    assert (
+        db_session.scalar(
+            select(ChatArtifact.root_id).where(
+                ChatArtifact.id == created.library_file_id
+            )
+        )
+        is None
+    )
+
+
 def test_a_publish_records_its_file_as_a_copy_so_a_replace_has_a_base(
     db_session: Session, file: CoeditFile
 ) -> None:
@@ -1458,3 +1476,18 @@ def _placement(db_session: Session, chat_id: UUID, path: str) -> UUID | None | b
         )
     ).one_or_none()
     return False if row is None else row.root_id
+
+
+def test_a_publish_of_a_chat_file_puts_it_in_my_files(
+    db_session: Session, file: CoeditFile
+) -> None:
+    """A file that a publish with no Library made stays a chat file; a later
+    publish of its path keeps it, also when the bytes are the same."""
+    owner = _Agent(file.owner, file.chat_id)
+    owner.vm.files["out/chart.csv"] = b"a,b\n1,2\n"
+    with patch.object(app_configs, "LIBRARY_ENABLED", False):
+        _create(owner, "out/chart.csv")
+    assert _placement(db_session, file.chat_id, "out/chart.csv") is None
+    _create(owner, "out/chart.csv")
+    db_session.expire_all()
+    assert _placement(db_session, file.chat_id, "out/chart.csv") not in (None, False)

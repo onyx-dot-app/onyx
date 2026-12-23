@@ -23,6 +23,7 @@ from pydantic import BaseModel, JsonValue, TypeAdapter
 from sqlalchemy.orm import Session
 
 from onyx.access.access import get_acl_for_user
+from onyx.configs import app_configs
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import ChunkIndexRequest, IndexFilters, InferenceChunk
@@ -354,7 +355,7 @@ def _keep_in_library(user_id: UUID, artifact_ids: Sequence[UUID]) -> None:
     """Put each file that the model published or wrote into the user's
     Library: a tool call keeps a file. A file in the Library stays where it
     is. A user with no Library keeps chat files."""
-    if not artifact_ids:
+    if not app_configs.LIBRARY_ENABLED or not artifact_ids:
         return
     with get_session_with_current_tenant() as db_session:
         account = _account(db_session, user_id)
@@ -2179,6 +2180,23 @@ def write_file(turn: SandboxTurn, arguments: LibraryWriteArguments) -> ToolResul
     )
 
 
+def _refuse_library_only(request: LibraryRequest) -> None:
+    """Refuse an operation that needs the Library when it is off, before any
+    operation of the call runs."""
+    if isinstance(request, LibrarySearchArguments):
+        raise tool_error(
+            "Search of files is not available. List the files of this chat instead."
+        )
+    if isinstance(request, LibraryEditArguments | LibraryWriteArguments) or (
+        isinstance(request, ManageLibraryArguments)
+        and any(
+            isinstance(operation, SaveToLibraryOperation)
+            for operation in request.operations
+        )
+    ):
+        raise tool_error("This operation is not available. Nothing changed.")
+
+
 def run_operation(
     turn: SandboxTurn,
     cancellation: CancellationSignal,
@@ -2192,6 +2210,8 @@ def run_operation(
     calling tool. `approval_id` is the request that the call waited for
     (`_require_forced_approval`)."""
     _require_active_user(turn.user_id)
+    if not app_configs.LIBRARY_ENABLED:
+        _refuse_library_only(request)
     if isinstance(request, LibraryCreateLibraryFileArguments):
         published, notes, line_counts = publish(
             turn,

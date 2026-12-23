@@ -16,6 +16,7 @@ from onyx.background.celery.celery_redis import (
     celery_get_queue_length,
 )
 from onyx.cache.factory import get_cache_backend
+from onyx.configs import app_configs
 from onyx.configs.constants import (
     CELERY_GENERIC_BEAT_LOCK_TIMEOUT,
     CELERY_USER_FILE_PROCESSING_LOCK_TIMEOUT,
@@ -96,7 +97,8 @@ def check_for_chat_artifact_indexing(self: Task, *, tenant_id: str) -> None:
     if not lock.acquire(blocking=False):
         return
     try:
-        _move_chat_files_to_library(tenant_id)
+        if app_configs.LIBRARY_ENABLED:
+            _move_chat_files_to_library(tenant_id)
         queue_length = celery_get_queue_length(
             OnyxCeleryQueues.USER_FILE_PROCESSING, celery_get_broker_client(self.app)
         )

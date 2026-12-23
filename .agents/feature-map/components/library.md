@@ -39,9 +39,9 @@
   user to login and then to chat. The rail's
   Library tab ignores its remembered place
   (`lib/sidebar/hooks.ts:HOME_ONLY_WINDOWS`), and that place is only a list
-  or folder page (`PLACE_PAGES`), for the tab strip's Library tab. The Library is always on: no
-  workspace setting hides the rail entry or closes the `/library` routes
-  ([[#library-always-on]]).
+  or folder page (`PLACE_PAGES`), for the tab strip's Library tab. The
+  `LIBRARY_ENABLED` env var (off by default) turns every Library surface on or
+  off together; no workspace setting does ([[#library-enabled-gates-all]]).
 - **A user opens files in tabs.** A strip above every Library page
   (`sections/library/LibraryTabs.tsx`, mounted in `app/app/library/layout.tsx`)
   has a pinned Library tab, which returns to the Library window's place (the
@@ -253,7 +253,8 @@ locks, then `delete_user_drives__no_commit`, all in the user delete
 transaction. Blobs and search documents go after the commit in
 `db/users.py:finish_user_delete`.
 
-**Web.** Pages under `app/app/library/` have no guard. Data and page hooks are in
+**Web.** Pages under `app/app/library/` have one guard: the layout redirects to
+`/app` when the settings say that the Library is off. Data and page hooks are in
 `lib/library/hooks.ts` (a paged list keeps its previous page only for the
 same folder or search term), the SWR keys in `lib/swr-keys.ts`, the hooks that name
 people, places and times in `lib/library/labelHooks.ts`, the tab hooks in
@@ -432,7 +433,7 @@ version (the versions drawer, a `?version` link, "Open the newest version")
 shows the loader and the version from the top
 (`sections/library/LibraryFilePage.live.test.tsx`). The rules with no React are
 in `web/src/lib/library/live/feed.ts`. No switch turns the live page off
-([[#library-always-on]]). "Onyx for <user>" in the
+([[#library-enabled-gates-all]]). "Onyx for <user>" in the
 versions list and the meta line comes from the version data.
 
 **Change marks.** When exactly one version arrived and the page follows
@@ -533,8 +534,9 @@ changes ([[#change-marks-layout]]).
     (`artifact_operations._keep_in_library`, `save_chat_file_to_library`),
     except for a user with no Library (`has_no_library_access`). A VM file
     that an answer only links stays scratch in the VM. Chat files from
-    before the Library move to My files by the indexing beat
-    (`db/library_backfill.py`); a file of a deleted
+    before the Library or from a time with the Library off move to My files
+    by the indexing beat while the Library is on
+    (`db/library_backfill.py`, gated on `LIBRARY_ENABLED`); a file of a deleted
     or subagent chat stays. A chat file has no search document: every change sets it REMOVED
     (`db/chat.py:_INDEX_AFTER_CHANGE`). The migration changes no rows. The
     indexing beat makes the old chat files that still have a document PENDING,
@@ -545,21 +547,33 @@ changes ([[#change-marks-layout]]).
     (`db/library_placement.py:require_owner_under_lock`, `chat_session_id`).
     The version rule lets a reader of a chat read every version of its chat
     files (`db/library_versions.py:chat_reader_can_read_version`).
-12. `library-always-on` **The Library and co-editing are always on.** No
-    workspace setting gates them: the `/library` router has no gate
-    (`server/features/library/api.py:router`), the pages have no guard, and
-    the rail always shows the Library tab (`sections/sidebar/AppRail.tsx`).
-    Do not add a switch to one surface only. A stored settings blob with the
-    old `library_enabled` or `library_coedit_enabled` key still loads; the
-    key is ignored. The sandbox tools reach a file by ID only when the user
+12. `library-enabled-gates-all` **One env var turns the Library and
+    co-editing on or off.** `backend/onyx/configs/app_configs.py:LIBRARY_ENABLED` (off by
+    default) gates every surface together: the `/library` router answers
+    NOT_FOUND for every route (`server/features/library/api.py:require_library_enabled`),
+    `chat/process_message.py:prepare_chat_turn` gives no `library_coedit`,
+    `SandboxToolset.turn_tools` leaves out `LIBRARY_ONLY_TOOLS` (`library_edit`,
+    `library_write`, `library_search`), `artifact_operations.run_operation`
+    refuses a save, an edit, a write and a Library search, the tool texts and
+    the system prompt drop the Library parts
+    (`prompts/sandbox_tools.py:LIBRARY_DESCRIPTION_PARTS`,
+    `CODE_FILE_LIBRARY_GUIDANCE`), `skills/chat.py:accept_picks` drops Library
+    picks, `GET /chat/artifacts/{id}` gives no `library`, and the web reads
+    `UserSettings.library_enabled` (the rail tab, the pages' layout redirects to
+    `/app`, Save to Library, the `@` menu). The data model stays: the
+    migration runs, a publish makes a chat file, the beat does not move chat
+    files into the Library, chat files stay out of search, and Library files saved before stay readable by the sandbox tools.
+    A new Library surface checks the same constant. Do not add a switch to one
+    surface only. A stored settings blob with the old `library_enabled` or
+    `library_coedit_enabled` key still loads; the key is ignored. The sandbox tools reach a file by ID only when the user
     owns it or it is a chat file of the calling chat
     (`tools/tool_implementations/sandbox/artifact_operations.py:_published_file`,
     through `db/library_access.py:require_owned_item` and `owns_chat_file`);
     their list gives the user's Library files and this chat's files, and
     their search gives Library files only, see [[code-execution]]. Only an owned turn gets Library
-    tools (`ChatTurnSetup.library_coedit`, from `owned_turn` in
-    `chat/process_message.py:prepare_chat_turn`).
-    With no sandbox tools (`chat/agent.py:ChatFeature`,
+    tools (`ChatTurnSetup.library_coedit`, from `owned_turn` and
+    `LIBRARY_ENABLED` in `chat/process_message.py:prepare_chat_turn`).
+    With the Library on and no sandbox tools (`chat/agent.py:ChatFeature`,
     `library_without_sandbox`), the system prompt says that the agent cannot
     save Library files and that memory notes are not Library files
     (`prompts/tool_prompts.py:LIBRARY_WITHOUT_TOOLS_GUIDANCE`), or, for a

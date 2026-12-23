@@ -32,6 +32,7 @@ import {
   usePrefetchLibraryFilePage,
 } from "@/lib/library/hooks";
 import { useChatArtifact } from "@/lib/chat/hooks";
+import { useSettings } from "@/lib/settings/hooks";
 import type { ChatArtifactFile } from "@/lib/chat/publishedFiles";
 import { fetchErrorDetail } from "@/lib/fetcher";
 import { revalidateLibrary, saveToLibrary } from "@/lib/library/api";
@@ -146,7 +147,7 @@ interface SaveToLibraryButtonProps {
 
 /**
  * "Save to Library" for a file that only the user's own chat holds; nothing
- * for any other file. The save puts the file at the top of My files. The
+ * for any other file, or when the deployment has no Library. The save puts the file at the top of My files. The
  * file's reads then show it as a Library file, so "Open in Library" replaces
  * this button.
  */
@@ -154,9 +155,16 @@ export function SaveToLibraryButton({ file }: SaveToLibraryButtonProps) {
   const t = useTranslations("chat.publishedFiles");
   const navigation = useNavigation();
   const artifact = useArtifactOf(file);
+  const { library_enabled: libraryEnabled } = useSettings();
   const [saving, setSaving] = useState(false);
   const fileId = artifact?.artifact_id;
-  if (!artifact || !fileId || artifact.library || artifact.access !== "owner")
+  if (
+    !libraryEnabled ||
+    !artifact ||
+    !fileId ||
+    artifact.library ||
+    artifact.access !== "owner"
+  )
     return null;
 
   const save = async () => {
