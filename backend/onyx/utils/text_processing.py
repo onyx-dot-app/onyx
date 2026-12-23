@@ -325,12 +325,14 @@ def clean_text(text: str) -> str:
 
 def is_valid_email(text: str) -> bool:
     """Can use a library instead if more detailed checks are needed"""
-    regex = r"^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"
+    # The local part is a dot-atom: atoms of the usual printable characters,
+    # which include plus addressing, joined by single dots. Domain labels
+    # start and end with a letter or digit.
+    atom = r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+"
+    label = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+    regex = rf"^{atom}(?:\.{atom})*@{label}(?:\.{label})*\.[A-Za-z]{{2,}}$"
 
-    if re.match(regex, text):
-        return True
-    else:
-        return False
+    return re.match(regex, text) is not None
 
 
 def count_punctuation(text: str) -> int:
