@@ -179,7 +179,10 @@ a preheader, a heading, body blocks and the footer's reason sentence, and it
 renders itself through the email layout with the branding from
 `onyx/email/layout/branding.py:load_branding`. The trial nudges
 say they are trial emails; the two emails to refused sign-ups say the address
-asked to sign up; the others say a workspace was created with the address. An
+asked to sign up; the others say a workspace was created with the address. Every email definition goes out through
+`onyx/email/sender.py`: `send_required_email`, or `send_optional_email`, which
+returns `opted_out` and sends nothing after the person unsubscribed; each refuses
+an email whose `optional` flag says the other one. An
 email marked `optional` (the four trial nudges) carries an unsubscribe link and
 the RFC 8058 one-click headers
 (`onyx/email/unsubscribe.py`: a JWT with no expiry

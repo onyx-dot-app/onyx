@@ -4,7 +4,7 @@ then by condition, never two within a day, and it stores when to look again."""
 from collections.abc import Sequence
 from datetime import datetime, timezone
 from unittest.mock import MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -30,6 +30,7 @@ from onyx.email.lifecycle.models import (
     SentRecord,
 )
 from onyx.email.lifecycle.sent_record import load_sent_record
+from onyx.email.models import EmailOutcome
 from onyx.email.opt_out import opt_out
 
 DB = MagicMock()
@@ -80,8 +81,22 @@ def _run(
 
 @pytest.fixture
 def send(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """Every send, as (recipient, email, fields, user_id); user_id is None for
+    a required email."""
     send = MagicMock()
-    monkeypatch.setattr(engine, "send_lifecycle_email", send)
+
+    def optional(
+        user_id: UUID, recipient: str, email: EmailDefinition, fields: object
+    ) -> EmailOutcome:
+        send(recipient, email, fields, user_id)
+        return EmailOutcome.SENT
+
+    monkeypatch.setattr(engine, "send_optional_email", optional)
+    monkeypatch.setattr(
+        engine,
+        "send_required_email",
+        lambda recipient, email, fields: send(recipient, email, fields, None),
+    )
     return send
 
 
@@ -212,7 +227,7 @@ class TestRun:
 
         sent_to, sent_email, fields, user_id = send.call_args.args
         assert (sent_to, sent_email.key, fields) == ("ada@acme.com", "a", {"f": "v"})
-        assert user_id == user.id
+        assert user_id is None
         record = load_sent_record(user.id)
         assert record.sent == {"a": [now]}
         assert record.next_checks == {_sequence(emails).check_key(PERIOD): now + DAY}
@@ -348,3 +363,27 @@ class TestRun:
         assert _run(user, emails, START + DAY) == "notice"
         assert _run(user, emails, START + 2 * DAY + DAY / 2) is None
         assert send.call_count == 1
+
+
+class TestSendPath:
+    def test_an_optional_email_goes_with_the_persons_id(
+        self, user: MagicMock, send: MagicMock
+    ) -> None:
+        optional = _ranged("nudge", 1, 3).model_copy(update={"optional": True})
+
+        _run(user, [optional], START + DAY)
+
+        assert send.call_args.args[3] == user.id
+
+    def test_an_opt_out_after_the_claim_releases_it(
+        self, user: MagicMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        optional = _ranged("nudge", 1, 3).model_copy(update={"optional": True})
+        monkeypatch.setattr(
+            engine,
+            "send_optional_email",
+            lambda *_args: EmailOutcome.OPTED_OUT,
+        )
+
+        assert _run(user, [optional], START + DAY) is None
+        assert load_sent_record(user.id).sent == {}

@@ -17,7 +17,7 @@ from ee.onyx.server.tenants.signup_cap import admitted_today, utc_day
 from onyx.cache.factory import get_shared_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.configs.app_configs import PLAYGROUND_DAILY_SIGNUP_CAP
-from onyx.email.sender import send_lifecycle_email
+from onyx.email.sender import send_required_email
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -134,7 +134,7 @@ def tell_refused_signups(deadline: float) -> ToldSignups:
             _forget(cache, every_list, member)
             continue
         try:
-            send_lifecycle_email(member.decode(), SIGNUPS_OPEN)
+            send_required_email(member.decode(), SIGNUPS_OPEN, {})
         except Exception as e:
             told.failed += 1
             told.last_error = repr(e)

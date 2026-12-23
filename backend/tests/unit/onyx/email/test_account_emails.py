@@ -11,7 +11,7 @@ import pytest
 
 from ee.onyx.utils import license_notifications
 from ee.onyx.utils.license_expiry import ExpiryWarningStage
-from onyx.email import account, transport
+from onyx.email import account, sender, transport
 from onyx.email.layout import blocks, branding
 from onyx.email.layout.branding import onyx_branding
 
@@ -113,7 +113,7 @@ def test_the_licence_email_uses_the_layout_and_the_onyx_wordmark() -> None:
     """It reads no workspace branding, so a failed read cannot stop it."""
     with (
         patch.object(license_notifications, "EMAIL_CONFIGURED", True),
-        patch.object(license_notifications, "send_rendered_email") as send,
+        patch.object(sender, "send_rendered_email") as send,
     ):
         license_notifications._send_email_for_stage(
             "admin@example.com",
@@ -150,7 +150,7 @@ def test_a_failed_branding_read_does_not_stop_the_licence_emails() -> None:
             "_workspace_name_and_custom_logo",
             side_effect=RuntimeError("settings unavailable"),
         ),
-        patch.object(license_notifications, "send_rendered_email") as send,
+        patch.object(sender, "send_rendered_email") as send,
     ):
         license_notifications.notify_admins_for_stage(
             MagicMock(),

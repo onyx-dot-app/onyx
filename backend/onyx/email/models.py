@@ -2,8 +2,16 @@
 that no schedule owns."""
 
 from datetime import datetime
+from enum import Enum
 
 from pydantic import BaseModel, ConfigDict
+
+
+class EmailOutcome(str, Enum):
+    """What happened to an optional email."""
+
+    SENT = "sent"
+    OPTED_OUT = "opted_out"
 
 
 class OptOut(BaseModel):

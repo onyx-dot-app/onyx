@@ -4,7 +4,7 @@ import asyncio
 
 from onyx.configs.app_configs import EMAIL_CONFIGURED, PLAYGROUND_EMAILS_ENABLED
 from onyx.email.definition import EmailDefinition
-from onyx.email.sender import send_lifecycle_email
+from onyx.email.sender import send_required_email
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import IS_PLAYGROUND
 
@@ -19,6 +19,6 @@ async def send_quietly(user_email: str, email: EmailDefinition) -> None:
     if not PLAYGROUND_EMAILS_ON:
         return
     try:
-        await asyncio.to_thread(send_lifecycle_email, user_email, email)
+        await asyncio.to_thread(send_required_email, user_email, email, {})
     except Exception:
         logger.exception("Playground email failed: %s", email.key)

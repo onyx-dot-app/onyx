@@ -13,7 +13,7 @@ from ee.onyx.email.playground.sending import send_quietly
 @pytest.fixture
 def send(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     send = MagicMock()
-    monkeypatch.setattr(sending, "send_lifecycle_email", send)
+    monkeypatch.setattr(sending, "send_required_email", send)
     monkeypatch.setattr(sending, "PLAYGROUND_EMAILS_ON", True)
     return send
 
@@ -22,7 +22,7 @@ def send(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
 async def test_sends_the_email(send: MagicMock) -> None:
     await send_quietly("a@acme.com", READY)
 
-    send.assert_called_once_with("a@acme.com", READY)
+    send.assert_called_once_with("a@acme.com", READY, {})
 
 
 @pytest.mark.asyncio

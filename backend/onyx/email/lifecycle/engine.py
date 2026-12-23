@@ -22,8 +22,9 @@ from onyx.email.lifecycle.sent_record import (
     release,
     store_next_check,
 )
+from onyx.email.models import EmailOutcome
 from onyx.email.opt_out import load_opt_out
-from onyx.email.sender import send_lifecycle_email
+from onyx.email.sender import send_optional_email, send_required_email
 
 DAY = timedelta(seconds=LIFECYCLE_EMAIL_DAY_SECONDS)
 
@@ -95,6 +96,16 @@ def lifecycle_emails_due(
     return load_sent_record(user_id).due(sequence.check_key(period), now)
 
 
+def _send(user: User, email: EmailDefinition, fields: Mapping[str, str]) -> bool:
+    """Whether the email went. An optional email does not go when the person
+    unsubscribed after its claim."""
+    if not email.optional:
+        send_required_email(user.email, email, fields)
+        return True
+    outcome = send_optional_email(user.id, user.email, email, fields)
+    return outcome is EmailOutcome.SENT
+
+
 def run_lifecycle_emails(
     db_session: Session,
     user: User,
@@ -121,13 +132,14 @@ def run_lifecycle_emails(
             user.id, email.key, now, DAY, optional=email.optional
         ):
             try:
-                send_lifecycle_email(
-                    user.email, email.resolve(db_session, user), fields, user.id
-                )
+                sent = _send(user, email.resolve(db_session, user), fields)
             except Exception:
                 release(user.id, email.key)
                 raise
-            sent_key = email.key
+            if sent:
+                sent_key = email.key
+            else:
+                release(user.id, email.key)
     store_next_check(
         user.id,
         sequence.check_key(period),

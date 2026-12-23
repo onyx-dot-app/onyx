@@ -21,6 +21,7 @@ from onyx.email.layout.models import RenderedEmail
 from onyx.email.lifecycle import engine
 from onyx.email.lifecycle.engine import DAY, lifecycle_emails_due, run_lifecycle_emails
 from onyx.email.lifecycle.models import ConditionedEmail, EmailSequence, Period
+from onyx.email.models import EmailOutcome
 from onyx.server.features.suggested_questions.models import (
     PersonSuggestions,
     ShownQuestion,
@@ -219,7 +220,10 @@ def _ending(trial_days: int) -> list[tuple[str, timedelta]]:
 def in_memory(monkeypatch: pytest.MonkeyPatch) -> None:
     """Sent records in memory, and sends that go nowhere."""
     fake_sent_records(monkeypatch)
-    monkeypatch.setattr(engine, "send_lifecycle_email", MagicMock())
+    monkeypatch.setattr(
+        engine, "send_optional_email", MagicMock(return_value=EmailOutcome.SENT)
+    )
+    monkeypatch.setattr(engine, "send_required_email", MagicMock())
 
 
 def _run_every_step(
