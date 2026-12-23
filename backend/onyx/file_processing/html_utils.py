@@ -20,6 +20,7 @@ logger = setup_logger()
 MINTLIFY_UNWANTED = ["sticky", "hidden"]
 _ANCHOR_ELEMENT = "a"
 _HREF_ATTRIBUTE = "href"
+_PRE_ELEMENT = "pre"
 _TABLE_ELEMENT = "table"
 
 
@@ -30,11 +31,38 @@ class ParsedHTML(BaseModel):
     cleaned_text: str
 
 
-def strip_excessive_newlines_and_spaces(document: str) -> str:
+def _normalize_whitespace(document: str) -> str:
     document = re.sub(r" +", " ", document)
     document = re.sub(r" +[\n\r]", "\n", document)
     document = re.sub(r"[\n\r]+", "\n", document)
-    return document.strip()
+    return document
+
+
+def _normalize_segments(segments: list[tuple[bool, str]]) -> str:
+    normalized = [
+        (is_pre, content if is_pre else _normalize_whitespace(content))
+        for is_pre, content in segments
+    ]
+
+    while normalized and not normalized[0][0]:
+        stripped = normalized[0][1].lstrip()
+        if stripped:
+            normalized[0] = (False, stripped)
+            break
+        normalized.pop(0)
+
+    while normalized and not normalized[-1][0]:
+        stripped = normalized[-1][1].rstrip()
+        if stripped:
+            normalized[-1] = (False, stripped)
+            break
+        normalized.pop()
+
+    return "".join(content for _, content in normalized)
+
+
+def strip_excessive_newlines_and_spaces(document: str) -> str:
+    return _normalize_whitespace(document).strip()
 
 
 def strip_newlines(document: str) -> str:
@@ -42,17 +70,21 @@ def strip_newlines(document: str) -> str:
     return re.sub(r"[\n\r]+", " ", document)
 
 
-def format_element_text(element_text: str, link_href: str | None) -> str:
-    element_text_no_newlines = strip_newlines(element_text)
+def format_element_text(
+    element_text: str, link_href: str | None, preserve_newlines: bool = False
+) -> str:
+    element_text_formatted = (
+        element_text if preserve_newlines else strip_newlines(element_text)
+    )
 
     if (
         not link_href
         or HTML_BASED_CONNECTOR_TRANSFORM_LINKS_STRATEGY
         == HtmlBasedConnectorTransformLinksStrategy.STRIP
     ):
-        return element_text_no_newlines
+        return element_text_formatted
 
-    return f"[{element_text_no_newlines}]({link_href})"
+    return f"[{element_text_formatted}]({link_href})"
 
 
 def _get_ancestor_link_href(
@@ -96,17 +128,25 @@ def format_document_soup(
     - Table columns/rows are separated by newline
     - List elements are separated by newline and start with a hyphen
     """
-    text = ""
+    segments: list[tuple[bool, list[str]]] = []
     list_element_start = False
-    verbatim_output = 0
     last_added_newline = False
 
+    def _append_segment(content: str, is_pre: bool = False) -> None:
+        if not content:
+            return
+        if segments and segments[-1][0] == is_pre:
+            segments[-1][1].append(content)
+        else:
+            segments.append((is_pre, [content]))
+
     for e in document.descendants:
-        verbatim_output -= 1
         if isinstance(e, bs4.element.NavigableString):
             if isinstance(e, (bs4.element.Comment, bs4.element.Doctype)):
                 continue
             in_table = e.find_parent(_TABLE_ELEMENT) is not None
+            in_pre = e.find_parent(_PRE_ELEMENT) is not None
+            preserve_pre = in_pre and not in_table
             element_text = e.text
             if in_table:
                 # Tables are represented in natural language with rows separated by newlines
@@ -116,55 +156,55 @@ def format_document_soup(
             # Some tags are translated to spaces but in the logic underneath this section, we
             # translate them to newlines as a browser should render them such as with br
             # This logic here avoids a space after newline when it shouldn't be there.
-            if last_added_newline and element_text.startswith(" "):
+            if not preserve_pre and last_added_newline and element_text.startswith(" "):
                 element_text = element_text[1:]
                 last_added_newline = False
 
             if element_text:
-                content_to_add = (
-                    element_text
-                    if verbatim_output > 0
-                    else format_element_text(
-                        element_text, _get_ancestor_link_href(e, in_table)
-                    )
+                content_to_add = format_element_text(
+                    element_text,
+                    _get_ancestor_link_href(e, in_table),
+                    preserve_newlines=preserve_pre,
                 )
 
-                # Don't join separate elements without any spacing
-                if (text and not text[-1].isspace()) and (
-                    content_to_add and not content_to_add[0].isspace()
+                # Don't join separate elements without any spacing outside standalone pre blocks
+                if (
+                    not preserve_pre
+                    and segments
+                    and not segments[-1][1][-1][-1].isspace()
+                    and content_to_add
+                    and not content_to_add[0].isspace()
                 ):
-                    text += " "
+                    _append_segment(" ")
 
-                text += content_to_add
+                _append_segment(content_to_add, is_pre=preserve_pre)
 
                 list_element_start = False
         elif isinstance(e, bs4.element.Tag):
             in_table = e.find_parent(_TABLE_ELEMENT) is not None
             if e.name == "tr" and in_table:
-                text += "\n"
+                _append_segment("\n")
             elif e.name in ["td", "th"] and in_table:
-                text += table_cell_separator
+                _append_segment(table_cell_separator)
             elif in_table:
                 # don't handle other cases while in table
                 pass
-            elif e.name in ["p", "div"]:
+            elif e.name in ["p", "div", "pre"]:
                 if not list_element_start:
-                    text += "\n"
+                    _append_segment("\n")
             elif e.name in ["h1", "h2", "h3", "h4"]:
-                text += "\n"
+                _append_segment("\n")
                 list_element_start = False
                 last_added_newline = True
             elif e.name == "br":
-                text += "\n"
+                _append_segment("\n", is_pre=e.find_parent(_PRE_ELEMENT) is not None)
                 list_element_start = False
                 last_added_newline = True
             elif e.name == "li":
-                text += "\n- "
+                _append_segment("\n- ")
                 list_element_start = True
-            elif e.name == "pre":
-                if verbatim_output <= 0:
-                    verbatim_output = len(list(e.childGenerator()))
-    return strip_excessive_newlines_and_spaces(text)
+
+    return _normalize_segments([(is_pre, "".join(parts)) for is_pre, parts in segments])
 
 
 def parse_html_page_basic(text: str | BytesIO | IO[bytes]) -> str:
