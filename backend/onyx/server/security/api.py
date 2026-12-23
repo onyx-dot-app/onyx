@@ -175,6 +175,12 @@ async def put_security_settings_endpoint(
 
     actor = actor_from_user(user)
     # Sync DB + Redis IO — offload so the event loop isn't blocked.
+    acting_user_id = sign_in_user_id(user)
     return await run_in_threadpool(
-        apply_patch, overrides, present_keys, actor, sign_in_user_id(user)
+        apply_patch,
+        overrides,
+        present_keys,
+        actor,
+        acting_user_id,
+        user.email if acting_user_id is not None else None,
     )

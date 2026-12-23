@@ -7193,7 +7193,7 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "Adicione um domínio (ex.: onyx.app)",
-          "subDescription": "Somente e-mails desses domínios podem se cadastrar, ou entrar por SSO, link por e-mail ou JWT. Cada provedor de SSO pode restringir mais com sua própria lista. Um usuário que já tem senha ainda pode entrar com ela.",
+          "subDescription": "Somente e-mails desses domínios podem se cadastrar ou entrar, por qualquer método. Cada provedor de SSO pode restringir mais com sua própria lista.",
           "title": "Domínios de e-mail permitidos",
           "invalid": "Insira um domínio de e-mail válido, como onyx.app",
           "emptyWarning": "Ainda não há domínios, então qualquer pessoa pode se registrar. Adicione um domínio para restringir o registro."
@@ -7204,7 +7204,8 @@
         },
         "emailDomains": {
           "description": "Limite o cadastro e o login a domínios de e-mail específicos.",
-          "title": "Restringir domínios de e-mail"
+          "title": "Restringir domínios de e-mail",
+          "selfLockoutTooltip": "Seu próprio domínio de e-mail não está na lista. Adicione-o primeiro, ou esta restrição bloqueia seu acesso."
         },
         "idpExpiry": {
           "description": "Encerre a sessão dos usuários quando a sessão do provedor OAuth/OIDC expirar.",
@@ -11226,6 +11227,9 @@
       },
       "tooManyRequests": {
         "error": "Muitas solicitações. Tente novamente mais tarde."
+      },
+      "emailDomainNotAllowed": {
+        "error": "Seu domínio de e-mail não é permitido neste workspace. Fale com seu administrador."
       }
     },
     "error": {

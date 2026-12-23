@@ -7193,7 +7193,7 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "Add a domain (e.g. onyx.app)",
-          "subDescription": "Only emails in these domains can sign up, or sign in through SSO, an email link or JWT. Each SSO provider can narrow this with its own list. A user who already has a password can still sign in with it.",
+          "subDescription": "Only emails in these domains can sign up or sign in, by any method. Each SSO provider can narrow this with its own list.",
           "title": "Allowed Email Domains",
           "invalid": "Enter a valid email domain, such as onyx.app",
           "emptyWarning": "No domains yet, so anyone can register. Add a domain to restrict registration."
@@ -7204,7 +7204,8 @@
         },
         "emailDomains": {
           "description": "Limit sign-up and sign-in to specific email domains.",
-          "title": "Restrict Email Domains"
+          "title": "Restrict Email Domains",
+          "selfLockoutTooltip": "Your own email domain is not in the list. Add it first, or this restriction locks you out."
         },
         "idpExpiry": {
           "description": "Log users out when the upstream OAuth/OIDC provider session expires.",
@@ -11226,6 +11227,9 @@
       },
       "tooManyRequests": {
         "error": "Too many requests. Please try again later."
+      },
+      "emailDomainNotAllowed": {
+        "error": "Your email domain is not allowed in this workspace. Ask your admin."
       }
     },
     "error": {

@@ -7193,7 +7193,7 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "添加域名（例如 onyx.app）",
-          "subDescription": "只有这些域名的邮箱才能注册，或通过 SSO、邮件链接或 JWT 登录。每个 SSO 提供商可以用自己的列表进一步缩小范围。已有密码的用户仍可使用密码登录。",
+          "subDescription": "只有这些域名的邮箱才能通过任何方式注册或登录。每个 SSO 提供商可以用自己的列表进一步缩小范围。",
           "title": "允许的邮箱域名",
           "invalid": "请输入有效的邮箱域名，例如 onyx.app",
           "emptyWarning": "尚未添加域名，因此任何人都可以注册。添加域名以限制注册。"
@@ -7204,7 +7204,8 @@
         },
         "emailDomains": {
           "description": "将注册和登录限制为特定的邮箱域名。",
-          "title": "限制邮箱域名"
+          "title": "限制邮箱域名",
+          "selfLockoutTooltip": "您自己的邮箱域名不在列表中。请先添加，否则此限制会将您锁在外面。"
         },
         "idpExpiry": {
           "description": "当上游 OAuth/OIDC 提供商的会话过期时，让用户退出登录。",
@@ -11226,6 +11227,9 @@
       },
       "tooManyRequests": {
         "error": "请求过多。请稍后重试。"
+      },
+      "emailDomainNotAllowed": {
+        "error": "此工作区不允许您的邮箱域名。请联系管理员。"
       }
     },
     "error": {

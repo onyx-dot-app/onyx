@@ -213,6 +213,7 @@ from onyx.server.playground import (
 )
 from onyx.server.security.store import (
     apply_default_password_lockdown,
+    email_domain_is_allowed,
     get_security_settings,
 )
 from onyx.server.settings.store import load_settings
@@ -473,6 +474,21 @@ def _verify_email_domain_strict(email: str) -> None:
     verify_email_domain(
         email, valid_email_domains=security_settings.valid_email_domains
     )
+
+
+def email_passes_workspace_domains(email: str) -> bool:
+    """True when the workspace email domain list allows ``email``, or when the
+    list is empty. Reads the settings strictly: the fallback defaults usually
+    allow every domain."""
+    try:
+        security_settings = get_security_settings(allow_fallback=False)
+    except Exception as e:
+        logger.exception("Could not read the security settings")
+        raise OnyxError(
+            OnyxErrorCode.SERVICE_UNAVAILABLE,
+            "Could not check the sign-in settings. Try again in a moment.",
+        ) from e
+    return email_domain_is_allowed(email, security_settings.valid_email_domains)
 
 
 def user_needs_to_be_verified() -> bool:
@@ -2154,6 +2170,13 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             if not verified:
                 _audit_login_failure()
                 return None
+
+            # After the password check, so the answer does not show which
+            # addresses have an account. The workspace list is operator-locked
+            # on multi-tenant, as password login is.
+            if not MULTI_TENANT and not email_passes_workspace_domains(user.email):
+                _audit_login_failure(AuditOutcome.DENIED)
+                raise BasicAuthenticationError(detail="EMAIL_DOMAIN_NOT_ALLOWED")
 
             if updated_password_hash is not None:
                 await self.user_db.update(

@@ -1,6 +1,6 @@
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any
 from uuid import UUID
@@ -292,6 +292,30 @@ def _assert_admin_sign_in_survives(acting_user_id: UUID | None) -> None:
     )
 
 
+def email_domain_is_allowed(email: str, allowed_domains: Sequence[str]) -> bool:
+    """True when ``allowed_domains`` is empty or holds the domain of ``email``."""
+    if not allowed_domains:
+        return True
+    _, _, domain = email.rpartition("@")
+    return domain.strip().lower() in allowed_domains
+
+
+def _assert_email_domains_keep_acting_admin(
+    acting_user_email: str | None, effective: SecuritySettings
+) -> None:
+    """Refuse an email domain list that shuts out the admin who saves it:
+    every sign-in method checks the list."""
+    if acting_user_email is None or email_domain_is_allowed(
+        acting_user_email, effective.valid_email_domains
+    ):
+        return
+    raise OnyxError(
+        OnyxErrorCode.INVALID_INPUT,
+        "Your own email domain is not in the list. Add it first, or this "
+        "restriction locks you out.",
+    )
+
+
 @contextmanager
 def security_settings_write_lock() -> Iterator[None]:
     """Serialize mutations that depend on the joint settings + SSO provider
@@ -401,6 +425,7 @@ def apply_patch(
     present_keys: set[str],
     actor: AuditActor | None = None,
     acting_user_id: UUID | None = None,
+    acting_user_email: str | None = None,
 ) -> SecuritySettings:
     """Public write entry point. Holds the shared write lock for the full
     read-modify-write so concurrent writers can't clobber each other.
@@ -437,6 +462,11 @@ def apply_patch(
             and merge_with_env(existing).password_auth_enabled
         ):
             _assert_admin_sign_in_survives(acting_user_id)
+        if (
+            effective.valid_email_domains
+            != merge_with_env(existing).valid_email_domains
+        ):
+            _assert_email_domains_keep_acting_admin(acting_user_email, effective)
         _store_overrides_unlocked(merged)
         _audit_settings_change(existing, merged, present_keys, actor)
         return effective

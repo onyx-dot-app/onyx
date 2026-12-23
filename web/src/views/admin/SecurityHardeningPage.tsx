@@ -45,6 +45,7 @@ import {
 } from "@/lib/sso/hooks";
 import StrandedUsersCard from "@/sections/sso/StrandedUsersCard";
 import { useSettings } from "@/lib/settings/hooks";
+import { useCurrentUser } from "@/lib/users/hooks";
 import { usePlaygroundRestriction } from "@/lib/playground/hooks";
 import { PlaygroundRestrictedFeature } from "@/lib/playground/types";
 import { usePlans, useTierAtLeast } from "@/lib/tiers/hooks";
@@ -227,6 +228,15 @@ export default function SecurityHardeningPage() {
   const passwordLockdownLocksYouOut =
     settings?.password_auth_enabled === true &&
     signInLocks?.self_lockout_password_login === true;
+  // Turning the restriction on puts the saved list in force. The admin on
+  // this page must be in it.
+  const { user } = useCurrentUser();
+  const ownEmailDomain = user?.email.split("@").pop()?.toLowerCase();
+  const emailDomainsLockYouOut =
+    settings?.email_domains_restricted === false &&
+    settings.saved_email_domains.length > 0 &&
+    ownEmailDomain !== undefined &&
+    !settings.saved_email_domains.includes(ownEmailDomain);
   const passwordLockdownLocksOutAdmins =
     settings?.password_auth_enabled === true &&
     signInLocks?.admin_lockout_password_login === true;
@@ -615,6 +625,10 @@ export default function SecurityHardeningPage() {
                             email_domains_restricted: checked,
                           })
                         }
+                        disabled={emailDomainsLockYouOut}
+                        disabledTooltip={t(
+                          "authentication.emailDomains.selfLockoutTooltip"
+                        )}
                       />
                       <Fold open={draft.email_domains_restricted}>
                         <Section

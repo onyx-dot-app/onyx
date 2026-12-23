@@ -666,3 +666,32 @@ def test_a_new_email_domain_list_turns_the_restriction_on() -> None:
     assert result.email_domains_restricted is False
     assert result.valid_email_domains == ()
     assert result.saved_email_domains == ("onyx.app",)
+
+
+def test_an_email_domain_list_must_keep_the_admin_who_saves_it() -> None:
+    """Every sign-in method checks the list, so a list without the acting
+    admin's own domain locks that admin out. A list that does not change is
+    not checked again."""
+
+    def save(body: dict[str, Any], email: str | None) -> SecuritySettings:
+        overrides = SecuritySettingsOverrides.model_validate(body)
+        return security_store.apply_patch(overrides, set(body), acting_user_email=email)
+
+    with pytest.raises(OnyxError) as exc_info:
+        save({"valid_email_domains": ["example.com"]}, "admin@onyx.app")
+    assert exc_info.value.error_code is OnyxErrorCode.INVALID_INPUT
+    assert _load_row_as_dict() is None
+
+    save({"valid_email_domains": ["onyx.app"]}, "Admin@Onyx.App")
+    save({"email_domains_restricted": False}, "admin@onyx.app")
+    # Out of force, so the list can change freely.
+    save(
+        {"valid_email_domains": ["example.com"], "email_domains_restricted": False},
+        "admin@onyx.app",
+    )
+    with pytest.raises(OnyxError):
+        save({"email_domains_restricted": True}, "admin@onyx.app")
+    # A caller that does not sign in on the web, such as an API key.
+    save({"email_domains_restricted": True}, None)
+    # Another setting saves while the list in force stays the same.
+    save({"password_min_length": 10}, "admin@onyx.app")
