@@ -661,19 +661,35 @@ def _grid_workspace_install_gateway() -> MagicMock:
     return gateway
 
 
-@pytest.mark.parametrize(
-    "check_id",
-    [
-        "slack_grid_workspace_listing",
-        "slack_user_profile_read",
-        "slack_public_channel_listing",
-    ],
-)
-def test_grid_workspace_install_uses_its_own_workspace(check_id: str) -> None:
+def test_grid_workspace_install_lists_its_own_workspace() -> None:
     gateway = _grid_workspace_install_gateway()
 
-    _run(check_id, _context(gateway))
+    output = _run("slack_grid_workspace_listing", _context(gateway))
 
+    assert output is not None
+    assert output.summary is not None
+    assert output.summary.startswith("1 workspace")
+    gateway.list_teams.assert_not_called()
+
+
+def test_grid_workspace_install_lists_users_of_its_workspace() -> None:
+    gateway = _grid_workspace_install_gateway()
+
+    _run("slack_user_profile_read", _context(gateway))
+
+    gateway.list_users.assert_called_once_with(limit=1, team_id="T1")
+    gateway.list_teams.assert_not_called()
+
+
+def test_grid_workspace_install_lists_channels_of_its_workspace() -> None:
+    gateway = _grid_workspace_install_gateway()
+
+    _run("slack_public_channel_listing", _context(gateway))
+
+    assert gateway.list_channels.call_args_list
+    assert {
+        call.kwargs["team_id"] for call in gateway.list_channels.call_args_list
+    } == {"T1"}
     gateway.list_teams.assert_not_called()
 
 
