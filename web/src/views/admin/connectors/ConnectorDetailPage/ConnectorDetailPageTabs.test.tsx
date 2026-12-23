@@ -109,7 +109,6 @@ const MENU = {
   syncPermissionsDescription:
     "admin.connector.manageMenu.syncPermissions.description",
   prune: "admin.connector.manageMenu.prune.label",
-  pruneRunning: "admin.connector.manageMenu.prune.tooltip.pruning",
   fullReindex: "admin.connector.manageMenu.fullReindex.label",
   pause: "admin.connector.manageMenu.toggleStatus.pause.label",
   resume: "admin.connector.manageMenu.toggleStatus.resume.label",
