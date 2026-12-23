@@ -1865,24 +1865,13 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             except Exception:
                 logger.exception("Could not end the tool requests of a Stop")
         for run in runs:
-            # The run applies its answers only after it sees the Stop.
-            with run.execution_lock:
-                for request in waits[run.id]:
-                    answer = answers.get(request.request_id)
-                    if answer is None:
-                        continue
-                    try:
-                        run.submit(answer)
-                    except (InputNotWaiting, RunReleased):
-                        # The request ended, or the run parked, after the read.
-                        logger.debug(
-                            "Run %s no longer waits for request %s",
-                            run.id,
-                            request.request_id,
-                        )
-                    except Exception:
-                        logger.exception("Run %s did not take a Stop's answer", run.id)
-                run.cancel()
+            run.cancel(
+                answers=[
+                    answers[request.request_id]
+                    for request in waits[run.id]
+                    if request.request_id in answers
+                ]
+            )
 
     def handoff(self, run_id: str) -> None:
         """Save a paused run before releasing ownership for another API pod.
