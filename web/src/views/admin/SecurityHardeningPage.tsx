@@ -117,6 +117,8 @@ interface JwtTextRowProps {
   value: string;
   placeholder: string;
   pinned: boolean;
+  /** Why the field has no effect now. It is disabled while this is set. */
+  disabledTooltip?: string;
   onCommit: (value: string) => Promise<void>;
 }
 
@@ -126,6 +128,7 @@ function JwtTextRow({
   value,
   placeholder,
   pinned,
+  disabledTooltip,
   onCommit,
 }: JwtTextRowProps) {
   const t = useTranslations("admin.security");
@@ -158,7 +161,13 @@ function JwtTextRow({
   }
 
   return (
-    <InputVertical title={title} subDescription={description} withLabel>
+    <InputVertical
+      title={title}
+      subDescription={description}
+      disabled={disabledTooltip !== undefined}
+      disabledTooltip={disabledTooltip}
+      withLabel
+    >
       <InputTypeIn
         value={text}
         placeholder={placeholder}
@@ -380,6 +389,12 @@ export default function SecurityHardeningPage() {
       </SettingsLayouts.Root>
     );
   }
+
+  // The audience and the issuer are checked only on a token that the key
+  // URL verifies.
+  const jwtNeedsKeyUrlTooltip = draft.jwt_public_key_url
+    ? undefined
+    : t("jwt.needsKeyUrlTooltip");
 
   // A malformed entry becomes an error tag. It stays on this page and is
   // never saved.
@@ -612,6 +627,15 @@ export default function SecurityHardeningPage() {
                             subDescription={t(
                               "authentication.allowedEmailDomains.subDescription"
                             )}
+                            // On with no domain restricts nothing, so the page says so.
+                            warning={
+                              draft.saved_email_domains.length === 0 &&
+                              rejectedDomains.length === 0
+                                ? t(
+                                    "authentication.allowedEmailDomains.emptyWarning"
+                                  )
+                                : undefined
+                            }
                             error={
                               rejectedDomains.length > 0
                                 ? t(
@@ -681,7 +705,11 @@ export default function SecurityHardeningPage() {
             {!isMultiTenant && (
               <Disabled
                 disabled={!draft.password_auth_enabled}
-                tooltip={t("passwordPolicy.offTooltip")}
+                tooltip={
+                  pinnedFields.includes("password_auth_enabled")
+                    ? t("passwordPolicy.pinnedOffTooltip")
+                    : t("passwordPolicy.offTooltip")
+                }
                 tooltipSide="end"
                 tooltipAlign="follow"
               >
@@ -823,6 +851,7 @@ export default function SecurityHardeningPage() {
                     value={draft.jwt_expected_audience ?? ""}
                     placeholder={t("placeholders.audience")}
                     pinned={pinnedFields.includes("jwt_expected_audience")}
+                    disabledTooltip={jwtNeedsKeyUrlTooltip}
                     onCommit={(value) =>
                       saveSettings({ jwt_expected_audience: value || null })
                     }
@@ -834,6 +863,7 @@ export default function SecurityHardeningPage() {
                     value={draft.jwt_expected_issuer ?? ""}
                     placeholder={t("placeholders.issuer")}
                     pinned={pinnedFields.includes("jwt_expected_issuer")}
+                    disabledTooltip={jwtNeedsKeyUrlTooltip}
                     onCommit={(value) =>
                       saveSettings({ jwt_expected_issuer: value || null })
                     }

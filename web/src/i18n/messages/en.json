@@ -7195,7 +7195,8 @@
           "placeholder": "Add a domain (e.g. onyx.app)",
           "subDescription": "New users can only register new accounts with emails in this domain list.",
           "title": "Allowed Email Domains",
-          "invalid": "Enter a valid email domain, such as onyx.app"
+          "invalid": "Enter a valid email domain, such as onyx.app",
+          "emptyWarning": "No domains yet, so anyone can register. Add a domain to restrict registration."
         },
         "anonymousUsers": {
           "description": "Allow anyone to start chats **without logging in**. They do not see any other chats and cannot create agents or update settings.",
@@ -7250,7 +7251,8 @@
         "section": {
           "description": "Accept RS256 bearer tokens signed by your identity provider. Values set by environment variables are pinned and cannot be edited here.",
           "title": "External JWT Authentication"
-        }
+        },
+        "needsKeyUrlTooltip": "Set the Public Key URL first. Without it, Onyx accepts no JWT, so this value has no effect."
       },
       "networkSafety": {
         "envInjection": {
@@ -7315,7 +7317,8 @@
           "description": "Requirements for all new passwords. Applies to basic auth only.",
           "title": "Password Policy"
         },
-        "offTooltip": "Password login is off, so the password policy has no effect. Turn password login on to change it."
+        "offTooltip": "Password login is off, so the password policy has no effect. Turn password login on to change it.",
+        "pinnedOffTooltip": "Password login is turned off by an environment variable, so the password policy has no effect."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "Failed to update security settings",
@@ -7407,7 +7410,8 @@
         },
         "queryText": {
           "title": "Include Query Text",
-          "description": "Add what the user typed to chat and search events. Onyx adds it only when query history is normal."
+          "description": "Add what the user typed to chat and search events. Onyx adds it only when query history is normal.",
+          "offTooltip": "The Chat Messages and Searches categories are off, so no event carries query text. Turn one on to change this."
         }
       },
       "modals": {

@@ -648,3 +648,21 @@ def test_put_rejects_a_malformed_email_domain() -> None:
         _put({"valid_email_domains": ["onyx.app", "not a domain"]})
     assert exc_info.value.error_code is OnyxErrorCode.INVALID_INPUT
     assert _load_row_as_dict() is None
+
+
+def test_a_new_email_domain_list_turns_the_restriction_on() -> None:
+    """A list saved while the switch is off must not stay out of force with
+    no sign: the save turns the switch on, unless it sets the switch too."""
+    _put({"valid_email_domains": ["onyx.app"]})
+    _put({"email_domains_restricted": False})
+
+    result: SecuritySettings = _put({"valid_email_domains": ["example.com"]})
+    assert result.email_domains_restricted is True
+    assert result.valid_email_domains == ("example.com",)
+
+    result = _put(
+        {"valid_email_domains": ["onyx.app"], "email_domains_restricted": False}
+    )
+    assert result.email_domains_restricted is False
+    assert result.valid_email_domains == ()
+    assert result.saved_email_domains == ("onyx.app",)

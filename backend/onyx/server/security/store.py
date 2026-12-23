@@ -399,6 +399,17 @@ def apply_patch(
     with security_settings_write_lock():
         existing = _load_raw_overrides_unlocked()
         merged = _apply_present_keys(existing, patch, present_keys)
+        # A caller that saves a list means it to apply. Without this, a
+        # switch that was turned off earlier leaves the new list out of force
+        # with no sign. A caller that wants a list held while off sends both.
+        if (
+            "valid_email_domains" in present_keys
+            and "email_domains_restricted" not in present_keys
+            and merged.valid_email_domains
+            and merged.email_domains_restricted is False
+        ):
+            merged = merged.model_copy(update={"email_domains_restricted": True})
+            present_keys = present_keys | {"email_domains_restricted"}
         try:
             # SecuritySettings invariants run via model_validator on construction.
             effective = merge_with_env(merged)

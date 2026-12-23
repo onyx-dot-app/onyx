@@ -7195,7 +7195,8 @@
           "placeholder": "Añade un dominio (p. ej., onyx.app)",
           "subDescription": "Los usuarios nuevos solo pueden registrar cuentas con correos de esta lista de dominios.",
           "title": "Dominios de correo permitidos",
-          "invalid": "Introduzca un dominio de correo válido, como onyx.app"
+          "invalid": "Introduzca un dominio de correo válido, como onyx.app",
+          "emptyWarning": "Aún no hay dominios, así que cualquiera puede registrarse. Añada un dominio para restringir el registro."
         },
         "anonymousUsers": {
           "description": "Permite que cualquiera inicie chats **sin iniciar sesión**. No ven otros chats y no pueden crear agentes ni cambiar la configuración.",
@@ -7250,7 +7251,8 @@
         "section": {
           "description": "Acepta tokens bearer RS256 firmados por tu proveedor de identidad. Los valores definidos por variables de entorno quedan fijados y no se pueden editar aquí.",
           "title": "Autenticación JWT externa"
-        }
+        },
+        "needsKeyUrlTooltip": "Defina primero la URL de la clave pública. Sin ella, Onyx no acepta ningún JWT, por lo que este valor no tiene efecto."
       },
       "networkSafety": {
         "envInjection": {
@@ -7315,7 +7317,8 @@
           "description": "Requisitos para todas las contraseñas nuevas. Solo se aplica a la autenticación básica.",
           "title": "Política de contraseñas"
         },
-        "offTooltip": "El inicio de sesión con contraseña está desactivado, así que la política de contraseñas no tiene efecto. Actívalo para cambiarla."
+        "offTooltip": "El inicio de sesión con contraseña está desactivado, así que la política de contraseñas no tiene efecto. Actívalo para cambiarla.",
+        "pinnedOffTooltip": "Una variable de entorno desactiva el inicio de sesión con contraseña, por lo que la política de contraseñas no tiene efecto."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "No se pudo actualizar la configuración de seguridad",
@@ -7407,7 +7410,8 @@
         },
         "queryText": {
           "title": "Incluir el texto de la consulta",
-          "description": "Agrega lo que escribió el usuario a los eventos de chat y búsqueda. Onyx lo agrega solo cuando el historial de consultas es normal."
+          "description": "Agrega lo que escribió el usuario a los eventos de chat y búsqueda. Onyx lo agrega solo cuando el historial de consultas es normal.",
+          "offTooltip": "Las categorías Mensajes de chat y Búsquedas están desactivadas, por lo que ningún evento incluye el texto de la consulta. Active una para cambiar esto."
         }
       },
       "modals": {

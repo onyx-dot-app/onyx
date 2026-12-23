@@ -7195,7 +7195,8 @@
           "placeholder": "添加域名（例如 onyx.app）",
           "subDescription": "新用户只能使用此域名列表中的邮箱注册新账户。",
           "title": "允许的邮箱域名",
-          "invalid": "请输入有效的邮箱域名，例如 onyx.app"
+          "invalid": "请输入有效的邮箱域名，例如 onyx.app",
+          "emptyWarning": "尚未添加域名，因此任何人都可以注册。添加域名以限制注册。"
         },
         "anonymousUsers": {
           "description": "允许任何人**无需登录**即可开始聊天。他们看不到其他聊天，也无法创建智能体或更改设置。",
@@ -7250,7 +7251,8 @@
         "section": {
           "description": "接受由您的身份提供商签名的 RS256 bearer token。由环境变量设置的值已固定，无法在此编辑。",
           "title": "外部 JWT 身份验证"
-        }
+        },
+        "needsKeyUrlTooltip": "请先设置公钥 URL。没有它，Onyx 不接受任何 JWT，因此此值不起作用。"
       },
       "networkSafety": {
         "envInjection": {
@@ -7315,7 +7317,8 @@
           "description": "所有新密码的要求。仅适用于基本身份验证。",
           "title": "密码策略"
         },
-        "offTooltip": "密码登录已关闭，因此密码策略不起作用。请开启密码登录后再修改。"
+        "offTooltip": "密码登录已关闭，因此密码策略不起作用。请开启密码登录后再修改。",
+        "pinnedOffTooltip": "密码登录已被环境变量关闭，因此密码策略不起作用。"
       },
       "toasts": {
         "securitySettingsUpdateFailed": "更新安全设置失败",
@@ -7407,7 +7410,8 @@
         },
         "queryText": {
           "title": "包含查询文本",
-          "description": "将用户输入的内容添加到聊天和搜索事件中。仅当查询历史为正常时才会添加。"
+          "description": "将用户输入的内容添加到聊天和搜索事件中。仅当查询历史为正常时才会添加。",
+          "offTooltip": "聊天消息和搜索类别均已关闭，因此没有事件包含查询文本。开启其中一个后才能更改。"
         }
       },
       "modals": {

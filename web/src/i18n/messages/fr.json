@@ -7195,7 +7195,8 @@
           "placeholder": "Ajoutez un domaine (ex. onyx.app)",
           "subDescription": "Les nouveaux utilisateurs peuvent seulement créer un compte avec une adresse e-mail de cette liste de domaines.",
           "title": "Domaines de messagerie autorisés",
-          "invalid": "Saisissez un domaine e-mail valide, par exemple onyx.app"
+          "invalid": "Saisissez un domaine e-mail valide, par exemple onyx.app",
+          "emptyWarning": "Aucun domaine pour l'instant, donc tout le monde peut s'inscrire. Ajoutez un domaine pour restreindre l'inscription."
         },
         "anonymousUsers": {
           "description": "Permettre à tous de démarrer des chats **sans se connecter**. Ils ne voient aucun autre chat et ne peuvent ni créer d'agents ni modifier les paramètres.",
@@ -7250,7 +7251,8 @@
         "section": {
           "description": "Acceptez les jetons bearer RS256 signés par votre fournisseur d'identité. Les valeurs définies par des variables d'environnement sont fixées et ne peuvent pas être modifiées ici.",
           "title": "Authentification JWT externe"
-        }
+        },
+        "needsKeyUrlTooltip": "Définissez d'abord l'URL de la clé publique. Sans elle, Onyx n'accepte aucun JWT, cette valeur n'a donc aucun effet."
       },
       "networkSafety": {
         "envInjection": {
@@ -7315,7 +7317,8 @@
           "description": "Exigences pour tous les nouveaux mots de passe. S'applique uniquement à l'authentification de base.",
           "title": "Politique de mots de passe"
         },
-        "offTooltip": "La connexion par mot de passe est désactivée, la politique de mot de passe n'a donc aucun effet. Activez-la pour la modifier."
+        "offTooltip": "La connexion par mot de passe est désactivée, la politique de mot de passe n'a donc aucun effet. Activez-la pour la modifier.",
+        "pinnedOffTooltip": "La connexion par mot de passe est désactivée par une variable d'environnement, la politique de mot de passe n'a donc aucun effet."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "Échec de la mise à jour des paramètres de sécurité",
@@ -7407,7 +7410,8 @@
         },
         "queryText": {
           "title": "Inclure le texte de la requête",
-          "description": "Ajoute ce que l'utilisateur a saisi aux événements de chat et de recherche. Onyx l'ajoute uniquement lorsque l'historique des requêtes est normal."
+          "description": "Ajoute ce que l'utilisateur a saisi aux événements de chat et de recherche. Onyx l'ajoute uniquement lorsque l'historique des requêtes est normal.",
+          "offTooltip": "Les catégories Messages de chat et Recherches sont désactivées, donc aucun événement ne contient le texte de la requête. Activez-en une pour modifier ce réglage."
         }
       },
       "modals": {

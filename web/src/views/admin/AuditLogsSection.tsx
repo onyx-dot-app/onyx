@@ -55,12 +55,20 @@ export default function AuditLogsSection({
   const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const plans = usePlans();
 
+  // Only chat and search events carry the query text.
+  const queryTextUnused =
+    !categories.includes("chat") && !categories.includes("search");
+
   function setCategory(category: AuditEventCategory, enabled: boolean) {
-    onSave({
-      audit_event_categories: ALL_CATEGORIES.filter((each) =>
-        each === category ? enabled : categories.includes(each)
-      ),
-    });
+    const next = ALL_CATEGORIES.filter((each) =>
+      each === category ? enabled : categories.includes(each)
+    );
+    const updates: AuditSettingsUpdate = { audit_event_categories: next };
+    // With both of its categories off, the query text goes off too.
+    const queryTextStillUsed = next.includes("chat") || next.includes("search");
+    if (includeQueryText && !queryTextStillUsed)
+      updates.audit_include_query_text = false;
+    onSave(updates);
   }
 
   function categorySwitches(group: AuditEventCategory[]) {
@@ -117,10 +125,14 @@ export default function AuditLogsSection({
               <InputHorizontal
                 title={t("queryText.title")}
                 description={t("queryText.description")}
+                disabled={queryTextUnused}
+                disabledTooltip={
+                  queryTextUnused ? t("queryText.offTooltip") : undefined
+                }
                 withLabel
               >
                 <InputSwitch
-                  checked={includeQueryText}
+                  checked={includeQueryText && !queryTextUnused}
                   onCheckedChange={(checked) =>
                     onSave({ audit_include_query_text: checked })
                   }

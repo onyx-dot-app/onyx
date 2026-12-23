@@ -7195,7 +7195,8 @@
           "placeholder": "Domain hinzufügen (z. B. onyx.app)",
           "subDescription": "Neue Benutzer können neue Konten nur mit E-Mail-Adressen aus dieser Domainliste registrieren.",
           "title": "Zugelassene E-Mail-Domains",
-          "invalid": "Geben Sie eine gültige E-Mail-Domain ein, z. B. onyx.app"
+          "invalid": "Geben Sie eine gültige E-Mail-Domain ein, z. B. onyx.app",
+          "emptyWarning": "Noch keine Domains, daher kann sich jeder registrieren. Fügen Sie eine Domain hinzu, um die Registrierung einzuschränken."
         },
         "anonymousUsers": {
           "description": "Erlaubt allen, Chats **ohne Anmeldung** zu starten. Sie sehen keine anderen Chats und können keine Agenten erstellen oder Einstellungen ändern.",
@@ -7250,7 +7251,8 @@
         "section": {
           "description": "Akzeptieren Sie RS256-Bearer-Token, die von Ihrem Identitätsanbieter signiert wurden. Werte, die über Umgebungsvariablen gesetzt sind, sind festgelegt und können hier nicht bearbeitet werden.",
           "title": "Externe JWT-Authentifizierung"
-        }
+        },
+        "needsKeyUrlTooltip": "Legen Sie zuerst die Public-Key-URL fest. Ohne sie akzeptiert Onyx kein JWT, daher hat dieser Wert keine Wirkung."
       },
       "networkSafety": {
         "envInjection": {
@@ -7315,7 +7317,8 @@
           "description": "Anforderungen an alle neuen Passwörter. Gilt nur für die Basisauthentifizierung.",
           "title": "Passwortrichtlinie"
         },
-        "offTooltip": "Die Passwortanmeldung ist deaktiviert, daher hat die Passwortrichtlinie keine Wirkung. Aktivieren Sie die Passwortanmeldung, um sie zu ändern."
+        "offTooltip": "Die Passwortanmeldung ist deaktiviert, daher hat die Passwortrichtlinie keine Wirkung. Aktivieren Sie die Passwortanmeldung, um sie zu ändern.",
+        "pinnedOffTooltip": "Die Passwortanmeldung ist durch eine Umgebungsvariable ausgeschaltet, daher hat die Passwortrichtlinie keine Wirkung."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "Die Sicherheitseinstellungen konnten nicht aktualisiert werden",
@@ -7407,7 +7410,8 @@
         },
         "queryText": {
           "title": "Abfragetext einschließen",
-          "description": "Fügt Chat- und Suchereignissen hinzu, was der Benutzer eingegeben hat. Onyx fügt ihn nur hinzu, wenn der Abfrageverlauf auf normal steht."
+          "description": "Fügt Chat- und Suchereignissen hinzu, was der Benutzer eingegeben hat. Onyx fügt ihn nur hinzu, wenn der Abfrageverlauf auf normal steht.",
+          "offTooltip": "Die Kategorien Chat-Nachrichten und Suchen sind ausgeschaltet, daher enthält kein Ereignis den Abfragetext. Schalten Sie eine ein, um dies zu ändern."
         }
       },
       "modals": {
