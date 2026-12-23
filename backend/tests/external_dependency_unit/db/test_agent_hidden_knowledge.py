@@ -24,7 +24,10 @@ from onyx.utils.variable_functionality import (
     fetch_versioned_implementation,
     global_version,
 )
-from tests.external_dependency_unit.conftest import create_test_user
+from tests.external_dependency_unit.conftest import (
+    create_processing_user_file,
+    create_test_user,
+)
 from tests.external_dependency_unit.db.agent_sharing_helpers import (
     create_test_persona,
     share_persona_with_user,
@@ -287,3 +290,43 @@ def test_a_recycled_agent_does_not_exempt_its_old_folders_from_the_access_check(
             hierarchy_node_ids=[setup.hidden_node_id],
         )
     db_session.rollback()
+
+
+def test_a_recycled_agent_does_not_inherit_another_users_file(
+    db_session: Session, agent_setup: AgentSetup
+) -> None:
+    """A create that omits user_file_ids still starts with no files when it
+    recycles a deleted agent: the editor's file of the deleted agent does not
+    pass to the creator, and it is marked for the persona sync."""
+    setup = agent_setup
+    editor_file = create_processing_user_file(db_session, setup.editor.id)
+    setup.persona.user_files = [editor_file]
+    setup.persona.deleted = True
+    db_session.commit()
+    editor_file.needs_persona_sync = False
+    db_session.commit()
+
+    try:
+        recycled = upsert_persona(
+            persona_id=None,
+            user=setup.owner,
+            name=setup.persona.name,
+            description="",
+            starter_messages=None,
+            system_prompt=None,
+            task_prompt=None,
+            datetime_aware=None,
+            is_public=False,
+            db_session=db_session,
+        )
+        db_session.commit()
+
+        assert recycled.id == setup.persona.id
+        assert recycled.user_files == []
+        db_session.refresh(editor_file)
+        assert editor_file.needs_persona_sync
+    finally:
+        db_session.rollback()
+        setup.persona.user_files = []
+        db_session.delete(editor_file)
+        db_session.commit()

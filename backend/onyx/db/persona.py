@@ -1856,7 +1856,7 @@ def upsert_persona(
     if tools:
         if user_files is not None:
             files_after_save: Sequence[UserFile] = user_files
-        elif existing_persona is not None:
+        elif existing_persona is not None and not recycling_deleted:
             # An update that omits user_file_ids keeps the agent's saved files.
             files_after_save = existing_persona.user_files
         else:
@@ -1911,8 +1911,9 @@ def upsert_persona(
         existing_persona.replace_base_system_prompt = replace_base_system_prompt
 
         # Do not delete any associations manually added unless
-        # a new updated list is provided
-        if document_sets is not None:
+        # a new updated list is provided. A recycled row keeps none of the
+        # deleted agent's knowledge.
+        if document_sets is not None or recycling_deleted:
             existing_persona.document_sets.clear()
             existing_persona.document_sets = document_sets or []
 
@@ -1921,7 +1922,7 @@ def upsert_persona(
         if tools is not None:
             existing_persona.tools = tools or []
 
-        if user_file_ids is not None:
+        if user_file_ids is not None or recycling_deleted:
             old_file_ids = {uf.id for uf in existing_persona.user_files}
             new_file_ids = {uf.id for uf in (user_files or [])}
             affected_file_ids = old_file_ids | new_file_ids
