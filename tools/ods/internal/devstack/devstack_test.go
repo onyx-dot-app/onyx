@@ -603,6 +603,9 @@ func TestUp_keepsServiceOnFixedPortItHolds(t *testing.T) {
 	// A port from ":0" is ephemeral: once released, any outgoing connection on
 	// the machine can take it before the test binds it again.
 	fixed := testBasePort + 400
+	for !bindable(fixed) {
+		fixed++
+	}
 	p := &fakeProvider{services: []string{"web", "bot"}, fixedPorts: map[string]int{"bot": fixed}}
 	mustUp(t, s, p)
 	bot := servicePID(t, s, "bot")

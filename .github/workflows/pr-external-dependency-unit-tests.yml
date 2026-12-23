@@ -264,16 +264,17 @@ jobs:
         with:
           version: v3.19.0
 
-      # Chart.lock pins the remote charts. onyx-cnpg-crds is a local folder, so
-      # its files are in the key too. This workflow publishes nothing, so a tag
-      # run can read the cache.
+      # Chart.lock pins the remote charts. The key also has the local
+      # onyx-cnpg-crds chart, and Chart.yaml, because `helm dependency build`
+      # fails when it does not match the lock and a cache hit skips that check.
+      # This workflow publishes nothing, so a tag run can read the cache.
       - name: Cache Helm chart dependencies
         id: helm-charts
         if: matrix.test-dir.dir == 'craft_helm'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # zizmor: ignore[cache-poisoning]
         with:
           path: deployment/helm/charts/onyx/charts/*.tgz
-          key: helm-charts-${{ hashFiles('deployment/helm/charts/onyx/Chart.lock', 'deployment/helm/charts/onyx-cnpg-crds/**') }}
+          key: helm-charts-${{ hashFiles('deployment/helm/charts/onyx/Chart.yaml', 'deployment/helm/charts/onyx/Chart.lock', 'deployment/helm/charts/onyx-cnpg-crds/**') }}
 
       - name: Build Helm chart dependencies
         if: matrix.test-dir.dir == 'craft_helm' && steps.helm-charts.outputs.cache-hit != 'true'
