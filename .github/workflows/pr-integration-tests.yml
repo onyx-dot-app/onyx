@@ -600,6 +600,8 @@ jobs:
           AUTO_LLM_UPDATE_INTERVAL_SECONDS=10
           # Lowered caps so cap-enforcement tests can use small payloads.
           MAX_EMBEDDED_IMAGES_PER_FILE=50
+          # The Library tests need the Library, which is off by default.
+          LIBRARY_ENABLED=true
           CHECK_TTL_MANAGEMENT_TASK_FREQUENCY_IN_HOURS=0.001
           EOF
 

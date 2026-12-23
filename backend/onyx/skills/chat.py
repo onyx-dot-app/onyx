@@ -26,6 +26,7 @@ from onyx.chat.mention_models import (
     RecordedSkillMention,
     SkillMention,
 )
+from onyx.configs import app_configs
 from onyx.db.engine.sql_engine import (
     get_session_with_current_tenant,
     get_session_with_tenant,
@@ -206,7 +207,8 @@ def accept_picks(
     the user can use; an integration pick is recorded as its record says. A
     Library file pick is recorded with the file's name when the user can read
     the file; a Library folder pick with its name and up to
-    `MAX_FOLDER_MENTION_FILES` of the files under it. A pick that the user cannot use, or a skill whose SKILL.md
+    `MAX_FOLDER_MENTION_FILES` of the files under it. With the Library off,
+    no user can use a Library pick. A pick that the user cannot use, or a skill whose SKILL.md
     cannot be read, is left out, so the message does not apply it; a
     repeated pick counts once. `tenant_id` is the tenant of `db_session`: a use of each picked
     plugin is recorded there."""
@@ -234,7 +236,11 @@ def accept_picks(
         for mention in mentions
         if isinstance(mention, LibraryFolderMention)
     }
-    user = fetch_user_by_id(db_session, user_id) if library_ids or folder_ids else None
+    user = (
+        fetch_user_by_id(db_session, user_id)
+        if app_configs.LIBRARY_ENABLED and (library_ids or folder_ids)
+        else None
+    )
     library_files = (
         {} if user is None else attachable_files(db_session, user, library_ids)
     )
