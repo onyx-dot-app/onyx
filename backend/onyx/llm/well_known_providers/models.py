@@ -1,18 +1,6 @@
-from enum import Enum
-
 from pydantic import BaseModel, Field
 
 from onyx.server.manage.llm.models import ModelConfigurationView
-
-
-class CustomConfigKeyType(str, Enum):
-    TEXT_INPUT = "text_input"
-
-    # used for configuration values that require a file to be selected/drag-and-dropped
-    # i.e., file based credentials (e.g., "/path/to/credentials/file.json")
-    FILE_INPUT = "file_input"
-
-    SELECT = "select"
 
 
 class SimpleKnownModel(BaseModel):
