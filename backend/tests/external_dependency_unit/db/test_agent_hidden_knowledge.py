@@ -256,3 +256,34 @@ def test_a_create_that_recycles_a_deleted_agent_keeps_none_of_its_knowledge(
     assert recycled.id == setup.persona.id
     assert recycled.hierarchy_nodes == []
     assert recycled.attached_documents == []
+
+
+def test_a_recycled_agent_does_not_exempt_its_old_folders_from_the_access_check(
+    db_session: Session, agent_setup: AgentSetup
+) -> None:
+    """A create that recycles a deleted agent starts with no knowledge, so a
+    folder that the deleted agent had is a new attachment: the creator must
+    be able to read it."""
+    setup = agent_setup
+    setup.persona.deleted = True
+    hidden_node = db_session.get(HierarchyNode, setup.hidden_node_id)
+    assert hidden_node is not None
+    # The owner loses read access to the folder after the agent is deleted.
+    hidden_node.external_user_emails = []
+    db_session.commit()
+
+    with pytest.raises(ValueError, match="hierarchy nodes you don't have access"):
+        upsert_persona(
+            persona_id=None,
+            user=setup.owner,
+            name=setup.persona.name,
+            description="",
+            starter_messages=None,
+            system_prompt=None,
+            task_prompt=None,
+            datetime_aware=None,
+            is_public=False,
+            db_session=db_session,
+            hierarchy_node_ids=[setup.hidden_node_id],
+        )
+    db_session.rollback()
