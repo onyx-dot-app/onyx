@@ -97,6 +97,32 @@ test("a shared chat is not the user's place in Chats", () => {
   expect(getWindowPlaces().chat).toBe("/app?chatId=own");
 });
 
+test("the Library's place is its last list or folder page, not a file page", () => {
+  const folder = "/app/library/folders/5758652d-a49e-4ce8-bfeb-f78003e52afd";
+  at(folder);
+  const view = renderHook(() => useRecordWindowPlace());
+  expect(getWindowPlaces().library).toBe(folder);
+
+  at("/app/library/files/0b6f1c3e-2a4d-4e5f-9a8b-7c6d5e4f3a2b?version=2");
+  view.rerender();
+  expect(getWindowPlaces().library).toBe(folder);
+
+  at("/app/library/nope");
+  view.rerender();
+  expect(getWindowPlaces().library).toBe(folder);
+
+  at("/app/library/my-files");
+  view.rerender();
+  expect(getWindowPlaces().library).toBe("/app/library/my-files");
+});
+
+test("the rail's Library tab opens the Library home, not its place", () => {
+  rememberWindowPlace("library", "/app/library/my-files");
+  at("/app/customize/plugins");
+  const { result } = renderHook(() => useRailLink());
+  expect(result.current("library").href).toBe("/app/library");
+});
+
 test("a page without the rail records no place", () => {
   at("/auth/login");
   renderHook(() => useRailLink());

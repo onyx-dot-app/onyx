@@ -4,8 +4,14 @@ import { useTranslations } from "next-intl";
 import { Text } from "@opal/components";
 import { SvgPaperclip } from "@opal/icons";
 import { Section } from "@opal/layouts";
+import type { RichStr } from "@opal/types";
 
-export function FileDropOverlay() {
+interface FileDropOverlayProps {
+  /** @default "Drop files to attach" */
+  label?: string | RichStr;
+}
+
+export function FileDropOverlay({ label }: FileDropOverlayProps = {}) {
   const t = useTranslations("chat.input.fileDropOverlay");
   return (
     <Section
@@ -24,7 +30,7 @@ export function FileDropOverlay() {
         >
           <SvgPaperclip className="h-4 w-4 stroke-action-selection-05" />
           <Text font="main-ui-action" color="text-05">
-            {t("label")}
+            {label ?? t("label")}
           </Text>
         </Section>
       </div>

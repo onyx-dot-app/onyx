@@ -49,6 +49,16 @@ test.each(["/app/automations", "/app/automations/task-1/edit"])(
   }
 );
 
+test.each(["/app/library", "/app/library/folders/folder-1"])(
+  "recognizes %s as the Library",
+  (pathname) => {
+    mockPathname = pathname;
+    const { result } = renderHook(() => useAppPosition());
+    expect(result.current.isNewSession()).toBe(false);
+    expect(result.current.href()).toBe("/app/library");
+  }
+);
+
 test("keeps conversation routing separate from Customize", () => {
   mockParams = new URLSearchParams("chatId=existing-chat");
   const { result } = renderHook(() => useAppPosition());
