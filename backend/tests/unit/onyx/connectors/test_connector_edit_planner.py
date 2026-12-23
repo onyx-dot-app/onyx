@@ -908,9 +908,16 @@ def test_unfinished_check_with_a_failed_dry_run_warns() -> None:
 
 @pytest.mark.parametrize(
     "changes",
-    [{"source": DocumentSource.GITHUB}, {"input_type": InputType.LOAD_STATE}],
+    [
+        {"source": DocumentSource.GITHUB},
+        {"input_type": InputType.LOAD_STATE},
+        {"search_time_check": True},
+        {"integration_id": 7},
+    ],
 )
-def test_base_state_hash_covers_source_and_input_type(changes: dict[str, Any]) -> None:
+def test_base_state_hash_covers_fields_a_plan_does_not_own(
+    changes: dict[str, Any],
+) -> None:
     current = _current()
 
     assert compute_base_state_hash(current) != compute_base_state_hash(

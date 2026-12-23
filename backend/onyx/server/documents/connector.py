@@ -85,6 +85,10 @@ from onyx.connectors.google_utils.shared_constants import (
     GoogleOAuthAuthenticationMethod,
 )
 from onyx.connectors.pairing_access import validate_pairing_access
+from onyx.connectors.personal_index.search_time_check import (
+    ensure_search_time_check_available,
+    validate_search_time_check,
+)
 from onyx.db.connector import (
     create_connector,
     delete_connector_if_unpaired,
@@ -1728,6 +1732,30 @@ def _validate_connector_request(connector_data: ConnectorBase) -> None:
     )
 
 
+def _validate_search_time_check(
+    db_session: Session,
+    user: User,
+    connector_data: ConnectorBase,
+    access_type: AccessType,
+) -> None:
+    """Raises OnyxError INVALID_INPUT when "Check access when searching" or
+    its integration does not fit the access type or the source, or the user
+    may not manage the integration."""
+    try:
+        if connector_data.search_time_check or connector_data.integration_id:
+            ensure_search_time_check_available(user)
+        validate_search_time_check(
+            db_session,
+            user=user,
+            source=connector_data.source,
+            access_type=access_type,
+            search_time_check=connector_data.search_time_check,
+            integration_id=connector_data.integration_id,
+        )
+    except ValueError as e:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
+
+
 @router.post("/admin/connector", tags=PUBLIC_API_TAGS)
 def create_connector_from_model(
     connector_data: ConnectorUpdateRequest,
@@ -1743,6 +1771,9 @@ def create_connector_from_model(
     # File and Google Sites flows stop before their connector row exists.
     check_connector_cap(
         db_session, tenant_id, connector_data.source, ProcessingMode.REGULAR
+    )
+    _validate_search_time_check(
+        db_session, user, connector_data, connector_data.access_type
     )
 
     try:
@@ -1809,6 +1840,9 @@ def create_connector_with_mock_credential(
         source=connector_data.source,
         access_type=connector_data.access_type,
         data_access_group_ids=None,
+    )
+    _validate_search_time_check(
+        db_session, user, connector_data, connector_data.access_type
     )
 
     connector_id: int | None = None
@@ -1921,6 +1955,9 @@ def create_connector_with_credential(
         source=connector_data.source,
         access_type=request.pairing.access_type,
         data_access_group_ids=request.pairing.data_access,
+    )
+    _validate_search_time_check(
+        db_session, user, connector_data, request.pairing.access_type
     )
     # Before the form's credential is saved, so a refusal writes nothing.
     check_connector_cap(
@@ -2111,6 +2148,22 @@ def update_connector_from_model(
             "/manage/admin/personal-index/templates/{connector_id}/edit/plan, "
             "so the follow-up work reaches every user pair.",
         )
+    sent = connector_data.model_fields_set
+    if connector is not None and (
+        (
+            "search_time_check" in sent
+            and connector_data.search_time_check != connector.search_time_check
+        )
+        or (
+            "integration_id" in sent
+            and connector_data.integration_id != connector.integration_id
+        )
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Change Check access when searching through "
+            "/manage/admin/cc-pair/{cc_pair_id}/edit/plan.",
+        )
     try:
         _validate_connector_request(connector_data)
         validate_connector_credential_bindings(
@@ -2141,22 +2194,7 @@ def update_connector_from_model(
         resource_id=updated_connector.id,
     )
 
-    return ConnectorSnapshot(
-        id=updated_connector.id,
-        name=updated_connector.name,
-        source=updated_connector.source,
-        input_type=updated_connector.input_type,
-        connector_specific_config=updated_connector.connector_specific_config,
-        refresh_freq=updated_connector.refresh_freq,
-        prune_freq=updated_connector.prune_freq,
-        check_freq=updated_connector.check_freq,
-        credential_ids=[
-            association.credential.id for association in updated_connector.credentials
-        ],
-        indexing_start=updated_connector.indexing_start,
-        time_created=updated_connector.time_created,
-        time_updated=updated_connector.time_updated,
-    )
+    return ConnectorSnapshot.from_connector_db_model(updated_connector)
 
 
 @router.delete(
@@ -2422,22 +2460,7 @@ def get_connector_by_id(
             OnyxErrorCode.NOT_FOUND, f"Connector {connector_id} does not exist"
         )
 
-    return ConnectorSnapshot(
-        id=connector.id,
-        name=connector.name,
-        source=connector.source,
-        indexing_start=connector.indexing_start,
-        input_type=connector.input_type,
-        connector_specific_config=connector.connector_specific_config,
-        refresh_freq=connector.refresh_freq,
-        prune_freq=connector.prune_freq,
-        check_freq=connector.check_freq,
-        credential_ids=[
-            association.credential.id for association in connector.credentials
-        ],
-        time_created=connector.time_created,
-        time_updated=connector.time_updated,
-    )
+    return ConnectorSnapshot.from_connector_db_model(connector)
 
 
 @router.post("/connector-request")

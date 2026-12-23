@@ -37,6 +37,7 @@ from onyx.connectors.edit_plan.planner import (
 from onyx.connectors.edit_plan.state import (
     fetch_current_pair_state,
     fetch_proposed_credential,
+    validate_proposed_search_time_check,
 )
 from onyx.connectors.edit_plan.store import (
     claim_edit_plan_for_apply,
@@ -237,6 +238,8 @@ def _write_edit__no_commit(
             refresh_freq=proposed.refresh_freq,
             prune_freq=proposed.prune_freq,
             check_freq=proposed.check_freq,
+            search_time_check=proposed.search_time_check,
+            integration_id=proposed.integration_id,
         )
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
@@ -408,6 +411,9 @@ def _apply_claimed_plan(
     ensure_base_state_matches(stored.base_state_hash, current)
     steps = resolve_edit_steps(stored.plan, choices)
     ensure_no_full_run_during_reindex(db_session, steps)
+    validate_proposed_search_time_check(
+        db_session, user=user, current=current, proposed=proposed
+    )
     if _access_changed(current, proposed):
         validate_pairing_access(
             db_session,

@@ -296,6 +296,11 @@ status page reads the same builders across every pair the caller can read
     for sync, or the index keeps the old chunk ACLs. A path that moves a pair out
     of `private` or `sync_restricted` deletes its data-access rows before the
     type changes: their `(cc_pair_id, access_type)` foreign key rejects it.
+    `Connector.search_time_check` ("Check access when searching", personal
+    index) and its `Connector.integration_id` are valid only with the `sync`
+    access type: `backend/onyx/connectors/personal_index/search_time_check.py:validate_search_time_check`
+    runs at creation, at credential association and in the edit plan, which
+    refuses an access-type change away from `sync` while the check stays on.
 14. `google-oauth-callback-by-route` **The Google OAuth callback picks Gmail or
     Drive from its `[connector]` route parameter.**
     `web/src/app/admin/connectors/[connector]/auth/callback/route.ts` accepts

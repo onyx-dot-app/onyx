@@ -150,6 +150,8 @@ def create_connector(
             else DEFAULT_PRUNING_FREQ
         ),
         check_freq=connector_data.check_freq,
+        search_time_check=connector_data.search_time_check,
+        integration_id=connector_data.integration_id,
     )
     connector.validate_prune_freq()
     connector.validate_check_freq()
@@ -223,18 +225,16 @@ def set_connector_check_frequency(
     db_session.commit()
 
 
-def fetch_template_names_for_integration(
+def fetch_connector_names_for_integration(
     db_session: Session, integration_id: int
 ) -> list[str]:
-    """The personal index templates on the integration, deleted ones too:
-    their row stays until their last pair is gone."""
+    """The connectors on the integration: personal index templates (deleted
+    ones too: their row stays until their last pair is gone) and SYNC
+    connectors that check access at search time."""
     return list(
         db_session.scalars(
             select(Connector.name)
-            .where(
-                Connector.integration_id == integration_id,
-                Connector.pairing_mode == PairingMode.PER_USER,
-            )
+            .where(Connector.integration_id == integration_id)
             .order_by(Connector.id)
         )
     )
