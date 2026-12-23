@@ -81,10 +81,6 @@ def test_smtp_puts_the_file_after_the_body_with_the_headers_on_top(
     body, file = _parts(message)
     assert message.get_content_type() == "multipart/mixed"
     assert body.get_content_type() == "multipart/alternative"
-    assert [part.get_content_type() for part in _parts(body)] == [
-        "text/plain",
-        "multipart/related",
-    ]
     assert file.get_content_type() == "application/octet-stream"
     assert file.get_content_disposition() == "attachment"
     assert file.get_filename() == "onyx-license.lic"

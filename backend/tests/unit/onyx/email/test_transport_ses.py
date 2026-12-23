@@ -12,7 +12,10 @@ from onyx.email.models import EmailAttachment
 
 
 @pytest.fixture
-def ses_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
+def ses_client(
+    email_on: None,  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[Any]:
     client = boto3.client(
         "sesv2",
         region_name="us-east-1",
@@ -20,10 +23,7 @@ def ses_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
         aws_secret_access_key="test",
     )
     monkeypatch.setattr(transport, "_ses_client", client)
-    monkeypatch.setattr(transport, "EMAIL_CONFIGURED", True)
     monkeypatch.setattr(transport, "EMAIL_PROVIDER", "ses")
-    monkeypatch.setattr(transport, "EMAIL_REPLY_TO", "")
-    monkeypatch.setattr(transport, "EMAIL_ARCHIVE_BCC_ADDRESSES", ())
     yield client
 
 

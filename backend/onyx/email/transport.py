@@ -82,8 +82,7 @@ def send_email(
     defaults to ``EMAIL_REPLY_TO``. ``unsubscribe_url`` adds the one-click
     unsubscribe headers that mail providers show as a button, and keeps the
     email out of the archive copies, which would carry the person's link.
-    ``cc`` addresses see the email too; one equal to the recipient is left out.
-    The send fails only when the recipient's own address is refused."""
+    ``cc`` addresses see the email too; one equal to the recipient is left out."""
     if not EMAIL_CONFIGURED:
         raise ValueError("Email is not configured.")
     cc_addresses = _distinct(cc, exclude=(user_email,))
@@ -264,6 +263,9 @@ def _mime_attachment(file: EmailAttachment) -> MIMEBase:
 
 
 def send_with_smtp(email: OutgoingEmail) -> None:
+    """Fails only when the server refuses the recipient's own address. A
+    refused Cc or archive copy is a warning; SendGrid and SES instead refuse
+    the whole email."""
     if not email.mail_from:
         raise ValueError("EMAIL_FROM must be set when SMTP_USER is not provided")
     msg = _build_mime_message(email)

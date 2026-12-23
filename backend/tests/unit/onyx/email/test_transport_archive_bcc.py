@@ -65,36 +65,21 @@ def test_smtp_sends_archive_copies_without_a_header(
     ]
 
 
-def test_smtp_sends_only_to_the_recipient_when_kept_out_of_the_archive(
-    monkeypatch: pytest.MonkeyPatch, smtp: MagicMock
-) -> None:
-    monkeypatch.setattr(
-        transport, "EMAIL_ARCHIVE_BCC_ADDRESSES", ("archive@example.com",)
-    )
-
-    _send(archive=False)
-
-    assert smtp.send_message.call_args.kwargs["to_addrs"] == ["to@example.com"]
-
-
 @pytest.mark.parametrize(
-    ("unsubscribe_url", "recipients"),
+    "kept_out",
     [
-        (None, ["to@example.com", "archive@example.com"]),
-        ("https://app.example.com/api/email/unsubscribe?token=abc", ["to@example.com"]),
+        {"archive": False},
+        # An archive reader could otherwise unsubscribe the person.
+        {"unsubscribe_url": "https://app.example.com/api/email/unsubscribe?token=a"},
     ],
 )
-def test_an_email_with_an_unsubscribe_link_gets_no_archive_copy(
-    monkeypatch: pytest.MonkeyPatch,
-    smtp: MagicMock,
-    unsubscribe_url: str | None,
-    recipients: list[str],
+def test_smtp_sends_no_archive_copy_of_an_email_kept_out(
+    monkeypatch: pytest.MonkeyPatch, smtp: MagicMock, kept_out: dict[str, Any]
 ) -> None:
-    """An archive reader could otherwise unsubscribe the person."""
     monkeypatch.setattr(
         transport, "EMAIL_ARCHIVE_BCC_ADDRESSES", ("archive@example.com",)
     )
 
-    _send(unsubscribe_url=unsubscribe_url)
+    _send(**kept_out)
 
-    assert smtp.send_message.call_args.kwargs["to_addrs"] == recipients
+    assert smtp.send_message.call_args.kwargs["to_addrs"] == ["to@example.com"]
