@@ -18120,7 +18120,7 @@
       "newTitle": "Nova automação",
       "userLoadFailed": "Não foi possível carregar sua conta. Recarregue a página para tentar novamente.",
       "editTitle": "Editar automação",
-      "description": "Cada execução envia o prompt para um novo chat com o agente padrão.",
+      "description": "Cada execução envia o prompt para um novo chat com o agente e o modelo que você escolher.",
       "loadFailed": "Não foi possível carregar esta automação.",
       "save": "Salvar",
       "saveAndRun": "Salvar e executar agora",
@@ -18150,6 +18150,16 @@
           "description": "Cada execução envia esta mensagem para um novo chat.",
           "placeholder": "Descreva o que fazer em cada execução",
           "placeholders": "Substitua {placeholders} pelas suas próprias informações."
+        },
+        "agent": {
+          "label": "Agente",
+          "description": "Cada execução conversa com este agente. As integrações desta automação substituem as integrações do próprio agente.",
+          "default": "Agente padrão"
+        },
+        "model": {
+          "label": "Modelo",
+          "description": "Padrão usa o modelo do agente ou, se não houver, o padrão do espaço de trabalho.",
+          "default": "Padrão"
         },
         "schedule": {
           "label": "Agendamento",

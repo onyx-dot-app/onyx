@@ -23685,6 +23685,10 @@ export interface components {
             run_immediately: boolean;
             /** Integrations */
             integrations?: components["schemas"]["IntegrationLinkConfiguration-Input"][] | null;
+            /** Persona Id */
+            persona_id?: number | null;
+            /** Model Configuration Id */
+            model_configuration_id?: number | null;
         };
         /**
          * ScheduledTaskDetail
@@ -23708,6 +23712,10 @@ export interface components {
             /** Editor Mode */
             editor_mode: string;
             editor_state: components["schemas"]["EditorState"] | null;
+            /** Persona Id */
+            persona_id: number | null;
+            /** Model Configuration Id */
+            model_configuration_id: number | null;
             status: components["schemas"]["ScheduledTaskStatus"];
             /** Next Run At */
             next_run_at: string | null;
@@ -23726,6 +23734,8 @@ export interface components {
             next_runs: string[];
             /** Pending Dispatch At */
             pending_dispatch_at: string | null;
+            /** Model Name */
+            model_name: string | null;
             /** Integration Problems */
             integration_problems: components["schemas"]["TaskIntegrationProblem"][];
             /** Integrations */
@@ -23753,6 +23763,10 @@ export interface components {
             /** Editor Mode */
             editor_mode: string;
             editor_state: components["schemas"]["EditorState"] | null;
+            /** Persona Id */
+            persona_id: number | null;
+            /** Model Configuration Id */
+            model_configuration_id: number | null;
             status: components["schemas"]["ScheduledTaskStatus"];
             /** Next Run At */
             next_run_at: string | null;
@@ -23797,6 +23811,10 @@ export interface components {
             status?: ("ACTIVE" | "PAUSED") | null;
             /** Integrations */
             integrations?: components["schemas"]["IntegrationLinkConfiguration-Input"][] | null;
+            /** Persona Id */
+            persona_id?: number | null;
+            /** Model Configuration Id */
+            model_configuration_id?: number | null;
         };
         /**
          * ScheduledTaskRunStatus
@@ -28656,6 +28674,10 @@ export interface components {
              */
             editor_mode: "interval" | "daily_weekly" | "advanced";
             editor_state: components["schemas"]["EditorState"] | null;
+            /** Persona Id */
+            persona_id: number | null;
+            /** Model Configuration Id */
+            model_configuration_id: number | null;
             status: components["schemas"]["ScheduledTaskStatus"];
             /** Next Run At */
             next_run_at: string | null;
@@ -28674,6 +28696,8 @@ export interface components {
             next_runs: string[];
             /** Pending Dispatch At */
             pending_dispatch_at: string | null;
+            /** Model Name */
+            model_name: string | null;
             /** Integration Problems */
             integration_problems: components["schemas"]["TaskIntegrationProblem"][];
             /** Integrations */

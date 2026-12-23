@@ -18120,7 +18120,7 @@
       "newTitle": "Neue Automatisierung",
       "userLoadFailed": "Ihr Konto konnte nicht geladen werden. Laden Sie die Seite neu, um es erneut zu versuchen.",
       "editTitle": "Automatisierung bearbeiten",
-      "description": "Jede Ausführung sendet den Prompt an einen neuen Chat mit dem Standard-Agenten.",
+      "description": "Jede Ausführung sendet den Prompt an einen neuen Chat mit dem Agenten und Modell Ihrer Wahl.",
       "loadFailed": "Diese Automatisierung konnte nicht geladen werden.",
       "save": "Speichern",
       "saveAndRun": "Speichern und jetzt ausführen",
@@ -18150,6 +18150,16 @@
           "description": "Jede Ausführung sendet diese Nachricht an einen neuen Chat.",
           "placeholder": "Beschreiben Sie, was bei jeder Ausführung passieren soll",
           "placeholders": "Ersetze {placeholders} durch deine eigenen Angaben."
+        },
+        "agent": {
+          "label": "Agent",
+          "description": "Jede Ausführung chattet mit diesem Agenten. Die Integrationen dieser Automatisierung ersetzen die eigenen Integrationen des Agenten.",
+          "default": "Standard-Agent"
+        },
+        "model": {
+          "label": "Modell",
+          "description": "Standard verwendet das Modell des Agenten, sonst das Standardmodell des Workspace.",
+          "default": "Standard"
         },
         "schedule": {
           "label": "Zeitplan",

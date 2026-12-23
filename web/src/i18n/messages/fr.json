@@ -18120,7 +18120,7 @@
       "newTitle": "Nouvelle automatisation",
       "userLoadFailed": "Impossible de charger votre compte. Rechargez la page pour réessayer.",
       "editTitle": "Modifier l'automatisation",
-      "description": "Chaque exécution envoie le prompt à un nouveau chat avec l'agent par défaut.",
+      "description": "Chaque exécution envoie le prompt à un nouveau chat avec l'agent et le modèle que vous choisissez.",
       "loadFailed": "Impossible de charger cette automatisation.",
       "save": "Enregistrer",
       "saveAndRun": "Enregistrer et exécuter maintenant",
@@ -18150,6 +18150,16 @@
           "description": "Chaque exécution envoie ce message à un nouveau chat.",
           "placeholder": "Décrivez ce qu'il faut faire à chaque exécution",
           "placeholders": "Remplacez {placeholders} par vos propres informations."
+        },
+        "agent": {
+          "label": "Agent",
+          "description": "Chaque exécution discute avec cet agent. Les intégrations de cette automatisation remplacent celles de l'agent.",
+          "default": "Agent par défaut"
+        },
+        "model": {
+          "label": "Modèle",
+          "description": "Par défaut, le modèle de l'agent est utilisé, sinon celui de l'espace de travail.",
+          "default": "Par défaut"
         },
         "schedule": {
           "label": "Planification",

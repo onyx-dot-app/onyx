@@ -18121,7 +18121,7 @@
       "userLoadFailed": "Could not load your account. Reload the page to try again.",
       "editTitle": "Edit Automation",
       "detailsTitle": "Details",
-      "description": "Each run sends the prompt to a new chat with the default agent.",
+      "description": "Each run sends the prompt to a new chat with the agent and model you choose.",
       "loadFailed": "Could not load this automation.",
       "save": "Save",
       "saveAndRun": "Save and run now",
@@ -18151,6 +18151,16 @@
           "description": "Each run sends this message to a new chat.",
           "placeholder": "Describe what to do on each run",
           "placeholders": "Replace {placeholders} with your own words."
+        },
+        "agent": {
+          "label": "Agent",
+          "description": "Each run chats with this agent. The integrations of this automation replace the agent's own integrations.",
+          "default": "Default agent"
+        },
+        "model": {
+          "label": "Model",
+          "description": "Default uses the model of the agent, else the workspace default.",
+          "default": "Default"
         },
         "schedule": {
           "label": "Schedule",

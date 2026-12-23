@@ -92,6 +92,8 @@ def create_scheduled_task(
     editor_mode: EditorMode,
     status: ScheduledTaskStatus = ScheduledTaskStatus.ACTIVE,
     integrations: list[IntegrationLinkConfiguration] | None = None,
+    persona_id: int | None = None,
+    model_configuration_id: int | None = None,
     now: datetime | None = None,
 ) -> ScheduledTask:
     """Insert a new ``ScheduledTask``.
@@ -119,6 +121,8 @@ def create_scheduled_task(
         rrule=rrule,
         timezone=timezone,
         editor_mode=editor_mode,
+        persona_id=persona_id,
+        model_configuration_id=model_configuration_id,
         status=status,
         next_run_at=next_run_at if status == ScheduledTaskStatus.ACTIVE else None,
     )

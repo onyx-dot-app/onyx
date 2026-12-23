@@ -18120,7 +18120,7 @@
       "newTitle": "새 자동화",
       "userLoadFailed": "계정을 불러올 수 없습니다. 페이지를 새로 고쳐 다시 시도하세요.",
       "editTitle": "자동화 편집",
-      "description": "각 실행은 기본 에이전트와 함께 새 채팅으로 프롬프트를 보냅니다.",
+      "description": "각 실행은 선택한 에이전트와 모델로 새 채팅에 프롬프트를 보냅니다.",
       "loadFailed": "이 자동화를 불러오지 못했습니다.",
       "save": "저장",
       "saveAndRun": "저장하고 지금 실행",
@@ -18150,6 +18150,16 @@
           "description": "각 실행은 이 메시지를 새 채팅으로 보냅니다.",
           "placeholder": "각 실행에서 수행할 작업을 설명하세요",
           "placeholders": "{placeholders}을(를) 직접 입력한 내용으로 바꾸세요."
+        },
+        "agent": {
+          "label": "에이전트",
+          "description": "각 실행은 이 에이전트와 채팅합니다. 이 자동화의 통합이 에이전트 자체의 통합을 대신합니다.",
+          "default": "기본 에이전트"
+        },
+        "model": {
+          "label": "모델",
+          "description": "기본값은 에이전트의 모델을 사용하고, 없으면 워크스페이스 기본 모델을 사용합니다.",
+          "default": "기본값"
         },
         "schedule": {
           "label": "일정",

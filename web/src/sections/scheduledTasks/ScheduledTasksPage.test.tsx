@@ -40,6 +40,8 @@ function task(
     cron_expression: null,
     editor_mode: "daily_weekly",
     editor_state: null,
+    persona_id: null,
+    model_configuration_id: null,
     status,
     next_run_at: null,
     last_run: null,
