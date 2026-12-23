@@ -44,26 +44,6 @@ export async function setCCPairStatus(
   }
 }
 
-export const getCCPairStatusMessage = (
-  isDisabled: boolean,
-  isIndexing: boolean,
-  ccPairStatus: ConnectorCredentialPairStatus
-) => {
-  if (ccPairStatus === ConnectorCredentialPairStatus.INVALID) {
-    return "Connector is in an invalid state. Please update the credentials or configuration before re-indexing.";
-  }
-  if (ccPairStatus === ConnectorCredentialPairStatus.DELETING) {
-    return "Cannot index while connector is deleting";
-  }
-  if (isIndexing) {
-    return "Indexing is already in progress";
-  }
-  if (isDisabled) {
-    return "Connector must be re-enabled before indexing";
-  }
-  return undefined;
-};
-
 /** The bodies of the pair's resolve routes. */
 type ResolveRequestBody =
   | { runs: { kind: CCPairRunKind; attempt_id: number }[] }

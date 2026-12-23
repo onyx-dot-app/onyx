@@ -466,28 +466,6 @@ export const parseOauthAppCredentialJson = (
   }
 };
 
-export const filterUploadedCredentials = <
-  T extends { authentication_method?: string },
->(
-  credentials: Credential<T>[] | undefined
-): { credential_id: number | null; uploadedCredentials: Credential<T>[] } => {
-  let credential_id = null;
-  let uploadedCredentials: Credential<T>[] = [];
-
-  if (credentials) {
-    uploadedCredentials = credentials.filter(
-      (credential) =>
-        credential.credential_json.authentication_method !== "oauth_interactive"
-    );
-
-    if (uploadedCredentials.length > 0 && uploadedCredentials[0]) {
-      credential_id = uploadedCredentials[0].id;
-    }
-  }
-
-  return { credential_id, uploadedCredentials };
-};
-
 export function getCredentialCreationMethods(
   details?: OAuthDetails
 ): CredentialCreationMethod[] {

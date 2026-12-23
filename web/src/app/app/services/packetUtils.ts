@@ -106,38 +106,6 @@ export function isFinalAnswerComplete(packets: Packet[]) {
   );
 }
 
-export function groupPacketsByTurnIndex(
-  packets: Packet[]
-): { turn_index: number; tab_index: number; packets: Packet[] }[] {
-  const groups = packets.reduce(
-    (
-      acc: Map<
-        string,
-        { turn_index: number; tab_index: number; packets: Packet[] }
-      >,
-      packet
-    ) => {
-      const turn_index = packet.placement.turn_index;
-      const tab_index = packet.placement.tab_index ?? 0;
-      const key = `${turn_index}-${tab_index}`;
-      if (!acc.has(key)) {
-        acc.set(key, { turn_index, tab_index, packets: [] });
-      }
-      acc.get(key)!.packets.push(packet);
-      return acc;
-    },
-    new Map()
-  );
-
-  // Convert to array and sort by turn_index first, then tab_index
-  return Array.from(groups.values()).sort((a, b) => {
-    if (a.turn_index !== b.turn_index) {
-      return a.turn_index - b.turn_index;
-    }
-    return a.tab_index - b.tab_index;
-  });
-}
-
 export function getTextContent(packets: Packet[]): string {
   let text = "";
   for (const { obj } of packets) {
