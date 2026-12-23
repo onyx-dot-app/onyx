@@ -60,6 +60,9 @@ mermaidTest(
 
     await diagram.expand();
     await diagram.zoomIn();
+    // The pointer leaves a tooltip just before Escape, which still closes
+    // the viewer.
+    await diagram.showZoomTooltip();
     expect(await diagram.download()).toBe("diagram.svg");
     await diagram.closeViewer();
   }

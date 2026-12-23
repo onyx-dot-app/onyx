@@ -121,6 +121,7 @@
   logout removes all of them. Incognito keeps its composer text and files
   in memory. Persisted drafts are scoped to the signed-in account and tenant.
   Drafts from older tabs without an account or privacy mode are not restored.
+  Text typed, or sent, before `/api/me` returns stays when the account loads.
 - **The composer styles Markdown as the user types**
   (`lib/richInputMarks.ts`, called from `hooks/useContentEditable.ts`): bold,
   italic, underline (`__`), strikethrough, code, links, headings, quotes

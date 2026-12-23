@@ -534,12 +534,12 @@ const AppInputBar = React.memo(function AppInputBar({
     initialContent
       ? null
       : chatDraftStorageKey;
-  const editorScope = JSON.stringify([
+  const conversationScope = JSON.stringify([
     draftConversation,
-    draftOwner,
     incognitoEnabled,
     incognitoEnabled ? incognitoSessionId : null,
   ]);
+  const editorScope = JSON.stringify([conversationScope, draftOwner]);
   const submitScope = JSON.stringify([editorScope, isSearchMode]);
   const {
     draft: chatDraft,
@@ -565,6 +565,9 @@ const AppInputBar = React.memo(function AppInputBar({
   const draftSeededRef = useRef(false);
   const skipNextDraftSaveRef = useRef(false);
   const previousScopeRef = useRef(editorScope);
+  // The scopes of this conversation before the user loads.
+  const ownerlessScope = JSON.stringify([conversationScope, null]);
+  const ownerlessSubmitScope = JSON.stringify([ownerlessScope, isSearchMode]);
   // Snapshot of the input, read non-reactively in the restore effect so
   // seeding doesn't re-run on every keystroke, and after awaits.
   const composedRef = useRef(composed);
@@ -590,15 +593,32 @@ const AppInputBar = React.memo(function AppInputBar({
   }, [composerScope]);
 
   useEffect(() => {
-    if (previousScopeRef.current === editorScope) return;
+    const previousScope = previousScopeRef.current;
+    if (previousScope === editorScope) return;
     previousScopeRef.current = editorScope;
+    if (previousScope === ownerlessScope) {
+      // The user finished loading. The text and the held send are theirs.
+      if (attachmentsScope === previousScope) attachmentsScope = editorScope;
+      setHeldSendKey((held) =>
+        held === ownerlessSubmitScope ? submitScope : null
+      );
+      return;
+    }
     if (!disabled) attachmentsScope = editorScope;
     setHeldSendKey(null);
     dropHeldUploads(editingRef.current?.stash.files ?? []);
     setEditing(null);
     clearMessage();
     setCurrentMessageFiles([]);
-  }, [editorScope, disabled, clearMessage, setCurrentMessageFiles]);
+  }, [
+    editorScope,
+    ownerlessScope,
+    ownerlessSubmitScope,
+    submitScope,
+    disabled,
+    clearMessage,
+    setCurrentMessageFiles,
+  ]);
 
   // A link's content fills the composer once it takes input and the `/`
   // menu offers each skill it picks, with the caret at its end. It runs

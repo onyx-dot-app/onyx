@@ -228,6 +228,7 @@ function Composer({
   initialContent,
   lockedTooltip,
   setPresentingDocument,
+  optionsLoaded = true,
 }: {
   agentId?: number;
   tools?: MinimalAgent["tools"];
@@ -239,6 +240,7 @@ function Composer({
   initialContent?: ComposedMessage;
   lockedTooltip?: string;
   setPresentingDocument?: AppInputBarProps["setPresentingDocument"];
+  optionsLoaded?: boolean;
 }) {
   const configuration = useToolConfiguration(agentId);
   const llmManager = useLlmManager();
@@ -259,7 +261,10 @@ function Composer({
       <AppInputBar
         ref={inputBarRef}
         activeAgent={{ ...agent, id: agentId, tools }}
-        toolConfiguration={configuration}
+        toolConfiguration={{
+          ...configuration,
+          optionsLoaded: optionsLoaded && configuration.optionsLoaded,
+        }}
         llmManager={llmManager}
         stopGenerating={jest.fn()}
         onSubmit={onSubmit}
@@ -403,6 +408,39 @@ test("attached files send with no text", async () => {
   expect(onSubmit).toHaveBeenCalledTimes(1);
   expect(onSubmit).toHaveBeenCalledWith(
     expect.objectContaining({ message: "" })
+  );
+});
+
+test("text typed before the user loads stays in the input", async () => {
+  const loaded = mockUser;
+  mockUser = null;
+  const { rerender } = render(<Composer />);
+  await setupUser().type(screen.getByRole("textbox"), "early text");
+
+  mockUser = loaded;
+  rerender(<Composer />);
+
+  expect(screen.getByRole("textbox")).toHaveTextContent("early text");
+});
+
+test("a message sent before the user loads is sent once the chat is ready", async () => {
+  const loaded = mockUser;
+  mockUser = null;
+  const onSubmit = jest.fn();
+  const { rerender } = render(
+    <Composer onSubmit={onSubmit} optionsLoaded={false} />
+  );
+  await setupUser().type(screen.getByRole("textbox"), "early send{Enter}");
+  expect(onSubmit).not.toHaveBeenCalled();
+
+  mockUser = loaded;
+  rerender(<Composer onSubmit={onSubmit} optionsLoaded={false} />);
+  expect(onSubmit).not.toHaveBeenCalled();
+  rerender(<Composer onSubmit={onSubmit} />);
+
+  expect(onSubmit).toHaveBeenCalledTimes(1);
+  expect(onSubmit).toHaveBeenCalledWith(
+    expect.objectContaining({ message: "early send" })
   );
 });
 

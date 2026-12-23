@@ -17,6 +17,7 @@ export class MermaidDiagram {
   readonly viewer: Locator;
   readonly viewerCanvas: Locator;
   readonly zoomInButton: Locator;
+  readonly zoomOutButton: Locator;
   readonly downloadButton: Locator;
 
   /** `answer` holds the block as its only code block, such as one AI message. */
@@ -36,6 +37,7 @@ export class MermaidDiagram {
       .getByTestId("mermaid-viewer")
       .getByRole("img");
     this.zoomInButton = this.viewer.getByRole("button", { name: "Zoom in" });
+    this.zoomOutButton = this.viewer.getByRole("button", { name: "Zoom out" });
     this.downloadButton = this.viewer.getByRole("button", {
       name: "Download SVG",
     });
@@ -188,6 +190,12 @@ export class MermaidDiagram {
     await expect
       .poll(async () => Number.parseInt((await level.textContent()) ?? "0", 10))
       .toBeGreaterThan(before);
+  }
+
+  /** Shows the tooltip of the zoom out button. */
+  async showZoomTooltip(): Promise<void> {
+    await this.zoomOutButton.hover();
+    await expect(this.page.getByRole("tooltip")).toBeAttached();
   }
 
   async clickInViewer(text: string): Promise<void> {
