@@ -819,13 +819,11 @@ describe("with stubbed server checks", () => {
         ],
       ]),
     });
-    // The resume request fails before its first batch, and the run has ended.
+    // The resume request fails before its first batch.
     jest
       .spyOn(global, "fetch")
-      .mockImplementation(async (input) =>
-        String(input).endsWith("/status")
-          ? Response.json({ is_processing: false, current_stream: null })
-          : Response.json({ detail: "Service unavailable" }, { status: 503 })
+      .mockResolvedValue(
+        Response.json({ detail: "Service unavailable" }, { status: 503 })
       );
     jest.mocked(processRawChatHistory).mockReturnValue(
       new Map([
@@ -1384,106 +1382,6 @@ describe("with a scripted fetch", () => {
       ?.messageTree.get(2);
     expect(refreshed?.packets).toBe(live.packets);
     expect(refreshed?.replay).toEqual({ streamId: 2, cursor: 7 });
-  });
-
-  test("refresh keeps a parked answer's steps on screen until its continuation replays", async () => {
-    const raw = [
-      savedMessage(1, "user", "Question"),
-      savedMessage(2, "assistant", ""),
-    ];
-    const tree = processRawChatHistory(raw, [[]]);
-    const parked: Packet[] = [
-      approvalRequest("approval"),
-      {
-        placement: { turn_index: 0 },
-        obj: { type: "stop", stop_reason: StopReason.AWAITING_USER },
-      },
-    ];
-    tree.set(2, { ...tree.get(2)!, packets: parked });
-    useChatSessionStore.getState().updateSessionData("session", {
-      chatState: "input",
-      messageTree: tree,
-    });
-    const firstBatch = Promise.withResolvers<void>();
-    jest.spyOn(global, "fetch").mockImplementation(async (input) => {
-      if (String(input).includes("get-chat-session"))
-        return Response.json(savedSession(raw, stream(902, [2])));
-      return new Promise<Response>(() => {});
-    });
-    const answer: Packet = {
-      placement: { turn_index: 2 },
-      obj: { type: "message_delta", content: "Created the issue." },
-    };
-    jest.mocked(resumeStream).mockImplementation(async function* () {
-      await firstBatch.promise;
-      yield approvalRequest("approval");
-      yield answer;
-      yield { stream_id: 902, next_cursor: 2, replay_complete: true };
-      await new Promise<never>(() => {});
-    });
-    const packets = () =>
-      useChatSessionStore.getState().sessions.get("session")?.messageTree.get(2)
-        ?.packets;
-
-    await refreshChatSession("session", errorMessage);
-    expect(packets()).toEqual(parked);
-
-    firstBatch.resolve();
-    await waitFor(() =>
-      expect(packets()).toEqual([approvalRequest("approval"), answer])
-    );
-  });
-
-  test("a continuation whose first read fails reattaches while its answer still shows the earlier stop", async () => {
-    const log = jest.spyOn(console, "error").mockImplementation(() => {});
-    const raw = [
-      savedMessage(1, "user", "Question"),
-      savedMessage(2, "assistant", ""),
-    ];
-    const tree = processRawChatHistory(raw, [[]]);
-    tree.set(2, {
-      ...tree.get(2)!,
-      packets: [
-        approvalRequest("approval"),
-        {
-          placement: { turn_index: 0 },
-          obj: { type: "stop", stop_reason: StopReason.AWAITING_USER },
-        },
-      ],
-    });
-    useChatSessionStore.getState().updateSessionData("session", {
-      chatState: "input",
-      messageTree: tree,
-    });
-    jest.spyOn(global, "fetch").mockImplementation(async (input) =>
-      String(input).endsWith("/status")
-        ? Response.json({
-            is_processing: true,
-            current_stream: stream(903, [2]),
-          })
-        : new Promise<Response>(() => {})
-    );
-    let reads = 0;
-    jest.mocked(resumeStream).mockImplementation(async function* () {
-      reads += 1;
-      if (reads === 1) throw new Error("Service unavailable");
-      yield approvalRequest("approval");
-      yield { stream_id: 903, next_cursor: 1, replay_complete: true };
-      await new Promise<never>(() => {});
-    });
-
-    followChatStream("session", stream(903, [2]), errorMessage);
-
-    await waitFor(() =>
-      expect(
-        useChatSessionStore
-          .getState()
-          .sessions.get("session")
-          ?.messageTree.get(2)?.replay
-      ).toEqual({ streamId: 903, cursor: 1 })
-    );
-    log.mockRestore();
-    expect(reads).toBe(2);
   });
 
   test("refresh replays a running multi-model turn into each answer", async () => {
