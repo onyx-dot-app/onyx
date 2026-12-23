@@ -4983,9 +4983,9 @@ export interface paths {
         head?: never;
         /**
          * Patch Persona Fields
-         * @description Change only the fields that the request sends. The agent page saves
-         *     each tab this way, so a save never writes back a field that the editor
-         *     cannot read.
+         * @description Change only the fields that the request sends, in one transaction. The
+         *     agent page's edit mode saves this way, so a save never writes back a field
+         *     that the editor cannot read.
          */
         patch: operations["patch_persona_fields"];
         trace?: never;
@@ -22212,8 +22212,9 @@ export interface components {
          * PersonaPatchRequest
          * @description A change to some fields of an agent. A field that the request does not
          *     send keeps its stored value, also one that the sender cannot read, such
-         *     as a model the sender cannot use. Only the model and the knowledge cutoff
-         *     date can be sent as null, which clears them.
+         *     as a model the sender cannot use. Only the model, the knowledge cutoff
+         *     date and the conversation starters can be sent as null, which clears
+         *     them.
          */
         PersonaPatchRequest: {
             /** Name */

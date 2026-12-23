@@ -124,8 +124,8 @@ and per-agent usage stats.
   has only Cancel and Save; a tab with changes has a dot
   (`changedTabs` in `sections/agents/editor/agentForm.ts`). Save validates every tab and shows the first
   tab with an error (`firstError`), then sends one
-  `PATCH /persona/{id}/fields` (`PersonaPatchRequest`; only the model and the
-  cutoff take null) with the changed fields of all tabs (`agentPatch`),
+  `PATCH /persona/{id}/fields` (`PersonaPatchRequest`; only the model, the
+  cutoff and the starters take null) with the changed fields of all tabs (`agentPatch`),
   against the values when edit mode opened. The route fills every unsent
   field from the stored agent and runs the whole-agent save in one
   transaction, so a failed part saves nothing; the draft stays open.
