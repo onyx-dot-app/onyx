@@ -11868,8 +11868,23 @@
       "getNewEmailLink": {
         "label": "Recevoir un nouvel e-mail de vérification"
       },
+      "heading": {
+        "title": "Vérifiez votre e-mail"
+      },
       "missingToken": {
         "error": "Jeton de vérification manquant. Demandez un nouvel e-mail de vérification."
+      },
+      "passwordField": {
+        "label": "Mot de passe"
+      },
+      "prompt": {
+        "text": "Saisissez le mot de passe choisi lors de votre inscription pour terminer."
+      },
+      "resetPasswordLink": {
+        "label": "Réinitialiser le mot de passe"
+      },
+      "submitButton": {
+        "label": "Vérifier l'e-mail"
       },
       "unknownError": {
         "text": "erreur inconnue"
@@ -11877,8 +11892,8 @@
       "verificationFailed": {
         "error": "Impossible de vérifier votre e-mail : {errorDetail}. Demandez un nouvel e-mail de vérification."
       },
-      "verifying": {
-        "text": "Vérification de votre e-mail..."
+      "wrongPassword": {
+        "error": "Ce mot de passe est incorrect. Si vous n'avez pas créé ce compte, réinitialisez son mot de passe avant de vérifier l'e-mail."
       }
     },
     "waitingOnVerification": {

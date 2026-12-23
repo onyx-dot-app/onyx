@@ -11868,8 +11868,23 @@
       "getNewEmailLink": {
         "label": "Get new verification email"
       },
+      "heading": {
+        "title": "Verify your email"
+      },
       "missingToken": {
         "error": "Missing verification token. Try requesting a new verification email."
+      },
+      "passwordField": {
+        "label": "Password"
+      },
+      "prompt": {
+        "text": "Enter the password you signed up with to finish."
+      },
+      "resetPasswordLink": {
+        "label": "Reset password"
+      },
+      "submitButton": {
+        "label": "Verify email"
       },
       "unknownError": {
         "text": "unknown error"
@@ -11877,8 +11892,8 @@
       "verificationFailed": {
         "error": "Failed to verify your email - {errorDetail}. Please try requesting a new verification email."
       },
-      "verifying": {
-        "text": "Verifying your email..."
+      "wrongPassword": {
+        "error": "This password is not correct. If you did not create this account, reset its password before you verify."
       }
     },
     "waitingOnVerification": {

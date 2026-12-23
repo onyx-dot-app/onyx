@@ -11868,8 +11868,23 @@
       "getNewEmailLink": {
         "label": "Receber um novo e-mail de verificação"
       },
+      "heading": {
+        "title": "Verifique seu e-mail"
+      },
       "missingToken": {
         "error": "Token de verificação ausente. Solicite um novo e-mail de verificação."
+      },
+      "passwordField": {
+        "label": "Senha"
+      },
+      "prompt": {
+        "text": "Insira a senha que você usou no cadastro para concluir."
+      },
+      "resetPasswordLink": {
+        "label": "Redefinir senha"
+      },
+      "submitButton": {
+        "label": "Verificar e-mail"
       },
       "unknownError": {
         "text": "erro desconhecido"
@@ -11877,8 +11892,8 @@
       "verificationFailed": {
         "error": "Não foi possível verificar seu e-mail: {errorDetail}. Solicite um novo e-mail de verificação."
       },
-      "verifying": {
-        "text": "Verificando seu e-mail..."
+      "wrongPassword": {
+        "error": "Esta senha não está correta. Se você não criou esta conta, redefina a senha antes de verificar o e-mail."
       }
     },
     "waitingOnVerification": {

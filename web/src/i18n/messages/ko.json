@@ -11868,8 +11868,23 @@
       "getNewEmailLink": {
         "label": "새 인증 메일 받기"
       },
+      "heading": {
+        "title": "이메일 인증"
+      },
       "missingToken": {
         "error": "인증 token이 없습니다. 새 인증 메일을 요청해 보세요."
+      },
+      "passwordField": {
+        "label": "비밀번호"
+      },
+      "prompt": {
+        "text": "가입할 때 설정한 비밀번호를 입력해 인증을 완료하세요."
+      },
+      "resetPasswordLink": {
+        "label": "비밀번호 재설정"
+      },
+      "submitButton": {
+        "label": "이메일 인증하기"
       },
       "unknownError": {
         "text": "알 수 없는 오류"
@@ -11877,8 +11892,8 @@
       "verificationFailed": {
         "error": "이메일을 인증하지 못했습니다 - {errorDetail}. 새 인증 메일을 요청해 보세요."
       },
-      "verifying": {
-        "text": "이메일을 인증하는 중..."
+      "wrongPassword": {
+        "error": "비밀번호가 올바르지 않습니다. 이 계정을 직접 만들지 않았다면 인증하기 전에 비밀번호를 재설정하세요."
       }
     },
     "waitingOnVerification": {

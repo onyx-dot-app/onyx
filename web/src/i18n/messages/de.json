@@ -11868,8 +11868,23 @@
       "getNewEmailLink": {
         "label": "Neue Bestätigungs-E-Mail anfordern"
       },
+      "heading": {
+        "title": "E-Mail-Adresse bestätigen"
+      },
       "missingToken": {
         "error": "Bestätigungs-Token fehlt. Fordern Sie eine neue Bestätigungs-E-Mail an."
+      },
+      "passwordField": {
+        "label": "Passwort"
+      },
+      "prompt": {
+        "text": "Geben Sie zum Abschluss das Passwort ein, mit dem Sie sich registriert haben."
+      },
+      "resetPasswordLink": {
+        "label": "Passwort zurücksetzen"
+      },
+      "submitButton": {
+        "label": "E-Mail-Adresse bestätigen"
       },
       "unknownError": {
         "text": "unbekannter Fehler"
@@ -11877,8 +11892,8 @@
       "verificationFailed": {
         "error": "Ihre E-Mail-Adresse konnte nicht bestätigt werden: {errorDetail}. Fordern Sie eine neue Bestätigungs-E-Mail an."
       },
-      "verifying": {
-        "text": "Ihre E-Mail-Adresse wird bestätigt..."
+      "wrongPassword": {
+        "error": "Dieses Passwort ist nicht korrekt. Wenn Sie dieses Konto nicht erstellt haben, setzen Sie vor der Bestätigung das Passwort zurück."
       }
     },
     "waitingOnVerification": {
