@@ -182,6 +182,21 @@ node-documents route
 (`ee/onyx/personal_index/recheck/hierarchy.py:hidden_node_document_ids`). The rollout flag does not gate it: it fails closed. The
 exclusion set becomes a `must_not` on `document_id` in the OpenSearch query
 (`IndexFilters.excluded_document_ids`).
+Stack B: a template's content pair grants no one. Before the first successful
+listing of the user's user pair, its documents are candidates for the user:
+`build_access_filters_for_user` fills `recheck_candidate_cc_pair_ids`
+(`ee/onyx/personal_index/recheck/filters.py:get_recheck_candidate_cc_pair_ids`),
+the search pipeline passes them to `IndexFilters`, and OpenSearch ORs a
+`cc_pair_ids` terms clause into the access clause. The re-check gives such a
+document a `CONTENT_WINDOW` target (user's connection token; REVOKED goes to
+the exclusion set only). A content-pair document that nothing else grants
+drops with no call (`CheckSelection.ungranted`, as for every document that
+no pair grants the user in Postgres). Window targets give no notice. Each search
+with a notice collector gets notices from the user's window state instead
+(`ee/onyx/personal_index/recheck/run.py:window_notices`: `FIRST_LISTING`,
+and `CREDENTIAL_ERROR` when the connection needs a reconnect, no count), so
+notices do not tell whether hidden documents matched. Paths that build `IndexFilters` without the pipeline do not pass the
+candidates.
 
 **Hierarchy browsing** (`server/features/hierarchy/`) uses a database check,
 not the index filter. The CE implementation in `db/hierarchy.py` returns every
@@ -286,7 +301,8 @@ folder the source confirmed, and the route fills `recheck_notices`.
     need public access, a group, or a sync. A personal index content pair (`role = CONTENT`)
     adds no email and is never an open pair (`build_user_cc_pair_access_filter`): it holds an
     admin credential and grants no one. Its documents reach a user only through the user's
-    own user pair.
+    own user pair, or the user's window before the first listing
+    (`ee/onyx/personal_index/recheck/filters.py:get_recheck_candidate_cc_pair_ids`).
 13. `no-default-group-shares` **Do not share a resource with a default group
     (Basic or Admin).** `onyx/db/user_group.py:assert_not_shared_with_default_group`
     refuses it, because Basic holds every user and Admin every admin. Use the

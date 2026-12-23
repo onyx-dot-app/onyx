@@ -172,6 +172,10 @@ class UserAccessFilters(BaseModel):
     # DocumentAccess::to_acl.
     access_control_list: list[str]
     cc_pair_access: CCPairAccessFilter | None
+    # Personal index (stack B): content pairs whose documents are candidates
+    # for this user before the first listing of their user pair. Only a path
+    # that runs the re-check on what it returns may use them.
+    recheck_candidate_cc_pair_ids: list[int] = []
 
 
 class IndexFilters(BaseFilters, UserFileFilters, AssistantKnowledgeFilters):
@@ -190,6 +194,10 @@ class IndexFilters(BaseFilters, UserFileFilters, AssistantKnowledgeFilters):
     # recently answered REVOKED for this user. The index leaves them out, so a
     # search after a revocation fills its results with other documents.
     excluded_document_ids: list[str] | None = None
+    # Personal index (stack B): content pairs whose chunks are ORed into the
+    # access clause (see UserAccessFilters). Only read when
+    # access_control_list is not None.
+    recheck_candidate_cc_pair_ids: list[int] | None = None
 
 
 class BasicChunkRequest(BaseModel):
@@ -434,6 +442,9 @@ class RecheckNoticeReason(str, Enum):
     REVOKED = "REVOKED"
     # Stack C: a SYNC_CHECK target, and the user has no connection.
     NOT_CONNECTED = "NOT_CONNECTED"
+    # Stack B: the user's first listing for the connector is still running,
+    # so results of its content pair can be missing. Never has a count.
+    FIRST_LISTING = "FIRST_LISTING"
 
 
 class RecheckNotice(BaseModel):
@@ -446,7 +457,9 @@ class RecheckNotice(BaseModel):
     connector_name: str
     integration_id: int
     reason: RecheckNoticeReason
-    document_count: int
+    # None when a count would tell the user how many documents they cannot
+    # read exist (stack B window).
+    document_count: int | None
 
 
 class SearchDocsResponse(BaseModel):
