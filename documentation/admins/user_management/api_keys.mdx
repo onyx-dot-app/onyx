@@ -1,0 +1,120 @@
+---
+title: "Service Accounts"
+description: "Create and manage service accounts for programmatic access"
+icon: "key"
+---
+
+A service account is a non-human user that exists only to call the Onyx API. Creating one gives you an API key.
+
+<Info>
+  Service accounts require an **Enterprise** plan, or Onyx Cloud.
+</Info>
+
+<Note>
+  A service account is a distinct user in Onyx, so you can trace its activity, keep its chat sessions private, and scope resources to it. It cannot sign in with a password. It authenticates only with its API key.
+</Note>
+
+## How a Service Account gets its access
+
+A service account has no permissions of its own. Its access is the combination of the permissions of every **group** you assign it, exactly like a person's access.
+
+| Groups assigned | What the key can do |
+| --- | --- |
+| None | Chat only. It can create sessions and send messages, but it cannot search and cannot reach any admin endpoint. |
+| Basic | Chat, search, projects, and its own agents. |
+| Admin | Everything, including every `admin/` endpoint. |
+| A custom group | Whatever that group grants. A group with **Manage Connectors & Document Sets**, for example, lets the key manage connectors. |
+
+Assigning several groups adds their permissions together.
+
+<Tip>
+  If a key can chat but search returns nothing, check whether its service account is in a group.
+</Tip>
+
+For how groups and permissions fit together, see [Understanding Permissions](/admins/permissions/understanding_permissions).
+
+## Restricting a key to Agents
+
+Turn on **Restrict to Specific Agents** and select one or more agents.
+
+<img
+  className="rounded-image"
+  src="/assets/admins/user_management/api_key_agent_settings.webp"
+  alt="The Create Service Account form with Restrict to Specific Agents on, the Website Widget agent selected, and Can Read Chat History off"
+/>
+
+The key then:
+
+- Can chat only with the selected agents. A chat with another agent, the default agent included, is refused. This also applies to chats that the key started before the restriction.
+- Reaches only the chat API, whatever its groups.
+- Uses the agent's model. A request that names another model is refused.
+- Gets only the agent's internal search tool. The agent's other actions, skills, memories and the code sandbox are not available to the key.
+- Searches only the agent's knowledge. Search filters in the request, such as document sets, are ignored.
+- Cannot chat in a project, so project files and instructions are not available to the key.
+
+Use this for a key that other people can read, such as the key of a [website widget](/deployment/configuration/website_widget#api-key-security).
+
+## Chat history
+
+**Can Read Chat History** is on by default, so an application can list its earlier chats and continue one.
+
+Turn it off for a key that many people share. Without chat history, the key cannot list or search its chats, and its chats do not read or save memories. A key restricted to agents never reads or saves memories, but it can still list and search its chats until you turn **Can Read Chat History** off.
+
+<Warning>
+  The history setting does not block reading a chat by its ID. Anyone who has the key and a chat's ID can read and continue that chat. Chat IDs are random and cannot be guessed, but a key in public HTML is visible to every visitor. When chats must stay separate between visitors, give each visitor their own credential.
+</Warning>
+
+## Who can manage Service Accounts
+
+Managing service accounts requires the **Manage Service Accounts** permission, which an admin grants to a group. Admins always have it.
+
+<Warning>
+  Granting **Manage Service Accounts** is equivalent to granting Admin. The group selector is deliberately uncapped, so anyone who can create a service account can put it in the Admin group and then use its key.
+</Warning>
+
+## Creating a Service Account
+
+<Steps>
+  <Step title="Create the account">
+    Go to **Admin Panel → Service Accounts** and click **New Service Account**. Enter a **Name** and select the **Groups** it should belong to. Optionally, [restrict the key to agents](#restricting-a-key-to-agents) and turn off [chat history](#chat-history). You can change all of these later.
+  </Step>
+  <Step title="Save and copy the key">
+    The **Service Account API Key** dialog shows the key once. Copy or download it before you close the dialog.
+  </Step>
+</Steps>
+
+## Managing Service Accounts
+
+For each account you can:
+
+| Action | What it does |
+| --- | --- |
+| Regenerate | Issues a new key and revokes the current one. |
+| Groups | Adds the account to groups or removes it from them, which changes what its key can do. |
+| Agents and chat history | Changes the agents that the key can chat with, and whether it can list and search its chats. |
+| Delete Account | Removes the account and its key. |
+
+<Warning>
+  Regenerating or deleting a key breaks any application still using the old one.
+</Warning>
+
+## Personal access tokens
+
+Service accounts are for applications. When you want a token that acts as a **person**, use a Personal Access Token instead.
+
+Any user with the **Create User Access Token** permission can create one from **Settings → 3rd Party Access**. Under **Access Tokens**, click **New Access Token**, then set:
+
+| Field | Options |
+| --- | --- |
+| **Expires in** | 7 days, 30 days, 365 days, or no expiration. |
+| **Permissions** | **Full access** inherits all of the user's permissions. **Limited access** restricts the token to the capabilities you select. |
+
+A token can never do more than the user who created it. Users see and revoke only their own tokens.
+
+The **Basic** group grants **Create User Access Token** by default. An admin can turn it off on the Basic group's page to stop users from creating tokens. The same permission controls whether users can authorize external MCP clients that connect to Onyx.
+
+<Note>
+  Changing or resetting a user's password revokes all of their Personal Access Tokens. API keys are not affected.
+</Note>
+
+See [Overview & Auth](/developers/overview#personal-access-tokens) for token scopes and usage.
