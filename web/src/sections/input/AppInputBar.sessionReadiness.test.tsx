@@ -1125,7 +1125,7 @@ test("a successful queue request keeps text typed while it was pending", async (
   expect(mockClearDraft).toHaveBeenCalled();
 });
 
-test("a queued message shows once when a list read returns it before its own request ends", async () => {
+test("a queued message keeps its one place when a list read returns it before its own request ends", async () => {
   const user = setupUser();
   const submission = deferred<Response>();
   fetchSpy.mockImplementation(async (url, init) =>
@@ -1142,22 +1142,22 @@ test("a queued message shows once when a list read returns it before its own req
     llm_override: null,
     mentions: [],
   };
-  pending.push(item);
+  // Another tab queued a message after this one.
+  pending.push(item, { ...item, id: "later", message: "From another tab" });
   await act(async () => {
     await swrMutate(SWR_KEYS.pendingChatMessages("session"));
   });
-  const rows = () =>
-    screen
-      .getAllByTestId("queued-message-bar")
-      .filter((row) => row.textContent?.includes(item.message));
-  expect(rows()).toHaveLength(1);
+  const queued = () =>
+    screen.getAllByTestId("queued-message-bar").map((row) => row.textContent);
+  const inOrder = ["Queued follow-up", "Keep this draft", "From another tab"];
+  expect(queued()).toEqual(inOrder);
 
   // The read after the write stays open, so the list is the local one.
   fetchSpy.mockImplementation(() => new Promise<Response>(() => {}));
   await act(async () => {
     submission.resolve(new Response(JSON.stringify(item)));
   });
-  expect(rows()).toHaveLength(1);
+  expect(queued()).toEqual(inOrder);
 });
 
 test.each([true, false])(

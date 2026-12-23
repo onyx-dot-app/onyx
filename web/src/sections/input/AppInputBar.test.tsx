@@ -228,6 +228,7 @@ function Composer({
   initialContent,
   lockedTooltip,
   setPresentingDocument,
+  optionsLoaded,
 }: {
   agentId?: number;
   tools?: MinimalAgent["tools"];
@@ -239,6 +240,7 @@ function Composer({
   initialContent?: ComposedMessage;
   lockedTooltip?: string;
   setPresentingDocument?: AppInputBarProps["setPresentingDocument"];
+  optionsLoaded?: boolean;
 }) {
   const configuration = useToolConfiguration(agentId);
   const llmManager = useLlmManager();
@@ -259,7 +261,11 @@ function Composer({
       <AppInputBar
         ref={inputBarRef}
         activeAgent={{ ...agent, id: agentId, tools }}
-        toolConfiguration={configuration}
+        toolConfiguration={
+          optionsLoaded === undefined
+            ? configuration
+            : { ...configuration, optionsLoaded }
+        }
         llmManager={llmManager}
         stopGenerating={jest.fn()}
         onSubmit={onSubmit}
@@ -479,6 +485,96 @@ test("text typed before the user loads stays, and an account change clears it", 
   mockUser = { id: "another-user", preferences: {} };
   rerender(<Composer />);
   expect(message()).toBeEmptyDOMElement();
+});
+
+describe("a held send of files with no text", () => {
+  const sendFiles = () =>
+    setupUser().click(document.getElementById("onyx-chat-input-send-button")!);
+
+  function saveDraft() {
+    localStorage.setItem(
+      draftKey("chat", ":test-user:new"),
+      JSON.stringify({ message: "unsent draft", mentions: [] })
+    );
+  }
+
+  test.each([
+    ["with the user", true],
+    ["after the user", false],
+  ])(
+    "does not send the saved draft's text when the options load %s",
+    async (_when, withUser) => {
+      saveDraft();
+      mockUser = null;
+      mockProjectsContext.currentMessageFiles = [projectFile("notes")];
+      const onSubmit = jest.fn();
+      const { rerender } = render(
+        <Composer onSubmit={onSubmit} optionsLoaded={false} />
+      );
+      await sendFiles();
+
+      mockUser = { id: "test-user", preferences: {} };
+      rerender(<Composer onSubmit={onSubmit} optionsLoaded={withUser} />);
+      rerender(<Composer onSubmit={onSubmit} optionsLoaded />);
+
+      expect(screen.getByRole("textbox")).toHaveTextContent("unsent draft");
+      expect(onSubmit).not.toHaveBeenCalled();
+    }
+  );
+
+  test("sends once the options load when the user has no saved draft", async () => {
+    mockUser = null;
+    mockProjectsContext.currentMessageFiles = [projectFile("notes")];
+    const onSubmit = jest.fn();
+    const { rerender } = render(
+      <Composer onSubmit={onSubmit} optionsLoaded={false} />
+    );
+    await sendFiles();
+
+    mockUser = { id: "test-user", preferences: {} };
+    rerender(<Composer onSubmit={onSubmit} optionsLoaded={false} />);
+    rerender(<Composer onSubmit={onSubmit} optionsLoaded />);
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "" })
+    );
+  });
+
+  test("does not send the text that a link fills in while it waits", async () => {
+    mockProjectsContext.currentMessageFiles = [projectFile("notes")];
+    const onSubmit = jest.fn();
+    const link: ComposedMessage = {
+      message: "/later ",
+      mentions: [{ type: "skill", name: "later", index: 0 }],
+    };
+    const { rerender } = render(
+      <Composer
+        onSubmit={onSubmit}
+        optionsLoaded={false}
+        initialContent={link}
+      />
+    );
+    await sendFiles();
+
+    mockChatSkills = {
+      skills: [{ kind: "skill", name: "later", description: "", path: "" }],
+      integrations: [],
+    };
+    rerender(
+      <Composer
+        onSubmit={onSubmit}
+        optionsLoaded={false}
+        initialContent={link}
+      />
+    );
+    rerender(
+      <Composer onSubmit={onSubmit} optionsLoaded initialContent={link} />
+    );
+
+    expect(screen.getByRole("textbox")).toHaveTextContent("later");
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
 });
 
 test("incognito keeps its draft out of storage and restores the regular draft on exit", async () => {
