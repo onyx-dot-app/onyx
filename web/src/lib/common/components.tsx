@@ -167,6 +167,7 @@ export function GridSearchInputFrame({ item }: GridSearchInputFrameProps) {
       icon="search"
       placeholder={placeholder}
       value=""
+      readOnly
       tabIndex={-1}
       onChange={() => {}}
     />

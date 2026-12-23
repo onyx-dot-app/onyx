@@ -57,7 +57,11 @@ function InputSwitch({
   const checked = isControlled ? controlledChecked : uncontrolledChecked;
 
   function handleClick(event: React.MouseEvent<HTMLButtonElement>) {
-    if (disabled) return;
+    if (disabled) {
+      // As a native disabled button: the click reaches no parent handler.
+      event.stopPropagation();
+      return;
+    }
 
     const newChecked = !checked;
 

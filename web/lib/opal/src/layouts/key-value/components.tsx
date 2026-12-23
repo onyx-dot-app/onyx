@@ -2,7 +2,7 @@ import type { RichStr } from "@opal/types";
 import { Text } from "@opal/components";
 import { LineLoader } from "@opal/loaders";
 
-interface KeyValueProps {
+type KeyValueProps = {
   /** The name of the value, on the start side. */
   label: string | RichStr;
 
@@ -17,7 +17,7 @@ interface KeyValueProps {
 
   /** Shows a shimmer in place of the value, while the value loads. */
   loading?: boolean;
-}
+};
 
 /**
  * One read-only "label … value" row. Both sides wrap rather than cut, so the

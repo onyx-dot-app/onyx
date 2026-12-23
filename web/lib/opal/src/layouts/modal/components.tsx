@@ -8,7 +8,7 @@ import { useModalClose } from "@opal/components/modal/context";
 
 type ModalBodyProps = React.ComponentProps<typeof Modal.Body>;
 
-interface ConfirmationModalProps {
+type ConfirmationModalProps = {
   icon: IconFunctionComponent;
   /** Colour mode of the header icon and title, as on `Content`. */
   color?: ContentColor;
@@ -46,7 +46,7 @@ interface ConfirmationModalProps {
 
   /** The space between the body's children. @default 4 */
   gap?: ModalBodyProps["gap"];
-}
+};
 
 /**
  * Prebuilt small confirm dialog on `Modal`: icon header, body, Cancel plus
