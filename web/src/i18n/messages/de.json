@@ -6668,8 +6668,6 @@
         "toasts": {
           "providerEnableFailed": "Der Anbieter konnte nicht aktiviert werden: {message}",
           "providerUpdateFailed": "Der Anbieter konnte nicht aktualisiert werden: {message}",
-          "testApiKeyFailed": "Beim Testen des API-Schlüssels ist ein Fehler aufgetreten.",
-          "testCustomProviderFailed": "Beim Testen des benutzerdefinierten Anbieters ist ein Fehler aufgetreten.",
           "testProviderFailed": "Beim Testen des Anbieters ist ein Fehler aufgetreten."
         },
         "validation": {
@@ -14471,17 +14469,8 @@
       }
     },
     "documentDisplay": {
-      "contextDocs": {
-        "text": "{count, plural, one {# Kontextdokument} other {# Kontextdokumente}}"
-      },
       "openDocument": {
         "ariaLabel": "Dokument öffnen: {title}"
-      },
-      "question": {
-        "title": "Frage"
-      },
-      "subqueries": {
-        "text": "{count, plural, one {# Teilabfrage} other {# Teilabfragen}}"
       },
       "updated": {
         "text": "Aktualisiert am {date}"

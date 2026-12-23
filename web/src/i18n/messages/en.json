@@ -6668,8 +6668,6 @@
         "toasts": {
           "providerEnableFailed": "Failed to enable provider: {message}",
           "providerUpdateFailed": "Failed to update provider: {message}",
-          "testApiKeyFailed": "An error occurred while testing the API key.",
-          "testCustomProviderFailed": "An error occurred while testing the custom provider.",
           "testProviderFailed": "An error occurred while testing the provider."
         },
         "validation": {
@@ -14471,17 +14469,8 @@
       }
     },
     "documentDisplay": {
-      "contextDocs": {
-        "text": "{count, plural, one {# context doc} other {# context docs}}"
-      },
       "openDocument": {
         "ariaLabel": "Open document: {title}"
-      },
-      "question": {
-        "title": "Question"
-      },
-      "subqueries": {
-        "text": "{count, plural, one {# subquery} other {# subqueries}}"
       },
       "updated": {
         "text": "Updated {date}"

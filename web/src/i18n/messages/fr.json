@@ -6668,8 +6668,6 @@
         "toasts": {
           "providerEnableFailed": "Échec de l'activation du fournisseur : {message}",
           "providerUpdateFailed": "Échec de la mise à jour du fournisseur : {message}",
-          "testApiKeyFailed": "Une erreur est survenue pendant le test de la clé d'API.",
-          "testCustomProviderFailed": "Une erreur est survenue pendant le test du fournisseur personnalisé.",
           "testProviderFailed": "Une erreur est survenue pendant le test du fournisseur."
         },
         "validation": {
@@ -14471,17 +14469,8 @@
       }
     },
     "documentDisplay": {
-      "contextDocs": {
-        "text": "{count, plural, one {# document de contexte} other {# documents de contexte}}"
-      },
       "openDocument": {
         "ariaLabel": "Ouvrir le document : {title}"
-      },
-      "question": {
-        "title": "Question"
-      },
-      "subqueries": {
-        "text": "{count, plural, one {# sous-requête} other {# sous-requêtes}}"
       },
       "updated": {
         "text": "Mis à jour le {date}"

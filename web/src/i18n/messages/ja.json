@@ -6668,8 +6668,6 @@
         "toasts": {
           "providerEnableFailed": "プロバイダーを有効にできませんでした：{message}",
           "providerUpdateFailed": "プロバイダーを更新できませんでした：{message}",
-          "testApiKeyFailed": "API キーのテスト中にエラーが発生しました。",
-          "testCustomProviderFailed": "カスタムプロバイダーのテスト中にエラーが発生しました。",
           "testProviderFailed": "プロバイダーのテスト中にエラーが発生しました。"
         },
         "validation": {
@@ -14471,17 +14469,8 @@
       }
     },
     "documentDisplay": {
-      "contextDocs": {
-        "text": "{count, plural, one {#件のコンテキストドキュメント} other {#件のコンテキストドキュメント}}"
-      },
       "openDocument": {
         "ariaLabel": "ドキュメントを開く: {title}"
-      },
-      "question": {
-        "title": "質問"
-      },
-      "subqueries": {
-        "text": "{count, plural, one {#件のサブクエリ} other {#件のサブクエリ}}"
       },
       "updated": {
         "text": "更新日: {date}"

@@ -6668,8 +6668,6 @@
         "toasts": {
           "providerEnableFailed": "Falha ao ativar o provedor: {message}",
           "providerUpdateFailed": "Falha ao atualizar o provedor: {message}",
-          "testApiKeyFailed": "Ocorreu um erro ao testar a chave de API.",
-          "testCustomProviderFailed": "Ocorreu um erro ao testar o provedor personalizado.",
           "testProviderFailed": "Ocorreu um erro ao testar o provedor."
         },
         "validation": {
@@ -14471,17 +14469,8 @@
       }
     },
     "documentDisplay": {
-      "contextDocs": {
-        "text": "{count, plural, one {# documento de contexto} other {# documentos de contexto}}"
-      },
       "openDocument": {
         "ariaLabel": "Abrir documento: {title}"
-      },
-      "question": {
-        "title": "Pergunta"
-      },
-      "subqueries": {
-        "text": "{count, plural, one {# subconsulta} other {# subconsultas}}"
       },
       "updated": {
         "text": "Atualizado em {date}"

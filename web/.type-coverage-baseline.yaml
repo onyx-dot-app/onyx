@@ -29,7 +29,7 @@ packages:
   src/app/oauth-config: 100
   src/app/oauth-provider: 100
   src/components: 98.4
-  src/components/admin: 95.8
+  src/components/admin: 95.7
   src/components/auth: 89.3
   src/components/chat: 95.8
   src/components/context: 100
@@ -40,11 +40,11 @@ packages:
   src/components/header: 100
   src/components/icons: 100
   src/components/oauth: 90.3
-  src/components/search: 99.5
+  src/components/search: 99.4
   src/components/standardAnswers: 100
   src/components/tools: 100
   src/components/tooltip: 100
-  src/components/ui: 99.9
+  src/components/ui: 99.8
   src/components/voice: 100
   src/ee/hooks: 93.5
   src/ee/lib: 100

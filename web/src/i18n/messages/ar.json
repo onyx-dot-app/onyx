@@ -6668,8 +6668,6 @@
         "toasts": {
           "providerEnableFailed": "فشل تفعيل الموفر: {message}",
           "providerUpdateFailed": "فشل تحديث الموفر: {message}",
-          "testApiKeyFailed": "حدث خطأ أثناء اختبار مفتاح API.",
-          "testCustomProviderFailed": "حدث خطأ أثناء اختبار الموفر المخصص.",
           "testProviderFailed": "حدث خطأ أثناء اختبار الموفر."
         },
         "validation": {
@@ -14471,17 +14469,8 @@
       }
     },
     "documentDisplay": {
-      "contextDocs": {
-        "text": "{count, plural, one {# مستند سياق} other {# مستندات سياق}}"
-      },
       "openDocument": {
         "ariaLabel": "فتح المستند: {title}"
-      },
-      "question": {
-        "title": "سؤال"
-      },
-      "subqueries": {
-        "text": "{count, plural, one {# استعلام فرعي} other {# استعلامات فرعية}}"
       },
       "updated": {
         "text": "آخر تحديث {date}"

@@ -6668,8 +6668,6 @@
         "toasts": {
           "providerEnableFailed": "启用提供商失败：{message}",
           "providerUpdateFailed": "更新提供商失败：{message}",
-          "testApiKeyFailed": "测试 API 密钥时出错。",
-          "testCustomProviderFailed": "测试自定义提供商时出错。",
           "testProviderFailed": "测试提供商时出错。"
         },
         "validation": {
@@ -14471,17 +14469,8 @@
       }
     },
     "documentDisplay": {
-      "contextDocs": {
-        "text": "{count, plural, one {# 个上下文文档} other {# 个上下文文档}}"
-      },
       "openDocument": {
         "ariaLabel": "打开文档：{title}"
-      },
-      "question": {
-        "title": "问题"
-      },
-      "subqueries": {
-        "text": "{count, plural, one {# 个子查询} other {# 个子查询}}"
       },
       "updated": {
         "text": "更新于 {date}"
