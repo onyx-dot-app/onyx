@@ -88,9 +88,6 @@ class DriveBatchResult(BaseModel):
     errors: dict[str, Exception] = Field(default_factory=dict)
 
 
-TOKEN_EXPIRATION_TIME = 3600  # 1 hour
-
-
 class RetrievedDriveFile(BaseModel):
     """
     Describes a file that has been retrieved from google drive.
