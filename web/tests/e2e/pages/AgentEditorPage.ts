@@ -102,7 +102,14 @@ export class AgentEditorPage {
     await this.page.getByRole("button", { name: "Edit", exact: true }).click();
     const field = this.page.getByRole("textbox", { name: "Edit", exact: true });
     await field.fill(name);
+    // The title shows the new name at once; the save lands after.
+    const saved = this.page.waitForResponse(
+      (response) =>
+        /\/api\/persona\/\d+\/fields$/.test(new URL(response.url()).pathname) &&
+        response.request().method() === "PATCH"
+    );
     await field.press("Enter");
+    expect((await saved).ok()).toBe(true);
     await expect(this.page.getByLabel("admin-page-title")).toContainText(name);
   }
 
