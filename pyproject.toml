@@ -22,7 +22,6 @@ dependencies = [
     "uvicorn==0.49.0",
     "voyageai==0.2.3",
     "brotli==1.2.1",
-    "agent-client-protocol>=0.7.1",
 ]
 
 [dependency-groups]
