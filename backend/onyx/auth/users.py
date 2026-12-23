@@ -361,6 +361,8 @@ def generate_password() -> str:
 # registrant cannot claim the first admin with an address they do not own.
 ADMIN_WAITS_FOR_VERIFICATION = not MULTI_TENANT and REQUIRE_EMAIL_VERIFICATION
 
+VERIFY_WRONG_PASSWORD_CODE = "VERIFY_USER_WRONG_PASSWORD"
+
 
 def _assign_default_groups__no_commit(
     db_session: Session, user: User, *, is_first_user: bool
@@ -943,15 +945,13 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
 
         return user
 
-    async def verify(self, token: str, request: Optional[Request] = None) -> User:
-        # Single-tenant: inherit fastapi-users default; the injected
-        # self.user_db is already bound to the correct schema.
-        if not MULTI_TENANT:
-            self._check_verify_token_domain(token)
-            return await super().verify(token, request)
-
-        # Verification can precede login. Resolve the workspace from the
-        # signed email address even if the browser has another user's cookie.
+    async def verify(  # ty: ignore[invalid-method-override]
+        self, token: str, password: str, request: Optional[Request] = None
+    ) -> User:
+        """The link proves the inbox and the password proves the registrant.
+        With the link alone, the owner of an address, or a mail scanner that
+        opens links, would activate an account that somebody else registered
+        and holds the password of."""
         try:
             data = decode_jwt(
                 token,
@@ -967,46 +967,68 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         except KeyError:
             raise exceptions.InvalidVerifyToken()
 
+        # Single-tenant: the injected self.user_db is already bound to the
+        # correct schema.
+        if not MULTI_TENANT:
+            return await self._verify_in_workspace(user_id, email, password, request)
+
+        # Verification can precede login. Resolve the workspace from the
+        # signed email address even if the browser has another user's cookie.
         try:
             tenant_id = _tenant_for_email(email)
         except exceptions.UserNotExists:
             raise exceptions.InvalidVerifyToken()
 
         async with self._tenant_session_with_bound_user_db(tenant_id):
-            user = await self.user_db.get_by_email(email)
-            if user is None:
-                raise exceptions.InvalidVerifyToken()
+            return await self._verify_in_workspace(user_id, email, password, request)
 
-            try:
-                parsed_id = self.parse_id(user_id)
-            except exceptions.InvalidID:
-                raise exceptions.InvalidVerifyToken()
+    async def _verify_in_workspace(
+        self, user_id: str, email: str, password: str, request: Optional[Request]
+    ) -> User:
+        user = await self.user_db.get_by_email(email)
+        if user is None or not user.is_active:
+            raise exceptions.InvalidVerifyToken()
 
-            if parsed_id != user.id:
-                raise exceptions.InvalidVerifyToken()
-
-            if user.is_verified:
-                raise exceptions.UserAlreadyVerified()
-
-            _verify_email_domain_strict(email)
-            verified_user = await self.user_db.update(user, {"is_verified": True})
-
-            await self.on_after_verify(verified_user, request)
-            return verified_user
-
-    def _check_verify_token_domain(self, token: str) -> None:
-        """A token that does not decode is left to the fastapi-users check."""
         try:
-            data = decode_jwt(
-                token,
-                self.verification_token_secret,
-                [self.verification_token_audience],
-            )
-        except jwt.PyJWTError:
-            return
-        email = data.get("email")
-        if isinstance(email, str):
-            _verify_email_domain_strict(email)
+            parsed_id = self.parse_id(user_id)
+        except exceptions.InvalidID:
+            raise exceptions.InvalidVerifyToken()
+
+        if parsed_id != user.id:
+            raise exceptions.InvalidVerifyToken()
+
+        if user.is_verified:
+            raise exceptions.UserAlreadyVerified()
+
+        _verify_email_domain_strict(email)
+
+        password_matches, _ = self.password_helper.verify_and_update(
+            password, user.hashed_password
+        )
+        if not password_matches:
+            raise OnyxError(OnyxErrorCode.INVALID_INPUT, VERIFY_WRONG_PASSWORD_CODE)
+
+        verified_user = await self.user_db.update(user, {"is_verified": True})
+        await self.on_after_verify(verified_user, request)
+        return verified_user
+
+    async def claim_unverified_account(self, user: User) -> User:
+        """Verify an account for a person who proved the address without its
+        password, through SSO or an email link. Somebody else may have
+        registered it, so where verification matters their password and
+        sessions stop working first."""
+        if user.is_verified or not user.is_active:
+            return user
+        # Without required verification, an unverified account is a normal one
+        # and its owner keeps the password.
+        if user_needs_to_be_verified() or (
+            user.email in get_default_admin_user_emails()
+        ):
+            await self._update(user, {"password": generate_password()})
+            await self.revoke_sessions(user)
+        user = await self.user_db.update(user, {"is_verified": True})
+        await self.on_after_verify(user)
+        return user
 
     async def on_after_verify(
         self,
@@ -1635,6 +1657,8 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 user = await self._promote_placeholder_to_web_login(
                     db_session, user, is_verified=is_verified_by_default
                 )
+            elif is_verified_by_default:
+                user = await self.claim_unverified_account(user)
 
             # this is needed if an organization toggles track_external_idp_expiry from
             # true to false; otherwise the oidc expiry will always be old and the user
@@ -1741,10 +1765,8 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 user = await self._promote_placeholder_to_web_login(
                     db_session, user, is_verified=True
                 )
-            elif not user.is_verified:
-                # The click proved the inbox, which is all verification asks.
-                user = await self.user_db.update(user, {"is_verified": True})
-                await self.on_after_verify(user)
+            else:
+                user = await self.claim_unverified_account(user)
 
             remove_user_from_invited_users_after_login(user.email, user.id, tenant_id)
             self._login = _AuthenticatedLogin(user, tenant_id)
@@ -2822,6 +2844,7 @@ async def _get_or_create_user_from_jwt(
                 )
                 return None
 
+    user = await user_manager.claim_unverified_account(user)
     await _sync_jwt_oidc_expiry(user_manager, user, payload)
     return user
 

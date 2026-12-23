@@ -53,7 +53,7 @@ async def upsert_saml_user(email: str) -> User:
                     user = await user_manager.get_by_email(email)
                     if not user.account_type.is_web_login():
                         raise exceptions.UserNotExists()
-                    return user
+                    return await user_manager.claim_unverified_account(user)
                 except exceptions.UserNotExists:
                     logger.info("Creating user from SAML login")
 

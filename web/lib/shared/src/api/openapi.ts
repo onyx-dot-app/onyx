@@ -13753,11 +13753,6 @@ export interface components {
              */
             email: string;
         };
-        /** Body_verify_verify_auth_verify_post */
-        Body_verify_verify_auth_verify_post: {
-            /** Token */
-            token: string;
-        };
         /** BoostDoc */
         BoostDoc: {
             /** Document Id */
@@ -28104,6 +28099,13 @@ export interface components {
             /** Provider Id */
             provider_id?: number | null;
         };
+        /** VerifyEmailRequest */
+        VerifyEmailRequest: {
+            /** Token */
+            token: string;
+            /** Password */
+            password: string;
+        };
         /** VersionResponse */
         VersionResponse: {
             /** Backend Version */
@@ -28928,7 +28930,6 @@ export type BodyUploadLicenseLicenseUploadPost = components['schemas']['Body_upl
 export type BodyUploadUserFilesUserProjectsFileUploadPost = components['schemas']['Body_upload_user_files_user_projects_file_upload_post'];
 export type BodyUploadUserProfileImageUserProfileImagePost = components['schemas']['Body_upload_user_profile_image_user_profile_image_post'];
 export type BodyVerifyRequestTokenAuthRequestVerifyTokenPost = components['schemas']['Body_verify_request_token_auth_request_verify_token_post'];
-export type BodyVerifyVerifyAuthVerifyPost = components['schemas']['Body_verify_verify_auth_verify_post'];
 export type BoostDoc = components['schemas']['BoostDoc'];
 export type BoostUpdateRequest = components['schemas']['BoostUpdateRequest'];
 export type BrowserTarget = components['schemas']['BrowserTarget'];
@@ -29902,6 +29903,7 @@ export type VectorQuantizationLevelSupport = components['schemas']['VectorQuanti
 export type VectorQuantizationSupport = components['schemas']['VectorQuantizationSupport'];
 export type VercelAiGatewayFinalModelResponse = components['schemas']['VercelAIGatewayFinalModelResponse'];
 export type VercelAiGatewayModelsRequest = components['schemas']['VercelAIGatewayModelsRequest'];
+export type VerifyEmailRequest = components['schemas']['VerifyEmailRequest'];
 export type VersionResponse = components['schemas']['VersionResponse'];
 export type VertexEmbeddingConfig = components['schemas']['VertexEmbeddingConfig'];
 export type VisionProviderResponse = components['schemas']['VisionProviderResponse'];
@@ -47139,7 +47141,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Body_verify_verify_auth_verify_post"];
+                "application/json": components["schemas"]["VerifyEmailRequest"];
             };
         };
         responses: {
@@ -47150,15 +47152,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserRead"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorModel"];
                 };
             };
             /** @description Validation Error */

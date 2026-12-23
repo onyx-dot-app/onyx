@@ -11810,8 +11810,23 @@
       "getNewEmailLink": {
         "label": "获取新的验证邮件"
       },
+      "heading": {
+        "title": "验证您的邮箱"
+      },
       "missingToken": {
         "error": "缺少验证令牌。请尝试重新请求验证邮件。"
+      },
+      "passwordField": {
+        "label": "密码"
+      },
+      "prompt": {
+        "text": "请输入您注册时设置的密码以完成验证。"
+      },
+      "resetPasswordLink": {
+        "label": "重置密码"
+      },
+      "submitButton": {
+        "label": "验证邮箱"
       },
       "unknownError": {
         "text": "未知错误"
@@ -11819,8 +11834,8 @@
       "verificationFailed": {
         "error": "验证您的邮箱失败 - {errorDetail}。请尝试重新请求验证邮件。"
       },
-      "verifying": {
-        "text": "正在验证您的邮箱..."
+      "wrongPassword": {
+        "error": "密码不正确。如果此账户不是您创建的，请先重置密码再进行验证。"
       }
     },
     "waitingOnVerification": {

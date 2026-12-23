@@ -11810,8 +11810,23 @@
       "getNewEmailLink": {
         "label": "確認メールを再送信"
       },
+      "heading": {
+        "title": "メールアドレスの確認"
+      },
       "missingToken": {
         "error": "確認トークンがありません。確認メールを再度リクエストしてください。"
+      },
+      "passwordField": {
+        "label": "パスワード"
+      },
+      "prompt": {
+        "text": "登録時に設定したパスワードを入力して完了してください。"
+      },
+      "resetPasswordLink": {
+        "label": "パスワードをリセット"
+      },
+      "submitButton": {
+        "label": "メールアドレスを確認"
       },
       "unknownError": {
         "text": "不明なエラー"
@@ -11819,8 +11834,8 @@
       "verificationFailed": {
         "error": "メールアドレスの確認に失敗しました - {errorDetail}。確認メールを再度リクエストしてください。"
       },
-      "verifying": {
-        "text": "メールアドレスを確認しています..."
+      "wrongPassword": {
+        "error": "パスワードが正しくありません。このアカウントを作成していない場合は、確認する前にパスワードをリセットしてください。"
       }
     },
     "waitingOnVerification": {
