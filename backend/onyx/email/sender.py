@@ -45,7 +45,8 @@ def send_optional_email(
     send fails."""
     if not email.optional:
         raise ValueError(f"Bug: {email.key} is required, use send_required_email")
-    if load_opt_out(user_id) is not None:
+    # A cached read could miss an opt-out made a moment ago on another server.
+    if load_opt_out(user_id, refresh_cache=True) is not None:
         return EmailOutcome.OPTED_OUT
     rendered = email.render(
         fields, load_branding(signed_out=True), recipient, unsubscribe_url(user_id)
