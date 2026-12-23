@@ -1,3 +1,4 @@
+import { vmFileUrl } from "@/lib/chat/artifactLink";
 import { act, render, screen } from "@tests/setup/test-utils";
 import { useCreateModal } from "@opal/components";
 import userEvent from "@testing-library/user-event";
@@ -231,6 +232,26 @@ describe("artifact link", () => {
     await act(async () => respond(ARTIFACT_V1));
     expect(fileTabs("a")).toEqual([{ file: ARTIFACT_V1, pinned: true }]);
   });
+
+  test.each(["outputs/report.md", "report.md"])(
+    "a VM file that the answer linked as %s opens from the VM in a new tab",
+    (href) => {
+      render(
+        <PublishedFilesPanelContext.Provider
+          value={{ ...CHAT_FILES_PANEL, chatId: "a" }}
+        >
+          <MemoizedAnchor href={href} updatePresentingDocument={jest.fn()}>
+            the report
+          </MemoizedAnchor>
+        </PublishedFilesPanelContext.Provider>
+      );
+      const link = screen.getByRole("link", { name: "the report" });
+      expect(link.getAttribute("href")).toBe(
+        vmFileUrl({ chatSessionId: "a", path: href })
+      );
+      expect(link.getAttribute("target")).toBe("_blank");
+    }
+  );
 
   test("a link that names no version follows the newest", async () => {
     await clickLink(`https://onyx.example.com/app/artifacts/${ARTIFACT_ID}`);

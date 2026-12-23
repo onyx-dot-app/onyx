@@ -4,6 +4,7 @@ import {
   getLanguageByMime,
   isMarkdownFile,
 } from "@/lib/languages";
+import { IMAGE_EXTENSIONS } from "@/lib/utils";
 
 /**
  * How a file previews. Code, text and data files share `code`; HTML and SVG
@@ -95,4 +96,17 @@ export function resolveFilePreviewFormat(
   const mimeLanguage = getLanguageByMime(mime);
   if (mimeLanguage) return { kind: "code", language: mimeLanguage };
   return { kind: "unsupported" };
+}
+
+/**
+ * Whether a link with no scheme or slash, such as `counts.csv`, names a
+ * document, data or image file. Code types are not included, because their
+ * extensions are also host names, such as `example.com`.
+ */
+export function isBareFileName(href: string): boolean {
+  if (/[/:?#\s]/.test(href)) return false;
+  const extension = href.split(".").pop()?.toLowerCase() ?? "";
+  if (IMAGE_EXTENSIONS.some((image) => image === extension)) return true;
+  const { kind } = resolveFilePreviewFormat(href, "");
+  return kind !== "code" && kind !== "unsupported";
 }

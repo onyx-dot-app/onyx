@@ -3,6 +3,7 @@ import path from "path";
 import {
   artifactLinkDestination,
   parseArtifactLink,
+  parseVmLink,
 } from "@/lib/chat/artifactLink";
 import type { ChatArtifactFile } from "@/lib/chat/publishedFiles";
 import { LIVE_FILE } from "@/lib/library/live/testUtils";
@@ -30,6 +31,32 @@ describe("parseArtifactLink", () => {
     expect(parseArtifactLink(link)).toEqual(
       artifact_id === null ? null : { artifactId: artifact_id, version }
     );
+  });
+});
+
+describe("parseVmLink", () => {
+  const chat = "0b6c0d2e-3f4a-4b5c-8d9e-0f1a2b3c4d5e";
+  const other = "11111111-2222-4333-8444-555555555555";
+
+  test("reads a path in a chat's workspace, with that chat", () => {
+    const href = `/home/onyx/workspaces/${other}/out/report.pdf`;
+    expect(parseVmLink(href, chat, false)).toEqual({
+      chatSessionId: other,
+      path: href,
+    });
+  });
+
+  test("reads a bare relative path in the current chat", () => {
+    expect(parseVmLink("out/chart.png", chat, true)).toEqual({
+      chatSessionId: chat,
+      path: "out/chart.png",
+    });
+  });
+
+  test("refuses a relative path with no chat, and other links", () => {
+    expect(parseVmLink("out/chart.png", null, true)).toBeNull();
+    expect(parseVmLink("/etc/passwd", chat, false)).toBeNull();
+    expect(parseVmLink("https://example.com/a.pdf", chat, false)).toBeNull();
   });
 });
 
