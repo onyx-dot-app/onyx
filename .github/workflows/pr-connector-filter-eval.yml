@@ -84,7 +84,7 @@ jobs:
           docker compose \
             -f docker-compose.yml \
             -f docker-compose.dev.yml \
-            up -d \
+            up -d --wait \
             object-store \
             relational_db \
             cache \

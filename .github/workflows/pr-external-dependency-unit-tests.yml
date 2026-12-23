@@ -264,8 +264,18 @@ jobs:
         with:
           version: v3.19.0
 
-      - name: Build Helm chart dependencies
+      # Chart.lock pins every version, so a cached copy is the same chart. This
+      # workflow publishes nothing, so a tag run can read the cache.
+      - name: Cache Helm chart dependencies
+        id: helm-charts
         if: matrix.test-dir.dir == 'craft_helm'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # zizmor: ignore[cache-poisoning]
+        with:
+          path: deployment/helm/charts/onyx/charts/*.tgz
+          key: helm-charts-${{ hashFiles('deployment/helm/charts/onyx/Chart.lock') }}
+
+      - name: Build Helm chart dependencies
+        if: matrix.test-dir.dir == 'craft_helm' && steps.helm-charts.outputs.cache-hit != 'true'
         run: |
           # Register every repo the lockfile pins, then vendor the deps the
           # pod-spec tests need to render the chart (charts/*.tgz is gitignored).
@@ -307,7 +317,7 @@ jobs:
           docker compose \
             -f docker-compose.yml \
             -f docker-compose.dev.yml \
-            up -d \
+            up -d --wait \
             object-store \
             minio \
             relational_db \
