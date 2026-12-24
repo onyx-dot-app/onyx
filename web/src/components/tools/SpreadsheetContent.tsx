@@ -33,6 +33,11 @@ function SheetTable({ sheet }: SheetTableProps) {
   const t = useTranslations("common.spreadsheet");
   const { rows, error: parseError } = parseSpreadsheetCsv(sheet.csv);
   const headers = rows[0];
+  const columnCount = rows.reduce(
+    (width, row) => Math.max(width, row.length),
+    0
+  );
+  const columns = Array.from({ length: columnCount }, (_, index) => index);
 
   if (parseError) {
     return (
@@ -58,10 +63,10 @@ function SheetTable({ sheet }: SheetTableProps) {
     <Table>
       <TableHeader className="sticky top-0 z-sticky">
         <TableRow className="bg-background-tint-01">
-          {headers.map((header, index) => (
+          {columns.map((index) => (
             <TableHead key={index}>
               <Text as="p" maxLines={2} font="main-ui-action" color="text-03">
-                {header}
+                {headers[index] ?? ""}
               </Text>
             </TableHead>
           ))}
@@ -71,7 +76,7 @@ function SheetTable({ sheet }: SheetTableProps) {
       <TableBody>
         {rows.slice(1).map((row, rowIndex) => (
           <TableRow key={rowIndex}>
-            {headers.map((_, cellIndex) => (
+            {row.map((cell, cellIndex) => (
               <TableCell
                 className={cn(
                   cellIndex === 0 && "sticky start-0 bg-background-tint-01",
@@ -79,14 +84,17 @@ function SheetTable({ sheet }: SheetTableProps) {
                 )}
                 key={cellIndex}
               >
-                {row[cellIndex] ?? ""}
+                {cell}
               </TableCell>
             ))}
+            {row.length < columnCount && (
+              <TableCell aria-hidden colSpan={columnCount - row.length} />
+            )}
           </TableRow>
         ))}
         {sheet.truncated && (
           <TableRow>
-            <TableCell colSpan={headers.length} className="py-2 px-4">
+            <TableCell colSpan={columnCount} className="py-2 px-4">
               <Text as="p" font="secondary-body" color="text-04">
                 {t("preview.truncated")}
               </Text>
