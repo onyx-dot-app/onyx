@@ -10534,6 +10534,26 @@
             ],
             "title": "Queue Position"
           },
+          "permission_sync_state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorSyncState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "group_sync_state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorSyncState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "pending_backfills": {
             "items": {
               "$ref": "#/components/schemas/PendingBackfillSnapshot"
@@ -12446,6 +12466,16 @@
         ],
         "title": "ConnectorStatus",
         "description": "Represents the status of a connector,\nincluding indexing status elated information"
+      },
+      "ConnectorSyncState": {
+        "type": "string",
+        "enum": [
+          "syncing",
+          "failed_transient",
+          "failed_escalated"
+        ],
+        "title": "ConnectorSyncState",
+        "description": "Health of a connector's doc permission sync or external group sync."
       },
       "ConnectorUpdateRequest": {
         "properties": {

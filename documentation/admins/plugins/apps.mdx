@@ -71,7 +71,7 @@ To connect an application that is not in the catalog, add its MCP server (see [M
     Onyx builds the URI from `WEB_DOMAIN`. The scheme, host, and path must match exactly. Then enter the **Client ID** and the **Client Secret** of the OAuth app. Linear and Notion need no OAuth app. Their **Before Users Connect** section lists the approval that a workspace can require. Notion uses the same redirect URI for its approval. For Google Workspace, the step that adds the scopes shows the **Scopes Onyx Will Request** for the selected apps. Onyx does not ask for a user's access token. Each user signs in later.
   </Step>
   <Step title="Set the access">
-    Under **Access**, select **Restricted**, **Available**, or **Required**. **Restricted** gives the app only to you and to the groups and users that you add. **Available** lets each member connect the app. **Required** turns it on for each member. If one organization account signs in after **Set up**, **Required** is off until you finish the setup. Under **Groups** and **Users**, add the groups and the users that get the app. Only a user with the organization-wide **Manage Actions** permission sets the organization access. A user with **Manage Actions** for some groups adds only those groups and their members. See [Access](/admins/plugins/overview#access).
+    Under **Access**, select the **Only those invited** or the **Anyone in your organization** card. **Only those invited** (**Restricted** in the integration list) gives the app only to you and to the groups and users that you add. For **Anyone in your organization**, choose **Available** or **Required** under **For everyone**. **Available** lets each member connect the app. **Required** turns it on for each member. If one organization account signs in after **Set up**, **Required** is off until you finish the setup. Add the groups and the users that get the app in the field at the top. Each one shows as a row. Only a user with the organization-wide **Manage Actions** permission sets the organization access. A user with **Manage Actions** for some groups adds only those groups and their members. See [Access](/admins/plugins/overview#access).
   </Step>
   <Step title="Set up the app">
     Click **Set up**. Onyx opens the **Actions** tab of the app. If the setup is not complete, Onyx opens the **Configuration** tab instead.
@@ -256,7 +256,7 @@ Review the policies on the **Actions** tab of the app. To change how users appro
 
 ## Automations
 
-An [automation](/overview/core_features/automations) can use an app as it uses other integrations. When a run reaches a tool that uses **Ask**, the run stops with the **Awaiting approval** status until the automation owner approves the call in the run's chat.
+An [automation](/overview/core_features/automations) can use an app as it uses other integrations. When a run calls a tool that uses **Ask**, the Auto Approval Model decides the call first. If the model does not approve it, or no Auto Approval Model is set, the run stops with the **Awaiting approval** status until the automation owner approves the call in the run's chat.
 
 ## Delete an app
 

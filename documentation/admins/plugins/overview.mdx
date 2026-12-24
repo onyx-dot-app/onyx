@@ -104,7 +104,7 @@ Deleting an integration removes it from each agent and automation, and deletes i
 
 ## Access
 
-Each integration has an access for the organization. Set it in the **Access** column of **Admin Panel → Integrations**, or in **Access** on the **Configuration** tab of the integration. The **Overview** tab shows a summary of the access, such as **Available · 2 group settings**, and **Edit Access** opens the **Configuration** tab.
+Each integration has an access for the organization. Set it in the **Access** column of **Admin Panel → Integrations**, or in **Access** on the **Configuration** tab of the integration. There, the **Only those invited** card is **Restricted**. With the **Anyone in your organization** card, **For everyone** sets **Available** or **Required**. The **Overview** tab shows a summary of the access, such as **Available · 2 group settings**, and **Edit Access** opens the **Configuration** tab.
 
 A user who can see an integration but cannot manage it sees its access, group settings and users there, read-only.
 
@@ -118,6 +118,8 @@ While an integration shows **Needs setup**, you can only keep or take away acces
 
 Only users with the organization-wide **Manage Actions** permission can change the organization access. You cannot disconnect the organization account of a **Required** integration, because users who must have the integration would lose it. Lower the access first. For other integrations, Onyx asks you to confirm before it disconnects the organization account, because each user loses the integration. When a user signs in to an integration with their own account, it turns on for that user, and it stays on when you later change it to **Available**.
 
+To set the organization access of several integrations together, select them in the table on **Admin Panel → Integrations**. Then open the **…** menu next to the search and select **Access**. Group settings and users stay the same. **Access** is available only when the setup of each selected integration is done.
+
 When an integration is **Required** and each user signs in with their own account, each user must connect it before they can use chat or the Chrome extension. Onyx shows a **Connect your work tools** page on the next page load, with a **Connect** button for each Required integration. **Continue** stays off until the user connects each one. If a connection fails or the user cancels it, the page stays, and the user can try again.
 
 Admins must connect too. For an admin, the page has an **Open Admin Panel** button, and the page does not cover the Admin Panel, so an admin can always change the **Access**.
@@ -129,11 +131,11 @@ These Required integrations do not block users:
 
 The page is a prompt in the Onyx web and desktop apps. The Onyx API and the mobile app do not check for Required integrations. If Onyx cannot read the list of integrations when a page loads, it does not show the page.
 
-On the Enterprise plan, a group can have its own access. By default, each group follows the **Access** setting. To make the integration more or less available to the members of a group, add the group under **Groups** in **Access**. You can do this when you add the integration, or later on its **Configuration** tab, where you then click **Save**. A group that you add starts as **Available**. While an integration shows **Needs setup**, a group that you add starts as **Restricted** if **Available** gives more access. To change its setting, click the group. To make a group follow the **Access** setting again, remove it.
+On the Enterprise plan, a group can have its own access. By default, each group follows the **Access** setting. To make the integration more or less available to the members of a group, add the group in the field at the top of **Access**. You can do this when you add the integration, or later on its **Configuration** tab, where you then click **Save**. A group that you add starts as **Available**. While an integration shows **Needs setup**, a group that you add starts as **Restricted** if **Available** gives more access. To change its setting, use the menu in the group's row. To make a group follow the **Access** setting again, choose **Remove Access** in that menu.
 
 A user in more than one group gets the most open setting of those groups. A user outside the groups gets the organization access.
 
-Under **Users**, add the users that get the integration. The users that you add can always connect it, also when the organization access or a group setting does not allow it. To give the integration to some users only, set the organization access to **Restricted**, then add them. The user who added an integration always gets it, also when its access is **Restricted**, but cannot change it without the **Manage Actions** permission. If a user does not get the integration, **Customize → Integrations** does not show it to the user.
+In the same field, add the users that get the integration. Each one shows as a row. The users that you add can always connect it, also when the organization access or a group setting does not allow it. To give the integration to some users only, set the organization access to **Restricted**, then add them. The user who added an integration always gets it, also when its access is **Restricted**, but cannot change it without the **Manage Actions** permission. If a user does not get the integration, **Customize → Integrations** does not show it to the user.
 
 A user with **Manage Actions** for some groups changes only the groups that they manage, and adds only the members of those groups.
 
@@ -188,7 +190,7 @@ In Chat, while the answer waits on a command, a command request with the **Ask**
 
 A command that runs in the background, or a chat without a live answer, gets no card. Onyx refuses the request, and the agent calls the tool of the action instead. The tool shows the approval card. If the user approved the action for the rest of the command, the request runs without a card. A request of a custom API that matches no endpoint (**Any other request**) has no tool and asks for each request, so it needs a command that runs in the foreground of a live answer.
 
-In an [automation](/overview/core_features/automations) run, an action with the **Ask** policy stops the run with the **Awaiting approval** status until the automation owner approves the action in the run's chat.
+In an [automation](/overview/core_features/automations) run, the Auto Approval Model decides each call of an action with the **Ask** policy first. A call that it does not approve, or each call when no Auto Approval Model is set, stops the run with the **Awaiting approval** status until the automation owner approves the action in the run's chat.
 
 | Policy | Effect |
 | --- | --- |
@@ -201,7 +203,7 @@ The first row, **Default for New Actions**, applies to each action with no setti
 Turn on **Users Can Save Always Allow** on the **Actions** tab to let each user save **Always allow** for an action with the **Ask** policy. Users can always change an action to a stricter policy for themselves. The policies go from the least strict to the most strict: **Allow**, **Ask**, **Blocked**. Users cannot run an action with the **Blocked** policy.
 
 <Note>
-  Earlier versions of Onyx had an **Auto** policy. When you upgrade, Onyx changes each saved **Auto** value to **Ask**: the admin policies, the users' own choices, and the settings of each Agent and Automation. In a chat, users can select **Auto** in the approvals menu to let the Auto Approval Model decide these actions. An Automation has no approval mode: set an action to **Allow** where your admin permits it.
+  Earlier versions of Onyx had an **Auto** policy. When you upgrade, Onyx changes each saved **Auto** value to **Ask**: the admin policies, the users' own choices, and the settings of each Agent and Automation. In a chat, users can select **Auto** in the approvals menu to let the Auto Approval Model decide these actions. Automation runs always use **Auto**.
 </Note>
 
 An Agent can also set each action of its integrations. See [Action Settings](/admins/agents/overview#action-settings).
@@ -226,9 +228,9 @@ In **Auto**, these calls always show an approval card:
 - A call of an action that always asks, such as **Any other request**.
 - A call of an action with the **Ask** policy from the admin or from the Agent, when **Users Can Save Always Allow** is off. A user's own **Ask** on an action that the admin and the Agent leave at **Allow** still goes to the Auto Approval Model.
 
-The approval mode also applies to the requests of the commands that the agent runs in the chat. A safe request runs without a card. [Automation](/overview/core_features/automations) runs and the Slack and Discord bots do not use the approval mode.
+The approval mode also applies to the requests of the commands that the agent runs in the chat, and to the site approvals of the Sandbox Browser. A safe request runs without a card. The site approvals of Your Chrome always show a card. Each [Automation](/overview/core_features/automations) run uses **Auto**, and an Automation has no approval mode setting. The Slack and Discord bots do not use the approval mode.
 
-The Auto Approval Model is a decision model that an admin selects in the **Decisions** section of [Default Models](/admins/ai_models/overview). The picker lists each model that can make decisions: the models of a decision provider, and chat models that can also make decisions. The model reads the tool name, the description, and the arguments of the call. Onyx tells the model that these values can be false. The model gives no reason, and a call runs only when the model is very sure that it is safe. Onyx saves each approval of the model.
+The Auto Approval Model is a decision model that an admin selects in the **Decisions** section of [Default Models](/admins/ai_models/overview). The picker lists each model that can make decisions: the models of a decision provider, and chat models that can also make decisions. The model reads the tool name, the description, and the arguments of the call. For a Sandbox Browser call, it also reads the site, the page, and the element that the call acts on. Onyx tells the model that these values can be false. The model gives no reason, and a call runs only when the model is very sure that it is safe. Onyx saves each approval of the model.
 
 ## Next steps
 

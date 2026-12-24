@@ -134,6 +134,10 @@ The app keeps the session token in the credential store of the operating system:
 
 To change the server or sign out, open **Preferences**. **Change server** and **Sign out** end the session in the app and delete the saved session token. If Onyx cannot delete the token, it shows a warning. The token can then remain in the device's credential store, but Onyx does not use it again and tries to delete it at the next launch.
 
+## Connect an integration
+
+When you select **Connect** for an integration that uses OAuth, the app opens the provider's sign-in page in your system browser. The browser uses the sign-ins that you already have there. When you approve the connection, the browser opens an `onyx://` link and the app completes the connection. If the browser asks for permission to open Onyx, allow it.
+
 ## Where the app keeps its files
 
 | Item | macOS | Windows | Linux |
