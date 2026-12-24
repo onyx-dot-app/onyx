@@ -243,13 +243,12 @@ def delete_sso_sign_in_method__no_commit(
             _METHODS.user_id == user_id, _METHODS.id == method_id
         )
     )
-    # A link with no method: an API pod of the release before the column
-    # wrote it during an upgrade, and no sign-in has set it since.
+    # The links that the key does not reach: a link with no method, which
+    # an API pod of the release before the column wrote during an upgrade,
+    # and a link with this name under another method of the user.
     links = OAuthAccount.__table__.c
     db_session.execute(
         delete(OAuthAccount).where(
-            links.user_id == user_id,
-            links.oauth_name == oauth_name,
-            links.sign_in_method_id.is_(None),
+            links.user_id == user_id, links.oauth_name == oauth_name
         )
     )

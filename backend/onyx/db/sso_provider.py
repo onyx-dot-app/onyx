@@ -625,14 +625,12 @@ def delete_sso_provider_links__no_commit(db_session: Session, name: str) -> None
     into the same account.
 
     The provider row takes its sign-in method rows with it, and each method
-    row takes its oauth_account rows (foreign keys). This removes a link
-    with no method: an API pod of the release before that column wrote it
-    during an upgrade, and no sign-in has set it since."""
-    links = OAuthAccount.__table__.c
+    row takes its oauth_account rows (foreign keys). This removes the links
+    that those keys do not reach: a link with no method, which an API pod of
+    the release before that column wrote during an upgrade, and a link with
+    this name that the login from environment credentials made."""
     db_session.execute(
-        delete(OAuthAccount).where(
-            links.oauth_name == name, links.sign_in_method_id.is_(None)
-        )
+        delete(OAuthAccount).where(OAuthAccount.__table__.c.oauth_name == name)
     )
 
 
