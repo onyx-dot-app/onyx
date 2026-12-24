@@ -8,7 +8,9 @@ import {
   useAgents,
   useNewChatChipLifetime,
   usePinnedAgents,
+  useSessionAgent,
 } from "@/lib/agents/hooks";
+import type { AgentUserState } from "@onyx-ai/shared/api";
 import { pinAgents } from "@/lib/agents/svc";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useUser } from "@/providers/UserProvider";
@@ -21,16 +23,26 @@ const agents = [
   { id: 3, name: "Three" },
 ] as unknown as MinimalAgent[];
 
+let mockStates: AgentUserState[] = [];
+let mockStatesLoading = false;
+const mockSwrMutate = jest.fn();
+const mockSwrCache = new Map<string, { error?: unknown }>();
+
 jest.mock("swr", () => ({
   ...jest.requireActual<typeof import("swr")>("swr"),
   __esModule: true,
-  default: () => ({
-    data: agents,
+  default: (key: string | null) => ({
+    data:
+      key === "/api/persona/states"
+        ? mockStatesLoading
+          ? undefined
+          : mockStates
+        : agents,
     error: undefined,
-    isLoading: false,
+    isLoading: key === "/api/persona/states" && mockStatesLoading,
     mutate: jest.fn(),
   }),
-  useSWRConfig: () => ({ mutate: jest.fn() }),
+  useSWRConfig: () => ({ mutate: mockSwrMutate, cache: mockSwrCache }),
 }));
 jest.mock("@/providers/UserProvider", () => ({ useUser: jest.fn() }));
 jest.mock("@/lib/agents/svc", () => ({ pinAgents: jest.fn() }));
@@ -46,7 +58,11 @@ function signedIn(userResolution: UserResolution, pinned: number[]) {
   } as unknown as ReturnType<typeof useUser>);
 }
 
-beforeEach(() => jest.mocked(pinAgents).mockReset());
+beforeEach(() => {
+  jest.mocked(pinAgents).mockReset();
+  mockSwrMutate.mockReset();
+  mockSwrCache.clear();
+});
 
 describe("usePinnedAgents", () => {
   it("writes nothing while /api/me is unavailable, so saved pins stay", async () => {
@@ -63,38 +79,13 @@ describe("usePinnedAgents", () => {
     expect(pinAgents).not.toHaveBeenCalled();
   });
 
-  it("does not roll a failed write back over a later one", async () => {
+  it("runs the writes one at a time, each on the newest list", async () => {
     signedIn("resolved", [1]);
-    const first = deferred<void>();
+    const first = deferred<number[]>();
     jest
       .mocked(pinAgents)
       .mockReturnValueOnce(first.promise)
-      .mockResolvedValueOnce(undefined);
-    const { result } = renderHook(() => usePinnedAgents());
-
-    let firstWrite: Promise<void> = Promise.resolve();
-    act(() => {
-      firstWrite = result.current.togglePinnedAgent(agents[1]!, true);
-    });
-    await act(() => result.current.togglePinnedAgent(agents[2]!, true));
-    await act(async () => {
-      first.reject(new Error("failed"));
-      await expect(firstWrite).rejects.toThrow("failed");
-    });
-
-    expect(result.current.pinnedAgents.map((agent) => agent.id)).toEqual([
-      1, 2, 3,
-    ]);
-  });
-
-  it("puts back the saved pins when overlapping writes both fail", async () => {
-    signedIn("resolved", [1]);
-    const first = deferred<void>();
-    const second = deferred<void>();
-    jest
-      .mocked(pinAgents)
-      .mockReturnValueOnce(first.promise)
-      .mockReturnValueOnce(second.promise);
+      .mockResolvedValueOnce([]);
     const { result } = renderHook(() => usePinnedAgents());
 
     const writes: Promise<void>[] = [];
@@ -104,65 +95,90 @@ describe("usePinnedAgents", () => {
     act(() => {
       writes.push(result.current.togglePinnedAgent(agents[2]!, true));
     });
+    await act(async () => {});
+    expect(pinAgents).toHaveBeenCalledTimes(1);
+    expect(result.current.pinnedAgents.map((agent) => agent.id)).toEqual([
+      1, 2, 3,
+    ]);
+    // An earlier failure does not stop the later write.
     await act(async () => {
       first.reject(new Error("failed"));
-      second.reject(new Error("failed"));
-      const settled = await Promise.allSettled(writes);
-      expect(settled.map((write) => write.status)).toEqual([
-        "rejected",
-        "rejected",
+      await Promise.allSettled(writes);
+    });
+    expect(jest.mocked(pinAgents).mock.calls).toEqual([[[1, 2]], [[1, 2, 3]]]);
+  });
+
+  it("shows the saved pins after every write fails", async () => {
+    signedIn("resolved", [1]);
+    jest.mocked(pinAgents).mockRejectedValue(new Error("failed"));
+    const { result } = renderHook(() => usePinnedAgents());
+
+    await act(async () => {
+      await Promise.allSettled([
+        result.current.togglePinnedAgent(agents[1]!, true),
+        result.current.togglePinnedAgent(agents[2]!, true),
       ]);
     });
 
     expect(result.current.pinnedAgents.map((agent) => agent.id)).toEqual([1]);
   });
 
-  it("keeps a saved write when a later one fails", async () => {
-    signedIn("resolved", [1]);
-    jest
-      .mocked(pinAgents)
-      .mockResolvedValueOnce(undefined)
-      .mockRejectedValueOnce(new Error("failed"));
-    const { result } = renderHook(() => usePinnedAgents());
-
-    await act(() => result.current.togglePinnedAgent(agents[1]!, true));
-    await act(async () => {
-      await expect(
-        result.current.togglePinnedAgent(agents[2]!, true)
-      ).rejects.toThrow("failed");
-    });
-
-    expect(result.current.pinnedAgents.map((agent) => agent.id)).toEqual([
-      1, 2,
-    ]);
-  });
-
-  it("keeps an earlier write that succeeds after a later one fails", async () => {
-    signedIn("resolved", [1]);
-    const first = deferred<void>();
+  it("shares one queue across callers", async () => {
+    signedIn("resolved", [1, 2]);
+    const first = deferred<number[]>();
     jest
       .mocked(pinAgents)
       .mockReturnValueOnce(first.promise)
-      .mockRejectedValueOnce(new Error("failed"));
+      .mockResolvedValueOnce([]);
+    const { result } = renderHook(() => ({
+      sidebar: usePinnedAgents(),
+      composer: usePinnedAgents(),
+    }));
+
+    const writes: Promise<void>[] = [];
+    act(() => {
+      writes.push(result.current.sidebar.togglePinnedAgent(agents[1]!, false));
+    });
+    // Auto-pin on send builds on the sidebar's queued unpin.
+    act(() => {
+      writes.push(result.current.composer.togglePinnedAgent(agents[2]!, true));
+    });
+    await act(async () => {
+      first.resolve([]);
+      await Promise.all(writes);
+    });
+    expect(jest.mocked(pinAgents).mock.calls).toEqual([[[1]], [[1, 3]]]);
+  });
+
+  it("caches the pins the server kept, so a failed refresh shows them", async () => {
+    signedIn("resolved", [1]);
+    // The server drops agent 1 (disabled elsewhere) and keeps agent 2.
+    jest.mocked(pinAgents).mockResolvedValue([2]);
     const { result } = renderHook(() => usePinnedAgents());
 
-    let firstWrite: Promise<void> = Promise.resolve();
-    act(() => {
-      firstWrite = result.current.togglePinnedAgent(agents[1]!, true);
-    });
-    await act(async () => {
-      await expect(
-        result.current.togglePinnedAgent(agents[2]!, true)
-      ).rejects.toThrow("failed");
-    });
-    await act(async () => {
-      first.resolve();
-      await firstWrite;
-    });
+    await act(() => result.current.togglePinnedAgent(agents[1]!, true));
 
-    expect(result.current.pinnedAgents.map((agent) => agent.id)).toEqual([
-      1, 2,
-    ]);
+    const cacheWrite = mockSwrMutate.mock.calls.find(
+      ([key]) => key === "/api/me"
+    );
+    const update = cacheWrite?.[1] as (user: unknown) => unknown;
+    expect(
+      update({ id: "user-1", preferences: { pinned_assistants: [1] } })
+    ).toEqual({ id: "user-1", preferences: { pinned_assistants: [2] } });
+  });
+
+  it("keeps a failed user read, so an ended session still shows its dialog", async () => {
+    signedIn("resolved", [1]);
+    jest.mocked(pinAgents).mockResolvedValue([1, 2]);
+    // The session ended while the pin was saving: /api/me answered 403.
+    mockSwrCache.set("/api/me", { error: { status: 403 } });
+    const { result } = renderHook(() => usePinnedAgents());
+
+    await act(() => result.current.togglePinnedAgent(agents[1]!, true));
+
+    expect(mockSwrMutate.mock.calls.some(([key]) => key === "/api/me")).toBe(
+      false
+    );
   });
 
   it("writes the full list once the user's pins are in", async () => {
@@ -324,5 +340,40 @@ it("New Session on the same URL drops a new chat's agent pick", () => {
   } finally {
     mockAgentParam = String(examples[1]!.id);
     act(() => setAgentChip(null, null));
+  }
+});
+
+it("with no pins, starts a new chat with an agent that is on for the user", () => {
+  signedIn("resolved", []);
+  mockStates = [
+    {
+      persona_id: 2,
+      installation_policy: "AVAILABLE",
+      active: false,
+      can_toggle: true,
+    },
+    {
+      persona_id: 3,
+      installation_policy: "REQUIRED",
+      active: true,
+      can_toggle: false,
+    },
+  ];
+  try {
+    const { result } = renderHook(() => useSessionAgent());
+    expect(result.current).toBe(agents[2]);
+  } finally {
+    mockStates = [];
+  }
+});
+
+it("with no pins, waits for the agent states before choosing", () => {
+  signedIn("resolved", []);
+  mockStatesLoading = true;
+  try {
+    const { result } = renderHook(() => useSessionAgent());
+    expect(result.current).toBeUndefined();
+  } finally {
+    mockStatesLoading = false;
   }
 });

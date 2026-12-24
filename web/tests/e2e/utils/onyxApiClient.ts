@@ -1408,8 +1408,10 @@ export class OnyxApiClient {
 
   async getAssistant(agentId: number): Promise<{
     id: number;
+    description: string;
     is_public: boolean;
     icon_name: string | null;
+    installation_policy: "REQUIRED" | "DEFAULT" | "AVAILABLE" | "NOT_AVAILABLE";
     users: Array<{ id: string }>;
     groups: number[];
     tools: Array<{
@@ -1482,6 +1484,26 @@ export class OnyxApiClient {
       "Failed to add tools to default assistant"
     );
     this.log(`Added ${toolIds.length} tool(s) to the default assistant`);
+  }
+
+  /** Replaces the signed-in user's pinned agents with these, in this order. */
+  async setPinnedAgents(agentIds: number[]): Promise<void> {
+    const response = await this.patch("/user/pinned-assistants", {
+      ordered_assistant_ids: agentIds,
+    });
+    await this.handleResponse(response, "Failed to set pinned agents");
+  }
+
+  /** Sets an agent's organization setting. Agent managers only. */
+  async setAgentInstallationPolicy(
+    agentId: number,
+    installationPolicy: "REQUIRED" | "DEFAULT" | "AVAILABLE"
+  ): Promise<void> {
+    const response = await this.patch(
+      `/admin/persona/${agentId}/installation-policy`,
+      { installation_policy: installationPolicy }
+    );
+    await this.handleResponse(response, "Failed to set the agent policy");
   }
 
   async registerUser(email: string, password: string): Promise<{ id: string }> {

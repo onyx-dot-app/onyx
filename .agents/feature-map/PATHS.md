@@ -147,7 +147,7 @@ covers new files that match it.
 
 | Path | Component(s) |
 |---|---|
-| `backend/onyx/db/persona.py`, `backend/onyx/db/persona_sharing.py`, `backend/onyx/db/pinned_personas.py`, `backend/onyx/server/features/persona/`, `backend/onyx/server/features/default_assistant/`, `backend/ee/onyx/db/persona.py` | agents-personas |
+| `backend/onyx/db/persona.py`, `backend/onyx/db/persona_sharing.py`, `backend/onyx/db/pinned_personas.py`, `backend/onyx/db/persona_access.py`, `backend/onyx/server/features/persona/`, `backend/onyx/server/features/default_assistant/`, `backend/ee/onyx/db/persona.py` | agents-personas |
 | `backend/onyx/db/projects.py`, `backend/onyx/server/features/projects/` | projects |
 | `backend/onyx/skills/`, `backend/onyx/db/skill.py`, `backend/onyx/db/skill_models.py`, `backend/onyx/db/plugin.py`, `backend/onyx/db/plugin_access.py`, `backend/onyx/db/skill_limit.py`, `backend/onyx/db/marketplace.py`, `backend/onyx/integrations/github_auth.py`, `backend/onyx/background/celery/tasks/marketplace_sync/`, `backend/onyx/server/features/skill/` | skills |
 | `backend/onyx/server/features/action_policies/` | sandbox-egress-proxy, plugins |
@@ -289,7 +289,7 @@ covers new files that match it.
 | `web/src/lib/richInputTile.ts`, `web/src/lib/contentEditable.ts`, `web/src/lib/richInputMarks.ts` | chat-frontend |
 | `web/src/app/app/customize/agents/` | agents-personas |
 | `web/src/sections/customize/CustomizeAgent*.tsx` | agents-personas, plugins |
-| `web/src/app/app/customize/`, `web/src/sections/customize/`, `web/src/lib/customize/` | plugins, skills, chat-frontend |
+| `web/src/app/app/customize/`, `web/src/sections/customize/`, `web/src/lib/customize/`, `web/src/hooks/useBulkSelection.ts` | plugins, skills, chat-frontend |
 | `web/src/app/app/settings/usage/` | observability |
 | `web/src/views/settings/`, `web/src/app/app/settings/account/`, `web/src/app/app/settings/appearance/`, `web/src/app/app/settings/chat-preferences/`, `web/src/app/app/settings/layout.tsx`, `web/src/sections/settings/SettingsSidebarContent.tsx`, `web/src/providers/WideChatProvider.tsx`, `web/src/providers/AppearancePreferencesProvider.tsx`, `web/src/lib/appearance/` | chat-preferences |
 | `web/src/views/settings/ThirdPartyAccessSettings.tsx`, `web/src/views/settings/PATModal.tsx`, `web/src/app/app/settings/third-party-access/` | auth-and-identity, federated-search |
@@ -348,7 +348,7 @@ covers new files that match it.
 | `web/src/app/admin/sso-providers/`, `web/src/app/admin/security/`, `web/src/app/admin/oauth-test/`, `web/src/views/admin/SSOProvidersPage.tsx`, `web/src/views/admin/SecurityHardeningPage.tsx`, `web/src/views/admin/RetentionField.tsx`, `web/src/sections/modals/sso/` | auth-and-identity |
 | `web/src/app/auth/`, `web/src/sections/auth/`, `web/src/app/oauth-config/`, `web/src/app/oauth/`, `web/src/lib/oauth/`, `web/src/app/anonymous/` | auth-and-identity |
 | `web/src/app/oauth-provider/`, `web/src/sections/oauth-provider/`, `web/src/lib/oauth-provider/`, `web/src/lib/sso/`, `web/src/lib/users/`, `web/src/lib/auth/` | auth-and-identity |
-| `web/src/app/admin/agents/`, `web/src/lib/agents/`, `web/src/views/admin/AgentsPage.tsx`, `web/src/views/admin/AgentsPage/`, `web/src/app/ee/agents/stats/` | agents-personas |
+| `web/src/app/admin/agents/`, `web/src/lib/agents/`, `web/src/views/AdminAgentsPage.tsx`, `web/src/sections/modals/agents/`, `web/src/app/ee/agents/stats/` | agents-personas |
 | `web/src/sections/modals/SharePeoplePicker.tsx`, `web/src/sections/modals/TransferOwnershipView.tsx`, `web/src/sections/modals/ShareAccessTable.tsx` | agents-personas, skills, plugins |
 | `web/src/app/admin/chat-preferences/` | chat-preferences |
 | `web/src/views/admin/ChatPreferencesPage.tsx`, `web/src/views/admin/ChatTaskModelSettings.tsx` | chat-preferences, llm-providers |

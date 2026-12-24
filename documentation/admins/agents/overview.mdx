@@ -4,7 +4,7 @@ description: "Managing AI agents"
 icon: "robot"
 ---
 
-Onyx Agents are customized AI assistants with their own instructions, knowledge, and Actions. Any user can create an Agent. Admins manage which Agents are featured and listed for the organization.
+Onyx Agents are customized AI assistants with their own instructions, knowledge, and Actions. Any user can create an Agent. Admins manage which Agents are on for users and which Agents are listed for the organization.
 
 <Note>
   In older Onyx versions Agents were called **Assistants** or **Personas**. The product now uses **Agents** everywhere.
@@ -14,10 +14,30 @@ Onyx Agents are customized AI assistants with their own instructions, knowledge,
 
 Open **Admin Panel > Agents** to see all Agents in your organization.
 
-From this page, you can:
+Use the search box and the filters to find Agents. You can filter by owner, by group, and by access (**Required**, **On by default**, **Available**, **People or groups**, or **Only the owner**). The **Audience** column shows the availability of an organization Agent, **Shared with people or groups**, or the owner's email for a private Agent, as **Admin Panel > Skills** does. An unlisted Agent also shows **Unlisted**. Drag a row to change the order of Agents in **Customize → Agents**. Click an Agent to open its page. Click **Add** to create an Agent.
 
-- **Set as Featured** or **Remove Featured**. Featured Agents show a Featured badge and appear first in each user's **Customize → Agents** list. Onyx also pins them for new users who have access. Pinned Agents show in the sidebar of the Onyx mobile app.
+From the menu of an Agent, you can:
+
+- **Edit** the Agent.
+- **Share** an Agent and set its availability. See [Agent Availability](#agent-availability).
 - **Unlist** or **Relist** an Agent. Unlisted Agents do not appear in **Customize → Agents**, but users who have the link can still use them.
+- **Delete** the Agent.
+
+The editor and the Agent's page stay in the Admin Panel. An admin with the **Manage Agents** permission for the whole organization can edit every Agent, also the Agents of other users. After you save, the Agent's page opens.
+
+### Agent activity
+
+On Enterprise and Onyx Cloud, the **Activity** tab of an Agent's page shows the number of messages and unique users for each day. Select a date range above the chart. The tab shows only to users who can see the statistics of the Agent. Users with the **View Agent Analytics** permission see it for the Agents they own. Users with **Manage Agents** see it for every Agent.
+
+### Change many Agents at once
+
+Select the checkboxes of the Agents that you want to change. You can select only the Agents that you can share or delete. Then open **More actions** above the table:
+
+- **Availability** sets the availability of every selected Agent. You must have the **Manage Agents** permission for the whole organization.
+- **Edit sharing** adds people and groups to every selected Agent, and can change who in the organization can use them and their availability. Settings that you do not change keep their current values.
+- **Delete** removes every selected Agent for everyone who has access.
+
+If Onyx cannot change some of the Agents, it shows which Agents failed and why. It changes the other Agents.
 
 <img
   className="rounded-image"
@@ -29,11 +49,39 @@ From this page, you can:
   Use **Admin Panel > Chat Preferences** to pick the default Agent for new chats, or to require every chat to start in an Agent.
 </Tip>
 
+## Agent Availability
+
+Availability controls which Agents are on for each user. An Agent that is on shows under **Your agents** in **Customize → Agents**. Availability does not give access. Sharing gives access.
+
+To set availability, open **Admin Panel > Agents**, open the Agent's menu, and click **Share**. You must have the **Manage Agents** permission for the whole organization.
+
+For an Agent that is shared with **Anyone in your organization**, select an **Availability**:
+
+| Availability | Effect |
+| --- | --- |
+| **Required** | On for every member. Members cannot turn it off. |
+| **On by default** | On for every member. Members can turn it off. |
+| **Available** | Members find it in **Customize → Agents** and turn it on if they want it. This is the default. |
+
+An Agent has no **Not available** setting. To hide an Agent from members, make it private or share it only with specific users and groups.
+
+### Availability for a group
+
+Each shared group can have its own setting. Open the group's menu in the **Share** dialog and select a value under **Availability for** the group. **Same as everyone** gives the group the setting of the Agent. When you set availability for a group that the Agent is not shared with, Onyx shares the Agent with that group.
+
+<img
+  className="rounded-image"
+  src="/assets/admins/agents/agent_availability.webp"
+  alt="Onyx Share dialog of an Agent with the Availability select and the Availability for Engineering menu"
+/>
+
+When a user is in more than one group, the most open setting applies. **Required** is the most open, then **On by default**, then **Available**. The owners of an Agent and the users and groups it is shared with can always turn on a listed Agent. Only its owners can turn on an unlisted Agent.
+
 ## Creating Agents
 
 <Steps>
   <Step title="Name and Prompt your Agent">
-    Open **Customize → Agents** and click **Add**. Write the Agent's **Instructions** and add **Conversation Starters** to show users example prompts for this Agent.
+    Open **Customize → Agents** or **Admin Panel > Agents** and click **Add**. Write the Agent's **Instructions** and add **Conversation Starters** to show users example prompts for this Agent.
 
     <img
       className="rounded-image"
@@ -131,7 +179,7 @@ The **Result** column shows the setting that applies to each action, for example
 
 Users can pick **Always allow** only when the integration lets them save it. See [Approvals](/admins/plugins/overview#approvals).
 
-After you save the Agent, users find it in **Customize → Agents**. **Your agents** lists the user's own Agents and the Agents they pinned. **From your organization** lists the other Agents that are shared with them, and **From Onyx** lists the Agents that Onyx provides. Users call an Agent in any chat with **@**. On Enterprise and Onyx Cloud, users with the **View Agent Analytics** permission can open usage statistics for the Agents they own. Users with **Manage Agents** can open them for every Agent.
+After you save the Agent, users find it in **Customize → Agents**. **Your agents** lists the user's own Agents and the Agents that are on for the user. **From your organization** lists the other Agents that are shared with them, and **From Onyx** lists the Agents that Onyx provides. Users call any Agent that they can access in a chat with **@**, also when the Agent is not on. On Enterprise and Onyx Cloud, the [Activity tab](#agent-activity) of an Agent's page shows its usage.
 
 <img
   className="rounded-image"

@@ -1,7 +1,8 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from onyx.configs.constants import DocumentSource
 from onyx.db.enums import (
@@ -9,6 +10,7 @@ from onyx.db.enums import (
     PersonaAccessLevel,
     PersonaSharePermission,
     PersonaSharingStatus,
+    PluginInstallationPolicy,
 )
 from onyx.db.models import (
     Document,
@@ -40,6 +42,8 @@ class PersonaGroupShare(BaseModel):
     group_id: int
     group_name: str
     permission: PersonaSharePermission
+    # Null: the group gets the agent's organization setting.
+    installation_policy: PluginInstallationPolicy | None = None
 
 
 class PersonaOwnerGroupSnapshot(BaseModel):
@@ -64,6 +68,7 @@ def _group_shares_from_model(persona: Persona) -> list[PersonaGroupShare]:
             group_id=share.user_group_id,
             group_name=share.user_group.name,
             permission=share.permission,
+            installation_policy=share.installation_policy,
         )
         for share in persona.group_shares
         if share.user_group is not None
@@ -172,8 +177,6 @@ class PersonaUpsertRequest(BaseModel):
     icon_name: str | None = None
     search_start_date: datetime | None = None
     label_ids: list[int] | None = None
-    # None preserves the stored value; non-admins can never change it
-    is_featured: bool | None = None
     display_priority: int | None = None
     user_file_ids: list[str] | None = None
     # Hierarchy nodes (folders, spaces, channels) attached for scoped search.
@@ -223,7 +226,7 @@ class MinimalPersonaSnapshot(BaseModel):
     is_public: bool
     is_listed: bool
     display_priority: int | None
-    is_featured: bool
+    installation_policy: PluginInstallationPolicy
     builtin_persona: bool
 
     labels: list["PersonaLabelSnapshot"]
@@ -288,7 +291,7 @@ class MinimalPersonaSnapshot(BaseModel):
             is_public=persona.is_public,
             is_listed=persona.is_listed,
             display_priority=persona.display_priority,
-            is_featured=persona.is_featured,
+            installation_policy=persona.installation_policy,
             builtin_persona=persona.builtin_persona,
             labels=[PersonaLabelSnapshot.from_model(label) for label in persona.labels],
             owner=(
@@ -316,7 +319,7 @@ class PersonaSnapshot(BaseModel):
     icon_name: str | None
     user_file_ids: list[str]
     display_priority: int | None
-    is_featured: bool
+    installation_policy: PluginInstallationPolicy
     builtin_persona: bool
     starter_messages: list[StarterMessage] | None
     tools: list[ToolSnapshot]
@@ -354,7 +357,7 @@ class PersonaSnapshot(BaseModel):
             icon_name=persona.icon_name,
             user_file_ids=[str(file.id) for file in persona.user_files],
             display_priority=persona.display_priority,
-            is_featured=persona.is_featured,
+            installation_policy=persona.installation_policy,
             builtin_persona=persona.builtin_persona,
             starter_messages=persona.starter_messages,
             tools=[
@@ -428,7 +431,7 @@ class FullPersonaSnapshot(PersonaSnapshot):
             icon_name=persona.icon_name,
             user_file_ids=[str(file.id) for file in persona.user_files],
             display_priority=persona.display_priority,
-            is_featured=persona.is_featured,
+            installation_policy=persona.installation_policy,
             builtin_persona=persona.builtin_persona,
             starter_messages=persona.starter_messages,
             users=[
@@ -510,3 +513,86 @@ class PersonaAvatarRequest(BaseModel):
 
     uploaded_image_id: str | None = None
     icon_name: str | None = None
+
+
+class AgentGroupSetting(BaseModel):
+    group_id: int
+    # Null removes the group's setting; the group keeps its share.
+    installation_policy: PluginInstallationPolicy | None
+
+
+class AgentInstallationPolicyRequest(BaseModel):
+    # Null keeps the organization setting.
+    installation_policy: PluginInstallationPolicy | None = None
+    group_settings: list[AgentGroupSetting] = []
+
+
+class AgentPreferenceRequest(BaseModel):
+    enabled: bool
+
+
+class AgentUserState(BaseModel):
+    persona_id: int
+    installation_policy: PluginInstallationPolicy
+    active: bool
+    can_toggle: bool
+
+
+class PersonaUserShareRequest(BaseModel):
+    user_id: UUID
+    permission: PersonaSharePermission
+
+
+class PersonaGroupShareRequest(BaseModel):
+    group_id: int
+    permission: PersonaSharePermission
+
+
+# One request changes at most this many agents.
+AGENT_BULK_MAX = 500
+
+
+class AgentBulkSharing(BaseModel):
+    """An access change for many agents. A missing field leaves it as it is.
+    Shares are added, or change the level of an existing share; other shares
+    stay. Group install settings are set one agent at a time."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    installation_policy: PluginInstallationPolicy | None = None
+    is_public: bool | None = None
+    public_permission: PersonaSharePermission | None = None
+    user_shares: list[PersonaUserShareRequest] = []
+    group_shares: list[PersonaGroupShareRequest] = []
+
+
+class AgentBulkShareRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    persona_ids: list[int] = Field(min_length=1, max_length=AGENT_BULK_MAX)
+    action: Literal["share"]
+    sharing: AgentBulkSharing
+
+
+class AgentBulkActionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    persona_ids: list[int] = Field(min_length=1, max_length=AGENT_BULK_MAX)
+    action: Literal["delete"]
+
+
+class AgentBulkFailure(BaseModel):
+    persona_id: int
+    detail: str
+
+
+class AgentBulkResponse(BaseModel):
+    succeeded: list[int]
+    failed: list[AgentBulkFailure]
+
+
+class PersonaSeed(PersonaUpsertRequest):
+    """An agent in an EE seed file."""
+
+    # The API sets this through its own route; a seed sets it on the row.
+    installation_policy: PluginInstallationPolicy | None = None

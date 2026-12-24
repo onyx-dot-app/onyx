@@ -12,7 +12,7 @@ export const RESOURCE_ACTIONS = {
     "view_stats",
     "delete",
     "publish",
-    "feature",
+    "set_policy",
     "list",
     "reorder",
   ],

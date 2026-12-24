@@ -8,7 +8,6 @@ import {
   Button,
   Divider,
   InputTypeInTag,
-  MessageCard,
   Tooltip,
   useCreateModal,
 } from "@opal/components";
@@ -54,7 +53,6 @@ import {
   SvgEye,
   SvgEyeOff,
   SvgLock,
-  SvgOnyxOctagon,
   SvgOrganization,
   SvgTag,
   SvgUsers,
@@ -62,10 +60,11 @@ import {
 } from "@opal/icons";
 import CustomAgentAvatar from "@/refresh-components/avatars/CustomAgentAvatar";
 import AgentAvatarPicker from "@/sections/agents/AgentAvatarPicker";
-import { agentHref } from "@/lib/customize/paths";
 import { InputAvatar } from "@opal/components";
-import { useAgents, useAgentLabels } from "@/lib/agents/hooks";
+import { useAgentLabels, useRefreshAgentLists } from "@/lib/agents/hooks";
 import { createAgent, updateAgent, uploadFile } from "@/lib/agents/svc";
+import { mutate } from "swr";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import { AgentUpsertParameters } from "@/lib/agents/types";
 import { useAvailableTools } from "@/lib/tools/hooks";
 import AgentEditorSection from "@/sections/agents/AgentEditorSection";
@@ -78,6 +77,12 @@ import {
   toIntegrationInput,
   type AgentIntegrationDraft,
 } from "@/lib/agents/integrations";
+import { usePanel } from "@/lib/customize/hooks";
+import { agentPageHref } from "@/lib/customize/paths";
+import {
+  customizeListPath,
+  useListCrumb,
+} from "@/sections/customize/useListCrumb";
 import { isDateInFuture } from "@/lib/dateUtils";
 import {
   deleteAgent,
@@ -325,7 +330,11 @@ export default function AgentEditorPage({
 }: AgentEditorPageProps) {
   const t = useTranslations("agents");
   const navigation = useNavigation();
-  const { refresh: refreshAgents } = useAgents();
+  const panel = usePanel();
+  const agentsCrumb = useListCrumb("agents");
+  const listPath = customizeListPath("agents", panel);
+  // Every agent list, the admin table among them, shows the change.
+  const refreshAgents = useRefreshAgentLists();
   const shareAgentModal = useCreateModal();
   const deleteAgentModal = useCreateModal();
   const { permissions } = useUser();
@@ -333,8 +342,8 @@ export default function AgentEditorPage({
   // global token — which is exactly what the projection stamps for `feature`.
   const canShare = !existingAgent || can(existingAgent, "share");
   const canDelete = can(existingAgent, "delete");
-  const canUpdateFeaturedStatus = existingAgent
-    ? can(existingAgent, "feature")
+  const canManageListing = existingAgent
+    ? can(existingAgent, "list")
     : hasPermission(permissions, Permission.MANAGE_AGENTS);
   const {
     vectorDbEnabled,
@@ -495,7 +504,6 @@ export default function AgentEditorPage({
     // exists; applied via the share endpoint right after create
     shared_draft: null as ShareDraftState | null,
     label_ids: existingAgent?.labels?.map((l) => l.id) ?? [],
-    is_featured: existingAgent?.is_featured ?? false,
   };
 
   const validationSchema = Yup.object().shape({
@@ -599,7 +607,6 @@ export default function AgentEditorPage({
         icon_name: values.icon_name,
         search_start_date: values.knowledge_cutoff_date || null,
         label_ids: values.label_ids,
-        is_featured: values.is_featured,
 
         user_file_ids: values.enable_knowledge ? values.user_file_ids : [],
         hierarchy_node_ids: values.enable_knowledge
@@ -674,12 +681,13 @@ export default function AgentEditorPage({
         })
       );
 
-      await refreshAgents();
+      // A new agent is on for its creator, and sharing changes who gets it.
+      await Promise.all([refreshAgents(), mutate(SWR_KEYS.agentStates)]);
       if (refreshAgent) {
         refreshAgent();
       }
 
-      navigation.go(agentHref(agent.id));
+      navigation.go(agentPageHref(agent.id, panel), { replace: true });
     } catch (error) {
       console.error("Submit error:", error);
       toast.error(t("editor.toasts.genericError", { error: String(error) }));
@@ -695,7 +703,7 @@ export default function AgentEditorPage({
       toast.success(t("editor.toasts.deleted"));
       deleteAgentModal.toggle(false);
       await refreshAgents();
-      navigation.go("/app/customize/agents");
+      navigation.go(listPath, { replace: true });
     } catch (e) {
       console.error("Delete agent error:", e);
       toast.error(
@@ -971,15 +979,29 @@ export default function AgentEditorPage({
                 </deleteAgentModal.Provider>
 
                 <Form className="h-full w-full">
-                  <SettingsLayouts.Root>
+                  <SettingsLayouts.Root width="lg">
                     <SettingsLayouts.Header
-                      icon={SvgOnyxOctagon}
+                      trail={
+                        existingAgent
+                          ? [
+                              agentsCrumb,
+                              {
+                                label: existingAgent.name,
+                                href: agentPageHref(existingAgent.id, panel),
+                              },
+                            ]
+                          : [agentsCrumb]
+                      }
                       title={
                         existingAgent
                           ? t("editor.header.editTitle")
                           : t("editor.header.createTitle")
                       }
-                      cancel
+                      cancel={
+                        existingAgent
+                          ? agentPageHref(existingAgent.id, panel)
+                          : listPath
+                      }
                       actions={[
                         <Tooltip
                           key="save"
@@ -1171,37 +1193,6 @@ export default function AgentEditorPage({
                             </Button>
                           </InputHorizontal>
                         )}
-                        {canUpdateFeaturedStatus && (
-                          <>
-                            <InputHorizontal
-                              withLabel="is_featured"
-                              title={t("editor.share.feature.title")}
-                              description={t(
-                                "editor.share.feature.description"
-                              )}
-                            >
-                              <InputSwitchField name="is_featured" />
-                            </InputHorizontal>
-                            {values.is_featured &&
-                              sharingStatus === "PRIVATE" && (
-                                <MessageCard
-                                  title={t(
-                                    "editor.share.feature.privateNotice.title"
-                                  )}
-                                />
-                              )}
-                            {values.is_featured &&
-                              existingAgent &&
-                              !existingAgent.is_listed && (
-                                <MessageCard
-                                  variant="warning"
-                                  title={t(
-                                    "editor.share.feature.unlistedWarning.title"
-                                  )}
-                                />
-                              )}
-                          </>
-                        )}
                         <Section gap={1} alignItems="stretch">
                           <InputTypeInTag
                             tags={(allLabels ?? [])
@@ -1391,7 +1382,7 @@ export default function AgentEditorPage({
                             title={t("editor.dangerZone.title")}
                             description={t("editor.dangerZone.description")}
                           >
-                            {canUpdateFeaturedStatus && (
+                            {canManageListing && (
                               <InputHorizontal
                                 title={
                                   existingAgent.is_listed

@@ -139,8 +139,9 @@ export function useAdminRouteFrame(): (
           };
         case ADMIN_ROUTES.AGENTS.path:
           return {
-            description: t("agents.header.description"),
+            description: tCustomize("agents.description"),
             divider: false,
+            width: "lg",
           };
         case ADMIN_ROUTES.CONNECTORS.path:
           return { divider: false, width: "lg" };

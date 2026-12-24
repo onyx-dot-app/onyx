@@ -33,10 +33,8 @@ import type { PluginUsageResponse } from "@onyx-ai/shared/api";
 import { useFormatBytes } from "@/hooks/useFormatBytes";
 import { useTranslations } from "next-intl";
 import {
-  useCreateModal,
   type DropdownMenuItem,
   type DropdownView,
-  type ModalCreationInterface,
   type SelectOption,
 } from "@opal/components";
 import {
@@ -54,6 +52,12 @@ import { toast, useErrorToast } from "@opal/layouts";
 import type { BadgeProps } from "@opal/components";
 import { copyText } from "@opal/utils";
 import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
+import {
+  useBulkSelection,
+  type BulkAction,
+  type BulkFailure,
+  type BulkSelection,
+} from "@/hooks/useBulkSelection";
 import { pluginHref, skillHref } from "@/lib/customize/paths";
 import { isCustomSkill } from "@/lib/plugins/directory";
 import {
@@ -841,12 +845,9 @@ export function usePluginDelete({
   };
 }
 
-export type BulkPluginAction = "share" | "delete";
+export type BulkPluginAction = BulkAction;
 
-export interface PluginBulkFailure {
-  name: string;
-  detail: string;
-}
+export type PluginBulkFailure = BulkFailure;
 
 interface PluginBulkSelectionOptions {
   items: readonly CustomSkill[];
@@ -854,30 +855,11 @@ interface PluginBulkSelectionOptions {
   noun: PluginNoun;
 }
 
-export interface PluginBulkSelection {
-  selectedIds: ReadonlySet<string>;
-  select: (ids: ReadonlySet<string>) => void;
-  /** The selected skills, with the enabled state to show. */
-  selectedItems: CustomSkill[];
-  /** The skills the delete confirm lists. */
-  deleteTargets: CustomSkill[];
-  canShareSelected: boolean;
-  busy: boolean;
-  /** A bulk action or a row toggle of the selection is in flight. */
-  locked: boolean;
-  /** A bulk action or a row toggle of the delete targets is in flight. */
-  deleteLocked: boolean;
-  failures: PluginBulkFailure[];
+export interface PluginBulkSelection extends Omit<
+  BulkSelection<CustomSkill, PluginShareUpdatePayload>,
+  "failedAction"
+> {
   failuresTitle: string;
-  sharingOpen: boolean;
-  setSharingOpen: (open: boolean) => void;
-  deleteModal: ModalCreationInterface;
-  /** Opens the delete confirm for exactly these skills. */
-  confirmDelete: (items: CustomSkill[]) => void;
-  run: (
-    action: BulkPluginAction,
-    sharing?: PluginShareUpdatePayload
-  ) => Promise<void>;
 }
 
 /** Selection plus bulk share and delete requests for an
@@ -892,68 +874,28 @@ export function usePluginBulkSelection({
   const nounCopy = noun === "plugin" ? pluginNounCopy : bulkCopy;
   const listCopy = useTranslations("skills");
   const { mutate, cache } = useSWRConfig();
-  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
-    new Set()
-  );
-  const [busy, setBusy] = useState(false);
-  const [sharingOpen, setSharingOpen] = useState(false);
-  const deleteModal = useCreateModal();
-  const [failures, setFailures] = useState<PluginBulkFailure[]>([]);
-  const [failedAction, setFailedAction] = useState<BulkPluginAction>("share");
-
-  const selectedItems = items
-    .filter((item) => selectedIds.has(item.id))
-    .map((item) => ({ ...item, enabled: enablement.enabledOf(item) }));
-  // A skill deleted elsewhere leaves the list but may stay in the selection.
-  const listedSelectedIds = useMemo(
-    () =>
-      new Set(
-        items.filter((item) => selectedIds.has(item.id)).map((item) => item.id)
-      ),
-    [items, selectedIds]
-  );
-  // A search or filter keeps the selected rows that stay listed and drops
-  // the others, so they do not come back selected.
-  useEffect(() => {
-    if (listedSelectedIds.size !== selectedIds.size)
-      setSelectedIds(listedSelectedIds);
-  }, [listedSelectedIds, selectedIds]);
-  // Snapshotted on open: the selection clears when the delete lands, while
-  // the card still fades out.
-  const [deleteTargets, setDeleteTargets] = useState<CustomSkill[]>([]);
-  const canShareSelected =
-    selectedItems.length > 0 && selectedItems.every(canShareSkill);
-  // A row toggle still in flight must settle before a bulk action may race it.
-  const locked =
-    busy || selectedItems.some((item) => enablement.isPending(item.id));
-  // Delete races only a toggle of the skills it deletes, not of the selection.
-  const deleteLocked =
-    busy || deleteTargets.some((item) => enablement.isPending(item.id));
-
-  async function run(
-    action: BulkPluginAction,
-    sharing?: PluginShareUpdatePayload
-  ) {
-    // Delete acts on exactly the skills its confirm listed.
-    const targets = action === "delete" ? deleteTargets : selectedItems;
-    if (action === "delete" ? deleteLocked : locked) return;
-    if (targets.length === 0) return;
-    setBusy(true);
-    setFailures([]);
-    try {
-      const skill_ids = targets.map((item) => item.id);
-      const result = await bulkUpdateSkills(
-        action === "share"
-          ? { action, skill_ids, sharing: sharing ?? {} }
-          : { action, skill_ids }
-      );
-      if (action === "delete") {
-        // A row delete may target a skill outside the selection.
-        const deleted = new Set(result.succeeded);
-        setSelectedIds(
-          (current) => new Set([...current].filter((id) => !deleted.has(id)))
+  const { failedAction, ...selection } = useBulkSelection<
+    CustomSkill,
+    PluginShareUpdatePayload
+  >({
+    items,
+    adapter: {
+      async send(action, targets, sharing) {
+        const skill_ids = targets.map((item) => item.id);
+        const result = await bulkUpdateSkills(
+          action === "share"
+            ? { action, skill_ids, sharing: sharing ?? {} }
+            : { action, skill_ids }
         );
-        // Drop the deleted skills now, so a failed refresh does not show them.
+        return {
+          succeeded: result.succeeded,
+          failed: result.failed.map((failure) => ({
+            id: failure.skill_id,
+            detail: failure.detail,
+          })),
+        };
+      },
+      async dropDeleted(deleted) {
         await mutate<SkillsList>(
           SWR_KEYS.userSkills,
           (current) =>
@@ -965,70 +907,33 @@ export function usePluginBulkSelection({
             },
           { revalidate: false }
         );
-      } else {
-        setSelectedIds(
-          new Set(result.failed.map((failure) => failure.skill_id))
-        );
-      }
-      // Names come from the request targets: a skill deleted elsewhere in the
-      // meantime is gone from the refreshed list but must still be reported.
-      setFailedAction(action);
-      setFailures(
-        result.failed.map((failure) => ({
-          name:
-            targets.find((item) => item.id === failure.skill_id)?.name ??
-            failure.skill_id,
-          detail: failure.detail,
-        }))
-      );
-      if (result.succeeded.length)
-        toast.success(
-          nounCopy(action === "delete" ? "deleted" : "updated", {
-            count: result.succeeded.length,
-          })
-        );
-      if (result.failed.length)
-        toast.error(
+      },
+      refresh: () => refreshSkillListsChecked(mutate, cache),
+      canShare: canShareSkill,
+      isPending: enablement.isPending,
+      copy: {
+        done: (action, count) =>
+          nounCopy(action === "delete" ? "deleted" : "updated", { count }),
+        failure: (action, count) =>
           nounCopy(action === "delete" ? "deleteFailure" : "partialFailure", {
-            count: result.failed.length,
-          })
-        );
-      // Another action's dialog may have opened while this one ran.
-      if (action === "share") setSharingOpen(false);
-      if (action === "delete") deleteModal.toggle(false);
-      if (!(await refreshSkillListsChecked(mutate, cache)))
-        toast.error(listCopy("page.toasts.listRefreshFailed"));
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : nounCopy("failed"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function confirmDelete(targets: CustomSkill[]) {
-    setDeleteTargets(targets);
-    deleteModal.toggle(true);
-  }
-
+            count,
+          }),
+        failed: nounCopy("failed"),
+        refreshFailed: listCopy("page.toasts.listRefreshFailed"),
+      },
+    },
+  });
   return {
-    selectedIds: listedSelectedIds,
-    select: setSelectedIds,
-    selectedItems,
-    deleteTargets,
-    canShareSelected,
-    busy,
-    locked,
-    deleteLocked,
-    failures,
+    ...selection,
+    // The selected skills, with the enabled state to show.
+    selectedItems: selection.selectedItems.map((item) => ({
+      ...item,
+      enabled: enablement.enabledOf(item),
+    })),
     failuresTitle: nounCopy(
       failedAction === "delete" ? "deleteFailure" : "partialFailure",
-      { count: failures.length }
+      { count: selection.failures.length }
     ),
-    sharingOpen,
-    setSharingOpen,
-    deleteModal,
-    confirmDelete,
-    run,
   };
 }
 

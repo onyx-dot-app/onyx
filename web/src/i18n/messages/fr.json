@@ -593,9 +593,6 @@
       },
       "totalUniqueUsers": {
         "label": "Utilisateurs uniques au total"
-      },
-      "unknownError": {
-        "message": "Une erreur inconnue est survenue"
       }
     },
     "agents": {
@@ -607,52 +604,16 @@
           "ariaLabel": "Développer la section"
         }
       },
-      "deleteModal": {
-        "confirmation": {
-          "description": "Voulez-vous vraiment supprimer <emphasis>{name}</emphasis> ? Cette action est irréversible."
-        },
-        "header": {
-          "title": "Supprimer l'agent"
-        },
-        "submitButton": {
-          "label": "Supprimer"
-        }
-      },
       "emptyState": {
         "description": "Aucun agent ne correspond à la recherche actuelle.",
-        "title": "Aucun agent trouvé"
-      },
-      "featuredModal": {
-        "addBody": {
-          "description": "Les agents mis en avant apparaissent en haut de la liste des agents à explorer et sont automatiquement épinglés dans la barre latérale des nouveaux utilisateurs qui y ont accès. Utilisez cette option pour recommander des agents dans toute votre organisation."
-        },
-        "addHeader": {
-          "title": "Mettre {name} en avant"
-        },
-        "featureButton": {
-          "label": "Mettre en avant"
-        },
-        "removeBody": {
-          "description": "Cette action retirera {name} de la section mise en avant, en haut de la liste des agents à explorer. Les nouveaux utilisateurs ne le verront plus épinglé dans leur barre latérale, mais les épinglages existants sont conservés."
-        },
-        "removeHeader": {
-          "title": "Retirer {name} de la mise en avant"
-        },
-        "unfeatureButton": {
-          "label": "Retirer de la mise en avant"
-        }
-      },
-      "header": {
-        "description": "Personnalisez le comportement et les connaissances de l'IA avec des agents. Gérez les agents de votre organisation.",
-        "title": "Agents"
+        "title": "Aucun agent trouvé",
+        "filterDescription": "Aucun agent ne correspond à ces filtres. Essayez un autre filtre ou une autre recherche.",
+        "noAgents": "Créez un agent pour l'ajouter à votre organisation."
       },
       "modals": {
         "accessNote": {
           "description": "Cette action ne change pas qui peut accéder à cet agent."
         }
-      },
-      "newAgentButton": {
-        "label": "Nouvel agent"
       },
       "reorderError": {
         "message": "Échec de la mise à jour de l'ordre des agents"
@@ -670,23 +631,8 @@
         "listItem": {
           "title": "Lister l'agent"
         },
-        "menuButton": {
-          "ariaLabel": "Actions de l'agent"
-        },
-        "relistAgentButton": {
-          "label": "Remettre l'agent dans la liste"
-        },
-        "removeFeaturedButton": {
-          "label": "Retirer de la mise en avant"
-        },
-        "setFeaturedButton": {
-          "label": "Mettre en avant"
-        },
         "shareItem": {
           "title": "Partager"
-        },
-        "statsItem": {
-          "title": "Statistiques"
         },
         "unlistItem": {
           "title": "Retirer l'agent de la liste"
@@ -700,38 +646,18 @@
       },
       "table": {
         "access": {
-          "featured": {
-            "label": "Mis en avant"
-          },
-          "private": {
-            "label": "Privé"
-          },
-          "public": {
-            "label": "Organisation"
-          },
-          "shared": {
-            "label": "Partagé"
-          },
           "unlisted": {
             "label": "Non listé"
-          }
-        },
-        "accessColumn": {
-          "header": "Accès"
-        },
-        "createdBy": {
-          "system": {
-            "label": "Système"
           }
         },
         "createdByColumn": {
           "header": "Créé par"
         },
-        "descriptionColumn": {
-          "header": "Description"
-        },
         "nameColumn": {
           "header": "Nom"
+        },
+        "selectReason": {
+          "noEditAccess": "Vous pouvez seulement sélectionner les agents que vous pouvez partager ou supprimer."
         }
       },
       "unlistModal": {
@@ -744,6 +670,33 @@
         "submitButton": {
           "label": "Retirer de la liste"
         }
+      },
+      "bulk": {
+        "updated": "{count, plural, one {# agent mis à jour} other {# agents mis à jour}}",
+        "failed": "Impossible de mettre à jour les agents. Réessayez.",
+        "partialFailure": "{count, plural, one {# agent n'a pas pu être mis à jour} other {# agents n'ont pas pu être mis à jour}}",
+        "deleted": "{count, plural, one {# agent supprimé} other {# agents supprimés}}",
+        "deleteFailure": "{count, plural, one {# agent n'a pas pu être supprimé} other {# agents n'ont pas pu être supprimés}}",
+        "deleteTitle": "{count, plural, one {Supprimer # agent ?} other {Supprimer # agents ?}}",
+        "deleteDescription": "{count, plural, one {Cela supprime l'agent sélectionné pour toutes les personnes qui y ont accès. Cette action est irréversible.} other {Cela supprime les # agents sélectionnés pour toutes les personnes qui y ont accès. Cette action est irréversible.}}",
+        "deleteOneTitle": "Supprimer {name} ?",
+        "deleteOneDescription": "Cela supprime l'agent pour toutes les personnes qui y ont accès. Cette action est irréversible.",
+        "shareTitle": "{count, plural, one {Mettre à jour l'accès de # agent} other {Mettre à jour l'accès de # agents}}",
+        "shareDescription": "Appliquez ces modifications à chaque agent sélectionné. Les paramètres inchangés conservent leurs valeurs actuelles.",
+        "availabilityDescription": "Choisissez comment les membres obtiennent les agents sélectionnés. Cela s'applique quand tout le monde dans l'organisation peut accéder à un agent.",
+        "addAccessDescription": "Ajoutez ces personnes et groupes à chaque agent sélectionné. Les personnes et groupes listés obtiennent l'autorisation choisie. Les autres conservent leur accès actuel.",
+        "apply": "{count, plural, one {Appliquer à # agent} other {Appliquer à # agents}}"
+      },
+      "ownerFilter": {
+        "label": "Filtrer par propriétaire",
+        "all": "Tous les propriétaires",
+        "groups": "Groupes",
+        "people": "Personnes",
+        "none": "Aucun propriétaire"
+      },
+      "accessFilter": {
+        "label": "Filtrer par accès",
+        "all": "Tous les accès"
       }
     },
     "analytics": {
@@ -1310,7 +1263,7 @@
         "title": "Langue par défaut"
       },
       "disableDefaultChat": {
-        "description": "Cela supprime le chat par défaut. Les utilisateurs commenceront toujours dans un agent, et les nouveaux chats seront créés dans leur dernier agent actif. Définissez des [agents mis en avant](/admin/agents) pour aider les nouveaux utilisateurs à démarrer.",
+        "description": "Cela supprime le chat par défaut. Les utilisateurs commenceront toujours dans un agent, et les nouveaux chats seront créés dans leur dernier agent actif. Réglez des [agents](/admin/agents) sur Activé par défaut pour aider les nouveaux utilisateurs à démarrer.",
         "title": "Toujours commencer avec un agent"
       },
       "fileLimits": {
@@ -10635,9 +10588,6 @@
       },
       "unpin": {
         "tooltip": "Détacher de la barre latérale"
-      },
-      "viewStats": {
-        "tooltip": "Voir les statistiques de l'agent"
       }
     },
     "editor": {
@@ -10782,16 +10732,6 @@
         "uploading": "Veuillez attendre la fin du téléversement des fichiers."
       },
       "share": {
-        "feature": {
-          "description": "Affichez cet agent en haut de la liste d'exploration des agents et épinglez-le automatiquement dans la barre latérale pour les nouveaux utilisateurs y ayant accès.",
-          "privateNotice": {
-            "title": "Cet agent vous est privé et ne sera mis en avant que pour vous."
-          },
-          "title": "Mettre cet agent à la une",
-          "unlistedWarning": {
-            "title": "Cet agent est masqué et n'apparaîtra pas dans la liste à la une."
-          }
-        },
         "labels": {
           "description": "Ajoutez des étiquettes et des catégories pour aider les gens à mieux découvrir cet agent.",
           "placeholder": "Ajouter des étiquettes..."
@@ -10913,42 +10853,6 @@
         "description": "Masquez cet agent de la liste des agents, ou supprimez-le."
       }
     },
-    "filters": {
-      "actions": {
-        "all": {
-          "label": "Toutes les actions"
-        },
-        "multiple": {
-          "label": "{count} sélectionnées"
-        },
-        "search": {
-          "placeholder": "Filtrer les actions..."
-        },
-        "title": "Actions"
-      },
-      "creator": {
-        "all": {
-          "label": "Tout le monde"
-        },
-        "me": {
-          "description": "Moi"
-        },
-        "multiple": {
-          "label": "{count} personnes"
-        },
-        "search": {
-          "placeholder": "Créé par..."
-        },
-        "single": {
-          "label": "Par {email}"
-        },
-        "title": "Créé par"
-      },
-      "label": "Filtrer",
-      "search": {
-        "placeholder": "Rechercher des personnes et des actions"
-      }
-    },
     "modals": {
       "agentButton": {
         "unpin": {
@@ -11036,6 +10940,7 @@
         "toasts": {
           "accessRemoved": "Accès retiré.",
           "ownershipTransferred": "Propriété transférée.",
+          "policyNotSaved": "Partage mis à jour, mais la disponibilité n’a pas été enregistrée : {error}",
           "sharingUpdated": "Partage mis à jour."
         },
         "transfer": {
@@ -11054,6 +10959,13 @@
         },
         "organizationAccess": {
           "title": "Tout le monde dans l’organisation"
+        },
+        "policy": {
+          "title": "Disponibilité",
+          "description": "Choisissez comment les membres obtiennent cet agent.",
+          "groupSection": "Disponibilité pour {name}",
+          "sameAsEveryone": "Comme pour tout le monde",
+          "groupSummary": "Disponibilité : {setting}"
         }
       },
       "viewer": {
@@ -11066,9 +10978,6 @@
         "defaultModel": {
           "description": "Ce modèle sera utilisé par défaut par {appName} dans vos discussions.",
           "title": "Modèle par défaut"
-        },
-        "featured": {
-          "label": "Mis en avant"
         },
         "instructions": {
           "title": "Instructions"
@@ -11114,6 +11023,9 @@
       "avatar": {
         "change": "Changer l'avatar",
         "saveFailed": "Impossible d'enregistrer l'avatar. Réessayez."
+      },
+      "tabs": {
+        "activity": "Activité"
       }
     }
   },
@@ -16267,6 +16179,9 @@
       "newSession": {
         "label": "Nouvelle session"
       },
+      "pinnedAgents": {
+        "title": "Agents épinglés"
+      },
       "projects": {
         "title": "Projets"
       },
@@ -17773,7 +17688,6 @@
         },
         "notes": {
           "off": "Désactivé",
-          "notPinned": "Non épinglé",
           "shared": "Partagé",
           "waitingForReview": "En attente de vérification",
           "signInExpired": "Connexion expirée",
@@ -17784,7 +17698,6 @@
         },
         "actions": {
           "enableName": "Activer {name}",
-          "pinName": "Épingler {name}",
           "enable": "Activer",
           "connect": "Connecter {name}",
           "reconnect": "Reconnecter",
@@ -17799,7 +17712,7 @@
           "managePlugin": "Gérer le plugin",
           "viewPlugin": "Voir le plugin"
         },
-        "requiredByOrganization": "{kind, select, skill {Votre organisation exige ce skill.} plugin {Votre organisation exige ce plugin.} other {Votre organisation exige cette intégration.}}"
+        "requiredByOrganization": "{kind, select, skill {Votre organisation exige ce skill.} plugin {Votre organisation exige ce plugin.} agent {Votre organisation exige cet agent.} other {Votre organisation exige cette intégration.}}"
       }
     },
     "adminSource": {

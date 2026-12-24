@@ -83,15 +83,6 @@ class _AsyncSessionContextManager:
         return False
 
 
-@pytest.fixture(autouse=True)
-def _no_pinned_persona_seeding() -> Iterator[None]:
-    """Seeding needs a real session; these tests only cover registration logic."""
-    with patch(
-        "onyx.auth.users.seed_pinned_personas_from_featured", new_callable=AsyncMock
-    ):
-        yield
-
-
 def _mock_user_manager_methods(user_manager: UserManager) -> None:
     user_manager.validate_password = AsyncMock()
 

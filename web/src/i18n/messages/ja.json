@@ -593,9 +593,6 @@
       },
       "totalUniqueUsers": {
         "label": "合計ユニークユーザー数"
-      },
-      "unknownError": {
-        "message": "不明なエラーが発生しました"
       }
     },
     "agents": {
@@ -607,52 +604,16 @@
           "ariaLabel": "セクションを展開"
         }
       },
-      "deleteModal": {
-        "confirmation": {
-          "description": "<emphasis>{name}</emphasis> を削除してもよろしいですか？この操作は取り消せません。"
-        },
-        "header": {
-          "title": "エージェントを削除"
-        },
-        "submitButton": {
-          "label": "削除"
-        }
-      },
       "emptyState": {
         "description": "現在の検索条件に一致するエージェントはありません。",
-        "title": "エージェントが見つかりません"
-      },
-      "featuredModal": {
-        "addBody": {
-          "description": "注目のエージェントは、エージェント一覧の上部に表示され、アクセス権を持つ新規ユーザーのサイドバーに自動的にピン留めされます。組織全体におすすめのエージェントを紹介する場合に使用します。"
-        },
-        "addHeader": {
-          "title": "{name} を注目に設定"
-        },
-        "featureButton": {
-          "label": "注目に設定"
-        },
-        "removeBody": {
-          "description": "{name} をエージェント一覧上部の注目セクションから削除します。新規ユーザーのサイドバーには自動的にピン留めされなくなりますが、既存のピン留めには影響しません。"
-        },
-        "removeHeader": {
-          "title": "{name} を注目から削除"
-        },
-        "unfeatureButton": {
-          "label": "注目を解除"
-        }
-      },
-      "header": {
-        "description": "エージェントで AI の動作と知識をカスタマイズします。組織内のエージェントを管理します。",
-        "title": "エージェント"
+        "title": "エージェントが見つかりません",
+        "filterDescription": "これらのフィルターに一致するエージェントはありません。別のフィルターまたは検索をお試しください。",
+        "noAgents": "エージェントを作成して組織に追加してください。"
       },
       "modals": {
         "accessNote": {
           "description": "このエージェントにアクセスできるユーザーは変更されません。"
         }
-      },
-      "newAgentButton": {
-        "label": "新規エージェント"
       },
       "reorderError": {
         "message": "エージェントの並び順の更新に失敗しました"
@@ -670,23 +631,8 @@
         "listItem": {
           "title": "エージェントを一覧に表示"
         },
-        "menuButton": {
-          "ariaLabel": "エージェントの操作"
-        },
-        "relistAgentButton": {
-          "label": "エージェントを再表示"
-        },
-        "removeFeaturedButton": {
-          "label": "注目を解除"
-        },
-        "setFeaturedButton": {
-          "label": "注目に設定"
-        },
         "shareItem": {
           "title": "共有"
-        },
-        "statsItem": {
-          "title": "統計"
         },
         "unlistItem": {
           "title": "エージェントを一覧から外す"
@@ -700,38 +646,18 @@
       },
       "table": {
         "access": {
-          "featured": {
-            "label": "注目"
-          },
-          "private": {
-            "label": "プライベート"
-          },
-          "public": {
-            "label": "組織"
-          },
-          "shared": {
-            "label": "共有"
-          },
           "unlisted": {
             "label": "一覧非表示"
-          }
-        },
-        "accessColumn": {
-          "header": "アクセス"
-        },
-        "createdBy": {
-          "system": {
-            "label": "システム"
           }
         },
         "createdByColumn": {
           "header": "作成者"
         },
-        "descriptionColumn": {
-          "header": "説明"
-        },
         "nameColumn": {
           "header": "名前"
+        },
+        "selectReason": {
+          "noEditAccess": "共有または削除できるエージェントのみ選択できます。"
         }
       },
       "unlistModal": {
@@ -744,6 +670,33 @@
         "submitButton": {
           "label": "一覧から外す"
         }
+      },
+      "bulk": {
+        "updated": "{count, plural, one {# 件のエージェントを更新しました} other {# 件のエージェントを更新しました}}",
+        "failed": "エージェントを更新できませんでした。もう一度お試しください。",
+        "partialFailure": "{count, plural, one {# 件のエージェントを更新できませんでした} other {# 件のエージェントを更新できませんでした}}",
+        "deleted": "{count, plural, one {# 件のエージェントを削除しました} other {# 件のエージェントを削除しました}}",
+        "deleteFailure": "{count, plural, one {# 件のエージェントを削除できませんでした} other {# 件のエージェントを削除できませんでした}}",
+        "deleteTitle": "{count, plural, one {# 件のエージェントを削除しますか？} other {# 件のエージェントを削除しますか？}}",
+        "deleteDescription": "{count, plural, =1 {選択したエージェントを、アクセス権を持つ全員から削除します。この操作は元に戻せません。} other {選択した # 件のエージェントを、アクセス権を持つ全員から削除します。この操作は元に戻せません。}}",
+        "deleteOneTitle": "{name} を削除しますか？",
+        "deleteOneDescription": "このエージェントを、アクセス権を持つ全員から削除します。この操作は元に戻せません。",
+        "shareTitle": "{count, plural, one {# 件のエージェントのアクセスを更新} other {# 件のエージェントのアクセスを更新}}",
+        "shareDescription": "選択した各エージェントにこれらの変更を適用します。変更しない設定は現在の値のままです。",
+        "availabilityDescription": "選択したエージェントをメンバーがどのように利用するかを選びます。組織の全員がアクセスできるエージェントに適用されます。",
+        "addAccessDescription": "選択した各エージェントにこれらのユーザーとグループを追加します。一覧のユーザーとグループには選択した権限が付与されます。その他のユーザーは現在のアクセス権のままです。",
+        "apply": "{count, plural, one {# 件のエージェントに適用} other {# 件のエージェントに適用}}"
+      },
+      "ownerFilter": {
+        "label": "所有者で絞り込む",
+        "all": "すべての所有者",
+        "groups": "グループ",
+        "people": "ユーザー",
+        "none": "所有者なし"
+      },
+      "accessFilter": {
+        "label": "アクセスで絞り込む",
+        "all": "すべてのアクセス"
       }
     },
     "analytics": {
@@ -1310,7 +1263,7 @@
         "title": "既定の言語"
       },
       "disableDefaultChat": {
-        "description": "既定のチャットを削除します。ユーザーは常にエージェントで開始し、新しいチャットは最後に使用したエージェントで作成されます。新しいユーザーが始めやすいように[おすすめのエージェント](/admin/agents)を設定してください。",
+        "description": "既定のチャットを削除します。ユーザーは常にエージェントで開始し、新しいチャットは最後に使用したエージェントで作成されます。新しいユーザーが始めやすいように[エージェント](/admin/agents)を「デフォルトでオン」に設定してください。",
         "title": "常にエージェントから開始"
       },
       "fileLimits": {
@@ -10635,9 +10588,6 @@
       },
       "unpin": {
         "tooltip": "サイドバーのピン留めを解除"
-      },
-      "viewStats": {
-        "tooltip": "エージェントの統計を表示"
       }
     },
     "editor": {
@@ -10782,16 +10732,6 @@
         "uploading": "ファイルのアップロードが完了するまでお待ちください。"
       },
       "share": {
-        "feature": {
-          "description": "このエージェントをエージェント一覧の上部に表示し、アクセス権のある新規ユーザーのサイドバーに自動的にピン留めします。",
-          "privateNotice": {
-            "title": "このエージェントはあなた専用のため、あなたにのみ注目として表示されます。"
-          },
-          "title": "このエージェントを注目に設定",
-          "unlistedWarning": {
-            "title": "このエージェントは非掲載のため、注目リストには表示されません。"
-          }
-        },
         "labels": {
           "description": "ラベルとカテゴリを追加して、このエージェントを見つけやすくします。",
           "placeholder": "ラベルを追加..."
@@ -10913,42 +10853,6 @@
         "description": "このエージェントをエージェント一覧から非表示にするか、削除します。"
       }
     },
-    "filters": {
-      "actions": {
-        "all": {
-          "label": "すべてのアクション"
-        },
-        "multiple": {
-          "label": "{count} 件選択中"
-        },
-        "search": {
-          "placeholder": "アクションを絞り込み..."
-        },
-        "title": "アクション"
-      },
-      "creator": {
-        "all": {
-          "label": "全員"
-        },
-        "me": {
-          "description": "自分"
-        },
-        "multiple": {
-          "label": "{count} 人"
-        },
-        "search": {
-          "placeholder": "作成者..."
-        },
-        "single": {
-          "label": "{email} が作成"
-        },
-        "title": "作成者"
-      },
-      "label": "フィルター",
-      "search": {
-        "placeholder": "ユーザーとアクションを検索"
-      }
-    },
     "modals": {
       "agentButton": {
         "unpin": {
@@ -11036,6 +10940,7 @@
         "toasts": {
           "accessRemoved": "アクセス権を削除しました。",
           "ownershipTransferred": "オーナー権限を譲渡しました。",
+          "policyNotSaved": "共有を更新しましたが、利用可否は保存されませんでした: {error}",
           "sharingUpdated": "共有設定を更新しました。"
         },
         "transfer": {
@@ -11054,6 +10959,13 @@
         },
         "organizationAccess": {
           "title": "組織の全員"
+        },
+        "policy": {
+          "title": "利用可否",
+          "description": "メンバーがこのエージェントを利用する方法を選択します。",
+          "groupSection": "{name} の利用可否",
+          "sameAsEveryone": "全員と同じ",
+          "groupSummary": "利用可否: {setting}"
         }
       },
       "viewer": {
@@ -11066,9 +10978,6 @@
         "defaultModel": {
           "description": "このモデルが、{appName} のチャットでデフォルトとして使用されます。",
           "title": "デフォルトモデル"
-        },
-        "featured": {
-          "label": "おすすめ"
         },
         "instructions": {
           "title": "指示"
@@ -11114,6 +11023,9 @@
       "avatar": {
         "change": "アバターを変更",
         "saveFailed": "アバターを保存できませんでした。もう一度お試しください。"
+      },
+      "tabs": {
+        "activity": "アクティビティ"
       }
     }
   },
@@ -16267,6 +16179,9 @@
       "newSession": {
         "label": "新しいセッション"
       },
+      "pinnedAgents": {
+        "title": "ピン留めしたエージェント"
+      },
       "projects": {
         "title": "プロジェクト"
       },
@@ -17773,7 +17688,6 @@
         },
         "notes": {
           "off": "オフ",
-          "notPinned": "ピン留めなし",
           "shared": "共有中",
           "waitingForReview": "レビュー待ち",
           "signInExpired": "サインインの期限切れ",
@@ -17784,7 +17698,6 @@
         },
         "actions": {
           "enableName": "{name} を有効にする",
-          "pinName": "{name} をピン留め",
           "enable": "有効にする",
           "connect": "{name} を接続",
           "reconnect": "再接続",
@@ -17799,7 +17712,7 @@
           "managePlugin": "プラグインを管理",
           "viewPlugin": "プラグインを表示"
         },
-        "requiredByOrganization": "{kind, select, skill {このスキルは組織で必須です。} plugin {このプラグインは組織で必須です。} other {この連携は組織で必須です。}}"
+        "requiredByOrganization": "{kind, select, skill {このスキルは組織で必須です。} plugin {このプラグインは組織で必須です。} agent {このエージェントは組織で必須に設定されています。} other {この連携は組織で必須です。}}"
       }
     },
     "adminSource": {

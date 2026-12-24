@@ -1,4 +1,11 @@
-import type { PersonaAvatarRequest } from "@onyx-ai/shared/api";
+import type { PinnedAssistantsResponse } from "@onyx-ai/shared/api";
+import type {
+  AgentBulkActionRequest,
+  AgentBulkResponse,
+  AgentBulkShareRequest,
+  AgentInstallationPolicyRequest,
+  PersonaAvatarRequest,
+} from "@onyx-ai/shared/api";
 import {
   AgentUpsertParameters,
   AgentUpsertRequest,
@@ -29,7 +36,6 @@ function buildAgentUpsertRequest(
     remove_image: params.remove_image,
     search_start_date: params.search_start_date,
     datetime_aware: params.datetime_aware,
-    is_featured: params.is_featured ?? false,
     default_model_configuration_id:
       params.default_model_configuration_id ?? null,
     starter_messages: params.starter_messages ?? null,
@@ -270,44 +276,37 @@ export async function removeSelfFromAgentShares(
   }
 }
 
-/**
- * Sets the agent's featured status. Admin-only endpoint.
- * Returns an error string on failure, null on success.
- */
-export async function updateAgentFeaturedStatus(
+/** Sets an agent's organization and group settings. Throws on failure. */
+export async function setAgentInstallationPolicy(
   agentId: number,
-  isFeatured: boolean
-): Promise<string | null> {
-  try {
-    const res = await fetch(`/api/admin/persona/${agentId}/featured`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ is_featured: isFeatured }),
-    });
-    if (res.ok) return null;
-    return (
-      ((await res.json()) as { detail?: string }).detail ?? "Unknown error"
-    );
-  } catch {
-    return "Network error. Please check your connection and try again.";
-  }
-}
-
-/** Flips the agent's featured status. Admin-only. Throws on failure. */
-export async function toggleAgentFeatured(
-  agentId: number,
-  currentlyFeatured: boolean
+  request: AgentInstallationPolicyRequest
 ): Promise<void> {
-  const res = await fetch(`/api/admin/persona/${agentId}/featured`, {
+  const res = await fetch(`/api/admin/persona/${agentId}/installation-policy`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ is_featured: !currentlyFeatured }),
+    body: JSON.stringify(request),
     credentials: "include",
   });
   if (!res.ok) {
     throw new Error(
-      await parseErrorDetail(res, "Failed to toggle featured status")
+      await parseErrorDetail(res, "Failed to save the access policy")
     );
+  }
+}
+
+/** Adds or disables the agent for the user. Throws on failure. */
+export async function setAgentEnabled(
+  agentId: number,
+  enabled: boolean
+): Promise<void> {
+  const res = await fetch(`/api/persona/${agentId}/preference`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled }),
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorDetail(res, "Failed to update the agent"));
   }
 }
 
@@ -328,6 +327,24 @@ export async function toggleAgentListed(
   if (!res.ok) {
     throw new Error(await parseErrorDetail(res, "Failed to toggle visibility"));
   }
+}
+
+/** Changes the access of many agents, or deletes them. The server changes
+ * each agent on its own and reports each one that failed. Throws when the
+ * request fails as a whole. */
+export async function bulkUpdateAgents(
+  request: AgentBulkShareRequest | AgentBulkActionRequest
+): Promise<AgentBulkResponse> {
+  const res = await fetch("/api/admin/agents/bulk", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorDetail(res, "Failed to update agents"));
+  }
+  return (await res.json()) as AgentBulkResponse;
 }
 
 /**
@@ -353,7 +370,8 @@ export async function updateAgentDisplayPriorities(
  * Replaces the user's full ordered list of pinned agents. The order of the
  * array determines sidebar display order. Throws on failure.
  */
-export async function pinAgents(pinnedAgentIds: number[]): Promise<void> {
+/** Saves the pins and resolves to the ids the server kept. */
+export async function pinAgents(pinnedAgentIds: number[]): Promise<number[]> {
   const res = await fetch(`/api/user/pinned-assistants`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
@@ -362,4 +380,6 @@ export async function pinAgents(pinnedAgentIds: number[]): Promise<void> {
   if (!res.ok) {
     throw new Error("Failed to update pinned assistants");
   }
+  const saved: PinnedAssistantsResponse = await res.json();
+  return saved.ordered_assistant_ids;
 }

@@ -41,7 +41,6 @@ def _create_test_persona(db_session: Session, persona_id: int, name: str) -> Per
         name=name,
         description="Test persona for Discord bot tests",
         is_listed=True,
-        is_featured=False,
         deleted=False,
         builtin_persona=False,
     )

@@ -10,8 +10,8 @@ interface AgentCardProps {
   onPress: (agent: MinimalAgent) => void;
 }
 
-// Gallery card: tapping anywhere starts a chat. Owner/action counts, pin/edit/share, and the
-// featured badge are intentionally omitted (select-only).
+// Gallery card: tapping anywhere starts a chat. Owner/action counts and pin/edit/share are
+// intentionally omitted (select-only).
 export function AgentCard({ agent, onPress }: AgentCardProps) {
   return (
     <Card onPress={() => onPress(agent)} className="flex-row items-start gap-8">

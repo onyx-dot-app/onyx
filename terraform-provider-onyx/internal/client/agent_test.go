@@ -13,7 +13,7 @@ const agentResponse = `{
 	"description": "answers support questions",
 	"is_public": true,
 	"is_listed": true,
-	"is_featured": false,
+	"installation_policy": "AVAILABLE",
 	"builtin_persona": true,
 	"icon_name": null,
 	"display_priority": null,
@@ -55,7 +55,7 @@ func TestCreateAgentSendsFullBody(t *testing.T) {
 	// "null means leave unchanged" never applies.
 	for _, field := range []string{
 		"name", "description", "document_set_ids", "tool_ids", "system_prompt",
-		"task_prompt", "datetime_aware", "is_public", "is_featured", "starter_messages",
+		"task_prompt", "datetime_aware", "is_public", "starter_messages",
 		"label_ids", "users", "groups",
 	} {
 		if _, ok := body[field]; !ok {

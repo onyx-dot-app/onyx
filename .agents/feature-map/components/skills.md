@@ -221,7 +221,7 @@
   On by default or Not available; never Required) and **Sharing** (off:
   only organization-wide managers add user or group shares).
 - **Bulk management.** **Admin Panel → Skills** and **Admin Panel → Plugins**
-  ([[plugins]]) support selection of custom skills (`lib/skills/hooks.tsx:usePluginBulkSelection`, UI in `sections/skills/usePluginBulkActions.tsx`), bulk access and installation changes
+  ([[plugins]]) support selection of custom skills (`lib/skills/hooks.tsx:usePluginBulkSelection`, UI in `sections/skills/usePluginBulkActions.tsx`; both wrap the generic `hooks/useBulkSelection.ts` and `sections/customize/useBulkActions.tsx` that Admin → Agents also uses, and the Installation item sits in `useBulkActions`' `leadingItems`), bulk access and installation changes
   (the Installation submenu, `useInstallationMenuItem`, shared with the row
   menu), and confirmed deletion. Admins see all manageable
   custom skills. Bulk sharing adds or updates supplied individual grants;

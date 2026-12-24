@@ -88,7 +88,7 @@ function agent(tools: ToolSnapshot[]): MinimalAgent {
     icon_name: null,
     is_public: true,
     is_listed: true,
-    is_featured: false,
+    installation_policy: "AVAILABLE",
     builtin_persona: true,
     display_priority: null,
     labels: [],

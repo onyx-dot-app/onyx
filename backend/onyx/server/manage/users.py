@@ -140,6 +140,8 @@ from onyx.server.manage.models import (
     LanguageRequest,
     MemoryFile,
     PersonalizationUpdateRequest,
+    PinnedAssistantsResponse,
+    ReorderPinnedAssistantsRequest,
     TenantInfo,
     TenantSnapshot,
     ThemePreferenceRequest,
@@ -1695,20 +1697,16 @@ def get_user_profile_image(
     )
 
 
-class ReorderPinnedAssistantsRequest(BaseModel):
-    ordered_assistant_ids: list[int]
-
-
 @router.patch("/user/pinned-assistants")
 def set_pinned_personas_api(
     request: ReorderPinnedAssistantsRequest,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
-) -> None:
-    ordered_assistant_ids = request.ordered_assistant_ids
-    set_pinned_personas(
-        db_session=db_session, user=user, persona_ids=ordered_assistant_ids
+) -> PinnedAssistantsResponse:
+    saved = set_pinned_personas(
+        db_session=db_session, user=user, persona_ids=request.ordered_assistant_ids
     )
+    return PinnedAssistantsResponse(ordered_assistant_ids=saved)
 
 
 class ChosenAssistantsRequest(BaseModel):

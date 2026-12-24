@@ -32,7 +32,9 @@ jest.mock("expo-router", () => ({
   usePathname: () => "/chat/s1",
   useGlobalSearchParams: () => ({}),
 }));
-jest.mock("@/api/chat/agents", () => ({ useAgents: () => ({ agents: [] }) }));
+jest.mock("@/api/chat/agents", () => ({
+  useAgents: () => ({ agents: [], agentsReady: true }),
+}));
 jest.mock("@/api/chat/projects", () => ({ useProjectDetails: () => ({}) }));
 jest.mock("@/api/chat/sessions", () => ({
   useChatSessions: () => ({ sessions: [] }),
