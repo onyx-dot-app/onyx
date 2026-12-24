@@ -208,6 +208,11 @@ export default function SignInMethodsSection() {
                         disabled={method.remove_blocked_by != null}
                         tooltip={removeBlockedTooltip(method)}
                         tooltipSide="end"
+                        interaction={
+                          removeModal.isOpen && toRemove?.id === method.id
+                            ? "hover"
+                            : "rest"
+                        }
                         aria-label={t("remove.ariaLabel", {
                           name: methodName(method),
                         })}
