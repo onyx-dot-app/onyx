@@ -1366,6 +1366,7 @@ export class OnyxApiClient {
       isPublic?: boolean;
       groups?: number[];
       toolIds?: number[];
+      starterMessages?: string[];
     } = {}
   ): Promise<number> {
     const response = await this.post("/persona", {
@@ -1378,6 +1379,10 @@ export class OnyxApiClient {
       is_public: options.isPublic ?? true,
       groups: options.groups ?? [],
       tool_ids: options.toolIds ?? [],
+      starter_messages: (options.starterMessages ?? []).map((message) => ({
+        name: message,
+        message,
+      })),
     });
     const data = await this.handleResponse<{ id: number }>(
       response,

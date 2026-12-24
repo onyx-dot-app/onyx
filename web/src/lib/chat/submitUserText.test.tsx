@@ -134,4 +134,34 @@ describe("a visual's send", () => {
     });
     await expect(send("Plan it")).resolves.toBe(false);
   });
+
+  test("names the chip's agent on a queued message, and leaves a send to name it", async () => {
+    const chatQueue = queue();
+    const onSubmit = jest.fn(async (_props: OnSubmitProps) => {});
+    const { result, rerender } = renderHook(
+      ({ chatState }: { chatState: ChatState }) =>
+        useWidgetSend({
+          chatState,
+          queue: chatQueue,
+          isMultiModelActive: false,
+          llmManager,
+          onSubmit,
+          selectedModels: undefined,
+          agentId: 5,
+        }),
+      { initialProps: { chatState: "streaming" } }
+    );
+    await result.current("Plan it");
+    expect(chatQueue.submit).toHaveBeenCalledWith(
+      { message: "Plan it", mentions: [{ type: "agent", persona_id: 5 }] },
+      "queue",
+      expect.anything()
+    );
+
+    rerender({ chatState: "input" });
+    await result.current("Plan it");
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "Plan it", mentions: [] })
+    );
+  });
 });

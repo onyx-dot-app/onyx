@@ -13,6 +13,8 @@ export interface TitleCrumb {
   link?: Pick<LinkProps, "href"> & Partial<Pick<LinkProps, "onClick">>;
   /** Cut with a tooltip when the row is short; else kept whole. */
   truncate: boolean;
+  /** Shows in place of the label, for a crumb that opens a menu. */
+  control?: ReactNode;
 }
 
 interface TitleCrumbsProps {
@@ -47,7 +49,11 @@ export default function TitleCrumbs({ crumbs, trailing }: TitleCrumbsProps) {
                 /
               </Text>
             )}
-            {crumb.truncate ? (
+            {crumb.control !== undefined ? (
+              <Section width="auto" height="fit" shrink>
+                {crumb.control}
+              </Section>
+            ) : crumb.truncate ? (
               <Section
                 alignItems="stretch"
                 height="fit"

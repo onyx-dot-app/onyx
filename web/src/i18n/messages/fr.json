@@ -11808,6 +11808,11 @@
             "message": "Impossible de copier le lien."
           }
         }
+      },
+      "agentMenu": {
+        "label": "Agent",
+        "newChat": "Nouveau chat avec {agent}",
+        "stop": "Ne plus utiliser {agent}"
       }
     },
     "banners": {
@@ -11989,6 +11994,9 @@
         },
         "manageSkills": {
           "label": "Gérer les compétences"
+        },
+        "agentsGroup": {
+          "label": "Agents"
         }
       },
       "microphoneButton": {
@@ -14135,6 +14143,11 @@
       "questionName": "Une question",
       "previous": "Demande précédente ({position} sur {count})",
       "next": "Demande suivante ({position} sur {count})"
+    },
+    "agentHandoff": {
+      "noAccess": "Vous ne pouvez pas utiliser cet agent. Choisissez Ne plus utiliser dans le menu de l’agent du titre du chat, ou demandez à son propriétaire de le partager avec vous.",
+      "projectChat": "Un chat de projet ne peut pas envoyer de message à un agent.",
+      "oneAgent": "Un message ne peut nommer qu’un seul agent."
     }
   },
   "common": {

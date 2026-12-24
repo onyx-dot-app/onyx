@@ -18,6 +18,7 @@ import {
   type PickerSections,
 } from "@/lib/skills/picker";
 import { integrationLogo } from "@/sections/integrations/integrationLogo";
+import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import { SvgSettings } from "@opal/icons";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 
@@ -55,6 +56,10 @@ function EntryPickerPopover({
   const t = useTranslations("chat.input");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  // A pick clears the entries at once; the closing popover keeps its rows,
+  // so it does not shrink to an empty bar as it fades out.
+  const [shownSections, setShownSections] = useState(sections);
+  if (open && shownSections !== sections) setShownSections(sections);
 
   const flatEntries = useMemo(() => flattenSections(sections), [sections]);
 
@@ -185,7 +190,7 @@ function EntryPickerPopover({
           }
         >
           {buildMenuChildren({
-            sections,
+            sections: open ? sections : shownSections,
             selectedIndex,
             onSelect,
             onHover: setSelectedIndex,
@@ -193,6 +198,7 @@ function EntryPickerPopover({
             groupLabels: {
               skills: t("entryPickerPopover.skillsGroup.label"),
               integrations: t("entryPickerPopover.integrationsGroup.label"),
+              agents: t("entryPickerPopover.agentsGroup.label"),
             },
           })}
         </Popover.Menu>
@@ -209,7 +215,7 @@ interface BuildMenuChildrenArgs {
   onHover: (idx: number) => void;
   trigger: string;
   /** Translated copy: this helper is not a component, so it cannot call `t`. */
-  groupLabels: { skills: string; integrations: string };
+  groupLabels: { skills: string; integrations: string; agents: string };
 }
 
 function buildMenuChildren({
@@ -229,6 +235,11 @@ function buildMenuChildren({
       label: groupLabels.integrations,
       entries: sections.integrations,
     },
+    {
+      key: "agents",
+      label: groupLabels.agents,
+      entries: sections.agents ?? [],
+    },
   ];
 
   const children: ReactNode[] = [];
@@ -241,11 +252,12 @@ function buildMenuChildren({
       <SectionHeader key={`${group.key}-header`} label={group.label} />
     );
     for (const entry of group.entries) {
+      const rowIndex = idx;
       const rowProps = {
-        selected: idx === selectedIndex,
-        onHover: () => onHover(idx),
+        selected: rowIndex === selectedIndex,
+        onHover: () => onHover(rowIndex),
         onPick: () => onSelect(entry),
-        rowIndex: idx,
+        rowIndex,
       };
       children.push(
         entry.kind === "skill" ? (
@@ -256,6 +268,15 @@ function buildMenuChildren({
             description={entry.description}
             source={entry.source ?? null}
             testId={`skill-picker-row-${entry.name}`}
+          />
+        ) : entry.kind === "agent" ? (
+          <EntryRow
+            key={pickerEntryKey(entry)}
+            {...rowProps}
+            icon={({ size }) => <AgentAvatar agent={entry.agent} size={size} />}
+            title={entry.agent.name}
+            description={entry.agent.description || null}
+            testId={`agent-picker-row-${entry.agent.id}`}
           />
         ) : (
           <EntryRow

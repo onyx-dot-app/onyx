@@ -1,6 +1,6 @@
 "use client";
 
-import { MinimalAgent } from "@/lib/agents/types";
+import type { AnswerAgent } from "@/lib/agents/types";
 import { buildAgentAvatarUrl } from "@/lib/agents/utils";
 import { SvgOnyxLogo } from "@opal/logos";
 import { useSettings } from "@/lib/settings/hooks";
@@ -10,7 +10,7 @@ import Image from "next/image";
 import { useTranslations } from "next-intl";
 
 export interface AgentAvatarProps {
-  agent: MinimalAgent;
+  agent: AnswerAgent;
   size?: number;
 }
 
