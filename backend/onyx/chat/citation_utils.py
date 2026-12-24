@@ -23,6 +23,12 @@ CITEABLE_TOOLS_NAMES = (
 )
 
 
+# Keep recognition and renumbering on the same citation grammar.
+_CITATION_PATTERN = re.compile(
+    r"([\[【［]{2}(\d+)[\]】］]{2})|([\[【［]([\d]+(?: *, *\d+)*)[\]】］])"
+)
+
+
 def message_citation_sources(message: Message) -> CitationMapping:
     """Read citation numbers shared by chat answers, tool results, and research reports."""
     metadata = message.metadata
@@ -89,13 +95,10 @@ def extract_citation_order_from_text(text: str) -> list[int]:
     Returns:
         List of citation numbers in order of first appearance (no duplicates)
     """
-    citation_pattern = re.compile(
-        r"([\[【［]{2}(\d+)[\]】］]{2})|([\[【［]([\d]+(?: *, *\d+)*)[\]】］])"
-    )
     seen: set[int] = set()
     order: list[int] = []
 
-    for match in citation_pattern.finditer(text):
+    for match in _CITATION_PATTERN.finditer(text):
         if match.group(2):
             nums_str = match.group(2)
         elif match.group(4):
@@ -178,12 +181,6 @@ def collapse_citations(
                 additional_mappings[next_citation_num] = search_doc
                 next_citation_num += 1
 
-    # Pattern to match citations like [25], [1, 2, 3], [[25]], etc.
-    # Also matches unicode bracket variants: 【】, ［］
-    citation_pattern = re.compile(
-        r"([\[【［]{2}\d+[\]】］]{2})|([\[【［]\d+(?:, ?\d+)*[\]】］])"
-    )
-
     def replace_citation(match: re.Match) -> str:
         """Replace citation numbers in a match with their new collapsed values."""
         citation_str = match.group()
@@ -197,8 +194,10 @@ def collapse_citations(
             close_bracket = citation_str[-1]
             content = citation_str[1:-1]
 
+        parts = content.split(",")
         new_nums = []
-        for num_str in content.split(","):
+        has_mapping = False
+        for num_str in parts:
             num_str = num_str.strip()
             if not num_str:
                 continue
@@ -207,16 +206,23 @@ def collapse_citations(
                 # Only replace if we have a mapping for this number
                 if num in old_to_new:
                     new_nums.append(str(old_to_new[num]))
+                    has_mapping = True
                 else:
                     # Keep original if not in our mapping
                     new_nums.append(num_str)
             except ValueError:
                 new_nums.append(num_str)
 
+        # Preserve newly recognized spacing when no number can be remapped,
+        # while keeping the normalization of groups the old pattern matched.
+        if not has_mapping and any(
+            part.endswith(" ") or part.startswith("  ") for part in parts
+        ):
+            return citation_str
         new_content = ", ".join(new_nums)
         return f"{open_bracket}{new_content}{close_bracket}"
 
-    updated_text = citation_pattern.sub(replace_citation, answer_text)
+    updated_text = _CITATION_PATTERN.sub(replace_citation, answer_text)
 
     combined_mapping: CitationMapping = dict(existing_citation_mapping)
     combined_mapping.update(additional_mappings)
