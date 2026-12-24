@@ -137,6 +137,67 @@ class TestRun:
         assert resp.details.end_char == start + len(expected)
         assert resp.details.preview_start == expected
 
+    @pytest.mark.parametrize(
+        (
+            "content",
+            "requested_start",
+            "expected_start",
+            "expected_end",
+            "expected_preview",
+            "has_more",
+        ),
+        [
+            ("abcde", 100, 5, 5, "", False),
+            ("", 15, 0, 0, "", False),
+            ("abcde", 5, 5, 5, "", False),
+            ("", 0, 0, 0, "", False),
+            ("abcde", 4, 4, 5, "e", False),
+            ("abcde", 1, 1, 3, "bc", True),
+        ],
+    )
+    @patch.object(FileReaderTool, "_load_file")
+    def test_read_range_stays_within_the_file(
+        self,
+        mock_load_user_file: MagicMock,
+        content: str,
+        requested_start: int,
+        expected_start: int,
+        expected_end: int,
+        expected_preview: str,
+        has_more: bool,
+    ) -> None:
+        uid = uuid4()
+        mock_load_user_file.return_value = _text_file(content)
+        tool = _make_tool(user_file_ids=[uid])
+
+        resp = tool.run(
+            invocation=ToolInvocation(
+                call_id="test",
+                arguments={
+                    "file_id": str(uid),
+                    "start_char": requested_start,
+                    "num_chars": 2,
+                },
+                cancellation=CancellationSignal(),
+                update=lambda _progress: None,
+            ),
+            context=ToolContext(),
+        )
+
+        assert isinstance(resp, ToolResult)
+        assert isinstance(resp.details, FileReadResult)
+        assert resp.details.start_char == expected_start
+        assert resp.details.end_char == expected_end
+        assert resp.details.total_chars == len(content)
+        assert resp.details.preview_start == expected_preview
+        assert resp.details.preview_end == ""
+        assert (
+            f"Characters {expected_start}-{expected_end} of {len(content)}" in resp.text
+        )
+        assert (
+            f"use start_char={expected_end} to continue reading" in resp.text
+        ) == has_more
+
     @patch.object(FileReaderTool, "_load_file")
     def test_clamps_num_chars_to_max(
         self,
