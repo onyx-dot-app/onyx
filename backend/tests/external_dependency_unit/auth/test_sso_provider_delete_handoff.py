@@ -19,8 +19,11 @@ import onyx.auth.users as users_module
 from onyx.auth.users import UserManager
 from onyx.db.engine.async_sql_engine import get_async_session_context_manager
 from onyx.db.enums import SignInMethodKind, SSOProviderType
-from onyx.db.models import OAuthAccount, SSOProvider, User
-from onyx.db.sign_in_methods import record_sign_in_method__no_commit
+from onyx.db.models import OAuthAccount, SSOProvider, User, UserSignInMethod
+from onyx.db.sign_in_methods import (
+    delete_sso_sign_in_method__no_commit,
+    record_sign_in_method__no_commit,
+)
 from onyx.db.sso_provider import (
     PasswordSignIn,
     admin_has_enabled_provider_link,
@@ -85,6 +88,7 @@ def _attach_link(db_session: Session, user: User, oauth_name: str) -> None:
         SignInMethodKind.SSO,
         sso_provider_id=provider_id,
         legacy_oauth_name=oauth_name if provider_id is None else None,
+        oauth_name=oauth_name,
     )
     db_session.commit()
 
@@ -476,3 +480,33 @@ def test_saml_sign_in_counts_as_a_way_in(db_session: Session) -> None:
         assert admin_has_enabled_provider_link(db_session, [admin.id]) is False
     finally:
         _cleanup(db_session, [admin], [name])
+
+
+def test_a_removed_sign_in_method_takes_its_link(db_session: Session) -> None:
+    """The method row is the statement that the user signs in through the
+    provider. The oauth_account row points at it and goes with it."""
+    provider = _create_provider(db_session, "method-owns-link-idp")
+    other = _create_provider(db_session, "method-owns-link-other-idp")
+    name, other_name = provider.name, other.name
+    user: User = create_test_user(db_session, "method_owns_link")
+    try:
+        _attach_link(db_session, user, name)
+        _attach_link(db_session, user, other_name)
+        method_id = db_session.scalar(
+            select(UserSignInMethod.id).where(
+                UserSignInMethod.user_id == user.id,
+                UserSignInMethod.sso_provider_id == provider.id,
+            )
+        )
+        assert method_id is not None
+
+        delete_sso_sign_in_method__no_commit(db_session, user.id, method_id, name)
+        db_session.commit()
+
+        assert _link_names(db_session, user) == [other_name]
+
+        # A provider delete removes its method rows, and they remove the links.
+        _delete_provider(db_session, other.id)
+        assert _link_names(db_session, user) == []
+    finally:
+        _cleanup(db_session, [user], [name, other_name])

@@ -1722,6 +1722,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 sso_provider_id=sso_provider_id,
                 # A login from environment credentials has no provider row.
                 legacy_oauth_name=oauth_name if sso_provider_id is None else None,
+                oauth_name=oauth_name,
             )
 
             self._login = _AuthenticatedLogin(user, tenant_id, (oauth_name, account_id))
