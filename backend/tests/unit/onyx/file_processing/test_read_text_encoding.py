@@ -106,3 +106,54 @@ def test_read_text_preserves_truncated_initial_unit_error_handling(
     )
     with pytest.raises(UnicodeDecodeError):
         read_text_file(BytesIO(data), encoding=encoding, errors="strict")
+
+
+def test_read_text_preserves_cr_only_iterator_metadata_boundary() -> None:
+    stream = StringIO('#ONYX_METADATA={"title":"example"}\rHello\rworld', newline="")
+    assert read_text_file(stream, ignore_onyx_metadata=False) == (
+        "Hello\rworld",
+        {"title": "example"},
+    )
+
+
+def test_read_text_does_not_extract_metadata_from_later_cr_only_line() -> None:
+    text = 'Hello\r#ONYX_METADATA={"title":"example"}\rworld'
+    stream = StringIO(text, newline="")
+    assert read_text_file(stream, ignore_onyx_metadata=False) == (text, {})
+
+
+def test_read_text_accepts_valid_codec_with_strict_only_error_handling() -> None:
+    assert read_text_file(BytesIO(b"xn--bcher-kva"), encoding="idna") == ("bücher", {})
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-32"])
+@pytest.mark.parametrize("errors", ["replace", "ignore", "strict"])
+def test_read_text_preserves_truncated_trailing_unit_error_handling(
+    encoding: str, errors: str
+) -> None:
+    data = "Hello 😀\nWorld\n".encode(encoding) + b"\x01"
+    stream = BytesIO(data)
+    if errors == "strict":
+        with pytest.raises(UnicodeDecodeError):
+            read_text_file(stream, encoding=encoding, errors=errors)
+    else:
+        assert read_text_file(stream, encoding=encoding, errors=errors) == (
+            data.decode(encoding, errors=errors),
+            {},
+        )
+    assert not stream.closed
+    assert stream.tell() == len(data)
+
+
+@pytest.mark.parametrize(
+    ("encoding", "data"),
+    [("utf-16-le", b"\x0a\xd8A\x00"), ("utf-32-le", b"\x0a\x00\x11\x00A\x00\x00\x00")],
+)
+@pytest.mark.parametrize("errors", ["replace", "ignore"])
+def test_read_text_recovers_decoder_state_after_split_invalid_unit(
+    encoding: str, data: bytes, errors: str
+) -> None:
+    assert read_text_file(BytesIO(data), encoding=encoding, errors=errors) == (
+        data.decode(encoding, errors=errors),
+        {},
+    )

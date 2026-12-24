@@ -220,12 +220,33 @@ def read_text_file(
     """
     For plain text files. Optionally extracts Onyx metadata from the first line.
     """
+
+    def decode_line(
+        decoder: codecs.IncrementalDecoder, data: bytes, final: bool = False
+    ) -> str:
+        # Some codecs accept only strict decoding, even for valid input. Retry
+        # malformed input from its original state with the requested handler.
+        if errors == "strict":
+            return decoder.decode(data, final=final)
+        state = decoder.getstate()
+        try:
+            return decoder.decode(data, final=final)
+        except UnicodeDecodeError:
+            decoder.setstate(state)
+            decoder.errors = errors
+            try:
+                return decoder.decode(data, final=final)
+            finally:
+                decoder.errors = "strict"
+
     metadata = {}
     file_content_raw = ""
     decoder: codecs.IncrementalDecoder | None = None
     prefix = b""
-    for line in file:
+    binary_stream = False
+    for ind, line in enumerate(file):
         if isinstance(line, bytes):
+            binary_stream = True
             # A byte-level newline can split a UTF-16/32 code unit. Keep
             # decoding state (including the BOM) across raw lines.
             if decoder is None:
@@ -245,18 +266,27 @@ def read_text_file(
                     # BOM-less UTF-16/32 in native byte order.
                     if not line.startswith(boms):
                         codec += "-le" if sys.byteorder == "little" else "-be"
-                decoder = codecs.getincrementaldecoder(codec)(errors=errors)
-            line = decoder.decode(line)
+                decoder = codecs.getincrementaldecoder(codec)(errors="strict")
+            line = decode_line(decoder, line)
+        elif ind == 0 and not ignore_onyx_metadata:
+            # A text stream has already determined its own line boundaries.
+            potential_meta = _extract_onyx_metadata(line)
+            if potential_meta is not None:
+                metadata = potential_meta
+                continue
         file_content_raw += line
 
     if decoder is not None:
-        file_content_raw += decoder.decode(b"", final=True)
+        file_content_raw += decode_line(decoder, b"", final=True)
     elif prefix:
         # Preserve the configured error handling for a truncated first unit.
-        file_content_raw += prefix.decode(encoding, errors=errors)
+        try:
+            file_content_raw += prefix.decode(encoding)
+        except UnicodeDecodeError:
+            file_content_raw += prefix.decode(encoding, errors=errors)
 
-    # Locate the first line after decoding, not after a raw-byte newline.
-    if not ignore_onyx_metadata:
+    # Locate the first binary line after decoding, not after a raw-byte newline.
+    if binary_stream and not ignore_onyx_metadata:
         end = file_content_raw.find("\n") + 1
         first_line = file_content_raw[:end] if end else file_content_raw
         potential_meta = _extract_onyx_metadata(first_line)
