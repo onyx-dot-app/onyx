@@ -2727,7 +2727,14 @@ def test_a_hooks_ask_waits_for_the_user_in_the_auto_mode(
         side_effect=AssertionError("the model decided"),
     ):
         result = _store(chat, [tool]).request_approval(
-            MagicMock(spec=Run, id=str(chat.response_id)), call, None, tool
+            MagicMock(
+                spec=Run,
+                id=str(chat.response_id),
+                agent_id=str(chat.chat_session_id),
+            ),
+            call,
+            None,
+            tool,
         )
     assert isinstance(result, PendingToolInput)
     [row] = chat.rows(db_session)
