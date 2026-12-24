@@ -119,7 +119,9 @@ with no chat tag these are the integrations that are on for the user
 caches the integration ids of each user for 30 seconds, and the evaluator and
 the resolver share it. A request whose session tag is a chat of the owner
 reads, on each request and with no cache, the integrations of that chat
-(`integrations/policy.py:chat_session_integrations`): the agent links, or,
+(`integrations/policy.py:chat_session_integrations`): the links of the
+agent of the chat's latest response (`db/chat.py:get_responding_agent_id`,
+[[core-chat-loop#turn-agent]]), or,
 in the chat of a scheduled run, the task's current links, also after the run
 ends, narrowed by the chat's saved tool options (`apply_tool_options`),
 Required ones kept. These can include a linked integration that the user
@@ -161,7 +163,7 @@ action. The gate maps Allow, Ask and Blocked, and the run value Auto (an Ask
 in a chat in the Auto approval mode), to the `ActionPolicy` values that
 approval rows store (`sandbox_proxy/addons/gate.py:resolve_gate_policies`);
 Auto is stored as Ask, and `MatchedAction.auto` marks it. A
-request from a chat VM takes the policies of the agent of that chat
+request from a chat VM takes the policies of the agent of that chat's latest response
 (`integrations/policy.py:resolve_chat_action_policies`, by the
 `MatchedAction.action_id` that the kind's matcher sets from the stored,
 available action of each matched key; a request with no stored action takes

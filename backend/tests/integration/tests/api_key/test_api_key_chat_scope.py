@@ -12,13 +12,16 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy import select
 
+from onyx.chat.mention_models import AgentMention
 from onyx.configs.chat_configs import CODE_MODE_ENABLED
-from onyx.configs.constants import DocumentSource
+from onyx.configs.constants import DocumentSource, MessageType
 from onyx.context.search.models import BaseFilters
 from onyx.db.chat_search import users_with_recent_chats
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.memory import write_memory_file
+from onyx.db.models import ChatMessage
 from onyx.llm.override_models import LLMOverride
 from onyx.server.api_key.models import APIKeyArgs
 from onyx.server.query_and_chat.models import (
@@ -193,6 +196,56 @@ def test_restriction_applies_to_sessions_made_before_it(
     )
     assert refused.error is not None
     assert "cannot use agent" in refused.error.error
+
+
+def test_restriction_applies_to_the_saved_agent_of_a_regenerated_question(
+    reset: None,  # noqa: ARG001
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+) -> None:
+    """A regeneration takes the agent that its saved question named, which
+    the key's agent list checks too."""
+    mock_llm.conversation("chat", Reply(text="hi", required=False))
+    allowed = _agent(admin_user)
+    other = _agent(admin_user)
+    api_key = APIKeyManager.create(user_performing_action=admin_user, group_ids=[])
+    session_id = _session_id(api_key, allowed.id)
+    answered = _send(
+        api_key,
+        SendMessageRequest(
+            message="hello",
+            chat_session_id=session_id,
+            mentions=[AgentMention(persona_id=other.id)],
+        ),
+    )
+    assert answered.error is None
+    with get_session_with_current_tenant() as db_session:
+        question_id = db_session.scalars(
+            select(ChatMessage.id).where(
+                ChatMessage.chat_session_id == session_id,
+                ChatMessage.message_type == MessageType.USER,
+            )
+        ).one()
+
+    APIKeyManager.update(
+        api_key,
+        admin_user,
+        APIKeyArgs(
+            name=api_key.api_key_name,
+            restrict_personas=True,
+            allowed_persona_ids=[allowed.id],
+        ),
+    )
+
+    # The regeneration names no agent, as after the user drops the chip.
+    refused = _send(
+        api_key,
+        SendMessageRequest(
+            message="hello", chat_session_id=session_id, parent_message_id=question_id
+        ),
+    )
+    assert refused.error is not None
+    assert f"cannot use agent {other.id}" in refused.error.error
 
 
 def test_restricted_key_cannot_chat_in_a_project(

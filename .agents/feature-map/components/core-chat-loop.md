@@ -26,7 +26,9 @@
   response to target yet; it stays an untargeted `send`, and the turn's
   response reservation (`db/chat.py:reserve_chat_response_ids`) takes it. Any
   other `send` that its response no longer reads, including one to an idle
-  session, is stored as `queue` and never refused. `queue` starts a
+  session, is stored as `queue` and never refused. A `send` with an agent
+  mention is stored as `queue` too, because a running response keeps its
+  agent (`[[#turn-agent]]`). `queue` starts a
   new turn after normal completion or the step limit. `interrupt` requests Stop,
   then starts a new turn after execution and saves drain. Stop and failure
   leave ordinary queued text pending. The main-chat frontend uses this API; Craft has a
@@ -454,6 +456,28 @@ termination grace period is much shorter, so it ends running turns first
     Image generation does not remove tools, even when the image call fails.
     The default cap is 100 cycles, including the final answer cycle. The
     extra step can make it 101.
+17. `turn-agent` **The agent belongs to the turn, not the session.**
+    `prepare_chat_turn` picks the question's agent mention (`AgentMention`),
+    a regenerated question's saved one, or for a turn that continues a
+    response, that response's `chat_message.persona_id`; else
+    `ChatSession.persona_id`. That agent feeds the prompt, model, tools,
+    search and files. `require_handoff_access` refuses another agent, for an
+    existing chat before the send and pending routes write or stream: `AGENT_ACCESS_DENIED` (403),
+    `AGENT_IN_PROJECT_CHAT` (400); `mentioned_agent_id` refuses two with
+    `MULTIPLE_AGENT_MENTIONS` (422). There is no "current agent": the client
+    sends the mention on each message. Work that outlives the turn keeps its
+    agent: a subagent's `ChatSession.persona_id` is the root response's agent
+    (`db/chat_response.py`), approval re-checks read the agent of the waiting
+    response (`db/chat.py:get_responding_agent_id`), and a parked run or an
+    idle child's work starts only in a host of its agent
+    (`ParkedRun.persona_id`, `AgentInboxWork.persona_id`, the `host_persona_id`
+    of `prepare_chat_turn`). The chat's saved tool choices
+    (`ChatSession.tool_options`) belong to the chat's agent: a turn that the
+    server starts for another agent keeps all of its own tools, while a
+    parked run keeps its checkpoint's options. Approval rechecks follow the
+    same rule (`integrations/policy.py:chat_session_integrations`); the
+    chat's approval mode applies to every agent. A restricted API key's agent list also checks a
+    saved agent that a regeneration, resume or results turn takes.
 
 
 ---

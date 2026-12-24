@@ -126,6 +126,7 @@ def open_tool_approval(
                 scope=scope,
                 user_id=user_id,
                 chat_session_id=chat_session_id,
+                response_id=response_id,
             ):
                 return None
             return disabled_result(details.display_name or tool_name)
@@ -197,6 +198,7 @@ def record_auto_approval(
             user_id=user_id,
             chat_session_id=chat_session_id,
             tool_options=tool_options,
+            response_id=response_id,
         )
         if policy is EffectivePolicy.BLOCKED:
             return disabled_result(call.name)
@@ -345,13 +347,14 @@ def current_auto_policy(
     user_id: UUID,
     chat_session_id: UUID,
     tool_options: ToolOptions | None = None,
+    response_id: int | None = None,
 ) -> EffectivePolicy:
     """The action's policy when the Auto Approve Model has answered, because
     an admin can change it while the model decides. Blocked when the
     integration is gone or turned off. No policy covers a built-in action: it
     follows the chat's approval mode, which the user can change while the
     model decides. `tool_options` are the turn's, for a chat that saves
-    none."""
+    none. `response_id` is as for `action_now_blocked`."""
     options = chat_approval_options(
         get_saved_tool_options(db_session, chat_session_id), tool_options
     )
@@ -365,6 +368,7 @@ def current_auto_policy(
         user_id=user_id,
         chat_session_id=chat_session_id,
         tool_options=options,
+        response_id=response_id,
     )
     if policies is None:
         return EffectivePolicy.BLOCKED
@@ -377,10 +381,12 @@ def action_now_blocked(
     scope: ToolApprovalScope | None,
     user_id: UUID,
     chat_session_id: UUID,
+    response_id: int | None,
 ) -> bool:
-    """True when the current policies block the action for the chat's agent,
-    or its action or integration is gone (``scope`` None) or turned off. No
-    policy covers a built-in action."""
+    """True when the current policies block the action for the agent of the
+    chat's response `response_id` (None: its latest response), or its action
+    or integration is gone (``scope`` None) or turned off. No policy covers a
+    built-in action."""
     if scope is None:
         return True
     if scope.builtin_action is not None:
@@ -392,6 +398,7 @@ def action_now_blocked(
         action_ids=action_ids,
         user_id=user_id,
         chat_session_id=chat_session_id,
+        response_id=response_id,
     )
     return (
         recheck_approval(policies, action_ids, asked=action_ids)

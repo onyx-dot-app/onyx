@@ -35,6 +35,7 @@ from onyx.chat.chat_processing_checker import ChatTurnAdmission
 from onyx.chat.mention_models import (
     Mentions,
     PickedSkillMessage,
+    RecordedAgentMention,
     RecordedIntegrationMention,
     RecordedMention,
     RecordedSkillMention,
@@ -240,6 +241,8 @@ def mention_messages(
         raise ValueError("Each picked skill needs its saved skill message")
     messages: list[UserMessage] = []
     for mention in mentions:
+        if isinstance(mention, RecordedAgentMention):
+            continue
         if isinstance(mention, RecordedIntegrationMention):
             messages.append(_integration_message(message_id, mention))
             continue
@@ -629,6 +632,8 @@ class AgentInboxWork(BaseModel):
     parent_run_id: str
     parent_message_id: str
     parent_tool_call_id: str
+    # The agent of the child's conversation, which a host must have.
+    persona_id: int | None = None
 
 
 class ParkedRun(BaseModel):
@@ -641,6 +646,8 @@ class ParkedRun(BaseModel):
     model_configuration_id: int | None = None
     temperature: float | None = None
     tool_options: ToolOptions | None = None
+    # The agent of the run's conversation: a host builds this agent's tools.
+    persona_id: int | None = None
 
     def matches_host_settings(
         self,
@@ -648,11 +655,13 @@ class ParkedRun(BaseModel):
         model_configuration_id: int | None,
         temperature: float | None,
         tool_options: ToolOptions | None,
+        persona_id: int | None,
     ) -> bool:
         return (
             self.model_configuration_id == model_configuration_id
             and self.temperature == temperature
             and self.tool_options == tool_options
+            and self.persona_id == persona_id
         )
 
     @property

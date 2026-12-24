@@ -36,7 +36,7 @@ from pydantic import BaseModel, InstanceOf
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import DEFAULT_PERSONA_ID
-from onyx.db.chat import get_chat_session_for_user
+from onyx.db.chat import get_chat_session_for_user, get_responding_agent_id
 from onyx.db.enums import (
     IntegrationActionPolicyValue,
     IntegrationAuthMode,
@@ -524,32 +524,39 @@ def chat_session_integrations(
     user_id: UUID,
     chat_session_id: UUID,
     tool_options: ToolOptions | None = None,
+    response_id: int | None = None,
 ) -> dict[int, AgentIntegration] | None:
-    """``chat_integrations`` of the agent of the chat, narrowed by the chat's
-    saved tool options as its tools are, or by `tool_options` for a turn that
-    saves none (usage-only incognito). None when the chat is not a chat of
-    the user that is not deleted. Empty when the user can no longer use the
-    custom agent of the chat."""
+    """``chat_integrations`` of the agent that wrote the chat's response
+    `response_id`, or its latest response when None (a request from the
+    chat's VM), narrowed by the chat's saved tool options as its tools are,
+    or by `tool_options` for a turn that saves none (usage-only incognito).
+    The saved integration choices are the chat agent's, so another agent
+    keeps all of its integrations (`prepare_chat_turn` does the same); the
+    chat's approval mode applies to every agent. None when the chat is not a
+    chat of the user that is not deleted. Empty when the user can no longer
+    use that custom agent."""
     chat_session = get_chat_session_for_user(db_session, chat_session_id, user_id)
     if chat_session is None:
         return None
-    if chat_session.persona_id is None:
+    agent_id = get_responding_agent_id(db_session, chat_session, response_id)
+    if agent_id is None:
         return {}
-    if chat_session.persona_id != DEFAULT_PERSONA_ID and not user_can_access_persona(
-        db_session, chat_session.persona_id, chat_session.user
+    if agent_id != DEFAULT_PERSONA_ID and not user_can_access_persona(
+        db_session, agent_id, chat_session.user
     ):
         return {}
     options = tool_options if tool_options is not None else chat_session.tool_options
+    narrows = tool_options is not None or agent_id == chat_session.persona_id
     return with_chat_auto(
         apply_tool_options(
             chat_integrations(
                 db_session,
                 user_id,
-                chat_session.persona_id,
-                list_persona_link_settings(db_session, chat_session.persona_id),
+                agent_id,
+                list_persona_link_settings(db_session, agent_id),
                 chat_session_id,
             ),
-            options.allowed_integrations() if options is not None else None,
+            options.allowed_integrations() if options is not None and narrows else None,
             keep_required=True,
         ),
         options.chat_auto() if options is not None else False,
@@ -564,15 +571,18 @@ def resolve_chat_action_policies(
     user_id: UUID,
     chat_session_id: UUID,
     tool_options: ToolOptions | None = None,
+    response_id: int | None = None,
 ) -> dict[int | None, EffectivePolicy]:
-    """The current policy of each action for the agent of a chat, before the
-    chat grants and with no run mode: an Ask stays Ask. The approval check
-    uses it to see that an action is not Blocked now, and the sandbox proxy
-    uses it for a request from the VM of the chat. It reads the integrations
-    that chat tool construction reads, so an integration the user cannot use
-    on the agent is Blocked."""
+    """The current policy of each action for the agent of a chat's response
+    (`chat_session_integrations`), before the chat grants and with no run
+    mode: an Ask stays Ask. The approval check uses it to see that an action
+    is not Blocked now, and the sandbox proxy uses it for a request from the
+    VM of the chat. It reads the integrations that chat tool construction
+    reads, so an integration the user cannot use on the agent is Blocked."""
     held = (
-        chat_session_integrations(db_session, user_id, chat_session_id, tool_options)
+        chat_session_integrations(
+            db_session, user_id, chat_session_id, tool_options, response_id
+        )
         or {}
     ).get(integration.id)
     return resolve_action_policies(
@@ -596,6 +606,7 @@ def current_chat_action_policies(
     user_id: UUID,
     chat_session_id: UUID,
     tool_options: ToolOptions | None = None,
+    response_id: int | None = None,
 ) -> dict[int | None, EffectivePolicy] | None:
     """`resolve_chat_action_policies` for a decision on a waiting request, or
     None when the integration is gone (a deleted one leaves the request
@@ -614,6 +625,7 @@ def current_chat_action_policies(
         user_id=user_id,
         chat_session_id=chat_session_id,
         tool_options=tool_options,
+        response_id=response_id,
     )
 
 

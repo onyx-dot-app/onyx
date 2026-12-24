@@ -4,7 +4,7 @@ The request names what the user picked; the accepted message records each pick
 at the version the user ran, and keeps the `<skill>` message it gave the model
 apart from the record. Each kind is one member of the union on `type`: a
 skill, or an integration, whose `<integration>` message is built from its
-record each time history loads.
+record each time history loads. An agent mention names the agent that answers.
 
 These models are used by requests, chat logic and DB columns, so they live in
 a separate file to avoid circular imports.
@@ -16,6 +16,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from onyx.db.enums import IntegrationKind
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.skills.naming import SkillAddressName
 
 MAX_MENTIONS_PER_MESSAGE: Final = 20
@@ -72,6 +74,21 @@ class RecordedIntegrationMention(BaseModel):
     server_names: list[str] = []
 
 
+class AgentMention(BaseModel):
+    """The agent that answers a message's turn. Extra fields are ignored, so a
+    resend can pass back a recorded mention."""
+
+    model_config = ConfigDict(frozen=True)
+
+    type: Literal["agent"] = "agent"
+    persona_id: int
+    name: str | None = None
+
+
+class RecordedAgentMention(AgentMention):
+    name: str
+
+
 class PickedSkillMessage(BaseModel):
     """The `<skill>` message that a pick of a skill gave the model: the
     SKILL.md at the skill's version and path, cut to the prompt limit. A
@@ -86,11 +103,21 @@ class PickedSkillMessage(BaseModel):
     token_count: int
 
 
-Mention = Annotated[SkillMention | IntegrationMention, Field(discriminator="type")]
+Mention = Annotated[
+    SkillMention | IntegrationMention | AgentMention, Field(discriminator="type")
+]
 Mentions = Annotated[list[Mention], Field(max_length=MAX_MENTIONS_PER_MESSAGE)]
 RecordedMention = Annotated[
-    RecordedSkillMention | RecordedIntegrationMention, Field(discriminator="type")
+    RecordedSkillMention | RecordedIntegrationMention | RecordedAgentMention,
+    Field(discriminator="type"),
 ]
+
+
+def mentioned_agent_id(mentions: list[Mention] | list[RecordedMention]) -> int | None:
+    agent_ids = [m.persona_id for m in mentions if isinstance(m, AgentMention)]
+    if len(agent_ids) > 1:
+        raise OnyxError(OnyxErrorCode.MULTIPLE_AGENT_MENTIONS, "Name one agent at most")
+    return agent_ids[0] if agent_ids else None
 
 
 class AcceptedPicks(BaseModel):

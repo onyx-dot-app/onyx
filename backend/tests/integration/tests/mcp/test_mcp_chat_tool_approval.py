@@ -15,6 +15,7 @@ from sqlalchemy import select
 
 from onyx.agents.models import RunStatus
 from onyx.cache.factory import get_cache_backend
+from onyx.chat.mention_models import AgentMention
 from onyx.chat.models import ChatFullResponse, ResponseCheckpoint
 from onyx.chat.process_message import run_chat_turn
 from onyx.chat.run_store import RESUME_UPDATED_MESSAGE, ownerless_response_ids
@@ -2557,3 +2558,165 @@ def test_the_decisions_mcp_headers_reach_the_continued_call(
     assert len(streams) == 2
     tool_result = mock_llm.requests_in("chat")[-1].tool_result(CALL_ID)
     assert tool_result is not None and "x-approval-test=from-decision" in tool_result
+
+
+HandoffChat = tuple[UUID, DATestPersona]
+
+
+@pytest.fixture
+def handoff_chat(
+    connected_mcp_server: ConnectedMCPServer, admin_user: DATestUser
+) -> Generator[HandoffChat, None, None]:
+    """A chat whose agent has no link to the server's integration, and an
+    agent with its hello action. Teardown deletes the chat and both agents."""
+    chat_agent = PersonaManager.create(tool_ids=[], user_performing_action=admin_user)
+    mentioned = PersonaManager.create(tool_ids=[], user_performing_action=admin_user)
+    link_persona(
+        mentioned.id,
+        connected_mcp_server.integration_id,
+        only_actions(connected_mcp_server.integration_id, ["hello"]),
+    )
+    chat = ChatSessionManager.create(
+        persona_id=chat_agent.id, user_performing_action=admin_user
+    )
+    try:
+        yield chat.id, mentioned
+    finally:
+        ChatSessionManager.delete(chat, admin_user)
+        PersonaManager.delete(mentioned, admin_user)
+        PersonaManager.delete(chat_agent, admin_user)
+
+
+@pytest.mark.parametrize("chat_allows_no_integration", [False, True])
+def test_an_approval_uses_the_integrations_of_the_mentioned_agent(
+    connected_mcp_server: ConnectedMCPServer,
+    handoff_chat: HandoffChat,
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+    streaming_api: str,
+    chat_allows_no_integration: bool,
+) -> None:
+    """The approval of a mentioned agent's call checks that agent's
+    integrations, not those of the chat's agent. The chat's saved tool
+    choices are its own agent's, so an allow list without the integration
+    does not refuse the mentioned agent's call."""
+    chat_session_id, mentioned = handoff_chat
+    if chat_allows_no_integration:
+        client.patch(
+            f"{API_SERVER_URL}/chat/chat-session/{chat_session_id}/tool-options",
+            json={"allowed": []},
+            headers=admin_user.headers,
+            cookies=admin_user.cookies,
+        ).raise_for_status()
+    nonce = uuid4().hex
+    hello = _hello(connected_mcp_server, CALL_ID, "team")
+    mock_llm.conversation(
+        nonce,
+        Reply(tool_calls=[hello], conditions=RequestConditions(offers=[hello.name])),
+        Reply(text="Done.", conditions=RequestConditions(has_results_for=[CALL_ID])),
+        conditions=RequestConditions(prompt_contains=[nonce]),
+    )
+    decisions: list[dict[str, str]] = []
+
+    def on_request(
+        _packet: Packet, request: ToolApprovalRequest
+    ) -> httpx2.Response | None:
+        decided = _decide(admin_user, request.approval_id, "approve_once")
+        decided.raise_for_status()
+        decisions.append(decided.json())
+        return decided
+
+    _converse(
+        streaming_api,
+        admin_user,
+        _request(chat_session_id, f"Say hello. {nonce}").model_copy(
+            update={"mentions": [AgentMention(persona_id=mentioned.id)]}
+        ),
+        on_request,
+    )
+
+    assert [
+        (decision["decision"], decision["decided_via"]) for decision in decisions
+    ] == [("APPROVED", "USER")]
+    tool_result = mock_llm.requests_in(nonce)[-1].tool_result(CALL_ID)
+    assert tool_result is not None and "Hello, team!" in tool_result
+
+
+def test_a_mentioned_agents_parked_subagent_resumes_with_that_agents_tools(
+    connected_mcp_server: ConnectedMCPServer,
+    handoff_chat: HandoffChat,
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+) -> None:
+    """A subagent of a mentioned agent parks on an approval. A later turn of
+    the chat's agent does not take over its run: the approval checks the
+    mentioned agent's integrations, and the run resumes with that agent's
+    tools."""
+    chat_session_id, mentioned = handoff_chat
+    nonce = uuid4().hex
+    task = f"Greet the team. {uuid4().hex}"
+    hello = _hello(connected_mcp_server, AGENT_CALL_ID, "team")
+    mock_llm.conversation(
+        nonce,
+        Reply(
+            tool_calls=[_spawn("spawn-mailer", "mailer", task)],
+            conditions=RequestConditions(offers=[SPAWN_AGENT_TOOL_NAME]),
+        ),
+        Reply(
+            text="Started the mailer.",
+            conditions=RequestConditions(has_results_for=["spawn-mailer"]),
+        ),
+        Reply(
+            text="The mailer reported.",
+            conditions=RequestConditions(prompt_contains=["Mailer report"]),
+        ),
+        conditions=RequestConditions(prompt_contains=[nonce]),
+    )
+    mock_llm.conversation(
+        task,
+        Reply(tool_calls=[hello], conditions=RequestConditions(offers=[hello.name])),
+        Reply(
+            text="Mailer report.",
+            conditions=RequestConditions(has_results_for=[AGENT_CALL_ID]),
+        ),
+        conditions=RequestConditions(prompt_contains=[task]),
+    )
+    question = f"Another question. {uuid4().hex}"
+    mock_llm.conversation(
+        question,
+        Reply(text="Second answer."),
+        conditions=RequestConditions(prompt_contains=[question]),
+    )
+    started = ChatSessionManager.send_message(
+        chat_session_id,
+        f"Greet them. {nonce}",
+        admin_user,
+        accepts_follow_ups=True,
+        mentions=[AgentMention(persona_id=mentioned.id)],
+    )
+    assert started.error is None and started.full_message == "Started the mailer."
+    approval_id = _waiting_agent_request(admin_user, chat_session_id)
+    # The chat's agent answers the next question.
+    second = ChatSessionManager.send_message(
+        chat_session_id, question, admin_user, accepts_follow_ups=True
+    )
+    assert second.error is None and second.full_message == "Second answer."
+
+    decided = _decide(admin_user, approval_id, "approve_once")
+    decided.raise_for_status()
+    assert (decided.json()["decision"], decided.json()["decided_via"]) == (
+        "APPROVED",
+        "USER",
+    )
+
+    def followed_up() -> bool:
+        status = _status(admin_user, chat_session_id)
+        return (
+            "The mailer reported." in _answers(admin_user, chat_session_id)
+            and not status["is_processing"]
+            and not status["has_active_subagents"]
+        )
+
+    _until(followed_up, "the root answers the agent's result")
+    tool_result = mock_llm.requests_in(task)[-1].tool_result(AGENT_CALL_ID)
+    assert tool_result is not None and "Hello, team!" in tool_result
