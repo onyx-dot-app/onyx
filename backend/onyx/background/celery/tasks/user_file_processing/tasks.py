@@ -356,6 +356,8 @@ def _load_user_file_documents(
     connector.load_credentials({})
     # User files keep their spreadsheet content regardless of the setting.
     connector.skip_spreadsheet_content = False
+    # The worker owns error reporting for a single file; do not silently skip it.
+    connector.fail_on_invalid_embedded_metadata = True
 
     # User files aren't attempt-scoped, so the docfetching staging reapers don't cover them.
     staging_callback, staged_csv_ids = build_tracking_raw_file_callback(
