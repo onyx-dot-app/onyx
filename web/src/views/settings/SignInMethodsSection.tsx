@@ -27,6 +27,7 @@ import { formatDateLog } from "@/lib/dateUtils";
 import { FetchError } from "@/lib/fetcher";
 import { useMySignInMethods } from "@/lib/sign-in-methods/hooks";
 import { removeMySignInMethod } from "@/lib/sign-in-methods/svc";
+import { clearSignedOutState } from "@/lib/users/svc";
 import { useUser } from "@/providers/UserProvider";
 import { SSO_PROVIDER_DETAILS } from "@/lib/sso/utils";
 import ChangePasswordButton from "@/views/settings/ChangePasswordButton";
@@ -96,6 +97,7 @@ export default function SignInMethodsSection() {
     try {
       await removeMySignInMethod(method.id);
       // The server ended this session with the others.
+      await clearSignedOutState();
       navigation.load(loginPath({ autoRedirectToSso: false }));
     } catch (removeError) {
       toast.error(
