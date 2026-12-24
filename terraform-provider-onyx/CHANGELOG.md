@@ -31,10 +31,11 @@ BREAKING CHANGES:
   sets it with a second call that needs organization-wide agent-management permission. Left
   out, it keeps the stored value, and it reads as null on an Onyx version that has no agent
   availability.
-* resource/onyx_agent: `is_listed` is removed, because Onyx removed agent unlisting. Remove
-  `is_listed` from each `onyx_agent` block. To limit who can use an agent, set
-  `is_public = false` with `users` and `groups`. Onyx made each unlisted agent private to its
-  owners.
+* resource/onyx_agent: `is_listed` is removed, because Onyx removed agent unlisting. Onyx made
+  each unlisted agent private to its owners. In each block that set `is_listed = false`,
+  replace it with `is_public = false`: `is_public` defaults to `true`, so a block that only
+  drops `is_listed` makes the agent public on the next apply. To share the agent, add
+  `users` and `groups`.
 
 FEATURES:
 

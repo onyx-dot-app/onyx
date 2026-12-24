@@ -142,10 +142,11 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 					"built-ins instead.",
 			},
 			"is_public": schema.BoolAttribute{
-				Optional:            true,
-				Computed:            true,
-				Default:             booldefault.StaticBool(true),
-				MarkdownDescription: "Whether every user can use the agent. When `false`, only `users` and `groups` can.",
+				Optional: true,
+				Computed: true,
+				Default:  booldefault.StaticBool(true),
+				MarkdownDescription: "Whether every user can use the agent. When `false`, only `users` and `groups` can. " +
+					"Defaults to `true`. An agent that used `is_listed = false` needs `is_public = false` to stay private.",
 			},
 			"installation_policy": schema.StringAttribute{
 				Optional: true,
