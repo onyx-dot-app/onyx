@@ -44,7 +44,11 @@ export default function AgentAvatar({
   return (
     <CustomAgentAvatar
       name={agent.name}
-      src={agent.uploaded_image_id ? buildAgentAvatarUrl(agent.id) : undefined}
+      src={
+        agent.uploaded_image_id
+          ? buildAgentAvatarUrl(agent.id, agent.uploaded_image_id)
+          : undefined
+      }
       iconName={agent.icon_name}
       size={size}
       {...props}

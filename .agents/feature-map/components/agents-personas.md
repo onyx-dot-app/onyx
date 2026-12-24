@@ -23,16 +23,20 @@ adds group shares, group ownership and per-agent usage stats.
   argument_overrides: {action id: {...}}}`. The backend stores `default` as
   the link's `default_policy` and each action as a
   `persona__integration_action` row; a save refuses an action id that is not
-  an action of that integration. For each action the owner
-  picks Use the agent default (no entry), Use the integration setting
-  (`inherit`), Allow, Ask or Blocked, and a "Default for other actions" row
-  covers the actions with no entry. Allow is hidden when the admin value is
-  locked (`web/src/lib/agents/integrations.ts:lockReason`), except a value
-  that is already stored. Auto is not an agent setting: it is the approval
+  an action of that integration. Each integration is a folding card (logo
+  and name header, folded for an integration the agent had when the editor
+  opened) around the shared `IntegrationActionsTable`. For each action the
+  owner presses Allow, Ask or Blocked in the shared `PolicyToggle`, or picks
+  Use the agent default (no entry) or Use the integration setting
+  (`inherit`) in the row's "…" menu. A "Default for New Actions" row (a
+  `PolicyToggle` with Clear for `inherit`) covers the actions with no entry.
+  Allow is disabled when the admin value is locked
+  (`web/src/lib/agents/integrations.ts:lockReason`), except a value that is
+  already stored. The ask hints and the admin link show once per card. Auto is not an agent setting: it is the approval
   mode of a chat ([[mcp-and-custom-tools]] Policy order). Each action shows the value that applies
   (`effectiveSetting`, the backend policy order without the user's grant).
-  An agent gives no access: the agent viewer marks an integration the viewer
-  cannot use. Save
+  An agent gives no access: the agent's page lists the integrations the viewer
+  cannot use under "Not Available to You". Save
   sends each action id as loaded, so a stored
   `{"default": "blocked", "actions": {"<id>": "inherit"}}` stays as it is, and
   `tool_ids` holds only built-in tools.
@@ -82,9 +86,37 @@ adds group shares, group ownership and per-agent usage stats.
   ([[#group-share-needs-manage-agents]]). A new sharee gets a notification
   once. A sharee can leave the share list. The owner can transfer ownership;
   the previous owner stays on as an editor.
-- **Pins.** Each user pins agents to the sidebar in their own order. A new
-  account starts with the agents that an admin featured. Featuring an agent
-  later does not change the pins of existing users.
+- **Users find agents in Customize → Agents** (`/app/customize/agents`); old
+  `/app/agents` URLs redirect. The other Customize pages sit in the signed-in
+  `(personal)` route group; a guest's Customize shows only Agents, and so
+  does a user whose `userResolution` is still `"loading"`
+  (`lib/customize/hooks.ts:useAgentsOnlyCustomize`, read by the Customize
+  tabs, the home link and the rail link, which skips a saved signed-in page),
+  so a guest never follows a link into the signed-in guard.
+  Agents is a fourth Customize catalog tab
+  (`web/src/sections/customize/CustomizeAgentsPage.tsx` on `CustomizeCatalog`),
+  placed by `lib/customize/placement.ts:placeItem` like the other tabs: a pin
+  adds an agent, as Enable adds a skill. Your agents holds the pinned agents
+  and the user's own (an unpinned own one is Not active, reads Not pinned, and
+  has a "+" that pins it; a local example agent cannot be pinned); From your organization holds the other agents with an owner or an
+  owner group; From Onyx those with neither. A featured agent has a badge and
+  leads its section. An
+  agent's page (`web/src/sections/customize/CustomizeAgentPage.tsx`, a
+  `CustomizePanel`) has Chat, the editor gear, Share, the Agent ID and chat link
+  (`/app?agentId=<id>`) with copy buttons, and the avatar before the title.
+  An editor clicks the avatar to open the editor's avatar list
+  (`web/src/sections/agents/AgentAvatarPicker.tsx`); a pick saves at once
+  through `lib/agents/svc.ts:updateAgentAvatar` and its own route
+  `PATCH /persona/{id}/avatar`: a whole-agent save would clear fields the
+  viewer cannot read, such as a model they cannot use. The editor
+  (`web/src/views/AgentEditorPage/page.tsx`) renders in place at `/new` and
+  `/<id>/edit`; a save opens the agent's page. The tab's layout
+  stays mounted across agents, so the editor is keyed by agent id: without the
+  key, Formik keeps the last agent's values and saves them onto the next.
+- **Pins.** Each user pins agents in their own order. A new account starts
+  with the agents that an admin featured. Featuring an agent later does not
+  change the pins of existing users. The web lists no pins; they drive the
+  mobile agent sidebar and `useSessionAgent` when the default assistant is off.
 - **Admins** feature, unlist, reorder, delete and restore agents. EE shows
   daily messages and unique users for each agent.
 - **The default "Assistant"** is the agent for every chat that names no agent.

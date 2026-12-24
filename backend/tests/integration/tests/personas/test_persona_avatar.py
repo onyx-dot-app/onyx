@@ -256,3 +256,56 @@ def test_persona_avatar_returns_404_for_missing_persona(
         headers=user.headers,
     )
     assert response.status_code == 404, response.text
+
+
+def _patch_avatar(
+    user: DATestUser, persona_id: int, body: dict[str, str | None]
+) -> httpx2.Response:
+    return client.patch(
+        f"{API_SERVER_URL}/persona/{persona_id}/avatar",
+        json=body,
+        headers=user.headers,
+    )
+
+
+def test_avatar_patch_changes_only_the_avatar(
+    persona_avatar_setup: PersonaAvatarSetup,
+) -> None:
+    owner = persona_avatar_setup.owner
+    persona_id = persona_avatar_setup.public_persona_id
+    before = client.get(
+        f"{API_SERVER_URL}/persona/{persona_id}", headers=owner.headers
+    ).json()
+
+    response = _patch_avatar(owner, persona_id, {"icon_name": "Info"})
+    assert response.status_code == 200, response.text
+
+    after = client.get(
+        f"{API_SERVER_URL}/persona/{persona_id}", headers=owner.headers
+    ).json()
+    assert after["icon_name"] == "Info"
+    assert after["uploaded_image_id"] is None
+    for field in ("name", "description", "system_prompt", "tools", "is_public"):
+        assert after[field] == before[field], field
+
+
+def test_avatar_patch_needs_edit_access(
+    persona_avatar_setup: PersonaAvatarSetup,
+) -> None:
+    response = _patch_avatar(
+        persona_avatar_setup.other_user,
+        persona_avatar_setup.public_persona_id,
+        {"icon_name": "Info"},
+    )
+    assert response.status_code in (403, 404), response.text
+
+
+def test_avatar_patch_refuses_an_image_and_an_icon(
+    persona_avatar_setup: PersonaAvatarSetup,
+) -> None:
+    response = _patch_avatar(
+        persona_avatar_setup.owner,
+        persona_avatar_setup.public_persona_id,
+        {"uploaded_image_id": "file-1", "icon_name": "Info"},
+    )
+    assert response.status_code == 400, response.text

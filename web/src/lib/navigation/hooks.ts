@@ -43,7 +43,7 @@ type AppPositionType =
   // A chat someone shared, opened read-only.
   | { location: "shared-chat"; id: string }
   | {
-      location: "more-agents" | "user-settings" | "customize" | "automations";
+      location: "user-settings" | "customize" | "automations";
     }
   // The admin panel, which is not a page of the app. The URL names it from
   // the click, while the app's chrome is still mounted.
@@ -78,8 +78,6 @@ function hrefFor(value: AppPositionType): Route {
       return routeWithQuery("/app", {
         [SEARCH_PARAM_NAMES.PROJECT_ID]: value.id,
       });
-    case "more-agents":
-      return "/app/agents";
     case "customize":
       return "/app/customize";
     case "automations":
@@ -263,10 +261,6 @@ class AppPosition {
     return this.value.location === "new-session";
   }
 
-  isMoreAgents(): boolean {
-    return this.value.location === "more-agents";
-  }
-
   isCustomize(): boolean {
     return this.value.location === "customize";
   }
@@ -295,34 +289,18 @@ class AppPosition {
   }
 
   /**
-   * True when the active agent's sidebar tab must look selected.
-   *
-   * The tab highlights in more cases than an explicit click on it. Two
-   * examples:
-   *
-   * - You are in a chat that started with `Agent XYZ`. The chat tab *and* the
-   *   `Agent XYZ` tab both highlight.
-   * - "Always Start with an Agent" is on (Admin -> Chat Preferences -> Advanced
-   *   Options). You open "New Session" (`/app`), which resolves to an agent
-   *   because no default chat exists. The new-session tab *and* that agent's
-   *   tab both highlight.
-   */
-  isAgentTabHighlightable(): boolean {
-    return (
-      this.isAgent() ||
-      this.isNewSession() ||
-      this.isChat() ||
-      this.isSharedChat()
-    );
-  }
-
-  /**
    * True on a page built around a chat composer: a chat, a new session, an
    * agent's or a project's chat, or a shared chat. In the playground's
    * read-only week these stay as they are; the composer locks itself.
    */
   isChatSurface(): boolean {
-    return this.isAgentTabHighlightable() || this.isProject();
+    return (
+      this.isAgent() ||
+      this.isNewSession() ||
+      this.isChat() ||
+      this.isSharedChat() ||
+      this.isProject()
+    );
   }
 }
 
@@ -347,7 +325,6 @@ export function appPositionOf(
   ) {
     return { location: "automations" };
   }
-  if (pathname.startsWith("/app/agents")) return { location: "more-agents" };
   const sharedChatId = searchParams.get(SEARCH_PARAM_NAMES.SHARED_CHAT_ID);
   if (sharedChatId) return { location: "shared-chat", id: sharedChatId };
   const chatId = searchParams.get(SEARCH_PARAM_NAMES.CHAT_ID);

@@ -173,7 +173,7 @@ export default function AgentRowActions({
               data-testid={`edit-agent-${agent.id}`}
               onClick={() =>
                 navigation.go(
-                  `/app/agents/edit/${agent.id}?u=${Date.now()}&admin=true`
+                  `/app/customize/agents/${agent.id}/edit?u=${Date.now()}&admin=true`
                 )
               }
             />

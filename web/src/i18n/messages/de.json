@@ -10631,7 +10631,7 @@
         "message": "Die Anheftung konnte nicht aktualisiert werden. Versuche es erneut."
       },
       "share": {
-        "tooltip": "Agent teilen"
+        "tooltip": "Teilen"
       },
       "unpin": {
         "tooltip": "Von Seitenleiste lösen"
@@ -10710,6 +10710,9 @@
         },
         "uploadImage": {
           "label": "Bild hochladen"
+        },
+        "default": {
+          "label": "Standard-Avatar"
         }
       },
       "delete": {
@@ -10742,7 +10745,9 @@
         "name": {
           "placeholder": "Benennen Sie Ihren Agenten",
           "title": "Name"
-        }
+        },
+        "title": "Allgemein",
+        "description": "Name, Beschreibung und Avatar, die Benutzer sehen."
       },
       "header": {
         "create": {
@@ -10766,7 +10771,9 @@
         "starters": {
           "description": "Beispielnachrichten, die Benutzern helfen zu verstehen, was dieser Agent kann und wie sie effektiv mit ihm interagieren.",
           "title": "Gesprächseinstiege"
-        }
+        },
+        "title": "Prompts",
+        "description": "Wie der Agent antwortet, und Beispielnachrichten für Benutzer."
       },
       "saveTooltip": {
         "fixErrors": "Bitte beheben Sie die Fehler im Formular, bevor Sie speichern.",
@@ -10796,7 +10803,8 @@
           "description": "mit anderen Benutzern, Gruppen oder allen in Ihrer Organisation.",
           "title": "Diesen Agenten teilen"
         },
-        "title": "Agent teilen"
+        "title": "Agent teilen",
+        "description": "Wer den Agenten verwenden kann, und Labels, mit denen andere ihn finden."
       },
       "starters": {
         "examples": {
@@ -10859,8 +10867,7 @@
           "agentDefault": "Agentenstandard verwenden"
         },
         "default": {
-          "description": "Gilt für jede Aktion ohne eigene Einstellung, auch für Aktionen, die die Integration später hinzufügt.",
-          "title": "Standard für andere Aktionen"
+          "unset": "Nicht festgelegt. Jede Aktion verwendet die Integrationseinstellung."
         },
         "description": "Geben Sie dem Agenten Integrationen. Jede Aktion verwendet die Integrationseinstellung, sofern Sie keine andere wählen.",
         "effective": "{policy, select, allow {Erlaubt} ask {Fragt} other {Blockiert}} ({source, select, integration {Integrationseinstellung} agentDefault {Agentenstandard} other {Agenteneinstellung}})",
@@ -10868,14 +10875,15 @@
         "loadFailed": "Die Integrationen konnten nicht geladen werden.",
         "lock": {
           "adminBlocked": "Erlauben ist nicht verfügbar: Ein Administrator hat diese Aktion blockiert.",
-          "alwaysAsks": "Erlauben ist nicht verfügbar: Onyx fragt bei jeder dieser Anfragen nach einer Freigabe.",
           "adminFinal": "Erlauben ist nicht verfügbar: Die Administratoreinstellung dieser Integration ist endgültig."
         },
         "noActions": "Diese Integration hat noch keine Aktionen.",
         "notVisible": "Sie können die Aktionen dieser Integration nicht sehen. Ihre Einstellungen bleiben unverändert.",
         "title": "Integrationen",
         "add": {
-          "placeholder": "Integration hinzufügen"
+          "placeholder": "Integration hinzufügen",
+          "title": "Integration hinzufügen",
+          "description": "Gib dem Agenten die Aktionen einer verbundenen Integration."
         },
         "remove": {
           "ariaLabel": "{integration} entfernen"
@@ -10891,7 +10899,18 @@
         },
         "openIntegration": {
           "label": "Aktionen von {integration} öffnen"
+        },
+        "actionCount": "{count, plural, one {# Aktion} other {# Aktionen}}",
+        "columns": {
+          "result": "Ergebnis"
+        },
+        "followSetting": {
+          "label": "Weitere Einstellungen für {action}"
         }
+      },
+      "dangerZone": {
+        "title": "Gefahrenzone",
+        "description": "Diesen Agenten aus der Agentenliste ausblenden oder löschen."
       }
     },
     "filters": {
@@ -11039,11 +11058,7 @@
       },
       "viewer": {
         "actions": {
-          "empty": {
-            "title": "Keine Aktionen"
-          },
-          "title": "Aktionen & Tools",
-          "noAccess": "Sie können diese Integration nicht verwenden. Ein Chat mit diesem Agenten läuft ohne sie."
+          "title": "Aktionen & Tools"
         },
         "conversationStarters": {
           "title": "Gesprächseinstiege"
@@ -11059,61 +11074,26 @@
           "title": "Anweisungen"
         },
         "knowledge": {
-          "empty": {
-            "title": "Kein Wissen"
-          },
           "title": "Wissen"
         },
         "knowledgeCutoff": {
           "description": "Dokumente, deren letzte Aktualisierung vor diesem Datum liegt, werden ignoriert.",
           "title": "Stichtag für Wissen"
         },
-        "moreInfo": {
-          "title": "Weitere Informationen"
-        },
         "overwritePrompts": {
           "description": "Entfernt den Basis-System-Prompt, der nützliche Anweisungen enthält (z. B. \"Sie können Markdown-Tabellen verwenden\"). Dies kann die Antwortqualität beeinträchtigen.",
           "title": "System-Prompts überschreiben"
         },
-        "promptReminders": {
-          "title": "Prompt-Erinnerungen"
-        },
-        "public": {
-          "label": "Für Ihre Organisation verfügbar"
+        "links": {
+          "chat": "Chat",
+          "copyLink": "Link kopieren",
+          "copyAgentId": "Agenten-ID kopieren"
         }
       }
     },
     "navigation": {
-      "empty": {
-        "description": "Agenten, die du erstellst oder die mit dir geteilt werden, erscheinen hier.",
-        "filteredDescription": "Keine Agenten entsprechen den ausgewählten Filtern.",
-        "item": "Agenten"
-      },
-      "header": {
-        "title": "Agenten"
-      },
       "newAgent": {
-        "label": "Neu",
-        "noPermission": {
-          "tooltip": "Sie haben keine Berechtigung, Agenten zu erstellen. Wenden Sie sich an Ihren Administrator, um Zugriff anzufordern."
-        }
-      },
-      "page": {
-        "ariaLabel": "Agenten-Seite"
-      },
-      "sections": {
-        "featured": {
-          "title": "Empfohlen"
-        },
-        "mine": {
-          "title": "Von dir erstellt"
-        },
-        "others": {
-          "title": "Von anderen erstellt"
-        }
-      },
-      "search": {
-        "placeholder": "Agenten suchen"
+        "label": "Hinzufügen"
       }
     },
     "userVariables": {
@@ -11121,16 +11101,20 @@
         "tooltip": "Benutzervariable einfügen"
       }
     },
-    "row": {
-      "source": {
-        "mine": "von dir",
-        "owner": "von {email}",
-        "group": "von {group}",
-        "onyx": "von Onyx"
+    "page": {
+      "owner": "Eigentümer",
+      "none": "Keine",
+      "files": "{count, plural, one {# hochgeladene Datei} other {# hochgeladene Dateien}}",
+      "unusable": {
+        "label": "Für Sie nicht verfügbar",
+        "value": "{names}. Ein Chat mit diesem Agenten läuft ohne sie."
       },
-      "subtitle": "{source} · {description}",
-      "menu": "Mehr für {name}",
-      "viewDetails": "Details anzeigen"
+      "agentId": "Agenten-ID",
+      "link": "Chat-Link",
+      "avatar": {
+        "change": "Avatar ändern",
+        "saveFailed": "Der Avatar konnte nicht gespeichert werden. Versuche es erneut."
+      }
     }
   },
   "auth": {
@@ -16262,9 +16246,6 @@
       }
     },
     "appRail": {
-      "agents": {
-        "label": "Agenten"
-      },
       "chat": {
         "label": "Chats"
       },
@@ -16275,12 +16256,6 @@
     "appSidebar": {
       "adminPanel": {
         "label": "Admin-Bereich"
-      },
-      "agents": {
-        "title": "Agenten"
-      },
-      "exploreAgents": {
-        "label": "Agenten erkunden"
       },
       "moveChatError": {
         "message": "Chat konnte nicht verschoben werden. Bitte versuchen Sie es erneut."
@@ -17589,7 +17564,8 @@
     "tabs": {
       "skills": "Skills",
       "integrations": "Integrationen",
-      "plugins": "Plugins"
+      "plugins": "Plugins",
+      "agents": "Agenten"
     },
     "skills": {
       "loadFailed": "Ihre Skills konnten nicht geladen werden.",
@@ -17677,7 +17653,7 @@
       "description": "Beschreibung",
       "noDescription": "Keine Beschreibung.",
       "notFound": "Nicht verfügbar",
-      "notFoundMessage": "{kind, select, skill {Dieser Skill ist} plugin {Dieses Plugin ist} integration {Diese Integration ist} other {Dieses Element ist}} für Sie nicht verfügbar oder wurde entfernt.",
+      "notFoundMessage": "{kind, select, skill {Dieser Skill ist} plugin {Dieses Plugin ist} integration {Diese Integration ist} agent {Dieser Agent ist} other {Dieses Element ist}} für Sie nicht verfügbar oder wurde entfernt.",
       "source": {
         "label": "Quelle",
         "status": "Status"
@@ -17778,7 +17754,7 @@
       },
       "placement": {
         "sections": {
-          "yours": "{tab, select, skills {Ihre Skills} integrations {Ihre Integrationen} other {Ihre Plugins}}",
+          "yours": "{tab, select, skills {Ihre Skills} integrations {Ihre Integrationen} agents {Ihre Agenten} other {Ihre Plugins}}",
           "organization": "Von Ihrer Organisation",
           "marketplaces": "Aus Ihren Marktplätzen",
           "onyx": "Von Onyx"
@@ -17797,6 +17773,7 @@
         },
         "notes": {
           "off": "Aus",
+          "notPinned": "Nicht angeheftet",
           "shared": "Geteilt",
           "waitingForReview": "Wartet auf Prüfung",
           "signInExpired": "Anmeldung abgelaufen",
@@ -17807,6 +17784,7 @@
         },
         "actions": {
           "enableName": "{name} aktivieren",
+          "pinName": "{name} anheften",
           "enable": "Aktivieren",
           "connect": "{name} verbinden",
           "reconnect": "Erneut verbinden",
@@ -17837,6 +17815,22 @@
     },
     "builtinNames": {
       "pptx": "Präsentationen"
+    },
+    "agents": {
+      "description": "Assistenten mit eigenen Anweisungen, eigenem Wissen und eigenen Tools.",
+      "search": "Agenten suchen",
+      "item": "Agenten",
+      "loadFailed": "Agenten konnten nicht geladen werden.",
+      "empty": {
+        "title": "Noch keine Agenten",
+        "description": "Agenten, die du erstellst oder die mit dir geteilt werden, erscheinen hier."
+      },
+      "noMatches": {
+        "title": "Keine passenden Agenten",
+        "description": "Versuchen Sie eine andere Suche.",
+        "clear": "Suche löschen"
+      },
+      "adminSettings": "Agenten für Ihre Organisation verwalten"
     }
   },
   "scheduledTasks": {

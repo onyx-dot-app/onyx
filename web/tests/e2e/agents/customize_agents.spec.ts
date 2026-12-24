@@ -1,0 +1,78 @@
+import { test, expect } from "@tests/e2e/fixtures/base";
+import { ChatPage } from "@tests/e2e/chat/ChatPage";
+import { AgentEditorPage } from "@tests/e2e/pages/AgentEditorPage";
+import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
+import { CustomizePage } from "@tests/e2e/pages/CustomizePage";
+import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
+
+test.use({ storageState: "admin_auth.json" });
+
+test("Customize → Agents creates, lists, edits and shares an agent", async ({
+  page,
+}) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const name = `Customize agent ${Date.now()}`;
+  const customize = new CustomizePage(page);
+  const editor = new AgentEditorPage(page);
+  await customize.goto("Agents");
+  await editor.openFromSidebar();
+  await editor.fill({ name, instructions: "Answer briefly." });
+  const agentId = await editor.create();
+  try {
+    await customize.goto("Agents");
+    await customize.expectInSection(name, "Your agents");
+    await customize.pin(name);
+    await customize.openMenuItem(name, "Unpin from Sidebar");
+    await customize.openAgent(name);
+    await customize.editAgent();
+    await page.waitForURL(`**/app/customize/agents/${agentId}/edit`);
+    await editor.nameInput.fill(`${name} edited`);
+    await editor.save();
+
+    await customize.goto("Agents");
+    await customize.search(name);
+    expect(await customize.openAgent(`${name} edited`)).toBe(agentId);
+    const chat = new ChatPage(page);
+    await customize.copyAgentFact("Copy agent ID", agentId);
+    await chat.expectClipboardText(String(agentId));
+    await customize.copyAgentFact("Copy link", agentId);
+    const origin = new URL(page.url()).origin;
+    await chat.expectClipboardText(`${origin}/app?agentId=${agentId}`);
+    // The page has no API tab; an editor changes the avatar in its header.
+    await customize.expectNoApiTab();
+    const saved = page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/api/persona/${agentId}/avatar`) &&
+        response.request().method() === "PATCH"
+    );
+    await customize.pickAgentAvatarIcon("Info");
+    expect((await saved).ok()).toBe(true);
+    expect(
+      (await new OnyxApiClient(page.request).getAssistant(agentId)).icon_name
+    ).toBe("Info");
+    await customize.chatWithAgent();
+    await expect(page).toHaveURL(new RegExp(`/app\\?agentId=${agentId}$`));
+  } finally {
+    await new OnyxApiClient(page.request).deleteAgent(agentId);
+  }
+});
+
+test("old /app/agents URLs redirect to Customize → Agents", async ({
+  page,
+}) => {
+  const shell = new AppShellPage(page);
+  await shell.goto("/app/agents");
+  await expect(page).toHaveURL(/\/app\/customize\/agents$/);
+  await shell.goto("/app/agents/create?admin=true");
+  await expect(page).toHaveURL(/\/app\/customize\/agents\/new\?admin=true$/);
+  const client = new OnyxApiClient(page.request);
+  const agentId = await client.createAgent(`Redirect agent ${Date.now()}`);
+  try {
+    await shell.goto(`/app/agents/edit/${agentId}`);
+    await expect(page).toHaveURL(
+      new RegExp(`/app/customize/agents/${agentId}/edit$`)
+    );
+  } finally {
+    await client.deleteAgent(agentId);
+  }
+});

@@ -1409,6 +1409,7 @@ export class OnyxApiClient {
   async getAssistant(agentId: number): Promise<{
     id: number;
     is_public: boolean;
+    icon_name: string | null;
     users: Array<{ id: string }>;
     groups: number[];
     tools: Array<{

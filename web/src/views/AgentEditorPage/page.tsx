@@ -6,9 +6,7 @@ import { useTranslations } from "next-intl";
 import { SettingsLayouts, toast, Section } from "@opal/layouts";
 import {
   Button,
-  Card,
   Divider,
-  Dropdown,
   InputTypeInTag,
   MessageCard,
   Tooltip,
@@ -24,7 +22,7 @@ import InputTextAreaField from "@/refresh-components/form/InputTextAreaField";
 import InsertUserVariableMenu from "@/sections/agents/InsertUserVariableMenu";
 import InputTypeInElementField from "@/refresh-components/form/InputTypeInElementField";
 import InputDatePickerField from "@/refresh-components/form/InputDatePickerField";
-import { Content, InputHorizontal, InputVertical } from "@opal/layouts";
+import { InputHorizontal, InputVertical } from "@opal/layouts";
 import { useFormikContext } from "formik";
 import { SimpleModelSelector } from "@/lib/languageModels/components";
 import {
@@ -45,7 +43,7 @@ import {
   SEARCH_TOOL_ID,
   OPEN_URL_TOOL_ID,
 } from "@/lib/tools/constants";
-import { Collapsible, Text } from "@opal/components";
+import { Text } from "@opal/components";
 import { InputSwitchField } from "@opal/form";
 import { useDocumentSets } from "@/app/admin/documents/sets/hooks";
 import { useProjectsContext } from "@/lib/projects/providers";
@@ -55,7 +53,6 @@ import { ChatFileType } from "@/app/app/types";
 import {
   SvgEye,
   SvgEyeOff,
-  SvgImage,
   SvgLock,
   SvgOnyxOctagon,
   SvgOrganization,
@@ -63,15 +60,15 @@ import {
   SvgUsers,
   SvgTrash,
 } from "@opal/icons";
-import CustomAgentAvatar, {
-  agentAvatarIconMap,
-} from "@/refresh-components/avatars/CustomAgentAvatar";
+import CustomAgentAvatar from "@/refresh-components/avatars/CustomAgentAvatar";
+import AgentAvatarPicker from "@/sections/agents/AgentAvatarPicker";
+import { agentHref } from "@/lib/customize/paths";
 import { InputAvatar } from "@opal/components";
-import SquareButton from "@/refresh-components/buttons/SquareButton";
 import { useAgents, useAgentLabels } from "@/lib/agents/hooks";
-import { createAgent, updateAgent } from "@/lib/agents/svc";
+import { createAgent, updateAgent, uploadFile } from "@/lib/agents/svc";
 import { AgentUpsertParameters } from "@/lib/agents/types";
 import { useAvailableTools } from "@/lib/tools/hooks";
+import AgentEditorSection from "@/sections/agents/AgentEditorSection";
 import AgentIntegrationsSection from "@/sections/agents/AgentIntegrationsSection";
 import ToolArgumentOverridesSection from "@/sections/agents/ToolArgumentOverridesSection";
 import {
@@ -81,7 +78,6 @@ import {
   toIntegrationInput,
   type AgentIntegrationDraft,
 } from "@/lib/agents/integrations";
-import { useAppPosition } from "@/lib/navigation/hooks";
 import { isDateInFuture } from "@/lib/dateUtils";
 import {
   deleteAgent,
@@ -141,58 +137,41 @@ function AgentIconEditor({ existingAgent }: AgentIconEditorProps) {
   const [uploadedImagePreview, setUploadedImagePreview] = useState<
     string | null
   >(null);
-  const [popoverOpen, setPopoverOpen] = useState(false);
-  const iconGridRef = useRef<HTMLDivElement>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  async function handleImageUpload(file: File): Promise<boolean> {
     setUploadedImagePreview(null);
-
     setFieldValue("icon_name", null);
     setFieldValue("remove_image", false);
 
     const reader = new FileReader();
     reader.onloadend = () => {
-      setUploadedImagePreview(reader.result as string);
+      if (typeof reader.result === "string")
+        setUploadedImagePreview(reader.result);
     };
     reader.readAsDataURL(file);
 
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-      const response = await fetch("/api/admin/persona/upload-image", {
-        method: "POST",
-        body: formData,
-      });
-
-      if (!response.ok) {
-        console.error("Failed to upload image");
-        setUploadedImagePreview(null);
-        return;
-      }
-
-      const { file_id }: { file_id: string } = await response.json();
-      setFieldValue("uploaded_image_id", file_id);
-      setPopoverOpen(false);
-    } catch (error) {
-      console.error("Upload error:", error);
+    const fileId = await uploadFile(file);
+    if (!fileId) {
       setUploadedImagePreview(null);
+      return false;
     }
+    setFieldValue("uploaded_image_id", fileId);
+    return true;
   }
 
   const imageSrc = uploadedImagePreview
     ? uploadedImagePreview
     : values.uploaded_image_id && existingAgent?.id != null
-      ? buildAgentAvatarUrl(existingAgent.id)
+      ? buildAgentAvatarUrl(existingAgent.id, values.uploaded_image_id)
       : values.icon_name
         ? undefined
         : values.remove_image
           ? undefined
           : existingAgent?.uploaded_image_id
-            ? buildAgentAvatarUrl(existingAgent.id)
+            ? buildAgentAvatarUrl(
+                existingAgent.id,
+                existingAgent.uploaded_image_id
+              )
             : undefined;
 
   function handleIconClick(iconName: string | null) {
@@ -200,107 +179,35 @@ function AgentIconEditor({ existingAgent }: AgentIconEditorProps) {
     setFieldValue("uploaded_image_id", null);
     setFieldValue("remove_image", true);
     setUploadedImagePreview(null);
-    setPopoverOpen(false);
-
-    // Reset the file input so the same file can be uploaded again later
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
   }
 
   return (
-    <>
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        onChange={handleImageUpload}
-        className="hidden"
-      />
-
-      <Dropdown open={popoverOpen} onOpenChange={setPopoverOpen}>
-        <Dropdown.Trigger asChild>
-          <Hoverable.Root group="inputAvatar" width="fit">
-            <InputAvatar className="relative flex flex-col items-center justify-center h-30 w-30">
-              <CustomAgentAvatar
-                size={imageSrc ? 7.5 * 16 : 40}
-                src={imageSrc}
-                iconName={values.icon_name ?? undefined}
-                name={values.name}
-              />
-              {/* TODO(@raunakab): migrate to opal Button once className/iconClassName is resolved */}
-              <div className="absolute bottom-0 left-1/2 -translate-x-1/2 mb-2">
-                <Hoverable.Item group="inputAvatar" variant="appear-on-hover">
-                  <Button prominence="secondary" size="md">
-                    {t("editor.avatar.edit.label")}
-                  </Button>
-                </Hoverable.Item>
-              </div>
-            </InputAvatar>
-          </Hoverable.Root>
-        </Dropdown.Trigger>
-        <Dropdown.Data
-          label={t("editor.avatar.edit.label")}
-          items={[
-            {
-              kind: "action",
-              id: "upload-image",
-              icon: SvgImage,
-              title: t("editor.avatar.uploadImage.label"),
-              onSelect: () => fileInputRef.current?.click(),
-            },
-            {
-              kind: "group",
-              items: [
-                // The icon grid is one row with its own controls; a pick
-                // closes the list itself.
-                {
-                  kind: "custom",
-                  id: "icon-grid",
-                  keepOpen: true,
-                  // ArrowRight steps into the grid; its buttons take the
-                  // keyboard from there.
-                  onSecondary: () =>
-                    iconGridRef.current?.querySelector("button")?.focus(),
-                  render: ({ props }) => (
-                    <div
-                      {...props}
-                      role="menuitem"
-                      tabIndex={-1}
-                      ref={iconGridRef}
-                      className="grid grid-cols-4 gap-1"
-                      // Escape from a focused icon closes the list.
-                      onKeyDown={(e) => {
-                        if (e.key === "Escape") setPopoverOpen(false);
-                      }}
-                    >
-                      <SquareButton
-                        key="default-icon"
-                        icon={() => (
-                          <CustomAgentAvatar name={values.name} size={30} />
-                        )}
-                        onClick={() => handleIconClick(null)}
-                        transient={!imageSrc && values.icon_name === null}
-                      />
-                      {Object.keys(agentAvatarIconMap).map((iconName) => (
-                        <SquareButton
-                          key={iconName}
-                          onClick={() => handleIconClick(iconName)}
-                          icon={() => (
-                            <CustomAgentAvatar iconName={iconName} size={30} />
-                          )}
-                          transient={values.icon_name === iconName}
-                        />
-                      ))}
-                    </div>
-                  ),
-                },
-              ],
-            },
-          ]}
-        />
-      </Dropdown>
-    </>
+    <AgentAvatarPicker
+      name={values.name}
+      iconName={values.icon_name}
+      hasImage={!!imageSrc}
+      onUpload={handleImageUpload}
+      onPickIcon={handleIconClick}
+    >
+      <Hoverable.Root group="inputAvatar" width="fit">
+        <InputAvatar className="relative flex flex-col items-center justify-center h-30 w-30">
+          <CustomAgentAvatar
+            size={imageSrc ? 7.5 * 16 : 40}
+            src={imageSrc}
+            iconName={values.icon_name ?? undefined}
+            name={values.name}
+          />
+          {/* TODO(@raunakab): migrate to opal Button once className/iconClassName is resolved */}
+          <div className="absolute bottom-0 left-1/2 -translate-x-1/2 mb-2">
+            <Hoverable.Item group="inputAvatar" variant="appear-on-hover">
+              <Button prominence="secondary" size="md">
+                {t("editor.avatar.edit.label")}
+              </Button>
+            </Hoverable.Item>
+          </div>
+        </InputAvatar>
+      </Hoverable.Root>
+    </AgentAvatarPicker>
   );
 }
 
@@ -417,7 +324,6 @@ export default function AgentEditorPage({
   refreshAgent,
 }: AgentEditorPageProps) {
   const t = useTranslations("agents");
-  const appPosition = useAppPosition();
   const navigation = useNavigation();
   const { refresh: refreshAgents } = useAgents();
   const shareAgentModal = useCreateModal();
@@ -773,7 +679,7 @@ export default function AgentEditorPage({
         refreshAgent();
       }
 
-      appPosition.openAgent(agent.id);
+      navigation.go(agentHref(agent.id));
     } catch (error) {
       console.error("Submit error:", error);
       toast.error(t("editor.toasts.genericError", { error: String(error) }));
@@ -789,7 +695,7 @@ export default function AgentEditorPage({
       toast.success(t("editor.toasts.deleted"));
       deleteAgentModal.toggle(false);
       await refreshAgents();
-      navigation.go("/app/agents");
+      navigation.go("/app/customize/agents");
     } catch (e) {
       console.error("Delete agent error:", e);
       toast.error(
@@ -1117,45 +1023,59 @@ export default function AgentEditorPage({
                         />
                       )}
 
-                      <Section flexDirection="row" gap={10} alignItems="start">
-                        <Section>
-                          <InputVertical
-                            withLabel="name"
-                            title={t("editor.general.name.title")}
-                          >
-                            <InputTypeInField
-                              name="name"
-                              placeholder={t("editor.general.name.placeholder")}
-                            />
-                          </InputVertical>
+                      <AgentEditorSection
+                        title={t("editor.general.title")}
+                        description={t("editor.general.description")}
+                      >
+                        <Section
+                          flexDirection="row"
+                          gap={10}
+                          alignItems="start"
+                        >
+                          <Section>
+                            <InputVertical
+                              withLabel="name"
+                              title={t("editor.general.name.title")}
+                            >
+                              <InputTypeInField
+                                name="name"
+                                placeholder={t(
+                                  "editor.general.name.placeholder"
+                                )}
+                              />
+                            </InputVertical>
 
-                          <InputVertical
-                            withLabel="description"
-                            title={t("editor.general.descriptionField.title")}
-                            suffix={t("editor.suffix.optional")}
-                          >
-                            <InputTextAreaField
-                              name="description"
-                              placeholder={t(
-                                "editor.general.descriptionField.placeholder"
-                              )}
-                            />
-                          </InputVertical>
-                        </Section>
+                            <InputVertical
+                              withLabel="description"
+                              title={t("editor.general.descriptionField.title")}
+                              suffix={t("editor.suffix.optional")}
+                            >
+                              <InputTextAreaField
+                                name="description"
+                                placeholder={t(
+                                  "editor.general.descriptionField.placeholder"
+                                )}
+                              />
+                            </InputVertical>
+                          </Section>
 
-                        <Section width="fit">
-                          <InputVertical
-                            withLabel="agent_avatar"
-                            title={t("editor.general.avatar.title")}
-                          >
-                            <AgentIconEditor existingAgent={existingAgent} />
-                          </InputVertical>
+                          <Section width="fit">
+                            <InputVertical
+                              withLabel="agent_avatar"
+                              title={t("editor.general.avatar.title")}
+                            >
+                              <AgentIconEditor existingAgent={existingAgent} />
+                            </InputVertical>
+                          </Section>
                         </Section>
-                      </Section>
+                      </AgentEditorSection>
 
                       <Divider paddingParallel={0} paddingPerpendicular={0} />
 
-                      <Section>
+                      <AgentEditorSection
+                        title={t("editor.prompts.title")}
+                        description={t("editor.prompts.description")}
+                      >
                         <InputVertical
                           withLabel="instructions"
                           title={t("editor.prompts.instructions.title")}
@@ -1183,7 +1103,7 @@ export default function AgentEditorPage({
                         >
                           <AgentStarterMessages />
                         </InputVertical>
-                      </Section>
+                      </AgentEditorSection>
 
                       <Divider paddingParallel={0} paddingPerpendicular={0} />
 
@@ -1232,268 +1152,233 @@ export default function AgentEditorPage({
 
                       <Divider paddingParallel={0} paddingPerpendicular={0} />
 
-                      <Section gap={2} alignItems="stretch" height="auto">
-                        <Content
-                          font="main-content-emphasis"
-                          title={t("editor.share.title")}
-                        />
-                        <Card border="solid" rounding={4}>
-                          <Section>
-                            {canShare && (
-                              <InputHorizontal
-                                title={t("editor.share.share.title")}
-                                description={t(
-                                  "editor.share.share.description"
-                                )}
-                                center
-                              >
-                                <Button
-                                  prominence="secondary"
-                                  icon={shareStatusIcon}
-                                  onClick={() => shareAgentModal.toggle(true)}
-                                >
-                                  {t("editor.share.share.button.label")}
-                                </Button>
-                              </InputHorizontal>
-                            )}
-                            {canUpdateFeaturedStatus && (
-                              <>
-                                <InputHorizontal
-                                  withLabel="is_featured"
-                                  title={t("editor.share.feature.title")}
-                                  description={t(
-                                    "editor.share.feature.description"
+                      <AgentEditorSection
+                        title={t("editor.share.title")}
+                        description={t("editor.share.description")}
+                      >
+                        {canShare && (
+                          <InputHorizontal
+                            title={t("editor.share.share.title")}
+                            description={t("editor.share.share.description")}
+                            center
+                          >
+                            <Button
+                              prominence="secondary"
+                              icon={shareStatusIcon}
+                              onClick={() => shareAgentModal.toggle(true)}
+                            >
+                              {t("editor.share.share.button.label")}
+                            </Button>
+                          </InputHorizontal>
+                        )}
+                        {canUpdateFeaturedStatus && (
+                          <>
+                            <InputHorizontal
+                              withLabel="is_featured"
+                              title={t("editor.share.feature.title")}
+                              description={t(
+                                "editor.share.feature.description"
+                              )}
+                            >
+                              <InputSwitchField name="is_featured" />
+                            </InputHorizontal>
+                            {values.is_featured &&
+                              sharingStatus === "PRIVATE" && (
+                                <MessageCard
+                                  title={t(
+                                    "editor.share.feature.privateNotice.title"
                                   )}
-                                >
-                                  <InputSwitchField name="is_featured" />
-                                </InputHorizontal>
-                                {values.is_featured &&
-                                  sharingStatus === "PRIVATE" && (
-                                    <MessageCard
-                                      title={t(
-                                        "editor.share.feature.privateNotice.title"
-                                      )}
-                                    />
+                                />
+                              )}
+                            {values.is_featured &&
+                              existingAgent &&
+                              !existingAgent.is_listed && (
+                                <MessageCard
+                                  variant="warning"
+                                  title={t(
+                                    "editor.share.feature.unlistedWarning.title"
                                   )}
-                                {values.is_featured &&
-                                  existingAgent &&
-                                  !existingAgent.is_listed && (
-                                    <MessageCard
-                                      variant="warning"
-                                      title={t(
-                                        "editor.share.feature.unlistedWarning.title"
-                                      )}
-                                    />
-                                  )}
-                              </>
-                            )}
-                            <Section gap={1} alignItems="stretch">
-                              <InputTypeInTag
-                                tags={(allLabels ?? [])
-                                  .filter((label) =>
-                                    values.label_ids.includes(label.id)
-                                  )
-                                  .map((label) => ({
-                                    id: String(label.id),
-                                    label: label.name,
-                                  }))}
-                                onRemoveTag={(id) =>
-                                  setFieldValue(
-                                    "label_ids",
-                                    values.label_ids.filter(
-                                      (labelId) => labelId !== Number(id)
-                                    )
-                                  )
-                                }
-                                onAdd={(name) =>
-                                  addAgentLabel(
-                                    name,
-                                    values.label_ids,
-                                    setFieldValue
-                                  )
-                                }
-                                value={labelInputValue}
-                                onChange={setLabelInputValue}
-                                placeholder={t(
-                                  "editor.share.labels.placeholder"
-                                )}
-                                icon={SvgTag}
-                              />
-                              <Text font="secondary-body" color="text-03">
-                                {t("editor.share.labels.description")}
-                              </Text>
-                            </Section>
-                          </Section>
-                        </Card>
-                      </Section>
+                                />
+                              )}
+                          </>
+                        )}
+                        <Section gap={1} alignItems="stretch">
+                          <InputTypeInTag
+                            tags={(allLabels ?? [])
+                              .filter((label) =>
+                                values.label_ids.includes(label.id)
+                              )
+                              .map((label) => ({
+                                id: String(label.id),
+                                label: label.name,
+                              }))}
+                            onRemoveTag={(id) =>
+                              setFieldValue(
+                                "label_ids",
+                                values.label_ids.filter(
+                                  (labelId) => labelId !== Number(id)
+                                )
+                              )
+                            }
+                            onAdd={(name) =>
+                              addAgentLabel(
+                                name,
+                                values.label_ids,
+                                setFieldValue
+                              )
+                            }
+                            value={labelInputValue}
+                            onChange={setLabelInputValue}
+                            placeholder={t("editor.share.labels.placeholder")}
+                            icon={SvgTag}
+                          />
+                          <Text font="secondary-body" color="text-03">
+                            {t("editor.share.labels.description")}
+                          </Text>
+                        </Section>
+                      </AgentEditorSection>
 
                       <Divider paddingParallel={0} paddingPerpendicular={0} />
 
-                      <Collapsible
+                      <AgentEditorSection
+                        collapsible
                         title={t("editor.actions.title")}
                         description={t("editor.actions.description")}
                       >
-                        <Section gap={2} alignItems="stretch">
-                          <Card border="solid" rounding={4}>
-                            <InputHorizontal
-                              withLabel="image_generation"
-                              title={t("editor.actions.imageGeneration.title")}
-                              description={t(
-                                "editor.actions.imageGeneration.description"
-                              )}
-                              disabled={!isImageGenerationAvailable}
-                              disabledTooltip={imageGenerationDisabledTooltip}
-                            >
-                              <InputSwitchField name="image_generation" />
-                            </InputHorizontal>
-                          </Card>
-
-                          <Card border="solid" rounding={4}>
-                            <InputHorizontal
-                              withLabel="web_search"
-                              title={t("editor.actions.webSearch.title")}
-                              description={t(
-                                "editor.actions.webSearch.description"
-                              )}
-                              disabled={!webSearchTool}
-                            >
-                              <InputSwitchField name="web_search" />
-                            </InputHorizontal>
-                          </Card>
-
-                          <Card border="solid" rounding={4}>
-                            <InputHorizontal
-                              withLabel="open_url"
-                              title={t("editor.actions.openUrl.title")}
-                              description={t(
-                                "editor.actions.openUrl.description"
-                              )}
-                              disabled={!openURLTool}
-                            >
-                              <InputSwitchField name="open_url" />
-                            </InputHorizontal>
-                          </Card>
-
-                          <Divider
-                            paddingPerpendicular={1}
-                            paddingParallel={0}
-                          />
-                          <AgentIntegrationsSection
-                            value={values.integrations}
-                            onChange={(integrations) =>
-                              setFieldValue("integrations", integrations)
-                            }
-                          />
-                        </Section>
-                      </Collapsible>
+                        <InputHorizontal
+                          withLabel="image_generation"
+                          title={t("editor.actions.imageGeneration.title")}
+                          description={t(
+                            "editor.actions.imageGeneration.description"
+                          )}
+                          disabled={!isImageGenerationAvailable}
+                          disabledTooltip={imageGenerationDisabledTooltip}
+                        >
+                          <InputSwitchField name="image_generation" />
+                        </InputHorizontal>
+                        <InputHorizontal
+                          withLabel="web_search"
+                          title={t("editor.actions.webSearch.title")}
+                          description={t(
+                            "editor.actions.webSearch.description"
+                          )}
+                          disabled={!webSearchTool}
+                        >
+                          <InputSwitchField name="web_search" />
+                        </InputHorizontal>
+                        <InputHorizontal
+                          withLabel="open_url"
+                          title={t("editor.actions.openUrl.title")}
+                          description={t("editor.actions.openUrl.description")}
+                          disabled={!openURLTool}
+                        >
+                          <InputSwitchField name="open_url" />
+                        </InputHorizontal>
+                      </AgentEditorSection>
 
                       <Divider paddingParallel={0} paddingPerpendicular={0} />
 
-                      <Collapsible
+                      <AgentIntegrationsSection
+                        value={values.integrations}
+                        onChange={(integrations) =>
+                          setFieldValue("integrations", integrations)
+                        }
+                      />
+
+                      <Divider paddingParallel={0} paddingPerpendicular={0} />
+
+                      <AgentEditorSection
+                        collapsible
                         title={t("editor.advanced.title")}
                         description={t("editor.advanced.description")}
                       >
-                        <Section>
-                          <Card border="solid" rounding={4}>
-                            <Section>
-                              <InputHorizontal
-                                withLabel="llm_model"
-                                title={t("modals.viewer.defaultModel.title")}
-                                description={t(
-                                  "modals.viewer.defaultModel.description",
-                                  { appName }
-                                )}
-                              >
-                                <SimpleModelSelector
-                                  nullable
-                                  globalDefault={{
-                                    description: findDefaultModelDisplayName(
-                                      globalLlmProviders,
-                                      defaultText
-                                    ),
-                                  }}
-                                  providers={filterModelConfigurations(
-                                    agentLlmProviders ?? [],
-                                    {
-                                      keep:
-                                        (values.default_model_configuration_id as
-                                          | number
-                                          | null) ?? null,
-                                    }
-                                  )}
-                                  value={
-                                    (values.default_model_configuration_id as
-                                      | number
-                                      | null) ?? null
-                                  }
-                                  grouped={!hideProviderGrouping}
-                                  onChange={(modelConfigurationId) =>
-                                    void setFieldValue(
-                                      "default_model_configuration_id",
-                                      modelConfigurationId
-                                    )
-                                  }
-                                />
-                              </InputHorizontal>
-                              <InputHorizontal
-                                withLabel="knowledge_cutoff_date"
-                                title={t("modals.viewer.knowledgeCutoff.title")}
-                                suffix={t("editor.suffix.optional")}
-                                description={t(
-                                  "modals.viewer.knowledgeCutoff.description"
-                                )}
-                              >
-                                <InputDatePickerField
-                                  name="knowledge_cutoff_date"
-                                  maxDate={new Date()}
-                                />
-                              </InputHorizontal>
-                              <InputHorizontal
-                                withLabel="replace_base_system_prompt"
-                                title={t(
-                                  "editor.advanced.overwritePrompt.title"
-                                )}
-                                suffix={t(
-                                  "editor.advanced.overwritePrompt.suffix"
-                                )}
-                                description={t(
-                                  "modals.viewer.overwritePrompts.description"
-                                )}
-                              >
-                                <InputSwitchField name="replace_base_system_prompt" />
-                              </InputHorizontal>
-                            </Section>
-                          </Card>
-
-                          <Section gap={1}>
-                            <InputVertical
-                              withLabel="reminders"
-                              title={t("editor.advanced.reminders.title")}
-                              suffix={t("editor.suffix.optional")}
-                            >
-                              <InputTextAreaField
-                                name="reminders"
-                                placeholder={t(
-                                  "editor.advanced.reminders.placeholder"
-                                )}
-                                rightSection={
-                                  <InsertUserVariableMenu fieldName="reminders" />
-                                }
-                              />
-                            </InputVertical>
-                            <Text font="secondary-body" color="text-03">
-                              {t("editor.advanced.reminders.description")}
-                            </Text>
-                          </Section>
-
-                          <ToolArgumentOverridesSection
-                            value={values.integrations}
-                            onChange={(integrations) =>
-                              setFieldValue("integrations", integrations)
+                        <InputHorizontal
+                          withLabel="llm_model"
+                          title={t("modals.viewer.defaultModel.title")}
+                          description={t(
+                            "modals.viewer.defaultModel.description",
+                            { appName }
+                          )}
+                        >
+                          <SimpleModelSelector
+                            nullable
+                            globalDefault={{
+                              description: findDefaultModelDisplayName(
+                                globalLlmProviders,
+                                defaultText
+                              ),
+                            }}
+                            providers={filterModelConfigurations(
+                              agentLlmProviders ?? [],
+                              {
+                                keep:
+                                  (values.default_model_configuration_id as
+                                    | number
+                                    | null) ?? null,
+                              }
+                            )}
+                            value={
+                              (values.default_model_configuration_id as
+                                | number
+                                | null) ?? null
+                            }
+                            grouped={!hideProviderGrouping}
+                            onChange={(modelConfigurationId) =>
+                              void setFieldValue(
+                                "default_model_configuration_id",
+                                modelConfigurationId
+                              )
                             }
                           />
-                        </Section>
-                      </Collapsible>
+                        </InputHorizontal>
+                        <InputHorizontal
+                          withLabel="knowledge_cutoff_date"
+                          title={t("modals.viewer.knowledgeCutoff.title")}
+                          suffix={t("editor.suffix.optional")}
+                          description={t(
+                            "modals.viewer.knowledgeCutoff.description"
+                          )}
+                        >
+                          <InputDatePickerField
+                            name="knowledge_cutoff_date"
+                            maxDate={new Date()}
+                          />
+                        </InputHorizontal>
+                        <InputHorizontal
+                          withLabel="replace_base_system_prompt"
+                          title={t("editor.advanced.overwritePrompt.title")}
+                          suffix={t("editor.advanced.overwritePrompt.suffix")}
+                          description={t(
+                            "modals.viewer.overwritePrompts.description"
+                          )}
+                        >
+                          <InputSwitchField name="replace_base_system_prompt" />
+                        </InputHorizontal>
+                        <InputVertical
+                          withLabel="reminders"
+                          title={t("editor.advanced.reminders.title")}
+                          suffix={t("editor.suffix.optional")}
+                          description={t(
+                            "editor.advanced.reminders.description"
+                          )}
+                        >
+                          <InputTextAreaField
+                            name="reminders"
+                            placeholder={t(
+                              "editor.advanced.reminders.placeholder"
+                            )}
+                            rightSection={
+                              <InsertUserVariableMenu fieldName="reminders" />
+                            }
+                          />
+                        </InputVertical>
+                        <ToolArgumentOverridesSection
+                          value={values.integrations}
+                          onChange={(integrations) =>
+                            setFieldValue("integrations", integrations)
+                          }
+                        />
+                      </AgentEditorSection>
 
                       {existingAgent && canDelete && (
                         <>
@@ -1502,61 +1387,54 @@ export default function AgentEditorPage({
                             paddingPerpendicular={0}
                           />
 
-                          <Card border="solid" rounding={4}>
-                            <Section>
-                              {canUpdateFeaturedStatus && (
-                                <InputHorizontal
-                                  title={
-                                    existingAgent.is_listed
-                                      ? t("editor.visibility.unlist.title")
-                                      : t("editor.visibility.relist.title")
-                                  }
-                                  description={
-                                    existingAgent.is_listed
-                                      ? t(
-                                          "editor.visibility.unlist.description"
-                                        )
-                                      : t(
-                                          "editor.visibility.relist.description"
-                                        )
-                                  }
-                                  center
-                                >
-                                  <Button
-                                    prominence="tertiary"
-                                    icon={
-                                      existingAgent.is_listed
-                                        ? SvgEyeOff
-                                        : SvgEye
-                                    }
-                                    disabled={isTogglingListed}
-                                    onClick={handleToggleListed}
-                                  >
-                                    {existingAgent.is_listed
-                                      ? t(
-                                          "editor.visibility.unlist.button.label"
-                                        )
-                                      : t(
-                                          "editor.visibility.relist.button.label"
-                                        )}
-                                  </Button>
-                                </InputHorizontal>
-                              )}
+                          <AgentEditorSection
+                            title={t("editor.dangerZone.title")}
+                            description={t("editor.dangerZone.description")}
+                          >
+                            {canUpdateFeaturedStatus && (
                               <InputHorizontal
-                                title={t("editor.delete.title")}
-                                description={t("editor.delete.description")}
+                                title={
+                                  existingAgent.is_listed
+                                    ? t("editor.visibility.unlist.title")
+                                    : t("editor.visibility.relist.title")
+                                }
+                                description={
+                                  existingAgent.is_listed
+                                    ? t("editor.visibility.unlist.description")
+                                    : t("editor.visibility.relist.description")
+                                }
                                 center
                               >
                                 <Button
-                                  variant="danger"
-                                  prominence="secondary"
-                                  onClick={() => deleteAgentModal.toggle(true)}
+                                  prominence="tertiary"
+                                  icon={
+                                    existingAgent.is_listed ? SvgEyeOff : SvgEye
+                                  }
+                                  disabled={isTogglingListed}
+                                  onClick={handleToggleListed}
                                 >
-                                  {t("editor.delete.button.label")}
+                                  {existingAgent.is_listed
+                                    ? t("editor.visibility.unlist.button.label")
+                                    : t(
+                                        "editor.visibility.relist.button.label"
+                                      )}
                                 </Button>
                               </InputHorizontal>
-                            </Section>
-                          </Card>
+                            )}
+                            <InputHorizontal
+                              title={t("editor.delete.title")}
+                              description={t("editor.delete.description")}
+                              center
+                            >
+                              <Button
+                                variant="danger"
+                                prominence="secondary"
+                                onClick={() => deleteAgentModal.toggle(true)}
+                              >
+                                {t("editor.delete.button.label")}
+                              </Button>
+                            </InputHorizontal>
+                          </AgentEditorSection>
                         </>
                       )}
                     </SettingsLayouts.Body>

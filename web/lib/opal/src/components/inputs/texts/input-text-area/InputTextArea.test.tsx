@@ -42,3 +42,52 @@ test("an auto-resizing field sets its height again when its width changes", () =
     global.ResizeObserver = OriginalObserver;
   }
 });
+
+test("the text keeps clear of a right section over the field's corner", () => {
+  const widthSpy = jest
+    .spyOn(HTMLElement.prototype, "offsetWidth", "get")
+    .mockImplementation(() => 24);
+  try {
+    const { rerender } = render(
+      <InputTextArea
+        aria-label="Text"
+        value=""
+        onChange={jest.fn()}
+        rightSection={<button type="button">Insert</button>}
+      />
+    );
+    const field = screen.getByRole("textbox", { name: "Text" });
+    // The section sits at the page's end side, so the space goes there, not
+    // on the text's own end (dir="auto" text can run the other way).
+    expect(field.style.paddingRight).toBe("calc(24px + 0.25rem)");
+    expect(field.style.paddingInlineEnd).toBe("");
+
+    rerender(<InputTextArea aria-label="Text" value="" onChange={jest.fn()} />);
+    expect(field.style.paddingRight).toBe("");
+  } finally {
+    widthSpy.mockRestore();
+  }
+});
+
+test("on a right-to-left page the space goes on the left, beside the section", () => {
+  const widthSpy = jest
+    .spyOn(HTMLElement.prototype, "offsetWidth", "get")
+    .mockImplementation(() => 24);
+  try {
+    render(
+      <div dir="rtl">
+        <InputTextArea
+          aria-label="Text"
+          value=""
+          onChange={jest.fn()}
+          rightSection={<button type="button">Insert</button>}
+        />
+      </div>
+    );
+    const field = screen.getByRole("textbox", { name: "Text" });
+    expect(field.style.paddingLeft).toBe("calc(24px + 0.25rem)");
+    expect(field.style.paddingRight).toBe("");
+  } finally {
+    widthSpy.mockRestore();
+  }
+});

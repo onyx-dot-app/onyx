@@ -30,7 +30,6 @@ jest.mock("@/lib/sidebar/hooks", () => ({
   }),
   useWindowHomes: () => ({
     chat: { href: "/app", onClick: jest.fn() },
-    agents: { href: "/app/agents", onClick: jest.fn() },
   }),
 }));
 jest.mock("@/providers/UserProvider", () => ({
@@ -107,7 +106,7 @@ describe("getting started card", () => {
 
     expect(href("Connect a source")).toBe("/admin/connectors");
     expect(href("Ask a question")).toBe("/app");
-    expect(href("Build an agent")).toBe("/app/agents");
+    expect(href("Build an agent")).toBe("/app/customize/agents");
     expect(href("Schedule a weekly automation")).toBe(
       "/app/automations/new?template=teamUpdate"
     );
@@ -195,7 +194,7 @@ describe("getting started card", () => {
     expect(
       screen.getByText("Still indexing. Build your HR helper while you wait.")
     ).toBeVisible();
-    expect(href("Build HR helper")).toBe("/app/agents");
+    expect(href("Build HR helper")).toBe("/app/customize/agents");
   });
 
   test("says nothing about indexing once a question is asked", () => {

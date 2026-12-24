@@ -567,6 +567,34 @@ def test_manager_agent_listing_isolates_unmanaged_groups(env: _ScopedEnv) -> Non
     assert foreign.id not in listed, "unmanaged group's agent leaked"
 
 
+def test_manager_editor_share_cannot_change_avatar_outside_scope(
+    env: _ScopedEnv,
+) -> None:
+    """The avatar route applies the whole-agent save's group gate: an EDITOR share
+    does not let a manager change an agent of a group they do not manage."""
+    foreign = PersonaManager.create(
+        user_performing_action=env.admin,
+        is_public=False,
+        groups=[env.other_group.id],
+    )
+    share = call_endpoint(
+        "PATCH",
+        f"/persona/{foreign.id}/share",
+        {"user_shares": [{"user_id": env.manager.id, "permission": "EDITOR"}]},
+        env.admin.headers,
+        env.admin.cookies,
+    )
+    assert share.status_code == 200, share.text
+    resp = call_endpoint(
+        "PATCH",
+        f"/persona/{foreign.id}/avatar",
+        {"icon_name": "Info"},
+        env.manager.headers,
+        env.manager.cookies,
+    )
+    assert resp.status_code == 403, resp.text
+
+
 def test_manager_cannot_read_agent_of_unmanaged_group(env: _ScopedEnv) -> None:
     """The by-id route must refuse what the listing hides."""
     foreign = PersonaManager.create(

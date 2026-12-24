@@ -1,6 +1,7 @@
 /** Page Object Model for creating and editing agents. */
 
 import { type Page, type Locator, expect } from "@playwright/test";
+import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
 
 export type ActionSettingLabel =
   | "Use the agent default"
@@ -9,12 +10,16 @@ export type ActionSettingLabel =
   | "Ask"
   | "Blocked";
 
+/** An agent's page under Customize → Agents, where the editor lands. */
+export const AGENT_PAGE_URL = /\/app\/customize\/agents\/\d+(?:\?|$)/;
+
 export class AgentEditorPage {
   readonly page: Page;
   readonly nameInput: Locator;
   readonly instructionsInput: Locator;
   readonly descriptionInput: Locator;
   readonly createButton: Locator;
+  readonly saveButton: Locator;
   readonly defaultModelTrigger: Locator;
   readonly defaultModelListbox: Locator;
 
@@ -24,6 +29,7 @@ export class AgentEditorPage {
     this.instructionsInput = page.locator('textarea[name="instructions"]');
     this.descriptionInput = page.locator('textarea[name="description"]');
     this.createButton = page.getByRole("button", { name: "Create" });
+    this.saveButton = page.getByRole("button", { name: "Save" });
     // The Default Model picker is a select inside its labelled row; its
     // list is portalled, so the listbox is found from the page.
     this.defaultModelTrigger = page
@@ -37,8 +43,8 @@ export class AgentEditorPage {
   }
 
   async goto(): Promise<void> {
-    await this.page.goto("/app/agents/create");
-    await this.page.waitForURL("**/app/agents/create**");
+    await this.page.goto("/app/customize/agents/new");
+    await this.page.waitForURL("**/app/customize/agents/new**");
     await expect(this.nameInput).toBeVisible();
   }
 
@@ -48,8 +54,16 @@ export class AgentEditorPage {
         response.url().includes(`/api/llm/persona/${agentId}/providers`) &&
         response.ok()
     );
-    await this.page.goto(`/app/agents/edit/${agentId}`);
+    await this.page.goto(`/app/customize/agents/${agentId}/edit`);
     await providerResponse;
+    await expect(this.nameInput).toBeVisible();
+  }
+
+  /** Navigate from the chat sidebar (the path a basic user takes). */
+  async openFromSidebar(): Promise<void> {
+    await new AppShellPage(this.page).openAgents();
+    await this.page.getByLabel("AgentsPage/new-agent-button").click();
+    await this.page.waitForURL("**/app/customize/agents/new");
     await expect(this.nameInput).toBeVisible();
   }
 
@@ -87,10 +101,22 @@ export class AgentEditorPage {
     await expect(this.defaultModelListbox).toBeHidden();
   }
 
+  /** The policy toggle of an action: Allow, Ask and Blocked. */
   actionSetting(actionName: string): Locator {
-    return this.page.getByRole("combobox", {
+    return this.page.getByRole("group", {
       name: `Setting for ${actionName}`,
     });
+  }
+
+  /** The menu of an action with the choices that follow another setting. */
+  private followMenu(actionName: string): Locator {
+    return this.page.getByRole("button", {
+      name: `Other settings for ${actionName}`,
+    });
+  }
+
+  private isPolicy(setting: ActionSettingLabel): boolean {
+    return setting === "Allow" || setting === "Ask" || setting === "Blocked";
   }
 
   async addIntegration(integrationName: string): Promise<void> {
@@ -103,15 +129,32 @@ export class AgentEditorPage {
     ).toBeVisible();
   }
 
+  /** Opens the card of an integration that the agent had when the editor
+   * opened. Those cards start folded. */
+  async openIntegration(integrationName: string): Promise<void> {
+    const card = this.page.getByRole("region", { name: integrationName });
+    await card.scrollIntoViewIfNeeded();
+    const fold = card.locator("[aria-expanded]").first();
+    if ((await fold.getAttribute("aria-expanded")) !== "true")
+      await fold.click();
+    await expect(fold).toHaveAttribute("aria-expanded", "true");
+  }
+
   async setActionSetting(
     actionName: string,
     setting: ActionSettingLabel
   ): Promise<void> {
-    const select = this.actionSetting(actionName);
-    await select.scrollIntoViewIfNeeded();
-    await select.click();
+    const toggle = this.actionSetting(actionName);
+    await toggle.scrollIntoViewIfNeeded();
+    if (this.isPolicy(setting)) {
+      const button = toggle.getByRole("button", { name: setting, exact: true });
+      await button.click();
+      await expect(button).toHaveAttribute("aria-pressed", "true");
+      return;
+    }
+    await this.followMenu(actionName).click();
     await this.page.getByRole("option", { name: setting, exact: true }).click();
-    await expect(select).toHaveValue(setting);
+    await expect(toggle.locator('button[aria-pressed="true"]')).toHaveCount(0);
   }
 
   async expectActionSetting(
@@ -119,34 +162,53 @@ export class AgentEditorPage {
     setting: ActionSettingLabel,
     applies: string
   ): Promise<void> {
-    const select = this.actionSetting(actionName);
-    await select.scrollIntoViewIfNeeded();
-    await expect(select).toHaveValue(setting);
-    await expect(this.page.getByText(applies, { exact: true })).toBeVisible();
+    const toggle = this.actionSetting(actionName);
+    await toggle.scrollIntoViewIfNeeded();
+    if (this.isPolicy(setting)) {
+      await expect(
+        toggle.getByRole("button", { name: setting, exact: true })
+      ).toHaveAttribute("aria-pressed", "true");
+    } else {
+      await expect(toggle.locator('button[aria-pressed="true"]')).toHaveCount(
+        0
+      );
+      await this.followMenu(actionName).click();
+      await expect(
+        this.page.getByRole("option", { name: setting, exact: true })
+      ).toHaveAttribute("aria-selected", "true");
+      await this.page.keyboard.press("Escape");
+    }
+    await expect(
+      this.page
+        .getByRole("row", { name: new RegExp(actionName) })
+        .getByText(applies, { exact: true })
+    ).toBeVisible();
   }
 
-  /** Opens the setting of an action and checks that a choice is not offered. */
+  /** Checks that a policy of an action cannot be picked. */
   async expectSettingNotOffered(
     actionName: string,
-    setting: ActionSettingLabel
+    setting: "Allow" | "Ask" | "Blocked"
   ): Promise<void> {
-    const select = this.actionSetting(actionName);
-    await select.scrollIntoViewIfNeeded();
-    await select.click();
+    const toggle = this.actionSetting(actionName);
+    await toggle.scrollIntoViewIfNeeded();
+    await expect(toggle.getByRole("button", { name: "Ask" })).toBeEnabled();
     await expect(
-      this.page.getByRole("option", { name: "Ask", exact: true })
-    ).toBeVisible();
-    await expect(
-      this.page.getByRole("option", { name: setting, exact: true })
-    ).toHaveCount(0);
-    await this.page.keyboard.press("Escape");
+      toggle.getByRole("button", { name: setting, exact: true })
+    ).toBeDisabled();
   }
 
-  /** Submit the form and return the new agent's id (from the resulting URL). */
+  /** A save opens the agent's page. */
+  async save(): Promise<void> {
+    await this.saveButton.click();
+    await this.page.waitForURL(AGENT_PAGE_URL);
+  }
+
+  /** Submit the form and return the new agent's id (from the agent page's URL). */
   async create(): Promise<number> {
     await this.createButton.click();
-    await this.page.waitForURL(/\/app\?agentId=\d+/);
-    const match = this.page.url().match(/agentId=(\d+)/);
+    await this.page.waitForURL(AGENT_PAGE_URL);
+    const match = this.page.url().match(/\/agents\/(\d+)/);
     expect(match).toBeTruthy();
     return Number(match![1]);
   }

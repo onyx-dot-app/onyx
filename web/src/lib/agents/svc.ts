@@ -1,3 +1,4 @@
+import type { PersonaAvatarRequest } from "@onyx-ai/shared/api";
 import {
   AgentUpsertParameters,
   AgentUpsertRequest,
@@ -80,6 +81,32 @@ export async function updateAgent(
     body: JSON.stringify(buildAgentUpsertRequest(params)),
     credentials: "include",
   });
+}
+
+/** A new avatar: an uploaded image, or an icon (null is the default). */
+export type AgentAvatarChange =
+  | { uploaded_image_id: string; icon_name: null }
+  | { uploaded_image_id: null; icon_name: string | null };
+
+/**
+ * Saves a new avatar through its own route, which changes nothing else: the
+ * agent as the viewer reads it can lack fields, such as a model the viewer
+ * cannot use, that a whole-agent save would clear. Throws on failure.
+ */
+export async function updateAgentAvatar(
+  agentId: number,
+  avatar: AgentAvatarChange
+): Promise<void> {
+  const body: PersonaAvatarRequest = avatar;
+  const res = await fetch(`/api/persona/${agentId}/avatar`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorDetail(res, "Failed to save the avatar"));
+  }
 }
 
 /** Deletes an agent. Throws on failure. */

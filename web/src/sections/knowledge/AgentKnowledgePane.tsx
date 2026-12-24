@@ -24,8 +24,9 @@ import type { DocumentSetSummary } from "@/lib/types";
 import type { ValidSources } from "@/lib/connectors/types/source";
 import { searchDocuments } from "@/ee/lib/search/svc";
 import { Disabled } from "@opal/core";
-import { Card, InputSwitch } from "@opal/components";
-import { Content, InputHorizontal, Section } from "@opal/layouts";
+import { InputSwitch } from "@opal/components";
+import { InputHorizontal, Section } from "@opal/layouts";
+import AgentEditorSection from "@/sections/agents/AgentEditorSection";
 
 import { KnowledgeAddView } from "@/sections/knowledge/agent-knowledge/KnowledgeAddView";
 import { KnowledgeMainContent } from "@/sections/knowledge/agent-knowledge/KnowledgeMainContent";
@@ -517,36 +518,29 @@ export default function AgentKnowledgePane({
   ]);
 
   return (
-    <Section gap={2} alignItems="stretch" height="auto">
-      <Content
-        font="main-content-emphasis"
-        title={t("pane.header.title")}
-        description={t("pane.header.description")}
-      />
+    <AgentEditorSection
+      title={t("pane.header.title")}
+      description={t("pane.header.description")}
+    >
+      <Section gap={2} alignItems="stretch" height="auto">
+        <InputHorizontal
+          title={t("pane.useKnowledge.title")}
+          description={t("pane.useKnowledge.description")}
+          withLabel
+        >
+          <InputSwitch
+            name="enable_knowledge"
+            checked={enableKnowledge}
+            onCheckedChange={onEnableKnowledgeChange}
+          />
+        </InputHorizontal>
 
-      <Card border="solid" rounding={4}>
-        <Section alignItems="start" height="fit">
-          <Section gap={2} alignItems="stretch" height="auto">
-            <InputHorizontal
-              title={t("pane.useKnowledge.title")}
-              description={t("pane.useKnowledge.description")}
-              withLabel
-            >
-              <InputSwitch
-                name="enable_knowledge"
-                checked={enableKnowledge}
-                onCheckedChange={onEnableKnowledgeChange}
-              />
-            </InputHorizontal>
-
-            <Disabled disabled={!enableKnowledge}>
-              <Section alignItems="stretch" height="auto">
-                {renderedContent}
-              </Section>
-            </Disabled>
+        <Disabled disabled={!enableKnowledge}>
+          <Section alignItems="stretch" height="auto">
+            {renderedContent}
           </Section>
-        </Section>
-      </Card>
-    </Section>
+        </Disabled>
+      </Section>
+    </AgentEditorSection>
   );
 }

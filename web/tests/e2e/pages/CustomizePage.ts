@@ -1,18 +1,18 @@
 import { type Locator, type Page, expect } from "@playwright/test";
 import { AdminIntegrationsPage } from "@tests/e2e/pages/AdminIntegrationsPage";
 
-export type CustomizeTab = "Plugins" | "Skills" | "Integrations";
+export type CustomizeTab = "Plugins" | "Skills" | "Integrations" | "Agents";
 
 /** The sections of a tab, in order, by their `?section=` value. */
 const SECTIONS = {
-  yours: /^Your (skills|integrations|plugins)$/,
+  yours: /^Your (skills|integrations|plugins|agents)$/,
   organization: /^From your organization$/,
   marketplaces: /^From your marketplaces$/,
   onyx: /^From Onyx$/,
 } as const;
 
-/** The member Customize page: /app/customize/plugins, /skills and
- * /integrations. */
+/** The member Customize page: /app/customize/plugins, /skills,
+ * /integrations and /agents. */
 export class CustomizePage {
   readonly page: Page;
   readonly searchInput: Locator;
@@ -21,7 +21,7 @@ export class CustomizePage {
     this.page = page;
     // Each tab names its search: "Search skills", "Search plugins", ….
     this.searchInput = page.getByRole("searchbox", {
-      name: /^Search (skills|plugins|integrations)$/,
+      name: /^Search (skills|plugins|integrations|agents)$/,
     });
   }
 
@@ -63,7 +63,7 @@ export class CustomizePage {
    * a search on the tab lists every section's matches together. Ends on the
    * section's page. */
   async expectInSection(name: string, sectionTitle: string): Promise<void> {
-    const tab = /\/app\/customize\/(skills|plugins|integrations)\b/.exec(
+    const tab = /\/app\/customize\/(skills|plugins|integrations|agents)\b/.exec(
       new URL(this.page.url()).pathname
     )?.[1];
     expect(tab, "a Customize tab or item is open").toBeDefined();
@@ -263,6 +263,79 @@ export class CustomizePage {
     await this.moreButton(name).click();
     await this.menuItem("Disable").click();
     await expect(this.enableButton(name)).toHaveCount(1);
+  }
+
+  async openMenuItem(name: string, item: string): Promise<void> {
+    await this.moreButton(name).click();
+    await this.page.getByRole("menuitem", { name: item }).click();
+  }
+
+  /** Opens an agent's page from its card. */
+  async openAgent(name: string): Promise<number> {
+    await this.cardLink(name).click();
+    await expect(this.page).toHaveURL(/\/app\/customize\/agents\/\d+$/);
+    await expect(this.page.getByRole("heading", { name })).toBeVisible();
+    return Number(new URL(this.page.url()).pathname.split("/").pop());
+  }
+
+  /** The "+" of an agent's row pins it; then the row has its "…". */
+  async pin(name: string): Promise<void> {
+    // The saved pins, then the user that carries them, render the row again
+    // and would close a menu opened before them.
+    const saved = this.page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/user/pinned-assistants") &&
+        response.request().method() === "PATCH"
+    );
+    const reloaded = this.page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/me" &&
+        response.request().method() === "GET"
+    );
+    await this.clickPlus(
+      name,
+      this.page.getByRole("button", { name: `Pin ${name}`, exact: true })
+    );
+    expect((await saved).ok()).toBe(true);
+    await reloaded;
+    await expect(this.moreButton(name)).toBeVisible();
+  }
+
+  /** The gear of an agent's page opens its editor. */
+  async editAgent(): Promise<void> {
+    await this.page
+      .getByRole("link", { name: "Edit Agent", exact: true })
+      .click();
+  }
+
+  async chatWithAgent(): Promise<void> {
+    await this.page.getByRole("button", { name: "Chat", exact: true }).click();
+  }
+
+  /** A fact's copy button shows while the pointer is on the fact's value. */
+  async copyAgentFact(
+    action: "Copy link" | "Copy agent ID",
+    agentId: number
+  ): Promise<void> {
+    const value =
+      action === "Copy link" ? `/app?agentId=${agentId}` : String(agentId);
+    await this.page.getByText(value, { exact: true }).hover();
+    await this.page.getByRole("button", { name: action, exact: true }).click();
+  }
+
+  /** An agent's page has no API tab. */
+  async expectNoApiTab(): Promise<void> {
+    await expect(
+      this.page.getByRole("tab", { name: "Use with the API" })
+    ).toHaveCount(0);
+  }
+
+  /** Picks an icon in the avatar list of the agent page's header. */
+  async pickAgentAvatarIcon(iconName: string): Promise<void> {
+    await this.page.getByRole("button", { name: "Change avatar" }).click();
+    await this.page
+      .getByRole("button", { name: iconName, exact: true })
+      .click();
   }
 
   async search(query: string): Promise<void> {
