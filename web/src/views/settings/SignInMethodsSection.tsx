@@ -191,14 +191,15 @@ export default function SignInMethodsSection() {
                     </Section>
                   }
                   rightChildren={
-                    // The row centers one button in its action slot, which
-                    // puts it 0.25rem from the edge. The end padding keeps a
-                    // row with two buttons on that line.
+                    // The group fills the action slot and packs its buttons
+                    // at the end, so the trash buttons of all rows line up
+                    // whether a row has one button or two.
                     <Section
                       flexDirection="row"
+                      justifyContent="end"
                       gap={0.5}
                       width="fit"
-                      padding={method.kind === "PASSWORD" ? [0, 1, 0, 0] : 0}
+                      minWidth={2.25}
                     >
                       {method.kind === "PASSWORD" && <ChangePasswordButton />}
                       <Button
