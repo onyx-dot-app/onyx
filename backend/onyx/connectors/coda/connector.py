@@ -106,18 +106,29 @@ class CodaApiClient:
         )
 
         try:
-            json = response.json()
-        except Exception:
-            json = {}
+            payload = response.json()
+        except Exception as e:
+            if response.status_code < 300:
+                raise CodaClientRequestFailedError(
+                    "Invalid JSON response", response.status_code
+                ) from e
+            payload = {}
 
         if response.status_code >= 300:
             error = response.reason
-            response_error = json.get("error", {}).get("message", "")
+            details = payload.get("error") if isinstance(payload, dict) else None
+            response_error = (
+                details.get("message") if isinstance(details, dict) else None
+            )
             if response_error:
                 error = response_error
             raise CodaClientRequestFailedError(error, response.status_code)
 
-        return json
+        if not isinstance(payload, dict):
+            raise CodaClientRequestFailedError(
+                "Expected a JSON object in response", response.status_code
+            )
+        return payload
 
     def _build_headers(self) -> Dict[str, str]:
         return {"Authorization": f"Bearer {self.bearer_token}"}
