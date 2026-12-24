@@ -9,11 +9,14 @@ The backfill writes what the data shows:
 
 - An SSO row for each oauth_account row.
 - A PASSWORD row for each standard account with no oauth_account row, which
-  is what the code assumed before this table. An account with a provider link
-  gets none, because nothing records if its owner also knows a password: the
-  next password sign-in or password change adds the row.
-- Nothing for SAML, emailed links and JWT, which left no record. The next
-  sign-in adds the row.
+  is what the code assumed before this table. This set also holds accounts
+  that SAML, an emailed link or a JWT created with a random password: no data
+  tells them apart from an account whose owner chose a password, so they get
+  the row and keep the answer they had before. An account with a provider
+  link gets none, because nothing records if its owner also knows a
+  password: the next password sign-in or password change adds the row.
+- No SSO, EMAIL_LINK or JWT row for a SAML, emailed-link or JWT sign-in,
+  which left no record. The next sign-in adds the row.
 
 Old API pods that run during the upgrade write no rows. The next sign-in of
 such a user adds them.

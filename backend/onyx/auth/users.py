@@ -1195,9 +1195,10 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     user_created = True
                     if safe:
                         # The registrant chose this password. Every other
-                        # caller passes a random one that nobody holds.
-                        await record_sign_in_method(
-                            self.user_db.session, user.id, SignInMethodKind.PASSWORD
+                        # caller passes a random one that nobody holds. Not
+                        # recorded when a concurrent claim replaced it.
+                        await record_password_sign_in(
+                            self.user_db.session, user.id, user.hashed_password, None
                         )
                 except IntegrityError as error:
                     # Race condition: another request created the same user after the
@@ -1712,6 +1713,8 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 await self.user_db.update(user, {"oidc_expiry": None})
                 user.oidc_expiry = None  # ty: ignore[invalid-assignment]
             remove_user_from_invited_users_after_login(user.email, user.id, tenant_id)
+            # The share lock keeps a provider delete from leaving this row.
+            await self._hold_sso_provider(sso_provider_id)
             await record_sign_in_method(
                 self.user_db.session, user.id, SignInMethodKind.SSO, oauth_name
             )
@@ -2292,9 +2295,13 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         )
         return updated_user
 
-    async def record_sso_sign_in(self, user: User, provider_name: str) -> None:
+    async def record_sso_sign_in(
+        self, user: User, provider_id: int, provider_name: str
+    ) -> None:
         """Record a sign-in through a provider that the user manager did not
-        run (SAML)."""
+        run (SAML). The share lock keeps a provider delete from leaving this
+        row, and a provider that is already gone fails the login."""
+        await self._hold_sso_provider(provider_id)
         await record_sign_in_method(
             self.user_db.session, user.id, SignInMethodKind.SSO, provider_name
         )
