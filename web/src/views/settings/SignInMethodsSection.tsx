@@ -27,6 +27,7 @@ import { formatDateLog } from "@/lib/dateUtils";
 import { FetchError } from "@/lib/fetcher";
 import { useMySignInMethods } from "@/lib/sign-in-methods/hooks";
 import { removeMySignInMethod } from "@/lib/sign-in-methods/svc";
+import { useUser } from "@/providers/UserProvider";
 import { SSO_PROVIDER_DETAILS } from "@/lib/sso/utils";
 import ChangePasswordButton from "@/views/settings/ChangePasswordButton";
 
@@ -44,6 +45,7 @@ const METHOD_ICONS = {
 export default function SignInMethodsSection() {
   const t = useTranslations("settings.signInMethods");
   const navigation = useNavigation();
+  const { user } = useUser();
   const { methods, isLoading, error } = useMySignInMethods();
   const removeModal = useCreateModal();
   const [toRemove, setToRemove] = useState<SignInMethodSnapshot | null>(null);
@@ -155,7 +157,7 @@ export default function SignInMethodsSection() {
         />
         <Card border="solid" padding={1} rounding={4}>
           {methods.length === 0 ? (
-            <Section padding={2} alignItems="start">
+            <Section flexDirection="row" justifyContent="between" padding={2}>
               <Text as="p" font="secondary-body" color="text-03">
                 {isLoading
                   ? t("loading")
@@ -163,6 +165,10 @@ export default function SignInMethodsSection() {
                     ? t("loadFailed")
                     : t("empty")}
               </Text>
+              {/* The password stays changeable when the list does not load. */}
+              {error && user?.password_configured ? (
+                <ChangePasswordButton />
+              ) : null}
             </Section>
           ) : (
             <Section gap={1}>
