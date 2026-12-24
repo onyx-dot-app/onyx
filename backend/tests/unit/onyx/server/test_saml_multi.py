@@ -108,6 +108,7 @@ async def test_callback_request_url_matches_acs(
 
 def _provider(**overrides: object) -> SSOProvider:
     base: dict[str, Any] = {
+        "id": 1,
         "name": "okta",
         "provider_type": SSOProviderType.SAML,
         "allowed_email_domains": [],
