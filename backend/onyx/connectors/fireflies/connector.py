@@ -212,6 +212,10 @@ class FirefliesConnector(PollConnector, LoadConnector):
                 break
 
             received_transcripts = response.json()
+            # A GraphQL error can arrive with HTTP 200 and even partial data.
+            # Fail the poll instead of advancing its cursor past missing transcripts.
+            if received_transcripts.get("errors"):
+                raise RuntimeError("Fireflies GraphQL request returned errors")
             parsed_transcripts = received_transcripts.get("data", {}).get(
                 "transcripts", []
             )
