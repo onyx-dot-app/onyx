@@ -168,6 +168,44 @@ class TestParseVttKeepsCuesNamedLikeReservedWords:
         assert parse_vtt_transcript(vtt) == "Jane: real speech"
 
     @pytest.mark.parametrize(
+        "identifier", ["NOTE", "NOTE a cue", "STYLE", "REGION", "WEBVTT - cue"]
+    )
+    @pytest.mark.parametrize("keep_speakers", [False, True])
+    def test_timing_on_second_line_identifies_a_cue(
+        self, identifier: str, keep_speakers: bool
+    ) -> None:
+        vtt = (
+            "WEBVTT - title\n\n"
+            "STYLE\n::cue { color: yellow }\n\n"
+            "REGION\nid:region1 width:50%\n\n"
+            "NOTE generated transcript\nnot speech\n\n"
+            f"{identifier}\n00:00:01.000 --> 00:00:02.000\n"
+            "<v Jane>real speech</v>\n\n"
+            "00:00:02.000 --> 00:00:03.000\n<v John>next cue</v>\n"
+        )
+        expected = (
+            "Jane: real speech\n\nJohn: next cue"
+            if keep_speakers
+            else "real speech\n\nnext cue"
+        )
+        assert parse_vtt_transcript(vtt, keep_speakers=keep_speakers) == expected
+
+    def test_header_with_timing_like_metadata_is_not_a_cue(self) -> None:
+        vtt = (
+            "WEBVTT - title\n00:00:01.000 --> 00:00:02.000\nmetadata\n\n"
+            "00:00:02.000 --> 00:00:03.000\nreal speech\n"
+        )
+        assert parse_vtt_transcript(vtt) == "real speech"
+
+    def test_non_cue_block_with_later_timing_like_text_is_not_a_cue(self) -> None:
+        vtt = (
+            "WEBVTT\n\nNOTE generated transcript\ncomment\n"
+            "00:00:01.000 --> 00:00:02.000\nmetadata\n\n"
+            "00:00:02.000 --> 00:00:03.000\nreal speech\n"
+        )
+        assert parse_vtt_transcript(vtt) == "real speech"
+
+    @pytest.mark.parametrize(
         "block", ["NOTE a comment", "NOTE", "STYLE", "REGION", "WEBVTT - title"]
     )
     def test_genuine_non_cue_blocks_are_still_dropped(self, block: str) -> None:

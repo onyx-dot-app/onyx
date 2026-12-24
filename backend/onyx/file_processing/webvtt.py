@@ -69,15 +69,22 @@ def parse_vtt_transcript(vtt_content: str, keep_speakers: bool = False) -> str:
     normalized = vtt_content.lstrip("﻿").replace("\r\n", "\n").replace("\r", "\n")
 
     paragraphs: list[str] = []
-    for block in normalized.split("\n\n"):
+    for block_index, block in enumerate(normalized.split("\n\n")):
         lines = [line.strip() for line in block.splitlines() if line.strip()]
-        if not lines or _NON_CUE_BLOCK_RE.match(lines[0]):
+        if not lines:
             continue
 
         timing_index = next(
             (i for i, line in enumerate(lines) if _TIMING_LINE_RE.match(line)), None
         )
         if timing_index is None:
+            continue
+        # A timing line immediately after an identifier makes this a cue,
+        # even if the identifier resembles a NOTE, STYLE or REGION block.
+        # The initial WEBVTT header can never be a cue.
+        if _NON_CUE_BLOCK_RE.match(lines[0]) and (
+            timing_index != 1 or (block_index == 0 and lines[0].startswith("WEBVTT"))
+        ):
             continue
 
         cue_lines = lines[timing_index + 1 :]
