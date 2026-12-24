@@ -15539,6 +15539,9 @@
       "invalidOption": "リストから有効なオプションを選択してください",
       "searchPlaceholder": "検索"
     },
+    "confirmationModal": {
+      "cancel": "キャンセル"
+    },
     "settingsHeader": {
       "cancel": "キャンセル"
     },

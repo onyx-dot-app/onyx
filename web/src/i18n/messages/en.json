@@ -15539,6 +15539,9 @@
       "invalidOption": "Please select a valid option from the list",
       "searchPlaceholder": "Search"
     },
+    "confirmationModal": {
+      "cancel": "Cancel"
+    },
     "settingsHeader": {
       "cancel": "Cancel"
     },

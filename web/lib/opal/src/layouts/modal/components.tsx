@@ -5,6 +5,7 @@ import type { IconFunctionComponent, RichStr } from "@opal/types";
 import type { ContentColor } from "@opal/layouts/content/components";
 import { Button, Modal, Text, type TextColor } from "@opal/components";
 import { useModalClose } from "@opal/components/modal/context";
+import { useOpalStrings } from "@opal/strings";
 
 type ModalBodyProps = React.ComponentProps<typeof Modal.Body>;
 
@@ -23,7 +24,7 @@ type ConfirmationModalProps = {
   /** The confirm action, rendered in the footer after Cancel unless `hideCancel`. */
   submit: React.ReactNode;
 
-  /** Label for the Cancel button. Defaults to `"Cancel"`. */
+  /** Label for the Cancel button. Defaults to the translated "Cancel". */
   cancelLabel?: string | RichStr;
 
   hideCancel?: boolean;
@@ -55,6 +56,7 @@ type ConfirmationModalProps = {
  * owner when `onClose` is omitted.
  */
 function ConfirmationModalLayout(props: ConfirmationModalProps) {
+  const strings = useOpalStrings();
   const {
     icon,
     color,
@@ -63,7 +65,7 @@ function ConfirmationModalLayout(props: ConfirmationModalProps) {
     description,
     children,
     submit,
-    cancelLabel = "Cancel",
+    cancelLabel,
     hideCancel,
     onClose: externalOnClose,
     twoTone = true,
@@ -112,7 +114,7 @@ function ConfirmationModalLayout(props: ConfirmationModalProps) {
         <Modal.Footer wrap>
           {!hideCancel && canClose && (
             <Button prominence="secondary" onClick={onClose}>
-              {cancelLabel}
+              {cancelLabel ?? strings.confirmationModalCancel}
             </Button>
           )}
           {submit}

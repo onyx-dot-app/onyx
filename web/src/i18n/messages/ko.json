@@ -15539,6 +15539,9 @@
       "invalidOption": "목록에서 유효한 옵션을 선택하세요",
       "searchPlaceholder": "검색"
     },
+    "confirmationModal": {
+      "cancel": "취소"
+    },
     "settingsHeader": {
       "cancel": "취소"
     },

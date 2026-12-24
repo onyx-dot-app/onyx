@@ -15539,6 +15539,9 @@
       "invalidOption": "请从列表中选择有效选项",
       "searchPlaceholder": "搜索"
     },
+    "confirmationModal": {
+      "cancel": "取消"
+    },
     "settingsHeader": {
       "cancel": "取消"
     },

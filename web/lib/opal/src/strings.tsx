@@ -15,6 +15,8 @@ export type OpalStrings = {
   loadingPage: string;
   /** The Cancel action `SettingsLayouts.Header` renders when `cancel` is set. */
   settingsHeaderCancel: string;
+  /** The Cancel button of `ConfirmationModalLayout`, unless `cancelLabel` is set. */
+  confirmationModalCancel: string;
   /** `SettingsLayouts.Body`'s error state: a title from the page name, and the description used when the page gives none. */
   settingsBodyErrorTitle: (page: string) => string;
   /** `ErrorState`'s description when the caller gives none. */
@@ -193,6 +195,7 @@ export const defaultOpalStrings: OpalStrings = {
   loading: "Loading",
   loadingPage: "Loading …",
   settingsHeaderCancel: "Cancel",
+  confirmationModalCancel: "Cancel",
   settingsBodyErrorTitle: (page: string) => `${page} failed to load`,
   errorStateDescription: "Something went wrong. Try again in a moment.",
   copy: "Copy",
