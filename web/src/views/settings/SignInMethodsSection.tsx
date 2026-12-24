@@ -170,13 +170,6 @@ export default function SignInMethodsSection() {
                 <AttachmentItemButton
                   key={method.id}
                   prominence="secondary"
-                  // A method that cannot be removed has no action, so its
-                  // row is passive. Only its trash button is disabled.
-                  onClick={
-                    method.remove_blocked_by == null
-                      ? () => openRemoveModal(method)
-                      : undefined
-                  }
                   icon={methodIcon(method)}
                   title={methodName(method)}
                   description={t("row.added", {
