@@ -17,7 +17,7 @@ from collections.abc import AsyncGenerator, Generator
 from contextlib import contextmanager
 from enum import Enum
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import quote_plus, urlencode
 
 import httpx
 from cachetools import TTLCache
@@ -108,6 +108,10 @@ _STATE_SIGN_IN_TEST_KEY = "sign_in_test"
 SIGN_IN_TEST_RESULT_PATH = "/auth/sso-test"
 
 _CLIENT_CACHE_TTL_SECONDS = 600
+# The text of a provider's error goes in the fragment of the sign-in test
+# result URL. The limit keeps that URL well under the size that browsers and
+# proxies accept.
+_PROVIDER_ANSWER_MAX_ENCODED_BYTES = 1800
 # Hardcoded off: linking a second IdP to an existing account by verified email is
 # an account-takeover vector when two IdPs can assert one domain.
 _ALLOW_AUTO_LINK = False
@@ -540,7 +544,20 @@ def _provider_error_reason(response: httpx.Response | None) -> str:
         reason, detail = error.get("status"), error.get("message")
     else:
         reason, detail = error, body.get("error_description")
-    return f"{reason or ''} {detail or ''}".strip()[:600]
+    return _cut_provider_answer(f"{reason or ''} {detail or ''}")
+
+
+def _cut_provider_answer(text: str) -> str:
+    """Cut text that a provider sent to the size limit of the result URL. The
+    URL holds the text percent-encoded, so the limit counts encoded bytes."""
+    kept: list[str] = []
+    size = 0
+    for character in text.strip():
+        size += len(quote_plus(character))
+        if size > _PROVIDER_ANSWER_MAX_ENCODED_BYTES:
+            break
+        kept.append(character)
+    return "".join(kept)
 
 
 def _is_sign_in_test(request: Request, state: str | None, provider_name: str) -> bool:
@@ -571,7 +588,11 @@ async def _run_sign_in_test(
     if error is not None:
         # The standard error fields of the provider's redirect.
         description = request.query_params.get("error_description") or ""
-        return SignInTestFailure.DENIED, None, f"{error} {description}".strip()[:600]
+        return (
+            SignInTestFailure.DENIED,
+            None,
+            _cut_provider_answer(f"{error} {description}"),
+        )
     if code is None:
         return SignInTestFailure.INVALID, None, ""
     state_data = decode_and_validate_oauth_state(
