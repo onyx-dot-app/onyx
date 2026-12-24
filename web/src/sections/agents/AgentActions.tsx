@@ -21,7 +21,7 @@ import type { MinimalAgent } from "@/lib/agents/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { can } from "@/lib/permissions/resource-actions";
 import { usePanel } from "@/lib/customize/hooks";
-import { agentEditorHref } from "@/lib/customize/paths";
+import { agentEditHref } from "@/lib/customize/paths";
 import type { Placement } from "@/lib/customize/placement";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import { RowControl } from "@/sections/customize/PlacementRow";
@@ -92,6 +92,9 @@ export function useAgentActions(
     startChat,
     enable:
       placement?.primary === "enable" ? () => void setEnabled(true) : null,
+    /** Disable as a button, such as the toggle of the agent's page. */
+    turnOff:
+      placement?.removable && !required ? () => void setEnabled(false) : null,
     pending,
     required,
     disable:
@@ -127,7 +130,7 @@ export function useAgentActions(
           disabled: pending,
         }
       : null,
-    edit: can(agent, "edit") ? agentEditorHref(panel, agent.id) : null,
+    edit: can(agent, "edit") ? agentEditHref(agent.id, panel) : null,
     share: can(agent, "share") ? () => shareModal.toggle(true) : null,
     modal: shareModal.isOpen && (
       <shareModal.Provider>

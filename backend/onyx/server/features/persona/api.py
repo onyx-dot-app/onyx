@@ -33,6 +33,7 @@ from onyx.db.file_record import get_filerecord_by_file_id_optional
 from onyx.db.integration_access import load_user_integration_states
 from onyx.db.integration_policy import (
     list_persona_integration_snapshots,
+    list_persona_link_settings,
     list_persona_mcp_tools,
     list_persona_openapi_tools,
 )
@@ -54,6 +55,7 @@ from onyx.db.persona import (
     get_persona_snapshots_paginated,
     get_personas_by_ids,
     is_persona_editable_by_user,
+    lock_persona_for_save__no_commit,
     lock_persona_for_share__no_commit,
     mark_persona_as_deleted,
     mark_persona_as_not_deleted,
@@ -86,6 +88,7 @@ from onyx.file_store.serving import (
     RESPONSE_POLICY_VERSION,
     resolve_inline_disposition,
 )
+from onyx.integrations.models import PersonaIntegrationLink
 from onyx.server.documents.models import PaginatedReturn
 from onyx.server.features.persona.constants import (
     ADMIN_AGENTS_RESOURCE,
@@ -106,6 +109,7 @@ from onyx.server.features.persona.models import (
     PersonaGroupShareRequest,
     PersonaLabelCreate,
     PersonaLabelResponse,
+    PersonaPatchRequest,
     PersonaSnapshot,
     PersonaUpsertRequest,
     PersonaUserShareRequest,
@@ -635,6 +639,98 @@ def update_persona(
     # editor-shared user should be able to edit the agent they were granted access to.
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
+) -> FullPersonaSnapshot:
+    return _save_persona(persona_id, persona_upsert_request, user, db_session)
+
+
+@basic_router.patch("/{persona_id}/fields")
+def patch_persona_fields(
+    persona_id: int,
+    request: PersonaPatchRequest,
+    # Editable is the gate, as for a whole-agent save.
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> FullPersonaSnapshot:
+    """Change only the fields that the request sends, in one transaction. The
+    agent page's edit mode saves this way, so a save never writes back a field
+    that the editor cannot read."""
+    # Only an editor takes the lock. The stored values fill the unsent
+    # fields, so they are read again under the lock that the save holds; a
+    # save in between cannot be written back over.
+    persona = fetch_persona_by_id_for_user(
+        db_session=db_session, persona_id=persona_id, user=user, get_editable=True
+    )
+    lock_persona_for_save__no_commit(persona_id, db_session)
+    db_session.expire(persona)
+    persona = fetch_persona_by_id_for_user(
+        db_session=db_session, persona_id=persona_id, user=user, get_editable=True
+    )
+    stored = {
+        "name": persona.name,
+        "description": persona.description,
+        "system_prompt": persona.system_prompt,
+        "task_prompt": persona.task_prompt,
+        "replace_base_system_prompt": persona.replace_base_system_prompt,
+        "datetime_aware": persona.datetime_aware,
+        "starter_messages": persona.starter_messages,
+        "default_model_configuration_id": persona.default_model_configuration_id,
+        "search_start_date": persona.search_start_date,
+        "uploaded_image_id": persona.uploaded_image_id,
+        "icon_name": persona.icon_name,
+        "document_set_ids": [document_set.id for document_set in persona.document_sets],
+        # Tools, integration links, sharing, labels, files, attachments and
+        # delegation: None keeps them.
+    }
+    sent = request.model_dump(
+        exclude_unset=True,
+        exclude={
+            "add_tool_ids",
+            "remove_tool_ids",
+            "set_integrations",
+            "remove_integration_ids",
+        },
+    )
+    # The tool and link changes apply to the stored values, read under the
+    # lock.
+    add = request.add_tool_ids or []
+    remove = set(request.remove_tool_ids or [])
+    if add or remove:
+        built_in = [tool.id for tool in persona.tools if tool.in_code_tool_id]
+        stored["tool_ids"] = [
+            tool_id for tool_id in built_in if tool_id not in remove
+        ] + [
+            tool_id
+            for tool_id in dict.fromkeys(add)
+            if tool_id not in built_in and tool_id not in remove
+        ]
+    # New tool ids without links would replace the links of the integrations
+    # that have an OpenAPI or an old MCP tool, so the stored links go with
+    # them.
+    if (
+        "tool_ids" in stored
+        or request.set_integrations is not None
+        or request.remove_integration_ids is not None
+    ):
+        links = list_persona_link_settings(db_session, persona_id)
+        for link in request.set_integrations or []:
+            links[link.integration_id] = link.action_settings
+        for integration_id in request.remove_integration_ids or []:
+            links.pop(integration_id, None)
+        stored["integrations"] = [
+            PersonaIntegrationLink(
+                integration_id=integration_id, action_settings=settings
+            )
+            for integration_id, settings in links.items()
+        ]
+    merged = PersonaUpsertRequest.model_validate({**stored, **sent})
+    return _save_persona(persona_id, merged, user, db_session)
+
+
+def _save_persona(
+    persona_id: int,
+    persona_upsert_request: PersonaUpsertRequest,
+    user: User,
+    db_session: Session,
 ) -> FullPersonaSnapshot:
     _validate_user_knowledge_enabled(persona_upsert_request, "update")
     _validate_vector_db_knowledge(persona_upsert_request)

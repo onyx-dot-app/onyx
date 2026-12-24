@@ -11029,7 +11029,46 @@
         "saveFailed": "アバターを保存できませんでした。もう一度お試しください。"
       },
       "tabs": {
-        "activity": "アクティビティ"
+        "activity": "アクティビティ",
+        "overview": "概要",
+        "instructions": "指示",
+        "knowledge": "ナレッジ",
+        "knowledgeCount": "ナレッジ · {count}",
+        "tools": "ツール",
+        "toolsCount": "ツール · {count}",
+        "settings": "設定"
+      },
+      "edit": {
+        "cancel": "キャンセル",
+        "save": "保存",
+        "saved": "エージェントを保存しました。",
+        "failed": "エージェントを保存できませんでした: {detail}",
+        "uploading": "ファイルのアップロードが終わるまでお待ちください。",
+        "reloadFailed": "ページが再読み込みされませんでした。保存した変更を表示するには、ページを再読み込みしてください。",
+        "unsaved": "未保存の変更",
+        "invalid": "マークされたフィールドを修正してから保存してください。"
+      },
+      "on": "オン",
+      "off": "オフ",
+      "knowledge": {
+        "search": "ナレッジ検索",
+        "documentSets": "ドキュメントセット",
+        "sources": "フォルダーとスペース",
+        "documents": "ドキュメント",
+        "files": "ファイル"
+      },
+      "settings": {
+        "globalDefault": "デフォルトのモデル",
+        "labels": "ラベル",
+        "overrides": "{count, plural, other {# 個の引数}}",
+        "modelLoading": "読み込み中…",
+        "modelUnavailable": "利用できないモデル",
+        "modelLoadFailed": "モデルを読み込めませんでした"
+      },
+      "create": {
+        "description": "エージェントに名前と指示を付けます。ナレッジ、ツール、設定はその後エージェントのページで設定します。",
+        "overridesLeftOut": "下書きの一部のツール引数の上書きが無効だったため、それらを除いてエージェントを作成しました。設定タブで再度設定してください:",
+        "retryShare": "もう一度共有"
       }
     }
   },
@@ -17578,8 +17617,8 @@
         "status": "状態"
       },
       "header": {
-        "edit": "{kind, select, skill {スキル} integration {連携} automation {オートメーション} other {項目}}を編集",
-        "delete": "{kind, select, skill {スキル} plugin {プラグイン} integration {連携} marketplace {マーケットプレイス} automation {オートメーション} other {項目}}を削除",
+        "edit": "{kind, select, skill {スキル} integration {連携} automation {オートメーション} agent {エージェント} other {項目}}を編集",
+        "delete": "{kind, select, skill {スキル} plugin {プラグイン} integration {連携} marketplace {マーケットプレイス} automation {オートメーション} agent {エージェント} other {項目}}を削除",
         "manageInAdmin": "管理画面で管理",
         "tryInChat": "チャットで試す",
         "moreActions": "その他の操作"

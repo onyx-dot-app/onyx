@@ -11029,7 +11029,46 @@
         "saveFailed": "No se pudo guardar el avatar. Inténtalo de nuevo."
       },
       "tabs": {
-        "activity": "Actividad"
+        "activity": "Actividad",
+        "overview": "Resumen",
+        "instructions": "Instrucciones",
+        "knowledge": "Conocimiento",
+        "knowledgeCount": "Conocimiento · {count}",
+        "tools": "Herramientas",
+        "toolsCount": "Herramientas · {count}",
+        "settings": "Configuración"
+      },
+      "edit": {
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "saved": "Agente guardado.",
+        "failed": "No se pudo guardar el agente: {detail}",
+        "uploading": "Espere a que terminen de subirse los archivos.",
+        "reloadFailed": "La página no se recargó. Recárguela para ver los cambios guardados.",
+        "unsaved": "Cambios sin guardar",
+        "invalid": "Corrija los campos marcados y luego guarde."
+      },
+      "on": "Activado",
+      "off": "Desactivado",
+      "knowledge": {
+        "search": "Búsqueda de conocimiento",
+        "documentSets": "Conjuntos de documentos",
+        "sources": "Carpetas y espacios",
+        "documents": "Documentos",
+        "files": "Archivos"
+      },
+      "settings": {
+        "globalDefault": "El modelo predeterminado",
+        "labels": "Etiquetas",
+        "overrides": "{count, plural, one {# argumento} other {# argumentos}}",
+        "modelLoading": "Cargando…",
+        "modelUnavailable": "Un modelo que no está disponible",
+        "modelLoadFailed": "El modelo no se cargó"
+      },
+      "create": {
+        "description": "Dale al agente un nombre e instrucciones. Después, su página define su conocimiento, herramientas y configuración.",
+        "overridesLeftOut": "Algunas anulaciones de argumentos de herramientas del borrador no eran válidas, por lo que el agente se creó sin ellas. Vuelva a configurarlas en la pestaña Configuración:",
+        "retryShare": "Compartir de nuevo"
       }
     }
   },
@@ -17578,8 +17617,8 @@
         "status": "Estado"
       },
       "header": {
-        "edit": "Editar {kind, select, skill {habilidad} integration {integración} automation {automatización} other {elemento}}",
-        "delete": "Eliminar {kind, select, skill {habilidad} plugin {plugin} integration {integración} marketplace {marketplace} automation {automatización} other {elemento}}",
+        "edit": "Editar {kind, select, skill {habilidad} integration {integración} automation {automatización} agent {agente} other {elemento}}",
+        "delete": "Eliminar {kind, select, skill {habilidad} plugin {plugin} integration {integración} marketplace {marketplace} automation {automatización} agent {agente} other {elemento}}",
         "manageInAdmin": "Gestionar en Administración",
         "tryInChat": "Probar en el chat",
         "moreActions": "Más acciones"

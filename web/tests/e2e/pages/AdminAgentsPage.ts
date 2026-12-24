@@ -56,8 +56,9 @@ export class AdminAgentsPage {
   }
 
   /** The gear of an agent's admin page, which opens its editor. */
-  get editAgentLink(): Locator {
-    return this.page.getByRole("link", { name: "Edit Agent", exact: true });
+  /** The gear: opens the editor of the tab on show. */
+  get editAgentButton(): Locator {
+    return this.page.getByRole("button", { name: "Edit agent", exact: true });
   }
 
   /** An agent page's description, in its Overview. */

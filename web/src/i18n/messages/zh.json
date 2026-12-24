@@ -11029,7 +11029,46 @@
         "saveFailed": "无法保存头像。请重试。"
       },
       "tabs": {
-        "activity": "活动"
+        "activity": "活动",
+        "overview": "概览",
+        "instructions": "指令",
+        "knowledge": "知识",
+        "knowledgeCount": "知识 · {count}",
+        "tools": "工具",
+        "toolsCount": "工具 · {count}",
+        "settings": "设置"
+      },
+      "edit": {
+        "cancel": "取消",
+        "save": "保存",
+        "saved": "已保存智能体。",
+        "failed": "无法保存智能体：{detail}",
+        "uploading": "请等待文件上传完成。",
+        "reloadFailed": "页面未重新加载。请重新加载页面以查看已保存的更改。",
+        "unsaved": "未保存的更改",
+        "invalid": "请修正标记的字段，然后保存。"
+      },
+      "on": "开启",
+      "off": "关闭",
+      "knowledge": {
+        "search": "知识搜索",
+        "documentSets": "文档集",
+        "sources": "文件夹和空间",
+        "documents": "文档",
+        "files": "文件"
+      },
+      "settings": {
+        "globalDefault": "默认模型",
+        "labels": "标签",
+        "overrides": "{count, plural, other {# 个参数}}",
+        "modelLoading": "正在加载…",
+        "modelUnavailable": "不可用的模型",
+        "modelLoadFailed": "模型未能加载"
+      },
+      "create": {
+        "description": "为智能体设置名称和指令。之后在它的页面上设置知识、工具和设置。",
+        "overridesLeftOut": "草稿中的部分工具参数覆盖无效，因此创建的代理不包含这些覆盖。请在“设置”标签页中重新设置：",
+        "retryShare": "重新共享"
       }
     }
   },
@@ -17578,8 +17617,8 @@
         "status": "状态"
       },
       "header": {
-        "edit": "编辑{kind, select, skill {技能} integration {集成} automation {自动化} other {项目}}",
-        "delete": "删除{kind, select, skill {技能} plugin {插件} integration {集成} marketplace {市场} automation {自动化} other {项目}}",
+        "edit": "编辑{kind, select, skill {技能} integration {集成} automation {自动化} agent {智能体} other {项目}}",
+        "delete": "删除{kind, select, skill {技能} plugin {插件} integration {集成} marketplace {市场} automation {自动化} agent {智能体} other {项目}}",
         "manageInAdmin": "在管理后台中管理",
         "tryInChat": "在聊天中试用",
         "moreActions": "更多操作"

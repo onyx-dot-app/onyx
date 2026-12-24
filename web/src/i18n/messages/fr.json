@@ -11029,7 +11029,46 @@
         "saveFailed": "Impossible d'enregistrer l'avatar. Réessayez."
       },
       "tabs": {
-        "activity": "Activité"
+        "activity": "Activité",
+        "overview": "Aperçu",
+        "instructions": "Instructions",
+        "knowledge": "Connaissances",
+        "knowledgeCount": "Connaissances · {count}",
+        "tools": "Outils",
+        "toolsCount": "Outils · {count}",
+        "settings": "Paramètres"
+      },
+      "edit": {
+        "cancel": "Annuler",
+        "save": "Enregistrer",
+        "saved": "Agent enregistré.",
+        "failed": "Impossible d'enregistrer l'agent : {detail}",
+        "uploading": "Attendez la fin du téléversement des fichiers.",
+        "reloadFailed": "La page ne s'est pas rechargée. Rechargez-la pour voir les modifications enregistrées.",
+        "unsaved": "Modifications non enregistrées",
+        "invalid": "Corrigez les champs signalés, puis enregistrez."
+      },
+      "on": "Activé",
+      "off": "Désactivé",
+      "knowledge": {
+        "search": "Recherche dans les connaissances",
+        "documentSets": "Ensembles de documents",
+        "sources": "Dossiers et espaces",
+        "documents": "Documents",
+        "files": "Fichiers"
+      },
+      "settings": {
+        "globalDefault": "Le modèle par défaut",
+        "labels": "Libellés",
+        "overrides": "{count, plural, one {# argument} other {# arguments}}",
+        "modelLoading": "Chargement…",
+        "modelUnavailable": "Un modèle qui n'est pas disponible",
+        "modelLoadFailed": "Le modèle ne s'est pas chargé"
+      },
+      "create": {
+        "description": "Donnez un nom et des instructions à l'agent. Sa page définit ensuite ses connaissances, ses outils et ses paramètres.",
+        "overridesLeftOut": "Certains remplacements d'arguments d'outils du brouillon n'étaient pas valides : l'agent a été créé sans eux. Définissez-les à nouveau dans l'onglet Paramètres :",
+        "retryShare": "Partager à nouveau"
       }
     }
   },
@@ -17578,8 +17617,8 @@
         "status": "Statut"
       },
       "header": {
-        "edit": "Modifier {kind, select, skill {la compétence} integration {l'intégration} automation {l'automatisation} other {l'élément}}",
-        "delete": "Supprimer {kind, select, skill {la compétence} plugin {le plugin} integration {l'intégration} marketplace {le marketplace} automation {l'automatisation} other {l'élément}}",
+        "edit": "Modifier {kind, select, skill {la compétence} integration {l'intégration} automation {l'automatisation} agent {agent} other {l'élément}}",
+        "delete": "Supprimer {kind, select, skill {la compétence} plugin {le plugin} integration {l'intégration} marketplace {le marketplace} automation {l'automatisation} agent {agent} other {l'élément}}",
         "manageInAdmin": "Gérer dans l'administration",
         "tryInChat": "Essayer dans le chat",
         "moreActions": "Plus d’actions"

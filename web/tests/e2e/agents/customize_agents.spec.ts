@@ -26,10 +26,13 @@ test("Customize → Agents creates, lists, edits and shares an agent", async ({
     await customize.openMenuItem(name, "Pin to Sidebar");
     await customize.openMenuItem(name, "Unpin from Sidebar");
     await customize.openAgent(name);
+    // The gear opens the tab's editor in place.
     await customize.editAgent();
-    await page.waitForURL(`**/app/customize/agents/${agentId}/edit`);
-    await editor.nameInput.fill(`${name} edited`);
-    await editor.save();
+    await page.waitForURL(
+      `**/app/customize/agents/${agentId}?tab=overview&edit=1`
+    );
+    await editor.expectEditing("Overview");
+    await editor.rename(`${name} edited`);
 
     await customize.goto("Agents");
     await customize.search(name);
@@ -107,7 +110,56 @@ test("old /app/agents URLs redirect to Customize → Agents", async ({
   try {
     await shell.goto(`/app/agents/edit/${agentId}`);
     await expect(page).toHaveURL(
-      new RegExp(`/app/customize/agents/${agentId}/edit$`)
+      new RegExp(`/app/customize/agents/${agentId}\\?tab=overview&edit=1$`)
+    );
+    // An editor page's link from before the tabs opens the same editor.
+    await shell.goto(`/app/customize/agents/${agentId}/edit`);
+    await expect(page).toHaveURL(
+      new RegExp(`/app/customize/agents/${agentId}\\?tab=overview&edit=1$`)
+    );
+    await new AgentEditorPage(page).expectEditing("Overview");
+  } finally {
+    await client.deleteAgent(agentId);
+  }
+});
+
+test("browser Back with unsaved changes asks, and Cancel keeps the history", async ({
+  page,
+}) => {
+  const client = new OnyxApiClient(page.request);
+  const name = `Back guard agent ${Date.now()}`;
+  const agentId = await client.createAgent(name);
+  try {
+    const customize = new CustomizePage(page);
+    const editor = new AgentEditorPage(page);
+    // A full page load: its history entry has no navigation depth.
+    await customize.goto("Agents");
+    await customize.search(name);
+    await customize.openAgent(name);
+    await customize.editAgent();
+    await editor.expectEditing("Overview");
+    await editor.descriptionInput.fill("Changed but not saved");
+    const entries = await page.evaluate(() => window.history.length);
+
+    await page.goBack();
+    await expect(editor.unsavedDialog).toBeVisible();
+    await editor.keepEditing();
+    await expect(page).toHaveURL(
+      new RegExp(`/app/customize/agents/${agentId}\\?tab=overview&edit=1$`)
+    );
+    // The guard's undo lands a moment after the dialog shows.
+    await expect
+      .poll(() => page.evaluate(() => window.history.length))
+      .toBe(entries);
+    await expect(editor.descriptionInput).toHaveValue("Changed but not saved");
+
+    await page.goBack();
+    await editor.discardChanges();
+    await expect(page).toHaveURL(/\/app\/customize\/agents(\?|$)/);
+    // The page's entry is still in history.
+    await page.goForward();
+    await expect(page).toHaveURL(
+      new RegExp(`/app/customize/agents/${agentId}`)
     );
   } finally {
     await client.deleteAgent(agentId);

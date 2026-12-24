@@ -11029,7 +11029,46 @@
         "saveFailed": "Couldn't save the avatar. Try again."
       },
       "tabs": {
-        "activity": "Activity"
+        "activity": "Activity",
+        "overview": "Overview",
+        "instructions": "Instructions",
+        "knowledge": "Knowledge",
+        "knowledgeCount": "Knowledge · {count}",
+        "tools": "Tools",
+        "toolsCount": "Tools · {count}",
+        "settings": "Settings"
+      },
+      "edit": {
+        "cancel": "Cancel",
+        "save": "Save",
+        "saved": "Saved the agent.",
+        "failed": "Couldn't save the agent: {detail}",
+        "uploading": "Wait for the files to finish uploading.",
+        "reloadFailed": "The page did not reload. Reload it to see the saved changes.",
+        "unsaved": "Unsaved changes",
+        "invalid": "Fix the marked fields, then save."
+      },
+      "on": "On",
+      "off": "Off",
+      "knowledge": {
+        "search": "Knowledge Search",
+        "documentSets": "Document Sets",
+        "sources": "Folders and Spaces",
+        "documents": "Documents",
+        "files": "Files"
+      },
+      "settings": {
+        "globalDefault": "The default model",
+        "labels": "Labels",
+        "overrides": "{count, plural, one {# argument} other {# arguments}}",
+        "modelLoading": "Loading…",
+        "modelUnavailable": "A model that is not available",
+        "modelLoadFailed": "The model did not load"
+      },
+      "create": {
+        "description": "Give the agent a name and instructions. Its page then sets its knowledge, tools and settings.",
+        "overridesLeftOut": "Some tool argument overrides of the draft were not valid, so the agent was created without them. Set them again on the Settings tab:",
+        "retryShare": "Share again"
       }
     }
   },
@@ -17578,8 +17617,8 @@
         "status": "Status"
       },
       "header": {
-        "edit": "Edit {kind, select, skill {skill} integration {integration} automation {automation} other {item}}",
-        "delete": "Delete {kind, select, skill {skill} plugin {plugin} integration {integration} marketplace {marketplace} automation {automation} other {item}}",
+        "edit": "Edit {kind, select, skill {skill} integration {integration} automation {automation} agent {agent} other {item}}",
+        "delete": "Delete {kind, select, skill {skill} plugin {plugin} integration {integration} marketplace {marketplace} automation {automation} agent {agent} other {item}}",
         "manageInAdmin": "Manage in Admin",
         "tryInChat": "Try in chat",
         "moreActions": "More actions"

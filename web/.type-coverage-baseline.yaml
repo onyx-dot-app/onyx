@@ -157,7 +157,6 @@ packages:
   src/sections/skills: 99.8
   src/sections/usage: 99.6
   src/views: 99.8
-  src/views/AgentEditorPage: 99.4
   src/views/AgentsCatalogPage: 99.2
   src/views/admin: 98.8
   src/views/settings: 99.3

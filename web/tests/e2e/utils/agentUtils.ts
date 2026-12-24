@@ -36,11 +36,12 @@ export async function createAgent(page: Page, params: AgentParams) {
   await verifyAgentIsChosen(page, name);
 }
 
-/** After the editor saves, it opens the agent's page; Chat there opens a chat
+/** Create opens the agent's page; Try in chat, in its "…" menu, opens a chat
  * with the agent. */
 export async function chatWithSavedAgent(page: Page): Promise<void> {
   await page.waitForURL(AGENT_PAGE_URL);
-  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: /^More actions for / }).click();
+  await page.getByRole("menuitem", { name: "Try in chat" }).click();
   await page.waitForURL(/\/app\?agentId=\d+/);
 }
 

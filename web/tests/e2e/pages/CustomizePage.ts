@@ -290,14 +290,17 @@ export class CustomizePage {
   }
 
   /** The gear of an agent's page opens its editor. */
+  /** The gear: opens the editor of the tab on show. */
   async editAgent(): Promise<void> {
     await this.page
-      .getByRole("link", { name: "Edit Agent", exact: true })
+      .getByRole("button", { name: "Edit agent", exact: true })
       .click();
   }
 
+  /** Try in chat, in the "…" menu of the agent's page. */
   async chatWithAgent(): Promise<void> {
-    await this.page.getByRole("button", { name: "Chat", exact: true }).click();
+    await this.page.getByRole("button", { name: /^More actions for / }).click();
+    await this.page.getByRole("menuitem", { name: "Try in chat" }).click();
   }
 
   /** A fact's copy button shows while the pointer is on the fact's value. */

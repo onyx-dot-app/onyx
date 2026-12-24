@@ -1,4 +1,5 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
+import { listenForHistoryGuards } from "@opal/navigation";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import {
   UnsavedChangesNavigationProvider,
@@ -15,6 +16,14 @@ jest.mock("next/navigation", () => ({
 }));
 
 describe("useUnsavedChangesGuard", () => {
+  // The app's provider installs this before the router's listener; here it
+  // goes before each test's stand-in router.
+  let stopListening: () => void = () => undefined;
+  beforeEach(() => {
+    stopListening = listenForHistoryGuards();
+  });
+  afterEach(() => stopListening());
+
   afterEach(() => {
     cleanup();
     jest.restoreAllMocks();
@@ -108,5 +117,88 @@ describe("useUnsavedChangesGuard", () => {
 
     act(() => result.current.discardAndLeave());
     expect(mockReplace).toHaveBeenCalledWith("/target?tab=one#section");
+  });
+
+  it("asks before browser Back leaves dirty changes, and goes back on discard", () => {
+    const router = jest.fn();
+    window.addEventListener("popstate", router);
+    const pushState = jest.spyOn(window.history, "pushState");
+    const back = jest.spyOn(window.history, "back").mockImplementation(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    const pageState: unknown = window.history.state;
+    const { result, unmount } = renderHook(() =>
+      useUnsavedChangesGuard({ isDirty: true })
+    );
+
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    // The router never sees the Back, and the page's entry is back.
+    expect(router).not.toHaveBeenCalled();
+    expect(pushState).toHaveBeenCalledWith(pageState, "", window.location.href);
+    expect(result.current.confirmationOpen).toBe(true);
+
+    act(() => result.current.discardAndLeave());
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(router).toHaveBeenCalledTimes(1);
+
+    unmount();
+    window.removeEventListener("popstate", router);
+  });
+
+  it("undoes a guarded Back by its depth, so history keeps its entries", () => {
+    window.history.replaceState({ opalNavigationDepth: 2 }, "", "/page");
+    const router = jest.fn();
+    window.addEventListener("popstate", router);
+    const pushState = jest.spyOn(window.history, "pushState");
+    const go = jest.spyOn(window.history, "go").mockImplementation(() => {});
+    const { result, unmount } = renderHook(() =>
+      useUnsavedChangesGuard({ isDirty: true })
+    );
+
+    // Back to the entry at depth 1: the browser changes the entry first.
+    act(() => {
+      window.history.replaceState({ opalNavigationDepth: 1 }, "", "/before");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(router).not.toHaveBeenCalled();
+    expect(go).toHaveBeenLastCalledWith(1);
+    expect(pushState).not.toHaveBeenCalled();
+    // The undo's own popstate stays quiet.
+    act(() => {
+      window.history.replaceState({ opalNavigationDepth: 2 }, "", "/page");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(router).not.toHaveBeenCalled();
+
+    act(() => result.current.discardAndLeave());
+    expect(go).toHaveBeenLastCalledWith(-1);
+    // The replayed Back reaches the router.
+    act(() => {
+      window.history.replaceState({ opalNavigationDepth: 1 }, "", "/before");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(router).toHaveBeenCalledTimes(1);
+
+    unmount();
+    window.removeEventListener("popstate", router);
+  });
+
+  it("undoes a guarded Back to the first entry, which has no depth", () => {
+    window.history.replaceState({ opalNavigationDepth: 1 }, "", "/page");
+    const pushState = jest.spyOn(window.history, "pushState");
+    const go = jest.spyOn(window.history, "go").mockImplementation(() => {});
+    const { unmount } = renderHook(() =>
+      useUnsavedChangesGuard({ isDirty: true })
+    );
+
+    act(() => {
+      window.history.replaceState(null, "", "/first");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(go).toHaveBeenLastCalledWith(1);
+    expect(pushState).not.toHaveBeenCalled();
+    unmount();
   });
 });

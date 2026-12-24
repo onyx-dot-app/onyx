@@ -5,6 +5,7 @@ import {
   makeAccess,
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
+import { toast } from "@opal/layouts";
 import CustomizeAgentPage from "@/sections/customize/CustomizeAgentPage";
 import messages from "@/i18n/messages/en.json";
 
@@ -31,6 +32,12 @@ jest.mock("next/navigation", () => ({
   }),
 }));
 
+// The app shell provides the recent files, which an editor's form reads.
+jest.mock("@/lib/projects/providers", () => ({
+  ...jest.requireActual("@/lib/projects/providers"),
+  useProjectsContext: () => ({ allRecentFiles: [], beginUpload: jest.fn() }),
+}));
+
 jest.mock("@/lib/tiers/hooks", () => ({
   ...jest.requireActual("@/lib/tiers/hooks"),
   useTierAtLeast: () => mockEnterpriseTier,
@@ -52,6 +59,11 @@ const agent = {
   attached_documents: [],
   starter_messages: [],
   system_prompt: null,
+  task_prompt: "",
+  users: [],
+  groups: [],
+  group_shares: [],
+  labels: [],
   integrations: [
     { integration_id: 1, integration_name: "Linear", action_settings: {} },
     { integration_id: 2, integration_name: "Jira", action_settings: {} },
@@ -64,6 +76,8 @@ afterEach(() => {
   mockEnterpriseTier = true;
   mockReplace.mockReset();
   jest.restoreAllMocks();
+  // A tab change writes the URL, which the next test would start from.
+  window.history.replaceState(null, "", "/");
 });
 
 test("names the agent's integrations the viewer cannot use", async () => {
@@ -96,7 +110,8 @@ test("shows no warning when the viewer can use every integration", async () => {
   });
   render(<CustomizeAgentPage agentId={7} />);
 
-  expect(await screen.findByText("Linear, Jira")).toBeVisible();
+  expect(await screen.findByText("Jira")).toBeVisible();
+  expect(screen.getByText("Linear")).toBeVisible();
   expect(screen.queryByText(copy.unusable.label)).not.toBeInTheDocument();
 });
 
@@ -314,12 +329,401 @@ test("the admin menu has no stats item", async () => {
   ).not.toBeInTheDocument();
 });
 
-test("the admin page's gear opens the admin editor", async () => {
+test("the admin page's gear opens edit mode in the admin panel", async () => {
   mockPathname = "/admin/agents/7";
   mockAgentAndStats({ permissions: { edit: true } });
   render(<CustomizeAgentPage agentId={7} from="admin" />);
 
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Edit agent" })
+  );
+  expect(mockReplace).toHaveBeenCalledWith(
+    "/admin/agents/7?tab=overview&edit=1",
+    expect.anything()
+  );
+});
+
+test("Edit keeps the user on the Activity tab", async () => {
+  mockSearch = "tab=activity";
+  mockAgentAndStats({ permissions: { edit: true, view_stats: true } });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Edit agent" })
+  );
+  expect(mockReplace).toHaveBeenCalledWith(
+    "/app/customize/agents/7?tab=activity&edit=1",
+    expect.anything()
+  );
+});
+
+const editCopy = copy.edit;
+
+/** The agent's routes for an editor, with the partial save. */
+function mockEditor(
+  over: Record<string, unknown> = {},
+  save: unknown = { id: 7 }
+) {
+  return mockFetch({
+    "/api/persona/7": {
+      ...agent,
+      // The editor cannot use the agent's model, so the page has none.
+      default_model_configuration_id: null,
+      system_prompt: "Old instructions",
+      permissions: { edit: true },
+      ...over,
+    },
+    "/api/integrations": linear,
+    "PATCH /api/persona/7/fields": save,
+  });
+}
+
+/** The tab on show. In edit mode every tab stays mounted, hidden by a CSS
+ * class that the test DOM does not apply, so the active state tells it. */
+async function shownTab(tab = /./): Promise<HTMLElement> {
+  let panel: HTMLElement | null = null;
+  await waitFor(() => {
+    panel = document.querySelector<HTMLElement>(
+      '[role="tabpanel"][data-state="active"]'
+    );
+    expect(panel?.id).toMatch(tab);
+  });
+  return panel!;
+}
+
+function field<T extends HTMLElement>(panel: HTMLElement, selector: string): T {
+  const element = panel.querySelector<T>(selector);
+  if (!element) throw new Error(`No ${selector} on the tab`);
+  return element;
+}
+
+function saveCalls(fetchMock: jest.SpyInstance) {
+  return fetchMock.mock.calls.filter(
+    ([input, init]) =>
+      String(input) === "/api/persona/7/fields" && init?.method === "PATCH"
+  );
+}
+
+test("edits on two tabs save together in one request, with no dialog between tabs", async () => {
+  mockSearch = "tab=overview&edit=1";
+  const fetchMock = mockEditor();
+  render(<CustomizeAgentPage agentId={7} />);
+
+  const overview = await shownTab();
+  await userEvent.clear(field(overview, "textarea[name='description']"));
+  await userEvent.type(
+    field(overview, "textarea[name='description']"),
+    "Answers billing questions"
+  );
+  await userEvent.click(screen.getByRole("tab", { name: /^Instructions/ }));
+  const instructions = await shownTab(/instructions$/);
+  await userEvent.type(
+    field(instructions, "textarea[name='instructions']"),
+    " more"
+  );
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  // The Overview tab has a dot for its unsaved change.
   expect(
-    await screen.findByRole("link", { name: messages.agents.card.edit.tooltip })
-  ).toHaveAttribute("href", "/admin/agents/7/edit");
+    screen.getByRole("tab", {
+      name: new RegExp(`^${copy.tabs.overview}.*${editCopy.unsaved}`),
+    })
+  ).toBeVisible();
+
+  await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
+
+  await waitFor(() => expect(saveCalls(fetchMock)).toHaveLength(1));
+  expect(requestBody(fetchMock, "PATCH", "/api/persona/7/fields")).toEqual({
+    description: "Answers billing questions",
+    system_prompt: "Old instructions more",
+  });
+});
+
+test("Cancel with unsaved changes on another tab asks first", async () => {
+  mockSearch = "tab=overview&edit=1";
+  mockEditor();
+  render(<CustomizeAgentPage agentId={7} />);
+
+  await userEvent.type(
+    field(await shownTab(), "input[name='starter_messages.0']"),
+    "Hi"
+  );
+  await userEvent.click(screen.getByRole("tab", { name: /^Instructions/ }));
+  await shownTab(/instructions$/);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: editCopy.cancel }));
+
+  expect(await screen.findByRole("dialog")).toBeVisible();
+});
+
+test("Save with an error on another tab shows that tab and its field", async () => {
+  mockSearch = "tab=overview&edit=1";
+  // The second starter gets the error, so the focus must find that one.
+  const fetchMock = mockEditor({
+    starter_messages: [{ name: "First", message: "First" }],
+  });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  const overview = await shownTab();
+  const starter = field<HTMLInputElement>(
+    overview,
+    "input[name='starter_messages.1']"
+  );
+  await userEvent.click(starter);
+  await userEvent.paste("x".repeat(201));
+  await userEvent.click(screen.getByRole("tab", { name: /^Instructions/ }));
+  await shownTab(/instructions$/);
+  await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
+
+  await waitFor(() =>
+    expect(
+      screen.getByRole("tab", { name: /^Overview/, selected: true })
+    ).toBeVisible()
+  );
+  await waitFor(() => expect(starter).toHaveFocus());
+  expect(saveCalls(fetchMock)).toHaveLength(0);
+});
+
+test("a failed save keeps edit mode and the draft of every tab", async () => {
+  mockSearch = "tab=overview&edit=1";
+  const failure = jest.spyOn(toast, "error");
+  mockEditor({}, () => new Response('{"detail":"down"}', { status: 500 }));
+  render(<CustomizeAgentPage agentId={7} />);
+
+  const starter = field<HTMLInputElement>(
+    await shownTab(),
+    "input[name='starter_messages.0']"
+  );
+  await userEvent.type(starter, "Hi");
+  await userEvent.click(screen.getByRole("tab", { name: /^Instructions/ }));
+  const instructions = field<HTMLTextAreaElement>(
+    await shownTab(/instructions$/),
+    "textarea[name='instructions']"
+  );
+  await userEvent.type(instructions, " more");
+  await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
+
+  await waitFor(() => expect(failure).toHaveBeenCalled());
+  expect(screen.getByRole("button", { name: editCopy.save })).toBeVisible();
+  expect(instructions).toHaveValue("Old instructions more");
+  expect(starter).toHaveValue("Hi");
+});
+
+test("a reader gets no Edit", async () => {
+  mockSearch = "tab=instructions&edit=1";
+  mockFetch({ "/api/persona/7": agent, "/api/integrations": linear });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  expect(
+    await screen.findByRole("tab", { name: "Instructions", selected: true })
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: editCopy.save })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Edit agent" })
+  ).not.toBeInTheDocument();
+});
+
+test("a reload during edit mode does not send another editor's change", async () => {
+  mockSearch = "tab=overview&edit=1";
+  let loads = 0;
+  const fetchMock = mockFetch({
+    "/api/persona/7": () => ({
+      ...agent,
+      default_model_configuration_id: null,
+      permissions: { edit: true },
+      // Another editor changes the description after edit mode opens.
+      description: loads++ === 0 ? "Old" : "New",
+    }),
+    "/api/integrations": linear,
+    "PATCH /api/persona/7/avatar": null,
+    "PATCH /api/persona/7/fields": { id: 7 },
+  });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  await userEvent.type(
+    field(await shownTab(), "input[name='starter_messages.0']"),
+    "Hi"
+  );
+  // The avatar saves at once and reloads the agent during edit mode.
+  await userEvent.click(
+    screen.getByRole("button", { name: copy.avatar.change })
+  );
+  await userEvent.click(await screen.findByRole("button", { name: "Info" }));
+  await waitFor(() => expect(loads).toBeGreaterThan(1));
+  await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
+
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "PATCH", "/api/persona/7/fields")).toEqual({
+      starter_messages: [{ message: "Hi", name: "Hi" }],
+    })
+  );
+});
+
+test("an id that is not a number shows that the agent is not found", async () => {
+  mockFetch({});
+  render(<CustomizeAgentPage agentId={Number("abc")} />);
+
+  expect(
+    await screen.findByText(
+      "This agent is not available to you, or it was removed."
+    )
+  ).toBeVisible();
+});
+
+test("a save whose reload fails says so", async () => {
+  mockSearch = "tab=instructions&edit=1";
+  const warning = jest.spyOn(toast, "warning");
+  let loads = 0;
+  mockFetch({
+    "/api/persona/7": () =>
+      loads++ === 0
+        ? {
+            ...agent,
+            default_model_configuration_id: null,
+            system_prompt: "Old instructions",
+            permissions: { edit: true },
+          }
+        : new Response("down", { status: 500 }),
+    "/api/integrations": linear,
+    "PATCH /api/persona/7/fields": { id: 7 },
+  });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  await userEvent.type(
+    field(await shownTab(), "textarea[name='instructions']"),
+    " more"
+  );
+  await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
+
+  await waitFor(() =>
+    expect(warning).toHaveBeenCalledWith(editCopy.reloadFailed)
+  );
+});
+
+test("a slow save from a closed edit session does not close a new one", async () => {
+  mockSearch = "tab=instructions&edit=1";
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/agents/7?tab=instructions&edit=1"
+  );
+  const success = jest.spyOn(toast, "success");
+  let finishSave: (value: unknown) => void = () => undefined;
+  const fetchMock = mockEditor(
+    {},
+    () =>
+      new Promise((resolve) => {
+        finishSave = resolve;
+      })
+  );
+  const first = render(<CustomizeAgentPage agentId={7} />);
+  await userEvent.type(
+    field(await shownTab(), "textarea[name='instructions']"),
+    " more"
+  );
+  await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
+  await waitFor(() => expect(saveCalls(fetchMock)).toHaveLength(1));
+  // The user leaves while the save runs, then opens edit mode again.
+  first.unmount();
+  render(<CustomizeAgentPage agentId={7} />);
+  const textarea = field<HTMLTextAreaElement>(
+    await shownTab(),
+    "textarea[name='instructions']"
+  );
+  await userEvent.type(textarea, " again");
+
+  finishSave({ id: 7 });
+
+  // The old session's save ends; then it would close edit mode.
+  await waitFor(() => expect(success).toHaveBeenCalledWith(editCopy.saved));
+  expect(screen.getByRole("button", { name: editCopy.save })).toBeVisible();
+  expect(textarea).toHaveValue("Old instructions again");
+});
+
+test("a change made while a save runs keeps edit mode open", async () => {
+  mockSearch = "tab=instructions&edit=1";
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/agents/7?tab=instructions&edit=1"
+  );
+  const success = jest.spyOn(toast, "success");
+  let finishSave: (value: unknown) => void = () => undefined;
+  const fetchMock = mockEditor(
+    {},
+    () =>
+      new Promise((resolve) => {
+        finishSave = resolve;
+      })
+  );
+  render(<CustomizeAgentPage agentId={7} />);
+
+  const textarea = field<HTMLTextAreaElement>(
+    await shownTab(),
+    "textarea[name='instructions']"
+  );
+  await userEvent.type(textarea, " more");
+  await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
+  await waitFor(() => expect(saveCalls(fetchMock)).toHaveLength(1));
+  await userEvent.type(textarea, " again");
+  finishSave({ id: 7 });
+
+  await waitFor(() => expect(success).toHaveBeenCalledWith(editCopy.saved));
+  expect(screen.getByRole("button", { name: editCopy.save })).toBeVisible();
+  expect(textarea).toHaveValue("Old instructions more again");
+});
+
+test("the Settings tab says when the agent's model did not load", async () => {
+  mockSearch = "tab=settings";
+  mockFetch({
+    "/api/persona/7": { ...agent, default_model_configuration_id: 3 },
+    "/api/integrations": linear,
+    "/api/llm/persona/7/providers": new Response("down", { status: 500 }),
+    "/api/persona/labels": [],
+  });
+  render(<CustomizeAgentPage agentId={7} />);
+
+  expect(await screen.findByText(copy.settings.modelLoadFailed)).toBeVisible();
+});
+
+test("a value set back while a save runs is saved by the next save", async () => {
+  mockSearch = "tab=instructions&edit=1";
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/agents/7?tab=instructions&edit=1"
+  );
+  const success = jest.spyOn(toast, "success");
+  let finishSave: (value: unknown) => void = () => undefined;
+  let saves = 0;
+  const fetchMock = mockEditor({}, () =>
+    saves++ === 0
+      ? new Promise((resolve) => {
+          finishSave = resolve;
+        })
+      : { id: 7 }
+  );
+  render(<CustomizeAgentPage agentId={7} />);
+
+  const textarea = field<HTMLTextAreaElement>(
+    await shownTab(),
+    "textarea[name='instructions']"
+  );
+  await userEvent.type(textarea, " more");
+  await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
+  await waitFor(() => expect(saveCalls(fetchMock)).toHaveLength(1));
+  // The user sets the field back to its stored value while the save runs.
+  await userEvent.clear(textarea);
+  await userEvent.type(textarea, "Old instructions");
+  finishSave({ id: 7 });
+  await waitFor(() => expect(success).toHaveBeenCalledWith(editCopy.saved));
+
+  await userEvent.click(screen.getByRole("button", { name: editCopy.save }));
+
+  await waitFor(() => expect(saveCalls(fetchMock)).toHaveLength(2));
+  const [, second] = saveCalls(fetchMock);
+  expect(JSON.parse(String(second?.[1]?.body))).toEqual({
+    system_prompt: "Old instructions",
+  });
 });

@@ -11029,7 +11029,46 @@
         "saveFailed": "Der Avatar konnte nicht gespeichert werden. Versuche es erneut."
       },
       "tabs": {
-        "activity": "Aktivität"
+        "activity": "Aktivität",
+        "overview": "Übersicht",
+        "instructions": "Anweisungen",
+        "knowledge": "Wissen",
+        "knowledgeCount": "Wissen · {count}",
+        "tools": "Tools",
+        "toolsCount": "Tools · {count}",
+        "settings": "Einstellungen"
+      },
+      "edit": {
+        "cancel": "Abbrechen",
+        "save": "Speichern",
+        "saved": "Agent gespeichert.",
+        "failed": "Der Agent konnte nicht gespeichert werden: {detail}",
+        "uploading": "Warten Sie, bis die Dateien hochgeladen sind.",
+        "reloadFailed": "Die Seite wurde nicht neu geladen. Laden Sie sie neu, um die gespeicherten Änderungen zu sehen.",
+        "unsaved": "Nicht gespeicherte Änderungen",
+        "invalid": "Korrigieren Sie die markierten Felder und speichern Sie dann."
+      },
+      "on": "An",
+      "off": "Aus",
+      "knowledge": {
+        "search": "Wissenssuche",
+        "documentSets": "Dokumentensätze",
+        "sources": "Ordner und Bereiche",
+        "documents": "Dokumente",
+        "files": "Dateien"
+      },
+      "settings": {
+        "globalDefault": "Das Standardmodell",
+        "labels": "Labels",
+        "overrides": "{count, plural, one {# Argument} other {# Argumente}}",
+        "modelLoading": "Wird geladen…",
+        "modelUnavailable": "Ein Modell, das nicht verfügbar ist",
+        "modelLoadFailed": "Das Modell wurde nicht geladen"
+      },
+      "create": {
+        "description": "Geben Sie dem Agenten einen Namen und Anweisungen. Wissen, Tools und Einstellungen legen Sie danach auf seiner Seite fest.",
+        "overridesLeftOut": "Einige Tool-Argument-Überschreibungen des Entwurfs waren ungültig, daher wurde der Agent ohne sie erstellt. Legen Sie sie auf der Registerkarte „Einstellungen“ erneut fest:",
+        "retryShare": "Erneut teilen"
       }
     }
   },
@@ -17578,8 +17617,8 @@
         "status": "Status"
       },
       "header": {
-        "edit": "{kind, select, skill {Skill} integration {Integration} automation {Automatisierung} other {Element}} bearbeiten",
-        "delete": "{kind, select, skill {Skill} plugin {Plugin} integration {Integration} marketplace {Marketplace} automation {Automatisierung} other {Element}} löschen",
+        "edit": "{kind, select, skill {Skill} integration {Integration} automation {Automatisierung} agent {Agent} other {Element}} bearbeiten",
+        "delete": "{kind, select, skill {Skill} plugin {Plugin} integration {Integration} marketplace {Marketplace} automation {Automatisierung} agent {Agent} other {Element}} löschen",
         "manageInAdmin": "In der Verwaltung öffnen",
         "tryInChat": "Im Chat ausprobieren",
         "moreActions": "Weitere Aktionen"

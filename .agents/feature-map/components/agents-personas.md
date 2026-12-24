@@ -16,7 +16,7 @@ and per-agent usage stats.
   sets, single documents, connector folders, or the user's own files), tools,
   starter messages and an icon. CE grants `ADD_AGENTS` to every user. EE grants
   it through groups.
-- **Integrations in the editor.** The agent editor links integrations by id,
+- **Integrations in the editor.** The Tools tab of an agent's page links integrations by id,
   not single MCP or OpenAPI tools. `web/src/sections/agents/AgentIntegrationsSection.tsx`
   offers the integrations of `GET /integrations/agent-catalog` and saves
   `integrations: [{integration_id, action_settings}]`, where
@@ -41,10 +41,10 @@ and per-agent usage stats.
   sends each action id as loaded, so a stored
   `{"default": "blocked", "actions": {"<id>": "inherit"}}` stays as it is, and
   `tool_ids` holds only built-in tools.
-- **Let Onyx call this agent** (Advanced Options, `allow_delegation`) lets
+- **Let Onyx call this agent** (Settings tab, `allow_delegation`) lets
   Onyx start the agent as a subagent ([[agent-runtime]]). It needs a
   description, which Onyx reads to pick the agent.
-- **Tool argument overrides** (Advanced Options,
+- **Tool argument overrides** (Settings tab,
   `web/src/sections/agents/ToolArgumentOverridesSection.tsx`) store
   `action_settings.argument_overrides: {action id: {argument: template}}`.
   A template is text with `{{header.Name}}` placeholders
@@ -107,20 +107,48 @@ and per-agent usage stats.
   owner or an owner group; From Onyx those with neither. "+" adds an agent;
   Disable in "…" turns it off, and a Required agent shows Disable locked. An
   agent's page (`web/src/sections/customize/CustomizeAgentPage.tsx`, a
-  `CustomizePanel`) has Enable when the user can add the agent, else Chat; the editor gear, Share, the Agent ID and chat link
-  (`/app?agentId=<id>`) with copy buttons, and the avatar before the title.
-  An editor clicks the avatar to open the editor's avatar list
-  (`web/src/sections/agents/AgentAvatarPicker.tsx`); a pick saves at once
-  through `lib/agents/svc.ts:updateAgentAvatar` and its own route
-  `PATCH /persona/{id}/avatar`: a whole-agent save would clear fields the
-  viewer cannot read, such as a model they cannot use. The editor
-  (`web/src/views/AgentEditorPage/page.tsx`; an existing agent loads through
-  `web/src/views/AgentEditorPage/EditAgentPage.tsx`) renders in place at `/new` and `/<id>/edit` of both
-  panels, and reads its panel from the path (`lib/customize/hooks.ts:usePanel`):
-  its trail, Cancel and Delete return to that panel's list or agent page. A save
-  opens the agent's page in that panel. The tab's layout stays mounted across agents, so the
-  editor is keyed by agent id: without the key, Formik keeps the last agent's
-  values and saves them onto the next.
+  `CustomizePanel`, one page for both panels) reads as a skill's page: the
+  avatar, the name (renamed in place, `onTitleSave`), "by <owner>", then the
+  gear, trash, Share, Enable or Disable, and "…" (Try in chat, Pin; the admin
+  page has Unlist instead and no Enable). An editor clicks the avatar to pick
+  a new one (`web/src/sections/agents/AgentAvatarPicker.tsx`), which saves at
+  once through its own route `PATCH /persona/{id}/avatar`.
+- **One edit mode.** Overview, Instructions, Knowledge, Tools and Settings
+  each show facts (`web/src/sections/agents/AgentTabViews.tsx`); the Overview
+  stacks the description and facts cards (`DetailOverview stacked`). The
+  header's gear opens edit mode on the shown tab (`?tab=<tab>&edit=1`, also
+  on Activity, which stays read-only): one Formik for the whole page
+  (`sections/agents/editor/AgentEditor.tsx`), every tab's fields
+  (`sections/agents/editor/AgentFields.tsx`) kept mounted, so a tab change
+  keeps values, errors, uploads and warnings and asks nothing. The header then
+  has only Cancel and Save; a tab with changes has a dot
+  (`changedTabs` in `sections/agents/editor/agentForm.ts`). Save validates every tab and shows the first
+  tab with an error (`firstError`), then sends one
+  `PATCH /persona/{id}/fields` (`PersonaPatchRequest`; only the model, the
+  cutoff and the starters take null) with the changed fields of all tabs (`agentPatch`),
+  against the values when edit mode opened. The route fills every unsent
+  field from the stored agent and runs the whole-agent save in one
+  transaction, so a failed part saves nothing; the draft stays open.
+  `useUnsavedChangesGuard` asks on Cancel with changes and before a leave,
+  also browser Back and Forward (`guardHistoryMoves` in `@opal/navigation`,
+  whose listener `web/src/instrumentation-client.ts` adds before hydration,
+  so before the router's). Built-in tools and integration links go as changes
+  (`add_tool_ids`, `remove_tool_ids`, `set_integrations`,
+  `remove_integration_ids`) that the route applies to the stored values
+  under the save lock, so a save does not undo another editor's change.
+  The name and the avatar save at once from the header, also in edit mode. A
+  save keeps stored built-in tools that no switch shows, and the server checks
+  only the tools a save adds (`upsert_persona`). A whole-agent
+  `PATCH /persona/{id}` from the page would clear fields the viewer cannot read,
+  such as a model they cannot use, so the page never sends one.
+- **Create.** `/new` of both panels is a short page
+  (`web/src/sections/agents/CreateAgentPage.tsx`: name, description,
+  instructions, with a local draft; a draft of the old editor keeps its other
+  fields through `createRequest` in `sections/agents/editor/agentForm.ts`)
+  that opens the agent's page. An id that is not a number shows not found. The
+  old
+  `/<id>/edit` URLs, and `/app/agents/edit/<id>`, open edit mode on Overview
+  (`sections/agents/AgentEditRedirect.tsx`, `next.config.js`).
 - **Activity tab.** The agent page shows an Activity tab
   (`web/src/sections/agents/AgentStats.tsx`: daily messages and unique users
   from `GET /analytics/assistant/{id}/stats`) only on the business tier and
@@ -145,10 +173,11 @@ and per-agent usage stats.
   and plugins put Installation. The bulk dialog
   (`web/src/sections/modals/agents/BulkAgentSharingModal.tsx`) uses the
   shared share layout of [[skills]]. `/admin/agents/<id>` renders the Customize agent page in
-  admin mode, and `/admin/agents/new` and `/admin/agents/<id>/edit` render the
-  editor in the admin panel; no admin control links to `/app/customize`. A
-  global `MANAGE_AGENTS` holder can edit every agent: the persona endpoints
-  stamp `edit` and `PATCH /persona/{id}` skips the user filter for them.
+  admin mode, with its tabs edited in place, and `/admin/agents/new` renders
+  the create page in the admin panel; no admin control links to
+  `/app/customize`. A global `MANAGE_AGENTS` holder can edit every agent: the
+  persona endpoints stamp `edit` and `PATCH /persona/{id}` and
+  `PATCH /persona/{id}/fields` skip the user filter for them.
 - **Admins** unlist, reorder, delete and restore agents, and set the install
   setting in the agent's Share dialog
   (`web/src/lib/agents/components/ShareAgentModal.tsx`): Required, On by

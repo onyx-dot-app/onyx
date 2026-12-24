@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from onyx.configs.constants import DocumentSource
 from onyx.db.enums import (
@@ -166,7 +166,10 @@ class PersonaUpsertRequest(BaseModel):
     starter_messages: list[StarterMessage] | None = None
     users: list[UUID] | None = None
     groups: list[int] | None = None
-    tool_ids: list[int]
+    # None keeps the stored tools, without checking that each is still
+    # available, so a change of other fields never fails on a tool that an
+    # admin turned off since.
+    tool_ids: list[int] | None = None
     # The integrations of the agent with their action settings. None keeps
     # the current links, except the links of integrations that have an
     # OpenAPI tool or an old MCP tool: tool_ids replaces those, so a link that
@@ -187,9 +190,10 @@ class PersonaUpsertRequest(BaseModel):
     # Individual documents attached for scoped search; same None semantics
     document_ids: list[str] | None = None
 
-    system_prompt: str
+    # None keeps the stored prompt; a new agent gets an empty one.
+    system_prompt: str | None
     replace_base_system_prompt: bool = False
-    task_prompt: str
+    task_prompt: str | None
     datetime_aware: bool
     # None keeps the stored value.
     allow_delegation: bool | None = None
@@ -204,6 +208,55 @@ class PersonaUpsertRequest(BaseModel):
             if len(ids) != len(set(ids)):
                 raise ValueError("Each integration can appear only one time.")
         return value
+
+
+class PersonaPatchRequest(BaseModel):
+    """A change to some fields of an agent. A field that the request does not
+    send keeps its stored value, also one that the sender cannot read, such
+    as a model the sender cannot use. Only the model, the knowledge cutoff
+    date and the conversation starters can be sent as null, which clears
+    them."""
+
+    name: str | None = None
+    description: str | None = None
+    system_prompt: str | None = None
+    task_prompt: str | None = None
+    replace_base_system_prompt: bool | None = None
+    starter_messages: list[StarterMessage] | None = None
+    default_model_configuration_id: int | None = None
+    search_start_date: datetime | None = None
+    allow_delegation: bool | None = None
+    document_set_ids: list[int] | None = None
+    user_file_ids: list[str] | None = None
+    hierarchy_node_ids: list[int] | None = None
+    document_ids: list[str] | None = None
+    # Changes to the stored built-in tools and integration links, not lists
+    # to store: a save changes only the tools and the links that the sender
+    # changed, so it does not undo another editor's change to the others.
+    add_tool_ids: list[int] | None = None
+    remove_tool_ids: list[int] | None = None
+    # Links that the sender added or changed; the other stored links stay.
+    set_integrations: list[PersonaIntegrationLink] | None = None
+    remove_integration_ids: list[int] | None = None
+    label_ids: list[int] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _null_only_for_clearable_fields(cls, data: object) -> object:
+        if isinstance(data, dict):
+            nulls = sorted(
+                str(key)
+                for key, value in data.items()
+                if value is None and key not in _CLEARABLE_PATCH_FIELDS
+            )
+            if nulls:
+                raise ValueError(f"These fields cannot be null: {', '.join(nulls)}.")
+        return data
+
+
+_CLEARABLE_PATCH_FIELDS = frozenset(
+    {"default_model_configuration_id", "search_start_date", "starter_messages"}
+)
 
 
 class MinimalPersonaSnapshot(BaseModel):

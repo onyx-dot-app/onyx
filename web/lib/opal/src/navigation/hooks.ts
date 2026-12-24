@@ -104,6 +104,91 @@ export function subscribeUrl(listener: () => void): () => void {
   };
 }
 
+// Set when a guarded Back or Forward may go through. A module value and not a
+// guard's own: the page renders again before the move's popstate arrives, and
+// a new guard replaces the one that allowed the move.
+let historyMoveAllowed = false;
+// Set while the guard undoes a move, so the popstate of that undo is quiet.
+// Set while the guard undoes a move: the question waits for the undo's own
+// popstate, so nothing renders while the URL still names the other page.
+let historyMoveUndone: (() => void) | null = null;
+let historyGuard: ((event: PopStateEvent) => void) | null = null;
+
+function onHistoryMove(event: PopStateEvent) {
+  if (historyGuard) historyGuard(event);
+  else {
+    historyMoveAllowed = false;
+    historyMoveUndone = null;
+  }
+}
+
+/**
+ * Lets `guardHistoryMoves` see Back and Forward before the router does. Window
+ * listeners run in the order they were added, and the router adds its
+ * popstate listener when the app hydrates, so the app calls this before
+ * that, from its client instrumentation. Returns the function that removes
+ * the listener.
+ */
+export function listenForHistoryGuards(): () => void {
+  window.addEventListener("popstate", onHistoryMove);
+  return () => window.removeEventListener("popstate", onHistoryMove);
+}
+
+/**
+ * Holds Back and Forward on this page while `ask` decides, such as while a
+ * form has unsaved changes. The browser changes the URL before any handler
+ * runs, so the guard stops the router's and the `subscribeUrl` listeners and
+ * goes back to the page's entry. History stays as it was: the guard moves by
+ * the entries' depths (none counts as 0), and only when both have the same
+ * depth does it add the page's entry again. `ask` gets the function that makes the move. One guard
+ * at a time. Returns the function that stops the guard.
+ */
+export function guardHistoryMoves(ask: (move: () => void) => void): () => void {
+  const pageUrl = window.location.href;
+  const pageState: unknown = window.history.state;
+  const pageDepth = entryDepth();
+  function guard(event: PopStateEvent) {
+    if (historyMoveAllowed) {
+      historyMoveAllowed = false;
+      return;
+    }
+    event.stopImmediatePropagation();
+    if (historyMoveUndone) {
+      const askNow = historyMoveUndone;
+      historyMoveUndone = null;
+      askNow();
+      return;
+    }
+    // Next can write the page's entry without the depth until the next
+    // commit; the last `go` still knows it.
+    const fromDepth =
+      pageDepth ??
+      (depthStamp?.href === pageUrl ? depthStamp.depth : null) ??
+      0;
+    // An entry without a depth is the first one of the tab, or one from
+    // before the app: depth 0, as for `clampedBack`.
+    const steps = (entryDepth() ?? 0) - fromDepth;
+    if (steps !== 0) {
+      historyMoveUndone = () =>
+        ask(() => {
+          historyMoveAllowed = true;
+          window.history.go(steps);
+        });
+      window.history.go(-steps);
+      return;
+    }
+    window.history.pushState(pageState, "", pageUrl);
+    ask(() => {
+      historyMoveAllowed = true;
+      window.history.back();
+    });
+  }
+  historyGuard = guard;
+  return () => {
+    if (historyGuard === guard) historyGuard = null;
+  };
+}
+
 /** The URL that a subtree has in place of the app's. */
 export interface SubtreeUrl {
   pathname: string;
@@ -246,13 +331,19 @@ type QueryRequestRunner = (request: () => void) => void;
 // site) has none and counts as 0, so `clampedBack` never leaves the app.
 const DEPTH_KEY = "opalNavigationDepth";
 
-function currentDepth(): number {
+/** The depth of the current history entry, or null when it has none. In a
+ * popstate handler, that is the entry that the user went to. */
+function entryDepth(): number | null {
   const state: unknown = window.history.state;
   if (typeof state !== "object" || state === null || !(DEPTH_KEY in state)) {
-    return 0;
+    return null;
   }
   const depth = state[DEPTH_KEY];
-  return typeof depth === "number" ? depth : 0;
+  return typeof depth === "number" ? depth : null;
+}
+
+function currentDepth(): number {
+  return entryDepth() ?? 0;
 }
 
 // Next writes its own history state when it commits a navigation, which drops

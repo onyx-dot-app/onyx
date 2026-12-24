@@ -1408,7 +1408,11 @@ export class OnyxApiClient {
 
   async getAssistant(agentId: number): Promise<{
     id: number;
+    name: string;
     description: string;
+    system_prompt: string | null;
+    task_prompt: string | null;
+    search_start_date: string | null;
     is_public: boolean;
     icon_name: string | null;
     installation_policy: "REQUIRED" | "DEFAULT" | "AVAILABLE" | "NOT_AVAILABLE";

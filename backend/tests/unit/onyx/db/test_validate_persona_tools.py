@@ -81,3 +81,44 @@ def test_update_that_omits_files_keeps_search_while_saved_files_index() -> None:
         )
 
     assert agent.tools == [search_tool]
+
+
+def _update_tools(agent: Persona, requested: list[Tool]) -> None:
+    db_session = MagicMock()
+    db_session.query.return_value.filter_by.return_value.first.return_value = agent
+    db_session.query.return_value.filter.return_value.all.return_value = requested
+    with patch("onyx.db.persona._write_persona_integrations"):
+        upsert_persona(
+            user=None,
+            name="agent",
+            description="",
+            starter_messages=None,
+            system_prompt=None,
+            task_prompt=None,
+            datetime_aware=None,
+            is_public=None,
+            db_session=db_session,
+            persona_id=agent.id,
+            tool_ids=[tool.id for tool in requested],
+        )
+
+
+def test_an_update_keeps_a_tool_that_became_unavailable() -> None:
+    search_tool = _search_tool()
+    search_tool.id = 1
+    agent = Persona(
+        id=1, name="agent", builtin_persona=False, tools=[search_tool], user_files=[]
+    )
+
+    _update_tools(agent, [search_tool])
+
+    assert agent.tools == [search_tool]
+
+
+def test_an_update_cannot_add_an_unavailable_tool() -> None:
+    search_tool = _search_tool()
+    search_tool.id = 1
+    agent = Persona(id=1, name="agent", builtin_persona=False, tools=[], user_files=[])
+
+    with pytest.raises(ValueError, match="SearchTool is not available"):
+        _update_tools(agent, [search_tool])
