@@ -193,6 +193,7 @@ export default function ChangePasswordButton() {
         prominence="tertiary"
         size="sm"
         tooltip={t("accounts.password.changeTooltip")}
+        tooltipSide="end"
         aria-label={t("accounts.password.changeTooltip")}
         onClick={() => passwordModal.toggle(true)}
         interaction={passwordModal.isOpen ? "hover" : "rest"}

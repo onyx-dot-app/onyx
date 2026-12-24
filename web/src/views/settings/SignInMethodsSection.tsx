@@ -172,6 +172,7 @@ export default function SignInMethodsSection() {
                   prominence="secondary"
                   disabled={method.remove_blocked_by != null}
                   tooltip={removeBlockedTooltip(method)}
+                  tooltipSide="end"
                   onClick={() => openRemoveModal(method)}
                   icon={methodIcon(method)}
                   title={methodName(method)}
@@ -209,6 +210,7 @@ export default function SignInMethodsSection() {
                         size="sm"
                         disabled={method.remove_blocked_by != null}
                         tooltip={removeBlockedTooltip(method)}
+                        tooltipSide="end"
                         aria-label={t("remove.ariaLabel", {
                           name: methodName(method),
                         })}
