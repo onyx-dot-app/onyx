@@ -415,7 +415,11 @@ export default function SecurityHardeningPage() {
       id: domain,
       label: domain,
       // Without it, the other domains lock out the admin on this page.
-      locked: domain === ownEmailDomain && draft.saved_email_domains.length > 1,
+      // Locked only while another domain stays in the list: an empty list
+      // restricts nothing, so the last domain can go.
+      locked:
+        domain === ownEmailDomain &&
+        new Set(draft.saved_email_domains).size > 1,
     })),
     ...rejectedDomains.map((domain) => ({
       id: domain,

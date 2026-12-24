@@ -29,6 +29,7 @@ from onyx.server.security.store import (
     apply_patch,
     env_pinned_active_fields,
     get_security_settings,
+    load_effective_uncached,
 )
 from onyx.server.settings.models import Tier
 from onyx.server.settings.tier_order import get_current_tier, tier_at_least
@@ -112,10 +113,17 @@ async def put_security_settings_endpoint(
         except UnsafeSSOUrl as e:
             raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e))
 
+    # An entry saved before this check stays accepted, so the admin can remove
+    # such entries one at a time.
+    saved_domains = (
+        set(load_effective_uncached().saved_email_domains)
+        if overrides.valid_email_domains
+        else set()
+    )
     malformed_domains = [
         domain
         for domain in overrides.valid_email_domains or []
-        if not is_valid_email_domain(domain)
+        if domain not in saved_domains and not is_valid_email_domain(domain)
     ]
     if malformed_domains:
         raise OnyxError(
