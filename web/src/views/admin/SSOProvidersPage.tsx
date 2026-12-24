@@ -39,7 +39,6 @@ import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { FetchError } from "@/lib/fetcher";
 import { useSettings } from "@/lib/settings/hooks";
 import { Tier } from "@/lib/tiers/types";
-import { handOffSignIn, handsOffSignIn } from "@/lib/oauth/launch";
 import type { SSOProviderResponse } from "@/lib/sso/types";
 import { tierAtLeast } from "@/lib/tiers/utils";
 import {
@@ -257,18 +256,6 @@ function SSOProviderCard({ provider }: SSOProviderCardProps) {
   // The popup opens in the click, before the request: a browser blocks a
   // window that opens after an await.
   async function handleSignInTest(): Promise<void> {
-    // The desktop app opens a provider's page in the system browser.
-    if (handsOffSignIn()) {
-      try {
-        const authorizationUrl = await startSSOProviderSignInTest(provider.id);
-        if (!handOffSignIn(authorizationUrl)) {
-          throw new Error(t("toasts.unexpectedError"));
-        }
-      } catch (error) {
-        showError(error);
-      }
-      return;
-    }
     const popup = window.open(
       "about:blank",
       "sso-sign-in-test",
