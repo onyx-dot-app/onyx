@@ -15604,7 +15604,7 @@
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "تغيير كلمة المرور"
+        "changeTooltip": "تغيير كلمة المرور"
       },
       "passwordModal": {
         "confirmPassword": {

@@ -11,7 +11,7 @@ import {
   Section,
   toast,
 } from "@opal/layouts";
-import { SvgLock } from "@opal/icons";
+import { SvgEdit, SvgLock } from "@opal/icons";
 import { Button, InputPasswordTypeIn, useCreateModal } from "@opal/components";
 import { useUser } from "@/providers/UserProvider";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -189,13 +189,14 @@ export default function ChangePasswordButton() {
       </passwordModal.Provider>
 
       <Button
+        icon={SvgEdit}
         prominence="tertiary"
         size="sm"
+        tooltip={t("accounts.password.changeTooltip")}
+        aria-label={t("accounts.password.changeTooltip")}
         onClick={() => passwordModal.toggle(true)}
         interaction={passwordModal.isOpen ? "hover" : "rest"}
-      >
-        {t("accounts.password.changeButton")}
-      </Button>
+      />
     </>
   );
 }

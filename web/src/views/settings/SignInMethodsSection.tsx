@@ -168,8 +168,8 @@ export default function SignInMethodsSection() {
                   prominence="secondary"
                   icon={methodIcon(method)}
                   title={methodName(method)}
-                  description={t("row.lastUsed", {
-                    lastUsed: formatDateLog(method.last_used_at),
+                  description={t("row.added", {
+                    added: formatDateLog(method.created_at),
                   })}
                   centerChildren={
                     <Section alignItems="start">
@@ -179,14 +179,22 @@ export default function SignInMethodsSection() {
                         color="text-03"
                         maxLines={1}
                       >
-                        {t("row.added", {
-                          added: formatDateLog(method.created_at),
+                        {t("row.lastUsed", {
+                          lastUsed: formatDateLog(method.last_used_at),
                         })}
                       </Text>
                     </Section>
                   }
                   rightChildren={
-                    <Section flexDirection="row" gap={0.5} width="fit">
+                    // The row centers one button in its action slot, which
+                    // puts it 0.25rem from the edge. The end padding keeps a
+                    // row with two buttons on that line.
+                    <Section
+                      flexDirection="row"
+                      gap={0.5}
+                      width="fit"
+                      padding={method.kind === "PASSWORD" ? [0, 0.25, 0, 0] : 0}
+                    >
                       {method.kind === "PASSWORD" && <ChangePasswordButton />}
                       <Button
                         icon={SvgTrash}

@@ -15604,7 +15604,7 @@
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "パスワードを変更"
+        "changeTooltip": "パスワードを変更"
       },
       "passwordModal": {
         "confirmPassword": {
