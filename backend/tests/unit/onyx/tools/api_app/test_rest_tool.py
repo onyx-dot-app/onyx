@@ -3,6 +3,7 @@ import re
 import threading
 import unittest.mock
 import uuid
+from copy import deepcopy
 from typing import Any
 from unittest.mock import patch
 
@@ -1695,6 +1696,79 @@ def test_import_empty_only_form_query_array(
     schema = _query_array_schema(
         options, {"type": "array", "items": {"type": "string"}, "maxItems": 0}
     )
+    if should_reject:
+        with pytest.raises(ValueError, match="requires at least one item"):
+            validate_openapi_schema(schema, check_server_url=False)
+    else:
+        validate_openapi_schema(schema, check_server_url=False)
+
+
+@pytest.mark.parametrize(
+    ("options", "schema_type", "initial_min", "expected_min"),
+    [
+        ({"required": True}, "array", 0.0, 1),
+        ({"required": True}, "array", 3.0, 3.0),
+        ({"required": True}, "array", False, False),
+        ({"required": True}, "array", 0.5, 0.5),
+        ({"required": True}, ["array"], None, 1),
+        ({"required": True}, ["array", "string"], 0, 1),
+        ({"required": True}, ["null", "array"], 0.0, 1),
+        ({"required": True}, ["array", "string"], 3.0, 3.0),
+        ({}, ["array", "string"], 0.0, 0.0),
+        ({"required": True, "style": "pipeDelimited"}, ["array"], 0.0, 0.0),
+        ({"required": True}, ["string", "null"], None, None),
+    ],
+)
+def test_required_form_query_array_schema_openapi_31(
+    options: dict[str, Any],
+    schema_type: str | list[str],
+    initial_min: int | float | bool | None,
+    expected_min: int | float | bool | None,
+) -> None:
+    array: dict[str, Any] = {"type": schema_type, "items": {"type": "string"}}
+    if initial_min is not None:
+        array["minItems"] = initial_min
+    original = deepcopy(array)
+    schema = _query_array_schema({**options, "description": "Color choices"}, array)
+    schema["openapi"] = "3.1.0"
+    (method,) = openapi_to_method_specs(schema)
+    properties = method.to_tool_definition().parameters["properties"]
+    assert isinstance(properties, dict)
+    color = properties["color"]
+    assert isinstance(color, dict)
+    assert color.get("minItems") == expected_min
+    assert type(color.get("minItems")) is type(expected_min)
+    assert color["type"] == schema_type
+    assert color["description"] == "Color choices"
+    assert array == original
+    assert type(array.get("minItems")) is type(initial_min)
+
+
+@pytest.mark.parametrize(
+    ("options", "schema_type", "max_items", "should_reject"),
+    [
+        ({"required": True}, "array", 0.0, True),
+        ({"required": True}, ["array"], 0, True),
+        ({"required": True}, ["array"], 0.0, True),
+        ({"required": True}, ["array", "string"], 0, False),
+        ({"required": True}, ["null", "array"], 0.0, False),
+        ({"required": True}, "array", False, False),
+        ({}, ["array"], 0.0, False),
+        ({"required": True, "style": "pipeDelimited"}, ["array"], 0.0, False),
+        ({"required": True}, ["array"], 1.0, False),
+    ],
+)
+def test_import_required_form_query_array_openapi_31(
+    options: dict[str, Any],
+    schema_type: str | list[str],
+    max_items: int | float | bool,
+    should_reject: bool,
+) -> None:
+    schema = _query_array_schema(
+        options,
+        {"type": schema_type, "items": {"type": "string"}, "maxItems": max_items},
+    )
+    schema["openapi"] = "3.1.0"
     if should_reject:
         with pytest.raises(ValueError, match="requires at least one item"):
             validate_openapi_schema(schema, check_server_url=False)

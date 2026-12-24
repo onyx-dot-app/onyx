@@ -102,14 +102,21 @@ def _load_openapi_document(document: str) -> Any:
     return parsed
 
 
+def _is_json_integer(value: Any) -> bool:
+    return type(value) is int or (isinstance(value, float) and value.is_integer())
+
+
 def _is_required_form_query_array(param: dict[str, Any]) -> bool:
     schema = param.get("schema")
+    schema_type = schema.get("type") if isinstance(schema, dict) else None
     return (
         param.get("in") == "query"
         and bool(param.get("required"))
         and param.get("style", "form") == "form"
-        and isinstance(schema, dict)
-        and schema.get("type") == "array"
+        and (
+            schema_type == "array"
+            or (isinstance(schema_type, list) and "array" in schema_type)
+        )
     )
 
 
@@ -237,7 +244,7 @@ class MethodSpec(BaseModel):
                 min_items = schema.get("minItems", 0)
                 if (
                     _is_required_form_query_array(param)
-                    and isinstance(min_items, int)
+                    and _is_json_integer(min_items)
                     and min_items < 1
                 ):
                     schema = {**schema, "minItems": 1}
@@ -257,8 +264,13 @@ class MethodSpec(BaseModel):
         query_param_schemas = self.get_query_param_schemas()
         for param in query_param_schemas:
             if _is_required_form_query_array(param):
+                schema_type = param["schema"].get("type")
                 max_items = param["schema"].get("maxItems")
-                if type(max_items) is int and max_items == 0:
+                if (
+                    (schema_type == "array" or schema_type == ["array"])
+                    and _is_json_integer(max_items)
+                    and max_items == 0
+                ):
                     raise ValueError(
                         f"Required form query array '{param['name']}' requires at least one item, "
                         "but its schema has maxItems: 0."
