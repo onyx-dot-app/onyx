@@ -242,34 +242,59 @@ def read_text_file(
     metadata = {}
     file_content_raw = ""
     decoder: codecs.IncrementalDecoder | None = None
+    codec: str | None = None
+    wide_stream = False
     prefix = b""
-    binary_stream = False
     for ind, line in enumerate(file):
         if isinstance(line, bytes):
-            binary_stream = True
-            # A byte-level newline can split a UTF-16/32 code unit. Keep
-            # decoding state (including the BOM) across raw lines.
-            if decoder is None:
+            if codec is None:
                 codec = codecs.lookup(encoding).name
-                line = prefix + line
-                prefix = b""
-                if codec in ("utf-16", "utf-32"):
-                    boms = (
-                        (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)
-                        if codec == "utf-16"
-                        else (codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)
+                wide_stream = codec in (
+                    "utf-16",
+                    "utf-16-le",
+                    "utf-16-be",
+                    "utf-32",
+                    "utf-32-le",
+                    "utf-32-be",
+                )
+
+            if wide_stream:
+                # A byte-level newline can split a UTF-16/32 code unit.
+                # Keep the decoder state (including the BOM) across raw lines.
+                if decoder is None:
+                    line = prefix + line
+                    prefix = b""
+                    decoder_codec = codec
+                    if codec in ("utf-16", "utf-32"):
+                        boms = (
+                            (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)
+                            if codec == "utf-16"
+                            else (codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)
+                        )
+                        if len(line) < len(boms[0]):
+                            prefix = line
+                            continue
+                        # Unlike an incremental decoder, bytes.decode accepts
+                        # BOM-less UTF-16/32 in native byte order.
+                        if not line.startswith(boms):
+                            decoder_codec += (
+                                "-le" if sys.byteorder == "little" else "-be"
+                            )
+                    decoder = codecs.getincrementaldecoder(decoder_codec)(
+                        errors="strict"
                     )
-                    if len(line) < len(boms[0]):
-                        prefix = line
-                        continue
-                    # Unlike an incremental decoder, bytes.decode accepts
-                    # BOM-less UTF-16/32 in native byte order.
-                    if not line.startswith(boms):
-                        codec += "-le" if sys.byteorder == "little" else "-be"
-                decoder = codecs.getincrementaldecoder(codec)(errors="strict")
-            line = decode_line(decoder, line)
-        elif ind == 0 and not ignore_onyx_metadata:
-            # A text stream has already determined its own line boundaries.
+                file_content_raw += decode_line(decoder, line)
+                continue
+
+            # Preserve independent raw-line decoding for other encodings:
+            # codecs such as IDNA do not treat a newline as a label boundary.
+            try:
+                line = line.decode(encoding)
+            except UnicodeDecodeError:
+                line = line.decode(encoding, errors=errors)
+
+        # Text and other binary streams use their own iterator boundaries.
+        if ind == 0 and not ignore_onyx_metadata:
             potential_meta = _extract_onyx_metadata(line)
             if potential_meta is not None:
                 metadata = potential_meta
@@ -285,8 +310,9 @@ def read_text_file(
         except UnicodeDecodeError:
             file_content_raw += prefix.decode(encoding, errors=errors)
 
-    # Locate the first binary line after decoding, not after a raw-byte newline.
-    if binary_stream and not ignore_onyx_metadata:
+    # Locate the first UTF-16/32 line after decoding, not after a raw-byte
+    # newline, which could be inside a code unit.
+    if wide_stream and not ignore_onyx_metadata:
         end = file_content_raw.find("\n") + 1
         first_line = file_content_raw[:end] if end else file_content_raw
         potential_meta = _extract_onyx_metadata(first_line)

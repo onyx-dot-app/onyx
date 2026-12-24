@@ -157,3 +157,50 @@ def test_read_text_recovers_decoder_state_after_split_invalid_unit(
         data.decode(encoding, errors=errors),
         {},
     )
+
+
+@pytest.mark.parametrize("errors", ["replace", "ignore", "strict"])
+def test_read_text_preserves_stateless_idna_line_decoding(errors: str) -> None:
+    data = b"hello\nxn--bcher-kva"
+    assert read_text_file(BytesIO(data), encoding="idna", errors=errors) == (
+        "hello\nbücher",
+        {},
+    )
+
+
+def test_read_text_preserves_stateless_utf8_sig_line_boms() -> None:
+    data = codecs.BOM_UTF8 + b"Hello\n" + codecs.BOM_UTF8 + b"World"
+    assert read_text_file(BytesIO(data), encoding="utf-8-sig") == (
+        "Hello\nWorld",
+        {},
+    )
+
+
+@pytest.mark.parametrize("errors", ["replace", "ignore", "strict"])
+def test_read_text_preserves_stateless_cp1251_error_handling(errors: str) -> None:
+    data = b"A\x98\nB"
+    if errors == "strict":
+        with pytest.raises(UnicodeDecodeError):
+            read_text_file(BytesIO(data), encoding="cp1251", errors=errors)
+    else:
+        assert read_text_file(BytesIO(data), encoding="cp1251", errors=errors) == (
+            data.decode("cp1251", errors=errors),
+            {},
+        )
+
+
+def test_read_text_preserves_stateless_first_line_metadata() -> None:
+    data = '#ONYX_METADATA={"title":"example"}\nДанные\nСтрока'.encode("cp1251")
+    assert read_text_file(
+        BytesIO(data), encoding="cp1251", ignore_onyx_metadata=False
+    ) == ("Данные\nСтрока", {"title": "example"})
+
+
+@pytest.mark.parametrize(
+    "encoding", ["utf_16_le", "utf_16_be", "UTF-32LE", "UTF_32_BE"]
+)
+def test_read_text_decodes_explicit_wide_codec_aliases(encoding: str) -> None:
+    data = '#ONYX_METADATA={"title":"example"}\nHello Ċ 😀\nWorld'.encode(encoding)
+    assert read_text_file(
+        BytesIO(data), encoding=encoding, ignore_onyx_metadata=False
+    ) == ("Hello Ċ 😀\nWorld", {"title": "example"})
