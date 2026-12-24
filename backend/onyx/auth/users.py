@@ -2189,13 +2189,17 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 _audit_login_failure(AuditOutcome.DENIED)
                 raise BasicAuthenticationError(detail="EMAIL_DOMAIN_NOT_ALLOWED")
 
-            # The user proved that they know the password.
-            await record_password_sign_in(
+            # The user proved that they know the password. A concurrent
+            # request can replace it (an SSO claim, a reset): then this
+            # sign-in fails, so no session comes from the old password.
+            if not await record_password_sign_in(
                 self.user_db.session,
                 user.id,
                 user.hashed_password,
                 updated_password_hash,
-            )
+            ):
+                _audit_login_failure()
+                return None
 
             self._login = _AuthenticatedLogin(user, tenant_id)
             return user

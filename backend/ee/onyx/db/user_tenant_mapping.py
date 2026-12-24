@@ -355,10 +355,13 @@ def forget_oauth_identities(tenant_id: str, oauth_name: str) -> None:
         db_session.commit()
 
 
-def forget_user_oauth_identities(tenant_id: str, oauth_name: str, email: str) -> None:
+def forget_user_oauth_identities(
+    tenant_id: str, oauth_name: str, account_ids: Sequence[str]
+) -> None:
     """Drop this workspace's catalog copies of one user's links to one
-    provider, so a removed link stops resolving to this workspace."""
-    if not MULTI_TENANT:
+    provider, so a removed link stops resolving to this workspace. By
+    subject, because the catalog email can differ from the user's."""
+    if not MULTI_TENANT or not account_ids:
         return
 
     with get_catalog_session() as db_session:
@@ -366,7 +369,7 @@ def forget_user_oauth_identities(tenant_id: str, oauth_name: str, email: str) ->
             delete(UserTenantMappingOAuthAccount).where(
                 UserTenantMappingOAuthAccount.tenant_id == tenant_id,
                 UserTenantMappingOAuthAccount.oauth_name == oauth_name,
-                UserTenantMappingOAuthAccount.email == email.lower(),
+                UserTenantMappingOAuthAccount.account_id.in_(account_ids),
             )
         )
         db_session.commit()

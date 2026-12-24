@@ -79,11 +79,12 @@ async def record_password_sign_in(
     user_id: UUID,
     verified_hash: str,
     upgraded_hash: str | None,
-) -> None:
+) -> bool:
     """Record that the user knows the password, after a sign-in with it, and
     store ``upgraded_hash`` when the hash needs an upgrade. Both only while
     ``verified_hash`` is still the stored hash: another request can replace
-    it with a random one that nobody holds, and that one must stay."""
+    it with a random one that nobody holds, and that one must stay. False
+    when it was replaced: the sign-in must fail."""
     hashed_password = verified_hash
     if upgraded_hash is not None:
         await db_session.execute(
@@ -101,15 +102,31 @@ async def record_password_sign_in(
         User.__table__.c.id == user_id,
         User.__table__.c.hashed_password == hashed_password,
     )
-    await db_session.execute(
+    recorded = await db_session.execute(
         _used_again(
             pg_insert(UserSignInMethod).from_select(
                 ["user_id", "kind"], still_this_password
             ),
             None,
+        ).returning(_METHODS.id)
+    )
+    still_stored = recorded.first() is not None
+    await db_session.commit()
+    return still_stored
+
+
+def fetch_sso_account_ids(
+    db_session: Session, user_id: UUID, provider_name: str
+) -> list[str]:
+    """The subjects of a user's links to one provider."""
+    links = OAuthAccount.__table__.c
+    return list(
+        db_session.scalars(
+            select(links.account_id).where(
+                links.user_id == user_id, links.oauth_name == provider_name
+            )
         )
     )
-    await db_session.commit()
 
 
 async def forget_password_sign_in(db_session: AsyncSession, user_id: UUID) -> None:
