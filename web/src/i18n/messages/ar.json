@@ -16034,7 +16034,7 @@
     "usage": {
       "budget": {
         "limit": "الحد {amount}",
-        "none": "لا ميزانية معيّنة",
+        "none": "لا ميزانية معيّنة.",
         "remaining": "المتبقي {amount}",
         "resetsOn": "يُعاد الضبط في {date}",
         "title": "الميزانية"

@@ -16034,7 +16034,7 @@
     "usage": {
       "budget": {
         "limit": "Limite de {amount}",
-        "none": "Aucun budget défini",
+        "none": "Aucun budget défini.",
         "remaining": "{amount} restant",
         "resetsOn": "Réinitialisation le {date}",
         "title": "Budget"

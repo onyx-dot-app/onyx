@@ -16034,7 +16034,7 @@
     "usage": {
       "budget": {
         "limit": "上限 {amount}",
-        "none": "未设置预算",
+        "none": "未设置预算。",
         "remaining": "剩余 {amount}",
         "resetsOn": "{date} 重置",
         "title": "预算"

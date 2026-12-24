@@ -16034,7 +16034,7 @@
     "usage": {
       "budget": {
         "limit": "한도 {amount}",
-        "none": "설정된 예산 없음",
+        "none": "설정된 예산 없음.",
         "remaining": "{amount} 남음",
         "resetsOn": "{date}에 재설정",
         "title": "예산"

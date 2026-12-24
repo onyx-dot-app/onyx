@@ -211,7 +211,7 @@ function PersonalAccessTokensSection() {
                     alignItems="start"
                     data-testid="access-token-list-status"
                   >
-                    <Text as="p" font="main-ui-body" color="text-03">
+                    <Text as="p" font="secondary-body" color="text-03">
                       {isLoading
                         ? t("apiKeys.list.loading")
                         : t("apiKeys.list.empty")}
