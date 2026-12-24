@@ -865,7 +865,7 @@ def deactivate_user_api(
 
 
 @router.delete("/manage/admin/delete-user", tags=PUBLIC_API_TAGS)
-def delete_user(
+async def delete_user(
     user_email: UserByEmail,
     current_user: User = Depends(
         require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)

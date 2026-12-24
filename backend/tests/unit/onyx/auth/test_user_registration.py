@@ -1205,14 +1205,12 @@ class TestStandardUpgradeVerification:
             is_verified=False,
             account_type=AccountType.EXT_PERM_USER,
         )
-        sync_db: MagicMock = MagicMock()
-        sync_db.query.return_value.filter.return_value.first.return_value = user
         with (
+            patch("onyx.auth.users.fetch_user_by_id", return_value=user),
             patch("onyx.auth.users._assign_default_groups__no_commit"),
             patch("onyx.auth.users._upgrade_will_add_seat", return_value=False),
-            patch("onyx.auth.users.get_session_with_current_tenant") as get_session,
+            patch("onyx.auth.users.get_session_with_current_tenant"),
         ):
-            get_session.return_value.__enter__.return_value = sync_db
             yield user
 
     @pytest.mark.parametrize(

@@ -163,6 +163,7 @@ from onyx.db.engine.tenant_utils import is_workspace_id, tenant_schema_exists
 from onyx.db.enums import AccountType, Permission
 from onyx.db.models import AccessToken, OAuthAccount, User
 from onyx.db.pat import resolve_pat, revoke_all_pats_for_user__no_commit
+from onyx.db.permissions import lock_group_membership
 from onyx.db.pinned_personas import seed_pinned_personas_from_featured
 from onyx.db.sandbox import (
     get_sandbox_purge_targets,
@@ -379,9 +380,14 @@ def _assign_default_groups__no_commit(
             return True
         assign_user_to_default_groups__no_commit(db_session, user, is_admin=False)
         return False
-    is_admin = (is_first_user and not ADMIN_WAITS_FOR_VERIFICATION) or (
-        user.is_verified and is_default_admin
-    )
+    # The caller counted the users before this transaction, so another sign-up
+    # can have become the first admin since. Check again under the lock.
+    lock_group_membership(db_session)
+    is_admin = (
+        is_first_user
+        and not ADMIN_WAITS_FOR_VERIFICATION
+        and not admin_exists(db_session, other_than=user.id)
+    ) or (user.is_verified and is_default_admin)
     assign_user_to_default_groups__no_commit(db_session, user, is_admin=is_admin)
     return is_admin
 
@@ -1227,6 +1233,9 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                         user_id
                     )
                 except exceptions.UserAlreadyExists:
+                    # This transaction can hold the seat lock, which the upgrade
+                    # below takes on another connection.
+                    await self.user_db.session.rollback()
                     user = await self.get_by_email(user_create.email)
 
                     # we must use the existing user in the session if it matches
@@ -1289,11 +1298,24 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
 
         ``safe`` marks the public register path, where the request body is
         untrusted and cannot decide is_verified.
+
+        Raises:
+            UserAlreadyExists: Another sign-up upgraded the account after the
+                caller read it. Its password must stay.
         """
         seat_added = False
         with get_session_with_current_tenant() as sync_db:
-            sync_user = fetch_user_by_id(sync_db, user_id)
+            # Lock order, as in SCIM and user activation: the seat lock, the user
+            # row, then the membership lock. The seat check reads the locked row,
+            # so take the seat lock before it is known to be needed.
+            if not MULTI_TENANT:
+                fetch_ee_implementation_or_noop(
+                    "onyx.db.license", "acquire_seat_lock", None
+                )(sync_db, get_current_tenant_id())
+            sync_user = fetch_user_by_id(sync_db, user_id, for_update=True)
             if sync_user:
+                if sync_user.account_type.is_web_login():
+                    raise exceptions.UserAlreadyExists()
                 if _upgrade_will_add_seat(
                     sync_user, will_become_active=bool(sync_user.is_active)
                 ):
