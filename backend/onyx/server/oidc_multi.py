@@ -26,7 +26,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi_users.authentication import Strategy
 from httpx_oauth.clients.google import GoogleOAuth2
-from httpx_oauth.clients.openid import BASE_SCOPES
+from httpx_oauth.clients.openid import BASE_SCOPES, OpenIDConfigurationError
 from httpx_oauth.exceptions import GetIdEmailError
 from httpx_oauth.oauth2 import BaseOAuth2, GetAccessTokenError, OAuth2Token
 from pydantic import BaseModel, ConfigDict
@@ -581,16 +581,18 @@ async def _run_sign_in_test(
         expected_provider_name=provider_name,
     )
     with _pinned_workspace(_state_workspace(state_data)):
+        # A provider that does not answer is a result of the test, not a
+        # server error: the three steps catch the network failure too.
         try:
             flow = await _load_callback_flow(provider_name)
-        except OnyxError as e:
+        except (OnyxError, OpenIDConfigurationError, httpx.RequestError) as e:
             logger.warning(
                 "Sign-in test of %s: provider not usable: %s", provider_name, e
             )
             return SignInTestFailure.PROVIDER, None, ""
         try:
             token, _ = await _exchange_code(request, flow, code, state, state_data)
-        except OnyxError as e:
+        except (OnyxError, httpx.RequestError) as e:
             logger.warning(
                 "Sign-in test of %s: code exchange failed: %s", provider_name, e
             )
@@ -614,6 +616,11 @@ async def _run_sign_in_test(
                 reason,
             )
             return SignInTestFailure.IDENTITY, None, reason
+        except httpx.RequestError as e:
+            logger.warning(
+                "Sign-in test of %s: the identity request failed: %s", provider_name, e
+            )
+            return SignInTestFailure.IDENTITY, None, ""
     if account_email is None:
         return SignInTestFailure.IDENTITY, None, ""
     return None, account_email, ""
