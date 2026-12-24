@@ -23,8 +23,20 @@ def resolve_ref(openapi_spec: dict[str, Any], value: Any) -> Any:
     for key in tokens:
         if isinstance(target, dict) and key in target:
             target = target[key]
-        elif isinstance(target, list) and key.isdigit() and int(key) < len(target):
-            target = target[int(key)]
+        elif isinstance(target, list):
+            # RFC 6901 array indices are ASCII decimal, without leading zeros.
+            # Reject indices too long to be in bounds before converting to int.
+            if (
+                not key.isascii()
+                or not key.isdigit()
+                or (len(key) > 1 and key.startswith("0"))
+                or len(key) > len(str(len(target)))
+            ):
+                return value
+            index = int(key)
+            if index >= len(target):
+                return value
+            target = target[index]
         else:
             return value
     return target

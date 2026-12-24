@@ -1010,3 +1010,57 @@ def test_a_yaml_duplicate_key_is_refused() -> None:
 
     with pytest.raises(ValueError, match="duplicate key '/pets'"):
         parse_openapi_document(document)
+
+
+@pytest.mark.parametrize(
+    "token,expected",
+    [
+        ("0", {"type": "string"}),
+        ("1", {"type": "integer"}),
+        ("2", {}),
+        ("-", {}),
+        ("01", {}),
+        ("٠", {}),
+        ("²", {}),
+        ("9" * 5000, {}),
+    ],
+    ids=[
+        "zero",
+        "one",
+        "out-of-range",
+        "append",
+        "leading-zero",
+        "non-ascii-digit",
+        "non-decimal-digit",
+        "huge-index",
+    ],
+)
+def test_array_reference_uses_only_valid_existing_indices(
+    token: str, expected: dict[str, Any]
+) -> None:
+    spec = _callable_spec()
+    spec["components"]["schemas"] = {
+        "Choice": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
+        "01": {"type": "boolean"},
+    }
+    operation = spec["paths"]["/pets/{petId}"]["get"]
+    operation["parameters"].extend(
+        [
+            {
+                "name": "choice",
+                "in": "query",
+                "schema": {"$ref": f"#/components/schemas/Choice/anyOf/{token}"},
+            },
+            {
+                "name": "literal_key",
+                "in": "query",
+                "schema": {"$ref": "#/components/schemas/01"},
+            },
+        ]
+    )
+
+    method = next(m for m in openapi_to_method_specs(spec) if m.raw_name == "getPet")
+    properties = method.to_tool_definition().parameters["properties"]
+    assert isinstance(properties, dict)
+    assert properties["choice"] == expected
+    assert properties["literal_key"] == {"type": "boolean"}
