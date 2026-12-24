@@ -1084,3 +1084,51 @@ def test_distinct_unresolved_parameter_references_are_not_merged() -> None:
     assert [p for p in params if p.get("name") == "verbose"] == [
         {"name": "verbose", "in": "query", "schema": {"type": "integer"}}
     ]
+
+
+def test_unresolved_parameters_do_not_exhaust_the_shared_inlining_budget() -> None:
+    missing = [{"$ref": f"#/components/parameters/missing{i}"} for i in range(32)]
+    valid = {"name": "limit", "in": "query", "schema": {"type": "integer"}}
+    first = {
+        "operationId": "first",
+        "summary": "First",
+        "parameters": [{"$ref": "#/components/parameters/alias"}, *missing],
+    }
+    schema = {"type": "object", "properties": {"name": {"type": "string"}}}
+    spec = {
+        "components": {
+            "parameters": {
+                "alias": {"$ref": "#/components/parameters/actual"},
+                "actual": valid,
+            },
+            "schemas": {"Body": schema},
+        },
+        "paths": {
+            "/first": {"get": first},
+            "/second": {
+                "post": {
+                    "operationId": "second",
+                    "summary": "Second",
+                    "requestBody": {
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/Body"}
+                            }
+                        }
+                    },
+                }
+            },
+        },
+    }
+
+    # Keep the distinct reference identities for callers inspecting parameters,
+    # without spending the shared expansion budget on unusable parameters.
+    assert operation_parameters(spec, {}, first)[1:] == missing
+    with patch(
+        "onyx.tools.tool_implementations.api_app.openapi_parsing._MAX_INLINED_NODES",
+        24,
+    ):
+        first_method, second_method = openapi_to_method_specs(spec)
+
+    assert first_method.get_query_param_schemas() == [valid]
+    assert second_method.get_request_body_schema() == schema

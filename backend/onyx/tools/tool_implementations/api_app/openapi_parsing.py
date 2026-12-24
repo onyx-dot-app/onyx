@@ -299,6 +299,18 @@ def resolved_operation(
     references in its parameters and request body inlined."""
     resolved = dict(operation)
     if parameters := operation_parameters(openapi_spec, path_item, operation):
+        # Unresolved parameter references cannot describe callable arguments.
+        # Keep their identities when merging, but do not spend the shared
+        # inlining budget turning each one into an empty parameter object.
+        parameters = [
+            param
+            for param in parameters
+            if not (
+                isinstance(param, dict)
+                and isinstance(param.get("$ref"), str)
+                and resolve_ref(openapi_spec, param) is param
+            )
+        ]
         resolved["parameters"] = inline_refs(openapi_spec, parameters, budget)
     if "requestBody" in operation:
         resolved["requestBody"] = inline_refs(
