@@ -2,7 +2,7 @@ import json
 import re
 from collections.abc import Mapping
 from typing import Any
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, quote_plus, urlencode
 
 import yaml
 from pydantic import BaseModel, JsonValue
@@ -177,7 +177,36 @@ class MethodSpec(BaseModel):
 
         url = base_url + PATH_PARAM.sub(path_value, self.path)
         if query_params:
-            url += f"?{urlencode(query_params)}"
+            schemas = {
+                param["name"]: param
+                for param in self.get_query_param_schemas()
+                if isinstance(param.get("name"), str)
+            }
+            parts: list[str] = []
+            for name, value in query_params.items():
+                param = schemas.get(name)
+                if (
+                    not isinstance(value, list)
+                    or param is None
+                    or param.get("style", "form") != "form"
+                    or not all(isinstance(item, (str, int, float)) for item in value)
+                ):
+                    parts.append(urlencode({name: value}))
+                elif not value:
+                    continue
+                else:
+                    values = [
+                        str(item).lower() if isinstance(item, bool) else str(item)
+                        for item in value
+                    ]
+                    if param.get("explode", True):
+                        parts.append(urlencode([(name, item) for item in values]))
+                    else:
+                        # Escape item commas separately from delimiters.
+                        items = ",".join(quote_plus(item) for item in values)
+                        parts.append(f"{quote_plus(name)}={items}")
+            if parts:
+                url += "?" + "&".join(parts)
         return url
 
     def to_tool_definition(self) -> ToolDefinition:
