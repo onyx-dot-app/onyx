@@ -27,6 +27,7 @@ from onyx.configs.app_configs import REQUIRE_EMAIL_VERIFICATION, WEB_DOMAIN
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import SSOProviderType
 from onyx.db.models import SSOProvider, User
+from onyx.db.sign_in_methods import record_sso_sign_in
 from onyx.db.sso_provider import (
     SAMLProviderConfig,
     fetch_sso_provider_by_name,
@@ -532,6 +533,8 @@ async def _complete_saml_login(
             "Your account is deactivated. Contact your workspace admin.",
         )
     await apply_default_password_lockdown_on_sso_login(user)
+    # SAML has no oauth_account row, so this row is its only record.
+    record_sso_sign_in(db_session, user.id, provider.name)
     await capture_saml_login_claims(login.email, login.attributes, login.provider_name)
 
     # auth_backend.login() answers a bare 204 meant for a JS caller. This is a

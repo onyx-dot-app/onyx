@@ -160,7 +160,7 @@ from onyx.db.engine.sql_engine import (
     get_session_with_tenant,
 )
 from onyx.db.engine.tenant_utils import is_workspace_id, tenant_schema_exists
-from onyx.db.enums import AccountType, Permission
+from onyx.db.enums import AccountType, Permission, SignInMethodKind
 from onyx.db.models import AccessToken, OAuthAccount, User
 from onyx.db.pat import resolve_pat, revoke_all_pats_for_user__no_commit
 from onyx.db.pinned_personas import seed_pinned_personas_from_featured
@@ -168,7 +168,13 @@ from onyx.db.sandbox import (
     get_sandbox_purge_targets,
     get_user_sandbox_blob_prefixes,
 )
-from onyx.db.sso_provider import lock_sso_provider_for_share
+from onyx.db.sign_in_methods import (
+    forget_password_sign_in,
+    record_password_sign_in,
+    record_sign_in_method,
+    record_sign_in_method__no_commit,
+)
+from onyx.db.sso_provider import email_domain_is_allowed, lock_sso_provider_for_share
 from onyx.db.users import (
     admin_exists,
     assign_user_to_default_groups__no_commit,
@@ -213,7 +219,6 @@ from onyx.server.playground import (
 )
 from onyx.server.security.store import (
     apply_default_password_lockdown,
-    email_domain_is_allowed,
     get_security_settings,
 )
 from onyx.server.settings.store import load_settings
@@ -1041,6 +1046,8 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             user.email in get_default_admin_user_emails()
         ):
             await self._update(user, {"password": generate_password()})
+            # Nobody holds the new password.
+            await forget_password_sign_in(self.user_db.session, user.id)
             await self.revoke_sessions(user)
         user = await self.user_db.update(user, {"is_verified": True})
         await self.on_after_verify(user)
@@ -1186,6 +1193,12 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 try:
                     user = await super().create(user_create, safe=safe, request=request)
                     user_created = True
+                    if safe:
+                        # The registrant chose this password. Every other
+                        # caller passes a random one that nobody holds.
+                        await record_sign_in_method(
+                            self.user_db.session, user.id, SignInMethodKind.PASSWORD
+                        )
                 except IntegrityError as error:
                     # Race condition: another request created the same user after the
                     # pre-insert existence check but before our commit.
@@ -1299,6 +1312,11 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 sync_user.hashed_password = self.password_helper.hash(
                     user_create.password
                 )
+                if safe:
+                    # The registrant chose this password.
+                    record_sign_in_method__no_commit(
+                        sync_db, sync_user.id, SignInMethodKind.PASSWORD
+                    )
                 # A registrant must not self-verify an address they do not own.
                 sync_user.is_verified = (
                     False if safe else (user_create.is_verified or False)
@@ -1694,6 +1712,9 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 await self.user_db.update(user, {"oidc_expiry": None})
                 user.oidc_expiry = None  # ty: ignore[invalid-assignment]
             remove_user_from_invited_users_after_login(user.email, user.id, tenant_id)
+            await record_sign_in_method(
+                self.user_db.session, user.id, SignInMethodKind.SSO, oauth_name
+            )
 
             self._login = _AuthenticatedLogin(user, tenant_id, (oauth_name, account_id))
             return user
@@ -1796,6 +1817,9 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 user = await self.claim_unverified_account(user)
 
             remove_user_from_invited_users_after_login(user.email, user.id, tenant_id)
+            await record_sign_in_method(
+                self.user_db.session, user.id, SignInMethodKind.EMAIL_LINK
+            )
             self._login = _AuthenticatedLogin(user, tenant_id)
             return user
 
@@ -2169,6 +2193,12 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 await self.user_db.update(
                     user, {"hashed_password": updated_password_hash}
                 )
+            # The user proved that they know the password.
+            await record_password_sign_in(
+                self.user_db.session,
+                user.id,
+                updated_password_hash or user.hashed_password,
+            )
 
             self._login = _AuthenticatedLogin(user, tenant_id)
             return user
@@ -2181,6 +2211,15 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         await self._update(user, {"password": new_password})
         await self.revoke_sessions(user)
         return new_password
+
+    async def remove_password(self, user_id: uuid.UUID) -> None:
+        """Admin-only. Take the password from a user: replace it with a random
+        one that nobody holds, sign out all of their sessions and revoke
+        their PATs."""
+        user = await self.get(user_id)
+        await self._update(user, {"password": generate_password()})
+        await forget_password_sign_in(self.user_db.session, user.id)
+        await self.revoke_sessions(user)
 
     async def change_password_if_old_matches(
         self,
@@ -2229,6 +2268,12 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             self.user_db.session, user.id
         )
         updated_user = await super()._update(user, update_dict)
+        # The person who set, changed or reset it knows it. An admin reset
+        # hands the new password to the user. A caller that writes a password
+        # nobody holds removes the method again (forget_password_sign_in).
+        await record_sign_in_method(
+            self.user_db.session, user.id, SignInMethodKind.PASSWORD
+        )
         logger.info(
             "Revoked %d personal access token(s) for user %s after a password change",
             revoked_pat_count,
@@ -2880,7 +2925,23 @@ async def _get_or_create_user_from_jwt(
 
     user = await user_manager.claim_unverified_account(user)
     await _sync_jwt_oidc_expiry(user_manager, user, payload)
+    await _record_jwt_sign_in(async_db_session, user)
     return user
+
+
+# A JWT authenticates each request. The row shows the day of last use, so
+# each API process writes it one time a day for a user.
+_JWT_SIGN_IN_RECORD_INTERVAL = timedelta(days=1)
+_jwt_sign_in_recorded_at: dict[uuid.UUID, datetime] = {}
+
+
+async def _record_jwt_sign_in(async_db_session: AsyncSession, user: User) -> None:
+    now = datetime.now(timezone.utc)
+    recorded_at = _jwt_sign_in_recorded_at.get(user.id)
+    if recorded_at is not None and now - recorded_at < _JWT_SIGN_IN_RECORD_INTERVAL:
+        return
+    await record_sign_in_method(async_db_session, user.id, SignInMethodKind.JWT)
+    _jwt_sign_in_recorded_at[user.id] = now
 
 
 async def _check_for_saml_and_jwt(

@@ -10,6 +10,7 @@ import base64
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
 from fastapi_users.authentication import Strategy
@@ -345,7 +346,7 @@ def _stub_callback(
         return {"post_data": post_data, "get_data": {}}
 
     async def _fake_upsert(email: str) -> User:
-        return cast(User, SimpleNamespace(email=email, is_active=True))
+        return cast(User, SimpleNamespace(id=uuid4(), email=email, is_active=True))
 
     async def _fake_capture(*_args: object) -> None:
         return None
@@ -373,6 +374,9 @@ def _stub_callback(
     monkeypatch.setattr(saml_multi, "capture_saml_login_claims", _fake_capture)
     monkeypatch.setattr(
         saml_multi, "apply_default_password_lockdown_on_sso_login", _fake_capture
+    )
+    monkeypatch.setattr(
+        saml_multi, "record_sso_sign_in", lambda _db, _user_id, _name: None
     )
     monkeypatch.setattr(saml_multi.auth_backend, "login", _fake_login)
 

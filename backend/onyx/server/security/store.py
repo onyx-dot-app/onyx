@@ -1,6 +1,6 @@
 import threading
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
 from uuid import UUID
@@ -24,6 +24,7 @@ from onyx.db.security_settings import load_overrides as _db_load_overrides
 from onyx.db.security_settings import upsert_overrides as _db_upsert_overrides
 from onyx.db.sso_provider import (
     admin_has_enabled_provider_link,
+    email_domain_is_allowed,
     fetch_sso_providers,
 )
 from onyx.db.users import get_active_admin_user_ids
@@ -290,14 +291,6 @@ def _assert_admin_sign_in_survives(acting_user_id: UUID | None) -> None:
         "No admin signs in through an enabled SSO provider. Sign in through "
         "SSO as an admin before turning off password login.",
     )
-
-
-def email_domain_is_allowed(email: str, allowed_domains: Sequence[str]) -> bool:
-    """True when ``allowed_domains`` is empty or holds the domain of ``email``."""
-    if not allowed_domains:
-        return True
-    _, _, domain = email.rpartition("@")
-    return domain.strip().lower() in allowed_domains
 
 
 def _assert_email_domains_keep_acting_admin(

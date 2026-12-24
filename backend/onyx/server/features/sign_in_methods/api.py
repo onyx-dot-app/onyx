@@ -1,0 +1,105 @@
+from uuid import UUID
+
+from fastapi import APIRouter, Depends
+from fastapi_users.exceptions import UserNotExists
+from sqlalchemy.orm import Session
+
+from onyx.auth.permissions import require_permission
+from onyx.auth.users import User, UserManager, get_user_manager
+from onyx.db.engine.sql_engine import get_session
+from onyx.db.enums import Permission, SignInMethodKind
+from onyx.db.sign_in_methods import (
+    delete_sso_sign_in_method__no_commit,
+    fetch_user_sign_in_method,
+    fetch_user_sign_in_methods,
+)
+from onyx.db.sso_provider import fetch_sso_providers, user_keeps_a_way_in_without
+from onyx.db.users import fetch_user_by_id
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
+from onyx.server.features.sign_in_methods.models import SignInMethodSnapshot
+from onyx.server.manage.sso.api import current_password_sign_in
+from onyx.server.security.store import security_settings_write_lock
+from onyx.utils.audit import (
+    AuditAction,
+    AuditOutcome,
+    actor_from_user,
+    emit_audit_event,
+)
+
+router = APIRouter(prefix="/manage/users")
+
+
+@router.get("/{user_id}/sign-in-methods")
+def list_user_sign_in_methods(
+    user_id: UUID,
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> list[SignInMethodSnapshot]:
+    """The ways that a user signed in: a password that the user knows, each
+    SSO provider, an emailed link and a JWT."""
+    if fetch_user_by_id(db_session, user_id) is None:
+        raise OnyxError(OnyxErrorCode.USER_NOT_FOUND, "User not found")
+    provider_display_names = {
+        provider.name: provider.display_name
+        for provider in fetch_sso_providers(db_session)
+    }
+    return [
+        SignInMethodSnapshot.from_model(method, provider_display_names)
+        for method in fetch_user_sign_in_methods(db_session, user_id)
+    ]
+
+
+@router.delete("/{user_id}/sign-in-methods/{method_id}")
+async def remove_user_sign_in_method(
+    user_id: UUID,
+    method_id: int,
+    admin_user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    user_manager: UserManager = Depends(get_user_manager),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """Take a password or an SSO provider from a user, and sign the user out.
+    Refused for the user's last way in: deactivate the user for that."""
+    method = fetch_user_sign_in_method(db_session, user_id, method_id)
+    if method is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Sign-in method not found")
+    kind, provider_name = method.kind, method.provider_name
+    if not kind.is_held_by_the_user():
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "This sign-in method is a workspace setting. Turn the setting off "
+            "to take it from all users.",
+        )
+    # The lock keeps a provider or password login from going off between the
+    # check and the removal of a provider. It is not held across an await.
+    with security_settings_write_lock():
+        if not user_keeps_a_way_in_without(
+            db_session,
+            user_id,
+            method_id,
+            password_sign_in=current_password_sign_in(),
+        ):
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                "This is the user's last way to sign in. Deactivate the user "
+                "to take all access away.",
+            )
+        if provider_name is not None:
+            delete_sso_sign_in_method__no_commit(db_session, user_id, provider_name)
+            db_session.commit()
+    try:
+        if kind == SignInMethodKind.PASSWORD:
+            await user_manager.remove_password(user_id)
+        else:
+            await user_manager.revoke_sessions(await user_manager.get(user_id))
+    except UserNotExists:
+        raise OnyxError(OnyxErrorCode.USER_NOT_FOUND, "User not found")
+
+    emit_audit_event(
+        AuditAction.USER_SIGN_IN_METHOD_REMOVE,
+        AuditOutcome.SUCCESS,
+        actor=actor_from_user(admin_user),
+        resource_type="user",
+        resource_id=str(user_id),
+        extra={"kind": kind.value, "provider_name": provider_name},
+    )

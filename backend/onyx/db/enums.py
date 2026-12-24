@@ -946,6 +946,21 @@ class PersonaSharingStatus(str, PyEnum):
     PUBLIC = "PUBLIC"
 
 
+class SignInMethodKind(str, PyEnum):
+    """A way that a user signed in. A user holds a password or a link to an
+    SSO provider, so an admin can take one away. An emailed link and a JWT
+    are open to every allowed user while the workspace setting is on, so
+    their rows only show that the user came in that way."""
+
+    PASSWORD = "PASSWORD"
+    SSO = "SSO"
+    EMAIL_LINK = "EMAIL_LINK"
+    JWT = "JWT"
+
+    def is_held_by_the_user(self) -> bool:
+        return self in (SignInMethodKind.PASSWORD, SignInMethodKind.SSO)
+
+
 class SSOProviderType(str, PyEnum):
     # name == value: Enum(native_enum=False) columns persist the member name,
     # so the two must match to round-trip (repo-wide convention).
