@@ -233,3 +233,10 @@ response body, so a failed check shows them as Error Details.
 
 - Unit tests: `backend/tests/unit/onyx/connectors/slack/`.
 - Daily tests against a live workspace: `backend/tests/daily/connectors/slack/`.
+- Tests against the live Enterprise Grid test org, in four setups (a workspace
+  install and an org install, each with and without an Org Admin token):
+  `backend/tests/daily/connectors/slack_grid/`. The read-only tests run when the
+  Slack connector changes.
+  `backend/tests/daily/connectors/slack_grid/test_slack_grid_org_admin_adds.py`
+  adds a bot to a private channel and removes it again, so it runs on the daily
+  schedule only.
