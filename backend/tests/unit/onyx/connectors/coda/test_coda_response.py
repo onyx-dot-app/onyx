@@ -125,3 +125,66 @@ def test_valid_page_content_is_still_indexed(monkeypatch: pytest.MonkeyPatch) ->
     assert document.id == "coda-page-doc-1-page-1"
     assert isinstance(document.sections[0], coda.TextSection)
     assert "Real content" in document.sections[0].text
+
+
+@pytest.mark.parametrize("load", ["full", "poll"])
+@pytest.mark.parametrize(
+    ("status", "body", "error"),
+    [
+        (200, b"<html>upstream error</html>", "Invalid JSON response"),
+        (200, b"null", "Expected a JSON object"),
+        (200, b'{"items":[]}', None),
+        (404, b"not found", None),
+        (500, b"server error", None),
+    ],
+)
+def test_page_content_response_preserves_index_integrity(
+    monkeypatch: pytest.MonkeyPatch,
+    load: str,
+    status: int,
+    body: bytes,
+    error: str | None,
+) -> None:
+    timestamp = "2026-01-01T00:00:00+00:00"
+    doc = {
+        "id": "doc-1",
+        "browserLink": "https://coda.io/d/doc-1",
+        "name": "example",
+        "createdAt": timestamp,
+        "updatedAt": timestamp,
+        "workspace": {"id": "workspace-1", "name": "Workspace"},
+    }
+    page = {
+        "id": "page-1",
+        "browserLink": "https://coda.io/d/doc-1/page-1",
+        "name": "Example page",
+        "contentType": "canvas",
+        "createdAt": timestamp,
+        "updatedAt": timestamp,
+    }
+    calls = Mock(
+        side_effect=[
+            response(200, b'{"items":[]}'),
+            response(200, json.dumps({"items": [doc]}).encode()),
+            response(200, json.dumps({"items": [page]}).encode()),
+        ]
+        + [response(status, body)] * (3 if error or status == 500 else 1)
+        + [response(200, b'{"items":[]}')]
+    )
+    monkeypatch.setattr(coda.rl_requests, "get", calls)
+    monkeypatch.setattr("tenacity.nap.time.sleep", lambda _: None)
+    connector = coda.CodaConnector()
+    connector.load_credentials({"coda_bearer_token": "test-token"})
+    batches = (
+        connector.load_from_state()
+        if load == "full"
+        else connector.poll_source(0, 1800000000)
+    )
+    if error:
+        with pytest.raises(coda.CodaClientRequestFailedError, match=error):
+            list(batches)
+        assert calls.call_count == 6
+    else:
+        (document,) = [doc for batch in batches for doc in batch]
+        assert isinstance(document, coda.Document)
+        assert document.id == "coda-page-doc-1-page-1"

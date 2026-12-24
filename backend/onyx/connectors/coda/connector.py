@@ -44,6 +44,10 @@ class CodaClientRequestFailedError(ConnectionError):
         self.status_code = status_code
 
 
+class CodaMalformedResponseError(CodaClientRequestFailedError):
+    """A successful HTTP response did not contain a JSON object."""
+
+
 class CodaDoc(BaseModel):
     id: str
     browser_link: str
@@ -109,7 +113,7 @@ class CodaApiClient:
             payload = response.json()
         except Exception as e:
             if response.status_code < 300:
-                raise CodaClientRequestFailedError(
+                raise CodaMalformedResponseError(
                     "Invalid JSON response", response.status_code
                 ) from e
             payload = {}
@@ -125,7 +129,7 @@ class CodaApiClient:
             raise CodaClientRequestFailedError(error, response.status_code)
 
         if not isinstance(payload, dict):
-            raise CodaClientRequestFailedError(
+            raise CodaMalformedResponseError(
                 "Expected a JSON object in response", response.status_code
             )
         return payload
@@ -501,6 +505,9 @@ class CodaConnector(LoadConnector, PollConnector):
                         if self.index_page_content:
                             try:
                                 content = self._fetch_page_content(doc.id, page.id)
+                            except CodaMalformedResponseError:
+                                # Do not replace indexed page text with a title-only document.
+                                raise
                             except Exception as e:
                                 logger.warning(
                                     "Failed to fetch content for page %s: %s",
@@ -556,6 +563,9 @@ class CodaConnector(LoadConnector, PollConnector):
                             if self.index_page_content:
                                 try:
                                     content = self._fetch_page_content(doc.id, page.id)
+                                except CodaMalformedResponseError:
+                                    # Do not replace indexed page text with a title-only document.
+                                    raise
                                 except Exception as e:
                                     logger.warning(
                                         "Failed to fetch content for page %s: %s",
