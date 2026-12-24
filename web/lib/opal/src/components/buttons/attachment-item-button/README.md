@@ -30,8 +30,7 @@ When `state="selected"`, the tile swaps its content for a checked `InputCheckbox
 
 ## Interactivity
 
-A row that reacts to hover is a row that a click acts on. The types make the
-caller pass exactly one of three arms:
+A row that reacts to hover is a row that a click acts on:
 
 - **Button** — pass `onClick`. A focusable `role="button"` div with
   native-style Enter/Space activation. Not a `<button>`, so action buttons in
@@ -39,9 +38,9 @@ caller pass exactly one of three arms:
   interactive children never activate the row — no `stopPropagation` needed
   at call sites.
 - **Anchor** — pass `href` (+ `target`).
-- **Passive** — pass `passive` for a row with no action. It has no hover,
-  focus or pressed state, no button role and no tab stop. The buttons in
-  `rightChildren` stay active.
+- **Passive** — pass neither. The row has no hover, focus or pressed state,
+  no button role and no tab stop. The buttons in `rightChildren` stay active.
+  This is the rule of `Interactive.Stateful` for every surface with no action.
 
 `prominence` sets the intensity at rest: `"primary"` rests on
 `background-tint-00`, `"secondary"` on `background-tint-01`, and

@@ -70,90 +70,65 @@ type AttachmentItemButtonContentProps = {
   onTitleChange?: (newTitle: string) => void | Promise<void>;
 };
 
-/**
- * A row that reacts to hover is a row that a click acts on. So the row takes
- * exactly one of three arms: an `onClick`, an `href`, or `passive`, which
- * drops the hover, focus and pressed states with the control semantics.
- */
-type AttachmentItemButtonModeProps =
-  | {
-      /** The action of a click, or of Enter or Space, on the row. */
-      onClick: NonNullable<InteractiveStatefulProps["onClick"]>;
-      href?: never;
-      target?: never;
-      passive?: never;
-    }
-  | {
-      /** Makes the row a link. */
-      href: string;
-      target?: InteractiveStatefulProps["target"];
-      onClick?: InteractiveStatefulProps["onClick"];
-      passive?: never;
-    }
-  | {
-      /**
-       * A row with no action: no hover, focus or pressed state, no button
-       * role and no tab stop. The buttons in `rightChildren` stay active.
-       */
-      passive: true;
-      onClick?: never;
-      href?: never;
-      target?: never;
-    };
-
 type AttachmentItemButtonOwnProps = Pick<
   InteractiveStatefulProps,
-  "state" | "interaction" | "group" | "ref" | "disabled"
-> &
-  AttachmentItemButtonModeProps & {
-    /**
-     * Surface intensity at rest — hover, selected and disabled palettes
-     * stay the same across all three.
-     *
-     * - `"primary"` — rests on `background-tint-00` (elevated rows on a card)
-     * - `"secondary"` — rests on `background-tint-01` (rows on a plain page surface)
-     * - `"tertiary"` — transparent at rest
-     *
-     * @default "tertiary"
-     */
-    prominence?: "primary" | "secondary" | "tertiary";
+  | "state"
+  | "interaction"
+  | "onClick"
+  | "href"
+  | "target"
+  | "group"
+  | "ref"
+  | "disabled"
+> & {
+  /**
+   * Surface intensity at rest — hover, selected and disabled palettes
+   * stay the same across all three.
+   *
+   * - `"primary"` — rests on `background-tint-00` (elevated rows on a card)
+   * - `"secondary"` — rests on `background-tint-01` (rows on a plain page surface)
+   * - `"tertiary"` — transparent at rest
+   *
+   * @default "tertiary"
+   */
+  prominence?: "primary" | "secondary" | "tertiary";
 
-    /**
-     * Draws a 1px border inside the row. The padding gives up that 1px, so
-     * the tile keeps its place and the row stays 44px tall.
-     *
-     * @default false
-     */
-    border?: boolean;
+  /**
+   * Draws a 1px border inside the row. The padding gives up that 1px, so
+   * the tile keeps its place and the row stays 44px tall.
+   *
+   * @default false
+   */
+  border?: boolean;
 
-    /** Tooltip text shown on hover. */
-    tooltip?: string;
+  /** Tooltip text shown on hover. */
+  tooltip?: string;
 
-    /** Which side the tooltip appears on. @default "top" */
-    tooltipSide?: TooltipSide;
+  /** Which side the tooltip appears on. @default "top" */
+  tooltipSide?: TooltipSide;
 
-    /**
-     * Content rendered between the title group and the action slot. Expands
-     * to fill the free width, so callers place counts, metadata or timestamps
-     * here and align them inside the slot.
-     */
-    centerChildren?: React.ReactNode;
+  /**
+   * Content rendered between the title group and the action slot. Expands
+   * to fill the free width, so callers place counts, metadata or timestamps
+   * here and align them inside the slot.
+   */
+  centerChildren?: React.ReactNode;
 
-    /**
-     * More space between the title and `centerChildren`, in {@link Spacing}
-     * steps (`N / 4` rem), on top of the row's own gap.
-     *
-     * @default 0
-     */
-    gap?: Spacing;
+  /**
+   * More space between the title and `centerChildren`, in {@link Spacing}
+   * steps (`N / 4` rem), on top of the row's own gap.
+   *
+   * @default 0
+   */
+  gap?: Spacing;
 
-    /**
-     * Trailing action slot. Keeps a minimum width of `--spacing-block-36`
-     * even when empty or hover-hidden, so rows with and without actions align
-     * and hover-revealed buttons cause no layout shift.
-     */
-    rightChildren?: React.ReactNode;
-  };
+  /**
+   * Trailing action slot. Keeps a minimum width of `--spacing-block-36`
+   * even when empty or hover-hidden, so rows with and without actions align
+   * and hover-revealed buttons cause no layout shift.
+   */
+  rightChildren?: React.ReactNode;
+};
 
 /**
  * `title` is omitted from the DOM attributes because the row already means
@@ -176,7 +151,6 @@ function AttachmentItemButton({
   group,
   ref,
   disabled,
-  passive,
 
   border = false,
   tooltip,
@@ -203,12 +177,15 @@ function AttachmentItemButton({
 
   ...rowProps
 }: AttachmentItemButtonProps) {
+  // A row with no action is passive: no control semantics and, from
+  // Interactive.Stateful, no hover.
+  const hasNoAction = !onClick && !href;
   // See row-interaction.ts: the row is a focusable div (role="button") so
   // interactive `rightChildren` don't nest a <button> inside a <button>.
   const rowButtonProps: Pick<
     React.HTMLAttributes<HTMLDivElement>,
     "role" | "tabIndex" | "onKeyDown" | "onKeyUp"
-  > = passive
+  > = hasNoAction
     ? { role: role ?? "presentation", tabIndex, onKeyDown, onKeyUp }
     : href
       ? { role, tabIndex, onKeyDown, onKeyUp }
@@ -231,7 +208,6 @@ function AttachmentItemButton({
       group={group}
       ref={ref}
       disabled={disabled}
-      passive={passive}
     >
       <Interactive.Container
         width="full"

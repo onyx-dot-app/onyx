@@ -94,7 +94,7 @@ function FileAttachment({
     <Hoverable.Root group="user-file-row">
       <AttachmentItemButton
         prominence="primary"
-        {...(onClick ? { onClick } : { passive: true })}
+        onClick={onClick}
         icon={Icon}
         title={file.name}
         description={description}
