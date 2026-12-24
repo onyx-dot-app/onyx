@@ -517,10 +517,9 @@ class UserSignInMethod(Base):
     """One way that a user signed in. The sign-in paths write it, and the
     rules that keep users able to sign in read it. A PASSWORD row means that
     the user knows the password: an account that a provider, a JWT or SAML
-    created has a random password and no such row. An SSO row names the
-    provider (sso_provider.name), also for SAML, which has no oauth_account
-    row. `oauth_account` stays the store of the provider's identity and
-    tokens."""
+    created has a random password and no such row. An SSO row points at its
+    provider, also for SAML, which has no oauth_account row. `oauth_account`
+    stays the store of the provider's identity and tokens."""
 
     __tablename__ = "user_sign_in_method"
 
@@ -531,9 +530,13 @@ class UserSignInMethod(Base):
     kind: Mapped[SignInMethodKind] = mapped_column(
         Enum(SignInMethodKind, native_enum=False), nullable=False
     )
-    # Set only for SSO. No foreign key: the env-credential Google login has
-    # no provider row.
-    provider_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    # An SSO row has one of the two. A provider delete removes its rows.
+    sso_provider_id: Mapped[int | None] = mapped_column(
+        ForeignKey("sso_provider.id", ondelete="CASCADE"), nullable=True
+    )
+    # The oauth_account.oauth_name of a login that has no provider row: the
+    # Google login from environment credentials.
+    legacy_oauth_name: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -547,14 +550,23 @@ class UserSignInMethod(Base):
             "user_id",
             "kind",
             unique=True,
-            postgresql_where=text("provider_name IS NULL"),
+            postgresql_where=text(
+                "sso_provider_id IS NULL AND legacy_oauth_name IS NULL"
+            ),
         ),
         Index(
             "uq_user_sign_in_method_provider",
             "user_id",
-            "provider_name",
+            "sso_provider_id",
             unique=True,
-            postgresql_where=text("provider_name IS NOT NULL"),
+            postgresql_where=text("sso_provider_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_user_sign_in_method_legacy_oauth",
+            "user_id",
+            "legacy_oauth_name",
+            unique=True,
+            postgresql_where=text("legacy_oauth_name IS NOT NULL"),
         ),
     )
 

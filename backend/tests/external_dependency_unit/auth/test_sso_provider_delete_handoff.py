@@ -76,8 +76,15 @@ def _attach_link(db_session: Session, user: User, oauth_name: str) -> None:
         )
     )
     # A sign-in through the provider writes both rows.
+    provider_id = db_session.scalar(
+        select(SSOProvider.id).where(SSOProvider.name == oauth_name)
+    )
     record_sign_in_method__no_commit(
-        db_session, user.id, SignInMethodKind.SSO, oauth_name
+        db_session,
+        user.id,
+        SignInMethodKind.SSO,
+        sso_provider_id=provider_id,
+        legacy_oauth_name=oauth_name if provider_id is None else None,
     )
     db_session.commit()
 
@@ -461,7 +468,7 @@ def test_saml_sign_in_counts_as_a_way_in(db_session: Session) -> None:
     try:
         assert admin_has_enabled_provider_link(db_session, [admin.id]) is False
         record_sign_in_method__no_commit(
-            db_session, admin.id, SignInMethodKind.SSO, name
+            db_session, admin.id, SignInMethodKind.SSO, sso_provider_id=provider.id
         )
         db_session.commit()
         assert admin_has_enabled_provider_link(db_session, [admin.id]) is True

@@ -323,10 +323,8 @@ class _FakeUserManager:
     ) -> None:
         del user, request, response
 
-    async def record_sso_sign_in(
-        self, user: User, provider_id: int, provider_name: str
-    ) -> None:
-        del user, provider_id, provider_name
+    async def record_sso_sign_in(self, user: User, provider_id: int) -> None:
+        del user, provider_id
 
 
 _BROWSER_SECRET = "browser-secret"

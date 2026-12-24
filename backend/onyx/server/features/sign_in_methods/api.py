@@ -10,6 +10,7 @@ from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission, SignInMethodKind
 from onyx.db.sign_in_methods import (
     delete_sso_sign_in_method__no_commit,
+    fetch_sign_in_method_oauth_name,
     fetch_sso_account_ids,
     fetch_user_sign_in_method,
     fetch_user_sign_in_methods,
@@ -43,12 +44,11 @@ def list_user_sign_in_methods(
     SSO provider, an emailed link and a JWT."""
     if fetch_user_by_id(db_session, user_id) is None:
         raise OnyxError(OnyxErrorCode.USER_NOT_FOUND, "User not found")
-    provider_display_names = {
-        provider.name: provider.display_name
-        for provider in fetch_sso_providers(db_session)
+    providers_by_id = {
+        provider.id: provider for provider in fetch_sso_providers(db_session)
     }
     return [
-        SignInMethodSnapshot.from_model(method, provider_display_names)
+        SignInMethodSnapshot.from_model(method, providers_by_id)
         for method in fetch_user_sign_in_methods(db_session, user_id)
     ]
 
@@ -72,7 +72,8 @@ async def remove_user_sign_in_method(
     method = fetch_user_sign_in_method(db_session, user_id, method_id)
     if user is None or method is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Sign-in method not found")
-    kind, provider_name = method.kind, method.provider_name
+    kind = method.kind
+    provider_name = fetch_sign_in_method_oauth_name(db_session, method)
     if not kind.is_held_by_the_user():
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
@@ -113,7 +114,9 @@ async def remove_user_sign_in_method(
                     provider_name,
                     fetch_sso_account_ids(db_session, user_id, provider_name),
                 )
-                delete_sso_sign_in_method__no_commit(db_session, user_id, provider_name)
+                delete_sso_sign_in_method__no_commit(
+                    db_session, user_id, method_id, provider_name
+                )
                 db_session.commit()
             # A sign-in between the two steps made a session, which can
             # make a token.

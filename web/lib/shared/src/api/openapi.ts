@@ -25108,6 +25108,8 @@ export interface components {
             /** Id */
             id: number;
             kind: components["schemas"]["SignInMethodKind"];
+            /** Provider Id */
+            provider_id: number | null;
             /** Provider Name */
             provider_name: string | null;
             /** Provider Display Name */

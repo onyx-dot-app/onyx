@@ -1716,7 +1716,12 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             # The share lock keeps a provider delete from leaving this row.
             await self._hold_sso_provider(sso_provider_id)
             await record_sign_in_method(
-                self.user_db.session, user.id, SignInMethodKind.SSO, oauth_name
+                self.user_db.session,
+                user.id,
+                SignInMethodKind.SSO,
+                sso_provider_id=sso_provider_id,
+                # A login from environment credentials has no provider row.
+                legacy_oauth_name=oauth_name if sso_provider_id is None else None,
             )
 
             self._login = _AuthenticatedLogin(user, tenant_id, (oauth_name, account_id))
@@ -2295,15 +2300,16 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         )
         return updated_user
 
-    async def record_sso_sign_in(
-        self, user: User, provider_id: int, provider_name: str
-    ) -> None:
+    async def record_sso_sign_in(self, user: User, provider_id: int) -> None:
         """Record a sign-in through a provider that the user manager did not
         run (SAML). The share lock keeps a provider delete from leaving this
         row, and a provider that is already gone fails the login."""
         await self._hold_sso_provider(provider_id)
         await record_sign_in_method(
-            self.user_db.session, user.id, SignInMethodKind.SSO, provider_name
+            self.user_db.session,
+            user.id,
+            SignInMethodKind.SSO,
+            sso_provider_id=provider_id,
         )
 
     async def revoke_access(self, user_id: uuid.UUID) -> None:

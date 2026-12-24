@@ -419,7 +419,8 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    (`server/manage/sso/api.py:_reject_stranding_yourself`). These rules read
    `user_sign_in_method` (`onyx/db/sign_in_methods.py`), which has one row
    for each way that a user signed in: a PASSWORD that the user knows, each
-   SSO provider (also SAML, which writes no `oauth_account` row), an
+   SSO provider (a foreign key to `sso_provider`; also SAML, which writes no
+   `oauth_account` row), an
    EMAIL_LINK and a JWT. Each sign-in path writes its row. A password counts
    as a way in when password login is on and the user has a PASSWORD row: a
    provider link does not take a password away, and an account that a
