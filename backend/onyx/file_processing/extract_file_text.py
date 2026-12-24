@@ -1,9 +1,11 @@
+import codecs
 import csv
 import gc
 import io
 import json
 import os
 import re
+import sys
 import tempfile
 import time
 import unicodedata
@@ -220,24 +222,47 @@ def read_text_file(
     """
     metadata = {}
     file_content_raw = ""
-    for ind, line in enumerate(file):
-        try:
-            line = line.decode(encoding) if isinstance(line, bytes) else line
-        except UnicodeDecodeError:
-            line = (
-                line.decode(encoding, errors=errors)
-                if isinstance(line, bytes)
-                else line
-            )
-
-        # optionally parse metadata in the first line
-        if ind == 0 and not ignore_onyx_metadata:
-            potential_meta = _extract_onyx_metadata(line)
-            if potential_meta is not None:
-                metadata = potential_meta
-                continue
-
+    decoder: codecs.IncrementalDecoder | None = None
+    prefix = b""
+    for line in file:
+        if isinstance(line, bytes):
+            # A byte-level newline can split a UTF-16/32 code unit. Keep
+            # decoding state (including the BOM) across raw lines.
+            if decoder is None:
+                codec = codecs.lookup(encoding).name
+                line = prefix + line
+                prefix = b""
+                if codec in ("utf-16", "utf-32"):
+                    boms = (
+                        (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)
+                        if codec == "utf-16"
+                        else (codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)
+                    )
+                    if len(line) < len(boms[0]):
+                        prefix = line
+                        continue
+                    # Unlike an incremental decoder, bytes.decode accepts
+                    # BOM-less UTF-16/32 in native byte order.
+                    if not line.startswith(boms):
+                        codec += "-le" if sys.byteorder == "little" else "-be"
+                decoder = codecs.getincrementaldecoder(codec)(errors=errors)
+            line = decoder.decode(line)
         file_content_raw += line
+
+    if decoder is not None:
+        file_content_raw += decoder.decode(b"", final=True)
+    elif prefix:
+        # Preserve the configured error handling for a truncated first unit.
+        file_content_raw += prefix.decode(encoding, errors=errors)
+
+    # Locate the first line after decoding, not after a raw-byte newline.
+    if not ignore_onyx_metadata:
+        end = file_content_raw.find("\n") + 1
+        first_line = file_content_raw[:end] if end else file_content_raw
+        potential_meta = _extract_onyx_metadata(first_line)
+        if potential_meta is not None:
+            metadata = potential_meta
+            file_content_raw = file_content_raw[end:] if end else ""
 
     return file_content_raw, metadata
 
