@@ -187,6 +187,53 @@ def _normalize_text_with_mapping(text: str) -> tuple[str, list[int]]:
     return "".join(result_chars), result_map
 
 
+def _original_fuzzy_span(
+    content: str, processed_length: int, start: int, end: int
+) -> tuple[int, int] | None:
+    """Map RapidFuzz's processed, end-exclusive span to original inclusive indices.
+
+    Its default processor replaces non-alphanumerics with spaces, strips the
+    ends, then lowercases. The native processor keeps one code point per
+    character after trimming. The Python fallback can expand a lowercase
+    character (e.g. İ), so account for that only when lengths differ.
+    """
+    if not 0 <= start < end <= processed_length:
+        return None
+    first = next(
+        (i for i, char in enumerate(content) if utils.default_process(char)), None
+    )
+    last = next(
+        (
+            len(content) - i - 1
+            for i, char in enumerate(reversed(content))
+            if utils.default_process(char)
+        ),
+        None,
+    )
+    if first is None or last is None:
+        return None
+
+    if last - first + 1 == processed_length:
+        return first + start, first + end - 1
+
+    offset = 0
+    start_idx: int | None = None
+    end_idx: int | None = None
+    for index in range(first, last + 1):
+        # Inside the trimmed text, a stripped single character represents
+        # one replacement space rather than disappearing.
+        width = max(1, len(utils.default_process(content[index])))
+        if offset <= start < offset + width:
+            start_idx = index
+        if offset <= end - 1 < offset + width:
+            end_idx = index
+        offset += width
+
+    if offset != processed_length or start_idx is None or end_idx is None:
+        return None
+    return start_idx, end_idx
+
+
 def _token_based_match(
     content: str,
     snippet: str,
@@ -203,18 +250,23 @@ def _token_based_match(
     if not content or not snippet:
         return NegativeSnippetMatchResult
 
-    res = fuzz.partial_ratio_alignment(
-        content,
-        snippet[:MAX_FUZZY_SNIPPET_CHARS],
-        processor=utils.default_process,
-    )
+    processed_content = utils.default_process(content)
+    processed_snippet = utils.default_process(snippet[:MAX_FUZZY_SNIPPET_CHARS])
+    if not processed_content or not processed_snippet:
+        return NegativeSnippetMatchResult
 
+    res = fuzz.partial_ratio_alignment(processed_content, processed_snippet)
     if not res or res.score < min_threshold * 100:
         return NegativeSnippetMatchResult
 
-    end_idx = res.src_end
+    span = _original_fuzzy_span(
+        content, len(processed_content), res.src_start, res.src_end
+    )
+    if span is None:
+        return NegativeSnippetMatchResult
+    start_idx, end_idx = span
     if len(snippet) > MAX_FUZZY_SNIPPET_CHARS:
-        end_idx = max(end_idx, min(res.src_start + len(snippet), len(content)))
+        end_idx = max(end_idx, min(start_idx + len(snippet) - 1, len(content) - 1))
     return SnippetMatchResult(
-        snippet_located=True, start_idx=res.src_start, end_idx=end_idx
+        snippet_located=True, start_idx=start_idx, end_idx=end_idx
     )
