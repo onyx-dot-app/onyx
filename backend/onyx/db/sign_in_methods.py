@@ -90,6 +90,19 @@ async def record_password_sign_in(
     ``verified_hash`` is still the stored hash: another request can replace
     it with a random one that nobody holds, and that one must stay. False
     when it was replaced: the sign-in must fail."""
+    # The row lock makes this wait for a password write that is not yet
+    # committed. Postgres then checks the hash again.
+    locked = await db_session.execute(
+        select(User.__table__.c.id)
+        .where(
+            User.__table__.c.id == user_id,
+            User.__table__.c.hashed_password == verified_hash,
+        )
+        .with_for_update()
+    )
+    if locked.first() is None:
+        await db_session.rollback()
+        return False
     hashed_password = verified_hash
     if upgraded_hash is not None:
         await db_session.execute(
