@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { InputHorizontal, Section, toast } from "@opal/layouts";
+import { ContentAction, InputHorizontal, Section, toast } from "@opal/layouts";
 import {
   InputSingleSelect,
   InputSlider,
@@ -101,34 +101,38 @@ export default function ChatPreferencesSettings() {
 
   return (
     <Section gap={8}>
-      <SettingsSection title={t("personalPreferences.title")}>
-        <Section gap={1} alignItems="start">
-          <Text font="secondary-body" color="text-03" as="p">
-            {t("personalPreferences.description", {
-              appName: settings.appName,
-            })}
-          </Text>
-          <InputTextArea
-            aria-label={t("personalPreferences.title")}
-            placeholder={t("personalPreferences.placeholder")}
-            value={personalizationValues.user_preferences}
-            onChange={(e) => updateUserPreferences(e.target.value)}
-            onBlur={() =>
-              void handleSavePersonalization({
-                user_preferences: personalizationValues.user_preferences,
-              })
-            }
-            rows={4}
-            maxRows={10}
-            autoResize
-            maxLength={500}
-          />
-          <CharacterCount
-            value={personalizationValues.user_preferences || ""}
-            limit={500}
-          />
-        </Section>
-      </SettingsSection>
+      <Section gap={3}>
+        <ContentAction
+          font="main-content-emphasis"
+          title={t("personalPreferences.title")}
+          description={t("personalPreferences.description", {
+            appName: settings.appName,
+          })}
+          rightChildren={
+            <CharacterCount
+              value={personalizationValues.user_preferences || ""}
+              limit={500}
+            />
+          }
+          width="full"
+          padding={0}
+        />
+        <InputTextArea
+          aria-label={t("personalPreferences.title")}
+          placeholder={t("personalPreferences.placeholder")}
+          value={personalizationValues.user_preferences}
+          onChange={(e) => updateUserPreferences(e.target.value)}
+          onBlur={() =>
+            void handleSavePersonalization({
+              user_preferences: personalizationValues.user_preferences,
+            })
+          }
+          rows={4}
+          maxRows={10}
+          autoResize
+          maxLength={500}
+        />
+      </Section>
 
       <SettingsSection title={t("modelPreferences.title")}>
         <InputHorizontal
