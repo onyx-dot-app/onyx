@@ -28,6 +28,7 @@ from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     inline_path_parameters,
     openapi_to_method_specs,
     openapi_to_url,
+    operation_parameters,
     parse_openapi_document,
     validate_openapi_schema,
 )
@@ -1064,3 +1065,22 @@ def test_array_reference_uses_only_valid_existing_indices(
     assert isinstance(properties, dict)
     assert properties["choice"] == expected
     assert properties["literal_key"] == {"type": "boolean"}
+
+
+def test_distinct_unresolved_parameter_references_are_not_merged() -> None:
+    spec = _callable_spec()
+    item = spec["paths"]["/pets/{petId}"]
+    operation = item["get"]
+    invalid_a = {"$ref": "#/paths/~1pets~1{petId}/parameters/01"}
+    invalid_b = {"$ref": "#/paths/~1pets~1{petId}/parameters/²"}
+    item["parameters"].append(invalid_a)
+    operation["parameters"].extend([invalid_a, invalid_b])
+
+    params = operation_parameters(spec, item, operation)
+
+    assert params.count(invalid_a) == 1
+    assert params.count(invalid_b) == 1
+    # The valid operation-level query still overrides the path-level one.
+    assert [p for p in params if p.get("name") == "verbose"] == [
+        {"name": "verbose", "in": "query", "schema": {"type": "integer"}}
+    ]

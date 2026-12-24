@@ -272,15 +272,19 @@ def operation_parameters(
     """The path item's parameters and the operation's, with local references
     resolved. An operation parameter replaces the path parameter with the same
     name and location."""
-    merged: dict[tuple[Any, Any], Any] = {}
+    merged: dict[tuple[Any, ...], Any] = {}
     for source in (path_item, operation):
         for param in source.get("parameters") or []:
             resolved = resolve_ref(openapi_spec, param)
-            key = (
-                (resolved.get("name"), resolved.get("in"))
-                if isinstance(resolved, dict)
-                else (id(resolved), None)
-            )
+            if isinstance(resolved, dict):
+                ref = resolved.get("$ref")
+                if resolved is param and isinstance(ref, str):
+                    # Unresolved references have no name/location to merge by.
+                    key = ("ref", ref)
+                else:
+                    key = ("parameter", resolved.get("name"), resolved.get("in"))
+            else:
+                key = ("other", id(resolved))
             merged[key] = resolved
     return list(merged.values())
 
