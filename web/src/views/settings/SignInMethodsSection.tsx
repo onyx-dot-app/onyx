@@ -164,7 +164,7 @@ export default function SignInMethodsSection() {
                     lastUsed: formatDateLog(method.last_used_at),
                   })}
                   centerChildren={
-                    <Section alignItems="end">
+                    <Section alignItems="start">
                       <Text
                         as="p"
                         font="secondary-body"
