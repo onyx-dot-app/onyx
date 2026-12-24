@@ -1,0 +1,190 @@
+---
+title: "Integrations"
+description: "Connect MCP servers, custom APIs, and built-in apps so agents can read live data and take actions"
+icon: "link"
+---
+
+import BuiltInActionsTable from '/snippets/built-in-actions-table.mdx';
+
+Integrations connect Onyx agents to external services so they can read live data (such as a Linear issue or Google Calendar event) and take actions (such as posting a Slack reply or creating a GitHub pull request).
+
+Integrations and [Connectors](/overview/core_features/connectors) serve different purposes:
+
+- **Connectors** index company documents into Onyx knowledge for fast, read-only search with source permission enforcement.
+- **Integrations** call external services live. When you connect your own account, the external service enforces your account permissions and Onyx enforces your action approval policies.
+
+## Integration types
+
+| Type | What it connects | Where you can use it |
+| --- | --- | --- |
+| **MCP** | A [Model Context Protocol](https://modelcontextprotocol.io/) server | Chat, custom agents, and Automations |
+| **Custom API** | An OpenAPI (REST) or GraphQL API | Chat, custom agents, and Automations |
+| **App** | A built-in app from the Onyx Integration Catalog (sign in once per account) | Chat, custom agents, and Automations |
+
+### Built-in apps (Onyx Integration Catalog)
+
+Onyx includes six built-in catalog apps:
+
+| App | Capabilities | OAuth client notes |
+| --- | --- | --- |
+| **Google Workspace** | Gmail, Drive, Docs, Sheets, Slides, Calendar, and Tasks | On Onyx Cloud, **Docs**, **Sheets**, **Slides**, and **Calendar** use Onyx's OAuth client. **Gmail**, **Drive**, and **Tasks** require your organization's own OAuth client configured by an admin. |
+| **GitHub** | Repositories, issues, pull requests, and code search | Uses Onyx's OAuth client on Onyx Cloud. Self-hosted deployments configure an organization OAuth app. |
+| **HubSpot** | CRM records, deals, tickets, and marketing data | Requires an organization OAuth client configured by an admin. |
+| **Linear** | Issues, projects, and cycles | No custom OAuth client required; a Linear workspace admin approves Onyx. |
+| **Notion** | Pages, databases, and search | No custom OAuth client required; a Notion workspace admin adds the redirect URI. |
+| **Slack** | Messages, channels, canvases, and search | Requires an organization OAuth client configured by an admin. |
+
+## Browse and connect integrations
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/integrations.webp"
+  alt="The Integrations tab of Customize with connected integrations"
+/>
+
+Click **Customize → Integrations** in the left rail. Integrations are grouped into sections:
+
+- **Your integrations**: integrations you connected or added. Click **Show all** to view separate **Active** and **Not active** lists.
+- **From your organization**: integrations your admin made available to you or your group.
+- **From Onyx**: catalog apps you can connect personally without admin setup.
+
+Use the header search bar to filter across sections. Integrations that your admin did not grant you access to do not appear.
+
+### Connect a catalog app
+
+<Steps>
+  <Step title="Start the connection">
+    Under **From Onyx** (or via **Add → Browse the directory**), select the app and click **Connect**. If Onyx needs you to select products first (such as Google Workspace apps), expand **Apps**, choose the products, and click **Sign in with _app_**.
+  </Step>
+  <Step title="Approve access">
+    Sign in with the account you want the agent to act as in the new tab and approve access. If your browser blocks pop-ups, sign-in continues in the current tab and returns to Onyx.
+  </Step>
+</Steps>
+
+Catalog apps that require your organization's OAuth client do not appear under **From Onyx**; ask an admin to set them up in **Admin Panel → Integrations**.
+
+### Connection states and sign-in types
+
+Click any integration to open its detail page (**Overview**, **Actions**, and **Configuration** for editable personal integrations).
+
+- **Connect / Disconnect**: **Connect** turns the integration on and signs you in when needed. **Disconnect** turns it off and removes your personal token. If an enabled [plugin](/overview/core_features/plugins) relies on the integration, Onyx asks for confirmation before disconnecting.
+- **Reconnect / Finish setup**: click **Reconnect** if your token expires or is revoked, or **Finish setup** if you left sign-in incomplete. If an integration shows **Your admin must finish setup**, only an admin can resolve it.
+- **Sign-in types** (shown on **Overview**): **Shared account** uses one organization account; **Your key** and **Your account** use your personal credentials; **Onyx login** uses your SSO session (sign out and back in with SSO if it cannot renew).
+- **Access levels**: admins set each organization integration to **Restricted**, **Available**, or **Required**. You cannot disconnect a **Required** integration. If a **Required** integration needs your account, Onyx displays the **Connect your work tools** page until you sign in.
+
+## Add a personal integration
+
+If you have the `create:integrations` permission, click **Add** on **Customize → Integrations** and choose **MCP server**, **Custom API**, or **Browse the directory**.
+
+Personal integrations start private (visible only to you) and support personal sign-in methods only:
+
+| Sign-in method | Behavior |
+| --- | --- |
+| **No sign-in** | Calls the server without credentials. |
+| **API key** | Validates and stores your personal key when you click **Add**. |
+| **OAuth** | Opens the service in a new tab to sign in with your account. Uses dynamic client registration when supported, or lets you enter a client ID and secret. |
+
+Shared organization credentials and group access rules (Enterprise plan or Onyx Cloud) are configured in **Admin Panel → Integrations**.
+
+On a personal integration's detail page, click the pencil icon beside the name, description, or server URL to edit them inline. Use the **Configuration** tab (or gear icon) to change sign-in settings or **Advanced** OAuth and **MCP Transport** options, and use the trash icon to delete it. Admins use the gear icon to manage integrations in **Admin Panel → Integrations**.
+
+## Use integrations in chat
+
+Open the actions menu in the chat message bar and click **Integrations** to view the connected integrations active for your current agent. The default agent uses every integration you connected; custom agents use the integrations linked to them that you can access.
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/actions.webp"
+  alt="The chat actions menu with Internal Search and Integrations"
+/>
+
+To direct the agent to use a specific integration for one message, click it in the **Integrations** menu or type `/` and its name in the message bar. Without a mention, the agent decides when to call integration actions.
+
+### Inline connection cards
+
+When an agent needs an integration that is not connected or whose sign-in expired, Onyx can display a card above the message box without pausing the response:
+
+| Card action | What happens |
+| --- | --- |
+| **Connect** or **Reconnect** | Signs you in and enables the integration. The agent uses it in the running answer, or starts a follow-up answer if the response already ended. |
+| **Ask your admin** | Indicates an admin must grant access or fix the integration setup. |
+| **Manage** | Shown if you manage the integration; opens its settings. |
+| **Not now** | Dismisses the card and records **Didn't connect _integration_**. |
+
+## Action policies and approvals
+
+### Set personal action policies
+
+Open an integration's **Actions** tab to review every action (ten per page) and filter by search text or **Read-Only** / **Write** type.
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/plugins/member_plugin_mcp_detail.webp"
+  alt="The Actions tab of an integration showing Admin Setting and Allow, Ask, and Blocked toggles"
+/>
+
+Each row shows **Admin Setting** (read-only) and **Your Setting** (**Allow**, **Ask**, **Blocked**). Changes save immediately:
+
+- You can always choose a stricter setting (**Ask** or **Blocked**).
+- You can choose **Allow** on an **Ask** action only when your admin allows users to save always-allow and the action does not always require approval.
+- Actions set to **Blocked** by your admin cannot be changed.
+- Use **Set all** next to the search box to update every action matching your current search and type filter at once.
+
+### Per-chat approval mode (Manual vs. Auto)
+
+When your admin configures an Auto Approval Model in **Admin Panel → Default Models**, an approvals mode button appears in the message bar next to the voice button:
+
+- **Manual** (default for new chats): every action follows its configured **Allow**, **Ask**, or **Blocked** policy.
+- **Auto**: the Auto Approval Model evaluates unlocked **Ask** actions and approves safe calls automatically. Calls it does not approve wait for you. Actions locked at **Ask**, actions that always ask, and **Allow** or **Blocked** actions do not change.
+
+The mode applies only to the current chat.
+
+### Approve tool calls
+
+When an agent calls an action with the **Ask** policy, the answer pauses and displays an approval card above the message box with the tool name, integration, and arguments:
+
+| Option | Effect |
+| --- | --- |
+| **Approve once** | Runs this single call with the displayed arguments. |
+| **Approve for this chat** | Runs this call and allows later calls of the same tool in this chat without prompting. |
+| **Reject** | Blocks the call and informs the agent that you rejected it. |
+
+Pending tool approvals do not expire; they wait even if you reload or close the chat. You cannot send new messages while a foreground approval is waiting, though you can continue chatting while a background subagent waits for approval.
+
+The web app, mobile app, website widget, and Onyx CLI all display approval cards. Slack and Discord bots cannot display approval cards, and incognito chats configured to retain no content block actions that require approval.
+
+### Approve sandbox command requests
+
+A command or script in the chat sandbox can call a custom API action that has the **Ask** policy. The command then pauses, and Onyx shows an approval card with the custom API, the action, the HTTP method, the origin, the path, and the request body:
+
+| Option | Effect |
+| --- | --- |
+| **Approve once** | Lets the single request proceed. |
+| **Approve for this command** | Lets this request and later requests to the same action in the same command proceed without prompting (not available for actions that always ask). |
+| **Reject** | Fails the request and returns an error to the command. |
+
+By default, a sandbox command request waits up to 3 minutes for your decision. Only a command that the current response waits on can ask for approval. In background commands, subagents, and non-streaming API chats, an **Ask** request fails, and Onyx tells the agent to call the integration action directly.
+
+## Built-in actions
+
+Onyx also includes built-in actions that require no external integration:
+
+<BuiltInActionsTable />
+
+<CardGroup cols={2}>
+  <Card title="Manage integrations (Admins)" icon="user-shield" href="/admins/plugins/overview">
+    Configure organization integrations, access rules, and action policies.
+  </Card>
+
+  <Card title="Set up built-in Apps (Admins)" icon="hammer" href="/admins/plugins/apps">
+    Configure OAuth clients for Google Workspace, Slack, GitHub, HubSpot, Linear, and Notion.
+  </Card>
+
+  <Card title="Plugins" icon="puzzle-piece" href="/overview/core_features/plugins">
+    Install skill bundles and see which integrations they need.
+  </Card>
+
+  <Card title="Connectors" icon="database" href="/overview/core_features/connectors">
+    Index organization documents for read-only knowledge search.
+  </Card>
+</CardGroup>
