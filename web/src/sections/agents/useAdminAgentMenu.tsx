@@ -3,26 +3,13 @@
 import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
-  Button,
-  Text,
   useCreateModal,
   type DropdownAction,
   type DropdownMenuItem,
 } from "@opal/components";
-import { ConfirmationModalLayout, Section, toast } from "@opal/layouts";
-import {
-  SvgArrowUpRight,
-  SvgEdit,
-  SvgEye,
-  SvgEyeOff,
-  SvgShare,
-  SvgTrash,
-} from "@opal/icons";
+import { SvgArrowUpRight, SvgEdit, SvgShare, SvgTrash } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
-import { escapeMarkdown, markdown } from "@opal/utils";
 import { ShareAgentModal } from "@/lib/agents/components/ShareAgentModal";
-import { useRefreshAgentLists } from "@/lib/agents/hooks";
-import { toggleAgentListed } from "@/lib/agents/svc";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { agentEditHref } from "@/lib/customize/paths";
 import { can } from "@/lib/permissions/resource-actions";
@@ -35,18 +22,13 @@ interface AdminAgentMenuOptions<T extends MinimalAgent> {
 type MenuItem<T> = (agent: T) => DropdownAction | null;
 
 export interface AdminAgentMenu<T extends MinimalAgent> {
-  open: MenuItem<T>;
-  edit: MenuItem<T>;
-  share: MenuItem<T>;
-  visibility: MenuItem<T>;
-  remove: MenuItem<T>;
   /** The "…" menu of an agent's row. */
   menu: (agent: T) => DropdownMenuItem[];
   modals: ReactNode;
 }
 
-/** The admin actions of an agent, for its row's "…" menu and its admin
- * page: open, edit, share, list or unlist, and delete. */
+/** The admin actions of an agent, for its row's "…" menu: open, edit, share
+ * and delete. */
 export function useAdminAgentMenu<T extends MinimalAgent>({
   onOpen,
   onDelete,
@@ -54,32 +36,8 @@ export function useAdminAgentMenu<T extends MinimalAgent>({
   const t = useTranslations("admin.agents");
   const tableCopy = useTranslations("skills.adminTable");
   const navigation = useNavigation();
-  const refreshLists = useRefreshAgentLists();
   const shareModal = useCreateModal();
-  const unlistModal = useCreateModal();
   const [shareTarget, setShareTarget] = useState<number | null>(null);
-  const [unlistTarget, setUnlistTarget] = useState<MinimalAgent | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  async function setListed(agent: MinimalAgent, close: () => void) {
-    setSaving(true);
-    try {
-      await toggleAgentListed(agent.id, agent.is_listed);
-      await refreshLists();
-      toast.success(
-        t("rowActions.updateSuccess.message", { name: agent.name })
-      );
-      close();
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t("rowActions.genericError.message")
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
 
   const open: MenuItem<T> = (agent) => ({
     kind: "action",
@@ -111,26 +69,6 @@ export function useAdminAgentMenu<T extends MinimalAgent>({
           },
         }
       : null;
-  const visibility: MenuItem<T> = (agent) =>
-    can(agent, "list")
-      ? {
-          kind: "action",
-          id: "visibility",
-          icon: agent.is_listed ? SvgEyeOff : SvgEye,
-          title: agent.is_listed
-            ? t("rowActions.unlistItem.title")
-            : t("rowActions.listItem.title"),
-          disabled: saving,
-          onSelect: () => {
-            if (!agent.is_listed) {
-              void setListed(agent, () => undefined);
-              return;
-            }
-            setUnlistTarget(agent);
-            unlistModal.toggle(true);
-          },
-        }
-      : null;
   const remove: MenuItem<T> = (agent) =>
     !agent.builtin_persona && can(agent, "delete")
       ? {
@@ -144,7 +82,7 @@ export function useAdminAgentMenu<T extends MinimalAgent>({
       : null;
 
   function menu(agent: T): DropdownMenuItem[] {
-    const items: DropdownMenuItem[] = [open, edit, share, visibility]
+    const items: DropdownMenuItem[] = [open, edit, share]
       .map((item) => item(agent))
       .filter((item) => item !== null);
     const deleteItem = remove(agent);
@@ -152,46 +90,11 @@ export function useAdminAgentMenu<T extends MinimalAgent>({
     return items;
   }
 
-  const modals = (
-    <>
-      {shareTarget !== null && (
-        <shareModal.Provider>
-          <ShareAgentModal agentId={shareTarget} />
-        </shareModal.Provider>
-      )}
-      <unlistModal.Provider>
-        <ConfirmationModalLayout
-          icon={SvgEyeOff}
-          title={markdown(
-            t("unlistModal.header.title", {
-              name: escapeMarkdown(unlistTarget?.name ?? ""),
-            })
-          )}
-          onClose={saving ? undefined : () => unlistModal.toggle(false)}
-          submit={
-            <Button
-              disabled={saving || unlistTarget === null}
-              onClick={() => {
-                if (unlistTarget)
-                  void setListed(unlistTarget, () => unlistModal.toggle(false));
-              }}
-            >
-              {t("unlistModal.submitButton.label")}
-            </Button>
-          }
-        >
-          <Section gap={0.5} alignItems="start" height="auto">
-            <Text as="p" color="text-03">
-              {t("unlistModal.body.description")}
-            </Text>
-            <Text as="p" color="text-03">
-              {t("modals.accessNote.description")}
-            </Text>
-          </Section>
-        </ConfirmationModalLayout>
-      </unlistModal.Provider>
-    </>
+  const modals = shareTarget !== null && (
+    <shareModal.Provider>
+      <ShareAgentModal agentId={shareTarget} />
+    </shareModal.Provider>
   );
 
-  return { open, edit, share, visibility, remove, menu, modals };
+  return { menu, modals };
 }

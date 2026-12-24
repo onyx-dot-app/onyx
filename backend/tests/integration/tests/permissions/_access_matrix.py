@@ -12,7 +12,7 @@ Each custom-permission test file exercises the same 7-user matrix:
 
 "Allowed" means that the caller passed the permission gate and the route
 answered. We don't require 2xx because several gated endpoints need path
-parameters pointing at real resources (e.g. ``PATCH /admin/persona/{id}/listed``),
+parameters pointing at real resources (e.g. ``PATCH /admin/persona/{id}/installation-policy``),
 and the handler's own 4xx for a bogus ID is fine. A 5xx, an unknown route, a
 wrong method and a plan block (402) are not "allowed": see ``_answered``.
 """

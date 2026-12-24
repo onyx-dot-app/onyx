@@ -88,7 +88,6 @@ export const agents: FullAgent[] = agentExamples.map(
       tools: [],
       document_sets: [],
       is_public: sharing_status === "PUBLIC",
-      is_listed: sharing_status !== "PRIVATE",
       installation_policy: i === 0 ? "DEFAULT" : "AVAILABLE",
       display_priority: i === 0 ? 1 : null,
       builtin_persona: false,

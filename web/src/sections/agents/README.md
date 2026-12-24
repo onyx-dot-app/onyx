@@ -16,5 +16,5 @@ in `@/lib/agents/components`.
   Delete), the failure report and the dialogs. It plugs the agents' bulk
   endpoint into the shared `useBulkActions` and `useBulkSelection`, as
   `usePluginBulkActions` does for skills and plugins.
-- `useAdminAgentMenu`: the admin actions of one agent (open, edit, share, list
-  or unlist, stats, delete), for its row's "…" menu and its admin page.
+- `useAdminAgentMenu`: the admin actions of one agent (open, edit, share,
+  delete), for its row's "…" menu.

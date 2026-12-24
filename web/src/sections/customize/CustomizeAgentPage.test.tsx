@@ -306,26 +306,18 @@ test.each([
   }
 );
 
-test("the admin menu has no stats item", async () => {
+test("the admin page has no overflow menu of its own", async () => {
   mockPathname = "/admin/agents/7";
-  mockAgentAndStats({
-    is_listed: true,
-    permissions: { view_stats: true, list: true },
-  });
+  mockAgentAndStats({ permissions: { view_stats: true } });
   render(<CustomizeAgentPage agentId={7} from="admin" />);
 
-  await userEvent.click(
-    await screen.findByRole("button", {
-      name: `More actions for ${agent.name}`,
-    })
-  );
   expect(
-    await screen.findByRole("menuitem", {
-      name: messages.admin.agents.rowActions.unlistItem.title,
+    await screen.findByRole("button", {
+      name: messages.customize.detail.header.tryInChat,
     })
   ).toBeVisible();
   expect(
-    screen.queryByRole("menuitem", { name: /stats/i })
+    screen.queryByRole("button", { name: `More actions for ${agent.name}` })
   ).not.toBeInTheDocument();
 });
 

@@ -55,7 +55,6 @@ type agentResourceModel struct {
 	ReplaceBaseSystemPrompt     types.Bool   `tfsdk:"replace_base_system_prompt"`
 	DatetimeAware               types.Bool   `tfsdk:"datetime_aware"`
 	IsPublic                    types.Bool   `tfsdk:"is_public"`
-	IsListed                    types.Bool   `tfsdk:"is_listed"`
 	InstallationPolicy          types.String `tfsdk:"installation_policy"`
 	BuiltinAgent                types.Bool   `tfsdk:"builtin_agent"`
 }
@@ -147,14 +146,6 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Computed:            true,
 				Default:             booldefault.StaticBool(true),
 				MarkdownDescription: "Whether every user can use the agent. When `false`, only `users` and `groups` can.",
-			},
-			"is_listed": schema.BoolAttribute{
-				Optional: true,
-				Computed: true,
-				Default:  booldefault.StaticBool(true),
-				MarkdownDescription: "Whether the agent appears in the assistant list. A hidden agent still " +
-					"works for anyone holding a link to it. Onyx sets this through its own endpoint, so " +
-					"Terraform applies it as a second call after the agent is written.",
 			},
 			"installation_policy": schema.StringAttribute{
 				Optional: true,
@@ -374,7 +365,6 @@ func applyRemoteAgent(ctx context.Context, model *agentResourceModel, remote *cl
 	model.DocumentSetIDs = documentSetIDs
 	model.ToolIDs = toolIDs
 	model.IsPublic = types.BoolValue(remote.IsPublic)
-	model.IsListed = types.BoolValue(remote.IsListed)
 	if remote.InstallationPolicy == "" {
 		model.InstallationPolicy = types.StringNull()
 	} else {
@@ -425,17 +415,6 @@ func stringOrEmpty(value *string) string {
 		return ""
 	}
 	return *value
-}
-
-func (r *agentResource) applyListed(ctx context.Context, id int64, desired bool, remote *client.Agent) error {
-	if remote.IsListed == desired {
-		return nil
-	}
-	if err := r.client.SetAgentListed(ctx, id, desired); err != nil {
-		return err
-	}
-	remote.IsListed = desired
-	return nil
 }
 
 // applyInstallationPolicy applies installation_policy through its own
@@ -500,12 +479,9 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 		return
 	}
 
-	// is_listed is a follow-up call. A failure is reported after the state is
-	// written, so the agent that now exists stays tracked.
-	listedErr := r.applyListed(ctx, remote.ID, plan.IsListed.ValueBool(), remote)
-	if listedErr == nil {
-		listedErr = r.applyInstallationPolicy(ctx, remote.ID, req.Config, plan.InstallationPolicy, remote)
-	}
+	// installation_policy is a follow-up call. A failure is reported after the
+	// state is written, so the agent that now exists stays tracked.
+	followUpErr := r.applyInstallationPolicy(ctx, remote.ID, req.Config, plan.InstallationPolicy, remote)
 
 	if !applyRemoteAgent(ctx, &plan, remote, &resp.Diagnostics) {
 		// Record the id even so. Names are unique, so an agent left out of
@@ -515,8 +491,8 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
-	if listedErr != nil {
-		resp.Diagnostics.AddError("Failed to finish creating the Onyx agent", listedErr.Error())
+	if followUpErr != nil {
+		resp.Diagnostics.AddError("Failed to finish creating the Onyx agent", followUpErr.Error())
 	}
 }
 
@@ -572,20 +548,17 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 
 	// The agent itself is already written, so a failure here is reported after
 	// the state is saved rather than leaving state describing the old agent.
-	listedErr := r.applyListed(ctx, id, plan.IsListed.ValueBool(), remote)
-	if listedErr == nil {
-		listedErr = r.applyDisplayPriority(ctx, id, plan.DisplayPriority, remote)
-	}
-	if listedErr == nil {
-		listedErr = r.applyInstallationPolicy(ctx, id, req.Config, plan.InstallationPolicy, remote)
+	followUpErr := r.applyDisplayPriority(ctx, id, plan.DisplayPriority, remote)
+	if followUpErr == nil {
+		followUpErr = r.applyInstallationPolicy(ctx, id, req.Config, plan.InstallationPolicy, remote)
 	}
 
 	if !applyRemoteAgent(ctx, &plan, remote, &resp.Diagnostics) {
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
-	if listedErr != nil {
-		resp.Diagnostics.AddError("Failed to finish updating the Onyx agent", listedErr.Error())
+	if followUpErr != nil {
+		resp.Diagnostics.AddError("Failed to finish updating the Onyx agent", followUpErr.Error())
 	}
 }
 

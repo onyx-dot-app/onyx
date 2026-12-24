@@ -39,7 +39,6 @@ def _make_persona(**overrides: object) -> MagicMock:
     p.uploaded_image_id = None
     p.icon_name = None
     p.is_public = True
-    p.is_listed = True
     p.display_priority = None
     p.installation_policy = PluginInstallationPolicy.AVAILABLE
     p.builtin_persona = False

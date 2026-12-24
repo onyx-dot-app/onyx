@@ -248,7 +248,6 @@ def _persona(
         document_sets=[],
         user_id=owner.id,
         groups=[],
-        is_listed=True,
         is_public=is_public,
         display_priority=None,
         starter_messages=None,

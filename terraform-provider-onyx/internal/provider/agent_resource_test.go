@@ -55,7 +55,6 @@ resource "onyx_agent" "test" {
   system_prompt = "You are a support agent. Be brief."
   task_prompt   = "Answer using the handbook."
   tool_ids      = [onyx_custom_tool.agent.id]
-  is_listed     = false
 
   # Onyx ignores this on an update, so changing it in the next step proves
   # the follow-up call to the display-priority endpoint runs.
@@ -79,9 +78,6 @@ resource "onyx_agent" "test" {
 					resource.TestCheckResourceAttr("onyx_agent.test", "system_prompt", "You are a support agent. Be brief."),
 					resource.TestCheckResourceAttr("onyx_agent.test", "task_prompt", "Answer using the handbook."),
 					resource.TestCheckResourceAttr("onyx_agent.test", "is_public", "true"),
-					// A new agent is always listed, so this proves the
-					// follow-up call to the listed endpoint ran.
-					resource.TestCheckResourceAttr("onyx_agent.test", "is_listed", "false"),
 					resource.TestCheckResourceAttr("onyx_agent.test", "installation_policy", "AVAILABLE"),
 					resource.TestCheckResourceAttr("onyx_agent.test", "display_priority", "5"),
 					resource.TestCheckResourceAttr("onyx_agent.test", "builtin_agent", "false"),
@@ -99,14 +95,12 @@ resource "onyx_agent" "test" {
 			},
 			{
 				// A full-replace update: rename, drop the description and the
-				// task prompt, detach the action, drop the starter messages,
-				// and list it again.
+				// task prompt, detach the action and drop the starter messages.
 				Config: agentDependencies + `
 resource "onyx_agent" "test" {
   name          = "` + name + `-renamed"
   system_prompt = "You are a support agent. Be thorough."
   tool_ids      = []
-  is_listed     = true
   installation_policy = "DEFAULT"
   icon_name     = "user"
 
@@ -118,7 +112,6 @@ resource "onyx_agent" "test" {
 					resource.TestCheckResourceAttr("onyx_agent.test", "description", ""),
 					resource.TestCheckResourceAttr("onyx_agent.test", "system_prompt", "You are a support agent. Be thorough."),
 					resource.TestCheckResourceAttr("onyx_agent.test", "task_prompt", ""),
-					resource.TestCheckResourceAttr("onyx_agent.test", "is_listed", "true"),
 					resource.TestCheckResourceAttr("onyx_agent.test", "display_priority", "2"),
 					// Featuring an agent needs agent-management permission.
 					resource.TestCheckResourceAttr("onyx_agent.test", "installation_policy", "DEFAULT"),

@@ -103,6 +103,8 @@ _COLUMNS_KEPT_WITHOUT_MODEL = frozenset(
         ("user", "role"),
         # alembic/pending/f3c1d2b4a5e6 drops it.
         ("persona", "is_featured"),
+        # alembic/pending/0c7e2f5b9a14 drops it.
+        ("persona", "is_listed"),
         ("user__user_group", "is_curator"),
         *(
             ("skill", column)

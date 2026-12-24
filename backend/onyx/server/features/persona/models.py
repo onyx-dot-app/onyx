@@ -279,7 +279,6 @@ class MinimalPersonaSnapshot(BaseModel):
     icon_name: str | None
 
     is_public: bool
-    is_listed: bool
     display_priority: int | None
     installation_policy: PluginInstallationPolicy
     builtin_persona: bool
@@ -344,7 +343,6 @@ class MinimalPersonaSnapshot(BaseModel):
             uploaded_image_id=persona.uploaded_image_id,
             icon_name=persona.icon_name,
             is_public=persona.is_public,
-            is_listed=persona.is_listed,
             display_priority=persona.display_priority,
             installation_policy=persona.installation_policy,
             builtin_persona=persona.builtin_persona,
@@ -369,7 +367,6 @@ class PersonaSnapshot(BaseModel):
     name: str
     description: str
     is_public: bool
-    is_listed: bool
     uploaded_image_id: str | None
     icon_name: str | None
     user_file_ids: list[str]
@@ -408,7 +405,6 @@ class PersonaSnapshot(BaseModel):
             name=persona.name,
             description=persona.description,
             is_public=persona.is_public,
-            is_listed=persona.is_listed,
             uploaded_image_id=persona.uploaded_image_id,
             icon_name=persona.icon_name,
             user_file_ids=[str(file.id) for file in persona.user_files],
@@ -483,7 +479,6 @@ class FullPersonaSnapshot(PersonaSnapshot):
             name=persona.name,
             description=persona.description,
             is_public=persona.is_public,
-            is_listed=persona.is_listed,
             uploaded_image_id=persona.uploaded_image_id,
             icon_name=persona.icon_name,
             user_file_ids=[str(file.id) for file in persona.user_files],

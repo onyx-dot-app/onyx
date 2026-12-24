@@ -610,11 +610,6 @@
         "filterDescription": "これらのフィルターに一致するエージェントはありません。別のフィルターまたは検索をお試しください。",
         "noAgents": "エージェントを作成して組織に追加してください。"
       },
-      "modals": {
-        "accessNote": {
-          "description": "このエージェントにアクセスできるユーザーは変更されません。"
-        }
-      },
       "reorderError": {
         "message": "エージェントの並び順の更新に失敗しました"
       },
@@ -625,31 +620,14 @@
         "editAgentButton": {
           "label": "エージェントを編集"
         },
-        "genericError": {
-          "message": "エラーが発生しました"
-        },
-        "listItem": {
-          "title": "エージェントを一覧に表示"
-        },
         "shareItem": {
           "title": "共有"
-        },
-        "unlistItem": {
-          "title": "エージェントを一覧から外す"
-        },
-        "updateSuccess": {
-          "message": "{name} を更新しました。"
         }
       },
       "search": {
         "placeholder": "エージェントを検索..."
       },
       "table": {
-        "access": {
-          "unlisted": {
-            "label": "一覧非表示"
-          }
-        },
         "createdByColumn": {
           "header": "作成者"
         },
@@ -658,17 +636,6 @@
         },
         "selectReason": {
           "noEditAccess": "共有または削除できるエージェントのみ選択できます。"
-        }
-      },
-      "unlistModal": {
-        "body": {
-          "description": "一覧から外したエージェントはエージェント一覧に表示されませんが、直接リンクからは引き続きアクセスできます。以前に使用したユーザーやピン留めしたユーザーも引き続き利用できます。"
-        },
-        "header": {
-          "title": "*{name}* を一覧から外す"
-        },
-        "submitButton": {
-          "label": "一覧から外す"
         }
       },
       "bulk": {
@@ -10770,7 +10737,6 @@
         "genericError": "エラーが発生しました：{error}",
         "noResponse": "応答がありません",
         "sharingFailed": "エージェントは作成されましたが、共有に失敗しました：{error}",
-        "toggleListedFailed": "表示状態の切り替えに失敗しました",
         "unknownDetail": "不明なエラー",
         "unknownError": "不明なエラー",
         "updateFailed": "エージェントの更新に失敗しました - {detail}",
@@ -10781,22 +10747,6 @@
         "descriptionMax": "説明は{max}文字以内で入力してください",
         "nameRequired": "エージェント名は必須です。",
         "starterMax": "会話のきっかけは{max}文字以内で入力してください"
-      },
-      "visibility": {
-        "relist": {
-          "button": {
-            "label": "再掲載する"
-          },
-          "description": "再掲載されたエージェントは、エージェント一覧に再び表示されます。",
-          "title": "このエージェントを再掲載する"
-        },
-        "unlist": {
-          "button": {
-            "label": "非掲載にする"
-          },
-          "description": "非掲載のエージェントはエージェント一覧に表示されませんが、引き続きアクセスできます。",
-          "title": "このエージェントを非掲載にする"
-        }
       },
       "warnings": {
         "openUrl": "URLを開く機能なしのウェブ検索では、ウェブベースの結果が大幅に悪化する可能性があります。"

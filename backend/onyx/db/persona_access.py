@@ -6,8 +6,7 @@
 - The company setting is the agent's own setting when the agent is public,
   else NOT_AVAILABLE. An owner (the user or a member of the owner group) and
   a share get at least AVAILABLE.
-- Built-in and deleted agents have no state. An unlisted agent has one only
-  for its owners.
+- Built-in and deleted agents have no state.
 - A pin adds the agent. Disabling an agent removes its pin.
 
 The write functions flush and never commit.
@@ -134,7 +133,6 @@ def load_user_persona_states(
             filtered_users.exists(),
             Persona.deleted.is_(False),
             Persona.builtin_persona.is_(False),
-            or_(Persona.is_listed.is_(True), is_owner),
             rank > policy_rank(PluginInstallationPolicy.NOT_AVAILABLE),
         )
         .order_by(Persona.id)

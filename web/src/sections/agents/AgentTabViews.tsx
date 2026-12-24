@@ -1,20 +1,17 @@
 "use client";
 
-import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { Button, LineItemButton, Text } from "@opal/components";
-import { SvgBubbleText, SvgEye, SvgEyeOff } from "@opal/icons";
-import { Section, toast } from "@opal/layouts";
+import { LineItemButton, Text } from "@opal/components";
+import { SvgBubbleText } from "@opal/icons";
+import { Section } from "@opal/layouts";
 import { useNavigation } from "@opal/navigation";
 import { richNodes } from "@opal/utils";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
-import { useAgentLabels, useRefreshAgentLists } from "@/lib/agents/hooks";
-import { toggleAgentListed } from "@/lib/agents/svc";
+import { useAgentLabels } from "@/lib/agents/hooks";
 import type { FullAgent } from "@/lib/agents/types";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import { useLanguageModelsForAgent } from "@/lib/languageModels/hooks";
 import { modelTitle } from "@/lib/languageModels/names";
-import { can } from "@/lib/permissions/resource-actions";
 import { useSettings } from "@/lib/settings/hooks";
 import { useInstallationPolicyCopy } from "@/lib/skills/hooks";
 import type { BuiltInTools } from "@/sections/agents/editor/agentForm";
@@ -305,70 +302,7 @@ export function ToolsView({
   );
 }
 
-/** Unlist the agent, or list it again. Delete is the header's trash. */
-function ListingControl({
-  agent,
-  onChanged,
-}: {
-  agent: FullAgent;
-  onChanged: () => Promise<void>;
-}) {
-  const t = useTranslations("agents");
-  const refreshAgents = useRefreshAgentLists();
-  const [busy, setBusy] = useState(false);
-  if (!can(agent, "list")) return null;
-
-  async function toggleListed() {
-    setBusy(true);
-    try {
-      await toggleAgentListed(agent.id, agent.is_listed);
-      await Promise.all([onChanged(), refreshAgents()]);
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t("editor.toasts.toggleListedFailed")
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const listCopy = agent.is_listed ? "unlist" : "relist";
-  return (
-    <DetailOverview
-      facts={[
-        {
-          label: t(`editor.visibility.${listCopy}.title`),
-          value: richNodes(
-            <Section gap={0.5} alignItems="start" height="auto">
-              <Text as="p" font="secondary-body" color="text-03">
-                {t(`editor.visibility.${listCopy}.description`)}
-              </Text>
-              <Button
-                prominence="secondary"
-                size="sm"
-                icon={agent.is_listed ? SvgEyeOff : SvgEye}
-                disabled={busy}
-                onClick={() => void toggleListed()}
-              >
-                {t(`editor.visibility.${listCopy}.button.label`)}
-              </Button>
-            </Section>
-          ),
-        },
-      ]}
-    />
-  );
-}
-
-export function SettingsView({
-  agent,
-  onChanged,
-}: {
-  agent: FullAgent;
-  onChanged: () => Promise<void>;
-}) {
+export function SettingsView({ agent }: { agent: FullAgent }) {
   const t = useTranslations("agents");
   const format = useFormatter();
   const { appName } = useSettings();
@@ -394,48 +328,45 @@ export function SettingsView({
     .filter((label) => agent.labels?.some((own) => own.id === label.id))
     .map((label) => label.name);
   return (
-    <Section gap={2} alignItems="stretch" height="auto">
-      <DetailOverview
-        facts={[
-          {
-            label: t("modals.viewer.defaultModel.title"),
-            value:
-              agent.default_model_configuration_id === null ||
-              agent.default_model_configuration_id === undefined
-                ? t("page.settings.globalDefault")
-                : model
-                  ? modelTitle(model)
-                  : modelsFailed
-                    ? t("page.settings.modelLoadFailed")
-                    : modelsLoading
-                      ? t("page.settings.modelLoading")
-                      : t("page.settings.modelUnavailable"),
-          },
-          {
-            label: t("modals.viewer.knowledgeCutoff.title"),
-            value: agent.search_start_date
-              ? format.dateTime(new Date(agent.search_start_date), {
-                  dateStyle: "medium",
-                })
-              : t("page.none"),
-          },
-          {
-            label: t("editor.advanced.allowDelegation.title", { appName }),
-            value: agent.allow_delegation ? t("page.on") : t("page.off"),
-          },
-          {
-            label: t("page.settings.labels"),
-            value: labelNames.length ? labelNames.join(", ") : t("page.none"),
-          },
-          {
-            label: t("editor.argumentOverrides.title"),
-            value: overrides
-              ? t("page.settings.overrides", { count: overrides })
-              : t("page.none"),
-          },
-        ]}
-      />
-      <ListingControl agent={agent} onChanged={onChanged} />
-    </Section>
+    <DetailOverview
+      facts={[
+        {
+          label: t("modals.viewer.defaultModel.title"),
+          value:
+            agent.default_model_configuration_id === null ||
+            agent.default_model_configuration_id === undefined
+              ? t("page.settings.globalDefault")
+              : model
+                ? modelTitle(model)
+                : modelsFailed
+                  ? t("page.settings.modelLoadFailed")
+                  : modelsLoading
+                    ? t("page.settings.modelLoading")
+                    : t("page.settings.modelUnavailable"),
+        },
+        {
+          label: t("modals.viewer.knowledgeCutoff.title"),
+          value: agent.search_start_date
+            ? format.dateTime(new Date(agent.search_start_date), {
+                dateStyle: "medium",
+              })
+            : t("page.none"),
+        },
+        {
+          label: t("editor.advanced.allowDelegation.title", { appName }),
+          value: agent.allow_delegation ? t("page.on") : t("page.off"),
+        },
+        {
+          label: t("page.settings.labels"),
+          value: labelNames.length ? labelNames.join(", ") : t("page.none"),
+        },
+        {
+          label: t("editor.argumentOverrides.title"),
+          value: overrides
+            ? t("page.settings.overrides", { count: overrides })
+            : t("page.none"),
+        },
+      ]}
+    />
   );
 }

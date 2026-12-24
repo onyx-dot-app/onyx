@@ -135,12 +135,9 @@ def _add_user_filters(
         )
     )
 
-    # Anonymous users only see public, listed Personas
+    # Anonymous users only see public Personas
     if user.is_anonymous:
-        where_clause = (Persona.is_public == True) & (  # noqa: E712
-            Persona.is_listed == True  # noqa: E712
-        )
-        return stmt.where(where_clause)
+        return stmt.where(Persona.is_public == True)  # noqa: E712
 
     user_group_ids = select(User__UG.user_group_id).where(User__UG.user_id == user.id)
 
@@ -173,18 +170,9 @@ def _add_user_filters(
             managed_subq=scoped_group_ids_subquery(user),
         )
     else:
-        listed = Persona.is_listed == True  # noqa: E712
-
-        # Group share membership — only listed agents
-        where_clause = (User__UserGroup.user_id == user.id) & listed
-
-        # Public agents — must be listed
-        where_clause |= (Persona.is_public == True) & listed  # noqa: E712
-
-        # Directly shared — only listed agents
-        where_clause |= (Persona__User.user_id == user.id) & listed
-
-        # Owners always see their own agents (regardless of is_listed)
+        where_clause = User__UserGroup.user_id == user.id
+        where_clause |= Persona.is_public == True  # noqa: E712
+        where_clause |= Persona__User.user_id == user.id
         where_clause |= owner_clause
 
     return stmt.where(where_clause)
@@ -1586,7 +1574,6 @@ def upsert_persona(
     uploaded_image_id: str | None = None,
     icon_name: str | None = None,
     display_priority: int | None = None,
-    is_listed: bool | None = None,
     remove_image: bool | None = None,
     search_start_date: datetime | None = None,
     builtin_persona: bool = False,
@@ -1800,7 +1787,7 @@ def upsert_persona(
         existing_persona.deleted = False  # Un-delete if previously deleted
         # Publishing (org-wide public) is owner-or-admin — matches the share route and the
         # publish projection. An editor-shared user may edit content but not flip an agent
-        # they don't own to public; the change is silently dropped, like is_listed.
+        # they don't own to public; the change is silently dropped.
         if is_public is not None and (
             user is None or can_delete_persona(user, existing_persona, db_session)
         ):
@@ -1812,14 +1799,12 @@ def upsert_persona(
         if label_ids is not None:
             existing_persona.labels.clear()
             existing_persona.labels = labels or []
-        # Policy/listed changes are curator/admin-only (ENG-4179): shared
-        # editors saving the form must never flip them, so non-privileged
-        # updates silently preserve the stored values.
+        # Policy changes are curator/admin-only (ENG-4179): shared editors
+        # saving the form must never flip it, so non-privileged updates
+        # silently preserve the stored value.
         user_can_set_admin_flags = user is None or has_global_permission(
             user, Permission.MANAGE_AGENTS
         )
-        if is_listed is not None and user_can_set_admin_flags:
-            existing_persona.is_listed = is_listed
         if installation_policy is not None and user_can_set_admin_flags:
             existing_persona.installation_policy = installation_policy
         # Update embedded prompt fields if provided
@@ -1888,7 +1873,6 @@ def upsert_persona(
             uploaded_image_id=uploaded_image_id,
             icon_name=icon_name,
             display_priority=display_priority,
-            is_listed=(is_listed if is_listed is not None else True),
             search_start_date=search_start_date,
             installation_policy=(
                 installation_policy or PluginInstallationPolicy.AVAILABLE
@@ -2007,20 +1991,6 @@ def update_persona_avatar(
     _assert_persona_edit_within_managed_scope(persona_id, None, user, db_session)
     persona.uploaded_image_id = uploaded_image_id
     persona.icon_name = icon_name
-    db_session.commit()
-
-
-def update_persona_visibility(
-    persona_id: int,
-    is_listed: bool,
-    db_session: Session,
-    user: User,
-) -> None:
-    persona = fetch_persona_by_id_for_user(
-        db_session=db_session, persona_id=persona_id, user=user, get_editable=True
-    )
-
-    persona.is_listed = is_listed
     db_session.commit()
 
 

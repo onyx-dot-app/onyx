@@ -610,11 +610,6 @@
         "filterDescription": "Ningún agente coincide con estos filtros. Prueba otro filtro u otra búsqueda.",
         "noAgents": "Crea un agente para agregarlo a tu organización."
       },
-      "modals": {
-        "accessNote": {
-          "description": "Esto no cambia quién puede acceder a este agente."
-        }
-      },
       "reorderError": {
         "message": "No se pudo actualizar el orden de los agentes"
       },
@@ -625,31 +620,14 @@
         "editAgentButton": {
           "label": "Editar el agente"
         },
-        "genericError": {
-          "message": "Ocurrió un error"
-        },
-        "listItem": {
-          "title": "Mostrar el agente en la lista"
-        },
         "shareItem": {
           "title": "Compartir"
-        },
-        "unlistItem": {
-          "title": "Quitar el agente de la lista"
-        },
-        "updateSuccess": {
-          "message": "{name} se actualizó correctamente."
         }
       },
       "search": {
         "placeholder": "Buscar agentes..."
       },
       "table": {
-        "access": {
-          "unlisted": {
-            "label": "Fuera de la lista"
-          }
-        },
         "createdByColumn": {
           "header": "Creado por"
         },
@@ -658,17 +636,6 @@
         },
         "selectReason": {
           "noEditAccess": "Solo puedes seleccionar agentes que puedes compartir o eliminar."
-        }
-      },
-      "unlistModal": {
-        "body": {
-          "description": "Los agentes fuera de la lista no aparecen en la lista de explorar agentes, pero siguen siendo accesibles por enlace directo y para los usuarios que ya los usaron o los fijaron."
-        },
-        "header": {
-          "title": "Quitar *{name}* de la lista"
-        },
-        "submitButton": {
-          "label": "Quitar de la lista"
         }
       },
       "bulk": {
@@ -10770,7 +10737,6 @@
         "genericError": "Ocurrió un error: {error}",
         "noResponse": "no se recibió respuesta",
         "sharingFailed": "Se creó el agente, pero falló el uso compartido: {error}",
-        "toggleListedFailed": "No se pudo cambiar la visibilidad",
         "unknownDetail": "error desconocido",
         "unknownError": "Error desconocido",
         "updateFailed": "No se pudo actualizar el agente - {detail}",
@@ -10781,22 +10747,6 @@
         "descriptionMax": "La descripción debe tener {max} caracteres o menos",
         "nameRequired": "El nombre del agente es obligatorio.",
         "starterMax": "El iniciador de conversación debe tener {max} caracteres o menos"
-      },
-      "visibility": {
-        "relist": {
-          "button": {
-            "label": "Volver a listar"
-          },
-          "description": "Los agentes vueltos a listar aparecen de nuevo en la lista de exploración de agentes.",
-          "title": "Volver a listar este agente"
-        },
-        "unlist": {
-          "button": {
-            "label": "Quitar de la lista"
-          },
-          "description": "Los agentes no listados no aparecen en la lista de exploración de agentes, pero siguen siendo accesibles.",
-          "title": "Quitar este agente de la lista"
-        }
       },
       "warnings": {
         "openUrl": "La búsqueda web sin la capacidad de abrir URLs puede producir resultados web significativamente peores."

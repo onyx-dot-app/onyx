@@ -1,13 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
 /** Items in an agent row's "…" menu, keyed by the affordance that renders them. */
-export type AgentRowAction =
-  | "View details"
-  | "Edit Agent"
-  | "List Agent"
-  | "Unlist Agent"
-  | "Share"
-  | "Delete";
+export type AgentRowAction = "View details" | "Edit Agent" | "Share" | "Delete";
 
 /** Admin → Agents (/admin/agents): the agents table, its bulk actions and
  * each row's "…" menu. */

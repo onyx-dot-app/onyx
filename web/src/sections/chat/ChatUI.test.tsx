@@ -43,7 +43,6 @@ const props: ChatUIProps = {
     starter_messages: null,
     document_sets: [],
     is_public: true,
-    is_listed: true,
     display_priority: null,
     installation_policy: "AVAILABLE",
     builtin_persona: false,

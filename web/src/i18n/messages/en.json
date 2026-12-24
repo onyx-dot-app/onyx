@@ -610,11 +610,6 @@
         "filterDescription": "No agents match these filters. Try a different filter or search.",
         "noAgents": "Create an agent to add it to your organization."
       },
-      "modals": {
-        "accessNote": {
-          "description": "This does not change who can access this agent."
-        }
-      },
       "reorderError": {
         "message": "Failed to update agent order"
       },
@@ -625,31 +620,14 @@
         "editAgentButton": {
           "label": "Edit Agent"
         },
-        "genericError": {
-          "message": "An error occurred"
-        },
-        "listItem": {
-          "title": "List Agent"
-        },
         "shareItem": {
           "title": "Share"
-        },
-        "unlistItem": {
-          "title": "Unlist Agent"
-        },
-        "updateSuccess": {
-          "message": "{name} updated successfully."
         }
       },
       "search": {
         "placeholder": "Search agents..."
       },
       "table": {
-        "access": {
-          "unlisted": {
-            "label": "Unlisted"
-          }
-        },
         "createdByColumn": {
           "header": "Created By"
         },
@@ -658,17 +636,6 @@
         },
         "selectReason": {
           "noEditAccess": "You can only select agents that you can share or delete."
-        }
-      },
-      "unlistModal": {
-        "body": {
-          "description": "Unlisted agents don't appear in the explore agents list but remain accessible via direct link, and to users who have previously used or pinned them."
-        },
-        "header": {
-          "title": "Unlist *{name}*"
-        },
-        "submitButton": {
-          "label": "Unlist"
         }
       },
       "bulk": {
@@ -10770,7 +10737,6 @@
         "genericError": "An error occurred: {error}",
         "noResponse": "no response received",
         "sharingFailed": "Agent created, but sharing failed: {error}",
-        "toggleListedFailed": "Failed to toggle visibility",
         "unknownDetail": "unknown error",
         "unknownError": "Unknown error",
         "updateFailed": "Failed to update agent - {detail}",
@@ -10781,22 +10747,6 @@
         "descriptionMax": "Description must be {max} characters or less",
         "nameRequired": "Agent name is required.",
         "starterMax": "Conversation starter must be {max} characters or less"
-      },
-      "visibility": {
-        "relist": {
-          "button": {
-            "label": "Relist Agent"
-          },
-          "description": "Relisted agents appear in the explore agents list again.",
-          "title": "Relist This Agent"
-        },
-        "unlist": {
-          "button": {
-            "label": "Unlist Agent"
-          },
-          "description": "Unlisted agents don't appear in the explore agents list but remain accessible.",
-          "title": "Unlist This Agent"
-        }
       },
       "warnings": {
         "openUrl": "Web Search without the ability to open URLs can lead to significantly worse web based results."

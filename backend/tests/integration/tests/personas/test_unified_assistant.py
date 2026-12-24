@@ -29,7 +29,6 @@ def test_unified_assistant(
         in unified_assistant.description.lower()
     )
     assert unified_assistant.installation_policy == "DEFAULT"
-    assert unified_assistant.is_listed is True
 
     tools = unified_assistant.tools
     tool_names = [tool.name for tool in tools]

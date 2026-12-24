@@ -65,7 +65,6 @@ from onyx.db.persona import (
     update_persona_label,
     update_persona_public_status,
     update_persona_shared,
-    update_persona_visibility,
     update_personas_display_priority,
 )
 from onyx.db.persona_access import (
@@ -233,27 +232,8 @@ admin_agents_router = APIRouter(prefix=ADMIN_AGENTS_RESOURCE)
 agents_router = APIRouter(prefix=AGENTS_RESOURCE)
 
 
-class IsListedRequest(BaseModel):
-    is_listed: bool
-
-
 class IsPublicRequest(BaseModel):
     is_public: bool
-
-
-@admin_router.patch("/{persona_id}/listed")
-def patch_persona_visibility(
-    persona_id: int,
-    is_listed_request: IsListedRequest,
-    user: User = Depends(require_permission(Permission.MANAGE_AGENTS)),
-    db_session: Session = Depends(get_session),
-) -> None:
-    update_persona_visibility(
-        persona_id=persona_id,
-        is_listed=is_listed_request.is_listed,
-        db_session=db_session,
-        user=user,
-    )
 
 
 @basic_router.patch("/{persona_id}/avatar")

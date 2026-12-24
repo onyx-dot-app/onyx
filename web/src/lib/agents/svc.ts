@@ -342,25 +342,6 @@ export async function setAgentEnabled(
   }
 }
 
-/**
- * Flips the agent's listed status. Unlisted agents are hidden from the
- * explore list but remain accessible via direct link. Throws on failure.
- */
-export async function toggleAgentListed(
-  agentId: number,
-  currentlyListed: boolean
-): Promise<void> {
-  const res = await fetch(`/api/admin/persona/${agentId}/listed`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ is_listed: !currentlyListed }),
-    credentials: "include",
-  });
-  if (!res.ok) {
-    throw new Error(await parseErrorDetail(res, "Failed to toggle visibility"));
-  }
-}
-
 /** Changes the access of many agents, or deletes them. The server changes
  * each agent on its own and reports each one that failed. Throws when the
  * request fails as a whole. */
