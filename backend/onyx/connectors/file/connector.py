@@ -208,10 +208,11 @@ def _process_file(
             onyx_metadata, more_custom_tags = process_onyx_metadata(
                 extraction_result.metadata
             )
-        except (TypeError, ValueError) as e:
+        except (TypeError, ValueError):
+            # Validation errors can include the raw value from the file.
             if fail_on_error:
-                raise FileProcessingError(doc_id, str(e)) from e
-            logger.warning("Invalid embedded metadata for file %s: %s", file_name, e)
+                raise FileProcessingError(doc_id, "Invalid embedded metadata") from None
+            logger.warning("Invalid embedded metadata for file %s", file_name)
             return []
 
         custom_tags.update(more_custom_tags)

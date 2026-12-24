@@ -1,4 +1,6 @@
 import json
+import logging
+import traceback
 from datetime import datetime, timezone
 from io import BytesIO
 from typing import Any
@@ -8,7 +10,7 @@ import pytest
 
 from onyx.connectors.file import connector as file_connector
 from onyx.connectors.file import metadata
-from onyx.connectors.file.connector import LocalFileConnector
+from onyx.connectors.file.connector import FileProcessingError, LocalFileConnector
 from onyx.connectors.file.metadata import file_document_id
 from onyx.connectors.models import Document, SlimDocument
 from onyx.db.models import FileRecord
@@ -137,3 +139,36 @@ def test_unexpected_metadata_processing_error_is_not_swallowed(
         _index(connector)
     with pytest.raises(RuntimeError, match="unexpected metadata failure"):
         _prune_ids(connector)
+
+
+@pytest.mark.parametrize("prune", [False, True])
+def test_invalid_embedded_timestamp_value_not_in_warning_logs(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, prune: bool
+) -> None:
+    invalid_timestamp = "not-a-date synthetic-private-marker"
+    connector = _connector(monkeypatch, invalid_timestamp, "external-document-id")
+    with caplog.at_level(logging.WARNING, logger=file_connector.logger.logger.name):
+        if prune:
+            assert _prune_ids(connector) == {
+                "external-document-id",
+                file_document_id("next-file", None),
+            }
+        else:
+            (doc,) = _index(connector)
+            assert doc.id == file_document_id("next-file", None)
+    assert invalid_timestamp not in caplog.text
+    assert "Invalid embedded metadata" in caplog.text
+
+
+def test_invalid_metadata_processing_error_omits_raw_value_from_traceback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    invalid_timestamp = "not-a-date synthetic-private-marker"
+    connector = _connector(monkeypatch, invalid_timestamp, "external-document-id")
+    with pytest.raises(FileProcessingError) as error:
+        connector._process_stored_file(
+            "first-file", connector._load_zip_metadata(strict=True), fail_on_error=True
+        )
+    assert error.value.document_id == "external-document-id"
+    assert invalid_timestamp not in "".join(traceback.format_exception(error.value))
+    assert "Invalid embedded metadata" in str(error.value)
