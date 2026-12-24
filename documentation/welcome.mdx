@@ -1,0 +1,81 @@
+---
+title: "Welcome to Onyx"
+description: "Open-source AI platform that connects to your team's knowledge and tools"
+icon: "house"
+---
+
+import CloudSignupsClosed from "/snippets/cloud-signups-closed.mdx";
+
+Onyx is the open-source AI platform for your organization. Onyx connects to your team's applications, indexes their knowledge, and gives your team and its Agents cited answers from that knowledge.
+
+Use Onyx to search your documents, chat with any LLM, build Agents for repeatable work, and act in the tools your team already uses. Self-host Onyx in your own infrastructure or use Onyx Cloud.
+
+<video className="rounded-image" src="/assets/overview/welcome_demo.mp4" controls autoPlay muted loop playsInline aria-label="Ask Onyx a question about your company and get an answer with cited sources" />
+
+## Get started
+
+<Columns cols={2}>
+  <Card title="Use Onyx" icon="comment" href="/overview/getting_started/quickstart">
+    Ask your first question, read the cited sources, and start a chat with an Agent.
+  </Card>
+
+  <Card title="Deploy Onyx" icon="server" href="/deployment/getting_started/quickstart">
+    Self-host Onyx with Docker, Kubernetes, or Terraform.
+  </Card>
+
+  <Card title="Administer Onyx" icon="user-shield" href="/admins/overview">
+    Connect language models, add Connectors, and manage users and permissions.
+  </Card>
+
+  <Card title="Build with Onyx" icon="square-terminal" href="/developers/overview">
+    Use the Onyx APIs, or connect external clients through the MCP server.
+  </Card>
+</Columns>
+
+<CloudSignupsClosed />
+
+## Core features
+
+<Columns cols={2}>
+  <Card title="Chat" icon="comment" href="/overview/core_features/chat">
+    Chat with the LLMs your admin connects, attach files, and switch models in a chat.
+  </Card>
+
+  <Card title="Internal Search" icon="magnifying-glass" href="/overview/core_features/internal_search">
+    Get answers from your organization's knowledge, with a citation for each source.
+  </Card>
+
+  <Card title="Connectors" icon="plug" href="/overview/core_features/connectors">
+    Index documents from your team's applications and keep their permissions.
+  </Card>
+
+  <Card title="Agents" icon="robot" href="/overview/core_features/agents">
+    Package instructions, knowledge, and actions into an Agent that you share with your team.
+  </Card>
+
+  <Card title="Artifacts" icon="file-lines" href="/overview/core_features/code_and_files">
+    Ask for spreadsheets, documents, slides, and charts, and preview each file in the chat.
+  </Card>
+
+  <Card title="Automations" icon="calendar-clock" href="/overview/core_features/automations">
+    Run a prompt on a schedule and read the result of each run.
+  </Card>
+</Columns>
+
+Onyx can also group chats in [Projects](/overview/core_features/projects), [search the web](/overview/core_features/web_search), write [Deep Research](/overview/core_features/deep_research) reports, and use [Skills](/overview/core_features/skills) and [Integrations](/overview/core_features/integrations) to do work in your other tools. To use Onyx outside the web app, see [Onyx Anywhere](/overview/onyx_anywhere/desktop_app).
+
+## Editions
+
+Onyx is available in these editions:
+
+- **Community Edition**: Free and open source. Includes Chat, Internal Search, Connectors, Agents, Projects, Skills, Integrations, and Automations.
+- **Enterprise Edition**: Adds features for organizations, such as multiple SSO providers, permission sync, User Groups, usage analytics, SCIM, and the LLM Gateway.
+- **Onyx Cloud**: Hosted by Onyx. Includes Enterprise features.
+
+See [Enterprise Edition](/admins/getting_started/enterprise_edition) for the full list.
+
+## Why Onyx
+
+- **Cited answers from your knowledge**: Onyx indexes your knowledge with hybrid keyword and vector search and gives the LLM the most relevant context. Each answer cites its sources, so your team can check the facts.
+- **Open source and private**: Self-host Onyx in your own infrastructure, including air-gapped environments with local models.
+- **Configurable**: Connect any LLM provider or local model, connect only the data you need, and turn on only the features your team uses.

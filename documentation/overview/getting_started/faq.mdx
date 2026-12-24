@@ -1,0 +1,109 @@
+---
+title: "FAQ"
+description: "Frequently asked questions about using and managing Onyx"
+icon: "comments-question"
+---
+
+## General questions
+
+<AccordionGroup>
+  <Accordion title="What can Onyx do in a chat?">
+    You can ask Onyx about indexed knowledge from [connected applications](/overview/core_features/internal_search), general knowledge from your configured LLM, or live web pages (when your admin configures [Web Search](/overview/core_features/web_search)). Onyx can also write [Deep Research](/overview/core_features/deep_research) reports, generate images, draw charts and diagrams, run code in a [sandbox](/overview/core_features/code_and_files), and act in external apps through [Integrations](/overview/core_features/integrations).
+  </Accordion>
+
+  <Accordion title="What is the difference between Chat and Search?">
+    Use the **Chat / Search** toggle at the top of the page. **Chat** gives you a conversation with an AI Agent that answers with citations. **Search** returns a ranked list of documents from your connected sources without an AI answer. Search requires the Enterprise plan or Onyx Cloud, and appears only after your admin connects at least one source.
+  </Accordion>
+
+  <Accordion title="What is the difference between Skills, Integrations, Plugins, and Automations?">
+    - **Skills** (**Customize → Skills**) give an Agent reusable instructions, templates, and supporting files for how to perform a task.
+    - **Integrations** (**Customize → Integrations**) connect external apps, MCP servers, and APIs so an Agent can read live data or take actions.
+    - **Plugins** (**Customize → Plugins**) bundle skills and integrations that you turn on together.
+    - **Automations** (**Automations** in the left rail) run a chat prompt automatically on a recurring schedule and save each run in history.
+  </Accordion>
+
+  <Accordion title="How does Memory work, and can I turn it off?">
+    Onyx can save facts from your chats as personal Markdown files (`MEMORY.md` and topic files) and reference them in later chats. In **Settings → Chat Preferences → Memory**, you can toggle **Search Past Chats**, **Reference Stored Memories**, and **Update Memories** independently, or select **View All** to inspect your files and ask Onyx to change them. An admin can disable memory for the entire workspace in **Admin Panel → Chat Preferences**.
+  </Accordion>
+
+  <Accordion title="How does the Browser Agent work?">
+    When enabled by your admin in **Admin Panel → Chat Preferences**, Onyx can browse web pages in a private **Sandbox Browser** (requires Firecracker sandboxes) or in **Your Chrome** using the Onyx Chrome extension. You can watch live in the **Browser** tab of the right panel, select **Take control** to sign in or interact manually, and set your default browser in **Settings → Chat Preferences → Interactions**.
+  </Accordion>
+
+  <Accordion title="Can I use Onyx on desktop or mobile?">
+    Yes. Alongside the web app, Onyx offers a [Desktop App](/overview/onyx_anywhere/desktop_app), a [Chrome Extension](/overview/onyx_anywhere/chrome_extension), [Slack](/overview/onyx_anywhere/slack) and [Discord](/overview/onyx_anywhere/discord_bot) bots, a [CLI](/overview/onyx_anywhere/cli), a [Website Widget](/overview/onyx_anywhere/website_widget), and a native mobile app for iOS and Android.
+  </Accordion>
+
+  <Accordion title="Can I keep a conversation out of my history?">
+    Yes. Select **Incognito Chat** in the chat header before sending your first message. An incognito chat does not appear in **Recents** and does not update your memories. Deep Research and sandbox tools are unavailable in incognito chats.
+  </Accordion>
+
+  <Accordion title="How is my private data processed?">
+    See the [Security](/security/architecture/system_description) section for architecture, data isolation, and encryption details.
+  </Accordion>
+
+  <Accordion title="Which editions of Onyx exist?">
+    The **Community Edition** is free and open source. The **Enterprise Edition** adds features such as multiple SSO providers, permission sync, and usage analytics. **Onyx Cloud** is hosted by Onyx. See the [Enterprise Edition](/admins/getting_started/enterprise_edition) page for details.
+  </Accordion>
+
+  <Accordion title="Why does Onyx always use prompt caching?">
+    Onyx marks stable chat history for prompt caching, including earlier messages and tool results. Supported providers can reuse this prefix across model calls to reduce repeated processing. Shared context and image messages can also be reused when the provider supports caching. Cache reuse depends on the provider and model.
+
+    Onyx retains earlier action results so follow-up questions can use the same evidence. As a conversation approaches the model's context limit, Onyx tries to summarize older history to make room. If the summary fails or does not fit, Onyx removes older history from the model's context instead. This changes the cached prefix, but the new prefix can be reused on later calls. Cached input still occupies space in the model's context window.
+
+    Onyx keeps prompt caching enabled to reduce the total cost of conversations and agents that repeatedly use the same context. A tool step usually sends earlier context back to the model along with new results. Caching lets those repeated input tokens cost less.
+
+    Some providers charge more to write a cache than to process ordinary input. A single model call with no cache hit or later reuse can therefore cost more. The premium applies to cache writes, not the whole bill.
+
+    For example, Claude Haiku 4.5 charges 1.25 times the input rate for five-minute cache writes and 0.1 times for reads. These [Anthropic cache rates](https://platform.claude.com/docs/en/build-with-claude/prompt-caching#pricing) were checked on November 6, 2026.
+
+    The following calculations assume one unchanged prefix, one initial write, and cache hits on every later call.
+
+    | Model calls using the prefix | Prefix input cost versus processing it each time |
+    | --- | --- |
+    | 1 | 25% higher |
+    | 2 | 32.5% lower |
+    | 5 | 67% lower |
+    | 10 | 78.5% lower |
+
+    One successful reuse already pays back the initial write premium in this example. Savings scale with tokens reused, so long workflows can offset many short requests that never reuse their cache. For example, suppose five calls each include the same 100,000-token prefix. With one write and four cache hits, the saving covers the write premium on 268 isolated 5,000-token requests. This comparison uses the same rates and excludes output tokens and other charges.
+
+    Generating the final answer still costs the normal output rate. A long answer reduces the percentage saved on the total bill, but does not remove savings on input processing. Expired caches, changed context, or large new inputs can reduce savings or cause a net increase. Prompts below a provider's minimum cache size may receive no caching benefit or write charge. Actual savings depend on the model, rates, and successful reuse.
+  </Accordion>
+
+  <Accordion title="Can I run Onyx offline?">
+    Yes, as long as Onyx can reach a local LLM. You can air-gap the entire deployment by running a local model server such as Ollama, vLLM, or LM Studio. Inline Visuals also bundle their charting libraries locally so they work in air-gapped environments.
+  </Accordion>
+</AccordionGroup>
+
+## Technical issues
+
+<AccordionGroup>
+  <Accordion title="Why is my Onyx deployment not coming up?">
+    The most common cause is a deployment with too few resources. Check the minimum requirements on the [Resourcing](/deployment/getting_started/resourcing) page.
+  </Accordion>
+
+  <Accordion title="Responses are slow. Is this expected?">
+    No. If responses are slow, check these causes:
+
+    - The configured LLM has low throughput or does not support streaming.
+    - You enabled local embedding or reranking models without a GPU.
+    - The **Reasoning Level** is high, or the message uses **Deep Research** (`/onyx:deep-research:run`). Both take longer by design.
+  </Accordion>
+</AccordionGroup>
+
+## Knowledge and search
+
+<AccordionGroup>
+  <Accordion title="Why can't Onyx find information that I know exists?">
+    For an internal document, the connector may still be indexing, or the document's access permissions may exclude your account. When permissions are unclear, Onyx defaults to the least permissive option. Check the [Connector](/admins/connectors/overview) configuration and indexing status in the **Admin Panel**.
+  </Accordion>
+
+  <Accordion title="Does Onyx keep its knowledge up to date?">
+    Connectors fetch document and metadata updates on a schedule. The default content refresh frequency is 30 minutes, and an admin can adjust it per connector. Permission synchronization runs on separate, source-specific intervals (for example, Outlook defaults to 24 hours, and Egnyte and Zendesk default to 6 hours).
+  </Accordion>
+
+  <Accordion title="Why is Onyx refusing to search the internet?">
+    An admin must configure [Web Search](/admins/actions/web_search) with a supported search provider (such as Google or Exa) before users can search the web. A separate content provider is optional because Onyx includes a built-in page reader.
+  </Accordion>
+</AccordionGroup>
