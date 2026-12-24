@@ -6,7 +6,7 @@ import binascii
 import json
 import math
 import posixpath
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from typing import Any
 from urllib.parse import urlparse
 from uuid import UUID
@@ -83,6 +83,59 @@ def _parse_finite_float(value: str) -> float:
     if not math.isfinite(number):
         raise ValueError("JSON number exceeds finite floating-point range")
     return number
+
+
+class _RawFloatToken(BaseModel):
+    # A JSON float token retained verbatim during the overflow-only file-field
+    # rewrite. It never enters the typed result payload.
+    text: str
+
+
+def _container_tokens(
+    value: dict[str, Any] | list[Any],
+) -> Iterator[tuple[bool, Any]]:
+    """JSON punctuation (True) and child values (False), in wire order."""
+    if isinstance(value, dict):
+        yield True, "{"
+        for index, (key, item) in enumerate(value.items()):
+            if index:
+                yield True, ", "
+            yield True, f"{json.dumps(key)}: "
+            yield False, item
+        yield True, "}"
+    else:
+        yield True, "["
+        for index, item in enumerate(value):
+            if index:
+                yield True, ", "
+            yield False, item
+        yield True, "]"
+
+
+def _dump_file_field_text(value: Any) -> str:
+    """Serialize a file-field rewrite without changing raw float tokens.
+
+    Only the overflow fallback needs this encoder; normal JSON keeps the
+    usual json.dumps path. An explicit iterator stack avoids imposing a
+    smaller recursion limit than json.loads on the rewritten text.
+    """
+    parts: list[str] = []
+    stack: list[Iterator[tuple[bool, Any]]] = [iter(((False, value),))]
+    while stack:
+        try:
+            literal, item = next(stack[-1])
+        except StopIteration:
+            stack.pop()
+            continue
+        if literal:
+            parts.append(item)
+        elif isinstance(item, _RawFloatToken):
+            parts.append(item.text)
+        elif isinstance(item, dict | list):
+            stack.append(_container_tokens(item))
+        else:
+            parts.append(json.dumps(item, allow_nan=False))
+    return "".join(parts)
 
 
 def text_value(text: str) -> JsonValue:
@@ -348,7 +401,23 @@ def _save_file_fields(
     text_index = 0
     for block in result.content:
         if isinstance(block, TextContent):
-            value = text_value(block.text)
+            value: Any = text_value(block.text)
+            preserve_numbers = False
+            if isinstance(value, str) and value.lstrip().startswith(("{", "[")):
+                # A finite-float parse may have rejected a valid JSON object
+                # solely because an unrelated number overflows. Keep its raw
+                # token and its finite float siblings for this text rewrite;
+                # file paths still see the object.
+                try:
+                    value = json.loads(
+                        value,
+                        parse_constant=_reject_non_finite_number,
+                        parse_float=lambda token: _RawFloatToken(text=token),
+                    )
+                except (ValueError, RecursionError):
+                    pass
+                else:
+                    preserve_numbers = True
             # A text that is the file itself matches the root path.
             changed = fields({"result": value})["result"] if wrapped else fields(value)
             # An item that is null, a number or a boolean is no file.
@@ -358,7 +427,12 @@ def _save_file_fields(
                 for path in item_paths:
                     changed = map_field(changed, path, field)
             if changed != value:
-                block = block.model_copy(update={"text": json.dumps(changed)})
+                rewritten = (
+                    _dump_file_field_text(changed)
+                    if preserve_numbers
+                    else json.dumps(changed)
+                )
+                block = block.model_copy(update={"text": rewritten})
         content.append(block)
     update: dict[str, Any] = {"content": content}
     if result.has_structured_content:

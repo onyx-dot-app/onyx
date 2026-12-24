@@ -375,6 +375,92 @@ def test_result_fields_become_references_in_text_and_structured_content(
     assert _b64(PDF) not in json.dumps(view.call_result)
 
 
+@pytest.mark.parametrize(
+    "number", ["1e400", "-9.25E+400", "1e99999999999999999999999999999"]
+)
+def test_text_result_with_overflowing_number_still_saves_files(
+    saved: Saved, number: str
+) -> None:
+    result = MCPCallResult(
+        content=[
+            TextContent(
+                type="text",
+                text=(
+                    '{"file":{"content":"'
+                    + _b64(PDF)
+                    + '","filename":"report.pdf","mimeType":"application/pdf"},'
+                    + '"nested":[{"value":'
+                    + number
+                    + '}],"finite":1.2345678901234567890e-10}'
+                ),
+            )
+        ],
+    )
+    # Even a mistakenly configured number field must not be treated as a
+    # string of file bytes.
+    view = _view(result, ("file", "content"), ("nested", "[]", "value"))
+
+    assert saved == [(PDF, "report.pdf", "application/pdf")]
+    assert view.files == [
+        ToolResultFile(file_id="file-1", name="report.pdf", mime_type="application/pdf")
+    ]
+    (text,) = cast(list[dict[str, Any]], view.call_result["content"])
+    assert _b64(PDF) not in text["text"]
+    assert _b64(PDF) not in json.dumps(view.payload)
+    # The program still gets valid JSON, with the server's number represented
+    # by its original numeric token (not Infinity or a quoted string).
+    body = json.loads(text["text"], parse_float=lambda value: ("number", value))
+    assert body["nested"] == [{"value": ("number", number)}]
+    assert body["finite"] == ("number", "1.2345678901234567890e-10")
+    assert body["file"]["content"]["file_id"] == "file-1"
+    assert view.payload["tool_result"] == text["text"]
+    json.dumps(view.payload, allow_nan=False)
+
+
+def test_deep_overflow_json_file_reference_does_not_hit_encoder_limit(
+    saved: Saved,
+) -> None:
+    depth = (
+        600  # accepted by stdlib json.loads, above a recursive Python encoder's limit
+    )
+    text = (
+        '{"content":"'
+        + _b64(PDF)
+        + '","nested":'
+        + "[" * depth
+        + "1e400"
+        + "]" * depth
+        + "}"
+    )
+    result = MCPCallResult(content=[TextContent(type="text", text=text)])
+
+    view = _view(result, ("content",))
+
+    assert [item[0] for item in saved] == [PDF]
+    (block,) = cast(list[dict[str, Any]], view.call_result["content"])
+    parsed = json.loads(block["text"], parse_float=lambda value: value)
+    assert parsed["content"]["file_id"] == "file-1"
+    nested = parsed["nested"]
+    for _ in range(depth):
+        (nested,) = nested
+    assert nested == "1e400"
+    assert view.payload["tool_result"] == block["text"]
+
+
+@pytest.mark.parametrize("number", ["NaN", "Infinity", "-Infinity"])
+def test_non_json_number_result_does_not_parse_file_fields(
+    saved: Saved, number: str
+) -> None:
+    text = '{"content":"' + _b64(PDF) + '","value":' + number + "}"
+    result = MCPCallResult(content=[TextContent(type="text", text=text)])
+
+    view = _view(result, ("content",))
+
+    assert saved == []
+    assert view.files == []
+    assert view.payload["tool_result"] == text
+
+
 def test_file_fields_and_media_blocks_of_a_result_share_one_limit(
     saved: Saved, monkeypatch: pytest.MonkeyPatch
 ) -> None:
