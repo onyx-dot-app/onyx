@@ -122,9 +122,8 @@
   in memory. Persisted drafts are scoped to the signed-in account and tenant.
   Drafts from older tabs without an account or privacy mode are not restored.
   Input from before the user loads stays when the user loads, and so does a send
-  that waits for the tool options. If that send has only files, it ends when a
-  saved draft or a link fills the text, so text that the user did not send is
-  not sent.
+  of text that waits for the tool options. A waiting send of only files ends
+  when the user loads or when a link fills the text; its files stay.
 - **The composer styles Markdown as the user types**
   (`lib/richInputMarks.ts`, called from `hooks/useContentEditable.ts`): bold,
   italic, underline (`__`), strikethrough, code, links, headings, quotes

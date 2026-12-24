@@ -601,16 +601,12 @@ const AppInputBar = React.memo(function AppInputBar({
     previousScopeRef.current = editorScope;
     if (!disabled) attachmentsScope = editorScope;
     // The composer takes input before the user loads, so that input is the
-    // loaded user's: the text, the files and a held send stay. A held send of
-    // files alone ends when a saved draft fills the text, which the user did
-    // not send.
+    // loaded user's: the text, the files and a held send of text stay. A held
+    // send of files alone ends, because the user's draft can now fill the text.
     if (userLoaded) {
-      const draftFills =
-        !composedRef.current.message.trim() &&
-        composerScope !== null &&
-        readDraft(composerScope, "local") !== null;
+      const hasText = Boolean(composedRef.current.message.trim());
       setHeldSendKey((held) =>
-        held === submitScopeBeforeUser && !draftFills ? submitScope : null
+        held === submitScopeBeforeUser && hasText ? submitScope : null
       );
       return;
     }
@@ -624,7 +620,6 @@ const AppInputBar = React.memo(function AppInputBar({
     scopeBeforeUser,
     submitScope,
     submitScopeBeforeUser,
-    composerScope,
     disabled,
     clearMessage,
     setCurrentMessageFiles,
@@ -656,7 +651,7 @@ const AppInputBar = React.memo(function AppInputBar({
     );
     if (!offered) return;
     seededContent.current = key;
-    // A held send of files alone does not take the link's text.
+    // The user did not send the link's text, so a held send of files alone ends.
     setHeldSendKey(null);
     setMessage(initialContent.message, initialContent.mentions);
   }, [disabled, initialContent, editorScope, chatSkills.entries, setMessage]);

@@ -491,89 +491,88 @@ describe("a held send of files with no text", () => {
   const sendFiles = () =>
     setupUser().click(document.getElementById("onyx-chat-input-send-button")!);
 
-  function saveDraft() {
-    localStorage.setItem(
-      draftKey("chat", ":test-user:new"),
-      JSON.stringify({ message: "unsent draft", mentions: [] })
-    );
-  }
-
-  test.each([
-    ["with the user", true],
-    ["after the user", false],
-  ])(
-    "does not send the saved draft's text when the options load %s",
-    async (_when, withUser) => {
-      saveDraft();
+  test.each([true, false])(
+    "ends when the user loads, and the files stay (saved draft: %s)",
+    async (hasDraft) => {
+      if (hasDraft)
+        localStorage.setItem(
+          draftKey("chat", ":test-user:new"),
+          JSON.stringify({ message: "unsent draft", mentions: [] })
+        );
       mockUser = null;
-      mockProjectsContext.currentMessageFiles = [projectFile("notes")];
+      const files = [projectFile("notes")];
+      mockProjectsContext.currentMessageFiles = files;
       const onSubmit = jest.fn();
       const { rerender } = render(
         <Composer onSubmit={onSubmit} optionsLoaded={false} />
       );
       await sendFiles();
+      mockProjectsContext.setCurrentMessageFiles.mockClear();
 
       mockUser = { id: "test-user", preferences: {} };
-      rerender(<Composer onSubmit={onSubmit} optionsLoaded={withUser} />);
       rerender(<Composer onSubmit={onSubmit} optionsLoaded />);
 
-      expect(screen.getByRole("textbox")).toHaveTextContent("unsent draft");
       expect(onSubmit).not.toHaveBeenCalled();
+      const updates = mockProjectsContext.setCurrentMessageFiles.mock.calls;
+      expect(
+        updates.reduce(
+          (current, [update]) =>
+            typeof update === "function" ? update(current) : update,
+          files
+        )
+      ).toEqual(files);
+      if (hasDraft)
+        expect(screen.getByRole("textbox")).toHaveTextContent("unsent draft");
     }
   );
 
-  test("sends once the options load when the user has no saved draft", async () => {
-    mockUser = null;
-    mockProjectsContext.currentMessageFiles = [projectFile("notes")];
-    const onSubmit = jest.fn();
-    const { rerender } = render(
-      <Composer onSubmit={onSubmit} optionsLoaded={false} />
-    );
-    await sendFiles();
-
-    mockUser = { id: "test-user", preferences: {} };
-    rerender(<Composer onSubmit={onSubmit} optionsLoaded={false} />);
-    rerender(<Composer onSubmit={onSubmit} optionsLoaded />);
-
-    expect(onSubmit).toHaveBeenCalledTimes(1);
-    expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({ message: "" })
-    );
-  });
-
-  test("does not send the text that a link fills in while it waits", async () => {
-    mockProjectsContext.currentMessageFiles = [projectFile("notes")];
-    const onSubmit = jest.fn();
+  describe("while a link waits to fill the text", () => {
     const link: ComposedMessage = {
       message: "/later ",
       mentions: [{ type: "skill", name: "later", index: 0 }],
     };
-    const { rerender } = render(
-      <Composer
-        onSubmit={onSubmit}
-        optionsLoaded={false}
-        initialContent={link}
-      />
-    );
-    await sendFiles();
-
-    mockChatSkills = {
-      skills: [{ kind: "skill", name: "later", description: "", path: "" }],
-      integrations: [],
+    const offerSkill = () => {
+      mockChatSkills = {
+        skills: [{ kind: "skill", name: "later", description: "", path: "" }],
+        integrations: [],
+      };
     };
-    rerender(
-      <Composer
-        onSubmit={onSubmit}
-        optionsLoaded={false}
-        initialContent={link}
-      />
-    );
-    rerender(
-      <Composer onSubmit={onSubmit} optionsLoaded initialContent={link} />
-    );
 
-    expect(screen.getByRole("textbox")).toHaveTextContent("later");
-    expect(onSubmit).not.toHaveBeenCalled();
+    test("ends when the link fills before the user loads", async () => {
+      mockUser = null;
+      mockProjectsContext.currentMessageFiles = [projectFile("notes")];
+      const onSubmit = jest.fn();
+      const props = { onSubmit, initialContent: link };
+      const { rerender } = render(
+        <Composer {...props} optionsLoaded={false} />
+      );
+      await sendFiles();
+      offerSkill();
+      rerender(<Composer {...props} optionsLoaded={false} />);
+      mockUser = { id: "test-user", preferences: {} };
+      rerender(<Composer {...props} optionsLoaded={false} />);
+      rerender(<Composer {...props} optionsLoaded />);
+
+      expect(screen.getByRole("textbox")).toHaveTextContent("later");
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    test("goes without the link's text when both load at once", async () => {
+      mockProjectsContext.currentMessageFiles = [projectFile("notes")];
+      const onSubmit = jest.fn();
+      const props = { onSubmit, initialContent: link };
+      const { rerender } = render(
+        <Composer {...props} optionsLoaded={false} />
+      );
+      await sendFiles();
+      offerSkill();
+      rerender(<Composer {...props} optionsLoaded />);
+
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ message: "", mentions: [] })
+      );
+    });
   });
 });
 
