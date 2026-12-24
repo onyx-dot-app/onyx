@@ -18136,6 +18136,13 @@ export interface components {
             description: string;
             /** Is Public */
             is_public: boolean;
+            /**
+             * Is Listed
+             * @deprecated
+             * @default true
+             * @constant
+             */
+            is_listed: true;
             /** Uploaded Image Id */
             uploaded_image_id: string | null;
             /** Icon Name */
@@ -21053,6 +21060,13 @@ export interface components {
             icon_name: string | null;
             /** Is Public */
             is_public: boolean;
+            /**
+             * Is Listed
+             * @deprecated
+             * @default true
+             * @constant
+             */
+            is_listed: true;
             /** Display Priority */
             display_priority: number | null;
             installation_policy: components["schemas"]["PluginInstallationPolicy"];
@@ -22269,6 +22283,13 @@ export interface components {
             description: string;
             /** Is Public */
             is_public: boolean;
+            /**
+             * Is Listed
+             * @deprecated
+             * @default true
+             * @constant
+             */
+            is_listed: true;
             /** Uploaded Image Id */
             uploaded_image_id: string | null;
             /** Icon Name */

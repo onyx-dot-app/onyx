@@ -279,6 +279,12 @@ class MinimalPersonaSnapshot(BaseModel):
     icon_name: str | None
 
     is_public: bool
+    # Always true, for the CLI and Terraform versions that read it: Onyx no
+    # longer unlists agents.
+    is_listed: Literal[True] = Field(
+        default=True,
+        deprecated="Onyx no longer unlists agents; this is always true.",
+    )
     display_priority: int | None
     installation_policy: PluginInstallationPolicy
     builtin_persona: bool
@@ -367,6 +373,12 @@ class PersonaSnapshot(BaseModel):
     name: str
     description: str
     is_public: bool
+    # Always true, for the CLI and Terraform versions that read it: Onyx no
+    # longer unlists agents.
+    is_listed: Literal[True] = Field(
+        default=True,
+        deprecated="Onyx no longer unlists agents; this is always true.",
+    )
     uploaded_image_id: str | None
     icon_name: str | None
     user_file_ids: list[str]

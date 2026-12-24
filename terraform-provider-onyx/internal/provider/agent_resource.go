@@ -25,6 +25,9 @@ var (
 	_ resource.Resource                = (*agentResource)(nil)
 	_ resource.ResourceWithConfigure   = (*agentResource)(nil)
 	_ resource.ResourceWithImportState = (*agentResource)(nil)
+	_ resource.ResourceWithModifyPlan  = (*agentResource)(nil)
+
+	_ resource.ResourceWithValidateConfig = (*agentResource)(nil)
 )
 
 // NewAgentResource returns the onyx_agent resource.
@@ -55,6 +58,7 @@ type agentResourceModel struct {
 	ReplaceBaseSystemPrompt     types.Bool   `tfsdk:"replace_base_system_prompt"`
 	DatetimeAware               types.Bool   `tfsdk:"datetime_aware"`
 	IsPublic                    types.Bool   `tfsdk:"is_public"`
+	IsListed                    types.Bool   `tfsdk:"is_listed"`
 	InstallationPolicy          types.String `tfsdk:"installation_policy"`
 	BuiltinAgent                types.Bool   `tfsdk:"builtin_agent"`
 }
@@ -144,9 +148,19 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			"is_public": schema.BoolAttribute{
 				Optional: true,
 				Computed: true,
-				Default:  booldefault.StaticBool(true),
 				MarkdownDescription: "Whether every user can use the agent. When `false`, only `users` and `groups` can. " +
-					"Defaults to `true`. An agent that used `is_listed = false` needs `is_public = false` to stay private.",
+					"Defaults to `true`, or to `false` when `is_listed = false`.",
+			},
+			"is_listed": schema.BoolAttribute{
+				Optional: true,
+				Computed: true,
+				DeprecationMessage: "Onyx removed agent unlisting. Replace `is_listed = false` with " +
+					"`is_public = false`, and remove `is_listed = true`.",
+				MarkdownDescription: "Onyx removed agent unlisting. `is_listed = false` now means " +
+					"`is_public = false`: Terraform writes the agent as private in the same call. It cannot be used " +
+					"with `is_public = true`, `users` or `groups`. `true` or unset has no effect. Terraform keeps " +
+					"the configured value and does not read it from Onyx. Replace `is_listed = false` with " +
+					"`is_public = false`.",
 			},
 			"installation_policy": schema.StringAttribute{
 				Optional: true,
@@ -231,6 +245,89 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 		},
 	}
+}
+
+// ValidateConfig rejects is_listed = false where it would conflict with the
+// access that the configuration also asks for.
+func (r *agentResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var isListed, isPublic types.Bool
+	var users, groups types.Set
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("is_listed"), &isListed)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("is_public"), &isPublic)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("users"), &users)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("groups"), &groups)...)
+	if resp.Diagnostics.HasError() || !isKnownFalse(isListed) {
+		return
+	}
+	if isPublic.Equal(types.BoolValue(true)) {
+		resp.Diagnostics.AddAttributeError(path.Root("is_listed"),
+			"is_listed = false conflicts with is_public = true",
+			"`is_listed = false` means `is_public = false`, so it cannot be used with `is_public = true`. "+
+				"Set `is_public = false` and remove `is_listed`, or remove both to make the agent public.")
+	}
+	if hasElements(users) || hasElements(groups) {
+		resp.Diagnostics.AddAttributeError(path.Root("is_listed"),
+			"is_listed = false conflicts with users and groups",
+			"Onyx removed the user and group shares of each unlisted agent, because an unlisted agent "+
+				"was hidden from those people. Writing the shares again would show the agent to them. "+
+				"Remove `is_listed` or remove `users` and `groups`. To share the agent with these users "+
+				"and groups, replace `is_listed = false` with `is_public = false`.")
+	}
+}
+
+// ModifyPlan sets the default of is_public here and not as a schema default:
+// a schema default fills an unset is_public before this point, and is_listed =
+// false needs to know that is_public was unset.
+func (r *agentResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+	var configListed, configPublic types.Bool
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("is_listed"), &configListed)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("is_public"), &configPublic)...)
+	stateListed, statePublic := types.BoolNull(), types.BoolNull()
+	if !req.State.Raw.IsNull() {
+		resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("is_listed"), &stateListed)...)
+		resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("is_public"), &statePublic)...)
+	}
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	plannedPublic := configPublic
+	if configPublic.IsNull() {
+		if configListed.IsUnknown() {
+			plannedPublic = types.BoolUnknown()
+		} else {
+			plannedPublic = types.BoolValue(!isKnownFalse(configListed))
+		}
+	}
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("is_public"), plannedPublic)...)
+
+	// Provider 0.3 stored is_listed = true for an unset attribute. Keep that
+	// value, so that the upgrade plans no change.
+	plannedListed := configListed
+	if configListed.IsNull() && stateListed.Equal(types.BoolValue(true)) {
+		plannedListed = stateListed
+	}
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("is_listed"), plannedListed)...)
+
+	if isKnownFalse(stateListed) && !configListed.IsUnknown() && !isKnownFalse(configListed) &&
+		isKnownFalse(statePublic) && plannedPublic.Equal(types.BoolValue(true)) {
+		resp.Diagnostics.AddAttributeWarning(path.Root("is_listed"),
+			"The agent becomes public",
+			"`is_listed = false` was removed from the configuration, so `is_public` falls back to its "+
+				"default of `true` and every user can use the agent. To keep the agent private, set "+
+				"`is_public = false`.")
+	}
+}
+
+func isKnownFalse(value types.Bool) bool {
+	return value.Equal(types.BoolValue(false))
+}
+
+func hasElements(value types.Set) bool {
+	return !value.IsNull() && !value.IsUnknown() && len(value.Elements()) > 0
 }
 
 func (r *agentResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {

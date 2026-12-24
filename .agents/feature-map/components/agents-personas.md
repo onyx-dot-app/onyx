@@ -178,6 +178,10 @@ and per-agent usage stats.
   `/app/customize`. A global `MANAGE_AGENTS` holder can edit every agent: the
   persona endpoints stamp `edit` and `PATCH /persona/{id}` and
   `PATCH /persona/{id}/fields` skip the user filter for them.
+- **No unlisting.** Sharing and availability replaced `is_listed`
+  (migration `6f859e35489c` made each unlisted agent private and deleted its
+  shares). The persona responses keep `is_listed`, always true and
+  deprecated, for the released CLI and Terraform provider; nothing reads it.
 - **Admins** reorder, delete and restore agents, and set the install
   setting in the agent's Share dialog
   (`web/src/lib/agents/components/ShareAgentModal.tsx`): Required, On by
