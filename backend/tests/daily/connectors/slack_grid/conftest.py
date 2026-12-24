@@ -25,6 +25,7 @@ from typing import Any
 
 import pytest
 from slack_sdk import WebClient
+from slack_sdk.http_retry.builtin_handlers import RateLimitErrorRetryHandler
 
 from onyx.access.models import ExternalAccess
 from onyx.connectors.credentials_provider import OnyxStaticCredentialsProvider
@@ -130,8 +131,19 @@ class SlackFacts:
 
     def __init__(self, token: str) -> None:
         self.client = WebClient(token=token)
+        # Every CI run shares these bots, so wait out Slack's rate limits.
+        self.client.retry_handlers.append(RateLimitErrorRetryHandler(max_retry_count=5))
+        self._channel_ids: dict[tuple[str, str, bool], str] = {}
 
     def channel_id(self, team_id: str, name: str, private: bool = False) -> str:
+        key = (team_id, name, private)
+        if key not in self._channel_ids:
+            self._list_channels(team_id, private)
+        if key not in self._channel_ids:
+            raise AssertionError(f"Workspace {team_id} has no #{name}.")
+        return self._channel_ids[key]
+
+    def _list_channels(self, team_id: str, private: bool) -> None:
         cursor: str | None = None
         while True:
             response = self.client.conversations_list(
@@ -141,11 +153,10 @@ class SlackFacts:
                 cursor=cursor,
             )
             for channel in response["channels"]:
-                if channel["name"] == name:
-                    return channel["id"]
+                self._channel_ids[(team_id, channel["name"], private)] = channel["id"]
             cursor = response.get("response_metadata", {}).get("next_cursor")
             if not cursor:
-                raise AssertionError(f"Workspace {team_id} has no #{name}.")
+                return
 
     def channel_team_ids(self, channel_id: str) -> set[str]:
         channel = self.client.conversations_info(channel=channel_id)["channel"]
@@ -164,11 +175,21 @@ class SlackFacts:
             if not cursor:
                 return emails
 
+    def member_ids(self, channel_id: str) -> set[str]:
+        member_ids: set[str] = set()
+        cursor: str | None = None
+        while True:
+            response = self.client.conversations_members(
+                channel=channel_id, limit=200, cursor=cursor
+            )
+            member_ids.update(response["members"])
+            cursor = response.get("response_metadata", {}).get("next_cursor")
+            if not cursor:
+                return member_ids
+
     def member_emails(self, channel_id: str) -> set[str]:
         emails: set[str] = set()
-        for member_id in self.client.conversations_members(channel=channel_id)[
-            "members"
-        ]:
+        for member_id in self.member_ids(channel_id):
             email = (
                 self.client.users_info(user=member_id)["user"]
                 .get("profile", {})
@@ -177,6 +198,21 @@ class SlackFacts:
             if email:
                 emails.add(email)
         return emails
+
+    def assert_bot_in(self, channel_ids: list[str]) -> None:
+        """Fails unless this token's bot is in each channel. Otherwise the
+        connector would join a public channel, or the Org Admin token would
+        add the bot to a private one, and the test would change Slack."""
+        bot_user_id = self.client.auth_test()["user_id"]
+        missing = [
+            channel_id
+            for channel_id in channel_ids
+            if bot_user_id not in self.member_ids(channel_id)
+        ]
+        assert not missing, (
+            f"The bot {bot_user_id} is not in the fixture channels {missing}. "
+            "Invite it again; see this file's docstring."
+        )
 
     def public_channel_access(
         self, channel_id: str, bot_team_ids: frozenset[str]
@@ -200,7 +236,7 @@ class SlackFacts:
         )
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope="session")
 def slack_facts(test_secrets: dict[TestSecret, str]) -> SlackFacts:
     # The org bot is deployed to both workspaces and is in every read-only
     # fixture channel.
