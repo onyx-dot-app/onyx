@@ -292,7 +292,6 @@ def apply_scenarios(
                         for chat in example.chats
                     ],
                     is_public=False,
-                    is_listed=preset != "restricted",
                     tools=[search]
                     if search and i == 1 and preset != "restricted"
                     else [],

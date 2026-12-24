@@ -110,7 +110,7 @@ and per-agent usage stats.
   `CustomizePanel`, one page for both panels) reads as a skill's page: the
   avatar, the name (renamed in place, `onTitleSave`), "by <owner>", then the
   gear, trash, Share, Enable or Disable, and "…" (Try in chat, Pin; the admin
-  page has Unlist instead and no Enable). An editor clicks the avatar to pick
+  page has no Pin and no Enable). An editor clicks the avatar to pick
   a new one (`web/src/sections/agents/AgentAvatarPicker.tsx`), which saves at
   once through its own route `PATCH /persona/{id}/avatar`.
 - **One edit mode.** Overview, Instructions, Knowledge, Tools and Settings
@@ -178,7 +178,11 @@ and per-agent usage stats.
   `/app/customize`. A global `MANAGE_AGENTS` holder can edit every agent: the
   persona endpoints stamp `edit` and `PATCH /persona/{id}` and
   `PATCH /persona/{id}/fields` skip the user filter for them.
-- **Admins** unlist, reorder, delete and restore agents, and set the install
+- **No unlisting.** Sharing and availability replaced `is_listed`
+  (migration `6f859e35489c` made each unlisted agent private and deleted its
+  shares). The persona responses keep `is_listed`, always true and
+  deprecated, for the released CLI and Terraform provider; nothing reads it.
+- **Admins** reorder, delete and restore agents, and set the install
   setting in the agent's Share dialog
   (`web/src/lib/agents/components/ShareAgentModal.tsx`): Required, On by
   default or Available for a public agent, and a setting for each shared
@@ -193,8 +197,8 @@ When it fails:
   cannot use, returns a 400 that names the problem.
 - A name that the creator already uses returns a 400 that asks for a rename.
 - An editor who is not the owner can save the form, but a change to public
-  status is dropped without an error ([[#editor-fields-dropped]]). Listed
-  status and the install setting change only through their admin routes.
+  status is dropped without an error ([[#editor-fields-dropped]]). The
+  install setting changes only through its admin route.
 - `NOT_AVAILABLE` for an agent returns a 400 that says to make the agent
   private. Disable of a Required agent returns a 400; Add or Disable of an
   agent the user cannot turn on returns a 404.
@@ -208,7 +212,7 @@ When it fails:
 
 This component owns the agent row and its join rows, the read and edit access
 filters, sharing and ownership, the install setting and each user's Add or Disable
-choice, pins, labels, display order, listed status, the default-assistant row, and the connector-folder picker that
+choice, pins, labels, display order, the default-assistant row, and the connector-folder picker that
 the agent editor uses.
 
 Neighbours own the rest:
@@ -253,13 +257,12 @@ not "agent".
 
 **Two read filters.** Listings and edit checks use
 `backend/onyx/db/persona.py:_add_user_filters`. Global `MANAGE_AGENTS` skips
-it, and so does `READ_AGENTS` for reads. Anonymous users see public, listed
+it, and so does `READ_AGENTS` for reads. Anonymous users see public
 agents. The edit mode (`get_editable=True`) admits owners, owner-group members,
 EDITOR shares, org-wide EDITOR publishing, and scoped managers inside their
-groups. The read mode admits a share at any level and public agents, but only
-when the agent is listed; owners always see their own. `get_persona_by_id` has
-its own rules and always admits built-in agents. `get_personas_by_ids` applies
-no access filter.
+groups. The read mode admits a share at any level, public agents and
+owners. `get_persona_by_id` has its own rules and always admits built-in
+agents. `get_personas_by_ids` applies no access filter.
 
 **Sharing changes reach the index.** A user file attached to an agent carries
 the agent's audience in its index ACL. Each write that changes the audience
@@ -299,11 +302,10 @@ Disable.
 2. `editor-fields-dropped` **Some fields are dropped, not rejected, for
    editors.** On update, `upsert_persona` ignores `is_public` unless the caller
    can delete the agent (`backend/onyx/db/persona.py:can_delete_persona`: owner, owner group or global
-   `MANAGE_AGENTS`). It ignores `is_listed` unless the caller has global
-   `MANAGE_AGENTS`. `PersonaUpsertRequest` has no `is_listed` and no
-   `installation_policy`, so the create and update routes never change them;
-   the admin `listed` and `installation-policy` routes do. Those routes check
-   the token's scope, which an upsert field could not. Seeding sets the
+   `MANAGE_AGENTS`). `PersonaUpsertRequest` has no `installation_policy`, so
+   the create and update routes never change it; the admin
+   `installation-policy` route does. That route checks the token's scope,
+   which an upsert field could not. Seeding sets the
    install setting through `ee/onyx/server/seeding.py:PersonaSeed`.
 3. `display-priority-reorder-only` **`display_priority` changes only through
    the reorder route.** `upsert_persona` stores it only when the stored value
@@ -463,7 +465,7 @@ Disable.
   `web/src/lib/agents/types.ts`, and `buildAgentUpsertRequest` in
   `web/src/lib/agents/svc.ts`. If search needs it, follow
   [[#persona-search-info-detached]]. If an editor must not set it, give it an
-  admin route like `is_listed` ([[#editor-fields-dropped]]).
+  admin route like `installation_policy` ([[#editor-fields-dropped]]).
 - `add-audience-write` **Add a write that changes an agent's audience.** Copy
   `mark_persona_as_deleted`: change the row, then call
   `mark_persona_user_files_for_sync` (or `_mark_files_need_persona_sync`) for
@@ -471,7 +473,6 @@ Disable.
   `git grep -n "_mark_files_need_persona_sync\|mark_persona_user_files_for_sync" backend/`.
   The chunk sync itself is in [[file-store-and-user-files]].
 - `investigate-agent-visibility` **Investigate "user X cannot see agent Y".** Check, in order: `deleted`,
-  `is_listed` (the read filter hides unlisted agents from sharees),
   `is_public`, the `persona__user` and `persona__user_group` rows, and the
   user's group membership. Then read `_add_user_filters` for the mode the
   route uses: listings use read mode, the edit form uses edit mode.

@@ -610,11 +610,6 @@
         "filterDescription": "Keine Agenten entsprechen diesen Filtern. Versuchen Sie einen anderen Filter oder eine andere Suche.",
         "noAgents": "Erstellen Sie einen Agenten, um ihn Ihrer Organisation hinzuzufügen."
       },
-      "modals": {
-        "accessNote": {
-          "description": "Dies ändert nicht, wer auf diesen Agenten zugreifen kann."
-        }
-      },
       "reorderError": {
         "message": "Die Reihenfolge der Agenten konnte nicht aktualisiert werden"
       },
@@ -625,31 +620,14 @@
         "editAgentButton": {
           "label": "Agent bearbeiten"
         },
-        "genericError": {
-          "message": "Ein Fehler ist aufgetreten"
-        },
-        "listItem": {
-          "title": "Agent listen"
-        },
         "shareItem": {
           "title": "Teilen"
-        },
-        "unlistItem": {
-          "title": "Agent nicht listen"
-        },
-        "updateSuccess": {
-          "message": "{name} erfolgreich aktualisiert."
         }
       },
       "search": {
         "placeholder": "Agenten suchen..."
       },
       "table": {
-        "access": {
-          "unlisted": {
-            "label": "Nicht gelistet"
-          }
-        },
         "createdByColumn": {
           "header": "Erstellt von"
         },
@@ -658,17 +636,6 @@
         },
         "selectReason": {
           "noEditAccess": "Sie können nur Agenten auswählen, die Sie teilen oder löschen können."
-        }
-      },
-      "unlistModal": {
-        "body": {
-          "description": "Nicht gelistete Agenten erscheinen nicht in der Liste der Agenten, bleiben aber über einen direkten Link zugänglich, sowie für Benutzer, die sie zuvor verwendet oder angeheftet haben."
-        },
-        "header": {
-          "title": "*{name}* nicht listen"
-        },
-        "submitButton": {
-          "label": "Nicht listen"
         }
       },
       "bulk": {
@@ -10770,7 +10737,6 @@
         "genericError": "Ein Fehler ist aufgetreten: {error}",
         "noResponse": "keine Antwort erhalten",
         "sharingFailed": "Agent erstellt, aber die Freigabe ist fehlgeschlagen: {error}",
-        "toggleListedFailed": "Sichtbarkeit konnte nicht umgeschaltet werden",
         "unknownDetail": "unbekannter Fehler",
         "unknownError": "Unbekannter Fehler",
         "updateFailed": "Agent konnte nicht aktualisiert werden - {detail}",
@@ -10781,22 +10747,6 @@
         "descriptionMax": "Die Beschreibung darf höchstens {max} Zeichen lang sein",
         "nameRequired": "Der Agentenname ist erforderlich.",
         "starterMax": "Der Gesprächseinstieg darf höchstens {max} Zeichen lang sein"
-      },
-      "visibility": {
-        "relist": {
-          "button": {
-            "label": "Agent wieder listen"
-          },
-          "description": "Wieder gelistete Agenten erscheinen erneut in der Agenten-Übersicht.",
-          "title": "Diesen Agenten wieder listen"
-        },
-        "unlist": {
-          "button": {
-            "label": "Agent auslisten"
-          },
-          "description": "Ausgelistete Agenten erscheinen nicht in der Agenten-Übersicht, bleiben aber zugänglich.",
-          "title": "Diesen Agenten auslisten"
-        }
       },
       "warnings": {
         "openUrl": "Websuche ohne die Möglichkeit, URLs zu öffnen, kann zu deutlich schlechteren webbasierten Ergebnissen führen."

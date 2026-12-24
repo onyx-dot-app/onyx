@@ -28,7 +28,6 @@ pytestmark = pytest.mark.skipif(
 PERMISSION = Permission.MANAGE_AGENTS.value
 
 ENDPOINTS: list[Endpoint] = [
-    ("PATCH", "/admin/persona/999999/listed", {"is_listed": True}),
     (
         "PATCH",
         "/admin/persona/999999/installation-policy",

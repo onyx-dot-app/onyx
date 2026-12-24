@@ -20,7 +20,7 @@ func (f fakeAgentLister) ListAgents(context.Context) ([]models.AgentSummary, err
 func TestResolveAgentSelection(t *testing.T) {
 	client := fakeAgentLister{
 		agents: []models.AgentSummary{
-			{ID: 5, Name: "Support Agent", IsVisible: true},
+			{ID: 5, Name: "Support Agent"},
 		},
 	}
 

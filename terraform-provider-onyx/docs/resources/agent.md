@@ -48,16 +48,13 @@ resource "onyx_agent" "support" {
   ]
 }
 
-# An agent that only its group may use, kept out of the assistant list.
+# An agent that only its group may use.
 resource "onyx_agent" "hr_private" {
   name          = "HR"
   description   = "Answers policy questions for the HR team"
   system_prompt = "You answer HR policy questions."
 
   document_set_ids = [onyx_document_set.hr_private.id]
-
-  # A hidden agent still works for anyone holding a link to it.
-  is_listed = false
 
   # Private agents need Enterprise Edition. Group and user ids come from the
   # deployment, so read them from the admin panel or pass them in.
@@ -99,8 +96,8 @@ resource "onyx_agent" "onboarding" {
 - `groups` (Set of Number) User group ids that may use the agent when it is not public. Enterprise Edition only.
 - `icon_name` (String) Name of the built-in icon shown on the agent's card.
 - `installation_policy` (String) How users with access get a public agent: `REQUIRED` (on for everyone, users cannot turn it off), `DEFAULT` (on until a user turns it off) or `AVAILABLE` (a user adds it, the Onyx default). Onyx sets this through its own endpoint, which needs organization-wide agent-management permission, so Terraform applies it as a second call after the agent is written. Left out, Terraform does not change it. Onyx versions before agent availability do not return it, so it reads as null there.
-- `is_listed` (Boolean) Whether the agent appears in the assistant list. A hidden agent still works for anyone holding a link to it. Onyx sets this through its own endpoint, so Terraform applies it as a second call after the agent is written.
-- `is_public` (Boolean) Whether every user can use the agent. When `false`, only `users` and `groups` can.
+- `is_listed` (Boolean, Deprecated) Onyx removed agent unlisting. `is_listed = false` now means `is_public = false`: Terraform writes the agent as private in the same call. It cannot be used with `is_public = true`, `users` or `groups`. `true` or unset has no effect. Terraform keeps the configured value and does not read it from Onyx. Replace `is_listed = false` with `is_public = false`.
+- `is_public` (Boolean) Whether every user can use the agent. When `false`, only `users` and `groups` can. Defaults to `true`, or to `false` when `is_listed = false`.
 - `label_ids` (Set of Number) Ids of the labels the agent is filed under. Manage labels with `onyx_agent_label`.
 - `replace_base_system_prompt` (Boolean) Use `system_prompt` on its own instead of adding it to Onyx's base prompt. Replacing the base prompt drops the instructions that make citations and search work, so leave it off unless the agent needs full control.
 - `search_start_date` (String) Ignore documents older than this date, as `YYYY-MM-DD` or a full timestamp.

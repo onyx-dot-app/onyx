@@ -97,7 +97,7 @@ def test_status_drops_deleted_or_moved_examples(
     chat = db.get_one(ChatSession, scenarios.scenario_chat_ids(db, owner)[0])
     chat.project_id = None
     agent = db.get_one(Persona, int(ids["agents"][0]))
-    assert not agent.is_listed
+    assert not agent.is_public
     agent.deleted = True
     db.flush()
     assert chat.id not in scenarios.scenario_chat_ids(db, owner)

@@ -610,11 +610,6 @@
         "filterDescription": "이 필터와 일치하는 에이전트가 없습니다. 다른 필터나 검색을 사용해 보세요.",
         "noAgents": "에이전트를 만들어 조직에 추가하세요."
       },
-      "modals": {
-        "accessNote": {
-          "description": "이 설정은 이 에이전트에 접근할 수 있는 사용자를 변경하지 않습니다."
-        }
-      },
       "reorderError": {
         "message": "에이전트 순서를 업데이트하지 못했습니다"
       },
@@ -625,31 +620,14 @@
         "editAgentButton": {
           "label": "에이전트 편집"
         },
-        "genericError": {
-          "message": "오류가 발생했습니다"
-        },
-        "listItem": {
-          "title": "에이전트 목록에 표시"
-        },
         "shareItem": {
           "title": "공유"
-        },
-        "unlistItem": {
-          "title": "에이전트 목록에서 숨기기"
-        },
-        "updateSuccess": {
-          "message": "{name}을(를) 업데이트했습니다."
         }
       },
       "search": {
         "placeholder": "에이전트 검색..."
       },
       "table": {
-        "access": {
-          "unlisted": {
-            "label": "목록에서 숨김"
-          }
-        },
         "createdByColumn": {
           "header": "만든 사람"
         },
@@ -658,17 +636,6 @@
         },
         "selectReason": {
           "noEditAccess": "공유하거나 삭제할 수 있는 에이전트만 선택할 수 있습니다."
-        }
-      },
-      "unlistModal": {
-        "body": {
-          "description": "목록에서 숨긴 에이전트는 에이전트 탐색 목록에 표시되지 않습니다. 하지만 직접 링크로는 계속 접근할 수 있으며, 이전에 사용했거나 고정한 사용자도 계속 사용할 수 있습니다."
-        },
-        "header": {
-          "title": "*{name}* 목록에서 숨기기"
-        },
-        "submitButton": {
-          "label": "목록에서 숨기기"
         }
       },
       "bulk": {
@@ -10770,7 +10737,6 @@
         "genericError": "오류가 발생했습니다: {error}",
         "noResponse": "응답을 받지 못했습니다",
         "sharingFailed": "에이전트가 생성되었지만 공유에 실패했습니다: {error}",
-        "toggleListedFailed": "표시 여부를 전환하지 못했습니다",
         "unknownDetail": "알 수 없는 오류",
         "unknownError": "알 수 없는 오류",
         "updateFailed": "에이전트를 업데이트하지 못했습니다 - {detail}",
@@ -10781,22 +10747,6 @@
         "descriptionMax": "설명은 {max}자 이하여야 합니다",
         "nameRequired": "에이전트 이름은 필수입니다.",
         "starterMax": "대화 시작 문구는 {max}자 이하여야 합니다"
-      },
-      "visibility": {
-        "relist": {
-          "button": {
-            "label": "다시 목록에 추가"
-          },
-          "description": "다시 목록에 추가된 에이전트는 에이전트 탐색 목록에 다시 표시됩니다.",
-          "title": "이 에이전트 다시 목록에 추가"
-        },
-        "unlist": {
-          "button": {
-            "label": "목록에서 제외"
-          },
-          "description": "목록에서 제외된 에이전트는 에이전트 탐색 목록에 표시되지 않지만 계속 액세스할 수 있습니다.",
-          "title": "이 에이전트 목록에서 제외"
-        }
       },
       "warnings": {
         "openUrl": "URL을 열 수 없는 웹 검색은 웹 기반 결과가 크게 나빠질 수 있습니다."

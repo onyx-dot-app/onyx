@@ -230,10 +230,6 @@ export default function AdminAgentsTable({
         font="main-ui-body"
         title={audienceLabel(agent)}
         titleMaxLines={1}
-        descriptionMaxLines={1}
-        description={
-          agent.is_listed ? undefined : t("table.access.unlisted.label")
-        }
       />
     );
   }

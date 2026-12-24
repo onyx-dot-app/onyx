@@ -145,12 +145,12 @@ def test_share_update_denied_for_viewer(db_session: Session) -> None:
 def test_share_update_allowed_for_editor_and_preserves_flags(
     db_session: Session,
 ) -> None:
-    """Editors can manage sharing; doing so must not touch installation_policy or
-    is_listed (ENG-4179)."""
+    """Editors can manage sharing; doing so must not touch installation_policy
+    (ENG-4179)."""
     owner = create_test_user(db_session, "owner")
     editor = create_test_user(db_session, "editor")
     new_viewer = create_test_user(db_session, "newviewer")
-    persona = create_test_persona(db_session, owner, is_listed=False)
+    persona = create_test_persona(db_session, owner)
     persona.installation_policy = PluginInstallationPolicy.REQUIRED
     db_session.commit()
     share_persona_with_user(db_session, persona, editor, PersonaSharePermission.EDITOR)
@@ -167,7 +167,6 @@ def test_share_update_allowed_for_editor_and_preserves_flags(
     )
     db_session.refresh(persona)
     assert persona.installation_policy == PluginInstallationPolicy.REQUIRED
-    assert not persona.is_listed
     assert any(share.user_id == new_viewer.id for share in persona.user_shares)
 
 

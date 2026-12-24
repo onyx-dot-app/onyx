@@ -610,11 +610,6 @@
         "filterDescription": "没有与这些筛选条件匹配的智能体。请尝试其他筛选条件或搜索。",
         "noAgents": "创建一个智能体以将其添加到你的组织。"
       },
-      "modals": {
-        "accessNote": {
-          "description": "此操作不会改变谁可以访问该智能体。"
-        }
-      },
       "reorderError": {
         "message": "更新智能体排序失败"
       },
@@ -625,31 +620,14 @@
         "editAgentButton": {
           "label": "编辑智能体"
         },
-        "genericError": {
-          "message": "发生错误"
-        },
-        "listItem": {
-          "title": "列出智能体"
-        },
         "shareItem": {
           "title": "共享"
-        },
-        "unlistItem": {
-          "title": "取消列出智能体"
-        },
-        "updateSuccess": {
-          "message": "{name} 更新成功。"
         }
       },
       "search": {
         "placeholder": "搜索智能体..."
       },
       "table": {
-        "access": {
-          "unlisted": {
-            "label": "未列出"
-          }
-        },
         "createdByColumn": {
           "header": "创建者"
         },
@@ -658,17 +636,6 @@
         },
         "selectReason": {
           "noEditAccess": "你只能选择可以共享或删除的智能体。"
-        }
-      },
-      "unlistModal": {
-        "body": {
-          "description": "取消列出的智能体不会显示在探索智能体列表中，但仍可通过直接链接访问；之前使用过或固定过它的用户也仍可访问。"
-        },
-        "header": {
-          "title": "取消列出 *{name}*"
-        },
-        "submitButton": {
-          "label": "取消列出"
         }
       },
       "bulk": {
@@ -10770,7 +10737,6 @@
         "genericError": "发生错误：{error}",
         "noResponse": "未收到响应",
         "sharingFailed": "智能体已创建，但共享失败：{error}",
-        "toggleListedFailed": "切换可见性失败",
         "unknownDetail": "未知错误",
         "unknownError": "未知错误",
         "updateFailed": "更新智能体失败 - {detail}",
@@ -10781,22 +10747,6 @@
         "descriptionMax": "描述不得超过 {max} 个字符",
         "nameRequired": "智能体名称为必填项。",
         "starterMax": "对话开场白不得超过 {max} 个字符"
-      },
-      "visibility": {
-        "relist": {
-          "button": {
-            "label": "重新展示"
-          },
-          "description": "重新展示的智能体会再次出现在探索智能体列表中。",
-          "title": "重新展示此智能体"
-        },
-        "unlist": {
-          "button": {
-            "label": "取消展示"
-          },
-          "description": "取消展示的智能体不会出现在探索智能体列表中，但仍可访问。",
-          "title": "取消展示此智能体"
-        }
       },
       "warnings": {
         "openUrl": "没有打开 URL 能力的网络搜索可能会导致网络结果明显变差。"

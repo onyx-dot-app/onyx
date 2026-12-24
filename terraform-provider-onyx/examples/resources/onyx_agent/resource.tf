@@ -27,16 +27,13 @@ resource "onyx_agent" "support" {
   ]
 }
 
-# An agent that only its group may use, kept out of the assistant list.
+# An agent that only its group may use.
 resource "onyx_agent" "hr_private" {
   name          = "HR"
   description   = "Answers policy questions for the HR team"
   system_prompt = "You answer HR policy questions."
 
   document_set_ids = [onyx_document_set.hr_private.id]
-
-  # A hidden agent still works for anyone holding a link to it.
-  is_listed = false
 
   # Private agents need Enterprise Edition. Group and user ids come from the
   # deployment, so read them from the admin panel or pass them in.

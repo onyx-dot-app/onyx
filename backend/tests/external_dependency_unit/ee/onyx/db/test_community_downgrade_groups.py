@@ -118,7 +118,6 @@ def _make_private_persona(db_session: Session, owner: User) -> Persona:
         task_prompt="",
         datetime_aware=True,
         builtin_persona=False,
-        is_listed=True,
     )
     db_session.add(persona)
     db_session.flush()

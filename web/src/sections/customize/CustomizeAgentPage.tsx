@@ -62,7 +62,6 @@ import AgentEditor, {
   type AgentDraft,
 } from "@/sections/agents/editor/AgentEditor";
 import { useBuiltInTools } from "@/sections/agents/editor/agentForm";
-import { useAdminAgentMenu } from "@/sections/agents/useAdminAgentMenu";
 import CustomizePanel, {
   type DetailHeader,
   type DetailTab,
@@ -179,10 +178,6 @@ function AgentPanel({
   const actions = useAgentActions(agent, placement);
   const admin = from === "admin";
   const listPath = customizeListPath("agents", from);
-  const adminMenu = useAdminAgentMenu({
-    onOpen: () => undefined,
-    onDelete: () => setDeleting(true),
-  });
   const [deleting, setDeleting] = useState(false);
   const [dirty, setDirty] = useState(false);
   const canEdit = can(agent, "edit");
@@ -317,12 +312,7 @@ function AgentPanel({
       editable(
         "settings",
         tabCopy("settings"),
-        <SettingsView
-          agent={agent}
-          onChanged={async () => {
-            await refresh();
-          }}
-        />,
+        <SettingsView agent={agent} />,
         <SettingsFields agent={agent} />
       ),
       ...(showActivity
@@ -372,9 +362,7 @@ function AgentPanel({
     tryInChat: { onClick: actions.startChat },
     overflow: {
       label: catalogCopy("state.menuLabel", { name: agent.name }),
-      items: (admin ? [adminMenu.visibility(agent)] : [actions.pin]).filter(
-        (item) => item !== null
-      ),
+      items: [admin ? null : actions.pin].filter((item) => item !== null),
     },
   };
 
@@ -461,7 +449,6 @@ function AgentPanel({
           </ConfirmationModalLayout>
         )}
         {actions.modal}
-        {admin && adminMenu.modals}
       </CustomizePanel>
     );
   }

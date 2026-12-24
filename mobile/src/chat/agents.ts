@@ -28,7 +28,6 @@ export interface MinimalAgent {
   uploaded_image_id: string | null;
   icon_name: string | null;
   is_public: boolean;
-  is_listed: boolean;
   /** The organization's setting from `/persona`. `withUserPolicies` replaces
    * it with the signed-in user's own setting. */
   installation_policy: AgentInstallationPolicy;

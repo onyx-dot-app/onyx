@@ -5292,8 +5292,6 @@ class Persona(Base):
         default=PluginInstallationPolicy.AVAILABLE,
         server_default=PluginInstallationPolicy.AVAILABLE.value,
     )
-    # controls whether the persona is listed in user-facing agent lists
-    is_listed: Mapped[bool] = mapped_column(Boolean, default=True)
     # controls the ordering of personas in the UI
     # higher priority personas are displayed first, ties are resolved by the ID,
     # where lower value IDs (e.g. created earlier) are displayed first

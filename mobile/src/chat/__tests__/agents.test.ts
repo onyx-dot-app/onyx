@@ -21,7 +21,6 @@ function agent(
     uploaded_image_id: null,
     icon_name: null,
     is_public: true,
-    is_listed: true,
     installation_policy: "AVAILABLE",
     builtin_persona: false,
     display_priority: null,

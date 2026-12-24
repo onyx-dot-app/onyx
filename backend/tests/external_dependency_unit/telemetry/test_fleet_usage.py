@@ -92,12 +92,12 @@ def _rows() -> str:
 INSERT INTO "user" (id, email, hashed_password, is_active, is_superuser, is_verified,
   account_type)
 VALUES {users};
-INSERT INTO persona (id, name, description, deleted, is_listed, is_public, builtin_persona)
+INSERT INTO persona (id, name, description, deleted, is_public, builtin_persona)
 VALUES
-  (0, 'PRIVATE default', '', false, true, true, true),
-  (5, 'PRIVATE sales agent', '', false, true, true, false),
-  (6, 'PRIVATE deleted agent', '', true, true, true, false),
-  (7, 'PRIVATE other builtin', '', false, true, true, true);
+  (0, 'PRIVATE default', '', false, true, true),
+  (5, 'PRIVATE sales agent', '', false, true, false),
+  (6, 'PRIVATE deleted agent', '', true, true, false),
+  (7, 'PRIVATE other builtin', '', false, true, true);
 INSERT INTO chat_session (id, user_id, persona_id, deleted, shared_status, onyxbot_flow)
 VALUES
   ('{_S1}', '{_U1}', 0, false, 'PRIVATE', false),

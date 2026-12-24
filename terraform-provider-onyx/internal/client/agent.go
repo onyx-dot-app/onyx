@@ -83,7 +83,6 @@ type Agent struct {
 	SystemPrompt                *string               `json:"system_prompt"`
 	TaskPrompt                  *string               `json:"task_prompt"`
 	IsPublic                    bool                  `json:"is_public"`
-	IsListed                    bool                  `json:"is_listed"`
 	InstallationPolicy          string                `json:"installation_policy"`
 	BuiltinAgent                bool                  `json:"builtin_persona"`
 	DatetimeAware               bool                  `json:"datetime_aware"`
@@ -179,14 +178,14 @@ func (c *Client) LookupAgent(ctx context.Context, id int64) (*Agent, bool, error
 	if IsNotFound(err) {
 		return nil, false, nil
 	}
-	listed, listErr := c.agentIsListed(ctx, id)
-	if listErr == nil && !listed {
+	found, listErr := c.agentInAdminList(ctx, id)
+	if listErr == nil && !found {
 		return nil, false, nil
 	}
 	return nil, false, err
 }
 
-func (c *Client) agentIsListed(ctx context.Context, id int64) (bool, error) {
+func (c *Client) agentInAdminList(ctx context.Context, id int64) (bool, error) {
 	var agents []Agent
 	if err := c.doJSON(ctx, http.MethodGet, "/admin/persona", nil, &agents); err != nil {
 		return false, err
@@ -215,18 +214,6 @@ func (c *Client) UpdateAgent(ctx context.Context, id int64, req AgentWrite) (*Ag
 // revives this one rather than making a new one.
 func (c *Client) DeleteAgent(ctx context.Context, id int64) error {
 	return c.doJSON(ctx, http.MethodDelete, fmt.Sprintf("/persona/%d", id), nil, nil)
-}
-
-type isListedRequest struct {
-	IsListed bool `json:"is_listed"`
-}
-
-// SetAgentListed shows or hides an agent in the assistant list. This is its
-// own endpoint: neither create nor update carries the flag, and a new agent is
-// always listed.
-func (c *Client) SetAgentListed(ctx context.Context, id int64, isListed bool) error {
-	path := fmt.Sprintf("/admin/persona/%d/listed", id)
-	return c.doJSON(ctx, http.MethodPatch, path, isListedRequest{IsListed: isListed}, nil)
 }
 
 type installationPolicyRequest struct {

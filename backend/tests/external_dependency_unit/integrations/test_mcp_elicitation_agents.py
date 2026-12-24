@@ -1025,7 +1025,6 @@ def test_a_background_agents_form_checks_its_own_agent_after_another_answers(
             document_sets=[],
             user_id=chat.user.id,
             groups=[],
-            is_listed=True,
             is_public=True,
             display_priority=None,
             starter_messages=None,
