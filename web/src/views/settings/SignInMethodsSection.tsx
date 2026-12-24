@@ -84,6 +84,11 @@ export default function SignInMethodsSection() {
     }
   }
 
+  function openRemoveModal(method: SignInMethodSnapshot) {
+    setToRemove(method);
+    removeModal.toggle(true);
+  }
+
   async function handleRemove(method: SignInMethodSnapshot) {
     setIsRemoving(true);
     try {
@@ -164,8 +169,10 @@ export default function SignInMethodsSection() {
               {methods.map((method) => (
                 <AttachmentItemButton
                   key={method.id}
-                  presentational
                   prominence="secondary"
+                  disabled={method.remove_blocked_by != null}
+                  tooltip={removeBlockedTooltip(method)}
+                  onClick={() => openRemoveModal(method)}
                   icon={methodIcon(method)}
                   title={methodName(method)}
                   description={t("row.added", {
@@ -205,10 +212,7 @@ export default function SignInMethodsSection() {
                         aria-label={t("remove.ariaLabel", {
                           name: methodName(method),
                         })}
-                        onClick={() => {
-                          setToRemove(method);
-                          removeModal.toggle(true);
-                        }}
+                        onClick={() => openRemoveModal(method)}
                       />
                     </Section>
                   }
