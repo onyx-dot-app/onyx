@@ -160,7 +160,7 @@ export default function SignInMethodsSection() {
         <Card border="solid" padding={1} rounding={4}>
           {methods.length === 0 ? (
             <Section flexDirection="row" justifyContent="between" padding={3}>
-              <Text as="p" font="main-ui-body" color="text-03">
+              <Text as="p" font="secondary-body" color="text-03">
                 {isLoading
                   ? t("loading")
                   : error

@@ -71,11 +71,11 @@ export default function OAuthProviderConnections() {
               {t("connections.loadFailed")}
             </Text>
           ) : isLoading ? (
-            <Text as="p" font="main-ui-body" color="text-03" role="status">
+            <Text as="p" font="secondary-body" color="text-03" role="status">
               {t("connections.loading")}
             </Text>
           ) : !data?.length ? (
-            <Text as="p" font="main-ui-body" color="text-03">
+            <Text as="p" font="secondary-body" color="text-03">
               {t("connections.empty")}
             </Text>
           ) : (
