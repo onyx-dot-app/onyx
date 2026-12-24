@@ -32,10 +32,11 @@ BREAKING CHANGES:
   out, it keeps the stored value, and it reads as null on an Onyx version that has no agent
   availability.
 * resource/onyx_agent: `is_listed` is removed, because Onyx removed agent unlisting. Onyx made
-  each unlisted agent private to its owners. In each block that set `is_listed = false`,
-  replace it with `is_public = false`: `is_public` defaults to `true`, so a block that only
-  drops `is_listed` makes the agent public on the next apply. To share the agent, add
-  `users` and `groups`.
+  each unlisted agent private to its owners and removed its `users` and `groups` shares. In
+  each block that set `is_listed = false`, replace it with `is_public = false`, and remove
+  `users` and `groups` from the block. `is_public` defaults to `true`, and the next apply
+  writes the block's `users` and `groups` again, which would give those people access that
+  they did not have before.
 
 FEATURES:
 
