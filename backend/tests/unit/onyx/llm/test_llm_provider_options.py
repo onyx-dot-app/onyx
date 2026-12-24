@@ -7,13 +7,16 @@ from onyx.llm.well_known_providers.auto_update_models import (
     LLMRecommendations,
 )
 from onyx.llm.well_known_providers.constants import (
+    OLLAMA_PROVIDER_NAME,
     OPENAI_PROVIDER_NAME,
     VERTEXAI_PROVIDER_NAME,
 )
 from onyx.llm.well_known_providers.llm_provider_options import (
     model_configurations_for_provider,
+    starter_display_name,
 )
 from onyx.llm.well_known_providers.models import SimpleKnownModel
+from onyx.server.manage.llm.utils import generate_ollama_display_name
 
 
 def test_get_visible_models_dedupes_default_and_prefers_display_name() -> None:
@@ -188,3 +191,45 @@ def test_model_configurations_non_vertex_preserve_provider_order(
         "model-a",
         "model-c",
     ]
+
+
+@pytest.mark.parametrize(
+    "model_name",
+    [
+        "llama3:8b-instruct-q4_K_M",
+        "llama3:8b-instruct-q8_0",
+        "gemma4:e4b",
+        "gemma4:e2b",
+        "qwen3-vl:235b-instruct-cloud",
+        "glm-4.6:cloud",
+        "mistral:latest",
+    ],
+)
+def test_ollama_starter_name_matches_fetched_model_name(model_name: str) -> None:
+    """Models without a saved name must retain the same tag information."""
+    recommendations = LLMRecommendations(
+        version="test", updated_at=datetime.now(timezone.utc), providers={}
+    )
+    assert starter_display_name(
+        OLLAMA_PROVIDER_NAME, model_name, recommendations
+    ) == generate_ollama_display_name(model_name)
+
+
+def test_curated_ollama_starter_name_still_wins() -> None:
+    model_name = "llama3:8b-instruct-q4_K_M"
+    recommendations = LLMRecommendations(
+        version="test",
+        updated_at=datetime.now(timezone.utc),
+        providers={
+            OLLAMA_PROVIDER_NAME: LLMProviderRecommendation(
+                default_model=SimpleKnownModel(
+                    name=model_name, display_name="Curated model name"
+                ),
+                additional_visible_models=[],
+            )
+        },
+    )
+    assert (
+        starter_display_name(OLLAMA_PROVIDER_NAME, model_name, recommendations)
+        == "Curated model name"
+    )
