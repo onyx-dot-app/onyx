@@ -6,6 +6,8 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from onyx.connectors.models import SlimDocument
 from onyx.connectors.web.config import WEB_CONNECTOR_VALID_SETTINGS
@@ -265,3 +267,158 @@ def test_403_applies_5s_wait(
         pass
 
     page.wait_for_timeout.assert_called_with(5000)
+
+
+def _crawl_with_page2(
+    page2_responses: list[int | Exception], redirect_to: str | None = None
+) -> set[str]:
+    """Slim-crawl a root page that links to /page2 and /page3. Each visit to
+    /page2 takes the next status or error; the last one repeats. With
+    ``redirect_to``, /page2 redirects there and the target takes them."""
+    responses = list(page2_responses)
+    html = {BASE_URL + "/": RECURSIVE_ROOT_HTML}
+    context = MagicMock()
+
+    def _new_page() -> MagicMock:
+        page = MagicMock()
+
+        def _goto(url: str, **_kwargs: Any) -> MagicMock:
+            page.url = url
+            outcome: int | Exception = 200
+            if url == BASE_URL + "/page2":
+                outcome = responses.pop(0) if len(responses) > 1 else responses[0]
+                page.url = redirect_to or url
+            if isinstance(outcome, Exception):
+                raise outcome
+            response = MagicMock()
+            response.status = outcome
+            response.header_value.return_value = None
+            return response
+
+        page.goto.side_effect = _goto
+        page.evaluate.side_effect = lambda *_args: html.get(page.url, PAGE2_HTML)
+        return page
+
+    context.new_page.side_effect = _new_page
+    with (
+        patch("onyx.connectors.web.connector.time"),
+        patch("onyx.connectors.web.connector.check_internet_connection"),
+        patch("onyx.connectors.web.connector.ssrf_safe_get") as mock_fetch,
+        patch(
+            "onyx.connectors.web.connector.start_playwright",
+            return_value=(_make_playwright_mock(), context),
+        ),
+    ):
+        mock_fetch.return_value.__enter__.return_value.headers = {
+            "content-type": "text/html"
+        }
+        connector = WebConnector(
+            base_url=BASE_URL + "/",
+            web_connector_type=WEB_CONNECTOR_VALID_SETTINGS.RECURSIVE.value,
+        )
+        return {
+            doc.id
+            for batch in connector.retrieve_all_slim_docs()
+            for doc in batch
+            if isinstance(doc, SlimDocument)
+        }
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        408,
+        429,
+        500,
+        503,
+        PlaywrightTimeoutError("Timeout 30000ms exceeded"),
+        PlaywrightError("net::ERR_CONNECTION_RESET"),
+    ],
+)
+def test_slim_raises_when_a_page_fails_temporarily(failure: int | Exception) -> None:
+    """A listing without the page would make pruning delete it."""
+    with pytest.raises(RuntimeError, match="crawl is incomplete"):
+        _crawl_with_page2([failure])
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        403,
+        404,
+        410,
+        PlaywrightError("net::ERR_TOO_MANY_REDIRECTS"),
+        PlaywrightError("net::ERR_BLOCKED_BY_CLIENT"),
+    ],
+)
+def test_slim_omits_a_page_that_is_gone(failure: int | Exception) -> None:
+    assert _crawl_with_page2([failure]) == {BASE_URL + "/", BASE_URL + "/page3"}
+
+
+def test_slim_lists_a_page_that_recovers_on_retry() -> None:
+    assert _crawl_with_page2([503, 200]) == {
+        BASE_URL + "/",
+        BASE_URL + "/page2",
+        BASE_URL + "/page3",
+    }
+
+
+def test_slim_raises_when_a_redirect_target_fails_temporarily() -> None:
+    with pytest.raises(RuntimeError, match="crawl is incomplete"):
+        _crawl_with_page2([503], redirect_to=BASE_URL + "/current")
+
+
+def test_slim_lists_a_redirect_target_that_recovers_on_retry() -> None:
+    assert _crawl_with_page2([503, 200], redirect_to=BASE_URL + "/current") == {
+        BASE_URL + "/",
+        BASE_URL + "/current",
+        BASE_URL + "/page3",
+    }
+
+
+def test_slim_raises_when_the_guard_cannot_resolve_a_page() -> None:
+    """The browser reports it as it reports a blocked page."""
+    pages: list[MagicMock] = []
+
+    def _guard(page: MagicMock, **kwargs: Any) -> None:
+        page.on_unresolved_host = kwargs["on_unresolved_host"]
+
+    def _new_page() -> MagicMock:
+        page = MagicMock()
+
+        def _goto(url: str, **_kwargs: Any) -> MagicMock:
+            page.url = url
+            if url == BASE_URL + "/page2":
+                page.on_unresolved_host(url)
+                raise PlaywrightError("net::ERR_BLOCKED_BY_CLIENT")
+            response = MagicMock()
+            response.status = 200
+            response.header_value.return_value = None
+            return response
+
+        page.goto.side_effect = _goto
+        page.evaluate.side_effect = lambda *_args: RECURSIVE_ROOT_HTML
+        pages.append(page)
+        return page
+
+    context = MagicMock()
+    context.new_page.side_effect = _new_page
+    with (
+        patch("onyx.connectors.web.connector.time"),
+        patch("onyx.connectors.web.connector.check_internet_connection"),
+        patch("onyx.connectors.web.connector.install_ssrf_guard", _guard),
+        patch("onyx.connectors.web.connector.ssrf_safe_get") as mock_fetch,
+        patch(
+            "onyx.connectors.web.connector.start_playwright",
+            return_value=(_make_playwright_mock(), context),
+        ),
+    ):
+        mock_fetch.return_value.__enter__.return_value.headers = {
+            "content-type": "text/html"
+        }
+        connector = WebConnector(
+            base_url=BASE_URL + "/",
+            web_connector_type=WEB_CONNECTOR_VALID_SETTINGS.RECURSIVE.value,
+        )
+        with pytest.raises(RuntimeError, match="crawl is incomplete"):
+            list(connector.retrieve_all_slim_docs())
