@@ -1,0 +1,135 @@
+---
+title: "Personalization and Settings"
+description: "Configure your profile, appearance, theme colors, fonts, chat defaults, and usage"
+icon: "sliders"
+---
+
+import EnterpriseEditionInfo from "/snippets/enterprise-edition-info.mdx";
+
+Open **Settings** from your user menu at the bottom of the sidebar. Settings has five tabs: **Account**, **Appearance**, **Chat Preferences**, **Usage**, and **3rd Party Access**.
+
+## Account
+
+Open **Settings → Account** to manage your profile, password, and chat history.
+
+### Profile
+
+Changes to text fields save automatically when you leave the field or press **Enter**.
+
+| Field | What it does |
+| --- | --- |
+| **Profile Photo** | Upload a PNG, JPEG, or WebP image up to 10 MB. Drag or zoom in the **Crop photo** modal, then select **Save**. Select your avatar again to **Replace photo** or **Remove**. Not available to anonymous users. |
+| **Full Name** | Displayed as your name across the app. |
+| **Nickname** | The name Onyx uses when it addresses you in chat. |
+| **Role** | Choose a role so Onyx tailors responses to your work. Select **Other** to enter a custom role in **Your Work**. |
+
+### Password, organization, and Danger Zone
+
+- **Password**: Select **Change Password** when your account uses a password. Updating your password signs out your other sessions and revokes your personal access tokens.
+- **Organization**: Shows **Your Role** in the workspace (**Basic User**, **Group Manager**, or **Admin**).
+- **Danger Zone**: Select **Delete All Chats** to permanently delete all your chat sessions and history. This action cannot be undone.
+
+## Appearance
+
+Open **Settings → Appearance** to customize how Onyx looks and behaves on your device.
+
+<img
+  className="rounded-image"
+  src="/assets/overview/getting_started/appearance_theme.webp"
+  alt="The Appearance tab of Settings with the General and Fonts sections"
+/>
+
+### General
+
+| Setting | Options and behavior |
+| --- | --- |
+| **Theme** | **System**, **Light**, or **Dark**. |
+| **Display Language** | Choose your UI language, or follow the workspace default. |
+| **Chat Background** | **None**, **Clouds**, **Hills**, **Plant**, **Mountains**, or **Night**. |
+| **Transcript Width** | **Standard** or **Wide**. Desktop only. Saved per browser and widens open chat messages and the input bar. |
+| **Chat Auto-scroll** | Scroll to new content automatically while Onyx streams a response. |
+| **Smooth Streaming** | Animate streamed responses character by character. Turn off to render chunks as they arrive. |
+
+### Colors
+
+<EnterpriseEditionInfo />
+
+On Enterprise workspaces where an admin turned on **Personal Theme Colors**, **Settings → Appearance → Colors** lets you override the workspace theme for your own account. Changes preview immediately and save automatically.
+
+- **Base Color**: Hex color for the page background. Onyx derives surfaces, borders, and text shades from it for both light and dark mode.
+- **Accent Color**: Hex color for buttons, links, selected items, and the logo. Onyx adjusts lightness where needed to keep text readable.
+- **Contrast**: Slider from 0 to 100 controlling how far text sits from the background. Even the lowest setting keeps text readable.
+- **Reset**: Clears all personal overrides and returns to the workspace theme.
+
+Any field you leave empty inherits the workspace color set by your admin in **Admin Panel → Appearance & Theming**. See [White Labeling](/admins/advanced_configs/white_labeling#theme).
+
+### Fonts
+
+- **Interface Font**: **Default**, **OpenDyslexic**, **Atkinson Hyperlegible Next**, or **System**. Applies to text across the app.
+- **Response Font**: **Default**, **Match interface**, or **Serif (IBM Plex Serif)**. Applies inside chat responses.
+
+### Accessibility
+
+| Setting | Options and behavior |
+| --- | --- |
+| **Motion** | **System** (follow your OS setting) or **Reduced** (reduce animations across the app). |
+| **Notifications** | **Auto-dismiss** or **Stay on screen** until you close them. |
+| **Dynamic Conversations** | Load and unload messages as you scroll long chats. Turn off to keep every message loaded so screen readers can reach all messages. |
+
+## Chat Preferences
+
+Open **Settings → Chat Preferences** to set default instructions, model parameters, memory controls, interaction behavior, and voice options.
+
+### Instructions
+
+Enter up to 500 characters in **Instructions** to tell Onyx how to format responses or what tone to use across all your chats. Instructions save when you leave the text box.
+
+### Model preferences
+
+| Setting | Behavior |
+| --- | --- |
+| **Default Model** | Starting model for new chats. Leave unset to use the workspace default. |
+| **Default Temperature** | Starting temperature from `0.0` to `2.0` (step `0.1`). Shown when temperature overrides are enabled. |
+| **Default Reasoning Level** | Starting reasoning level for models that support it. Shown when reasoning overrides are enabled. |
+
+Admin limits on a model always apply. You can still override these defaults for any single chat in the model selector.
+
+### Memory
+
+Control whether Onyx searches past chats or stores personal facts across sessions:
+
+- **Search Past Chats**: Allow Onyx to search your earlier non-incognito chats when you ask about them.
+- **Reference Stored Memories**: Allow Onyx to read your saved memory files in new chats.
+- **Update Memories**: Allow Onyx to save and update facts as you chat.
+- **View All**: Open your memory files (`MEMORY.md` and topic files) to inspect saved facts, view source chats, or type a change in the input box below the window.
+
+If your admin turns off workspace memory in **Admin Panel → Chat Preferences**, **Reference Stored Memories** and **Update Memories** do not appear. See [Memory](/overview/core_features/memory).
+
+### Interactions
+
+| Setting | Options and behavior |
+| --- | --- |
+| **Send Behavior While Working** | Choose what **Enter** and the send button do while Onyx is responding: **After the current step** (default) or **Interrupt current work**. **Ctrl+Enter** (**Cmd+Enter** on macOS) always queues a follow-up. |
+| **Collapse Large Pastes** | Collapse pasted text longer than 3 lines or 200 characters into a compact tile (on by default). Select the tile to view or edit the full text. |
+| **Default App Mode** | Choose **Chat** or **Search** for new sessions. Requires the Enterprise plan or Onyx Cloud, with Search mode enabled. |
+| **Default Browser** | Choose **Sandbox Browser** or **Your Chrome** for new chats. Shown when your admin enables Chrome browser support. Each chat keeps its own switch, and side-panel chats use your Chrome when connected. |
+
+### Voice
+
+Configure **Auto-Send on Pause**, **Auto-Playback**, and **Playback Speed** (`0.5x` to `2.0x`). See [Voice Mode](/overview/core_features/voice_mode).
+
+## Usage
+
+Open **Settings → Usage** to track your model consumption and limits:
+
+- **Usage This Period**: Select a date range (default: last 30 days) to view total spend and per-model breakdowns of input tokens, output tokens, cache reads, and cache writes.
+- **Budget**: Shows your remaining allowance, spending limit, and reset date when your admin has configured a budget for your account.
+- **Model Prices**: Expand any provider to view USD per 1M tokens (input, output, and cache) for every model available to you.
+
+## 3rd Party Access
+
+Open **Settings → 3rd Party Access** to manage external access tied to your account:
+
+- **Access Tokens**: Create and revoke personal access tokens when your workspace and role permit it.
+- **LLM Gateway**: Copy your **Gateway URL** and browse available model IDs to connect compatible OpenAI or Anthropic clients. See [LLM Gateway](/developers/guides/llm_gateway).
+- **Connectors**: Connect or disconnect personal OAuth accounts for federated connectors.
