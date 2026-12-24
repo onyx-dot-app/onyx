@@ -313,12 +313,12 @@ def read_text_file(
     # Locate the first UTF-16/32 line after decoding, not after a raw-byte
     # newline, which could be inside a code unit.
     if wide_stream and not ignore_onyx_metadata:
-        end = file_content_raw.find("\n") + 1
-        first_line = file_content_raw[:end] if end else file_content_raw
-        potential_meta = _extract_onyx_metadata(first_line)
+        line_ending = re.search(r"\r\n?|\n", file_content_raw)
+        end = line_ending.end() if line_ending else len(file_content_raw)
+        potential_meta = _extract_onyx_metadata(file_content_raw[:end])
         if potential_meta is not None:
             metadata = potential_meta
-            file_content_raw = file_content_raw[end:] if end else ""
+            file_content_raw = file_content_raw[end:]
 
     return file_content_raw, metadata
 

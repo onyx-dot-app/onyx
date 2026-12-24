@@ -204,3 +204,80 @@ def test_read_text_decodes_explicit_wide_codec_aliases(encoding: str) -> None:
     assert read_text_file(
         BytesIO(data), encoding=encoding, ignore_onyx_metadata=False
     ) == ("Hello Ċ 😀\nWorld", {"title": "example"})
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-32"])
+@pytest.mark.parametrize("line_ending", ["\r", "\r\n", "\n"])
+def test_read_wide_text_metadata_respects_first_line(
+    encoding: str, line_ending: str
+) -> None:
+    header = '#ONYX_METADATA={"title":"example"}'
+    body = "Hello Ċ 😀\rBody\n"
+    assert read_text_file(
+        BytesIO((header + line_ending + body).encode(encoding)),
+        encoding=encoding,
+        ignore_onyx_metadata=False,
+    ) == (body, {"title": "example"})
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-32"])
+@pytest.mark.parametrize("line_ending", ["\r", "\r\n", "\n"])
+def test_read_wide_text_keeps_metadata_marker_after_first_line(
+    encoding: str, line_ending: str
+) -> None:
+    text = (
+        "Hello Ċ"
+        + line_ending
+        + '#ONYX_METADATA={"title":"example"}'
+        + line_ending
+        + "Body"
+    )
+    assert read_text_file(
+        BytesIO(text.encode(encoding)),
+        encoding=encoding,
+        ignore_onyx_metadata=False,
+    ) == (text, {})
+
+
+@pytest.mark.parametrize(
+    ("encoding", "bom"),
+    [
+        ("utf-16-le", codecs.BOM_UTF16_LE),
+        ("utf-16-be", codecs.BOM_UTF16_BE),
+        ("utf-32-le", codecs.BOM_UTF32_LE),
+        ("utf-32-be", codecs.BOM_UTF32_BE),
+    ],
+)
+def test_extract_wide_text_preserves_mixed_line_endings(
+    encoding: str, bom: bytes
+) -> None:
+    marker = '#ONYX_METADATA={"title":"example"}'
+    # A CR terminates the first line before a later marker and LF.
+    text = "Hello Ċ\r" + marker + "\nBody\r\n"
+    data = bom + text.encode(encoding)
+    result = extract_result_from_text_file(BytesIO(data))
+    assert result.text_content == text
+    assert result.metadata == {}
+
+    # A genuine metadata first line is removed without normalizing the body.
+    body = "Body Ċ\r\nTail\r"
+    data = bom + (marker + "\r" + body).encode(encoding)
+    result = extract_result_from_text_file(BytesIO(data))
+    assert result.text_content == body
+    assert result.metadata == {"title": "example"}
+
+    # Metadata extraction remains opt-in on read_text_file.
+    assert read_text_file(BytesIO(data), encoding=encoding.rsplit("-", 1)[0]) == (
+        marker + "\r" + body,
+        {},
+    )
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-32"])
+def test_read_wide_text_metadata_only_no_line_ending(encoding: str) -> None:
+    marker = '#ONYX_METADATA={"title":"example"}'
+    assert read_text_file(
+        BytesIO(marker.encode(encoding)),
+        encoding=encoding,
+        ignore_onyx_metadata=False,
+    ) == ("", {"title": "example"})
