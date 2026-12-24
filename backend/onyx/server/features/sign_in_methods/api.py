@@ -26,6 +26,8 @@ from onyx.utils.audit import (
     actor_from_user,
     emit_audit_event,
 )
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
+from shared_configs.contextvars import get_current_tenant_id
 
 router = APIRouter(prefix="/manage/users")
 
@@ -58,10 +60,16 @@ async def remove_user_sign_in_method(
     user_manager: UserManager = Depends(get_user_manager),
     db_session: Session = Depends(get_session),
 ) -> None:
-    """Take a password or an SSO provider from a user, and sign the user out.
-    Refused for the user's last way in: deactivate the user for that."""
+    """Take a password or an SSO provider from a user, sign the user out and
+    revoke their personal access tokens. Refused for the user's last way in:
+    deactivate the user for that.
+
+    This revokes what the user holds now. It does not block the method: a
+    later sign-in through the provider, or a password reset, adds it again.
+    To block a provider, turn it off or restrict its email domains."""
+    user = fetch_user_by_id(db_session, user_id)
     method = fetch_user_sign_in_method(db_session, user_id, method_id)
-    if method is None:
+    if user is None or method is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Sign-in method not found")
     kind, provider_name = method.kind, method.provider_name
     if not kind.is_held_by_the_user():
@@ -85,13 +93,18 @@ async def remove_user_sign_in_method(
                 "to take all access away.",
             )
         if provider_name is not None:
+            # Nothing commits until the catalog is clean, so a failure keeps
+            # the link for a retry.
+            fetch_ee_implementation_or_noop(
+                "onyx.db.user_tenant_mapping", "forget_user_oauth_identities", None
+            )(get_current_tenant_id(), provider_name, user.email)
             delete_sso_sign_in_method__no_commit(db_session, user_id, provider_name)
             db_session.commit()
     try:
         if kind == SignInMethodKind.PASSWORD:
             await user_manager.remove_password(user_id)
         else:
-            await user_manager.revoke_sessions(await user_manager.get(user_id))
+            await user_manager.revoke_access(user_id)
     except UserNotExists:
         raise OnyxError(OnyxErrorCode.USER_NOT_FOUND, "User not found")
 

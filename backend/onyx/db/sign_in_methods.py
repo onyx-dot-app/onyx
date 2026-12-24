@@ -6,7 +6,7 @@ sign in (`onyx.db.sso_provider`) read the rows.
 
 from uuid import UUID
 
-from sqlalchemy import Delete, delete, func, literal, select, text
+from sqlalchemy import Delete, delete, func, literal, select, text, update
 from sqlalchemy.dialects.postgresql import Insert
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -75,11 +75,26 @@ def record_sso_sign_in(db_session: Session, user_id: UUID, provider_name: str) -
 
 
 async def record_password_sign_in(
-    db_session: AsyncSession, user_id: UUID, hashed_password: str
+    db_session: AsyncSession,
+    user_id: UUID,
+    verified_hash: str,
+    upgraded_hash: str | None,
 ) -> None:
-    """Record that the user knows the password, after a sign-in with it. Only
-    while ``hashed_password`` is still the stored hash: another request can
-    replace it with a random one that nobody holds."""
+    """Record that the user knows the password, after a sign-in with it, and
+    store ``upgraded_hash`` when the hash needs an upgrade. Both only while
+    ``verified_hash`` is still the stored hash: another request can replace
+    it with a random one that nobody holds, and that one must stay."""
+    hashed_password = verified_hash
+    if upgraded_hash is not None:
+        await db_session.execute(
+            update(User)
+            .where(
+                User.__table__.c.id == user_id,
+                User.__table__.c.hashed_password == verified_hash,
+            )
+            .values(hashed_password=upgraded_hash)
+        )
+        hashed_password = upgraded_hash
     still_this_password = select(
         User.__table__.c.id, literal(SignInMethodKind.PASSWORD.value)
     ).where(

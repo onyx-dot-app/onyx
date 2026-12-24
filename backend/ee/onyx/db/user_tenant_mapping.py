@@ -355,6 +355,23 @@ def forget_oauth_identities(tenant_id: str, oauth_name: str) -> None:
         db_session.commit()
 
 
+def forget_user_oauth_identities(tenant_id: str, oauth_name: str, email: str) -> None:
+    """Drop this workspace's catalog copies of one user's links to one
+    provider, so a removed link stops resolving to this workspace."""
+    if not MULTI_TENANT:
+        return
+
+    with get_catalog_session() as db_session:
+        db_session.execute(
+            delete(UserTenantMappingOAuthAccount).where(
+                UserTenantMappingOAuthAccount.tenant_id == tenant_id,
+                UserTenantMappingOAuthAccount.oauth_name == oauth_name,
+                UserTenantMappingOAuthAccount.email == email.lower(),
+            )
+        )
+        db_session.commit()
+
+
 def _association_ownership_filter(
     identities: Sequence[tuple[str, str]],
 ) -> ColumnElement[bool]:

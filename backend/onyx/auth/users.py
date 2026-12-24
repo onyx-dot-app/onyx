@@ -2189,15 +2189,12 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 _audit_login_failure(AuditOutcome.DENIED)
                 raise BasicAuthenticationError(detail="EMAIL_DOMAIN_NOT_ALLOWED")
 
-            if updated_password_hash is not None:
-                await self.user_db.update(
-                    user, {"hashed_password": updated_password_hash}
-                )
             # The user proved that they know the password.
             await record_password_sign_in(
                 self.user_db.session,
                 user.id,
-                updated_password_hash or user.hashed_password,
+                user.hashed_password,
+                updated_password_hash,
             )
 
             self._login = _AuthenticatedLogin(user, tenant_id)
@@ -2280,6 +2277,16 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             user.id,
         )
         return updated_user
+
+    async def revoke_access(self, user_id: uuid.UUID) -> None:
+        """Admin-only. Sign out all of a user's sessions and revoke their
+        PATs, after one of their sign-in methods is taken away."""
+        user = await self.get(user_id)
+        if await lock_user_for_password_change(self.user_db.session, user.id) is None:
+            raise exceptions.UserNotExists()
+        await revoke_all_pats_for_user__no_commit(self.user_db.session, user.id)
+        await self.user_db.session.commit()
+        await self.revoke_sessions(user)
 
     async def revoke_sessions(self, user: User, keep_token: str | None = None) -> None:
         """
