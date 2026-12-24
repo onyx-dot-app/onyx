@@ -82,8 +82,13 @@ older messages still need a Full Re-index.
 
 **Org Admin adds.** With an Org Admin token, the first step of an attempt
 that starts a new channel list searches the private channels of the bot's Grid
-workspaces (`admin.conversations.search`). There is no search when the Org
-Admin sign-in gives no bot user id or Slack lists no workspace for the bot
+workspaces (`admin.conversations.search`). The bot's Grid workspaces come from
+`connectors/slack/connector.py:list_token_teams`: `auth.teams.list` for an
+install on the whole org, and the bot's own workspace from `auth.test` for an
+app installed to one workspace of the org, for which `auth.teams.list` lists
+none. Every Grid workspace lookup (validation, checks, metadata, doc sync) goes
+through it. There is no search when the Org Admin sign-in gives no bot user id
+or the bot has no Grid workspace
 (`connectors/slack/connector.py:SlackConnector._org_private_channels_to_join`).
 There is also none when **Channels** has only ids and the bot lists each one:
 an id names one channel, so no private channel is missing. The search gets 20

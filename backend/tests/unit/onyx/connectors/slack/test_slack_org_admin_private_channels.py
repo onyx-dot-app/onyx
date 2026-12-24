@@ -479,7 +479,11 @@ def test_an_admin_sign_in_error_that_a_retry_can_fix_stops_the_slim_listing(
         org_private=[{"id": "G2", "name": "secret"}],
     )
     gateway.check_auth.return_value = SlackAuthTestResponse(
-        ok=True, url="https://acme.slack.com", enterprise_id="E1", user_id="UBOT"
+        ok=True,
+        url="https://acme.slack.com",
+        enterprise_id="E1",
+        is_enterprise_install=True,
+        user_id="UBOT",
     )
     gateway.list_teams.side_effect = lambda **_kwargs: iter(
         [SlackTeamsPage(teams=[{"id": "T1"}])]
@@ -1094,7 +1098,11 @@ class TestWorkspaceMetadata:
     ) -> _OrgAdminState:
         gateway = MagicMock(spec=SlackSourceOperations)
         gateway.check_auth.return_value = SlackAuthTestResponse(
-            ok=True, url="https://acme.slack.com", enterprise_id="E1", user_id="UBOT"
+            ok=True,
+            url="https://acme.slack.com",
+            enterprise_id="E1",
+            is_enterprise_install=True,
+            user_id="UBOT",
         )
         gateway.list_teams.side_effect = lambda **_kwargs: iter([])
         if isinstance(admin_auth, Exception):
@@ -1106,13 +1114,19 @@ class TestWorkspaceMetadata:
 
     def test_same_org(self) -> None:
         assert (
-            self._resolve(SlackAuthTestResponse(ok=True, enterprise_id="E1"))
+            self._resolve(
+                SlackAuthTestResponse(
+                    ok=True, enterprise_id="E1", is_enterprise_install=True
+                )
+            )
             == _USABLE_ORG_ADMIN
         )
 
     def test_other_org(self) -> None:
         assert self._resolve(
-            SlackAuthTestResponse(ok=True, enterprise_id="E2")
+            SlackAuthTestResponse(
+                ok=True, enterprise_id="E2", is_enterprise_install=True
+            )
         ) == _OrgAdminState(configured=True)
 
     def test_rejected_token(self) -> None:
