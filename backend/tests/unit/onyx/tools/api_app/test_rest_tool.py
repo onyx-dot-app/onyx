@@ -1542,10 +1542,14 @@ def test_a_slow_spec_body_is_a_bad_gateway(monkeypatch: pytest.MonkeyPatch) -> N
         ({}, [], ""),
         ({"style": "form", "explode": False}, [], ""),
         ({}, None, ""),
+        ({"required": True}, [], None),
+        ({"required": True, "explode": False}, [], None),
+        ({"required": True}, ["blue", "black"], "color=blue&color=black"),
+        ({"required": True, "explode": False}, ["blue", "black"], "color=blue,black"),
     ],
 )
 def test_rest_tool_serializes_form_query_arrays(
-    options: dict[str, Any], values: list[JsonValue] | None, expected: str
+    options: dict[str, Any], values: list[JsonValue] | None, expected: str | None
 ) -> None:
     schema: dict[str, Any] = {
         "openapi": "3.0.3",
@@ -1609,6 +1613,11 @@ def test_rest_tool_serializes_form_query_arrays(
             context=ToolContext(),
         )
         assert isinstance(result, ToolResult)
+        if expected is None:
+            assert result.is_error
+            assert "requires at least one value" in result.content
+            mock_request.assert_not_called()
+            return
         assert not result.is_error
         mock_request.assert_called_once_with(
             f"https://example.com/items/a%2Fb?{query}q=one+%26+two",
