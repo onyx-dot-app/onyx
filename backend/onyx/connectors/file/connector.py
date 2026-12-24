@@ -110,6 +110,7 @@ def _process_file(
     file_size: int | None = None,
     uploaded_at: datetime | None = None,
     fail_on_error: bool = False,
+    fail_on_invalid_embedded_metadata: bool = False,
 ) -> list[Document]:
     """
     Process a file and return a list of Documents.
@@ -210,7 +211,7 @@ def _process_file(
             )
         except (TypeError, ValueError):
             # Validation errors can include the raw value from the file.
-            if fail_on_error:
+            if fail_on_error or fail_on_invalid_embedded_metadata:
                 raise FileProcessingError(doc_id, "Invalid embedded metadata") from None
             logger.warning("Invalid embedded metadata for file %s", file_name)
             return []
@@ -336,6 +337,7 @@ class LocalFileConnector(LoadConnector, SlimConnector):
         # Not an __init__ parameter, so it stays out of the connector config.
         # The user file loader sets it to False to keep spreadsheet content.
         self.skip_spreadsheet_content: bool = SKIP_SPREADSHEET_CONTENT
+        self.fail_on_invalid_embedded_metadata = False
         self.batch_size = batch_size
         self.pdf_pass: str | None = None
         self._zip_metadata_file_id = zip_metadata_file_id
@@ -451,6 +453,7 @@ class LocalFileConnector(LoadConnector, SlimConnector):
                 default=None,
             ),
             fail_on_error=fail_on_error,
+            fail_on_invalid_embedded_metadata=self.fail_on_invalid_embedded_metadata,
         )
 
 

@@ -8,8 +8,12 @@ Verifies that when DISABLE_VECTOR_DB is True:
 - project_sync_user_file_impl skips vector DB metadata update
 """
 
+from datetime import datetime, timezone
+from io import BytesIO
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
+
+import pytest
 
 from onyx.background.celery.tasks.user_file_processing.tasks import (
     _process_user_file_without_vector_db,
@@ -20,6 +24,7 @@ from onyx.background.celery.tasks.user_file_processing.tasks import (
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.models import Document, TextSection
 from onyx.db.enums import UserFileStatus
+from onyx.db.models import FileRecord
 
 TASKS_MODULE = "onyx.background.celery.tasks.user_file_processing.tasks"
 LLM_FACTORY_MODULE = "onyx.llm.factory"
@@ -336,6 +341,74 @@ class TestProcessImplBranching:
             )
 
         mock_run_pipeline.assert_not_called()
+
+
+@pytest.mark.parametrize("disable_vector_db,incognito", [(True, False), (False, True)])
+@pytest.mark.parametrize(
+    "file_name,content,expected_text",
+    [
+        (
+            "test.txt",
+            b'#ONYX_METADATA={"doc_updated_at":"not-a-date"}\ncontent',
+            None,
+        ),
+        ("test.txt", b'#ONYX_METADATA={"doc_updated_at":123}\ncontent', None),
+        ("test.txt", b'#ONYX_METADATA={"doc_updated_at":"2026-01-02"}\n', ""),
+        ("test.txt", b"content", "content"),
+        ("test.unsupported", b"content", ""),
+    ],
+)
+def test_plaintext_user_file_preserves_embedded_metadata_failures(
+    disable_vector_db: bool,
+    incognito: bool,
+    file_name: str,
+    content: bytes,
+    expected_text: str | None,
+) -> None:
+    uf = _make_user_file(name=file_name, incognito=incognito)
+    store = MagicMock()
+    store.read_file_record.return_value = FileRecord(
+        file_id=uf.file_id,
+        display_name=file_name,
+        file_type="text/plain",
+        file_size=len(content),
+        created_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
+    )
+    store.read_file.return_value = BytesIO(content)
+
+    with (
+        patch(f"{TASKS_MODULE}.DISABLE_VECTOR_DB", disable_vector_db),
+        patch(f"{TASKS_MODULE}.get_session_with_current_tenant") as mock_get_session,
+        patch(
+            "onyx.connectors.file.connector.get_default_file_store", return_value=store
+        ),
+        patch(
+            "onyx.file_processing.extract_file_text.get_unstructured_api_key",
+            return_value=None,
+        ),
+        patch(f"{LLM_FACTORY_MODULE}.get_default_llm"),
+        patch(
+            f"{LLM_FACTORY_MODULE}.get_llm_tokenizer_encode_func",
+            return_value=lambda text: text.split(),
+        ),
+        patch(f"{TASKS_MODULE}.store_user_file_plaintext") as mock_store_plaintext,
+    ):
+        _mock_session(uf, mock_get_session)
+        process_user_file_impl(
+            user_file_id=str(uf.id),
+            tenant_id="test-tenant",
+            redis_locking=False,
+        )
+
+    if expected_text is None:
+        assert uf.status == UserFileStatus.FAILED
+        mock_store_plaintext.assert_not_called()
+    else:
+        assert uf.status == UserFileStatus.COMPLETED
+        mock_store_plaintext.assert_called_once_with(
+            user_file_id=uf.id,
+            plaintext_content=expected_text,
+        )
 
 
 class TestDeleteImplNoVectorDb:
