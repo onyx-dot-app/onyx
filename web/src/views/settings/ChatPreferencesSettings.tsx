@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Content, InputHorizontal, Section, toast } from "@opal/layouts";
+import { InputHorizontal, InputVertical, Section, toast } from "@opal/layouts";
 import {
   InputSingleSelect,
   InputSlider,
@@ -101,29 +101,20 @@ export default function ChatPreferencesSettings() {
 
   return (
     <Section gap={8}>
-      {/* The spacing of InputVertical. The count is at the bottom of the
-          title row, next to the text area. */}
-      <Section gap={1} alignItems="start">
-        <Section
-          flexDirection="row"
-          justifyContent="between"
-          alignItems="end"
-          gap={2}
-        >
-          <Content
-            font="main-content-emphasis"
-            title={t("personalPreferences.title")}
-            description={t("personalPreferences.description", {
-              appName: settings.appName,
-            })}
-          />
+      <InputVertical
+        title={t("personalPreferences.title")}
+        description={t("personalPreferences.description", {
+          appName: settings.appName,
+        })}
+        rightChildren={
           <CharacterCount
             value={personalizationValues.user_preferences || ""}
             limit={500}
           />
-        </Section>
+        }
+        withLabel
+      >
         <InputTextArea
-          aria-label={t("personalPreferences.title")}
           placeholder={t("personalPreferences.placeholder")}
           value={personalizationValues.user_preferences}
           onChange={(e) => updateUserPreferences(e.target.value)}
@@ -137,7 +128,7 @@ export default function ChatPreferencesSettings() {
           autoResize
           maxLength={500}
         />
-      </Section>
+      </InputVertical>
 
       <SettingsSection title={t("modelPreferences.title")}>
         <InputHorizontal
