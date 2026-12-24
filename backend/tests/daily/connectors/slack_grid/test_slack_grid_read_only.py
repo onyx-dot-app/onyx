@@ -75,6 +75,14 @@ def _expected_access(
     return expected
 
 
+def _assert_bot_in_fixture_channels(
+    setup: GridSetup,
+    test_secrets: dict[TestSecret, str],
+    expected_access: dict[str, ExternalAccess],
+) -> None:
+    SlackFacts(test_secrets[setup.bot_secret]).assert_bot_in(list(expected_access))
+
+
 def _assert_access(actual: ExternalAccess | None, expected: ExternalAccess) -> None:
     assert actual is not None
     assert actual.is_public == expected.is_public
@@ -83,7 +91,14 @@ def _assert_access(actual: ExternalAccess | None, expected: ExternalAccess) -> N
 
 
 @pytest.mark.parametrize("setup", _SETUP_PARAMS)
-def test_checks_pass(setup: GridSetup, test_secrets: dict[TestSecret, str]) -> None:
+def test_checks_pass(
+    setup: GridSetup,
+    test_secrets: dict[TestSecret, str],
+    slack_facts: SlackFacts,
+) -> None:
+    _assert_bot_in_fixture_channels(
+        setup, test_secrets, _expected_access(setup, slack_facts)
+    )
     connector = build_connector(setup, test_secrets, READ_ONLY_CHANNEL_REGEX)
     connector.validate_connector_settings()
 
@@ -130,6 +145,7 @@ def test_index_and_permission_sync_listing(
     slack_facts: SlackFacts,
 ) -> None:
     expected_access = _expected_access(setup, slack_facts)
+    _assert_bot_in_fixture_channels(setup, test_secrets, expected_access)
 
     output = load_all_from_connector(
         connector=build_connector(setup, test_secrets, READ_ONLY_CHANNEL_REGEX),
