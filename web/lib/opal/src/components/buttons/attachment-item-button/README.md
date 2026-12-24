@@ -60,6 +60,11 @@ component's identity, so `sizePreset`/`variant` are not exposed. `title` and
 `descriptionMaxLines` widen this). `editable` + `onTitleChange` enable
 Content's inline title editing.
 
+## Gap
+
+`gap` adds space between the title and `centerChildren`, in `Spacing` steps
+(`N / 4` rem), on top of the row's own gap. It defaults to 0.
+
 ## Usage
 
 ```tsx

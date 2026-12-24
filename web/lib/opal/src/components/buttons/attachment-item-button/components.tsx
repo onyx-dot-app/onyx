@@ -1,7 +1,7 @@
 import "@opal/components/buttons/attachment-item-button/styles.css";
 import type React from "react";
 import { Interactive, type InteractiveStatefulProps } from "@opal/core";
-import type { IconFunctionComponent, RichStr } from "@opal/types";
+import type { IconFunctionComponent, RichStr, Spacing } from "@opal/types";
 import { InputCheckbox, Tooltip, type TooltipSide } from "@opal/components";
 import {
   composeKeyHandler,
@@ -140,6 +140,14 @@ type AttachmentItemButtonOwnProps = Pick<
     centerChildren?: React.ReactNode;
 
     /**
+     * More space between the title and `centerChildren`, in {@link Spacing}
+     * steps (`N / 4` rem), on top of the row's own gap.
+     *
+     * @default 0
+     */
+    gap?: Spacing;
+
+    /**
      * Trailing action slot. Keeps a minimum width of `--spacing-block-36`
      * even when empty or hover-hidden, so rows with and without actions align
      * and hover-revealed buttons cause no layout shift.
@@ -185,6 +193,7 @@ function AttachmentItemButton({
   editable,
   onTitleChange,
   centerChildren,
+  gap = 0,
   rightChildren,
 
   role,
@@ -265,7 +274,10 @@ function AttachmentItemButton({
             />
           </div>
           {centerChildren != null && (
-            <div className="opal-attachment-item-button-center">
+            <div
+              className="opal-attachment-item-button-center"
+              style={gap ? { paddingInlineStart: `${gap / 4}rem` } : undefined}
+            >
               {centerChildren}
             </div>
           )}

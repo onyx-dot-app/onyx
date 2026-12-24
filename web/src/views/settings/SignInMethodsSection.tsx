@@ -179,6 +179,7 @@ export default function SignInMethodsSection() {
                   description={t("row.added", {
                     added: formatDateLog(method.created_at),
                   })}
+                  gap={4}
                   centerChildren={
                     <Section alignItems="start">
                       <Text
