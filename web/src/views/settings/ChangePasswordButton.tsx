@@ -191,7 +191,6 @@ export default function ChangePasswordButton() {
       <Button
         icon={SvgEdit}
         prominence="tertiary"
-        size="sm"
         tooltip={t("accounts.password.changeTooltip")}
         tooltipSide="end"
         aria-label={t("accounts.password.changeTooltip")}

@@ -191,30 +191,27 @@ export default function SignInMethodsSection() {
                     </Section>
                   }
                   rightChildren={
-                    // The trash button sits centered in a box as wide as the
-                    // row's action slot (--spacing-block-36), at the end. So
-                    // it has the same place in a row with one button or two.
+                    // The default button size is as tall as the action slot,
+                    // so each button fills it and the row's padding is the
+                    // space around the button.
                     <Section flexDirection="row" gap={0} width="fit">
                       {method.kind === "PASSWORD" && <ChangePasswordButton />}
-                      <Section width="fit" minWidth={2.25}>
-                        <Button
-                          icon={SvgTrash}
-                          prominence="tertiary"
-                          size="sm"
-                          disabled={method.remove_blocked_by != null}
-                          tooltip={removeBlockedTooltip(method)}
-                          tooltipSide="end"
-                          interaction={
-                            removeModal.isOpen && toRemove?.id === method.id
-                              ? "hover"
-                              : "rest"
-                          }
-                          aria-label={t("remove.ariaLabel", {
-                            name: methodName(method),
-                          })}
-                          onClick={() => openRemoveModal(method)}
-                        />
-                      </Section>
+                      <Button
+                        icon={SvgTrash}
+                        prominence="tertiary"
+                        disabled={method.remove_blocked_by != null}
+                        tooltip={removeBlockedTooltip(method)}
+                        tooltipSide="end"
+                        interaction={
+                          removeModal.isOpen && toRemove?.id === method.id
+                            ? "hover"
+                            : "rest"
+                        }
+                        aria-label={t("remove.ariaLabel", {
+                          name: methodName(method),
+                        })}
+                        onClick={() => openRemoveModal(method)}
+                      />
                     </Section>
                   }
                 />
