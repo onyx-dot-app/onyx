@@ -200,7 +200,7 @@ export default function SignInMethodsSection() {
                       flexDirection="row"
                       gap={0.5}
                       width="fit"
-                      padding={method.kind === "PASSWORD" ? [0, 0.25, 0, 0] : 0}
+                      padding={method.kind === "PASSWORD" ? [0, 1, 0, 0] : 0}
                     >
                       {method.kind === "PASSWORD" && <ChangePasswordButton />}
                       <Button
