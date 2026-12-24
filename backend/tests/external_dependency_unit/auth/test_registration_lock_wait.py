@@ -8,12 +8,14 @@ The wait lets other sign-ups run, so the write checks its preconditions again.""
 import asyncio
 import threading
 import time
-from collections.abc import Generator
+from collections.abc import Awaitable, Callable, Generator
 from contextlib import AbstractAsyncContextManager
+from typing import Any
 from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
+from fastapi import Request
 from fastapi.concurrency import contextmanager_in_threadpool
 from fastapi_users.exceptions import UserAlreadyExists
 from fastapi_users.password import PasswordHelper
@@ -31,7 +33,9 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccountType
 from onyx.db.models import OAuthAccount, User
 from onyx.db.permissions import lock_group_membership
+from onyx.db.user_preferences import activate_user
 from onyx.db.users import get_user_by_email, user_is_admin
+from onyx.server.saml import upsert_saml_user
 from onyx.server.security.store import _build_env_defaults
 from onyx.utils.variable_functionality import global_version
 from tests.external_dependency_unit.conftest import delete_test_users_and_owned_rows
@@ -59,13 +63,15 @@ def email(
         delete_test_users_and_owned_rows(db_session, [user.id], [address])
 
 
-def _add_placeholder(db_session: Session, email: str) -> None:
+def _add_placeholder(
+    db_session: Session, email: str, *, is_active: bool = True
+) -> None:
     """A permission-sync row: a sign-up upgrades it instead of inserting."""
     db_session.add(
         User(
             email=email,
             hashed_password="unused",
-            is_active=True,
+            is_active=is_active,
             account_type=AccountType.EXT_PERM_USER,
         )
     )
@@ -259,3 +265,117 @@ def test_only_one_of_two_first_users_becomes_admin(
         assert granted == [True, False]
     finally:
         delete_test_users_and_owned_rows(db_session, [u.id for u in users], emails)
+
+
+async def _jwt_login(email: str) -> User | None:
+    request = Request({"type": "http", "headers": []})
+    async with get_async_session_context_manager() as session:
+        return await users_module._get_or_create_user_from_jwt(
+            {"email": email}, request, session
+        )
+
+
+async def _saml_login(email: str) -> User | None:
+    return await upsert_saml_user(email)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("login", [_jwt_login, _saml_login])
+async def test_parallel_first_logins_of_a_placeholder_both_sign_in(
+    email: str,
+    login: Callable[[str], Awaitable[User | None]],
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Both logins read the placeholder, then upgrade it one after the other.
+    The second one signs in to the account that the first one upgraded."""
+    _add_placeholder(db_session, email)
+    both_read = threading.Barrier(2)
+    first_ended = threading.Event()
+    upgrade = UserManager._upgrade_user_to_standard__sync
+
+    def one_after_the_other(self: UserManager, *args: Any, **kwargs: Any) -> None:
+        if both_read.wait(timeout=20) == 0:
+            try:
+                upgrade(self, *args, **kwargs)
+            finally:
+                first_ended.set()
+        else:
+            assert first_ended.wait(timeout=20)
+            upgrade(self, *args, **kwargs)
+
+    monkeypatch.setattr(
+        UserManager, "_upgrade_user_to_standard__sync", one_after_the_other
+    )
+
+    users = await asyncio.gather(login(email), login(email))
+
+    for user in users:
+        assert user is not None
+        assert user.email == email
+        assert user.account_type == AccountType.STANDARD
+
+
+@pytest.mark.asyncio
+async def test_activation_and_an_upgrade_of_one_user_do_not_deadlock(
+    email: str, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Community has no seat lock to order the two.
+    monkeypatch.setattr(global_version, "is_ee_version", lambda: False)
+    _add_placeholder(db_session, email, is_active=False)
+    row_is_locked = threading.Event()
+    assign = users_module._assign_default_groups__no_commit
+
+    def assign_while_the_activation_waits(
+        session: Session, user: User, *, is_first_user: bool
+    ) -> bool:
+        row_is_locked.set()
+        deadline = time.monotonic() + 10
+        with get_session_with_current_tenant() as observer:
+            while not _waits_for_a_lock(observer):
+                assert time.monotonic() < deadline, "The activation never waited"
+                threading.Event().wait(timeout=0.02)
+        return assign(session, user, is_first_user=is_first_user)
+
+    monkeypatch.setattr(
+        users_module,
+        "_assign_default_groups__no_commit",
+        assign_while_the_activation_waits,
+    )
+
+    def activate() -> None:
+        with get_session_with_current_tenant() as session:
+            user = get_user_by_email(email, session)
+            assert user is not None
+            assert row_is_locked.wait(timeout=20)
+            activate_user(user, session)
+
+    await asyncio.gather(_register(email), asyncio.to_thread(activate))
+
+    db_session.expire_all()
+    stored = get_user_by_email(email, db_session)
+    assert stored is not None
+    assert stored.account_type == AccountType.STANDARD
+    assert stored.is_active
+
+
+@pytest.mark.asyncio
+async def test_an_upgrade_does_not_wait_for_a_group_sync(
+    email: str, db_session: Session
+) -> None:
+    """A group sync inserts rows that reference the user, which holds a key
+    share lock on the user row until the sync commits."""
+    _add_placeholder(db_session, email)
+    with get_session_with_current_tenant() as group_sync:
+        group_sync.execute(
+            text('SELECT id FROM "user" WHERE email = :email FOR KEY SHARE'),
+            {"email": email},
+        )
+        registration = asyncio.create_task(_register(email))
+        try:
+            done, _ = await asyncio.wait({registration}, timeout=10)
+            assert done, "The upgrade waited for the group sync"
+        finally:
+            group_sync.rollback()
+            user = await registration
+    assert user.account_type == AccountType.STANDARD

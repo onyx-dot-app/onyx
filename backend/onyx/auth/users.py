@@ -1214,23 +1214,8 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     ):
                         raise exceptions.UserAlreadyExists()
 
-                    # Cache id before expire — accessing attrs on an expired
-                    # object triggers a sync lazy-load which raises MissingGreenlet
-                    # in this async context.
-                    user_id = user.id
-                    # In a thread: this waits for the seat and membership locks.
-                    await asyncio.to_thread(
-                        self._upgrade_user_to_standard__sync,
-                        user_id,
-                        user_create,
-                        is_first_user,
-                        safe=safe,
-                    )
-                    # Expire so the async session re-fetches the row updated by
-                    # the sync session above.
-                    self.user_db.session.expire(user)
-                    user = await self.user_db.get(  # ty: ignore[invalid-assignment]
-                        user_id
+                    user = await self._upgrade_user_to_standard(
+                        user, user_create, is_first_user, safe=safe
                     )
                 except exceptions.UserAlreadyExists:
                     # This transaction can hold the seat lock, which the upgrade
@@ -1256,23 +1241,8 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     ):
                         raise exceptions.UserAlreadyExists()
 
-                    # Cache id before expire — accessing attrs on an expired
-                    # object triggers a sync lazy-load which raises MissingGreenlet
-                    # in this async context.
-                    user_id = user.id
-                    # In a thread: this waits for the seat and membership locks.
-                    await asyncio.to_thread(
-                        self._upgrade_user_to_standard__sync,
-                        user_id,
-                        user_create,
-                        is_first_user,
-                        safe=safe,
-                    )
-                    # Expire so the async session re-fetches the row updated by
-                    # the sync session above.
-                    self.user_db.session.expire(user)
-                    user = await self.user_db.get(  # ty: ignore[invalid-assignment]
-                        user_id
+                    user = await self._upgrade_user_to_standard(
+                        user, user_create, is_first_user, safe=safe
                     )
                 if user_created:
                     await seed_pinned_personas_from_featured(
@@ -1282,6 +1252,28 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         finally:
             CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
         return user
+
+    async def _upgrade_user_to_standard(
+        self, user: User, user_create: UserCreate, is_first_user: bool, safe: bool
+    ) -> User:
+        """Run the upgrade and return the reloaded user."""
+        # Cache id before expire — accessing attrs on an expired object triggers
+        # a sync lazy-load which raises MissingGreenlet in this async context.
+        user_id = user.id
+        try:
+            # In a thread: this waits for the seat and membership locks.
+            await asyncio.to_thread(
+                self._upgrade_user_to_standard__sync,
+                user_id,
+                user_create,
+                is_first_user,
+                safe=safe,
+            )
+        finally:
+            # Expire so this session re-fetches the row that the upgrade, or
+            # another sign-up that won the race, changed.
+            self.user_db.session.expire(user)
+        return await self.user_db.get(user_id)  # ty: ignore[invalid-return-type]
 
     def _upgrade_user_to_standard__sync(
         self,
@@ -1305,14 +1297,18 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         """
         seat_added = False
         with get_session_with_current_tenant() as sync_db:
-            # Lock order, as in SCIM and user activation: the seat lock, the user
+            # Lock order, as in SCIM and activate_user: the seat lock, the user
             # row, then the membership lock. The seat check reads the locked row,
             # so take the seat lock before it is known to be needed.
             if not MULTI_TENANT:
                 fetch_ee_implementation_or_noop(
                     "onyx.db.license", "acquire_seat_lock", None
                 )(sync_db, get_current_tenant_id())
-            sync_user = fetch_user_by_id(sync_db, user_id, for_update=True)
+            # Not a full FOR UPDATE: that waits for a group sync, whose rows
+            # reference this user.
+            sync_user = fetch_user_by_id(
+                sync_db, user_id, for_update=True, key_share=True
+            )
             if sync_user:
                 if sync_user.account_type.is_web_login():
                     raise exceptions.UserAlreadyExists()

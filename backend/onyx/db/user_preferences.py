@@ -64,6 +64,9 @@ def activate_user(
     created while inactive or deactivated before the backfill migration.
     """
     user.is_active = True
+    # Take the row before the membership lock below, the order of a sign-up that
+    # upgrades the user, so the two cannot deadlock.
+    db_session.flush()
     # That reconciliation is for STANDARD users only. A service account's groups
     # are chosen at API-key creation, and is_limited_user won't exclude one that
     # holds the derived write:chat, so reactivating a chat-only key would drop it
