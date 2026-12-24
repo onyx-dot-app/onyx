@@ -204,9 +204,15 @@ def _process_file(
             file_name,
             extraction_result.metadata,
         )
-        onyx_metadata, more_custom_tags = process_onyx_metadata(
-            extraction_result.metadata
-        )
+        try:
+            onyx_metadata, more_custom_tags = process_onyx_metadata(
+                extraction_result.metadata
+            )
+        except (TypeError, ValueError) as e:
+            if fail_on_error:
+                raise FileProcessingError(doc_id, str(e)) from e
+            logger.warning("Invalid embedded metadata for file %s: %s", file_name, e)
+            return []
 
         custom_tags.update(more_custom_tags)
 
