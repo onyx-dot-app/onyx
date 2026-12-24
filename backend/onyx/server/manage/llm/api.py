@@ -3433,9 +3433,10 @@ def _catalog_backed_chat_models(
             )
             display_name = model.get("name") or model_id
             # vLLM and SGLang give the window only as `max_model_len`. A bad
-            # value there must not drop a model that is otherwise usable.
+            # value there must not drop a model that is otherwise usable, and
+            # it must fit the Integer column that sync stores it in.
             max_model_len = model.get("max_model_len")
-            if type(max_model_len) is not int or max_model_len <= 0:
+            if type(max_model_len) is not int or not 0 < max_model_len < 2**31:
                 max_model_len = None
             results.append(
                 OpenAICompatibleFinalModelResponse(

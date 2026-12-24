@@ -1734,6 +1734,7 @@ class TestGetOpenAICompatibleAvailableModels:
                 },
                 {"id": "no-window"},
                 {"id": "bad-window", "max_model_len": "8k"},
+                {"id": "huge-window", "max_model_len": 2**31},
             ]
         }
 
@@ -1753,6 +1754,7 @@ class TestGetOpenAICompatibleAvailableModels:
         assert by_name["both-fields"] == 65536
         assert by_name["no-window"] is None
         assert by_name["bad-window"] is None
+        assert by_name["huge-window"] is None
 
 
 class _StopBeforeSend(Exception):
