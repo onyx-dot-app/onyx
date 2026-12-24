@@ -83,6 +83,11 @@ class TestSecret(StrEnum):
     HIGHSPOT_KEY = "highspot-key"
     HIGHSPOT_SECRET = "highspot-secret"
     SLACK_BOT_TOKEN = "slack-bot-token"
+    # Slack Enterprise Grid test org: an app installed to one workspace, and an
+    # app installed to the whole org with its Org Admin user token.
+    SLACK_GRID_WORKSPACE_BOT_TOKEN = "slack-grid-workspace-bot-token"
+    SLACK_GRID_ORG_BOT_TOKEN = "slack-grid-org-bot-token"
+    SLACK_GRID_ORG_ADMIN_TOKEN = "slack-grid-org-admin-token"
     DISCORD_CONNECTOR_BOT_TOKEN = "discord-bot-token"
     TEAMS_APPLICATION_ID = "teams-application-id"
     TEAMS_DIRECTORY_ID = "teams-directory-id"
