@@ -16141,10 +16141,11 @@
         "sso": "SSO"
       },
       "row": {
-        "description": "Hinzugefügt am {added}. Zuletzt verwendet am {lastUsed}."
+        "lastUsed": "Zuletzt verwendet am {lastUsed}",
+        "added": "Hinzugefügt am {added}"
       },
       "remove": {
-        "button": "Entfernen",
+        "ariaLabel": "{name} entfernen",
         "blocked": {
           "lastWayIn": "Dies ist Ihre einzige Anmeldemöglichkeit. Sie kann nicht entfernt werden.",
           "workspaceSetting": "Ihr Workspace aktiviert dies für alle Benutzer. Ein Admin verwaltet es."

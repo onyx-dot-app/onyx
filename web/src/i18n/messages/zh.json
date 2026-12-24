@@ -16141,10 +16141,11 @@
         "sso": "SSO"
       },
       "row": {
-        "description": "添加于 {added}。上次使用于 {lastUsed}。"
+        "lastUsed": "上次使用于 {lastUsed}",
+        "added": "添加于 {added}"
       },
       "remove": {
-        "button": "移除",
+        "ariaLabel": "移除 {name}",
         "blocked": {
           "lastWayIn": "这是您唯一的登录方式，无法移除。",
           "workspaceSetting": "您的工作区为所有用户启用了此方式，由管理员控制。"

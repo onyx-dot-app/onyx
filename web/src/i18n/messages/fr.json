@@ -16141,10 +16141,11 @@
         "sso": "SSO"
       },
       "row": {
-        "description": "Ajoutée le {added}. Dernière utilisation le {lastUsed}."
+        "lastUsed": "Dernière utilisation le {lastUsed}",
+        "added": "Ajoutée le {added}"
       },
       "remove": {
-        "button": "Supprimer",
+        "ariaLabel": "Supprimer {name}",
         "blocked": {
           "lastWayIn": "C'est votre seul moyen de connexion. Il ne peut pas être supprimé.",
           "workspaceSetting": "Votre espace de travail l'active pour tous les utilisateurs. Un administrateur le contrôle."

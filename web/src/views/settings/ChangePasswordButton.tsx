@@ -189,8 +189,8 @@ export default function ChangePasswordButton() {
       </passwordModal.Provider>
 
       <Button
-        prominence="secondary"
-        icon={SvgLock}
+        prominence="tertiary"
+        size="sm"
         onClick={() => passwordModal.toggle(true)}
         interaction={passwordModal.isOpen ? "hover" : "rest"}
       >

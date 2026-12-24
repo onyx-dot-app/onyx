@@ -16141,10 +16141,11 @@
         "sso": "SSO"
       },
       "row": {
-        "description": "추가일 {added}. 마지막 사용일 {lastUsed}."
+        "lastUsed": "마지막 사용일 {lastUsed}",
+        "added": "추가일 {added}"
       },
       "remove": {
-        "button": "제거",
+        "ariaLabel": "{name} 제거",
         "blocked": {
           "lastWayIn": "유일한 로그인 방법입니다. 제거할 수 없습니다.",
           "workspaceSetting": "워크스페이스에서 모든 사용자에게 사용 설정한 방법입니다. 관리자가 관리합니다."

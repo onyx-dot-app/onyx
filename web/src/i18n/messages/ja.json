@@ -16141,10 +16141,11 @@
         "sso": "SSO"
       },
       "row": {
-        "description": "追加日 {added}。最終使用日 {lastUsed}。"
+        "lastUsed": "最終使用日 {lastUsed}",
+        "added": "追加日 {added}"
       },
       "remove": {
-        "button": "削除",
+        "ariaLabel": "{name} を削除",
         "blocked": {
           "lastWayIn": "これは唯一のサインイン方法です。削除できません。",
           "workspaceSetting": "ワークスペースがすべてのユーザーに対して有効にしています。管理者が管理します。"

@@ -16141,10 +16141,11 @@
         "sso": "SSO"
       },
       "row": {
-        "description": "Added {added}. Last used {lastUsed}."
+        "lastUsed": "Last used {lastUsed}",
+        "added": "Added {added}"
       },
       "remove": {
-        "button": "Remove",
+        "ariaLabel": "Remove {name}",
         "blocked": {
           "lastWayIn": "This is your only way to sign in. It cannot be removed.",
           "workspaceSetting": "Your workspace turns this on for all users. An admin controls it."

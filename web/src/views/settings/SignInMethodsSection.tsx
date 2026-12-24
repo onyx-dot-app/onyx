@@ -2,23 +2,39 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import type { SignInMethodSnapshot } from "@onyx-ai/shared/api";
+import type {
+  SignInMethodKind,
+  SignInMethodSnapshot,
+} from "@onyx-ai/shared/api";
 import { useNavigation } from "@opal/navigation";
 import {
   ConfirmationModalLayout,
-  InputHorizontal,
+  Content,
   Section,
   toast,
 } from "@opal/layouts";
-import { SvgTrash } from "@opal/icons";
-import { Button, Text, useCreateModal } from "@opal/components";
+import { SvgKey, SvgLock, SvgMail, SvgTrash, SvgUserKey } from "@opal/icons";
+import {
+  AttachmentItemButton,
+  Button,
+  Card,
+  Text,
+  useCreateModal,
+} from "@opal/components";
+import type { IconFunctionComponent } from "@opal/types";
 import { loginPath } from "@/lib/auth/paths";
 import { formatDateLog } from "@/lib/dateUtils";
 import { FetchError } from "@/lib/fetcher";
 import { useMySignInMethods } from "@/lib/sign-in-methods/hooks";
 import { removeMySignInMethod } from "@/lib/sign-in-methods/svc";
 import ChangePasswordButton from "@/views/settings/ChangePasswordButton";
-import SettingsSection from "@/views/settings/SettingsSection";
+
+const METHOD_ICONS = {
+  PASSWORD: SvgLock,
+  SSO: SvgUserKey,
+  EMAIL_LINK: SvgMail,
+  JWT: SvgKey,
+} satisfies Record<SignInMethodKind, IconFunctionComponent>;
 
 /**
  * The ways that can sign in to the user's account, each with a control to
@@ -117,44 +133,75 @@ export default function SignInMethodsSection() {
         )}
       </removeModal.Provider>
 
-      <SettingsSection title={t("title")} description={t("description")}>
-        {methods.length === 0 ? (
-          <Section padding={1} alignItems="start">
-            <Text as="p" font="main-ui-body" color="text-03">
-              {isLoading ? t("loading") : error ? t("loadFailed") : t("empty")}
-            </Text>
-          </Section>
-        ) : (
-          methods.map((method) => (
-            <InputHorizontal
-              key={method.id}
-              title={methodName(method)}
-              description={t("row.description", {
-                added: formatDateLog(method.created_at),
-                lastUsed: formatDateLog(method.last_used_at),
-              })}
-              center
-            >
-              <Section flexDirection="row" gap={0.5} width="fit">
-                {method.kind === "PASSWORD" && <ChangePasswordButton />}
-                <Button
-                  variant="danger"
+      <Section gap={3}>
+        <Content
+          font="main-content-emphasis"
+          title={t("title")}
+          description={t("description")}
+          width="full"
+        />
+        <Card border="solid" padding={1} rounding={4}>
+          {methods.length === 0 ? (
+            <Section padding={2} alignItems="start">
+              <Text as="p" font="secondary-body" color="text-03">
+                {isLoading
+                  ? t("loading")
+                  : error
+                    ? t("loadFailed")
+                    : t("empty")}
+              </Text>
+            </Section>
+          ) : (
+            <Section gap={1}>
+              {methods.map((method) => (
+                <AttachmentItemButton
+                  key={method.id}
+                  presentational
                   prominence="secondary"
-                  icon={SvgTrash}
-                  disabled={method.remove_blocked_by != null}
-                  tooltip={removeBlockedTooltip(method)}
-                  onClick={() => {
-                    setToRemove(method);
-                    removeModal.toggle(true);
-                  }}
-                >
-                  {t("remove.button")}
-                </Button>
-              </Section>
-            </InputHorizontal>
-          ))
-        )}
-      </SettingsSection>
+                  icon={METHOD_ICONS[method.kind]}
+                  title={methodName(method)}
+                  description={t("row.lastUsed", {
+                    lastUsed: formatDateLog(method.last_used_at),
+                  })}
+                  centerChildren={
+                    <Section alignItems="end">
+                      <Text
+                        as="p"
+                        font="secondary-body"
+                        color="text-03"
+                        maxLines={1}
+                      >
+                        {t("row.added", {
+                          added: formatDateLog(method.created_at),
+                        })}
+                      </Text>
+                    </Section>
+                  }
+                  rightChildren={
+                    <Section flexDirection="row" gap={0.5} width="fit">
+                      {method.kind === "PASSWORD" && <ChangePasswordButton />}
+                      <Button
+                        icon={SvgTrash}
+                        prominence="tertiary"
+                        size="sm"
+                        disabled={method.remove_blocked_by != null}
+                        tooltip={removeBlockedTooltip(method)}
+                        aria-label={t("remove.ariaLabel", {
+                          name: methodName(method),
+                        })}
+                        onClick={() => {
+                          setToRemove(method);
+                          removeModal.toggle(true);
+                        }}
+                      />
+                    </Section>
+                  }
+                />
+              ))}
+            </Section>
+          )}
+        </Card>
+      </Section>
     </>
   );
 }
