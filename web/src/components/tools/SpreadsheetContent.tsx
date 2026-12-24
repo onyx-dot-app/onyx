@@ -25,6 +25,15 @@ import { fetchChatFile } from "@/lib/chat/svc";
 // Matches the guard CsvContent applies when rendering raw CSV bodies.
 const MAX_RAW_CSV_SIZE_MB = 5;
 
+// HTML table cells are limited to a colSpan of 1000, even for wider CSVs.
+const MAX_COL_SPAN = 1000;
+
+function paddingSpans(width: number): number[] {
+  return Array.from({ length: Math.ceil(width / MAX_COL_SPAN) }, (_, index) =>
+    Math.min(MAX_COL_SPAN, width - index * MAX_COL_SPAN)
+  );
+}
+
 interface SheetTableProps {
   sheet: SpreadsheetSheet;
 }
@@ -87,18 +96,36 @@ function SheetTable({ sheet }: SheetTableProps) {
                 {cell}
               </TableCell>
             ))}
-            {row.length < columnCount && (
-              <TableCell aria-hidden colSpan={columnCount - row.length} />
-            )}
+            {paddingSpans(columnCount - row.length).map((span, index) => (
+              <TableCell
+                key={`padding-${index}`}
+                aria-hidden
+                colSpan={span}
+                className="py-0 px-4"
+              />
+            ))}
           </TableRow>
         ))}
         {sheet.truncated && (
           <TableRow>
-            <TableCell colSpan={columnCount} className="py-2 px-4">
+            <TableCell
+              colSpan={Math.min(columnCount, MAX_COL_SPAN)}
+              className="py-2 px-4"
+            >
               <Text as="p" font="secondary-body" color="text-04">
                 {t("preview.truncated")}
               </Text>
             </TableCell>
+            {paddingSpans(Math.max(0, columnCount - MAX_COL_SPAN)).map(
+              (span, index) => (
+                <TableCell
+                  key={`padding-${index}`}
+                  aria-hidden
+                  colSpan={span}
+                  className="py-0 px-4"
+                />
+              )
+            )}
           </TableRow>
         )}
       </TableBody>
