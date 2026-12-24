@@ -1,10 +1,11 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from fastapi_users.exceptions import UserNotExists
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
+from onyx.auth.session_tokens import cookie_transport
 from onyx.auth.users import User, UserManager, get_user_manager
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission, SignInMethodKind
@@ -186,6 +187,7 @@ def list_my_sign_in_methods(
 @user_router.delete("/{method_id}")
 async def remove_my_sign_in_method(
     method_id: int,
+    response: Response,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     user_manager: UserManager = Depends(get_user_manager),
     db_session: Session = Depends(get_session),
@@ -205,3 +207,13 @@ async def remove_my_sign_in_method(
     if user_id is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Sign-in method not found")
     await _remove_sign_in_method(db_session, user_manager, user, user_id, method_id)
+    # A JWT session cannot be revoked on the server. Without its cookie, the
+    # browser that made the request is signed out on every session backend.
+    response.delete_cookie(
+        cookie_transport.cookie_name,
+        path=cookie_transport.cookie_path,
+        domain=cookie_transport.cookie_domain,
+        secure=cookie_transport.cookie_secure,
+        httponly=cookie_transport.cookie_httponly,
+        samesite=cookie_transport.cookie_samesite,
+    )
