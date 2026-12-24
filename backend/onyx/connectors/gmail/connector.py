@@ -708,7 +708,7 @@ class GmailConnector(
                     "with no Workspace domain. Falling back to single user."
                 )
                 return [self.primary_admin_email]
-            elif e.resp.status == 403:
+            elif is_access_denied(e):
                 logger.warning(
                     "Received 403 from Admin SDK; this may indicate insufficient permissions "
                     "(e.g., OAuth user without admin privileges or service account without "

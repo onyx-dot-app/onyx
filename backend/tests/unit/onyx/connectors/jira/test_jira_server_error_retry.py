@@ -17,6 +17,9 @@ from onyx.connectors.jira import source_operations as jira_source_operations
 from onyx.connectors.jira.source_operations import JiraApiError, JiraSourceOperations
 from onyx.utils.url import OutboundSSRFParams
 
+# The fixture replaces it with one that does not wait.
+_CONFIGURED_RETRY = jira_source_operations._SERVER_ERROR_RETRY
+
 
 class _JiraServer(HTTPServer):
     failures_left = 0
@@ -143,15 +146,31 @@ def test_only_the_sdk_retries_what_it_waits_for(
     assert len(waits) == 3 and min(waits) >= 30
 
 
-def test_the_adapter_waits_as_long_as_jira_asks(jira_server: _JiraServer) -> None:
+@pytest.mark.parametrize("status", [500, 502, 504])
+def test_the_adapter_waits_are_short(
+    jira_server: _JiraServer, monkeypatch: pytest.MonkeyPatch, status: int
+) -> None:
+    """A Retry-After on a status that only the adapter retries must not hold a
+    worker."""
+    monkeypatch.setattr(
+        jira_source_operations, "_SERVER_ERROR_RETRY", _CONFIGURED_RETRY
+    )
     gateway = _gateway(jira_server)
     gateway.get_myself()
-    jira_server.failures_left = 1
-    jira_server.retry_after = "30"
+    jira_server.calls.clear()
+    jira_server.failures_left = 100
+    jira_server.failure_status = status
+    jira_server.retry_after = "3600"
 
-    with patch("urllib3.util.retry.time.sleep") as sleep:
+    with (
+        patch("urllib3.util.retry.time.sleep") as sleep,
+        pytest.raises(JiraApiError) as raised,
+    ):
         gateway.get_myself()
-    sleep.assert_called_once_with(30)
+
+    assert raised.value.status_code == status
+    assert len(jira_server.calls) == 4
+    assert [call.args[0] for call in sleep.call_args_list] == [2, 4]
 
 
 def test_a_503_without_a_wait_is_sent_again(jira_server: _JiraServer) -> None:

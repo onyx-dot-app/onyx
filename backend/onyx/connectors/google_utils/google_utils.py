@@ -70,7 +70,10 @@ class GoogleFields(str, Enum):
     PARENTS = "parents"
 
 
-def _execute_with_retry(request: Any) -> Any:
+def _execute_with_retry(request: Any, first_error: HttpError | None = None) -> Any:
+    """Execute the request, and wait out rate limits. Raises the last rate-limit
+    error when it persists. ``first_error`` is the answer to a try that the
+    caller made: it counts as one, so the wait comes before the next request."""
     max_attempts = 6
     attempt = 1
 
@@ -83,11 +86,17 @@ def _execute_with_retry(request: Any) -> Any:
         # 3. The retry-after has a maximum and we've already hit the limit for the day
         # or it's something else...
         try:
+            if first_error is not None:
+                raise first_error
             return retry_transient_connection_errors(request.execute)()
         except HttpError as error:
+            first_error = None
             attempt += 1
 
             if _is_rate_limit_error(error):
+                if attempt >= max_attempts:
+                    record_pushback()
+                    raise
                 # httplib2 stores header names in lowercase.
                 retry_after = parse_retry_after_seconds(error.resp.get("retry-after"))
                 if retry_after is not None:
@@ -132,8 +141,7 @@ def _execute_with_retry(request: Any) -> Any:
                     record_pushback()
                 raise
 
-    # If we've exhausted all attempts
-    raise Exception(f"Failed to execute request after {max_attempts} attempts")
+    raise RuntimeError("Bug: the last attempt returns or raises")
 
 
 _ACCESS_PROBE_SERVER_ERROR_TRIES = 3
@@ -213,8 +221,7 @@ def _execute_single_retrieval(
             logger.error("Error executing request: %s", e)
             raise e
         elif _is_rate_limit_error(e):
-            record_pushback()
-            results = _execute_with_retry(retrieval_function(**request_kwargs))
+            results = _execute_with_retry(retrieval_function(**request_kwargs), e)
         elif e.resp.status == 404 or e.resp.status == 403:
             if continue_on_404_or_403:
                 logger.debug("Error executing request: %s", e)

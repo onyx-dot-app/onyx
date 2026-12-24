@@ -63,8 +63,6 @@ class _ServerErrorRetry(Retry):
     and a 503 with a Retry-After, and both layers together would multiply the
     requests."""
 
-    RETRY_AFTER_STATUS_CODES = frozenset()
-
     def is_retry(
         self, method: str, status_code: int, has_retry_after: bool = False
     ) -> bool:
@@ -73,7 +71,8 @@ class _ServerErrorRetry(Retry):
         return super().is_retry(method, status_code, has_retry_after)
 
 
-# Every call only reads, so a repeated POST is safe.
+# Every call only reads, so a repeated POST is safe. The waits are 0, 2 and 4
+# seconds: a Retry-After on these statuses could hold a worker for hours.
 _SERVER_ERROR_RETRY = _ServerErrorRetry(
     total=3,
     connect=0,
@@ -81,6 +80,7 @@ _SERVER_ERROR_RETRY = _ServerErrorRetry(
     backoff_factor=1,
     status_forcelist=[500, 502, 503, 504],
     allowed_methods=["GET", "POST"],
+    respect_retry_after_header=False,
     raise_on_status=False,
 )
 
