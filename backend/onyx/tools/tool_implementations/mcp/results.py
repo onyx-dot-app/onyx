@@ -4,6 +4,7 @@ what a code mode program gets, what the chat saves and what it renders."""
 import base64
 import binascii
 import json
+import math
 import posixpath
 from collections.abc import Collection, Mapping
 from typing import Any
@@ -77,12 +78,23 @@ def _reject_non_finite_number(constant: str) -> float:
     raise ValueError(f"Non-finite JSON number: {constant}")
 
 
+def _parse_finite_float(value: str) -> float:
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("JSON number exceeds finite floating-point range")
+    return number
+
+
 def text_value(text: str) -> JsonValue:
     """The server's text, parsed when it is a JSON object or array, so the
     result is JSON-encoded once rather than as an escaped string inside JSON.
     Any other text, including a JSON scalar, stays a string."""
     try:
-        parsed = json.loads(text, parse_constant=_reject_non_finite_number)
+        parsed = json.loads(
+            text,
+            parse_constant=_reject_non_finite_number,
+            parse_float=_parse_finite_float,
+        )
     except (ValueError, RecursionError):
         return text
     return parsed if isinstance(parsed, dict | list) else text
@@ -101,7 +113,11 @@ def _repeats(text: str, structured: JsonValue) -> bool:
     if isinstance(wrapped, str) and text == wrapped:
         return True
     try:
-        parsed = json.loads(text, parse_constant=_reject_non_finite_number)
+        parsed = json.loads(
+            text,
+            parse_constant=_reject_non_finite_number,
+            parse_float=_parse_finite_float,
+        )
     except (ValueError, RecursionError):
         return False
     return _same_json(parsed, structured) or (
