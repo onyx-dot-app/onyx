@@ -1,11 +1,7 @@
 import "@opal/components/buttons/attachment-item-button/styles.css";
 import type React from "react";
 import { Interactive, type InteractiveStatefulProps } from "@opal/core";
-import type {
-  ExtremaSizeVariants,
-  IconFunctionComponent,
-  RichStr,
-} from "@opal/types";
+import type { IconFunctionComponent, RichStr } from "@opal/types";
 import { InputCheckbox, Tooltip, type TooltipSide } from "@opal/components";
 import {
   composeKeyHandler,
@@ -115,9 +111,6 @@ type AttachmentItemButtonOwnProps = Pick<
      */
     prominence?: "primary" | "secondary" | "tertiary";
 
-    /** Container width. @default "full" */
-    width?: ExtremaSizeVariants;
-
     /**
      * Draws a 1px border inside the row. The padding gives up that 1px, so
      * the tile keeps its place and the row stays 44px tall.
@@ -170,7 +163,6 @@ function AttachmentItemButton({
   disabled,
   presentational,
 
-  width = "full",
   border = false,
   tooltip,
   tooltipSide = "top",
@@ -225,7 +217,7 @@ function AttachmentItemButton({
       disabled={disabled}
     >
       <Interactive.Container
-        width={width}
+        width="full"
         size="fit"
         rounding={3}
         border={border}
