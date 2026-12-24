@@ -115,8 +115,9 @@ async def remove_user_sign_in_method(
                 )
                 delete_sso_sign_in_method__no_commit(db_session, user_id, provider_name)
                 db_session.commit()
-            # A sign-in between the two steps made a session.
-            await user_manager.revoke_sessions(await user_manager.get(user_id))
+            # A sign-in between the two steps made a session, which can
+            # make a token.
+            await user_manager.revoke_access(user_id)
     except UserNotExists:
         raise OnyxError(OnyxErrorCode.USER_NOT_FOUND, "User not found")
 

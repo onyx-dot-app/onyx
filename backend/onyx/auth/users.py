@@ -2286,11 +2286,12 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         """Admin-only. Sign out all of a user's sessions and revoke their
         PATs, after one of their sign-in methods is taken away."""
         user = await self.get(user_id)
+        # Sessions first: a live session can make a new PAT.
+        await self.revoke_sessions(user)
         if await lock_user_for_password_change(self.user_db.session, user.id) is None:
             raise exceptions.UserNotExists()
         await revoke_all_pats_for_user__no_commit(self.user_db.session, user.id)
         await self.user_db.session.commit()
-        await self.revoke_sessions(user)
 
     async def revoke_sessions(self, user: User, keep_token: str | None = None) -> None:
         """
