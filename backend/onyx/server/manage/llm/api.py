@@ -3432,14 +3432,17 @@ def _catalog_backed_chat_models(
                 provider, model_id, None, base_model
             )
             display_name = model.get("name") or model_id
+            # vLLM and SGLang give the window only as `max_model_len`. A bad
+            # value there must not drop a model that is otherwise usable.
+            max_model_len = model.get("max_model_len")
+            if type(max_model_len) is not int or max_model_len <= 0:
+                max_model_len = None
             results.append(
                 OpenAICompatibleFinalModelResponse(
                     name=model_id,
                     base_model=base_model,
                     display_name=display_name,
-                    # vLLM and SGLang give the window only as `max_model_len`.
-                    max_input_tokens=model.get("context_length")
-                    or model.get("max_model_len"),
+                    max_input_tokens=model.get("context_length") or max_model_len,
                     supports_image_input=catalog_model_supports_image_input(
                         catalog_name, serving_provider
                     ),

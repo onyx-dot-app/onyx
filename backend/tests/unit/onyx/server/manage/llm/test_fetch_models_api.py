@@ -1733,6 +1733,7 @@ class TestGetOpenAICompatibleAvailableModels:
                     "max_model_len": 4096,
                 },
                 {"id": "no-window"},
+                {"id": "bad-window", "max_model_len": "8k"},
             ]
         }
 
@@ -1751,6 +1752,7 @@ class TestGetOpenAICompatibleAvailableModels:
         assert by_name["served-by-vllm"] == 8192
         assert by_name["both-fields"] == 65536
         assert by_name["no-window"] is None
+        assert by_name["bad-window"] is None
 
 
 class _StopBeforeSend(Exception):
