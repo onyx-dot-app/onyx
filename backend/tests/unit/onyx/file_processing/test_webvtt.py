@@ -301,3 +301,12 @@ class TestParseVttKeepsSpeakers:
     def test_escaped_voice_span_is_speech_not_a_speaker(self) -> None:
         vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n&lt;v Jane&gt;hello&lt;/v&gt;\n"
         assert parse_vtt_transcript(vtt, keep_speakers=True) == "<v Jane>hello</v>"
+
+
+@pytest.mark.parametrize("prefix", ["", "\n\n", " \n\n", "\r\n\r\n"])
+def test_initial_header_is_not_a_cue_with_leading_empty_blocks(prefix: str) -> None:
+    vtt = (
+        prefix + "WEBVTT - title\n00:00:01.000 --> 00:00:02.000\nmetadata\n\n"
+        "WEBVTT - later cue\n00:00:02.000 --> 00:00:03.000\nreal speech\n"
+    )
+    assert parse_vtt_transcript(vtt) == "real speech"
