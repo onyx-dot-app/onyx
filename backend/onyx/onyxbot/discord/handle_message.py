@@ -328,13 +328,13 @@ async def _build_thread_context(
     try:
         thread = message.channel
 
-        # Fetch recent messages (excluding current)
+        # Fetch the history before the triggering message, so later messages
+        # do not displace the context while the bot is processing this one.
         messages: list[discord.Message] = [
             msg
             async for msg in thread.history(
-                limit=MAX_CONTEXT_MESSAGES, oldest_first=False
+                limit=MAX_CONTEXT_MESSAGES, before=message, oldest_first=False
             )
-            if msg.id != message.id
         ]
 
         # Include thread starter message and its reply chain if not already present
