@@ -322,6 +322,9 @@ class _FakeUserManager:
     ) -> None:
         del user, request, response
 
+    async def record_sso_sign_in(self, user: User, provider_name: str) -> None:
+        del user, provider_name
+
 
 _BROWSER_SECRET = "browser-secret"
 
@@ -374,9 +377,6 @@ def _stub_callback(
     monkeypatch.setattr(saml_multi, "capture_saml_login_claims", _fake_capture)
     monkeypatch.setattr(
         saml_multi, "apply_default_password_lockdown_on_sso_login", _fake_capture
-    )
-    monkeypatch.setattr(
-        saml_multi, "record_sso_sign_in", lambda _db, _user_id, _name: None
     )
     monkeypatch.setattr(saml_multi.auth_backend, "login", _fake_login)
 

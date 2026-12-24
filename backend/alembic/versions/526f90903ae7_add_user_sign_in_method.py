@@ -27,6 +27,8 @@ Create Date: 2026-12-23 16:00:00.000000
 from alembic import op
 import sqlalchemy as sa
 
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
+
 # revision identifiers, used by Alembic.
 revision = "526f90903ae7"
 down_revision = "bcace6e80f4e"
@@ -35,44 +37,49 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.create_table(
-        "user_sign_in_method",
-        sa.Column("id", sa.Integer(), primary_key=True),
-        sa.Column(
-            "user_id",
-            sa.UUID(),
-            sa.ForeignKey("user.id", ondelete="CASCADE"),
-            nullable=False,
-        ),
-        sa.Column("kind", sa.String(), nullable=False),
-        sa.Column("provider_name", sa.String(), nullable=True),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.func.now(),
-            nullable=False,
-        ),
-        sa.Column(
-            "last_used_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.func.now(),
-            nullable=False,
-        ),
-    )
-    op.create_index(
-        "uq_user_sign_in_method_kind",
-        "user_sign_in_method",
-        ["user_id", "kind"],
-        unique=True,
-        postgresql_where=sa.text("provider_name IS NULL"),
-    )
-    op.create_index(
-        "uq_user_sign_in_method_provider",
-        "user_sign_in_method",
-        ["user_id", "provider_name"],
-        unique=True,
-        postgresql_where=sa.text("provider_name IS NOT NULL"),
-    )
+    # The foreign key takes a lock on "user", so the wait for it is bounded.
+    def create_table() -> None:
+        op.create_table(
+            "user_sign_in_method",
+            sa.Column("id", sa.Integer(), primary_key=True),
+            sa.Column(
+                "user_id",
+                sa.UUID(),
+                sa.ForeignKey("user.id", ondelete="CASCADE"),
+                nullable=False,
+            ),
+            sa.Column("kind", sa.String(), nullable=False),
+            sa.Column("provider_name", sa.String(), nullable=True),
+            sa.Column(
+                "created_at",
+                sa.DateTime(timezone=True),
+                server_default=sa.func.now(),
+                nullable=False,
+            ),
+            sa.Column(
+                "last_used_at",
+                sa.DateTime(timezone=True),
+                server_default=sa.func.now(),
+                nullable=False,
+            ),
+        )
+
+        op.create_index(  # migration-design: allow blocking-index - the table is new and empty, and nothing writes to it before this migration ends
+            "uq_user_sign_in_method_kind",
+            "user_sign_in_method",
+            ["user_id", "kind"],
+            unique=True,
+            postgresql_where=sa.text("provider_name IS NULL"),
+        )
+        op.create_index(  # migration-design: allow blocking-index - the table is new and empty, and nothing writes to it before this migration ends
+            "uq_user_sign_in_method_provider",
+            "user_sign_in_method",
+            ["user_id", "provider_name"],
+            unique=True,
+            postgresql_where=sa.text("provider_name IS NOT NULL"),
+        )
+
+    with_bounded_lock_wait(op.get_bind(), create_table, "Creating user_sign_in_method")
     op.execute(
         sa.text("""
             INSERT INTO user_sign_in_method (user_id, kind, provider_name)

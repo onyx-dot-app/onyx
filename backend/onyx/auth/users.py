@@ -169,10 +169,10 @@ from onyx.db.sandbox import (
     get_user_sandbox_blob_prefixes,
 )
 from onyx.db.sign_in_methods import (
-    forget_password_sign_in,
     record_password_sign_in,
     record_sign_in_method,
     record_sign_in_method__no_commit,
+    set_password_sign_in__no_commit,
 )
 from onyx.db.sso_provider import email_domain_is_allowed, lock_sso_provider_for_share
 from onyx.db.users import (
@@ -1045,9 +1045,9 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         if user_needs_to_be_verified() or (
             user.email in get_default_admin_user_emails()
         ):
-            await self._update(user, {"password": generate_password()})
-            # Nobody holds the new password.
-            await forget_password_sign_in(self.user_db.session, user.id)
+            await self._update(
+                user, {"password": generate_password()}, password_is_known=False
+            )
             await self.revoke_sessions(user)
         user = await self.user_db.update(user, {"is_verified": True})
         await self.on_after_verify(user)
@@ -2218,9 +2218,11 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         one that nobody holds, sign out all of their sessions and revoke
         their PATs."""
         user = await self.get(user_id)
-        await self._update(user, {"password": generate_password()})
-        await forget_password_sign_in(self.user_db.session, user.id)
-        await self.revoke_sessions(user)
+        await self._update(
+            user, {"password": generate_password()}, password_is_known=False
+        )
+        # Sessions, then PATs again: a live session can make a new PAT.
+        await self.revoke_access(user_id)
 
     async def change_password_if_old_matches(
         self,
@@ -2249,11 +2251,22 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         await self._update(user, {"password": new_password})
         await self.revoke_sessions(user, keep_token=keep_token)
 
-    async def _update(self, user: User, update_dict: dict[str, Any]) -> User:
+    async def _update(
+        self,
+        user: User,
+        update_dict: dict[str, Any],
+        *,
+        password_is_known: bool = True,
+    ) -> User:
         """
         Every password write also revokes all of ``user``'s PATs, in the same
         commit as the new hash. API keys belong to service accounts and are
         not affected.
+
+        The same commit sets the user's PASSWORD sign-in method. The person
+        who set, changed or reset a password knows it, and an admin reset
+        hands the new password to the user. A caller that writes a random
+        password that nobody holds passes ``password_is_known=False``.
         """
         new_password = update_dict.get("password")
         if new_password is None:
@@ -2268,19 +2281,23 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         revoked_pat_count = await revoke_all_pats_for_user__no_commit(
             self.user_db.session, user.id
         )
-        updated_user = await super()._update(user, update_dict)
-        # The person who set, changed or reset it knows it. An admin reset
-        # hands the new password to the user. A caller that writes a password
-        # nobody holds removes the method again (forget_password_sign_in).
-        await record_sign_in_method(
-            self.user_db.session, user.id, SignInMethodKind.PASSWORD
+        await set_password_sign_in__no_commit(
+            self.user_db.session, user.id, password_is_known
         )
+        updated_user = await super()._update(user, update_dict)
         logger.info(
             "Revoked %d personal access token(s) for user %s after a password change",
             revoked_pat_count,
             user.id,
         )
         return updated_user
+
+    async def record_sso_sign_in(self, user: User, provider_name: str) -> None:
+        """Record a sign-in through a provider that the user manager did not
+        run (SAML)."""
+        await record_sign_in_method(
+            self.user_db.session, user.id, SignInMethodKind.SSO, provider_name
+        )
 
     async def revoke_access(self, user_id: uuid.UUID) -> None:
         """Admin-only. Sign out all of a user's sessions and revoke their

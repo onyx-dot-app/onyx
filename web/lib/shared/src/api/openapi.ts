@@ -78,8 +78,13 @@ export interface paths {
         post?: never;
         /**
          * Remove User Sign In Method
-         * @description Take a password or an SSO provider from a user, and sign the user out.
-         *     Refused for the user's last way in: deactivate the user for that.
+         * @description Take a password or an SSO provider from a user, sign the user out and
+         *     revoke their personal access tokens. Refused for the user's last way in:
+         *     deactivate the user for that.
+         *
+         *     This revokes what the user holds now. It does not block the method: a
+         *     later sign-in through the provider, or a password reset, adds it again.
+         *     To block a provider, turn it off or restrict its email domains.
          */
         delete: operations["remove_user_sign_in_method"];
         options?: never;

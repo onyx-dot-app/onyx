@@ -41,7 +41,7 @@ def _no_sign_in_method_writes(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in (
         "record_sign_in_method",
         "record_password_sign_in",
-        "forget_password_sign_in",
+        "set_password_sign_in__no_commit",
     ):
         monkeypatch.setattr(users, name, AsyncMock())
     monkeypatch.setattr(users, "record_sign_in_method__no_commit", MagicMock())

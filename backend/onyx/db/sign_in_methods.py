@@ -66,12 +66,17 @@ def record_sign_in_method__no_commit(
     db_session.execute(_record_stmt(user_id, kind, provider_name))
 
 
-def record_sso_sign_in(db_session: Session, user_id: UUID, provider_name: str) -> None:
-    """Record a sign-in through a provider, and commit."""
-    record_sign_in_method__no_commit(
-        db_session, user_id, SignInMethodKind.SSO, provider_name
+async def set_password_sign_in__no_commit(
+    db_session: AsyncSession, user_id: UUID, known: bool
+) -> None:
+    """For the transaction that writes a new password hash: the user has the
+    PASSWORD method when a person holds the new password, and does not have
+    it when the password is a random one."""
+    await db_session.execute(
+        _record_stmt(user_id, SignInMethodKind.PASSWORD, None)
+        if known
+        else _forget_password_stmt(user_id)
     )
-    db_session.commit()
 
 
 async def record_password_sign_in(
@@ -127,12 +132,6 @@ def fetch_sso_account_ids(
             )
         )
     )
-
-
-async def forget_password_sign_in(db_session: AsyncSession, user_id: UUID) -> None:
-    """The password is now a random one that nobody holds. Commits."""
-    await db_session.execute(_forget_password_stmt(user_id))
-    await db_session.commit()
 
 
 def _forget_password_stmt(user_id: UUID) -> Delete:
