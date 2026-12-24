@@ -3437,7 +3437,9 @@ def _catalog_backed_chat_models(
                     name=model_id,
                     base_model=base_model,
                     display_name=display_name,
-                    max_input_tokens=model.get("context_length"),
+                    # vLLM and SGLang give the window only as `max_model_len`.
+                    max_input_tokens=model.get("context_length")
+                    or model.get("max_model_len"),
                     supports_image_input=catalog_model_supports_image_input(
                         catalog_name, serving_provider
                     ),
