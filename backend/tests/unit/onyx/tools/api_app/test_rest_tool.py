@@ -1625,3 +1625,78 @@ def test_rest_tool_serializes_form_query_arrays(
             headers={},
             **_REQUEST_KWARGS,
         )
+
+
+def _query_array_schema(
+    options: dict[str, Any], array: dict[str, Any]
+) -> dict[str, Any]:
+    return {
+        "openapi": "3.0.3",
+        "info": {"title": "Items", "version": "1"},
+        "servers": [{"url": "https://example.com"}],
+        "paths": {
+            "/items": {
+                "get": {
+                    "operationId": "listItems",
+                    "summary": "List items",
+                    "parameters": [
+                        {
+                            "name": "color",
+                            "in": "query",
+                            "schema": array,
+                            **options,
+                        }
+                    ],
+                }
+            }
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    ("options", "initial_min", "expected_min"),
+    [
+        ({"required": True}, None, 1),
+        ({"required": True, "style": "form", "explode": False}, 0, 1),
+        ({"required": True}, 3, 3),
+        ({}, None, None),
+        ({"required": True, "style": "pipeDelimited"}, None, None),
+    ],
+)
+def test_form_query_array_advertised_min_items(
+    options: dict[str, Any], initial_min: int | None, expected_min: int | None
+) -> None:
+    array: dict[str, Any] = {"type": "array", "items": {"type": "string"}}
+    if initial_min is not None:
+        array["minItems"] = initial_min
+    schema = _query_array_schema({**options, "description": "Color choices"}, array)
+    (method,) = openapi_to_method_specs(schema)
+    properties = method.to_tool_definition().parameters["properties"]
+    assert isinstance(properties, dict)
+    color = properties["color"]
+    assert isinstance(color, dict)
+    assert color.get("minItems") == expected_min
+    assert color["description"] == "Color choices"
+    assert array.get("minItems") == initial_min
+
+
+@pytest.mark.parametrize(
+    ("options", "should_reject"),
+    [
+        ({"required": True}, True),
+        ({"required": True, "style": "form", "explode": False}, True),
+        ({}, False),
+        ({"required": True, "style": "pipeDelimited"}, False),
+    ],
+)
+def test_import_empty_only_form_query_array(
+    options: dict[str, Any], should_reject: bool
+) -> None:
+    schema = _query_array_schema(
+        options, {"type": "array", "items": {"type": "string"}, "maxItems": 0}
+    )
+    if should_reject:
+        with pytest.raises(ValueError, match="requires at least one item"):
+            validate_openapi_schema(schema, check_server_url=False)
+    else:
+        validate_openapi_schema(schema, check_server_url=False)

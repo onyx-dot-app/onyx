@@ -102,6 +102,17 @@ def _load_openapi_document(document: str) -> Any:
     return parsed
 
 
+def _is_required_form_query_array(param: dict[str, Any]) -> bool:
+    schema = param.get("schema")
+    return (
+        param.get("in") == "query"
+        and bool(param.get("required"))
+        and param.get("style", "form") == "form"
+        and isinstance(schema, dict)
+        and schema.get("type") == "array"
+    )
+
+
 class MethodSpec(BaseModel):
     name: str
     raw_name: str
@@ -218,14 +229,22 @@ class MethodSpec(BaseModel):
             # over the schema's own, which often comes from a shared component.
             # A `true` schema admits any value, as `{}` does.
             description = param.get("description")
-            schema = {} if param["schema"] is True else param["schema"]
-            properties[param["name"]] = (
-                {**schema, "description": description}
-                if isinstance(schema, dict)
-                and isinstance(description, str)
-                and description
-                else param["schema"]
-            )
+            property_schema = param["schema"]
+            schema = {} if property_schema is True else property_schema
+            if isinstance(schema, dict):
+                # A required form query array must serialize at least one
+                # value. Keep the source OpenAPI schema unchanged.
+                min_items = schema.get("minItems", 0)
+                if (
+                    _is_required_form_query_array(param)
+                    and isinstance(min_items, int)
+                    and min_items < 1
+                ):
+                    schema = {**schema, "minItems": 1}
+                    property_schema = schema
+                if isinstance(description, str) and description:
+                    property_schema = {**schema, "description": description}
+            properties[param["name"]] = property_schema
         return ToolDefinition(
             name=self.name,
             description=self.summary,
@@ -236,6 +255,14 @@ class MethodSpec(BaseModel):
         path_param_schemas = self.get_path_param_schemas()
         dummy_path_dict = {param["name"]: "value" for param in path_param_schemas}
         query_param_schemas = self.get_query_param_schemas()
+        for param in query_param_schemas:
+            if _is_required_form_query_array(param):
+                max_items = param["schema"].get("maxItems")
+                if type(max_items) is int and max_items == 0:
+                    raise ValueError(
+                        f"Required form query array '{param['name']}' requires at least one item, "
+                        "but its schema has maxItems: 0."
+                    )
         dummy_query_dict = {param["name"]: "value" for param in query_param_schemas}
         self.build_url("", dummy_path_dict, dummy_query_dict)
 
