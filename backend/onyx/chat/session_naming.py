@@ -153,7 +153,7 @@ def generate_chat_session_name_or_fallback(
                 chat_history=simple_chat_history,
                 llm=llm,
             )
-        if raise_on_failure and not name.strip():
+        if not name.strip():
             raise ValueError("The model returned an empty chat name")
         return name
     except Exception as error:
