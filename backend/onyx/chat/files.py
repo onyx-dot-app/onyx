@@ -23,7 +23,11 @@ from onyx.db.chat import get_chat_session_agent_ids, get_chat_session_file_descr
 from onyx.db.enums import UserFileStatus
 from onyx.db.file_record import FileRecordNotFoundError
 from onyx.db.models import ChatMessage, ChatSession, Persona, UserFile
-from onyx.db.persona import get_persona_for_chat_turn, user_can_access_persona
+from onyx.db.persona import (
+    get_delegated_personas_for_user,
+    get_persona_for_chat_turn,
+    user_can_access_persona,
+)
 from onyx.db.projects import get_user_files_from_project
 from onyx.file_processing.extract_file_text import extract_file_text
 from onyx.file_store.models import (
@@ -179,10 +183,12 @@ def chat_session_stored_file_ids(
     chat_session: ChatSession, db_session: Session, *, attachments_only: bool
 ) -> set[str]:
     """The stored file IDs of the files of a chat that its agents can use, on
-    every branch: the same sources as `list_session_files`. The agent's files
-    count only while the chat's owner can use the agent, as for a new turn,
-    whoever asks. `attachments_only` leaves out the project's and the
-    agent's files."""
+    every branch: the same sources as `list_session_files`, and the files of
+    the agents that Onyx called in the chat (`chat/delegation.py`). The
+    agent's files count only while the chat's owner can use the agent, as for
+    a new turn, whoever asks; a called agent's files only while Onyx can still
+    call it. `attachments_only` leaves out the project's and the agents'
+    files."""
     attachment_ids = {
         descriptor["id"]
         for descriptor in get_chat_session_file_descriptors(chat_session.id, db_session)
@@ -211,7 +217,14 @@ def chat_session_stored_file_ids(
         and user_can_access_persona(db_session, persona_id, owner)
         for user_file in get_persona_for_chat_turn(db_session, persona_id).user_files
     }
-    return attachment_ids | project_ids | agent_ids
+    called_agent_ids = {
+        user_file.file_id
+        for persona in get_delegated_personas_for_user(
+            db_session, owner, called_in_chat=chat_session.id
+        )
+        for user_file in persona.user_files
+    }
+    return attachment_ids | project_ids | agent_ids | called_agent_ids
 
 
 def build_session_files_prompt(

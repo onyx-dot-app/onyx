@@ -104,6 +104,7 @@ export const agents: FullAgent[] = agentExamples.map(
       task_prompt: prompt,
       datetime_aware: i !== 2,
       replace_base_system_prompt: i === 2,
+      allow_delegation: false,
       search_start_date: null,
       permissions: {},
       user_shares: [],

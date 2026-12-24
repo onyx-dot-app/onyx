@@ -44,6 +44,9 @@ class ConnectTarget(BaseModel):
     # The agent offered the app unprompted: a scheduled run that ends with
     # the card unanswered does not need it.
     proactive: bool = False
+    # The agent that Onyx called and that showed the card: its links, not
+    # the chat's, decide if Connect can connect the integration.
+    agent_id: int | None = None
 
 
 class ToolQuestionInput(BaseModel):

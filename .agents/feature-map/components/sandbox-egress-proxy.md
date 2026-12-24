@@ -121,7 +121,9 @@ the resolver share it. A request whose session tag is a chat of the owner
 reads, on each request and with no cache, the integrations of that chat
 (`integrations/policy.py:chat_session_integrations`): the links of the
 agent of the chat's latest response (`db/chat.py:get_responding_agent_id`,
-[[core-chat-loop#turn-agent]]), or,
+[[core-chat-loop#turn-agent]]), plus the links of the agents that Onyx called
+in the chat and the user can still call (the responding agent wins for an
+integration both hold), or,
 in the chat of a scheduled run, the task's current links, also after the run
 ends, narrowed by the chat's saved tool options (`apply_tool_options`),
 Required ones kept. These can include a linked integration that the user

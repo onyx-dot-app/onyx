@@ -41,6 +41,9 @@ and per-agent usage stats.
   sends each action id as loaded, so a stored
   `{"default": "blocked", "actions": {"<id>": "inherit"}}` stays as it is, and
   `tool_ids` holds only built-in tools.
+- **Let Onyx call this agent** (Advanced Options, `allow_delegation`) lets
+  Onyx start the agent as a subagent ([[agent-runtime]]). It needs a
+  description, which Onyx reads to pick the agent.
 - **Tool argument overrides** (Advanced Options,
   `web/src/sections/agents/ToolArgumentOverridesSection.tsx`) store
   `action_settings.argument_overrides: {action id: {argument: template}}`.
@@ -66,8 +69,8 @@ and per-agent usage stats.
   matcher can split at more than one `__`. Otherwise the preset is
   ambiguous (`ResolvedArgumentOverrides.ambiguous_presets` fails each call,
   and the gate denies the action). `chat_session.tool_argument_headers` keeps the values of the headers
-  that the overrides and the user's preset hooks read
-  (`backend/onyx/chat/argument_headers.py`), so turns the server starts, such
+  that the overrides, the overrides of the agents that Onyx can call, and the
+  user's preset hooks read (`backend/onyx/chat/argument_headers.py`), so turns the server starts, such
   as a turn after an approval, reuse them. A chat whose incognito mode keeps
   no content saves none. A queued message keeps the header values of its own
   request in `chat_input.argument_headers` (`backend/onyx/db/chat_inputs.py`)
@@ -379,6 +382,8 @@ Disable.
 - **An agent mention hands off one turn** ([[core-chat-loop]] `turn-agent`).
   The session's `persona_id` answers messages without one. The web sends the
   mention from its `@` chip ([[chat-frontend]] `agent-chip-is-composer-state`).
+- **Delegation is opt-in**, and only Onyx turns outside projects delegate.
+  `@` handoff stays the main path.
 
 ---
 

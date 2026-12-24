@@ -10,7 +10,12 @@ import { useAppPosition } from "@/lib/navigation/hooks";
 import { useActiveProject } from "@/lib/projects/hooks";
 import TitleCrumbs, { type TitleCrumb } from "@/layouts/chromes/TitleCrumbs";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
-import { setAgentChip, useActiveAgent, useAgentChip } from "@/lib/agents/hooks";
+import {
+  setAgentChip,
+  useActiveAgent,
+  useAgent,
+  useAgentChip,
+} from "@/lib/agents/hooks";
 import { isAssistant } from "@/lib/agents/utils";
 import type { MinimalAgent } from "@/lib/agents/types";
 
@@ -89,6 +94,7 @@ export default function ChatTitle({ sessionId, title }: ChatTitleProps) {
   const agent = shownId
     ? agents.find((candidate) => candidate.id === shownId)
     : undefined;
+  const { agent: persona } = useAgent(agent?.persona_id ?? null);
 
   const crumbs: TitleCrumb[] = [
     ...(project
@@ -131,7 +137,14 @@ export default function ChatTitle({ sessionId, title }: ChatTitleProps) {
         ]
       : []),
     ...(agent
-      ? [{ key: "subagent", label: subagentName(agent.path), truncate: false }]
+      ? [
+          {
+            key: "subagent",
+            label: persona?.name ?? subagentName(agent.path),
+            icon: persona && <AgentAvatar agent={persona} size={16} />,
+            truncate: false,
+          },
+        ]
       : []),
   ];
 

@@ -11,13 +11,20 @@ from pydantic import BaseModel, JsonValue, TypeAdapter, ValidationError
 from onyx.agents.agent_coordination import MAX_CHILD_DEPTH
 from onyx.agents.models import AgentState, ExecutionCheckpoint, RunState
 from onyx.agents.runtime import Agent
-from onyx.chat.agent import ChatFeature, build_chat_agent
+from onyx.chat.agent import (
+    ChatFeature,
+    build_chat_agent,
+    delegated_chat_agent,
+    owned_subagents,
+)
 from onyx.chat.checkpoint import CheckpointVersionError
 from onyx.chat.connections import ChatConnections
+from onyx.chat.delegation import DelegateBuilder, DelegatedAgentUnavailableError
 from onyx.chat.models import (
     ChatFeatureState,
     ChatMessageMetadata,
     ChatTurnSetup,
+    DelegatedChild,
     SavedAgentContext,
     StagedChatFiles,
 )
@@ -55,6 +62,10 @@ def _shipped_definition(agent_type: str | None) -> AgentDefinition | None:
     return None if agent_type is None else built_in_agent_definition(agent_type)
 
 
+def _no_delegate(_address: str | None) -> DelegatedChild:
+    raise DelegatedAgentUnavailableError("Onyx cannot continue this agent here.")
+
+
 def restore_subagent(
     history: SavedAgentContext,
     depth: int,
@@ -65,12 +76,15 @@ def restore_subagent(
     inject_memories: bool,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
     connections: ChatConnections | None = None,
+    delegate: DelegateBuilder = _no_delegate,
 ) -> Agent:
-    """Rebuild a saved child conversation with this request's authorized resources."""
+    """Rebuild a saved child conversation with this request's authorized
+    resources, or with its delegated agent's own (`delegate`)."""
     configuration = history.configuration
     if isinstance(configuration, ChatConfiguration):
+        owner = history.owner
         definition = _shipped_definition(history.agent_type)
-        if history.agent_type is not None and definition is None:
+        if history.agent_type not in (None, owner) and definition is None:
             raise ValueError("This agent's type is no longer available")
         if history.sources:
             for message in reversed(history.messages):
@@ -81,8 +95,20 @@ def restore_subagent(
                         else ChatMessageMetadata(sources=history.sources)
                     )
                     break
+        state = AgentState(messages=history.messages, checkpoint=history.checkpoint)
+        if owner is not None:
+            return delegated_chat_agent(
+                delegate,
+                owner,
+                state,
+                history.agent_id,
+                history.previous_run_id,
+                inject_memories=inject_memories,
+                depth=depth,
+                role=history.agent_type,
+            )
         return build_chat_agent(
-            AgentState(messages=history.messages, checkpoint=history.checkpoint),
+            state,
             history.agent_id,
             history.previous_run_id,
             setup=setup,
@@ -119,6 +145,9 @@ def restore_chat_agent(
     connections: ChatConnections | None = None,
     has_unread_agent_result: Callable[[int], bool] | None = None,
     with_subagents: bool = True,
+    delegate: DelegateBuilder = _no_delegate,
+    delegated_owner: Callable[[str], str | None] = lambda _agent_id: None,
+    can_delegate: bool = False,
 ) -> Agent:
     """Build feature code and resources; Agent.resume restores saved execution state.
 
@@ -136,7 +165,9 @@ def restore_chat_agent(
     `on_root_restored` receives the feature of a restored root before its
     agent is built. `chat_skills`: the user's skills that this turn loaded,
     for the skills catalog. Without `with_subagents`, the agent cannot start
-    agents, whatever its saved step declared.
+    agents, whatever its saved step declared. An agent that a delegated agent
+    owns (`delegated_owner(agent_id)`), that agent or its child, gets the
+    owner's model, tools and children from `delegate`.
 
     The agent gets the tool shapes of `llm`, the model that continues the
     run, as its restored children and sandbox tools do. A saved call of
@@ -153,11 +184,38 @@ def restore_chat_agent(
         state = ChatFeatureState.model_validate(snapshot.progress.feature_state)
     except ValidationError as error:
         raise CheckpointVersionError("Feature state changed shape") from error
-    definition = _shipped_definition(state.agent_type)
-    if state.agent_type is not None and definition is None:
-        raise CheckpointVersionError("The agent's type is no longer available")
-    context = checkpoint.agent_state
     is_root = snapshot.parent_run_id is None
+    owner = (
+        delegated_owner(snapshot.agent_id)
+        if not is_root and snapshot.agent_id is not None
+        else None
+    )
+    definition = _shipped_definition(state.agent_type)
+    if state.agent_type not in (None, owner) and definition is None:
+        raise CheckpointVersionError("The agent's type is no longer available")
+    if owner is not None:
+        child = delegate(owner)
+        if state.agent_type == owner:
+            definition = child.definition
+        llm, tools, attach_tool_hooks = child.llm, child.tools, child.attach_tool_hooks
+        # The root's connections load the root's integrations; the child's
+        # load its agent's.
+        connections = child.connections
+        owned = partial(
+            owned_subagents,
+            delegate,
+            owner,
+            child.setup.agent_definitions,
+            inject_memories=use_memories,
+        )
+
+        def subagent_factory(depth: int) -> Callable[[], Agent]:
+            return owned(depth=depth)[0]
+
+        def agent_types(depth: int) -> Sequence[AgentType]:
+            return owned(depth=depth)[1]
+
+    context = checkpoint.agent_state
     chat = ChatFeature(
         is_subagent=not is_root,
         shows_command_approvals=is_root,
@@ -189,6 +247,7 @@ def restore_chat_agent(
         )
         else None,
         agent_types=agent_types(depth + 1) if with_subagents else (),
+        typed_spawn=is_root and can_delegate,
         definition=definition,
         can_spawn=depth < MAX_CHILD_DEPTH,
         question_tool=partial(question_tool, int(snapshot.run_id))

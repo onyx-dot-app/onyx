@@ -172,7 +172,12 @@ def _without_auto(policy: EffectivePolicy) -> EffectivePolicy:
     return EffectivePolicy.ASK if policy is EffectivePolicy.AUTO else policy
 
 
-def chat_apps(db_session: Session, user: User, chat_session: ChatSession) -> ChatApps:
+def chat_apps(
+    db_session: Session,
+    user: User,
+    chat_session: ChatSession,
+    agent_id: int | None = None,
+) -> ChatApps:
     """The integrations that the chat can use, as `build_integration_chat_tools`
     selects them: by the agent's links (a task's links in the chat of a
     scheduled run), the user's on/off choices and the chat's saved tool
@@ -180,11 +185,17 @@ def chat_apps(db_session: Session, user: User, chat_session: ChatSession) -> Cha
     not turn on or off, since a sign-in from a connect card turns it on
     (`turn_on_after_connect__no_commit`). One that the user turned off it
     does not load, but a card that the agent shows on request can connect
-    it."""
-    if chat_session.persona_id is None:
+    it. `agent_id`: an agent that Onyx called in the chat; its links pick
+    the integrations, and the chat's tool options do not apply."""
+    persona_id = chat_session.persona_id if agent_id is None else agent_id
+    if persona_id is None:
         return ChatApps()
-    links = list_persona_link_settings(db_session, chat_session.persona_id)
-    saved = get_saved_tool_options(db_session, chat_session.id)
+    links = list_persona_link_settings(db_session, persona_id)
+    saved = (
+        get_saved_tool_options(db_session, chat_session.id)
+        if agent_id is None
+        else None
+    )
     allowed = saved.allowed_integrations() if saved is not None else None
 
     def card(turned_off: bool) -> frozenset[int]:
@@ -193,7 +204,7 @@ def chat_apps(db_session: Session, user: User, chat_session: ChatSession) -> Cha
                 card_chat_integrations(
                     db_session,
                     user.id,
-                    chat_session.persona_id,
+                    persona_id,
                     chat_session.id,
                     links,
                     turned_off=turned_off,
@@ -207,7 +218,7 @@ def chat_apps(db_session: Session, user: User, chat_session: ChatSession) -> Cha
         loaded=frozenset(
             apply_tool_options(
                 chat_integrations(
-                    db_session, user.id, chat_session.persona_id, links, chat_session.id
+                    db_session, user.id, persona_id, links, chat_session.id
                 ),
                 allowed,
                 keep_required=True,

@@ -22,6 +22,8 @@ jest.mock("@/lib/agents/hooks", () => ({
   }),
   setAgentChip: (key: string | null, id: number | null) =>
     mockSetAgentChip(key, id),
+  // The open subagent's agent, for its crumb; no subagent is open here.
+  useAgent: () => ({ agent: null }),
 }));
 jest.mock("@/lib/navigation/hooks", () => ({
   useAppPosition: () => ({

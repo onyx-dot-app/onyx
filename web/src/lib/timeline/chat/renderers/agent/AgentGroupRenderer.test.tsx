@@ -363,3 +363,19 @@ test("a full agents list that omits a finished spawn does not read as working", 
   );
   expect(screen.getByText("Find sources")).toBeVisible();
 });
+
+test("a card for a delegated agent shows that agent's avatar and name", async () => {
+  jest.spyOn(global, "fetch").mockImplementation(async (input) => {
+    const url = String(input);
+    const body = url.endsWith("/agents")
+      ? [{ ...agent("a-1", "/root/alpha", "complete", null), persona_id: 7 }]
+      : url.endsWith("/api/persona/7")
+        ? { id: 7, name: "Fact Checker", uploaded_image_id: "img-1" }
+        : STATUS;
+    return new Response(JSON.stringify(body), { status: 200 });
+  });
+  renderCard(spawn(0, "alpha", "Find sources"));
+  const row = await screen.findByRole("button", { name: "Open Fact Checker" });
+  expect(row).not.toHaveTextContent("alpha");
+  expect(screen.getByAltText("Fact Checker")).toBeInTheDocument();
+});

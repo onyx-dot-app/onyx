@@ -32,9 +32,19 @@ function buildAgentUpsertRequest(
     groups: params.groups,
     users: params.users,
     tool_ids: params.tool_ids,
-    integrations: params.integrations,
+    // The server applies these defaults to a field that the request omits.
+    integrations: params.integrations.map(
+      ({ integration_id, action_settings }) => ({
+        integration_id,
+        action_settings: {
+          default: action_settings.default ?? "inherit",
+          actions: action_settings.actions ?? {},
+          argument_overrides: action_settings.argument_overrides ?? {},
+        },
+      })
+    ),
     remove_image: params.remove_image,
-    search_start_date: params.search_start_date,
+    search_start_date: params.search_start_date?.toISOString() ?? null,
     datetime_aware: params.datetime_aware,
     default_model_configuration_id:
       params.default_model_configuration_id ?? null,
@@ -43,6 +53,7 @@ function buildAgentUpsertRequest(
     label_ids: params.label_ids ?? null,
     user_file_ids: params.user_file_ids ?? null,
     replace_base_system_prompt: params.replace_base_system_prompt,
+    allow_delegation: params.allow_delegation,
     hierarchy_node_ids: params.hierarchy_node_ids ?? [],
     document_ids: params.document_ids ?? [],
   };

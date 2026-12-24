@@ -605,6 +605,8 @@ class ChatSubagent(BaseModel):
     activity_tool: str | None = None
     model: str | None = None
     duration_seconds: float | None = None
+    # The agent of a subagent that Onyx delegated to.
+    persona_id: int | None = None
 
 
 class ChatSubagentHistory(BaseModel):

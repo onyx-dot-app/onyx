@@ -10611,6 +10611,10 @@
         }
       },
       "advanced": {
+        "allowDelegation": {
+          "description": "يقرأ {appName} الوصف ليقرر متى يستدعي هذا الوكيل. يحتاج هذا الإعداد إلى وصف.",
+          "title": "السماح لـ {appName} باستدعاء هذا الوكيل"
+        },
         "description": "اضبط موجهات الوكيل ومعرفته بدقة.",
         "overwritePrompt": {
           "suffix": "(غير موصى به)",
