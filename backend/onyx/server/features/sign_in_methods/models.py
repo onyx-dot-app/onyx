@@ -1,9 +1,18 @@
 from datetime import datetime
+from enum import Enum
 
 from pydantic import BaseModel
 
 from onyx.db.enums import SignInMethodKind
 from onyx.db.models import SSOProvider, UserSignInMethod
+
+
+class SignInMethodRemoveBlock(str, Enum):
+    # An emailed link and a JWT: the workspace setting gives them to every
+    # user, so only that setting takes them away.
+    WORKSPACE_SETTING = "WORKSPACE_SETTING"
+    # The user has no other way to sign in.
+    LAST_WAY_IN = "LAST_WAY_IN"
 
 
 class SignInMethodSnapshot(BaseModel):
@@ -16,19 +25,27 @@ class SignInMethodSnapshot(BaseModel):
     provider_display_name: str | None
     created_at: datetime
     last_used_at: datetime
-    # False for an emailed link and a JWT: the workspace setting gives them to
-    # every user, so only that setting takes them away.
-    removable: bool
+    # Why the method cannot be removed now. None when it can.
+    remove_blocked_by: SignInMethodRemoveBlock | None
 
     @classmethod
     def from_model(
-        cls, method: UserSignInMethod, providers_by_id: dict[int, SSOProvider]
+        cls,
+        method: UserSignInMethod,
+        providers_by_id: dict[int, SSOProvider],
+        *,
+        keeps_a_way_in: bool,
     ) -> "SignInMethodSnapshot":
         provider = (
             providers_by_id.get(method.sso_provider_id)
             if method.sso_provider_id is not None
             else None
         )
+        remove_blocked_by = None
+        if not method.kind.is_held_by_the_user():
+            remove_blocked_by = SignInMethodRemoveBlock.WORKSPACE_SETTING
+        elif not keeps_a_way_in:
+            remove_blocked_by = SignInMethodRemoveBlock.LAST_WAY_IN
         return cls(
             id=method.id,
             kind=method.kind,
@@ -37,5 +54,5 @@ class SignInMethodSnapshot(BaseModel):
             provider_display_name=provider.display_name if provider else None,
             created_at=method.created_at,
             last_used_at=method.last_used_at,
-            removable=method.kind.is_held_by_the_user(),
+            remove_blocked_by=remove_blocked_by,
         )

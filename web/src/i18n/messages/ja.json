@@ -15604,9 +15604,7 @@
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "パスワードを変更",
-        "description": "アカウントのパスワードを更新します。",
-        "title": "パスワード"
+        "changeButton": "パスワードを変更"
       },
       "passwordModal": {
         "confirmPassword": {
@@ -16129,6 +16127,40 @@
         "title": "テナント ID"
       },
       "title": "組織"
+    },
+    "signInMethods": {
+      "title": "サインイン方法",
+      "description": "アカウントにサインインできる方法です。",
+      "loading": "サインイン方法を読み込んでいます...",
+      "loadFailed": "サインイン方法を読み込めませんでした。",
+      "empty": "サインイン方法はまだ記録されていません。サインインに使用した方法がここに表示されます。",
+      "kinds": {
+        "password": "パスワード",
+        "emailLink": "メールのリンク",
+        "jwt": "ワークスペース JWT",
+        "sso": "SSO"
+      },
+      "row": {
+        "description": "追加日 {added}。最終使用日 {lastUsed}。"
+      },
+      "remove": {
+        "button": "削除",
+        "blocked": {
+          "lastWayIn": "これは唯一のサインイン方法です。削除できません。",
+          "workspaceSetting": "ワークスペースがすべてのユーザーに対して有効にしています。管理者が管理します。"
+        },
+        "confirm": {
+          "title": "サインイン方法を削除",
+          "description": "{name} ではアカウントにサインインできなくなります。",
+          "consequence": "このデバイスを含むすべてのデバイスからサインアウトされ、個人用アクセストークンは取り消されます。",
+          "ssoNote": "{name} でもう一度サインインすると、再び追加されます。",
+          "submit": "削除",
+          "submitting": "削除しています..."
+        },
+        "toasts": {
+          "failed": "サインイン方法を削除できませんでした"
+        }
+      }
     }
   },
   "sidebar": {

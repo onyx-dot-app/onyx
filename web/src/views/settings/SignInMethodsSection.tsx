@@ -1,0 +1,160 @@
+"use client";
+
+import { useState } from "react";
+import { useTranslations } from "next-intl";
+import type { SignInMethodSnapshot } from "@onyx-ai/shared/api";
+import { useNavigation } from "@opal/navigation";
+import {
+  ConfirmationModalLayout,
+  InputHorizontal,
+  Section,
+  toast,
+} from "@opal/layouts";
+import { SvgTrash } from "@opal/icons";
+import { Button, Text, useCreateModal } from "@opal/components";
+import { loginPath } from "@/lib/auth/paths";
+import { formatDateLog } from "@/lib/dateUtils";
+import { FetchError } from "@/lib/fetcher";
+import { useMySignInMethods } from "@/lib/sign-in-methods/hooks";
+import { removeMySignInMethod } from "@/lib/sign-in-methods/svc";
+import ChangePasswordButton from "@/views/settings/ChangePasswordButton";
+import SettingsSection from "@/views/settings/SettingsSection";
+
+/**
+ * The ways that can sign in to the user's account, each with a control to
+ * remove it. A password also has the control to change it.
+ */
+export default function SignInMethodsSection() {
+  const t = useTranslations("settings.signInMethods");
+  const navigation = useNavigation();
+  const { methods, isLoading, error } = useMySignInMethods();
+  const removeModal = useCreateModal();
+  const [toRemove, setToRemove] = useState<SignInMethodSnapshot | null>(null);
+  const [isRemoving, setIsRemoving] = useState(false);
+
+  function methodName(method: SignInMethodSnapshot): string {
+    switch (method.kind) {
+      case "PASSWORD":
+        return t("kinds.password");
+      case "EMAIL_LINK":
+        return t("kinds.emailLink");
+      case "JWT":
+        return t("kinds.jwt");
+      case "SSO":
+        return (
+          method.provider_display_name ?? method.provider_name ?? t("kinds.sso")
+        );
+    }
+  }
+
+  function removeBlockedTooltip(
+    method: SignInMethodSnapshot
+  ): string | undefined {
+    switch (method.remove_blocked_by) {
+      case "LAST_WAY_IN":
+        return t("remove.blocked.lastWayIn");
+      case "WORKSPACE_SETTING":
+        return t("remove.blocked.workspaceSetting");
+      default:
+        return undefined;
+    }
+  }
+
+  async function handleRemove(method: SignInMethodSnapshot) {
+    setIsRemoving(true);
+    try {
+      await removeMySignInMethod(method.id);
+      // The server ended this session with the others.
+      navigation.load(loginPath({ autoRedirectToSso: false }));
+    } catch (removeError) {
+      toast.error(
+        removeError instanceof FetchError
+          ? removeError.message
+          : t("remove.toasts.failed")
+      );
+      setIsRemoving(false);
+    }
+  }
+
+  return (
+    <>
+      <removeModal.Provider>
+        {toRemove && (
+          <ConfirmationModalLayout
+            icon={SvgTrash}
+            title={t("remove.confirm.title")}
+            onClose={() => removeModal.toggle(false)}
+            submit={
+              <Button
+                disabled={isRemoving}
+                variant="danger"
+                onClick={() => {
+                  void handleRemove(toRemove);
+                }}
+              >
+                {isRemoving
+                  ? t("remove.confirm.submitting")
+                  : t("remove.confirm.submit")}
+              </Button>
+            }
+          >
+            <Section gap={2} alignItems="start">
+              <Text as="p" font="main-ui-body" color="text-05">
+                {t("remove.confirm.description", {
+                  name: methodName(toRemove),
+                })}
+              </Text>
+              <Text as="p" font="main-ui-body" color="text-05">
+                {t("remove.confirm.consequence")}
+              </Text>
+              {toRemove.kind === "SSO" && (
+                <Text as="p" font="main-ui-body" color="text-03">
+                  {t("remove.confirm.ssoNote", { name: methodName(toRemove) })}
+                </Text>
+              )}
+            </Section>
+          </ConfirmationModalLayout>
+        )}
+      </removeModal.Provider>
+
+      <SettingsSection title={t("title")} description={t("description")}>
+        {methods.length === 0 ? (
+          <Section padding={1} alignItems="start">
+            <Text as="p" font="main-ui-body" color="text-03">
+              {isLoading ? t("loading") : error ? t("loadFailed") : t("empty")}
+            </Text>
+          </Section>
+        ) : (
+          methods.map((method) => (
+            <InputHorizontal
+              key={method.id}
+              title={methodName(method)}
+              description={t("row.description", {
+                added: formatDateLog(method.created_at),
+                lastUsed: formatDateLog(method.last_used_at),
+              })}
+              center
+            >
+              <Section flexDirection="row" gap={0.5} width="fit">
+                {method.kind === "PASSWORD" && <ChangePasswordButton />}
+                <Button
+                  variant="danger"
+                  prominence="secondary"
+                  icon={SvgTrash}
+                  disabled={method.remove_blocked_by != null}
+                  tooltip={removeBlockedTooltip(method)}
+                  onClick={() => {
+                    setToRemove(method);
+                    removeModal.toggle(true);
+                  }}
+                >
+                  {t("remove.button")}
+                </Button>
+              </Section>
+            </InputHorizontal>
+          ))
+        )}
+      </SettingsSection>
+    </>
+  );
+}

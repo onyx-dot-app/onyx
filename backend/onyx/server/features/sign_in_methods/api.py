@@ -15,11 +15,17 @@ from onyx.db.sign_in_methods import (
     fetch_user_sign_in_method,
     fetch_user_sign_in_methods,
 )
-from onyx.db.sso_provider import fetch_sso_providers, user_keeps_a_way_in_without
+from onyx.db.sso_provider import (
+    fetch_sso_providers,
+    sign_in_user_id,
+    user_keeps_a_way_in_without,
+)
 from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.server.features.sign_in_methods.models import SignInMethodSnapshot
+from onyx.server.features.sign_in_methods.models import (
+    SignInMethodSnapshot,
+)
 from onyx.server.manage.sso.api import current_password_sign_in
 from onyx.server.security.store import security_settings_write_lock
 from onyx.utils.audit import (
@@ -29,41 +35,45 @@ from onyx.utils.audit import (
     emit_audit_event,
 )
 from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
-from shared_configs.contextvars import get_current_tenant_id
+from shared_configs.contextvars import (
+    get_current_tenant_id,
+    get_current_usage_credential,
+)
+from shared_configs.enums import UsageCredentialType
 
 router = APIRouter(prefix="/manage/users")
+user_router = APIRouter(prefix="/user/sign-in-methods")
 
 
-@router.get("/{user_id}/sign-in-methods")
-def list_user_sign_in_methods(
-    user_id: UUID,
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
-    db_session: Session = Depends(get_session),
+def _list_sign_in_methods(
+    db_session: Session, user_id: UUID
 ) -> list[SignInMethodSnapshot]:
-    """The ways that a user signed in: a password that the user knows, each
-    SSO provider, an emailed link and a JWT."""
-    if fetch_user_by_id(db_session, user_id) is None:
-        raise OnyxError(OnyxErrorCode.USER_NOT_FOUND, "User not found")
     providers_by_id = {
         provider.id: provider for provider in fetch_sso_providers(db_session)
     }
+    password_sign_in = current_password_sign_in()
     return [
-        SignInMethodSnapshot.from_model(method, providers_by_id)
+        SignInMethodSnapshot.from_model(
+            method,
+            providers_by_id,
+            keeps_a_way_in=user_keeps_a_way_in_without(
+                db_session, user_id, method.id, password_sign_in=password_sign_in
+            ),
+        )
         for method in fetch_user_sign_in_methods(db_session, user_id)
     ]
 
 
-@router.delete("/{user_id}/sign-in-methods/{method_id}")
-async def remove_user_sign_in_method(
+async def _remove_sign_in_method(
+    db_session: Session,
+    user_manager: UserManager,
+    actor: User,
     user_id: UUID,
     method_id: int,
-    admin_user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
-    user_manager: UserManager = Depends(get_user_manager),
-    db_session: Session = Depends(get_session),
 ) -> None:
-    """Take a password or an SSO provider from a user, sign the user out and
-    revoke their personal access tokens. Refused for the user's last way in:
-    deactivate the user for that.
+    """Take a password or an SSO provider from a user, sign out all of the
+    user's sessions and revoke their personal access tokens. Refused for the
+    user's last way in.
 
     This revokes what the user holds now. It does not block the method: a
     later sign-in through the provider, or a password reset, adds it again.
@@ -77,8 +87,8 @@ async def remove_user_sign_in_method(
     if not kind.is_held_by_the_user():
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
-            "This sign-in method is a workspace setting. Turn the setting off "
-            "to take it from all users.",
+            "This sign-in method is a workspace setting. Only that setting "
+            "takes it away, for all users.",
         )
 
     def refuse_the_last_way_in() -> None:
@@ -90,8 +100,7 @@ async def remove_user_sign_in_method(
         ):
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,
-                "This is the user's last way to sign in. Deactivate the user "
-                "to take all access away.",
+                "This is the last way to sign in to the account. It cannot be removed.",
             )
 
     refuse_the_last_way_in()
@@ -127,8 +136,72 @@ async def remove_user_sign_in_method(
     emit_audit_event(
         AuditAction.USER_SIGN_IN_METHOD_REMOVE,
         AuditOutcome.SUCCESS,
-        actor=actor_from_user(admin_user),
+        actor=actor_from_user(actor),
         resource_type="user",
         resource_id=str(user_id),
         extra={"kind": kind.value, "provider_name": provider_name},
     )
+
+
+@router.get("/{user_id}/sign-in-methods")
+def list_user_sign_in_methods(
+    user_id: UUID,
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> list[SignInMethodSnapshot]:
+    """The ways that a user signed in: a password that the user knows, each
+    SSO provider, an emailed link and a JWT."""
+    if fetch_user_by_id(db_session, user_id) is None:
+        raise OnyxError(OnyxErrorCode.USER_NOT_FOUND, "User not found")
+    return _list_sign_in_methods(db_session, user_id)
+
+
+@router.delete("/{user_id}/sign-in-methods/{method_id}")
+async def remove_user_sign_in_method(
+    user_id: UUID,
+    method_id: int,
+    admin_user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    user_manager: UserManager = Depends(get_user_manager),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """Take a password or an SSO provider from a user. See
+    _remove_sign_in_method. To take all access away, deactivate the user."""
+    await _remove_sign_in_method(
+        db_session, user_manager, admin_user, user_id, method_id
+    )
+
+
+@user_router.get("")
+def list_my_sign_in_methods(
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> list[SignInMethodSnapshot]:
+    """The ways that the current user signed in."""
+    user_id = sign_in_user_id(user)
+    if user_id is None:
+        return []
+    return _list_sign_in_methods(db_session, user_id)
+
+
+@user_router.delete("/{method_id}")
+async def remove_my_sign_in_method(
+    method_id: int,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    user_manager: UserManager = Depends(get_user_manager),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """Take a password or an SSO provider from the current user. See
+    _remove_sign_in_method. The session that makes the request is also signed
+    out, so a stolen session cannot keep itself and end the others: the user
+    signs in again through a method that is left."""
+    credential = get_current_usage_credential()
+    if credential is None or credential.credential_type != UsageCredentialType.SESSION:
+        # A token is not the user at the keyboard.
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "Sign in on the web to remove a sign-in method.",
+        )
+    user_id = sign_in_user_id(user)
+    if user_id is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Sign-in method not found")
+    await _remove_sign_in_method(db_session, user_manager, user, user_id, method_id)

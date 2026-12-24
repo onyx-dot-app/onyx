@@ -15604,9 +15604,7 @@
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "Passwort ändern",
-        "description": "Aktualisieren Sie das Passwort Ihres Kontos.",
-        "title": "Passwort"
+        "changeButton": "Passwort ändern"
       },
       "passwordModal": {
         "confirmPassword": {
@@ -16129,6 +16127,40 @@
         "title": "Mandanten-ID"
       },
       "title": "Organisation"
+    },
+    "signInMethods": {
+      "title": "Anmeldemethoden",
+      "description": "Die Wege, über die eine Anmeldung bei Ihrem Konto möglich ist.",
+      "loading": "Anmeldemethoden werden geladen...",
+      "loadFailed": "Ihre Anmeldemethoden konnten nicht geladen werden.",
+      "empty": "Es ist noch keine Anmeldemethode erfasst. Eine Methode erscheint hier, nachdem Sie sich damit angemeldet haben.",
+      "kinds": {
+        "password": "Passwort",
+        "emailLink": "Link per E-Mail",
+        "jwt": "Workspace-JWT",
+        "sso": "SSO"
+      },
+      "row": {
+        "description": "Hinzugefügt am {added}. Zuletzt verwendet am {lastUsed}."
+      },
+      "remove": {
+        "button": "Entfernen",
+        "blocked": {
+          "lastWayIn": "Dies ist Ihre einzige Anmeldemöglichkeit. Sie kann nicht entfernt werden.",
+          "workspaceSetting": "Ihr Workspace aktiviert dies für alle Benutzer. Ein Admin verwaltet es."
+        },
+        "confirm": {
+          "title": "Anmeldemethode entfernen",
+          "description": "Über {name} ist keine Anmeldung bei Ihrem Konto mehr möglich.",
+          "consequence": "Sie werden auf allen Geräten abgemeldet, auch auf diesem, und Ihre persönlichen Zugriffstoken werden widerrufen.",
+          "ssoNote": "Wenn Sie sich erneut über {name} anmelden, wird die Methode wieder hinzugefügt.",
+          "submit": "Entfernen",
+          "submitting": "Wird entfernt..."
+        },
+        "toasts": {
+          "failed": "Die Anmeldemethode konnte nicht entfernt werden"
+        }
+      }
     }
   },
   "sidebar": {
