@@ -25153,6 +25153,7 @@ export interface components {
             kind: components["schemas"]["SignInMethodKind"];
             /** Provider Id */
             provider_id: number | null;
+            provider_type: components["schemas"]["SSOProviderType"] | null;
             /** Provider Name */
             provider_name: string | null;
             /** Provider Display Name */

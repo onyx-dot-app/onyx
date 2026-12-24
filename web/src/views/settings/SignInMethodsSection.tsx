@@ -27,6 +27,7 @@ import { formatDateLog } from "@/lib/dateUtils";
 import { FetchError } from "@/lib/fetcher";
 import { useMySignInMethods } from "@/lib/sign-in-methods/hooks";
 import { removeMySignInMethod } from "@/lib/sign-in-methods/svc";
+import { SSO_PROVIDER_DETAILS } from "@/lib/sso/utils";
 import ChangePasswordButton from "@/views/settings/ChangePasswordButton";
 
 const METHOD_ICONS = {
@@ -61,6 +62,13 @@ export default function SignInMethodsSection() {
           method.provider_display_name ?? method.provider_name ?? t("kinds.sso")
         );
     }
+  }
+
+  // An SSO method shows the logo of its provider type.
+  function methodIcon(method: SignInMethodSnapshot): IconFunctionComponent {
+    return method.provider_type
+      ? SSO_PROVIDER_DETAILS[method.provider_type].icon
+      : METHOD_ICONS[method.kind];
   }
 
   function removeBlockedTooltip(
@@ -158,7 +166,7 @@ export default function SignInMethodsSection() {
                   key={method.id}
                   presentational
                   prominence="secondary"
-                  icon={METHOD_ICONS[method.kind]}
+                  icon={methodIcon(method)}
                   title={methodName(method)}
                   description={t("row.lastUsed", {
                     lastUsed: formatDateLog(method.last_used_at),

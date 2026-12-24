@@ -3,7 +3,7 @@ from enum import Enum
 
 from pydantic import BaseModel
 
-from onyx.db.enums import SignInMethodKind
+from onyx.db.enums import SignInMethodKind, SSOProviderType
 from onyx.db.models import SSOProvider, UserSignInMethod
 
 
@@ -21,6 +21,7 @@ class SignInMethodSnapshot(BaseModel):
     # For an SSO method. A login from environment credentials has no provider
     # row: then only provider_name is set, to its oauth name.
     provider_id: int | None
+    provider_type: SSOProviderType | None
     provider_name: str | None
     provider_display_name: str | None
     created_at: datetime
@@ -50,6 +51,7 @@ class SignInMethodSnapshot(BaseModel):
             id=method.id,
             kind=method.kind,
             provider_id=method.sso_provider_id,
+            provider_type=provider.provider_type if provider else None,
             provider_name=provider.name if provider else method.legacy_oauth_name,
             provider_display_name=provider.display_name if provider else None,
             created_at=method.created_at,
