@@ -232,7 +232,7 @@ export function FileCard({
             // A card that cannot open its file is not a control.
             {...(onFileClick && !isProcessing
               ? { onClick: () => onFileClick(file) }
-              : { presentational: true })}
+              : { passive: true })}
             icon={isProcessing ? IconLoader : SvgFileText}
             title={file.name}
             description={description}

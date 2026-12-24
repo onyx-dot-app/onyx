@@ -31,7 +31,9 @@ export default function DocumentSetCard({
           title={documentSet.name}
           description={documentSet.description}
           state={isSelected ? "selected" : undefined}
-          onClick={selectable ? () => onSelectToggle?.(!isSelected) : undefined}
+          {...(selectable
+            ? { onClick: () => onSelectToggle?.(!isSelected) }
+            : { passive: true })}
           disabled={disabled}
           tooltip={disabled && disabledTooltip ? disabledTooltip : undefined}
         />

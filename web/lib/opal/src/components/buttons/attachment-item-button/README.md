@@ -30,16 +30,18 @@ When `state="selected"`, the tile swaps its content for a checked `InputCheckbox
 
 ## Interactivity
 
-Three modes, same contract as `LineItemButton`:
+A row that reacts to hover is a row that a click acts on. The types make the
+caller pass exactly one of three arms:
 
-- **Button** (default) — focusable `role="button"` div with native-style
-  Enter/Space activation. Not a `<button>`, so action buttons in
+- **Button** — pass `onClick`. A focusable `role="button"` div with
+  native-style Enter/Space activation. Not a `<button>`, so action buttons in
   `rightChildren` never nest invalid HTML. Clicks and keystrokes from nested
   interactive children never activate the row — no `stopPropagation` needed
   at call sites.
 - **Anchor** — pass `href` (+ `target`).
-- **Presentational** — pass `presentational`; the row renders no control
-  semantics of its own and defers them to the primitive that owns it.
+- **Passive** — pass `passive` for a row with no action. It has no hover,
+  focus or pressed state, no button role and no tab stop. The buttons in
+  `rightChildren` stay active.
 
 `prominence` sets the intensity at rest: `"primary"` rests on
 `background-tint-00`, `"secondary"` on `background-tint-01`, and
@@ -72,10 +74,10 @@ Content's inline title editing.
   rightChildren={<Button icon={SvgTrash} onClick={remove} prominence="tertiary" size="sm" />}
 />
 
-// Static token row on a page surface
+// Token row on a page surface: a click opens the revoke confirmation
 <AttachmentItemButton
-  presentational
   prominence="secondary"
+  onClick={confirmRevoke}
   icon={SvgKey}
   title={token.name}
   description={token.display}

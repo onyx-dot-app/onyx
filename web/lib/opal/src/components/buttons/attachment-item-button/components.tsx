@@ -71,32 +71,39 @@ type AttachmentItemButtonContentProps = {
 };
 
 /**
- * `presentational` and `href` are mutually exclusive. An anchor is a native
- * control — focusable, activated by Enter — which is exactly what the
- * presentational mode promises the row will not be.
+ * A row that reacts to hover is a row that a click acts on. So the row takes
+ * exactly one of three arms: an `onClick`, an `href`, or `passive`, which
+ * drops the hover, focus and pressed states with the control semantics.
  */
 type AttachmentItemButtonModeProps =
   | {
-      /**
-       * Render the row as plain markup inside another interactive primitive:
-       * no button role, no tab stop, no Enter/Space activation. The row keeps
-       * its interactive palette — drive it with `state` / `prominence` /
-       * `interaction` from the owning control. `role`, `tabIndex` and the key
-       * handlers still pass through, so the owner can substitute its own
-       * semantics.
-       */
-      presentational: true;
+      /** The action of a click, or of Enter or Space, on the row. */
+      onClick: NonNullable<InteractiveStatefulProps["onClick"]>;
       href?: never;
       target?: never;
+      passive?: never;
     }
-  | ({ presentational?: false } & Pick<
-      InteractiveStatefulProps,
-      "href" | "target"
-    >);
+  | {
+      /** Makes the row a link. */
+      href: string;
+      target?: InteractiveStatefulProps["target"];
+      onClick?: InteractiveStatefulProps["onClick"];
+      passive?: never;
+    }
+  | {
+      /**
+       * A row with no action: no hover, focus or pressed state, no button
+       * role and no tab stop. The buttons in `rightChildren` stay active.
+       */
+      passive: true;
+      onClick?: never;
+      href?: never;
+      target?: never;
+    };
 
 type AttachmentItemButtonOwnProps = Pick<
   InteractiveStatefulProps,
-  "state" | "interaction" | "onClick" | "group" | "ref" | "disabled"
+  "state" | "interaction" | "group" | "ref" | "disabled"
 > &
   AttachmentItemButtonModeProps & {
     /**
@@ -161,7 +168,7 @@ function AttachmentItemButton({
   group,
   ref,
   disabled,
-  presentational,
+  passive,
 
   border = false,
   tooltip,
@@ -192,7 +199,7 @@ function AttachmentItemButton({
   const rowButtonProps: Pick<
     React.HTMLAttributes<HTMLDivElement>,
     "role" | "tabIndex" | "onKeyDown" | "onKeyUp"
-  > = presentational
+  > = passive
     ? { role: role ?? "presentation", tabIndex, onKeyDown, onKeyUp }
     : href
       ? { role, tabIndex, onKeyDown, onKeyUp }
@@ -215,6 +222,7 @@ function AttachmentItemButton({
       group={group}
       ref={ref}
       disabled={disabled}
+      passive={passive}
     >
       <Interactive.Container
         width="full"
