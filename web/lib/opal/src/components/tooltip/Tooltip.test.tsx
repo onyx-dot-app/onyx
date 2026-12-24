@@ -10,7 +10,7 @@ import {
   userEvent,
   waitFor,
 } from "@tests/setup/test-utils";
-import { Tooltip } from "@opal/components";
+import { Modal, Tooltip } from "@opal/components";
 
 /** Opens on the first hover, so tests do not wait out the default delay. */
 function Harness({ suppressed }: { suppressed: boolean }) {
@@ -151,5 +151,43 @@ it('keeps showing and tracking the pointer with align="follow"', async () => {
 
   await waitFor(() => {
     expect(screen.getByRole("tooltip")).toBeInTheDocument();
+  });
+});
+
+it("Escape closes a modal while a tooltip in it fades out", async () => {
+  const user = userEvent.setup();
+  function ModalHarness() {
+    const [open, setOpen] = useState(true);
+    return (
+      <TooltipPrimitive.Provider delayDuration={0} disableHoverableContent>
+        {/* jsdom loads no stylesheet, and only an exit animation keeps a
+            closed tooltip mounted. */}
+        <style>
+          {`.opal-tooltip { animation-name: enter; }
+            .opal-tooltip[data-state="closed"] { animation-name: exit; }`}
+        </style>
+        <Modal open={open} onOpenChange={setOpen}>
+          <Modal.Content>
+            <Modal.Header title="Diagram" />
+            <Tooltip tooltip="Zoom in">
+              <button>Zoom</button>
+            </Tooltip>
+            <button>Download</button>
+          </Modal.Content>
+        </Modal>
+      </TooltipPrimitive.Provider>
+    );
+  }
+  render(<ModalHarness />);
+  await user.hover(screen.getByRole("button", { name: "Zoom" }));
+  await screen.findByRole("tooltip");
+  await user.hover(screen.getByRole("button", { name: "Download" }));
+  const closing = document.querySelector(".opal-tooltip");
+  expect(closing).toHaveAttribute("data-state", "closed");
+
+  await user.keyboard("{Escape}");
+
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

@@ -192,10 +192,16 @@ export class MermaidDiagram {
       .toBeGreaterThan(before);
   }
 
-  /** Shows the tooltip of the zoom out button. */
-  async showZoomTooltip(): Promise<void> {
+  /** Shows the tooltip of the zoom out button, then moves the pointer off
+   * the button. The tooltip can still fade out when this returns. Radix
+   * closes it on the second move, so one move is not enough. */
+  async leaveZoomTooltip(): Promise<void> {
     await this.zoomOutButton.hover();
     await expect(this.page.getByRole("tooltip")).toBeAttached();
+    await this.page.mouse.move(1, 1, { steps: 3 });
+    await expect(
+      this.page.locator('.opal-tooltip:not([data-state="closed"])')
+    ).toHaveCount(0);
   }
 
   async clickInViewer(text: string): Promise<void> {

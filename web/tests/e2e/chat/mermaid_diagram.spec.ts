@@ -59,11 +59,10 @@ mermaidTest(
     await diagram.expectDiagram("Release pipeline", "Deploy");
 
     await diagram.expand();
-    await diagram.zoomIn();
-    // The pointer leaves a tooltip just before Escape, which still closes
-    // the viewer.
-    await diagram.showZoomTooltip();
     expect(await diagram.download()).toBe("diagram.svg");
+    await diagram.zoomIn();
+    // Escape closes the viewer also while a tooltip fades out.
+    await diagram.leaveZoomTooltip();
     await diagram.closeViewer();
   }
 );
