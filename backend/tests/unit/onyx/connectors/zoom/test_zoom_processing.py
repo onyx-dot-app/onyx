@@ -109,6 +109,21 @@ class TestProcessOccurrence:
         client.get_recording.assert_called_once_with("uuid-abc")
         client.get_past_meeting_details.assert_called_once_with("uuid-abc")
 
+    def test_reserved_cue_identifier_preserves_indexed_speech(self) -> None:
+        client = _client_with_transcript()
+        client.download_transcript_vtt.return_value = (
+            "WEBVTT\n\n"
+            "NOTE generated transcript\n\n"
+            "STYLE\n00:00:01.000 --> 00:00:02.000\nJane: Important decision\n"
+        )
+
+        items = _run(client, occurrence_work())
+
+        assert len(items) == 1
+        doc = items[0]
+        assert isinstance(doc, Document)
+        assert doc.sections[0].text == "Jane: Important decision"
+
     def test_never_recorded_is_skipped(self) -> None:
         client = _client_with_transcript()
         client.get_recording.side_effect = http_error(404)
