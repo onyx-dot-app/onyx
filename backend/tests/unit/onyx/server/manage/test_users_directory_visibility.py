@@ -8,6 +8,7 @@ from onyx.db.enums import AccountType, Permission
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.manage.users import list_all_users_basic_info, verify_user_logged_in
+from onyx.server.models import MinimalUserSnapshot
 from onyx.server.security.models import SecuritySettings
 from onyx.server.security.store import _build_env_defaults
 
@@ -32,6 +33,10 @@ def _fake_user(
     user.email = email
     user.account_type = account_type
     return user
+
+
+def _snapshot(email: str) -> MinimalUserSnapshot:
+    return MinimalUserSnapshot(id=uuid4(), email=email)
 
 
 @patch(
@@ -60,15 +65,15 @@ def test_list_all_users_basic_info_blocks_non_admin_when_directory_restricted(
     "onyx.server.manage.users.get_security_settings",
     return_value=_settings(user_directory_admin_only=True),
 )
-@patch("onyx.server.manage.users.get_all_users")
+@patch("onyx.server.manage.users.list_minimal_user_snapshots")
 def test_list_all_users_basic_info_allows_admin_when_directory_restricted(
-    mock_get_all_users: MagicMock,
+    mock_list_users: MagicMock,
     _mock_settings: MagicMock,
 ) -> None:
     """With the flag on, an admin (FULL_ADMIN_PANEL_ACCESS) still gets the directory."""
     admin = MagicMock()
     admin.effective_permissions = [Permission.FULL_ADMIN_PANEL_ACCESS.value]
-    mock_get_all_users.return_value = [_fake_user("a@example.com")]
+    mock_list_users.return_value = [_snapshot("a@example.com")]
 
     result = list_all_users_basic_info(
         request=_request(),
@@ -84,18 +89,15 @@ def test_list_all_users_basic_info_allows_admin_when_directory_restricted(
     "onyx.server.manage.users.get_security_settings",
     return_value=_settings(user_directory_admin_only=False),
 )
-@patch("onyx.server.manage.users.get_all_users")
+@patch("onyx.server.manage.users.list_minimal_user_snapshots")
 def test_list_all_users_basic_info_allows_non_admin_when_flag_off(
-    mock_get_all_users: MagicMock,
+    mock_list_users: MagicMock,
     _mock_settings: MagicMock,
 ) -> None:
     """With the flag off (default), non-admin callers continue to get the directory."""
     basic = MagicMock()
     basic.effective_permissions = [Permission.BASIC_ACCESS.value]
-    mock_get_all_users.return_value = [
-        _fake_user("human@example.com"),
-        _fake_user("bot@example.com", account_type=AccountType.BOT),
-    ]
+    mock_list_users.return_value = [_snapshot("human@example.com")]
 
     result = list_all_users_basic_info(
         request=_request(),
@@ -104,7 +106,6 @@ def test_list_all_users_basic_info_allows_non_admin_when_flag_off(
         db_session=MagicMock(),
     )
 
-    # BOT accounts are filtered out; human account is returned.
     assert [u.email for u in result] == ["human@example.com"]
 
 
@@ -112,16 +113,16 @@ def test_list_all_users_basic_info_allows_non_admin_when_flag_off(
     "onyx.server.manage.users.get_security_settings",
     return_value=_settings(user_directory_admin_only=True),
 )
-@patch("onyx.server.manage.users.get_all_users")
+@patch("onyx.server.manage.users.list_minimal_user_snapshots")
 def test_list_all_users_basic_info_takes_only_a_permission_that_gives_resources(
-    mock_get_all_users: MagicMock,
+    mock_list_users: MagicMock,
     _mock_settings: MagicMock,
 ) -> None:
     """Each user holds Basic Access, so as ``manageable_for`` it would
     skip the directory restriction."""
     basic = MagicMock()
     basic.effective_permissions = [Permission.BASIC_ACCESS.value]
-    mock_get_all_users.return_value = [_fake_user("human@example.com")]
+    mock_list_users.return_value = [_snapshot("human@example.com")]
 
     with pytest.raises(OnyxError) as exc_info:
         list_all_users_basic_info(
@@ -139,16 +140,16 @@ def test_list_all_users_basic_info_takes_only_a_permission_that_gives_resources(
     "onyx.server.manage.users.get_security_settings",
     return_value=_settings(user_directory_admin_only=True),
 )
-@patch("onyx.server.manage.users.get_all_users")
+@patch("onyx.server.manage.users.list_minimal_user_snapshots")
 def test_a_token_without_the_permission_gets_no_manageable_users(
-    mock_get_all_users: MagicMock,
+    mock_list_users: MagicMock,
     _mock_settings: MagicMock,
 ) -> None:
     """An action manager's token capped to Basic Access cannot use
     ``manageable_for`` to read the directory."""
     manager = _fake_user("manager@example.com")
     manager.effective_permissions = [Permission.MANAGE_ACTIONS.value]
-    mock_get_all_users.return_value = [_fake_user("human@example.com")]
+    mock_list_users.return_value = [_snapshot("human@example.com")]
 
     result = list_all_users_basic_info(
         request=_request([Permission.BASIC_ACCESS]),
@@ -159,7 +160,7 @@ def test_a_token_without_the_permission_gets_no_manageable_users(
     )
 
     assert result == []
-    mock_get_all_users.assert_not_called()
+    mock_list_users.assert_not_called()
 
 
 @patch(
