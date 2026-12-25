@@ -55,6 +55,11 @@ RUN uv pip install --python /app/.venv/bin/python --no-cache-dir --no-deps --req
         -r /tmp/requirements.txt && \
     rm -rf ~/.cache/uv /tmp/*.txt
 
+# uv installs no bytecode, so without this step each new container compiles every module on its
+# first import. The excluded trees are large and the model server does not import them at startup.
+RUN python -W ignore -m compileall -q -j 0 \
+        -x '/tests?/|/google/cloud/aiplatform' /app/.venv/lib/python3.13/site-packages
+
 # Cache the default embedding model at its pinned revision, so fresh and air-gapped
 # installs embed with no download. The name and revision must match
 # shared_configs/embedding_models.py (a unit test checks this). Other self-hosted
