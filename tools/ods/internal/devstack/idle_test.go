@@ -1,9 +1,12 @@
 package devstack
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 )
@@ -28,11 +31,24 @@ func gitRepo(t *testing.T) string {
 	return root
 }
 
+var reflogTime = regexp.MustCompile(`> \d+ `)
+
+// age sets the time of each file, and of each HEAD reflog entry, to when.
 func age(t *testing.T, root string, when time.Time) {
 	t.Helper()
 	err := filepath.Walk(root, func(path string, _ os.FileInfo, err error) error {
 		if err != nil {
 			return err
+		}
+		if strings.HasSuffix(path, filepath.Join("logs", "HEAD")) {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			data = reflogTime.ReplaceAll(data, fmt.Appendf(nil, "> %d ", when.Unix()))
+			if err := os.WriteFile(path, data, 0o644); err != nil {
+				return err
+			}
 		}
 		return os.Chtimes(path, when, when)
 	})
@@ -134,6 +150,60 @@ func TestLastActivityCountsGitAndUntrackedEditsButNotIgnoredFiles(t *testing.T) 
 
 	if got := lastActivity(t, StackRow{Root: "/nonexistent", Since: started}, nil, time.Now()); !got.Equal(started) {
 		t.Fatalf("missing checkout: activity %s, want %s", got, started)
+	}
+}
+
+func TestGitMaintenanceIsNotActivityButACommitIs(t *testing.T) {
+	root := gitRepo(t)
+	worktree := filepath.Join(t.TempDir(), "feature")
+	git := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git(root, "worktree", "add", "-q", worktree)
+	gitDir := filepath.Join(root, ".git", "worktrees", "feature")
+	reflog := filepath.Join(gitDir, "logs", "HEAD")
+	old := time.Now().Add(-48 * time.Hour)
+	started := time.Now().Add(-24 * time.Hour)
+	row := StackRow{Root: worktree, RootExists: true, Since: started}
+
+	for _, args := range [][]string{{"reflog", "expire", "--all"}, {"gc", "-q"}} {
+		age(t, root, old)
+		age(t, worktree, old)
+		git(root, args...)
+		info, err := os.Stat(reflog)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !info.ModTime().After(started) {
+			t.Fatalf("git %v did not rewrite the reflog, so this test checks nothing", args)
+		}
+		if got := lastActivity(t, row, nil, time.Now()); !got.Equal(started) {
+			t.Fatalf("git %v in the main checkout counted as activity: %s", args, got)
+		}
+	}
+
+	git(worktree, "commit", "-q", "--allow-empty", "-m", "work")
+	for _, name := range []string{"HEAD", "index", filepath.Join("logs", "HEAD")} {
+		if err := os.Chtimes(filepath.Join(gitDir, name), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := lastActivity(t, row, nil, time.Now()); !got.After(started) {
+		t.Fatalf("the reflog entry of a commit did not count: %s", got)
+	}
+
+	writeFile(t, reflog, "")
+	if got := lastActivity(t, row, nil, time.Now()); !got.Equal(started) {
+		t.Fatalf("an empty reflog counted as activity: %s", got)
+	}
+	writeFile(t, reflog, "not a reflog entry\n")
+	if got := lastActivity(t, row, nil, time.Now()); !got.After(started) {
+		t.Fatalf("the file time of an unreadable reflog did not count: %s", got)
 	}
 }
 
