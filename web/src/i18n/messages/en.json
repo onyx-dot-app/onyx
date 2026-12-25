@@ -2998,6 +2998,10 @@
             "outline_base_url": {
               "label": "Outline Base URL",
               "placeholder": "https://app.getoutline.com"
+            },
+            "collections": {
+              "label": "Collections",
+              "description": "Collection names or IDs to index. Leave empty to index all collections."
             }
           }
         },

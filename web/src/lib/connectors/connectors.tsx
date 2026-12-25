@@ -1004,6 +1004,13 @@ export const connectorConfigs: Record<
         placeholder: "connectors.outline.fields.outline_base_url.placeholder",
         subDescription: "siteUrl",
       },
+      {
+        type: "list",
+        label: "connectors.outline.fields.collections.label",
+        name: "collections",
+        optional: true,
+        description: "connectors.outline.fields.collections.description",
+      },
     ],
     advanced_values: [],
   },
