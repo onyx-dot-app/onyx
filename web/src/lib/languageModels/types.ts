@@ -66,9 +66,6 @@ export interface ModelConfiguration {
   /** The suggested name (curated, else built from the id), shown while
    *  `display_name` is null. The API computes it; it is never saved. */
   starter_display_name?: string | null;
-  /** Deprecated. The API returns it for older Terraform providers. A save
-   *  must not send it: see `withoutLegacyDisplayName`. */
-  custom_display_name?: string | null;
   vendor?: string;
   version?: string;
   region?: string;

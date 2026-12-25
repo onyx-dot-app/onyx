@@ -1,7 +1,7 @@
 import {
   mergeFetchedModelConfigurations,
   withFetchedModels,
-  withoutLegacyDisplayName,
+  modelConfigurationRequest,
   type ImageModelCandidate,
   type ImageModelChange,
 } from "@/sections/modals/languageModels/utils";
@@ -44,16 +44,34 @@ describe("mergeFetchedModelConfigurations", () => {
   });
 });
 
-describe("withoutLegacyDisplayName", () => {
-  it("drops the deprecated name that makes the API ignore a rename", () => {
-    const model = withoutLegacyDisplayName({
+describe("modelConfigurationRequest", () => {
+  it("sends the fields a save takes and none that only the API returns", () => {
+    const request = modelConfigurationRequest({
       ...chatModel,
+      id: 7,
       display_name: "My Model",
-      custom_display_name: null,
+      starter_display_name: "GPT-6 Luna",
+      vendor: "OpenAI",
     });
 
-    expect(model).not.toHaveProperty("custom_display_name");
-    expect(model.display_name).toBe("My Model");
+    expect(request.display_name).toBe("My Model");
+    expect(Object.keys(request).sort()).toEqual([
+      "base_model",
+      "display_name",
+      "is_enabled",
+      "is_router",
+      "max_input_tokens",
+      "name",
+      "reasoning_effort_default",
+      "reasoning_effort_max",
+      "supports_chat",
+      "supports_decisions",
+      "supports_image_input",
+      "supports_reasoning",
+      "supports_stt",
+      "supports_tts",
+      "temperature_default",
+    ]);
   });
 });
 
