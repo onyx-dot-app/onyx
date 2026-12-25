@@ -115,6 +115,9 @@ export default function ChatPreferencesSettings() {
         withLabel
       >
         <InputTextArea
+          // The label also holds the character count, which changes as the
+          // user types. The name of the field stays the title.
+          aria-label={t("personalPreferences.title")}
           placeholder={t("personalPreferences.placeholder")}
           value={personalizationValues.user_preferences}
           onChange={(e) => updateUserPreferences(e.target.value)}
