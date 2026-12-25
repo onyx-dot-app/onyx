@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { FeedbackType, Message } from "@/app/app/types";
 import { TooltipGroup } from "@/components/tooltip/CustomTooltip";

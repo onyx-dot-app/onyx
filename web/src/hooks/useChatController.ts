@@ -14,7 +14,7 @@ import {
   getUnresolvedMultiModelTurn,
 } from "@/lib/timeline/chat/message/multiModel";
 import { StreamStopInfo } from "@/lib/search/types";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Route } from "next";
 import { getNewSessionNavigation } from "@/lib/navigation/hooks";
 import {
