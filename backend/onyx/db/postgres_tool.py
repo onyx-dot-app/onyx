@@ -22,9 +22,7 @@ from psycopg2.errors import QueryCanceled
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import (
     Select,
-    String,
     and_,
-    cast,
     exists,
     false,
     func,
@@ -34,7 +32,6 @@ from sqlalchemy import (
     true,
     union,
 )
-from sqlalchemy.dialects import postgresql
 from sqlalchemy.engine import Result
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import InstrumentedAttribute, Session, aliased
@@ -458,11 +455,7 @@ def _apply_document_filters(
     if updated_before is not None:
         stmt = stmt.where(Document.doc_updated_at < updated_before)
     if owned_by is not None:
-        stmt = stmt.where(
-            Document.primary_owners.overlap(
-                cast(postgresql.array(owned_by), postgresql.ARRAY(String))
-            )
-        )
+        stmt = stmt.where(Document.primary_owners.overlap(owned_by))
     if parent_hierarchy_node_id is not None:
         stmt = stmt.where(
             Document.parent_hierarchy_node_id.in_(parent_hierarchy_node_id)

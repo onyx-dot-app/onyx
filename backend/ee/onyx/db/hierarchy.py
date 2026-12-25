@@ -2,8 +2,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import String, and_, any_, cast, or_, select
-from sqlalchemy.dialects import postgresql
+from sqlalchemy import and_, any_, or_, select
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -61,9 +60,7 @@ def build_hierarchy_access_filter(
         acl_filters.append(any_(HierarchyNode.external_user_emails) == user_email)
     if external_group_ids:
         acl_filters.append(
-            HierarchyNode.external_user_group_ids.overlap(
-                cast(postgresql.array(external_group_ids), postgresql.ARRAY(String))
-            )
+            HierarchyNode.external_user_group_ids.overlap(external_group_ids)
         )
     acl_match = or_(*acl_filters)
     # The guard's per-row EXISTS checks can only matter once a guarded pair exists.
