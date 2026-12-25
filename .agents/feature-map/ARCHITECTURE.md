@@ -118,7 +118,7 @@ beat: check_for_doc_permissions_sync (EE)            [[permission-sync]]
 beat: check_for_external_group_sync (EE)             [[permission-sync]]
   heavy worker: group membership -> Postgres only; no index write
 beat: check_for_vespa_sync_task (primary)            [[document-index]]
-  last_modified > last_synced -> document_index_metadata_sync_task (light)
+  last_modified > last_synced -> document_batch_metadata_sync_task (light)
   rewrites ACL, sets, boost, hidden, cc-pair IDs in both generations; no re-embed
 ```
 

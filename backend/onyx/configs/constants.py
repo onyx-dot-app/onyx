@@ -284,8 +284,11 @@ CELERY_USER_FILE_PROJECT_SYNC_LOCK_TIMEOUT = 5 * 60  # 5 minutes (in seconds)
 # files are stuck in DELETING status and the beat keeps re-enqueuing them.
 CELERY_USER_FILE_DELETE_TASK_EXPIRES = 60  # 1 minute (in seconds)
 
-# Per-doc metadata-sync task expiry: bounds queue growth if consumers stall. An
-# expired task's doc stays needs_sync / secondary_only_sync_pending and is
+# Documents in one metadata sync task, which reads and writes them together.
+DOCUMENT_METADATA_SYNC_BATCH_SIZE = 500
+
+# Metadata-sync task expiry: bounds queue growth if consumers stall. The docs of
+# an expired task stay needs_sync / secondary_only_sync_pending and is
 # re-enqueued on the next document index sync beat pass, so dropping it is safe.
 CELERY_DOCUMENT_SYNC_TASK_EXPIRES = 60 * 60  # 1 hour (in seconds)
 
@@ -594,7 +597,11 @@ class OnyxCeleryQueues:
     PRIMARY = "celery"
 
     # Light queue
+    # Per-document metadata syncs from the previous release. Nothing sends here.
     VESPA_METADATA_SYNC = "vespa_metadata_sync"
+    # Batched metadata syncs. A worker of the previous release discards a task it
+    # does not know, so they have a queue that it does not read.
+    DOCUMENT_METADATA_SYNC = "document_metadata_sync"
     DOC_PERMISSIONS_UPSERT = "doc_permissions_upsert"
     CONNECTOR_DELETION = "connector_deletion"
     CHECKPOINT_CLEANUP = "checkpoint_cleanup"
@@ -691,6 +698,7 @@ CELERY_WORKER_QUEUES: dict[OnyxCeleryWorker, tuple[str, ...]] = {
     OnyxCeleryWorker.PRIMARY: (OnyxCeleryQueues.PRIMARY,),
     OnyxCeleryWorker.LIGHT: (
         OnyxCeleryQueues.VESPA_METADATA_SYNC,
+        OnyxCeleryQueues.DOCUMENT_METADATA_SYNC,
         OnyxCeleryQueues.CONNECTOR_DELETION,
         OnyxCeleryQueues.DOC_PERMISSIONS_UPSERT,
         OnyxCeleryQueues.CHECKPOINT_CLEANUP,
@@ -947,6 +955,7 @@ class OnyxCeleryTask:
     DOCUMENT_BY_CC_PAIR_CLEANUP_TASK = "document_by_cc_pair_cleanup_task"
     DOCUMENT_BATCH_BY_CC_PAIR_CLEANUP_TASK = "document_batch_by_cc_pair_cleanup_task"
     DOCUMENT_INDEX_METADATA_SYNC_TASK = "document_index_metadata_sync_task"
+    DOCUMENT_BATCH_METADATA_SYNC_TASK = "document_batch_metadata_sync_task"
 
     # Credential capability checks (granular runs of the registered checks)
     RUN_CAPABILITY_CHECKS = "run_capability_checks"

@@ -1,8 +1,8 @@
 """Unit tests for the missing-doc (404) conversion paths.
 
 Pure-Python seams:
-- `OpenSearchDocumentIndex.update` keeps processing requests past a missing-doc
-  one and reports only the docs that were actually missing (chunk -> doc mapping).
+- `OpenSearchDocumentIndex.update` sends one bulk update and reports only the docs
+  that were actually missing (chunk -> doc mapping).
 - `OpenSearchIndexPair.update` lets PRESENT (primary) write, then converts a
   secondary `OpenSearchDocumentMissingError` into a typed
   `SecondaryIndexDocumentMissingError` carrying those doc ids.
@@ -19,6 +19,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from onyx.document_index.interfaces import (
+    DocumentUpdateFailedError,
     MetadataUpdateRequest,
     SecondaryIndexDocumentMissingError,
     TenantState,
@@ -66,17 +67,14 @@ def _make_index() -> tuple[OpenSearchDocumentIndex, TenantState, MagicMock]:
     return idx, ts, client
 
 
-def test_update_continues_past_missing_and_attributes_precisely() -> None:
-    """A missing doc in one request must not drop the others, and only the
-    truly-missing doc is reported (not every doc in the batch)."""
+def test_update_sends_one_bulk_and_names_the_missing_documents() -> None:
     idx, ts, client = _make_index()
     missing_chunk = get_opensearch_doc_chunk_id(
         tenant_state=ts, document_id="doc-missing", chunk_index=0
     )
-    client.bulk_update_documents.side_effect = [
-        OpenSearchDocumentMissingError([missing_chunk]),
-        None,
-    ]
+    client.bulk_update_documents.side_effect = OpenSearchDocumentMissingError(
+        [missing_chunk]
+    )
 
     with pytest.raises(OpenSearchDocumentMissingError) as exc:
         idx.update(
@@ -86,8 +84,25 @@ def test_update_continues_past_missing_and_attributes_precisely() -> None:
 
     assert exc.value.missing_document_ids == ["doc-missing"]
     assert exc.value.missing_chunk_ids == [missing_chunk]
-    # the present doc's request was still attempted after the missing one
-    assert client.bulk_update_documents.call_count == 2
+    client.bulk_update_documents.assert_called_once()
+    assert len(client.bulk_update_documents.call_args.args[0]) == 2
+
+
+def test_pair_reports_failed_and_missing_documents_of_both_indices() -> None:
+    """A document that fails in PRESENT must not stop the FUTURE write of the
+    others, and a failed document is not also reported as missing."""
+    secondary = MagicMock()
+    secondary.update.side_effect = OpenSearchDocumentMissingError(
+        ["chunk-1", "chunk-2"], ["doc-failed", "doc-missing"]
+    )
+    pair, primary = _make_pair(secondary)
+    primary.update.side_effect = DocumentUpdateFailedError(["doc-failed"], [])
+
+    with pytest.raises(DocumentUpdateFailedError) as exc:
+        pair.update([_update_request("doc-failed"), _update_request("doc-missing")])
+
+    assert exc.value.failed_document_ids == ["doc-failed"]
+    assert exc.value.missing_document_ids == ["doc-missing"]
 
 
 def test_pair_converts_secondary_missing_to_typed_signal() -> None:

@@ -1,7 +1,7 @@
 import contextlib
 import time
 from collections import defaultdict
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from typing import Any, NamedTuple, TypeVar
 from uuid import UUID
@@ -9,7 +9,9 @@ from uuid import UUID
 from psycopg2.errors import QueryCanceled
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CompoundSelect,
+    DateTime,
     Integer,
     Result,
     ScalarResult,
@@ -126,14 +128,18 @@ def count_secondary_only_sync_pending_documents(db_session: Session) -> int:
     ).scalar_one()
 
 
-def document_has_indexable_cc_pair(db_session: Session, document_id: str) -> bool:
-    """True if some owning cc_pair is indexable (the doc can still be ported to
-    FUTURE). The sync task uses this to skip deferring an un-portable doc's FUTURE
-    write — an INVALID/DELETING-only doc's deferred flag would never clear."""
-    return (
-        db_session.execute(
-            select(literal(1))
-            .select_from(DocumentByConnectorCredentialPair)
+def filter_document_ids_with_indexable_cc_pair(
+    db_session: Session, document_ids: Collection[str]
+) -> set[str]:
+    """The documents with an owning cc_pair that is indexable (the doc can still
+    be ported to FUTURE). The sync task uses this to skip deferring an un-portable
+    doc's FUTURE write — an INVALID/DELETING-only doc's deferred flag would never
+    clear."""
+    if not document_ids:
+        return set()
+    return set(
+        db_session.scalars(
+            select(DocumentByConnectorCredentialPair.id)
             .join(
                 ConnectorCredentialPair,
                 and_(
@@ -144,14 +150,12 @@ def document_has_indexable_cc_pair(db_session: Session, document_id: str) -> boo
                 ),
             )
             .where(
-                DocumentByConnectorCredentialPair.id == document_id,
+                DocumentByConnectorCredentialPair.id.in_(document_ids),
                 ConnectorCredentialPair.status.in_(
                     ConnectorCredentialPairStatus.indexable_statuses()
                 ),
             )
-            .limit(1)
-        ).first()
-        is not None
+        )
     )
 
 
@@ -1869,61 +1873,47 @@ def mark_document_as_modified(
     db_session.commit()
 
 
-def mark_document_as_synced(
-    document_id: str,
-    db_session: Session,
-    synced_as_of: datetime | None = None,
-) -> None:
-    """``synced_as_of``: the doc's ``last_modified`` captured when the synced
-    state was read. Stamping that watermark (not now()) keeps a doc that was
-    modified during the index write stale, so the newer state re-syncs."""
-    stmt = select(DbDocument).where(DbDocument.id == document_id)
-    doc = db_session.scalar(stmt)
-    if doc is None:
-        raise ValueError(f"No document with ID: {document_id}")
-
-    doc.last_synced = (
-        synced_as_of if synced_as_of is not None else datetime.now(timezone.utc)
-    )
-    # reaching here means every index synced, so clear any deferred FUTURE write
-    doc.secondary_only_sync_pending = False
-    db_session.commit()
-
-
 def mark_documents_as_synced__no_commit(
-    document_ids: list[str],
     db_session: Session,
-    synced_as_of: datetime,
+    synced_as_of: Mapping[str, datetime],
+    secondary_pending_ids: Collection[str] = (),
 ) -> None:
-    """Batch form of mark_document_as_synced. ``synced_as_of`` is the
-    watermark captured when the synced state was read."""
+    """Stamps each document's own ``last_modified``, captured when the synced
+    state was read. That watermark (not now()) keeps a doc that was modified
+    during the index write stale, so the newer state re-syncs.
+
+    ``secondary_pending_ids``: reindex-port docs that PRESENT has but FUTURE does
+    not have yet. Their needs-sync clears too, and the flag keeps the deferred
+    FUTURE write until a sync reaches FUTURE."""
+    if not synced_as_of:
+        return
+    # In id order, so two batches that share documents cannot deadlock.
+    db_session.execute(
+        select(DbDocument.id)
+        .where(DbDocument.id.in_(synced_as_of))
+        .order_by(DbDocument.id)
+        .with_for_update()
+    )
+    synced = values(
+        column("id", String),
+        column("synced_as_of", DateTime(timezone=True)),
+        column("secondary_pending", Boolean),
+        name="synced",
+    ).data(
+        [
+            (document_id, watermark, document_id in secondary_pending_ids)
+            for document_id, watermark in synced_as_of.items()
+        ]
+    )
     db_session.execute(
         update(DbDocument)
-        .where(DbDocument.id.in_(document_ids))
-        .values(last_synced=synced_as_of, secondary_only_sync_pending=False)
+        .where(DbDocument.id == synced.c.id)
+        .values(
+            last_synced=synced.c.synced_as_of,
+            secondary_only_sync_pending=synced.c.secondary_pending,
+        )
+        .execution_options(synchronize_session=False)
     )
-
-
-def mark_document_synced_secondary_pending(
-    document_id: str,
-    db_session: Session,
-    synced_as_of: datetime | None = None,
-) -> None:
-    """Reindex-port: PRESENT synced but the doc wasn't in FUTURE yet. Clear
-    needs-sync and flag the deferred FUTURE write, in one commit. Cleared later by
-    mark_document_as_synced once a sync reaches FUTURE.
-
-    ``synced_as_of``: see mark_document_as_synced."""
-    stmt = select(DbDocument).where(DbDocument.id == document_id)
-    doc = db_session.scalar(stmt)
-    if doc is None:
-        raise ValueError(f"No document with ID: {document_id}")
-
-    doc.last_synced = (
-        synced_as_of if synced_as_of is not None else datetime.now(timezone.utc)
-    )
-    doc.secondary_only_sync_pending = True
-    db_session.commit()
 
 
 def delete_documents_by_connector_credential_pair__no_commit(

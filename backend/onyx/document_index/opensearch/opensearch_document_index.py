@@ -38,6 +38,7 @@ from onyx.document_index.interfaces import (
     DocumentIndex,
     DocumentInsertionRecord,
     DocumentSectionRequest,
+    DocumentUpdateFailedError,
     IndexingMetadata,
     KeywordTermCounts,
     MetadataUpdateRequest,
@@ -50,6 +51,7 @@ from onyx.document_index.opensearch.client import (
     OpenSearchDocumentMissingError,
     OpenSearchIndexClient,
     OpenSearchIndexWriteBlockedError,
+    OpenSearchUpdateError,
     SearchHit,
     is_cluster_block_error,
 )
@@ -294,6 +296,52 @@ def _convert_onyx_chunk_to_opensearch_document(
         tenant_id=TenantState(tenant_id=chunk.tenant_id, multitenant=MULTI_TENANT),
         ancestor_hierarchy_node_ids=chunk.ancestor_hierarchy_node_ids or None,
     )
+
+
+def _get_properties_to_update(update_request: MetadataUpdateRequest) -> dict[str, Any]:
+    properties_to_update: dict[str, Any] = {}
+    # TODO(andrei): Nit but consider if we can use DocumentChunk here so
+    # we don't have to think about passing in the appropriate types into
+    # this dict.
+    if update_request.access is not None:
+        properties_to_update[PUBLIC_FIELD_NAME] = update_request.access.is_public
+        properties_to_update[ACCESS_CONTROL_LIST_FIELD_NAME] = (
+            generate_opensearch_filtered_access_control_list(update_request.access)
+        )
+    if update_request.cc_pair_ids is not None:
+        properties_to_update[CC_PAIR_IDS_FIELD_NAME] = sorted(
+            update_request.cc_pair_ids
+        )
+    if update_request.document_sets is not None:
+        properties_to_update[DOCUMENT_SETS_FIELD_NAME] = list(
+            update_request.document_sets
+        )
+    if update_request.boost is not None:
+        properties_to_update[GLOBAL_BOOST_FIELD_NAME] = int(update_request.boost)
+    if update_request.hidden is not None:
+        properties_to_update[HIDDEN_FIELD_NAME] = update_request.hidden
+    if update_request.project_ids is not None:
+        properties_to_update[USER_PROJECTS_FIELD_NAME] = list(
+            update_request.project_ids
+        )
+    if update_request.persona_ids is not None:
+        properties_to_update[PERSONAS_FIELD_NAME] = list(update_request.persona_ids)
+    if update_request.source_types:
+        source_values = [
+            source.value
+            for source in sorted(
+                set(update_request.source_types),
+                key=lambda source: source.value,
+            )
+        ]
+        properties_to_update[SOURCE_TYPE_FIELD_NAME] = (
+            source_values[0] if len(source_values) == 1 else source_values
+        )
+    if update_request.created_at is not None:
+        properties_to_update[CREATED_AT_FIELD_NAME] = int(
+            datetime_to_utc(update_request.created_at).timestamp()
+        )
+    return properties_to_update
 
 
 def _with_stored_content(mappings: dict[str, Any]) -> dict[str, Any]:
@@ -756,90 +804,35 @@ class OpenSearchDocumentIndex(DocumentIndex):
         update_requests: list[MetadataUpdateRequest],
         surface_document_missing: bool = False,
     ) -> None:
-        """Updates some set of chunks.
+        """Updates some set of chunks, with all requests in one bulk operation.
 
-        NOTE: Will raise if one of the specified document chunks do not exist.
-        This may be due to a concurrent ongoing indexing operation. In that
-        event callers are expected to retry after a bit once the state of the
-        document index is updated.
         NOTE: Documents whose chunk count is unknown (not yet indexed) or 0
         (e.g. concurrently deleted) are skipped with a warning rather than
         raising. The indexing pipeline will write the latest metadata shortly.
         NOTE: Will no-op if an update request has no fields to update.
 
-        TODO(andrei): Consider exploring a batch API for OpenSearch for this
-        operation.
-
         Args:
             update_requests: A list of update requests, each containing a list
                 of document IDs and the fields to update. The field updates
                 apply to all of the specified documents in each update request.
+            surface_document_missing: Raise for documents with missing chunks,
+                after the others are updated. When False, missing chunks are
+                skipped: they are a benign race with indexing.
 
         Raises:
-            Exception: Failed to update some or all of the chunks for the
-                specified documents.
+            OpenSearchDocumentMissingError: Only with surface_document_missing.
+            DocumentUpdateFailedError: Some documents failed.
+            Exception: The state of the specified documents is unknown.
         """
         logger.debug(
             "[OpenSearchDocumentIndex] Processing %s chunk requests for index %s.",
             len(update_requests),
             self._index_name,
         )
-        # When surfacing, keep going past a missing-doc request so later
-        # requests still update; attribute only the docs that were truly missing.
-        missing_chunk_ids: list[str] = []
-        missing_document_ids: set[str] = set()
+        chunk_updates: list[tuple[str, dict[str, Any]]] = []
+        chunk_id_to_doc_id: dict[str, str] = {}
         for update_request in update_requests:
-            properties_to_update: dict[str, Any] = {}
-            # TODO(andrei): Nit but consider if we can use DocumentChunk here so
-            # we don't have to think about passing in the appropriate types into
-            # this dict.
-            if update_request.access is not None:
-                properties_to_update[PUBLIC_FIELD_NAME] = (
-                    update_request.access.is_public
-                )
-                properties_to_update[ACCESS_CONTROL_LIST_FIELD_NAME] = (
-                    generate_opensearch_filtered_access_control_list(
-                        update_request.access
-                    )
-                )
-            if update_request.cc_pair_ids is not None:
-                properties_to_update[CC_PAIR_IDS_FIELD_NAME] = sorted(
-                    update_request.cc_pair_ids
-                )
-            if update_request.document_sets is not None:
-                properties_to_update[DOCUMENT_SETS_FIELD_NAME] = list(
-                    update_request.document_sets
-                )
-            if update_request.boost is not None:
-                properties_to_update[GLOBAL_BOOST_FIELD_NAME] = int(
-                    update_request.boost
-                )
-            if update_request.hidden is not None:
-                properties_to_update[HIDDEN_FIELD_NAME] = update_request.hidden
-            if update_request.project_ids is not None:
-                properties_to_update[USER_PROJECTS_FIELD_NAME] = list(
-                    update_request.project_ids
-                )
-            if update_request.persona_ids is not None:
-                properties_to_update[PERSONAS_FIELD_NAME] = list(
-                    update_request.persona_ids
-                )
-            if update_request.source_types:
-                source_values = [
-                    source.value
-                    for source in sorted(
-                        set(update_request.source_types),
-                        key=lambda source: source.value,
-                    )
-                ]
-                properties_to_update[SOURCE_TYPE_FIELD_NAME] = (
-                    source_values[0] if len(source_values) == 1 else source_values
-                )
-            if update_request.created_at is not None:
-                properties_to_update[CREATED_AT_FIELD_NAME] = int(
-                    datetime_to_utc(update_request.created_at).timestamp()
-                )
-
+            properties_to_update = _get_properties_to_update(update_request)
             if not properties_to_update:
                 if len(update_request.document_ids) > 1:
                     update_string = f"{len(update_request.document_ids)} documents"
@@ -851,8 +844,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
                 )
                 continue
 
-            doc_chunk_ids_to_update: list[str] = []
-            chunk_id_to_doc_id: dict[str, str] = {}
             for doc_id in update_request.document_ids:
                 doc_chunk_count = update_request.doc_id_to_chunk_cnt.get(doc_id, -1)
                 if doc_chunk_count < 0:
@@ -887,32 +878,32 @@ class OpenSearchDocumentIndex(DocumentIndex):
                         document_id=doc_id,
                         chunk_index=chunk_index,
                     )
-                    doc_chunk_ids_to_update.append(document_chunk_id)
+                    chunk_updates.append((document_chunk_id, properties_to_update))
                     chunk_id_to_doc_id[document_chunk_id] = doc_id
 
-            try:
-                self._client.bulk_update_documents(
-                    document_chunk_ids=doc_chunk_ids_to_update,
-                    properties_to_update=properties_to_update,
-                    # Normal metadata sync tolerates benign 404s (indexing race);
-                    # a port surfaces them instead so deferred-sync can retry.
-                    ignore_missing=not surface_document_missing,
-                    surface_document_missing=surface_document_missing,
-                )
-            except OpenSearchDocumentMissingError as e:
-                # Only raised when surfacing; record the missing docs and keep
-                # processing the remaining requests.
-                missing_chunk_ids.extend(e.missing_chunk_ids)
-                missing_document_ids.update(
-                    chunk_id_to_doc_id[cid]
-                    for cid in e.missing_chunk_ids
-                    if cid in chunk_id_to_doc_id
-                )
+        def document_ids_of(chunk_ids: list[str]) -> list[str]:
+            return sorted({chunk_id_to_doc_id[chunk_id] for chunk_id in chunk_ids})
 
-        if missing_chunk_ids:
-            raise OpenSearchDocumentMissingError(
-                missing_chunk_ids, sorted(missing_document_ids)
+        try:
+            self._client.bulk_update_documents(
+                chunk_updates,
+                # Normal metadata sync tolerates benign 404s (indexing race);
+                # a port surfaces them instead so deferred-sync can retry.
+                ignore_missing=not surface_document_missing,
+                surface_document_missing=surface_document_missing,
             )
+        except OpenSearchDocumentMissingError as e:
+            raise OpenSearchDocumentMissingError(
+                e.missing_chunk_ids, document_ids_of(e.missing_chunk_ids)
+            )
+        except OpenSearchUpdateError as e:
+            if not e.failed_chunk_ids:
+                raise
+            logger.error("[OpenSearchDocumentIndex] %s", e)
+            raise DocumentUpdateFailedError(
+                document_ids_of(e.failed_chunk_ids),
+                document_ids_of(e.missing_chunk_ids),
+            ) from e
 
     def id_based_retrieval(
         self,
@@ -1461,24 +1452,29 @@ class OpenSearchIndexPair(DocumentIndex):
         return total
 
     def update(self, update_requests: list[MetadataUpdateRequest]) -> None:
-        if self._primary_backfill_in_progress:
-            # A doc the port hasn't copied into this now-live primary yet is silently
-            # missing; surface it (typed signal, like secondary) so the caller defers
-            # instead of clearing needs_sync and letting the create-only port reinstall
-            # a stale, possibly-revoked ACL nothing would correct.
-            try:
-                self._primary.update(update_requests, surface_document_missing=True)
-            except OpenSearchDocumentMissingError as e:
-                raise SecondaryIndexDocumentMissingError(e.missing_document_ids)
-        else:
-            self._primary.update(update_requests)
+        # A doc the port hasn't copied into a now-live primary, or into FUTURE, is
+        # surfaced as a typed signal so the caller defers instead of clearing
+        # needs_sync and letting the create-only port reinstall a stale,
+        # possibly-revoked ACL nothing would correct.
+        targets = [(self._primary, self._primary_backfill_in_progress)]
         if self._secondary is not None:
-            # FUTURE may not have the doc yet (port); re-raise as a typed signal
-            # carrying only the docs that were actually missing.
+            targets.append((self._secondary, True))
+        failed: set[str] = set()
+        missing: set[str] = set()
+        for index, surface_document_missing in targets:
             try:
-                self._secondary.update(update_requests, surface_document_missing=True)
+                index.update(
+                    update_requests, surface_document_missing=surface_document_missing
+                )
             except OpenSearchDocumentMissingError as e:
-                raise SecondaryIndexDocumentMissingError(e.missing_document_ids)
+                missing.update(e.missing_document_ids)
+            except DocumentUpdateFailedError as e:
+                failed.update(e.failed_document_ids)
+                missing.update(e.missing_document_ids)
+        if failed:
+            raise DocumentUpdateFailedError(sorted(failed), sorted(missing - failed))
+        if missing:
+            raise SecondaryIndexDocumentMissingError(sorted(missing))
 
     def id_based_retrieval(
         self,

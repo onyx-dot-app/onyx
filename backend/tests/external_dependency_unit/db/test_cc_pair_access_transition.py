@@ -27,7 +27,6 @@ from onyx.db.connector import mark_cc_pair_as_permissions_synced
 from onyx.db.connector_edit_requests import apply_access_change__no_commit
 from onyx.db.document import (
     mark_cc_pair_documents_for_sync__no_commit,
-    mark_document_as_synced,
     upsert_document_by_connector_credential_pair,
 )
 from onyx.db.enums import AccessType, ConnectorCredentialPairStatus
@@ -50,6 +49,7 @@ from tests.external_dependency_unit.db.agent_sharing_helpers import (
 from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair,
     make_cc_pair,
+    mark_document_synced,
 )
 
 _EARLIER = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -285,7 +285,7 @@ def test_public_and_private_switch_without_the_mark(
     assert _data_access_group_ids(db_session, pair.id) == {groups[0].id}
     assert _needs_metadata_sync(db_session, doc_id)
 
-    mark_document_as_synced(doc_id, db_session)
+    mark_document_synced(db_session, doc_id)
     _change(db_session, pair, AccessType.PRIVATE, {groups[0].id})
     assert not _needs_metadata_sync(db_session, doc_id)
 
@@ -346,7 +346,7 @@ def test_mark_clears_after_a_later_perm_sync_and_metadata_sync(
     assert not _clear(db_session, pair)
     assert pair.perm_sync_pending_since == pending_since
 
-    mark_document_as_synced(doc_id, db_session)
+    mark_document_synced(db_session, doc_id)
     assert _clear(db_session, pair)
     assert pair.perm_sync_pending_since is None
     assert not _clear(db_session, pair)
@@ -361,7 +361,7 @@ def test_beat_waits_for_group_sync_when_the_source_has_one(
     mark_cc_pair_as_permissions_synced(
         db_session, pair.id, pending_since + timedelta(seconds=1)
     )
-    mark_document_as_synced(doc_id, db_session)
+    mark_document_synced(db_session, doc_id)
 
     clear_caught_up_perm_sync_pending_marks(get_current_tenant_id())
     db_session.refresh(pair)
@@ -383,7 +383,7 @@ def test_beat_clears_without_group_sync_for_a_source_without_one(
     mark_cc_pair_as_permissions_synced(
         db_session, pair.id, pending_since + timedelta(seconds=1)
     )
-    mark_document_as_synced(doc_id, db_session)
+    mark_document_synced(db_session, doc_id)
 
     clear_caught_up_perm_sync_pending_marks(get_current_tenant_id())
     db_session.refresh(pair)

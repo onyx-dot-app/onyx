@@ -14,7 +14,6 @@ from onyx.background.indexing.run_docfetching import connector_document_extracti
 from onyx.connectors.interfaces import CheckpointedConnector
 from onyx.connectors.models import ConnectorStopSignal
 from onyx.db.document import (
-    mark_document_as_synced,
     upsert_document_by_connector_credential_pair,
 )
 from onyx.db.enums import AccessType, IndexingStatus
@@ -25,6 +24,7 @@ from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair_and_attempts,
     make_cc_pair,
+    mark_document_synced,
 )
 
 _RUN_DOCFETCHING = "onyx.background.indexing.run_docfetching"
@@ -59,7 +59,7 @@ def _add_synced_document(db_session: Session, pair: ConnectorCredentialPair) -> 
         db_session, pair.connector_id, pair.credential_id, [doc_id]
     )
     # The new pair link marks the document.
-    mark_document_as_synced(doc_id, db_session)
+    mark_document_synced(db_session, doc_id)
     return doc_id
 
 

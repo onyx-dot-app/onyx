@@ -84,11 +84,5 @@ class RedisObjectHelper(ABC):
         redis_client: TenantRedisClient,
         lock: RedisLock,
         tenant_id: str,
-    ) -> tuple[int, int] | None:
-        """First element should be the number of actual tasks generated, second should
-        be the number of docs that were candidates to be synced for the cc pair.
-
-        The need for this is when we are syncing stale docs referenced by multiple
-        connectors. In a single pass across multiple cc pairs, we only want a task
-        for be created for a particular document id the first time we see it.
-        The rest can be skipped."""
+    ) -> int | None:
+        """Queues the tasks and returns the number of documents they cover."""

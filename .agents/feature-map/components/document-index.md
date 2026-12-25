@@ -73,7 +73,7 @@ This component owns the `DocumentIndex` interface and its OpenSearch
 implementation, the chunk schema and the hybrid query. It owns the
 `SearchSettings` generations (PAST, PRESENT, FUTURE), the reindex port, the
 swap and the reclaim of old indices. It owns the metadata sync: the `needs_sync`
-predicate and `document_index_metadata_sync_task`. Their module keeps the name
+predicate and `document_batch_metadata_sync_task`. Their module keeps the name
 `vespa`; the backend AGENTS file explains why. It owns the embedding model registry,
 how the model server loads a self-hosted model, the cluster resource health
 check, the cluster status for the admin Service Status page and
@@ -126,12 +126,13 @@ beat: check_for_vespa_sync_task                 tasks/vespa/tasks.py
   try_generate_stale_document_sync_tasks        tasks/vespa/document_sync.py
     last_modified > last_synced OR last_synced IS NULL,
     or secondary_only_sync_pending
-    -> one DOCUMENT_INDEX_METADATA_SYNC_TASK per document, up to
-       DOCUMENT_INDEX_SYNC_MAX_TASKS, behind one tenant fence
-document_index_metadata_sync_task               vespa_metadata_sync queue (light worker)
-  read Document, get_access_for_document, document sets -> MetadataUpdateRequest
-  OpenSearchIndexPair.update (primary and secondary), no re-embed
-  mark_document_as_synced(synced_as_of=last_modified read in step 1)
+    -> one DOCUMENT_BATCH_METADATA_SYNC_TASK per 500 documents, up to
+       DOCUMENT_INDEX_SYNC_MAX_TASKS documents, behind one tenant fence
+document_batch_metadata_sync_task               document_metadata_sync queue (light worker)
+  read the documents and build_metadata_update_requests
+  OpenSearchIndexPair.update (primary and secondary) in bulk, no re-embed
+  mark_documents_as_synced__no_commit(each document's last_modified from step 1)
+  retry only the documents that failed; after the last retry mark them modified
 ```
 
 The same beat task also syncs document sets and user groups through their own
@@ -186,8 +187,8 @@ it deletes the old one.
    change syncs through its own taskset, keyed on the set's or group's
    `is_up_to_date` flag.
 2. `sync-stamps-watermark` **Stamp the watermark, not the clock.**
-   `backend/onyx/db/document.py:mark_document_as_synced` sets `last_synced` to the
-   `last_modified` read before the index write. A document changed during the
+   `backend/onyx/db/document.py:mark_documents_as_synced__no_commit` sets each
+   document's `last_synced` to its own `last_modified` read before the index write. A document changed during the
    write stays stale and syncs again. Using `now()` loses that change.
 3. `index-writes-primary-only` **A pair's `index` writes the primary only.**
    `document_index/opensearch/opensearch_document_index.py:OpenSearchIndexPair.index`
@@ -209,7 +210,7 @@ it deletes the old one.
    into a plain needs-sync ([[#swap-clears-what-future-missed]]), so the new
    PRESENT gets their permissions on the next sync. Clearing `needs_sync`
    instead lets the port install a stale ACL. A document with no indexable cc-pair
-   (`backend/onyx/db/document.py:document_has_indexable_cc_pair`) is marked
+   (`backend/onyx/db/document.py:filter_document_ids_with_indexable_cc_pair`) is marked
    synced instead: the port never copies it, so its flag would never clear.
 6. `filters-in-one-place` **All index-side filtering goes through one
    builder.**

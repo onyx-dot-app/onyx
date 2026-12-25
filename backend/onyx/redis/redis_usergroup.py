@@ -1,19 +1,12 @@
-import time
 from typing import cast
-from uuid import uuid4
 
 from celery import Celery
 from redis.lock import Lock as RedisLock
 from sqlalchemy.orm import Session
 
-from onyx.configs.constants import (
-    CELERY_DOCUMENT_SYNC_BEAT_LOCK_TIMEOUT,
-    OnyxCeleryPriority,
-    OnyxCeleryQueues,
-    OnyxCeleryTask,
-    OnyxRedisConstants,
-)
+from onyx.configs.constants import OnyxCeleryPriority, OnyxRedisConstants
 from onyx.db.document import stream_document_ids
+from onyx.redis.redis_metadata_sync import send_metadata_sync_tasks
 from onyx.redis.redis_object_helper import RedisObjectHelper
 from onyx.redis.tenant_redis_client import TenantRedisClient
 from onyx.utils.variable_functionality import (
@@ -65,15 +58,12 @@ class RedisUserGroup(RedisObjectHelper):
         redis_client: TenantRedisClient,
         lock: RedisLock,
         tenant_id: str,
-    ) -> tuple[int, int] | None:
+    ) -> int | None:
         """Max tasks is ignored for now until we can build the logic to mark the
         user group up to date over multiple batches.
         """
-        last_lock_time = time.monotonic()
-        num_tasks_sent = 0
-
         if not global_version.is_ee_version():
-            return 0, 0
+            return 0
 
         try:
             construct_document_id_select_by_usergroup = fetch_versioned_implementation(
@@ -81,42 +71,25 @@ class RedisUserGroup(RedisObjectHelper):
                 "construct_document_id_select_by_usergroup",
             )
         except ModuleNotFoundError:
-            return 0, 0
+            return 0
 
         stmt = construct_document_id_select_by_usergroup(int(self._id))
-        for doc_id in stream_document_ids(db_session, stmt):
-            doc_id = cast(str, doc_id)
-            current_time = time.monotonic()
-            if current_time - last_lock_time >= (
-                CELERY_DOCUMENT_SYNC_BEAT_LOCK_TIMEOUT / 4
-            ):
-                lock.reacquire()
-                last_lock_time = current_time
-
-            # celery's default task id format is "dd32ded3-00aa-4884-8b21-42f8332e7fac"
-            # the key for the result is "celery-task-meta-dd32ded3-00aa-4884-8b21-42f8332e7fac"
-            # we prefix the task id so it's easier to keep track of who created the task
-            # aka "documentset_1_6dd32ded3-00aa-4884-8b21-42f8332e7fac"
-            custom_task_id = f"{self.task_id_prefix}_{uuid4()}"
-
-            # add to the set BEFORE creating the task.
-            redis_client.sadd(self.taskset_key, custom_task_id)
-            redis_client.expire(self.taskset_key, self.TASKSET_TTL)
-
-            # No expires=: on_task_revoked removes an expired task from the
-            # taskset, so the group would be marked synced with this document
-            # not synced. The fence allows one task per document at a time.
-            celery_app.send_task(  # celery-expires: allow (an expired task would count as synced)
-                OnyxCeleryTask.DOCUMENT_INDEX_METADATA_SYNC_TASK,
-                kwargs={"document_id": doc_id, "tenant_id": tenant_id},
-                queue=OnyxCeleryQueues.VESPA_METADATA_SYNC,
-                task_id=custom_task_id,
-                priority=OnyxCeleryPriority.MEDIUM,
-            )
-
-            num_tasks_sent += 1
-
-        return num_tasks_sent, num_tasks_sent
+        num_docs = send_metadata_sync_tasks(
+            document_ids=stream_document_ids(db_session, stmt),
+            celery_app=celery_app,
+            redis_client=redis_client,
+            lock=lock,
+            tenant_id=tenant_id,
+            task_id_prefix=self.task_id_prefix,
+            taskset_key=self.taskset_key,
+            taskset_ttl=self.TASKSET_TTL,
+            priority=OnyxCeleryPriority.MEDIUM,
+            # on_task_revoked removes an expired task from the taskset, so the
+            # group would be marked synced with these documents not synced. The
+            # fence allows one task per document at a time.
+            expires=None,
+        )
+        return num_docs
 
     def reset(self) -> None:
         self.redis.srem(OnyxRedisConstants.ACTIVE_FENCES, self.fence_key)

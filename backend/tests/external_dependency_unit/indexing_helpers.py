@@ -12,7 +12,7 @@ tests share `make_index_attempt` and `throughput_clock_at`.
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from io import BytesIO
 from unittest.mock import patch
 from uuid import uuid4
@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from onyx.configs.constants import DocumentSource, FileOrigin
 from onyx.connectors.models import Document, InputType, TextSection
 from onyx.context.search.models import SavedSearchSettings
+from onyx.db.document import mark_documents_as_synced__no_commit
 from onyx.db.enums import (
     AccessType,
     ConnectorCredentialPairStatus,
@@ -44,6 +45,18 @@ from onyx.db.search_settings import create_search_settings, get_current_search_s
 from onyx.file_store.file_store import get_default_file_store
 from onyx.kg.models import KGStage
 from onyx.server.documents import cc_pair_throughput
+
+
+def mark_document_synced(
+    db_session: Session, document_id: str, *, secondary_pending: bool = False
+) -> None:
+    """Records a metadata sync of the document that finished now."""
+    mark_documents_as_synced__no_commit(
+        db_session,
+        {document_id: datetime.now(timezone.utc)},
+        secondary_pending_ids={document_id} if secondary_pending else set(),
+    )
+    db_session.commit()
 
 
 def make_doc(

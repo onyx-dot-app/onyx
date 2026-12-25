@@ -6,8 +6,8 @@ covered by applying the migration, which this repo does not test programmaticall
   its predicate matches the stored (uppercase) enum name, not the value
 - the PortAttempt lifecycle helpers (create -> in_progress -> cursor -> terminal)
   and first-terminal-write-wins
-- mark_document_synced_secondary_pending sets the flag (and clears needs-sync),
-  and a later mark_document_as_synced clears it again
+- mark_documents_as_synced__no_commit sets the flag for the docs that are not in
+  FUTURE yet (and clears needs-sync), and a later sync clears it again
 - the synthetic seed: writer row shape, seed-blind filtering for counts/latest/swap (a
   seed must not count toward the swap or appear as the latest run) while it DOES prime the
   resume poll cursor, and the gated should_index FUTURE branch (legacy once-only vs
@@ -51,13 +51,11 @@ from onyx.context.search.models import SavedSearchSettings
 from onyx.db import port_attempt as port_attempt_db
 from onyx.db.connector_credential_pair import get_last_successful_attempt_poll_range_end
 from onyx.db.document import (
-    document_has_indexable_cc_pair,
+    filter_document_ids_with_indexable_cc_pair,
     filter_existing_cc_pair_document_ids,
     get_document_ids_for_cc_pair_batch,
     get_max_document_id_for_cc_pair,
     mark_document_as_modified,
-    mark_document_as_synced,
-    mark_document_synced_secondary_pending,
 )
 from onyx.db.enums import (
     ConnectorCredentialPairStatus,
@@ -120,6 +118,7 @@ from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair_and_future,
     make_cc_pair,
     make_future_search_settings,
+    mark_document_synced,
 )
 from tests.external_dependency_unit.indexing_helpers import (
     seed_cc_pair_documents as _seed_cc_pair_documents,
@@ -229,14 +228,14 @@ def test_mark_secondary_pending_then_synced_clears_it(
     try:
         mark_document_as_modified(doc_id, db_session)
 
-        mark_document_synced_secondary_pending(doc_id, db_session)
+        mark_document_synced(db_session, doc_id, secondary_pending=True)
         db_session.expire_all()
         row = db_session.query(DbDocument).filter(DbDocument.id == doc_id).one()
         assert row.last_synced is not None and row.last_modified is not None
         assert row.last_synced >= row.last_modified
         assert row.secondary_only_sync_pending is True
 
-        mark_document_as_synced(doc_id, db_session)
+        mark_document_synced(db_session, doc_id)
         db_session.expire_all()
         row = db_session.query(DbDocument).filter(DbDocument.id == doc_id).one()
         assert row.secondary_only_sync_pending is False
@@ -245,14 +244,6 @@ def test_mark_secondary_pending_then_synced_clears_it(
             synchronize_session="fetch"
         )
         db_session.commit()
-
-
-def test_mark_secondary_pending_raises_on_missing_document(
-    db_session: Session,
-    tenant_context: None,  # noqa: ARG001
-) -> None:
-    with pytest.raises(ValueError):
-        mark_document_synced_secondary_pending("does-not-exist", db_session)
 
 
 def test_port_attempt_lifecycle_helpers(
@@ -1618,7 +1609,7 @@ def test_port_swap_ready_scoped_to_required_cc_pairs(
         [invalid_doc] = _seed_cc_pair_documents(
             db_session, invalid_pair, 1, unique=True
         )
-        mark_document_synced_secondary_pending(invalid_doc, db_session)
+        mark_document_synced(db_session, invalid_doc, secondary_pending=True)
         invalid_pair.status = ConnectorCredentialPairStatus.INVALID
         db_session.commit()
 
@@ -1627,19 +1618,19 @@ def test_port_swap_ready_scoped_to_required_cc_pairs(
 
         # a deferred doc on the REQUIRED pair does not block the swap either
         [req_doc] = _seed_cc_pair_documents(db_session, required_pair, 1, unique=True)
-        mark_document_synced_secondary_pending(req_doc, db_session)
+        mark_document_synced(db_session, req_doc, secondary_pending=True)
         db_session.commit()
         assert _port_swap_ready(db_session, future_ss, [required_pair], []) is True
     finally:
         _cleanup_pairs(db_session, invalid_pair)
 
 
-def test_document_has_indexable_cc_pair(
+def test_filter_document_ids_with_indexable_cc_pair(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
 ) -> None:
     """Writer-side gate the sync task consults before deferring a FUTURE write:
-    True iff some owning cc_pair is indexable."""
+    a document passes iff some owning cc_pair is indexable."""
     pair_active = make_cc_pair(db_session)
     pair_invalid = make_cc_pair(db_session)
     try:
@@ -1659,10 +1650,9 @@ def test_document_has_indexable_cc_pair(
         pair_invalid.status = ConnectorCredentialPairStatus.INVALID
         db_session.commit()
 
-        assert document_has_indexable_cc_pair(db_session, doc_active) is True
-        assert document_has_indexable_cc_pair(db_session, doc_invalid) is False
-        assert document_has_indexable_cc_pair(db_session, doc_shared) is True
-        assert document_has_indexable_cc_pair(db_session, "no-such-doc") is False
+        assert filter_document_ids_with_indexable_cc_pair(
+            db_session, [doc_active, doc_invalid, doc_shared, "no-such-doc"]
+        ) == {doc_active, doc_shared}
     finally:
         _cleanup_pairs(db_session, pair_active, pair_invalid)
 
