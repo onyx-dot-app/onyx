@@ -1117,8 +1117,6 @@ def _without_idle_cc_pairs(
         )
         if cc_pair.id not in active_ids
         and not cc_pair.pending_backfills
-        and cc_pair.prune_after_reindex_requested_at is None
-        and cc_pair.full_reindex_requested_at is None
         and not should_index(
             cc_pair=cc_pair,
             search_settings_instance=search_settings,
@@ -1142,6 +1140,9 @@ def _kickoff_indexing_tasks(
     tenant_id: str,
 ) -> _KickoffResult:
     """Kick off indexing tasks for the given cc_pair_ids and search_settings.
+
+    The beat first drops pairs with ``_without_idle_cc_pairs``, so a new reason
+    to start a pair belongs in ``should_index``, or there too.
 
     Returns a _KickoffResult with diagnostic counts.
     """

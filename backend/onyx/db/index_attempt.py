@@ -1825,27 +1825,17 @@ def has_active_index_attempt(
     """True when the pair has a NOT_STARTED or IN_PROGRESS attempt for these
     search settings."""
     return bool(
-        db_session.execute(
-            select(
-                exists().where(
-                    IndexAttempt.connector_credential_pair_id == cc_pair_id,
-                    IndexAttempt.search_settings_id == search_settings_id,
-                    IndexAttempt.status.in_(
-                        [
-                            IndexingStatus.NOT_STARTED,
-                            IndexingStatus.IN_PROGRESS,
-                        ]
-                    ),
-                )
-            )
-        ).scalar()
+        get_cc_pair_ids_with_active_index_attempt(
+            db_session, [cc_pair_id], search_settings_id
+        )
     )
 
 
 def get_cc_pair_ids_with_active_index_attempt(
     db_session: Session, cc_pair_ids: Collection[int], search_settings_id: int
 ) -> set[int]:
-    """``has_active_index_attempt`` for many pairs in one statement."""
+    """The pairs that have a NOT_STARTED or IN_PROGRESS attempt for these search
+    settings."""
     return set(
         db_session.scalars(
             select(IndexAttempt.connector_credential_pair_id).where(
