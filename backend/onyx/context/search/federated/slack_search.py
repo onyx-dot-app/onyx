@@ -2,6 +2,7 @@ import json
 import re
 import time
 from datetime import UTC, datetime
+from functools import cache
 from typing import Any, cast
 
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -583,6 +584,18 @@ def query_slack(
             logger.error("TOKEN TYPE ERROR: access_token type: %s...", token_prefix)
         return SlackQueryResult(messages=[], filtered_channels=[])
 
+    # A failed channel lookup is remembered too, so it hides the whole channel.
+    @cache
+    def skip_channel(channel_id: str) -> bool:
+        return _should_skip_channel(
+            channel_id,
+            allowed_private_channel,
+            bot_token,
+            access_token,
+            include_dm,
+            channel_metadata_dict,
+        )
+
     # convert matches to slack messages
     slack_messages: list[SlackMessage] = []
     filtered_channels: list[str] = []
@@ -616,14 +629,7 @@ def query_slack(
             filtered_channels.append(f"{channel_name}({channel_id})")
             continue
 
-        if _should_skip_channel(
-            channel_id,
-            allowed_private_channel,
-            bot_token,
-            access_token,
-            include_dm,
-            channel_metadata_dict,
-        ):
+        if skip_channel(channel_id):
             filtered_channels.append(f"{channel_name}({channel_id})")
             continue
 
