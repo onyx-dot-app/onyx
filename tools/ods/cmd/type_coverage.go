@@ -115,7 +115,7 @@ The baseline is web/` + coverage.TypeBaselineFile + `. --check fails when a dire
 drops below its floor, which is how CI keeps ` + "`any`" + ` from spreading. After removing
 ` + "`any`" + ` types, --update raises the floors.
 
-For the type check and the total only, run: ods web types:check
+For the type check and the total only, run: ods web types:check -- --coverage
 
 Checkers:
   typescript (ts)  web/, type-checked and measured with TypeScript 7
