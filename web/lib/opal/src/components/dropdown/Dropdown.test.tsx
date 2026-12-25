@@ -1250,12 +1250,13 @@ describe("Dropdown custom rows and view maxHeight", () => {
 });
 
 describe("Dropdown long lists", () => {
-  const people = (count: number): DropdownItem[] =>
+  const options = (name: string, count: number): DropdownOption[] =>
     Array.from({ length: count }, (_, i) => ({
       kind: "option",
-      value: `p${i + 1}`,
-      title: `Person ${i + 1}`,
+      value: `${name.charAt(0).toLowerCase()}${i + 1}`,
+      title: `${name} ${i + 1}`,
     }));
+  const people = (count: number) => options("Person", count);
 
   function LongList({
     items,
@@ -1400,11 +1401,7 @@ describe("Dropdown long lists", () => {
       {
         kind: "group",
         title: "Teams",
-        items: Array.from({ length: teams }, (_, i) => ({
-          kind: "option",
-          value: `team${i}`,
-          title: `Team ${i}`,
-        })),
+        items: options("Team", teams),
       },
       { kind: "group", title: "People", items: people(200) },
     ];
@@ -1415,6 +1412,20 @@ describe("Dropdown long lists", () => {
 
     rerender(<LongList items={items(2)} />);
     expect(screen.getByRole("option", { name: "Person 200" })).toBe(row);
+  });
+
+  test("a short list keeps its rows when a group above them makes it long", async () => {
+    const user = setupUser();
+    const items = (teams: number): DropdownItem[] => [
+      { kind: "group", title: "Teams", items: options("Team", teams) },
+      { kind: "group", title: "People", items: options("Person", 30) },
+    ];
+    const { rerender } = render(<LongList items={items(60)} />);
+    await user.click(screen.getByRole("combobox"));
+    const row = screen.getByRole("option", { name: "Person 30" });
+
+    rerender(<LongList items={items(100)} />);
+    expect(screen.getByRole("option", { name: "Person 30" })).toBe(row);
   });
 
   test("a search that leaves a short list mounts all of it", async () => {

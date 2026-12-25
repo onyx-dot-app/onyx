@@ -675,10 +675,6 @@ function Rows({
     0
   );
   const isLong = totalRows > MOUNT_ALL_MAX_ROWS;
-  // A list that grows past the limit (it pages in more) keeps the rows it
-  // had, so nothing on show blinks.
-  const [headRows, setHeadRows] = useState(HEAD_ROWS);
-  if (!isLong && totalRows > headRows) setHeadRows(totalRows);
 
   const isShownSelected = (row: DropdownRow, group: RowGroup) =>
     isSelected(row) ||
@@ -700,26 +696,25 @@ function Rows({
     : undefined;
   const laidOut = layOutGroups(groups, RUN_ROWS, create !== undefined);
 
-  // The runs that have been mounted, by key. They stay mounted, so a
-  // row keeps its focus and its height.
+  // The runs that have been mounted, by key. They stay mounted as the list
+  // grows, a short list that grows past the limit included, so nothing on
+  // show blinks.
   const [mountedRuns, setMountedRuns] = useState<ReadonlySet<string>>(
     () => new Set()
   );
   const mountRuns = (keys: string[]) =>
     setMountedRuns((prev) => new Set([...prev, ...keys]));
   const mustMount = (run: RowRun) =>
-    run.start < headRows ||
+    !isLong ||
+    run.start < HEAD_ROWS ||
     (run.firstIndex >= 0 &&
       highlightedIndex >= run.firstIndex &&
       highlightedIndex < run.firstIndex + run.rows.length) ||
     (firstSelected !== undefined && run.rows.includes(firstSelected));
-  const isMounted = (run: RowRun) =>
-    !isLong || mountedRuns.has(run.key) || mustMount(run);
-  const newlyMounted = isLong
-    ? laidOut
-        .flatMap(({ runs }) => runs)
-        .filter((run) => mustMount(run) && !mountedRuns.has(run.key))
-    : [];
+  const isMounted = (run: RowRun) => mustMount(run) || mountedRuns.has(run.key);
+  const newlyMounted = laidOut
+    .flatMap(({ runs }) => runs)
+    .filter((run) => mustMount(run) && !mountedRuns.has(run.key));
   if (newlyMounted.length > 0) mountRuns(newlyMounted.map((run) => run.key));
 
   return (
@@ -754,7 +749,7 @@ function Rows({
       {laidOut.map(({ group, headerIndex, runs }, groupIndex) => {
         const isFoldable = group.foldable && group.title !== undefined;
         // Mounted rows are siblings whatever their run, so a row keeps its
-        // element as the list grows or a search moves it to another run.
+        // element when it moves from one mounted run to another.
         const rows = runs.flatMap((run) => {
           if (!isMounted(run))
             return [

@@ -138,7 +138,7 @@ The element the list positions against and matches in width, when that is not th
 
 The floating card also caps its height to the available space inside clipping ancestors and the viewport. The search field stays visible while the rows scroll.
 
-A list of more than 100 rows mounts its first 50 rows, the highlighted row and the first selected row, and mounts the others in runs of 25 as they come near the view. A mounted row stays mounted until the list closes. The keyboard, the type-ahead, the search and `aria-setsize`/`aria-posinset` count every row. A test that looks for a row far down a long list types into the search or scrolls first.
+A list of more than 100 rows mounts its first 50 rows, the highlighted row and the first selected row, and mounts the others in runs of 25 as they come near the view. A mounted run stays mounted until the list closes; a search can move a row to a run that is not mounted yet. The keyboard, the type-ahead, the search and `aria-setsize`/`aria-posinset` count every row. A test that looks for a row far down a long list types into the search or scrolls first.
 
 ## Items
 
