@@ -258,7 +258,8 @@ def format_provider_message(message: app.Message) -> ChatCompletionMessage:
                 ToolCall(
                     id=call.id,
                     function=RequestFunctionCall(
-                        name=call.name, arguments=json.dumps(call.arguments)
+                        name=call.name,
+                        arguments=json.dumps(call.arguments, ensure_ascii=False),
                     ),
                 )
                 for call in message.tool_calls
