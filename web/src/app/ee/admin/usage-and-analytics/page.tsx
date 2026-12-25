@@ -3,12 +3,7 @@
 import type { Route } from "next";
 import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
-import {
-  Divider,
-  InputDateRangePicker,
-  MessageCard,
-  Tabs,
-} from "@opal/components";
+import { InputDateRangePicker, MessageCard, Tabs } from "@opal/components";
 import { Section, SettingsLayouts } from "@opal/layouts";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
@@ -109,7 +104,6 @@ export default function UsagePage() {
                   />
                 )}
                 <PerUserUsagePanel timeRange={timeRange} />
-                <Divider />
                 <SystemUsagePanel timeRange={timeRange} />
               </>
             )}
