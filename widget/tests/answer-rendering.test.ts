@@ -134,7 +134,7 @@ describe("answer rendering", () => {
     expect(render()).toEqual(["clean:<p>Yes<sup>[1]</sup>.</p>\n"]);
   });
 
-  it("renders again when the citation setting changes", () => {
+  it("renders again when the internal config snapshot changes", () => {
     const widget = widgetWith([
       answer(1, "Yes[[7]](https://docs.example.com/7)."),
     ]);
