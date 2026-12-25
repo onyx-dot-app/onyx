@@ -28,6 +28,7 @@ from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     inline_path_parameters,
     openapi_to_method_specs,
     openapi_to_url,
+    operation_parameters,
     parse_openapi_document,
     validate_openapi_schema,
 )
@@ -1010,3 +1011,124 @@ def test_a_yaml_duplicate_key_is_refused() -> None:
 
     with pytest.raises(ValueError, match="duplicate key '/pets'"):
         parse_openapi_document(document)
+
+
+@pytest.mark.parametrize(
+    "token,expected",
+    [
+        ("0", {"type": "string"}),
+        ("1", {"type": "integer"}),
+        ("2", {}),
+        ("-", {}),
+        ("01", {}),
+        ("٠", {}),
+        ("²", {}),
+        ("9" * 5000, {}),
+    ],
+    ids=[
+        "zero",
+        "one",
+        "out-of-range",
+        "append",
+        "leading-zero",
+        "non-ascii-digit",
+        "non-decimal-digit",
+        "huge-index",
+    ],
+)
+def test_array_reference_uses_only_valid_existing_indices(
+    token: str, expected: dict[str, Any]
+) -> None:
+    spec = _callable_spec()
+    spec["components"]["schemas"] = {
+        "Choice": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
+        "01": {"type": "boolean"},
+    }
+    operation = spec["paths"]["/pets/{petId}"]["get"]
+    operation["parameters"].extend(
+        [
+            {
+                "name": "choice",
+                "in": "query",
+                "schema": {"$ref": f"#/components/schemas/Choice/anyOf/{token}"},
+            },
+            {
+                "name": "literal_key",
+                "in": "query",
+                "schema": {"$ref": "#/components/schemas/01"},
+            },
+        ]
+    )
+
+    method = next(m for m in openapi_to_method_specs(spec) if m.raw_name == "getPet")
+    properties = method.to_tool_definition().parameters["properties"]
+    assert isinstance(properties, dict)
+    assert properties["choice"] == expected
+    assert properties["literal_key"] == {"type": "boolean"}
+
+
+def test_distinct_unresolved_parameter_references_are_not_merged() -> None:
+    spec = _callable_spec()
+    item = spec["paths"]["/pets/{petId}"]
+    operation = item["get"]
+    invalid_a = {"$ref": "#/paths/~1pets~1{petId}/parameters/01"}
+    invalid_b = {"$ref": "#/paths/~1pets~1{petId}/parameters/²"}
+    item["parameters"].append(invalid_a)
+    operation["parameters"].extend([invalid_a, invalid_b])
+
+    params = operation_parameters(spec, item, operation)
+
+    assert params.count(invalid_a) == 1
+    assert params.count(invalid_b) == 1
+    # The valid operation-level query still overrides the path-level one.
+    assert [p for p in params if p.get("name") == "verbose"] == [
+        {"name": "verbose", "in": "query", "schema": {"type": "integer"}}
+    ]
+
+
+def test_unresolved_parameters_do_not_exhaust_the_shared_inlining_budget() -> None:
+    missing = [{"$ref": f"#/components/parameters/missing{i}"} for i in range(32)]
+    valid = {"name": "limit", "in": "query", "schema": {"type": "integer"}}
+    first = {
+        "operationId": "first",
+        "summary": "First",
+        "parameters": [{"$ref": "#/components/parameters/alias"}, *missing],
+    }
+    schema = {"type": "object", "properties": {"name": {"type": "string"}}}
+    spec = {
+        "components": {
+            "parameters": {
+                "alias": {"$ref": "#/components/parameters/actual"},
+                "actual": valid,
+            },
+            "schemas": {"Body": schema},
+        },
+        "paths": {
+            "/first": {"get": first},
+            "/second": {
+                "post": {
+                    "operationId": "second",
+                    "summary": "Second",
+                    "requestBody": {
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/Body"}
+                            }
+                        }
+                    },
+                }
+            },
+        },
+    }
+
+    # Keep the distinct reference identities for callers inspecting parameters,
+    # without spending the shared expansion budget on unusable parameters.
+    assert operation_parameters(spec, {}, first)[1:] == missing
+    with patch(
+        "onyx.tools.tool_implementations.api_app.openapi_parsing._MAX_INLINED_NODES",
+        24,
+    ):
+        first_method, second_method = openapi_to_method_specs(spec)
+
+    assert first_method.get_query_param_schemas() == [valid]
+    assert second_method.get_request_body_schema() == schema
