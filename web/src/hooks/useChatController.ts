@@ -47,6 +47,7 @@ import {
   UserKnowledgeFilePacket,
 } from "@/app/app/types";
 import { StreamStopReason } from "@/lib/search/types";
+import { DIL_PROMPT } from "@/lib/answerText/interactive/core/dil";
 import { chatSendTarget, MOCK_CHAT_OPTIONS } from "@/lib/dev/chatPolicy";
 import { createChatSession, endIncognitoSession } from "@/app/app/services/lib";
 import {
@@ -169,6 +170,10 @@ export default function useChatController({
   );
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  // Development only: ?answerUI=widget compares against the widget tool alone.
+  const widgetOnly =
+    process.env.NODE_ENV !== "production" &&
+    searchParams?.get("answerUI") === "widget";
   const navigation = useNavigation();
   const { refreshChatSessions, addPendingChatSession } = useChatSessions();
   const { pinnedAgents, togglePinnedAgent } = usePinnedAgents();
@@ -1169,7 +1174,12 @@ export default function useChatController({
                   ? llmManager.temperature
                   : undefined,
                 origin: extension?.isExtension ? "chrome_extension" : "webapp",
-                additionalContext,
+                additionalContext:
+                  extension?.isExtension || widgetOnly
+                    ? additionalContext
+                    : [additionalContext, DIL_PROMPT]
+                        .filter(Boolean)
+                        .join("\n\n"),
                 chromeContext: sentChromeContext,
                 browser: browserChoice,
                 llmOverrides: isMultiModel
@@ -1616,6 +1626,7 @@ export default function useChatController({
       existingChatSessionId,
       incognitoSessionId,
       searchParams,
+      widgetOnly,
       resetInputBar,
       restoreInputBar,
       showPendingRequest,

@@ -6,6 +6,7 @@ import {
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { ReadonlyURLSearchParams } from "next/navigation";
 import useChatController from "@/hooks/useChatController";
+import { DIL_PROMPT } from "@/lib/answerText/interactive/core/dil";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import {
   createChatSession,
@@ -1338,6 +1339,34 @@ function renderChatController(
     })
   );
 }
+
+test("web chat appends the default answer prompt to the existing context once", async () => {
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  useChatSessionStore.getState().createSession("session", { incognito: true });
+  jest.mocked(sendMessage).mockImplementationOnce(async function* () {
+    yield sentTurn;
+    yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+  });
+  const { result } = renderChatController();
+  await act(async () => {
+    await result.current.onSubmit({
+      message: "Compare sales",
+      mentions: [],
+      currentMessageFiles: [],
+      additionalContext: "Q1 10, Q2 20",
+    });
+  });
+  expect(sendMessage).toHaveBeenCalledTimes(1);
+  expect(sendMessage).toHaveBeenCalledWith(
+    expect.objectContaining({
+      message: "Compare sales",
+      additionalContext: `Q1 10, Q2 20\n\n${DIL_PROMPT}`,
+    })
+  );
+});
 
 test("opening the new chat URL exposes the first turn immediately", async () => {
   const previousUrl = window.location.href;

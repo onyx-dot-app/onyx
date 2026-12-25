@@ -12389,6 +12389,20 @@
           "message": "Diese Datei ist nicht verfügbar."
         }
       },
+      "calculator": {
+        "scaleWarning": "Diagramm ausgeblendet. Die Dollarbeträge scheinen um den Faktor 1.000 oder 1.000.000 abzuweichen.",
+        "scaleHelp": "Prüfe die Ausgangsbeträge und stelle die Frage erneut mit den vollständigen Dollarbeträgen.",
+        "csv": "CSV herunterladen",
+        "zoomOut": "Zoom zurücksetzen",
+        "ofPrevious": "{percent} der vorherigen Stufe",
+        "zoom": "Zum Zoomen über das Diagramm ziehen",
+        "window": "{from} – {to} · Kennzahlen für den gesamten Zeitraum",
+        "table": "Daten anzeigen",
+        "chart": "Diagramm anzeigen",
+        "reset": "Werte zurücksetzen",
+        "source": "Formeln anzeigen",
+        "preview": "Rechner anzeigen"
+      },
       "mermaidDiagram": {
         "label": "Diagramm",
         "viewToggle": {

@@ -221,6 +221,16 @@ Onyx can render interactive visuals directly inside an answer: charts, diagrams,
 
 Visuals and Mermaid diagrams work in the web, desktop, and mobile apps and in the Chrome extension. On mobile, tap **Expand** to view full screen and pinch to zoom, or tap **Code** and **Copy** on Mermaid diagrams. Answers in Slack, Discord, the website widget, and the API do not include inline visuals.
 
+### Interactive cards
+
+In the web and desktop apps, Onyx can also show a visual as an interactive card in the answer. A card can have tabs, sliders, selectors, a timeline, metrics, tables, and charts. Chart types include line, column, stacked, histogram, scatter, waterfall, heatmap, Gantt, funnel, and donut charts. Ask for the controls you want, for example "Show the monthly cost of 40 seats at \$18 each. Let me change the seat count and price."
+
+- Move a slider or select an option to update the card. Your changes stay in the current view. They do not send a message. Reloading the chat resets them.
+- On a chart, point to a period to see its values. Drag across the chart to zoom, and select **Reset zoom** to see the full range. Select **View data** to see a table, and **Download CSV** to export the visible data.
+- A calculation in a card runs in your browser, in a sandbox with no network access.
+- Select **Reset values** to restore the starting values. Select **Show formulas** to see the source of the card.
+- If Onyx cannot show a card, a notice appears in its place. Select **Show formulas** in the notice to see the source.
+
 ## Approvals and connect cards
 
 When an action requires your confirmation, an approvals dock appears above the input bar. The dock shows one request at a time. Use the left and right arrows to move between requests.

@@ -190,7 +190,9 @@ export function answerFindSegments(
       // A closed Mermaid fence shows as a diagram, which find skips like math.
       if (
         !includeRenderedSource &&
-        readMermaidFenceState(node.data?.hProperties?.dataMermaid) === "closed"
+        (readMermaidFenceState(node.data?.hProperties?.dataMermaid) ===
+          "closed" ||
+          node.data?.hProperties?.dataInteractive === "closed")
       )
         return;
       // A code block shows one row per line.

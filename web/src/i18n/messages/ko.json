@@ -12389,6 +12389,20 @@
           "message": "이 파일을 사용할 수 없습니다."
         }
       },
+      "calculator": {
+        "scaleWarning": "달러 금액이 천 배 또는 백만 배 차이 날 수 있어 차트를 숨겼습니다.",
+        "scaleHelp": "원래 금액을 확인하고 달러 금액을 생략하지 않고 다시 질문하세요.",
+        "csv": "CSV 다운로드",
+        "zoomOut": "확대 초기화",
+        "ofPrevious": "이전 단계의 {percent}",
+        "zoom": "차트를 드래그하여 확대",
+        "window": "{from} – {to} · 지표는 전체 기간 기준입니다",
+        "table": "데이터 보기",
+        "chart": "차트 보기",
+        "reset": "값 초기화",
+        "source": "수식 표시",
+        "preview": "계산기 표시"
+      },
       "mermaidDiagram": {
         "label": "다이어그램",
         "viewToggle": {

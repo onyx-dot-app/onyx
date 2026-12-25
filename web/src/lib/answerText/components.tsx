@@ -1,7 +1,8 @@
 "use client";
 
 import "@/lib/answerText/styles.css";
-import { memo, useMemo } from "react";
+import { memo, useMemo, useState } from "react";
+import { BlockOffset, DilState, type DilMemory } from "./interactive/state";
 import type { Element } from "hast";
 import ReactMarkdown, {
   type Components,
@@ -283,6 +284,7 @@ export function AnswerMarkdown({
   components,
 }: AnswerMarkdownProps) {
   const inResponse = useInResponse();
+  const [dilMemory] = useState<DilMemory>(() => new Map());
   const markdownComponents = useMemo<Components>(
     () => ({ ...BASE_COMPONENTS, ...components }),
     [components]
@@ -308,37 +310,51 @@ export function AnswerMarkdown({
     [cursor, cursorHidden, inResponse]
   );
 
+  const offsets = useMemo(() => {
+    const starts = [0];
+    for (const block of blocks)
+      starts.push((starts.at(-1) ?? 0) + block.length);
+    return starts;
+  }, [blocks]);
   return (
-    <StreamingCodeContext.Provider value={streaming}>
-      <div
-        dir="auto"
-        className={cn(
-          "response-text prose prose-onyx font-main-content-body max-w-full wrap-break-word",
-          streaming && "streaming-katex"
-        )}
-      >
-        {blocks.map((block, index) => (
-          <AnswerMarkdownBlock
-            key={index}
-            markdown={block}
-            components={markdownComponents}
-            remarkPlugins={
-              streaming && index === blocks.length - 1
-                ? STREAMING_ANSWER_REMARK_PLUGINS
-                : ANSWER_REMARK_PLUGINS
-            }
-            rehypePlugins={
-              index === blocks.length - 1
-                ? lastBlockRehypePlugins
-                : ANSWER_REHYPE_PLUGINS
-            }
-          />
-        ))}
-        {cursorHidden && inResponse && (
-          <span hidden {...{ [RESPONSE_CURSOR_ANCHOR_ATTRIBUTE]: "hidden" }} />
-        )}
-      </div>
-    </StreamingCodeContext.Provider>
+    <DilState.Provider value={dilMemory}>
+      <StreamingCodeContext.Provider value={streaming}>
+        <div
+          dir="auto"
+          className={cn(
+            "response-text prose prose-onyx font-main-content-body max-w-full wrap-break-word",
+            streaming && "streaming-katex"
+          )}
+        >
+          {blocks.map((block, index) => {
+            return (
+              <BlockOffset.Provider key={index} value={offsets[index] ?? 0}>
+                <AnswerMarkdownBlock
+                  markdown={block}
+                  components={markdownComponents}
+                  remarkPlugins={
+                    streaming && index === blocks.length - 1
+                      ? STREAMING_ANSWER_REMARK_PLUGINS
+                      : ANSWER_REMARK_PLUGINS
+                  }
+                  rehypePlugins={
+                    index === blocks.length - 1
+                      ? lastBlockRehypePlugins
+                      : ANSWER_REHYPE_PLUGINS
+                  }
+                />
+              </BlockOffset.Provider>
+            );
+          })}
+          {cursorHidden && inResponse && (
+            <span
+              hidden
+              {...{ [RESPONSE_CURSOR_ANCHOR_ATTRIBUTE]: "hidden" }}
+            />
+          )}
+        </div>
+      </StreamingCodeContext.Provider>
+    </DilState.Provider>
   );
 }
 
