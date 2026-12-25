@@ -6,7 +6,7 @@ sign in (`onyx.db.sso_provider`) read the rows.
 
 from uuid import UUID
 
-from sqlalchemy import Delete, delete, func, literal, select, text, update
+from sqlalchemy import Delete, Update, delete, func, literal, select, text, update
 from sqlalchemy.dialects.postgresql import Insert
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -52,6 +52,20 @@ def _record_stmt(
     )
 
 
+def _attach_links_stmt(user_id: UUID, oauth_name: str, method_id: int) -> Update:
+    """Point the user's oauth_account rows of one provider at its method."""
+    links = OAuthAccount.__table__.c
+    return (
+        update(OAuthAccount)
+        .where(
+            links.user_id == user_id,
+            links.oauth_name == oauth_name,
+            links.sign_in_method_id.is_distinct_from(method_id),
+        )
+        .values(sign_in_method_id=method_id)
+    )
+
+
 async def record_sign_in_method(
     db_session: AsyncSession,
     user_id: UUID,
@@ -59,12 +73,21 @@ async def record_sign_in_method(
     *,
     sso_provider_id: int | None = None,
     legacy_oauth_name: str | None = None,
+    oauth_name: str | None = None,
 ) -> None:
     """Record that the user signed in this way, and commit. An SSO sign-in
-    gives its provider, or the oauth name of a login with no provider row."""
-    await db_session.execute(
-        _record_stmt(user_id, kind, sso_provider_id, legacy_oauth_name)
-    )
+    gives its provider, or the oauth name of a login with no provider row.
+    An OAuth sign-in also gives ``oauth_name``: its oauth_account rows then
+    point at the method."""
+    method_id = (
+        await db_session.execute(
+            _record_stmt(user_id, kind, sso_provider_id, legacy_oauth_name).returning(
+                _METHODS.id
+            )
+        )
+    ).scalar_one()
+    if oauth_name is not None:
+        await db_session.execute(_attach_links_stmt(user_id, oauth_name, method_id))
     await db_session.commit()
 
 
@@ -75,8 +98,15 @@ def record_sign_in_method__no_commit(
     *,
     sso_provider_id: int | None = None,
     legacy_oauth_name: str | None = None,
+    oauth_name: str | None = None,
 ) -> None:
-    db_session.execute(_record_stmt(user_id, kind, sso_provider_id, legacy_oauth_name))
+    method_id = db_session.execute(
+        _record_stmt(user_id, kind, sso_provider_id, legacy_oauth_name).returning(
+            _METHODS.id
+        )
+    ).scalar_one()
+    if oauth_name is not None:
+        db_session.execute(_attach_links_stmt(user_id, oauth_name, method_id))
 
 
 async def set_password_sign_in__no_commit(
@@ -206,13 +236,16 @@ def fetch_sign_in_method_oauth_name(
 def delete_sso_sign_in_method__no_commit(
     db_session: Session, user_id: UUID, method_id: int, oauth_name: str
 ) -> None:
-    """Take a provider from a user: the method row, and the link that lets the
-    provider's identity sign in to this account."""
+    """Take a provider from a user. The method row takes with it the links
+    that let the provider's identity sign in to this account (foreign key)."""
     db_session.execute(
         delete(UserSignInMethod).where(
             _METHODS.user_id == user_id, _METHODS.id == method_id
         )
     )
+    # The links that the key does not reach: a link with no method, which
+    # an API pod of the release before the column wrote during an upgrade,
+    # and a link with this name under another method of the user.
     links = OAuthAccount.__table__.c
     db_session.execute(
         delete(OAuthAccount).where(

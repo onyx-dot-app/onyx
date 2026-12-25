@@ -622,8 +622,13 @@ def delete_sso_provider_row__no_commit(db_session: Session, provider_id: int) ->
 def delete_sso_provider_links__no_commit(db_session: Session, name: str) -> None:
     """Second half: drop the login links. A row left unlinked and never renamed
     is claimable by email, so its users sign in through a remaining provider
-    into the same account. The sign-in method rows go with the provider row
-    (foreign key)."""
+    into the same account.
+
+    The provider row takes its sign-in method rows with it, and each method
+    row takes its oauth_account rows (foreign keys). This removes the links
+    that those keys do not reach: a link with no method, which an API pod of
+    the release before that column wrote during an upgrade, and a link with
+    this name that the login from environment credentials made."""
     db_session.execute(
         delete(OAuthAccount).where(OAuthAccount.__table__.c.oauth_name == name)
     )

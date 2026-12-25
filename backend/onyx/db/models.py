@@ -511,6 +511,16 @@ class OAuthAccount(SQLAlchemyBaseOAuthAccountTableUUID, Base):
     # even an almost empty token from keycloak will not fit the default 1024 bytes
     access_token: Mapped[str] = mapped_column(Text, nullable=False)
     refresh_token: Mapped[str] = mapped_column(Text, nullable=False)
+    # The sign-in method that this identity and its tokens belong to. The
+    # method row is the statement that the user signs in through the
+    # provider: when it goes, this row goes. The auth library finds a link
+    # by oauth_name and user_id, so they stay. NULL only until the sign-in
+    # that made the row records its method.
+    sign_in_method_id: Mapped[int | None] = mapped_column(
+        ForeignKey("user_sign_in_method.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
 
 
 class UserSignInMethod(Base):
@@ -518,8 +528,9 @@ class UserSignInMethod(Base):
     rules that keep users able to sign in read it. A PASSWORD row means that
     the user knows the password: an account that a provider, a JWT or SAML
     created has a random password and no such row. An SSO row points at its
-    provider, also for SAML, which has no oauth_account row. `oauth_account`
-    stays the store of the provider's identity and tokens."""
+    provider, also for SAML, which has no oauth_account row. An
+    `oauth_account` row holds the provider's identity and tokens for an SSO
+    row, and points at it."""
 
     __tablename__ = "user_sign_in_method"
 
