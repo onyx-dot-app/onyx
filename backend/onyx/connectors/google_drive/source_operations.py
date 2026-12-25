@@ -61,6 +61,7 @@ from onyx.connectors.google_utils.google_utils import (
     execute_access_probe,
     execute_paginated_retrieval,
     execute_paginated_retrieval_with_max_pages,
+    execute_single_retrieval,
     is_access_denied,
 )
 from onyx.connectors.google_utils.resources import (
@@ -840,11 +841,11 @@ class GoogleDriveSourceOperations(SourceOperations):
         return limited
 
     @staticmethod
-    def _counted_list(list_function: Callable[..., Any]) -> Callable[..., Any]:
-        """A directory list function whose every page is counted."""
+    def _counted_call(directory_function: Callable[..., Any]) -> Callable[..., Any]:
+        """A directory function whose every request is counted."""
 
         def counted(**kwargs: Any) -> Any:
-            return _LimitedRequest(list_function(**kwargs), None, _ADMIN_API)
+            return _LimitedRequest(directory_function(**kwargs), None, _ADMIN_API)
 
         return counted
 
@@ -1538,7 +1539,7 @@ class GoogleDriveSourceOperations(SourceOperations):
         if query is not None:
             kwargs["query"] = query
         for user in execute_paginated_retrieval(
-            retrieval_function=self._counted_list(self._directory().users().list),
+            retrieval_function=self._counted_call(self._directory().users().list),
             list_key="users",
             **kwargs,
         ):
@@ -1553,11 +1554,10 @@ class GoogleDriveSourceOperations(SourceOperations):
     def get_admin_user(self) -> GoogleDirectoryUser:
         """The primary admin's directory entry. Fails when the primary admin
         cannot use the Workspace directory API."""
-        user = _LimitedRequest(
-            self._directory().users().get(userKey=self._auth().primary_admin_email),
-            None,
-            _ADMIN_API,
-        ).execute()
+        (user,) = execute_single_retrieval(
+            retrieval_function=self._counted_call(self._directory().users().get),
+            userKey=self._auth().primary_admin_email,
+        )
         return GoogleDirectoryUser(
             is_admin=bool(user.get("isAdmin", False)),
             is_delegated_admin=bool(user.get("isDelegatedAdmin", False)),
@@ -1571,7 +1571,7 @@ class GoogleDriveSourceOperations(SourceOperations):
     def list_groups(self) -> Iterator[str]:
         """The emails of the Workspace domain's groups."""
         for group in execute_paginated_retrieval(
-            retrieval_function=self._counted_list(self._directory().groups().list),
+            retrieval_function=self._counted_call(self._directory().groups().list),
             list_key="groups",
             domain=self._domain(),
             fields=_GROUP_FIELDS,
@@ -1589,7 +1589,7 @@ class GoogleDriveSourceOperations(SourceOperations):
     def list_group_members(self, *, group_email: str) -> Iterator[GoogleGroupMember]:
         """The direct members of a group. Nested groups are not expanded."""
         for member in execute_paginated_retrieval(
-            retrieval_function=self._counted_list(self._directory().members().list),
+            retrieval_function=self._counted_call(self._directory().members().list),
             list_key="members",
             groupKey=group_email,
             fields=_GROUP_MEMBER_FIELDS,

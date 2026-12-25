@@ -27,6 +27,7 @@ from onyx.connectors.google_drive.source_operations import (
     GoogleDriveRefreshError,
     GoogleDriveSourceOperations,
 )
+from onyx.connectors.google_utils import google_utils
 from onyx.connectors.google_utils.google_auth import GoogleUnreachableError
 from onyx.connectors.google_utils.google_utils import TRANSIENT_CONNECTION_ERRORS
 from onyx.connectors.google_utils.shared_constants import (
@@ -1293,3 +1294,51 @@ def test_a_refusal_that_outlasts_the_retries_stays_an_error() -> None:
     assert isinstance(error, GoogleDriveHttpError) and error.rate_limited
     # 3 tries in this test's retry policy.
     assert len(refusals) == 2
+
+
+def _directory_answers(gateway: GoogleDriveSourceOperations, *answers: Any) -> Any:
+    lookup = mock.Mock()
+    lookup.execute.side_effect = list(answers)
+    directory = mock.Mock()
+    directory.users.return_value.get.return_value = lookup
+    return mock.patch.object(gateway, "_directory", return_value=directory)
+
+
+def test_the_admin_lookup_retries_a_server_error() -> None:
+    gateway = _gateway()
+    with (
+        _patch_creds(mock.Mock(spec=OAuthCredentials)),
+        _directory_answers(gateway, _http_error(503), {"isAdmin": True}),
+    ):
+        assert gateway.get_admin_user().is_admin
+
+
+def _rate_limited() -> HttpError:
+    return HttpError(
+        httplib2.Response({"status": 403, "retry-after": "30"}), _RATE_LIMIT_BODY
+    )
+
+
+def test_the_admin_lookup_waits_before_the_second_request() -> None:
+    gateway = _gateway()
+    with (
+        _patch_creds(mock.Mock(spec=OAuthCredentials)),
+        _directory_answers(gateway, _rate_limited(), {"isAdmin": True}),
+        mock.patch.object(google_utils.time, "sleep") as sleep,
+    ):
+        assert gateway.get_admin_user().is_admin
+    (wait,) = sleep.call_args.args
+    assert wait >= 30
+
+
+def test_a_lasting_rate_limit_of_the_admin_lookup_keeps_its_error() -> None:
+    gateway = _gateway()
+    with (
+        _patch_creds(mock.Mock(spec=OAuthCredentials)),
+        _directory_answers(gateway, *[_rate_limited() for _ in range(10)]),
+        mock.patch.object(google_utils.time, "sleep"),
+        pytest.raises(GoogleDriveHttpError) as raised,
+    ):
+        gateway.get_admin_user()
+    assert raised.value.rate_limited
+    assert not raised.value.access_denied

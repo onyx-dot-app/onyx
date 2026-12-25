@@ -665,3 +665,21 @@ def test_reindex_oauth_reads_only_the_admin_mailbox() -> None:
     assert missing[0].failed_document is not None
     assert missing[0].failed_document.document_id == other_thread_id
     assert {mailbox for mailbox, _ in gmail.reads} == {_MAILBOX}
+
+
+def test_a_lasting_rate_limit_does_not_fall_back_to_one_user() -> None:
+    """Read as a denial, it would leave one mailbox in the listing, and pruning
+    would delete the documents of the others."""
+    admin_service = MagicMock()
+    admin_service.users().list().execute.side_effect = _http_error(
+        403, "userRateLimitExceeded"
+    )
+
+    with (
+        patch.object(
+            gmail_connector_module, "get_google_service", return_value=admin_service
+        ),
+        patch("onyx.connectors.google_utils.google_utils.time.sleep"),
+        pytest.raises(HttpError),
+    ):
+        _slim_listing_connector()._get_all_user_emails()

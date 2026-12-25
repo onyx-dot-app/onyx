@@ -52,7 +52,7 @@ def get_permissions_by_ids(
             )
         )
     except GoogleDriveHttpError as e:
-        if e.status_code not in (403, 404):
+        if not e.access_denied:
             raise
         logger.debug("Cannot read the permissions of %s: %s", doc_id, e)
 

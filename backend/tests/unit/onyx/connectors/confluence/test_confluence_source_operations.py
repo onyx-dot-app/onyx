@@ -7,6 +7,7 @@ from unittest import mock
 import pytest
 import requests
 from atlassian.errors import ApiError
+from urllib3.exceptions import ProtocolError
 
 from onyx.connectors.confluence import source_operations
 from onyx.connectors.confluence import utils as confluence_utils
@@ -398,3 +399,28 @@ def test_listed_user_email_uses_the_username_lookup() -> None:
 
     assert email == "alice@example.com"
     client.get_mobile_parameters.assert_called_once_with("alice")
+
+
+@pytest.mark.usefixtures("fake_clock")
+def test_a_dropped_connection_is_retried() -> None:
+    dropped = requests.ConnectionError(
+        ProtocolError("Connection aborted.", ConnectionResetError(104, "reset"))
+    )
+    sdk = _sdk_client()
+    sdk.session.get.side_effect = [dropped, _response(200, b"file bytes")]
+    gateway = gateway_with_client(_transport(sdk), wiki_base=_WIKI_BASE)
+
+    content = gateway.download_attachment(attachment=_ATTACHMENT, parent_content_id="1")
+
+    assert content == b"file bytes"
+
+
+@pytest.mark.usefixtures("fake_clock")
+def test_an_unreachable_site_is_not_retried() -> None:
+    sdk = _sdk_client()
+    sdk.session.get.side_effect = requests.ConnectionError("unknown host")
+    gateway = gateway_with_client(_transport(sdk), wiki_base=_WIKI_BASE)
+
+    with pytest.raises(requests.ConnectionError):
+        gateway.download_attachment(attachment=_ATTACHMENT, parent_content_id="1")
+    assert sdk.session.get.call_count == 1
