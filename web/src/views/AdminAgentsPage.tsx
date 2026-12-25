@@ -11,7 +11,7 @@ import SvgNoResult from "@opal/illustrations/no-result";
 import useOnMount from "@/hooks/useOnMount";
 import { useAdminAgents } from "@/lib/agents/hooks";
 import { updateAgentDisplayPriorities } from "@/lib/agents/svc";
-import type { Agent } from "@/lib/agents/types";
+import type { AdminAgent } from "@/lib/agents/types";
 import { agentPageHref, newAgentHref } from "@/lib/customize/paths";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
@@ -26,7 +26,7 @@ import AdminAgentsTable, {
 import CreateAgentPage from "@/sections/agents/CreateAgentPage";
 
 /** Matches the server's order: display_priority (nulls last), then |id|. */
-function compareAgentOrder(a: Agent, b: Agent): number {
+function compareAgentOrder(a: AdminAgent, b: AdminAgent): number {
   const pa = a.display_priority ?? Number.POSITIVE_INFINITY;
   const pb = b.display_priority ?? Number.POSITIVE_INFINITY;
   if (pa !== pb) return pa - pb;
@@ -40,7 +40,7 @@ function compareAgentOrder(a: Agent, b: Agent): number {
  * so the whole list is renumbered.
  */
 function buildDisplayPriorityMap(
-  allAgents: readonly Agent[],
+  allAgents: readonly AdminAgent[],
   reorderedVisibleIds: string[]
 ): Record<string, number> {
   const visible = new Set(reorderedVisibleIds);
@@ -101,14 +101,12 @@ export default function AdminAgentsPage() {
     // Apply the new order locally so the row does not snap back while saving.
     void refresh(
       (current) =>
-        Array.isArray(current)
-          ? current.map((agent) => {
-              const priority = priorityMap[String(agent.id)];
-              return priority === undefined
-                ? agent
-                : { ...agent, display_priority: priority };
-            })
-          : current,
+        current?.map((agent) => {
+          const priority = priorityMap[String(agent.id)];
+          return priority === undefined
+            ? agent
+            : { ...agent, display_priority: priority };
+        }),
       { revalidate: false }
     );
 

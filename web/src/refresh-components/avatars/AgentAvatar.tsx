@@ -1,6 +1,6 @@
 "use client";
 
-import type { AnswerAgent } from "@/lib/agents/types";
+import type { AvatarAgent } from "@/lib/agents/types";
 import { buildAgentAvatarUrl } from "@/lib/agents/utils";
 import { SvgOnyxLogo } from "@opal/logos";
 import { useSettings } from "@/lib/settings/hooks";
@@ -10,7 +10,7 @@ import Image from "next/image";
 import { useTranslations } from "next-intl";
 
 export interface AgentAvatarProps {
-  agent: AnswerAgent;
+  agent: AvatarAgent;
   size?: number;
 }
 
@@ -49,7 +49,7 @@ export default function AgentAvatar({
           ? buildAgentAvatarUrl(agent.id, agent.uploaded_image_id)
           : undefined
       }
-      iconName={agent.icon_name}
+      iconName={agent.icon_name ?? undefined}
       size={size}
       {...props}
     />

@@ -12,12 +12,11 @@ import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { create } from "zustand";
 import { isAgentListKey, SWR_KEYS } from "@/lib/swr-keys";
 import {
+  AdminAgent,
   DefaultAssistantConfiguration,
   AgentLabel,
   FullAgent,
   MinimalAgent,
-  Agent,
-  PaginatedAgentsResponse,
 } from "@/lib/agents/types";
 import type { AgentUserState } from "@onyx-ai/shared/api";
 import { toast } from "@opal/layouts";
@@ -26,7 +25,6 @@ import {
   parseErrorDetail,
   type FetchError,
 } from "@/lib/fetcher";
-import { buildApiPath } from "@/lib/urlBuilder";
 import { bulkUpdateAgents, pinAgents } from "@/lib/agents/svc";
 import type { AgentBulkSharing } from "@onyx-ai/shared/api";
 import { can } from "@/lib/permissions/resource-actions";
@@ -45,6 +43,9 @@ import useChatSessions from "@/hooks/useChatSessions";
 
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission, type User } from "@/lib/types";
+
+// Stable identity while the list loads.
+const NO_ADMIN_AGENTS: AdminAgent[] = [];
 
 /**
  * Fetches the full list of agents visible to the current user.
@@ -94,48 +95,14 @@ export function useAgent(agentId: number | null) {
   };
 }
 
-/**
- * Fetches agents for the admin panel. Supports optional server-side
- * pagination — when pageNum and pageSize are both provided, the response is
- * paginated and totalItems reflects the full count; otherwise all agents are
- * returned in a flat array.
- */
-export function useAdminAgents(
-  includeDeleted = false,
-  getEditable = false,
-  includeDefault = false,
-  pageNum?: number,
-  pageSize?: number
-) {
-  const usePagination = pageNum !== undefined && pageSize !== undefined;
+/** Every agent the admin can manage. */
+export function useAdminAgents() {
+  const { data, error, isLoading, mutate } = useSWR<AdminAgent[], FetchError>(
+    SWR_KEYS.adminAgents,
+    errorHandlingFetcher
+  );
 
-  const url = usePagination
-    ? buildApiPath(SWR_KEYS.adminAgents, {
-        include_deleted: includeDeleted,
-        get_editable: getEditable,
-        include_default: includeDefault,
-        page_num: pageNum,
-        page_size: pageSize,
-      })
-    : buildApiPath(SWR_KEYS.adminPersona, {
-        include_deleted: includeDeleted,
-        get_editable: getEditable,
-      });
-
-  const { data, error, isLoading, mutate } = useSWR<
-    Agent[] | PaginatedAgentsResponse,
-    FetchError
-  >(url, errorHandlingFetcher);
-
-  const agents =
-    data === undefined ? [] : Array.isArray(data) ? data : data.items;
-
-  const totalItems =
-    data !== undefined && !Array.isArray(data)
-      ? data.total_items
-      : agents.length;
-
-  return { agents, totalItems, error, isLoading, refresh: mutate };
+  return { agents: data ?? NO_ADMIN_AGENTS, error, isLoading, refresh: mutate };
 }
 
 /** Loads every agent list and agent page again, as after a change of an
@@ -150,13 +117,13 @@ export function useRefreshAgentLists(): () => Promise<void> {
 /** Selection plus bulk share and delete requests for the admin table of
  * agents. */
 export function useAgentBulkSelection(
-  items: readonly Agent[]
-): BulkSelection<Agent, AgentBulkSharing> {
+  items: readonly AdminAgent[]
+): BulkSelection<AdminAgent, AgentBulkSharing> {
   const t = useTranslations("admin.agents.bulk");
   const listCopy = useTranslations("customize.agents");
   const { mutate, cache } = useSWRConfig();
   const refreshLists = useRefreshAgentLists();
-  return useBulkSelection<Agent, AgentBulkSharing>({
+  return useBulkSelection<AdminAgent, AgentBulkSharing>({
     items,
     adapter: {
       async send(action, targets, sharing) {
@@ -186,21 +153,16 @@ export function useAgentBulkSelection(
         };
       },
       async dropDeleted(deleted) {
-        await mutate<Agent[]>(
-          (key) =>
-            typeof key === "string" && key.startsWith(SWR_KEYS.adminPersona),
+        await mutate<AdminAgent[]>(
+          SWR_KEYS.adminAgents,
           (current) =>
-            Array.isArray(current)
-              ? current.filter((agent) => !deleted.has(String(agent.id)))
-              : current,
+            current?.filter((agent) => !deleted.has(String(agent.id))),
           { revalidate: false }
         );
       },
       async refresh() {
         await refreshLists();
-        return [...cache.keys()]
-          .filter((key) => key.startsWith(SWR_KEYS.adminPersona))
-          .every((key) => cache.get(key)?.error === undefined);
+        return cache.get(SWR_KEYS.adminAgents)?.error === undefined;
       },
       canShare: (agent) => can(agent, "share"),
       copy: {

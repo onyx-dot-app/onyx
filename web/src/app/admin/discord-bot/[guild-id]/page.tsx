@@ -22,7 +22,7 @@ import {
 import { DiscordChannelsTable } from "@/app/admin/discord-bot/[guild-id]/DiscordChannelsTable";
 import { DiscordChannelConfig } from "@/app/admin/discord-bot/types";
 import { useAdminAgents } from "@/lib/agents/hooks";
-import { Agent } from "@/lib/agents/types";
+import type { AdminAgent } from "@/lib/agents/types";
 
 interface Props {
   params: Promise<{ "guild-id": string }>;
@@ -38,7 +38,7 @@ function GuildDetailContent({
   disabled,
 }: {
   guildId: number;
-  personas: Agent[];
+  personas: AdminAgent[];
   localChannels: DiscordChannelConfig[];
   onChannelUpdate: (
     channelId: number,
@@ -156,11 +156,7 @@ export default function Page({ params }: Props) {
     error: channelsError,
     refreshChannels,
   } = useDiscordChannels(guildId);
-  const { agents, isLoading: personasLoading } = useAdminAgents(
-    false,
-    false,
-    true
-  );
+  const { agents, isLoading: personasLoading } = useAdminAgents();
   const [isUpdating, setIsUpdating] = useState(false);
 
   const [localChannels, setLocalChannels] = useState<DiscordChannelConfig[]>(

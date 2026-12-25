@@ -11,7 +11,7 @@ import { Permission } from "@/lib/types";
 import { sharedValue } from "@/lib/utils";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import { useAgentBulkSelection } from "@/lib/agents/hooks";
-import type { Agent, AnswerAgent } from "@/lib/agents/types";
+import type { AdminAgent, AvatarAgent } from "@/lib/agents/types";
 import { can } from "@/lib/permissions/resource-actions";
 import BulkAgentSharingModal from "@/sections/modals/agents/BulkAgentSharingModal";
 import {
@@ -21,7 +21,7 @@ import {
 import { AGENT_INSTALLATION_POLICIES } from "@/lib/skills/installationPolicy";
 
 /** An agent's avatar as an icon, for a row or a list. */
-export function agentIcon(agent: AnswerAgent): IconFunctionComponent {
+export function agentIcon(agent: AvatarAgent): IconFunctionComponent {
   return function AgentIcon({ size }) {
     return <AgentAvatar agent={agent} size={size} />;
   };
@@ -31,7 +31,7 @@ export function agentIcon(agent: AnswerAgent): IconFunctionComponent {
  * skills and plugins have Install. The level every selected agent has shows
  * a check. */
 function useAvailabilityMenuItem(): (
-  agents: readonly Agent[],
+  agents: readonly AdminAgent[],
   options: {
     disabled: boolean;
     onSelect: (sharing: AgentBulkSharing) => void;
@@ -86,8 +86,8 @@ function useAvailabilityMenuItem(): (
 export function useAgentBulkActions({
   items,
 }: {
-  items: readonly Agent[];
-}): BulkActions<Agent> {
+  items: readonly AdminAgent[];
+}): BulkActions<AdminAgent> {
   const t = useTranslations("admin.agents.bulk");
   const selection = useAgentBulkSelection(items);
   const availabilityItem = useAvailabilityMenuItem();

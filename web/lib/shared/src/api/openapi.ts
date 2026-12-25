@@ -6077,6 +6077,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/agents/summaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Admin Agent Summaries
+         * @description Every agent the admin can manage, with only the fields that a list shows.
+         */
+        get: operations["list_admin_agent_summaries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/default-assistant/configuration": {
         parameters: {
             query?: never;
@@ -13928,6 +13948,39 @@ export interface components {
         AddUsersToUserGroupRequest: {
             /** User Ids */
             user_ids: string[];
+        };
+        /**
+         * AdminAgentListItem
+         * @description One row of the admin agent list and its pickers. The admin list holds
+         *     every agent, so this has no people, prompts, tools or knowledge.
+         */
+        AdminAgentListItem: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Is Public */
+            is_public: boolean;
+            installation_policy: components["schemas"]["PluginInstallationPolicy"];
+            /** Builtin Persona */
+            builtin_persona: boolean;
+            /** Display Priority */
+            display_priority: number | null;
+            /** Uploaded Image Id */
+            uploaded_image_id: string | null;
+            /** Icon Name */
+            icon_name: string | null;
+            owner: components["schemas"]["MinimalUserSnapshot"] | null;
+            owner_group: components["schemas"]["PersonaOwnerGroupSnapshot"] | null;
+            /** Groups */
+            groups: number[];
+            sharing_status: components["schemas"]["PersonaSharingStatus"];
+            /** Permissions */
+            permissions?: {
+                [key: string]: boolean;
+            };
         };
         /** AdminBanner */
         AdminBanner: {
@@ -31335,6 +31388,7 @@ export type ActionPolicy = components['schemas']['ActionPolicy'];
 export type ActionPreference = components['schemas']['ActionPreference'];
 export type ActionSettings = components['schemas']['ActionSettings'];
 export type AddUsersToUserGroupRequest = components['schemas']['AddUsersToUserGroupRequest'];
+export type AdminAgentListItem = components['schemas']['AdminAgentListItem'];
 export type AdminBanner = components['schemas']['AdminBanner'];
 export type AdminBannerUpdateRequest = components['schemas']['AdminBannerUpdateRequest'];
 export type AdminHostedPage = components['schemas']['AdminHostedPage'];
@@ -43236,6 +43290,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_admin_agent_summaries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAgentListItem"][];
                 };
             };
         };

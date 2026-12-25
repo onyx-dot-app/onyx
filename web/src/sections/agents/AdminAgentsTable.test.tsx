@@ -12,7 +12,7 @@ import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
 import AdminAgentsTable, {
   NO_ADMIN_AGENTS_FILTERS,
 } from "@/sections/agents/AdminAgentsTable";
-import type { Agent } from "@/lib/agents/types";
+import type { AdminAgent } from "@/lib/agents/types";
 import { toast } from "@opal/layouts";
 import useShareableGroups from "@/hooks/useShareableGroups";
 import { Permission } from "@/lib/types";
@@ -39,35 +39,31 @@ jest.mock("@/hooks/useScreenSize", () => ({
 
 const BULK = "/api/admin/agents/bulk";
 
-function agentFixture(id: number, name: string, over: Partial<Agent> = {}) {
-  const agent: Agent = {
+function agentFixture(
+  id: number,
+  name: string,
+  over: Partial<AdminAgent> = {}
+) {
+  const agent: AdminAgent = {
     id,
     name,
     description: `${name} description`,
-    tools: [],
-    starter_messages: null,
-    document_sets: [],
     is_public: true,
     display_priority: id,
     installation_policy: "AVAILABLE",
-    allow_delegation: false,
     builtin_persona: false,
     owner: { id: "owner-1", email: "owner@example.com" },
     owner_group: null,
-    user_permission: "OWNER",
     permissions: {
       edit: true,
       share: true,
       delete: true,
       publish: true,
     },
-    user_file_ids: [],
-    users: [],
     groups: [],
-    system_prompt: null,
-    replace_base_system_prompt: false,
-    task_prompt: null,
-    datetime_aware: false,
+    sharing_status: "PRIVATE",
+    uploaded_image_id: null,
+    icon_name: null,
     ...over,
   };
   return agent;
@@ -77,7 +73,7 @@ const research = agentFixture(1, "Research");
 const support = agentFixture(2, "Support");
 const sales = agentFixture(3, "Sales helper", { groups: [3] });
 
-function Table({ agents }: { agents: Agent[] }) {
+function Table({ agents }: { agents: AdminAgent[] }) {
   const [filters, setFilters] = useState(NO_ADMIN_AGENTS_FILTERS);
   const [query, setQuery] = useState("");
   return (
@@ -305,7 +301,7 @@ test("names each agent's audience as the skills admin table does", () => {
         agentFixture(5, "Required one", { installation_policy: "REQUIRED" }),
         agentFixture(6, "Team one", {
           is_public: false,
-          users: [{ id: "u2", email: "b@example.com" }],
+          sharing_status: "SHARED",
         }),
         agentFixture(7, "Mine", { is_public: false }),
       ]}
