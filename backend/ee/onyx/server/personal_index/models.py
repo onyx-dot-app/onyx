@@ -1,7 +1,8 @@
 """Request and response models of the personal index routes."""
 
 from datetime import datetime, timedelta
-from typing import Any
+from enum import Enum
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
@@ -21,6 +22,7 @@ from onyx.connectors.edit_plan.models import (
 )
 from onyx.connectors.models import InputType
 from onyx.db.enums import ConnectorCredentialPairStatus
+from onyx.oauth.models import SafeOAuthReturnPath
 
 
 class TemplateCreateRequest(BaseModel):
@@ -147,3 +149,42 @@ class TemplateEditApplyResponse(BaseModel):
     # User pairs whose capability checks run in the background.
     background_check_cc_pair_ids: list[int]
     reactivated_cc_pair_ids: list[int]
+
+
+class MemberTemplateState(str, Enum):
+    NOT_CONNECTED = "not_connected"
+    # The user pair exists and has no successful attempt yet.
+    INDEXING = "indexing"
+    CONNECTED = "connected"
+    # The connection needs a reconnect, the credential lost its link, or the
+    # pair has a credential error.
+    NEEDS_RECONNECT = "needs_reconnect"
+
+
+class MemberTemplate(BaseModel):
+    connector_id: int
+    name: str
+    source: DocumentSource
+    integration_id: int
+    integration_name: str
+    state: MemberTemplateState
+    cc_pair_id: int | None
+    docs_indexed: int
+    hidden_from_chat: bool
+    # "Connected as alice@example.com" when known. Integration connections
+    # store no account name yet, so it is None in v1.
+    account_label: str | None = None
+
+
+class ConnectTemplateRequest(BaseModel):
+    return_path: SafeOAuthReturnPath | None = None
+
+
+class ConnectTemplateResponse(BaseModel):
+    state: Literal["connected", "sign_in_required"]
+    cc_pair_id: int | None = None
+    authorization_url: str | None = None
+
+
+class HiddenFromChatRequest(BaseModel):
+    hidden: bool

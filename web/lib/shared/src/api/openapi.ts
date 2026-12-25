@@ -11048,6 +11048,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/personal-index/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Member Templates */
+        get: operations["get_member_templates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/personal-index/templates/{connector_id}/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect Member Template
+         * @description Connects the template with the user's own sign-in. When the user has
+         *     no usable sign-in with the source's scopes, returns the sign-in URL; the
+         *     template connects when the sign-in completes.
+         */
+        post: operations["connect_member_template"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/personal-index/templates/{connector_id}/hidden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Member Template Hidden */
+        post: operations["set_member_template_hidden"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/personal-index/templates/{connector_id}/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Stop Member Template Indexing
+         * @description Stops indexing: the user's pair and the documents only it holds are
+         *     deleted. The user's integration sign-in stays.
+         */
+        delete: operations["stop_member_template_indexing"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/evals/eval_run": {
         parameters: {
             query?: never;
@@ -15953,6 +16030,23 @@ export interface components {
              */
             proactive: boolean;
         };
+        /** ConnectTemplateRequest */
+        ConnectTemplateRequest: {
+            /** Return Path */
+            return_path?: string | null;
+        };
+        /** ConnectTemplateResponse */
+        ConnectTemplateResponse: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "connected" | "sign_in_required";
+            /** Cc Pair Id */
+            cc_pair_id?: number | null;
+            /** Authorization Url */
+            authorization_url?: string | null;
+        };
         /** ConnectionFieldsRequest */
         ConnectionFieldsRequest: {
             /** Fields */
@@ -18589,6 +18683,11 @@ export interface components {
             /** Docs Link */
             docs_link?: string | null;
         };
+        /** HiddenFromChatRequest */
+        HiddenFromChatRequest: {
+            /** Hidden */
+            hidden: boolean;
+        };
         /** HiddenUpdateRequest */
         HiddenUpdateRequest: {
             /** Document Id */
@@ -20995,6 +21094,32 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** MemberTemplate */
+        MemberTemplate: {
+            /** Connector Id */
+            connector_id: number;
+            /** Name */
+            name: string;
+            source: components["schemas"]["DocumentSource"];
+            /** Integration Id */
+            integration_id: number;
+            /** Integration Name */
+            integration_name: string;
+            state: components["schemas"]["MemberTemplateState"];
+            /** Cc Pair Id */
+            cc_pair_id: number | null;
+            /** Docs Indexed */
+            docs_indexed: number;
+            /** Hidden From Chat */
+            hidden_from_chat: boolean;
+            /** Account Label */
+            account_label?: string | null;
+        };
+        /**
+         * MemberTemplateState
+         * @enum {string}
+         */
+        MemberTemplateState: "not_connected" | "indexing" | "connected" | "needs_reconnect";
         /** MemoryFile */
         MemoryFile: {
             /** Path */
@@ -29699,6 +29824,8 @@ export type ConfigFieldChange = components['schemas']['ConfigFieldChange'];
 export type ConfigurationSchemaResponse = components['schemas']['ConfigurationSchemaResponse'];
 export type ConnectSettingsUpdateRequest = components['schemas']['ConnectSettingsUpdateRequest'];
 export type ConnectTarget = components['schemas']['ConnectTarget'];
+export type ConnectTemplateRequest = components['schemas']['ConnectTemplateRequest'];
+export type ConnectTemplateResponse = components['schemas']['ConnectTemplateResponse'];
 export type ConnectionFieldsRequest = components['schemas']['ConnectionFieldsRequest'];
 export type ConnectionState = components['schemas']['ConnectionState'];
 export type ConnectionTestResult = components['schemas']['ConnectionTestResult'];
@@ -29887,6 +30014,7 @@ export type HttpValidationError = components['schemas']['HTTPValidationError'];
 export type HarnessBackend = components['schemas']['HarnessBackend'];
 export type Header = components['schemas']['Header'];
 export type HeldCheck = components['schemas']['HeldCheck'];
+export type HiddenFromChatRequest = components['schemas']['HiddenFromChatRequest'];
 export type HiddenUpdateRequest = components['schemas']['HiddenUpdateRequest'];
 export type HierarchyBreakdownEntry = components['schemas']['HierarchyBreakdownEntry'];
 export type HierarchyNodeDocumentsRequest = components['schemas']['HierarchyNodeDocumentsRequest'];
@@ -30058,6 +30186,8 @@ export type MemberIntegration = components['schemas']['MemberIntegration'];
 export type MemberIntegrationDetail = components['schemas']['MemberIntegrationDetail'];
 export type MemberIntegrationState = components['schemas']['MemberIntegrationState'];
 export type MemberProductView = components['schemas']['MemberProductView'];
+export type MemberTemplate = components['schemas']['MemberTemplate'];
+export type MemberTemplateState = components['schemas']['MemberTemplateState'];
 export type MemoryFile = components['schemas']['MemoryFile'];
 export type MemoryLineSources = components['schemas']['MemoryLineSources'];
 export type MemorySourceChat = components['schemas']['MemorySourceChat'];
@@ -51006,6 +51136,137 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TemplateEditApplyResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_member_templates: {
+        parameters: {
+            query?: {
+                /** @description Only templates that the agent can search and the user has not connected. */
+                persona_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberTemplate"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    connect_member_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connector_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectTemplateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_member_template_hidden: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connector_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HiddenFromChatRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberTemplate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_member_template_indexing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connector_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

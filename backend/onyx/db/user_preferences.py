@@ -29,6 +29,7 @@ from onyx.db.models import (
 from onyx.db.users import (
     assign_user_to_default_groups__no_commit,
     is_limited_user,
+    lock_user_row,
     release_personas_owned_by_user__no_commit,
     user_is_admin,
 )
@@ -37,20 +38,37 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.models import ReasoningEffort
 from onyx.server.manage.models import UserSpecificAssistantPreference
 from onyx.utils.logger import setup_logger
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 
 logger = setup_logger()
+
+
+def deactivate_user__no_commit(user: User, db_session: Session) -> None:
+    """The deprovisioning of a deactivation, for every deactivate path (the
+    admin route and SCIM): mark the user inactive, release the personas they
+    own, delete their personal index pairs and their integration
+    connections. Locks the user row first and writes is_active=False before
+    it lists anything, so a connect or sign-in that waits on the row then
+    sees an inactive user (``lock_user_row``)."""
+    lock_user_row(db_session, user.id)
+    user.is_active = False
+    db_session.flush()
+    release_personas_owned_by_user__no_commit(db_session, user.id)
+    # By user, not by connection: a pair may have lost its connection
+    # already (SET NULL).
+    fetch_ee_implementation_or_noop(
+        "onyx.personal_index.connect", "on_user_deactivating__no_commit"
+    )(db_session, user.id)
+    delete_connections_for_user__no_commit(db_session, user.id)
+    db_session.add(user)
 
 
 def deactivate_user(
     user: User,
     db_session: Session,
 ) -> None:
-    """Deactivate a user, release the personas they own and delete their
-    integration connections."""
-    user.is_active = False
-    release_personas_owned_by_user__no_commit(db_session, user.id)
-    delete_connections_for_user__no_commit(db_session, user.id)
-    db_session.add(user)
+    """Deactivate a user (``deactivate_user__no_commit``) and commit."""
+    deactivate_user__no_commit(user, db_session)
     db_session.commit()
 
 
