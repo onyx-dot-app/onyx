@@ -16,7 +16,7 @@ _ENV = {
     name: value
     for name, value in os.environ.items()
     if name != "CI" and not name.startswith("GIT_")
-}
+} | {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
 
 
 def _git(repo: Path, *args: str) -> None:
@@ -32,7 +32,6 @@ def repo(tmp_path: Path) -> Path:
     _git(root, "init", "-q")
     _git(root, "config", "user.name", "Test")
     _git(root, "config", "user.email", "test@example.com")
-    _git(root, "config", "core.hooksPath", os.devnull)
     _git(root, "add", ".")
     _git(root, "commit", "-qm", "first")
     return root
