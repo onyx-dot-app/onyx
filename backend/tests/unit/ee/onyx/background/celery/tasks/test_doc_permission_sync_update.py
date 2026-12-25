@@ -39,7 +39,10 @@ def test_oversized_acl_counts_as_error_and_continues(element_kind: str) -> None:
             external_access=at_limit, raw_node_id="accepted-node", source="test"
         )
     )
-    with patch.object(perm_tasks, "element_update_permissions") as update_element:
+    with (
+        patch.object(perm_tasks, "_write_ready_documents", return_value=set()),
+        patch.object(perm_tasks, "element_update_permissions") as update_element,
+    ):
         result = perm_tasks.update_element_permissions_batch(
             tenant_id="public",
             attempt_id=7,
