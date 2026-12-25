@@ -240,11 +240,16 @@ def rename_usage_report(
 
 
 def delete_usage_report(db_session: Session, report_name: str) -> None:
-    """Deletes the report row, then its ZIP. The row points at the file, so
-    it goes first."""
+    """Deletes the report row and its ZIP in one transaction, so a failed
+    file delete keeps the row and the admin can try again. The row points at
+    the file record, so it goes first."""
     db_session.delete(_get_usage_report(db_session, report_name))
+    db_session.flush()
+    get_default_file_store().delete_file(
+        report_name, error_on_missing=False, db_session=db_session
+    )
+    # The file store commits only when it finds the file record.
     db_session.commit()
-    get_default_file_store().delete_file(report_name, error_on_missing=False)
 
 
 def register_usage_report_job(db_session: Session, report_id: uuid.UUID) -> None:
