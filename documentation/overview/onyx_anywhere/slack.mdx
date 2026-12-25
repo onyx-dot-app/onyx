@@ -1,0 +1,70 @@
+---
+title: "Slack Bot"
+description: "Ask Onyx questions in Slack channels, threads, and direct messages"
+icon: "slack"
+---
+
+**OnyxBot** brings Onyx into your Slack workspace. Your team can ask questions, summarize threads, and get cited answers from company knowledge without leaving Slack.
+
+<img
+  className="rounded-image"
+  src="/assets/overview/onyx_anywhere/slack.webp"
+  alt="OnyxBot answering a question in a Slack thread with citations"
+/>
+
+## Features
+
+- **Multiple Slack apps**: Connect as many Slack apps as you need and assign different Onyx Agents to different workspaces or use cases.
+- **Channel-level configuration**: Configure each channel's trigger mode, knowledge scope, Agent, answer style, and follow-up tags.
+- **Channels, threads, and DMs**: Tag **@OnyxBot** in any channel or thread, use the `/onyx` slash command, or send OnyxBot a direct message.
+- **Source citations and handoff**: Answers include clickable source citations and an optional **Continue Chat in Onyx** button to move the thread into the Onyx web app.
+- **GovSlack support**: Self-hosted deployments can connect to GovSlack by setting `SLACK_API_URL=https://slack-gov.com/api/`.
+
+<Tip>
+  Tag **@OnyxBot** inside a long Slack thread to summarize the discussion.
+</Tip>
+
+## How OnyxBot works
+
+OnyxBot is available in all editions. An admin connects a Slack app in **Admin Panel → Slack Bot**. Onyx connects over Slack Socket Mode, so the deployment needs no public webhook URL.
+
+For each channel, administrators can configure:
+
+- Whether OnyxBot replies to every message or only messages that tag **@OnyxBot**
+- Answer filters (questions only, specific users or groups, or messages from other bots)
+- Knowledge scope: all organization-wide knowledge, specific Document Sets, or a specific Agent
+- Ephemeral (private) replies visible only to the person who asked
+- Follow-up user or group tags when OnyxBot cannot answer
+- Standard Answers: pre-written replies for common questions (Enterprise and Onyx Cloud)
+
+### Permissions and action approvals in Slack
+
+OnyxBot enforces different document access rules depending on where you ask:
+
+- **Public channels**: Searches only indexed documents visible to an anonymous user (public or organization-wide sources), even if the person asking has broader permissions.
+- **Direct messages, slash commands, and ephemeral-reply channels**: Uses the Onyx account matching the sender's Slack email so that user's private document permissions apply.
+- **Integration actions**: OnyxBot cannot show [approval](/admins/plugins/mcp#approvals-in-chat) prompts in Slack. Only actions with the **Allow** policy run. Actions with the **Ask** or **Blocked** policy do not run.
+
+<Warning>
+  Clicking **Share with Everyone** on an ephemeral reply posts that answer publicly in the channel without re-checking channel members' document permissions.
+</Warning>
+
+For step-by-step Slack app creation and configuration, see the [Slack Bot Setup Guide](/admins/getting_started/slack_bot_setup).
+
+## Indexing Slack with the Slack Connector
+
+To make Slack messages searchable inside Onyx (separately from asking OnyxBot in Slack), configure the [Slack Connector](/admins/connectors/official/slack/slack_indexed) in **Admin Panel → Connectors**.
+
+- **Enterprise Grid private channels**: Use the **Bot and Org Admin Tokens** authentication method with a Slack Org Admin token (`xoxp-` with `admin.conversations:read` and `admin.conversations:write`) so Onyx automatically discovers and joins private channels across Enterprise Grid workspaces.
+- **Automatic backfills**: When Onyx discovers new channels, it queues historical backfills automatically and tracks them under **Pending backfills** on the connector detail page.
+- **Permission sync**: Enable **Document Access → Sync with Slack** so users only see Slack messages from channels they belong to.
+
+## Try it out
+
+Join the [Onyx Community Slack](https://join.slack.com/t/onyx-dot-app/shared_invite/zt-34lu4m7xg-TsKGO6h8PDvR5W27zTdyhA) and test **@OnyxBot** in `#ask-onyx`.
+
+<img
+  className="rounded-image"
+  src="/assets/overview/onyx_anywhere/onyxbot.webp"
+  alt="OnyxBot response with source links in Slack"
+/>
