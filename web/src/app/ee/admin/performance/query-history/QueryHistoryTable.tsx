@@ -13,7 +13,7 @@ import {
   TableHeader,
 } from "@/components/ui/table";
 import { InputSingleSelect } from "@opal/components";
-import { ChatSessionMinimal } from "@/app/ee/admin/usage/types";
+import { ChatSessionMinimal } from "@/app/ee/admin/usage-and-analytics/types";
 import { timestampToReadableDate } from "@/lib/dateUtils";
 import { Dispatch, SetStateAction, useState } from "react";
 import { Feedback, TaskStatus } from "@/lib/types";

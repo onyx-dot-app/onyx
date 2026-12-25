@@ -785,9 +785,6 @@
         },
         "title": "피드백"
       },
-      "page": {
-        "description": "쿼리, 피드백, 에이전트 전반에서 워크스페이스가 {appName}를 어떻게 사용하는지 확인하세요."
-      },
       "reports": {
         "calendar": {
           "pickEnd": {
@@ -8798,7 +8795,7 @@
         }
       },
       "page": {
-        "description": "워크스페이스 지출을 모니터링하고 사용자별 사용량을 검토하세요."
+        "description": "워크스페이스의 지출, 활동, 사용량 보고서를 확인하세요."
       },
       "spendByUser": {
         "columns": {
@@ -8843,6 +8840,17 @@
       "playgroundNote": {
         "title": "플레이그라운드의 모델 비용은 Onyx가 부담합니다",
         "description": "지출은 팀의 사용량이 이 모델들로 얼마가 될지를 보여줍니다. 자체 Onyx에서는 사용자와 그룹별로 예산을 정합니다."
+      },
+      "tabs": {
+        "usage": {
+          "title": "사용량"
+        },
+        "analytics": {
+          "title": "분석"
+        },
+        "reports": {
+          "title": "보고서"
+        }
       }
     },
     "users": {
@@ -16233,9 +16241,6 @@
         "agents": {
           "label": "에이전트"
         },
-        "analytics": {
-          "label": "분석"
-        },
         "appearanceAndTheming": {
           "label": "모양 및 테마"
         },
@@ -16294,7 +16299,7 @@
           "label": "요금제 업그레이드"
         },
         "usage": {
-          "label": "사용량"
+          "label": "사용량 및 분석"
         },
         "users": {
           "label": "사용자"

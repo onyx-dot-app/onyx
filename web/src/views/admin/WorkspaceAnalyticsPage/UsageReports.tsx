@@ -28,7 +28,7 @@ import {
 import { humanReadableFormat, humanReadableFormatWithTime } from "@opal/time";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { UsageReport } from "@/app/ee/admin/usage/types";
+import { UsageReport } from "@/app/ee/admin/usage-and-analytics/types";
 import {
   ReportPeriod,
   UsageReportJob,
