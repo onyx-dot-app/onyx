@@ -7240,7 +7240,8 @@
         },
         "passwordLockdown": {
           "description": "Tout le monde se connecte et s'inscrit uniquement via SSO. Nécessite au moins un fournisseur SSO activé.",
-          "title": "Désactiver la connexion et l'inscription par mot de passe"
+          "title": "Désactiver la connexion et l'inscription par mot de passe",
+          "noProviderTooltip": "Activez d'abord un fournisseur SSO. Sans lui, personne ne peut se connecter lorsque la connexion par mot de passe est désactivée. Voir [Fournisseurs SSO](/admin/sso-providers)."
         },
         "renamedClaim": {
           "description": "Permet aux utilisateurs dont l'adresse e-mail a été renommée de se connecter via un autre fournisseur au compte qui porte leur adresse actuelle, lorsque ce compte n'a plus de lien avec un fournisseur. Activez uniquement pendant la migration depuis un fournisseur SSO supprimé.",
@@ -8056,27 +8057,23 @@
         "tooltip": "Copier l'URI de redirection"
       },
       "deleteProvider": {
-        "tooltip": "Supprimer"
+        "tooltip": "Supprimer",
+        "enabledTooltip": "Désactivez ce fournisseur avant de le supprimer."
       },
       "editProvider": {
         "tooltip": "Modifier"
       },
       "empty": {
-        "description": "Ajoutez un fournisseur pour permettre aux utilisateurs de se connecter avec Google, OIDC ou SAML.",
-        "title": "Aucun fournisseur SSO pour l'instant"
+        "description": "Ajoutez un fournisseur pour permettre aux utilisateurs de se connecter avec Google, OIDC ou SAML."
       },
       "loadError": {
-        "description": "Impossible de charger les fournisseurs SSO.",
-        "title": "Échec du chargement des fournisseurs SSO"
+        "description": "Impossible de charger les fournisseurs SSO."
       },
       "modals": {
         "deleteProvider": {
-          "title": "Supprimer {name}",
-          "description": "Les utilisateurs qui se sont connectés avec {name} conservent leur compte. Leur prochaine connexion via un autre fournisseur avec la même adresse e-mail ouvre le même compte. Ajoutez le fournisseur de remplacement avant de supprimer celui-ci.",
-          "countsError": "Impossible de charger les utilisateurs connectés avec ce fournisseur. Fermez et réessayez.",
-          "countsLoading": "Chargement des utilisateurs connectés avec ce fournisseur…",
-          "linkedUsers": "{count, plural, =0 {Aucun utilisateur ne s'est connecté avec {name}.} one {# utilisateur s'est connecté avec {name}.} other {# utilisateurs se sont connectés avec {name}.}}",
-          "renamedUsers": "{count, plural, one {# d'entre eux a été renommé et a besoin de la fenêtre de réclamation des comptes renommés dans le Renforcement de la sécurité pour se connecter via un autre fournisseur.} other {# d'entre eux ont été renommés et ont besoin de la fenêtre de réclamation des comptes renommés dans le Renforcement de la sécurité pour se connecter via un autre fournisseur.}}",
+          "title": "Supprimer *{name}*",
+          "description": "Voulez-vous vraiment supprimer ce fournisseur ? Cette action est irréversible.",
+          "renamedUsers": "{count, plural, one {# d'entre eux a été renommé.} other {# d'entre eux ont été renommés.}} Pour que les utilisateurs renommés se connectent via un autre fournisseur, activez **Réclamer les comptes renommés après la suppression d'un fournisseur** dans [Sécurité et renforcement](/admin/security). Désactivez-le une fois qu'ils ont terminé.",
           "submit": {
             "label": "Supprimer"
           }
@@ -8108,9 +8105,6 @@
           },
           "title": "Vérification du domaine",
           "verifiedDescription": "Ce domaine connecte automatiquement ses utilisateurs.",
-          "verifiedToast": {
-            "message": "{domain} vérifié"
-          },
           "verifyButton": {
             "label": "Vérifier le domaine",
             "unclaimedTooltip": "Enregistrez d'abord le fournisseur avec ce domaine."
@@ -8119,9 +8113,6 @@
         "provider": {
           "cancelButton": {
             "label": "Annuler"
-          },
-          "configField": {
-            "optionalTitle": "{label} (facultatif)"
           },
           "displayNameField": {
             "description": "Libellé affiché sur le bouton de connexion.",
@@ -8132,24 +8123,26 @@
             "description": "Seules les adresses e-mail de ces domaines peuvent se connecter via ce fournisseur.",
             "optionalDescription": "Seules les adresses e-mail de ces domaines peuvent se connecter via ce fournisseur. Recommandé, mais vous pouvez laisser vide pour tout autoriser.",
             "placeholder": "Ajoutez un domaine (par ex. onyx.app)",
-            "recommendedTitle": "Domaines de messagerie autorisés (recommandé)",
-            "title": "Domaines de messagerie autorisés"
+            "title": "Domaines de messagerie autorisés",
+            "recommendedSuffix": "(Recommandé)"
           },
           "header": {
             "createDescription": "Ajoutez un fournisseur SSO pour la connexion.",
             "createTitle": "Ajouter un fournisseur SSO",
             "editDescription": "Mettez à jour la façon dont ce fournisseur connecte les utilisateurs.",
-            "editTitle": "Modifier {name}"
+            "editTitle": "Modifier *{name}*"
           },
           "nameField": {
             "description": "Identifiant unique en minuscules utilisé dans l'URL de connexion. Il ne peut pas être modifié plus tard.",
             "title": "Nom",
-            "placeholder": "entreprise-a"
+            "placeholder": "entreprise-a",
+            "lockedTooltip": "Vous ne pouvez pas modifier le nom d'un fournisseur enregistré."
           },
           "providerTypeField": {
             "description": "Le protocole utilisé par ce fournisseur pour authentifier.",
             "placeholder": "Sélectionnez un type de fournisseur",
-            "title": "Type de fournisseur"
+            "title": "Type de fournisseur",
+            "lockedTooltip": "Vous ne pouvez pas modifier le type d'un fournisseur enregistré."
           },
           "redirectField": {
             "acsLabel": "URL ACS (de réponse)",
@@ -8159,11 +8152,9 @@
           },
           "submitButton": {
             "createLabel": "Créer",
-            "updateLabel": "Mettre à jour"
-          },
-          "toasts": {
-            "created": "Fournisseur SSO créé",
-            "updated": "Fournisseur SSO mis à jour"
+            "updateLabel": "Mettre à jour",
+            "noChangesTooltip": "Aucune modification à enregistrer.",
+            "invalidTooltip": "Remplissez d'abord les champs obligatoires."
           },
           "validation": {
             "displayNameRequired": "Le nom d'affichage est obligatoire",
@@ -8173,24 +8164,37 @@
             "nameRequired": "Le nom est obligatoire",
             "providerTypeRequired": "Le type de fournisseur est obligatoire"
           }
+        },
+        "disableProvider": {
+          "title": "Désactiver *{name}*",
+          "submit": {
+            "label": "Désactiver"
+          },
+          "noneStranded": "Aucun utilisateur ne sera bloqué. Chaque utilisateur de ce fournisseur a un autre moyen de se connecter.",
+          "stranded": {
+            "title": "{count, plural, one {# utilisateur sera bloqué} other {# utilisateurs seront bloqués}}",
+            "description": "Ce fournisseur est leur seul moyen de se connecter. Ils ne pourront plus se connecter tant que vous ne l'aurez pas réactivé.",
+            "show": "Afficher les utilisateurs",
+            "hide": "Masquer les utilisateurs"
+          }
         }
       },
       "page": {
         "description": "Permettez aux utilisateurs de se connecter via votre fournisseur d'identité."
       },
       "toasts": {
-        "providerDeleted": "{name} supprimé",
-        "unexpectedError": "Une erreur inattendue est survenue."
+        "unexpectedError": "Une erreur inattendue est survenue.",
+        "strandedCheckFailed": "Impossible de vérifier quels utilisateurs ce changement bloque. Réessayez."
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "Utiliser Google comme fournisseur d'identité."
+          "description": "Utiliser Google comme fournisseur d'identité"
         },
         "oidc": {
-          "description": "Connecter un fournisseur OpenID Connect générique."
+          "description": "Connecter un fournisseur OpenID Connect générique"
         },
         "saml": {
-          "description": "Connecter un fournisseur d'identité SAML."
+          "description": "Connecter un fournisseur d'identité SAML"
         }
       },
       "configFields": {
@@ -8257,7 +8261,11 @@
           "description": "Attribut SAML contenant l'e-mail de l'utilisateur. Utilise les clés courantes par défaut.",
           "placeholder": "email"
         }
-      }
+      },
+      "search": {
+        "item": "fournisseurs"
+      },
+      "lastSignInTooltip": "La connexion par mot de passe est désactivée et ce fournisseur est le seul activé. Activez d'abord la connexion par mot de passe dans [Sécurité et renforcement](/admin/security)."
     },
     "standardAnswers": {
       "categoryBubble": {

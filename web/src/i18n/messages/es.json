@@ -7240,7 +7240,8 @@
         },
         "passwordLockdown": {
           "description": "Todos inician sesión y se registran solo mediante SSO. Requiere al menos un proveedor de SSO activado.",
-          "title": "Desactivar el inicio de sesión y el registro con contraseña"
+          "title": "Desactivar el inicio de sesión y el registro con contraseña",
+          "noProviderTooltip": "Activa primero un proveedor de SSO. Sin él, nadie puede iniciar sesión cuando el inicio de sesión con contraseña está desactivado. Consulta [Proveedores de SSO](/admin/sso-providers)."
         },
         "renamedClaim": {
           "description": "Permite que los usuarios cuyo correo electrónico fue renombrado inicien sesión con otro proveedor en la cuenta que tiene su correo actual, cuando esa cuenta ya no tiene ningún vínculo con un proveedor. Active esto solo mientras migra usuarios desde un proveedor SSO eliminado.",
@@ -8056,27 +8057,23 @@
         "tooltip": "Copiar el URI de redirección"
       },
       "deleteProvider": {
-        "tooltip": "Eliminar"
+        "tooltip": "Eliminar",
+        "enabledTooltip": "Desactiva este proveedor antes de eliminarlo."
       },
       "editProvider": {
         "tooltip": "Editar"
       },
       "empty": {
-        "description": "Añade un proveedor para que los usuarios inicien sesión con Google, OIDC o SAML.",
-        "title": "Todavía no hay proveedores de SSO"
+        "description": "Añade un proveedor para que los usuarios inicien sesión con Google, OIDC o SAML."
       },
       "loadError": {
-        "description": "No se pudieron cargar los proveedores de SSO.",
-        "title": "No se pudieron cargar los proveedores de SSO"
+        "description": "No se pudieron cargar los proveedores de SSO."
       },
       "modals": {
         "deleteProvider": {
-          "title": "Eliminar {name}",
-          "description": "Los usuarios que iniciaron sesión con {name} conservan sus cuentas. Su próximo inicio de sesión con otro proveedor y el mismo correo electrónico abre la misma cuenta. Añada el proveedor de reemplazo antes de eliminar este.",
-          "countsError": "No pudimos cargar quién inició sesión con este proveedor. Cierre e inténtelo de nuevo.",
-          "countsLoading": "Cargando quién inició sesión con este proveedor…",
-          "linkedUsers": "{count, plural, =0 {Ningún usuario ha iniciado sesión con {name}.} one {# usuario inició sesión con {name}.} other {# usuarios iniciaron sesión con {name}.}}",
-          "renamedUsers": "{count, plural, one {# de ellos fue renombrado y necesita la ventana de reclamación de cuentas renombradas en Refuerzo de seguridad para iniciar sesión con otro proveedor.} other {# de ellos fueron renombrados y necesitan la ventana de reclamación de cuentas renombradas en Refuerzo de seguridad para iniciar sesión con otro proveedor.}}",
+          "title": "Eliminar *{name}*",
+          "description": "¿Seguro que quieres eliminar este proveedor? Esta acción no se puede deshacer.",
+          "renamedUsers": "{count, plural, one {# de ellos fue renombrado.} other {# de ellos fueron renombrados.}} Para que los usuarios renombrados inicien sesión con otro proveedor, activa **Reclamar cuentas renombradas tras eliminar un proveedor** en [Seguridad y protección](/admin/security). Desactívalo cuando hayan terminado.",
           "submit": {
             "label": "Eliminar"
           }
@@ -8108,9 +8105,6 @@
           },
           "title": "Verificación del dominio",
           "verifiedDescription": "Este dominio inicia la sesión de sus usuarios automáticamente.",
-          "verifiedToast": {
-            "message": "{domain} verificado"
-          },
           "verifyButton": {
             "label": "Verificar el dominio",
             "unclaimedTooltip": "Guarda primero el proveedor con este dominio."
@@ -8119,9 +8113,6 @@
         "provider": {
           "cancelButton": {
             "label": "Cancelar"
-          },
-          "configField": {
-            "optionalTitle": "{label} (opcional)"
           },
           "displayNameField": {
             "description": "Etiqueta que se muestra en el botón de inicio de sesión.",
@@ -8132,24 +8123,26 @@
             "description": "Solo los correos de estos dominios pueden iniciar sesión con este proveedor.",
             "optionalDescription": "Solo los correos de estos dominios pueden iniciar sesión con este proveedor. Se recomienda, pero puedes dejarlo vacío para permitir cualquiera.",
             "placeholder": "Añade un dominio (p. ej., onyx.app)",
-            "recommendedTitle": "Dominios de correo permitidos (recomendado)",
-            "title": "Dominios de correo permitidos"
+            "title": "Dominios de correo permitidos",
+            "recommendedSuffix": "(Recomendado)"
           },
           "header": {
             "createDescription": "Añade un proveedor de SSO para el inicio de sesión.",
             "createTitle": "Añadir un proveedor de SSO",
             "editDescription": "Actualiza la forma en que este proveedor inicia la sesión de los usuarios.",
-            "editTitle": "Editar {name}"
+            "editTitle": "Editar *{name}*"
           },
           "nameField": {
             "description": "Identificador único en minúsculas que se usa en la URL de inicio de sesión. No se puede cambiar después.",
             "title": "Nombre",
-            "placeholder": "empresa-a"
+            "placeholder": "empresa-a",
+            "lockedTooltip": "No puedes cambiar el nombre de un proveedor guardado."
           },
           "providerTypeField": {
             "description": "El protocolo con el que autentica este proveedor.",
             "placeholder": "Selecciona un tipo de proveedor",
-            "title": "Tipo de proveedor"
+            "title": "Tipo de proveedor",
+            "lockedTooltip": "No puedes cambiar el tipo de un proveedor guardado."
           },
           "redirectField": {
             "acsLabel": "URL de ACS (respuesta)",
@@ -8159,11 +8152,9 @@
           },
           "submitButton": {
             "createLabel": "Crear",
-            "updateLabel": "Actualizar"
-          },
-          "toasts": {
-            "created": "Proveedor de SSO creado",
-            "updated": "Proveedor de SSO actualizado"
+            "updateLabel": "Actualizar",
+            "noChangesTooltip": "No hay cambios que guardar.",
+            "invalidTooltip": "Completa primero los campos obligatorios."
           },
           "validation": {
             "displayNameRequired": "El nombre visible es obligatorio",
@@ -8173,24 +8164,37 @@
             "nameRequired": "El nombre es obligatorio",
             "providerTypeRequired": "El tipo de proveedor es obligatorio"
           }
+        },
+        "disableProvider": {
+          "title": "Desactivar *{name}*",
+          "submit": {
+            "label": "Desactivar"
+          },
+          "noneStranded": "Ningún usuario quedará bloqueado. Cada usuario de este proveedor tiene otra forma de iniciar sesión.",
+          "stranded": {
+            "title": "{count, plural, one {# usuario quedará bloqueado} other {# usuarios quedarán bloqueados}}",
+            "description": "Este proveedor es su única forma de iniciar sesión. Ya no podrán iniciar sesión hasta que lo actives de nuevo.",
+            "show": "Mostrar usuarios",
+            "hide": "Ocultar usuarios"
+          }
         }
       },
       "page": {
         "description": "Permite que los usuarios inicien sesión con tu proveedor de identidad."
       },
       "toasts": {
-        "providerDeleted": "{name} eliminado",
-        "unexpectedError": "Ocurrió un error inesperado."
+        "unexpectedError": "Ocurrió un error inesperado.",
+        "strandedCheckFailed": "No se pudo comprobar qué usuarios quedan bloqueados con este cambio. Inténtalo de nuevo."
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "Usar Google como proveedor de identidad."
+          "description": "Usar Google como proveedor de identidad"
         },
         "oidc": {
-          "description": "Conectar un proveedor genérico de OpenID Connect."
+          "description": "Conectar un proveedor genérico de OpenID Connect"
         },
         "saml": {
-          "description": "Conectar un proveedor de identidad SAML."
+          "description": "Conectar un proveedor de identidad SAML"
         }
       },
       "configFields": {
@@ -8257,7 +8261,11 @@
           "description": "Atributo SAML que contiene el correo del usuario. Por defecto usa las claves habituales.",
           "placeholder": "email"
         }
-      }
+      },
+      "search": {
+        "item": "proveedores"
+      },
+      "lastSignInTooltip": "El inicio de sesión con contraseña está desactivado y este es el único proveedor habilitado. Activa primero el inicio de sesión con contraseña en [Seguridad y protección](/admin/security)."
     },
     "standardAnswers": {
       "categoryBubble": {

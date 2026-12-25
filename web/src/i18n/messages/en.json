@@ -7240,7 +7240,8 @@
         },
         "passwordLockdown": {
           "description": "Everyone signs in and registers through SSO only. Requires at least one enabled SSO provider.",
-          "title": "Disable Password Login & Signup"
+          "title": "Disable Password Login & Signup",
+          "noProviderTooltip": "Turn on an SSO provider first. Without one, no one can sign in when password login is off. See [SSO Providers](/admin/sso-providers)."
         },
         "renamedClaim": {
           "description": "Let users whose email was renamed sign in through another provider to the account that holds their current email, when that account has no provider link left. Turn on only while moving users off a deleted SSO provider.",
@@ -8056,27 +8057,23 @@
         "tooltip": "Copy redirect URI"
       },
       "deleteProvider": {
-        "tooltip": "Delete"
+        "tooltip": "Delete",
+        "enabledTooltip": "Turn this provider off before you delete it."
       },
       "editProvider": {
         "tooltip": "Edit"
       },
       "empty": {
-        "description": "Add a provider to let users sign in with Google, OIDC, or SAML.",
-        "title": "No SSO providers yet"
+        "description": "Add a provider to let users sign in with Google, OIDC, or SAML."
       },
       "loadError": {
-        "description": "Unable to load SSO providers.",
-        "title": "Failed to load SSO providers"
+        "description": "Unable to load SSO providers."
       },
       "modals": {
         "deleteProvider": {
-          "title": "Delete {name}",
-          "description": "Users who signed in with {name} keep their accounts. Their next sign-in through another provider with the same email opens the same account. Add the replacement provider before you delete this one.",
-          "countsError": "We couldn't load who signed in with this provider. Close and try again.",
-          "countsLoading": "Loading who signed in with this provider…",
-          "linkedUsers": "{count, plural, =0 {No users have signed in with {name}.} one {# user signed in with {name}.} other {# users signed in with {name}.}}",
-          "renamedUsers": "{count, plural, one {# of them was renamed and needs the renamed-account claim window in Security Hardening to sign in through another provider.} other {# of them were renamed and need the renamed-account claim window in Security Hardening to sign in through another provider.}}",
+          "title": "Delete *{name}*",
+          "description": "Are you sure you want to delete this provider? This action cannot be undone.",
+          "renamedUsers": "{count, plural, one {# of them was renamed.} other {# of them were renamed.}} To let renamed users sign in through another provider, turn on **Claim Renamed Accounts After a Provider Delete** in [Security & Hardening](/admin/security). Turn it off when they are through.",
           "submit": {
             "label": "Delete"
           }
@@ -8108,9 +8105,6 @@
           },
           "title": "Domain verification",
           "verifiedDescription": "This domain signs its users in automatically.",
-          "verifiedToast": {
-            "message": "{domain} verified"
-          },
           "verifyButton": {
             "label": "Verify domain",
             "unclaimedTooltip": "Save the provider with this domain first."
@@ -8119,9 +8113,6 @@
         "provider": {
           "cancelButton": {
             "label": "Cancel"
-          },
-          "configField": {
-            "optionalTitle": "{label} (Optional)"
           },
           "displayNameField": {
             "description": "Label shown on the sign-in button.",
@@ -8132,24 +8123,26 @@
             "description": "Only emails in these domains may sign in through this provider.",
             "optionalDescription": "Only emails in these domains may sign in through this provider. Recommended, but you can leave it empty to allow any.",
             "placeholder": "Add a domain (e.g. onyx.app)",
-            "recommendedTitle": "Allowed Email Domains (Recommended)",
-            "title": "Allowed Email Domains"
+            "title": "Allowed Email Domains",
+            "recommendedSuffix": "(Recommended)"
           },
           "header": {
             "createDescription": "Add an SSO provider for sign-in.",
             "createTitle": "Add SSO Provider",
             "editDescription": "Update how this provider signs users in.",
-            "editTitle": "Edit {name}"
+            "editTitle": "Edit *{name}*"
           },
           "nameField": {
             "description": "Unique lowercase slug used in the login URL. Cannot be changed later.",
             "title": "Name",
-            "placeholder": "company-a"
+            "placeholder": "company-a",
+            "lockedTooltip": "You cannot change the name of a saved provider."
           },
           "providerTypeField": {
             "description": "The protocol this provider authenticates with.",
             "placeholder": "Select a provider type",
-            "title": "Provider Type"
+            "title": "Provider Type",
+            "lockedTooltip": "You cannot change the type of a saved provider."
           },
           "redirectField": {
             "acsLabel": "ACS (Reply) URL",
@@ -8159,11 +8152,9 @@
           },
           "submitButton": {
             "createLabel": "Create",
-            "updateLabel": "Update"
-          },
-          "toasts": {
-            "created": "SSO provider created",
-            "updated": "SSO provider updated"
+            "updateLabel": "Update",
+            "noChangesTooltip": "There are no changes to save.",
+            "invalidTooltip": "Fill in the required fields first."
           },
           "validation": {
             "displayNameRequired": "Display name is required",
@@ -8173,24 +8164,37 @@
             "nameRequired": "Name is required",
             "providerTypeRequired": "Provider type is required"
           }
+        },
+        "disableProvider": {
+          "title": "Turn Off *{name}*",
+          "submit": {
+            "label": "Turn Off"
+          },
+          "noneStranded": "No users will be stranded. Each user of this provider has another way to sign in.",
+          "stranded": {
+            "title": "{count, plural, one {# user will be stranded} other {# users will be stranded}}",
+            "description": "This provider is their only way to sign in. They will not be able to sign in anymore until you turn it on again.",
+            "show": "Show users",
+            "hide": "Hide users"
+          }
         }
       },
       "page": {
         "description": "Let users sign in through your identity provider."
       },
       "toasts": {
-        "providerDeleted": "{name} deleted",
-        "unexpectedError": "Unexpected error occurred."
+        "unexpectedError": "Unexpected error occurred.",
+        "strandedCheckFailed": "Could not check which users this change strands. Try again."
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "Use Google as the identity provider."
+          "description": "Use Google as the identity provider"
         },
         "oidc": {
-          "description": "Connect a generic OpenID Connect provider."
+          "description": "Connect a generic OpenID Connect provider"
         },
         "saml": {
-          "description": "Connect a SAML identity provider."
+          "description": "Connect a SAML identity provider"
         }
       },
       "configFields": {
@@ -8257,7 +8261,11 @@
           "description": "SAML attribute holding the user's email. Defaults to common keys.",
           "placeholder": "email"
         }
-      }
+      },
+      "search": {
+        "item": "providers"
+      },
+      "lastSignInTooltip": "Password login is off, and this is the only enabled provider. Turn on password login in [Security & Hardening](/admin/security) first."
     },
     "standardAnswers": {
       "categoryBubble": {

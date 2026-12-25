@@ -7240,7 +7240,8 @@
         },
         "passwordLockdown": {
           "description": "所有人只能通过 SSO 登录和注册。需要至少启用一个 SSO 提供商。",
-          "title": "禁用密码登录和注册"
+          "title": "禁用密码登录和注册",
+          "noProviderTooltip": "请先开启一个 SSO 提供商。没有已开启的提供商时，关闭密码登录后将无人能够登录。请参阅[SSO 提供商](/admin/sso-providers)。"
         },
         "renamedClaim": {
           "description": "允许电子邮件被改名的用户通过其他提供商登录当前电子邮件对应的账户，前提是该账户不再有任何提供商关联。仅在从已删除的 SSO 提供商迁移用户期间开启。",
@@ -8056,27 +8057,23 @@
         "tooltip": "复制重定向 URI"
       },
       "deleteProvider": {
-        "tooltip": "删除"
+        "tooltip": "删除",
+        "enabledTooltip": "请先关闭此提供商，再将其删除。"
       },
       "editProvider": {
         "tooltip": "编辑"
       },
       "empty": {
-        "description": "添加提供商，让用户可以使用 Google、OIDC 或 SAML 登录。",
-        "title": "尚无 SSO 提供商"
+        "description": "添加提供商，让用户可以使用 Google、OIDC 或 SAML 登录。"
       },
       "loadError": {
-        "description": "无法加载 SSO 提供商。",
-        "title": "加载 SSO 提供商失败"
+        "description": "无法加载 SSO 提供商。"
       },
       "modals": {
         "deleteProvider": {
-          "title": "删除 {name}",
-          "description": "通过 {name} 登录的用户会保留其帐户。他们下次使用相同电子邮件通过其他提供商登录时，会进入同一个帐户。请先添加替代提供商，再删除此提供商。",
-          "countsError": "无法加载通过此提供商登录的用户。请关闭后重试。",
-          "countsLoading": "正在加载通过此提供商登录的用户…",
-          "linkedUsers": "{count, plural, =0 {没有用户通过 {name} 登录过。} other {# 位用户通过 {name} 登录过。}}",
-          "renamedUsers": "{count, plural, other {其中 # 位用户已改名，需要在安全加固中开启已改名账户接管，才能通过其他提供商登录。}}",
+          "title": "删除 *{name}*",
+          "description": "确定要删除此提供商吗？此操作无法撤销。",
+          "renamedUsers": "{count, plural, other {其中 # 位用户已改名。}}要让已改名的用户通过其他提供商登录，请在[安全与加固](/admin/security)中开启“提供商删除后接管已改名的账户”。迁移完成后请将其关闭。",
           "submit": {
             "label": "删除"
           }
@@ -8108,9 +8105,6 @@
           },
           "title": "域名验证",
           "verifiedDescription": "此域名会自动为其用户登录。",
-          "verifiedToast": {
-            "message": "{domain} 已验证"
-          },
           "verifyButton": {
             "label": "验证域名",
             "unclaimedTooltip": "请先保存包含此域名的提供商。"
@@ -8119,9 +8113,6 @@
         "provider": {
           "cancelButton": {
             "label": "取消"
-          },
-          "configField": {
-            "optionalTitle": "{label}（可选）"
           },
           "displayNameField": {
             "description": "显示在登录按钮上的标签。",
@@ -8132,24 +8123,26 @@
             "description": "只有这些域名下的邮箱才能通过此提供商登录。",
             "optionalDescription": "只有这些域名下的邮箱才能通过此提供商登录。建议填写，也可以留空以允许任何域名。",
             "placeholder": "添加域名（例如 onyx.app）",
-            "recommendedTitle": "允许的邮箱域名（推荐）",
-            "title": "允许的邮箱域名"
+            "title": "允许的邮箱域名",
+            "recommendedSuffix": "（推荐）"
           },
           "header": {
             "createDescription": "添加用于登录的 SSO 提供商。",
             "createTitle": "添加 SSO 提供商",
             "editDescription": "更新此提供商的用户登录方式。",
-            "editTitle": "编辑 {name}"
+            "editTitle": "编辑 *{name}*"
           },
           "nameField": {
             "description": "用于登录 URL 的唯一小写标识符。创建后无法更改。",
             "title": "名称",
-            "placeholder": "gongsi-a"
+            "placeholder": "gongsi-a",
+            "lockedTooltip": "无法更改已保存提供商的名称。"
           },
           "providerTypeField": {
             "description": "此提供商使用的认证协议。",
             "placeholder": "选择提供商类型",
-            "title": "提供商类型"
+            "title": "提供商类型",
+            "lockedTooltip": "无法更改已保存提供商的类型。"
           },
           "redirectField": {
             "acsLabel": "ACS（回复）URL",
@@ -8159,11 +8152,9 @@
           },
           "submitButton": {
             "createLabel": "创建",
-            "updateLabel": "更新"
-          },
-          "toasts": {
-            "created": "SSO 提供商已创建",
-            "updated": "SSO 提供商已更新"
+            "updateLabel": "更新",
+            "noChangesTooltip": "没有要保存的更改。",
+            "invalidTooltip": "请先填写必填字段。"
           },
           "validation": {
             "displayNameRequired": "显示名称为必填项",
@@ -8173,24 +8164,37 @@
             "nameRequired": "名称为必填项",
             "providerTypeRequired": "提供商类型为必填项"
           }
+        },
+        "disableProvider": {
+          "title": "关闭 *{name}*",
+          "submit": {
+            "label": "关闭"
+          },
+          "noneStranded": "不会有用户被困。此提供商的每位用户都有其他登录方式。",
+          "stranded": {
+            "title": "{count, plural, other {# 位用户将被困}}",
+            "description": "此提供商是他们唯一的登录方式。在您重新开启之前，他们将无法再登录。",
+            "show": "显示用户",
+            "hide": "隐藏用户"
+          }
         }
       },
       "page": {
         "description": "让用户通过您的身份提供商登录。"
       },
       "toasts": {
-        "providerDeleted": "已删除 {name}",
-        "unexpectedError": "发生意外错误。"
+        "unexpectedError": "发生意外错误。",
+        "strandedCheckFailed": "无法检查此更改会使哪些用户被困。请重试。"
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "使用 Google 作为身份提供方。"
+          "description": "使用 Google 作为身份提供方"
         },
         "oidc": {
-          "description": "连接通用的 OpenID Connect 提供方。"
+          "description": "连接通用的 OpenID Connect 提供方"
         },
         "saml": {
-          "description": "连接 SAML 身份提供方。"
+          "description": "连接 SAML 身份提供方"
         }
       },
       "configFields": {
@@ -8257,7 +8261,11 @@
           "description": "包含用户邮箱的 SAML 属性。默认使用常见键名。",
           "placeholder": "email"
         }
-      }
+      },
+      "search": {
+        "item": "提供商"
+      },
+      "lastSignInTooltip": "密码登录已关闭，且这是唯一启用的提供商。请先在[安全与加固](/admin/security)中开启密码登录。"
     },
     "standardAnswers": {
       "categoryBubble": {

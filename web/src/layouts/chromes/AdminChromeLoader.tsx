@@ -1,6 +1,8 @@
 "use client";
 
+import { Button } from "@opal/components";
 import { SettingsLayouts } from "@opal/layouts";
+import { GridSearchInputFrame } from "@/lib/common/components";
 import { PageLoader } from "@opal/loaders";
 import { usePathname } from "@opal/navigation";
 import { matchAdminRoute } from "@/lib/admin-routes";
@@ -32,6 +34,22 @@ export function AdminChromeLoader() {
       divider={frame.divider}
       width={frame.width}
       headerWidth={frame.headerWidth}
-    />
+      // The page's own buttons, disabled until the page loads, and its
+      // search field with no behavior.
+      actions={frame.actions?.map((action) => (
+        <Button
+          key={action.label}
+          icon={action.icon}
+          prominence={action.prominence}
+          disabled
+        >
+          {action.label}
+        </Button>
+      ))}
+    >
+      {frame.searchItem !== undefined && (
+        <GridSearchInputFrame item={frame.searchItem} />
+      )}
+    </SettingsLayouts.Loading>
   );
 }

@@ -397,9 +397,13 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    (`onyx/auth/users.py:UserManager._hold_sso_provider`). A delete then waits for
    in-flight logins and removes their links too, and a login whose provider is
    gone fails before it writes. A new link write path that skips the lock lets
-   links survive a delete. The admin API refuses to disable or delete the last
-   enabled provider while password login is off
-   (`server/manage/sso/api.py:_reject_removing_last_sign_in`). Creating the
+   links survive a delete. The admin API refuses to disable the last enabled
+   provider while password login is off
+   (`server/manage/sso/api.py:_reject_disabling_last_sign_in`), refuses a
+   disable that leaves no admin who can sign in
+   (`server/manage/sso/api.py:_reject_stranding_every_admin`), and refuses to
+   delete a provider that is enabled
+   (`server/manage/sso/api.py:delete_sso_provider_endpoint`). Creating the
    first provider arms a KV flag. The first admin sign-in through any provider
    then turns password login off, unless an admin set it first
    (`server/security/store.py:apply_default_password_lockdown`). Every

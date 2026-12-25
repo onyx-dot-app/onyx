@@ -7240,7 +7240,8 @@
         },
         "passwordLockdown": {
           "description": "모든 사용자가 SSO로만 로그인하고 가입합니다. 활성화된 SSO 제공자가 하나 이상 필요합니다.",
-          "title": "비밀번호 로그인 및 가입 비활성화"
+          "title": "비밀번호 로그인 및 가입 비활성화",
+          "noProviderTooltip": "먼저 SSO 공급자를 켜세요. 켜진 공급자가 없으면 비밀번호 로그인을 껐을 때 아무도 로그인할 수 없습니다. [SSO 제공자](/admin/sso-providers)를 참조하세요."
         },
         "renamedClaim": {
           "description": "이메일이 변경된 사용자가 공급자 연결이 남아 있지 않은 현재 이메일의 계정에 다른 공급자를 통해 로그인할 수 있게 합니다. 삭제된 SSO 공급자에서 사용자를 옮기는 동안에만 켜세요.",
@@ -8056,27 +8057,23 @@
         "tooltip": "리디렉션 URI 복사"
       },
       "deleteProvider": {
-        "tooltip": "삭제"
+        "tooltip": "삭제",
+        "enabledTooltip": "삭제하기 전에 이 공급자를 끄세요."
       },
       "editProvider": {
         "tooltip": "편집"
       },
       "empty": {
-        "description": "사용자가 Google, OIDC 또는 SAML로 로그인할 수 있도록 공급자를 추가하세요.",
-        "title": "아직 SSO 공급자가 없습니다"
+        "description": "사용자가 Google, OIDC 또는 SAML로 로그인할 수 있도록 공급자를 추가하세요."
       },
       "loadError": {
-        "description": "SSO 공급자를 불러올 수 없습니다.",
-        "title": "SSO 공급자를 불러오지 못했습니다"
+        "description": "SSO 공급자를 불러올 수 없습니다."
       },
       "modals": {
         "deleteProvider": {
-          "title": "{name} 삭제",
-          "description": "{name}(으)로 로그인한 사용자는 계정을 그대로 유지합니다. 같은 이메일로 다른 공급자를 통해 로그인하면 같은 계정이 열립니다. 이 공급자를 삭제하기 전에 대체 공급자를 추가하세요.",
-          "countsError": "이 공급자로 로그인한 사용자를 불러오지 못했습니다. 닫고 다시 시도하세요.",
-          "countsLoading": "이 공급자로 로그인한 사용자를 불러오는 중…",
-          "linkedUsers": "{count, plural, =0 {{name}(으)로 로그인한 사용자가 없습니다.} other {#명의 사용자가 {name}(으)로 로그인했습니다.}}",
-          "renamedUsers": "{count, plural, other {그중 #명은 이름이 변경되어 다른 공급자를 통해 로그인하려면 보안 강화의 이름 변경 계정 인계 기간이 필요합니다.}}",
+          "title": "*{name}* 삭제",
+          "description": "이 공급자를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+          "renamedUsers": "{count, plural, other {그중 #명은 이름이 변경되었습니다.}} 이름이 변경된 사용자가 다른 공급자를 통해 로그인할 수 있게 하려면 [보안 및 강화](/admin/security)에서 **공급자 삭제 후 이름이 변경된 계정 인계**를 켜세요. 이전이 끝나면 끄세요.",
           "submit": {
             "label": "삭제"
           }
@@ -8108,9 +8105,6 @@
           },
           "title": "도메인 확인",
           "verifiedDescription": "이 도메인의 사용자는 자동으로 로그인합니다.",
-          "verifiedToast": {
-            "message": "{domain}을(를) 확인했습니다"
-          },
           "verifyButton": {
             "label": "도메인 확인",
             "unclaimedTooltip": "먼저 이 도메인으로 공급자를 저장하세요."
@@ -8119,9 +8113,6 @@
         "provider": {
           "cancelButton": {
             "label": "취소"
-          },
-          "configField": {
-            "optionalTitle": "{label} (선택 사항)"
           },
           "displayNameField": {
             "description": "로그인 버튼에 표시되는 레이블입니다.",
@@ -8132,24 +8123,26 @@
             "description": "이 도메인에 속한 이메일만 이 공급자를 통해 로그인할 수 있습니다.",
             "optionalDescription": "이 도메인에 속한 이메일만 이 공급자를 통해 로그인할 수 있습니다. 지정하는 것을 권장하지만, 비워 두면 모든 도메인을 허용합니다.",
             "placeholder": "도메인 추가 (예: onyx.app)",
-            "recommendedTitle": "허용 이메일 도메인 (권장)",
-            "title": "허용 이메일 도메인"
+            "title": "허용 이메일 도메인",
+            "recommendedSuffix": "(권장)"
           },
           "header": {
             "createDescription": "로그인에 사용할 SSO 공급자를 추가하세요.",
             "createTitle": "SSO 공급자 추가",
             "editDescription": "이 공급자의 사용자 로그인 방식을 업데이트합니다.",
-            "editTitle": "{name} 편집"
+            "editTitle": "*{name}* 편집"
           },
           "nameField": {
             "description": "로그인 URL에 사용되는 고유한 소문자 슬러그입니다. 나중에 변경할 수 없습니다.",
             "title": "이름",
-            "placeholder": "hoesa-a"
+            "placeholder": "hoesa-a",
+            "lockedTooltip": "저장된 공급자의 이름은 변경할 수 없습니다."
           },
           "providerTypeField": {
             "description": "이 공급자가 인증에 사용하는 프로토콜입니다.",
             "placeholder": "공급자 유형 선택",
-            "title": "공급자 유형"
+            "title": "공급자 유형",
+            "lockedTooltip": "저장된 공급자의 유형은 변경할 수 없습니다."
           },
           "redirectField": {
             "acsLabel": "ACS(응답) URL",
@@ -8159,11 +8152,9 @@
           },
           "submitButton": {
             "createLabel": "생성",
-            "updateLabel": "업데이트"
-          },
-          "toasts": {
-            "created": "SSO 공급자를 생성했습니다",
-            "updated": "SSO 공급자를 업데이트했습니다"
+            "updateLabel": "업데이트",
+            "noChangesTooltip": "저장할 변경 사항이 없습니다.",
+            "invalidTooltip": "먼저 필수 항목을 입력하세요."
           },
           "validation": {
             "displayNameRequired": "표시 이름은 필수 항목입니다",
@@ -8173,24 +8164,37 @@
             "nameRequired": "이름은 필수 항목입니다",
             "providerTypeRequired": "공급자 유형은 필수 항목입니다"
           }
+        },
+        "disableProvider": {
+          "title": "*{name}* 끄기",
+          "submit": {
+            "label": "끄기"
+          },
+          "noneStranded": "로그인하지 못하게 되는 사용자가 없습니다. 이 공급자의 모든 사용자에게 다른 로그인 방법이 있습니다.",
+          "stranded": {
+            "title": "{count, plural, other {사용자 #명이 로그인하지 못하게 됩니다}}",
+            "description": "이 공급자는 해당 사용자의 유일한 로그인 방법입니다. 다시 켤 때까지 더 이상 로그인할 수 없습니다.",
+            "show": "사용자 표시",
+            "hide": "사용자 숨기기"
+          }
         }
       },
       "page": {
         "description": "사용자가 조직의 ID 공급자를 통해 로그인하도록 합니다."
       },
       "toasts": {
-        "providerDeleted": "{name} 삭제됨",
-        "unexpectedError": "예기치 않은 오류가 발생했습니다."
+        "unexpectedError": "예기치 않은 오류가 발생했습니다.",
+        "strandedCheckFailed": "이 변경으로 로그인하지 못하게 되는 사용자를 확인할 수 없습니다. 다시 시도하세요."
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "Google을 ID 공급자로 사용합니다."
+          "description": "Google을 ID 공급자로 사용합니다"
         },
         "oidc": {
-          "description": "일반 OpenID Connect 공급자를 연결합니다."
+          "description": "일반 OpenID Connect 공급자를 연결합니다"
         },
         "saml": {
-          "description": "SAML ID 공급자를 연결합니다."
+          "description": "SAML ID 공급자를 연결합니다"
         }
       },
       "configFields": {
@@ -8257,7 +8261,11 @@
           "description": "사용자 이메일이 담긴 SAML 속성입니다. 기본값은 일반적인 키입니다.",
           "placeholder": "email"
         }
-      }
+      },
+      "search": {
+        "item": "공급자"
+      },
+      "lastSignInTooltip": "비밀번호 로그인이 꺼져 있고, 활성화된 공급자는 이것뿐입니다. 먼저 [보안 및 강화](/admin/security)에서 비밀번호 로그인을 켜세요."
     },
     "standardAnswers": {
       "categoryBubble": {

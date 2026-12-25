@@ -12,20 +12,24 @@ from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission, SSOProviderType
 from onyx.db.models import SSOProvider, User
 from onyx.db.sso_provider import (
+    admin_sign_in_survives_provider_off,
     count_sso_provider_links,
     create_sso_provider,
     delete_sso_provider_links__no_commit,
     delete_sso_provider_row__no_commit,
     enabled_provider_domains,
     fetch_sso_provider_by_id,
+    fetch_sso_provider_stranded_user_emails,
     fetch_sso_providers,
     is_valid_email_domain,
+    new_sso_login_callback_uri,
     normalize_email_domains,
     set_sso_provider_enabled,
     sso_provider_type_supported,
     supported_sso_provider_types,
     update_sso_provider,
 )
+from onyx.db.users import get_active_admin_user_ids
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.manage.get_state import invalidate_sso_provider_options_cache
@@ -37,6 +41,7 @@ from onyx.server.manage.sso.models import (
     SSOProviderCreateRequest,
     SSOProviderEnabledRequest,
     SSOProviderHandoffResponse,
+    SSOProviderRedirectUriTemplatesResponse,
     SSOProviderResponse,
     SSOProviderUpdateRequest,
 )
@@ -54,6 +59,9 @@ from shared_configs.configs import MULTI_TENANT
 from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
+
+# Not a valid provider name, so it cannot collide with one.
+_REDIRECT_URI_NAME_PLACEHOLDER = "{name}"
 
 
 def _reject_unsupported_provider_type(provider_type: SSOProviderType) -> None:
@@ -147,9 +155,7 @@ def _fetch_sso_provider_or_raise(db_session: Session, provider_id: int) -> SSOPr
     return provider
 
 
-def _reject_removing_last_sign_in(
-    db_session: Session, provider_id: int, action: str
-) -> None:
+def _reject_disabling_last_sign_in(db_session: Session, provider_id: int) -> None:
     """Refuse to take the last enabled provider out of sign-in while password
     login is off. Hold security_settings_write_lock so a concurrent password
     login toggle or provider removal cannot slip past the check."""
@@ -162,8 +168,27 @@ def _reject_removing_last_sign_in(
         return
     raise OnyxError(
         OnyxErrorCode.INVALID_INPUT,
-        f"Re-enable password login before {action} the last SSO provider, "
+        "Re-enable password login before disabling the last SSO provider, "
         "otherwise no one can sign in.",
+    )
+
+
+def _reject_stranding_every_admin(db_session: Session, provider: SSOProvider) -> None:
+    """Refuse a turn-off that leaves no admin who can sign in, because then no
+    one can turn the provider on again. Hold security_settings_write_lock."""
+    if not provider.enabled:
+        return
+    if admin_sign_in_survives_provider_off(
+        db_session,
+        provider.name,
+        get_active_admin_user_ids(db_session),
+        load_effective_uncached().password_auth_enabled,
+    ):
+        return
+    raise OnyxError(
+        OnyxErrorCode.INVALID_INPUT,
+        "Turning this SSO provider off leaves no admin who can sign in. "
+        "Give an admin another way to sign in first.",
     )
 
 
@@ -174,6 +199,23 @@ def list_supported_sso_provider_types(
     """Provider types this deployment can serve, so the admin UI never offers a
     type the create endpoint would reject."""
     return supported_sso_provider_types()
+
+
+@admin_router.get("/provider-redirect-uri-template")
+def list_sso_provider_redirect_uri_templates(
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+) -> SSOProviderRedirectUriTemplatesResponse:
+    """The redirect URI a new provider of each type gets, with a placeholder for
+    its name, so the admin UI can show it before the provider exists."""
+    return SSOProviderRedirectUriTemplatesResponse(
+        name_placeholder=_REDIRECT_URI_NAME_PLACEHOLDER,
+        templates={
+            provider_type: new_sso_login_callback_uri(
+                provider_type, _REDIRECT_URI_NAME_PLACEHOLDER, WEB_DOMAIN
+            )
+            for provider_type in supported_sso_provider_types()
+        },
+    )
 
 
 @admin_router.get("/provider")
@@ -305,7 +347,8 @@ def set_sso_provider_enabled_endpoint(
         )
     else:
         with security_settings_write_lock():
-            _reject_removing_last_sign_in(db_session, provider_id, "disabling")
+            _reject_disabling_last_sign_in(db_session, provider_id)
+            _reject_stranding_every_admin(db_session, provider_to_toggle)
             provider = set_sso_provider_enabled(
                 db_session=db_session,
                 provider_id=provider_id,
@@ -324,11 +367,16 @@ def sso_provider_handoff_endpoint(
     db_session: Session = Depends(get_session),
 ) -> SSOProviderHandoffResponse:
     """Who a delete would unlink, so the admin can open the renamed-account
-    claim window before those users sign in through another provider."""
+    claim window before those users sign in through another provider, and who
+    cannot sign in while the provider is off or gone."""
     provider = _fetch_sso_provider_or_raise(db_session, provider_id)
     counts = count_sso_provider_links(db_session, provider.name)
     return SSOProviderHandoffResponse(
-        linked_users=counts.linked_users, renamed_users=counts.renamed_users
+        linked_users=counts.linked_users,
+        renamed_users=counts.renamed_users,
+        stranded_user_emails=fetch_sso_provider_stranded_user_emails(
+            db_session, provider.name
+        ),
     )
 
 
@@ -341,8 +389,13 @@ def delete_sso_provider_endpoint(
     with security_settings_write_lock():
         # Read inside the lock: a concurrent enable must not bypass the guard.
         provider = _fetch_sso_provider_or_raise(db_session, provider_id)
+        # An admin turns a provider off first. That step can be undone, and it
+        # shows who loses the provider before the links go.
         if provider.enabled:
-            _reject_removing_last_sign_in(db_session, provider_id, "deleting")
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                "Turn the SSO provider off before deleting it.",
+            )
         # The row goes first so in-flight logins finish before the cleanup, and
         # nothing commits until the catalog is clean, so a failure keeps the
         # provider for a retry.

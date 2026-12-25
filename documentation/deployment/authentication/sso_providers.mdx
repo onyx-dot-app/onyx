@@ -22,6 +22,8 @@ For the setup steps for each type, see [Google OAuth](/deployment/authentication
 
 ## Managing providers
 
+Each provider is a card. Use the search field to find a provider by its name, type, redirect URI, or email domain.
+
 ### Add a provider
 
 <Steps>
@@ -34,10 +36,9 @@ For the setup steps for each type, see [Google OAuth](/deployment/authentication
     | **Name** | A unique lowercase slug: letters, numbers, and hyphens. It is part of the sign-in URL and cannot change later. |
     | **Display Name** | The label on the sign-in button. |
     | **Allowed Email Domains** | Only emails on these domains can sign in through this provider. Recommended on self-hosted. Required on Onyx Cloud. |
-    | **Enabled** | Turn the provider off to hide it from the login page without deleting it. |
   </Step>
   <Step title="Fill in the provider-specific fields">
-    Complete the fields for your provider type. The modal shows the **Redirect URI** (Google and OIDC) or **ACS (Reply) URL** (SAML) to register in your identity provider.
+    Complete the fields for your provider type. Register the **Redirect URI** (Google and OIDC) or **ACS (Reply) URL** (SAML) in your identity provider. The modal shows it below **Name** after you enter a name, so you can copy it before you create the provider.
   </Step>
 </Steps>
 
@@ -61,15 +62,26 @@ https://<your-onyx-domain>/auth/saml/callback
 
 ### Edit a provider
 
-You can change every field except **Name**. Secret fields show as empty. Leave them empty to keep the stored secret, or enter a new value to replace it.
+Click a provider to open its settings. You can change every field except **Name**. Secret fields show as empty. Leave them empty to keep the stored secret, or enter a new value to replace it.
+
+### Turn a provider off
+
+Use the switch on a provider to turn it off. The provider does not show on the login page, and you do not lose its settings.
+
+You cannot turn a provider off when that leaves no admin who can sign in. First give an admin another way to sign in.
+
+If the change strands users, Onyx shows a warning with those users before the provider goes off. These users have no other enabled provider, so they cannot sign in until you turn the provider on again.
 
 ### Delete a provider
 
-The delete modal shows how many users signed in with the provider.
+Turn the provider off first. You cannot delete a provider that is on.
+
+The delete modal asks you to confirm. You cannot undo a delete.
 
 - Users keep their accounts. Their next sign-in through another provider with the same email opens the same account.
 - Add the replacement provider before you delete the old one.
-- You cannot delete or disable the last enabled provider while **Disable Password Login & Signup** is on.
+- If the provider has users whose email changed after they signed up, the modal tells you. These users need **Claim Renamed Accounts After a Provider Delete** in **Security & Hardening** to sign in through another provider.
+- You cannot disable the last enabled provider while **Disable Password Login & Signup** is on.
 
 ## How accounts match
 

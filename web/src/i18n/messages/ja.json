@@ -7240,7 +7240,8 @@
         },
         "passwordLockdown": {
           "description": "全員が SSO のみでサインインおよび登録します。有効な SSO プロバイダーが 1 つ以上必要です。",
-          "title": "パスワードでのログインと登録を無効化"
+          "title": "パスワードでのログインと登録を無効化",
+          "noProviderTooltip": "先に SSO プロバイダーをオンにしてください。オンのプロバイダーがないと、パスワードログインをオフにしたときに誰もサインインできません。[SSO プロバイダー](/admin/sso-providers) を参照してください。"
         },
         "renamedClaim": {
           "description": "メールアドレスが変更されたユーザーが、プロバイダーとの関連付けが残っていない現在のメールアドレスのアカウントに、別のプロバイダーからサインインできるようにします。削除した SSO プロバイダーからユーザーを移行する間だけ有効にしてください。",
@@ -8056,27 +8057,23 @@
         "tooltip": "リダイレクト URI をコピー"
       },
       "deleteProvider": {
-        "tooltip": "削除"
+        "tooltip": "削除",
+        "enabledTooltip": "削除する前に、このプロバイダーをオフにしてください。"
       },
       "editProvider": {
         "tooltip": "編集"
       },
       "empty": {
-        "description": "プロバイダーを追加して、ユーザーが Google、OIDC、SAML でサインインできるようにします。",
-        "title": "SSO プロバイダーはまだありません"
+        "description": "プロバイダーを追加して、ユーザーが Google、OIDC、SAML でサインインできるようにします。"
       },
       "loadError": {
-        "description": "SSO プロバイダーを読み込めません。",
-        "title": "SSO プロバイダーの読み込みに失敗しました"
+        "description": "SSO プロバイダーを読み込めません。"
       },
       "modals": {
         "deleteProvider": {
-          "title": "{name} を削除",
-          "description": "{name} でサインインしたユーザーのアカウントはそのまま残ります。同じメールアドレスで別のプロバイダーからサインインすると、同じアカウントが開きます。このプロバイダーを削除する前に、代わりのプロバイダーを追加してください。",
-          "countsError": "このプロバイダーでサインインしたユーザーを読み込めませんでした。閉じてからもう一度お試しください。",
-          "countsLoading": "このプロバイダーでサインインしたユーザーを読み込んでいます…",
-          "linkedUsers": "{count, plural, =0 {{name} でサインインしたユーザーはいません。} other {# 人のユーザーが {name} でサインインしました。}}",
-          "renamedUsers": "{count, plural, other {そのうち # 人は名前変更されており、別のプロバイダーからサインインするにはセキュリティ強化の「名前変更されたアカウントの引き継ぎ」を有効にする必要があります。}}",
+          "title": "*{name}* を削除",
+          "description": "このプロバイダーを削除してもよろしいですか？この操作は元に戻せません。",
+          "renamedUsers": "{count, plural, other {そのうち # 人は名前変更されています。}}名前変更されたユーザーが別のプロバイダーからサインインできるようにするには、[セキュリティと堅牢化](/admin/security)で「プロバイダー削除後に名前変更されたアカウントを引き継ぐ」をオンにしてください。移行が終わったらオフにしてください。",
           "submit": {
             "label": "削除"
           }
@@ -8108,9 +8105,6 @@
           },
           "title": "ドメインの確認",
           "verifiedDescription": "このドメインのユーザーは自動でサインインします。",
-          "verifiedToast": {
-            "message": "{domain} を確認しました"
-          },
           "verifyButton": {
             "label": "ドメインを確認",
             "unclaimedTooltip": "先に、このドメインを設定したプロバイダーを保存してください。"
@@ -8119,9 +8113,6 @@
         "provider": {
           "cancelButton": {
             "label": "キャンセル"
-          },
-          "configField": {
-            "optionalTitle": "{label}(任意)"
           },
           "displayNameField": {
             "description": "サインインボタンに表示されるラベルです。",
@@ -8132,24 +8123,26 @@
             "description": "これらのドメインのメールアドレスのみ、このプロバイダーでサインインできます。",
             "optionalDescription": "これらのドメインのメールアドレスのみ、このプロバイダーでサインインできます。設定を推奨しますが、空のままにするとすべてのドメインを許可します。",
             "placeholder": "ドメインを追加(例: onyx.app)",
-            "recommendedTitle": "許可するメールドメイン(推奨)",
-            "title": "許可するメールドメイン"
+            "title": "許可するメールドメイン",
+            "recommendedSuffix": "(推奨)"
           },
           "header": {
             "createDescription": "サインイン用の SSO プロバイダーを追加します。",
             "createTitle": "SSO プロバイダーを追加",
             "editDescription": "このプロバイダーのサインイン方法を更新します。",
-            "editTitle": "{name} を編集"
+            "editTitle": "*{name}* を編集"
           },
           "nameField": {
             "description": "ログイン URL に使用する一意の小文字スラッグです。後から変更できません。",
             "title": "名前",
-            "placeholder": "kaisha-a"
+            "placeholder": "kaisha-a",
+            "lockedTooltip": "保存済みのプロバイダーの名前は変更できません。"
           },
           "providerTypeField": {
             "description": "このプロバイダーが認証に使用するプロトコルです。",
             "placeholder": "プロバイダーの種類を選択",
-            "title": "プロバイダーの種類"
+            "title": "プロバイダーの種類",
+            "lockedTooltip": "保存済みのプロバイダーの種類は変更できません。"
           },
           "redirectField": {
             "acsLabel": "ACS(応答)URL",
@@ -8159,11 +8152,9 @@
           },
           "submitButton": {
             "createLabel": "作成",
-            "updateLabel": "更新"
-          },
-          "toasts": {
-            "created": "SSO プロバイダーを作成しました",
-            "updated": "SSO プロバイダーを更新しました"
+            "updateLabel": "更新",
+            "noChangesTooltip": "保存する変更はありません。",
+            "invalidTooltip": "先に必須項目を入力してください。"
           },
           "validation": {
             "displayNameRequired": "表示名は必須です",
@@ -8173,24 +8164,37 @@
             "nameRequired": "名前は必須です",
             "providerTypeRequired": "プロバイダーの種類は必須です"
           }
+        },
+        "disableProvider": {
+          "title": "*{name}* をオフにする",
+          "submit": {
+            "label": "オフにする"
+          },
+          "noneStranded": "取り残されるユーザーはいません。このプロバイダーの各ユーザーには、別のサインイン方法があります。",
+          "stranded": {
+            "title": "{count, plural, other {# 人のユーザーが取り残されます}}",
+            "description": "このプロバイダーは、これらのユーザーの唯一のサインイン方法です。再びオンにするまで、サインインできなくなります。",
+            "show": "ユーザーを表示",
+            "hide": "ユーザーを非表示"
+          }
         }
       },
       "page": {
         "description": "ユーザーが自社の ID プロバイダー経由でサインインできるようにします。"
       },
       "toasts": {
-        "providerDeleted": "{name} を削除しました",
-        "unexpectedError": "予期しないエラーが発生しました。"
+        "unexpectedError": "予期しないエラーが発生しました。",
+        "strandedCheckFailed": "この変更で取り残されるユーザーを確認できませんでした。もう一度お試しください。"
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "Google を ID プロバイダーとして使用します。"
+          "description": "Google を ID プロバイダーとして使用します"
         },
         "oidc": {
-          "description": "汎用の OpenID Connect プロバイダーを接続します。"
+          "description": "汎用の OpenID Connect プロバイダーを接続します"
         },
         "saml": {
-          "description": "SAML ID プロバイダーを接続します。"
+          "description": "SAML ID プロバイダーを接続します"
         }
       },
       "configFields": {
@@ -8257,7 +8261,11 @@
           "description": "ユーザーのメールアドレスを含む SAML 属性。デフォルトでは一般的なキーを使用します。",
           "placeholder": "email"
         }
-      }
+      },
+      "search": {
+        "item": "プロバイダー"
+      },
+      "lastSignInTooltip": "パスワードログインがオフで、有効なプロバイダーはこれだけです。先に[セキュリティと堅牢化](/admin/security)でパスワードログインをオンにしてください。"
     },
     "standardAnswers": {
       "categoryBubble": {

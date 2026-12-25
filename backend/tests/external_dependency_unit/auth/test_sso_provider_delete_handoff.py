@@ -21,10 +21,13 @@ from onyx.db.engine.async_sql_engine import get_async_session_context_manager
 from onyx.db.enums import SSOProviderType
 from onyx.db.models import OAuthAccount, SSOProvider, User
 from onyx.db.sso_provider import (
+    admin_sign_in_survives_provider_off,
     count_sso_provider_links,
     create_sso_provider,
     delete_sso_provider_links__no_commit,
     delete_sso_provider_row__no_commit,
+    fetch_sso_provider_stranded_user_emails,
+    set_sso_provider_enabled,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -260,3 +263,60 @@ async def test_provider_deleted_after_link_commit_cannot_accept_invitation(
     finally:
         SESSION_TENANT_OVERRIDE_CONTEXTVAR.reset(token)
         _cleanup(db_session, [user], [name])
+
+
+@pytest.mark.usefixtures("tenant_context")
+def test_stranded_users_have_no_other_enabled_provider(db_session: Session) -> None:
+    provider = _create_provider(db_session, "only-idp")
+    other = _create_provider(db_session, "other-idp")
+    name, other_name = provider.name, other.name
+    only_here: User = create_test_user(db_session, "sso_stranded_only")
+    also_there: User = create_test_user(db_session, "sso_stranded_both")
+    elsewhere: User = create_test_user(db_session, "sso_stranded_elsewhere")
+    _attach_link(db_session, only_here, name)
+    _attach_link(db_session, also_there, name)
+    _attach_link(db_session, also_there, other_name)
+    _attach_link(db_session, elsewhere, other_name)
+    try:
+        assert fetch_sso_provider_stranded_user_emails(db_session, name) == [
+            only_here.email
+        ]
+
+        # A provider that is off is no way in, so its users count too.
+        set_sso_provider_enabled(db_session, other.id, False)
+        assert fetch_sso_provider_stranded_user_emails(db_session, name) == sorted(
+            [only_here.email, also_there.email]
+        )
+    finally:
+        _cleanup(db_session, [only_here, also_there, elsewhere], [name, other_name])
+
+
+def test_provider_off_must_leave_an_admin_who_can_sign_in(db_session: Session) -> None:
+    provider = _create_provider(db_session, "admin-idp")
+    other = _create_provider(db_session, "admin-other-idp")
+    name, other_name = provider.name, other.name
+    sso_admin: User = create_test_user(db_session, "sso_admin_linked", is_admin=True)
+    second_admin: User = create_test_user(db_session, "sso_admin_two", is_admin=True)
+    _attach_link(db_session, sso_admin, name)
+
+    def survives(admins: list[User], password_auth_enabled: bool) -> bool:
+        return admin_sign_in_survives_provider_off(
+            db_session, name, [admin.id for admin in admins], password_auth_enabled
+        )
+
+    try:
+        # The only admin signs in through the provider.
+        assert survives([sso_admin], True) is False
+        # Another admin has a password, which counts only with password login on.
+        assert survives([sso_admin, second_admin], True) is True
+        assert survives([sso_admin, second_admin], False) is False
+        # No admin uses the provider, so turning it off changes nothing for them.
+        assert survives([second_admin], False) is True
+
+        # A link to another provider is a way in only while that provider is on.
+        _attach_link(db_session, sso_admin, other_name)
+        assert survives([sso_admin], False) is True
+        set_sso_provider_enabled(db_session, other.id, False)
+        assert survives([sso_admin], False) is False
+    finally:
+        _cleanup(db_session, [sso_admin, second_admin], [name, other_name])

@@ -3,6 +3,7 @@ import os
 import re
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from email_validator import EmailNotValidError, validate_email
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -139,20 +140,30 @@ def validate_sso_config(
         raise ValueError(f"invalid {provider_type.value} provider config: {e}") from e
 
 
+def new_sso_login_callback_uri(
+    provider_type: SSOProviderType, name: str, web_domain: str
+) -> str:
+    """The redirect URI of a provider made now with this type and name. The admin
+    UI shows it before the row exists, so the operator can allowlist it first."""
+    if provider_type is SSOProviderType.SAML:
+        return f"{web_domain}/auth/saml/callback"
+    # The IdP redirects the browser, so route through /api to reach FastAPI.
+    return f"{web_domain}/api/auth/oidc/{name}/callback"
+
+
 def sso_login_callback_uri(
     provider: SSOProvider, config: dict[str, Any], web_domain: str
 ) -> str:
     """The redirect URI this row's login flow sends, which is also the URL an
     operator must allowlist at the IdP. Rows migrated from single-provider env
     config keep the legacy URI their IdP client already allowlists."""
-    if provider.provider_type is SSOProviderType.SAML:
-        return f"{web_domain}/auth/saml/callback"
-    if config.get("legacy_callback"):
+    if provider.provider_type is not SSOProviderType.SAML and config.get(
+        "legacy_callback"
+    ):
         if provider.provider_type is SSOProviderType.GOOGLE_OAUTH:
             return f"{web_domain}/auth/oauth/callback"
         return f"{web_domain}/auth/oidc/callback"
-    # The IdP redirects the browser, so route through /api to reach FastAPI.
-    return f"{web_domain}/api/auth/oidc/{provider.name}/callback"
+    return new_sso_login_callback_uri(provider.provider_type, provider.name, web_domain)
 
 
 # Keep in sync with the router prefixes in oidc_multi.py and saml_multi.py.
@@ -326,6 +337,66 @@ def count_sso_provider_links(db_session: Session, name: str) -> SSOProviderLinkC
     )
     linked, renamed = db_session.execute(stmt).one()
     return SSOProviderLinkCounts(linked_users=linked, renamed_users=renamed)
+
+
+def fetch_sso_provider_stranded_user_emails(
+    db_session: Session, name: str
+) -> list[str]:
+    """Emails, in order, of the active users who cannot sign in when this
+    provider is off or gone: they are linked to it and to no other enabled
+    provider. A user with a provider link has no password (see
+    User.password_configured)."""
+    links = OAuthAccount.__table__.c
+    other_enabled_names = select(SSOProvider.name).where(
+        SSOProvider.enabled.is_(True), SSOProvider.name != name
+    )
+    other_link_user_ids = select(links.user_id).where(
+        links.oauth_name.in_(other_enabled_names)
+    )
+    user_columns = User.__table__.c
+    stmt = (
+        select(user_columns.email)
+        .where(
+            user_columns.is_active.is_(True),
+            user_columns.id.in_(select(links.user_id).where(links.oauth_name == name)),
+            user_columns.id.not_in(other_link_user_ids),
+        )
+        .distinct()
+        .order_by(user_columns.email)
+    )
+    return list(db_session.scalars(stmt).all())
+
+
+def admin_sign_in_survives_provider_off(
+    db_session: Session,
+    name: str,
+    admin_user_ids: list[UUID],
+    password_auth_enabled: bool,
+) -> bool:
+    """False when turning this provider off takes the admins' way in: an admin
+    signs in through it, and no admin has a link to another enabled provider
+    or, with password login on, a password. A user with a provider link has no
+    password (see User.password_configured)."""
+    links = OAuthAccount.__table__.c
+    provider_names_by_admin: dict[UUID, set[str]] = {
+        admin_id: set() for admin_id in admin_user_ids
+    }
+    for user_id, oauth_name in db_session.execute(
+        select(links.user_id, links.oauth_name).where(links.user_id.in_(admin_user_ids))
+    ):
+        provider_names_by_admin[user_id].add(oauth_name)
+    if not any(name in names for names in provider_names_by_admin.values()):
+        return True
+
+    other_enabled_names = {
+        provider.name
+        for provider in fetch_sso_providers(db_session, enabled_only=True)
+        if provider.name != name
+    }
+    return any(
+        bool(names & other_enabled_names) or (password_auth_enabled and not names)
+        for names in provider_names_by_admin.values()
+    )
 
 
 async def lock_sso_provider_for_share(

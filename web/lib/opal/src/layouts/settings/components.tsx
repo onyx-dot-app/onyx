@@ -598,7 +598,7 @@ function SettingsBody({
 
 type SettingsLoadingProps = Pick<
   SettingsHeaderProps,
-  "icon" | "title" | "description" | "divider"
+  "icon" | "title" | "description" | "divider" | "actions" | "children"
 > &
   Pick<SettingsRootProps, "width"> & {
     /** The header's own `width`, where the page caps its header. */
@@ -608,12 +608,16 @@ type SettingsLoadingProps = Pick<
 /**
  * A whole settings page while it loads: its header over the page loader. For
  * a route's `loading.tsx`, so it shows the page's title before the page.
+ * `actions` and `children` are the header's own, so the header has the same
+ * layout as the page's header and does not move when the page comes.
  */
 function SettingsLoading({
   icon,
   title,
   description,
   divider,
+  actions,
+  children,
   width,
   headerWidth,
 }: SettingsLoadingProps) {
@@ -624,8 +628,11 @@ function SettingsLoading({
         title={title}
         description={description}
         divider={divider}
+        actions={actions}
         width={headerWidth}
-      />
+      >
+        {children}
+      </SettingsHeader>
       <SettingsBody />
     </SettingsRoot>
   );

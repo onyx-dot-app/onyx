@@ -125,6 +125,7 @@
   "GET /admin/spending-limits/groups/{group_id}": "manage:user_groups +scope",
   "GET /admin/spending-limits/users/{user_id}/effective": "admin",
   "GET /admin/sso/provider": "admin",
+  "GET /admin/sso/provider-redirect-uri-template": "admin",
   "GET /admin/sso/provider-type": "admin",
   "GET /admin/sso/provider/{provider_id}/handoff": "admin",
   "GET /admin/tracing/providers": "admin",

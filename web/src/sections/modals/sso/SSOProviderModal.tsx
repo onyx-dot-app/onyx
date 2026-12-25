@@ -1,5 +1,6 @@
 "use client";
 
+import { escapeMarkdown, markdown } from "@opal/utils";
 import { IconLoader } from "@opal/loaders";
 import { useMemo, useState } from "react";
 import { Form, Formik, useField, useFormikContext } from "formik";
@@ -10,18 +11,30 @@ import {
   Card,
   CopyButton,
   InputTypeInTag,
+  Fold,
   type TagItem,
   Text,
 } from "@opal/components";
 
-import { InputErrorText, InputVertical, Section, toast } from "@opal/layouts";
+import {
+  InputDivider,
+  InputErrorText,
+  InputHorizontal,
+  InputPadder,
+  InputVertical,
+  Section,
+  toast,
+} from "@opal/layouts";
 import type {
   SSOProviderCreateRequest,
   SSOProviderResponse,
   SSOProviderType,
   SSOProviderUpdateRequest,
 } from "@/lib/sso/types";
-import { useSupportedSSOProviderTypes } from "@/lib/sso/hooks";
+import {
+  useNewSSOProviderRedirectUri,
+  useSupportedSSOProviderTypes,
+} from "@/lib/sso/hooks";
 import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
 import { createSSOProvider, updateSSOProvider } from "@/lib/sso/svc";
 import SSODomainVerification from "@/sections/modals/sso/SSODomainVerification";
@@ -246,6 +259,68 @@ function ConfigInput({ field }: { field: SSOConfigField }) {
   return <InputTypeInField name={name} placeholder={placeholder} />;
 }
 
+interface RedirectUriFieldProps {
+  provider: SSOProviderResponse | null;
+}
+
+/**
+ * The URI to allowlist at the identity provider. A saved provider has its
+ * own. A new one shows the URI that its type and name give, from the first
+ * character of the name.
+ */
+function RedirectUriField({ provider }: RedirectUriFieldProps) {
+  const t = useTranslations("admin.ssoProviders");
+  const { values } = useFormikContext<SSOProviderFormValues>();
+  const preview = useNewSSOProviderRedirectUri(
+    values.provider_type,
+    provider ? "" : values.name
+  );
+  const uri = provider?.redirect_uri ?? preview;
+  // The last URI stays in place while the field animates out.
+  const [shownUri, setShownUri] = useState(uri);
+  if (uri && uri !== shownUri) setShownUri(uri);
+
+  const label =
+    values.provider_type === "SAML"
+      ? t("modals.provider.redirectField.acsLabel")
+      : t("modals.provider.redirectField.redirectUriLabel");
+
+  return (
+    <Fold open={!!uri}>
+      {/* The space over the field is inside the fold, so a closed fold adds
+          none. */}
+      <Section padding={[4, 0, 0, 0]} alignItems="stretch" height="fit">
+        <InputVertical
+          title={label}
+          subDescription={t("modals.provider.redirectField.description")}
+          withLabel
+        >
+          <Section
+            flexDirection="row"
+            alignItems="center"
+            justifyContent="between"
+            height="fit"
+            gap={2}
+          >
+            <div className="min-w-0 break-all">
+              <Text font="main-ui-mono" color="text-04" as="span">
+                {shownUri}
+              </Text>
+            </div>
+            <CopyButton
+              getCopyText={() => shownUri ?? ""}
+              size="sm"
+              tooltip={t("modals.provider.redirectField.copyTooltip", {
+                label,
+              })}
+            />
+          </Section>
+        </InputVertical>
+      </Section>
+    </Fold>
+  );
+}
+
 export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
   const t = useTranslations("admin.ssoProviders");
   const onClose = useModalClose();
@@ -278,7 +353,6 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
           allowed_email_domains: values.allowed_email_domains,
         };
         await createSSOProvider(request);
-        toast.success(t("modals.provider.toasts.created"));
       } else {
         const request: SSOProviderUpdateRequest = {
           display_name: values.display_name.trim(),
@@ -286,7 +360,6 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
           config,
         };
         await updateSSOProvider(provider.id, request);
-        toast.success(t("modals.provider.toasts.updated"));
       }
       await onSaved();
       onClose?.();
@@ -298,11 +371,6 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
       setSubmitting(false);
     }
   }
-
-  const redirectLabel =
-    provider?.provider_type === "SAML"
-      ? t("modals.provider.redirectField.acsLabel")
-      : t("modals.provider.redirectField.redirectUriLabel");
 
   return (
     <Modal open onOpenChange={onClose}>
@@ -333,9 +401,11 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
                   icon={providerTypeIcon}
                   title={
                     isEditing
-                      ? t("modals.provider.header.editTitle", {
-                          name: provider.display_name,
-                        })
+                      ? markdown(
+                          t("modals.provider.header.editTitle", {
+                            name: escapeMarkdown(provider.display_name),
+                          })
+                        )
                       : t("modals.provider.header.createTitle")
                   }
                   description={
@@ -346,148 +416,166 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
                   onClose={onClose}
                 />
 
-                <Modal.Body>
-                  <InputVertical
-                    title={t("modals.provider.providerTypeField.title")}
-                    description={t(
-                      "modals.provider.providerTypeField.description"
-                    )}
-                    withLabel="provider_type"
-                    disabled={isEditing}
-                  >
-                    <InputSingleSelect
-                      value={values.provider_type}
-                      onValueChange={(value) => {
-                        void setFieldValue("provider_type", value);
-                      }}
-                      disabled={isEditing || providerTypesLoading}
-                      isError={Boolean(
-                        touched.provider_type && errors.provider_type
-                      )}
-                      placeholder={t(
-                        "modals.provider.providerTypeField.placeholder"
-                      )}
-                      options={providerTypes.map((type) => {
-                        const detail = SSO_PROVIDER_DETAILS[type];
-                        return {
-                          value: type,
-                          title: detail.label,
-                          description: t(detail.descriptionKey),
-                          icon: detail.icon,
-                        };
-                      })}
-                    />
-                  </InputVertical>
+                <Modal.Body padding={2} gap={0}>
+                  <InputPadder>
+                    <Section gap={4} alignItems="stretch" height="fit">
+                      <InputVertical
+                        title={t("modals.provider.providerTypeField.title")}
+                        subDescription={t(
+                          "modals.provider.providerTypeField.description"
+                        )}
+                        withLabel="provider_type"
+                        disabled={isEditing}
+                        disabledTooltip={t(
+                          "modals.provider.providerTypeField.lockedTooltip"
+                        )}
+                      >
+                        <InputSingleSelect
+                          value={values.provider_type}
+                          // A provider always has a type: a second click on
+                          // the selected type keeps it.
+                          defaultOption={values.provider_type}
+                          onValueChange={(value) => {
+                            void setFieldValue("provider_type", value);
+                          }}
+                          disabled={isEditing || providerTypesLoading}
+                          isError={Boolean(
+                            touched.provider_type && errors.provider_type
+                          )}
+                          placeholder={t(
+                            "modals.provider.providerTypeField.placeholder"
+                          )}
+                          options={providerTypes.map((type) => {
+                            const detail = SSO_PROVIDER_DETAILS[type];
+                            return {
+                              value: type,
+                              title: detail.label,
+                              description: t(detail.descriptionKey),
+                              icon: detail.icon,
+                            };
+                          })}
+                        />
+                      </InputVertical>
+                    </Section>
+                  </InputPadder>
 
-                  <InputVertical
-                    title={t("modals.provider.nameField.title")}
-                    description={t("modals.provider.nameField.description")}
-                    withLabel="name"
-                  >
-                    <InputTypeInField
-                      name="name"
-                      placeholder={t("modals.provider.nameField.placeholder")}
-                      variant={isEditing ? "disabled" : undefined}
-                    />
-                  </InputVertical>
-
-                  <InputVertical
-                    title={t("modals.provider.displayNameField.title")}
-                    description={t(
-                      "modals.provider.displayNameField.description"
-                    )}
-                    withLabel="display_name"
-                  >
-                    <InputTypeInField
-                      name="display_name"
-                      placeholder={t(
-                        "modals.provider.displayNameField.placeholder"
-                      )}
-                    />
-                  </InputVertical>
-
-                  {CONFIG_FIELDS_BY_TYPE[providerType].map((field) => (
-                    <InputVertical
-                      key={field.name}
-                      title={
-                        field.optional
-                          ? t("modals.provider.configField.optionalTitle", {
-                              label: t(field.labelKey),
-                            })
-                          : t(field.labelKey)
-                      }
-                      description={t(field.descriptionKey)}
-                      withLabel={`config.${field.name}`}
-                    >
-                      <ConfigInput field={field} />
-                    </InputVertical>
-                  ))}
-
-                  <InputVertical
-                    title={
-                      NEXT_PUBLIC_CLOUD_ENABLED
-                        ? t("modals.provider.emailDomainsField.title")
-                        : t(
-                            "modals.provider.emailDomainsField.recommendedTitle"
-                          )
-                    }
-                    description={
-                      NEXT_PUBLIC_CLOUD_ENABLED
-                        ? t("modals.provider.emailDomainsField.description")
-                        : t(
-                            "modals.provider.emailDomainsField.optionalDescription"
-                          )
-                    }
-                    withLabel
-                  >
-                    <TagListField
-                      name="allowed_email_domains"
-                      placeholder={t(
-                        "modals.provider.emailDomainsField.placeholder"
-                      )}
-                      transform={(value) => value.toLowerCase()}
-                    />
-                  </InputVertical>
-
-                  {NEXT_PUBLIC_CLOUD_ENABLED && (
-                    <SSODomainVerification
-                      domains={values.allowed_email_domains}
-                    />
-                  )}
-
-                  {provider?.redirect_uri && (
-                    <InputVertical
-                      title={redirectLabel}
-                      description={t(
-                        "modals.provider.redirectField.description"
-                      )}
-                      withLabel
-                    >
-                      <Card border="solid" rounding={3}>
-                        <Section
-                          flexDirection="row"
-                          alignItems="center"
-                          justifyContent="between"
-                          height="fit"
-                          gap={2}
+                  {/* What identifies the provider, and the URI that its
+                      name gives. */}
+                  <Card color="background-tint-00" border="none" padding={2}>
+                    <Section gap={4} alignItems="stretch" height="fit">
+                      <Section gap={0} alignItems="stretch" height="fit">
+                        <InputVertical
+                          title={t("modals.provider.nameField.title")}
+                          subDescription={t(
+                            "modals.provider.nameField.description"
+                          )}
+                          withLabel="name"
+                          disabled={isEditing}
+                          disabledTooltip={t(
+                            "modals.provider.nameField.lockedTooltip"
+                          )}
                         >
-                          <div className="min-w-0 break-all">
-                            <Text font="main-ui-mono" color="text-04" as="span">
-                              {provider.redirect_uri}
-                            </Text>
-                          </div>
-                          <CopyButton
-                            getCopyText={() => provider.redirect_uri}
-                            size="sm"
-                            tooltip={t(
-                              "modals.provider.redirectField.copyTooltip",
-                              { label: redirectLabel }
+                          <InputTypeInField
+                            name="name"
+                            placeholder={t(
+                              "modals.provider.nameField.placeholder"
                             )}
                           />
-                        </Section>
-                      </Card>
-                    </InputVertical>
-                  )}
+                        </InputVertical>
+                        <RedirectUriField provider={provider} />
+                      </Section>
+
+                      <InputVertical
+                        title={t("modals.provider.displayNameField.title")}
+                        subDescription={t(
+                          "modals.provider.displayNameField.description"
+                        )}
+                        withLabel="display_name"
+                      >
+                        <InputTypeInField
+                          name="display_name"
+                          placeholder={t(
+                            "modals.provider.displayNameField.placeholder"
+                          )}
+                        />
+                      </InputVertical>
+                    </Section>
+                  </Card>
+
+                  <InputDivider />
+
+                  {/* The provider's own settings are one group. The card and
+                      its inputs give 0.5rem each, as InputPadder does for the
+                      inputs outside it. */}
+                  <Card color="background-tint-00" border="none" padding={2}>
+                    <Section gap={4} alignItems="stretch" height="fit">
+                      {CONFIG_FIELDS_BY_TYPE[providerType].map((field) => {
+                        const title = t(field.labelKey);
+                        const suffix = field.optional ? "optional" : undefined;
+                        // A switch is beside its title, not below it.
+                        return field.kind === "switch" ? (
+                          <InputHorizontal
+                            key={field.name}
+                            title={title}
+                            suffix={suffix}
+                            description={t(field.descriptionKey)}
+                            withLabel={`config.${field.name}`}
+                          >
+                            <ConfigInput field={field} />
+                          </InputHorizontal>
+                        ) : (
+                          <InputVertical
+                            key={field.name}
+                            title={title}
+                            suffix={suffix}
+                            subDescription={t(field.descriptionKey)}
+                            withLabel={`config.${field.name}`}
+                          >
+                            <ConfigInput field={field} />
+                          </InputVertical>
+                        );
+                      })}
+                    </Section>
+                  </Card>
+
+                  <InputDivider />
+
+                  <InputPadder>
+                    <Section gap={4} alignItems="stretch" height="fit">
+                      <InputVertical
+                        title={t("modals.provider.emailDomainsField.title")}
+                        suffix={
+                          NEXT_PUBLIC_CLOUD_ENABLED
+                            ? undefined
+                            : t(
+                                "modals.provider.emailDomainsField.recommendedSuffix"
+                              )
+                        }
+                        subDescription={
+                          NEXT_PUBLIC_CLOUD_ENABLED
+                            ? t("modals.provider.emailDomainsField.description")
+                            : t(
+                                "modals.provider.emailDomainsField.optionalDescription"
+                              )
+                        }
+                        withLabel
+                      >
+                        <TagListField
+                          name="allowed_email_domains"
+                          placeholder={t(
+                            "modals.provider.emailDomainsField.placeholder"
+                          )}
+                          transform={(value) => value.toLowerCase()}
+                        />
+                      </InputVertical>
+
+                      {NEXT_PUBLIC_CLOUD_ENABLED && (
+                        <SSODomainVerification
+                          domains={values.allowed_email_domains}
+                        />
+                      )}
+                    </Section>
+                  </InputPadder>
                 </Modal.Body>
 
                 <Modal.Footer>
@@ -501,6 +589,15 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
                   <Button
                     type="submit"
                     disabled={isSubmitting || !isValid || !dirty}
+                    tooltip={
+                      isSubmitting
+                        ? undefined
+                        : !dirty
+                          ? t("modals.provider.submitButton.noChangesTooltip")
+                          : !isValid
+                            ? t("modals.provider.submitButton.invalidTooltip")
+                            : undefined
+                    }
                     icon={isSubmitting ? IconLoader : undefined}
                   >
                     {isEditing

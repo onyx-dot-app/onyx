@@ -52,6 +52,16 @@ class SSODomainRecordsRequest(BaseModel):
 class SSOProviderHandoffResponse(BaseModel):
     linked_users: int
     renamed_users: int
+    # Users who cannot sign in when the provider is off or gone: it is their
+    # only enabled provider.
+    stranded_user_emails: list[str]
+
+
+class SSOProviderRedirectUriTemplatesResponse(BaseModel):
+    # The redirect URI of a new provider of each type, with `name_placeholder`
+    # where the provider's name goes. The client fills it in as the admin types.
+    name_placeholder: str
+    templates: dict[SSOProviderType, str]
 
 
 class SSOProviderResponse(BaseModel):

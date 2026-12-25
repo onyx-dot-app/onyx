@@ -5764,6 +5764,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/sso/provider-redirect-uri-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Sso Provider Redirect Uri Templates
+         * @description The redirect URI a new provider of each type gets, with a placeholder for
+         *     its name, so the admin UI can show it before the provider exists.
+         */
+        get: operations["list_sso_provider_redirect_uri_templates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/sso/provider": {
         parameters: {
             query?: never;
@@ -5827,7 +5848,8 @@ export interface paths {
         /**
          * Sso Provider Handoff Endpoint
          * @description Who a delete would unlink, so the admin can open the renamed-account
-         *     claim window before those users sign in through another provider.
+         *     claim window before those users sign in through another provider, and who
+         *     cannot sign in while the provider is off or gone.
          */
         get: operations["sso_provider_handoff_endpoint"];
         put?: never;
@@ -23387,6 +23409,8 @@ export interface components {
             linked_users: number;
             /** Renamed Users */
             renamed_users: number;
+            /** Stranded User Emails */
+            stranded_user_emails: string[];
         };
         /** SSOProviderOption */
         SSOProviderOption: {
@@ -23399,6 +23423,15 @@ export interface components {
             authorize_url: string;
             /** Native App Sso */
             native_app_sso: boolean;
+        };
+        /** SSOProviderRedirectUriTemplatesResponse */
+        SSOProviderRedirectUriTemplatesResponse: {
+            /** Name Placeholder */
+            name_placeholder: string;
+            /** Templates */
+            templates: {
+                [key: string]: string;
+            };
         };
         /** SSOProviderResponse */
         SSOProviderResponse: {
@@ -29632,6 +29665,7 @@ export type SsoProviderCreateRequest = components['schemas']['SSOProviderCreateR
 export type SsoProviderEnabledRequest = components['schemas']['SSOProviderEnabledRequest'];
 export type SsoProviderHandoffResponse = components['schemas']['SSOProviderHandoffResponse'];
 export type SsoProviderOption = components['schemas']['SSOProviderOption'];
+export type SsoProviderRedirectUriTemplatesResponse = components['schemas']['SSOProviderRedirectUriTemplatesResponse'];
 export type SsoProviderResponse = components['schemas']['SSOProviderResponse'];
 export type SsoProviderType = components['schemas']['SSOProviderType'];
 export type SsoProviderUpdateRequest = components['schemas']['SSOProviderUpdateRequest'];
@@ -40020,6 +40054,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SSOProviderType"][];
+                };
+            };
+        };
+    };
+    list_sso_provider_redirect_uri_templates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SSOProviderRedirectUriTemplatesResponse"];
                 };
             };
         };

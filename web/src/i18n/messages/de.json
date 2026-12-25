@@ -7240,7 +7240,8 @@
         },
         "passwordLockdown": {
           "description": "Alle melden sich ausschließlich über SSO an und registrieren sich darüber. Erfordert mindestens einen aktivierten SSO-Anbieter.",
-          "title": "Anmeldung und Registrierung mit Passwort deaktivieren"
+          "title": "Anmeldung und Registrierung mit Passwort deaktivieren",
+          "noProviderTooltip": "Aktivieren Sie zuerst einen SSO-Anbieter. Ohne ihn kann sich niemand anmelden, wenn die Passwortanmeldung deaktiviert ist. Siehe [SSO-Anbieter](/admin/sso-providers)."
         },
         "renamedClaim": {
           "description": "Lässt Benutzer, deren E-Mail-Adresse umbenannt wurde, sich über einen anderen Anbieter beim Konto mit ihrer aktuellen E-Mail-Adresse anmelden, wenn dieses Konto keine Anbieterverknüpfung mehr hat. Nur während des Umzugs von einem gelöschten SSO-Anbieter einschalten.",
@@ -8056,27 +8057,23 @@
         "tooltip": "Weiterleitungs-URI kopieren"
       },
       "deleteProvider": {
-        "tooltip": "Löschen"
+        "tooltip": "Löschen",
+        "enabledTooltip": "Deaktivieren Sie diesen Anbieter, bevor Sie ihn löschen."
       },
       "editProvider": {
         "tooltip": "Bearbeiten"
       },
       "empty": {
-        "description": "Fügen Sie einen Anbieter hinzu, damit sich Benutzer mit Google, OIDC oder SAML anmelden können.",
-        "title": "Noch keine SSO-Anbieter"
+        "description": "Fügen Sie einen Anbieter hinzu, damit sich Benutzer mit Google, OIDC oder SAML anmelden können."
       },
       "loadError": {
-        "description": "SSO-Anbieter können nicht geladen werden.",
-        "title": "SSO-Anbieter konnten nicht geladen werden"
+        "description": "SSO-Anbieter können nicht geladen werden."
       },
       "modals": {
         "deleteProvider": {
-          "title": "{name} löschen",
-          "description": "Benutzer, die sich mit {name} angemeldet haben, behalten ihre Konten. Bei der nächsten Anmeldung über einen anderen Anbieter mit derselben E-Mail-Adresse öffnet sich dasselbe Konto. Fügen Sie den neuen Anbieter hinzu, bevor Sie diesen löschen.",
-          "countsError": "Wir konnten nicht laden, wer sich mit diesem Anbieter angemeldet hat. Schließen Sie das Fenster und versuchen Sie es erneut.",
-          "countsLoading": "Lädt, wer sich mit diesem Anbieter angemeldet hat…",
-          "linkedUsers": "{count, plural, =0 {Kein Benutzer hat sich mit {name} angemeldet.} one {# Benutzer hat sich mit {name} angemeldet.} other {# Benutzer haben sich mit {name} angemeldet.}}",
-          "renamedUsers": "{count, plural, one {# davon wurde umbenannt und braucht das Übernahmefenster für umbenannte Konten in der Sicherheitshärtung, um sich über einen anderen Anbieter anzumelden.} other {# davon wurden umbenannt und brauchen das Übernahmefenster für umbenannte Konten in der Sicherheitshärtung, um sich über einen anderen Anbieter anzumelden.}}",
+          "title": "*{name}* löschen",
+          "description": "Möchten Sie diesen Anbieter wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
+          "renamedUsers": "{count, plural, one {# davon wurde umbenannt.} other {# davon wurden umbenannt.}} Damit sich umbenannte Benutzer über einen anderen Anbieter anmelden können, aktivieren Sie **Umbenannte Konten nach dem Löschen eines Anbieters übernehmen** unter [Sicherheit & Härtung](/admin/security). Deaktivieren Sie die Einstellung, wenn alle umgezogen sind.",
           "submit": {
             "label": "Löschen"
           }
@@ -8108,9 +8105,6 @@
           },
           "title": "Domain-Verifizierung",
           "verifiedDescription": "Diese Domain meldet ihre Benutzer automatisch an.",
-          "verifiedToast": {
-            "message": "{domain} verifiziert"
-          },
           "verifyButton": {
             "label": "Domain verifizieren",
             "unclaimedTooltip": "Speichern Sie zuerst den Anbieter mit dieser Domain."
@@ -8119,9 +8113,6 @@
         "provider": {
           "cancelButton": {
             "label": "Abbrechen"
-          },
-          "configField": {
-            "optionalTitle": "{label} (Optional)"
           },
           "displayNameField": {
             "description": "Bezeichnung, die auf der Anmeldeschaltfläche angezeigt wird.",
@@ -8132,24 +8123,26 @@
             "description": "Nur E-Mail-Adressen dieser Domains dürfen sich über diesen Anbieter anmelden.",
             "optionalDescription": "Nur E-Mail-Adressen dieser Domains dürfen sich über diesen Anbieter anmelden. Empfohlen, aber Sie können das Feld leer lassen, um alle zuzulassen.",
             "placeholder": "Domain hinzufügen (z. B. onyx.app)",
-            "recommendedTitle": "Zugelassene E-Mail-Domains (Empfohlen)",
-            "title": "Zugelassene E-Mail-Domains"
+            "title": "Zugelassene E-Mail-Domains",
+            "recommendedSuffix": "(Empfohlen)"
           },
           "header": {
             "createDescription": "Fügen Sie einen SSO-Anbieter für die Anmeldung hinzu.",
             "createTitle": "SSO-Anbieter hinzufügen",
             "editDescription": "Aktualisieren Sie, wie dieser Anbieter Benutzer anmeldet.",
-            "editTitle": "{name} bearbeiten"
+            "editTitle": "*{name}* bearbeiten"
           },
           "nameField": {
             "description": "Eindeutiger Slug in Kleinbuchstaben, der in der Anmelde-URL verwendet wird. Kann später nicht geändert werden.",
             "title": "Name",
-            "placeholder": "firma-a"
+            "placeholder": "firma-a",
+            "lockedTooltip": "Der Name eines gespeicherten Anbieters kann nicht geändert werden."
           },
           "providerTypeField": {
             "description": "Das Protokoll, mit dem sich dieser Anbieter authentifiziert.",
             "placeholder": "Anbietertyp auswählen",
-            "title": "Anbietertyp"
+            "title": "Anbietertyp",
+            "lockedTooltip": "Der Typ eines gespeicherten Anbieters kann nicht geändert werden."
           },
           "redirectField": {
             "acsLabel": "ACS-URL (Reply)",
@@ -8159,11 +8152,9 @@
           },
           "submitButton": {
             "createLabel": "Erstellen",
-            "updateLabel": "Aktualisieren"
-          },
-          "toasts": {
-            "created": "SSO-Anbieter erstellt",
-            "updated": "SSO-Anbieter aktualisiert"
+            "updateLabel": "Aktualisieren",
+            "noChangesTooltip": "Es gibt keine Änderungen zum Speichern.",
+            "invalidTooltip": "Füllen Sie zuerst die Pflichtfelder aus."
           },
           "validation": {
             "displayNameRequired": "Der Anzeigename ist erforderlich",
@@ -8173,24 +8164,37 @@
             "nameRequired": "Der Name ist erforderlich",
             "providerTypeRequired": "Der Anbietertyp ist erforderlich"
           }
+        },
+        "disableProvider": {
+          "title": "*{name}* deaktivieren",
+          "submit": {
+            "label": "Deaktivieren"
+          },
+          "noneStranded": "Kein Benutzer wird ausgesperrt. Jeder Benutzer dieses Anbieters hat eine andere Anmeldemöglichkeit.",
+          "stranded": {
+            "title": "{count, plural, one {# Benutzer wird ausgesperrt} other {# Benutzer werden ausgesperrt}}",
+            "description": "Dieser Anbieter ist ihre einzige Anmeldemöglichkeit. Sie können sich nicht mehr anmelden, bis Sie ihn wieder aktivieren.",
+            "show": "Benutzer anzeigen",
+            "hide": "Benutzer ausblenden"
+          }
         }
       },
       "page": {
         "description": "Lassen Sie Benutzer sich über Ihren Identitätsanbieter anmelden."
       },
       "toasts": {
-        "providerDeleted": "{name} gelöscht",
-        "unexpectedError": "Ein unerwarteter Fehler ist aufgetreten."
+        "unexpectedError": "Ein unerwarteter Fehler ist aufgetreten.",
+        "strandedCheckFailed": "Es konnte nicht geprüft werden, welche Benutzer diese Änderung aussperrt. Versuchen Sie es erneut."
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "Google als Identitätsanbieter verwenden."
+          "description": "Google als Identitätsanbieter verwenden"
         },
         "oidc": {
-          "description": "Einen generischen OpenID-Connect-Anbieter verbinden."
+          "description": "Einen generischen OpenID-Connect-Anbieter verbinden"
         },
         "saml": {
-          "description": "Einen SAML-Identitätsanbieter verbinden."
+          "description": "Einen SAML-Identitätsanbieter verbinden"
         }
       },
       "configFields": {
@@ -8257,7 +8261,11 @@
           "description": "SAML-Attribut mit der E-Mail-Adresse des Benutzers. Standardmäßig werden gängige Schlüssel verwendet.",
           "placeholder": "email"
         }
-      }
+      },
+      "search": {
+        "item": "Anbieter"
+      },
+      "lastSignInTooltip": "Die Passwortanmeldung ist deaktiviert, und dies ist der einzige aktivierte Anbieter. Aktivieren Sie zuerst die Passwortanmeldung unter [Sicherheit & Härtung](/admin/security)."
     },
     "standardAnswers": {
       "categoryBubble": {

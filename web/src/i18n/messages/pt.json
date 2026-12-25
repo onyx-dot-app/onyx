@@ -7240,7 +7240,8 @@
         },
         "passwordLockdown": {
           "description": "Todos entram e se cadastram somente por SSO. Requer pelo menos um provedor de SSO ativado.",
-          "title": "Desativar login e cadastro por senha"
+          "title": "Desativar login e cadastro por senha",
+          "noProviderTooltip": "Ative primeiro um provedor de SSO. Sem ele, ninguém pode entrar quando o login por senha está desativado. Consulte [Provedores de SSO](/admin/sso-providers)."
         },
         "renamedClaim": {
           "description": "Permite que usuários cujo e-mail foi renomeado entrem por outro provedor na conta que tem seu e-mail atual, quando essa conta não tem mais vínculo com um provedor. Ative apenas enquanto migra usuários de um provedor SSO excluído.",
@@ -8056,27 +8057,23 @@
         "tooltip": "Copiar URI de redirecionamento"
       },
       "deleteProvider": {
-        "tooltip": "Excluir"
+        "tooltip": "Excluir",
+        "enabledTooltip": "Desative este provedor antes de excluí-lo."
       },
       "editProvider": {
         "tooltip": "Editar"
       },
       "empty": {
-        "description": "Adicione um provedor para permitir que os usuários entrem com Google, OIDC ou SAML.",
-        "title": "Ainda não há provedores de SSO"
+        "description": "Adicione um provedor para permitir que os usuários entrem com Google, OIDC ou SAML."
       },
       "loadError": {
-        "description": "Não foi possível carregar os provedores de SSO.",
-        "title": "Falha ao carregar os provedores de SSO"
+        "description": "Não foi possível carregar os provedores de SSO."
       },
       "modals": {
         "deleteProvider": {
-          "title": "Excluir {name}",
-          "description": "Os usuários que entraram com {name} mantêm suas contas. O próximo login por outro provedor com o mesmo e-mail abre a mesma conta. Adicione o provedor substituto antes de excluir este.",
-          "countsError": "Não foi possível carregar quem entrou com este provedor. Feche e tente novamente.",
-          "countsLoading": "Carregando quem entrou com este provedor…",
-          "linkedUsers": "{count, plural, =0 {Nenhum usuário entrou com {name}.} one {# usuário entrou com {name}.} other {# usuários entraram com {name}.}}",
-          "renamedUsers": "{count, plural, one {# deles foi renomeado e precisa da janela de reivindicação de contas renomeadas em Reforço de segurança para entrar por outro provedor.} other {# deles foram renomeados e precisam da janela de reivindicação de contas renomeadas em Reforço de segurança para entrar por outro provedor.}}",
+          "title": "Excluir *{name}*",
+          "description": "Tem certeza de que deseja excluir este provedor? Esta ação não pode ser desfeita.",
+          "renamedUsers": "{count, plural, one {# deles foi renomeado.} other {# deles foram renomeados.}} Para que os usuários renomeados entrem por outro provedor, ative **Reivindicar contas renomeadas após excluir um provedor** em [Segurança e proteção](/admin/security). Desative quando eles terminarem.",
           "submit": {
             "label": "Excluir"
           }
@@ -8108,9 +8105,6 @@
           },
           "title": "Verificação de domínio",
           "verifiedDescription": "Este domínio autentica os usuários dele automaticamente.",
-          "verifiedToast": {
-            "message": "{domain} verificado"
-          },
           "verifyButton": {
             "label": "Verificar domínio",
             "unclaimedTooltip": "Primeiro salve o provedor com este domínio."
@@ -8119,9 +8113,6 @@
         "provider": {
           "cancelButton": {
             "label": "Cancelar"
-          },
-          "configField": {
-            "optionalTitle": "{label} (Opcional)"
           },
           "displayNameField": {
             "description": "Rótulo exibido no botão de entrada.",
@@ -8132,24 +8123,26 @@
             "description": "Somente e-mails destes domínios podem entrar por este provedor.",
             "optionalDescription": "Somente e-mails destes domínios podem entrar por este provedor. Recomendado, mas você pode deixar vazio para permitir qualquer um.",
             "placeholder": "Adicione um domínio (ex.: onyx.app)",
-            "recommendedTitle": "Domínios de e-mail permitidos (recomendado)",
-            "title": "Domínios de e-mail permitidos"
+            "title": "Domínios de e-mail permitidos",
+            "recommendedSuffix": "(Recomendado)"
           },
           "header": {
             "createDescription": "Adicione um provedor de SSO para a entrada.",
             "createTitle": "Adicionar provedor de SSO",
             "editDescription": "Atualize como este provedor autentica os usuários.",
-            "editTitle": "Editar {name}"
+            "editTitle": "Editar *{name}*"
           },
           "nameField": {
             "description": "Slug único em minúsculas usado na URL de login. Não pode ser alterado depois.",
             "title": "Nome",
-            "placeholder": "empresa-a"
+            "placeholder": "empresa-a",
+            "lockedTooltip": "Não é possível alterar o nome de um provedor salvo."
           },
           "providerTypeField": {
             "description": "O protocolo que este provedor usa para autenticar.",
             "placeholder": "Selecione um tipo de provedor",
-            "title": "Tipo de provedor"
+            "title": "Tipo de provedor",
+            "lockedTooltip": "Não é possível alterar o tipo de um provedor salvo."
           },
           "redirectField": {
             "acsLabel": "URL ACS (de resposta)",
@@ -8159,11 +8152,9 @@
           },
           "submitButton": {
             "createLabel": "Criar",
-            "updateLabel": "Atualizar"
-          },
-          "toasts": {
-            "created": "Provedor de SSO criado",
-            "updated": "Provedor de SSO atualizado"
+            "updateLabel": "Atualizar",
+            "noChangesTooltip": "Não há alterações para salvar.",
+            "invalidTooltip": "Preencha primeiro os campos obrigatórios."
           },
           "validation": {
             "displayNameRequired": "O nome de exibição é obrigatório",
@@ -8173,24 +8164,37 @@
             "nameRequired": "O nome é obrigatório",
             "providerTypeRequired": "O tipo de provedor é obrigatório"
           }
+        },
+        "disableProvider": {
+          "title": "Desativar *{name}*",
+          "submit": {
+            "label": "Desativar"
+          },
+          "noneStranded": "Nenhum usuário ficará bloqueado. Cada usuário deste provedor tem outra forma de entrar.",
+          "stranded": {
+            "title": "{count, plural, one {# usuário ficará bloqueado} other {# usuários ficarão bloqueados}}",
+            "description": "Este provedor é a única forma de eles entrarem. Eles não poderão mais entrar até que você o ative de novo.",
+            "show": "Mostrar usuários",
+            "hide": "Ocultar usuários"
+          }
         }
       },
       "page": {
         "description": "Permita que os usuários entrem pelo seu provedor de identidade."
       },
       "toasts": {
-        "providerDeleted": "{name} excluído",
-        "unexpectedError": "Ocorreu um erro inesperado."
+        "unexpectedError": "Ocorreu um erro inesperado.",
+        "strandedCheckFailed": "Não foi possível verificar quais usuários esta alteração bloqueia. Tente novamente."
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "Usar o Google como provedor de identidade."
+          "description": "Usar o Google como provedor de identidade"
         },
         "oidc": {
-          "description": "Conectar um provedor genérico de OpenID Connect."
+          "description": "Conectar um provedor genérico de OpenID Connect"
         },
         "saml": {
-          "description": "Conectar um provedor de identidade SAML."
+          "description": "Conectar um provedor de identidade SAML"
         }
       },
       "configFields": {
@@ -8257,7 +8261,11 @@
           "description": "Atributo SAML que contém o e-mail do usuário. Usa chaves comuns por padrão.",
           "placeholder": "email"
         }
-      }
+      },
+      "search": {
+        "item": "provedores"
+      },
+      "lastSignInTooltip": "O login por senha está desativado e este é o único provedor ativado. Ative primeiro o login por senha em [Segurança e proteção](/admin/security)."
     },
     "standardAnswers": {
       "categoryBubble": {
