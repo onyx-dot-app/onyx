@@ -107,7 +107,7 @@ const EE_ROUTES = [
   "/admin/groups",
   "/admin/usage-and-analytics",
   "/admin/spending-limits",
-  "/admin/performance/query-history",
+  "/admin/query-history",
   "/admin/theme",
   "/admin/performance/custom-analytics",
   "/admin/standard-answer",

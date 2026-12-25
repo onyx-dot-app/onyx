@@ -198,6 +198,16 @@ const nextConfig = {
         permanent: true,
       },
       {
+        source: "/admin/performance/query-history/:path*",
+        destination: "/admin/query-history/:path*",
+        permanent: true,
+      },
+      {
+        source: "/ee/admin/performance/query-history/:path*",
+        destination: "/ee/admin/query-history/:path*",
+        permanent: true,
+      },
+      {
         source: "/admin/performance/analytics",
         destination: "/admin/usage-and-analytics?tab=analytics",
         permanent: true,

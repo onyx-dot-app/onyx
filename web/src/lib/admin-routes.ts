@@ -430,7 +430,7 @@ export const ADMIN_ROUTES = {
     visibleWhen: null,
   },
   QUERY_HISTORY: {
-    path: "/admin/performance/query-history",
+    path: "/admin/query-history",
     icon: SvgHistory,
     title: "Query History",
     sidebarLabel: "Query History",
