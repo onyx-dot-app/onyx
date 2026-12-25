@@ -14,6 +14,7 @@ from ee.onyx.db.usage_export import (
     get_usage_report_data,
     register_usage_report_job,
     rename_usage_report,
+    usage_report_download_name,
 )
 from ee.onyx.server.reporting.usage_export_models import (
     USAGE_REPORT_MEDIA_TYPE,
@@ -131,12 +132,13 @@ def generate_report(
 def read_usage_report(
     report_name: str,
     user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
-    db_session: Session = Depends(get_session),  # noqa: ARG001
+    db_session: Session = Depends(get_session),
 ) -> Response:
     try:
         file = get_usage_report_data(report_name)
     except (ValueError, RuntimeError) as e:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, str(e))
+    download_name = usage_report_download_name(db_session, report_name)
     emit_audit_event(
         AuditAction.EXPORT_USAGE_REPORT,
         AuditOutcome.SUCCESS,
@@ -156,7 +158,9 @@ def read_usage_report(
         content=iterfile(),
         media_type=USAGE_REPORT_MEDIA_TYPE,
         headers={
-            "Content-Disposition": build_content_disposition("attachment", report_name)
+            "Content-Disposition": build_content_disposition(
+                "attachment", download_name
+            )
         },
     )
 

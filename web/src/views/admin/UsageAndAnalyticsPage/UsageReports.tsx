@@ -204,7 +204,8 @@ function ReportRow({ report, justArrived }: ReportRowProps) {
               aria-label={downloadLabel}
               href={downloadUrl}
               // A file, not a page: without this the router opens the URL.
-              download={report.report_name}
+              // The server names the file, from the report's name.
+              download
             />
             <Button
               icon={SvgTrash}
