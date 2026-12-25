@@ -9,6 +9,7 @@ from uuid import uuid4
 
 import pytest
 from celery import Celery
+from celery.exceptions import SoftTimeLimitExceeded
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -139,7 +140,7 @@ def test_starts_due_pairs_and_leaves_the_others(
     assert idle.id not in started
 
 
-def test_primary_starts_when_the_secondary_check_fails(
+def test_primary_starts_when_the_secondary_check_is_stopped(
     db_session: Session,
     cc_pairs: list[ConnectorCredentialPair],
     monkeypatch: pytest.MonkeyPatch,
@@ -157,7 +158,7 @@ def test_primary_starts_when_the_secondary_check_fails(
         session: Session, settings: SearchSettings, *args: Any, **kwargs: Any
     ) -> list[int]:
         if settings is secondary:
-            raise RuntimeError("the secondary check failed")
+            raise SoftTimeLimitExceeded
         return without_idle(session, settings, *args, **kwargs)
 
     monkeypatch.setattr(tasks, "_without_idle_cc_pairs", fail_for_secondary)
@@ -171,6 +172,44 @@ def test_primary_starts_when_the_secondary_check_fails(
         )
     ).all()
     assert started == [due.id]
+
+
+@pytest.mark.parametrize("filter_fails", [False, True])
+@pytest.mark.parametrize(
+    "filter_name", ["_cc_pair_ids_entering_error_state", "_without_idle_cc_pairs"]
+)
+def test_failed_filter_gives_the_unfiltered_result(
+    db_session: Session,
+    cc_pairs: list[ConnectorCredentialPair],
+    monkeypatch: pytest.MonkeyPatch,
+    filter_name: str,
+    filter_fails: bool,
+) -> None:
+    due, failing, *_idle = cc_pairs
+    due.connector.refresh_freq = 60
+    now = datetime.now(timezone.utc)
+    for minutes_ago in range(5):
+        started = now - timedelta(minutes=minutes_ago)
+        make_index_attempt(db_session, failing, IndexingStatus.FAILED, started, started)
+    pair_ids = [pair.id for pair in cc_pairs]
+    bulk_filter = MagicMock(
+        side_effect=RuntimeError("one bad pair") if filter_fails else None,
+        return_value=pair_ids,
+    )
+    monkeypatch.setattr(tasks, filter_name, bulk_filter)
+    send_task = MagicMock()
+    monkeypatch.setattr(Celery, "send_task", send_task)
+
+    assert _run_check(monkeypatch, cc_pairs) == 1
+
+    bulk_filter.assert_called_once()
+    assert [
+        call.kwargs["kwargs"]["cc_pair_id"] for call in send_task.call_args_list
+    ] == [due.id]
+    db_session.expire_all()
+    assert [pair.id for pair in cc_pairs if pair.in_repeated_error_state] == [
+        failing.id
+    ]
 
 
 def test_flags_only_the_pair_with_a_failed_streak(

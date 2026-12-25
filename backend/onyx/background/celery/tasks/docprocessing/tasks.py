@@ -3,6 +3,7 @@ import os
 import threading
 import time
 import traceback
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -1129,6 +1130,22 @@ def _without_idle_cc_pairs(
     return [cc_pair_id for cc_pair_id in cc_pair_ids if cc_pair_id not in idle_ids]
 
 
+def _filter_or_keep_all(
+    bulk_filter: Callable[[Session], list[int]], cc_pair_ids: list[int]
+) -> list[int]:
+    """Runs a bulk filter in its own session. The filters only save statements:
+    when one fails, the per-pair loop gets every pair, so one bad pair does not
+    hold back the pairs before it."""
+    try:
+        with get_session_with_current_tenant() as db_session:
+            return bulk_filter(db_session)
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception:
+        task_logger.exception("Bulk filter failed, checking every pair")
+        return cc_pair_ids
+
+
 def _kickoff_indexing_tasks(
     celery_app: Celery,
     db_session: Session,
@@ -1474,10 +1491,12 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
                 secondary_cc_pair_ids = standard_cc_pair_ids
 
         lock_beat.reacquire()
-        with get_session_with_current_tenant() as db_session:
-            failing_cc_pair_ids = _cc_pair_ids_entering_error_state(
+        failing_cc_pair_ids = _filter_or_keep_all(
+            lambda db_session: _cc_pair_ids_entering_error_state(
                 db_session, current_search_settings.id, primary_cc_pair_ids
-            )
+            ),
+            primary_cc_pair_ids,
+        )
 
         with get_session_with_current_tenant() as db_session:
             for cc_pair_id in failing_cc_pair_ids:
@@ -1543,6 +1562,9 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
                             status=ConnectorCredentialPairStatus.PAUSED,
                         )
 
+                if cc_pair is not None:
+                    _report_error_state(cc_pair, tenant_id)
+
             # A resolve in the API also clears the flag, so the gauge follows the row.
             reported_ids = {
                 *primary_cc_pair_ids,
@@ -1559,13 +1581,15 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
             heal_resolved_repeated_error_states(db_session, tenant_id)
 
         lock_beat.reacquire()
-        with get_session_with_current_tenant() as db_session:
-            primary_due_ids = _without_idle_cc_pairs(
+        primary_due_ids = _filter_or_keep_all(
+            lambda db_session: _without_idle_cc_pairs(
                 db_session,
                 current_search_settings,
                 primary_cc_pair_ids,
                 secondary_index_building=secondary_search_settings is not None,
-            )
+            ),
+            primary_cc_pair_ids,
+        )
 
         with get_session_with_current_tenant() as db_session:
             # Primary first
@@ -1592,13 +1616,15 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
         ):
             # After the primary kickoff, so a failure here cannot hold it back.
             lock_beat.reacquire()
-            with get_session_with_current_tenant() as db_session:
-                secondary_due_ids = _without_idle_cc_pairs(
+            secondary_due_ids = _filter_or_keep_all(
+                lambda db_session: _without_idle_cc_pairs(
                     db_session,
                     secondary_search_settings,
                     secondary_cc_pair_ids,
                     secondary_index_building=True,
-                )
+                ),
+                secondary_cc_pair_ids,
+            )
             with get_session_with_current_tenant() as db_session:
                 secondary_result = _kickoff_indexing_tasks(
                     celery_app=self.app,
