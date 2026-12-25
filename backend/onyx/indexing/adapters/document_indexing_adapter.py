@@ -10,16 +10,14 @@ from onyx.configs.constants import DEFAULT_BOOST, DocumentSource
 from onyx.connectors.models import Document, IndexAttemptMetadata
 from onyx.db.chunk import update_chunk_boost_components__no_commit
 from onyx.db.document import (
+    IndexedDocumentState,
     fetch_chunk_counts_for_documents,
     filter_existing_document_ids,
     get_cc_pair_ids_for_documents,
     get_document_source_types,
     mark_document_as_indexed_for_cc_pair__no_commit,
     mark_documents_as_modified__no_commit,
-    update_docs_chunk_count__no_commit,
-    update_docs_created_at__no_commit,
-    update_docs_last_modified__no_commit,
-    update_docs_updated_at__no_commit,
+    update_docs_after_index_write__no_commit,
 )
 from onyx.db.document_set import fetch_document_sets_for_documents
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -289,50 +287,34 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
         failed_document_ids: set[str],
     ) -> None:
         """Finalize DB updates, store plaintext, and mark docs as indexed."""
-        updatable_ids = [doc.id for doc in context.updatable_docs]
-        last_modified_ids = []
-        ids_to_new_updated_at = {}
-        ids_to_new_created_at = {}
+        states: dict[str, IndexedDocumentState] = {}
         for doc in context.updatable_docs:
-            last_modified_ids.append(doc.id)
-            # doc_updated_at is the source's idea (on the other end of the connector)
-            # of when the doc was last modified. It marks the version in the
-            # PRESENT index, so a failed write keeps the old one and is
-            # retried, and a FUTURE write does not set it: a FUTURE attempt
-            # that fails before the swap leaves PRESENT with the old version.
-            if (
-                doc.doc_updated_at is not None
-                and doc.id not in failed_document_ids
-                and not index_to_secondary
-            ):
-                ids_to_new_updated_at[doc.id] = doc.doc_updated_at
-            # doc_created_at is written to the index on this path; persist it so the
-            # DB reflects that this doc's creation time is collected (the backfill
-            # sweep keys off doc_created_at IS NULL).
-            if doc.doc_created_at is not None:
-                ids_to_new_created_at[doc.id] = doc.doc_created_at
-
-        update_docs_updated_at__no_commit(
-            ids_to_new_updated_at=ids_to_new_updated_at, db_session=db_session
-        )
-
-        update_docs_created_at__no_commit(
-            ids_to_new_created_at=ids_to_new_created_at, db_session=db_session
-        )
-
-        update_docs_last_modified__no_commit(
-            document_ids=last_modified_ids, db_session=db_session
-        )
-
-        # Only for documents the index actually took. A failed write left the
-        # old chunks in place, so committing the new count would describe an
-        # index state that does not exist - the same reason the content hash
-        # below is written only for confirmed writes.
-        update_docs_chunk_count__no_commit(
-            document_ids=[i for i in updatable_ids if i not in failed_document_ids],
-            doc_id_to_chunk_count=enrichment.doc_id_to_new_chunk_cnt,
-            db_session=db_session,
-        )
+            is_written = doc.id not in failed_document_ids
+            states[doc.id] = IndexedDocumentState(
+                # doc_updated_at is the source's idea (on the other end of the
+                # connector) of when the doc was last modified. It marks the
+                # version in the PRESENT index, so a failed write keeps the old
+                # one and is retried, and a FUTURE write does not set it: a
+                # FUTURE attempt that fails before the swap leaves PRESENT with
+                # the old version.
+                doc_updated_at=(
+                    doc.doc_updated_at
+                    if is_written and not index_to_secondary
+                    else None
+                ),
+                # doc_created_at is written to the index on this path; persist it
+                # so the DB reflects that this doc's creation time is collected
+                # (the backfill sweep keys off doc_created_at IS NULL).
+                doc_created_at=doc.doc_created_at,
+                # Only for documents the index actually took. A failed write left
+                # the old chunks in place, so committing the new count would
+                # describe an index state that does not exist - the same reason
+                # the content hash is written only for confirmed writes.
+                chunk_count=(
+                    enrichment.doc_id_to_new_chunk_cnt[doc.id] if is_written else None
+                ),
+            )
+        update_docs_after_index_write__no_commit(states, db_session)
 
         # these documents can now be counted as part of the CC Pairs
         # document count, so we need to mark them as indexed

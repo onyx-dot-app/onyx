@@ -26,6 +26,7 @@ from onyx.connectors.models import (
     TabularSection,
     TextSection,
 )
+from onyx.db.document import IndexedDocumentState
 from onyx.db.enums import IndexModelStatus
 from onyx.document_index.chunk_content_enrichment import (
     generate_enriched_content_for_chunk_embedding,
@@ -1991,17 +1992,18 @@ def test_get_docs_to_update_secondary_build_ignores_content_hash_gate() -> None:
     assert "doc1" in future_hashes
 
 
-def test_post_index_leaves_chunk_count_alone_for_a_failed_write() -> None:
-    """A failed write left the old chunks in place, so the new count would
-    describe an index state that does not exist - and would hide the document
-    from any sweep that looks for an outdated chunk count."""
+def _states_after_post_index(
+    *, index_to_secondary: bool
+) -> dict[str, IndexedDocumentState]:
+    """What post_index writes to the row of a written and of a failed document."""
+    source_time = datetime(2026, 1, 1, tzinfo=timezone.utc)
     context = MagicMock()
     context.updatable_docs = [
-        MagicMock(id="written", doc_updated_at=None, doc_created_at=None),
-        MagicMock(id="failed", doc_updated_at=None, doc_created_at=None),
+        MagicMock(
+            id=document_id, doc_updated_at=source_time, doc_created_at=source_time
+        )
+        for document_id in ("written", "failed")
     ]
-    enrichment = MagicMock(doc_id_to_new_chunk_cnt={"written": 3, "failed": 3})
-
     adapter = DocumentIndexingBatchAdapter(
         connector_id=1,
         credential_id=1,
@@ -2011,10 +2013,7 @@ def test_post_index_leaves_chunk_count_alone_for_a_failed_write() -> None:
 
     module = "onyx.indexing.adapters.document_indexing_adapter"
     with (
-        patch(f"{module}.update_docs_chunk_count__no_commit") as update_chunk_count,
-        patch(f"{module}.update_docs_updated_at__no_commit"),
-        patch(f"{module}.update_docs_created_at__no_commit"),
-        patch(f"{module}.update_docs_last_modified__no_commit"),
+        patch(f"{module}.update_docs_after_index_write__no_commit") as update_docs,
         patch(f"{module}.mark_document_as_indexed_for_cc_pair__no_commit"),
         patch(f"{module}.update_chunk_boost_components__no_commit"),
     ):
@@ -2022,92 +2021,39 @@ def test_post_index_leaves_chunk_count_alone_for_a_failed_write() -> None:
             context=context,
             updatable_chunk_data=[],
             filtered_documents=[],
-            enrichment=enrichment,
+            enrichment=MagicMock(doc_id_to_new_chunk_cnt={"written": 3, "failed": 3}),
             db_session=MagicMock(),
-            index_to_secondary=False,
+            index_to_secondary=index_to_secondary,
             failed_document_ids={"failed"},
         )
+    return update_docs.call_args.args[0]
 
-    assert update_chunk_count.call_args.kwargs["document_ids"] == ["written"]
+
+def test_post_index_leaves_chunk_count_alone_for_a_failed_write() -> None:
+    """A failed write left the old chunks in place, so the new count would
+    describe an index state that does not exist - and would hide the document
+    from any sweep that looks for an outdated chunk count."""
+    states = _states_after_post_index(index_to_secondary=False)
+    assert states["written"].chunk_count == 3
+    assert states["failed"].chunk_count is None
 
 
 def test_post_index_keeps_the_old_modified_time_for_a_failed_write() -> None:
     """The stored modified time marks the version in the index. A failed write
     left the old version there, so the run that lists the new version again
     must not read it as indexed."""
-    new_time = datetime(2026, 1, 1, tzinfo=timezone.utc)
-    context = MagicMock()
-    context.updatable_docs = [
-        MagicMock(id="written", doc_updated_at=new_time, doc_created_at=None),
-        MagicMock(id="failed", doc_updated_at=new_time, doc_created_at=None),
-    ]
-    adapter = DocumentIndexingBatchAdapter(
-        connector_id=1,
-        credential_id=1,
-        tenant_id="t",
-        index_attempt_metadata=MagicMock(connector_id=1, credential_id=1),
-    )
-
-    module = "onyx.indexing.adapters.document_indexing_adapter"
-    with (
-        patch(f"{module}.update_docs_chunk_count__no_commit"),
-        patch(f"{module}.update_docs_updated_at__no_commit") as update_updated_at,
-        patch(f"{module}.update_docs_created_at__no_commit"),
-        patch(f"{module}.update_docs_last_modified__no_commit"),
-        patch(f"{module}.mark_document_as_indexed_for_cc_pair__no_commit"),
-        patch(f"{module}.update_chunk_boost_components__no_commit"),
-    ):
-        adapter.post_index(
-            context=context,
-            updatable_chunk_data=[],
-            filtered_documents=[],
-            enrichment=MagicMock(doc_id_to_new_chunk_cnt={}),
-            db_session=MagicMock(),
-            index_to_secondary=False,
-            failed_document_ids={"failed"},
-        )
-
-    assert update_updated_at.call_args.kwargs["ids_to_new_updated_at"] == {
-        "written": new_time
-    }
+    states = _states_after_post_index(index_to_secondary=False)
+    assert states["written"].doc_updated_at is not None
+    assert states["failed"].doc_updated_at is None
 
 
 def test_post_index_keeps_the_modified_time_for_a_future_write() -> None:
     """A FUTURE write goes to the secondary index. The stored modified time
     marks the version in PRESENT, so the write must not move it: a FUTURE
     attempt that fails before the swap would make PRESENT skip the change."""
-    new_time = datetime(2026, 1, 1, tzinfo=timezone.utc)
-    context = MagicMock()
-    context.updatable_docs = [
-        MagicMock(id="written", doc_updated_at=new_time, doc_created_at=None)
-    ]
-    adapter = DocumentIndexingBatchAdapter(
-        connector_id=1,
-        credential_id=1,
-        tenant_id="t",
-        index_attempt_metadata=MagicMock(connector_id=1, credential_id=1),
-    )
-
-    module = "onyx.indexing.adapters.document_indexing_adapter"
-    with (
-        patch(f"{module}.update_docs_chunk_count__no_commit"),
-        patch(f"{module}.update_docs_updated_at__no_commit") as update_updated_at,
-        patch(f"{module}.update_docs_created_at__no_commit"),
-        patch(f"{module}.update_docs_last_modified__no_commit"),
-        patch(f"{module}.mark_document_as_indexed_for_cc_pair__no_commit"),
-        patch(f"{module}.update_chunk_boost_components__no_commit"),
-    ):
-        adapter.post_index(
-            context=context,
-            updatable_chunk_data=[],
-            filtered_documents=[],
-            enrichment=MagicMock(doc_id_to_new_chunk_cnt={}),
-            db_session=MagicMock(),
-            index_to_secondary=True,
-            failed_document_ids=set(),
-        )
-
-    assert update_updated_at.call_args.kwargs["ids_to_new_updated_at"] == {}
+    states = _states_after_post_index(index_to_secondary=True)
+    assert states["written"].doc_updated_at is None
+    assert states["written"].chunk_count == 3
 
 
 def test_ancestors_come_from_the_raw_id_whenever_the_document_has_one() -> None:
