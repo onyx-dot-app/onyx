@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from typing import Any
 
 from pydantic import BaseModel
@@ -77,11 +78,18 @@ def _extract_text_from_table(table: dict[str, Any]) -> str:
     return "\n".join(row_strs)
 
 
-def get_document_sections(doc: dict[str, Any], doc_id: str) -> list[TextSection]:
-    """Extract heading-aware sections from a Docs API document."""
-    tabs = doc.get("tabs", {})
-    sections: list[TextSection] = []
+def _all_tabs(tabs: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
+    """Each tab, then its child tabs, at any depth, in document order."""
     for tab in tabs:
+        yield tab
+        yield from _all_tabs(tab.get("childTabs", []))
+
+
+def get_document_sections(doc: dict[str, Any], doc_id: str) -> list[TextSection]:
+    """Extract heading-aware sections from a Docs API document, child tabs
+    included."""
+    sections: list[TextSection] = []
+    for tab in _all_tabs(doc.get("tabs", [])):
         sections.extend(get_tab_sections(tab, doc_id))
     return sections
 

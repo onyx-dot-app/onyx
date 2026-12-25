@@ -26,9 +26,9 @@ from tests.external_dependency_unit.connectors.google_drive.test_checkpointed_sl
     list_with_resume,
 )
 from tests.external_dependency_unit.connectors.google_drive.test_drive_entry_points import (
-    _index_inline,
     _perm_sync_with_stops,
     _slim_ids,
+    index_inline,
 )
 from tests.external_dependency_unit.connectors.google_drive.test_drive_oauth_listing import (
     _EMAIL as _OAUTH_EMAIL,
@@ -160,7 +160,7 @@ def test_every_entry_point_lists_exactly_the_subtree(
 
     monkeypatch.setattr(inline_connector, "_get_folder_metadata", counting_read)
 
-    inline = _index_inline(inline_connector)
+    inline = index_inline(inline_connector)
     stubs = list_with_resume(connector())
     pruning = _slim_ids(connector().retrieve_all_slim_docs())
     perm_sync, perm_sync_runs = _perm_sync_with_stops(connector())
@@ -562,7 +562,7 @@ def test_a_serial_folder_checkpoint_is_dropped(own_mock_drive: MockDrive) -> Non
     }
     old = connector.validate_checkpoint_json(json.dumps(old_json))
 
-    run = _index_inline(connector, checkpoint=old)
+    run = index_inline(connector, checkpoint=old)
 
     assert run.failures == []
     _assert_exact("inline", run.document_ids, expected)
@@ -606,7 +606,7 @@ def test_oauth_lists_exactly_a_requested_folder(
         )
 
     walked = _record_walked_folders(monkeypatch)
-    inline = _index_inline(connector(root_id))
+    inline = index_inline(connector(root_id))
     stubs = list_with_resume(connector(root_id))
     pruning = _slim_ids(connector(root_id).retrieve_all_slim_docs())
     perm_sync, _ = _perm_sync_with_stops(connector(root_id))
