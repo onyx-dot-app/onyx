@@ -851,7 +851,7 @@
         "delete": {
           "confirm": {
             "title": "Eliminar informe",
-            "description": "Se eliminan {name} y su archivo ZIP. No se puede deshacer.",
+            "description": "Se eliminarán {name} y su archivo ZIP. No se puede deshacer.",
             "submit": "Eliminar",
             "submitting": "Eliminando…"
           }

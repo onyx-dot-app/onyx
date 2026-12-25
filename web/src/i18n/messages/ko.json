@@ -851,7 +851,7 @@
         "delete": {
           "confirm": {
             "title": "보고서 삭제",
-            "description": "{name} 및 해당 ZIP 파일이 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
+            "description": "{name}과(와) 해당 ZIP 파일이 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
             "submit": "삭제",
             "submitting": "삭제하는 중…"
           }

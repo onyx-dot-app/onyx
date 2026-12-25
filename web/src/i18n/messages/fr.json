@@ -851,7 +851,7 @@
         "delete": {
           "confirm": {
             "title": "Supprimer le rapport",
-            "description": "{name} et son fichier ZIP sont supprimés. Cette action est irréversible.",
+            "description": "{name} et son fichier ZIP seront supprimés. Cette action est irréversible.",
             "submit": "Supprimer",
             "submitting": "Suppression…"
           }

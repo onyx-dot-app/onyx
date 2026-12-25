@@ -851,7 +851,7 @@
         "delete": {
           "confirm": {
             "title": "删除报告",
-            "description": "将删除 {name} 及其 ZIP 文件。此操作无法撤销。",
+            "description": "{name} 及其 ZIP 文件将被删除。此操作无法撤销。",
             "submit": "删除",
             "submitting": "正在删除…"
           }

@@ -851,7 +851,7 @@
         "delete": {
           "confirm": {
             "title": "レポートを削除",
-            "description": "{name} とその ZIP ファイルを削除します。この操作は元に戻せません。",
+            "description": "{name} とその ZIP ファイルが削除されます。この操作は元に戻せません。",
             "submit": "削除",
             "submitting": "削除中…"
           }
