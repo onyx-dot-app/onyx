@@ -101,25 +101,20 @@ export default function ChatPreferencesSettings() {
 
   return (
     <Section gap={8}>
-      {/* The title is as far from the text area as a section title is from
-          its card. The count is at the bottom of the title row. */}
+      {/* The title is as far from the group below as a section title is from
+          its card. The count is in the group with the text area. */}
       <Section gap={3} alignItems="start">
-        <Section
-          flexDirection="row"
-          justifyContent="between"
-          alignItems="end"
-          gap={2}
-        >
-          <Content
-            font="main-content-emphasis"
-            title={t("personalPreferences.title")}
-          />
-          <CharacterCount
-            value={personalizationValues.user_preferences}
-            limit={500}
-          />
-        </Section>
+        <Content
+          font="main-content-emphasis"
+          title={t("personalPreferences.title")}
+        />
         <Section gap={1} alignItems="start">
+          <Section flexDirection="row" justifyContent="end">
+            <CharacterCount
+              value={personalizationValues.user_preferences}
+              limit={500}
+            />
+          </Section>
           <InputTextArea
             aria-label={t("personalPreferences.title")}
             placeholder={t("personalPreferences.placeholder")}
