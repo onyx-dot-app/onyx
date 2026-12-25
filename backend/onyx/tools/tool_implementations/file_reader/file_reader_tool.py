@@ -185,6 +185,7 @@ class FileReaderTool(Tool):
             )
 
         total_chars = len(full_text)
+        start_char = min(start_char, total_chars)
         end_char = min(start_char + num_chars, total_chars)
         section = full_text[start_char:end_char]
 
