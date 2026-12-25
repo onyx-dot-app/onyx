@@ -3,8 +3,7 @@
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import Select, String, and_, any_, cast, false, or_, select, tuple_
-from sqlalchemy.dialects import postgresql
+from sqlalchemy import Select, and_, any_, false, or_, select, tuple_
 from sqlalchemy.orm import Session, aliased
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -162,17 +161,9 @@ def _document_acl_match(
     if user_email:
         acl_filters.append(any_(Document.external_user_emails) == user_email)
     if prior_emails:
-        acl_filters.append(
-            Document.external_user_emails.overlap(
-                cast(postgresql.array(prior_emails), postgresql.ARRAY(String))
-            )
-        )
+        acl_filters.append(Document.external_user_emails.overlap(prior_emails))
     if external_group_ids:
-        acl_filters.append(
-            Document.external_user_group_ids.overlap(
-                cast(postgresql.array(external_group_ids), postgresql.ARRAY(String))
-            )
-        )
+        acl_filters.append(Document.external_user_group_ids.overlap(external_group_ids))
     acl_match = or_(*acl_filters)
     # The guard's per-row EXISTS checks can only matter once a guarded pair exists.
     if has_guarded_cc_pairs(db_session):
