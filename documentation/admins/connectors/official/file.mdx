@@ -114,4 +114,6 @@ The File connector needs no external account. Any admin who can manage connector
 
 ## Adding or removing files later
 
-Open the connector from **Connectors** and click **Edit** in the **Files** section to add or remove files. Onyx indexes the new files and removes the deleted ones.
+Open the connector from **Connectors** and click **Edit** in the **Files** section. Click **Add Files** to upload more files, or select the check box of each file to remove. Then click **Save Changes** and **Confirm & Save**. Onyx indexes the new files. When you remove files, Onyx starts a prune immediately, and the prune deletes the documents of the removed files from the index. To run a prune at another time, use **Prune Docs Now** on the [connector page](/admins/connectors/overview#connector-details).
+
+To update a file, remove the old version and add the new version in the same edit. Each upload becomes a separate document, so a file that you upload again with the same name does not replace the earlier version. Both versions stay searchable until you remove the old one.
