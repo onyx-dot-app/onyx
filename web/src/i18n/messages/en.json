@@ -16195,6 +16195,12 @@
         "toasts": {
           "failed": "Could not remove the sign-in method"
         }
+      },
+      "badges": {
+        "turnedOff": {
+          "title": "Turned Off by Admin",
+          "tooltip": "An admin turned this method off. You cannot sign in with it until an admin turns it on."
+        }
       }
     }
   },

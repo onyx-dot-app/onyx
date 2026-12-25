@@ -16195,6 +16195,12 @@
         "toasts": {
           "failed": "Não foi possível remover o método de login"
         }
+      },
+      "badges": {
+        "turnedOff": {
+          "title": "Desativado por um administrador",
+          "tooltip": "Um administrador desativou este método. Você não pode fazer login com ele até que um administrador o ative."
+        }
       }
     }
   },

@@ -26,6 +26,10 @@ class SignInMethodSnapshot(BaseModel):
     provider_display_name: str | None
     created_at: datetime
     last_used_at: datetime
+    # An admin turned the method off for the workspace: the provider is not
+    # enabled, or password login is off. The user cannot sign in with it until
+    # an admin turns it on.
+    turned_off: bool
     # Why the method cannot be removed now. None when it can.
     remove_blocked_by: SignInMethodRemoveBlock | None
 
@@ -36,12 +40,17 @@ class SignInMethodSnapshot(BaseModel):
         providers_by_id: dict[int, SSOProvider],
         *,
         keeps_a_way_in: bool,
+        password_login_enabled: bool,
     ) -> "SignInMethodSnapshot":
         provider = (
             providers_by_id.get(method.sso_provider_id)
             if method.sso_provider_id is not None
             else None
         )
+        if method.kind == SignInMethodKind.PASSWORD:
+            turned_off = not password_login_enabled
+        else:
+            turned_off = provider is not None and not provider.enabled
         remove_blocked_by = None
         if not method.kind.is_held_by_the_user():
             remove_blocked_by = SignInMethodRemoveBlock.WORKSPACE_SETTING
@@ -56,5 +65,6 @@ class SignInMethodSnapshot(BaseModel):
             provider_display_name=provider.display_name if provider else None,
             created_at=method.created_at,
             last_used_at=method.last_used_at,
+            turned_off=turned_off,
             remove_blocked_by=remove_blocked_by,
         )

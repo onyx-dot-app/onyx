@@ -16,6 +16,7 @@ import {
 import { SvgKey, SvgLock, SvgMail, SvgTrash, SvgUserKey } from "@opal/icons";
 import {
   AttachmentItemButton,
+  Badge,
   Button,
   Card,
   Text,
@@ -38,6 +39,19 @@ const METHOD_ICONS = {
   EMAIL_LINK: SvgMail,
   JWT: SvgKey,
 } satisfies Record<SignInMethodKind, IconFunctionComponent>;
+
+interface MethodBadgeProps {
+  method: SignInMethodSnapshot;
+}
+
+/** Marks a method that an admin turned off for the workspace. */
+function MethodBadge({ method }: MethodBadgeProps) {
+  const t = useTranslations("settings.signInMethods.badges");
+  if (!method.turned_off) return null;
+  return (
+    <Badge title={t("turnedOff.title")} tooltip={t("turnedOff.tooltip")} />
+  );
+}
 
 /**
  * The ways that can sign in to the user's account, each with a control to
@@ -185,17 +199,22 @@ export default function SignInMethodsSection() {
                   })}
                   gap={4}
                   centerChildren={
-                    <Section alignItems="start">
-                      <Text
-                        as="p"
-                        font="secondary-body"
-                        color="text-03"
-                        maxLines={1}
-                      >
-                        {t("row.lastUsed", {
-                          lastUsed: formatDateLog(method.last_used_at),
-                        })}
-                      </Text>
+                    // The dates have one length, so the badges of all rows
+                    // start at one place.
+                    <Section flexDirection="row" justifyContent="start" gap={2}>
+                      <Section width="fit" shrink minWidth={0}>
+                        <Text
+                          as="p"
+                          font="secondary-body"
+                          color="text-03"
+                          maxLines={1}
+                        >
+                          {t("row.lastUsed", {
+                            lastUsed: formatDateLog(method.last_used_at),
+                          })}
+                        </Text>
+                      </Section>
+                      <MethodBadge method={method} />
                     </Section>
                   }
                   rightChildren={

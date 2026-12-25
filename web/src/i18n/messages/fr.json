@@ -16195,6 +16195,12 @@
         "toasts": {
           "failed": "Impossible de supprimer la méthode de connexion"
         }
+      },
+      "badges": {
+        "turnedOff": {
+          "title": "Désactivée par un administrateur",
+          "tooltip": "Un administrateur a désactivé cette méthode. Vous ne pouvez pas vous connecter avec elle tant qu'un administrateur ne l'a pas activée."
+        }
       }
     }
   },

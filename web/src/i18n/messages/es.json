@@ -16195,6 +16195,12 @@
         "toasts": {
           "failed": "No se pudo quitar el método de inicio de sesión"
         }
+      },
+      "badges": {
+        "turnedOff": {
+          "title": "Desactivado por un administrador",
+          "tooltip": "Un administrador desactivó este método. No puedes iniciar sesión con él hasta que un administrador lo active."
+        }
       }
     }
   },

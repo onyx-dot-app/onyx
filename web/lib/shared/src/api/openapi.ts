@@ -25181,6 +25181,8 @@ export interface components {
              * Format: date-time
              */
             last_used_at: string;
+            /** Turned Off */
+            turned_off: boolean;
             remove_blocked_by: components["schemas"]["SignInMethodRemoveBlock"] | null;
         };
         /** SimilarCredentialSnapshot */
