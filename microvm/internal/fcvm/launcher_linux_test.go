@@ -42,7 +42,13 @@ func newFakeHost(t *testing.T, pidFile string) *fakeHost {
 		"systemd-run": "#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done\nshift\nexec \"$@\"\n",
 		"systemctl": fmt.Sprintf("#!/bin/sh\necho \"$*\" >> %[1]s/systemctl.log\n"+
 			"if [ -e %[1]s/fail ]; then echo boom; exit 1; fi\n"+
-			"if [ \"$1\" = kill ] && [ -e %[1]s/vm.pid ]; then kill -9 \"$(cat %[1]s/vm.pid)\"; fi\n", dir),
+			"if [ \"$1\" = kill ] && [ -e %[1]s/vm.pid ]; then\n"+
+			"  pid=$(cat %[1]s/vm.pid)\n"+
+			"  kill -9 \"$pid\" || exit 1\n"+
+			"  while stat=$(cat \"/proc/$pid/stat\" 2>/dev/null); do\n"+
+			"    case \"${stat##*) }\" in Z*|X*) break ;; esac\n"+
+			"  done\n"+
+			"fi\n", dir),
 		"jailer": fmt.Sprintf("#!/bin/sh\nwhile [ \"$1\" != -- ]; do\n"+
 			"  case \"$1\" in --id) id=$2;; --chroot-base-dir) base=$2;; esac; shift\ndone\n"+
 			"readlink /proc/self/ns/net > %[1]s/netns\n"+
