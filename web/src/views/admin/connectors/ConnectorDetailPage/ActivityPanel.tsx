@@ -466,7 +466,9 @@ function useHeaderCount(
     !listed,
     { refreshInterval: pollMs, keepPreviousData: true }
   );
-  const listTotal = list.loaded && !list.isLoading ? list.total : null;
+  // A list that loads or failed can hold the total of its last narrowing.
+  const listTotal =
+    list.loaded && !list.isLoading && !list.failed ? list.total : null;
   const count = listed ? listTotal : asked;
   const [last, setLast] = useState(0);
   if (count !== null && count !== last) setLast(count);
