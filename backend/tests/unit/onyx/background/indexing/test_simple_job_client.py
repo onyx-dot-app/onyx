@@ -209,6 +209,7 @@ def test_the_fork_server_keeps_no_log_file_open(tmp_path: Path) -> None:
             **os.environ,
             "PYTHONPATH": os.pathsep.join(sys.path),
             "DEV_LOGGING_ENABLED": "true",
+            "LOG_TO_FILE": "true",
         },
         stdin=subprocess.DEVNULL,
         capture_output=True,
@@ -357,6 +358,38 @@ def test_a_job_that_ends_after_the_fork_server_hung_gives_its_slot_back(
 
     assert job.status == "error"
     _wait_until_dead(server_pid)
+
+
+def test_a_late_kill_does_not_hit_the_next_fork_server(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another thread can replace the hung server just before this thread looks for it."""
+    go = tmp_path / "go"
+    job = _submit(_write_pids_and_wait, str(tmp_path / "pids"), str(go))
+    pid, server_pid = _read_pids(tmp_path / "pids")
+    monkeypatch.setattr(job_client, "_EXIT_REPORT_SECONDS", 0.5)
+    _stop_fork_server(server_pid)
+    go.touch()
+    _wait_until_dead(pid)
+    find_fork_server = job_client._find_fork_server
+    next_jobs: list[SimpleJob] = []
+
+    def _find_after_a_replacement() -> psutil.Process | None:
+        _kill_fork_server(server_pid)
+        next_jobs.append(_submit(_write_pid_and_sleep, str(tmp_path / "next")))
+        _read_pids(tmp_path / "next")
+        return find_fork_server()
+
+    monkeypatch.setattr(job_client, "_find_fork_server", _find_after_a_replacement)
+    job.wait(timeout=0.5)
+
+    next_pid, next_server_pid = _read_pids(tmp_path / "next")
+    assert next_server_pid not in (server_pid, os.getpid())
+    # A job ends at once when its fork server is killed.
+    next_jobs[0].wait(timeout=2)
+    assert next_jobs[0].status == "running"
+    os.kill(next_pid, signal.SIGKILL)
+    next_jobs[0].wait(timeout=_WAIT_SECONDS)
 
 
 def test_a_cancel_returns_when_the_fork_server_hangs(
