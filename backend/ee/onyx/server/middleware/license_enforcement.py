@@ -41,10 +41,10 @@ For self-hosted deployments:
 import logging
 import time
 
+from anyio import CapacityLimiter, to_thread
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
-from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ee.onyx.configs.license_enforcement_config import (
@@ -78,6 +78,36 @@ def _refresh_from_db(tenant_id: str) -> LicenseMetadata | None:
         return refresh_license_cache(db_session, tenant_id)
 
 
+# The check runs for almost every request, so it has its own threads: open streams
+# can hold the whole default pool, and a slow database must not take that pool.
+LICENSE_CHECK_LIMITER = CapacityLimiter(10)
+
+
+def _load_license_metadata(
+    tenant_id: str, logger: logging.LoggerAdapter
+) -> LicenseMetadata | None:
+    """Blocking cache, database and broker I/O with no socket timeout."""
+    metadata = get_cached_license_metadata(tenant_id)
+
+    # If no cached metadata, check database (cache may have been cleared)
+    if not metadata:
+        logger.debug("[license_enforcement] No cached license, checking database...")
+        try:
+            metadata = _refresh_from_db(tenant_id)
+            if metadata:
+                logger.info("[license_enforcement] Loaded license from database")
+        except SQLAlchemyError as db_error:
+            logger.warning(
+                "[license_enforcement] Failed to check database for license: %s",
+                db_error,
+            )
+
+    if metadata:
+        # Runs before any gating decision so a gated instance heals.
+        maybe_schedule_license_reclaim(metadata.expires_at, tenant_id)
+    return metadata
+
+
 def _should_recheck_gated() -> bool:
     global _last_gated_recheck
     now = time.monotonic()
@@ -109,34 +139,14 @@ def license_enforcement_middleware(
         tenant_id = get_current_tenant_id()
 
         try:
-            metadata = get_cached_license_metadata(tenant_id)
-
-            # If no cached metadata, check database (cache may have been cleared)
-            if not metadata:
-                logger.debug(
-                    "[license_enforcement] No cached license, checking database..."
-                )
-                try:
-                    with get_session_with_current_tenant() as db_session:
-                        metadata = refresh_license_cache(db_session, tenant_id)
-                        if metadata:
-                            logger.info(
-                                "[license_enforcement] Loaded license from database"
-                            )
-                except SQLAlchemyError as db_error:
-                    logger.warning(
-                        "[license_enforcement] Failed to check database for license: %s",
-                        db_error,
-                    )
+            metadata = await to_thread.run_sync(
+                _load_license_metadata,
+                tenant_id,
+                logger,
+                limiter=LICENSE_CHECK_LIMITER,
+            )
 
             if metadata:
-                # Runs before any gating decision so a gated instance heals.
-                # Off the event loop: it does Redis and broker I/O with no
-                # socket timeout, and this middleware is async.
-                await run_in_threadpool(
-                    maybe_schedule_license_reclaim, metadata.expires_at, tenant_id
-                )
-
                 if (
                     metadata.status == ApplicationStatus.GATED_ACCESS
                     and _should_recheck_gated()
@@ -144,7 +154,9 @@ def license_enforcement_middleware(
                     # Re-read the row before gating: a renewal whose cache
                     # write failed must not stay gated for the entry's TTL.
                     try:
-                        refreshed = await run_in_threadpool(_refresh_from_db, tenant_id)
+                        refreshed = await to_thread.run_sync(
+                            _refresh_from_db, tenant_id, limiter=LICENSE_CHECK_LIMITER
+                        )
                         if refreshed:
                             metadata = refreshed
                     except Exception as e:

@@ -1,20 +1,42 @@
 """Tests for license enforcement middleware."""
 
-from collections.abc import AsyncIterator
+import asyncio
+import threading
+from collections.abc import AsyncIterator, Callable, Generator
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
 import pytest_asyncio
+from anyio import CapacityLimiter, to_thread
 from starlette.responses import Response
 
 from ee.onyx.configs.license_enforcement_config import (
     LICENSE_ENFORCEMENT_ALLOWED_PREFIXES,
 )
-from ee.onyx.server.middleware.license_enforcement import _is_path_allowed
+from ee.onyx.server.middleware.license_enforcement import (
+    LICENSE_CHECK_LIMITER,
+    _is_path_allowed,
+)
 from onyx.server.middleware import api_prefix
 from onyx.server.settings.models import ApplicationStatus
+
+_MIDDLEWARE = "ee.onyx.server.middleware.license_enforcement"
+
+
+@contextmanager
+def _no_free_threads(limiter: CapacityLimiter) -> Generator[None, None, None]:
+    borrowers = [object() for _ in range(int(limiter.available_tokens))]
+    for borrower in borrowers:
+        limiter.acquire_on_behalf_of_nowait(borrower)
+    try:
+        yield
+    finally:
+        for borrower in borrowers:
+            limiter.release_on_behalf_of(borrower)
+
 
 # Paths that should be blocked (core functionality requiring license)
 BLOCKED_PATHS = [
@@ -215,3 +237,53 @@ class TestLicenseEnforcementMiddleware:
 
         response = await client.get(path)
         assert response.status_code == 402
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("licensed", [True, False])
+    async def test_the_check_runs_on_its_own_threads(
+        self, licensed: bool, client: httpx.AsyncClient
+    ) -> None:
+        """The check must not block the event loop, and must not wait for the
+        default thread pool, which open streams can use up."""
+        metadata = MagicMock(status=ApplicationStatus.ACTIVE, used_seats=1, seats=5)
+        threads: dict[str, int] = {}
+
+        def record(name: str, result: MagicMock | None) -> Callable[..., object]:
+            def call(*_: object) -> MagicMock | None:
+                threads[name] = threading.get_ident()
+                return result
+
+            return call
+
+        with (
+            patch(
+                f"{_MIDDLEWARE}.get_cached_license_metadata",
+                record("cache", metadata if licensed else None),
+            ),
+            patch(f"{_MIDDLEWARE}._refresh_from_db", record("database", None)),
+            patch(
+                f"{_MIDDLEWARE}.maybe_schedule_license_reclaim", record("reclaim", None)
+            ),
+            _no_free_threads(to_thread.current_default_thread_limiter()),
+        ):
+            async with asyncio.timeout(10):
+                response = await client.get("/persona")
+
+        assert response.status_code == 200
+        assert set(threads) == {"cache", "reclaim" if licensed else "database"}
+        # One hop to one worker thread.
+        assert len(set(threads.values())) == 1
+        assert threading.get_ident() not in threads.values()
+
+    @pytest.mark.asyncio
+    async def test_an_allowed_path_needs_no_thread(
+        self, client: httpx.AsyncClient
+    ) -> None:
+        with (
+            _no_free_threads(to_thread.current_default_thread_limiter()),
+            _no_free_threads(LICENSE_CHECK_LIMITER),
+        ):
+            async with asyncio.timeout(10):
+                response = await client.get("/health")
+
+        assert response.status_code == 200
