@@ -392,7 +392,7 @@ class TestExportEndpoint:
         assert body["users"][0]["email"] == "alice@example.com"
         assert all(r["model"] == "model-b" for r in body["users"][0]["records"])
 
-    def test_email_filter_returns_one_user(self, db_session: Session) -> None:
+    def test_user_filter_returns_one_user(self, db_session: Session) -> None:
         _seed_two_users(db_session)
         _seed_deleted_user_usage(db_session)
         client = TestClient(_make_app(db_session, _ADMIN))
@@ -400,11 +400,17 @@ class TestExportEndpoint:
         everyone = client.get("/admin/usage/export", params=params).json()["users"]
         assert len(everyone) == 3
 
-        for user in everyone:
+        summary = client.get("/admin/usage/summary", params=params).json()["users"]
+        assert [user["email"] for user in summary] == [
+            user["email"] for user in everyone
+        ]
+        assert [user["user_id"] is None for user in summary] == [True, False, False]
+        for user, exported in zip(summary, everyone, strict=True):
             body = client.get(
-                "/admin/usage/export", params={**params, "email": user["email"]}
+                "/admin/usage/export",
+                params={**params, "user_id": user["user_id"] or "deleted"},
             ).json()
-            assert body["users"] == [user]
+            assert body["users"] == [exported]
 
     def test_date_range_end_excludes_later_window(self, db_session: Session) -> None:
         alice, _ = _seed_two_users(db_session)

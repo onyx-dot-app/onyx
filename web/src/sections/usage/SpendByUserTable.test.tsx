@@ -8,6 +8,7 @@ test("opens a user from the keyboard", () => {
     <SpendByUserTable
       users={[
         {
+          user_id: "a1",
           email: "ada@example.com",
           totals: {
             input_tokens: 1_000,

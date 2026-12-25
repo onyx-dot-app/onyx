@@ -17,11 +17,12 @@ import { PageLoader } from "@opal/loaders";
 import type { IconFunctionComponent } from "@opal/types";
 import { formatCalendarDay } from "@/lib/dateUtils";
 import { getModelIcon } from "@/lib/languageModels/utils";
-import { useUserUsageRecords } from "@/lib/usage/userUsage";
+import { useUserUsageDetail } from "@/lib/usage/userUsage";
 import { formatCost, formatTokens } from "@/lib/utils";
 
 const MAX_DAILY_COLUMNS = 62;
 const UNLABELED_FLOW = "other";
+const NO_RECORDS: UsageExportRecord[] = [];
 
 interface BreakdownSlice {
   label: string;
@@ -281,11 +282,8 @@ export default function UserUsageDetailModal({
 }: UserUsageDetailModalProps) {
   const t = useTranslations("admin.usage");
   const tPanel = useTranslations("admin.perUserUsage");
-  const { records, isLoading, error } = useUserUsageRecords(
-    user.email,
-    start,
-    end
-  );
+  const { detail, isLoading, error } = useUserUsageDetail(user, start, end);
+  const records = detail?.records ?? NO_RECORDS;
   const byModel = useMemo(
     () => sliceBy(records, (record) => record.model),
     [records]
@@ -300,7 +298,8 @@ export default function UserUsageDetailModal({
   );
   const days = useMemo(() => dailySpend(records), [records]);
 
-  const totals = user.totals;
+  // The records can be newer than the summary, so the totals come with them.
+  const totals = detail?.totals ?? user.totals;
 
   return (
     <Modal open onOpenChange={onOpenChange}>

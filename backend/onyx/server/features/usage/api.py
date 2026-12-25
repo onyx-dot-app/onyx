@@ -50,6 +50,7 @@ from onyx.db.token_limit import (
 )
 from onyx.db.user_usage import (
     COST_MICROS_PER_CENT,
+    DeletedUsers,
     cost_budget_limits,
     cost_micros,
     get_group_cost_cents_buckets_since,
@@ -424,7 +425,7 @@ def export_usage(
     start: date | None = None,
     end: date | None = None,
     model: str | None = None,
-    email: str | None = None,
+    user_id: UUID | DeletedUsers | None = None,
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> UsageExportResponse:
@@ -434,7 +435,7 @@ def export_usage(
 
     # TODO(evan-onyx): this might need to be done in a background task
     rows = get_usage_export(
-        db_session, start=start_dt, end=end_dt, model=model, email=email
+        db_session, start=start_dt, end=end_dt, model=model, user_id=user_id
     )
 
     records_by_email: dict[str, list[UsageExportRecord]] = defaultdict(list)
@@ -470,18 +471,27 @@ def get_usage_summary_by_user(
     start_date, end_date = _date_range_or_default(start, end)
     start_dt, end_dt = _date_range_to_utc_bounds(start_date, end_date)
 
-    records_by_email: dict[str, list[UsageSummaryRecord]] = defaultdict(list)
+    records_by_user: dict[tuple[UUID | None, str], list[UsageSummaryRecord]] = (
+        defaultdict(list)
+    )
     for row in get_usage_summary(db_session, start=start_dt, end=end_dt):
-        records_by_email[row.email].append(
-            UsageSummaryRecord.model_validate(row.model_dump(exclude={"email"}))
+        records_by_user[row.user_id, row.email].append(
+            UsageSummaryRecord.model_validate(
+                row.model_dump(exclude={"user_id", "email"})
+            )
         )
 
     return UsageSummaryResponse(
         start=start_date.isoformat(),
         end=end_date.isoformat(),
         users=[
-            UsageSummaryUser(email=email, totals=_sum_usage(records), records=records)
-            for email, records in records_by_email.items()
+            UsageSummaryUser(
+                user_id=user_id,
+                email=email,
+                totals=_sum_usage(records),
+                records=records,
+            )
+            for (user_id, email), records in records_by_user.items()
         ],
     )
 

@@ -3,6 +3,7 @@
 import type {
   UsageExportResponse,
   UsageSummaryResponse,
+  UsageSummaryUser,
 } from "@onyx-ai/shared/api";
 import useSWR from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
@@ -24,13 +25,26 @@ export function useUsageSummary(range?: { from: Date; to: Date } | undefined) {
   return { usage: data, isLoading, error };
 }
 
-/** One user's daily records. `start` and `end` are inclusive API dates. */
-export function useUserUsageRecords(email: string, start: string, end: string) {
+/** One user's daily usage. `start` and `end` are inclusive API dates. */
+export function useUserUsageDetail(
+  user: UsageSummaryUser,
+  start: string,
+  end: string
+) {
   const { data, error, isLoading } = useSWR<UsageExportResponse, Error>(
-    buildApiPath(SWR_KEYS.adminUsageExport, { start, end, email }),
+    buildApiPath(SWR_KEYS.adminUsageExport, {
+      start,
+      end,
+      user_id: user.user_id ?? "deleted",
+    }),
     errorHandlingFetcher,
     { revalidateOnFocus: false }
   );
 
-  return { records: data?.users[0]?.records ?? [], isLoading, error };
+  return {
+    // An older API server ignores `user_id` and returns every user.
+    detail: data?.users.find((exported) => exported.email === user.email),
+    isLoading,
+    error,
+  };
 }

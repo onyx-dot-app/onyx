@@ -6,7 +6,8 @@ model, flow, provider, incognito), not an append-only per-call ledger."""
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Sequence
 from datetime import datetime, timedelta
-from typing import Any, cast
+from typing import Any, Literal, cast
+from uuid import UUID
 
 from pydantic import BaseModel
 from sqlalchemy import delete, func, insert, literal, select, text
@@ -42,6 +43,7 @@ def cost_micros(cost_cents: float) -> int:
 
 # Not email-shaped on purpose: it can never collide with a real address.
 DELETED_USER_EXPORT_EMAIL = "(deleted user)"
+DeletedUsers = Literal["deleted"]
 # Deleted users/API keys leave user_id NULL but keep their spend. An inner
 # join would hide that spend while the tenant-wide totals still count it, so
 # the export would silently stop reconciling with them.
@@ -209,6 +211,8 @@ class UsageExportRow(BaseModel):
 
 
 class UsageSummaryRow(BaseModel):
+    # None: the usage of all deleted users and API keys.
+    user_id: UUID | None
     email: str
     model: str
     flow: str
@@ -306,7 +310,7 @@ def _get_usage_export_query(
     start: datetime,
     end: datetime,
     model: str | None = None,
-    email: str | None = None,
+    user_id: UUID | DeletedUsers | None = None,
 ) -> Any:
     utc_day = func.date(func.timezone("UTC", UserUsage.window_start))
     query = (
@@ -348,8 +352,12 @@ def _get_usage_export_query(
     )
     if model is not None:
         query = query.where(UserUsage.model == model)
-    if email is not None:
-        query = query.where(_EXPORT_EMAIL == email)
+    if user_id is not None:
+        query = query.where(
+            UserUsage.user_id.is_(None)
+            if user_id == "deleted"
+            else UserUsage.user_id == user_id
+        )
 
     return query
 
@@ -359,10 +367,10 @@ def iter_usage_export(
     start: datetime,
     end: datetime,
     model: str | None = None,
-    email: str | None = None,
+    user_id: UUID | DeletedUsers | None = None,
 ) -> Iterator[UsageExportRow]:
     result = db_session.execute(
-        _get_usage_export_query(start, end, model, email).execution_options(
+        _get_usage_export_query(start, end, model, user_id).execution_options(
             stream_results=True
         )
     ).yield_per(1000)
@@ -399,9 +407,9 @@ def get_usage_export(
     start: datetime,
     end: datetime,
     model: str | None = None,
-    email: str | None = None,
+    user_id: UUID | DeletedUsers | None = None,
 ) -> list[UsageExportRow]:
-    return list(iter_usage_export(db_session, start, end, model, email))
+    return list(iter_usage_export(db_session, start, end, model, user_id))
 
 
 def get_usage_summary(
@@ -410,6 +418,7 @@ def get_usage_summary(
     """One row per user, model and flow for the whole range, in email order."""
     rows = db_session.execute(
         select(
+            UserUsage.user_id,
             _EXPORT_EMAIL,
             UserUsage.model,
             UserUsage.flow,
@@ -425,11 +434,12 @@ def get_usage_summary(
             UserUsage.window_start >= start,
             UserUsage.window_start < end,
         )
-        .group_by(_EXPORT_EMAIL, UserUsage.model, UserUsage.flow)
+        .group_by(UserUsage.user_id, _EXPORT_EMAIL, UserUsage.model, UserUsage.flow)
         .order_by(_EXPORT_EMAIL, UserUsage.model, UserUsage.flow)
     ).all()
     return [
         UsageSummaryRow(
+            user_id=user_id,
             email=email,
             model=model,
             flow=flow,
@@ -440,6 +450,7 @@ def get_usage_summary(
             cost_cents=float(cost_cents),
         )
         for (
+            user_id,
             email,
             model,
             flow,
