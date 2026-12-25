@@ -72,14 +72,18 @@ def get_persona_access_level(
     return PersonaAccessLevel.VIEWER if has_viewer_access else None
 
 
-def derive_persona_sharing_status(persona: Persona) -> PersonaSharingStatus:
-    """PUBLIC > SHARED > PRIVATE; group ownership alone counts as SHARED."""
+def persona_sharing_status(persona: Persona, has_shares: bool) -> PersonaSharingStatus:
+    """PUBLIC > SHARED > PRIVATE; group ownership alone counts as SHARED.
+    ``has_shares``: a user or a group has a share of the persona."""
     if persona.is_public:
         return PersonaSharingStatus.PUBLIC
-    if (
-        persona.user_shares
-        or persona.group_shares
-        or persona.owner_group_id is not None
-    ):
+    if has_shares or persona.owner_group_id is not None:
         return PersonaSharingStatus.SHARED
     return PersonaSharingStatus.PRIVATE
+
+
+def derive_persona_sharing_status(persona: Persona) -> PersonaSharingStatus:
+    """The status from the persona's loaded share relations."""
+    return persona_sharing_status(
+        persona, has_shares=bool(persona.user_shares or persona.group_shares)
+    )
