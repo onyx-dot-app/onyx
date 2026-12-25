@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { relative, resolve, sep } from "node:path";
@@ -13,10 +15,10 @@ import {
   SyntaxKind,
 } from "typescript/unstable/ast";
 import type { Node } from "typescript/unstable/ast";
-import { API, DiagnosticCategory, TypeFlags } from "typescript/unstable/async";
-import type { Checker, Diagnostic, Program } from "typescript/unstable/async";
+import { API, TypeFlags } from "typescript/unstable/async";
+import type { Checker, Program } from "typescript/unstable/async";
 
-// Type-checks web/ with TypeScript 7 and, from the same program, measures type
+// Type-checks web/ with TypeScript 7. With --output, it also measures type
 // coverage: the share of identifiers whose type is not `any`, with each type
 // cast and non-null assertion counted as one more uncovered item.
 // `ods type-coverage typescript` groups the per-file counts into directories
@@ -44,81 +46,42 @@ const configFile = resolve(root, "tsconfig.types.json");
 const UNMEASURED =
   /^(node_modules|\.next|lib)\/|(^|\/)(tests|__tests__)\/|\.(test|spec)\.[cm]?[jt]sx?$/;
 
-const api = new API({ cwd: root });
-try {
-  const snapshot = await api.updateSnapshot({ openProjects: [configFile] });
-  const project = snapshot.getProject(configFile);
-  if (project === undefined) {
-    throw new Error(`${configFile} did not load`);
-  }
+// `tsc` checks with several threads and reuses its .tsbuildinfo file. The API
+// has neither, so it runs only when the caller asks for the coverage.
+const [typed, files] = await Promise.all([
+  typeCheck(),
+  values.output === undefined ? undefined : measureCoverage(),
+]);
+if (!typed) {
+  process.exitCode = 1;
+} else if (values.output !== undefined) {
+  writeFileSync(values.output, `${JSON.stringify({ files }, null, 2)}\n`);
+} else {
+  console.log("No type errors.");
+}
 
-  const [errors, files] = await Promise.all([
-    collectErrors(project.program),
-    measure(project.program, project.checker),
-  ]);
+async function typeCheck(): Promise<boolean> {
+  const tsc = spawn(
+    resolve(root, "node_modules/.bin/tsc"),
+    ["--project", configFile, "--pretty", "false"],
+    { cwd: root, stdio: "inherit" }
+  );
+  const [code] = await once(tsc, "exit");
+  return code === 0;
+}
 
-  if (errors.length > 0) {
-    for (const error of errors) {
-      console.error(await format(project.program, error));
+async function measureCoverage(): Promise<FileCount[]> {
+  const api = new API({ cwd: root });
+  try {
+    const snapshot = await api.updateSnapshot({ openProjects: [configFile] });
+    const project = snapshot.getProject(configFile);
+    if (project === undefined) {
+      throw new Error(`${configFile} did not load`);
     }
-    const noun = errors.length === 1 ? "error" : "errors";
-    console.error(`\nFound ${errors.length} type ${noun}.`);
-    process.exitCode = 1;
-  } else if (values.output !== undefined) {
-    writeFileSync(values.output, `${JSON.stringify({ files }, null, 2)}\n`);
-  } else {
-    const correct = files.reduce((sum, f) => sum + f.correct, 0);
-    const total = files.reduce((sum, f) => sum + f.total, 0);
-    const percent = total === 0 ? 100 : (correct / total) * 100;
-    console.log(
-      `No type errors. Type coverage: ${percent.toFixed(2)}% (${correct} of ${total} identifiers) across ${files.length} files`
-    );
+    return await measure(project.program, project.checker);
+  } finally {
+    await api.close();
   }
-} finally {
-  await api.close();
-}
-
-async function collectErrors(program: Program): Promise<Diagnostic[]> {
-  const groups = await Promise.all([
-    program.getConfigFileParsingDiagnostics(),
-    program.getProgramDiagnostics(),
-    program.getSyntacticDiagnostics(),
-    program.getGlobalDiagnostics(),
-    program.getSemanticDiagnostics(),
-  ]);
-  const unique = new Map<string, Diagnostic>();
-  for (const diagnostic of groups.flat()) {
-    if (diagnostic.category !== DiagnosticCategory.Error) continue;
-    const key = `${diagnostic.fileName}:${diagnostic.pos}:${diagnostic.code}:${diagnostic.text}`;
-    unique.set(key, diagnostic);
-  }
-  return [...unique.values()];
-}
-
-async function format(
-  program: Program,
-  diagnostic: Diagnostic
-): Promise<string> {
-  const message = `error TS${diagnostic.code}: ${flatten(diagnostic, 1)}`;
-  if (diagnostic.fileName === undefined) {
-    return message;
-  }
-  const file = relative(root, diagnostic.fileName);
-  const sourceFile = await program.getSourceFile(diagnostic.fileName);
-  if (sourceFile === undefined) {
-    return `${file}: ${message}`;
-  }
-  const { line, character } = sourceFile.getLineAndCharacterOfPosition(
-    diagnostic.pos
-  );
-  return `${file}(${line + 1},${character + 1}): ${message}`;
-}
-
-function flatten(diagnostic: Diagnostic, depth: number): string {
-  const chain = (diagnostic.messageChain ?? []).map(
-    (next) => `\n${"  ".repeat(depth)}${flatten(next, depth + 1)}`
-  );
-  return [diagnostic.text, ...chain].join("");
 }
 
 async function measure(
