@@ -1,3 +1,6 @@
+from collections.abc import Sequence
+from datetime import datetime
+
 from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import DISABLE_INDEX_UPDATE_ON_SWAP
@@ -13,10 +16,7 @@ from onyx.db.enums import (
     IndexingStatus,
     IndexModelStatus,
 )
-from onyx.db.index_attempt import (
-    get_last_attempt_for_cc_pair,
-    get_recent_attempts_for_cc_pair,
-)
+from onyx.db.index_attempt import get_recent_attempts_for_cc_pair
 from onyx.db.models import (
     Connector,
     ConnectorCredentialPair,
@@ -75,18 +75,29 @@ def repeated_error_alert(
     )
 
 
-def _failed_streak(
-    cc_pair: ConnectorCredentialPair, search_settings_id: int, db_session: Session
-) -> list[IndexAttempt]:
-    """The pair's latest attempts under the search settings when enough of them
-    in a row failed to flag it, else none."""
-    failures_needed = failures_before_repeated_error_state(cc_pair.connector)
-    most_recent_index_attempts = get_recent_attempts_for_cc_pair(
+def _recent_attempts(
+    cc_pair: ConnectorCredentialPair,
+    search_settings_id: int,
+    db_session: Session,
+    loaded: Sequence[IndexAttempt] | None,
+) -> Sequence[IndexAttempt]:
+    if loaded is not None:
+        return loaded
+    return get_recent_attempts_for_cc_pair(
         cc_pair_id=cc_pair.id,
         search_settings_id=search_settings_id,
-        limit=failures_needed,
+        limit=NUM_REPEAT_ERRORS_BEFORE_REPEATED_ERROR_STATE,
         db_session=db_session,
     )
+
+
+def _failed_streak(
+    connector: Connector, recent_attempts: Sequence[IndexAttempt]
+) -> Sequence[IndexAttempt]:
+    """The latest of the attempts when enough of them in a row failed to flag
+    the pair, else none."""
+    failures_needed = failures_before_repeated_error_state(connector)
+    most_recent_index_attempts = recent_attempts[:failures_needed]
     if len(most_recent_index_attempts) < failures_needed or any(
         attempt.status != IndexingStatus.FAILED
         for attempt in most_recent_index_attempts
@@ -96,11 +107,18 @@ def _failed_streak(
 
 
 def is_in_repeated_error_state(
-    cc_pair: ConnectorCredentialPair, search_settings_id: int, db_session: Session
+    cc_pair: ConnectorCredentialPair,
+    search_settings_id: int,
+    db_session: Session,
+    recent_attempts: Sequence[IndexAttempt] | None = None,
 ) -> bool:
     """Whether the beat flags the pair: its failed streak holds no failure an
-    admin resolved, so resolving the latest one keeps the flag down."""
-    streak = _failed_streak(cc_pair, search_settings_id, db_session)
+    admin resolved, so resolving the latest one keeps the flag down. A caller
+    that checks many pairs passes the attempts it loaded in bulk."""
+    streak = _failed_streak(
+        cc_pair.connector,
+        _recent_attempts(cc_pair, search_settings_id, db_session, recent_attempts),
+    )
     if not streak:
         return False
     resolved = get_resolution_times(
@@ -132,6 +150,7 @@ def _event_pair_is_due(
     cc_pair: ConnectorCredentialPair,
     last_index_attempt: IndexAttempt,
     db_session: Session,
+    now: datetime | None,
 ) -> bool:
     """An event pair runs when its inbox has work, not on a poll interval.
     After a failed attempt it waits a fixed backoff before the next run."""
@@ -139,7 +158,9 @@ def _event_pair_is_due(
         return False
     if last_index_attempt.status != IndexingStatus.FAILED:
         return True
-    since_last = get_db_current_time(db_session) - last_index_attempt.time_updated
+    since_last = (
+        now or get_db_current_time(db_session)
+    ) - last_index_attempt.time_updated
     return since_last.total_seconds() >= EVENT_PAIR_RETRY_AFTER_FAILURES_SECONDS
 
 
@@ -148,6 +169,8 @@ def should_index(
     search_settings_instance: SearchSettings,
     secondary_index_building: bool,
     db_session: Session,
+    recent_attempts: Sequence[IndexAttempt] | None = None,
+    now: datetime | None = None,
 ) -> bool:
     """Checks various global settings and past indexing attempts to determine if
     we should try to start indexing the cc pair / search setting combination.
@@ -155,18 +178,18 @@ def should_index(
     Note that tactical checks such as preventing overlap with a currently running task
     are not handled here.
 
+    A caller that checks many pairs passes the attempts and the database time
+    that it loaded in bulk.
+
     Return True if we should try to index, False if not.
     """
     connector = cc_pair.connector
-    last_index_attempt = get_last_attempt_for_cc_pair(
-        cc_pair_id=cc_pair.id,
-        search_settings_id=search_settings_instance.id,
-        db_session=db_session,
+    recent_attempts = _recent_attempts(
+        cc_pair, search_settings_instance.id, db_session, recent_attempts
     )
+    last_index_attempt = recent_attempts[0] if recent_attempts else None
     # Retries back off on the raw failed streak, so a resolve does not speed them up.
-    all_recent_errored = bool(
-        _failed_streak(cc_pair, search_settings_instance.id, db_session)
-    )
+    all_recent_errored = bool(_failed_streak(connector, recent_attempts))
 
     # don't kick off indexing for `NOT_APPLICABLE` sources
     if connector.source == DocumentSource.NOT_APPLICABLE:
@@ -237,7 +260,7 @@ def should_index(
         return True
 
     if connector.input_type == InputType.EVENT:
-        return _event_pair_is_due(cc_pair, last_index_attempt, db_session)
+        return _event_pair_is_due(cc_pair, last_index_attempt, db_session, now)
 
     if connector.refresh_freq is None:
         return False
@@ -251,7 +274,7 @@ def should_index(
     ):
         return True
 
-    current_db_time = get_db_current_time(db_session)
+    current_db_time = now or get_db_current_time(db_session)
     time_since_index = current_db_time - last_index_attempt.time_updated
     if time_since_index.total_seconds() < connector.refresh_freq:
         return False

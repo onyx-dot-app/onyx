@@ -21,7 +21,6 @@ from onyx.db.index_attempt import (
     count_unique_cc_pairs_with_successful_index_attempts,
     get_index_attempts_for_cc_pair,
     get_last_attempt,
-    get_last_attempt_for_cc_pair,
     get_latest_index_attempt_for_cc_pair_id,
     get_latest_index_attempts,
     get_latest_index_attempts_by_status,
@@ -120,10 +119,11 @@ def test_get_last_attempt_skips_targeted_reindex(
         targeted_reindex_job_id=job.id,
     )
 
-    result = get_last_attempt_for_cc_pair(cc_pair.id, settings.id, db_session)
+    result = get_recent_attempts_for_cc_pair(
+        cc_pair.id, settings.id, limit=1, db_session=db_session
+    )
 
-    assert result is not None
-    assert result.id == full_run.id
+    assert [attempt.id for attempt in result] == [full_run.id]
 
 
 def test_get_latest_successful_skips_targeted_reindex(

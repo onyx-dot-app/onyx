@@ -1,5 +1,6 @@
 import hashlib
 import struct
+from collections import defaultdict
 from collections.abc import Collection, Sequence
 from datetime import datetime, timedelta, timezone
 from typing import NamedTuple, TypeVarTuple
@@ -15,9 +16,10 @@ from sqlalchemy import (
     func,
     or_,
     select,
+    true,
     update,
 )
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, aliased, joinedload, load_only
 
 from onyx.connectors.config_hash import compute_connector_config_hash
 from onyx.connectors.models import ConnectorFailure
@@ -55,22 +57,6 @@ logger = setup_logger()
 MAX_INDEX_ATTEMPT_ERROR_MESSAGE_CHARS = 10_000
 
 _DOCUMENT_ERROR_LOCK_NAMESPACE = "index_attempt_error"
-
-
-def get_last_attempt_for_cc_pair(
-    cc_pair_id: int,
-    search_settings_id: int,
-    db_session: Session,
-    ignore_targeted_reindex: bool = True,
-) -> IndexAttempt | None:
-    query = db_session.query(IndexAttempt).filter(
-        IndexAttempt.connector_credential_pair_id == cc_pair_id,
-        IndexAttempt.search_settings_id == search_settings_id,
-    )
-    if ignore_targeted_reindex:
-        query = query.filter(IndexAttempt.targeted_reindex_job_id.is_(None))
-    query = query.filter(IndexAttempt.is_backfill.is_(False))
-    return query.order_by(IndexAttempt.time_created.desc()).first()
 
 
 def get_recent_completed_attempts_for_cc_pair(
@@ -118,6 +104,47 @@ def get_recent_attempts_for_cc_pair(
     if ignore_backfill:
         query = query.filter(IndexAttempt.is_backfill.is_(False))
     return query.order_by(IndexAttempt.time_created.desc()).limit(limit).all()
+
+
+def get_recent_attempts_by_cc_pair(
+    db_session: Session,
+    cc_pair_ids: Collection[int],
+    search_settings_id: int,
+    limit: int,
+) -> dict[int, list[IndexAttempt]]:
+    """``get_recent_attempts_for_cc_pair`` for many pairs in one statement. Loads
+    only the columns that scheduling reads. A pair with no attempt has no key."""
+    recent = (
+        select(IndexAttempt)
+        .where(
+            IndexAttempt.connector_credential_pair_id == ConnectorCredentialPair.id,
+            IndexAttempt.search_settings_id == search_settings_id,
+            IndexAttempt.targeted_reindex_job_id.is_(None),
+            IndexAttempt.is_backfill.is_(False),
+        )
+        .order_by(IndexAttempt.time_created.desc())
+        .limit(limit)
+        .correlate(ConnectorCredentialPair)
+        .lateral()
+    )
+    attempt = aliased(IndexAttempt, recent)
+    attempts_by_cc_pair: dict[int, list[IndexAttempt]] = defaultdict(list)
+    for row in db_session.scalars(
+        select(attempt)
+        .select_from(ConnectorCredentialPair)
+        .join(recent, true())
+        .where(ConnectorCredentialPair.id.in_(cc_pair_ids))
+        .order_by(attempt.time_created.desc())
+        .options(
+            load_only(
+                attempt.connector_credential_pair_id,
+                attempt.status,
+                attempt.time_updated,
+            )
+        )
+    ):
+        attempts_by_cc_pair[row.connector_credential_pair_id].append(row)
+    return dict(attempts_by_cc_pair)
 
 
 def get_index_attempt(
@@ -1812,6 +1839,23 @@ def has_active_index_attempt(
                 )
             )
         ).scalar()
+    )
+
+
+def get_cc_pair_ids_with_active_index_attempt(
+    db_session: Session, cc_pair_ids: Collection[int], search_settings_id: int
+) -> set[int]:
+    """``has_active_index_attempt`` for many pairs in one statement."""
+    return set(
+        db_session.scalars(
+            select(IndexAttempt.connector_credential_pair_id).where(
+                IndexAttempt.connector_credential_pair_id.in_(cc_pair_ids),
+                IndexAttempt.search_settings_id == search_settings_id,
+                IndexAttempt.status.in_(
+                    [IndexingStatus.NOT_STARTED, IndexingStatus.IN_PROGRESS]
+                ),
+            )
+        )
     )
 
 
