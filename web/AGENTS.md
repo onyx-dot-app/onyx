@@ -66,7 +66,7 @@ files that broke a rule when it landed. Remove a file once it is clean. Never ad
 - Run the Jest tests that your change reaches: `cd web && bunx jest --findRelatedTests <files>`.
   CI runs the full suite. This does not find the tests that a change to `jest.config.js` or
   `tests/setup/` reaches, so run the full suite after one.
-- When tests outside your change time out, compare `uptime` with `nproc`. If the load is higher
+- When tests outside your change time out, compare `uptime` with `getconf _NPROCESSORS_ONLN`. If the load is higher
   than the CPU count, wait for it to drop. Do not run the full suite again under that load.
 - Craft keeps one test file per source file.
 - Run a Playwright spec with `cd web && bun run playwright <TEST_NAME>`, not `bunx` or `npx`.
