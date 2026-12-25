@@ -69,7 +69,7 @@ from onyx.server.features.sandbox.firecracker.purge import (
 from onyx.server.features.sandbox.snapshot_manager import (
     delete_sandbox_blobs_best_effort,
 )
-from onyx.server.models import UserGroupInfo
+from onyx.server.models import MinimalUserSnapshot, UserGroupInfo
 from onyx.utils.logger import setup_logger
 from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 
@@ -362,15 +362,12 @@ def get_all_users(
     include_external: bool = False,
     include_api_key_users: bool = True,
     with_permissions: bool = False,
-    grantable_by: User | None = None,
 ) -> Sequence[User]:
     """List all users. No pagination as of now, as the # of users
     is assumed to be relatively small (<< 1 million). ``with_permissions``
     loads each user's permissions with the row; without it, the rows skip them.
-    A caller that needs only emails uses ``get_all_user_emails``.
-
-    ``grantable_by``: only that scoped manager and the members of the groups
-    it manages."""
+    A caller that needs only emails uses ``get_all_user_emails``, and one that
+    shows users to other users uses ``list_minimal_user_snapshots``."""
     # Override the default joined-eager load of oauth_accounts: a selectin load
     # avoids multiplying user rows and fetching the (potentially large) OAuth
     # token columns, while still populating the collection for its readers.
@@ -386,15 +383,6 @@ def get_all_users(
             email_filter_string, include_external, include_api_key_users
         )
     )
-    if grantable_by is not None:
-        stmt = stmt.where(
-            or_(
-                User.id == grantable_by.id,  # ty: ignore[invalid-argument-type]
-                User.id.in_(  # ty: ignore[unresolved-attribute]
-                    managed_group_member_ids_subquery(grantable_by)
-                ),
-            )
-        )
     return db_session.scalars(stmt).unique().all()
 
 
@@ -408,6 +396,19 @@ class UserIdentityRow(BaseModel):
     profile_image_file_id: str | None
 
 
+def _select_user_identities() -> Select[
+    tuple[UUID, str, str | None, str | None, str | None]
+]:
+    columns = User.__table__.c
+    return select(
+        columns.id,
+        columns.email,
+        columns.personal_name,
+        columns.preferred_name,
+        columns.profile_image_file_id,
+    )
+
+
 def get_user_identities_by_email(
     db_session: Session, emails: Collection[str]
 ) -> dict[str, UserIdentityRow]:
@@ -415,15 +416,8 @@ def get_user_identities_by_email(
     loading users. An email with no user has no entry."""
     if not emails:
         return {}
-    columns = User.__table__.c
     rows = db_session.execute(
-        select(
-            columns.id,
-            columns.email,
-            columns.personal_name,
-            columns.preferred_name,
-            columns.profile_image_file_id,
-        ).where(columns.email.in_(emails))
+        _select_user_identities().where(User.__table__.c.email.in_(emails))
     ).all()
     return {
         row.email: UserIdentityRow(
@@ -451,6 +445,40 @@ def get_all_user_emails(
             )
         )
     )
+
+
+def list_minimal_user_snapshots(
+    db_session: Session,
+    include_api_key_users: bool = False,
+    grantable_by: User | None = None,
+) -> list[MinimalUserSnapshot]:
+    """The users that a user picker shows, without loading users: those that
+    ``get_all_users`` lists, less the bots.
+
+    ``grantable_by``: only that scoped manager and the members of the groups
+    it manages."""
+    user = User.__table__.c
+    stmt = _select_user_identities().where(
+        *_listed_user_filters(None, False, include_api_key_users),
+        user.account_type != AccountType.BOT,
+    )
+    if grantable_by is not None:
+        stmt = stmt.where(
+            or_(
+                user.id == grantable_by.id,
+                user.id.in_(managed_group_member_ids_subquery(grantable_by)),
+            )
+        )
+    return [
+        MinimalUserSnapshot(
+            id=row.id,
+            email=row.email,
+            personal_name=row.personal_name,
+            preferred_name=row.preferred_name,
+            profile_image_file_id=row.profile_image_file_id,
+        )
+        for row in db_session.execute(stmt)
+    ]
 
 
 def _get_accepted_user_where_clause(
