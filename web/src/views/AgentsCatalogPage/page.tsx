@@ -1,6 +1,13 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { useTranslations } from "next-intl";
 import { AgentViewer } from "@/lib/agents/components";
 import { useUser } from "@/providers/UserProvider";
@@ -24,15 +31,18 @@ export default function AgentsCatalogPage() {
   const { agents, isLoading, error } = useAgents({ includeExamples: true });
   const { user } = useUser();
   const [searchQuery, setSearchQuery] = useState("");
+  // The field takes each key at once; the list follows.
+  const listQuery = useDeferredValue(searchQuery);
   // One viewer for the listing, so the id lives here rather than in whichever
   // row happened to be clicked.
   const [viewedAgentId, setViewedAgentId] = useState<number | null>(null);
   const viewerOpenerRef = useRef<HTMLElement | null>(null);
-  function openViewer(agentId: number) {
+  // Stable, so a memoized row skips the page's renders.
+  const openViewer = useCallback((agentId: number) => {
     const opener = document.activeElement;
     viewerOpenerRef.current = opener instanceof HTMLElement ? opener : null;
     setViewedAgentId(agentId);
-  }
+  }, []);
   function closeViewer() {
     setViewedAgentId(null);
     const opener = viewerOpenerRef.current;
@@ -47,15 +57,25 @@ export default function AgentsCatalogPage() {
   );
 
   const { filtered, filterButton } = useAgentsFilters(nonBuiltinAgents);
-  const search = useSearchableGrid({
+  const grid = useSearchableGrid({
     query: searchQuery,
     setQuery: setSearchQuery,
     itemSelector: CUSTOMIZE_ITEM_SELECTOR,
   });
+  const search = {
+    ...grid,
+    onSearchKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
+      // Until the list follows the text, its first row can be one that the
+      // search is about to remove, and focus would go with it.
+      const entersList = event.key === "Enter" || event.key === "ArrowDown";
+      if (entersList && listQuery !== searchQuery) event.preventDefault();
+      else grid.onSearchKeyDown(event);
+    },
+  };
   const { gridRef } = search;
 
   const visible = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
+    const query = listQuery.trim().toLowerCase();
     return filtered
       .filter(
         (agent) =>
@@ -65,7 +85,7 @@ export default function AgentsCatalogPage() {
           )
       )
       .sort((a, b) => b.id - a.id);
-  }, [filtered, searchQuery]);
+  }, [filtered, listQuery]);
 
   function groupOf(agent: MinimalAgent): AgentGroup {
     if (agent.is_featured) return "featured";
@@ -94,7 +114,7 @@ export default function AgentsCatalogPage() {
             the pointer reaches it and ends keyboard mode. */}
         <Section ref={gridRef} gap={8} alignItems="stretch" height="auto">
           <SearchableListBody
-            query={searchQuery}
+            query={listQuery}
             hasMatches={visible.length > 0}
             item={t("navigation.empty.item")}
             emptyDescription={
@@ -116,7 +136,7 @@ export default function AgentsCatalogPage() {
                       agent={agent}
                       mine={checkUserOwnsAgent(user, agent)}
                       viewing={agent.id === viewedAgentId}
-                      onView={() => openViewer(agent.id)}
+                      onView={openViewer}
                     />
                   ))}
               </CustomizeGroup>
