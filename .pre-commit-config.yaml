@@ -624,10 +624,10 @@ repos:
 
       - id: oxlint
         name: oxlint
-        entry: bash -c 'cd web && bun run oxlint'
+        entry: web/tools/oxlint/lint-files.sh
         language: system
-        pass_filenames: false
-        types_or: [javascript, ts, tsx]
+        require_serial: true
+        files: ^web/(.*\.[cm]?[jt]sx?|\.oxlintrc\.json|package\.json|bun\.lock)$
 
       # Type checks with the native TypeScript compiler (~10x faster than classic
       # tsc). web/ is checked by the `typescript-check` hook above. web/lib/shared
