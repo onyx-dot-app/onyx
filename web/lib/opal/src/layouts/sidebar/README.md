@@ -164,6 +164,17 @@ that the action opens in place.
 | `disabled` | `boolean`              | —       | Dims the section header to indicate it is unavailable                                                                                                                                                                                                                                                                                         |
 | `children` | `ReactNode`            | —       |                                                                                                                                                                                                                                                                                                                                               |
 
+### `SidebarLayouts.Empty`
+
+The body of a section that has no rows: a transparent card with a dashed border, an icon and a
+message in `text-02`. Use it for each empty list in a sidebar, so they look the same.
+
+| Prop       | Type                | Default        | Description                                          |
+| ---------- | ------------------- | -------------- | ---------------------------------------------------- |
+| `icon`     | `IconFunctionComponent` | **(required)** | The icon of what the section lists                |
+| `message`  | `string \| RichStr` | **(required)** | How to add the first row, and what shows here then. It can wrap |
+| `children` | `ReactNode`         | —              | Optional control below the card, e.g. a retry button |
+
 ### `SidebarLayouts.Divider`
 
 Horizontal rule between groups in the sidebar. Takes no props. It has

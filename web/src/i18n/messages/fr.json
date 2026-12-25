@@ -16369,7 +16369,10 @@
         "label": "Panneau d'administration"
       },
       "agents": {
-        "title": "Agents"
+        "title": "Agents",
+        "empty": {
+          "text": "Épinglez votre premier agent. Vos agents épinglés s'afficheront ici."
+        }
       },
       "exploreAgents": {
         "label": "Explorer les agents"
@@ -16389,7 +16392,7 @@
       },
       "recents": {
         "empty": {
-          "text": "Essayez d'envoyer un message ! Votre historique de discussions apparaîtra ici."
+          "text": "Envoyez votre premier message. Vos discussions s'afficheront ici."
         },
         "title": "Récents"
       },
@@ -18114,7 +18117,7 @@
         "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "Automatisations",
-      "noTasks": "Aucune automatisation",
+      "noTasks": "Créez votre première automatisation. Vos automatisations s'afficheront ici.",
       "loadFailed": "Impossible de charger vos automatisations.",
       "retry": "Réessayer",
       "categories": {

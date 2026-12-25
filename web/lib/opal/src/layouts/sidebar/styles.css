@@ -476,6 +476,15 @@
   @apply flex min-w-0 px-0.5 py-1.5;
 }
 
+/* The card starts at the inline inset of a tab. */
+.opal-sidebar-empty {
+  @apply flex flex-col items-stretch gap-2 px-2 py-1;
+}
+
+.opal-sidebar-empty > button {
+  @apply self-start;
+}
+
 .opal-sidebar-section__tag {
   @apply ms-auto me-0.5;
 }

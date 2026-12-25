@@ -16369,7 +16369,10 @@
         "label": "Admin-Bereich"
       },
       "agents": {
-        "title": "Agenten"
+        "title": "Agenten",
+        "empty": {
+          "text": "Heften Sie Ihren ersten Agenten an. Ihre angehefteten Agenten werden hier angezeigt."
+        }
       },
       "exploreAgents": {
         "label": "Agenten erkunden"
@@ -16389,7 +16392,7 @@
       },
       "recents": {
         "empty": {
-          "text": "Senden Sie eine Nachricht! Ihr Chat-Verlauf erscheint hier."
+          "text": "Senden Sie Ihre erste Nachricht. Ihre Chats werden hier angezeigt."
         },
         "title": "Zuletzt verwendet"
       },
@@ -18114,7 +18117,7 @@
         "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "Automatisierungen",
-      "noTasks": "Keine Automatisierungen",
+      "noTasks": "Erstellen Sie Ihre erste Automatisierung. Ihre Automatisierungen werden hier angezeigt.",
       "loadFailed": "Deine Automatisierungen konnten nicht geladen werden.",
       "retry": "Erneut versuchen",
       "categories": {

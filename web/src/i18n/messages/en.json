@@ -16369,7 +16369,10 @@
         "label": "Admin Panel"
       },
       "agents": {
-        "title": "Agents"
+        "title": "Agents",
+        "empty": {
+          "text": "Pin your first agent. Your pinned agents will show here."
+        }
       },
       "exploreAgents": {
         "label": "Explore Agents"
@@ -16389,7 +16392,7 @@
       },
       "recents": {
         "empty": {
-          "text": "Try sending a message! Your chat history will appear here."
+          "text": "Send your first message. Your chats will show here."
         },
         "title": "Recents"
       },
@@ -18114,7 +18117,7 @@
         "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "Automations",
-      "noTasks": "No automations",
+      "noTasks": "Create your first automation. Your automations will show here.",
       "loadFailed": "Could not load your automations.",
       "retry": "Try again",
       "categories": {
