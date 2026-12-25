@@ -6,6 +6,7 @@ import pytest
 from redis.exceptions import RedisError
 from sqlalchemy.exc import SQLAlchemyError
 
+from ee.onyx.db.license import CachedLicense
 from onyx.server.settings.models import ApplicationStatus, Settings
 
 _ASSERT_FIELDS = {
@@ -103,10 +104,10 @@ class TestApplyLicenseStatusToSettings:
     )
     @patch("ee.onyx.server.settings.api.MULTI_TENANT", False)
     @patch("ee.onyx.server.settings.api.get_current_tenant_id")
-    @patch("ee.onyx.server.settings.api.get_cached_license_metadata")
+    @patch("ee.onyx.server.settings.api.read_license_cache")
     def test_self_hosted_license_status_propagation(
         self,
-        mock_get_metadata: MagicMock,
+        mock_read_cache: MagicMock,
         mock_get_tenant: MagicMock,
         license_status: ApplicationStatus,
         used_seats: int,
@@ -122,17 +123,17 @@ class TestApplyLicenseStatusToSettings:
         mock_metadata.status = license_status
         mock_metadata.used_seats = used_seats
         mock_metadata.seats = seats
-        mock_get_metadata.return_value = mock_metadata
+        mock_read_cache.return_value = CachedLicense(mock_metadata)
 
         result = apply_license_status_to_settings(base_settings)
         assert _pick(result) == expected
 
     @patch("ee.onyx.server.settings.api.MULTI_TENANT", False)
     @patch("ee.onyx.server.settings.api.get_current_tenant_id")
-    @patch("ee.onyx.server.settings.api.get_cached_license_metadata")
+    @patch("ee.onyx.server.settings.api.read_license_cache")
     def test_seat_limit_exceeded_sets_status_and_counts(
         self,
-        mock_get_metadata: MagicMock,
+        mock_read_cache: MagicMock,
         mock_get_tenant: MagicMock,
         base_settings: Settings,
     ) -> None:
@@ -144,7 +145,7 @@ class TestApplyLicenseStatusToSettings:
         mock_metadata.status = ApplicationStatus.ACTIVE
         mock_metadata.used_seats = 15
         mock_metadata.seats = 10
-        mock_get_metadata.return_value = mock_metadata
+        mock_read_cache.return_value = CachedLicense(mock_metadata)
 
         result = apply_license_status_to_settings(base_settings)
         assert _pick(result) == {
@@ -156,10 +157,10 @@ class TestApplyLicenseStatusToSettings:
 
     @patch("ee.onyx.server.settings.api.MULTI_TENANT", False)
     @patch("ee.onyx.server.settings.api.get_current_tenant_id")
-    @patch("ee.onyx.server.settings.api.get_cached_license_metadata")
+    @patch("ee.onyx.server.settings.api.read_license_cache")
     def test_expired_license_takes_precedence_over_seat_limit(
         self,
-        mock_get_metadata: MagicMock,
+        mock_read_cache: MagicMock,
         mock_get_tenant: MagicMock,
         base_settings: Settings,
     ) -> None:
@@ -171,7 +172,7 @@ class TestApplyLicenseStatusToSettings:
         mock_metadata.status = ApplicationStatus.GATED_ACCESS
         mock_metadata.used_seats = 15
         mock_metadata.seats = 10
-        mock_get_metadata.return_value = mock_metadata
+        mock_read_cache.return_value = CachedLicense(mock_metadata)
 
         result = apply_license_status_to_settings(base_settings)
         assert _pick(result) == {
@@ -194,10 +195,10 @@ class TestApplyLicenseStatusToSettings:
     @patch("ee.onyx.server.settings.api.refresh_license_cache", return_value=None)
     @patch("ee.onyx.server.settings.api.get_session_with_current_tenant")
     @patch("ee.onyx.server.settings.api.get_current_tenant_id")
-    @patch("ee.onyx.server.settings.api.get_cached_license_metadata")
+    @patch("ee.onyx.server.settings.api.read_license_cache")
     def test_no_license_gates_only_perm_synced_data(
         self,
-        mock_get_metadata: MagicMock,
+        mock_read_cache: MagicMock,
         mock_get_tenant: MagicMock,
         _mock_get_session: MagicMock,
         _mock_refresh: MagicMock,
@@ -210,7 +211,7 @@ class TestApplyLicenseStatusToSettings:
         from ee.onyx.server.settings.api import apply_license_status_to_settings
 
         mock_get_tenant.return_value = "test_tenant"
-        mock_get_metadata.return_value = None
+        mock_read_cache.return_value = None
         mock_has_perm_synced.return_value = has_perm_synced_cc_pairs
 
         result = apply_license_status_to_settings(base_settings)
@@ -229,10 +230,10 @@ class TestApplyLicenseStatusToSettings:
     @patch("ee.onyx.server.settings.api.refresh_license_cache", return_value=None)
     @patch("ee.onyx.server.settings.api.get_session_with_current_tenant")
     @patch("ee.onyx.server.settings.api.get_current_tenant_id")
-    @patch("ee.onyx.server.settings.api.get_cached_license_metadata")
+    @patch("ee.onyx.server.settings.api.read_license_cache")
     def test_no_license_stays_gated_when_the_connector_check_fails(
         self,
-        mock_get_metadata: MagicMock,
+        mock_read_cache: MagicMock,
         mock_get_tenant: MagicMock,
         _mock_get_session: MagicMock,
         _mock_refresh: MagicMock,
@@ -243,17 +244,17 @@ class TestApplyLicenseStatusToSettings:
         from ee.onyx.server.settings.api import apply_license_status_to_settings
 
         mock_get_tenant.return_value = "test_tenant"
-        mock_get_metadata.return_value = None
+        mock_read_cache.return_value = None
 
         result = apply_license_status_to_settings(base_settings)
         assert result.application_status == ApplicationStatus.GATED_ACCESS
 
     @patch("ee.onyx.server.settings.api.MULTI_TENANT", False)
     @patch("ee.onyx.server.settings.api.get_current_tenant_id")
-    @patch("ee.onyx.server.settings.api.get_cached_license_metadata")
+    @patch("ee.onyx.server.settings.api.read_license_cache")
     def test_redis_error_disables_ee_features(
         self,
-        mock_get_metadata: MagicMock,
+        mock_read_cache: MagicMock,
         mock_get_tenant: MagicMock,
         base_settings: Settings,
     ) -> None:
@@ -261,7 +262,7 @@ class TestApplyLicenseStatusToSettings:
         from ee.onyx.server.settings.api import apply_license_status_to_settings
 
         mock_get_tenant.return_value = "test_tenant"
-        mock_get_metadata.side_effect = RedisError("Connection failed")
+        mock_read_cache.side_effect = RedisError("Connection failed")
 
         result = apply_license_status_to_settings(base_settings)
         assert _pick(result) == {

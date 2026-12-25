@@ -12,6 +12,7 @@ from starlette.responses import Response
 from ee.onyx.configs.license_enforcement_config import (
     LICENSE_ENFORCEMENT_ALLOWED_PREFIXES,
 )
+from ee.onyx.db.license import CachedLicense
 from ee.onyx.server.middleware.license_enforcement import _is_path_allowed
 from onyx.server.middleware import api_prefix
 from onyx.server.settings.models import ApplicationStatus
@@ -78,10 +79,10 @@ class TestLicenseEnforcementMiddleware:
 
     @pytest.mark.asyncio
     @patch("ee.onyx.server.middleware.license_enforcement.get_current_tenant_id")
-    @patch("ee.onyx.server.middleware.license_enforcement.get_cached_license_metadata")
+    @patch("ee.onyx.server.middleware.license_enforcement.read_license_cache")
     async def test_gated_access_status_gets_402(
         self,
-        mock_get_metadata: MagicMock,
+        mock_read_cache: MagicMock,
         mock_get_tenant: MagicMock,
         client: httpx.AsyncClient,
     ) -> None:
@@ -90,7 +91,7 @@ class TestLicenseEnforcementMiddleware:
         mock_metadata = MagicMock()
         mock_metadata.status = ApplicationStatus.GATED_ACCESS
         mock_metadata.expires_at = datetime.now(timezone.utc) + timedelta(days=30)
-        mock_get_metadata.return_value = mock_metadata
+        mock_read_cache.return_value = CachedLicense(mock_metadata)
 
         path = "/api/chat"
 
@@ -102,10 +103,10 @@ class TestLicenseEnforcementMiddleware:
         "ee.onyx.server.middleware.license_enforcement.maybe_schedule_license_reclaim"
     )
     @patch("ee.onyx.server.middleware.license_enforcement.get_current_tenant_id")
-    @patch("ee.onyx.server.middleware.license_enforcement.get_cached_license_metadata")
+    @patch("ee.onyx.server.middleware.license_enforcement.read_license_cache")
     async def test_reclaim_is_scheduled_before_gating(
         self,
-        mock_get_metadata: MagicMock,
+        mock_read_cache: MagicMock,
         mock_get_tenant: MagicMock,
         mock_schedule_reclaim: MagicMock,
         client: httpx.AsyncClient,
@@ -114,7 +115,7 @@ class TestLicenseEnforcementMiddleware:
         mock_get_tenant.return_value = "default"
         mock_metadata = MagicMock()
         mock_metadata.status = ApplicationStatus.GATED_ACCESS
-        mock_get_metadata.return_value = mock_metadata
+        mock_read_cache.return_value = CachedLicense(mock_metadata)
 
         path = "/api/chat"
 
@@ -127,10 +128,10 @@ class TestLicenseEnforcementMiddleware:
 
     @pytest.mark.asyncio
     @patch("ee.onyx.server.middleware.license_enforcement.get_current_tenant_id")
-    @patch("ee.onyx.server.middleware.license_enforcement.get_cached_license_metadata")
+    @patch("ee.onyx.server.middleware.license_enforcement.read_license_cache")
     async def test_grace_period_allows_access(
         self,
-        mock_get_metadata: MagicMock,
+        mock_read_cache: MagicMock,
         mock_get_tenant: MagicMock,
         client: httpx.AsyncClient,
     ) -> None:
@@ -141,7 +142,7 @@ class TestLicenseEnforcementMiddleware:
         mock_metadata.used_seats = 5
         mock_metadata.seats = 10
         mock_metadata.expires_at = datetime.now(timezone.utc) + timedelta(days=30)
-        mock_get_metadata.return_value = mock_metadata
+        mock_read_cache.return_value = CachedLicense(mock_metadata)
 
         path = "/api/chat"
 
@@ -154,10 +155,10 @@ class TestLicenseEnforcementMiddleware:
     )
     @patch("ee.onyx.server.middleware.license_enforcement.refresh_license_cache")
     @patch("ee.onyx.server.middleware.license_enforcement.get_current_tenant_id")
-    @patch("ee.onyx.server.middleware.license_enforcement.get_cached_license_metadata")
+    @patch("ee.onyx.server.middleware.license_enforcement.read_license_cache")
     async def test_no_license_allows_community_paths(
         self,
-        mock_get_metadata: MagicMock,
+        mock_read_cache: MagicMock,
         mock_get_tenant: MagicMock,
         mock_refresh: MagicMock,
         mock_get_session: MagicMock,  # noqa: ARG002
@@ -165,7 +166,7 @@ class TestLicenseEnforcementMiddleware:
     ) -> None:
         """No license allows community features (non-EE paths)."""
         mock_get_tenant.return_value = "default"
-        mock_get_metadata.return_value = None
+        mock_read_cache.return_value = None
         mock_refresh.return_value = None  # Still no license after DB check
 
         path = "/api/chat"  # Community path
@@ -175,10 +176,10 @@ class TestLicenseEnforcementMiddleware:
 
     @pytest.mark.asyncio
     @patch("ee.onyx.server.middleware.license_enforcement.get_current_tenant_id")
-    @patch("ee.onyx.server.middleware.license_enforcement.get_cached_license_metadata")
+    @patch("ee.onyx.server.middleware.license_enforcement.read_license_cache")
     async def test_redis_error_fails_open(
         self,
-        mock_get_metadata: MagicMock,
+        mock_read_cache: MagicMock,
         mock_get_tenant: MagicMock,
         client: httpx.AsyncClient,
     ) -> None:
@@ -186,7 +187,7 @@ class TestLicenseEnforcementMiddleware:
         from redis.exceptions import RedisError
 
         mock_get_tenant.return_value = "test_tenant"
-        mock_get_metadata.side_effect = RedisError("Connection failed")
+        mock_read_cache.side_effect = RedisError("Connection failed")
 
         path = "/api/chat"
 
@@ -195,10 +196,10 @@ class TestLicenseEnforcementMiddleware:
 
     @pytest.mark.asyncio
     @patch("ee.onyx.server.middleware.license_enforcement.get_current_tenant_id")
-    @patch("ee.onyx.server.middleware.license_enforcement.get_cached_license_metadata")
+    @patch("ee.onyx.server.middleware.license_enforcement.read_license_cache")
     async def test_seat_limit_exceeded_gets_402(
         self,
-        mock_get_metadata: MagicMock,
+        mock_read_cache: MagicMock,
         mock_get_tenant: MagicMock,
         client: httpx.AsyncClient,
     ) -> None:
@@ -209,7 +210,7 @@ class TestLicenseEnforcementMiddleware:
         mock_metadata.used_seats = 15
         mock_metadata.seats = 10  # Over limit
         mock_metadata.expires_at = datetime.now(timezone.utc) + timedelta(days=30)
-        mock_get_metadata.return_value = mock_metadata
+        mock_read_cache.return_value = CachedLicense(mock_metadata)
 
         path = "/api/chat"
 

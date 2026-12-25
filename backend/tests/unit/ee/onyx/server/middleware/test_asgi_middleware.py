@@ -10,6 +10,7 @@ import pytest
 from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from ee.onyx.db.license import CachedLicense
 from ee.onyx.server.middleware import license_enforcement, tenant_tracking, tier_gate
 from ee.onyx.server.middleware.license_enforcement import (
     license_enforcement_middleware,
@@ -147,7 +148,7 @@ async def test_gating_sends_denial_or_preserves_send(
         seats=5,
     )
     monkeypatch.setattr(
-        license_enforcement, "get_cached_license_metadata", lambda _: metadata
+        license_enforcement, "read_license_cache", lambda _: CachedLicense(metadata)
     )
     monkeypatch.setattr(license_enforcement, "_should_recheck_gated", lambda: False)
     monkeypatch.setattr(

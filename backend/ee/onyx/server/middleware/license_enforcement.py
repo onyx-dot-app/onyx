@@ -39,6 +39,7 @@ For self-hosted deployments:
 """
 
 import logging
+import threading
 import time
 
 from fastapi import Request
@@ -50,7 +51,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from ee.onyx.configs.license_enforcement_config import (
     LICENSE_ENFORCEMENT_ALLOWED_PREFIXES,
 )
-from ee.onyx.db.license import get_cached_license_metadata, refresh_license_cache
+from ee.onyx.db.license import CachedLicense, read_license_cache, refresh_license_cache
 from ee.onyx.server.license.models import LicenseMetadata
 from ee.onyx.utils.license import maybe_schedule_license_reclaim
 from onyx.cache.interface import CACHE_TRANSIENT_ERRORS
@@ -76,6 +77,37 @@ _last_gated_recheck = 0.0
 def _refresh_from_db(tenant_id: str) -> LicenseMetadata | None:
     with get_session_with_current_tenant() as db_session:
         return refresh_license_cache(db_session, tenant_id)
+
+
+# One thread fills an empty cache entry while the others wait for its answer.
+# Without this, a burst of requests contends for the cache write lock, and the
+# losers read the database and leave the entry uncached.
+_cache_fill_lock = threading.Lock()
+
+
+def _load_license_metadata(
+    tenant_id: str, logger: logging.LoggerAdapter
+) -> LicenseMetadata | None:
+    """Blocking: it does cache, database and broker I/O with no socket timeout."""
+    cached = read_license_cache(tenant_id)
+    if cached is None:
+        with _cache_fill_lock:
+            cached = read_license_cache(tenant_id)
+            if cached is None:
+                try:
+                    cached = CachedLicense(_refresh_from_db(tenant_id))
+                except SQLAlchemyError as db_error:
+                    logger.warning(
+                        "[license_enforcement] Failed to check database for license: %s",
+                        db_error,
+                    )
+                    return None
+
+    metadata = cached.metadata
+    if metadata:
+        # Runs before any gating decision so a gated instance heals.
+        maybe_schedule_license_reclaim(metadata.expires_at, tenant_id)
+    return metadata
 
 
 def _should_recheck_gated() -> bool:
@@ -109,34 +141,11 @@ def license_enforcement_middleware(
         tenant_id = get_current_tenant_id()
 
         try:
-            metadata = get_cached_license_metadata(tenant_id)
-
-            # If no cached metadata, check database (cache may have been cleared)
-            if not metadata:
-                logger.debug(
-                    "[license_enforcement] No cached license, checking database..."
-                )
-                try:
-                    with get_session_with_current_tenant() as db_session:
-                        metadata = refresh_license_cache(db_session, tenant_id)
-                        if metadata:
-                            logger.info(
-                                "[license_enforcement] Loaded license from database"
-                            )
-                except SQLAlchemyError as db_error:
-                    logger.warning(
-                        "[license_enforcement] Failed to check database for license: %s",
-                        db_error,
-                    )
+            metadata = await run_in_threadpool(
+                _load_license_metadata, tenant_id, logger
+            )
 
             if metadata:
-                # Runs before any gating decision so a gated instance heals.
-                # Off the event loop: it does Redis and broker I/O with no
-                # socket timeout, and this middleware is async.
-                await run_in_threadpool(
-                    maybe_schedule_license_reclaim, metadata.expires_at, tenant_id
-                )
-
                 if (
                     metadata.status == ApplicationStatus.GATED_ACCESS
                     and _should_recheck_gated()

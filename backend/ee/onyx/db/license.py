@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, SessionTransaction
 
 from ee.onyx.server.license.models import LicenseMetadata, LicensePayload
 from onyx.cache.factory import get_cache_backend
-from onyx.cache.interface import CacheLock
+from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheLock
 from onyx.configs.constants import ANONYMOUS_USER_EMAIL
 from onyx.db.engine.shard_registry import get_catalog_engine
 from onyx.db.enums import AccountType
@@ -25,6 +25,12 @@ logger = setup_logger()
 
 LICENSE_METADATA_KEY = "license:metadata"
 LICENSE_CACHE_TTL_SECONDS = 86400  # 24 hours
+
+# Cached under LICENSE_METADATA_KEY when the database holds no license, so every
+# write to the entry replaces or removes it. The TTL bounds how long it can hide
+# a license whose own cache write failed.
+_NO_LICENSE_MARKER = b"no_license"
+_NO_LICENSE_TTL_SECONDS = 5
 
 # Serializes the row-read-compare-write in publish_license_metadata. The lease
 # must outlive the row re-read, the seat count, and the cache write it guards.
@@ -255,6 +261,31 @@ def get_used_seats(tenant_id: str | None = None) -> int:
 # -----------------------------------------------------------------------------
 
 
+class CachedLicense(NamedTuple):
+    """A cached answer. ``metadata`` is None when there is no license."""
+
+    metadata: LicenseMetadata | None
+
+
+def read_license_cache(tenant_id: str | None = None) -> CachedLicense | None:
+    """The cached answer, or None on a miss, when only the database knows."""
+    cache = get_cache_backend(tenant_id=tenant_id)
+    cached = cache.get(LICENSE_METADATA_KEY)
+    if not cached:
+        return None
+    if cached == _NO_LICENSE_MARKER:
+        return CachedLicense(metadata=None)
+
+    try:
+        cached_str = (
+            cached.decode("utf-8") if isinstance(cached, bytes) else str(cached)
+        )
+        return CachedLicense(metadata=LicenseMetadata.model_validate_json(cached_str))
+    except Exception as e:
+        logger.warning("Failed to parse cached license metadata: %s", e)
+        return None
+
+
 def get_cached_license_metadata(tenant_id: str | None = None) -> LicenseMetadata | None:
     """
     Get license metadata from cache.
@@ -265,19 +296,8 @@ def get_cached_license_metadata(tenant_id: str | None = None) -> LicenseMetadata
     Returns:
         LicenseMetadata if cached, None otherwise
     """
-    cache = get_cache_backend(tenant_id=tenant_id)
-    cached = cache.get(LICENSE_METADATA_KEY)
-    if not cached:
-        return None
-
-    try:
-        cached_str = (
-            cached.decode("utf-8") if isinstance(cached, bytes) else str(cached)
-        )
-        return LicenseMetadata.model_validate_json(cached_str)
-    except Exception as e:
-        logger.warning("Failed to parse cached license metadata: %s", e)
-        return None
+    cached = read_license_cache(tenant_id)
+    return cached.metadata if cached else None
 
 
 def invalidate_license_cache(tenant_id: str | None = None) -> None:
@@ -377,13 +397,13 @@ def publish_license_metadata(
     tenant_id: str | None = None,
     wait_for_lock: bool = True,
 ) -> LicenseMetadata | None:
-    """Rebuild the cache from the license row, or None (uncached) without one.
+    """Rebuild the cache from the license row. None means there is no license.
 
     Writers commit under the store lock but publish after releasing it, so two
     of them can commit in one order and publish in the other. Deriving the
     entry from the row re-read under the cache write lock makes every publish
     converge on current row state: a slow publisher advertises its overtaker's
-    license, and one that outlived a delete writes nothing.
+    license, and one that outlived a delete writes no license.
 
     Raises ValueError when the stored blob does not verify.
 
@@ -396,16 +416,28 @@ def publish_license_metadata(
     with _license_cache_lock(tenant_id, wait_for_lock) as lock:
         db_session.expire_all()
         license_row = get_license(db_session)
+        cache = get_cache_backend(tenant_id=tenant_id)
+        metadata: LicenseMetadata | None = None
         if license_row is None:
-            invalidate_license_cache(tenant_id)
-            return None
-        payload = verify_license_signature(license_row.license_data)
-        if lock is None:
-            # An unserialized write can overwrite a newer entry or resurrect
-            # one a delete just removed, so serve the caller without caching.
-            metadata, _ = build_license_metadata(payload, tenant_id=tenant_id)
-            return metadata
-        metadata = update_license_cache(payload, tenant_id=tenant_id)
+            if lock is None:
+                invalidate_license_cache(tenant_id)
+                return None
+            cache.set(
+                LICENSE_METADATA_KEY, _NO_LICENSE_MARKER, ex=_NO_LICENSE_TTL_SECONDS
+            )
+        else:
+            payload = verify_license_signature(license_row.license_data)
+            if lock is None:
+                # An unserialized write can overwrite a newer entry or resurrect
+                # one a delete just removed, so serve the caller without caching.
+                # Only the marker is wrong for certain, because a row exists.
+                try:
+                    cache.delete_if_value(LICENSE_METADATA_KEY, _NO_LICENSE_MARKER)
+                except CACHE_TRANSIENT_ERRORS as e:
+                    logger.warning("Failed to drop the no-license answer: %s", e)
+                metadata, _ = build_license_metadata(payload, tenant_id=tenant_id)
+                return metadata
+            metadata = update_license_cache(payload, tenant_id=tenant_id)
         if not lock.owned():
             # The lease expired mid-publish, so this write raced whatever
             # took the lock over. A dropped entry rebuilds on the next read.
@@ -462,8 +494,8 @@ def refresh_license_cache(
         LicenseMetadata if license exists, None otherwise
     """
     try:
-        # Never waits: this must be callable from an event loop, and the
-        # Postgres lock's acquisition poll sleeps.
+        # Never waits: request paths call this, and the Postgres lock's
+        # acquisition poll sleeps.
         return publish_license_metadata(
             db_session, tenant_id=tenant_id, wait_for_lock=False
         )
@@ -479,6 +511,9 @@ def get_license_metadata(
 ) -> LicenseMetadata | None:
     """
     Get license metadata, using cache if available.
+
+    A cached "no license" does not count: seat checks and the admin pages read
+    the row, so they never miss a license whose cache write failed.
 
     Args:
         db_session: Database session
