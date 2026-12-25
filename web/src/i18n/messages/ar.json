@@ -15599,6 +15599,11 @@
     },
     "inputColor": {
       "pick": "اختر لونًا"
+    },
+    "characterCount": {
+      "count": "({count}/{limit} حرف)",
+      "limitReached": "تم بلوغ الحد الأقصى وهو {limit} حرف.",
+      "over": "النص يتجاوز الحد الأقصى وهو {limit} حرف بمقدار {over}."
     }
   },
   "settings": {

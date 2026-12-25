@@ -1,0 +1,6 @@
+@reference "#reference.css";
+
+/* The count stays on one line and keeps its width beside a title. */
+.opal-character-count {
+  @apply inline-flex shrink-0 whitespace-nowrap;
+}

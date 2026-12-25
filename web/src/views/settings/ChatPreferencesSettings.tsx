@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Content, InputHorizontal, Section, toast } from "@opal/layouts";
 import {
+  CharacterCount,
   InputSingleSelect,
   InputSlider,
   InputSwitch,
@@ -13,7 +14,6 @@ import {
 } from "@opal/components";
 import { useUser } from "@/providers/UserProvider";
 import useUserPersonalization from "@/hooks/useUserPersonalization";
-import CharacterCount from "@/refresh-components/CharacterCount";
 import Memories from "@/sections/settings/Memories";
 import { SimpleModelSelector } from "@/lib/languageModels/components";
 import { structureValue } from "@/lib/languageModels/utils";
@@ -101,9 +101,9 @@ export default function ChatPreferencesSettings() {
 
   return (
     <Section gap={8}>
-      {/* The spacing of InputVertical, with the title at the size of the
-          section titles and the count at the bottom of the title row. */}
-      <Section gap={1} alignItems="start">
+      {/* The title is as far from the text area as a section title is from
+          its card. The count is at the bottom of the title row. */}
+      <Section gap={3} alignItems="start">
         <Section
           flexDirection="row"
           justifyContent="between"
@@ -114,33 +114,33 @@ export default function ChatPreferencesSettings() {
             font="main-content-emphasis"
             title={t("personalPreferences.title")}
           />
-          <Section width="fit">
-            <CharacterCount
-              value={personalizationValues.user_preferences || ""}
-              limit={500}
-            />
-          </Section>
+          <CharacterCount
+            value={personalizationValues.user_preferences}
+            limit={500}
+          />
         </Section>
-        <InputTextArea
-          aria-label={t("personalPreferences.title")}
-          placeholder={t("personalPreferences.placeholder")}
-          value={personalizationValues.user_preferences}
-          onChange={(e) => updateUserPreferences(e.target.value)}
-          onBlur={() =>
-            void handleSavePersonalization({
-              user_preferences: personalizationValues.user_preferences,
-            })
-          }
-          rows={4}
-          maxRows={10}
-          autoResize
-          maxLength={500}
-        />
-        <Text font="secondary-body" color="text-03" as="p">
-          {t("personalPreferences.description", {
-            appName: settings.appName,
-          })}
-        </Text>
+        <Section gap={1} alignItems="start">
+          <InputTextArea
+            aria-label={t("personalPreferences.title")}
+            placeholder={t("personalPreferences.placeholder")}
+            value={personalizationValues.user_preferences}
+            onChange={(e) => updateUserPreferences(e.target.value)}
+            onBlur={() =>
+              void handleSavePersonalization({
+                user_preferences: personalizationValues.user_preferences,
+              })
+            }
+            rows={4}
+            maxRows={10}
+            autoResize
+            maxLength={500}
+          />
+          <Text font="secondary-body" color="text-03" as="p">
+            {t("personalPreferences.description", {
+              appName: settings.appName,
+            })}
+          </Text>
+        </Section>
       </Section>
 
       <SettingsSection title={t("modelPreferences.title")}>

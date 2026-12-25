@@ -15599,6 +15599,11 @@
     },
     "inputColor": {
       "pick": "Choisir une couleur"
+    },
+    "characterCount": {
+      "count": "({count}/{limit} caractères)",
+      "limitReached": "La limite de {limit} caractères est atteinte.",
+      "over": "Le texte dépasse de {over} la limite de {limit} caractères."
     }
   },
   "settings": {
