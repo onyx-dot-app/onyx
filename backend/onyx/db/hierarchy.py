@@ -1398,6 +1398,119 @@ def cleanup_unowned_hierarchy_nodes(
     return deleted_raw_ids, reparented_nodes
 
 
+def get_node_ids_of_documents(
+    db_session: Session, document_ids: Collection[str]
+) -> set[int]:
+    """The hierarchy nodes that are these documents (a Confluence page), as
+    ``hierarchy_node_own_document_id`` matches them."""
+    if not document_ids:
+        return set()
+    ids = sorted(set(document_ids))
+    # The same rule as hierarchy_node_own_document_id, written out so that
+    # each branch can use its index (a coalesce() IN cannot).
+    return set(
+        db_session.scalars(
+            select(HierarchyNode.id).where(
+                or_(
+                    HierarchyNode.document_id.in_(ids),
+                    and_(
+                        HierarchyNode.document_id.is_(None),
+                        HierarchyNode.source.in_(SOURCES_WITH_HIERARCHY_NODE_DOCUMENTS),
+                        HierarchyNode.raw_node_id.in_(ids),
+                    ),
+                )
+            )
+        )
+    )
+
+
+def remove_pair_claims_without_documents__no_commit(
+    db_session: Session,
+    connector_id: int,
+    credential_id: int,
+    hierarchy_node_ids: Collection[int],
+) -> list[int]:
+    """Removes the pair's claim on each node (and its ancestors) under which
+    the pair holds no document. A node that is itself a document the pair
+    holds (e.g. a Confluence page) keeps its claim. SOURCE roots keep theirs.
+
+    The personal index revoke task calls this for the parents of the documents
+    it removed, so a folder leaves the user's tree with its last document.
+    Returns the ids of the nodes whose claim was removed."""
+    if not hierarchy_node_ids:
+        return []
+    link = HierarchyNodeByConnectorCredentialPair
+    candidate_ids: set[int] = set()
+    for batch in batch_generator(
+        sorted(set(hierarchy_node_ids)), _ANCESTOR_SEED_BATCH_SIZE
+    ):
+        candidate_ids |= _get_ids_with_ancestors(
+            db_session, HierarchyNode.id.in_(batch)
+        )
+    claimed_ids = sorted(
+        db_session.execute(
+            select(link.hierarchy_node_id)
+            .join(HierarchyNode, HierarchyNode.id == link.hierarchy_node_id)
+            .where(
+                link.connector_id == connector_id,
+                link.credential_id == credential_id,
+                link.hierarchy_node_id.in_(candidate_ids),
+                HierarchyNode.node_type != HierarchyNodeType.SOURCE,
+            )
+        ).scalars()
+    )
+    pair_doc = DocumentByConnectorCredentialPair
+    held_by_pair = and_(
+        pair_doc.connector_id == connector_id,
+        pair_doc.credential_id == credential_id,
+    )
+    removed: list[int] = []
+    for batch in batch_generator(claimed_ids, _ANCESTOR_SEED_BATCH_SIZE):
+        # (claimed node, node in its subtree). UNION drops repeated rows, so a
+        # parent cycle ends the walk.
+        walk = (
+            select(HierarchyNode.id.label("root_id"), HierarchyNode.id.label("node_id"))
+            .where(HierarchyNode.id.in_(batch))
+            .cte("claim_subtree", recursive=True)
+        )
+        child = aliased(HierarchyNode)
+        walk = walk.union(
+            select(walk.c.root_id, child.id).join(
+                walk, child.parent_id == walk.c.node_id
+            )
+        )
+        kept_ids = set(
+            db_session.execute(
+                select(walk.c.root_id)
+                .join(Document, Document.parent_hierarchy_node_id == walk.c.node_id)
+                .join(pair_doc, and_(pair_doc.id == Document.id, held_by_pair))
+                .union(
+                    select(walk.c.root_id)
+                    .join(HierarchyNode, HierarchyNode.id == walk.c.node_id)
+                    .join(
+                        pair_doc,
+                        and_(
+                            pair_doc.id == hierarchy_node_own_document_id(),
+                            held_by_pair,
+                        ),
+                    )
+                )
+            ).scalars()
+        )
+        unclaim_ids = [node_id for node_id in batch if node_id not in kept_ids]
+        if not unclaim_ids:
+            continue
+        db_session.execute(
+            delete(link).where(
+                link.connector_id == connector_id,
+                link.credential_id == credential_id,
+                link.hierarchy_node_id.in_(unclaim_ids),
+            )
+        )
+        removed.extend(unclaim_ids)
+    return removed
+
+
 def get_hierarchy_nodes_for_cc_pair(
     db_session: Session,
     connector_id: int,

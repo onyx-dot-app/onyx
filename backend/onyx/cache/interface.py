@@ -206,6 +206,28 @@ class CacheBackend(abc.ABC):
         """Read at most limit members without removing them. Ordering is unspecified."""
         raise NotImplementedError
 
+    # -- expiring sets -----------------------------------------------------
+
+    @abc.abstractmethod
+    def expiring_set_add(self, key: str, member: str, ttl_s: int, cap: int) -> None:
+        """Add or renew a member with its own TTL. Past cap, the members that
+        expire first go first. The key itself expires with its newest member.
+
+        Use a key with expiring_set_* methods only. Redis stores the set under
+        the key itself, so other methods on the same key fail or mix data.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def expiring_set_members(self, key: str, *, limit: int) -> list[str]:
+        """Unexpired members, newest first, at most limit."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def expiring_set_remove(self, key: str, members: Collection[str]) -> None:
+        """Remove the members. A member that is not in the set is ignored."""
+        raise NotImplementedError
+
     # -- TTL ---------------------------------------------------------------
 
     @abc.abstractmethod

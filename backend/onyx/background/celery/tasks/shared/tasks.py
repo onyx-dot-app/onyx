@@ -243,7 +243,7 @@ def _hand_batch_to_reconciliation(
         )
 
 
-def _cleanup_documents(
+def cleanup_documents_for_cc_pair(
     task: Task,
     document_ids: list[str],
     connector_id: int,
@@ -375,7 +375,7 @@ def document_batch_by_cc_pair_cleanup_task(
 ) -> bool:
     """Remove a batch of documents' links to one cc_pair (connector deletion or
     pruning). Docs left without links are deleted; the rest are re-synced."""
-    return _cleanup_documents(
+    return cleanup_documents_for_cc_pair(
         self, document_ids, connector_id, credential_id, tenant_id, prune_cc_pair_id
     )
 
@@ -397,7 +397,7 @@ def document_by_cc_pair_cleanup_task(
     tenant_id: str,
     prune_cc_pair_id: int | None = None,
 ) -> bool:
-    return _cleanup_documents(
+    return cleanup_documents_for_cc_pair(
         self, [document_id], connector_id, credential_id, tenant_id, prune_cc_pair_id
     )
 

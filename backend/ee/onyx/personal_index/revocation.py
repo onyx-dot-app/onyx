@@ -1,0 +1,202 @@
+"""The REVOKED path of the personal index.
+
+The retrieval re-check (and the hierarchy re-check) call ``handle_revoked`` and
+``handle_revoked_hierarchy_nodes`` on the request path when the source says
+REVOKED. These functions never write Postgres or the document index. They add
+the documents to the user's exclusion set and send one revoke task per user
+pair. The task checks again with the source and only then removes the pair's
+rows through the batch cleanup that pruning also uses.
+
+One task per (pair, document): a pending key, set with SET NX, lives as long
+as the task message (``PENDING_TTL_S``). A document whose key is set gets no
+new task. The task deletes the key when it finishes. A duplicate task that gets
+through is safe: the cleanup locks the document rows and skips a document that
+the pair no longer holds."""
+
+from collections import defaultdict
+from collections.abc import Sequence
+from typing import Any
+from uuid import UUID
+
+from ee.onyx.personal_index.check_target import CheckKind, CheckTarget
+from ee.onyx.personal_index.exclusion import add_excluded_documents
+from onyx.cache.factory import get_cache_backend
+from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheBackend
+from onyx.configs.constants import (
+    CELERY_DOCUMENT_CLEANUP_TASK_EXPIRES,
+    OnyxCeleryPriority,
+    OnyxCeleryQueues,
+    OnyxCeleryTask,
+)
+from onyx.connectors.personal_index.models import AccessResult
+from onyx.utils.logger import setup_logger
+
+logger = setup_logger()
+
+# A pending key lives exactly as long as its task message: when the key
+# expires, the message has expired too, so a new task is correct.
+PENDING_TTL_S = CELERY_DOCUMENT_CLEANUP_TASK_EXPIRES
+
+# The cached REVOKED answer of the retrieval re-check (see recheck_document_cache_key).
+RECHECK_REVOKED = AccessResult.REVOKED.value.encode()
+
+
+def revoke_pending_key(cc_pair_id: int, document_id: str) -> str:
+    return f"personal_index:revoke_pending:{cc_pair_id}:{document_id}"
+
+
+def revoke_node_pending_key(cc_pair_id: int, hierarchy_node_id: int) -> str:
+    return f"personal_index:revoke_node_pending:{cc_pair_id}:{hierarchy_node_id}"
+
+
+def recheck_document_cache_key(
+    connector_id: int, user_id: UUID, document_id: str
+) -> str:
+    """The retrieval re-check cache key of one document (contracts 3.4)."""
+    return f"personal_index:recheck:{connector_id}:{user_id}:d:{document_id}"
+
+
+def recheck_node_cache_key(connector_id: int, user_id: UUID, raw_node_id: str) -> str:
+    """The hierarchy re-check cache key of one node (contracts 3.4)."""
+    return f"personal_index:recheck_node:{connector_id}:{user_id}:{raw_node_id}"
+
+
+def _claim_pending_keys(
+    cache: CacheBackend, keys_by_item: dict[Any, str]
+) -> tuple[list[Any], list[str]]:
+    """SET NX each key. Returns the items whose key was new, and those keys.
+    On a cache error, an item counts as new: a duplicate task is safe, a lost
+    one is not."""
+    new_items: list[Any] = []
+    new_keys: list[str] = []
+    for item, key in keys_by_item.items():
+        try:
+            claimed = cache.set_if_absent(key, 1, ex=PENDING_TTL_S)
+        except CACHE_TRANSIENT_ERRORS:
+            logger.exception("Personal index: could not set a revoke pending key")
+            claimed = True
+        if claimed:
+            new_items.append(item)
+            new_keys.append(key)
+    return new_items, new_keys
+
+
+def _release_pending_keys(cache: CacheBackend, keys: Sequence[str]) -> None:
+    for key in keys:
+        try:
+            cache.delete(key)
+        except CACHE_TRANSIENT_ERRORS:
+            logger.exception("Personal index: could not delete a revoke pending key")
+
+
+def _send_revoke_task(task_name: str, kwargs: dict[str, Any]) -> None:
+    # Imported here: the Celery workers import this module for its keys, and
+    # they must not build the client app.
+    from onyx.background.celery.versioned_apps.client import app as client_app
+
+    client_app.send_task(
+        task_name,
+        kwargs=kwargs,
+        queue=OnyxCeleryQueues.CONNECTOR_DELETION,
+        priority=OnyxCeleryPriority.HIGH,
+        ignore_result=True,
+        expires=PENDING_TTL_S,
+    )
+
+
+def _claim_and_send(
+    cache: CacheBackend,
+    keys_by_item: dict[Any, str],
+    task_name: str,
+    items_kwarg: str,
+    kwargs: dict[str, Any],
+) -> None:
+    """Sets the pending keys and sends one task with the items whose key was
+    new (as ``items_kwarg``). Errors are logged, not raised."""
+    new_items, new_keys = _claim_pending_keys(cache, keys_by_item)
+    if not new_items:
+        return
+    try:
+        _send_revoke_task(task_name, {**kwargs, items_kwarg: new_items})
+    except Exception:
+        logger.exception(
+            "Personal index: could not send %s: %s, %d items",
+            task_name,
+            {key: value for key, value in kwargs.items() if key != "tenant_id"},
+            len(new_items),
+        )
+        # No task holds these keys, so the next REVOKED must send one.
+        _release_pending_keys(cache, new_keys)
+
+
+def handle_revoked(
+    tenant_id: str,
+    user_id: UUID,
+    revoked: Sequence[tuple[CheckTarget, str]],
+) -> None:
+    """Called on the request path when the source says REVOKED for
+    (target, document_id). Never writes Postgres or the document index.
+
+    1. Adds every document to the user's exclusion set.
+    2. USER_PAIR: sets the pending key per (pair, document) with SET NX, and
+       sends ONE ``PERSONAL_INDEX_REVOKE_DOCUMENTS`` task per pair with the
+       documents whose key was new.
+    3. CONTENT_WINDOW: nothing more (no pair row exists).
+    4. SYNC_CHECK: nothing more until stack C (F14) adds its task.
+    HIDDEN targets are never checked, so they are ignored.
+
+    Errors are logged, not raised: the caller drops the chunks either way."""
+    if not revoked:
+        return
+    add_excluded_documents(tenant_id, user_id, {doc_id for _, doc_id in revoked})
+
+    documents_by_pair: dict[int, set[str]] = defaultdict(set)
+    for target, document_id in revoked:
+        if target.kind != CheckKind.USER_PAIR:
+            continue
+        if target.cc_pair_id is None:
+            logger.error(
+                "Personal index: a USER_PAIR target has no pair: connector=%s",
+                target.connector_id,
+            )
+            continue
+        documents_by_pair[target.cc_pair_id].add(document_id)
+    if not documents_by_pair:
+        return
+
+    cache = get_cache_backend(tenant_id=tenant_id)
+    for cc_pair_id, document_ids in documents_by_pair.items():
+        _claim_and_send(
+            cache,
+            {
+                document_id: revoke_pending_key(cc_pair_id, document_id)
+                for document_id in sorted(document_ids)
+            },
+            OnyxCeleryTask.PERSONAL_INDEX_REVOKE_DOCUMENTS,
+            "document_ids",
+            {"cc_pair_id": cc_pair_id, "tenant_id": tenant_id},
+        )
+
+
+def handle_revoked_hierarchy_nodes(
+    tenant_id: str,
+    user_id: UUID,  # noqa: ARG001
+    cc_pair_id: int,
+    hierarchy_node_ids: Sequence[int],
+) -> None:
+    """Called on the request path when the source says REVOKED for nodes whose
+    only grant is the user's pair. Sets a pending key per (pair, node) and
+    sends one ``PERSONAL_INDEX_REVOKE_NODES`` task with the new nodes. Errors
+    are logged, not raised."""
+    if not hierarchy_node_ids:
+        return
+    _claim_and_send(
+        get_cache_backend(tenant_id=tenant_id),
+        {
+            node_id: revoke_node_pending_key(cc_pair_id, node_id)
+            for node_id in sorted(set(hierarchy_node_ids))
+        },
+        OnyxCeleryTask.PERSONAL_INDEX_REVOKE_NODES,
+        "hierarchy_node_ids",
+        {"cc_pair_id": cc_pair_id, "tenant_id": tenant_id},
+    )
