@@ -10,7 +10,6 @@ from unittest.mock import MagicMock, call, patch
 
 import pytest
 
-from ee.onyx.db.license import _NO_LICENSE_MARKER, LICENSE_METADATA_KEY
 from ee.onyx.server.license.models import LicensePayload, LicenseSource, PlanType
 from ee.onyx.utils.license import (
     LicenseNotStoredError,
@@ -418,12 +417,13 @@ class TestPublishLicenseCache:
         mock_update_cache.assert_not_called()
         lock.release.assert_not_called()
 
+    @patch("ee.onyx.db.license.invalidate_license_cache")
     @patch("ee.onyx.db.license.update_license_cache")
     def test_a_deleted_row_is_not_resurrected(
         self,
         mock_update_cache: MagicMock,
+        mock_invalidate: MagicMock,
         _row_present: MagicMock,
-        _cache_backend: MagicMock,
     ) -> None:
         """A writer that committed just before a delete must not publish an
         entry for the row the delete removed."""
@@ -432,8 +432,7 @@ class TestPublishLicenseCache:
         publish_license_cache(MagicMock())
 
         mock_update_cache.assert_not_called()
-        written = _cache_backend.return_value.set.call_args
-        assert written.args == (LICENSE_METADATA_KEY, _NO_LICENSE_MARKER)
+        mock_invalidate.assert_called_once()
 
     @patch("ee.onyx.db.license.invalidate_license_cache")
     @patch("ee.onyx.db.license.update_license_cache")

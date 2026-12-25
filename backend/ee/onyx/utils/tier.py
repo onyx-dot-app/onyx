@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from sqlalchemy.exc import ProgrammingError, SQLAlchemyError
 
-from ee.onyx.db.license import read_license_cache, refresh_license_cache
+from ee.onyx.db.license import get_cached_license_metadata, refresh_license_cache
 from onyx.cache.interface import CACHE_TRANSIENT_ERRORS
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccessType
@@ -40,16 +40,14 @@ def tier_from_license_metadata(metadata: object | None) -> Tier:
 
 def _self_hosted_tier() -> Tier:
     try:
-        cached = read_license_cache()
+        metadata = get_cached_license_metadata()
     except CACHE_TRANSIENT_ERRORS as e:
         # Treat cache failure as a miss so the existing DB-fallback path
         # below still has a chance to resolve the correct tier.
         logger.warning("Self-hosted tier: license cache read failed: %s", e)
-        cached = None
+        metadata = None
 
-    if cached is not None:
-        metadata = cached.metadata
-    else:
+    if metadata is None:
         try:
             with get_session_with_current_tenant() as db_session:
                 metadata = refresh_license_cache(db_session)

@@ -39,19 +39,18 @@ For self-hosted deployments:
 """
 
 import logging
-import threading
 import time
 
+from anyio import CapacityLimiter, to_thread
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
-from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ee.onyx.configs.license_enforcement_config import (
     LICENSE_ENFORCEMENT_ALLOWED_PREFIXES,
 )
-from ee.onyx.db.license import CachedLicense, read_license_cache, refresh_license_cache
+from ee.onyx.db.license import get_cached_license_metadata, refresh_license_cache
 from ee.onyx.server.license.models import LicenseMetadata
 from ee.onyx.utils.license import maybe_schedule_license_reclaim
 from onyx.cache.interface import CACHE_TRANSIENT_ERRORS
@@ -79,31 +78,30 @@ def _refresh_from_db(tenant_id: str) -> LicenseMetadata | None:
         return refresh_license_cache(db_session, tenant_id)
 
 
-# One thread fills an empty cache entry while the others wait for its answer.
-# Without this, a burst of requests contends for the cache write lock, and the
-# losers read the database and leave the entry uncached.
-_cache_fill_lock = threading.Lock()
+# The check runs for almost every request, so it has its own threads: open streams
+# can hold the whole default pool, and a slow database must not take that pool.
+LICENSE_CHECK_LIMITER = CapacityLimiter(10)
 
 
 def _load_license_metadata(
     tenant_id: str, logger: logging.LoggerAdapter
 ) -> LicenseMetadata | None:
-    """Blocking: it does cache, database and broker I/O with no socket timeout."""
-    cached = read_license_cache(tenant_id)
-    if cached is None:
-        with _cache_fill_lock:
-            cached = read_license_cache(tenant_id)
-            if cached is None:
-                try:
-                    cached = CachedLicense(_refresh_from_db(tenant_id))
-                except SQLAlchemyError as db_error:
-                    logger.warning(
-                        "[license_enforcement] Failed to check database for license: %s",
-                        db_error,
-                    )
-                    return None
+    """Blocking cache, database and broker I/O with no socket timeout."""
+    metadata = get_cached_license_metadata(tenant_id)
 
-    metadata = cached.metadata
+    # If no cached metadata, check database (cache may have been cleared)
+    if not metadata:
+        logger.debug("[license_enforcement] No cached license, checking database...")
+        try:
+            metadata = _refresh_from_db(tenant_id)
+            if metadata:
+                logger.info("[license_enforcement] Loaded license from database")
+        except SQLAlchemyError as db_error:
+            logger.warning(
+                "[license_enforcement] Failed to check database for license: %s",
+                db_error,
+            )
+
     if metadata:
         # Runs before any gating decision so a gated instance heals.
         maybe_schedule_license_reclaim(metadata.expires_at, tenant_id)
@@ -141,8 +139,11 @@ def license_enforcement_middleware(
         tenant_id = get_current_tenant_id()
 
         try:
-            metadata = await run_in_threadpool(
-                _load_license_metadata, tenant_id, logger
+            metadata = await to_thread.run_sync(
+                _load_license_metadata,
+                tenant_id,
+                logger,
+                limiter=LICENSE_CHECK_LIMITER,
             )
 
             if metadata:
@@ -153,7 +154,9 @@ def license_enforcement_middleware(
                     # Re-read the row before gating: a renewal whose cache
                     # write failed must not stay gated for the entry's TTL.
                     try:
-                        refreshed = await run_in_threadpool(_refresh_from_db, tenant_id)
+                        refreshed = await to_thread.run_sync(
+                            _refresh_from_db, tenant_id, limiter=LICENSE_CHECK_LIMITER
+                        )
                         if refreshed:
                             metadata = refreshed
                     except Exception as e:

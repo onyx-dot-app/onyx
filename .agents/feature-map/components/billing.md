@@ -143,13 +143,6 @@ renewal therefore lands with no admin action. `get_license_status` derives the
 status from `expires_at` and the grace end. `build_license_metadata` gives the
 cache entry a TTL that ends at the next status boundary.
 
-With no license row, `publish_license_metadata` caches a "no license" answer
-under the same key for 5 seconds. Upload, claim and reclaim replace it at once on
-every API process. Code that writes the `License` row must publish after the
-commit (`backend/ee/onyx/utils/license.py:publish_license_cache`), or readers can
-miss the license until the answer expires. Seat checks do not use this answer:
-`backend/ee/onyx/db/license.py:get_license_metadata` reads the row.
-
 **Tier resolution.** `backend/ee/onyx/utils/tier.py:get_tier` returns
 `ENTERPRISE` for every paid deployment. The control plane and old licenses
 still send the `customer_tier` value `BUSINESS`, and it maps to `ENTERPRISE`.

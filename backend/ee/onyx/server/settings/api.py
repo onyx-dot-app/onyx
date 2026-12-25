@@ -2,7 +2,7 @@
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from ee.onyx.db.license import read_license_cache, refresh_license_cache
+from ee.onyx.db.license import get_cached_license_metadata, refresh_license_cache
 from ee.onyx.server.license.models import LicenseMetadata
 from ee.onyx.utils.tier import get_tier, tier_from_license_metadata
 from onyx.cache.interface import CACHE_TRANSIENT_ERRORS
@@ -57,9 +57,8 @@ def apply_license_status_to_settings(settings: Settings) -> Settings:
 
     tenant_id = get_current_tenant_id()
     try:
-        cached = read_license_cache(tenant_id)
-        metadata = cached.metadata if cached else None
-        if cached is None:
+        metadata = get_cached_license_metadata(tenant_id)
+        if not metadata:
             # Cache miss (e.g. after TTL expiry). Fall back to DB so
             # the /settings request doesn't falsely return GATED_ACCESS
             # while the cache is cold.

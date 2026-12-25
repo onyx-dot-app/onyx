@@ -505,12 +505,10 @@ def _seed_dev_license_if_set(db_session: Session) -> None:
         blob = "\n".join(blob.split("\n")[1:-1]).strip()
 
     from ee.onyx.db.license import upsert_license
-    from ee.onyx.utils.license import publish_license_cache, verify_license_signature
+    from ee.onyx.utils.license import verify_license_signature
 
     verify_license_signature(blob)
     upsert_license(db_session, blob)
-    # The API server may have cached that this database holds no license.
-    publish_license_cache(db_session)
     logger.info("Dev license seeded after Postgres reset")
 
 

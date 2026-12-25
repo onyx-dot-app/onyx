@@ -8,7 +8,6 @@ import pytest
 from redis.exceptions import RedisError
 from sqlalchemy.exc import SQLAlchemyError
 
-from ee.onyx.db.license import CachedLicense
 from ee.onyx.server.license.models import CustomerTier
 from onyx.db.enums import AccessType
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -30,27 +29,16 @@ def _metadata(
 class TestSelfHostedTierCacheFailure:
     """`_self_hosted_tier` must not leak RedisError to callers."""
 
-    @patch("ee.onyx.utils.tier.read_license_cache")
+    @patch("ee.onyx.utils.tier.get_cached_license_metadata")
     def test_cache_hit_returns_cached_tier(self, mock_get_cached: MagicMock) -> None:
         from ee.onyx.utils.tier import get_tier
 
-        mock_get_cached.return_value = CachedLicense(_metadata(CustomerTier.ENTERPRISE))
+        mock_get_cached.return_value = _metadata(CustomerTier.ENTERPRISE)
         assert get_tier() == Tier.ENTERPRISE
 
     @patch("ee.onyx.utils.tier.refresh_license_cache")
-    @patch("ee.onyx.utils.tier.read_license_cache")
-    def test_cached_no_license_skips_the_db(
-        self, mock_get_cached: MagicMock, mock_refresh: MagicMock
-    ) -> None:
-        from ee.onyx.utils.tier import get_tier
-
-        mock_get_cached.return_value = CachedLicense(metadata=None)
-        assert get_tier() == Tier.COMMUNITY
-        mock_refresh.assert_not_called()
-
-    @patch("ee.onyx.utils.tier.refresh_license_cache")
     @patch("ee.onyx.utils.tier.get_session_with_current_tenant")
-    @patch("ee.onyx.utils.tier.read_license_cache")
+    @patch("ee.onyx.utils.tier.get_cached_license_metadata")
     def test_redis_error_falls_through_to_db(
         self,
         mock_get_cached: MagicMock,
@@ -68,7 +56,7 @@ class TestSelfHostedTierCacheFailure:
 
     @patch("ee.onyx.utils.tier.refresh_license_cache")
     @patch("ee.onyx.utils.tier.get_session_with_current_tenant")
-    @patch("ee.onyx.utils.tier.read_license_cache")
+    @patch("ee.onyx.utils.tier.get_cached_license_metadata")
     def test_redis_and_db_both_fail_returns_community(
         self,
         mock_get_cached: MagicMock,
@@ -83,7 +71,7 @@ class TestSelfHostedTierCacheFailure:
 
         assert get_tier() == Tier.COMMUNITY
 
-    @patch("ee.onyx.utils.tier.read_license_cache")
+    @patch("ee.onyx.utils.tier.get_cached_license_metadata")
     def test_non_redis_exception_propagates(self, mock_get_cached: MagicMock) -> None:
         """Except clause stays narrow — unrelated errors still bubble up."""
         from ee.onyx.utils.tier import get_tier
@@ -235,6 +223,6 @@ class TestRequireEnterpriseTierForConnectorGroupRestrictions:
 def test_cloud_tier_is_enterprise_without_a_lookup() -> None:
     from ee.onyx.utils.tier import get_tier
 
-    with patch("ee.onyx.utils.tier.read_license_cache") as license_cache:
+    with patch("ee.onyx.utils.tier.get_cached_license_metadata") as license_cache:
         assert get_tier() == Tier.ENTERPRISE
     license_cache.assert_not_called()
