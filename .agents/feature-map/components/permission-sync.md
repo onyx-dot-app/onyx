@@ -91,10 +91,11 @@ beat: check_for_doc_permissions_sync          doc_permission_syncing/tasks.py
 connector_permission_sync_generator_task      heavy worker
   claim attempt, start LeaseHeartbeat
   doc_sync_func (or checkpointed_doc_sync_func) yields ElementExternalAccess
-  update_element_permissions_batch -> element_update_permissions
-    document -> upsert_document_external_perms: write and bump last_modified
-                only when the value changed
-    hierarchy node -> node permissions
+  update_element_permissions_batch
+    known documents -> update_ready_documents_external_perms: one transaction,
+                       write and bump last_modified only when the value changed
+    the rest (hierarchy nodes; new, locked or failed documents; new emails)
+      -> element_update_permissions: one transaction each
   complete attempt, set last_time_perm_sync
 then: the metadata sync ([[document-index]]) writes the new ACL into the index
 ```
@@ -106,7 +107,7 @@ one document. Then it diffs the result against the pair's existing document
 IDs and yields an empty, private ACL for each ID the source did not return.
 SharePoint and OneDrive can report the same document: a SharePoint doc sync
 does not overwrite a document that a perm-synced OneDrive pair indexed
-(`ee/onyx/db/document.py:upsert_document_external_perms`).
+(`ee/onyx/db/document.py:_set_external_perms__no_commit`).
 
 **Group sync.**
 
@@ -227,9 +228,9 @@ runs.
    namespacing needs a full doc sync and group sync, not a reindex, because the
    Postgres rows hold the old IDs.
 3. `never-widen-first` **Never clear or widen access before the new value is
-   confirmed.** `ee/onyx/db/document.py:upsert_document_external_perms` commits
-   per document. A doc sync that fails halfway leaves each document either
-   updated or as it was. That is safe only because no step clears an ACL first.
+   confirmed.** `ee/onyx/db/document.py:update_ready_documents_external_perms`
+   commits a batch of documents together. A doc sync that fails halfway leaves
+   each document either updated or as it was. That is safe only because no step clears an ACL first.
 4. `failed-group-sync-keeps-memberships` **A failed group sync deletes
    nothing.** Each row records the attempt that last confirmed it
    (`last_seen_attempt_id`), and the ACL reads ignore that value.
@@ -244,7 +245,7 @@ runs.
    `onyx/db/document.py:mark_documents_for_sync__no_commit`, which updates
    them in batches.
 5. `bump-only-on-change` **Bump `last_modified` only on a real change.**
-   `ee/onyx/db/document.py:upsert_document_external_perms` compares before it
+   `ee/onyx/db/document.py:_set_external_perms__no_commit` compares before it
    writes. An unconditional bump makes every synced document look stale to the
    metadata sync.
 6. `registry-gates-sync-choice` **A source must be in the registry before an
@@ -256,7 +257,7 @@ runs.
    ACLs.** `indexing/indexing_pipeline.py:_upsert_documents_in_db` drops a
    connector's `external_access` unless the writing pair is perm-synced.
 8. `oversized-acl-skipped` **An oversized ACL is skipped, not cut.**
-   `ee/onyx/background/celery/tasks/doc_permission_syncing/tasks.py:_write_element_permissions`
+   `ee/onyx/background/celery/tasks/doc_permission_syncing/tasks.py:_exceeds_max_entries`
    skips an element whose users and groups exceed
    `access/models.py:ExternalAccess.MAX_NUM_ENTRIES` and counts it as an error.
    The document keeps its previous ACL. Repeated `docs_with_permission_errors` is a
@@ -271,7 +272,7 @@ runs.
     `background/celery/tasks/connector_deletion/tasks.py:try_generate_document_cc_pair_cleanup_tasks`).
     Deletion revokes both tasks and, after its timeout, cancels both attempts.
 11. `checkpoint-after-flush` **A doc sync checkpoint covers only flushed
-    writes.** The task writes elements in parallel batches of
+    writes.** The task writes elements in batches of
     `PERMISSION_WRITE_BATCH_SIZE`.
     `ee/onyx/background/celery/tasks/doc_permission_syncing/checkpointer.py:FileStoreDocSyncCheckpointer`
     flushes the pending batch before it saves. A failed element write freezes
