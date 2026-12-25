@@ -641,9 +641,7 @@ class TestEntraGroupLifecycle:
     ) -> None:
         """Entra sends ?excludedAttributes=members on group list queries."""
         group = make_db_group(id=10, name="Engineering")
-        uid = uuid4()
         mock_dal.list_groups.return_value = ([(group, "ext-g-1")], 1)
-        mock_dal.get_group_members.return_value = [(uid, "alice@contoso.com")]
 
         result = list_groups(
             filter=None,
@@ -661,6 +659,7 @@ class TestEntraGroupLifecycle:
         resource = parsed["Resources"][0]
         assert "members" not in resource
         assert resource["displayName"] == "Engineering"
+        mock_dal.get_groups_members_batch.assert_not_called()
 
     def test_get_group_with_excluded_attributes_members(
         self,
@@ -787,9 +786,7 @@ class TestExcludedAttributes:
         entra_provider: ScimProvider,
     ) -> None:
         group = make_db_group(id=1, name="Team")
-        uid = uuid4()
         mock_dal.list_groups.return_value = ([(group, None)], 1)
-        mock_dal.get_group_members.return_value = [(uid, "user@example.com")]
 
         result = list_groups(
             filter=None,

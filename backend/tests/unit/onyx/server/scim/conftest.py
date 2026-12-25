@@ -67,6 +67,7 @@ def mock_dal() -> Generator[MagicMock, None, None]:
         dal.get_group_mapping_by_group_id.return_value = None
         dal.get_group_mapping_by_external_id.return_value = None
         dal.get_group_members.return_value = []
+        dal.get_groups_members_batch.return_value = {}
         dal.list_groups.return_value = ([], 0)
         dal.get_user_groups.return_value = []
         dal.get_users_groups_batch.return_value = {}
