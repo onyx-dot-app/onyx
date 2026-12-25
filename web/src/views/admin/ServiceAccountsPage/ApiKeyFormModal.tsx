@@ -16,7 +16,7 @@ import { InputTypeIn } from "@opal/components";
 import { InputHorizontal, InputVertical, toast, Section } from "@opal/layouts";
 import { InputMultiSelectField, InputSwitchField } from "@opal/form";
 import { SvgKey, SvgLogOut, SvgOnyxOctagon, SvgUsers } from "@opal/icons";
-import useGroups from "@/hooks/useGroups";
+import { useUserGroups } from "@/lib/hooks";
 import { useAdminAgents } from "@/lib/agents/hooks";
 import { Dropdown } from "@opal/components";
 import LineItem from "@/refresh-components/buttons/LineItem";
@@ -39,7 +39,9 @@ export default function ApiKeyFormModal({
   const { appName } = useSettings();
   const isUpdate = apiKey !== undefined;
   // A key's access is whatever groups it lands in, so Admin/Basic must be offered too.
-  const { data: allGroups, isLoading: groupsLoading } = useGroups(true);
+  const { data: allGroups, isLoading: groupsLoading } = useUserGroups(true, {
+    includeDefault: true,
+  });
   const {
     agents,
     isLoading: agentsLoading,
@@ -279,7 +281,7 @@ export default function ApiKeyFormModal({
                                     description: t(
                                       "formModal.groups.memberCount",
                                       {
-                                        count: group.users.length,
+                                        count: group.member_count,
                                       }
                                     ),
                                   }))
@@ -313,7 +315,7 @@ export default function ApiKeyFormModal({
                               <LineItem
                                 icon={SvgUsers}
                                 description={t("formModal.groups.memberCount", {
-                                  count: group.users.length,
+                                  count: group.member_count,
                                 })}
                                 rightChildren={
                                   <SvgLogOut height={16} width={16} />

@@ -628,6 +628,7 @@
                 "icon": "users",
                 "pages": [
                   "developers/api_reference/user_groups/list_user_groups",
+                  "developers/api_reference/user_groups/list_user_group_summaries",
                   "developers/api_reference/user_groups/create_user_group",
                   "developers/api_reference/user_groups/get_user_group",
                   "developers/api_reference/user_groups/patch_user_group",

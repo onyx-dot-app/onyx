@@ -13,7 +13,7 @@ import { AccountType, UserStatus } from "@/lib/types";
 import { timeAgo } from "@opal/time";
 import { InputTypeIn } from "@opal/components";
 import useAdminUsers from "@/hooks/useAdminUsers";
-import useGroups from "@/hooks/useGroups";
+import { useUserGroups } from "@/lib/hooks";
 import { downloadUsersCsv } from "./svc";
 import UserFilters from "./UserFilters";
 import GroupsCell from "./GroupsCell";
@@ -162,7 +162,7 @@ export default function UsersTable({
   >([]);
   const [selectedGroups, setSelectedGroups] = useState<number[]>([]);
 
-  const { data: allGroups } = useGroups(true, false);
+  const { data: allGroups } = useUserGroups(true, { includeDefault: true });
 
   const groupOptions: GroupOption[] = useMemo(
     () =>

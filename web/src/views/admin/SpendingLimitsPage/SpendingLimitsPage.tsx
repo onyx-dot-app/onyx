@@ -6,7 +6,7 @@ import { Button, Dropdown, EmptyMessageCard, Tabs } from "@opal/components";
 import { useScreenSize } from "@opal/hooks";
 import { Section, SettingsLayouts } from "@opal/layouts";
 import { SvgOrganization, SvgPlus, SvgUser, SvgUsers } from "@opal/icons";
-import useGroups from "@/hooks/useGroups";
+import { useUserGroups } from "@/lib/hooks";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useModelOptions, useSpendingLimits } from "@/lib/spendingLimits/hooks";
@@ -46,7 +46,7 @@ export default function SpendingLimitsPage() {
   const adminRouteTitle = useAdminRouteTitle();
   const { data, error, mutate } = useSpendingLimits();
   const { isMobile } = useScreenSize();
-  const { data: groups = [] } = useGroups(false, false);
+  const { data: groups = [] } = useUserGroups();
   const modelOptions = useModelOptions();
   const [section, setSection] = useState<SectionId>("workspace");
   const tabsId = useId();

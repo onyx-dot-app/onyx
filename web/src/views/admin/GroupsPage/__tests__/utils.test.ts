@@ -1,7 +1,7 @@
 import { createTranslator } from "next-intl";
 import en from "@/i18n/messages/en.json";
 import ar from "@/i18n/messages/ar.json";
-import type { UserGroup } from "@/lib/types";
+import type { UserGroupSummary } from "@/lib/types";
 import {
   buildGroupDescription,
   displayGroupName,
@@ -20,18 +20,19 @@ const tAr = createTranslator({
   namespace: "admin.groups",
 }) as GroupsTranslate;
 
-function group(overrides: Partial<UserGroup>): UserGroup {
+function group(overrides: Partial<UserGroupSummary>): UserGroupSummary {
   return {
     id: 1,
     name: "Team",
     is_default: false,
     is_up_to_date: true,
-    users: [],
-    cc_pairs: [],
-    document_sets: [],
-    personas: [],
+    member_count: 0,
+    active_member_count: 0,
+    cc_pair_count: 0,
+    document_set_count: 0,
+    agent_count: 0,
     ...overrides,
-  } as UserGroup;
+  };
 }
 
 describe("displayGroupName", () => {
@@ -55,9 +56,9 @@ describe("buildGroupDescription", () => {
 
   it("pluralizes resource counts and joins them", () => {
     const custom = group({
-      cc_pairs: [{}, {}, {}] as UserGroup["cc_pairs"],
-      document_sets: [{}] as UserGroup["document_sets"],
-      personas: [{}, {}] as UserGroup["personas"],
+      cc_pair_count: 3,
+      document_set_count: 1,
+      agent_count: 2,
     });
     expect(buildGroupDescription(custom, tEn)).toBe(
       "3 connectors · 1 document set · 2 agents"
