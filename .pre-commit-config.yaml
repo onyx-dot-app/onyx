@@ -218,8 +218,9 @@ repos:
         # Raise the floors with `ods type-coverage typescript --update`.
         args:
           - --input=web
-          # pyproject.toml pins ods.
+          # These pin ods.
           - --input=pyproject.toml
+          - --input=uv.lock
           - --stamp=web/node_modules
           - --stamp=web/node_modules/.bun
           - --stamp=web/lib/*/dist

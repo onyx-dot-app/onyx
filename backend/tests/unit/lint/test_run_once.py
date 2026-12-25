@@ -10,9 +10,17 @@ SCRIPT = Path(__file__).resolve().parents[3] / "lint" / "run_once.py"
 
 Check = Callable[..., int]
 
+# A Git hook exports GIT_DIR and more. With them, the commands below would change
+# the repository that runs the tests.
+_ENV = {
+    name: value
+    for name, value in os.environ.items()
+    if name != "CI" and not name.startswith("GIT_")
+}
+
 
 def _git(repo: Path, *args: str) -> None:
-    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", *args], cwd=repo, env=_ENV, check=True, capture_output=True)
 
 
 @pytest.fixture
@@ -38,7 +46,6 @@ def check(repo: Path, tmp_path: Path) -> Check:
 
     def run(exit_code: int = 0, edit: str = "", ci: bool = False) -> int:
         body = f"open({str(log)!r}, 'a').write('x'); {edit or 'pass'}; raise SystemExit({exit_code})"
-        env = {k: v for k, v in os.environ.items() if k != "CI"}
         result = subprocess.run(
             [
                 sys.executable,
@@ -51,7 +58,7 @@ def check(repo: Path, tmp_path: Path) -> Check:
                 body,
             ],
             cwd=repo,
-            env=env | ({"CI": "true"} if ci else {}),
+            env=_ENV | ({"CI": "true"} if ci else {}),
         )
         assert result.returncode == exit_code
         return len(log.read_text())
