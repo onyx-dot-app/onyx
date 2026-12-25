@@ -163,7 +163,7 @@ const NAV_SECTION_IDS: readonly (readonly [
   ["Channels", "channels"],
   ["Permissions", "permissions"],
   ["Organization", "organization"],
-  ["Usage", "usage"],
+  ["Monitoring", "usage"],
 ];
 
 /** `null` for the unlabeled (default) section. */

@@ -16343,7 +16343,7 @@
           "label": "권한"
         },
         "usage": {
-          "label": "사용량"
+          "label": "모니터링"
         },
         "agentsAndPlugins": {
           "label": "에이전트 및 플러그인"

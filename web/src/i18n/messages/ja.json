@@ -16343,7 +16343,7 @@
           "label": "権限"
         },
         "usage": {
-          "label": "使用状況"
+          "label": "モニタリング"
         },
         "agentsAndPlugins": {
           "label": "エージェントとプラグイン"
