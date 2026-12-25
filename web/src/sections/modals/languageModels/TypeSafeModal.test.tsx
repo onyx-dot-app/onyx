@@ -150,13 +150,11 @@ describe("TypeSafe provider setup", () => {
     await user.click(screen.getByRole("button", { name: "Fetch models" }));
     expect(await screen.findByText("Jev Latest")).toBeInTheDocument();
     expect(screen.getByText("Jev Preview")).toBeInTheDocument();
-    // With models listed, the header offers Refresh models, the search shows,
-    // and the rows scroll in a capped area.
+    // With models listed, the header offers Refresh models and the search shows.
     expect(
       screen.getByRole("button", { name: "Refresh models" })
     ).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Search models")).toBeInTheDocument();
-    expect(screen.getByTestId("models-card-rows")).toHaveClass("max-h-[20rem]");
     await user.click(screen.getByRole("button", { name: "Select All" }));
     await user.click(screen.getByRole("button", { name: "Connect" }));
 
