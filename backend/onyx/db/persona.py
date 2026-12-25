@@ -23,7 +23,6 @@ from onyx.db.enums import (
     Permission,
     PermissionAuthority,
     PersonaSharePermission,
-    PersonaSharingStatus,
     UserFileStatus,
 )
 from onyx.db.hierarchy import filter_accessible_hierarchy_node_ids
@@ -59,6 +58,7 @@ from onyx.db.persona_sharing import (
     get_persona_access_level,
     get_user_group_ids_for_user,
     persona_ownership_is_vacant,
+    persona_sharing_status,
 )
 from onyx.db.scoped_permissions import (
     fetch_managed_group_ids,
@@ -1163,19 +1163,14 @@ def get_admin_agent_list(
         ).all()
     )
 
-    def sharing_status(persona: Persona) -> PersonaSharingStatus:
-        if persona.is_public:
-            return PersonaSharingStatus.PUBLIC
-        if (
-            persona.groups
-            or persona.owner_group_id is not None
-            or persona.id in user_shared_ids
-        ):
-            return PersonaSharingStatus.SHARED
-        return PersonaSharingStatus.PRIVATE
-
     items = [
-        AdminAgentListItem.from_model(persona, sharing_status(persona))
+        AdminAgentListItem.from_model(
+            persona,
+            persona_sharing_status(
+                persona,
+                has_shares=bool(persona.groups) or persona.id in user_shared_ids,
+            ),
+        )
         for persona in personas
     ]
     user_group_ids = get_user_group_ids_for_user(db_session, user.id)
