@@ -1,12 +1,26 @@
 "use client";
 
-import { Button } from "@opal/components";
+import { Button, InputDateRangePicker, Tabs } from "@opal/components";
 import { SettingsLayouts } from "@opal/layouts";
 import { GridSearchInputFrame } from "@/lib/common/components";
 import { PageLoader } from "@opal/loaders";
 import { usePathname } from "@opal/navigation";
 import { matchAdminRoute } from "@/lib/admin-routes";
 import { useAdminRouteFrame, useAdminRouteTitle } from "@/lib/adminNavLabels";
+import { useTimeRange } from "@/lib/usage/hooks";
+
+/** The page's date range picker with its first range, disabled until the page loads. */
+function LoadingDateRange() {
+  const [timeRange] = useTimeRange();
+  return (
+    <InputDateRangePicker
+      value={timeRange}
+      onValueChange={() => {}}
+      size="sm"
+      disabled
+    />
+  );
+}
 
 /**
  * The loading screen of the URL's admin page. `go` writes the URL first, so it names the page being loaded. A
@@ -36,17 +50,32 @@ export function AdminChromeLoader() {
       headerWidth={frame.headerWidth}
       // The page's own buttons, disabled until the page loads, and its
       // search field with no behavior.
-      actions={frame.actions?.map((action) => (
-        <Button
-          key={action.label}
-          icon={action.icon}
-          prominence={action.prominence}
-          disabled
-        >
-          {action.label}
-        </Button>
-      ))}
+      actions={[
+        ...(frame.actions ?? []).map((action) => (
+          <Button
+            key={action.label}
+            icon={action.icon}
+            prominence={action.prominence}
+            disabled
+          >
+            {action.label}
+          </Button>
+        )),
+        ...(frame.dateRange ? [<LoadingDateRange key="date-range" />] : []),
+      ]}
     >
+      {/* No change handler: the tabs show the page's selection and do nothing. */}
+      {frame.tabs && (
+        <Tabs variant="contained" value={frame.tabs.value}>
+          <Tabs.List>
+            {frame.tabs.items.map((item) => (
+              <Tabs.Trigger key={item.value} value={item.value}>
+                {item.label}
+              </Tabs.Trigger>
+            ))}
+          </Tabs.List>
+        </Tabs>
+      )}
       {frame.searchItem !== undefined && (
         <GridSearchInputFrame item={frame.searchItem} />
       )}

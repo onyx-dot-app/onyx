@@ -15,6 +15,7 @@ import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useSettings } from "@/lib/settings/hooks";
 import { useTimeRange } from "@/lib/usage/hooks";
+import { USAGE_TABS, parseUsageTab, type UsageTab } from "@/lib/usage/tabs";
 import PerUserUsagePanel from "@/views/admin/PerUserUsagePanel";
 import SystemUsagePanel from "@/views/admin/SystemUsagePanel";
 import {
@@ -27,13 +28,6 @@ import UsageReports from "@/views/admin/WorkspaceAnalyticsPage/UsageReports";
 
 const route = ADMIN_ROUTES.USAGE;
 
-const TABS = ["usage", "analytics", "reports"] as const;
-type UsageTab = (typeof TABS)[number];
-
-function parseTab(value: string | null): UsageTab {
-  return TABS.find((tab) => tab === value) ?? "usage";
-}
-
 export default function UsagePage() {
   const t = useTranslations("admin.usage");
   const adminRouteTitle = useAdminRouteTitle();
@@ -42,13 +36,13 @@ export default function UsagePage() {
   const [timeRange, setTimeRange] = useTimeRange();
   const { is_playground } = useSettings();
   const [tab, setTab] = useState<UsageTab>(() =>
-    parseTab(searchParams.get("tab"))
+    parseUsageTab(searchParams.get("tab"))
   );
   const tabsId = useId();
 
   // A shallow replace keeps the tab across a reload without a router navigation, which would refetch the page's data.
   function selectTab(value: string) {
-    const next = parseTab(value);
+    const next = parseUsageTab(value);
     setTab(next);
     const query = new URLSearchParams(searchParams.toString());
     query.set("tab", next);
@@ -60,34 +54,31 @@ export default function UsagePage() {
   }
 
   return (
-    <SettingsLayouts.Root width="lg">
+    <SettingsLayouts.Root>
       <SettingsLayouts.Header
         icon={route.icon}
         title={adminRouteTitle(route)}
         description={t("page.description")}
-        actions={
-          // Reports pick their own period.
-          tab === "reports"
-            ? undefined
-            : [
-                <InputDateRangePicker
-                  key="primary"
-                  value={timeRange}
-                  onValueChange={(value) => {
-                    if (!value) return;
-                    setTimeRange((previous) => ({
-                      ...value,
-                      selectValue: previous.selectValue,
-                    }));
-                  }}
-                  size="sm"
-                />,
-              ]
-        }
+        actions={[
+          <InputDateRangePicker
+            key="primary"
+            value={timeRange}
+            onValueChange={(value) => {
+              if (!value) return;
+              setTimeRange((previous) => ({
+                ...value,
+                selectValue: previous.selectValue,
+              }));
+            }}
+            size="sm"
+            // Reports pick their own period.
+            disabled={tab === "reports"}
+          />,
+        ]}
       >
         <Tabs variant="contained" value={tab} onValueChange={selectTab}>
           <Tabs.List>
-            {TABS.map((id) => (
+            {USAGE_TABS.map((id) => (
               <Tabs.Trigger
                 key={id}
                 value={id}
