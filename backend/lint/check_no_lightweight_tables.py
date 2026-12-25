@@ -33,6 +33,8 @@ _TABLE_CONSTRUCTORS = frozenset(
     for module in ("sqlalchemy", "sqlalchemy.sql", "sqlalchemy.sql.expression")
     for name in ("table", "TableClause")
 ) | {"sqlalchemy.sql.selectable.TableClause"}
+# A constructor comes from a `sqlalchemy` import and one of these names.
+_CONSTRUCTOR_NAME = re.compile(r"\b(?:table|TableClause)\b")
 _FIX = (
     "Name the mapped table instead, for example `User__UserGroup.__table__` or "
     "its `.alias(...)`, so schema translation selects the tenant's schema. A "
@@ -90,11 +92,11 @@ def _allowed_lines(source: str) -> set[int]:
 
 def find_violations(source: str) -> list[int]:
     """One-based line numbers of lightweight tables with no schema."""
-    if "table" not in source and "TableClause" not in source:
+    if "sqlalchemy" not in source or not _CONSTRUCTOR_NAME.search(source):
         return []
     tree = ast.parse(source)
     aliases = _import_aliases(tree)
-    allowed = _allowed_lines(source)
+    allowed = _allowed_lines(source) if ALLOW_MARKER in source else set()
     found: list[int] = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
