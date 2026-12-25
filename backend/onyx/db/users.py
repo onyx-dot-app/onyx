@@ -869,9 +869,9 @@ def batch_add_ext_perm_user_if_not_exists(
     """Adds an EXT_PERM_USER for each email that has no user, and commits.
     Returns the user ids by lowercase email."""
     lower_emails = {email.lower() for email in emails}
-    user_ids = _get_user_ids_by_email(db_session, lower_emails)
+    known_emails = _get_user_ids_by_email(db_session, lower_emails).keys()
     # Sorted, so that two workers that add the same users cannot deadlock
-    missing_lower_emails = sorted(lower_emails - user_ids.keys())
+    missing_lower_emails = sorted(lower_emails - known_emails)
 
     # Use savepoints (begin_nested) so that a failed insert only rolls back
     # that single user, not the entire transaction. A plain rollback() would
@@ -890,10 +890,9 @@ def batch_add_ext_perm_user_if_not_exists(
                 raise
 
     db_session.commit()
-    if missing_lower_emails:
-        # Read again, so that a user another worker added is in the result too
-        user_ids |= _get_user_ids_by_email(db_session, missing_lower_emails)
-    return user_ids
+    # Read all of them again: the inserts take time, and another transaction can
+    # add, delete or merge one of these users meanwhile.
+    return _get_user_ids_by_email(db_session, lower_emails)
 
 
 def assign_user_to_default_groups__no_commit(
