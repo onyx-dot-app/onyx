@@ -98,6 +98,7 @@ from onyx.server.features.default_assistant.api import (
     router as default_assistant_router,
 )
 from onyx.server.features.document_set.api import router as document_set_router
+from onyx.server.features.email.api import router as lifecycle_email_router
 from onyx.server.features.hierarchy.api import router as hierarchy_router
 from onyx.server.features.image_generation.api import router as image_generation_router
 from onyx.server.features.integrations.admin_api import (
@@ -110,9 +111,6 @@ from onyx.server.features.integrations.api import (
 from onyx.server.features.integrations.api import router as integrations_router
 from onyx.server.features.integrations.connections_api import (
     router as integration_connections_router,
-)
-from onyx.server.features.lifecycle_emails.api import (
-    router as lifecycle_email_router,
 )
 from onyx.server.features.mcp.api import admin_router as mcp_admin_router
 from onyx.server.features.mcp.api import router as mcp_router

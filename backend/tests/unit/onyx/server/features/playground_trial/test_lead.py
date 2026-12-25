@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 
 from onyx.db.models import User
-from onyx.server.features.email_layout.branding import onyx_branding
+from onyx.email.layout.branding import onyx_branding
 from onyx.server.features.playground_onboarding.models import (
     CompanyInfo,
     OnboardingRole,

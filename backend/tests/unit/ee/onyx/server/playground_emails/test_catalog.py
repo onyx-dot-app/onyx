@@ -11,8 +11,8 @@ from ee.onyx.server.playground_emails.catalog import (
     SIGNUP_FULL,
     SIGNUPS_OPEN,
 )
-from onyx.server.features.email_layout.branding import onyx_branding
-from onyx.server.features.lifecycle_emails.models import EmailDefinition
+from onyx.email.definition import EmailDefinition
+from onyx.email.layout.branding import onyx_branding
 
 NOT_YOU = "If you did not sign up for the Onyx Playground, you can ignore this email."
 

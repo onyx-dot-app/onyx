@@ -1,8 +1,8 @@
 """The playground's sign-up emails, and the footer sentence of every playground
 email about the person's account."""
 
-from onyx.server.features.email_layout.blocks import Button, Note, Paragraph
-from onyx.server.features.lifecycle_emails.models import EmailDefinition
+from onyx.email.definition import EmailDefinition
+from onyx.email.layout.blocks import Button, Note, Paragraph
 
 SIGN_IN_PATH = "/auth/login"
 

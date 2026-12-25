@@ -1,0 +1,105 @@
+"""The record of the lifecycle emails sent to one person, in the workspace's
+key-value store."""
+
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from uuid import UUID
+
+from onyx.configs.constants import KV_LIFECYCLE_EMAILS_KEY
+from onyx.email.lifecycle.models import SentRecord
+from onyx.email.opt_out import load_opt_out, person_lock
+from onyx.key_value_store.factory import get_kv_store
+from onyx.key_value_store.interface import KvKeyNotFoundError
+
+
+def _key(user_id: UUID) -> str:
+    return KV_LIFECYCLE_EMAILS_KEY.format(user_id)
+
+
+def load_sent_record(user_id: UUID, refresh_cache: bool = False) -> SentRecord:
+    try:
+        stored = get_kv_store().load(_key(user_id), refresh_cache=refresh_cache)
+    except KvKeyNotFoundError:
+        return SentRecord()
+    return SentRecord.model_validate(stored)
+
+
+def _change(user_id: UUID, change: Callable[[SentRecord], SentRecord]) -> SentRecord:
+    """Applies ``change`` under the person's lock and stores the result when it
+    differs. Writers read Postgres, not the cache, so a stale cached record
+    never overwrites a newer one."""
+    with person_lock(user_id):
+        record = load_sent_record(user_id, refresh_cache=True)
+        changed = change(record)
+        if changed != record:
+            get_kv_store().store(_key(user_id), changed.model_dump(mode="json"))
+        return changed
+
+
+def claim(
+    user_id: UUID,
+    key: str,
+    now: datetime,
+    min_gap: timedelta,
+    *,
+    optional: bool = False,
+) -> bool:
+    """Records ``key`` as sent at ``now`` before the send, so it goes once.
+    Refuses when it was sent already, when any email went out less than
+    ``min_gap`` ago, or when ``optional`` and the person has unsubscribed,
+    all read under the person's lock."""
+
+    claimed = False
+
+    def take(record: SentRecord) -> SentRecord:
+        nonlocal claimed
+        last = record.last_sent_at()
+        opted_out = optional and load_opt_out(user_id, refresh_cache=True) is not None
+        if (
+            key in record.sent
+            or opted_out
+            or (last is not None and now - last < min_gap)
+        ):
+            return record
+        claimed = True
+        return record.model_copy(update={"sent": {**record.sent, key: [now]}})
+
+    _change(user_id, take)
+    return claimed
+
+
+def release(user_id: UUID, key: str) -> None:
+    """Undoes a claim after a failed send, so a later run can try again. The
+    stored next checks go too, since a run that overlapped may have counted
+    the claim as sent."""
+    _change(
+        user_id,
+        lambda record: record.model_copy(
+            update={
+                "sent": {k: v for k, v in record.sent.items() if k != key},
+                "next_checks": {},
+            }
+        ),
+    )
+
+
+def store_next_check(
+    user_id: UUID,
+    check_key: str,
+    next_check: Callable[[SentRecord], datetime | None],
+    now: datetime,
+) -> None:
+    """Stores when to look at a sequence again, under its ``check_key``, worked
+    out from the record as stored; None means nothing is left in it. A
+    sequence that stays due keeps its stored time, so a run that sends
+    nothing writes nothing."""
+
+    def update(record: SentRecord) -> SentRecord:
+        at = next_check(record)
+        if at is not None and at <= now and record.due(check_key, now):
+            return record
+        return record.model_copy(
+            update={"next_checks": {**record.next_checks, check_key: at}}
+        )
+
+    _change(user_id, update)

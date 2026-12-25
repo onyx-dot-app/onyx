@@ -57,7 +57,7 @@ bun run build:tokens   # tokens/*.json -> tokens.css + typography.css + nativewi
 ```
 
 When the checkout has `backend/`, the build also writes the backend's email
-tokens, `backend/onyx/server/features/email_layout/_tokens.py` (format
+tokens, `backend/onyx/email/layout/_tokens.py` (format
 `py/email-tokens`): flat light and dark colours for each email role and the
 text presets emails use. The backend image has no Node, so this file is
 committed. When a token change alters it, commit it with the change; the

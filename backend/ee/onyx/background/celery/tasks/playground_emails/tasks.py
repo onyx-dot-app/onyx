@@ -19,11 +19,8 @@ from onyx.cache.locks import cache_shared_lock
 from onyx.configs.constants import OnyxCeleryTask, OnyxRedisLocks
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.users import fetch_user_by_id
-from onyx.server.features.lifecycle_emails.engine import (
-    lifecycle_emails_due,
-    run_lifecycle_emails,
-)
-from onyx.server.features.lifecycle_emails.models import Period
+from onyx.email.lifecycle.engine import lifecycle_emails_due, run_lifecycle_emails
+from onyx.email.lifecycle.models import Period
 from onyx.server.features.playground_onboarding.store import load_onboarding
 
 _LOCK_TIMEOUT_S = 30 * 60

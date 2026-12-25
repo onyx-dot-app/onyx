@@ -13,8 +13,8 @@ from ee.onyx.server.playground_emails.signups import note_refused_signup
 from ee.onyx.server.tenants import signup_cap
 from ee.onyx.server.tenants.signup_cap import playground_signup_slot
 from onyx.cache.factory import get_shared_cache_backend
+from onyx.email.definition import EmailDefinition
 from onyx.error_handling.exceptions import OnyxError
-from onyx.server.features.lifecycle_emails.models import EmailDefinition
 
 CAP = 10
 ARRIVALS = 20

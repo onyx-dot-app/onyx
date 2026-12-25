@@ -80,10 +80,6 @@ from starlette.routing import BaseRoute
 
 from onyx.auth.api_key import get_hashed_api_key_from_request
 from onyx.auth.disposable_email_validator import is_disposable_email
-from onyx.auth.email_utils import (
-    send_forgot_password_email,
-    send_user_verification_email,
-)
 from onyx.auth.invited_users import get_invited_users, remove_user_from_invited_users
 from onyx.auth.jwt import verify_jwt_token
 from onyx.auth.login_claims_capture import capture_oauth_login_claims
@@ -190,6 +186,7 @@ from onyx.db.users import (
     reconcile_user_email__no_commit,
     user_is_admin,
 )
+from onyx.email.account import send_forgot_password_email, send_user_verification_email
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import (
     OnyxError,

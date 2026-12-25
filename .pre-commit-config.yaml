@@ -574,9 +574,9 @@ repos:
         name: email tokens are current
         description: "Check that the backend email tokens match web/lib/shared/tokens"
         language: system
-        entry: bash -c 'set -e; cd web; bun install --frozen-lockfile --prefer-offline >/dev/null; bun run --cwd lib/shared build:tokens >/dev/null; cd ..; if ! git diff --quiet -- backend/onyx/server/features/email_layout/_tokens.py; then echo "Email tokens are stale. Run bun run --cwd web/lib/shared build:tokens and commit backend/onyx/server/features/email_layout/_tokens.py"; exit 1; fi'
+        entry: bash -c 'set -e; cd web; bun install --frozen-lockfile --prefer-offline >/dev/null; bun run --cwd lib/shared build:tokens >/dev/null; cd ..; if ! git diff --quiet -- backend/onyx/email/layout/_tokens.py; then echo "Email tokens are stale. Run bun run --cwd web/lib/shared build:tokens and commit backend/onyx/email/layout/_tokens.py"; exit 1; fi'
         pass_filenames: false
-        files: ^(web/lib/shared/(tokens/.*\.json|style-dictionary\.config\.mjs)|backend/onyx/server/features/email_layout/_tokens\.py)$
+        files: ^(web/lib/shared/(tokens/.*\.json|style-dictionary\.config\.mjs)|backend/onyx/email/layout/_tokens\.py)$
         stages: [pre-commit]
 
       # Turbopack's persistent dev cache (.next) tracks file content, but can't see

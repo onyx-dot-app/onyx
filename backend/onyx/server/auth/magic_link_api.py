@@ -21,7 +21,6 @@ from fastapi_users.authentication import Strategy
 from fastapi_users.router.common import ErrorCode
 from pydantic import BaseModel, EmailStr
 
-from onyx.auth.email_utils import send_magic_link_email
 from onyx.auth.magic_link import (
     MAGIC_LINK_BROWSER_COOKIE,
     MAGIC_LINK_USE_SSO_CODE,
@@ -49,6 +48,7 @@ from onyx.configs.app_configs import (
     WEB_DOMAIN,
 )
 from onyx.db.models import User
+from onyx.email.account import send_magic_link_email
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.security.store import get_security_settings

@@ -19,7 +19,6 @@ from ee.onyx.utils.license_expiry import (
     get_expiry_warning_stage,
     get_grace_days_remaining,
 )
-from onyx.auth.email_utils import send_rendered_email
 from onyx.auth.permissions import has_global_permission
 from onyx.configs.app_configs import EMAIL_CONFIGURED
 from onyx.configs.constants import NotificationType
@@ -27,10 +26,11 @@ from onyx.db.enums import NotificationSeverity, Permission
 from onyx.db.models import User
 from onyx.db.notification import batch_create_notifications
 from onyx.db.users import get_active_admin_users
-from onyx.server.features.email_layout.blocks import Paragraph
-from onyx.server.features.email_layout.branding import onyx_branding
-from onyx.server.features.email_layout.layout import render_email
-from onyx.server.features.email_layout.models import Footer
+from onyx.email.layout.blocks import Paragraph
+from onyx.email.layout.branding import onyx_branding
+from onyx.email.layout.layout import render_email
+from onyx.email.layout.models import Footer
+from onyx.email.transport import send_rendered_email
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import MULTI_TENANT
 

@@ -22,7 +22,6 @@ from google.oauth2.credentials import Credentials
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from onyx.auth.email_utils import send_email
 from onyx.auth.permission_projection import cc_pair_permissions
 from onyx.auth.permissions import (
     get_effective_permissions,
@@ -153,6 +152,7 @@ from onyx.db.models import (
 )
 from onyx.db.search_settings import raise_if_port_reindex_in_progress
 from onyx.db.usage import UsageLimitExceededError
+from onyx.email.transport import send_email
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_processing.zip_limits import (

@@ -22,17 +22,17 @@ from sqlalchemy.orm import Session
 
 from ee.onyx.server.playground_emails.catalog import READY, SIGNUP_FULL, SIGNUPS_OPEN
 from ee.onyx.server.playground_emails.trial_emails import CRAFT_PROMPTS, TRIAL_EMAILS
-from onyx.auth.email_utils import (
+from onyx.db.models import User
+from onyx.email.account import (
     build_forgot_password_email,
     build_magic_link_email,
     build_subscription_cancellation_email,
     build_user_email_invite,
     build_user_verification_email,
 )
-from onyx.db.models import User
-from onyx.server.features.email_layout.branding import onyx_branding
-from onyx.server.features.email_layout.models import RenderedEmail
-from onyx.server.features.lifecycle_emails.models import EmailDefinition, PromptLinks
+from onyx.email.definition import EmailDefinition, PromptLinks
+from onyx.email.layout.branding import onyx_branding
+from onyx.email.layout.models import RenderedEmail
 from onyx.server.features.suggested_questions.models import UseCase
 
 RECIPIENT = "ada@acme.com"

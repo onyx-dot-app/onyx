@@ -17,7 +17,7 @@ from ee.onyx.background.celery.tasks.playground_emails.tasks import (
 from ee.onyx.server.playground_emails.models import ToldSignups
 from ee.onyx.server.tenants.models import TenantUsageLimitState
 from onyx.cache.interface import CacheLockAcquisitionError
-from onyx.server.features.lifecycle_emails.models import Period
+from onyx.email.lifecycle.models import Period
 from onyx.server.features.playground_onboarding.models import PlaygroundOnboarding
 from onyx.server.features.suggested_questions.models import UseCase
 

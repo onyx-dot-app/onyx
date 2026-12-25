@@ -468,9 +468,7 @@ const emailPlatform = existsSync(fileURLToPath(backendDir))
   ? {
       email: {
         transforms: ["name/opal-literal"],
-        buildPath: fileURLToPath(
-          new URL("onyx/server/features/email_layout/", backendDir)
-        ),
+        buildPath: fileURLToPath(new URL("onyx/email/layout/", backendDir)),
         files: [{ destination: "_tokens.py", format: "py/email-tokens" }],
       },
     }
