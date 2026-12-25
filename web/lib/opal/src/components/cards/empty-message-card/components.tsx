@@ -60,7 +60,9 @@ function EmptyMessageCard(props: EmptyMessageCardProps) {
           font="secondary-body"
           icon={icon}
           title={title}
-          titleColor={"titleColor" in props ? props.titleColor : "text-03"}
+          titleColor={
+            ("titleColor" in props ? props.titleColor : undefined) ?? "text-03"
+          }
         />
       ) : (
         <Content
