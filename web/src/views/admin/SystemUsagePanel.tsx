@@ -211,7 +211,7 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
     rows.find((row) => row.category === UNATTRIBUTED_CATEGORY)?.cost_cents ?? 0;
 
   const header = (
-    <Section alignItems="stretch" gap={0.125} height="fit">
+    <Section alignItems="stretch" gap={0.5} height="fit">
       <Text font="heading-section">{t("panel.title")}</Text>
       <Text font="secondary-body" color="text-03">
         {usage
@@ -227,7 +227,7 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
 
   if (isLoading) {
     return (
-      <Section alignItems="stretch" gap={1} height="fit">
+      <Section alignItems="stretch" gap={4} height="fit">
         {header}
         <PageLoader />
       </Section>
@@ -235,7 +235,7 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
   }
   if (error) {
     return (
-      <Section alignItems="stretch" gap={1} height="fit">
+      <Section alignItems="stretch" gap={4} height="fit">
         {header}
         <MessageCard
           variant="error"
@@ -247,7 +247,7 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
   }
 
   return (
-    <Section alignItems="stretch" gap={1} height="fit">
+    <Section alignItems="stretch" gap={4} height="fit">
       {header}
       <Card border="solid" rounding={4} padding={3}>
         <Section
@@ -255,10 +255,10 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
           justifyContent="between"
           alignItems="start"
           wrap
-          gap={2}
+          gap={8}
           height="fit"
         >
-          <Section alignItems="start" gap={0.125} width="fit" height="fit">
+          <Section alignItems="start" gap={0.5} width="fit" height="fit">
             <Text font="secondary-body" color="text-03">
               {t("summary.spend.label")}
             </Text>
@@ -266,7 +266,7 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
               {formatCost(totalCostCents, locale)}
             </Text>
           </Section>
-          <Section alignItems="start" gap={0.125} width="fit" height="fit">
+          <Section alignItems="start" gap={0.5} width="fit" height="fit">
             <Text font="secondary-body" color="text-03">
               {t("summary.tokens.label")}
             </Text>
@@ -274,7 +274,7 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
               {formatTokens(totalTokens, locale)}
             </Text>
           </Section>
-          <Section alignItems="start" gap={0.125} width="fit" height="fit">
+          <Section alignItems="start" gap={0.5} width="fit" height="fit">
             <Text font="secondary-body" color="text-03">
               {t("summary.unattributed.label")}
             </Text>
@@ -290,7 +290,7 @@ export default function SystemUsagePanel({ timeRange }: SystemUsagePanelProps) {
         justifyContent="end"
         alignItems="center"
         wrap
-        gap={0.5}
+        gap={2}
         height="fit"
       >
         {models.length > 0 && (

@@ -95,7 +95,7 @@ export default function PerUserUsagePanel({
       flexDirection="column"
       justifyContent="start"
       alignItems="stretch"
-      gap={0.125}
+      gap={0.5}
       width="full"
       height="fit"
     >
@@ -122,7 +122,7 @@ export default function PerUserUsagePanel({
         flexDirection="column"
         justifyContent="start"
         alignItems="stretch"
-        gap={1}
+        gap={4}
         width="full"
         height="fit"
       >
@@ -137,7 +137,7 @@ export default function PerUserUsagePanel({
         flexDirection="column"
         justifyContent="start"
         alignItems="stretch"
-        gap={1}
+        gap={4}
         width="full"
         height="fit"
       >
@@ -156,54 +156,65 @@ export default function PerUserUsagePanel({
       flexDirection="column"
       justifyContent="start"
       alignItems="stretch"
-      gap={1}
+      gap={8}
       width="full"
       height="fit"
     >
-      {header}
+      <Section
+        flexDirection="column"
+        justifyContent="start"
+        alignItems="stretch"
+        gap={4}
+        width="full"
+        height="fit"
+      >
+        {header}
 
-      <Card border="solid" rounding={4} padding={0}>
-        <div className="grid grid-cols-2 lg:grid-cols-4">
-          <div className="border-b border-border-02 lg:border-b-0">
-            <SummaryMetric
-              label={t("summary.workspaceSpend.label")}
-              value={formatCost(totalCostCents, locale)}
-              detail={t("summary.workspaceSpend.detail")}
-            />
+        <Card border="solid" rounding={4} padding={0}>
+          <div className="grid grid-cols-2 lg:grid-cols-4">
+            <div className="border-b border-border-02 lg:border-b-0">
+              <SummaryMetric
+                label={t("summary.workspaceSpend.label")}
+                value={formatCost(totalCostCents, locale)}
+                detail={t("summary.workspaceSpend.detail")}
+              />
+            </div>
+            <div className="border-b border-s border-border-02 lg:border-b-0">
+              <SummaryMetric
+                label={t("summary.totalTokens.label")}
+                value={formatTokens(totalTokens, locale)}
+                detail={t("summary.totalTokens.detail")}
+              />
+            </div>
+            <div className="border-b border-border-02 lg:border-b-0 lg:border-s">
+              <SummaryMetric
+                label={t("summary.activeUsers.label")}
+                value={formatTokens(activeUsers, locale)}
+                detail={t("summary.activeUsers.detail", {
+                  count: users.length,
+                })}
+              />
+            </div>
+            <div className="border-s border-border-02">
+              <SummaryMetric
+                label={t("summary.topSpender.label")}
+                value={
+                  topSpender
+                    ? formatCost(topSpender.totals.cost_cents, locale)
+                    : "—"
+                }
+                detail={topSpender?.email ?? t("summary.topSpender.noSpend")}
+              />
+            </div>
           </div>
-          <div className="border-b border-s border-border-02 lg:border-b-0">
-            <SummaryMetric
-              label={t("summary.totalTokens.label")}
-              value={formatTokens(totalTokens, locale)}
-              detail={t("summary.totalTokens.detail")}
-            />
-          </div>
-          <div className="border-b border-border-02 lg:border-b-0 lg:border-s">
-            <SummaryMetric
-              label={t("summary.activeUsers.label")}
-              value={formatTokens(activeUsers, locale)}
-              detail={t("summary.activeUsers.detail", { count: users.length })}
-            />
-          </div>
-          <div className="border-s border-border-02">
-            <SummaryMetric
-              label={t("summary.topSpender.label")}
-              value={
-                topSpender
-                  ? formatCost(topSpender.totals.cost_cents, locale)
-                  : "—"
-              }
-              detail={topSpender?.email ?? t("summary.topSpender.noSpend")}
-            />
-          </div>
-        </div>
-      </Card>
+        </Card>
+      </Section>
 
       <Section
         flexDirection="column"
         justifyContent="start"
         alignItems="stretch"
-        gap={0.5}
+        gap={4}
         width="full"
         height="fit"
       >
@@ -211,7 +222,7 @@ export default function PerUserUsagePanel({
           flexDirection="column"
           justifyContent="start"
           alignItems="stretch"
-          gap={0.125}
+          gap={0.5}
           width="full"
           height="fit"
         >
