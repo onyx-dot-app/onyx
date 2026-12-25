@@ -139,7 +139,9 @@ def test_unchanged_batch_costs_the_same_sql_for_all_sizes(
         assert sync.write(batch).num_errors == 0
         return len(executed_sql)
 
-    assert sql_count(elements[:1]) == sql_count(elements)
+    one_document = sql_count(elements[:1])
+    assert one_document > 0
+    assert sql_count(elements) == one_document
 
 
 def test_only_a_changed_document_is_marked_modified(sync: _Sync) -> None:
