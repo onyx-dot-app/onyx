@@ -72,6 +72,10 @@ class AccumulatorState(BaseModel):
 
     text: str = ""
     link_offsets: dict[int, str] = Field(default_factory=dict)
+    # Sizes of `text`, kept so that each new section does not measure it again.
+    # None: not measured yet.
+    token_count: int | None = None
+    cleaned_length: int | None = None
 
     def is_empty(self) -> bool:
         return not self.text.strip()

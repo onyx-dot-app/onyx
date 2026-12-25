@@ -1,4 +1,5 @@
 import os
+import re
 import threading
 from abc import ABC, abstractmethod
 
@@ -11,12 +12,39 @@ from shared_configs.enums import EmbeddingProvider
 
 TRIM_SEP_PAT = "\n... {n} tokens removed...\n"
 
+# Tokenizers that split text on words and lines before they look up tokens. Not all
+# do: p50k_base merges line breaks with the text after them. Do not add a name here
+# before test_token_count_shortcuts.py passes for it.
+_ADDITIVE_ENCODINGS = frozenset({"cl100k_base", "o200k_base"})
+_ADDITIVE_HF_TOKENIZERS = frozenset(
+    {
+        "ibm-granite/granite-embedding-97m-multilingual-r2",
+        "voyageai/voyage-4-nano",
+        "nvidia/Nemotron-3-Embed-1B-BF16",
+        "nomic-ai/nomic-embed-text-v1",
+        "intfloat/e5-base-v2",
+        "intfloat/e5-small-v2",
+        "thenlper/gte-small",
+    }
+)
+
+# Matches up to the last cut: before a space that follows a word, or after a line
+# break that a word follows. "/" is not a word here: o200k has tokens like ".\n/".
+_LAST_TOKEN_CUT_RE = re.compile(r".*(?:\S(?= )|\n(?=[^\s/]))", re.DOTALL)
+_CUT_AFTER_LINE_BREAK_RE = re.compile(r"[^\s/]")
+_SURROGATE_RE = re.compile("[\ud800-\udfff]")
+
 logger = setup_logger()
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
 os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
 
 
 class BaseTokenizer(ABC):
+    # True only when a cut at _LAST_TOKEN_CUT_RE never moves a token boundary, so
+    # that the counts of the two parts add up to the count of the whole. In general
+    # they do not. test_token_count_shortcuts.py checks each supported one.
+    counts_add_up_at_cuts: bool = False
+
     @abstractmethod
     def encode(self, string: str) -> list[int]:
         pass
@@ -43,6 +71,7 @@ class TiktokenTokenizer(BaseTokenizer):
             import tiktoken
 
             self.encoder = tiktoken.encoding_for_model(model_name)
+            self.counts_add_up_at_cuts = self.encoder.name in _ADDITIVE_ENCODINGS
 
     def encode(self, string: str) -> list[int]:
         return self.encoder.encode_ordinary(string)
@@ -82,6 +111,7 @@ class HuggingFaceTokenizer(BaseTokenizer):
         # server truncates embedding input with its own tokenizer.
         self.encoder.no_truncation()
         self.encoder.no_padding()
+        self.counts_add_up_at_cuts = model_name in _ADDITIVE_HF_TOKENIZERS
 
     def _safer_encode(self, string: str) -> Encoding:
         """
@@ -207,7 +237,7 @@ def get_tokenizer(
     return _check_tokenizer_cache(provider_type, model_name)
 
 
-_ENCODE_CHUNK_SIZE = 500_000
+ENCODE_CHUNK_SIZE = 500_000
 
 
 def count_tokens(
@@ -222,14 +252,76 @@ def count_tokens(
     When early-exiting, the returned value exceeds token_limit but may be
     less than the true full token count.
     """
-    if len(text) <= _ENCODE_CHUNK_SIZE:
+    if len(text) <= ENCODE_CHUNK_SIZE:
         return len(tokenizer.encode(text))
     total = 0
-    for start in range(0, len(text), _ENCODE_CHUNK_SIZE):
-        total += len(tokenizer.encode(text[start : start + _ENCODE_CHUNK_SIZE]))
+    for start in range(0, len(text), ENCODE_CHUNK_SIZE):
+        total += len(tokenizer.encode(text[start : start + ENCODE_CHUNK_SIZE]))
         if token_limit is not None and total > token_limit:
             return total  # Already over — skip remaining chunks
     return total
+
+
+def _counts_add_up(text: str, tokenizer: BaseTokenizer) -> bool:
+    # One surrogate makes HuggingFaceTokenizer drop the non-ASCII characters of the
+    # whole string, so a part can have more tokens than the whole.
+    return tokenizer.counts_add_up_at_cuts and (
+        text.isascii() or _SURROGATE_RE.search(text) is None
+    )
+
+
+_COUNT_WINDOW_CHARS = 4096
+
+
+def count_tokens_up_to(text: str, tokenizer: BaseTokenizer, token_limit: int) -> int:
+    """The exact token count of ``text`` if it is at most ``token_limit``, else some
+    number above ``token_limit``. Reads only the start of a text that is too long."""
+    if len(text) <= _COUNT_WINDOW_CHARS or not _counts_add_up(text, tokenizer):
+        return len(tokenizer.encode(text))
+
+    total = 0
+    start = 0
+    window = _COUNT_WINDOW_CHARS
+    while len(text) - start > window:
+        cut = _LAST_TOKEN_CUT_RE.match(text, start, start + window)
+        if cut is None:
+            window *= 4
+            continue
+        total += len(tokenizer.encode(cut.group()))
+        if total > token_limit:
+            return total
+        start = cut.end()
+    return total + len(tokenizer.encode(text[start:]))
+
+
+def count_joined_tokens(
+    head: str,
+    head_tokens: int,
+    separator: str,
+    tail: str,
+    tail_tokens: int,
+    tokenizer: BaseTokenizer,
+) -> int:
+    """``count_tokens(head + separator + tail)`` from the counts of the two parts.
+    ``separator`` must end with a line break."""
+    joined = head + separator + tail
+    if (
+        len(joined) > ENCODE_CHUNK_SIZE
+        or not _CUT_AFTER_LINE_BREAK_RE.match(tail)
+        or not _counts_add_up(joined, tokenizer)
+    ):
+        return count_tokens(joined, tokenizer)
+
+    # Only the last word of the head can merge with the separator.
+    cut = _LAST_TOKEN_CUT_RE.match(head)
+    last_word = head[cut.end() :] if cut else head
+    last_word_tokens = len(tokenizer.encode(last_word)) if cut else head_tokens
+    return (
+        head_tokens
+        - last_word_tokens
+        + len(tokenizer.encode(last_word + separator))
+        + tail_tokens
+    )
 
 
 def split_text_by_tokens(
@@ -250,8 +342,8 @@ def split_text_by_tokens(
         return []
 
     token_ids: list[int] = []
-    for start in range(0, len(text), _ENCODE_CHUNK_SIZE):
-        token_ids.extend(tokenizer.encode(text[start : start + _ENCODE_CHUNK_SIZE]))
+    for start in range(0, len(text), ENCODE_CHUNK_SIZE):
+        token_ids.extend(tokenizer.encode(text[start : start + ENCODE_CHUNK_SIZE]))
 
     return [
         tokenizer.decode(token_ids[start : start + max_tokens])
