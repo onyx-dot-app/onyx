@@ -2,15 +2,17 @@
 statement count does not grow with the document sets, user groups and pairs that
 need no work, and they still find each row that does."""
 
+from collections import defaultdict
 from collections.abc import Callable, Generator
 from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
 from celery import Task
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from ee.onyx.db.user_group import fetch_user_group_ids_for_sync_check
 from onyx.background.celery.tasks.connector_deletion import tasks as deletion_tasks
 from onyx.background.celery.tasks.vespa import tasks as sync_tasks
 from onyx.configs.constants import OnyxRedisConstants, OnyxRedisLocks
@@ -38,11 +40,17 @@ _IDLE_ROWS = 5
 
 
 @pytest.fixture
+def own_ids() -> dict[SyncType, list[int]]:
+    return defaultdict(list)
+
+
+@pytest.fixture
 def isolated_checks(
-    db_session: Session, monkeypatch: pytest.MonkeyPatch
+    own_ids: dict[SyncType, list[int]], monkeypatch: pytest.MonkeyPatch
 ) -> Generator[None, None, None]:
     """Own beat locks and fence list, no document scan and no fence validation.
-    Settles the rows that other tests left with work to do."""
+    The real queries run, but the checks act only on rows that a fixture adds to
+    ``own_ids``, so rows from outside the test stay as they are."""
     for lock in ("CHECK_VESPA_SYNC_BEAT_LOCK", "CHECK_CONNECTOR_DELETION_BEAT_LOCK"):
         monkeypatch.setattr(OnyxRedisLocks, lock, f"idle-check-test-{uuid4()}")
     monkeypatch.setattr(
@@ -57,26 +65,65 @@ def isolated_checks(
     )
     was_ee = global_version.is_ee_version()
     global_version.set_ee()
-    db_session.execute(update(DocumentSet).values(is_up_to_date=True))
-    db_session.execute(update(UserGroup).values(is_up_to_date=True))
-    db_session.execute(
-        update(ConnectorCredentialPair)
-        .where(ConnectorCredentialPair.status == ConnectorCredentialPairStatus.DELETING)
-        .values(status=ConnectorCredentialPairStatus.PAUSED)
+
+    fetch_set_ids = sync_tasks.fetch_document_set_ids_for_sync_check
+    monkeypatch.setattr(
+        sync_tasks,
+        "fetch_document_set_ids_for_sync_check",
+        lambda session: [
+            row_id
+            for row_id in fetch_set_ids(session)
+            if row_id in own_ids[SyncType.DOCUMENT_SET]
+        ],
     )
-    db_session.execute(
-        update(SyncRecord)
-        .where(SyncRecord.sync_status == SyncStatus.IN_PROGRESS)
-        .values(sync_status=SyncStatus.CANCELED)
+    # Patched at the lookup, which caches what it finds across tests.
+    fetch_versioned = sync_tasks.fetch_versioned_implementation
+
+    def own_group_ids(session: Session) -> list[int]:
+        return [
+            row_id
+            for row_id in fetch_user_group_ids_for_sync_check(session)
+            if row_id in own_ids[SyncType.USER_GROUP]
+        ]
+
+    monkeypatch.setattr(
+        sync_tasks,
+        "fetch_versioned_implementation",
+        lambda module, attribute: (
+            own_group_ids
+            if attribute == fetch_user_group_ids_for_sync_check.__name__
+            else fetch_versioned(module, attribute)
+        ),
     )
-    db_session.commit()
+    fetch_pair_statuses = deletion_tasks.fetch_cc_pair_statuses_for_deletion_check
+    monkeypatch.setattr(
+        deletion_tasks,
+        "fetch_cc_pair_statuses_for_deletion_check",
+        lambda session: {
+            row_id: status
+            for row_id, status in fetch_pair_statuses(session).items()
+            if row_id in own_ids[SyncType.CONNECTOR_DELETION]
+        },
+    )
     yield
     if not was_ee:
         global_version.unset_ee()
 
 
+def _delete_sync_records(
+    db_session: Session, sync_type: SyncType, ids: list[int]
+) -> None:
+    db_session.execute(
+        delete(SyncRecord).where(
+            SyncRecord.sync_type == sync_type, SyncRecord.entity_id.in_(ids)
+        )
+    )
+
+
 @pytest.fixture
-def document_sets(db_session: Session) -> Generator[list[DocumentSet], None, None]:
+def document_sets(
+    db_session: Session, own_ids: dict[SyncType, list[int]]
+) -> Generator[list[DocumentSet], None, None]:
     rows = [
         DocumentSet(name=f"idle-check-{uuid4()}", description="", is_up_to_date=True)
         for _ in range(_IDLE_ROWS)
@@ -84,17 +131,20 @@ def document_sets(db_session: Session) -> Generator[list[DocumentSet], None, Non
     db_session.add_all(rows)
     db_session.commit()
     ids = [row.id for row in rows]
+    own_ids[SyncType.DOCUMENT_SET] = ids
     yield rows
     db_session.rollback()
     for row_id in ids:
         RedisDocumentSet(get_current_tenant_id(), row_id).reset()
-    db_session.execute(delete(SyncRecord).where(SyncRecord.entity_id.in_(ids)))
+    _delete_sync_records(db_session, SyncType.DOCUMENT_SET, ids)
     db_session.execute(delete(DocumentSet).where(DocumentSet.id.in_(ids)))
     db_session.commit()
 
 
 @pytest.fixture
-def user_groups(db_session: Session) -> Generator[list[UserGroup], None, None]:
+def user_groups(
+    db_session: Session, own_ids: dict[SyncType, list[int]]
+) -> Generator[list[UserGroup], None, None]:
     rows = [
         UserGroup(name=f"idle-check-{uuid4()}", is_up_to_date=True)
         for _ in range(_IDLE_ROWS)
@@ -102,29 +152,32 @@ def user_groups(db_session: Session) -> Generator[list[UserGroup], None, None]:
     db_session.add_all(rows)
     db_session.commit()
     ids = [row.id for row in rows]
+    own_ids[SyncType.USER_GROUP] = ids
     yield rows
     db_session.rollback()
     for row_id in ids:
         RedisUserGroup(get_current_tenant_id(), row_id).reset()
-    db_session.execute(delete(SyncRecord).where(SyncRecord.entity_id.in_(ids)))
+    _delete_sync_records(db_session, SyncType.USER_GROUP, ids)
     db_session.execute(delete(UserGroup).where(UserGroup.id.in_(ids)))
     db_session.commit()
 
 
 @pytest.fixture
 def cc_pairs(
-    db_session: Session,
+    db_session: Session, own_ids: dict[SyncType, list[int]]
 ) -> Generator[list[ConnectorCredentialPair], None, None]:
     pairs = [make_cc_pair(db_session) for _ in range(_IDLE_ROWS)]
+    ids = [pair.id for pair in pairs]
+    own_ids[SyncType.CONNECTOR_DELETION] = ids
     yield pairs
     db_session.rollback()
+    _delete_sync_records(db_session, SyncType.CONNECTOR_DELETION, ids)
+    db_session.commit()
     for pair in pairs:
         redis_connector = RedisConnector(get_current_tenant_id(), pair.id)
         redis_connector.delete.reset()
         redis_connector.stop.set_fence(False)
         redis_connector.stop.clear_timeout()
-        db_session.execute(delete(SyncRecord).where(SyncRecord.entity_id == pair.id))
-        db_session.commit()
         cleanup_cc_pair(db_session, pair)
 
 
