@@ -49,6 +49,7 @@ export function connectorFormState(
             : entries,
         ];
       })
+      .filter(([, value]) => value !== undefined)
   );
   return withoutFormOnlyFields(source, state);
 }

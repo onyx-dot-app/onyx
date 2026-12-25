@@ -255,6 +255,7 @@
                     ]
                   },
                   "admins/connectors/official/dealcloud",
+                  "admins/connectors/official/directory",
                   "admins/connectors/official/discord",
                   "admins/connectors/official/discourse",
                   "admins/connectors/official/document360",
