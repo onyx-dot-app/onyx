@@ -22,6 +22,7 @@ from onyx.background.indexing.checkpointing_utils import (
 )
 from onyx.background.indexing.listing_backpressure import ListingBackpressure
 from onyx.background.indexing.memory_tracer import MemoryTracer
+from onyx.cache.interface import CacheLockAcquisitionError, CacheLockLostError
 from onyx.configs.app_configs import (
     INDEX_BATCH_SIZE,
     INDEXING_SIZE_WARNING_THRESHOLD,
@@ -80,6 +81,7 @@ from onyx.db.connector_credential_pair import (
 )
 from onyx.db.constants import CONNECTOR_VALIDATION_ERROR_MESSAGE_PREFIX
 from onyx.db.document import (
+    add_pair_rows_for_unchanged__no_commit,
     get_unchanged_document_ids,
     mark_cc_pair_documents_for_sync__no_commit,
 )
@@ -87,6 +89,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     AccessType,
     CapabilityCheckTrigger,
+    CCPairRole,
     ConnectorCredentialPairStatus,
     IndexingMode,
     IndexingStatus,
@@ -100,6 +103,7 @@ from onyx.db.index_attempt import (
     get_recent_completed_attempts_for_cc_pair,
     mark_attempt_canceled,
     mark_attempt_failed,
+    resolve_index_attempt_errors_for_documents__no_commit,
     transition_attempt_to_in_progress,
 )
 from onyx.db.index_attempt_metrics import (
@@ -108,7 +112,13 @@ from onyx.db.index_attempt_metrics import (
     time_stage,
 )
 from onyx.db.indexing_coordination import IndexingCoordination
-from onyx.db.models import Connector, Credential, IndexAttempt, SearchSettings
+from onyx.db.models import (
+    Connector,
+    ConnectorCredentialPair,
+    Credential,
+    IndexAttempt,
+    SearchSettings,
+)
 from onyx.db.new_parent_backfill import mark_hierarchy_nodes_linked__no_commit
 from onyx.db.port_attempt import reindex_finalizing
 from onyx.db.search_settings import get_search_settings_by_id
@@ -122,6 +132,7 @@ from onyx.file_store.staging import (
     build_raw_file_callback,
     reap_prior_attempt_staged_files,
 )
+from onyx.indexing.document_write_lock import document_write_lock
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.redis.redis_docprocessing import RedisDocprocessing
 from onyx.redis.redis_hierarchy import (
@@ -141,7 +152,10 @@ from onyx.utils.postgres_sanitization import (
 )
 from onyx.utils.variable_functionality import global_version
 from shared_configs.configs import MULTI_TENANT
-from shared_configs.contextvars import INDEX_ATTEMPT_INFO_CONTEXTVAR
+from shared_configs.contextvars import (
+    INDEX_ATTEMPT_INFO_CONTEXTVAR,
+    get_current_tenant_id,
+)
 
 logger = setup_logger(propagate=False)
 
@@ -515,12 +529,28 @@ def connector_uses_conversion_stage(connector: BaseConnector) -> bool:
     )
 
 
+def pair_uses_match_any_gate(cc_pair: ConnectorCredentialPair) -> bool:
+    """A personal index user pair also skips a document that another pair
+    indexed at the listed version, and adds its own row for it. The user's
+    access then comes from the row, with no download and no embedding."""
+    return cc_pair.role == CCPairRole.USER
+
+
 def drop_unchanged_stubs(
-    stubs: list[SlimDocumentStub], connector_id: int, credential_id: int
+    stubs: list[SlimDocumentStub],
+    connector_id: int,
+    credential_id: int,
+    *,
+    cc_pair_id: int,
+    index_attempt_id: int,
+    match_any_pair: bool = False,
 ) -> list[SlimDocumentStub]:
     """Drops the stubs whose document is in the index with the same modified
     time and size, so the conversion stage does not fetch it again. A stub
-    with no modified time is kept."""
+    with no modified time is kept. With `match_any_pair`, a document that
+    another pair indexed at that version is dropped too, this pair's row for
+    it is added, and the pair's open errors for it close (``index_attempt_id``
+    resolves them), as when docprocessing indexes it."""
     listed = {
         stub.id: (stub.doc_updated_at, stub.size_bytes)
         for stub in stubs
@@ -530,7 +560,76 @@ def drop_unchanged_stubs(
         unchanged = get_unchanged_document_ids(
             db_session, connector_id, credential_id, listed
         )
-    return [stub for stub in stubs if stub.id not in unchanged]
+    if match_any_pair:
+        unchanged |= _add_rows_for_documents_of_other_pairs(
+            {
+                doc_id: version
+                for doc_id, version in listed.items()
+                if doc_id not in unchanged
+            },
+            connector_id,
+            credential_id,
+            cc_pair_id,
+            index_attempt_id,
+        )
+    # A batch can list one id twice (a Drive run past its dedup cap); only
+    # the stub whose version matched is dropped.
+    return [
+        stub
+        for stub in stubs
+        if stub.id not in unchanged
+        or (stub.doc_updated_at, stub.size_bytes) != listed[stub.id]
+    ]
+
+
+def _add_rows_for_documents_of_other_pairs(
+    listed: dict[str, tuple[datetime, int | None]],
+    connector_id: int,
+    credential_id: int,
+    cc_pair_id: int,
+    index_attempt_id: int,
+) -> set[str]:
+    """Adds this pair's row for each listed document that another pair
+    indexed at the listed version, and returns their ids.
+
+    The write locks keep a cleanup task of the other pair from deleting a
+    document between its plan and its delete, which would also delete the new
+    row. Under the locks the match runs again, so a document deleted or
+    changed meanwhile is downloaded. When the locks are busy, the documents
+    are downloaded."""
+    with get_session_with_current_tenant() as db_session:
+        candidates = get_unchanged_document_ids(
+            db_session, connector_id, credential_id, listed, match_any_pair=True
+        )
+    if not candidates:
+        return set()
+    try:
+        with document_write_lock(get_current_tenant_id(), candidates) as confirm_held:
+            with get_session_with_current_tenant() as db_session:
+                matched = get_unchanged_document_ids(
+                    db_session,
+                    connector_id,
+                    credential_id,
+                    {doc_id: listed[doc_id] for doc_id in candidates},
+                    match_any_pair=True,
+                )
+                add_pair_rows_for_unchanged__no_commit(
+                    db_session, connector_id, credential_id, matched
+                )
+                resolve_index_attempt_errors_for_documents__no_commit(
+                    db_session, cc_pair_id, matched, index_attempt_id
+                )
+                confirm_held()
+                db_session.commit()
+    except (CacheLockAcquisitionError, CacheLockLostError):
+        logger.warning(
+            "Document write locks busy; downloading %s listed documents that another pair indexed: connector=%s credential=%s",
+            len(candidates),
+            connector_id,
+            credential_id,
+        )
+        return set()
+    return matched
 
 
 _ListerYield = tuple[
@@ -1001,6 +1100,9 @@ def connector_document_extraction(
         # A run from the beginning and a run for a new index need every
         # document, so they drop none.
         skip_unchanged_stubs = lister_mode and is_primary and not from_beginning
+        match_any_gate = pair_uses_match_any_gate(
+            index_attempt.connector_credential_pair
+        )
         stub_storage = get_stub_batch_storage(
             cc_pair_id, index_attempt_id, is_backfill=is_backfill
         )
@@ -1254,7 +1356,12 @@ def connector_document_extraction(
                     document_count += listed_count
                     if skip_unchanged_stubs:
                         stub_batch = drop_unchanged_stubs(
-                            stub_batch, db_connector.id, db_credential.id
+                            stub_batch,
+                            db_connector.id,
+                            db_credential.id,
+                            cc_pair_id=cc_pair_id,
+                            index_attempt_id=index_attempt_id,
+                            match_any_pair=match_any_gate,
                         )
                     with get_session_with_current_tenant() as db_session:
                         IndexingCoordination.record_stubs_listed(

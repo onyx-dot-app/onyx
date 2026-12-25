@@ -1480,6 +1480,8 @@ def get_unchanged_document_ids(
     connector_id: int,
     credential_id: int,
     listed: dict[str, tuple[datetime, int | None]],
+    *,
+    match_any_pair: bool = False,
 ) -> set[str]:
     """Returns the ids in `listed` (document id to source modified time and
     size) whose stored document is the same version: this cc_pair indexed it,
@@ -1489,22 +1491,35 @@ def get_unchanged_document_ids(
     listing with no size. A document with no content hash never matches: a
     reindex swap clears the hash of what the new index may lack, so the next
     run writes it again.
+
+    With `match_any_pair`, a document that any cc_pair indexed also matches
+    (personal index user pairs). It must also have a chunk count: the caller
+    adds this pair's row and marks the document for the metadata sync, which
+    cannot update chunks of a document with no chunk count.
     """
     if not listed:
         return set()
-    rows = db_session.execute(
-        select(DbDocument.id, DbDocument.doc_updated_at, DbDocument.source_size_bytes)
-        .join(
-            DocumentByConnectorCredentialPair,
-            DocumentByConnectorCredentialPair.id == DbDocument.id,
+    indexed_row = exists().where(
+        DocumentByConnectorCredentialPair.id == DbDocument.id,
+        DocumentByConnectorCredentialPair.has_been_indexed.is_(True),
+    )
+    if match_any_pair:
+        version_clauses = [DbDocument.chunk_count.is_not(None)]
+    else:
+        indexed_row = indexed_row.where(
+            DocumentByConnectorCredentialPair.connector_id == connector_id,
+            DocumentByConnectorCredentialPair.credential_id == credential_id,
         )
-        .where(
+        version_clauses = []
+    rows = db_session.execute(
+        select(
+            DbDocument.id, DbDocument.doc_updated_at, DbDocument.source_size_bytes
+        ).where(
             DbDocument.id.in_(list(listed)),
             DbDocument.doc_updated_at.is_not(None),
             DbDocument.content_hash.is_not(None),
-            DocumentByConnectorCredentialPair.connector_id == connector_id,
-            DocumentByConnectorCredentialPair.credential_id == credential_id,
-            DocumentByConnectorCredentialPair.has_been_indexed.is_(True),
+            indexed_row,
+            *version_clauses,
         )
     ).all()
     return {
@@ -1512,6 +1527,49 @@ def get_unchanged_document_ids(
         for doc_id, stored_updated_at, stored_size in rows
         if (stored_updated_at, stored_size) == listed[doc_id]
     }
+
+
+def add_pair_rows_for_unchanged__no_commit(
+    db_session: Session,
+    connector_id: int,
+    credential_id: int,
+    document_ids: Collection[str],
+) -> None:
+    """Adds this pair's row, as indexed, for documents that another pair
+    indexed at the listed version (`get_unchanged_document_ids` with
+    `match_any_pair`). A new row, or a row of an earlier attempt that did not
+    finish, bumps `last_modified`, as upsert_document_by_connector_credential_pair
+    does, so the metadata sync writes the access and cc_pair_ids of the chunks.
+    Hold each document's write lock: a cleanup between its plan and its delete
+    would remove the new row with the document."""
+    if not document_ids:
+        return
+    insert_stmt = insert(DocumentByConnectorCredentialPair).values(
+        [
+            {
+                "id": document_id,
+                "connector_id": connector_id,
+                "credential_id": credential_id,
+                "has_been_indexed": True,
+            }
+            for document_id in document_ids
+        ]
+    )
+    changed_ids = list(
+        db_session.scalars(
+            insert_stmt.on_conflict_do_update(
+                index_elements=["id", "connector_id", "credential_id"],
+                set_={"has_been_indexed": True},
+                where=DocumentByConnectorCredentialPair.has_been_indexed.is_not(True),
+            ).returning(DocumentByConnectorCredentialPair.id)
+        )
+    )
+    if changed_ids:
+        db_session.execute(
+            update(DbDocument)
+            .where(DbDocument.id.in_(changed_ids))
+            .values(last_modified=later_last_modified())
+        )
 
 
 def update_docs_updated_at__no_commit(
