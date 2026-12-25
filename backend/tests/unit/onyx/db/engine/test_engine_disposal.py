@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import ExitStack
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 
@@ -176,9 +176,12 @@ async def test_lifespan_shutdown_disposes_all_three_engines(
         stack.enter_context(
             patch("onyx.background.periodic_poller.recover_stuck_user_files")
         )
-        stack.enter_context(
+        start_poller = stack.enter_context(
             patch("onyx.background.periodic_poller.start_periodic_poller")
         )
+        process_gc = stack.enter_context(patch.object(onyx_main, "gc"))
+        # The last startup step, so that the freeze covers what startup made.
+        start_poller.side_effect = lambda *_: process_gc.collect.assert_not_called()
         stop_poller = stack.enter_context(
             patch("onyx.background.periodic_poller.stop_periodic_poller")
         )
@@ -225,6 +228,8 @@ async def test_lifespan_shutdown_disposes_all_three_engines(
             async with onyx_main.lifespan(MagicMock()):
                 if drained:
                     completion = asyncio.create_task(finish_chat())
+                start_poller.assert_called_once()
+                assert process_gc.mock_calls == [call.collect(), call.freeze()]
                 reset_sync.assert_not_called()
                 reset_ro.assert_not_called()
                 reset_async.assert_not_called()
