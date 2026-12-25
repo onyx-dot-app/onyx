@@ -47,6 +47,13 @@ function updateParentInMap(
   if (parent) {
     const parentChildren = parent.childrenNodeIds || [];
     const childrenSet = new Set(parentChildren);
+    // A write of a child that the parent has keeps the parent as it is, so
+    // its readers do not render on each write.
+    if (
+      childrenSet.has(childNodeId) &&
+      parent.latestChildNodeId === childNodeId
+    )
+      return;
     let updatedChildren = parentChildren;
 
     if (!childrenSet.has(childNodeId)) {

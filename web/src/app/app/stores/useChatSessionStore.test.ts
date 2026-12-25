@@ -263,3 +263,19 @@ describe("the Sources filters", () => {
     expect(panel("first")?.sourcesSearch).toBe("");
   });
 });
+
+test("setting the chat state it has does not notify the store's readers", () => {
+  openChat("chat");
+  const { updateChatState } = useChatSessionStore.getState();
+  updateChatState("chat", "streaming");
+  const notified = jest.fn();
+  const unsubscribe = useChatSessionStore.subscribe(notified);
+
+  for (let packet = 0; packet < 5; packet++)
+    updateChatState("chat", "streaming");
+  expect(notified).not.toHaveBeenCalled();
+
+  updateChatState("chat", "input");
+  expect(notified).toHaveBeenCalledTimes(1);
+  unsubscribe();
+});

@@ -388,6 +388,9 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
   },
 
   updateChatState: (sessionId: string, chatState: ChatState) => {
+    // The reader sets it for each packet, and a write renders every reader of
+    // the sessions.
+    if (get().sessions.get(sessionId)?.chatState === chatState) return;
     get().updateSessionData(sessionId, { chatState });
   },
 
@@ -740,6 +743,33 @@ export const useCurrentMessageHistory = () => {
     return getLatestMessageChain(messageTree);
   }, [messageTree]);
 };
+
+const NO_MESSAGES: Message[] = [];
+
+/** The open chat's shown messages, oldest first, for an event handler. */
+export function currentMessageHistory(): Message[] {
+  const { currentSessionId, sessions } = useChatSessionStore.getState();
+  const tree = sessions.get(currentSessionId ?? "")?.messageTree;
+  return tree ? getLatestMessageChain(tree) : NO_MESSAGES;
+}
+
+/**
+ * A value read from the open chat's shown messages. A streamed answer changes
+ * the messages on each flush, but the caller renders only when the value
+ * changes, compared shallowly. `useCurrentMessageHistory` renders on each one.
+ */
+export function useFromCurrentMessages<T>(
+  read: (history: Message[], tree: MessageTreeState | undefined) => T
+): T {
+  return useChatSessionStore(
+    useShallow((state) => {
+      const tree = state.sessions.get(
+        state.currentSessionId ?? ""
+      )?.messageTree;
+      return read(tree ? getLatestMessageChain(tree) : NO_MESSAGES, tree);
+    })
+  );
+}
 
 export const useCurrentChatState = () =>
   useChatSessionStore((state) => {
