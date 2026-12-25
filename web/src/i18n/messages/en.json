@@ -826,7 +826,7 @@
             "label": "system"
           },
           "deleteButton": {
-            "tooltip": "Delete report",
+            "tooltip": "Delete Report",
             "ariaLabel": "Delete report for {label}"
           }
         },
