@@ -4,6 +4,7 @@ document keeps its own watermark, and only the documents that fail are retried."
 
 import threading
 from collections.abc import Callable, Generator
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextvars import copy_context
 from datetime import datetime, timedelta, timezone
 from typing import Any, cast
@@ -28,6 +29,7 @@ from onyx.configs.constants import (
 )
 from onyx.db.document import (
     later_last_modified,
+    mark_document_ids_for_sync__no_commit,
     upsert_document_by_connector_credential_pair,
 )
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
@@ -622,6 +624,47 @@ def test_the_stale_check_sends_with_no_connection_held(one_connection: Engine) -
     assert num_docs == 3
     assert connections_when_sent
     assert set(connections_when_sent) == {0}
+
+
+def test_a_batch_does_not_deadlock_with_links_in_another_order(
+    db_session: Session, doc_ids: list[str]
+) -> None:
+    """The foreign key check of a new link locks the document row. The batch locks
+    the first document, then the last. The other transaction links the last, then
+    the first."""
+    first_id, last_id = doc_ids[0], doc_ids[-1]
+    other_pair = make_cc_pair(db_session)
+
+    def _mark_batch() -> None:
+        with get_session_with_current_tenant() as batch_session:
+            mark_document_ids_for_sync__no_commit(batch_session, [first_id, last_id])
+            batch_session.commit()
+
+    def _link(session: Session, doc_id: str) -> None:
+        session.add(
+            DocumentByConnectorCredentialPair(
+                id=doc_id,
+                connector_id=other_pair.connector_id,
+                credential_id=other_pair.credential_id,
+                has_been_indexed=False,
+            )
+        )
+        session.flush()
+
+    try:
+        with (
+            ThreadPoolExecutor(max_workers=1) as executor,
+            get_session_with_current_tenant() as link_session,
+        ):
+            _link(link_session, last_id)
+            batch = executor.submit(copy_context().run, _mark_batch)
+            # Ends at once, or waits for the link and holds the first document.
+            wait([batch], timeout=2)
+            _link(link_session, first_id)
+            link_session.commit()
+            batch.result(timeout=30)
+    finally:
+        cleanup_cc_pair(db_session, other_pair)
 
 
 def test_large_documents_are_read_in_parts_of_bounded_memory(

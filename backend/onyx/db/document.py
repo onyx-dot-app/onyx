@@ -1874,12 +1874,13 @@ def mark_document_as_modified(
 
 
 def _lock_documents(db_session: Session, document_ids: Collection[str]) -> None:
-    """In id order, so two batches that share documents cannot deadlock."""
+    """In id order, so two batches that share documents cannot deadlock. FOR NO KEY
+    UPDATE does not block the foreign key check of a new link to a document."""
     db_session.execute(
         select(DbDocument.id)
         .where(DbDocument.id.in_(document_ids))
         .order_by(DbDocument.id)
-        .with_for_update()
+        .with_for_update(key_share=True)
     )
 
 
