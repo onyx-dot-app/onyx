@@ -825,7 +825,6 @@
           "systemRequestor": {
             "label": "システム"
           },
-          "namedDescription": "{period} · {requestor} が作成 · {time}",
           "deleteButton": {
             "tooltip": "レポートを削除",
             "ariaLabel": "{label} のレポートを削除"

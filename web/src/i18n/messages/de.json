@@ -825,7 +825,6 @@
           "systemRequestor": {
             "label": "System"
           },
-          "namedDescription": "{period} · Erstellt von {requestor} · {time}",
           "deleteButton": {
             "tooltip": "Bericht löschen",
             "ariaLabel": "Bericht für {label} löschen"

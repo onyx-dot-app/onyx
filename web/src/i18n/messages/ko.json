@@ -825,7 +825,6 @@
           "systemRequestor": {
             "label": "시스템"
           },
-          "namedDescription": "{period} · {requestor} 생성 · {time}",
           "deleteButton": {
             "tooltip": "보고서 삭제",
             "ariaLabel": "{label} 보고서 삭제"
