@@ -15,10 +15,12 @@ from onyx.db.models import ModelConfiguration
 from onyx.llm.constants import (
     BEDROCK_MODEL_NAME_MAPPINGS,
     MODEL_PREFIX_TO_VENDOR,
-    OLLAMA_MODEL_NAME_MAPPINGS,
     OLLAMA_MODEL_TO_VENDOR,
     PROVIDER_DISPLAY_NAMES,
     LlmProviderNames,
+)
+from onyx.llm.model_name_parser import (
+    generate_ollama_display_name as generate_ollama_display_name,
 )
 
 
@@ -104,57 +106,6 @@ def generate_bedrock_display_name(model_id: str) -> str:
 
     if region:
         display_name = f"{display_name} ({region})"
-
-    return display_name
-
-
-def generate_ollama_display_name(model_name: str) -> str:
-    """Generate a human-friendly display name for an Ollama model.
-
-    Examples:
-        "llama3:latest" → "Llama 3"
-        "llama3.3:70b" → "Llama 3.3 70B"
-        "qwen2.5:7b" → "Qwen 2.5 7B"
-        "mistral:latest" → "Mistral"
-        "deepseek-r1:14b" → "DeepSeek R1 14B"
-        "gemma4:e4b" → "Gemma 4 E4B"
-        "deepseek-v3.1:671b-cloud" → "DeepSeek V3.1 671B Cloud"
-        "qwen3-vl:235b-instruct-cloud" → "Qwen 3-vl 235B Instruct Cloud"
-    """
-    if ":" in model_name:
-        base, tag = model_name.rsplit(":", 1)
-    else:
-        base, tag = model_name, ""
-
-    display_name = base
-    base_lower = base.lower()
-    for key, proper_name in OLLAMA_MODEL_NAME_MAPPINGS.items():
-        if base_lower.startswith(key):
-            # Replace the matched part with proper casing, keep the rest
-            suffix = base[len(key) :]
-            if suffix and suffix[0].isdigit():
-                suffix = " " + suffix
-            elif suffix.startswith("-"):
-                suffix = " " + suffix[1:].title()
-            display_name = proper_name + suffix
-            break
-    else:
-        display_name = base.replace("-", " ").title()
-
-    if tag and tag.lower() != "latest":
-        size_match = re.match(r"^(\d+(?:\.\d+)?[bBmM])(-.+)?$", tag)
-        if size_match:
-            size = size_match.group(1).upper()
-            remainder = size_match.group(2)
-            if remainder:
-                modifiers = " ".join(
-                    p.title() for p in remainder.strip("-").split("-") if p
-                )
-                display_name = f"{display_name} {size} {modifiers}"
-            else:
-                display_name = f"{display_name} {size}"
-        else:
-            display_name = f"{display_name} {tag.upper()}"
 
     return display_name
 
