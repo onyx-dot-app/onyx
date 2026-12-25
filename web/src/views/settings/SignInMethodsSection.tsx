@@ -213,21 +213,21 @@ export default function SignInMethodsSection() {
                   })}
                   gap={4}
                   centerChildren={
-                    <Section
-                      flexDirection="row"
-                      justifyContent="between"
-                      gap={2}
-                    >
-                      <Text
-                        as="p"
-                        font="secondary-body"
-                        color="text-03"
-                        maxLines={1}
-                      >
-                        {t("row.lastUsed", {
-                          lastUsed: formatDateLog(method.last_used_at),
-                        })}
-                      </Text>
+                    // The dates have one length, so the badges of all rows
+                    // start at one place.
+                    <Section flexDirection="row" justifyContent="start" gap={2}>
+                      <Section width="fit">
+                        <Text
+                          as="p"
+                          font="secondary-body"
+                          color="text-03"
+                          maxLines={1}
+                        >
+                          {t("row.lastUsed", {
+                            lastUsed: formatDateLog(method.last_used_at),
+                          })}
+                        </Text>
+                      </Section>
                       <MethodBadge method={method} />
                     </Section>
                   }
