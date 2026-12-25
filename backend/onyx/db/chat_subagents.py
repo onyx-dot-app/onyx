@@ -6,14 +6,18 @@ from uuid import UUID
 
 from pydantic import TypeAdapter
 from sqlalchemy import (
+    Integer,
+    SQLColumnExpression,
     Text,
     and_,
     case,
     cast,
     func,
+    literal,
     or_,
     select,
 )
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import (
     Session,
     aliased,
@@ -21,6 +25,7 @@ from sqlalchemy.orm import (
     load_only,
     selectinload,
 )
+from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.selectable import CTE
 
 from onyx.agents.execution_records import run_input_message_id
@@ -360,6 +365,17 @@ def _cited_sources(
     return sources
 
 
+def _branch_position(
+    branch: ChatBranch, message_id: SQLColumnExpression[int]
+) -> ColumnElement[int]:
+    """Where the message is on the branch, newest first; NULL when it is not on it."""
+    # One array parameter keeps the SQL text the same for every branch length.
+    # SQLAlchemy caches each distinct text, with an object for each parameter.
+    return func.array_position(
+        literal(branch.message_ids, postgresql.ARRAY(Integer)), message_id
+    )
+
+
 def _selected_response_links(
     db_session: Session, branch: ChatBranch, agent_ids: list[UUID]
 ) -> dict[UUID, list[ResponseLink]]:
@@ -378,13 +394,7 @@ def _selected_response_links(
             select(responses)
             .where(responses.c.chat_session_id.in_(agent_ids))
             .order_by(
-                case(
-                    {
-                        message_id: index
-                        for index, message_id in enumerate(branch.message_ids)
-                    },
-                    value=responses.c.root_id,
-                ),
+                _branch_position(branch, responses.c.root_id),
             )
             .limit(sum(response_limits.values()) + 1)
         )
@@ -705,15 +715,7 @@ def load_session_agent_metadata(
                         ChatMessage.id.in_(branch.message_ids),
                         ChatMessage.response_status.is_not(None),
                     )
-                    .order_by(
-                        case(
-                            {
-                                message_id: index
-                                for index, message_id in enumerate(branch.message_ids)
-                            },
-                            value=ChatMessage.id,
-                        )
-                    )
+                    .order_by(_branch_position(branch, ChatMessage.id))
                     .limit(1)
                 ).one_or_none()
                 latest_id, status = (
