@@ -80,16 +80,26 @@ JobStatusType = (
 )
 
 
-def _kill_fork_server() -> None:
-    """For a fork server that does not reply. Its death closes the pipes that the
-    worker waits on. Its other jobs end too, and the next job starts a new server."""
+def _find_fork_server() -> psutil.Process | None:
     for child in psutil.Process().children():
         try:
             if "multiprocessing.forkserver" in " ".join(child.cmdline()):
-                logger.error("The fork server does not reply. Killing it.")
-                child.kill()
+                return child
         except psutil.Error:
             continue
+    return None
+
+
+def _kill_fork_server(server: psutil.Process | None) -> None:
+    """For a fork server that does not reply. Its death closes the pipes that the
+    worker waits on. Its other jobs end too, and the next job starts a new server."""
+    if server is None:
+        return
+    logger.error("The fork server does not reply. Killing it.")
+    try:
+        server.kill()
+    except psutil.NoSuchProcess:
+        pass
 
 
 def _has_ended(pid: int) -> bool:
@@ -236,7 +246,9 @@ def _start_process(
 
     # start() has no timeout. It raises when the fork server dies, and a dead server
     # cannot fork this job later.
-    deadline = threading.Timer(_FORK_SERVER_REPLY_SECONDS, _kill_fork_server)
+    deadline = threading.Timer(
+        _FORK_SERVER_REPLY_SECONDS, lambda: _kill_fork_server(_find_fork_server())
+    )
     deadline.daemon = True
     deadline.start()
     try:
@@ -269,9 +281,12 @@ class SimpleJob(BaseModel):
             and self.process.pid is not None
             and _has_ended(self.process.pid)
         ):
+            # Find the server before the check. While this job waits, its server is the
+            # only one, so a new server of a later job is never killed.
+            server = _find_fork_server()
             self.process.join(timeout=_EXIT_REPORT_SECONDS)
             if self.process.is_alive():
-                _kill_fork_server()
+                _kill_fork_server(server)
                 self.process.join(timeout=_EXIT_REPORT_SECONDS)
 
     def cancel(self) -> bool:
