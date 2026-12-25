@@ -16,6 +16,7 @@ import {
 import { SvgKey, SvgLock, SvgMail, SvgTrash, SvgUserKey } from "@opal/icons";
 import {
   AttachmentItemButton,
+  Badge,
   Button,
   Card,
   Text,
@@ -38,6 +39,33 @@ const METHOD_ICONS = {
   EMAIL_LINK: SvgMail,
   JWT: SvgKey,
 } satisfies Record<SignInMethodKind, IconFunctionComponent>;
+
+interface MethodBadgeProps {
+  method: SignInMethodSnapshot;
+}
+
+/**
+ * What is not usual about a method. One badge at most: a method that the
+ * user cannot use comes before a method that the user cannot remove.
+ */
+function MethodBadge({ method }: MethodBadgeProps) {
+  const t = useTranslations("settings.signInMethods.badges");
+  if (method.turned_off) {
+    return (
+      <Badge
+        color="warning"
+        title={t("turnedOff.title")}
+        tooltip={t("turnedOff.tooltip")}
+      />
+    );
+  }
+  if (method.remove_blocked_by === "LAST_WAY_IN") {
+    return (
+      <Badge title={t("onlyMethod.title")} tooltip={t("onlyMethod.tooltip")} />
+    );
+  }
+  return null;
+}
 
 /**
  * The ways that can sign in to the user's account, each with a control to
@@ -185,7 +213,11 @@ export default function SignInMethodsSection() {
                   })}
                   gap={4}
                   centerChildren={
-                    <Section alignItems="start">
+                    <Section
+                      flexDirection="row"
+                      justifyContent="between"
+                      gap={2}
+                    >
                       <Text
                         as="p"
                         font="secondary-body"
@@ -196,6 +228,7 @@ export default function SignInMethodsSection() {
                           lastUsed: formatDateLog(method.last_used_at),
                         })}
                       </Text>
+                      <MethodBadge method={method} />
                     </Section>
                   }
                   rightChildren={

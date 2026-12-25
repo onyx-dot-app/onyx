@@ -16166,6 +16166,16 @@
         "toasts": {
           "failed": "Die Anmeldemethode konnte nicht entfernt werden"
         }
+      },
+      "badges": {
+        "turnedOff": {
+          "title": "Vom Admin deaktiviert",
+          "tooltip": "Ein Admin hat diese Methode deaktiviert. Sie können sich damit erst wieder anmelden, wenn ein Admin sie aktiviert."
+        },
+        "onlyMethod": {
+          "title": "Einzige Anmeldemethode",
+          "tooltip": "Dies ist Ihre einzige Anmeldemöglichkeit. Sie kann nicht entfernt werden."
+        }
       }
     }
   },

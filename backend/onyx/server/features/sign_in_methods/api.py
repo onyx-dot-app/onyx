@@ -60,6 +60,7 @@ def _list_sign_in_methods(
             keeps_a_way_in=user_keeps_a_way_in_without(
                 db_session, user_id, method.id, password_sign_in=password_sign_in
             ),
+            password_login_enabled=password_sign_in.enabled,
         )
         for method in fetch_user_sign_in_methods(db_session, user_id)
     ]
