@@ -15633,9 +15633,7 @@
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "修改密码",
-        "description": "更新您的账户密码。",
-        "title": "密码"
+        "changeTooltip": "修改密码"
       },
       "passwordModal": {
         "confirmPassword": {
@@ -16158,6 +16156,41 @@
         "title": "租户 ID"
       },
       "title": "组织"
+    },
+    "signInMethods": {
+      "title": "登录方式",
+      "description": "可以登录您账户的方式。",
+      "loading": "正在加载登录方式...",
+      "loadFailed": "无法加载您的登录方式。",
+      "empty": "尚未记录任何登录方式。您使用某种方式登录后，它会显示在这里。",
+      "kinds": {
+        "password": "密码",
+        "emailLink": "邮件链接",
+        "jwt": "工作区 JWT",
+        "sso": "SSO"
+      },
+      "row": {
+        "lastUsed": "上次使用于 {lastUsed}",
+        "added": "添加于 {added}"
+      },
+      "remove": {
+        "ariaLabel": "移除 {name}",
+        "blocked": {
+          "lastWayIn": "这是您唯一的登录方式，无法移除。",
+          "workspaceSetting": "您的工作区为所有用户启用了此方式，由管理员控制。"
+        },
+        "confirm": {
+          "title": "移除登录方式",
+          "description": "{name} 将无法再登录您的账户。",
+          "consequence": "您将在所有设备（包括此设备）上退出登录，并且您的个人访问令牌将被撤销。",
+          "ssoNote": "如果您再次通过 {name} 登录，它会被重新添加。",
+          "submit": "移除",
+          "submitting": "正在移除..."
+        },
+        "toasts": {
+          "failed": "无法移除登录方式"
+        }
+      }
     }
   },
   "sidebar": {

@@ -139,6 +139,9 @@ from onyx.server.features.search.api import router as search_api_router
 from onyx.server.features.sign_in_methods.api import (
     router as sign_in_methods_router,
 )
+from onyx.server.features.sign_in_methods.api import (
+    user_router as my_sign_in_methods_router,
+)
 from onyx.server.features.skill.api import plugin_router as skill_plugin_router
 from onyx.server.features.skill.marketplace_api import (
     router as marketplace_router,
@@ -698,6 +701,7 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
 
     include_router_with_global_prefix_prepended(application, password_router)
     include_router_with_global_prefix_prepended(application, sign_in_methods_router)
+    include_router_with_global_prefix_prepended(application, my_sign_in_methods_router)
     include_router_with_global_prefix_prepended(application, chat_router)
     if environment.LOCAL_SEEDING:
         include_router_with_global_prefix_prepended(

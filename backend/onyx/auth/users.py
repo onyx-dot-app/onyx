@@ -2223,7 +2223,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         return new_password
 
     async def remove_password(self, user_id: uuid.UUID) -> None:
-        """Admin-only. Take the password from a user: replace it with a random
+        """Take the password from a user: replace it with a random
         one that nobody holds, sign out all of their sessions and revoke
         their PATs."""
         user = await self.get(user_id)

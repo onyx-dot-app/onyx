@@ -15633,9 +15633,7 @@
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "Alterar senha",
-        "description": "Atualize a senha da sua conta.",
-        "title": "Senha"
+        "changeTooltip": "Alterar senha"
       },
       "passwordModal": {
         "confirmPassword": {
@@ -16158,6 +16156,41 @@
         "title": "ID do locatário"
       },
       "title": "Organização"
+    },
+    "signInMethods": {
+      "title": "Métodos de login",
+      "description": "As formas que podem fazer login na sua conta.",
+      "loading": "Carregando métodos de login...",
+      "loadFailed": "Não foi possível carregar seus métodos de login.",
+      "empty": "Nenhum método de login foi registrado ainda. Um método aparece aqui depois que você faz login com ele.",
+      "kinds": {
+        "password": "Senha",
+        "emailLink": "Link por e-mail",
+        "jwt": "JWT do workspace",
+        "sso": "SSO"
+      },
+      "row": {
+        "lastUsed": "Último uso em {lastUsed}",
+        "added": "Adicionado em {added}"
+      },
+      "remove": {
+        "ariaLabel": "Remover {name}",
+        "blocked": {
+          "lastWayIn": "Esta é a sua única forma de fazer login. Não pode ser removida.",
+          "workspaceSetting": "Seu workspace ativa isto para todos os usuários. Um administrador controla."
+        },
+        "confirm": {
+          "title": "Remover método de login",
+          "description": "{name} não poderá mais fazer login na sua conta.",
+          "consequence": "Você será desconectado em todos os dispositivos, incluindo este, e seus tokens de acesso pessoal serão revogados.",
+          "ssoNote": "Se você fizer login com {name} novamente, o método será adicionado de novo.",
+          "submit": "Remover",
+          "submitting": "Removendo..."
+        },
+        "toasts": {
+          "failed": "Não foi possível remover o método de login"
+        }
+      }
     }
   },
   "sidebar": {

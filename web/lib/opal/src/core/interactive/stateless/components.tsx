@@ -44,10 +44,14 @@ interface InteractiveStatelessProps
   interaction?: InteractiveStatelessInteraction;
 
   /**
-   * Keeps the resting colours but drops the hover, focus and pressed states,
-   * for a surface that is not clickable right now (e.g. an open card that a
-   * click only folds while closed). Children stay fully interactive, unlike
-   * the HTML `inert` attribute.
+   * Keeps the resting colours but drops the hover, focus and pressed states.
+   * Children stay fully interactive, unlike the HTML `inert` attribute.
+   *
+   * Without a value, a surface with no `onClick`, `href` or `type` is
+   * passive. Pass `true` for a surface that is not clickable right now (e.g.
+   * an open card that a click only folds while closed). Pass `false` when
+   * another control owns the click and drives this surface (e.g. a row in a
+   * menu).
    */
   passive?: boolean;
 
@@ -111,17 +115,25 @@ function InteractiveStateless({
 
   // onClick/href are always passed directly — Stateless is the outermost Slot,
   // so Radix Slot-injected handlers don't bypass this guard.
+  // A surface that reacts to hover is a surface that a click acts on. With
+  // no action it is passive, unless the caller says that its owner acts.
+  const isPassive =
+    passive ??
+    (!props.onClick &&
+      !props.onPointerDown &&
+      !props.onMouseDown &&
+      !href &&
+      !type);
   const classes = cn(
     "interactive",
-    (passive || (!props.onClick && !href && !type)) &&
-      "cursor-default! select-auto!",
+    isPassive && "cursor-default! select-auto!",
     group
   );
 
   const dataAttrs = {
     "data-interactive-variant": variant,
     "data-interactive-prominence": prominence,
-    "data-passive": passive ? "true" : undefined,
+    "data-passive": isPassive ? "true" : undefined,
     "data-interaction": interaction !== "rest" ? interaction : undefined,
     "data-disabled": isDisabled && !ancestorDims ? "true" : undefined,
     "aria-disabled": isDisabled || undefined,

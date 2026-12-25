@@ -15633,9 +15633,7 @@
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "비밀번호 변경",
-        "description": "계정 비밀번호를 변경합니다.",
-        "title": "비밀번호"
+        "changeTooltip": "비밀번호 변경"
       },
       "passwordModal": {
         "confirmPassword": {
@@ -16158,6 +16156,41 @@
         "title": "테넌트 ID"
       },
       "title": "조직"
+    },
+    "signInMethods": {
+      "title": "로그인 방법",
+      "description": "계정에 로그인할 수 있는 방법입니다.",
+      "loading": "로그인 방법을 불러오는 중...",
+      "loadFailed": "로그인 방법을 불러오지 못했습니다.",
+      "empty": "아직 기록된 로그인 방법이 없습니다. 로그인에 사용한 방법이 여기에 표시됩니다.",
+      "kinds": {
+        "password": "비밀번호",
+        "emailLink": "이메일 링크",
+        "jwt": "워크스페이스 JWT",
+        "sso": "SSO"
+      },
+      "row": {
+        "lastUsed": "마지막 사용일 {lastUsed}",
+        "added": "추가일 {added}"
+      },
+      "remove": {
+        "ariaLabel": "{name} 제거",
+        "blocked": {
+          "lastWayIn": "유일한 로그인 방법입니다. 제거할 수 없습니다.",
+          "workspaceSetting": "워크스페이스에서 모든 사용자에게 사용 설정한 방법입니다. 관리자가 관리합니다."
+        },
+        "confirm": {
+          "title": "로그인 방법 제거",
+          "description": "{name}(으)로 더 이상 계정에 로그인할 수 없습니다.",
+          "consequence": "이 기기를 포함한 모든 기기에서 로그아웃되고 개인 액세스 토큰이 취소됩니다.",
+          "ssoNote": "{name}(으)로 다시 로그인하면 다시 추가됩니다.",
+          "submit": "제거",
+          "submitting": "제거하는 중..."
+        },
+        "toasts": {
+          "failed": "로그인 방법을 제거하지 못했습니다"
+        }
+      }
     }
   },
   "sidebar": {

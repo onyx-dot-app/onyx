@@ -1,11 +1,7 @@
 import "@opal/components/buttons/attachment-item-button/styles.css";
 import type React from "react";
 import { Interactive, type InteractiveStatefulProps } from "@opal/core";
-import type {
-  ExtremaSizeVariants,
-  IconFunctionComponent,
-  RichStr,
-} from "@opal/types";
+import type { IconFunctionComponent, RichStr, Spacing } from "@opal/types";
 import { InputCheckbox, Tooltip, type TooltipSide } from "@opal/components";
 import {
   composeKeyHandler,
@@ -74,78 +70,65 @@ type AttachmentItemButtonContentProps = {
   onTitleChange?: (newTitle: string) => void | Promise<void>;
 };
 
-/**
- * `presentational` and `href` are mutually exclusive. An anchor is a native
- * control — focusable, activated by Enter — which is exactly what the
- * presentational mode promises the row will not be.
- */
-type AttachmentItemButtonModeProps =
-  | {
-      /**
-       * Render the row as plain markup inside another interactive primitive:
-       * no button role, no tab stop, no Enter/Space activation. The row keeps
-       * its interactive palette — drive it with `state` / `prominence` /
-       * `interaction` from the owning control. `role`, `tabIndex` and the key
-       * handlers still pass through, so the owner can substitute its own
-       * semantics.
-       */
-      presentational: true;
-      href?: never;
-      target?: never;
-    }
-  | ({ presentational?: false } & Pick<
-      InteractiveStatefulProps,
-      "href" | "target"
-    >);
-
 type AttachmentItemButtonOwnProps = Pick<
   InteractiveStatefulProps,
-  "state" | "interaction" | "onClick" | "group" | "ref" | "disabled"
-> &
-  AttachmentItemButtonModeProps & {
-    /**
-     * Surface intensity at rest — hover, selected and disabled palettes
-     * stay the same across all three.
-     *
-     * - `"primary"` — rests on `background-tint-00` (elevated rows on a card)
-     * - `"secondary"` — rests on `background-tint-01` (rows on a plain page surface)
-     * - `"tertiary"` — transparent at rest
-     *
-     * @default "tertiary"
-     */
-    prominence?: "primary" | "secondary" | "tertiary";
+  | "state"
+  | "interaction"
+  | "onClick"
+  | "href"
+  | "target"
+  | "group"
+  | "ref"
+  | "disabled"
+> & {
+  /**
+   * Surface intensity at rest — hover, selected and disabled palettes
+   * stay the same across all three.
+   *
+   * - `"primary"` — rests on `background-tint-00` (elevated rows on a card)
+   * - `"secondary"` — rests on `background-tint-01` (rows on a plain page surface)
+   * - `"tertiary"` — transparent at rest
+   *
+   * @default "tertiary"
+   */
+  prominence?: "primary" | "secondary" | "tertiary";
 
-    /** Container width. @default "full" */
-    width?: ExtremaSizeVariants;
+  /**
+   * Draws a 1px border inside the row. The padding gives up that 1px, so
+   * the tile keeps its place and the row stays 44px tall.
+   *
+   * @default false
+   */
+  border?: boolean;
 
-    /**
-     * Draws a 1px border inside the row. The padding gives up that 1px, so
-     * the tile keeps its place and the row stays 44px tall.
-     *
-     * @default false
-     */
-    border?: boolean;
+  /** Tooltip text shown on hover. */
+  tooltip?: string;
 
-    /** Tooltip text shown on hover. */
-    tooltip?: string;
+  /** Which side the tooltip appears on. @default "top" */
+  tooltipSide?: TooltipSide;
 
-    /** Which side the tooltip appears on. @default "top" */
-    tooltipSide?: TooltipSide;
+  /**
+   * Content rendered between the title group and the action slot. Expands
+   * to fill the free width, so callers place counts, metadata or timestamps
+   * here and align them inside the slot.
+   */
+  centerChildren?: React.ReactNode;
 
-    /**
-     * Content rendered between the title group and the action slot. Expands
-     * to fill the free width, so callers place counts, metadata or timestamps
-     * here and align them inside the slot.
-     */
-    centerChildren?: React.ReactNode;
+  /**
+   * More space between the title and `centerChildren`, in {@link Spacing}
+   * steps (`N / 4` rem), on top of the row's own gap.
+   *
+   * @default 0
+   */
+  gap?: Spacing;
 
-    /**
-     * Trailing action slot. Keeps a minimum width of `--spacing-block-36`
-     * even when empty or hover-hidden, so rows with and without actions align
-     * and hover-revealed buttons cause no layout shift.
-     */
-    rightChildren?: React.ReactNode;
-  };
+  /**
+   * Trailing action slot. Keeps a minimum width of `--spacing-block-36`
+   * even when empty or hover-hidden, so rows with and without actions align
+   * and hover-revealed buttons cause no layout shift.
+   */
+  rightChildren?: React.ReactNode;
+};
 
 /**
  * `title` is omitted from the DOM attributes because the row already means
@@ -168,9 +151,7 @@ function AttachmentItemButton({
   group,
   ref,
   disabled,
-  presentational,
 
-  width = "full",
   border = false,
   tooltip,
   tooltipSide = "top",
@@ -186,6 +167,7 @@ function AttachmentItemButton({
   editable,
   onTitleChange,
   centerChildren,
+  gap = 0,
   rightChildren,
 
   role,
@@ -195,12 +177,15 @@ function AttachmentItemButton({
 
   ...rowProps
 }: AttachmentItemButtonProps) {
+  // A row with no action is passive: no control semantics and, from
+  // Interactive.Stateful, no hover.
+  const hasNoAction = !onClick && !href;
   // See row-interaction.ts: the row is a focusable div (role="button") so
   // interactive `rightChildren` don't nest a <button> inside a <button>.
   const rowButtonProps: Pick<
     React.HTMLAttributes<HTMLDivElement>,
     "role" | "tabIndex" | "onKeyDown" | "onKeyUp"
-  > = presentational
+  > = hasNoAction
     ? { role: role ?? "presentation", tabIndex, onKeyDown, onKeyUp }
     : href
       ? { role, tabIndex, onKeyDown, onKeyUp }
@@ -225,7 +210,7 @@ function AttachmentItemButton({
       disabled={disabled}
     >
       <Interactive.Container
-        width={width}
+        width="full"
         size="fit"
         rounding={3}
         border={border}
@@ -265,7 +250,10 @@ function AttachmentItemButton({
             />
           </div>
           {centerChildren != null && (
-            <div className="opal-attachment-item-button-center">
+            <div
+              className="opal-attachment-item-button-center"
+              style={gap ? { paddingInlineStart: `${gap / 4}rem` } : undefined}
+            >
               {centerChildren}
             </div>
           )}

@@ -15633,9 +15633,7 @@
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "Cambiar contraseña",
-        "description": "Actualiza la contraseña de tu cuenta.",
-        "title": "Contraseña"
+        "changeTooltip": "Cambiar contraseña"
       },
       "passwordModal": {
         "confirmPassword": {
@@ -16158,6 +16156,41 @@
         "title": "ID de inquilino"
       },
       "title": "Organización"
+    },
+    "signInMethods": {
+      "title": "Métodos de inicio de sesión",
+      "description": "Las formas con las que se puede iniciar sesión en tu cuenta.",
+      "loading": "Cargando métodos de inicio de sesión...",
+      "loadFailed": "No se pudieron cargar tus métodos de inicio de sesión.",
+      "empty": "Todavía no hay ningún método de inicio de sesión registrado. Un método aparece aquí después de que inicies sesión con él.",
+      "kinds": {
+        "password": "Contraseña",
+        "emailLink": "Enlace por correo",
+        "jwt": "JWT del espacio de trabajo",
+        "sso": "SSO"
+      },
+      "row": {
+        "lastUsed": "Último uso el {lastUsed}",
+        "added": "Añadido el {added}"
+      },
+      "remove": {
+        "ariaLabel": "Quitar {name}",
+        "blocked": {
+          "lastWayIn": "Es tu única forma de iniciar sesión. No se puede quitar.",
+          "workspaceSetting": "Tu espacio de trabajo lo activa para todos los usuarios. Lo controla un administrador."
+        },
+        "confirm": {
+          "title": "Quitar método de inicio de sesión",
+          "description": "{name} ya no podrá iniciar sesión en tu cuenta.",
+          "consequence": "Se cerrará tu sesión en todos los dispositivos, incluido este, y se revocarán tus tokens de acceso personal.",
+          "ssoNote": "Si vuelves a iniciar sesión con {name}, se añadirá de nuevo.",
+          "submit": "Quitar",
+          "submitting": "Quitando..."
+        },
+        "toasts": {
+          "failed": "No se pudo quitar el método de inicio de sesión"
+        }
+      }
     }
   },
   "sidebar": {

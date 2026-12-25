@@ -15633,9 +15633,7 @@
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "Change Password",
-        "description": "Update your account password.",
-        "title": "Password"
+        "changeTooltip": "Change password"
       },
       "passwordModal": {
         "confirmPassword": {
@@ -16158,6 +16156,41 @@
         "title": "Tenant ID"
       },
       "title": "Organization"
+    },
+    "signInMethods": {
+      "title": "Sign-In Methods",
+      "description": "The ways that can sign in to your account.",
+      "loading": "Loading sign-in methods...",
+      "loadFailed": "Could not load your sign-in methods.",
+      "empty": "No sign-in method is recorded yet. A method shows here after you sign in with it.",
+      "kinds": {
+        "password": "Password",
+        "emailLink": "Emailed Link",
+        "jwt": "Workspace JWT",
+        "sso": "SSO"
+      },
+      "row": {
+        "lastUsed": "Last used {lastUsed}",
+        "added": "Added {added}"
+      },
+      "remove": {
+        "ariaLabel": "Remove {name}",
+        "blocked": {
+          "lastWayIn": "This is your only way to sign in. It cannot be removed.",
+          "workspaceSetting": "Your workspace turns this on for all users. An admin controls it."
+        },
+        "confirm": {
+          "title": "Remove Sign-In Method",
+          "description": "{name} will no longer sign in to your account.",
+          "consequence": "You will be signed out on every device, including this one, and your personal access tokens will be revoked.",
+          "ssoNote": "If you sign in through {name} again, it is added again.",
+          "submit": "Remove",
+          "submitting": "Removing..."
+        },
+        "toasts": {
+          "failed": "Could not remove the sign-in method"
+        }
+      }
     }
   },
   "sidebar": {

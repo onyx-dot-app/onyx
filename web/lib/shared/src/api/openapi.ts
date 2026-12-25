@@ -78,15 +78,53 @@ export interface paths {
         post?: never;
         /**
          * Remove User Sign In Method
-         * @description Take a password or an SSO provider from a user, sign the user out and
-         *     revoke their personal access tokens. Refused for the user's last way in:
-         *     deactivate the user for that.
-         *
-         *     This revokes what the user holds now. It does not block the method: a
-         *     later sign-in through the provider, or a password reset, adds it again.
-         *     To block a provider, turn it off or restrict its email domains.
+         * @description Take a password or an SSO provider from a user. See
+         *     _remove_sign_in_method. To take all access away, deactivate the user.
          */
         delete: operations["remove_user_sign_in_method"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/sign-in-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List My Sign In Methods
+         * @description The ways that the current user signed in.
+         */
+        get: operations["list_my_sign_in_methods"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/sign-in-methods/{method_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove My Sign In Method
+         * @description Take a password or an SSO provider from the current user. See
+         *     _remove_sign_in_method. The session that makes the request is also signed
+         *     out, so a stolen session cannot keep itself and end the others: the user
+         *     signs in again through a method that is left.
+         */
+        delete: operations["remove_my_sign_in_method"];
         options?: never;
         head?: never;
         patch?: never;
@@ -25116,6 +25154,11 @@ export interface components {
          * @enum {string}
          */
         SignInMethodKind: "PASSWORD" | "SSO" | "EMAIL_LINK" | "JWT";
+        /**
+         * SignInMethodRemoveBlock
+         * @enum {string}
+         */
+        SignInMethodRemoveBlock: "WORKSPACE_SETTING" | "LAST_WAY_IN";
         /** SignInMethodSnapshot */
         SignInMethodSnapshot: {
             /** Id */
@@ -25123,6 +25166,7 @@ export interface components {
             kind: components["schemas"]["SignInMethodKind"];
             /** Provider Id */
             provider_id: number | null;
+            provider_type: components["schemas"]["SSOProviderType"] | null;
             /** Provider Name */
             provider_name: string | null;
             /** Provider Display Name */
@@ -25137,8 +25181,7 @@ export interface components {
              * Format: date-time
              */
             last_used_at: string;
-            /** Removable */
-            removable: boolean;
+            remove_blocked_by: components["schemas"]["SignInMethodRemoveBlock"] | null;
         };
         /** SimilarCredentialSnapshot */
         SimilarCredentialSnapshot: {
@@ -29921,6 +29964,7 @@ export type Settings = components['schemas']['Settings'];
 export type SharedChatStatus = components['schemas']['SharedChatStatus'];
 export type ShowWidgetStart = components['schemas']['ShowWidgetStart'];
 export type SignInMethodKind = components['schemas']['SignInMethodKind'];
+export type SignInMethodRemoveBlock = components['schemas']['SignInMethodRemoveBlock'];
 export type SignInMethodSnapshot = components['schemas']['SignInMethodSnapshot'];
 export type SimilarCredentialSnapshot = components['schemas']['SimilarCredentialSnapshot'];
 export type SimpleKnownModel = components['schemas']['SimpleKnownModel'];
@@ -30286,6 +30330,57 @@ export interface operations {
             header?: never;
             path: {
                 user_id: string;
+                method_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_my_sign_in_methods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInMethodSnapshot"][];
+                };
+            };
+        };
+    };
+    remove_my_sign_in_method: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
                 method_id: number;
             };
             cookie?: never;

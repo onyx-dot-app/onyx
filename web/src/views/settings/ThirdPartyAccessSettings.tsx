@@ -290,8 +290,11 @@ function PersonalAccessTokensSection() {
                   return (
                     <AttachmentItemButton
                       key={pat.id}
-                      presentational
                       prominence="secondary"
+                      onClick={() => {
+                        setTokenToDelete(pat);
+                        revokeModal.toggle(true);
+                      }}
                       icon={SvgKey}
                       title={pat.name}
                       description={pat.token_display}

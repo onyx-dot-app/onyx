@@ -179,6 +179,8 @@ function Tag(props: TagProps) {
             variant="default"
             prominence="secondary"
             interaction={interaction}
+            // The buttons inside the tag own its clicks.
+            passive={false}
           >
             <div
               className="opal-tag"

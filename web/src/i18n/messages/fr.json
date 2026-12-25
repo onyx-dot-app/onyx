@@ -15633,9 +15633,7 @@
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "Modifier le mot de passe",
-        "description": "Mettez à jour le mot de passe de votre compte.",
-        "title": "Mot de passe"
+        "changeTooltip": "Modifier le mot de passe"
       },
       "passwordModal": {
         "confirmPassword": {
@@ -16158,6 +16156,41 @@
         "title": "ID du locataire"
       },
       "title": "Organisation"
+    },
+    "signInMethods": {
+      "title": "Méthodes de connexion",
+      "description": "Les moyens qui permettent de se connecter à votre compte.",
+      "loading": "Chargement des méthodes de connexion...",
+      "loadFailed": "Impossible de charger vos méthodes de connexion.",
+      "empty": "Aucune méthode de connexion n'est encore enregistrée. Une méthode apparaît ici après que vous l'avez utilisée pour vous connecter.",
+      "kinds": {
+        "password": "Mot de passe",
+        "emailLink": "Lien par e-mail",
+        "jwt": "JWT de l'espace de travail",
+        "sso": "SSO"
+      },
+      "row": {
+        "lastUsed": "Dernière utilisation le {lastUsed}",
+        "added": "Ajoutée le {added}"
+      },
+      "remove": {
+        "ariaLabel": "Supprimer {name}",
+        "blocked": {
+          "lastWayIn": "C'est votre seul moyen de connexion. Il ne peut pas être supprimé.",
+          "workspaceSetting": "Votre espace de travail l'active pour tous les utilisateurs. Un administrateur le contrôle."
+        },
+        "confirm": {
+          "title": "Supprimer la méthode de connexion",
+          "description": "{name} ne permettra plus de se connecter à votre compte.",
+          "consequence": "Vous serez déconnecté de tous les appareils, y compris celui-ci, et vos jetons d'accès personnels seront révoqués.",
+          "ssoNote": "Si vous vous connectez de nouveau avec {name}, la méthode sera ajoutée de nouveau.",
+          "submit": "Supprimer",
+          "submitting": "Suppression..."
+        },
+        "toasts": {
+          "failed": "Impossible de supprimer la méthode de connexion"
+        }
+      }
     }
   },
   "sidebar": {

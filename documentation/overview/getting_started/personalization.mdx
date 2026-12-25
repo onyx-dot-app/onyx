@@ -10,7 +10,7 @@ Open **Settings** from your user menu at the bottom of the sidebar. Settings has
 
 ## Account
 
-Open **Settings → Account** to manage your profile, password, and chat history.
+Open **Settings → Account** to manage your profile, sign-in methods, and chat history.
 
 ### Profile
 
@@ -23,9 +23,21 @@ Changes to text fields save automatically when you leave the field or press **En
 | **Nickname** | The name Onyx uses when it addresses you in chat. |
 | **Role** | Choose a role so Onyx tailors responses to your work. Select **Other** to enter a custom role in **Your Work**. |
 
-### Password, organization, and Danger Zone
+### Sign-In Methods
 
-- **Password**: Select **Change Password** when your account uses a password. Updating your password signs out your other sessions and revokes your personal access tokens.
+**Sign-In Methods** lists each way that can sign in to your account, with the date it was added and the date of its last use: a password, each SSO provider, an emailed link, and a workspace JWT. A method shows in the list after you sign in with it.
+
+- **Change Password**: Shows on the **Password** row. Updating your password signs out your other sessions and revokes your personal access tokens.
+- **Remove**: Removes a password or an SSO provider from your account. Onyx signs you out on every device, including the one you use, and revokes your personal access tokens. Sign in again through a method that is left.
+
+  On a self-hosted deployment that uses JWT sessions (`AUTH_BACKEND=jwt`), Onyx cannot end a session on another device. That session stays valid until it expires.
+
+You cannot remove your only way to sign in. You cannot remove an emailed link or a workspace JWT: your workspace turns them on for all users, and an admin controls them.
+
+A removal does not block the method. If you sign in through the same SSO provider again, Onyx adds it to the list again.
+
+### Organization and Danger Zone
+
 - **Organization**: Shows **Your Role** in the workspace (**Basic User**, **Group Manager**, or **Admin**).
 - **Danger Zone**: Select **Delete All Chats** to permanently delete all your chat sessions and history. This action cannot be undone.
 
