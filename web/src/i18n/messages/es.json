@@ -13438,12 +13438,6 @@
       "copyButton": {
         "tooltip": "Copiar el contenido"
       },
-      "sourceButton": {
-        "tooltip": "Mostrar código fuente"
-      },
-      "previewButton": {
-        "tooltip": "Mostrar vista previa"
-      },
       "downloadButton": {
         "label": "Descargar el archivo",
         "tooltip": "Descargar"
@@ -13486,6 +13480,9 @@
         },
         "actualSize": {
           "label": "Tamaño real"
+        },
+        "fit": {
+          "label": "Ajustar a la ventana"
         }
       },
       "pdf": {
@@ -13514,6 +13511,14 @@
         "error": {
           "description": "No se pudo cargar el archivo PDF."
         }
+      },
+      "notReady": {
+        "title": "Aún no hay vista previa",
+        "description": "Onyx puede crear una vista previa de este archivo. Puede tardar hasta un minuto.",
+        "error": "No se pudo crear la vista previa. Inténtalo de nuevo."
+      },
+      "makePreviewButton": {
+        "label": "Crear una vista previa"
       }
     },
     "modelSelector": {

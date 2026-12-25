@@ -13438,12 +13438,6 @@
       "copyButton": {
         "tooltip": "Copy content"
       },
-      "sourceButton": {
-        "tooltip": "Show source"
-      },
-      "previewButton": {
-        "tooltip": "Show preview"
-      },
       "downloadButton": {
         "label": "Download File",
         "tooltip": "Download"
@@ -13486,6 +13480,9 @@
         },
         "actualSize": {
           "label": "Actual size"
+        },
+        "fit": {
+          "label": "Fit to window"
         }
       },
       "pdf": {
@@ -13514,6 +13511,14 @@
         "error": {
           "description": "The PDF file could not be loaded."
         }
+      },
+      "notReady": {
+        "title": "No preview yet",
+        "description": "Onyx can make a preview of this file. This can take up to a minute.",
+        "error": "The preview could not be made. Try again."
+      },
+      "makePreviewButton": {
+        "label": "Make a preview"
       }
     },
     "modelSelector": {
