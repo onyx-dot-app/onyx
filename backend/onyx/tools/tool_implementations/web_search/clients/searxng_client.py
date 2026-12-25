@@ -7,9 +7,14 @@ from onyx.tools.tool_implementations.web_search.models import (
     WebSearchProvider,
     WebSearchResult,
 )
+from onyx.tools.tool_implementations.web_search.provider_errors import (
+    WebProviderError,
+    is_retryable_provider_error,
+    request_provider_json,
+)
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
-from onyx.utils.url import SSRFException, mount_ssrf_guard
+from onyx.utils.url import mount_ssrf_guard
 
 logger = setup_logger()
 
@@ -29,7 +34,7 @@ class SearXNGClient(WebSearchProvider):
             requests.Session(), configured_server_ssrf_params(allow_loopback=True)
         )
 
-    @retry_builder(tries=3, delay=1, backoff=2)
+    @retry_builder(tries=3, delay=1, backoff=2, retry_if=is_retryable_provider_error)
     def search(self, query: str) -> list[WebSearchResult]:
         payload = {
             "q": query,
@@ -38,14 +43,14 @@ class SearXNGClient(WebSearchProvider):
         logger.debug(
             "Searching with payload: %s to %s/search", payload, self._searxng_base_url
         )
-        response = self._session.post(
-            f"{self._searxng_base_url}/search",
-            data=payload,
-            timeout=_SEARXNG_TIMEOUT_SECONDS,
+        results = request_provider_json(
+            "SearXNG",
+            lambda: self._session.post(
+                f"{self._searxng_base_url}/search",
+                data=payload,
+                timeout=_SEARXNG_TIMEOUT_SECONDS,
+            ),
         )
-        response.raise_for_status()
-
-        results = response.json()
         result_list = results.get("results", [])
         # SearXNG doesn't support limiting results via API parameters,
         # so we limit client-side after receiving the response
@@ -60,48 +65,35 @@ class SearXNGClient(WebSearchProvider):
         ]
 
     def test_connection(self) -> dict[str, str]:
+        logger.debug("Testing connection to %s/config", self._searxng_base_url)
         try:
-            logger.debug("Testing connection to %s/config", self._searxng_base_url)
-            response = self._session.get(
-                f"{self._searxng_base_url}/config",
-                timeout=_SEARXNG_TIMEOUT_SECONDS,
+            config = request_provider_json(
+                "SearXNG",
+                lambda: self._session.get(
+                    f"{self._searxng_base_url}/config",
+                    timeout=_SEARXNG_TIMEOUT_SECONDS,
+                ),
             )
-            logger.debug("Response: %s, text: %s", response.status_code, response.text)
-            response.raise_for_status()
-        except requests.HTTPError as e:
-            status_code = e.response.status_code
-            logger.debug(
-                "HTTPError: status_code=%s, e.response=%s, error=%s",
-                status_code,
-                e.response.status_code if e.response else None,
-                e,
-            )
-            if status_code == 429:
+        except WebProviderError as e:
+            if e.status_code == 429:
                 raise OnyxError(
                     OnyxErrorCode.BAD_REQUEST,
                     "This SearXNG instance does not allow API requests. "
                     "Use a private instance and configure it to allow bots.",
                 ) from e
-            elif status_code == 404:
+            if e.status_code == 404:
                 raise OnyxError(
                     OnyxErrorCode.BAD_REQUEST,
                     "This SearXNG instance was not found. Please check the URL and try again.",
                 ) from e
-            else:
-                raise OnyxError(
-                    OnyxErrorCode.BAD_REQUEST,
-                    f"SearXNG connection failed (status {status_code}): {str(e)}",
-                ) from e
-        except SSRFException as e:
             raise OnyxError(
-                OnyxErrorCode.BAD_REQUEST, f"Invalid SearXNG URL: {e}"
+                OnyxErrorCode.BAD_REQUEST, f"The connection test failed. {e}"
             ) from e
 
         # Not a sure way to check if this is a SearXNG instance as opposed to some other website that
         # happens to have a /config endpoint containing a "brand" key with a "GIT_URL" key with value
         # "https://github.com/searxng/searxng". I don't think that would happen by coincidence, so I
         # think this is a good enough check for now. I'm open for suggestions on improvements.
-        config = response.json()
         if (
             config.get("brand", {}).get("GIT_URL")
             != "https://github.com/searxng/searxng"
@@ -123,19 +115,16 @@ class SearXNGClient(WebSearchProvider):
         If it's not enabled, the search endpoint returns a 403.
         """
         try:
-            payload = {
-                "q": "test",
-                "format": "json",
-            }
-            response = self._session.post(
-                f"{self._searxng_base_url}/search",
-                data=payload,
-                timeout=5,
+            request_provider_json(
+                "SearXNG",
+                lambda: self._session.post(
+                    f"{self._searxng_base_url}/search",
+                    data={"q": "test", "format": "json"},
+                    timeout=5,
+                ),
             )
-            response.raise_for_status()
-        except requests.HTTPError as e:
-            status_code = e.response.status_code if e.response is not None else None
-            if status_code == 403:
+        except WebProviderError as e:
+            if e.status_code == 403:
                 raise OnyxError(
                     OnyxErrorCode.BAD_REQUEST,
                     "Got a 403 response when trying to reach SearXNG. This likely means that "
@@ -145,5 +134,5 @@ class SearXNGClient(WebSearchProvider):
                 ) from e
             raise OnyxError(
                 OnyxErrorCode.BAD_REQUEST,
-                f"Failed to test search on SearXNG instance (status {status_code}): {str(e)}",
+                f"The test search failed. {e}",
             ) from e

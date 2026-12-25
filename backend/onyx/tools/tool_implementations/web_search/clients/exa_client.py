@@ -4,7 +4,6 @@ from typing import Any
 import requests
 from exa_py import Exa
 from exa_py.api import HighlightsContentsOptions
-from fastapi import HTTPException
 
 from onyx.connectors.cross_connector_utils.miscellaneous_utils import time_str_to_utc
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -16,6 +15,12 @@ from onyx.tools.tool_implementations.open_url.models import (
 from onyx.tools.tool_implementations.web_search.models import (
     WebSearchProvider,
     WebSearchResult,
+)
+from onyx.tools.tool_implementations.web_search.provider_errors import (
+    WebProviderError,
+    connection_test_error,
+    is_retryable_provider_error,
+    request_provider_json,
 )
 from onyx.tools.tool_implementations.web_search.utils import extract_site_operators
 from onyx.utils.logger import setup_logger
@@ -54,41 +59,20 @@ class ExaWithTimeout(Exa):
         url = f"{self.base_url}/{endpoint}"
         final_headers = {**self.headers, **(headers or {})}
 
-        if method == "GET":
-            response = requests.get(
-                url,
-                headers=final_headers,
-                params=params,
-                timeout=self._timeout_seconds,
-            )
-        elif method == "POST":
-            response = requests.post(
-                url,
-                headers=final_headers,
-                json=data,
-                params=params,
-                timeout=self._timeout_seconds,
-            )
-        elif method == "PATCH":
-            response = requests.patch(
-                url,
-                headers=final_headers,
-                json=data,
-                params=params,
-                timeout=self._timeout_seconds,
-            )
-        elif method == "DELETE":
-            response = requests.delete(
-                url,
-                headers=final_headers,
-                params=params,
-                timeout=self._timeout_seconds,
-            )
-        else:
+        if method not in ("GET", "POST", "PATCH", "DELETE"):
             raise ValueError(f"Unsupported HTTP method: {method}")
 
-        response.raise_for_status()
-        return response.json()
+        return request_provider_json(
+            "Exa",
+            lambda: requests.request(
+                method,
+                url,
+                headers=final_headers,
+                json=data if method in ("POST", "PATCH") else None,
+                params=params,
+                timeout=self._timeout_seconds,
+            ),
+        )
 
 
 class ExaClient(WebSearchProvider, WebContentProvider):
@@ -135,7 +119,7 @@ class ExaClient(WebSearchProvider, WebContentProvider):
 
         return results
 
-    @retry_builder(tries=3, delay=1, backoff=2)
+    @retry_builder(tries=3, delay=1, backoff=2, retry_if=is_retryable_provider_error)
     def search(self, query: str) -> list[WebSearchResult]:
         site_operators = extract_site_operators(query)
         cleaned_query = site_operators.query or query
@@ -153,31 +137,18 @@ class ExaClient(WebSearchProvider, WebContentProvider):
     def test_connection(self) -> dict[str, str]:
         try:
             test_results = self.search("test")
-            if not test_results or not any(result.link for result in test_results):
-                raise OnyxError(
-                    OnyxErrorCode.BAD_REQUEST,
-                    "API key validation failed: search returned no results.",
-                )
-        except (HTTPException, OnyxError):
-            raise
-        except Exception as e:
-            error_msg = str(e)
-            if (
-                "api" in error_msg.lower()
-                or "key" in error_msg.lower()
-                or "auth" in error_msg.lower()
-            ):
-                raise OnyxError(
-                    OnyxErrorCode.BAD_REQUEST, f"Invalid Exa API key: {error_msg}"
-                ) from e
+        except WebProviderError as e:
+            raise connection_test_error(OnyxErrorCode.BAD_REQUEST, e) from e
+        if not test_results or not any(result.link for result in test_results):
             raise OnyxError(
-                OnyxErrorCode.BAD_REQUEST, f"Exa API key validation failed: {error_msg}"
-            ) from e
+                OnyxErrorCode.BAD_REQUEST,
+                "API key validation failed: search returned no results.",
+            )
 
         logger.info("Web search provider test succeeded for Exa.")
         return {"status": "ok"}
 
-    @retry_builder(tries=3, delay=1, backoff=2)
+    @retry_builder(tries=3, delay=1, backoff=2, retry_if=is_retryable_provider_error)
     def contents(self, urls: Sequence[str]) -> list[WebContent]:
         response = self.exa.get_contents(
             urls=list(urls),
