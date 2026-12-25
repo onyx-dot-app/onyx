@@ -98,6 +98,8 @@ export interface UseContentEditableOptions {
   pasteTilesEnabled?: boolean;
   onContentChange?: (text: string) => void;
   disabled?: boolean;
+  /** Focus the input on mount. A form field leaves the focus where it is. */
+  autoFocus?: boolean;
 }
 
 export interface UseContentEditableReturn {
@@ -159,6 +161,7 @@ export function useContentEditable({
   pasteTilesEnabled = false,
   onContentChange,
   disabled = false,
+  autoFocus = true,
 }: UseContentEditableOptions): UseContentEditableReturn {
   const t = useTranslations("chat.input.richTile");
   const ref = useRef<HTMLDivElement>(null);
@@ -227,7 +230,7 @@ export function useContentEditable({
   }, [wrapperRef]);
 
   useEffect(() => {
-    if (disabled) return;
+    if (disabled || !autoFocus) return;
     ref.current?.focus();
   }, []);
 
@@ -639,6 +642,18 @@ export function useContentEditable({
         breakListLine(ref.current)
       ) {
         event.preventDefault();
+        syncFromDOM();
+        resize();
+        if (wrapperRef.current) scrollCaretIntoView(wrapperRef.current);
+        revealLastLine();
+        return;
+      }
+      // An Enter that the host does not take, as in a form field: the
+      // browser's paragraph is a `<div>`, which the `/` menu and the text
+      // read as no line, so it gets a newline instead.
+      if (inputType === "insertParagraph" && ref.current) {
+        event.preventDefault();
+        insertTextAtCursorUtil(ref.current, "\n");
         syncFromDOM();
         resize();
         if (wrapperRef.current) scrollCaretIntoView(wrapperRef.current);

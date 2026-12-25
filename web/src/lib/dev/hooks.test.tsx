@@ -10,6 +10,7 @@ it("renders the workspace automation schedule without recalculating it in the br
     id: "dev-task-0",
     name: "Daily review",
     prompt: "Review recent changes",
+    mentions: [],
     created_at: "2026-11-01T09:00:00Z",
     updated_at: "2026-11-01T09:00:00Z",
     human_readable_schedule: "Every day",

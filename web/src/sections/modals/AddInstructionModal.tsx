@@ -8,7 +8,7 @@ import { useProjectsContext } from "@/lib/projects/providers";
 import { useModal } from "@opal/components";
 import { SvgAddLines } from "@opal/icons";
 import { Modal } from "@opal/components";
-import InputTextAreaField from "@/refresh-components/form/InputTextAreaField";
+import PromptInputField from "@/sections/input/PromptInputField";
 
 const validationSchema = Yup.object({
   instructions: Yup.string(),
@@ -47,7 +47,7 @@ export default function AddInstructionModal() {
           {({ isSubmitting, dirty, isValid }) => (
             <Form>
               <Modal.Body>
-                <InputTextAreaField
+                <PromptInputField
                   name="instructions"
                   placeholder={t(
                     "addInstruction.instructionsField.placeholder"

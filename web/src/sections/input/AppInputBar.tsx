@@ -44,14 +44,9 @@ import {
   getChatDraftGeneration,
 } from "@/hooks/useDraft";
 import { getPastedFilesIfNoText } from "@/lib/clipboard";
-import { PasteTiles, TaskBoxes } from "@/lib/chat/components";
-import EntryPickerPopover from "@/sections/input/EntryPickerPopover";
-import { useChatSkills, useEntryPicker } from "@/lib/skills/hooks";
-import type { PickerEntry } from "@/lib/skills/picker";
-import type { CaretText } from "@/lib/contentEditable";
+import RichPromptEditable from "@/sections/input/RichPromptEditable";
+import { useMentionMenu } from "@/lib/chat/hooks";
 import {
-  filterMentionEntries,
-  MENTION_TRIGGER,
   mentionKey,
   placeMentions,
   trimComposedMessage,
@@ -62,7 +57,6 @@ import { cn, markdown } from "@opal/utils";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
-import { firstStrongTextDir } from "@/lib/rehypeDirection";
 import { Disabled } from "@opal/core";
 import { useUser } from "@/providers/UserProvider";
 import { useSettings } from "@/lib/settings/hooks";
@@ -336,6 +330,13 @@ const AppInputBar = React.memo(function AppInputBar({
     () => composerEditedRef.current(),
     []
   );
+  const editor = useContentEditable({
+    initialContent: "",
+    wrapperRef: inputWrapperRef,
+    pasteTilesEnabled: user?.preferences?.paste_as_tile ?? true,
+    onContentChange: handleContentChange,
+    disabled,
+  });
   const {
     ref: inputRef,
     message,
@@ -344,31 +345,10 @@ const AppInputBar = React.memo(function AppInputBar({
     clearMessage,
     insertMentionTile,
     appendMentionTile,
-    handleInput,
-    handleCompositionStart,
-    handleCompositionEnd,
     pasteText,
-    handleCopy,
-    handleCut,
     setCursorToEnd,
-    handleTileMouseDown,
-    handleTileClick,
     handleTileKeyDown,
-    pasteTiles,
-    taskBoxes,
-    toggleTask,
-    removeTile,
-    tilePopover,
-    dismissTilePopover,
-    updateTileText,
-    expandTile,
-  } = useContentEditable({
-    initialContent: "",
-    wrapperRef: inputWrapperRef,
-    pasteTilesEnabled: user?.preferences?.paste_as_tile ?? true,
-    onContentChange: handleContentChange,
-    disabled,
-  });
+  } = editor;
 
   // Something is mentioned only when picked from the `/` menu, which puts a
   // mention tile in the input. The tiles are the mentions: undo, cut and
@@ -377,47 +357,17 @@ const AppInputBar = React.memo(function AppInputBar({
     (): ComposedMessage => ({ message, mentions }),
     [message, mentions]
   );
-  // These turns get no sandbox tools, which most built-ins need. The menu
-  // also leaves out deep research there, though the server still lists it.
-  const chatSkills = useChatSkills({
-    builtIns: !isMultiModelActive && !incognitoEnabled,
-  });
   // The `/` menu offers the agent's connected integrations after the skills.
   const integrationCatalog = useAgentChatIntegrations(activeAgent?.id);
-  // At the limit of distinct mentions, the `/` menu offers only what is
-  // already picked; a menu with no match stays closed.
-  const mentionEntries = useMemo(() => {
-    const integrations = integrationCatalog.integrations
-      .filter((integration) => integration.status.state === "connected")
-      .map((integration) => ({ kind: "integration" as const, integration }));
-    const picked = new Set(mentions.map(mentionKey));
-    if (picked.size < MAX_MENTIONS_PER_MESSAGE)
-      return { skills: chatSkills.entries.skills, integrations };
-    return {
-      skills: chatSkills.entries.skills.filter((skill) =>
-        picked.has(`skill:${skill.name}`)
-      ),
-      integrations: integrations.filter(({ integration }) =>
-        picked.has(`integration:${integration.id}`)
-      ),
-    };
-  }, [chatSkills.entries, integrationCatalog.integrations, mentions]);
-  const insertMention = useCallback(
-    (entry: PickerEntry, token: CaretText) => {
-      // Each mention kind maps its picker entry kind.
-      insertMentionTile(
-        entry.kind === "skill"
-          ? { type: "skill", name: entry.name }
-          : {
-              type: "integration",
-              integration_id: entry.integration.id,
-              name: entry.integration.name,
-            },
-        token
-      );
-    },
-    [insertMentionTile]
-  );
+  // These turns get no sandbox tools, which most built-ins need. The menu
+  // also leaves out deep research there, though the server still lists it.
+  const mentionMenu = useMentionMenu({
+    mentions,
+    insertMentionTile,
+    integrations: integrationCatalog.integrations,
+    builtIns: !isMultiModelActive && !incognitoEnabled,
+  });
+  const mentionPicker = mentionMenu.picker;
   // A pick from the Integrations menu goes after the text, as `/name `.
   const appendIntegrationMention = useCallback(
     (integration: MemberIntegration) => {
@@ -436,16 +386,6 @@ const AppInputBar = React.memo(function AppInputBar({
     },
     [mentions, appendMentionTile]
   );
-  const mentionPicker = useEntryPicker({
-    trigger: MENTION_TRIGGER,
-    entries: mentionEntries,
-    filter: filterMentionEntries,
-    onSelect: insertMention,
-  });
-
-  useEffect(() => {
-    if (!message) mentionPicker.reset();
-  }, [message, mentionPicker.reset]);
 
   const filesWrapperRef = useRef<HTMLDivElement>(null);
   const filesContentRef = useRef<HTMLDivElement>(null);
@@ -622,12 +562,12 @@ const AppInputBar = React.memo(function AppInputBar({
     const offered = initialContent.mentions.every(
       (mention) =>
         mention.type !== "skill" ||
-        chatSkills.entries.skills.some((skill) => skill.name === mention.name)
+        mentionMenu.entries.skills.some((skill) => skill.name === mention.name)
     );
     if (!offered) return;
     seededContent.current = key;
     setMessage(initialContent.message, initialContent.mentions);
-  }, [disabled, initialContent, editorScope, chatSkills.entries, setMessage]);
+  }, [disabled, initialContent, editorScope, mentionMenu.entries, setMessage]);
 
   // Restore once read: a URL prompt wins and a non-empty input is never
   // clobbered.
@@ -1157,13 +1097,6 @@ const AppInputBar = React.memo(function AppInputBar({
   // Bottom controls are hidden until all data is loaded
   const controlsLoading =
     sourcesLoading || !activeAgent || llmManager.isLoadingProviders;
-  const handleContentEditableInput = useCallback(
-    (event: React.SyntheticEvent<HTMLDivElement>) => {
-      handleInput(event);
-      mentionPicker.onInput(event);
-    },
-    [handleInput, mentionPicker.onInput]
-  );
 
   const shouldCompactImages = useMemo(() => {
     return currentMessageFiles.length > 1;
@@ -1644,38 +1577,21 @@ const AppInputBar = React.memo(function AppInputBar({
                   scrollbarColor: "var(--border-02) transparent",
                 }}
               >
-                <div
-                  ref={inputRef}
+                <RichPromptEditable
+                  editor={editor}
+                  menu={mentionMenu}
                   id="onyx-chat-input-textbox"
-                  role="textbox"
-                  aria-label={t("appInputBar.input.ariaLabel")}
-                  contentEditable={!disabled && !withdrawingForEdit}
-                  // Direction follows what the user types. While empty
-                  // it follows the placeholder so its punctuation sits
-                  // on the correct side in every locale.
-                  dir={
-                    message
-                      ? "auto"
-                      : (firstStrongTextDir(activePlaceholder) ?? "auto")
-                  }
-                  suppressContentEditableWarning
+                  ariaLabel={t("appInputBar.input.ariaLabel")}
+                  disabled={disabled}
+                  editable={!disabled && !withdrawingForEdit}
+                  placeholder={activePlaceholder}
+                  ariaPlaceholder={t("appInputBar.input.placeholder")}
                   onPaste={handlePaste}
-                  onCopy={handleCopy}
-                  onCut={handleCut}
-                  onMouseDown={handleTileMouseDown}
-                  onClick={handleTileClick}
-                  onFocus={chatSkills.onInputFocus}
                   onBlur={() => queueNav.setHighlightedId(null)}
-                  onInput={handleContentEditableInput}
-                  onCompositionStart={handleCompositionStart}
-                  onCompositionEnd={handleCompositionEnd}
+                  onManageSkills={() =>
+                    navigation.go(customizeTabHref("skills"))
+                  }
                   className="w-full min-h-full h-fit outline-hidden bg-transparent whitespace-pre-wrap wrap-break-word"
-                  tabIndex={disabled ? -1 : 0}
-                  aria-multiline={true}
-                  aria-disabled={disabled}
-                  aria-placeholder={t("appInputBar.input.placeholder")}
-                  data-placeholder={activePlaceholder}
-                  data-empty={!message ? "" : undefined}
                   onKeyDown={(event) => {
                     if (handleInputNavKeys(event, queueNav, handleTileKeyDown))
                       return;
@@ -1722,11 +1638,6 @@ const AppInputBar = React.memo(function AppInputBar({
                     }
                   }}
                 />
-                <TaskBoxes
-                  boxes={taskBoxes}
-                  onToggle={toggleTask}
-                  disabled={disabled}
-                />
               </ShadowDiv>
 
               {isSearchMode && (
@@ -1762,27 +1673,6 @@ const AppInputBar = React.memo(function AppInputBar({
             </div>
 
             {chatControls}
-
-            <PasteTiles
-              tiles={pasteTiles}
-              openTile={tilePopover?.tile ?? null}
-              onRemove={removeTile}
-              onTextChange={updateTileText}
-              onExpand={expandTile}
-              onDismiss={dismissTilePopover}
-              disabled={disabled}
-            />
-            <EntryPickerPopover
-              open={mentionPicker.open}
-              anchorRect={mentionPicker.anchorRect}
-              query={mentionPicker.query}
-              sections={mentionPicker.sections}
-              onSelect={mentionPicker.onSelect}
-              onEscape={mentionPicker.onEscape}
-              onDismiss={mentionPicker.reset}
-              trigger={MENTION_TRIGGER}
-              onManageSkills={() => navigation.go(customizeTabHref("skills"))}
-            />
           </div>
         </Disabled>
         {/* The same as a shared chat's way to a new session

@@ -2,6 +2,7 @@ import {
   filterMentionEntries,
   placeMentions,
   requestMentions,
+  textMentions,
   trimComposedMessage,
 } from "@/lib/chat/mentions";
 import type { Mention } from "@/lib/chat/types";
@@ -253,5 +254,43 @@ describe("trimComposedMessage", () => {
     expect(
       trimComposedMessage({ message: " hello", mentions: [skill("a")] })
     ).toEqual({ message: "hello", mentions: [skill("a")] });
+  });
+});
+
+describe("textMentions", () => {
+  const entries: PickerSections = {
+    skills: ["code", "code-review", "pptx"].map((name) => ({
+      kind: "skill",
+      name,
+      path: "",
+      description: "",
+    })),
+    integrations: [
+      {
+        kind: "integration",
+        integration: makeMemberIntegration({ id: 7, name: "Google Drive" }),
+      },
+    ],
+  };
+
+  it("finds each `/name` of an entry that is a whole word", () => {
+    expect(
+      textMentions("Run /code-review, then (/pptx) on /Google Drive.", entries)
+    ).toEqual([
+      at("code-review", 4),
+      at("pptx", 24),
+      {
+        type: "integration",
+        integration_id: 7,
+        name: "Google Drive",
+        index: 34,
+      },
+    ]);
+  });
+
+  it("leaves a path, an unknown name and a longer word as text", () => {
+    expect(
+      textMentions("See a/code, /codes, /unknown and /pptx2.", entries)
+    ).toEqual([]);
   });
 });

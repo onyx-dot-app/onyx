@@ -6,7 +6,6 @@ import { useDeadline } from "@opal/hooks";
 import { useFormatter, useTranslations } from "next-intl";
 import {
   Button,
-  InputTextArea,
   InputTypeIn,
   LinkButton,
   MessageCard,
@@ -58,6 +57,9 @@ import {
 } from "@/lib/scheduledTasks/templates";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
+import PromptInput from "@/sections/input/PromptInput";
+import { requestMentions } from "@/lib/chat/mentions";
+import type { ComposedMention, Mention } from "@/lib/chat/types";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import { clearDraft, draftKey, readDraft, writeDraft } from "@/hooks/useDraft";
 import { useUser } from "@/providers/UserProvider";
@@ -88,6 +90,7 @@ const DEFAULT_SCHEDULE: { mode: EditorMode; payload: EditorPayload } = {
 interface RedirectDraft {
   name: string;
   prompt: string;
+  mentions?: ComposedMention[];
   mode: EditorMode;
   payload: EditorPayload;
   integrations: RestoredIntegrations;
@@ -96,6 +99,7 @@ interface RedirectDraft {
 interface TaskDraft {
   name: string;
   prompt: string;
+  mentions?: Mention[];
   mode: EditorMode;
   payload: EditorPayload;
   /** The integrations of the task that the draft copies. */
@@ -123,6 +127,18 @@ function copiedSchedule(task: ScheduledTaskDetail): EditorState {
   )
     return DEFAULT_SCHEDULE;
   return schedule;
+}
+
+/** The saved picks as the prompt field shows them: each has the `/name`
+ * that its tile holds. */
+function composedMentions(saved: ScheduledTaskDetail["mentions"]): Mention[] {
+  return saved.flatMap((mention): Mention[] =>
+    mention.type === "skill"
+      ? [mention]
+      : mention.name
+        ? [{ ...mention, name: mention.name }]
+        : []
+  );
 }
 
 // How long the form waits to ask again for a task whose pending run the
@@ -180,6 +196,7 @@ export default function ScheduledTaskEditor({
           .join(""),
       }),
       prompt: source.prompt,
+      mentions: composedMentions(source.mentions),
       mode: schedule.mode,
       payload: schedule.payload,
       integrations: source.integrations,
@@ -317,6 +334,22 @@ function TaskForm({ task, draft }: TaskFormProps) {
   const [basePrompt] = useState(() => task?.prompt ?? draft?.prompt ?? "");
   const [name, setName] = useState(restored?.name ?? baseName);
   const [prompt, setPrompt] = useState(restored?.prompt ?? basePrompt);
+  // The skills and integrations picked with `/`; each run sends them.
+  const [promptMentions, setPromptMentions] = useState<ComposedMention[]>(
+    () =>
+      (restored ? restored.mentions : undefined) ??
+      (task ? composedMentions(task.mentions) : draft?.mentions) ??
+      []
+  );
+  // The picks a save would send, as the form mounted; where a tile sits is
+  // no change.
+  const [basePicks] = useState(() =>
+    JSON.stringify(
+      requestMentions(
+        (task ? composedMentions(task.mentions) : draft?.mentions) ?? []
+      )
+    )
+  );
   const [mode, setMode] = useState<EditorMode>(start.mode);
   const [payload, setPayload] = useState<EditorPayload>(start.payload);
   const [integrations, setIntegrations] = useState<
@@ -387,6 +420,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
     restored !== null ||
     name !== baseName ||
     scheduleChanged ||
+    JSON.stringify(requestMentions(promptMentions)) !== basePicks ||
     JSON.stringify(integrations) !== JSON.stringify(initialIntegrations);
   const dirty = editsBesidesPrompt || prompt !== basePrompt;
   const placeholders = promptPlaceholders(prompt);
@@ -412,9 +446,23 @@ function TaskForm({ task, draft }: TaskFormProps) {
   // the sign-in does not leave the page, so no edit is lost.
   // The sign-in starts before the page leaves, so the draft takes the form
   // as it is then, not as it was at the click.
-  const form = useRef({ name, prompt, mode, payload, integrations });
+  const form = useRef({
+    name,
+    prompt,
+    mentions: promptMentions,
+    mode,
+    payload,
+    integrations,
+  });
   useEffect(() => {
-    form.current = { name, prompt, mode, payload, integrations };
+    form.current = {
+      name,
+      prompt,
+      mentions: promptMentions,
+      mode,
+      payload,
+      integrations,
+    };
   });
   // A slow sign-in start can end after a save or after the form closed;
   // then the sign-in must not leave the page.
@@ -461,7 +509,12 @@ function TaskForm({ task, draft }: TaskFormProps) {
     if (!canSave || integrations === null || savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
-    const fields = { name: name.trim(), prompt: prompt.trim(), integrations };
+    const fields = {
+      name: name.trim(),
+      prompt: prompt.trim(),
+      mentions: requestMentions(promptMentions),
+      integrations,
+    };
     const schedule = {
       editor_mode: mode,
       editor_payload: payload,
@@ -583,20 +636,24 @@ function TaskForm({ task, draft }: TaskFormProps) {
             )}
           </InputVertical>
           <InputVertical
-            withLabel
             title={t("fields.prompt.label")}
             description={t("fields.prompt.description")}
           >
-            <InputTextArea
+            <PromptInput
               value={prompt}
-              onChange={(event) => {
+              mentions={promptMentions}
+              onChange={(text, mentions) => {
                 setSaveError(null);
-                setPrompt(event.target.value);
+                setPrompt(text);
+                setPromptMentions(mentions);
               }}
               onBlur={() => setTouched((was) => ({ ...was, prompt: true }))}
               placeholder={t("fields.prompt.placeholder")}
+              ariaLabel={t("fields.prompt.label")}
+              integrationIds={(integrations ?? []).map(
+                (link) => link.integration_id
+              )}
               rows={6}
-              autoResize
               maxRows={12}
               variant={touched.prompt && promptError ? "error" : undefined}
               data-testid="scheduled-task-prompt"

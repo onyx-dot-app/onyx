@@ -996,6 +996,7 @@ def test_a_mention_of_an_mcp_integration_records_its_server_names(
         DEFAULT_PERSONA_ID,
         [[IntegrationMention(integration_id=mcp.id)]],
         db_session,
+        chat_session_id=None,
     )
 
     assert recorded[mcp.id].server_names == [mcp.name]

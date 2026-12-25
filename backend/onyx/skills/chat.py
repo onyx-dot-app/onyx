@@ -442,7 +442,8 @@ def require_skill_picks(
         )
     raise OnyxError(
         OnyxErrorCode.BAD_REQUEST,
-        f"Skill '{dropped[0]}' cannot run for this message.",
+        f"The skill /{dropped[0]} is not available to you. Remove it, or ask an "
+        "admin for access.",
     )
 
 

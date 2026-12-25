@@ -47,6 +47,7 @@ def _task(run_status: ScheduledTaskRunStatus | None) -> ScheduledTaskListItem:
         id=str(uuid4()),
         name="Report",
         prompt="Write the report.",
+        mentions=[],
         human_readable_schedule="Every day at 9:00 AM",
         rrule="DTSTART:20261201T090000\nRRULE:FREQ=DAILY",
         timezone="UTC",

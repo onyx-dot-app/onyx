@@ -12086,7 +12086,9 @@
         "mentionTile": {
           "removeButton": {
             "ariaLabel": "移除 {name}"
-          }
+          },
+          "missingSkill": "你没有此技能。请移除它，或向管理员申请访问权限。",
+          "skillNotForEveryone": "部分用户没有此技能。对他们来说，这段文字不起作用。"
         },
         "pasteTile": {
           "ariaLabel": "粘贴的文本：{preview}，{meta}",

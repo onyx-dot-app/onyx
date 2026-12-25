@@ -14,8 +14,9 @@ import { mutate } from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { SettingsLayouts, toast, Section } from "@opal/layouts";
 import { Collapsible } from "@opal/components";
-import InputTextAreaField from "@/refresh-components/form/InputTextAreaField";
-import { InputTextArea, InputTypeIn } from "@opal/components";
+import PromptInput from "@/sections/input/PromptInput";
+import PromptInputField from "@/sections/input/PromptInputField";
+import { InputTypeIn } from "@opal/components";
 import { SvgAddLines, SvgExternalLink, SvgRefreshCw } from "@opal/icons";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import {
@@ -464,17 +465,16 @@ export default function ChatPreferencesPage() {
             <InputVertical
               title={t("teamContext.title")}
               subDescription={t("teamContext.description")}
-              withLabel
             >
-              <InputTextArea
+              <PromptInput
+                shared
                 placeholder={t("teamContext.placeholder", {
                   appName: settings.appName,
                 })}
                 rows={4}
                 maxRows={10}
-                autoResize
                 value={companyDescription}
-                onChange={(e) => setCompanyDescription(e.target.value)}
+                onChange={(text) => setCompanyDescription(text)}
                 onBlur={() => {
                   if (companyDescription !== savedCompanyDescription.current) {
                     void saveSettings({
@@ -833,12 +833,12 @@ export default function ChatPreferencesPage() {
                   <Modal.Body>
                     <Section gap={1} alignItems="start">
                       <Hoverable.Root group="systemPromptRestore" width="full">
-                        <InputTextAreaField
+                        <PromptInputField
                           name="system_prompt"
+                          shared
                           placeholder={t("systemPrompt.modal.placeholder")}
                           rows={8}
                           maxRows={20}
-                          autoResize
                           rightSection={
                             <Hoverable.Item
                               group="systemPromptRestore"

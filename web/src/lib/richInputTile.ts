@@ -188,6 +188,52 @@ export interface RichTileConfig extends RichTileText {
   removeLabel: string;
 }
 
+/** Puts the colors of `to` on a mention tile in place of those of `from`. */
+function swapTileColors(
+  tile: HTMLElement,
+  from: StatusColor,
+  to: StatusColor
+): void {
+  tile.classList.remove(...BADGE_COLORS[from].bg.split(" "));
+  tile.classList.add(...BADGE_COLORS[to].bg.split(" "));
+  tile
+    .querySelectorAll(
+      ".rich-input-tile-icon, .rich-input-tile-preview, .rich-input-tile-meta"
+    )
+    .forEach((part) => {
+      part.classList.remove(...badgeTextClass(from).split(" "));
+      part.classList.add(...badgeTextClass(to).split(" "));
+    });
+}
+
+/** Shows `warning` on a mention tile, or clears it when null: warning colors,
+ * and the warning in the tooltip and the accessible description. */
+export function setMentionTileWarning(
+  tile: HTMLElement,
+  warning: string | null
+): void {
+  if ((tile.getAttribute("data-tile-warning") ?? null) === warning) return;
+  const type = tile.getAttribute("data-mention-type");
+  if (type !== "skill" && type !== "integration") return;
+  const color = MENTION_TILE_SPECS[type].tagColor;
+  if (!tile.hasAttribute("data-tile-warning")) {
+    tile.setAttribute("data-tile-title", tile.title);
+    if (warning !== null) swapTileColors(tile, color, "warning");
+  }
+  const title = tile.getAttribute("data-tile-title") ?? "";
+  if (warning === null) {
+    swapTileColors(tile, "warning", color);
+    tile.removeAttribute("data-tile-warning");
+    tile.removeAttribute("data-tile-title");
+    tile.removeAttribute("aria-description");
+    tile.title = title;
+    return;
+  }
+  tile.setAttribute("data-tile-warning", warning);
+  tile.setAttribute("aria-description", warning);
+  tile.title = `${title}\n${warning}`;
+}
+
 /** The mention a tile that `createRichInputTileNode` made holds, or null. */
 export function tileMention(tile: Element): Mention | null {
   const type = tile.getAttribute("data-mention-type");

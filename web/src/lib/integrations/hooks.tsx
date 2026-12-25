@@ -628,6 +628,22 @@ export function useAgentIntegrationIds(agentId: number | undefined) {
   return { integrationIds, error, isLoading, mutate };
 }
 
+/** The user's integrations among `ids`, as chat can use them, by name. A
+ * prompt field's `/` menu offers the connected ones. */
+export function useIntegrationsById(
+  ids: readonly number[]
+): MemberIntegration[] {
+  const { data } = useMemberIntegrations(ids.length > 0);
+  const idsKey = ids.join(",");
+  return useMemo(() => {
+    const wanted = new Set(idsKey.split(",").map(Number));
+    return (data ?? [])
+      .filter((integration) => wanted.has(integration.id))
+      .map(withChatAccess)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [data, idsKey]);
+}
+
 /** The integrations of an agent that a chat uses for the user. */
 export function useAgentChatIntegrations(
   agentId: number | undefined

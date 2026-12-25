@@ -25,6 +25,7 @@ function savedTask(fields: Partial<ScheduledTaskDetail>): ScheduledTaskDetail {
     id: "task",
     name: "Digest",
     prompt: "Summarize",
+    mentions: [],
     rrule: "DTSTART:20260101T000000\nRRULE:FREQ=HOURLY",
     timezone: mockBrowserZone,
     cron_expression: null,
@@ -84,15 +85,37 @@ jest.mock("swr", () => ({
     config?: { onSuccess?: (data: ScheduledTaskDetail) => void }
   ) => {
     const { useEffect } = jest.requireActual<typeof import("react")>("react");
-    const task = key ? mockTask : undefined;
+    // The prompt field also reads the chat skills and the integrations.
+    const url = typeof key === "string" ? key : key?.[0];
+    const task = url?.includes("scheduled-tasks") ? mockTask : undefined;
     // A fetch that ends calls onSuccess; a cached value alone does not.
     const fetched = task && !mockValidating ? task : undefined;
     useEffect(() => {
       if (fetched) config?.onSuccess?.(fetched);
     }, [fetched]);
-    return { data: task, error: undefined, isLoading: false };
+    return {
+      data: task,
+      error: undefined,
+      isLoading: false,
+      mutate: jest.fn(),
+    };
   },
   mutate: jest.fn().mockResolvedValue(undefined),
+}));
+const mockChatSkills = {
+  entries: {
+    skills: [
+      { kind: "skill" as const, name: "pptx", path: "", description: "" },
+    ],
+    integrations: [],
+  },
+  onInputFocus: () => undefined,
+};
+jest.mock("@/lib/skills/hooks", () => ({
+  ...jest.requireActual<typeof import("@/lib/skills/hooks")>(
+    "@/lib/skills/hooks"
+  ),
+  useChatSkills: () => mockChatSkills,
 }));
 jest.mock("@/sections/scheduledTasks/ScheduleEditor", () => ({
   __esModule: true,
@@ -186,6 +209,47 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/app/automations/new");
 });
 
+it("saves the skills picked with `/` in the prompt, and shows them again", async () => {
+  const rangeRect = Range.prototype.getBoundingClientRect;
+  Range.prototype.getBoundingClientRect = () => new DOMRect();
+  try {
+    const user = setupUser();
+    jest.mocked(createScheduledTask).mockResolvedValue(savedTask({}));
+    const { unmount } = render(<ScheduledTaskEditor />);
+
+    await user.type(screen.getByTestId("scheduled-task-name"), "Deck");
+    await user.type(screen.getByTestId("scheduled-task-prompt"), "Use /pp");
+    await screen.findByTestId("skill-picker-popover");
+    await user.keyboard("{Enter}");
+    await user.type(screen.getByTestId("scheduled-task-prompt"), "weekly");
+    await user.click(screen.getByTestId("save-scheduled-task"));
+
+    await waitFor(() =>
+      expect(createScheduledTask).toHaveBeenCalledWith(
+        expect.objectContaining({
+          prompt: "Use /pptx weekly",
+          mentions: [{ type: "skill", name: "pptx" }],
+        })
+      )
+    );
+    unmount();
+
+    mockTask = savedTask({
+      prompt: "Use /pptx weekly",
+      mentions: [{ type: "skill", name: "pptx" }],
+    });
+    window.history.replaceState(null, "", "/app/automations/task");
+    render(<ScheduledTaskEditor taskId="task" />);
+    expect(
+      screen
+        .getByTestId("scheduled-task-prompt")
+        .querySelectorAll('[data-mention-type="skill"]')
+    ).toHaveLength(1);
+  } finally {
+    Range.prototype.getBoundingClientRect = rangeRect;
+  }
+});
+
 it("creates a task in the browser time zone and runs it", async () => {
   const user = setupUser();
   jest.mocked(createScheduledTask).mockResolvedValue(savedTask({}));
@@ -199,6 +263,7 @@ it("creates a task in the browser time zone and runs it", async () => {
     expect(createScheduledTask).toHaveBeenCalledWith({
       name: "Digest",
       prompt: "Summarize",
+      mentions: [],
       editor_mode: "daily_weekly",
       editor_payload: { time_of_day: "09:00", weekdays: [1, 2, 3, 4, 5] },
       timezone: mockBrowserZone,
@@ -311,6 +376,7 @@ it("sends no schedule when the user only renames a task", async () => {
     expect(updateScheduledTask).toHaveBeenCalledWith("task", {
       name: "Renamed",
       prompt: "Summarize",
+      mentions: [],
       integrations: [],
     })
   );
@@ -390,6 +456,7 @@ it("moves a task to the browser time zone when the user changes its schedule", a
     expect(updateScheduledTask).toHaveBeenCalledWith("task", {
       name: "Digest",
       prompt: "Summarize",
+      mentions: [],
       integrations: [],
       editor_mode: "interval",
       editor_payload: { unit: "minutes", every: 15 },
@@ -433,6 +500,7 @@ it("shows a rule that the editor cannot show and keeps it on save", async () => 
     expect(updateScheduledTask).toHaveBeenCalledWith("task", {
       name: "Biweekly",
       prompt: "Summarize",
+      mentions: [],
       integrations: [],
     })
   );
@@ -481,6 +549,7 @@ it("shows the schedule of a completed task without an editor", async () => {
     expect(updateScheduledTask).toHaveBeenCalledWith("task", {
       name: "Reminder",
       prompt: "Summarize",
+      mentions: [],
       integrations: [],
     })
   );
@@ -490,6 +559,7 @@ const DRAFT_KEY = draftKey("scheduledTask", ":user-1:new");
 const DRAFT = {
   name: "",
   prompt: "",
+  mentions: [],
   mode: "interval",
   payload: { unit: "minutes", every: 15 },
   integrations: { links: [], connectingId: 9 },
@@ -509,7 +579,7 @@ it("restores the form that a sign-in redirect saved, once", () => {
   render(<ScheduledTaskEditor />);
 
   expect(screen.getByTestId("scheduled-task-name")).toHaveValue("Kept name");
-  expect(screen.getByTestId("scheduled-task-prompt")).toHaveValue(
+  expect(screen.getByTestId("scheduled-task-prompt")).toHaveTextContent(
     "Kept prompt"
   );
   expect(screen.getByTestId("schedule-payload")).toHaveTextContent(
@@ -621,7 +691,7 @@ it("keeps the typed prompt on the form when the storage refuses the handoff", as
   expect(showError).toHaveBeenCalledWith("Could not open the chat. Try again.");
   expect(window.location.href).toBe(before);
   expect(window.location.href).not.toContain("Secret");
-  expect(screen.getByTestId("scheduled-task-prompt")).toHaveValue(
+  expect(screen.getByTestId("scheduled-task-prompt")).toHaveTextContent(
     "Secret plan"
   );
   showError.mockRestore();
@@ -751,6 +821,7 @@ it("copies a task into a new task with its name, prompt, schedule and integratio
     expect(createScheduledTask).toHaveBeenCalledWith({
       name: "Copy of Digest",
       prompt: "Summarize the week",
+      mentions: [],
       editor_mode: "daily_weekly",
       editor_payload: { time_of_day: "08:00", weekdays: [1, 3] },
       timezone: mockBrowserZone,

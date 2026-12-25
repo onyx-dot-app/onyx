@@ -203,7 +203,10 @@ def test_a_question_with_another_dropped_pick_is_refused(
         require_skill_picks([SkillMention(name="review")], AcceptedPicks(), db_session)
 
     assert raised.value.error_code == OnyxErrorCode.BAD_REQUEST
-    assert raised.value.detail == "Skill 'review' cannot run for this message."
+    assert raised.value.detail == (
+        "The skill /review is not available to you. Remove it, or ask an admin "
+        "for access."
+    )
     load_settings.assert_not_called()
 
 

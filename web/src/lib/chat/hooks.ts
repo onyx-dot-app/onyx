@@ -21,6 +21,20 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  MENTION_TRIGGER,
+  filterMentionEntries,
+  mentionKey,
+} from "@/lib/chat/mentions";
+import { MAX_MENTIONS_PER_MESSAGE } from "@/lib/chat/types";
+import type { MemberIntegration } from "@/lib/integrations/types";
+import type { CaretText } from "@/lib/contentEditable";
+import type { PickerEntry, PickerSections } from "@/lib/skills/picker";
+import {
+  useChatSkills,
+  useEntryPicker,
+  type UseEntryPickerResult,
+} from "@/lib/skills/hooks";
 import { getConfiguredSources } from "@/lib/connectors/utils";
 import type { OnSubmitProps } from "@/hooks/useChatController";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
@@ -2214,5 +2228,88 @@ export function useSharedChatSession(initial: BackendChatSession | null): {
     page,
     messageTree: current.liveTree ?? savedTree,
     isStreaming: current.liveTree !== null,
+  };
+}
+
+interface UseMentionMenuOptions {
+  /** The mention tiles in the input (`useContentEditable().mentions`). */
+  mentions: readonly Mention[];
+  /** Replaces the `/<query>` word with a tile
+   * (`useContentEditable().insertMentionTile`). */
+  insertMentionTile: (mention: Mention, token: CaretText) => boolean;
+  /** The integrations the menu offers after the skills; it offers only the
+   * connected ones. */
+  integrations: readonly MemberIntegration[];
+  /** Offer built-in skills. */
+  builtIns: boolean;
+}
+
+export interface MentionMenu {
+  picker: UseEntryPickerResult;
+  /** Everything the menu can offer, before the typed query filters it. */
+  entries: PickerSections;
+  /** The input's focus handler: fetches the skills again when they are
+   * old. */
+  onInputFocus: () => void;
+  /** The skills arrived. Before, `entries` has none. */
+  skillsLoaded: boolean;
+}
+
+/** The `/` menu of a prompt input: the chat skills, then the connected
+ * `integrations`. A pick puts a mention tile in the input. At the limit of
+ * distinct mentions, the menu offers only what is already picked; a menu
+ * with no match stays closed. */
+export function useMentionMenu({
+  mentions,
+  insertMentionTile,
+  integrations,
+  builtIns,
+}: UseMentionMenuOptions): MentionMenu {
+  const chatSkills = useChatSkills({ builtIns });
+  const all = useMemo(
+    (): PickerSections => ({
+      skills: chatSkills.entries.skills,
+      integrations: integrations
+        .filter((integration) => integration.status.state === "connected")
+        .map((integration) => ({ kind: "integration" as const, integration })),
+    }),
+    [chatSkills.entries, integrations]
+  );
+  const entries = useMemo((): PickerSections => {
+    const picked = new Set(mentions.map(mentionKey));
+    if (picked.size < MAX_MENTIONS_PER_MESSAGE) return all;
+    return {
+      skills: all.skills.filter((skill) => picked.has(`skill:${skill.name}`)),
+      integrations: all.integrations.filter(({ integration }) =>
+        picked.has(`integration:${integration.id}`)
+      ),
+    };
+  }, [all, mentions]);
+  const onSelect = useCallback(
+    (entry: PickerEntry, token: CaretText) => {
+      insertMentionTile(
+        entry.kind === "skill"
+          ? { type: "skill", name: entry.name }
+          : {
+              type: "integration",
+              integration_id: entry.integration.id,
+              name: entry.integration.name,
+            },
+        token
+      );
+    },
+    [insertMentionTile]
+  );
+  const picker = useEntryPicker({
+    trigger: MENTION_TRIGGER,
+    entries,
+    filter: filterMentionEntries,
+    onSelect,
+  });
+  return {
+    picker,
+    entries: all,
+    onInputFocus: chatSkills.onInputFocus,
+    skillsLoaded: chatSkills.loaded,
   };
 }

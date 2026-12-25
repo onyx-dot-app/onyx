@@ -12086,7 +12086,9 @@
         "mentionTile": {
           "removeButton": {
             "ariaLabel": "Retirer {name}"
-          }
+          },
+          "missingSkill": "Vous n’avez pas cette compétence. Retirez-la ou demandez l’accès à un administrateur.",
+          "skillNotForEveryone": "Certaines personnes n’ont pas cette compétence. Pour elles, ce texte n’a aucun effet."
         },
         "pasteTile": {
           "ariaLabel": "Texte collé : {preview}, {meta}",

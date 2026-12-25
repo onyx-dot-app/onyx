@@ -1069,7 +1069,10 @@ def test_a_question_with_a_dropped_skill_pick_is_refused_before_it_is_saved(
         )
 
     assert raised.value.error_code == OnyxErrorCode.BAD_REQUEST
-    assert raised.value.detail == "Skill 'review' cannot run for this message."
+    assert raised.value.detail == (
+        "The skill /review is not available to you. Remove it, or ask an admin "
+        "for access."
+    )
     create_message.assert_not_called()
 
 

@@ -138,6 +138,8 @@ export interface ChatSkillEntries {
    * fetch started within `CHAT_SKILLS_FOCUS_THROTTLE_MS`. Its identity is
    * stable. */
   onInputFocus: () => void;
+  /** The skills arrived. Before, `entries` is empty. */
+  loaded: boolean;
 }
 
 /** The skills that the user's chat agents get (`GET /api/plugins/chat-skills`).
@@ -183,13 +185,14 @@ export function useChatSkills({
             path: skill.path,
             pluginId: skill.plugin_id,
             builtInSkillId: skill.built_in_skill_id,
+            forEveryone: skill.for_everyone,
           })
         ),
       integrations: [],
     }),
     [data, builtIns]
   );
-  return { entries, onInputFocus };
+  return { entries, onInputFocus, loaded: data !== undefined };
 }
 
 /** The name that picks a plugin's skill in chat, as `@name`, or null when

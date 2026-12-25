@@ -4,6 +4,7 @@ the message is accepted and sent after it on every later turn."""
 
 import io
 import json
+import os
 import threading
 import time
 import zipfile
@@ -18,7 +19,11 @@ from onyx.chat.mention_models import RecordedMention, RecordedSkillMention, Skil
 from onyx.configs.chat_configs import CODE_MODE_ENABLED
 from onyx.configs.constants import MessageType
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import SkillSharePermission
+from onyx.db.enums import (
+    PluginInstallationPolicy,
+    PluginPublishingPolicy,
+    SkillSharePermission,
+)
 from onyx.db.models import ChatMessage
 from onyx.server.features.skill.models import (
     SkillPatchRequest,
@@ -42,6 +47,7 @@ from tests.integration.common_utils.managers.mock_llm import (
 )
 from tests.integration.common_utils.managers.skill import SkillManager
 from tests.integration.common_utils.managers.user import UserManager
+from tests.integration.common_utils.managers.user_group import UserGroupManager
 from tests.integration.common_utils.test_models import (
     DATestChatSession,
     DATestUser,
@@ -501,8 +507,9 @@ def test_a_pick_of_a_skill_the_user_cannot_use_is_refused(
     )
 
     assert response.status_code == 400, response.text
-    assert (
-        response.json()["detail"] == f"Skill '{missing}' cannot run for this message."
+    assert response.json()["detail"] == (
+        f"The skill /{missing} is not available to you. Remove it, or ask an "
+        "admin for access."
     )
     history = ChatSessionManager.get_chat_history(chat_session, admin_user)
     assert all(message.message != "Write it." for message in history)
@@ -995,3 +1002,125 @@ def test_user_without_custom_skills_gets_only_the_deep_research_skill(
     # Code mode declares program functions inside `execute_code`.
     declared_tools = json.dumps(request.body.get("tools", []))
     assert all(name in declared_tools for name in _SKILLS_TOOLS)
+
+
+def _for_everyone(user: DATestUser) -> dict[str, bool]:
+    response = client.get(f"{API_SERVER_URL}/plugins/chat-skills", headers=user.headers)
+    response.raise_for_status()
+    return {skill["name"]: skill["for_everyone"] for skill in response.json()}
+
+
+def _share(skill: SkillResponse, admin: DATestUser, sharing: dict[str, object]) -> None:
+    response = client.patch(
+        f"{API_SERVER_URL}/plugins/{skill.id}/share",
+        json=sharing,
+        headers=admin.headers,
+    )
+    response.raise_for_status()
+
+
+def test_chat_skills_tell_which_skills_every_user_has(
+    admin_user: DATestUser,
+) -> None:
+    skill, _, _ = _create_skill(admin_user)
+    assert _for_everyone(admin_user)[skill.name] is False
+    assert _for_everyone(admin_user)["onyx:deep-research:run"] is True
+
+    _share(
+        skill,
+        admin_user,
+        {"public_permission": SkillSharePermission.VIEWER.value},
+    )
+    # Published, but each user turns it on.
+    assert _for_everyone(admin_user)[skill.name] is False
+
+    _share(
+        skill,
+        admin_user,
+        {"installation_policy": PluginInstallationPolicy.DEFAULT.value},
+    )
+    assert _for_everyone(admin_user)[skill.name] is True
+
+
+@pytest.mark.skipif(
+    os.environ.get("RUN_EE_TESTS", "").lower() != "true",
+    reason="User-group management requires EE features enabled.",
+)
+def test_a_group_that_turns_a_skill_off_keeps_it_from_everyone(
+    admin_user: DATestUser,
+) -> None:
+    skill, _, _ = _create_skill(admin_user)
+    _share(
+        skill,
+        admin_user,
+        {
+            "public_permission": SkillSharePermission.VIEWER.value,
+            "installation_policy": PluginInstallationPolicy.DEFAULT.value,
+        },
+    )
+    assert _for_everyone(admin_user)[skill.name] is True
+
+    group = UserGroupManager.create(admin_user, name=f"off-{uuid4().hex[:8]}")
+    _share(
+        skill,
+        admin_user,
+        {
+            "group_settings": [
+                {
+                    "group_id": group.id,
+                    "installation_policy": PluginInstallationPolicy.AVAILABLE.value,
+                }
+            ]
+        },
+    )
+    assert _for_everyone(admin_user)[skill.name] is False
+
+
+def _plugin_bundle(plugin_name: str, skill_names: list[str]) -> bytes:
+    bundle = io.BytesIO()
+    with zipfile.ZipFile(bundle, "w") as bundle_zip:
+        bundle_zip.writestr(
+            ".claude-plugin/plugin.json",
+            json.dumps({"name": plugin_name, "skills": ["./skills/"]}),
+        )
+        for name in skill_names:
+            bundle_zip.writestr(
+                f"skills/{name}/SKILL.md",
+                build_skill_md(
+                    name=name,
+                    description=f"Skill {name}.",
+                    instructions_markdown="Do the work.",
+                ),
+            )
+    return bundle.getvalue()
+
+
+def test_a_skill_only_in_an_unpublished_version_is_not_for_everyone(
+    admin_user: DATestUser,
+) -> None:
+    owner = UserManager.create(name=f"draft-owner-{uuid4().hex[:8]}")
+    plugin_name = f"drafts-{uuid4().hex[:8]}"
+    SkillManager.set_publishing(PluginPublishingPolicy.OPEN, admin_user)
+    upload = SkillManager.upload_plugin(owner, _plugin_bundle(plugin_name, ["first"]))
+    try:
+        SkillManager.publish(upload.plugin.id, owner)
+        _share(
+            upload.plugin,
+            admin_user,
+            {"installation_policy": PluginInstallationPolicy.DEFAULT.value},
+        )
+        # Version 2 adds `second`; the organization keeps running version 1.
+        SkillManager.set_publishing(PluginPublishingPolicy.REQUIRES_REVIEW, admin_user)
+        SkillManager.upload_plugin(
+            owner, _plugin_bundle(plugin_name, ["first", "second"])
+        )
+
+        flags = {
+            name.split(":")[-1]: everyone
+            for name, everyone in _for_everyone(owner).items()
+            if name.startswith(plugin_name)
+        }
+        assert flags == {"first": True, "second": False}
+    finally:
+        SkillManager.set_publishing(PluginPublishingPolicy.OPEN, admin_user)
+        SkillManager.delete_custom(upload.plugin, admin_user)

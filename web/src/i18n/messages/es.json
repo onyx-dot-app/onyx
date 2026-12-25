@@ -12086,7 +12086,9 @@
         "mentionTile": {
           "removeButton": {
             "ariaLabel": "Quitar {name}"
-          }
+          },
+          "missingSkill": "No tienes esta habilidad. Quítala o pide acceso a un administrador.",
+          "skillNotForEveryone": "Algunas personas no tienen esta habilidad. Para ellas, este texto no hace nada."
         },
         "pasteTile": {
           "ariaLabel": "Texto pegado: {preview}, {meta}",

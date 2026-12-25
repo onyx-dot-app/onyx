@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from onyx.background.celery.versioned_apps.client import app as celery_app
+from onyx.chat.mention_models import Mention
 from onyx.configs.app_configs import SCHEDULED_TASK_MIN_INTERVAL_MINUTES
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
@@ -117,6 +118,7 @@ def _base_fields(
         "editor_mode": task.editor_mode,
         "editor_state": decode_editor_state(task.rrule, task.editor_mode),
         "prompt": task.prompt,
+        "mentions": task.mentions,
         "status": task.status,
         "next_run_at": next_run,
         "last_run": RunSummary.from_model(last_run) if last_run is not None else None,
@@ -167,6 +169,47 @@ def _new_task_integrations(
     ]
 
 
+# As `web/src/lib/chat/mentions.ts:textMentions` reads a `/name`: it starts
+# the text, or follows a space or one of these, and ends the text, or comes
+# before a space or one of the closers.
+_MENTION_OPENERS = "([{\"'\u201c\u2018"
+_MENTION_CLOSERS = " \t\n\r.,;:!?)]}\"'\u201d\u2019"
+
+
+def _mentions_in_prompt(prompt: str, mentions: list[Mention]) -> list[Mention]:
+    """The mentions whose `/name` the prompt holds as a whole word: a prompt
+    edit that removes the name also removes the pick. Longer names claim their
+    text first, so `/review-weekly` keeps no `/review` pick."""
+    taken: list[tuple[int, int]] = []
+    kept: set[int] = set()
+    by_length = sorted(
+        range(len(mentions)), key=lambda index: -len(mentions[index].name or "")
+    )
+    for index in by_length:
+        name = mentions[index].name
+        if not name:
+            continue
+        token = f"/{name}"
+        at = prompt.find(token)
+        while at != -1:
+            end = at + len(token)
+            starts = (
+                at == 0
+                or prompt[at - 1].isspace()
+                or (prompt[at - 1] in _MENTION_OPENERS)
+            )
+            ends = end == len(prompt) or prompt[end] in _MENTION_CLOSERS
+            if (
+                starts
+                and ends
+                and not any(at < stop and start < end for start, stop in taken)
+            ):
+                taken.append((at, end))
+                kept.add(index)
+            at = prompt.find(token, at + 1)
+    return [mention for index, mention in enumerate(mentions) if index in kept]
+
+
 def create_task(
     db_session: Session, user: User, request: TaskCreate
 ) -> ScheduledTaskDetail:
@@ -178,6 +221,7 @@ def create_task(
         user_id=user.id,
         name=request.name,
         prompt=request.prompt,
+        mentions=_mentions_in_prompt(request.prompt, request.mentions),
         rrule=request.rrule,
         timezone=request.timezone,
         editor_mode=request.editor_mode,
@@ -281,11 +325,20 @@ def update_task(
         rrule, timezone, editor_mode = _updated_schedule(task, request, now)
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
+    mentions = (
+        None
+        if request.prompt is None and request.mentions is None
+        else _mentions_in_prompt(
+            request.prompt or task.prompt,
+            task.mentions if request.mentions is None else request.mentions,
+        )
+    )
     task = update_scheduled_task(
         db_session=db_session,
         task=task,
         name=request.name,
         prompt=request.prompt,
+        mentions=mentions,
         rrule=rrule,
         timezone=timezone,
         editor_mode=editor_mode,

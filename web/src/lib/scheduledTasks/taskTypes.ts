@@ -1,3 +1,4 @@
+import type { Mention } from "@/lib/chat/types";
 import type {
   AdvancedPayload,
   ScheduledTaskListItem as TaskListView,
@@ -92,6 +93,8 @@ export interface ScheduledTaskListItem {
   id: string;
   name: string;
   prompt: string;
+  /** What the owner picked with `/` in the prompt. */
+  mentions: TaskListView["mentions"];
   /** The schedule in words, in the task time zone. */
   human_readable_schedule: string;
   /** RFC 5545 rule: a DTSTART line with a local time, then RRULE lines. */
@@ -116,6 +119,8 @@ export interface ScheduledTaskDetail {
   id: string;
   name: string;
   prompt: string;
+  /** What the owner picked with `/` in the prompt. */
+  mentions: TaskListView["mentions"];
   /** The schedule in words, in the task time zone. */
   human_readable_schedule: string;
   /** RFC 5545 rule: a DTSTART line with a local time, then RRULE lines. */
@@ -143,6 +148,7 @@ export interface ScheduledTaskDetail {
 export interface ScheduledTaskCreateBody {
   name: string;
   prompt: string;
+  mentions?: Mention[];
   editor_mode: EditorMode;
   editor_payload: EditorPayload;
   timezone: string;
@@ -159,6 +165,7 @@ export type SchedulePreviewBody = Omit<
 export interface ScheduledTaskPatchBody {
   name?: string;
   prompt?: string;
+  mentions?: Mention[];
   editor_mode?: EditorMode;
   editor_payload?: EditorPayload;
   timezone?: string;

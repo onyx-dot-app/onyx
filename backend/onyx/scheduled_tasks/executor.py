@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from onyx.auth.permissions import has_global_permission
+from onyx.chat.mention_models import Mention
 from onyx.chat.process_message import run_chat_turn
 from onyx.configs.constants import DEFAULT_PERSONA_ID, NotificationType
 from onyx.db.chat import create_chat_session__no_commit
@@ -52,7 +53,7 @@ def run_scheduled_task_logic(run_id: UUID, fire_at: datetime | None = None) -> N
         started = _start_run(run_id, fire_at)
         if started is None:
             return
-        user, chat_session_id, prompt, task_timezone = started
+        user, chat_session_id, prompt, mentions, task_timezone = started
         token = CURRENT_USER_ID_CONTEXTVAR.set(str(user.id))
         try:
             run_chat_turn(
@@ -60,6 +61,7 @@ def run_scheduled_task_logic(run_id: UUID, fire_at: datetime | None = None) -> N
                 # instructions, so a run sees the date its owner sees.
                 new_msg_req=SendMessageRequest(
                     message=prompt,
+                    mentions=mentions,
                     chat_session_id=chat_session_id,
                     timezone=task_timezone,
                 ),
@@ -80,7 +82,7 @@ def run_scheduled_task_logic(run_id: UUID, fire_at: datetime | None = None) -> N
 
 def _start_run(
     run_id: UUID, fire_at: datetime | None = None
-) -> tuple[User, UUID, str, str] | None:
+) -> tuple[User, UUID, str, list[Mention], str] | None:
     """Move a QUEUED run to RUNNING in a new hidden chat. None: nothing to run."""
     with get_session_with_current_tenant() as db_session:
         # A pause or a delete that holds the task waits for this start, or
@@ -148,7 +150,7 @@ def _start_run(
         )
         db_session.commit()
         observe_dispatch_lag(run, fire_at or queued_at, started_at)
-        return user, chat_session.id, task.prompt, task.timezone
+        return user, chat_session.id, task.prompt, task.mentions, task.timezone
 
 
 _ERROR_CLASS_BY_CODE = {
