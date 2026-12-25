@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from onyx.background.celery.tasks.connector_deletion import tasks as deletion_tasks
 from onyx.background.celery.tasks.vespa import tasks as sync_tasks
-from onyx.configs.constants import OnyxRedisLocks
+from onyx.configs.constants import OnyxRedisConstants, OnyxRedisLocks
 from onyx.db.enums import ConnectorCredentialPairStatus, SyncStatus, SyncType
 from onyx.db.models import (
     ConnectorCredentialPair,
@@ -41,10 +41,13 @@ _IDLE_ROWS = 5
 def isolated_checks(
     db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> Generator[None, None, None]:
-    """Own beat locks, no document scan, no fence validation, and no rows that
-    other tests left out of date."""
+    """Own beat locks and fence list, no document scan and no fence validation.
+    Settles the rows that other tests left with work to do."""
     for lock in ("CHECK_VESPA_SYNC_BEAT_LOCK", "CHECK_CONNECTOR_DELETION_BEAT_LOCK"):
         monkeypatch.setattr(OnyxRedisLocks, lock, f"idle-check-test-{uuid4()}")
+    monkeypatch.setattr(
+        OnyxRedisConstants, "ACTIVE_FENCES", f"idle-check-test-{uuid4()}"
+    )
     monkeypatch.setattr(
         sync_tasks, "try_generate_stale_document_sync_tasks", MagicMock()
     )
@@ -56,6 +59,16 @@ def isolated_checks(
     global_version.set_ee()
     db_session.execute(update(DocumentSet).values(is_up_to_date=True))
     db_session.execute(update(UserGroup).values(is_up_to_date=True))
+    db_session.execute(
+        update(ConnectorCredentialPair)
+        .where(ConnectorCredentialPair.status == ConnectorCredentialPairStatus.DELETING)
+        .values(status=ConnectorCredentialPairStatus.PAUSED)
+    )
+    db_session.execute(
+        update(SyncRecord)
+        .where(SyncRecord.sync_status == SyncStatus.IN_PROGRESS)
+        .values(sync_status=SyncStatus.CANCELED)
+    )
     db_session.commit()
     yield
     if not was_ee:
