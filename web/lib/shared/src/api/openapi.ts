@@ -5293,6 +5293,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/agents/summaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Admin Agent Summaries
+         * @description Every agent the admin can manage, with only the fields that a list shows.
+         */
+        get: operations["list_admin_agent_summaries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/default-assistant/configuration": {
         parameters: {
             query?: never;
@@ -12911,6 +12931,41 @@ export interface components {
             /** User Ids */
             user_ids: string[];
         };
+        /**
+         * AdminAgentListItem
+         * @description One row of the admin agent list and its pickers. The admin list holds
+         *     every agent, so this has no share rows, prompts or knowledge.
+         */
+        AdminAgentListItem: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Is Public */
+            is_public: boolean;
+            /** Is Listed */
+            is_listed: boolean;
+            /** Is Featured */
+            is_featured: boolean;
+            /** Builtin Persona */
+            builtin_persona: boolean;
+            /** Display Priority */
+            display_priority: number | null;
+            /** Uploaded Image Id */
+            uploaded_image_id: string | null;
+            /** Icon Name */
+            icon_name: string | null;
+            owner: components["schemas"]["MinimalUserSnapshot"] | null;
+            sharing_status: components["schemas"]["PersonaSharingStatus"];
+            /** Tools */
+            tools: components["schemas"]["AgentToolRef"][];
+            /** Permissions */
+            permissions?: {
+                [key: string]: boolean;
+            };
+        };
         /** AdminBanner */
         AdminBanner: {
             /** Title */
@@ -13068,6 +13123,11 @@ export interface components {
             final_documents?: components["schemas"]["SearchDoc"][] | null;
             /** Pre Answer Processing Seconds */
             pre_answer_processing_seconds?: number | null;
+        };
+        /** AgentToolRef */
+        AgentToolRef: {
+            /** Id */
+            id: number;
         };
         /** AllUsersResponse */
         AllUsersResponse: {
@@ -29122,6 +29182,7 @@ export type ActionPolicy = components['schemas']['ActionPolicy'];
 export type ActionPreference = components['schemas']['ActionPreference'];
 export type ActionSettings = components['schemas']['ActionSettings'];
 export type AddUsersToUserGroupRequest = components['schemas']['AddUsersToUserGroupRequest'];
+export type AdminAgentListItem = components['schemas']['AdminAgentListItem'];
 export type AdminBanner = components['schemas']['AdminBanner'];
 export type AdminBannerUpdateRequest = components['schemas']['AdminBannerUpdateRequest'];
 export type AdminIntegration = components['schemas']['AdminIntegration'];
@@ -29132,6 +29193,7 @@ export type AdvancedPayload = components['schemas']['AdvancedPayload'];
 export type AgentIntegrationOption = components['schemas']['AgentIntegrationOption'];
 export type AgentResponseDelta = components['schemas']['AgentResponseDelta'];
 export type AgentResponseStart = components['schemas']['AgentResponseStart'];
+export type AgentToolRef = components['schemas']['AgentToolRef'];
 export type AllUsersResponse = components['schemas']['AllUsersResponse'];
 export type AllVersions = components['schemas']['AllVersions'];
 export type AnalyticsScriptUpload = components['schemas']['AnalyticsScriptUpload'];
@@ -39546,6 +39608,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_admin_agent_summaries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAgentListItem"][];
                 };
             };
         };

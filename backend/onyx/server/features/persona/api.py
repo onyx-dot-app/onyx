@@ -44,6 +44,7 @@ from onyx.db.persona import (
     create_assistant_label,
     create_update_persona,
     delete_persona_label,
+    get_admin_agent_list,
     get_assistant_labels,
     get_minimal_persona_snapshots_for_user,
     get_minimal_persona_snapshots_paginated,
@@ -83,6 +84,7 @@ from onyx.server.features.persona.constants import (
     AGENTS_RESOURCE,
 )
 from onyx.server.features.persona.models import (
+    AdminAgentListItem,
     FullPersonaSnapshot,
     MinimalPersonaSnapshot,
     PersonaLabelCreate,
@@ -372,6 +374,17 @@ def get_agents_admin_paginated(
     return PaginatedReturn(
         items=agents,
         total_items=total_count,
+    )
+
+
+@admin_agents_router.get("/summaries")
+def list_admin_agent_summaries(
+    user: User = Depends(require_permission(Permission.READ_AGENTS, allow_scope=True)),
+    db_session: Session = Depends(get_session),
+) -> list[AdminAgentListItem]:
+    """Every agent the admin can manage, with only the fields that a list shows."""
+    return get_admin_agent_list(
+        user, db_session, get_editable=_admin_list_get_editable(user, False)
     )
 
 

@@ -152,8 +152,7 @@ export const SWR_KEYS = {
   defaultAssistantConfig: "/api/admin/default-assistant/configuration",
   agentLabels: "/api/persona/labels",
   adminAgentLabel: (labelId: number) => `/api/admin/persona/label/${labelId}`,
-  adminAgents: "/api/admin/agents",
-  adminPersona: "/api/admin/persona",
+  adminAgents: "/api/admin/agents/summaries",
 
   llmProviders: "/api/llm/provider",
   llmProvidersForAgent: (agentId: number) =>

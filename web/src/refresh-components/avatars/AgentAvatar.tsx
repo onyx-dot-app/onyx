@@ -1,6 +1,6 @@
 "use client";
 
-import { MinimalAgent } from "@/lib/agents/types";
+import type { AvatarAgent } from "@/lib/agents/types";
 import { buildAgentAvatarUrl } from "@/lib/agents/utils";
 import { SvgOnyxLogo } from "@opal/logos";
 import { useSettings } from "@/lib/settings/hooks";
@@ -10,7 +10,7 @@ import Image from "next/image";
 import { useTranslations } from "next-intl";
 
 export interface AgentAvatarProps {
-  agent: MinimalAgent;
+  agent: AvatarAgent;
   size?: number;
 }
 
@@ -45,7 +45,7 @@ export default function AgentAvatar({
     <CustomAgentAvatar
       name={agent.name}
       src={agent.uploaded_image_id ? buildAgentAvatarUrl(agent.id) : undefined}
-      iconName={agent.icon_name}
+      iconName={agent.icon_name ?? undefined}
       size={size}
       {...props}
     />

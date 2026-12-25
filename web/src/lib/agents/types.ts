@@ -1,4 +1,8 @@
-import type { MinimalUserSnapshot, ActionSettings } from "@onyx-ai/shared/api";
+import type {
+  ActionSettings,
+  AdminAgentListItem,
+  MinimalUserSnapshot,
+} from "@onyx-ai/shared/api";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { ToolSnapshot } from "@/lib/tools/types";
 import { DocumentSetSummary } from "@/lib/types";
@@ -120,6 +124,19 @@ export interface FullAgent extends Agent {
   integrations: AgentIntegrationLink[];
 }
 
+/** A row of the admin agent list, without shares, prompts or knowledge. */
+export interface AdminAgent extends Omit<AdminAgentListItem, "permissions"> {
+  permissions?: PermissionsOf<"Agent">;
+}
+
+/** The fields an agent's avatar shows. */
+export interface AvatarAgent {
+  id: number;
+  name: string;
+  uploaded_image_id?: string | null;
+  icon_name?: string | null;
+}
+
 export interface AgentUpsertParameters {
   name: string;
   description: string;
@@ -171,11 +188,6 @@ export interface AgentUpsertRequest {
   replace_base_system_prompt: boolean;
   hierarchy_node_ids: number[];
   document_ids: string[];
-}
-
-export interface PaginatedAgentsResponse {
-  items: Agent[];
-  total_items: number;
 }
 
 export interface DefaultAssistantConfiguration {

@@ -306,6 +306,58 @@ class MinimalPersonaSnapshot(BaseModel):
         )
 
 
+class AgentToolRef(BaseModel):
+    id: int
+
+
+class AdminAgentListItem(BaseModel):
+    """One row of the admin agent list and its pickers. The admin list holds
+    every agent, so this has no share rows, prompts or knowledge."""
+
+    id: int
+    name: str
+    description: str
+    is_public: bool
+    is_listed: bool
+    is_featured: bool
+    builtin_persona: bool
+    display_priority: int | None
+    uploaded_image_id: str | None
+    icon_name: str | None
+    owner: MinimalUserSnapshot | None
+    sharing_status: PersonaSharingStatus
+    tools: list[AgentToolRef]
+    permissions: dict[str, bool] = Field(default_factory=dict)
+
+    @classmethod
+    def from_model(
+        cls, persona: Persona, sharing_status: PersonaSharingStatus
+    ) -> "AdminAgentListItem":
+        return cls(
+            id=persona.id,
+            name=persona.name,
+            description=persona.description,
+            is_public=persona.is_public,
+            is_listed=persona.is_listed,
+            is_featured=persona.is_featured,
+            builtin_persona=persona.builtin_persona,
+            display_priority=persona.display_priority,
+            uploaded_image_id=persona.uploaded_image_id,
+            icon_name=persona.icon_name,
+            owner=(
+                MinimalUserSnapshot(id=persona.user.id, email=persona.user.email)
+                if persona.user
+                else None
+            ),
+            sharing_status=sharing_status,
+            tools=[
+                AgentToolRef(id=tool.id)
+                for tool in persona.tools
+                if should_expose_tool_to_fe(tool)
+            ],
+        )
+
+
 class PersonaSnapshot(BaseModel):
     id: int
     name: str

@@ -239,15 +239,7 @@ export default function WorkspaceControls({
       refreshCatalog(),
       ...affected.map((key) => mutate(key)),
       ...(request.scope === "agents" || request.scope === "all"
-        ? [
-            mutate(
-              (key) =>
-                typeof key === "string" &&
-                [SWR_KEYS.adminAgents, SWR_KEYS.adminPersona].some(
-                  (path) => key === path || key.startsWith(path + "?")
-                )
-            ),
-          ]
+        ? [mutate(SWR_KEYS.adminAgents)]
         : []),
     ]);
   }
