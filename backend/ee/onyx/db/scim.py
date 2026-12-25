@@ -699,33 +699,42 @@ class ScimDAL(DAL):
 
     def get_group_members(self, group_id: int) -> list[tuple[UUID, str | None]]:
         """Get group members as (user_id, email) pairs."""
-        rels = self._session.scalars(
-            select(User__UserGroup).where(User__UserGroup.user_group_id == group_id)
+        return self.get_groups_members_batch([group_id])[group_id]
+
+    def get_groups_members_batch(
+        self, group_ids: list[int]
+    ) -> dict[int, list[tuple[UUID, str | None]]]:
+        """Get the (user_id, email) pairs of each group, empty for a group with
+        no members."""
+        members: dict[int, list[tuple[UUID, str | None]]] = {
+            group_id: [] for group_id in group_ids
+        }
+        if not group_ids:
+            return members
+
+        in_groups = User__UserGroup.user_group_id.in_(group_ids)
+        # The whole row, not two columns: an index-only scan would change the
+        # member order that identity providers get.
+        rels = self._session.execute(
+            select(User__UserGroup.__table__).where(in_groups)
         ).all()
+        if not rels:
+            return members
 
-        user_ids = [r.user_id for r in rels if r.user_id]
-        if not user_ids:
-            return []
-
-        users = (
-            self._session.scalars(
-                select(User).where(
-                    User.id.in_(user_ids)  # ty: ignore[unresolved-attribute]
+        emails = dict(
+            self._session.execute(
+                select(User.id, User.email).where(  # ty: ignore[no-matching-overload]
+                    User.id.in_(  # ty: ignore[unresolved-attribute]
+                        select(User__UserGroup.user_id).where(in_groups)
+                    )
                 )
             )
-            .unique()
+            .tuples()
             .all()
         )
-        users_by_id = {u.id: u for u in users}
-
-        return [
-            (
-                r.user_id,
-                users_by_id[r.user_id].email if r.user_id in users_by_id else None,
-            )
-            for r in rels
-            if r.user_id
-        ]
+        for rel in rels:
+            members[rel.user_group_id].append((rel.user_id, emails.get(rel.user_id)))
+        return members
 
     def validate_member_ids(self, uuids: list[UUID]) -> list[UUID]:
         """Return the subset of UUIDs that don't exist as users.
@@ -734,16 +743,13 @@ class ScimDAL(DAL):
         """
         if not uuids:
             return []
-        existing_users = (
+        existing_ids = set(
             self._session.scalars(
-                select(User).where(
+                select(User.id).where(  # ty: ignore[no-matching-overload]
                     User.id.in_(uuids)  # ty: ignore[unresolved-attribute]
                 )
             )
-            .unique()
-            .all()
         )
-        existing_ids = {u.id for u in existing_users}
         return [uid for uid in uuids if uid not in existing_ids]
 
     def upsert_group_members(self, group_id: int, user_ids: list[UUID]) -> None:
