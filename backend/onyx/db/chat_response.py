@@ -870,7 +870,11 @@ def reserve_child_response__no_commit(
             id=UUID(agent.id),
             spawned_by_message_id=parent.id,
             user_id=root.chat_session.user_id,
-            persona_id=root.chat_session.persona_id,
+            # The agent that wrote the root response: the chat's, or the
+            # agent the question named.
+            persona_id=root.persona_id
+            if root.persona_id is not None
+            else root.chat_session.persona_id,
             onyxbot_flow=root.chat_session.onyxbot_flow,
             incognito_record_mode=root.chat_session.incognito_record_mode,
             agent_name=sanitize_string(agent.path.rsplit("/", 1)[-1]),

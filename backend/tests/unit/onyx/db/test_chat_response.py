@@ -16,7 +16,7 @@ from onyx.configs.constants import MessageType
 from onyx.db import chat_response
 from onyx.db.chat import translate_db_message_to_chat_message_detail
 from onyx.db.chat_response import _extract_referenced_file_descriptors
-from onyx.db.models import ChatMessage
+from onyx.db.models import ChatMessage, ChatSession, Persona
 from onyx.file_store.models import ChatFileType
 from onyx.llm.models import (
     GenerationRequestParams,
@@ -267,6 +267,7 @@ def test_chat_detail_validates_stored_request_parameters() -> None:
         message="answer",
         token_count=1,
         message_type=MessageType.ASSISTANT,
+        persona_id=0,
         time_sent=datetime.now(timezone.utc),
         search_docs=[],
         chat_message_feedbacks=[],
@@ -321,6 +322,7 @@ def test_history_returns_failure_separately_from_partial_answer(
         message="Partial answer",
         token_count=2,
         message_type=MessageType.ASSISTANT,
+        persona_id=0,
         time_sent=datetime.now(timezone.utc),
         search_docs=[],
         chat_message_feedbacks=[],
@@ -367,6 +369,7 @@ def test_message_detail_exposes_saved_response_status(status: RunStatus | None) 
         message="Response was terminated prior to completion, try regenerating.",
         token_count=15,
         message_type=MessageType.ASSISTANT,
+        persona_id=0,
         time_sent=datetime.now(timezone.utc),
         response_status=status,
         response_items=[],
@@ -440,6 +443,7 @@ def test_history_keeps_a_stop_out_of_error_fields(kind: RunFailureKind) -> None:
         message="Partial answer",
         token_count=2,
         message_type=MessageType.ASSISTANT,
+        persona_id=0,
         time_sent=datetime.now(timezone.utc),
         search_docs=[],
         chat_message_feedbacks=[],
@@ -460,3 +464,20 @@ def test_history_keeps_a_stop_out_of_error_fields(kind: RunFailureKind) -> None:
     assert detail.error is None
     assert detail.error_info is None
     assert message.response_failure == failure
+
+
+def test_answer_without_an_agent_shows_the_session_agent() -> None:
+    answer = ChatMessage(
+        id=1,
+        message="answer",
+        message_type=MessageType.ASSISTANT,
+        time_sent=datetime.now(timezone.utc),
+        mentions=[],
+        search_docs=[],
+        chat_message_feedbacks=[],
+        is_multi_model_response=False,
+        chat_session=ChatSession(persona=Persona(id=7, name="Budget")),
+    )
+
+    detail = translate_db_message_to_chat_message_detail(answer)
+    assert (detail.persona_id, detail.persona_name) == (7, "Budget")

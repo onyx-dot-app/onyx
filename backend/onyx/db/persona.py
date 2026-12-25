@@ -2234,6 +2234,10 @@ def update_default_assistant_configuration(
     return persona
 
 
+def get_persona_for_chat_turn(db_session: Session, persona_id: int) -> Persona:
+    return db_session.get_one(Persona, persona_id)
+
+
 def user_can_access_persona(
     db_session: Session, persona_id: int, user: User, get_editable: bool = False
 ) -> bool:

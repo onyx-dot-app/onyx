@@ -57,7 +57,11 @@ from onyx.chat.incognito import (
     incognito_llm_request_policy,
 )
 from onyx.chat.incognito_context import incognito_session_ended
-from onyx.chat.mention_models import AcceptedPicks
+from onyx.chat.mention_models import (
+    AcceptedPicks,
+    RecordedAgentMention,
+    mentioned_agent_id,
+)
 from onyx.chat.models import (
     AnswerStream,
     ChatFullResponse,
@@ -129,7 +133,8 @@ from onyx.db.enums import (
 )
 from onyx.db.memory import get_memories
 from onyx.db.model_configuration import fetch_model_configuration_by_id
-from onyx.db.models import ChatMessage, ChatSession, User
+from onyx.db.models import ChatMessage, ChatSession, Persona, User
+from onyx.db.persona import get_persona_for_chat_turn, user_can_access_persona
 from onyx.db.question_request import accepted_browser_switch
 from onyx.db.scheduled_task import get_run_of_chat_session
 from onyx.db.skill import list_chat_skills
@@ -261,9 +266,28 @@ def _load_session(
     return chat_session
 
 
+def require_handoff_access(
+    db_session: Session,
+    user: User,
+    persona_id: int | None,
+    chat_session: ChatSession,
+) -> None:
+    """Refuse a turn of another agent than the chat's that the user cannot
+    use, or in a project chat."""
+    if persona_id is None or persona_id == chat_session.persona_id:
+        return
+    if chat_session.project_id is not None:
+        raise OnyxError(OnyxErrorCode.AGENT_IN_PROJECT_CHAT, "No agents in projects")
+    if persona_id != DEFAULT_PERSONA_ID and not user_can_access_persona(
+        db_session, persona_id, user
+    ):
+        raise OnyxError(OnyxErrorCode.AGENT_ACCESS_DENIED, "No access to this agent")
+
+
 def _select_models(
     new_msg_req: SendMessageRequest,
     chat_session: ChatSession,
+    persona: Persona,
     user: User,
     user_defaults: UserChatDefaults,
     llm_overrides: list[LLMOverride] | None,
@@ -290,7 +314,7 @@ def _select_models(
     )
     for override in selected_overrides:
         llm = get_llm_for_persona(
-            persona=chat_session.persona,
+            persona=persona,
             user=user,
             user_defaults=user_defaults,
             llm_override=override,
@@ -392,6 +416,7 @@ def prepare_chat_turn(
     approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
     resumed_response_id: int | None = None,
     parked_agents: Sequence[ParkedRun] = (),
+    host_persona_id: int | None = None,
     handed_admission: ChatTurnAdmission | None = None,
     on_reserved: Callable[
         [CreateChatSessionID | MessageResponseIDInfo | MultiModelMessageResponseIDInfo],
@@ -420,7 +445,8 @@ def prepare_chat_turn(
 
     A parked run continues with the model, tools and search filters that its
     checkpoint saved: the resumed response, or the first of `parked_agents`,
-    the agent runs that the agent host resumes.
+    the agent runs that the agent host resumes. An agent host runs as
+    `host_persona_id`, the agent of the work that it hosts.
 
     `handed_admission` is the admission that the previous turn handed over
     when it ended (`ChatTurnAdmission.release`); the turn claims none.
@@ -537,6 +563,7 @@ def prepare_chat_turn(
                     chat_session,
                     request_headers if queued_headers is None else queued_headers,
                     user_id=user.id,
+                    agent_id=mentioned_agent_id(new_msg_req.mentions),
                     save=record_mode_persists_content(
                         chat_session.incognito_record_mode
                     ),
@@ -558,11 +585,6 @@ def prepare_chat_turn(
                 if parked_response_id is not None
                 else (None, None)
             )
-            saved_options = parked_options or chat_session.tool_options
-            if server_started and saved_options is not None:
-                new_msg_req = new_msg_req.model_copy(
-                    update={"tool_options": saved_options}
-                )
             if parked_options is not None:
                 filters = parked_options.internal_search_filters
                 require_document_set_access(
@@ -598,11 +620,6 @@ def prepare_chat_turn(
                         )
                     }
                 )
-            # The agent's knowledge is the only search scope of a restricted
-            # key: request filters (document sets included) and tool choices
-            # do not apply.
-            if search_only:
-                new_msg_req = new_msg_req.model_copy(update={"tool_options": None})
             chat_history, parent_message = load_message_branch(
                 chat_session.id,
                 new_msg_req.parent_message_id,
@@ -616,6 +633,36 @@ def prepare_chat_turn(
                 # The route checked before the response parked and released
                 # admission; a send does not attach under a parked response.
                 raise OnyxError(OnyxErrorCode.APPROVAL_PENDING, USER_INPUT_PENDING)
+            # The agent of the response that the turn continues, or of the
+            # question's mention (saved, on a regeneration); None: the session's.
+            if agent_host and host_persona_id is not None:
+                agent_id = host_persona_id
+            elif parent_is_history or resumed_response_id is not None or results_turn:
+                agent_id = None if request_rebuild else parent_message.persona_id
+            else:
+                agent_id = mentioned_agent_id(
+                    parent_message.mentions
+                    if queued_turn is None
+                    and parent_message.message_type == MessageType.USER
+                    else new_msg_req.mentions
+                )
+            # The chat's saved tool choices are the chat agent's; another
+            # agent's turn that the server starts keeps all of its own tools.
+            # A parked run keeps the options its checkpoint saved.
+            saved_options = parked_options or (
+                chat_session.tool_options
+                if agent_id is None or agent_id == chat_session.persona_id
+                else None
+            )
+            if server_started and saved_options is not None:
+                new_msg_req = new_msg_req.model_copy(
+                    update={"tool_options": saved_options}
+                )
+            # The agent's knowledge is the only search scope of a restricted
+            # key: request filters (document sets included) and tool choices
+            # do not apply.
+            if search_only:
+                new_msg_req = new_msg_req.model_copy(update={"tool_options": None})
             stream_id: int | None = None
             if resumed_response_id is not None:
                 if parent_message.id != resumed_response_id or len(chat_history) < 2:
@@ -659,6 +706,7 @@ def prepare_chat_turn(
                     # The picks are accepted later. A refused pick fails the
                     # answer, which takes the mark off.
                     deep_research=picks_deep_research(new_msg_req.mentions),
+                    persona_id=agent_id,
                 )
                 # Write access can end while a message waits; the error response
                 # pauses the queue instead of retrying the turn.
@@ -675,12 +723,20 @@ def prepare_chat_turn(
             elif parent_is_history:
                 check_token_rate_limits(user)
                 response_ids = [parent_message.id]
+            # After a queued question is saved, so the error answers it.
+            persona = chat_session.persona
+            if agent_id is not None and agent_id != chat_session.persona_id:
+                require_handoff_access(db_session, user, agent_id, chat_session)
+                persona = get_persona_for_chat_turn(db_session, agent_id)
+                # A regeneration, resume or results turn takes the agent of a
+                # saved message, which the key's agent list must allow too.
+                if key_scope is not None:
+                    key_scope.check_persona(persona.id)
             if (
                 not results_turn
                 and not parent_is_history
                 and resumed_response_id is None
             ):
-                persona = chat_session.persona
                 tenant_id = get_current_tenant_id()
                 # Record the user's first chat for milestone tracking.
                 mt_cloud_telemetry(
@@ -720,6 +776,7 @@ def prepare_chat_turn(
             selected_models = _select_models(
                 new_msg_req,
                 chat_session,
+                persona,
                 user,
                 preferences.chat_defaults,
                 llm_overrides,
@@ -1048,7 +1105,7 @@ def prepare_chat_turn(
                     chat_skills,
                     mentionable_integrations(
                         user,
-                        chat_session.persona_id,
+                        persona.id,
                         [picked],
                         db_session,
                     ),
@@ -1060,6 +1117,10 @@ def prepare_chat_turn(
                 if accepts_picks
                 else AcceptedPicks()
             )
+            if accepts_question and mentioned_agent_id(picked) is not None:
+                picks.mentions.insert(
+                    0, RecordedAgentMention(persona_id=persona.id, name=persona.name)
+                )
             # A regeneration of a deep research question is a run of its own,
             # so it needs deep research on now, whenever the pick was saved.
             regenerates_research = regenerates and picks_deep_research(
@@ -1172,6 +1233,7 @@ def prepare_chat_turn(
                     parent_message_id=user_message.id,
                     model_display_names=[name for _, name in selected_models],
                     deep_research=researching,
+                    persona_id=persona.id,
                 )
                 # A content-free question has no saved text to continue from,
                 # so its failure stays a rejected send.
@@ -1208,7 +1270,6 @@ def prepare_chat_turn(
                     tenant_id=get_current_tenant_id(),
                     user_id=limited_user_id(user),
                 )
-            persona = chat_session.persona
             response_parent_id = chat_history[-1].id
             user_message_id = (
                 None
@@ -1377,6 +1438,7 @@ def prepare_chat_turn(
                 tool_names,
                 token_counter,
                 checkpoint,
+                turn_agent_id=persona.id,
             )
             if regenerates and picks.skill_messages:
                 # The added pick belongs to this response, not to the saved
@@ -1499,6 +1561,7 @@ def prepare_chat_turn(
                     parent_message_id=response_parent_id,
                     model_display_names=[name for _, name in selected_models],
                     deep_research=researching,
+                    persona_id=persona.id,
                 )
             if changed_use_chrome is not None:
                 tenant_id = get_current_tenant_id()
@@ -1751,6 +1814,15 @@ def dispatch_pending_chat_messages(
         hosted_agents = [
             run for run in parked_agents if run.root_response_id in host_roots
         ]
+        # The host builds one agent's tools; work of other agents waits for
+        # the next host.
+        host_persona_id = (
+            hosted_agents[0].persona_id
+            if hosted_agents
+            else inbox.child_work[0].persona_id
+            if inbox.child_work
+            else None
+        )
 
         def start_pending_work() -> None:
             # Released unless a preparation takes it over.
@@ -1839,6 +1911,7 @@ def dispatch_pending_chat_messages(
                             mcp_headers=mcp_headers,
                             agent_host=True,
                             parked_agents=hosted_agents,
+                            host_persona_id=host_persona_id,
                             handed_admission=admission,
                         )
                     except Exception as error:
@@ -1849,9 +1922,12 @@ def dispatch_pending_chat_messages(
                             raise
                         # Like a queued turn's error response, failed runs keep
                         # the work from retrying on every poll; their results
-                        # reach the agents that sent it.
+                        # reach the agents that sent it. Work of another agent
+                        # waits for its own host.
                         with get_session_with_current_tenant() as db_session:
                             for work in inbox.child_work:
+                                if work.persona_id != host_persona_id:
+                                    continue
                                 fail_inbox_start__no_commit(
                                     db_session,
                                     inbox.branch,
@@ -1879,6 +1955,7 @@ def dispatch_pending_chat_messages(
                                     model_configuration_id=host_run.model_configuration_id,
                                     temperature=host_run.temperature,
                                     tool_options=host_run.tool_options,
+                                    persona_id=host_run.persona_id,
                                 ):
                                     fail_suspended_response(
                                         cache,

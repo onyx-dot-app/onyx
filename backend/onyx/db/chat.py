@@ -2513,12 +2513,53 @@ def lock_agent(session: Session, agent_id: str) -> ChatSession:
     return agent
 
 
+def get_chat_session_agent_ids(
+    db_session: Session, chat_session: ChatSession
+) -> set[int]:
+    """The chat's agent and each agent that answered in it, on every branch."""
+    answered = db_session.scalars(
+        select(ChatMessage.persona_id)
+        .where(ChatMessage.chat_session_id == chat_session.id)
+        .distinct()
+    )
+    return {id for id in [chat_session.persona_id, *answered] if id is not None}
+
+
+def get_responding_agent_id(
+    db_session: Session, chat_session: ChatSession, response_id: int | None = None
+) -> int | None:
+    """The agent of the chat's response `response_id`, which can be a
+    subagent's (its conversation has the agent of its root response), or of
+    the chat's latest response when None. A response saved before agent
+    handoff, and a chat with no response, have their conversation's agent."""
+    if response_id is not None:
+        row = db_session.execute(
+            select(ChatMessage.persona_id, ChatSession.persona_id)
+            .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
+            .where(ChatMessage.id == response_id)
+        ).one_or_none()
+        if row is not None:
+            return row[0] if row[0] is not None else row[1]
+        return chat_session.persona_id
+    persona_id = db_session.scalar(
+        select(ChatMessage.persona_id)
+        .where(
+            ChatMessage.chat_session_id == chat_session.id,
+            ChatMessage.message_type == MessageType.ASSISTANT,
+        )
+        .order_by(ChatMessage.id.desc())
+        .limit(1)
+    )
+    return persona_id if persona_id is not None else chat_session.persona_id
+
+
 def reserve_chat_response_ids(
     db_session: Session,
     chat_session_id: UUID,
     parent_message_id: int,
     model_display_names: list[str],
     deep_research: bool = False,
+    persona_id: int | None = None,
 ) -> list[int]:
     """Reserve assistant responses and select the last response as the active branch.
 
@@ -2547,6 +2588,7 @@ def reserve_chat_response_ids(
             token_count=15,
             message_type=MessageType.ASSISTANT,
             model_display_name=display_name,
+            persona_id=persona_id,
             is_deep_research=deep_research,
             is_multi_model_response=len(model_display_names) >= 2,
         )
@@ -3022,6 +3064,14 @@ def translate_db_message_to_chat_message_detail(
         if latest_feedback.is_positive is not None:
             current_feedback = "like" if latest_feedback.is_positive else "dislike"
 
+    agent = chat_message.persona
+    if (
+        chat_message.persona_id is None
+        and chat_message.message_type == MessageType.ASSISTANT
+    ):
+        # An answer saved before agent handoff: the session's agent wrote it.
+        agent = chat_message.chat_session.persona
+
     converted_citations = None
     if chat_message.citations and chat_message.search_docs:
         db_doc_id_to_document_id = {
@@ -3096,6 +3146,10 @@ def translate_db_message_to_chat_message_detail(
         processing_duration_seconds=chat_message.processing_duration_seconds,
         preferred_response_id=chat_message.preferred_response_id,
         model_display_name=chat_message.model_display_name,
+        persona_id=agent.id if agent else None,
+        persona_name=agent.name if agent else None,
+        persona_icon_name=agent.icon_name if agent else None,
+        persona_uploaded_image_id=agent.uploaded_image_id if agent else None,
         is_multi_model_response=chat_message.is_multi_model_response,
     )
 

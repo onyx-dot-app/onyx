@@ -4,7 +4,7 @@ from collections.abc import Collection
 from uuid import UUID
 
 from pydantic import JsonValue, TypeAdapter, ValidationError
-from sqlalchemy import any_, exists, select, true, union
+from sqlalchemy import any_, exists, func, select, true, union
 from sqlalchemy.orm import Session, aliased
 
 from onyx.agents.models import InputSource, RunFailure, RunFailureKind, RunStatus
@@ -317,12 +317,15 @@ def resumable_parked_runs(session: Session, chat_session_id: UUID) -> list[Parke
             ChatResponseCheckpoint.state["model_configuration_id"].as_integer(),
             ChatResponseCheckpoint.state["temperature"].as_float(),
             ChatResponseCheckpoint.state["tool_options"],
+            # A subagent's conversation has the agent of its root response.
+            func.coalesce(ChatMessage.persona_id, ChatSession.persona_id),
         )
         .join(
             ChatResponseCheckpoint,
             ChatResponseCheckpoint.chat_message_id == ChatMessage.id,
         )
         .join(sessions, sessions.c.id == ChatMessage.chat_session_id)
+        .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
         .where(
             ChatMessage.response_status == RunStatus.SUSPENDED,
             ~requests.where(ApprovalRequest.decision.is_(None)).exists(),
@@ -343,6 +346,7 @@ def resumable_parked_runs(session: Session, chat_session_id: UUID) -> list[Parke
             model_configuration_id=configuration_id,
             temperature=temperature,
             tool_options=_saved_tool_options(tool_options),
+            persona_id=persona_id,
         )
         for (
             response_id,
@@ -350,6 +354,7 @@ def resumable_parked_runs(session: Session, chat_session_id: UUID) -> list[Parke
             configuration_id,
             temperature,
             tool_options,
+            persona_id,
         ) in rows
     ]
 

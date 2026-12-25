@@ -14,7 +14,7 @@ import threading
 from collections.abc import Callable
 from typing import Any
 from unittest.mock import patch
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import Request
@@ -30,6 +30,7 @@ from onyx.agents.tools import (
     ToolInvocation,
     ToolOutcome,
 )
+from onyx.configs.constants import MessageType
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     IntegrationActionPolicyValue,
@@ -40,7 +41,7 @@ from onyx.db.integration import (
     list_mcp_servers,
     replace_integration_actions__no_commit,
 )
-from onyx.db.models import QuestionRequest
+from onyx.db.models import ChatMessage, Persona, QuestionRequest
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.call_credentials import CallCredentials
@@ -969,3 +970,105 @@ def test_a_stop_cancels_the_form_of_a_foreground_agent_that_parked(
         release.set()
     until(lambda: _poll(owned) and not owned.owner.has_owned_work)
     assert len(confirm_server.round_dumps()) == 1
+
+
+def test_a_background_agents_form_checks_its_own_agent_after_another_answers(
+    chat: ApprovalChat, owned_runs: list[OwnedRun], confirm_server: ConfirmServer
+) -> None:
+    """A later answer by an agent without the integration does not block a
+    background agent's form: the reply checks the agent of the run's own
+    response, and the action runs."""
+    tool = _tool(chat, confirm_server)
+    owned = _start(
+        chat,
+        owned_runs,
+        reply=_replies(
+            AssistantMessage(
+                content=[
+                    ToolCall(
+                        id="spawn",
+                        name=SPAWN_AGENT_TOOL_NAME,
+                        arguments={"task_name": "mailer", "message": "Email Ann"},
+                    )
+                ]
+            )
+        ),
+        tools=[
+            SpawnAgentTool(
+                lambda: Agent(
+                    FakeModelClient(_sends(tool)),
+                    generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+                    tools=[tool.bind(ToolContext)],
+                ),
+                AGENT_SHAPES[ToolFamily.OPENAI],
+                max_steps=3,
+            ).bind(ToolContext)
+        ],
+        gated=[],
+    )
+    until(lambda: _poll(owned) and len(_rows(chat)) == 1)
+    [row] = _rows(chat)
+    child_id = row.chat_message_id
+    until(lambda: _poll(owned) and _parked(child_id))
+    owned.run.result(timeout=10)
+    owned.run.cancel()
+    assert owned.coordinator.close(timeout=10)
+    owned_runs.remove(owned)
+    # An agent with no link to the integration writes the chat's latest answer.
+    with get_session_with_current_tenant() as session:
+        other = Persona(
+            name=f"Unlinked agent {uuid4().hex[:8]}",
+            description="",
+            system_prompt="",
+            task_prompt="",
+            tools=[],
+            document_sets=[],
+            user_id=chat.user.id,
+            groups=[],
+            is_listed=True,
+            is_public=True,
+            display_priority=None,
+            starter_messages=None,
+            deleted=False,
+        )
+        session.add(other)
+        session.flush()
+        session.add(
+            ChatMessage(
+                chat_session_id=chat.chat_session_id,
+                parent_message_id=chat.response_id,
+                message="Another answer.",
+                token_count=2,
+                message_type=MessageType.ASSISTANT,
+                persona_id=other.id,
+            )
+        )
+        session.commit()
+
+    _allow(chat, row.id)
+    fresh = _store(chat, [])
+    coordinator = AgentCoordinator()
+
+    def rebuild(checkpoint: ExecutionCheckpoint, _depth: int) -> Agent:
+        return Agent(
+            FakeModelClient(_sends(tool)),
+            generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+            agent_id=checkpoint.run_state.agent_id,
+            state=checkpoint.agent_state,
+            tools=[tool.bind(ToolContext)],
+        )
+
+    fresh.bind(coordinator, build_agent=rebuild)
+    try:
+        until(
+            lambda: (
+                fresh.poll_control() is None
+                and _status(child_id) == RunStatus.COMPLETE
+                and not fresh.has_owned_work
+            ),
+            timeout=60,
+        )
+    finally:
+        assert coordinator.close(timeout=10)
+    first, retry = confirm_server.round_dumps()
+    assert retry["arguments"] == first["arguments"] and retry["ran"]
