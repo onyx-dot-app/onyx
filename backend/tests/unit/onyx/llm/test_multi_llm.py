@@ -647,7 +647,14 @@ def test_reasoning_off_disables_adaptive_thinking(
 
 
 @pytest.mark.parametrize(
-    "model_name", ["claude-fable-5", "claude-mythos-5-1", "claude-opus-5-5"]
+    "model_name",
+    [
+        "claude-fable-5",
+        "claude-mythos-5-1",
+        "claude-opus-5-5",
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
+    ],
 )
 def test_reasoning_off_floors_always_thinking_models_at_low(model_name: str) -> None:
     # These reject disabled thinking, so off lands on the least they accept
@@ -663,7 +670,9 @@ def test_reasoning_off_floors_always_thinking_models_at_low(model_name: str) -> 
         ("claude-fable-5-2", True),
         ("claude-mythos-5-1", True),
         ("claude-opus-5-5", True),
+        ("claude-opus-5-6", True),
         ("claude-sonnet-5-5", True),
+        ("claude-sonnet-5-6", True),
         ("claude-fable-5", False),
         ("claude-opus-5", False),
         ("claude-sonnet-5", False),

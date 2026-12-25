@@ -1098,9 +1098,12 @@ def _patch_vertex_gemini_newer_models() -> None:
         reasoning_effort: str, model: Optional[str] = None
     ) -> GeminiThinkingConfig:
         config = original_map_thinking_level(reasoning_effort, model)
-        major = _gemini_major_version(model) if model else None
-        if reasoning_effort == "medium" and major is not None and major >= 4:
-            config["thinkingLevel"] = "medium"
+        if reasoning_effort == "medium" and model:
+            major = _gemini_major_version(model)
+            if (major is not None and major >= 4) or (
+                major is None and _is_gemini_3_or_newer(model)
+            ):
+                config["thinkingLevel"] = "medium"
         return config
 
     VertexGeminiConfig._is_gemini_3_or_newer = staticmethod(_is_gemini_3_or_newer)  # ty: ignore[invalid-assignment]
