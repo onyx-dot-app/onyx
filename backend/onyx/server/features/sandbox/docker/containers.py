@@ -11,6 +11,7 @@ import time
 from threading import Lock
 from uuid import UUID
 
+import requests
 from docker import DockerClient
 from docker.errors import APIError, NotFound
 from docker.models.containers import Container
@@ -244,17 +245,27 @@ class DockerSandboxOps:
             time.sleep(POLL_INTERVAL_SECONDS)
         return False
 
-    @staticmethod
-    def _remove_incomplete_container(container: Container) -> None:
-        """Best-effort force-remove of a container we failed to fully provision."""
-        try:
-            container.remove(force=True)
-        except (APIError, NotFound) as e:
-            logger.warning(
-                "Failed to remove incomplete sandbox container %s: %s",
-                container.name,
-                e,
-            )
+    def _remove_incomplete_container(self, container_id: str) -> None:
+        """Best-effort force-remove by the ID returned by Docker create."""
+        for retry in range(2):
+            try:
+                self._docker.api.remove_container(container_id, force=True)
+                return
+            except NotFound:
+                return
+            except (APIError, requests.ConnectionError, requests.Timeout) as exc:
+                if isinstance(exc, APIError) and exc.status_code == 404:
+                    return
+                if retry == 0 and (
+                    not isinstance(exc, APIError) or exc.is_server_error()
+                ):
+                    continue
+                logger.warning(
+                    "Failed to remove incomplete sandbox container %s: %s",
+                    container_id,
+                    exc,
+                )
+                return
 
     def _owned_container_ids(
         self, extra_labels: list[str], deadline: float
