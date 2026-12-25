@@ -537,7 +537,8 @@ export default function UsageReports() {
             item={t("reports.search.item")}
             variant="internal"
           />
-          <Section width="fit" shrink={false}>
+          {/* No gap: the open modal's form is a second child with no size. */}
+          <Section width="fit" shrink={false} gap={0}>
             <GenerateReportButton
               disabled={requesting || pending}
               pending={pending}
