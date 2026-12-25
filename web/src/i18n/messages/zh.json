@@ -796,10 +796,6 @@
         "listError": {
           "title": "加载使用报告失败。"
         },
-        "pendingRow": {
-          "slowDescription": "仍在处理。您可以离开此页面，报告完成后会显示在这里。",
-          "title": "正在准备报告…"
-        },
         "period": {
           "allTime": {
             "label": "全部时间"

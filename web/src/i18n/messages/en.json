@@ -796,10 +796,6 @@
         "listError": {
           "title": "Failed to load usage reports."
         },
-        "pendingRow": {
-          "slowDescription": "Still working. You can leave this page; the report will appear here.",
-          "title": "Preparing report…"
-        },
         "period": {
           "allTime": {
             "label": "All time"

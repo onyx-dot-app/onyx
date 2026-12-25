@@ -796,10 +796,6 @@
         "listError": {
           "title": "사용량 보고서를 불러오지 못했습니다."
         },
-        "pendingRow": {
-          "slowDescription": "아직 작업 중입니다. 이 페이지를 벗어나도 되며, 보고서는 여기에 표시됩니다.",
-          "title": "보고서를 준비하는 중…"
-        },
         "period": {
           "allTime": {
             "label": "전체 기간"

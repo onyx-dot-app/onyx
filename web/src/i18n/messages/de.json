@@ -796,10 +796,6 @@
         "listError": {
           "title": "Nutzungsberichte konnten nicht geladen werden."
         },
-        "pendingRow": {
-          "slowDescription": "Wird noch bearbeitet. Sie können diese Seite verlassen; der Bericht erscheint hier.",
-          "title": "Bericht wird vorbereitet…"
-        },
         "period": {
           "allTime": {
             "label": "Gesamter Zeitraum"

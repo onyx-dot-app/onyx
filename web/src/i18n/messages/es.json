@@ -796,10 +796,6 @@
         "listError": {
           "title": "No se pudieron cargar los informes de uso."
         },
-        "pendingRow": {
-          "slowDescription": "Sigue en curso. Puedes salir de esta página; el informe aparecerá aquí.",
-          "title": "Preparando el informe…"
-        },
         "period": {
           "allTime": {
             "label": "Todo el tiempo"
