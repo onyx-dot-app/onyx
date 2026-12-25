@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import IO, Optional
 
 from fastapi_users_db_sqlalchemy import UUID_ID
-from sqlalchemy import cast
+from sqlalchemy import cast, select
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Session
 
@@ -230,6 +230,19 @@ def _get_usage_report(db_session: Session, report_name: str) -> UsageReport:
             OnyxErrorCode.NOT_FOUND, f"Usage report {report_name} not found"
         )
     return report
+
+
+def usage_report_download_name(db_session: Session, report_name: str) -> str:
+    """The file name of a downloaded report: the name that an admin gave it,
+    as a ZIP, or else the name of the stored file."""
+    display_name = db_session.scalar(
+        select(UsageReport.display_name).where(UsageReport.report_name == report_name)
+    )
+    if not display_name:
+        return report_name
+    if display_name.lower().endswith(".zip"):
+        return display_name
+    return f"{display_name}.zip"
 
 
 def rename_usage_report(
