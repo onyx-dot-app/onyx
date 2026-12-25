@@ -223,6 +223,8 @@ repos:
           - --stamp=web/node_modules
           - --stamp=web/node_modules/.bun
           - --stamp=web/lib/*/dist
+          # `next dev` writes these route types, and Git ignores them.
+          - --stamp=web/.next/dev/types/**/*
           - --
           - uv
           - run
