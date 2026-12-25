@@ -1,7 +1,7 @@
 import contextlib
 import time
 from collections import defaultdict
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from typing import Any, NamedTuple, TypeVar
 from uuid import UUID
@@ -10,6 +10,7 @@ from psycopg2.errors import QueryCanceled
 from sqlalchemy import (
     BigInteger,
     CompoundSelect,
+    DateTime,
     Integer,
     Result,
     ScalarResult,
@@ -1514,30 +1515,57 @@ def get_unchanged_document_ids(
     }
 
 
-def update_docs_updated_at__no_commit(
-    ids_to_new_updated_at: dict[str, datetime],
+class IndexedDocumentState(NamedTuple):
+    """What a write to the document index changes on the document's row. None
+    keeps the stored value."""
+
+    doc_updated_at: datetime | None
+    doc_created_at: datetime | None
+    chunk_count: int | None
+
+
+def update_docs_after_index_write__no_commit(
+    states: Mapping[str, IndexedDocumentState],
     db_session: Session,
 ) -> None:
-    doc_ids = list(ids_to_new_updated_at.keys())
-    documents_to_update = (
-        db_session.query(DbDocument).filter(DbDocument.id.in_(doc_ids)).all()
+    """Also marks each document modified, so the metadata sync checks it."""
+    if not states:
+        return
+    # In id order, so two transactions that share documents cannot deadlock.
+    db_session.execute(
+        select(DbDocument.id)
+        .where(DbDocument.id.in_(states))
+        .order_by(DbDocument.id)
+        .with_for_update()
     )
-
-    for document in documents_to_update:
-        document.doc_updated_at = ids_to_new_updated_at[document.id]
-
-
-def update_docs_created_at__no_commit(
-    ids_to_new_created_at: dict[str, datetime],
-    db_session: Session,
-) -> None:
-    doc_ids = list(ids_to_new_created_at.keys())
-    documents_to_update = (
-        db_session.query(DbDocument).filter(DbDocument.id.in_(doc_ids)).all()
+    written = values(
+        column("id", String),
+        column("doc_updated_at", DateTime(timezone=True)),
+        column("doc_created_at", DateTime(timezone=True)),
+        column("chunk_count", Integer),
+        name="written",
+    ).data([(document_id, *state) for document_id, state in states.items()])
+    # Postgres types a VALUES column of only NULLs as text, so each one that can
+    # be NULL needs a cast.
+    db_session.execute(
+        update(DbDocument)
+        .where(DbDocument.id == written.c.id)
+        .values(
+            doc_updated_at=func.coalesce(
+                cast(written.c.doc_updated_at, DateTime(timezone=True)),
+                DbDocument.doc_updated_at,
+            ),
+            doc_created_at=func.coalesce(
+                cast(written.c.doc_created_at, DateTime(timezone=True)),
+                DbDocument.doc_created_at,
+            ),
+            chunk_count=func.coalesce(
+                cast(written.c.chunk_count, Integer), DbDocument.chunk_count
+            ),
+            last_modified=datetime.now(timezone.utc),
+        )
+        .execution_options(synchronize_session=False)
     )
-
-    for document in documents_to_update:
-        document.doc_created_at = ids_to_new_created_at[document.id]
 
 
 _CREATED_AT_BACKFILL_BATCH_SIZE = 1000
@@ -1692,29 +1720,21 @@ def build_cc_pair_has_unsynced_documents_clause() -> ColumnElement[bool]:
     )
 
 
-def update_docs_chunk_count__no_commit(
-    document_ids: list[str],
-    doc_id_to_chunk_count: dict[str, int],
-    db_session: Session,
-) -> None:
-    documents_to_update = (
-        db_session.query(DbDocument).filter(DbDocument.id.in_(document_ids)).all()
-    )
-    for doc in documents_to_update:
-        doc.chunk_count = doc_id_to_chunk_count[doc.id]
-
-
 def update_docs_content_hash__no_commit(
     ids_to_new_hash: dict[str, str],
     db_session: Session,
 ) -> None:
-    documents_to_update = (
-        db_session.query(DbDocument)
-        .filter(DbDocument.id.in_(ids_to_new_hash.keys()))
-        .all()
+    if not ids_to_new_hash:
+        return
+    written = values(
+        column("id", String), column("content_hash", String), name="written"
+    ).data(list(ids_to_new_hash.items()))
+    db_session.execute(
+        update(DbDocument)
+        .where(DbDocument.id == written.c.id)
+        .values(content_hash=written.c.content_hash)
+        .execution_options(synchronize_session=False)
     )
-    for doc in documents_to_update:
-        doc.content_hash = ids_to_new_hash[doc.id]
 
 
 def update_docs_source_info__no_commit(
@@ -1726,13 +1746,26 @@ def update_docs_source_info__no_commit(
     A source that stops reporting sets them back to null."""
     if not ids_to_source_info:
         return
-    documents_to_update = (
-        db_session.query(DbDocument)
-        .filter(DbDocument.id.in_(ids_to_source_info.keys()))
-        .all()
+    written = values(
+        column("id", String),
+        column("source_mime_type", String),
+        column("source_size_bytes", BigInteger),
+        name="written",
+    ).data(
+        [
+            (document_id, mime_type, size_bytes)
+            for document_id, (mime_type, size_bytes) in ids_to_source_info.items()
+        ]
     )
-    for doc in documents_to_update:
-        doc.source_mime_type, doc.source_size_bytes = ids_to_source_info[doc.id]
+    db_session.execute(
+        update(DbDocument)
+        .where(DbDocument.id == written.c.id)
+        .values(
+            source_mime_type=written.c.source_mime_type,
+            source_size_bytes=cast(written.c.source_size_bytes, BigInteger),
+        )
+        .execution_options(synchronize_session=False)
+    )
 
 
 def _update_documents__no_commit(
