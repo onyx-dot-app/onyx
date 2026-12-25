@@ -1,7 +1,12 @@
+"""Sends an email through the configured mail provider: Amazon SES, SendGrid
+or an SMTP server."""
+
 import base64
 import smtplib
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Iterable, Sequence
+from email import encoders
+from email.mime.base import MIMEBase
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -12,6 +17,7 @@ import sendgrid
 from email_validator import EmailNotValidError, validate_email
 from sendgrid.helpers.mail import (
     Attachment,
+    Cc,
     Content,
     ContentId,
     Disposition,
@@ -42,6 +48,7 @@ from onyx.configs.app_configs import (
     SMTP_USER,
 )
 from onyx.email.layout.models import RenderedEmail
+from onyx.email.models import EmailAttachment, OutgoingEmail
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -65,6 +72,8 @@ def send_email(
     archive: bool = True,
     reply_to: str | None = None,
     unsubscribe_url: str | None = None,
+    cc: Sequence[str] = (),
+    attachments: Sequence[EmailAttachment] = (),
 ) -> None:
     """``inline_images`` are (content ID, PNG bytes) pairs the HTML shows.
     ``archive=False`` keeps the email out of the archive copies. Use it for
@@ -72,51 +81,77 @@ def send_email(
     ``reply_to`` sends replies to that address instead of the sender, and
     defaults to ``EMAIL_REPLY_TO``. ``unsubscribe_url`` adds the one-click
     unsubscribe headers that mail providers show as a button, and keeps the
-    email out of the archive copies, which would carry the person's link."""
+    email out of the archive copies, which would carry the person's link.
+    ``cc`` addresses see the email too; one equal to the recipient is left out."""
     if not EMAIL_CONFIGURED:
         raise ValueError("Email is not configured.")
-    reply_to = reply_to or EMAIL_REPLY_TO or None
+    cc_addresses = _distinct(cc, exclude=(user_email,))
     archive = archive and not unsubscribe_url
-
-    if EMAIL_PROVIDER == EMAIL_PROVIDER_SES:
-        send_email_with_ses(
-            user_email,
-            subject,
-            html_body,
-            text_body,
-            mail_from,
-            inline_images,
-            archive=archive,
-            reply_to=reply_to,
-            unsubscribe_url=unsubscribe_url,
-        )
-        return
-
-    if SENDGRID_API_KEY:
-        send_email_with_sendgrid(
-            user_email,
-            subject,
-            html_body,
-            text_body,
-            mail_from,
-            inline_images,
-            archive=archive,
-            reply_to=reply_to,
-            unsubscribe_url=unsubscribe_url,
-        )
-        return
-
-    send_email_with_smtplib(
-        user_email,
-        subject,
-        html_body,
-        text_body,
-        mail_from,
-        inline_images,
-        archive=archive,
-        reply_to=reply_to,
+    email = OutgoingEmail(
+        recipient=user_email,
+        cc=cc_addresses,
+        bcc=(
+            _distinct(EMAIL_ARCHIVE_BCC_ADDRESSES, exclude=(user_email, *cc_addresses))
+            if archive
+            else ()
+        ),
+        mail_from=mail_from,
+        reply_to=reply_to or EMAIL_REPLY_TO or None,
+        subject=subject,
+        html=html_body,
+        text=text_body,
+        inline_images=tuple(inline_images),
+        attachments=tuple(attachments),
         unsubscribe_url=unsubscribe_url,
     )
+    _SEND(email)
+
+
+def send_rendered_email(
+    user_email: str,
+    rendered: RenderedEmail,
+    mail_from: str = EMAIL_FROM,
+    *,
+    archive: bool = True,
+    reply_to: str | None = None,
+    cc: Sequence[str] = (),
+    attachments: Sequence[EmailAttachment] = (),
+) -> None:
+    """Sends an email built by the email layout, with its images and, for an
+    email the person can stop, the unsubscribe headers."""
+    send_email(
+        user_email,
+        rendered.subject,
+        rendered.html,
+        rendered.text,
+        mail_from,
+        inline_images=rendered.images,
+        archive=archive,
+        reply_to=reply_to,
+        unsubscribe_url=rendered.unsubscribe_url,
+        cc=cc,
+        attachments=attachments,
+    )
+
+
+def _distinct(addresses: Iterable[str], exclude: Iterable[str]) -> tuple[str, ...]:
+    """``addresses`` in order, without repeats or the ``exclude`` ones, compared
+    without case or surrounding spaces. SendGrid refuses an address that
+    appears twice across To, Cc and Bcc. Each is compared in its Punycode form,
+    so bücher.de and xn--bcher-kva.de match; lower(), not casefold(), keeps
+    faß.de and fass.de apart."""
+    seen = {_address_key(address) for address in exclude}
+    distinct: list[str] = []
+    for address in addresses:
+        key = _address_key(address)
+        if key and key not in seen:
+            seen.add(key)
+            distinct.append(address)
+    return tuple(distinct)
+
+
+def _address_key(address: str) -> str:
+    return _ascii_address(address.strip()).lower()
 
 
 def _unsubscribe_headers(unsubscribe_url: str | None) -> list[tuple[str, str]]:
@@ -130,152 +165,163 @@ def _unsubscribe_headers(unsubscribe_url: str | None) -> list[tuple[str, str]]:
     ]
 
 
-def _get_archive_bcc_addresses(
-    user_email: str, archive: bool = True
-) -> tuple[str, ...]:
-    if not archive:
-        return ()
-    seen_addresses = {user_email.casefold()}
-    archive_bcc_addresses: list[str] = []
-
-    for bcc_address in EMAIL_ARCHIVE_BCC_ADDRESSES:
-        normalized_bcc_address = bcc_address.casefold()
-        if normalized_bcc_address in seen_addresses:
-            continue
-
-        seen_addresses.add(normalized_bcc_address)
-        archive_bcc_addresses.append(bcc_address)
-
-    return tuple(archive_bcc_addresses)
-
-
-def send_email_with_sendgrid(
-    user_email: str,
-    subject: str,
-    html_body: str,
-    text_body: str,
-    mail_from: str = EMAIL_FROM,
-    inline_images: Sequence[tuple[str, bytes]] = (),
-    *,
-    archive: bool = True,
-    reply_to: str | None = None,
-    unsubscribe_url: str | None = None,
-) -> None:
-    from_email = Email(mail_from) if mail_from else Email("noreply@onyx.app")
-    to_email = To(user_email)
-
+def send_with_sendgrid(email: OutgoingEmail) -> None:
     mail = Mail(
-        from_email=from_email,
-        to_emails=to_email,
-        subject=subject,
-        plain_text_content=Content("text/plain", text_body),
+        from_email=Email(email.mail_from or "noreply@onyx.app"),
+        to_emails=To(email.recipient),
+        subject=email.subject,
+        plain_text_content=Content("text/plain", email.text),
     )
+    for address in email.cc:
+        mail.add_cc(Cc(address))
+    for address in email.bcc:
+        mail.add_bcc(address)
+    if email.reply_to:
+        mail.reply_to = ReplyTo(email.reply_to)
 
-    for bcc_address in _get_archive_bcc_addresses(user_email, archive):
-        mail.add_bcc(bcc_address)
-    if reply_to:
-        mail.reply_to = ReplyTo(reply_to)
-
-    mail.add_content(Content("text/html", html_body))
-    for name, value in _unsubscribe_headers(unsubscribe_url):
+    mail.add_content(Content("text/html", email.html))
+    for name, value in _unsubscribe_headers(email.unsubscribe_url):
         mail.add_header(Header(name, value))
 
-    for image_name, image_data in inline_images:
-        encoded_image = base64.b64encode(image_data).decode()
-        attachment = Attachment()
-        attachment.file_content = FileContent(encoded_image)
-        attachment.file_name = FileName(image_name)
-        attachment.file_type = FileType("image/png")
-        attachment.disposition = Disposition("inline")
-        attachment.content_id = ContentId(image_name)
-
-        mail.add_attachment(attachment)
-
-    mail_json = mail.get()
+    for image_name, image_data in email.inline_images:
+        image = _sendgrid_attachment(image_name, image_data, "image/png", "inline")
+        image.content_id = ContentId(image_name)
+        mail.add_attachment(image)
+    for file in email.attachments:
+        mail.add_attachment(
+            _sendgrid_attachment(
+                file.filename, file.content, file.content_type, "attachment"
+            )
+        )
 
     sg = sendgrid.SendGridAPIClient(api_key=SENDGRID_API_KEY)
     sg.client.timeout = _EMAIL_SEND_TIMEOUT_SECONDS
-    response = sg.client.mail.send.post(request_body=mail_json)  # can raise
+    response = sg.client.mail.send.post(request_body=mail.get())  # can raise
     if response.status_code != 202:
         logger.warning("Unexpected status code %s", response.status_code)
 
 
-def _build_mime_message(
-    user_email: str,
-    subject: str,
-    html_body: str,
-    text_body: str,
-    mail_from: str,
-    inline_images: Sequence[tuple[str, bytes]],
-    reply_to: str | None,
-    unsubscribe_url: str | None,
-) -> MIMEMultipart:
+def _sendgrid_attachment(
+    filename: str, content: bytes, content_type: str, disposition: str
+) -> Attachment:
+    attachment = Attachment()
+    attachment.file_content = FileContent(base64.b64encode(content).decode())
+    attachment.file_name = FileName(filename)
+    attachment.file_type = FileType(content_type)
+    attachment.disposition = Disposition(disposition)
+    return attachment
+
+
+def _build_mime_message(email: OutgoingEmail) -> MIMEMultipart:
+    """The text and HTML parts, the HTML with its inline images, then each
+    attached file. The Bcc addresses get no header."""
     msg = MIMEMultipart("alternative")
-    msg["Subject"] = subject
-    msg["To"] = user_email
-    msg["From"] = mail_from
-    msg["Date"] = formatdate(localtime=True)
-    msg["Message-ID"] = make_msgid(domain="onyx.app")
-    if reply_to:
-        msg["Reply-To"] = reply_to
-    for name, value in _unsubscribe_headers(unsubscribe_url):
-        msg[name] = value
-
     # Add text part first (lowest priority)
-    text_part = MIMEText(text_body, "plain")
-    msg.attach(text_part)
-
-    if inline_images:
+    msg.attach(MIMEText(email.text, "plain"))
+    if email.inline_images:
         related = MIMEMultipart("related")
-
-        html_part = MIMEText(html_body, "html")
-        related.attach(html_part)
-
-        for image_name, image_data in inline_images:
+        related.attach(MIMEText(email.html, "html"))
+        for image_name, image_data in email.inline_images:
             img = MIMEImage(image_data, _subtype="png")
             img.add_header("Content-ID", f"<{image_name}>")
             img.add_header("Content-Disposition", "inline", filename=image_name)
             related.attach(img)
-
         msg.attach(related)
     else:
-        html_part = MIMEText(html_body, "html")
-        msg.attach(html_part)
+        msg.attach(MIMEText(email.html, "html"))
+
+    if email.attachments:
+        mixed = MIMEMultipart("mixed")
+        mixed.attach(msg)
+        for file in email.attachments:
+            mixed.attach(_mime_attachment(file))
+        msg = mixed
+
+    msg["Subject"] = email.subject
+    msg["To"] = email.recipient
+    if email.cc:
+        msg["Cc"] = ", ".join(email.cc)
+    msg["From"] = email.mail_from
+    msg["Date"] = formatdate(localtime=True)
+    msg["Message-ID"] = make_msgid(domain="onyx.app")
+    if email.reply_to:
+        msg["Reply-To"] = email.reply_to
+    for name, value in _unsubscribe_headers(email.unsubscribe_url):
+        msg[name] = value
     return msg
 
 
-def send_email_with_smtplib(
-    user_email: str,
-    subject: str,
-    html_body: str,
-    text_body: str,
-    mail_from: str = EMAIL_FROM,
-    inline_images: Sequence[tuple[str, bytes]] = (),
-    *,
-    archive: bool = True,
-    reply_to: str | None = None,
-    unsubscribe_url: str | None = None,
-) -> None:
-    archive_bcc_addresses = _get_archive_bcc_addresses(user_email, archive)
-    if not mail_from:
-        raise ValueError("EMAIL_FROM must be set when SMTP_USER is not provided")
-    msg = _build_mime_message(
-        user_email,
-        subject,
-        html_body,
-        text_body,
-        mail_from,
-        inline_images,
-        reply_to,
-        unsubscribe_url,
+def _mime_attachment(file: EmailAttachment) -> MIMEBase:
+    maintype, _, subtype = file.content_type.partition("/")
+    part = MIMEBase(maintype, subtype or "octet-stream")
+    part.set_payload(file.content)
+    encoders.encode_base64(part)
+    part.add_header("Content-Disposition", "attachment", filename=file.filename)
+    return part
+
+
+def _ascii_address(address: str) -> str:
+    """The address with a non-ASCII domain in Punycode, which SES needs and an
+    SMTP server without SMTPUTF8 needs. The stored address keeps its Unicode
+    form. email_validator uses IDNA2008, as for the stored address; the
+    IDNA2003 stdlib codec maps a domain such as faß.de to fass.de."""
+    name, addr = parseaddr(address)
+    if addr.isascii():
+        return address
+    try:
+        ascii_addr = validate_email(addr, check_deliverability=False).ascii_email
+    except EmailNotValidError:
+        return address
+    if ascii_addr is None:
+        return address
+    return formataddr((name, ascii_addr)) if name else ascii_addr
+
+
+def _with_ascii_domains(email: OutgoingEmail) -> OutgoingEmail:
+    """Every address in Punycode, for the envelope and the headers alike."""
+    return email.model_copy(
+        update={
+            "recipient": _ascii_address(email.recipient),
+            "cc": tuple(_ascii_address(address) for address in email.cc),
+            "bcc": tuple(_ascii_address(address) for address in email.bcc),
+            "mail_from": _ascii_address(email.mail_from),
+            "reply_to": _ascii_address(email.reply_to) if email.reply_to else None,
+        }
     )
 
-    with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=_EMAIL_SEND_TIMEOUT_SECONDS) as s:
-        if SMTP_STARTTLS:
-            s.starttls()
-        if SMTP_USER and SMTP_PASS:
-            s.login(SMTP_USER, SMTP_PASS)
-        s.send_message(msg, to_addrs=[user_email, *archive_bcc_addresses])
+
+def send_with_smtp(email: OutgoingEmail) -> None:
+    """Fails only when the server refuses the recipient's own address. A
+    refused Cc or archive copy is a warning; SendGrid and SES instead refuse
+    the whole email."""
+    if not email.mail_from:
+        raise ValueError("EMAIL_FROM must be set when SMTP_USER is not provided")
+    email = _with_ascii_domains(email)
+    msg = _build_mime_message(email)
+
+    refused: dict[str, tuple[int, bytes]] | None = None
+    try:
+        with smtplib.SMTP(
+            SMTP_SERVER, SMTP_PORT, timeout=_EMAIL_SEND_TIMEOUT_SECONDS
+        ) as s:
+            if SMTP_STARTTLS:
+                s.starttls()
+            if SMTP_USER and SMTP_PASS:
+                s.login(SMTP_USER, SMTP_PASS)
+            refused = s.send_message(
+                msg, to_addrs=[email.recipient, *email.cc, *email.bcc]
+            )
+    except OSError:
+        # SMTP errors are OSErrors too. Closing the connection can raise after
+        # the server has already accepted the email.
+        if refused is None:
+            raise
+        logger.warning("The SMTP server accepted the email, then failed to close")
+    # The server refuses only some addresses without raising.
+    if email.recipient in refused:
+        raise smtplib.SMTPRecipientsRefused({email.recipient: refused[email.recipient]})
+    if refused:
+        logger.warning("The SMTP server refused %d of the copies", len(refused))
 
 
 def _get_ses_client() -> Any:
@@ -297,60 +343,21 @@ def _get_ses_client() -> Any:
         return _ses_client
 
 
-def _to_ses_address(address: str) -> str:
-    """SES needs Punycode for a non-ASCII domain. The stored address keeps
-    its Unicode form. email_validator uses IDNA2008, as for the stored address;
-    the IDNA2003 stdlib codec maps a domain such as faß.de to fass.de."""
-    name, addr = parseaddr(address)
-    if addr.isascii():
-        return address
-    try:
-        ascii_addr = validate_email(addr, check_deliverability=False).ascii_email
-    except EmailNotValidError:
-        return address
-    if ascii_addr is None:
-        return address
-    return formataddr((name, ascii_addr)) if name else ascii_addr
-
-
-def send_email_with_ses(
-    user_email: str,
-    subject: str,
-    html_body: str,
-    text_body: str,
-    mail_from: str = EMAIL_FROM,
-    inline_images: Sequence[tuple[str, bytes]] = (),
-    *,
-    archive: bool = True,
-    reply_to: str | None = None,
-    unsubscribe_url: str | None = None,
-) -> None:
+def send_with_ses(email: OutgoingEmail) -> None:
     """Send through Amazon SES. Credentials come from the default AWS chain.
-    A raw MIME message keeps the inline images that the HTML references."""
-    if not mail_from:
+    A raw MIME message keeps the inline images and the attached files."""
+    if not email.mail_from:
         raise ValueError("EMAIL_FROM must be set to send email through SES")
-    archive_bcc_addresses = _get_archive_bcc_addresses(user_email, archive)
-    to_address = _to_ses_address(user_email)
-    from_address = _to_ses_address(mail_from)
-    msg = _build_mime_message(
-        to_address,
-        subject,
-        html_body,
-        text_body,
-        from_address,
-        inline_images,
-        _to_ses_address(reply_to) if reply_to else None,
-        unsubscribe_url,
-    )
-    destination: dict[str, Any] = {"ToAddresses": [to_address]}
-    if archive_bcc_addresses:
-        destination["BccAddresses"] = [
-            _to_ses_address(address) for address in archive_bcc_addresses
-        ]
+    email = _with_ascii_domains(email)
+    destination: dict[str, Any] = {"ToAddresses": [email.recipient]}
+    if email.cc:
+        destination["CcAddresses"] = list(email.cc)
+    if email.bcc:
+        destination["BccAddresses"] = list(email.bcc)
     request: dict[str, Any] = {
-        "FromEmailAddress": from_address,
+        "FromEmailAddress": email.mail_from,
         "Destination": destination,
-        "Content": {"Raw": {"Data": msg.as_bytes()}},
+        "Content": {"Raw": {"Data": _build_mime_message(email).as_bytes()}},
     }
     if SES_CONFIGURATION_SET:
         request["ConfigurationSetName"] = SES_CONFIGURATION_SET
@@ -361,24 +368,15 @@ def send_email_with_ses(
         raise
 
 
-def send_rendered_email(
-    user_email: str,
-    rendered: RenderedEmail,
-    mail_from: str = EMAIL_FROM,
-    *,
-    archive: bool = True,
-    reply_to: str | None = None,
-) -> None:
-    """Sends an email built by the email layout, with its images and, for an
-    email the person can stop, the unsubscribe headers."""
-    send_email(
-        user_email,
-        rendered.subject,
-        rendered.html,
-        rendered.text,
-        mail_from,
-        inline_images=rendered.images,
-        archive=archive,
-        reply_to=reply_to,
-        unsubscribe_url=rendered.unsubscribe_url,
-    )
+def _provider_for(
+    provider: str | None, sendgrid_api_key: str
+) -> Callable[[OutgoingEmail], None]:
+    if provider == EMAIL_PROVIDER_SES:
+        return send_with_ses
+    if sendgrid_api_key:
+        return send_with_sendgrid
+    return send_with_smtp
+
+
+# The configured mail provider, chosen once at startup.
+_SEND = _provider_for(EMAIL_PROVIDER, SENDGRID_API_KEY)

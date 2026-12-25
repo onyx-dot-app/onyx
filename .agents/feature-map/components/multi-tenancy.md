@@ -167,7 +167,9 @@ design tokens; it is committed because the backend image has no Node, and the
 and Privacy links (`EMAIL_HELP_URL`, `EMAIL_PRIVACY_URL`) and the sender line
 (`EMAIL_SENDER_IDENTITY`); `send_email` adds `EMAIL_REPLY_TO` when the caller
 gives no Reply-To. The SMTP, SES and SendGrid senders are in
-`onyx/email/transport.py`. `backend/scripts/preview_emails.py` renders every lifecycle
+`onyx/email/transport.py`; each gets one `OutgoingEmail` with its Cc, archive
+Bcc and attached files already chosen, and SMTP fails a send only when the
+recipient's own address is refused. `backend/scripts/preview_emails.py` renders every lifecycle
 email to HTML files with no database.
 
 **Playground emails.** The texts are entries in
