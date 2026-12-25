@@ -182,6 +182,20 @@ def test_security_headers_on_the_not_modified_response(
     file_store.read_file.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    "if_none_match", [f"W/{CURRENT_ETAG}", f'"other", W/{CURRENT_ETAG}']
+)
+def test_weak_etag_of_a_compressed_response_is_revalidated(
+    monkeypatch: pytest.MonkeyPatch, if_none_match: str
+) -> None:
+    file_store = _setup(monkeypatch, "application/json")
+
+    response = _call(if_none_match=if_none_match)
+
+    assert response.status_code == 304
+    file_store.read_file.assert_not_called()
+
+
 def test_pre_policy_etag_is_not_revalidated(monkeypatch: pytest.MonkeyPatch) -> None:
     # A client holding a response cached before the fix must be sent a fresh one.
     _setup(monkeypatch, "text/html")

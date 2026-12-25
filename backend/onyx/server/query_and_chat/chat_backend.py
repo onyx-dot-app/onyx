@@ -210,6 +210,7 @@ from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.serving import (
     ATTACHMENT_SAFE_MIME_TYPES,
     RESPONSE_POLICY_VERSION,
+    client_has_etag,
     ensure_filename_extension,
     resolve_inline_disposition,
 )
@@ -1642,7 +1643,7 @@ def _chat_file_response(
         **security_headers,
     }
 
-    if request.headers.get("if-none-match") == etag:
+    if client_has_etag(request, etag):
         return Response(status_code=304, headers=cache_headers)
 
     def audit_download() -> None:

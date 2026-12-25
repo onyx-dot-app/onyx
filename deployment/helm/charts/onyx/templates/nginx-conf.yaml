@@ -193,6 +193,24 @@ data:
             proxy_send_timeout {{ .Values.nginx.timeouts.send }}s;
             proxy_read_timeout {{ .Values.nginx.timeouts.read }}s;
             proxy_pass http://api_server;
+
+            # Compress JSON only. A chat stream is already slower than the network,
+            # and the web app reads Content-Length, which gzip removes, to refuse
+            # a large CSV.
+            gzip on;
+            gzip_types application/json;
+            gzip_min_length 1024;
+            gzip_vary on;
+            # Also compress for a CDN or load balancer in front, which sends Via.
+            gzip_proxied any;
+
+            # These responses can hold a sign-in secret beside text that another
+            # party chose, so their size must not leak the secret (BREACH).
+            location ~ ^/api/(auth|oauth-provider)/ {
+                gzip off;
+                rewrite ^/api(/.*)$ $1 break;
+                proxy_pass http://api_server;
+            }
         }
 
         location / {
