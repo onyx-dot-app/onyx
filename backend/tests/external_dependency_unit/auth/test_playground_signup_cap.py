@@ -39,12 +39,12 @@ def day(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
 def refusal_emails(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     sent: list[str] = []
 
-    def record(user_email: str, _email: EmailDefinition) -> None:
+    def record(user_email: str, _email: EmailDefinition, _fields: object) -> None:
         sent.append(user_email)
 
     monkeypatch.setattr(signups, "PLAYGROUND_EMAILS_ON", True)
     monkeypatch.setattr(sending, "PLAYGROUND_EMAILS_ON", True)
-    monkeypatch.setattr(sending, "send_lifecycle_email", record)
+    monkeypatch.setattr(sending, "send_required_email", record)
     return sent
 
 

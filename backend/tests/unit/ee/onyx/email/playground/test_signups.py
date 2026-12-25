@@ -108,17 +108,17 @@ class TestTellRefusedSignups:
         """The addresses told, in order."""
         told: list[str] = []
 
-        def send(user_email: str, email: object) -> None:
+        def send(user_email: str, email: object, _fields: object) -> None:
             assert email is SIGNUPS_OPEN
             told.append(user_email)
 
-        monkeypatch.setattr(signups, "send_lifecycle_email", send)
+        monkeypatch.setattr(signups, "send_required_email", send)
         return told
 
     @pytest.fixture
     def failing(self, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
         send = MagicMock(side_effect=ConnectionError("smtp down"))
-        monkeypatch.setattr(signups, "send_lifecycle_email", send)
+        monkeypatch.setattr(signups, "send_required_email", send)
         return send
 
     @staticmethod
@@ -201,7 +201,7 @@ class TestTellRefusedSignups:
         self, cache: FakeCache, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
-            signups, "send_lifecycle_email", lambda *_: _admit_today(cache, CAP)
+            signups, "send_required_email", lambda *_: _admit_today(cache, CAP)
         )
         for user_email in ["a@acme.com", "b@acme.com"]:
             _refuse_on(cache, 1, user_email)
@@ -268,12 +268,12 @@ class TestTellRefusedSignups:
         monkeypatch.setattr(signups, "_MAX_FAILURES_IN_A_ROW", 1)
         attempts: list[str] = []
 
-        def send(user_email: str, _email: object) -> None:
+        def send(user_email: str, _email: object, _fields: object) -> None:
             attempts.append(user_email)
             if user_email == "broken@acme.com":
                 raise ConnectionError("rejected")
 
-        monkeypatch.setattr(signups, "send_lifecycle_email", send)
+        monkeypatch.setattr(signups, "send_required_email", send)
         _refuse_on(cache, 2, "broken@acme.com")
         _refuse_on(cache, 1, "fine@acme.com")
 

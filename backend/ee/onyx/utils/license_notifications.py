@@ -28,7 +28,7 @@ from onyx.db.models import User
 from onyx.db.notification import batch_create_notifications
 from onyx.db.users import get_active_admin_users
 from onyx.email.layout.branding import onyx_branding
-from onyx.email.transport import send_rendered_email
+from onyx.email.sender import send_required_email
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import MULTI_TENANT
 
@@ -43,14 +43,14 @@ def _send_email_for_stage(
             "Email not configured, skipping license expiry email to %s", user_email
         )
         return
-    # The email is about the Onyx license, so it carries the Onyx wordmark.
-    rendered = LICENSE_EXPIRY_EMAIL.render(
-        {"subject": subject, "heading": heading, "message": message},
-        onyx_branding(),
-        user_email,
-    )
     try:
-        send_rendered_email(user_email, rendered)
+        # The email is about the Onyx license, so it carries the Onyx wordmark.
+        send_required_email(
+            user_email,
+            LICENSE_EXPIRY_EMAIL,
+            {"subject": subject, "heading": heading, "message": message},
+            branding=onyx_branding(),
+        )
     except Exception:
         logger.exception("Failed to send license expiry email to %s", user_email)
 
