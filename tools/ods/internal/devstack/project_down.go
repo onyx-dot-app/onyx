@@ -27,6 +27,8 @@ type ProjectOptions struct {
 	// since the cutoff after the locks are held. Otherwise CleanupRow returns
 	// ErrNotIdle.
 	IdleCutoff time.Time
+	// IdleAgents is the idleAgents argument of LastActivity for that check.
+	IdleAgents time.Duration
 	Discover   DiscoverOptions
 }
 
@@ -173,7 +175,7 @@ func CleanupRow(ctx context.Context, registry *Registry, row StackRow, compose C
 			}
 			fresh := row
 			fresh.state = st
-			last, err := LastActivity(fresh, agents, time.Now())
+			last, err := LastActivity(fresh, agents, opts.IdleAgents, time.Now())
 			if err != nil {
 				return nil, err
 			}

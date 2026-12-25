@@ -83,7 +83,12 @@ func isAgentCommand(name string) bool {
 // as activity at now. Ignored files such as logs do not count, because a
 // running stack writes them while nobody works. It fails when Git cannot read
 // the checkout, because missed edits would make the stack look idle.
-func LastActivity(row StackRow, agentDirs []string, now time.Time) (time.Time, error) {
+//
+// With idleAgents set, the last agent turn recorded in the checkout is also
+// activity, and a running agent counts as activity at now only if that turn is
+// not older than idleAgents. An agent in a checkout with no recorded turn
+// always counts, because not every agent runs the hook that records turns.
+func LastActivity(row StackRow, agentDirs []string, idleAgents time.Duration, now time.Time) (time.Time, error) {
 	latest := row.Since
 	if row.state != nil && row.state.UpdatedAt.After(latest) {
 		latest = row.state.UpdatedAt
@@ -95,12 +100,16 @@ func LastActivity(row StackRow, agentDirs []string, now time.Time) (time.Time, e
 	if resolved, err := filepath.EvalSymlinks(row.Root); err == nil && resolved != row.Root {
 		roots = append(roots, resolved)
 	}
+	agentRuns := false
 	for _, dir := range agentDirs {
 		for _, root := range roots {
 			if dir == root || strings.HasPrefix(dir, root+string(filepath.Separator)) {
-				return now, nil
+				agentRuns = true
 			}
 		}
+	}
+	if agentRuns && idleAgents == 0 {
+		return now, nil
 	}
 	later := func(t time.Time) {
 		if t.After(latest) {
@@ -110,6 +119,13 @@ func LastActivity(row StackRow, agentDirs []string, now time.Time) (time.Time, e
 	gitDir, err := gitOutput(row.Root, "rev-parse", "--absolute-git-dir")
 	if err != nil {
 		return latest, fmt.Errorf("cannot read the Git directory of %s: %w", row.Root, err)
+	}
+	if idleAgents > 0 {
+		turn := lastAgentTurn(gitDir)
+		if agentRuns && (turn.IsZero() || !turn.Before(now.Add(-idleAgents))) {
+			return now, nil
+		}
+		later(turn)
 	}
 	for _, name := range []string{"HEAD", "index"} {
 		if info, err := os.Stat(filepath.Join(gitDir, name)); err == nil {
@@ -137,6 +153,24 @@ func LastActivity(row StackRow, agentDirs []string, now time.Time) (time.Time, e
 		}
 	}
 	return latest, nil
+}
+
+// lastAgentTurn returns the time of the last prompt or edit that
+// .agents/hooks/pre_commit_on_stop.py recorded for a checkout, or zero when it
+// recorded none. The hook also writes *.turn files, but it keeps those of every
+// worktree in the main checkout, so they do not show where the agent worked.
+func lastAgentTurn(gitDir string) time.Time {
+	var latest time.Time
+	entries, _ := os.ReadDir(filepath.Join(gitDir, "agent-turns"))
+	for _, entry := range entries {
+		if ext := filepath.Ext(entry.Name()); ext != ".json" && ext != ".edits" {
+			continue
+		}
+		if info, err := entry.Info(); err == nil && info.ModTime().After(latest) {
+			latest = info.ModTime()
+		}
+	}
+	return latest
 }
 
 // lastReflogEntry returns the time in the last entry of a reflog, or zero when

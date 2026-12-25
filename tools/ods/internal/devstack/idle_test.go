@@ -69,7 +69,7 @@ func writeFile(t *testing.T, path, body string) {
 
 func lastActivity(t *testing.T, row StackRow, agents []string, now time.Time) time.Time {
 	t.Helper()
-	got, err := LastActivity(row, agents, now)
+	got, err := LastActivity(row, agents, 0, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestLastActivityFailsWhenGitCannotReadTheCheckout(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, ".git", "index"), []byte("corrupt"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LastActivity(StackRow{Root: root, RootExists: true}, nil, time.Now()); err == nil {
+	if _, err := LastActivity(StackRow{Root: root, RootExists: true}, nil, 0, time.Now()); err == nil {
 		t.Fatal("an unreadable index counted as no activity")
 	}
 }
@@ -280,5 +280,50 @@ func TestLastActivityIsNowWhileAnAgentRunsInTheCheckout(t *testing.T) {
 	linked := StackRow{Root: link, RootExists: true, Since: row.Since}
 	if got := lastActivity(t, linked, []string{resolved}, now); !got.Equal(now) {
 		t.Fatalf("an agent in the resolved path of a symlinked checkout did not count: %s", got)
+	}
+}
+
+func TestIdleAgentsIgnoresAnAgentWithNoRecentTurn(t *testing.T) {
+	now := time.Now()
+	started := now.Add(-72 * time.Hour)
+	for name, tc := range map[string]struct {
+		files map[string]time.Duration
+		agent bool
+		want  time.Time
+	}{
+		"no recorded turn":               {agent: true, want: now},
+		"recent prompt":                  {files: map[string]time.Duration{"a.json": time.Hour}, agent: true, want: now},
+		"old prompt, recent edit":        {files: map[string]time.Duration{"a.json": 30 * time.Hour, "a.edits": time.Hour}, agent: true, want: now},
+		"old turn":                       {files: map[string]time.Duration{"a.json": 48 * time.Hour, "b.json": 30 * time.Hour}, agent: true, want: now.Add(-30 * time.Hour)},
+		"old turn before the start":      {files: map[string]time.Duration{"a.json": 96 * time.Hour}, agent: true, want: started},
+		"turn file of another worktree":  {files: map[string]time.Duration{"a.json": 48 * time.Hour, "b.turn": 0}, agent: true, want: now.Add(-48 * time.Hour)},
+		"recent turn, agent has stopped": {files: map[string]time.Duration{"a.json": time.Hour}, want: now.Add(-time.Hour)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := gitRepo(t)
+			age(t, root, now.Add(-96*time.Hour))
+			for file, ago := range tc.files {
+				path := filepath.Join(root, ".git", "agent-turns", file)
+				writeFile(t, path, "{}")
+				if err := os.Chtimes(path, now.Add(-ago), now.Add(-ago)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			row := StackRow{Root: root, RootExists: true, Since: started}
+			var agents []string
+			if tc.agent {
+				agents = []string{root}
+				if got := lastActivity(t, row, agents, now); !got.Equal(now) {
+					t.Fatalf("without --idle-agents: activity %s, want now", got)
+				}
+			}
+			got, err := LastActivity(row, agents, 24*time.Hour, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !got.Equal(tc.want) {
+				t.Fatalf("activity %s, want %s", got, tc.want)
+			}
+		})
 	}
 }
