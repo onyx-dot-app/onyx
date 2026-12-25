@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import re
 from collections.abc import Collection, Iterator
 from pathlib import Path
 from typing import NamedTuple
@@ -73,7 +74,9 @@ _CLIENT_MODULES = frozenset({"redis_pool", "tenant_redis_client", "lock_context"
 _LUA_METHODS = frozenset({"register_script", "script_load", "evalsha"})
 _LUA_EVAL_MIN_ARGS = 2
 _LUA_EVAL_KEYWORDS = frozenset({"keys", "args", "numkeys"})
-_SOURCE_TOKENS = ("redis", "Redis", "eval", "script")
+_SOURCE_TOKENS = re.compile(
+    r"redis|Redis|\beval\b|" + "|".join(sorted(_LUA_METHODS)),
+)
 
 _BASELINE_HEADER = """\
 # Direct uses of Redis in application code, as `<count> <path>` lines.
@@ -211,7 +214,7 @@ def scan_tree(repo_root: Path) -> Scan:
                 continue
             source = path.read_text()
             # Every direct use contains one of these, so skip the parse without them.
-            if not any(token in source for token in _SOURCE_TOKENS):
+            if not _SOURCE_TOKENS.search(source):
                 continue
             try:
                 uses = find_direct_redis_uses(source)
