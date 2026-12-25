@@ -803,6 +803,21 @@
         "period": {
           "allTime": {
             "label": "Todo o período"
+          },
+          "custom": {
+            "label": "Período personalizado…"
+          },
+          "last30Days": {
+            "label": "Últimos 30 dias"
+          },
+          "last3Months": {
+            "label": "Últimos 3 meses"
+          },
+          "last7Days": {
+            "label": "Últimos 7 dias"
+          },
+          "today": {
+            "label": "Hoje"
           }
         },
         "row": {
@@ -833,27 +848,20 @@
         "search": {
           "item": "relatórios"
         },
-        "generateModal": {
-          "description": "O relatório é gerado em segundo plano. Uma notificação avisa quando ele estiver pronto.",
-          "name": {
-            "title": "Nome",
-            "placeholder": "Dê um nome ao relatório",
-            "default": "Relatório de uso {period}"
-          },
-          "period": {
-            "title": "Período"
-          },
-          "submit": {
-            "label": "Gerar",
-            "pendingLabel": "Iniciando…"
-          }
-        },
         "delete": {
           "confirm": {
             "title": "Excluir relatório",
             "description": "{name} e o arquivo ZIP são excluídos. Não é possível desfazer.",
             "submit": "Excluir",
             "submitting": "Excluindo…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "Escolha o fim do período"
+          },
+          "pickStart": {
+            "label": "Escolha o início do período"
           }
         }
       },
@@ -15501,8 +15509,7 @@
       "oneDay": "1D",
       "oneMonth": "1M",
       "sevenDays": "7D",
-      "threeMonths": "3M",
-      "allTime": "Todo o período"
+      "threeMonths": "3M"
     },
     "divider": {
       "viewAll": "Ver tudo"

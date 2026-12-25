@@ -107,7 +107,6 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
   disabled: disabledProp,
   tooltip,
   loading = false,
-  allTime = false,
 }: {
   value: DateRange;
   onValueChange: (value: DateRange) => void;
@@ -121,11 +120,6 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
    * spinner shows at the group's end; the presets stay fully usable.
    */
   loading?: boolean;
-  /**
-   * Adds an "All Time" choice at the end. It sets the value to `undefined`,
-   * and an `undefined` value shows it as selected.
-   */
-  allTime?: boolean;
 }) {
   // A date range filters what is shown, so a read-only page keeps it.
   const disabled = useInputDisabled(disabledProp, true);
@@ -138,8 +132,7 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
   const activePreset = PRESETS.find((preset) =>
     rangesMatch(value, rangeForPreset(preset))
   );
-  const allTimeActive = allTime && !value;
-  const customActive = !activePreset && !allTimeActive;
+  const customActive = !activePreset;
   const hasCustomRange = customActive && !!value;
   const customLabel =
     customActive && value
@@ -275,22 +268,6 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
             </div>
           </Popover.Content>
         </Popover>
-        {allTime && (
-          <InputChoiceButton
-            size={size}
-            selected={!isOpen && allTimeActive}
-            disabled={disabled}
-            onClick={() => {
-              setDraftRange(undefined);
-              setPendingStart(undefined);
-              setHoveredEnd(undefined);
-              setIsOpen(false);
-              onValueChange(undefined);
-            }}
-          >
-            {strings.dateRangeAllTime}
-          </InputChoiceButton>
-        )}
         {/* At the group's end; the presets stay usable. */}
         {loading && <InputLoader />}
       </InputChoiceStrip>

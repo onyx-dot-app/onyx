@@ -803,6 +803,21 @@
         "period": {
           "allTime": {
             "label": "Gesamter Zeitraum"
+          },
+          "custom": {
+            "label": "Benutzerdefinierter Zeitraum…"
+          },
+          "last30Days": {
+            "label": "Letzte 30 Tage"
+          },
+          "last3Months": {
+            "label": "Letzte 3 Monate"
+          },
+          "last7Days": {
+            "label": "Letzte 7 Tage"
+          },
+          "today": {
+            "label": "Heute"
           }
         },
         "row": {
@@ -833,27 +848,20 @@
         "search": {
           "item": "Berichte"
         },
-        "generateModal": {
-          "description": "Der Bericht wird im Hintergrund erstellt. Eine Benachrichtigung meldet, wenn er bereit ist.",
-          "name": {
-            "title": "Name",
-            "placeholder": "Bericht benennen",
-            "default": "Nutzungsbericht {period}"
-          },
-          "period": {
-            "title": "Zeitraum"
-          },
-          "submit": {
-            "label": "Erstellen",
-            "pendingLabel": "Wird gestartet…"
-          }
-        },
         "delete": {
           "confirm": {
             "title": "Bericht löschen",
             "description": "{name} und die zugehörige ZIP-Datei werden gelöscht. Dies kann nicht rückgängig gemacht werden.",
             "submit": "Löschen",
             "submitting": "Wird gelöscht…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "Wählen Sie das Ende des Zeitraums"
+          },
+          "pickStart": {
+            "label": "Wählen Sie den Beginn des Zeitraums"
           }
         }
       },
@@ -15501,8 +15509,7 @@
       "oneDay": "1T",
       "oneMonth": "1M",
       "sevenDays": "7T",
-      "threeMonths": "3M",
-      "allTime": "Gesamter Zeitraum"
+      "threeMonths": "3M"
     },
     "divider": {
       "viewAll": "Alle anzeigen"

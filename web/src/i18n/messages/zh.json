@@ -803,6 +803,21 @@
         "period": {
           "allTime": {
             "label": "全部时间"
+          },
+          "custom": {
+            "label": "自定义时间段…"
+          },
+          "last30Days": {
+            "label": "最近 30 天"
+          },
+          "last3Months": {
+            "label": "最近 3 个月"
+          },
+          "last7Days": {
+            "label": "最近 7 天"
+          },
+          "today": {
+            "label": "今天"
           }
         },
         "row": {
@@ -833,27 +848,20 @@
         "search": {
           "item": "报告"
         },
-        "generateModal": {
-          "description": "报告在后台生成。准备就绪后会通知你。",
-          "name": {
-            "title": "名称",
-            "placeholder": "为报告命名",
-            "default": "使用报告 {period}"
-          },
-          "period": {
-            "title": "时间段"
-          },
-          "submit": {
-            "label": "生成",
-            "pendingLabel": "正在开始…"
-          }
-        },
         "delete": {
           "confirm": {
             "title": "删除报告",
             "description": "将删除 {name} 及其 ZIP 文件。此操作无法撤销。",
             "submit": "删除",
             "submitting": "正在删除…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "选择时间段的结束日期"
+          },
+          "pickStart": {
+            "label": "选择时间段的开始日期"
           }
         }
       },
@@ -15501,8 +15509,7 @@
       "oneDay": "1天",
       "oneMonth": "1个月",
       "sevenDays": "7天",
-      "threeMonths": "3个月",
-      "allTime": "全部时间"
+      "threeMonths": "3个月"
     },
     "divider": {
       "viewAll": "查看全部"

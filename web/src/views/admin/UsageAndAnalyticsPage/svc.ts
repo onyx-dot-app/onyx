@@ -52,7 +52,6 @@ export async function deleteUsageReport(reportName: string): Promise<void> {
 /** Starts a report build and returns the id used to recognise it in the list. */
 export async function generateUsageReport(
   period: ReportPeriod,
-  displayName: string,
   signal: AbortSignal
 ): Promise<string> {
   const reportId = crypto.randomUUID();
@@ -60,7 +59,6 @@ export async function generateUsageReport(
     period_from: period.range ? period.range.from.toISOString() : null,
     period_to: period.range ? period.range.to.toISOString() : null,
     report_id: reportId,
-    display_name: displayName,
   };
   const res = await fetch(USAGE_REPORT_URL, {
     method: "POST",
