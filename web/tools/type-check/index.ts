@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { relative, resolve, sep } from "node:path";
@@ -16,11 +17,14 @@ import type { Node } from "typescript/unstable/ast";
 import { API, DiagnosticCategory, TypeFlags } from "typescript/unstable/async";
 import type { Checker, Diagnostic, Program } from "typescript/unstable/async";
 
-// Type-checks web/ with TypeScript 7 and, from the same program, measures type
-// coverage: the share of identifiers whose type is not `any`, with each type
-// cast and non-null assertion counted as one more uncovered item.
-// `ods type-coverage typescript` groups the per-file counts into directories
-// and gates them against .type-coverage-baseline.yaml.
+// Type-checks web/ with TypeScript 7. The plain check is incremental: it checks
+// only the files that a change reaches since the last run in this checkout.
+//
+// With `--coverage` or `--output`, it checks the full program and, from the same
+// program, measures type coverage: the share of identifiers whose type is not
+// `any`, with each type cast and non-null assertion counted as one more
+// uncovered item. `ods type-coverage typescript` groups the per-file counts into
+// directories and gates them against .type-coverage-baseline.yaml.
 
 interface FileCount {
   file: string;
@@ -29,8 +33,27 @@ interface FileCount {
 }
 
 const { values } = parseArgs({
-  options: { output: { type: "string" } },
+  options: { coverage: { type: "boolean" }, output: { type: "string" } },
 });
+
+if (!values.coverage && values.output === undefined) {
+  const { status, error } = spawnSync(
+    process.execPath,
+    [
+      "node_modules/typescript/bin/tsc",
+      "--noEmit",
+      "--incremental",
+      "--tsBuildInfoFile",
+      "node_modules/.cache/types-check.tsbuildinfo",
+      "--project",
+      "tsconfig.types.json",
+    ],
+    { stdio: "inherit" }
+  );
+  if (error !== undefined) throw error;
+  if (status === 0) console.log("No type errors.");
+  process.exit(status ?? 1);
+}
 
 const root = process.cwd();
 const configFile = resolve(root, "tsconfig.types.json");
