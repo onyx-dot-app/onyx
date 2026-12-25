@@ -22,7 +22,6 @@ import {
   SvgOnyxOctagon,
   SvgPaintBrush,
   SvgProgressBars,
-  SvgPieChart,
   SvgPlug,
   SvgSearchMenu,
   SvgServer,
@@ -410,7 +409,7 @@ export const ADMIN_ROUTES = {
 
   USAGE: {
     path: "/admin/usage-and-analytics",
-    icon: SvgPieChart,
+    icon: SvgActivity,
     title: "Usage & Analytics",
     sidebarLabel: "Usage & Analytics",
     requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
