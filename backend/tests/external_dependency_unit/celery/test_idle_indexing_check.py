@@ -3,6 +3,7 @@ with the pairs that are not due, and it still starts each pair that is."""
 
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
+from typing import Any
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -13,12 +14,17 @@ from sqlalchemy.orm import Session
 
 from onyx.background.celery.tasks.docprocessing import tasks
 from onyx.configs.constants import OnyxRedisLocks
-from onyx.db.enums import ConnectorCredentialPairStatus, IndexingMode, IndexingStatus
+from onyx.db.enums import (
+    ConnectorCredentialPairStatus,
+    IndexingMode,
+    IndexingStatus,
+    SwitchoverType,
+)
 from onyx.db.index_attempt import (
     get_recent_attempts_by_cc_pair,
     get_recent_attempts_for_cc_pair,
 )
-from onyx.db.models import ConnectorCredentialPair, IndexAttempt
+from onyx.db.models import ConnectorCredentialPair, IndexAttempt, SearchSettings
 from onyx.db.search_settings import get_current_search_settings
 from shared_configs.contextvars import get_current_tenant_id
 from tests.external_dependency_unit.indexing_helpers import (
@@ -131,6 +137,40 @@ def test_starts_due_pairs_and_leaves_the_others(
     ).all()
     assert sorted(started) == sorted([refresh_due.id, triggered.id, requested.id])
     assert idle.id not in started
+
+
+def test_primary_starts_when_the_secondary_check_fails(
+    db_session: Session,
+    cc_pairs: list[ConnectorCredentialPair],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    due = cc_pairs[0]
+    due.indexing_trigger = IndexingMode.UPDATE
+    db_session.commit()
+    secondary = MagicMock(switchover_type=SwitchoverType.REINDEX)
+    monkeypatch.setattr(
+        tasks, "get_secondary_search_settings", lambda _db_session: secondary
+    )
+    without_idle = tasks._without_idle_cc_pairs
+
+    def fail_for_secondary(
+        session: Session, settings: SearchSettings, *args: Any, **kwargs: Any
+    ) -> list[int]:
+        if settings is secondary:
+            raise RuntimeError("the secondary check failed")
+        return without_idle(session, settings, *args, **kwargs)
+
+    monkeypatch.setattr(tasks, "_without_idle_cc_pairs", fail_for_secondary)
+
+    _run_check(monkeypatch, cc_pairs)
+
+    started = db_session.scalars(
+        select(IndexAttempt.connector_credential_pair_id).where(
+            IndexAttempt.connector_credential_pair_id == due.id,
+            IndexAttempt.status == IndexingStatus.NOT_STARTED,
+        )
+    ).all()
+    assert started == [due.id]
 
 
 def test_flags_only_the_pair_with_a_failed_streak(

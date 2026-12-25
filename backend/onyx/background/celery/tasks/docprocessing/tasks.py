@@ -1473,6 +1473,7 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
 
                 secondary_cc_pair_ids = standard_cc_pair_ids
 
+        lock_beat.reacquire()
         with get_session_with_current_tenant() as db_session:
             failing_cc_pair_ids = _cc_pair_ids_entering_error_state(
                 db_session, current_search_settings.id, primary_cc_pair_ids
@@ -1557,23 +1558,13 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
 
             heal_resolved_repeated_error_states(db_session, tenant_id)
 
+        lock_beat.reacquire()
         with get_session_with_current_tenant() as db_session:
             primary_due_ids = _without_idle_cc_pairs(
                 db_session,
                 current_search_settings,
                 primary_cc_pair_ids,
                 secondary_index_building=secondary_search_settings is not None,
-            )
-            secondary_due_ids = (
-                _without_idle_cc_pairs(
-                    db_session,
-                    secondary_search_settings,
-                    secondary_cc_pair_ids,
-                    secondary_index_building=True,
-                )
-                if secondary_search_settings
-                and secondary_search_settings.switchover_type != SwitchoverType.INSTANT
-                else []
             )
 
         with get_session_with_current_tenant() as db_session:
@@ -1593,12 +1584,22 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
             )
             tasks_created += primary_result.created
 
-            # Secondary indexing (only if secondary search settings exist and switchover_type is not INSTANT)
-            if (
-                secondary_search_settings
-                and secondary_search_settings.switchover_type != SwitchoverType.INSTANT
-                and secondary_cc_pair_ids
-            ):
+        # Secondary indexing (only if secondary search settings exist and switchover_type is not INSTANT)
+        if (
+            secondary_search_settings
+            and secondary_search_settings.switchover_type != SwitchoverType.INSTANT
+            and secondary_cc_pair_ids
+        ):
+            # After the primary kickoff, so a failure here cannot hold it back.
+            lock_beat.reacquire()
+            with get_session_with_current_tenant() as db_session:
+                secondary_due_ids = _without_idle_cc_pairs(
+                    db_session,
+                    secondary_search_settings,
+                    secondary_cc_pair_ids,
+                    secondary_index_building=True,
+                )
+            with get_session_with_current_tenant() as db_session:
                 secondary_result = _kickoff_indexing_tasks(
                     celery_app=self.app,
                     db_session=db_session,
@@ -1609,17 +1610,17 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
                     lock_beat=lock_beat,
                     tenant_id=tenant_id,
                 )
-                secondary_result.skipped_not_indexable += len(
-                    secondary_cc_pair_ids
-                ) - len(secondary_due_ids)
-                tasks_created += secondary_result.created
-            elif (
-                secondary_search_settings
-                and secondary_search_settings.switchover_type == SwitchoverType.INSTANT
-            ):
-                task_logger.info(
-                    f"Skipping secondary indexing: switchover_type=INSTANT for search_settings={secondary_search_settings.id}"
-                )
+            secondary_result.skipped_not_indexable += len(secondary_cc_pair_ids) - len(
+                secondary_due_ids
+            )
+            tasks_created += secondary_result.created
+        elif (
+            secondary_search_settings
+            and secondary_search_settings.switchover_type == SwitchoverType.INSTANT
+        ):
+            task_logger.info(
+                f"Skipping secondary indexing: switchover_type=INSTANT for search_settings={secondary_search_settings.id}"
+            )
 
         # Tenant-work-gating hook: refresh membership only when indexing
         # actually dispatched at least one docfetching task. `_kickoff_indexing_tasks`
