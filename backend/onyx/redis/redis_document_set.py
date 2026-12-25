@@ -72,6 +72,7 @@ class RedisDocumentSet(RedisObjectHelper):
             # set would be marked synced with these documents not synced. The
             # fence allows one task per document at a time.
             expires=None,
+            mark_modified=True,
         )
         return num_docs
 

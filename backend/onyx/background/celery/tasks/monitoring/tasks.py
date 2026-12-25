@@ -230,9 +230,6 @@ def monitor_celery_queues_helper(
         OnyxCeleryQueues.USER_FILE_PORT, r_celery
     )
     n_sync = celery_get_queue_length(OnyxCeleryQueues.VESPA_METADATA_SYNC, r_celery)
-    n_batch_sync = celery_get_queue_length(
-        OnyxCeleryQueues.DOCUMENT_METADATA_SYNC, r_celery
-    )
     n_deletion = celery_get_queue_length(OnyxCeleryQueues.CONNECTOR_DELETION, r_celery)
     n_pruning = celery_get_queue_length(OnyxCeleryQueues.CONNECTOR_PRUNING, r_celery)
     n_permissions_sync = celery_get_queue_length(
@@ -293,7 +290,6 @@ def monitor_celery_queues_helper(
         f"user_file_delete={n_user_file_delete} "
         f"user_file_port={n_user_file_port} "
         f"sync={n_sync} "
-        f"batch_sync={n_batch_sync} "
         f"deletion={n_deletion} "
         f"pruning={n_pruning} "
         f"permissions_sync={n_permissions_sync} "

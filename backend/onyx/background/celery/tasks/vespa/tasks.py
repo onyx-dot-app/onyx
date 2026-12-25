@@ -28,7 +28,7 @@ from onyx.configs.constants import (
 from onyx.db.document import (
     filter_document_ids_with_indexable_cc_pair,
     get_documents_by_ids,
-    mark_documents_as_modified__no_commit,
+    get_metadata_entry_counts,
     mark_documents_as_synced__no_commit,
 )
 from onyx.db.document_set import (
@@ -72,6 +72,11 @@ logger = setup_logger()
 
 METADATA_SYNC_MAX_RETRIES = 3
 METADATA_SYNC_MAX_FAILURES_IN_ROW = 3
+
+# Every light worker thread can hold this much at one time.
+METADATA_SYNC_MAX_BYTES = 32 * 1024 * 1024
+# Estimated peak for each chunk update or ACL entry of a document.
+_METADATA_ENTRY_BYTES = 600
 
 
 # celery auto associates tasks created inside another task,
@@ -457,7 +462,34 @@ def monitor_document_set_taskset(
     rds.reset()
 
 
+def _split_by_memory(document_ids: list[str]) -> list[list[str]]:
+    """Parts whose estimated memory stays under the limit. A document over the
+    limit gets its own part. Leaves out documents that do not exist."""
+    with get_session_with_current_tenant() as db_session:
+        entry_counts = get_metadata_entry_counts(db_session, document_ids)
+    parts: list[list[str]] = []
+    part_bytes = 0
+    for document_id, count in entry_counts.items():
+        document_bytes = count * _METADATA_ENTRY_BYTES
+        if not parts or part_bytes + document_bytes > METADATA_SYNC_MAX_BYTES:
+            parts.append([])
+            part_bytes = 0
+        parts[-1].append(document_id)
+        part_bytes += document_bytes
+    return parts
+
+
 def _sync_documents_metadata(document_ids: list[str]) -> list[str]:
+    """Syncs the documents in parts of bounded memory. Returns the documents
+    whose index write failed."""
+    return [
+        failed_id
+        for part in _split_by_memory(document_ids)
+        for failed_id in _sync_part(part)
+    ]
+
+
+def _sync_part(document_ids: list[str]) -> list[str]:
     """Writes the current metadata of the documents to the index and marks the
     written ones synced. Returns the documents whose index write failed."""
     # Phase 1: read DB state, then release the connection — holding a pg
@@ -546,9 +578,9 @@ def _sync_documents_one_by_one(document_ids: list[str]) -> list[str]:
 
 
 def _run_metadata_sync(task: Task, document_ids: list[str], tenant_id: str) -> bool:
-    """Syncs the documents and retries the ones that fail. After the last retry,
-    they are marked modified, so the check for stale documents sends them again:
-    a document set or group sync does not come back to them."""
+    """Syncs the documents and retries the ones that fail. They keep a
+    last_modified after their last_synced, so the check for stale documents
+    sends them again after the last retry."""
     start = time.monotonic()
     is_last_try = (
         task.max_retries is not None and task.request.retries >= task.max_retries
@@ -567,9 +599,10 @@ def _run_metadata_sync(task: Task, document_ids: list[str], tenant_id: str) -> b
             # An error that names no document can come from one bad document.
             if not isinstance(e, DocumentUpdateFailedError) and len(document_ids) > 1:
                 failed_ids = _sync_documents_one_by_one(document_ids)
-            with get_session_with_current_tenant() as db_session:
-                mark_documents_as_modified__no_commit(failed_ids, db_session)
-                db_session.commit()
+                task_logger.error(
+                    f"Metadata sync gave up: failed={len(failed_ids)} "
+                    f"docs={len(document_ids)}"
+                )
             raise
 
         # Exponential backoff from 2^4 to 2^6 ... i.e. 16, 32, 64
@@ -590,23 +623,23 @@ def _run_metadata_sync(task: Task, document_ids: list[str], tenant_id: str) -> b
 
 
 @shared_task(  # ty: ignore[invalid-argument-type]
-    name=OnyxCeleryTask.DOCUMENT_BATCH_METADATA_SYNC_TASK,
-    bind=True,
-    max_retries=METADATA_SYNC_MAX_RETRIES,
-)
-def document_batch_metadata_sync_task(
-    self: Task, *, document_ids: list[str], tenant_id: str
-) -> bool:
-    return _run_metadata_sync(self, document_ids, tenant_id)
-
-
-@shared_task(  # ty: ignore[invalid-argument-type]
     name=OnyxCeleryTask.DOCUMENT_INDEX_METADATA_SYNC_TASK,
     bind=True,
     max_retries=METADATA_SYNC_MAX_RETRIES,
 )
 def document_index_metadata_sync_task(
-    self: Task, document_id: str, *, tenant_id: str
+    self: Task,
+    document_id: str | None = None,
+    *,
+    document_ids: list[str] | None = None,
+    tenant_id: str,
 ) -> bool:
-    """Runs messages that the previous release queued, one for each document."""
-    return _run_metadata_sync(self, [document_id], tenant_id)
+    """``document_id``: only in messages that the previous release queued.
+
+    A worker of the previous release fails on ``document_ids``, which drains the
+    taskset. It would drop a task name that it does not know, and the fence would
+    stay."""
+    batch = document_ids or ([document_id] if document_id else [])
+    if not batch:
+        raise ValueError("A metadata sync task needs documents")
+    return _run_metadata_sync(self, batch, tenant_id)

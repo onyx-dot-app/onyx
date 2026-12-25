@@ -12,6 +12,8 @@ from onyx.configs.constants import (
     OnyxCeleryQueues,
     OnyxCeleryTask,
 )
+from onyx.db.document import mark_document_ids_for_sync__no_commit
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.redis.tenant_redis_client import TenantRedisClient
 from onyx.utils.batching import batch_generator
 
@@ -28,9 +30,14 @@ def send_metadata_sync_tasks(
     taskset_ttl: int,
     priority: OnyxCeleryPriority,
     expires: int | None,
+    mark_modified: bool,
 ) -> int:
     """Queues the metadata sync of the documents, one task for each batch, and
-    tracks the tasks in the taskset. Returns the number of documents queued."""
+    tracks the tasks in the taskset. Returns the number of documents queued.
+
+    ``mark_modified``: for documents that are not stale yet. A taskset also drains
+    when a task fails, so the row must say that the document still needs a sync.
+    The check for stale documents then recovers what a task does not finish."""
     last_lock_time = time.monotonic()
     num_docs = 0
 
@@ -39,6 +46,12 @@ def send_metadata_sync_tasks(
         if current_time - last_lock_time >= CELERY_DOCUMENT_SYNC_BEAT_LOCK_TIMEOUT / 4:
             lock.reacquire()
             last_lock_time = current_time
+
+        if mark_modified:
+            # Its own session: a commit would close the cursor that streams the ids.
+            with get_session_with_current_tenant() as db_session:
+                mark_document_ids_for_sync__no_commit(db_session, batch)
+                db_session.commit()
 
         # The prefix of the task id names the taskset that the finished task
         # leaves, e.g. "documentset_1_6dd32ded3-00aa-4884-8b21-42f8332e7fac".
@@ -49,9 +62,9 @@ def send_metadata_sync_tasks(
         redis_client.expire(taskset_key, taskset_ttl)
 
         celery_app.send_task(
-            OnyxCeleryTask.DOCUMENT_BATCH_METADATA_SYNC_TASK,
+            OnyxCeleryTask.DOCUMENT_INDEX_METADATA_SYNC_TASK,
             kwargs={"document_ids": batch, "tenant_id": tenant_id},
-            queue=OnyxCeleryQueues.DOCUMENT_METADATA_SYNC,
+            queue=OnyxCeleryQueues.VESPA_METADATA_SYNC,
             task_id=custom_task_id,
             priority=priority,
             expires=expires,

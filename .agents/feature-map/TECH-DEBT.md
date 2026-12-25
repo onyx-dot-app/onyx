@@ -29,17 +29,15 @@ link here from **Known issues** and do not restate the entry.
   `api_app_id`, and make `_shapes` read `api_app.api_type`.
 - **Owner:** rohoswagger. **Added:** 2026-11-24.
 
-## Per-document metadata sync task and its queue
+## Single-document form of the metadata sync task
 
-- **What:** The light worker still registers
-  `document_index_metadata_sync_task` and reads the `vespa_metadata_sync` queue.
-  No code sends to them.
+- **What:** `document_index_metadata_sync_task` still accepts `document_id`. No
+  code sends it.
 - **Why:** An upgrade can leave messages that the previous release queued, one
   for each document.
-- **Where:** `backend/onyx/background/celery/tasks/vespa/tasks.py:document_index_metadata_sync_task`,
-  `VESPA_METADATA_SYNC` in `backend/onyx/configs/constants.py:OnyxCeleryQueues`.
-- **Ends when:** One release after the batch task ships. Then delete the task,
-  its name, the queue and the queue in the Helm light worker.
+- **Where:** `backend/onyx/background/celery/tasks/vespa/tasks.py:document_index_metadata_sync_task`.
+- **Ends when:** One release after the batches ship. Then make `document_ids`
+  required and drop `document_id`.
 - **Owner:** rohoswagger. **Added:** 2026-12-25.
 
 ## App type null in task views

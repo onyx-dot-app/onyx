@@ -55,7 +55,6 @@ _QUEUE_LABEL_MAP: dict[str, str] = {
     OnyxCeleryQueues.DOCCONVERSION: "docconversion",
     OnyxCeleryQueues.CONNECTOR_DOC_FETCHING: "docfetching",
     OnyxCeleryQueues.VESPA_METADATA_SYNC: "vespa_metadata_sync",
-    OnyxCeleryQueues.DOCUMENT_METADATA_SYNC: "document_metadata_sync",
     OnyxCeleryQueues.CONNECTOR_DELETION: "connector_deletion",
     OnyxCeleryQueues.CONNECTOR_PRUNING: "connector_pruning",
     OnyxCeleryQueues.CONNECTOR_DOC_PERMISSIONS_SYNC: "permissions_sync",

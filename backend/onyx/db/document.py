@@ -1873,6 +1873,43 @@ def mark_document_as_modified(
     db_session.commit()
 
 
+def _lock_documents(db_session: Session, document_ids: Collection[str]) -> None:
+    """In id order, so two batches that share documents cannot deadlock."""
+    db_session.execute(
+        select(DbDocument.id)
+        .where(DbDocument.id.in_(document_ids))
+        .order_by(DbDocument.id)
+        .with_for_update()
+    )
+
+
+def mark_document_ids_for_sync__no_commit(
+    db_session: Session, document_ids: Collection[str]
+) -> None:
+    """mark_documents_for_sync__no_commit for one batch of ids."""
+    _lock_documents(db_session, document_ids)
+    db_session.execute(
+        update(DbDocument)
+        .where(DbDocument.id.in_(document_ids))
+        .values(last_modified=later_last_modified())
+        .execution_options(synchronize_session=False)
+    )
+
+
+def get_metadata_entry_counts(
+    db_session: Session, document_ids: Collection[str]
+) -> dict[str, int]:
+    """How many chunks, external emails and external groups each document has.
+    The memory of its metadata sync grows with them."""
+    counts = (
+        func.coalesce(DbDocument.chunk_count, 0)
+        + func.coalesce(func.cardinality(DbDocument.external_user_emails), 0)
+        + func.coalesce(func.cardinality(DbDocument.external_user_group_ids), 0)
+    )
+    stmt = select(DbDocument.id, counts).where(DbDocument.id.in_(document_ids))
+    return dict(db_session.execute(stmt).tuples().all())
+
+
 def mark_documents_as_synced__no_commit(
     db_session: Session,
     synced_as_of: Mapping[str, datetime],
@@ -1887,13 +1924,7 @@ def mark_documents_as_synced__no_commit(
     FUTURE write until a sync reaches FUTURE."""
     if not synced_as_of:
         return
-    # In id order, so two batches that share documents cannot deadlock.
-    db_session.execute(
-        select(DbDocument.id)
-        .where(DbDocument.id.in_(synced_as_of))
-        .order_by(DbDocument.id)
-        .with_for_update()
-    )
+    _lock_documents(db_session, synced_as_of)
     synced = values(
         column("id", String),
         column("synced_as_of", DateTime(timezone=True)),

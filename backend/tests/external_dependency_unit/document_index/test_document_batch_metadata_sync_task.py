@@ -122,7 +122,7 @@ def _sync(index: OpenSearchDocumentIndex, document_ids: list[str]) -> EagerResul
     with patch.object(
         sync_tasks, "get_default_document_index", return_value=document_index
     ):
-        return sync_tasks.document_batch_metadata_sync_task.apply(
+        return sync_tasks.document_index_metadata_sync_task.apply(
             kwargs={"document_ids": document_ids, "tenant_id": TENANT_ID}
         )
 
@@ -213,13 +213,6 @@ def test_only_the_failed_document_is_retried_and_stays_stale(
     error: dict[str, Any],
 ) -> None:
     bad_id, *good_ids = doc_ids
-    # A group sync covers documents that are not stale.
-    db_session.execute(
-        update(DbDocument)
-        .where(DbDocument.id == bad_id)
-        .values(last_synced=DbDocument.last_modified)
-    )
-    db_session.commit()
     attempts: list[set[str]] = []
 
     with _fail_chunks_of(bad_id, error, attempts):
@@ -235,9 +228,7 @@ def test_only_the_failed_document_is_retried_and_stays_stale(
     for doc_id in good_ids:
         assert _boosts(test_index_name, doc_id) == [5] * CHUNKS_PER_DOC
         assert rows[doc_id].last_synced == rows[doc_id].last_modified
-    bad = rows[bad_id]
-    assert bad.last_modified and bad.last_synced
-    assert bad.last_modified > bad.last_synced
+    assert rows[bad_id].last_synced is None
 
 
 def test_one_document_that_raises_does_not_block_the_batch(
@@ -331,7 +322,7 @@ def test_documents_missing_from_the_future_index_are_deferred(
     with patch.object(
         sync_tasks, "get_default_document_index", return_value=document_index
     ):
-        result = sync_tasks.document_batch_metadata_sync_task.apply(
+        result = sync_tasks.document_index_metadata_sync_task.apply(
             kwargs={"document_ids": doc_ids, "tenant_id": TENANT_ID}
         )
 
@@ -341,37 +332,107 @@ def test_documents_missing_from_the_future_index_are_deferred(
         assert row.secondary_only_sync_pending is (doc_id == missing_id)
 
 
-def test_a_document_set_is_queued_in_batches(
-    db_session: Session,
-    tenant_context: None,  # noqa: ARG001
+def test_a_document_set_marks_its_documents_and_queues_batches(
+    db_session: Session, doc_ids: list[str]
 ) -> None:
+    """The documents are stale before their task exists: the set is marked synced
+    even when a task fails."""
+    db_session.execute(
+        update(DbDocument)
+        .where(DbDocument.id.in_(doc_ids))
+        .values(last_synced=DbDocument.last_modified)
+    )
+    db_session.commit()
+    stale_when_sent: list[bool] = []
+
+    def _send_task(*_: Any, **options: Any) -> None:
+        with get_session_with_current_tenant() as other_session:
+            rows = _rows(other_session, options["kwargs"]["document_ids"]).values()
+            stale_when_sent.extend(
+                bool(
+                    row.last_modified
+                    and row.last_synced
+                    and row.last_modified > row.last_synced
+                )
+                for row in rows
+            )
+
     celery_app = MagicMock()
+    celery_app.send_task.side_effect = _send_task
     redis_client = get_redis_client(tenant_id=TENANT_ID)
     # No document set has this id.
     document_set = RedisDocumentSet(TENANT_ID, 2_000_000_000)
-    ids = [f"doc-{i}" for i in range(5)]
     try:
         with (
-            patch.object(redis_document_set, "stream_document_ids", return_value=ids),
-            patch.object(redis_metadata_sync, "DOCUMENT_METADATA_SYNC_BATCH_SIZE", 2),
+            patch.object(
+                redis_document_set, "stream_document_ids", return_value=doc_ids
+            ),
+            patch.object(redis_metadata_sync, "DOCUMENT_METADATA_SYNC_BATCH_SIZE", 3),
         ):
             num_docs = document_set.generate_tasks(
                 0, celery_app, db_session, redis_client, MagicMock(), TENANT_ID
             )
         calls = celery_app.send_task.call_args_list
-        assert num_docs == len(ids)
+        assert num_docs == len(doc_ids)
         assert [call.kwargs["kwargs"]["document_ids"] for call in calls] == [
-            ids[:2],
-            ids[2:4],
-            ids[4:],
+            doc_ids[:3],
+            doc_ids[3:],
         ]
+        assert stale_when_sent == [True] * len(doc_ids)
         assert redis_client.scard(document_set.taskset_key) == len(calls)
         for call in calls:
-            assert call.args == (OnyxCeleryTask.DOCUMENT_BATCH_METADATA_SYNC_TASK,)
-            # Workers of the previous release do not read this queue.
-            assert call.kwargs["queue"] == OnyxCeleryQueues.DOCUMENT_METADATA_SYNC
+            assert call.args == (OnyxCeleryTask.DOCUMENT_INDEX_METADATA_SYNC_TASK,)
+            assert call.kwargs["queue"] == OnyxCeleryQueues.VESPA_METADATA_SYNC
             assert call.kwargs["priority"] == OnyxCeleryPriority.MEDIUM
             assert call.kwargs["expires"] is None
             assert call.kwargs["kwargs"]["tenant_id"] == TENANT_ID
     finally:
         document_set.reset()
+
+
+def test_large_documents_are_read_in_parts_of_bounded_memory(
+    db_session: Session, doc_ids: list[str], opensearch_index: OpenSearchDocumentIndex
+) -> None:
+    large_id = doc_ids[1]
+    db_session.execute(
+        update(DbDocument)
+        .where(DbDocument.id == large_id)
+        .values(external_user_emails=[f"u{i}@example.com" for i in range(1000)])
+    )
+    db_session.commit()
+    parts: list[set[str]] = []
+    real_update = opensearch_index.update
+
+    def _update(requests: Any, **kwargs: Any) -> None:
+        parts.append({request.document_ids[0] for request in requests})
+        real_update(requests, **kwargs)
+
+    limit = 1000 * sync_tasks._METADATA_ENTRY_BYTES
+    with (
+        patch.object(sync_tasks, "METADATA_SYNC_MAX_BYTES", limit),
+        patch.object(opensearch_index, "update", side_effect=_update),
+    ):
+        result = _sync(opensearch_index, doc_ids)
+
+    assert result.successful(), result.traceback
+    assert {large_id} in parts
+    assert set().union(*parts) == set(doc_ids)
+    assert all(
+        row.last_synced == row.last_modified
+        for row in _rows(db_session, doc_ids).values()
+    )
+
+
+def test_a_message_of_the_previous_release_still_syncs(
+    db_session: Session, doc_ids: list[str], opensearch_index: OpenSearchDocumentIndex
+) -> None:
+    document_index = OpenSearchIndexPair(primary=opensearch_index, secondary=None)
+    with patch.object(
+        sync_tasks, "get_default_document_index", return_value=document_index
+    ):
+        result = sync_tasks.document_index_metadata_sync_task.apply(
+            kwargs={"document_id": doc_ids[0], "tenant_id": TENANT_ID}
+        )
+    assert result.successful(), result.traceback
+    row = _rows(db_session, doc_ids)[doc_ids[0]]
+    assert row.last_synced == row.last_modified

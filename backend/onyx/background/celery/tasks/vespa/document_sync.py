@@ -119,6 +119,7 @@ def generate_document_sync_tasks(
             taskset_ttl=TASKSET_TTL,
             priority=priority,
             expires=CELERY_DOCUMENT_SYNC_TASK_EXPIRES,
+            mark_modified=False,
         )
         for document_ids, priority in batches
     )
