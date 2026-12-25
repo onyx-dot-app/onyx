@@ -863,7 +863,7 @@
         },
         "pendingRow": {
           "cancelButton": {
-            "tooltip": "レポートをキャンセル"
+            "tooltip": "レポートの生成をキャンセル"
           }
         }
       },

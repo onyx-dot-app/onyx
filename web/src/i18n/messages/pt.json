@@ -863,7 +863,7 @@
         },
         "pendingRow": {
           "cancelButton": {
-            "tooltip": "Cancelar relatório"
+            "tooltip": "Cancelar a geração do relatório"
           }
         }
       },

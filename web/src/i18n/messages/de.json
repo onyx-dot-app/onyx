@@ -863,7 +863,7 @@
         },
         "pendingRow": {
           "cancelButton": {
-            "tooltip": "Bericht abbrechen"
+            "tooltip": "Berichtserstellung abbrechen"
           }
         }
       },
