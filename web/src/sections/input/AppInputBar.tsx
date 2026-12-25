@@ -113,8 +113,7 @@ import { useVoiceMode } from "@/providers/VoiceModeProvider";
 import { useVoiceStatus } from "@/hooks/useVoiceStatus";
 import {
   useChatSessionStore,
-  useCurrentMessageHistory,
-  useCurrentMessageTree,
+  useFromCurrentMessages,
   useCurrentResponseStopped,
 } from "@/app/app/stores/useChatSessionStore";
 import { useComposerHistory, useWaitingQuestionIds } from "@/lib/chat/hooks";
@@ -719,19 +718,18 @@ const AppInputBar = React.memo(function AppInputBar({
   // hidden message fails, so the edit ends and the draft comes back. A
   // message not loaded yet, such as one older than the first page, counts
   // as shown.
-  const messageTree = useCurrentMessageTree();
-  const messageHistory = useCurrentMessageHistory();
+  const userMessages = useFromCurrentMessages((history) =>
+    history.filter((entry) => entry.type === "user")
+  );
   // The chat's sent questions, oldest first, which Up and Down recall.
   const sentQuestions = useMemo(
     () =>
-      messageHistory
-        .filter((entry) => entry.type === "user")
-        .map((entry) => ({
-          nodeId: entry.nodeId,
-          message: entry.message,
-          mentions: entry.mentions ?? [],
-        })),
-    [messageHistory]
+      userMessages.map((entry) => ({
+        nodeId: entry.nodeId,
+        message: entry.message,
+        mentions: entry.mentions ?? [],
+      })),
+    [userMessages]
   );
   const composerHistory = useComposerHistory({
     scope: editorScope,
@@ -768,16 +766,16 @@ const AppInputBar = React.memo(function AppInputBar({
     editing,
   ]);
   const editedMessageId = editing?.messageId;
-  const editedMessageShown = useMemo(() => {
-    if (editedMessageId === undefined || !messageTree) return true;
-    const loaded = Array.from(messageTree.values()).some(
+  const editedMessageShown = useFromCurrentMessages((history, tree) => {
+    if (editedMessageId === undefined || !tree) return true;
+    const loaded = Array.from(tree.values()).some(
       (message) => message.messageId === editedMessageId
     );
     return (
       !loaded ||
-      messageHistory.some((message) => message.messageId === editedMessageId)
+      history.some((message) => message.messageId === editedMessageId)
     );
-  }, [editedMessageId, messageTree, messageHistory]);
+  });
   useEffect(() => {
     if (editing && !editedMessageShown) endEdit(editing.stash);
   }, [editedMessageShown]);

@@ -6,7 +6,7 @@ import { FeedbackType, Message } from "@/app/app/types";
 import { TooltipGroup } from "@/components/tooltip/CustomTooltip";
 import {
   useChatSessionStore,
-  useCurrentMessageTree,
+  useFromCurrentMessages,
 } from "@/app/app/stores/useChatSessionStore";
 import { messageModelName } from "@/lib/timeline/chat/message/multiModel";
 import MessageSwitcher from "@/lib/timeline/chat/message/MessageSwitcher";
@@ -75,11 +75,10 @@ export default function MessageToolbar({
   const t = useTranslations("chat.messages");
   // The message's own model. chatState carries the globally selected model,
   // so per-response attribution must come from the message node itself.
-  const messageTree = useCurrentMessageTree();
-  const ownModelName = useMemo(() => {
-    const msg = messageTree?.get(nodeId);
+  const ownModelName = useFromCurrentMessages((_history, tree) => {
+    const msg = tree?.get(nodeId);
     return msg ? (messageModelName(msg) ?? undefined) : undefined;
-  }, [messageTree, nodeId]);
+  });
   const isFollowUp = parentMessage?.type === "agent_results";
   // Only the owner rates, regenerates and picks the model of a shared chat.
   const shared = useIsSharedChat();

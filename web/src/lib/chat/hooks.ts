@@ -87,11 +87,13 @@ import {
 } from "@/app/app/services/messageTree";
 import { terminalAgentWait } from "@/lib/timeline/chat/renderers/agent/agentTools";
 import { getUnresolvedMultiModelTurn } from "@/lib/timeline/chat/message/multiModel";
+import { messageRowId } from "@/lib/chat/rowIds";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {
   useChatSessionStore,
   useCurrentChatState,
-  useCurrentMessageTree,
+  currentMessageHistory,
+  useFromCurrentMessages,
   useIsFetchingChatMessages,
 } from "@/app/app/stores/useChatSessionStore";
 import {
@@ -224,25 +226,30 @@ const NO_REQUESTS: WaitingToolRequest[] = [];
 export function useWaitingToolRequests(
   view: "waiting" | "dock" = "waiting"
 ): WaitingToolRequest[] {
-  const tree = useCurrentMessageTree();
   const local = useToolRequestUi(
     useShallow((state) => ({
       localStatuses: state.localStatuses,
       localAnswers: state.localAnswers,
     }))
   );
-  if (!tree) return NO_REQUESTS;
-  if (
-    lastWaiting?.tree !== tree ||
-    lastWaiting.local.localStatuses !== local.localStatuses ||
-    lastWaiting.local.localAnswers !== local.localAnswers
-  )
-    lastWaiting = {
-      tree,
-      local,
-      requests: readToolRequestLists(tree, local),
-    };
-  return lastWaiting.requests[view];
+  // Inside the selector, so a chat with nothing to decide, which is most of
+  // them, does not render its readers on each flush of a streamed answer.
+  return useChatSessionStore((state) => {
+    const tree = state.sessions.get(state.currentSessionId ?? "")?.messageTree;
+    if (!tree) return NO_REQUESTS;
+    if (
+      lastWaiting?.tree !== tree ||
+      lastWaiting.local.localStatuses !== local.localStatuses ||
+      lastWaiting.local.localAnswers !== local.localAnswers
+    )
+      lastWaiting = {
+        tree,
+        local,
+        requests: readToolRequestLists(tree, local),
+      };
+    const requests = lastWaiting.requests[view];
+    return requests.length > 0 ? requests : NO_REQUESTS;
+  });
 }
 
 /**
@@ -696,7 +703,32 @@ export function useWaitingQuestionIds(): string[] {
   return useMemo(() => (ids ? ids.split(" ") : []), [ids]);
 }
 
+/**
+ * Whether the open chat shows messages, and the message that anchors its
+ * scroll: the second-to-last one, which is the last user message before the
+ * current response.
+ */
+export function useTurnAnchor() {
+  return useFromCurrentMessages((history) => {
+    const anchor = history.at(-2) ?? history[0];
+    return {
+      hasMessages: history.length > 0,
+      anchorNodeId: anchor?.nodeId,
+      // The row keeps the id it was first shown with (see messageRowId).
+      anchorSelector: anchor ? `#${messageRowId(anchor)}` : undefined,
+    };
+  });
+}
+
 export type JumpToLatestReason = "approval" | "question" | "newAnswer";
+
+/** Changes when the shown chat gets a message or its last one gets output. */
+function shownContentKey(history: Message[]): string {
+  const visiblePackets =
+    history.at(-1)?.packets.filter(({ obj }) => obj.type !== PacketType.STOP)
+      .length ?? 0;
+  return `${history.length}:${visiblePackets}`;
+}
 
 /**
  * Why the user should return to the end of the chat while the
@@ -708,39 +740,37 @@ export type JumpToLatestReason = "approval" | "question" | "newAnswer";
 export function useJumpToLatestReason(
   visible: boolean
 ): JumpToLatestReason | null {
-  const tree = useCurrentMessageTree();
   const chatState = useCurrentChatState();
   const waiting = useWaitingToolRequests();
   const approvalWaits = waiting.some((item) => item.kind === "approval");
   const questionWaits = waiting.some((item) => item.kind === "question");
-  const contentKey = useMemo(() => {
-    if (!tree) return "";
-    const chain = getLatestMessageChain(tree);
-    const last = chain[chain.length - 1];
-    const visiblePackets =
-      last?.packets.filter(({ obj }) => obj.type !== PacketType.STOP).length ??
-      0;
-    return `${chain.length}:${visiblePackets}`;
-  }, [tree]);
   const sessionId = useChatSessionStore((state) => state.currentSessionId);
   const running = chatState === "loading" || chatState === "streaming";
   // The content when the button last appeared or went away, and whether a
   // run went on since.
-  const [seen, setSeen] = useState({
+  const [seen, setSeen] = useState(() => ({
     visible,
     sessionId,
-    contentKey,
+    contentKey: shownContentKey(currentMessageHistory()),
     ran: false,
-  });
+  }));
+  // The key changes with each packet, so only the comparison is subscribed.
+  const hasNewContent = useFromCurrentMessages(
+    (history) => visible && shownContentKey(history) !== seen.contentKey
+  );
   if (seen.visible !== visible || seen.sessionId !== sessionId)
-    setSeen({ visible, sessionId, contentKey, ran: false });
+    setSeen({
+      visible,
+      sessionId,
+      contentKey: shownContentKey(currentMessageHistory()),
+      ran: false,
+    });
   else if (visible && running && !seen.ran) setSeen({ ...seen, ran: true });
 
   if (!visible) return null;
   if (approvalWaits) return "approval";
   if (questionWaits) return "question";
-  if (chatState === "input" && seen.ran && seen.contentKey !== contentKey)
-    return "newAnswer";
+  if (chatState === "input" && seen.ran && hasNewContent) return "newAnswer";
   return null;
 }
 

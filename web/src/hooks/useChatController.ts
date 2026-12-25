@@ -79,8 +79,7 @@ import useChatSessions from "@/hooks/useChatSessions";
 import { usePinnedAgents } from "@/lib/agents/hooks";
 import {
   useChatSessionStore,
-  useCurrentMessageTree,
-  useCurrentMessageHistory,
+  useFromCurrentMessages,
   type SessionError,
 } from "@/app/app/stores/useChatSessionStore";
 import { packetRecipient } from "@/lib/chat/packetReads";
@@ -181,7 +180,6 @@ export default function useChatController({
   const currentSessionId = useChatSessionStore(
     (state) => state.currentSessionId
   );
-  const sessions = useChatSessionStore((state) => state.sessions);
 
   // Store actions - these don't cause re-renders
   const updateChatStateAction = useChatSessionStore(
@@ -218,8 +216,6 @@ export default function useChatController({
     (state) => state.setStreamingStartTime
   );
 
-  const currentMessageTree = useCurrentMessageTree();
-  const currentMessageHistory = useCurrentMessageHistory();
   const tReadiness = useTranslations("chat.readiness");
   const showPendingRequest = useShowPendingRequest();
 
@@ -316,11 +312,12 @@ export default function useChatController({
     oldIds?: number[] | null;
     makeLatestChildMessage?: boolean;
   }) => {
+    const { sessions, currentSessionId: openSessionId } =
+      useChatSessionStore.getState();
     let currentMessageTreeToUse =
       completeMessageTreeOverride ||
-      (chatSessionId !== undefined &&
-        sessions.get(chatSessionId)?.messageTree) ||
-      currentMessageTree ||
+      sessions.get(chatSessionId)?.messageTree ||
+      sessions.get(openSessionId ?? "")?.messageTree ||
       new Map<number, Message>();
 
     const newCompleteMessageTree = upsertMessages(
@@ -421,7 +418,8 @@ export default function useChatController({
       setLoadingError(frozenSessionId, null);
 
       let currentMessageTreeLocal =
-        currentMessageTree || new Map<number, Message>();
+        submissionStore.sessions.get(submissionStore.currentSessionId ?? "")
+          ?.messageTree || new Map<number, Message>();
       const currentHistory = getLatestMessageChain(currentMessageTreeLocal);
 
       // Auto-pin the agent to sidebar when sending a message if not already pinned
@@ -593,7 +591,8 @@ export default function useChatController({
         isLive &&
         !searchParamBasedChatSessionName &&
         !hadAnyUserMessagesBeforeSubmit &&
-        !sessions.get(currChatSessionId)?.description;
+        !useChatSessionStore.getState().sessions.get(currChatSessionId)
+          ?.description;
 
       const messageToResend =
         messageIdToResend === undefined
@@ -952,6 +951,25 @@ export default function useChatController({
         parentMessage =
           parentMessage || currentMessageTreeLocal!.get(SYSTEM_NODE_ID)!;
 
+        // The user node is written only when it changes, so its readers do not
+        // render on each flush.
+        const takeUserNode = (): Message[] => {
+          if (!userNodeDirty) return [];
+          userNodeDirty = false;
+          // Read current user node to preserve childrenNodeIds
+          // (initialUserNode's are stale from creation time).
+          const currentUserNode =
+            currentMessageTreeLocal.get(initialUserNode.nodeId) ||
+            initialUserNode;
+          return [
+            {
+              ...currentUserNode,
+              messageId: newUserMessageId ?? undefined,
+              files: files,
+              mentions: recordedMentions,
+            },
+          ];
+        };
         let messagesToUpsert: Message[];
 
         if (isMultiModel) {
@@ -960,24 +978,7 @@ export default function useChatController({
           const dirtySnapshot = new Set(dirtyModelIndices);
           dirtyModelIndices.clear();
           const dirtyNodes = buildNonErroredNodes(undefined, dirtySnapshot);
-
-          if (userNodeDirty) {
-            userNodeDirty = false;
-            // Read current user node to preserve childrenNodeIds
-            // (initialUserNode's are stale from creation time).
-            const currentUserNode =
-              currentMessageTreeLocal.get(initialUserNode.nodeId) ||
-              initialUserNode;
-            const updatedUserNode: Message = {
-              ...currentUserNode,
-              messageId: newUserMessageId ?? undefined,
-              files: files,
-              mentions: recordedMentions,
-            };
-            messagesToUpsert = [updatedUserNode, ...dirtyNodes];
-          } else {
-            messagesToUpsert = dirtyNodes;
-          }
+          messagesToUpsert = [...takeUserNode(), ...dirtyNodes];
 
           if (messagesToUpsert.length === 0) return;
         } else {
@@ -985,12 +986,7 @@ export default function useChatController({
           singleModelDirty = false;
 
           messagesToUpsert = [
-            {
-              ...initialUserNode,
-              messageId: newUserMessageId ?? undefined,
-              files: files,
-              mentions: recordedMentions,
-            },
+            ...takeUserNode(),
             {
               ...initialAgentNode,
               messageId: newAgentMessageId ?? undefined,
@@ -1614,15 +1610,18 @@ export default function useChatController({
       activeAgent,
       availableAgents,
       existingChatSessionId,
+      currentSessionId,
       incognitoSessionId,
       searchParams,
+      pathname,
+      refreshChatSessions,
+      addPendingChatSession,
       resetInputBar,
       restoreInputBar,
       showPendingRequest,
       t,
       tDev,
       updateSelectedNodeForDocDisplay,
-      currentMessageTree,
       tReadiness,
       // Ensure the configuration the chat was given is what gets sent
       toolConfiguration,
@@ -1685,6 +1684,7 @@ export default function useChatController({
   );
 
   useEffect(() => {
+    const { sessions } = useChatSessionStore.getState();
     return () => {
       // Cleanup which only runs when the component unmounts (i.e. when you navigate away).
       const currentSession = getCurrentSessionId();
@@ -1735,13 +1735,13 @@ export default function useChatController({
 
   // check if there's an image file in the message history so that we know
   // which LLMs are available to use
-  const imageFileInMessageHistory = useMemo(() => {
-    return currentMessageHistory
-      .filter((message) => message.type === "user")
-      .some((message) =>
+  const imageFileInMessageHistory = useFromCurrentMessages((history) =>
+    history.some(
+      (message) =>
+        message.type === "user" &&
         message.files.some((file) => file.type === ChatFileType.IMAGE)
-      );
-  }, [currentMessageHistory]);
+    )
+  );
 
   useEffect(() => {
     llmManager.updateImageFilesPresent(imageFileInMessageHistory);
