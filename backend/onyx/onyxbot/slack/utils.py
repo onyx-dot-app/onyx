@@ -4,7 +4,7 @@ import string
 import threading
 import time
 import uuid
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from typing import Any, cast
 
@@ -646,22 +646,23 @@ class SlackRateLimiter:
 
         return func_randid, position
 
-    def waiter(self, func_randid: int) -> None:
-        if self.max_qpm is None:
-            return
-
-        wait_time = 0
-        while (
-            self.active_question >= self.max_qpm
-            or self.waiting_questions[0] != func_randid
-        ):
-            if wait_time > self.max_wait_time:
-                raise TimeoutError
-            time.sleep(2)
-            wait_time += 2
-            self.refill()
-
-        del self.waiting_questions[0]
+    def waiter(
+        self, func_randid: int, *, notify: Callable[[], None] | None = None
+    ) -> None:
+        try:
+            if self.max_qpm is None:
+                return
+            if notify is not None:
+                notify()
+            wait_time = 0
+            while not self.is_available() or self.waiting_questions[0] != func_randid:
+                if wait_time > self.max_wait_time:
+                    raise TimeoutError
+                time.sleep(2)
+                wait_time += 2
+        finally:
+            if func_randid in self.waiting_questions:
+                self.waiting_questions.remove(func_randid)
 
 
 def get_feedback_visibility() -> FeedbackVisibility:

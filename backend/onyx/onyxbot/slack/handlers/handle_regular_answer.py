@@ -104,9 +104,10 @@ def rate_limits(
         def wrapper(*args: Any, **kwargs: Any) -> RT:
             if not srl.is_available():
                 func_randid, position = srl.init_waiter()
-                srl.notify(client, channel, position, thread_ts)
-                while not srl.is_available():
-                    srl.waiter(func_randid)
+                srl.waiter(
+                    func_randid,
+                    notify=lambda: srl.notify(client, channel, position, thread_ts),
+                )
             srl.acquire_slot()
             return func(*args, **kwargs)
 
