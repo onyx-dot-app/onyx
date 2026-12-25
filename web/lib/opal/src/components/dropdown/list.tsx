@@ -25,7 +25,9 @@ import { DropdownViewsContext } from "@opal/components/dropdown/context";
 import {
   createElementId,
   groupElementId,
+  layOutGroups,
   rowKey,
+  type RowRun,
 } from "@opal/components/dropdown/model";
 import {
   Row,
@@ -105,6 +107,15 @@ interface DropdownListProps {
 }
 
 const SCROLL_END_THRESHOLD_PX = 48;
+
+/** A list with more rows than this mounts only the rows near the view. */
+const MOUNT_ALL_MAX_ROWS = 100;
+/** How many rows of a longer list mount as one. */
+const RUN_ROWS = 25;
+/** The rows of a longer list that mount with it, before any scroll. */
+const HEAD_ROWS = 50;
+/** How far outside the view a run mounts, so a scroll seldom meets a gap. */
+const MOUNT_MARGIN_PX = 600;
 
 /** Controls that Tab stops on inside the list. */
 const TABBABLE =
@@ -659,7 +670,52 @@ function Rows({
   create,
 }: RowsProps) {
   const strings = useOpalStrings();
-  let index = create ? 1 : 0;
+  const totalRows = groups.reduce(
+    (count, group) => count + group.rows.length,
+    0
+  );
+  const isLong = totalRows > MOUNT_ALL_MAX_ROWS;
+
+  const isShownSelected = (row: DropdownRow, group: RowGroup) =>
+    isSelected(row) ||
+    (!group.folded && row.kind === "option" && row.value === exactValue);
+  // The list opens around its first selected row, so that row mounts too.
+  const firstSelected = isLong
+    ? groups.flatMap((group) =>
+        group.rows.filter((row) => isShownSelected(row, group))
+      )[0]
+    : undefined;
+
+  // The browser counts only the mounted rows for a screen reader, so a long
+  // list says how many there are.
+  const setSize = isLong
+    ? groups.reduce(
+        (count, group) => count + (group.folded ? 0 : group.rows.length),
+        create ? 1 : 0
+      )
+    : undefined;
+  const laidOut = layOutGroups(groups, RUN_ROWS, create !== undefined);
+
+  // The runs that have been mounted, by key. They stay mounted as the list
+  // grows, a short list that grows past the limit included, so nothing on
+  // show blinks.
+  const [mountedRuns, setMountedRuns] = useState<ReadonlySet<string>>(
+    () => new Set()
+  );
+  const mountRuns = (keys: string[]) =>
+    setMountedRuns((prev) => new Set([...prev, ...keys]));
+  const mustMount = (run: RowRun) =>
+    !isLong ||
+    run.start < HEAD_ROWS ||
+    (run.firstIndex >= 0 &&
+      highlightedIndex >= run.firstIndex &&
+      highlightedIndex < run.firstIndex + run.rows.length) ||
+    (firstSelected !== undefined && run.rows.includes(firstSelected));
+  const isMounted = (run: RowRun) => mustMount(run) || mountedRuns.has(run.key);
+  const newlyMounted = laidOut
+    .flatMap(({ runs }) => runs)
+    .filter((run) => mustMount(run) && !mountedRuns.has(run.key));
+  if (newlyMounted.length > 0) mountRuns(newlyMounted.map((run) => run.key));
 
   return (
     <>
@@ -678,6 +734,7 @@ function Rows({
           role={mode === "picker" ? "option" : "menuitem"}
           tabIndex={-1}
           {...(mode === "picker" && { "aria-selected": false })}
+          {...(isLong && { "aria-posinset": 1, "aria-setsize": setSize })}
           aria-label={strings.comboBoxCreateOption(
             strings.comboBoxCreate,
             create.text
@@ -689,30 +746,39 @@ function Rows({
         />
       )}
 
-      {groups.map((group, groupIndex) => {
+      {laidOut.map(({ group, headerIndex, runs }, groupIndex) => {
         const isFoldable = group.foldable && group.title !== undefined;
-        // The title claims its stop before the rows claim theirs.
-        const headerIndex = isFoldable ? index++ : -1;
-        const rows = group.rows.map((row) => {
-          const rowIndex = group.folded ? -1 : index++;
-          return (
-            <Row
-              key={rowKey(row)}
-              listId={listId}
-              mode={mode}
-              row={row}
-              sizePreset={sizePreset}
-              index={rowIndex}
-              isHighlighted={rowIndex >= 0 && rowIndex === highlightedIndex}
-              isSelected={
-                isSelected(row) ||
-                (!group.folded &&
-                  row.kind === "option" &&
-                  row.value === exactValue)
-              }
-              onActivate={onActivate}
-            />
-          );
+        // Mounted rows are siblings whatever their run, so a row keeps its
+        // element when it moves from one mounted run to another.
+        const rows = runs.flatMap((run) => {
+          if (!isMounted(run))
+            return [
+              <UnmountedRows
+                key={`unmounted:${run.key}`}
+                rows={run.rows}
+                onNear={() => mountRuns([run.key])}
+              />,
+            ];
+          return run.rows.map((row, offset) => {
+            const index = run.firstIndex < 0 ? -1 : run.firstIndex + offset;
+            return (
+              <Row
+                key={rowKey(row)}
+                listId={listId}
+                mode={mode}
+                row={row}
+                sizePreset={sizePreset}
+                index={index}
+                isHighlighted={index >= 0 && index === highlightedIndex}
+                isSelected={isShownSelected(row, group)}
+                onActivate={onActivate}
+                position={
+                  isLong && index >= 0 ? run.firstPosition + offset : undefined
+                }
+                setSize={index >= 0 ? setSize : undefined}
+              />
+            );
+          });
         });
         // A foldable group's title is its fold control and a keyboard stop
         // of its own; its rows are its children, withheld while folded. The
@@ -765,5 +831,52 @@ function Rows({
         );
       })}
     </>
+  );
+}
+
+interface UnmountedRowsProps {
+  rows: DropdownRow[];
+  /** The rows came near the view. */
+  onNear: () => void;
+}
+
+/** An empty box of about the height of the rows whose place it holds. */
+function UnmountedRows({ rows, onNear }: UnmountedRowsProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const onNearRef = useRef(onNear);
+  useEffect(() => {
+    onNearRef.current = onNear;
+  });
+  useEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) onNearRef.current();
+      },
+      {
+        root: box.closest(".opal-dropdown-scroll"),
+        rootMargin: `${MOUNT_MARGIN_PX}px 0px`,
+      }
+    );
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
+
+  const described = rows.filter(
+    (row) => row.kind !== "custom" && row.description !== undefined
+  ).length;
+  const style: React.CSSProperties &
+    Record<`--opal-dropdown-${string}`, number> = {
+    "--opal-dropdown-plain-rows": rows.length - described,
+    "--opal-dropdown-described-rows": described,
+  };
+  return (
+    <div
+      ref={ref}
+      aria-hidden
+      className="opal-dropdown-unmounted-rows"
+      style={style}
+    />
   );
 }

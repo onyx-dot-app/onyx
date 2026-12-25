@@ -46,6 +46,9 @@ interface RowProps {
   /** An option that is picked, or an option the trigger text matches exactly. */
   isSelected: boolean;
   onActivate: (row: DropdownRow) => void;
+  /** The row's place among all the rows, where not all of them are mounted. */
+  position: number | undefined;
+  setSize: number | undefined;
 }
 
 /**
@@ -65,9 +68,15 @@ export const Row = React.memo(function Row({
   isHighlighted,
   isSelected,
   onActivate,
+  position,
+  setSize,
 }: RowProps) {
   const id = rowElementId(listId, row);
   const interaction = isHighlighted ? "hover" : "rest";
+  const place = position !== undefined && {
+    "aria-posinset": position,
+    "aria-setsize": setSize,
+  };
   const onClick = (event: React.MouseEvent) => {
     event.stopPropagation();
     if (selectsText()) return;
@@ -80,6 +89,7 @@ export const Row = React.memo(function Row({
       role: mode === "picker" ? "option" : "menuitem",
       ...(mode === "picker" && { "aria-selected": Boolean(row.selected) }),
       ...(row.disabled && { "aria-disabled": true }),
+      ...place,
       "data-index": index,
       tabIndex: -1,
       onClick,
@@ -121,6 +131,7 @@ export const Row = React.memo(function Row({
         {...(mode === "picker"
           ? { "aria-selected": row.checked }
           : { "aria-checked": row.checked })}
+        {...place}
         tabIndex={-1}
         onClick={onClick}
       />
@@ -185,6 +196,7 @@ export const Row = React.memo(function Row({
     "data-index": index,
     role: mode === "picker" ? "option" : "menuitem",
     ...(mode === "picker" && { "aria-selected": isSelected }),
+    ...place,
     tabIndex: -1,
     onClick,
   } as const;

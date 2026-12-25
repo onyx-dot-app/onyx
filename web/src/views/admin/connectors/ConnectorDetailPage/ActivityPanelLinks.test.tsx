@@ -510,11 +510,19 @@ describe("Connectors filter pages and failures", () => {
     );
     await user.click(screen.getByRole("button", { name: "Connectors" }));
     expect(await screen.findByText("Pair 000")).toBeInTheDocument();
-    expect(screen.queryByText("Pair 140")).toBeNull();
+    expect(screen.queryByText("Pair 149")).toBeNull();
 
     fireEvent.scroll(screen.getByRole("listbox"));
 
-    expect(await screen.findByText("Pair 140")).toBeInTheDocument();
+    // The list mounts rows as they come near the view, which jsdom never
+    // reports. ArrowUp wraps to the last row, which mounts it.
+    await waitFor(() =>
+      expect(
+        screen.getByText("Pair 000").closest("[role=option]")
+      ).toHaveAttribute("aria-setsize", "151")
+    );
+    await user.keyboard("{ArrowUp}");
+    expect(screen.getByText("Pair 149")).toBeInTheDocument();
   });
 
   it("shows a failed load as an error with Retry, not as no connectors", async () => {
