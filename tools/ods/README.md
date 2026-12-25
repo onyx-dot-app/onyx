@@ -926,8 +926,10 @@ ods type-coverage <checker> [flags]
 The only checker is `typescript` (alias `ts`), which measures `web/`. Python is
 not supported yet, because `ty` does not report types.
 
-`ods web types:check` type-checks `web/` with the TypeScript 7 API. From the
-same program, it counts the identifiers in each file. A type error fails the
+`ods web types:check` type-checks `web/`, and checks again only what changed
+since its last run. With `--coverage` or `--output`, it checks the full program
+with the TypeScript 7 API. From the same program, it counts the identifiers in
+each file. A type error fails the
 command before the coverage is compared. The count does not include tests:
 `tests/` and `__tests__/` directories, and `*.test.*` and `*.spec.*` files.
 Tests are still type-checked. This command groups the files into directories
@@ -962,7 +964,7 @@ ods type-coverage ts --check
 ods type-coverage ts --update
 
 # Type-check and print the total only
-ods web types:check
+ods web types:check -- --coverage
 ```
 
 The `typescript-check` pre-commit hook runs `--check` when a `.ts` or `.tsx`
