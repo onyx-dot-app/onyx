@@ -15603,7 +15603,7 @@
     "characterCount": {
       "count": "（{count}/{limit} 个字符）",
       "limitReached": "已达到 {limit} 个字符的上限。",
-      "over": "文本超出 {limit} 个字符的上限 {over} 个字符。"
+      "over": "文本超出了 {limit} 个字符的上限。"
     }
   },
   "settings": {

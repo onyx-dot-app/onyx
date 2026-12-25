@@ -15603,7 +15603,7 @@
     "characterCount": {
       "count": "({count}/{limit} Zeichen)",
       "limitReached": "Das Limit von {limit} Zeichen ist erreicht.",
-      "over": "Der Text liegt {over} über dem Limit von {limit} Zeichen."
+      "over": "Der Text liegt über dem Limit von {limit} Zeichen."
     }
   },
   "settings": {

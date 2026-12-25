@@ -49,10 +49,11 @@ function CharacterCount({
         {strings.characterCount(count, limit)}
       </Text>
       {/* The region is always there, so a screen reader reads a message when
-          it shows. The count itself changes at each key and is not read. */}
+          it shows. A message has no count in it, so it changes only when
+          the state does, not at each key. */}
       <span className="sr-only" aria-live="polite">
         {status === "over"
-          ? strings.characterCountOver(count - limit, limit)
+          ? strings.characterCountOver(limit)
           : status === "limit"
             ? strings.characterCountLimitReached(limit)
             : ""}

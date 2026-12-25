@@ -15603,7 +15603,7 @@
     "characterCount": {
       "count": "({count}/{limit}자)",
       "limitReached": "{limit}자 제한에 도달했습니다.",
-      "over": "텍스트가 {limit}자 제한을 {over}자 초과했습니다."
+      "over": "텍스트가 {limit}자 제한을 초과했습니다."
     }
   },
   "settings": {

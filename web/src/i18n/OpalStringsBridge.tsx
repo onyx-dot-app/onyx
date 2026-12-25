@@ -113,8 +113,7 @@ export default function OpalStringsBridge({
         t("characterCount.count", { count, limit }),
       characterCountLimitReached: (limit) =>
         t("characterCount.limitReached", { limit }),
-      characterCountOver: (over, limit) =>
-        t("characterCount.over", { over, limit }),
+      characterCountOver: (limit) => t("characterCount.over", { limit }),
       imageUpload: t("inputImage.upload"),
       imageEdit: t("inputImage.edit"),
       imageEditButton: t("inputImage.editButton"),

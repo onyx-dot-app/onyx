@@ -120,7 +120,7 @@ export type OpalStrings = {
   /** CharacterCount's message to a screen reader when the text reaches the limit. */
   characterCountLimitReached: (limit: number) => string;
   /** CharacterCount's message to a screen reader when the text is over the limit. */
-  characterCountOver: (over: number, limit: number) => string;
+  characterCountOver: (limit: number) => string;
   /** InputImage's button without an image, and with one; "Edit image" is also a row of its menu. */
   imageUpload: string;
   imageEdit: string;
@@ -287,8 +287,8 @@ export const defaultOpalStrings: OpalStrings = {
   characterCount: (count, limit) => `(${count}/${limit} characters)`,
   characterCountLimitReached: (limit) =>
     `The limit of ${limit} characters is reached.`,
-  characterCountOver: (over, limit) =>
-    `The text is ${over} over the limit of ${limit} characters.`,
+  characterCountOver: (limit) =>
+    `The text is over the limit of ${limit} characters.`,
   imageUpload: "Upload image",
   imageEdit: "Edit image",
   imageEditButton: "Edit",

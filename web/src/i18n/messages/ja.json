@@ -15603,7 +15603,7 @@
     "characterCount": {
       "count": "（{count}/{limit} 文字）",
       "limitReached": "上限の {limit} 文字に達しました。",
-      "over": "テキストが上限の {limit} 文字を {over} 文字超えています。"
+      "over": "テキストが上限の {limit} 文字を超えています。"
     }
   },
   "settings": {
