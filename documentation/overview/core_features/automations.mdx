@@ -1,0 +1,286 @@
+---
+title: "Automations"
+description: "Run a chat prompt automatically on a recurring schedule with Automations"
+icon: "calendar-clock"
+---
+
+An automation sends a prompt to Onyx for you on a recurring schedule. Each run sends the prompt to a new chat with the default Agent, records the result in the automation's run history, and runs even when Onyx is closed. You can open any finished or running chat, read the output, and send follow-up messages.
+
+<video className="rounded-image" src="/assets/overview/core_features/automations_walkthrough.mp4" controls autoPlay muted loop playsInline aria-label="Walkthrough of creating, scheduling, and reviewing Automations in Onyx" />
+
+Use automations for work that has a predictable cadence and a clear definition of done.
+
+| Use case | Example |
+| --- | --- |
+| **Send a daily briefing** | Summarize new customer escalations every morning and post the key items to a Slack channel. |
+| **Monitor for changes** | Check an inbox, project, or data source regularly and report only material changes that need attention. |
+| **Build a recurring report** | Gather the latest numbers each week, update a standard report, and save it to the right destination. |
+| **Maintain a workflow** | Review open work on a schedule, identify stale items, and add an approved comment or follow-up. |
+
+<Tip>
+  Test the prompt in a normal chat with the default Agent first. Schedule it only after it reliably finds the right information, produces the output you want, and handles missing data cleanly.
+</Tip>
+
+## What each run can access
+
+An automation runs as the user who created it. Each run executes one chat turn with the default Agent and its default model, using the owner's current Onyx permissions and company knowledge access.
+
+Each run can use only the [integrations](/overview/core_features/integrations) turned on for that automation: MCP servers, OpenAPI and GraphQL integrations, and [apps](/admins/plugins/apps) from the Onyx catalog. If a sandbox command calls a custom API action set to **Ask**, the request runs only when the Auto Approval Model approves it. Otherwise Onyx blocks it, because commands in a run cannot show an approval card. The Agent can call the integration action directly instead, which pauses for your approval when the model does not approve it.
+
+Runs that browse the web use the sandbox browser. A run never uses your Chrome, also when **Your Chrome** is your default browser.
+
+Each run starts in a fresh chat and does not inherit messages or files from the chat where you tested the prompt. Put all required context in the prompt, or reference company knowledge or an integration.
+
+<Note>
+  An automation does not email or message you its output by default. To deliver results to Slack, Gmail, Google Drive, or another app, name the destination in the prompt, enable that integration for the automation, and set the delivery action to **Allow**. Otherwise, read the output in the run history.
+</Note>
+
+## Browse and create automations
+
+Select **Automations** in the rail at the left of the app. The **Automations** page lists **Your Automations**, then **Suggested Automations**. Select a category above the suggestions to see its suggestions: **Daily Briefings**, **Engineering**, **Customers and Sales**, or **Research and Reporting**. A search shows matches from all categories. To open it again, select **Explore Automations** in the sidebar. Select **New** at the top of the page, then **Start from scratch**.
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/scheduled_task_suggestions.webp"
+  alt="The Automations page with the search field, the Suggested Automations section, the category pills with Engineering selected, and four suggestion cards"
+/>
+
+To start from an example, select an automation under **Suggested Automations** on the **Automations** page, such as **Industry News** in **Research and Reporting** or **Slack Channel Digest** in **Daily Briefings**. The form opens with a name, a prompt, and a schedule filled in. Replace the text in square brackets, such as `[your industry]` or `[owner/repository]`, before you save. A line under **Prompt** names each bracketed phrase that is still in the prompt. Each run sends the phrase as written.
+
+To copy one of your automations, select **Duplicate** in its actions menu. The form opens with the original name (with **Copy of** in front), prompt, schedule, and integrations. The copy uses your browser's time zone and starts on the day you save it. Check the schedule before you save the copy.
+
+Some suggestions use an integration from the Onyx catalog:
+
+| Suggestion | Integration |
+| --- | --- |
+| **Inbox Summary** | Gmail |
+| **Meeting Prep** | Google Calendar |
+| **Slack Channel Digest** | Slack |
+| **Pull Request Review Queue**, **Weekly Shipped** | GitHub |
+| **Linear Triage**, **Cycle Status** | Linear |
+| **Deal Pipeline Review** | HubSpot |
+
+If the integration is connected and turned on in **Customize → Integrations**, it is on in the form. If it is not connected or it is turned off, the **Integrations** section shows it as a row with **Connect**, to turn it on or sign in without leaving the form. If your organization has not set up the integration, the row says that it is not available. Ask your admin to add it.
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/scheduled_task_template_integration.webp"
+  alt="The New Automation form for Linear Triage, with a Linear row and a Connect button under Integrations"
+/>
+
+<Steps>
+  <Step title="Name the automation and write a self-contained prompt">
+    Enter a **Name**. In **Prompt**, specify what to inspect, the time window, what qualifies for inclusion, the output format, and where to deliver it. If you want help drafting it, select **Build with Onyx** under **Prompt**.
+  </Step>
+  <Step title="Choose a schedule">
+    Select a **Frequency**: **Every hour**, **Every day**, **Every weekday**, **On chosen days**, **Custom interval**, or **Cron expression**. The form then shows only the fields that the frequency needs: a time, the days of the week, a number of hours, or a five-field cron expression. A line under the fields shows the next three runs and the time zone that the times are in. If Onyx cannot run the schedule, for example a cron expression with a day of week of `8`, the line shows the reason, and **Save** stays off until you correct it. A new automation starts with **Every weekday** at 09:00.
+  </Step>
+  <Step title="Choose integrations">
+    Under **Integrations**, keep on only the integrations the automation needs to run unattended. New automations start with every connected integration you have enabled in **Customize → Integrations** turned on.
+
+    Select **Connect one** to enable or sign in to another integration without leaving the form, or **Browse all in Customize** to open **Customize → Integrations**. Select the shield icon on any integration row to configure per-action approval settings.
+  </Step>
+  <Step title="Save and test">
+    Select **Save** to wait for the next scheduled time, or **Save and run now** to trigger the first run immediately.
+  </Step>
+</Steps>
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/scheduled_task_new.webp"
+  alt="The New Automation form showing Name, Prompt with the Build with Onyx link, Schedule with Frequency set to Every weekday at 9:00 AM and Next runs preview, and Integrations"
+/>
+
+When you edit an existing automation, **Integrations** also lists every integration already linked to it so saving preserves your settings. If a linked integration needs your sign-in, select **Connect** on its row. If a row shows **Ask your admin**, the integration uses a shared credential that only an admin can reconnect; turn it off on that row if you want the automation to run without it in the meantime.
+
+### Create an automation from chat
+
+You can also ask Onyx in any chat to create an automation, for example: "Every weekday at 9 AM, summarize my unread email."
+
+To jump straight into a guided chat:
+
+- From the **Automations** page, select **New → Build with Onyx**.
+- From the **New Automation** form, select **Build with Onyx** under **Prompt**. Any prompt text you already typed carries over into the chat composer (other form fields do not).
+
+A new chat opens with `Create an automation that ` in the composer. Complete the request and send it. If the schedule, output format, or destination is unclear, Onyx asks follow-up questions first. You can also specify an end date or a maximum number of runs so a recurring automation stops automatically.
+
+Before creating a new automation or resuming a paused one from chat, Onyx shows an approval card above the composer:
+
+- The card displays the automation's prompt, schedule, time zone, and the count of linked integrations and skills (select them to inspect each item).
+- Select **Create** (or **Resume**) to approve, or **Reject** to cancel. Chat creation and resume always require per-call approval; there is no chat-wide approval option.
+
+Automations created from chat use your current time zone, start with your connected integrations enabled, and include a link to the new automation's page.
+
+### Write a prompt that can run unattended
+
+Nobody can answer a follow-up question during a scheduled run. Include every decision the Agent needs in the prompt:
+
+| Include | Example |
+| --- | --- |
+| **Scope** | "Review messages in `#customer-escalations` and open P1 issues in Linear." |
+| **Time window** | "Include activity from the last 24 hours." |
+| **Selection criteria** | "Include only items that are blocked, overdue, or need an executive decision." |
+| **Output** | "Use a table with account, owner, issue, impact, and next step." |
+| **Destination** | "Post the final digest to `#support-leads` in Slack." |
+| **Fallback** | "If there are no qualifying items, post 'No new escalations' and do not invent content." |
+
+Example prompt:
+
+> Review the `#customer-escalations` Slack channel and open P1 issues in Linear for activity from the last 24 hours. Include only items that are blocked, overdue, or need an executive decision. Group them by account and list the owner, impact, and next step. Post the final digest to `#support-leads`. If nothing qualifies, post "No new escalations."
+
+<Tip>
+  Use a relative time window that matches the cadence, such as "during the last 24 hours" for a daily run. Fixed dates quickly become stale.
+</Tip>
+
+### Understand schedule timing
+
+- **Time zone**: Onyx saves your browser's time zone when you create an automation or edit its schedule. The automation page displays the active time zone.
+- **Daylight saving time**: Daily, weekday, weekly, and cron schedules keep their local wall-clock time across DST changes. **Every hour** and **Custom interval** schedules count elapsed time from when you set them, so their local clock time shifts with DST.
+- **Start delay**: A run can start up to five minutes after the time that **Next Run** shows. Onyx spreads out the start times so automations on the same schedule do not all start at once.
+
+### Limits
+
+An automation can run at most one time every hour. You cannot save a schedule with runs that are closer together, such as **Custom interval** set to 30 minutes, or a cron expression such as `*/30 * * * *`. The schedule editor does not offer an interval shorter than this limit. An automation that you saved with a shorter schedule before the limit keeps its schedule, but you must choose a longer schedule before you can save changes to it.
+
+Your admin can change this limit with the `SCHEDULED_TASK_MIN_INTERVAL_MINUTES` [environment variable](/deployment/configuration/configuration#onyx-environment-variables).
+
+## Set automation action settings carefully
+
+Each automation has its own **Integrations** configuration. A run can call only integrations enabled on that automation; all other integrations are blocked. Changes apply only to that automation.
+
+Select the shield icon (**Approval settings**) on an integration row to set policies for its actions. Actions group under **Read** and **Write** when the integration marks read-only actions.
+
+| Automation setting | Behavior during a run |
+| --- | --- |
+| **Allow** | The action runs without waiting for approval. |
+| **Ask** | When your admin set an Auto Approval Model, the model decides the call and a safe call runs. Each other call pauses the run with status **Awaiting approval** until you respond in the run chat. |
+| **Blocked** | The action cannot run. |
+
+By default, each action inherits its integration setting. Use **Set all** to apply one setting across all actions (actions locked by an admin keep their value), or **Reset to integration settings** to revert.
+
+Each run uses the **Auto** approval mode. There is no setting for it. When your admin set an Auto Approval Model in **Admin Panel → Default Models**, the model reads each call of an **Ask** action and runs the calls that it finds safe. When no Auto Approval Model is set, each **Ask** action pauses the run. See [Approval mode of a chat](/admins/plugins/overview#approval-mode-of-a-chat).
+
+Admin restrictions always apply:
+
+- Actions set to **Blocked** by an admin do not appear in the automation action list.
+- If an admin locks an integration setting, **Allow** in an automation cannot relax it.
+- Personal **Always allow** grants from normal chats do not apply to automation runs. Set an action to **Allow** on the automation itself if it must run unattended.
+
+<Warning>
+  Keep each automation's prompt and enabled integrations as narrow as possible. Allow only the actions required for the task, especially for integrations that send messages, edit customer records, delete data, or publish externally.
+</Warning>
+
+### When an integration stops working
+
+A run checks an integration only when it calls it. Unused disconnected integrations do not fail a run.
+
+If a run needs an integration that is disconnected or unavailable, it shows a connect card above the composer in the run chat, finishes without that integration, and records status **Failed**. The run history names the missing integration and Onyx sends one notification. Future scheduled runs continue on schedule.
+
+You can resume the failed run from the card whenever no other run of the same automation is active:
+
+- If your personal sign-in expired, sign in from the card. The run resumes in the run chat and updates its status when finished.
+- If an admin must reconnect a shared credential or re-enable the integration, ask your admin, then select **Connect** on the card to resume the run.
+- Select **Not now** to dismiss the card and leave the run **Failed**.
+
+If a run needs multiple integrations, it resumes once all of them are connected. Sending normal messages in the run chat does not resume the failed run.
+
+If a shared credential fails mid-call, that call fails and the run finishes without it; the next run that uses the integration stops as **Failed**. If an integration is deleted, future runs continue without it, Onyx notifies you, and the automation keeps a row for it until you select **Remove from automation** in the editor.
+
+### Approve a waiting run
+
+When a run reaches an action set to **Ask** that the Auto Approval Model does not approve, it pauses with status **Awaiting approval** and sends an Onyx notification. Open the run chat from the notification or run history:
+
+- Select **Approve once** or **Approve for this chat** to run the action and continue the turn.
+- Select **Reject** to skip the action and let the Agent finish without it.
+
+If nobody responds, Onyx cancels the run when the next scheduled fire arrives or 24 hours after the approval request, whichever comes first.
+
+## Review run history
+
+Open an automation from the **Automations** sidebar to see its **Runs** and its **Overview**. Each automation on the **Automations** page shows the status of its last run and how long ago it ran, for example **Failed · 2h ago**. Hover over the status to see the exact time. A blue dot on **Automations** in the rail, on an automation in the sidebar, and on a run marks runs that you have not opened. **Mark all viewed** clears the dots of an automation. The sidebar shows paused and completed automations in a lighter color.
+
+Select a run to open its chat. A banner at the top of the chat names the automation and tells you if the run was a scheduled run or a manual run, such as a run that you started with **Run once** or **Save and run now**. A run that is still running shows its progress in the chat. Queued runs do not have a chat yet, and skipped runs never get one, so you cannot open those rows.
+
+Select any started run to open its chat. A banner at the top shows **Scheduled run of {name}** with a **View automation** link. Queued runs do not have a chat yet, and skipped runs never create one.
+
+The **Trigger** column shows **Scheduled** for a run that the schedule started and **Manual** for a run that you started with **Run once**. The **Details** column shows the result of the run. For a run that did not succeed, it tells you why and what to do next, for example to open the chat, connect an integration, or resume the automation. For a run without a chat, hover over a cut-off detail, or tap it on a phone, to read all of it. For a run with a chat, open the chat to read the whole result. If the chat of a run started but did not give a response, for example because the run was dropped, the run keeps its chat, but the chat has no response. Only the **Details** column shows the reason for that run. A run that was dropped before a worker started it has no chat.
+
+You can send follow-up messages in a run chat. Follow-up messages use the integration settings of the automation, not your normal integration settings.
+
+| Status | Meaning |
+| --- | --- |
+| **Queued** | The run waits to start. |
+| **Running** | The default agent works on the prompt in the run chat. |
+| **Awaiting approval** | The run reached an action set to **Ask** and waits for you in the run chat. |
+| **Succeeded** | The run completed normally. |
+| **Stopped early** | The agent used all its steps before it finished. The result can be incomplete. Open the run chat to read it and send a follow-up message to continue. |
+| **Failed** | The run had an error, used an integration that does not work, or reached the one-hour limit of a chat turn. Open its chat to investigate. |
+| **Dropped** | A worker problem stopped the run. The run history gives the reason: no worker started the run in 3 hours, or the run got no response in 15 minutes. |
+| **Cancelled** | You stopped the run, you paused or deleted the automation before the run ended, or nobody answered an approval in time. |
+| **Skipped** | The run did not start because the previous run of the automation was still running. |
+
+A failed run sends you an Onyx notification. A dropped run does not send a notification. Onyx does not retry failed, dropped or cancelled runs. When the last 5 runs of an automation fail, Onyx pauses the automation and sends you a notification. Skipped and dropped runs do not count. A run that failed because the AI model provider was not available, or because you reached your usage limit, does not count either. Select **Resume** to start the automation again.
+
+To stop an active run, open its chat and stop the response. Stopping does not cancel a run waiting for approval; reject the approval card or let it time out instead.
+
+## Manage an automation
+
+Use the actions menu on an automation card, in the **Automations** sidebar, or in the automation page header:
+
+| Action | What it does |
+| --- | --- |
+| **Run once** | Starts a one-off run without changing the recurring schedule. This also works while the automation is paused. Select **View run** in the message to open the run. While a run is queued or running, Onyx does not start another run and tells you. |
+| **Pause** | Stops future scheduled runs. It cancels a scheduled run that is queued or that waits for approval. A run that is running continues to its end. A **Run once** run continues. |
+| **Resume** | Turns the schedule on again and computes the next run from the current time. Missed runs do not run. |
+| **Edit** | Changes the name, prompt, schedule, or integrations of the automation. Select **Save and run now** to save the changes and start a run. |
+| **Duplicate** | Opens a new automation form with a copy of the name, prompt, schedule, and integrations. Check the schedule of the copy. Nothing is saved until you select **Save**. |
+| **Delete** | Removes the automation and its run history from Automations and stops future runs. |
+
+While a run is queued, running, or waiting for approval, the row on the **Automations** page shows its status.
+
+Deleting an automation cancels each of its runs that is queued, running, or waiting for approval. A run that is still starting, or a run that is about to continue after you connect an app, can run to its end. Onyx cancels such a run within an hour if it then waits for approval.
+
+An automation with an end date or run-count limit transitions to **Completed** after its final run (or if resumed after its end time). Completed automations keep their run history and still support **Run once**, but cannot be resumed or rescheduled. To run the prompt on a schedule again, select **Duplicate** to create a new automation from it.
+
+On an automation's detail page, the header provides the gear icon (**Edit**), trash icon (**Delete**), **Run once**, and the **More actions** menu (**Pause** or **Resume**, and **Duplicate**).
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="A run succeeded, but I did not receive anything">
+    Open the run chat from the **Runs** tab to view its output. To deliver output to Slack, email, or another app, include the destination in the prompt, enable that integration on the automation, and set the delivery action to **Allow**.
+  </Accordion>
+
+  <Accordion title="A run was skipped">
+    The previous run was still queued or running when the next scheduled time arrived, so Onyx recorded a skipped run instead of starting a second one. Shorten the prompt or choose a less frequent schedule.
+  </Accordion>
+
+  <Accordion title="A run was dropped">
+    The background worker that runs automations was stopped or busy. The automation did not fail, and its schedule stays active. Later runs also need a worker. While no worker is available, they can stay queued and be dropped too. If the run history says that no worker started the run, ask your admin to make sure that the automation worker runs and has free capacity. If it says that the run got no response in 15 minutes, select **Run once** to try again.
+  </Accordion>
+
+  <Accordion title="A run is awaiting approval">
+    Open the run chat from your notification or the **Runs** tab and approve or reject the action. The Auto Approval Model did not find the call safe, or no Auto Approval Model is set. To run that action unattended on future runs, edit the automation and set the action to **Allow** (unless blocked or locked by an admin).
+  </Accordion>
+
+  <Accordion title="An automation paused by itself">
+    Check the **Runs** tab for the reason:
+
+    - **5 consecutive runs failed**: Inspect the error on each failed run (runs blocked before starting, such as at a usage limit, have no chat). Fix the cause and select **Resume**.
+    - **You can no longer chat**: Ask an admin to restore your chat access, then select **Resume**.
+  </Accordion>
+
+  <Accordion title="A run failed">
+    Open the run chat. If the run needs an integration sign-in, connect it from the card above the composer to resume the run. Otherwise, verify that required integrations are connected and enabled, and that the prompt completes within one chat turn, then select **Run once**.
+  </Accordion>
+</AccordionGroup>
+
+<CardGroup cols={2}>
+  <Card title="Integrations" icon="link" href="/overview/core_features/integrations">
+    Turn on integrations, connect accounts, and configure approval policies.
+  </Card>
+
+  <Card title="Chat" icon="message" href="/overview/core_features/chat">
+    Test a prompt in a normal chat before scheduling it.
+  </Card>
+</CardGroup>
