@@ -1,5 +1,6 @@
 import time
 import traceback
+from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from typing import NamedTuple, cast
@@ -24,7 +25,10 @@ from ee.onyx.db.connector_credential_pair import (
     get_all_auto_sync_cc_pairs,
     get_perm_sync_pending_cc_pair_sources,
 )
-from ee.onyx.db.document import upsert_document_external_perms
+from ee.onyx.db.document import (
+    update_ready_documents_external_perms,
+    upsert_document_external_perms,
+)
 from ee.onyx.db.scim import fetch_scim_email_aliases
 from ee.onyx.external_permissions.email_aliases import (
     email_aliases_need_full_resync,
@@ -123,7 +127,7 @@ logger = setup_logger()
 DOCUMENT_PERMISSIONS_UPDATE_MAX_RETRIES = 3
 DOCUMENT_PERMISSIONS_UPDATE_STOP_AFTER = 10 * 60
 DOCUMENT_PERMISSIONS_UPDATE_MAX_WAIT = 60
-# Elements are written in parallel batches. Checkpoints only cover flushed batches.
+# Elements are written in batches. Checkpoints only cover flushed batches.
 PERMISSION_WRITE_BATCH_SIZE = 64
 PERMISSION_WRITE_WORKERS = 8
 
@@ -766,6 +770,85 @@ class PermissionSyncResult(NamedTuple):
     num_errors: int
 
 
+def _element_id(permissions: ElementExternalAccess) -> str:
+    return (
+        permissions.doc_id
+        if isinstance(permissions, DocExternalAccess)
+        else permissions.raw_node_id
+    )
+
+
+def _exceeds_max_entries(permissions: ElementExternalAccess) -> bool:
+    external_access = permissions.external_access
+    if external_access.num_entries <= external_access.MAX_NUM_ENTRIES:
+        return False
+    task_logger.warning(
+        "Permissions length exceeded, skipping...: "
+        "%s "
+        "num_users=%s num_groups=%s "
+        "permissions.external_access.MAX_NUM_ENTRIES=%s",
+        _element_id(permissions),
+        len(external_access.external_user_emails),
+        len(external_access.external_user_group_ids),
+        external_access.MAX_NUM_ENTRIES,
+    )
+    return True
+
+
+def _split_at_repeats(
+    elements: list[ElementExternalAccess],
+) -> Iterator[list[ElementExternalAccess]]:
+    """Lists in which each element comes one time, so that two permissions of
+    one element are written in the order that the source gave them."""
+    unique: dict[tuple[str | None, str], ElementExternalAccess] = {}
+    for element in elements:
+        # A document and a hierarchy node can have the same id
+        source = None if isinstance(element, DocExternalAccess) else element.source
+        key = (source, _element_id(element))
+        if key in unique:
+            yield list(unique.values())
+            unique = {}
+        unique[key] = element
+    if unique:
+        yield list(unique.values())
+
+
+def _write_ready_documents(
+    tenant_id: str,
+    attempt_id: int,
+    documents: list[DocExternalAccess],
+    source_string: str,
+) -> set[str]:
+    """Writes the documents that need no wait and no new row in one transaction,
+    and returns their ids. On a failure it writes none, so that the caller's
+    write of each single document finds the bad one. A lost attempt raises."""
+    if not documents:
+        return set()
+    try:
+        with get_session_with_tenant(tenant_id=tenant_id) as db_session:
+            lock_doc_permission_sync_attempt_if_owned(attempt_id, db_session)
+            written_doc_ids = update_ready_documents_external_perms(
+                db_session,
+                {document.doc_id: document.external_access for document in documents},
+                DocumentSource(source_string),
+            )
+    except PermissionSyncAttemptLostError:
+        raise
+    except Exception:
+        task_logger.exception(
+            "Failed to update permissions for %s documents together, "
+            "updating each one alone",
+            len(documents),
+        )
+        return set()
+    task_logger.info(
+        "Updated permissions for %s of %s documents together",
+        len(written_doc_ids),
+        len(documents),
+    )
+    return written_doc_ids
+
+
 def _write_element_permissions(
     tenant_id: str,
     attempt_id: int,
@@ -776,27 +859,6 @@ def _write_element_permissions(
 ) -> bool:
     """One element's write within a parallel batch. An ordinary failure is
     logged and returns False, so the batch continues. A lost attempt raises."""
-    element_id = (
-        permissions.doc_id
-        if isinstance(permissions, DocExternalAccess)
-        else permissions.raw_node_id
-    )
-    if (
-        permissions.external_access.num_entries
-        > permissions.external_access.MAX_NUM_ENTRIES
-    ):
-        task_logger.warning(
-            "Permissions length exceeded, skipping...: "
-            "%s "
-            "num_users=%s num_groups=%s "
-            "permissions.external_access.MAX_NUM_ENTRIES=%s",
-            element_id,
-            len(permissions.external_access.external_user_emails),
-            len(permissions.external_access.external_user_group_ids),
-            permissions.external_access.MAX_NUM_ENTRIES,
-        )
-        return False
-
     try:
         element_update_permissions(
             tenant_id,
@@ -809,7 +871,9 @@ def _write_element_permissions(
     except PermissionSyncAttemptLostError:
         raise
     except Exception:
-        task_logger.exception("Failed to update permissions for element %s", element_id)
+        task_logger.exception(
+            "Failed to update permissions for element %s", _element_id(permissions)
+        )
         return False
     return True
 
@@ -822,8 +886,9 @@ def update_element_permissions_batch(
     connector_id: int,
     credential_id: int,
 ) -> PermissionSyncResult:
-    """Update permissions for documents and hierarchy nodes in parallel, while
-    `attempt_id` is still IN_PROGRESS.
+    """Update permissions for documents and hierarchy nodes, while `attempt_id`
+    is still IN_PROGRESS. Most documents are written together. The other
+    elements are written one by one, in parallel.
 
     Raises PermissionSyncAttemptLostError when the attempt was closed: a
     replacement sync may own these elements now.
@@ -832,30 +897,42 @@ def update_element_permissions_batch(
         PermissionSyncResult containing counts of successful updates and errors
     """
     db_start = time.monotonic()
-    outcomes = cast(
-        list[bool],
-        run_functions_tuples_in_parallel(
-            [
-                (
-                    _write_element_permissions,
+    num_updated = 0
+    for elements in _split_at_repeats(
+        [p for p in new_permissions if not _exceeds_max_entries(p)]
+    ):
+        written_doc_ids = _write_ready_documents(
+            tenant_id,
+            attempt_id,
+            [p for p in elements if isinstance(p, DocExternalAccess)],
+            source_string,
+        )
+        outcomes = cast(
+            list[bool],
+            run_functions_tuples_in_parallel(
+                [
                     (
-                        tenant_id,
-                        attempt_id,
-                        permissions,
-                        source_string,
-                        connector_id,
-                        credential_id,
-                    ),
-                )
-                for permissions in new_permissions
-            ],
-            max_workers=PERMISSION_WRITE_WORKERS,
-        ),
-    )
+                        _write_element_permissions,
+                        (
+                            tenant_id,
+                            attempt_id,
+                            permissions,
+                            source_string,
+                            connector_id,
+                            credential_id,
+                        ),
+                    )
+                    for permissions in elements
+                    if not isinstance(permissions, DocExternalAccess)
+                    or permissions.doc_id not in written_doc_ids
+                ],
+                max_workers=PERMISSION_WRITE_WORKERS,
+            ),
+        )
+        num_updated += len(written_doc_ids) + sum(outcomes)
     observe_doc_perm_sync_db_update_duration(time.monotonic() - db_start, source_string)
-    num_permissions = sum(outcomes)
     return PermissionSyncResult(
-        num_updated=num_permissions, num_errors=len(outcomes) - num_permissions
+        num_updated=num_updated, num_errors=len(new_permissions) - num_updated
     )
 
 
