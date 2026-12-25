@@ -101,6 +101,7 @@ from onyx.db.enums import (
     CapabilityCheckRunStatus,
     CapabilityCheckTrigger,
     CapabilityReportRunStatus,
+    CCPairRole,
     ChatArtifactIndexStatus,
     ChatSessionSharedStatus,
     ConnectorCredentialPairStatus,
@@ -140,6 +141,7 @@ from onyx.db.enums import (
     MotionPreference,
     NotificationSeverity,
     OAuthTokenEndpointAuthMethod,
+    PairingMode,
     PatType,
     Permission,
     PermissionSyncStatus,
@@ -1292,6 +1294,27 @@ class DocumentSet__ConnectorCredentialPair(Base):
     document_set: Mapped["DocumentSet"] = relationship("DocumentSet")
 
 
+class DocumentSet__Connector(Base):
+    """A document set that links a personal index template. Each user pair of
+    the template joins the set."""
+
+    __tablename__ = "document_set__connector"
+
+    document_set_id: Mapped[int] = mapped_column(
+        ForeignKey("document_set.id", ondelete="CASCADE"), primary_key=True
+    )
+    connector_id: Mapped[int] = mapped_column(
+        ForeignKey("connector.id", ondelete="CASCADE"), primary_key=True
+    )
+    # Same meaning as DocumentSet__ConnectorCredentialPair.is_current.
+    is_current: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        primary_key=True,
+    )
+
+
 class ChatMessage__SearchDoc(Base):
     __tablename__ = "chat_message__search_doc"
 
@@ -1398,6 +1421,36 @@ class ConnectorCredentialPair(Base):
         UniqueConstraint(
             "id", "access_type", name="uq_connector_credential_pair_id_access_type"
         ),
+        # Personal index. The access filters read only access_type, so a user
+        # or content pair must stay PERSONAL whichever code path edits it.
+        CheckConstraint(
+            "role = 'STANDARD' OR access_type = 'PERSONAL'",
+            name="ck_cc_pair_role_personal",
+        ),
+        # One live user pair per (template, user) and per credential. Two
+        # connect requests can race, so only the database can keep this.
+        # A pair in DELETING does not count, so the user can connect again
+        # while the old pair is deleted.
+        Index(
+            "uq_cc_pair_user_per_connector",
+            "connector_id",
+            "creator_id",
+            unique=True,
+            postgresql_where=text("role = 'USER' AND status <> 'DELETING'"),
+        ),
+        Index(
+            "uq_cc_pair_user_credential",
+            "credential_id",
+            unique=True,
+            postgresql_where=text("role = 'USER' AND status <> 'DELETING'"),
+        ),
+        Index(
+            "uq_cc_pair_content_per_connector",
+            "connector_id",
+            unique=True,
+            postgresql_where=text("role = 'CONTENT' AND status <> 'DELETING'"),
+        ),
+        Index("ix_cc_pair_connector_role", "connector_id", "role"),
     )
     # NOTE: this `id` column has to use `Sequence` instead of `autoincrement=True`
     # due to some SQLAlchemy quirks + this not being a primary key column
@@ -1516,6 +1569,21 @@ class ConnectorCredentialPair(Base):
         nullable=False,
         default=ProcessingMode.REGULAR,
         server_default="REGULAR",
+    )
+
+    # Personal index. Kept on the pair, not read from the connector's
+    # pairing_mode: the partial unique indexes and the access filters must tell
+    # a user pair from a PERSONAL pair an admin made, without a join.
+    role: Mapped[CCPairRole] = mapped_column(
+        Enum(CCPairRole, native_enum=False),
+        nullable=False,
+        default=CCPairRole.STANDARD,
+        server_default=CCPairRole.STANDARD.name,
+    )
+    # User pair only: the user chose "Hide from chat". The retrieval re-check
+    # drops chunks whose only grant is this pair, with no source call.
+    hidden_from_chat: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
     )
 
     connector: Mapped["Connector"] = relationship(
@@ -2469,6 +2537,58 @@ class Connector(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
+    # Personal index. PER_USER makes the connector a template: one user pair
+    # for each connected user. Fixed at creation.
+    pairing_mode: Mapped[PairingMode] = mapped_column(
+        Enum(PairingMode, native_enum=False),
+        nullable=False,
+        default=PairingMode.SINGLE,
+        server_default=PairingMode.SINGLE.name,
+    )
+    # The integration whose user connections the template's user pairs read.
+    integration_id: Mapped[int | None] = mapped_column(
+        ForeignKey("integration.id", ondelete="RESTRICT"), nullable=True
+    )
+    # Template only: users may connect, and the template shows in the member
+    # directory.
+    connect_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    # Template only: every user with access to the integration may connect.
+    # Else only members of the groups in connector__connect_group.
+    connect_public: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    # SYNC connectors only: search checks synced grants with the source.
+    search_time_check: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    # Seconds between listing-only runs of user pairs. None means one day.
+    relist_freq: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Template only: an admin deleted it. The deletion task deletes the row
+    # when its last pair goes. A template without it stays with no pairs.
+    deleting_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    __table_args__ = (
+        # Many writers edit connector rows (edit plan apply, connector routes)
+        # without knowing about templates, so the database keeps these rules.
+        CheckConstraint(
+            "pairing_mode <> 'PER_USER' OR integration_id IS NOT NULL",
+            name="ck_connector_per_user_integration",
+        ),
+        CheckConstraint(
+            "NOT search_time_check OR integration_id IS NOT NULL",
+            name="ck_connector_search_time_check_integration",
+        ),
+        Index(
+            "ix_connector_integration_id",
+            "integration_id",
+            postgresql_where=text("integration_id IS NOT NULL"),
+        ),
+    )
+
     credentials: Mapped[list["ConnectorCredentialPair"]] = relationship(
         "ConnectorCredentialPair",
         back_populates="connector",
@@ -2541,6 +2661,14 @@ class Credential(Base):
     is_draft: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false")
     )
+    # Personal index: the user's grant that a user pair reads its token from.
+    # credential_json stays None. SET NULL, not CASCADE: several code paths
+    # delete a connection row, and a cascade would delete the credential under
+    # its pair. With SET NULL the pair stays and shows a credential error, and
+    # a reconnect links the same credential to the new connection.
+    integration_connection_id: Mapped[int | None] = mapped_column(
+        ForeignKey("integration_connection.id", ondelete="SET NULL"), nullable=True
+    )
 
     connectors: Mapped[list["ConnectorCredentialPair"]] = relationship(
         "ConnectorCredentialPair",
@@ -2562,6 +2690,11 @@ class Credential(Base):
             "ix_credential_draft_time_updated",
             "time_updated",
             postgresql_where=text("is_draft"),
+        ),
+        Index(
+            "ix_credential_integration_connection_id",
+            "integration_connection_id",
+            postgresql_where=text("integration_connection_id IS NOT NULL"),
         ),
     )
 
@@ -7482,6 +7615,22 @@ class UserGroup__CCPairDataAccess(Base):
     )
     access_type: Mapped[AccessType] = mapped_column(
         Enum(AccessType, native_enum=False), nullable=False
+    )
+
+
+class Connector__ConnectGroup(Base):
+    """Groups whose members may connect a personal index template. This grants
+    no read access: each user reads only the documents of their own pair."""
+
+    __tablename__ = "connector__connect_group"
+
+    connector_id: Mapped[int] = mapped_column(
+        ForeignKey("connector.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_group_id: Mapped[int] = mapped_column(
+        ForeignKey("user_group.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
     )
 
 
