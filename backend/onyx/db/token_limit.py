@@ -188,10 +188,12 @@ def lock_limit_card(
     return locked is not None
 
 
-_Card = tuple[TokenRateLimitScope, int | None]
+LimitCard = tuple[TokenRateLimitScope, int | None]
 
 
-def _cards_with_models(db_session: Session, model_ids: Collection[int]) -> set[_Card]:
+def _cards_with_models(
+    db_session: Session, model_ids: Collection[int]
+) -> set[LimitCard]:
     return set(
         db_session.execute(
             select(TokenRateLimit.scope, TokenRateLimit.user_group_id)
@@ -208,7 +210,7 @@ def _cards_with_models(db_session: Session, model_ids: Collection[int]) -> set[_
     )
 
 
-def _lock_cards(db_session: Session, cards: Iterable[_Card]) -> None:
+def _lock_cards(db_session: Session, cards: Iterable[LimitCard]) -> None:
     """In one order, so two removals cannot deadlock on each other's cards."""
     for scope, user_group_id in sorted(
         cards, key=lambda card: (card[0].value, card[1] or 0)
