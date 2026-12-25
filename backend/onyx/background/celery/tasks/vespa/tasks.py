@@ -1,3 +1,4 @@
+import random
 import time
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -558,7 +559,10 @@ def _sync_part(document_ids: list[str]) -> list[str]:
 
 def _sync_documents_one_by_one(document_ids: list[str]) -> list[str]:
     """Returns the documents that failed. Stops when several fail in a row,
-    because then the cause is probably not in the documents."""
+    because then the cause is probably not in the documents. The order is random,
+    so bad documents next to each other cannot hold back the same documents on
+    each pass."""
+    document_ids = random.sample(document_ids, len(document_ids))
     failed_ids: list[str] = []
     failures_in_row = 0
     for position, document_id in enumerate(document_ids):
@@ -599,10 +603,12 @@ def _run_metadata_sync(task: Task, document_ids: list[str], tenant_id: str) -> b
             # An error that names no document can come from one bad document.
             if not isinstance(e, DocumentUpdateFailedError) and len(document_ids) > 1:
                 failed_ids = _sync_documents_one_by_one(document_ids)
-                task_logger.error(
-                    f"Metadata sync gave up: failed={len(failed_ids)} "
-                    f"docs={len(document_ids)}"
-                )
+                if not failed_ids:
+                    return True
+            task_logger.error(
+                f"Metadata sync gave up: failed={len(failed_ids)} "
+                f"docs={len(document_ids)}"
+            )
             raise
 
         # Exponential backoff from 2^4 to 2^6 ... i.e. 16, 32, 64

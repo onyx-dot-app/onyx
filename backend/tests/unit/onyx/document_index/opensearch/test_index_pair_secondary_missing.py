@@ -14,7 +14,8 @@ The underlying 404/409 behavior is covered for real against a live cluster in
 tests/external_dependency_unit/opensearch/test_opensearch_client.py.
 """
 
-from unittest.mock import MagicMock
+from typing import Any
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -24,8 +25,10 @@ from onyx.document_index.interfaces import (
     SecondaryIndexDocumentMissingError,
     TenantState,
 )
+from onyx.document_index.opensearch import client as client_module
 from onyx.document_index.opensearch.client import (
     OpenSearchDocumentMissingError,
+    OpenSearchIndexClient,
     OpenSearchUpdateError,
 )
 from onyx.document_index.opensearch.opensearch_document_index import (
@@ -86,6 +89,62 @@ def test_update_sends_one_bulk_and_names_the_missing_documents() -> None:
     assert exc.value.missing_chunk_ids == [missing_chunk]
     client.bulk_update_documents.assert_called_once()
     assert len(client.bulk_update_documents.call_args.args[0]) == 2
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_a_shared_chunk_id_names_every_document_that_has_it(missing: bool) -> None:
+    """Chunk ids drop some characters, so "a/b" and "ab" write the same chunk. A
+    document left out here would be stamped as synced with its old access."""
+    idx, ts, client = _make_index()
+    chunk_id, other_chunk_id = (
+        get_opensearch_doc_chunk_id(tenant_state=ts, document_id=doc_id, chunk_index=0)
+        for doc_id in ("a/b", "ab")
+    )
+    assert chunk_id == other_chunk_id
+    client.bulk_update_documents.side_effect = (
+        OpenSearchDocumentMissingError([chunk_id])
+        if missing
+        else OpenSearchUpdateError("boom", failed_chunk_ids=[chunk_id])
+    )
+    requests = [_update_request(doc_id) for doc_id in ("a/b", "ab", "other")]
+
+    if missing:
+        with pytest.raises(OpenSearchDocumentMissingError) as missing_exc:
+            idx.update(requests, surface_document_missing=True)
+        assert missing_exc.value.missing_document_ids == ["a/b", "ab"]
+    else:
+        with pytest.raises(DocumentUpdateFailedError) as failed_exc:
+            idx.update(requests)
+        assert failed_exc.value.failed_document_ids == ["a/b", "ab"]
+    # The last request still writes the shared chunk last.
+    sent = [chunk for chunk, _ in client.bulk_update_documents.call_args.args[0]]
+    assert sent[:2] == [chunk_id, chunk_id]
+
+
+def test_a_retry_of_a_shared_chunk_id_succeeds() -> None:
+    """One of two writes to a chunk fails with a retryable error. Both are sent
+    again, in the same order."""
+    client = OpenSearchIndexClient.__new__(OpenSearchIndexClient)
+    client._index_name = "test-index"
+    client._client = MagicMock()
+    error = {
+        "update": {
+            "_id": "chunk",
+            "status": 503,
+            "error": {"type": "already_closed_exception"},
+        }
+    }
+    sent: list[list[dict[str, bool]]] = []
+
+    def _bulk(_client: object, actions: Any, **_: Any) -> tuple[int, list[Any]]:
+        sent.append([action["doc"] for action in actions])
+        return (1, [error]) if len(sent) == 1 else (2, [])
+
+    updates = [("chunk", {"hidden": True}), ("chunk", {"hidden": False})]
+    with patch.object(client_module, "bulk", _bulk):
+        client.bulk_update_documents(updates)
+
+    assert sent == [[{"hidden": True}, {"hidden": False}]] * 2
 
 
 def test_pair_reports_failed_and_missing_documents_of_both_indices() -> None:

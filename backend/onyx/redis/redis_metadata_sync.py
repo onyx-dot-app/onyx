@@ -1,9 +1,10 @@
 import time
-from collections.abc import Iterable
+from collections.abc import Sequence
 from uuid import uuid4
 
 from celery import Celery
 from redis.lock import Lock as RedisLock
+from sqlalchemy.orm import Session
 
 from onyx.configs.constants import (
     CELERY_DOCUMENT_SYNC_BEAT_LOCK_TIMEOUT,
@@ -13,14 +14,14 @@ from onyx.configs.constants import (
     OnyxCeleryTask,
 )
 from onyx.db.document import mark_document_ids_for_sync__no_commit
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.redis.tenant_redis_client import TenantRedisClient
 from onyx.utils.batching import batch_generator
 
 
 def send_metadata_sync_tasks(
     *,
-    document_ids: Iterable[str],
+    db_session: Session,
+    document_ids: Sequence[str],
     celery_app: Celery,
     redis_client: TenantRedisClient,
     lock: RedisLock,
@@ -37,21 +38,24 @@ def send_metadata_sync_tasks(
 
     ``mark_modified``: for documents that are not stale yet. A taskset also drains
     when a task fails, so the row must say that the document still needs a sync.
-    The check for stale documents then recovers what a task does not finish."""
+    The check for stale documents then recovers what a task does not finish.
+
+    Commits ``db_session`` before each send, so no transaction stays open while
+    the tasks are sent. ``document_ids`` must not be a result that still streams
+    on it."""
     last_lock_time = time.monotonic()
     num_docs = 0
 
     for batch in batch_generator(document_ids, DOCUMENT_METADATA_SYNC_BATCH_SIZE):
+        if mark_modified:
+            mark_document_ids_for_sync__no_commit(db_session, batch)
+        db_session.commit()
+
+        # After the mark, which can wait for row locks.
         current_time = time.monotonic()
         if current_time - last_lock_time >= CELERY_DOCUMENT_SYNC_BEAT_LOCK_TIMEOUT / 4:
             lock.reacquire()
             last_lock_time = current_time
-
-        if mark_modified:
-            # Its own session: a commit would close the cursor that streams the ids.
-            with get_session_with_current_tenant() as db_session:
-                mark_document_ids_for_sync__no_commit(db_session, batch)
-                db_session.commit()
 
         # The prefix of the task id names the taskset that the finished task
         # leaves, e.g. "documentset_1_6dd32ded3-00aa-4884-8b21-42f8332e7fac".

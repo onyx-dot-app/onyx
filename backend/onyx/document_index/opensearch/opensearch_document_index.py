@@ -830,7 +830,8 @@ class OpenSearchDocumentIndex(DocumentIndex):
             self._index_name,
         )
         chunk_updates: list[tuple[str, dict[str, Any]]] = []
-        chunk_id_to_doc_id: dict[str, str] = {}
+        # Chunk ids drop some characters, so two documents can share one.
+        chunk_id_to_doc_ids: dict[str, set[str]] = {}
         for update_request in update_requests:
             properties_to_update = _get_properties_to_update(update_request)
             if not properties_to_update:
@@ -879,10 +880,12 @@ class OpenSearchDocumentIndex(DocumentIndex):
                         chunk_index=chunk_index,
                     )
                     chunk_updates.append((document_chunk_id, properties_to_update))
-                    chunk_id_to_doc_id[document_chunk_id] = doc_id
+                    chunk_id_to_doc_ids.setdefault(document_chunk_id, set()).add(doc_id)
 
         def document_ids_of(chunk_ids: list[str]) -> list[str]:
-            return sorted({chunk_id_to_doc_id[chunk_id] for chunk_id in chunk_ids})
+            return sorted(
+                set().union(*(chunk_id_to_doc_ids[chunk_id] for chunk_id in chunk_ids))
+            )
 
         try:
             self._client.bulk_update_documents(

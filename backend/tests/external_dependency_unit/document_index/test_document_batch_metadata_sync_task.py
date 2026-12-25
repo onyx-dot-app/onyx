@@ -4,16 +4,21 @@ document keeps its own watermark, and only the documents that fail are retried."
 
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
 from celery.result import EagerResult
-from sqlalchemy import event, update
+from sqlalchemy import create_engine, event, update
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import QueuePool
 
 from onyx.background.celery.tasks.vespa import tasks as sync_tasks
+from onyx.background.celery.tasks.vespa.document_sync import (
+    generate_document_sync_tasks,
+)
 from onyx.configs.constants import (
     OnyxCeleryPriority,
     OnyxCeleryQueues,
@@ -21,7 +26,13 @@ from onyx.configs.constants import (
 )
 from onyx.db.document import upsert_document_by_connector_credential_pair
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
-from onyx.db.models import ConnectorCredentialPair, DocumentByConnectorCredentialPair
+from onyx.db.models import (
+    ConnectorCredentialPair,
+    DocumentByConnectorCredentialPair,
+    DocumentSet,
+    DocumentSet__ConnectorCredentialPair,
+    SyncRecord,
+)
 from onyx.db.models import Document as DbDocument
 from onyx.document_index.interfaces import TenantState
 from onyx.document_index.opensearch import client as client_module
@@ -31,7 +42,7 @@ from onyx.document_index.opensearch.opensearch_document_index import (
     OpenSearchIndexPair,
 )
 from onyx.document_index.opensearch.schema import get_opensearch_doc_chunk_id
-from onyx.redis import redis_document_set, redis_metadata_sync
+from onyx.redis import redis_metadata_sync
 from onyx.redis.redis_document_set import RedisDocumentSet
 from onyx.redis.redis_pool import get_redis_client
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
@@ -254,6 +265,43 @@ def test_one_document_that_raises_does_not_block_the_batch(
     )
 
 
+def test_a_batch_that_recovers_one_by_one_succeeds(
+    db_session: Session, doc_ids: list[str], opensearch_index: OpenSearchDocumentIndex
+) -> None:
+    real_update = opensearch_index.update
+
+    def _update(requests: Any, **kwargs: Any) -> None:
+        if len(requests) > 1:
+            raise ConnectionError("no index")
+        real_update(requests, **kwargs)
+
+    with patch.object(opensearch_index, "update", side_effect=_update):
+        result = _sync(opensearch_index, doc_ids)
+
+    assert result.successful(), result.traceback
+    assert all(
+        row.last_synced == row.last_modified
+        for row in _rows(db_session, doc_ids).values()
+    )
+
+
+def test_bad_documents_in_a_row_do_not_hold_back_the_others() -> None:
+    """The bad documents come first in the batch on every pass, and there are
+    enough of them to look like an outage."""
+    bad_ids = [f"bad-{i}" for i in range(sync_tasks.METADATA_SYNC_MAX_FAILURES_IN_ROW)]
+    synced: set[str] = set()
+
+    def _sync_one(document_ids: list[str]) -> list[str]:
+        synced.update(set(document_ids) - set(bad_ids))
+        return [doc_id for doc_id in document_ids if doc_id in bad_ids]
+
+    with patch.object(sync_tasks, "_sync_documents_metadata", side_effect=_sync_one):
+        # A pass misses the good document with a chance of 1 in 4.
+        for _ in range(100):
+            sync_tasks._sync_documents_one_by_one([*bad_ids, "good"])
+    assert synced == {"good"}
+
+
 def test_an_outage_stops_the_one_by_one_try_and_leaves_all_stale(
     db_session: Session, doc_ids: list[str], opensearch_index: OpenSearchDocumentIndex
 ) -> None:
@@ -332,20 +380,69 @@ def test_documents_missing_from_the_future_index_are_deferred(
         assert row.secondary_only_sync_pending is (doc_id == missing_id)
 
 
-def test_a_document_set_marks_its_documents_and_queues_batches(
-    db_session: Session, doc_ids: list[str]
-) -> None:
-    """The documents are stale before their task exists: the set is marked synced
-    even when a task fails."""
+@pytest.fixture
+def one_connection() -> Generator[Engine, None, None]:
+    """The pool of a primary worker with one thread and no overflow."""
+    engine = create_engine(
+        SqlEngine.get_engine().url, pool_size=1, max_overflow=0, pool_timeout=2
+    )
+    with patch.object(SqlEngine, "_engine", engine):
+        yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def document_set(
+    db_session: Session, pair: ConnectorCredentialPair, doc_ids: list[str]
+) -> Generator[RedisDocumentSet, None, None]:
+    """A changed document set with documents that are not stale."""
+    row = DocumentSet(name=f"batch-sync-{uuid4().hex[:8]}", is_up_to_date=False)
+    db_session.add(row)
+    db_session.flush()
+    db_session.add(
+        DocumentSet__ConnectorCredentialPair(
+            document_set_id=row.id, connector_credential_pair_id=pair.id
+        )
+    )
     db_session.execute(
         update(DbDocument)
         .where(DbDocument.id.in_(doc_ids))
         .values(last_synced=DbDocument.last_modified)
     )
     db_session.commit()
+    set_id = row.id
+    redis_set = RedisDocumentSet(TENANT_ID, set_id)
+    try:
+        yield redis_set
+    finally:
+        redis_set.reset()
+        db_session.rollback()
+        for model, column in (
+            (SyncRecord, SyncRecord.entity_id),
+            (
+                DocumentSet__ConnectorCredentialPair,
+                DocumentSet__ConnectorCredentialPair.document_set_id,
+            ),
+            (DocumentSet, DocumentSet.id),
+        ):
+            db_session.query(model).filter(column == set_id).delete(
+                synchronize_session=False
+            )
+        db_session.commit()
+
+
+def test_a_document_set_marks_its_documents_and_queues_batches(
+    doc_ids: list[str], document_set: RedisDocumentSet, one_connection: Engine
+) -> None:
+    """The documents are stale before their task exists: the set is marked synced
+    even when a task fails. The dispatch works with one database connection and
+    gives it back before each send."""
     stale_when_sent: list[bool] = []
+    pool = cast(QueuePool, one_connection.pool)
+    connections_when_sent: list[int] = []
 
     def _send_task(*_: Any, **options: Any) -> None:
+        connections_when_sent.append(pool.checkedout())
         with get_session_with_current_tenant() as other_session:
             rows = _rows(other_session, options["kwargs"]["document_ids"]).values()
             stale_when_sent.extend(
@@ -360,34 +457,52 @@ def test_a_document_set_marks_its_documents_and_queues_batches(
     celery_app = MagicMock()
     celery_app.send_task.side_effect = _send_task
     redis_client = get_redis_client(tenant_id=TENANT_ID)
-    # No document set has this id.
-    document_set = RedisDocumentSet(TENANT_ID, 2_000_000_000)
-    try:
-        with (
-            patch.object(
-                redis_document_set, "stream_document_ids", return_value=doc_ids
-            ),
-            patch.object(redis_metadata_sync, "DOCUMENT_METADATA_SYNC_BATCH_SIZE", 3),
-        ):
-            num_docs = document_set.generate_tasks(
-                0, celery_app, db_session, redis_client, MagicMock(), TENANT_ID
-            )
-        calls = celery_app.send_task.call_args_list
-        assert num_docs == len(doc_ids)
-        assert [call.kwargs["kwargs"]["document_ids"] for call in calls] == [
-            doc_ids[:3],
-            doc_ids[3:],
-        ]
-        assert stale_when_sent == [True] * len(doc_ids)
-        assert redis_client.scard(document_set.taskset_key) == len(calls)
-        for call in calls:
-            assert call.args == (OnyxCeleryTask.DOCUMENT_INDEX_METADATA_SYNC_TASK,)
-            assert call.kwargs["queue"] == OnyxCeleryQueues.VESPA_METADATA_SYNC
-            assert call.kwargs["priority"] == OnyxCeleryPriority.MEDIUM
-            assert call.kwargs["expires"] is None
-            assert call.kwargs["kwargs"]["tenant_id"] == TENANT_ID
-    finally:
-        document_set.reset()
+    with (
+        patch.object(redis_metadata_sync, "DOCUMENT_METADATA_SYNC_BATCH_SIZE", 3),
+        get_session_with_current_tenant() as session,
+    ):
+        num_docs = sync_tasks.try_generate_document_set_sync_tasks(
+            celery_app,
+            int(document_set._id),
+            session,
+            redis_client,
+            MagicMock(),
+            TENANT_ID,
+        )
+
+    calls = celery_app.send_task.call_args_list
+    assert num_docs == document_set.payload == len(doc_ids)
+    assert [call.kwargs["kwargs"]["document_ids"] for call in calls] == [
+        doc_ids[:3],
+        doc_ids[3:],
+    ]
+    assert connections_when_sent == [0, 0]
+    assert stale_when_sent == [True] * len(doc_ids)
+    assert redis_client.scard(document_set.taskset_key) == len(calls)
+    for call in calls:
+        assert call.args == (OnyxCeleryTask.DOCUMENT_INDEX_METADATA_SYNC_TASK,)
+        assert call.kwargs["queue"] == OnyxCeleryQueues.VESPA_METADATA_SYNC
+        assert call.kwargs["priority"] == OnyxCeleryPriority.MEDIUM
+        assert call.kwargs["expires"] is None
+        assert call.kwargs["kwargs"]["tenant_id"] == TENANT_ID
+
+
+@pytest.mark.usefixtures("doc_ids")
+def test_the_stale_check_sends_with_no_connection_held(one_connection: Engine) -> None:
+    pool = cast(QueuePool, one_connection.pool)
+    connections_when_sent: list[int] = []
+    celery_app = MagicMock()
+    celery_app.send_task.side_effect = lambda *_, **__: connections_when_sent.append(
+        pool.checkedout()
+    )
+    with get_session_with_current_tenant() as session:
+        num_docs = generate_document_sync_tasks(
+            MagicMock(), 3, celery_app, session, MagicMock(), TENANT_ID
+        )
+
+    assert num_docs == 3
+    assert connections_when_sent
+    assert set(connections_when_sent) == {0}
 
 
 def test_large_documents_are_read_in_parts_of_bounded_memory(

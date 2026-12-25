@@ -1910,9 +1910,8 @@ class OpenSearchIndexClient(OpenSearchClient):
         )
         # Raising on exception indicates something went wrong with a whole
         # request, which we do not consider retryable in this function.
-        successes, errors = self._send_bulk_update(chunk_updates)
+        errors = self._send_bulk_update(chunk_updates)
 
-        ignored_missing_count = 0
         missing_chunk_ids: list[str] = []
         retryable_ids: set[str] = set()
         fatal_errors: list[dict[str, Any]] = []
@@ -1947,7 +1946,6 @@ class OpenSearchIndexClient(OpenSearchClient):
                         chunk_id,
                         self._index_name,
                     )
-                    ignored_missing_count += 1
             elif status >= 500 and err_type in _RETRYABLE_UPDATE_ERROR_TYPES:
                 # We have seen a bug in OpenSearch version 3.4.0 when using
                 # the knn plugin and when derived_source is enabled (the
@@ -1967,11 +1965,11 @@ class OpenSearchIndexClient(OpenSearchClient):
                 fatal_errors.append(error)
 
         if retryable_ids:
-            new_successes, new_errors = self._send_bulk_update(
-                [update for update in chunk_updates if update[0] in retryable_ids]
+            fatal_errors.extend(
+                self._send_bulk_update(
+                    [update for update in chunk_updates if update[0] in retryable_ids]
+                )
             )
-            successes += new_successes
-            fatal_errors.extend(new_errors)
 
         if fatal_errors:
             raise OpenSearchUpdateError(
@@ -1982,15 +1980,6 @@ class OpenSearchIndexClient(OpenSearchClient):
                 missing_chunk_ids=missing_chunk_ids,
             )
 
-        # ignored-missing are subtracted from the expected total; surfaced-
-        # missing are reported separately and not counted as successes.
-        expected_successes = len(chunk_updates) - ignored_missing_count
-        if successes + len(missing_chunk_ids) != expected_successes:
-            raise OpenSearchUpdateError(
-                f"OpenSearch reported no errors during bulk update but the number of successful "
-                f"operations ({successes}) plus missing ({len(missing_chunk_ids)}) does not match "
-                f"the number of document chunks ({expected_successes})."
-            )
         if missing_chunk_ids:
             raise OpenSearchDocumentMissingError(missing_chunk_ids)
         logger.debug(
@@ -1999,9 +1988,9 @@ class OpenSearchIndexClient(OpenSearchClient):
 
     def _send_bulk_update(
         self, chunk_updates: list[tuple[str, dict[str, Any]]]
-    ) -> tuple[int, list[dict[str, Any]]]:
-        """Returns the number of updated chunks and the error of each other one."""
-        return bulk(
+    ) -> list[dict[str, Any]]:
+        """Returns the error of each update that failed."""
+        successes, errors = bulk(
             self._client,
             (
                 {
@@ -2019,6 +2008,13 @@ class OpenSearchIndexClient(OpenSearchClient):
             raise_on_error=False,
             raise_on_exception=True,
         )
+        if successes + len(errors) != len(chunk_updates):
+            raise OpenSearchUpdateError(
+                f"The bulk update response for index {self._index_name} does not match "
+                f"the request: {successes} successes and {len(errors)} errors for "
+                f"{len(chunk_updates)} document chunks."
+            )
+        return errors
 
     @log_function_time(debug_only=True, include_args=True)
     def get_document(self, document_chunk_id: str) -> DocumentChunk:

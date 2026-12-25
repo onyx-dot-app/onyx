@@ -75,7 +75,10 @@ class RedisUserGroup(RedisObjectHelper):
 
         stmt = construct_document_id_select_by_usergroup(int(self._id))
         num_docs = send_metadata_sync_tasks(
-            document_ids=stream_document_ids(db_session, stmt),
+            db_session=db_session,
+            # Read at once, about 6 MB for 50,000 ids. A page by id costs as much
+            # as the whole statement, because the DISTINCT runs over all links.
+            document_ids=list(stream_document_ids(db_session, stmt)),
             celery_app=celery_app,
             redis_client=redis_client,
             lock=lock,

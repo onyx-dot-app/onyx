@@ -109,6 +109,7 @@ def generate_document_sync_tasks(
     )
     return sum(
         send_metadata_sync_tasks(
+            db_session=db_session,
             document_ids=document_ids,
             celery_app=celery_app,
             redis_client=r,
