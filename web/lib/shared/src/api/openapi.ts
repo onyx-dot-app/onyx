@@ -10914,6 +10914,140 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/manage/admin/personal-index/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Templates
+         * @description Every template that an admin has not deleted.
+         */
+        get: operations["list_templates"];
+        put?: never;
+        /**
+         * Create Template
+         * @description Creates a template with no user pairs. Users connect it later.
+         */
+        post: operations["create_template"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/manage/admin/personal-index/templates/{connector_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Template
+         * @description The template with every user pair, DELETING ones too.
+         */
+        get: operations["get_template"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Template
+         * @description Sets every user pair to DELETING and stops new connections. The
+         *     template row goes with its last pair; with no pairs it goes at once.
+         */
+        delete: operations["delete_template"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/manage/admin/personal-index/templates/{connector_id}/connect-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Connect Settings
+         * @description Changes who may connect. Existing user pairs stay.
+         */
+        patch: operations["update_connect_settings"];
+        trace?: never;
+    };
+    "/manage/admin/personal-index/templates/{connector_id}/edit/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Plan Template Edit Route
+         * @description Computes and stores the plan for moving the template to the proposed
+         *     state. Writes nothing to the template. When the config changes, runs the
+         *     blocking validation on up to three user pairs (about 3 s each).
+         */
+        post: operations["plan_template_edit_route"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/manage/admin/personal-index/templates/{connector_id}/edit/plan/{plan_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Template Edit Plan
+         * @description A stored plan of the caller's.
+         */
+        get: operations["get_template_edit_plan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/manage/admin/personal-index/templates/{connector_id}/edit/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Template Edit Route
+         * @description Applies a plan the caller computed, with their choices: writes the
+         *     template once and requests the plan's steps on every live user pair.
+         *     The plan is single use. A template that changed after planning gives 409
+         *     EDIT_PLAN_STALE.
+         */
+        post: operations["apply_template_edit_route"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/evals/eval_run": {
         parameters: {
             query?: never;
@@ -15786,6 +15920,18 @@ export interface components {
             };
         };
         /**
+         * ConnectSettingsUpdateRequest
+         * @description None keeps the current value.
+         */
+        ConnectSettingsUpdateRequest: {
+            /** Connect Enabled */
+            connect_enabled?: boolean | null;
+            /** Connect Public */
+            connect_public?: boolean | null;
+            /** Connect Group Ids */
+            connect_group_ids?: number[] | null;
+        };
+        /**
          * ConnectTarget
          * @description The integration that a connect request asks the user to connect.
          */
@@ -17125,6 +17271,8 @@ export interface components {
             description: string;
             /** Cc Pair Ids */
             cc_pair_ids: number[];
+            /** Template Connector Ids */
+            template_connector_ids?: number[];
             /** Is Public */
             is_public: boolean;
             /** Users */
@@ -17172,6 +17320,8 @@ export interface components {
             description: string;
             /** Cc Pair Ids */
             cc_pair_ids: number[];
+            /** Template Connector Ids */
+            template_connector_ids?: number[] | null;
             /** Is Public */
             is_public: boolean;
             /** Users */
@@ -22871,6 +23021,28 @@ export interface components {
             unfinished_checks: components["schemas"]["PendingCheck"][];
         };
         /**
+         * ProposedTemplateState
+         * @description The state an admin proposes for a personal index template. A template
+         *     has no admin credential and its access is fixed (each user pair is
+         *     PERSONAL), so neither is part of it.
+         */
+        ProposedTemplateState: {
+            /** Connector Specific Config */
+            connector_specific_config: {
+                [key: string]: unknown;
+            };
+            /** Indexing Start */
+            indexing_start?: string | null;
+            /** Name */
+            name: string;
+            /** Refresh Freq */
+            refresh_freq?: number | null;
+            /** Prune Freq */
+            prune_freq?: number | null;
+            /** Check Freq */
+            check_freq?: number | null;
+        };
+        /**
          * PruneRunSnapshot
          * @description One prune of the pair, from its pruning sync record.
          */
@@ -26499,6 +26671,208 @@ export interface components {
             /** Temperature Default */
             temperature_default?: number | null;
         };
+        /** TemplateChild */
+        TemplateChild: {
+            /** Cc Pair Id */
+            cc_pair_id: number;
+            /** User Email */
+            user_email: string | null;
+            status: components["schemas"]["ConnectorCredentialPairStatus"];
+            /** Last Successful Index Time */
+            last_successful_index_time: string | null;
+            /** Docs Indexed */
+            docs_indexed: number;
+            /** In Repeated Error State */
+            in_repeated_error_state: boolean;
+        };
+        /**
+         * TemplateChildValidation
+         * @description The blocking validation of a template edit on one user pair.
+         */
+        TemplateChildValidation: {
+            /** Cc Pair Id */
+            cc_pair_id: number;
+            validation: components["schemas"]["ProposedPairingValidation"];
+        };
+        /** TemplateCreateRequest */
+        TemplateCreateRequest: {
+            /** Name */
+            name: string;
+            source: components["schemas"]["DocumentSource"];
+            input_type: components["schemas"]["InputType"];
+            /** Connector Specific Config */
+            connector_specific_config: {
+                [key: string]: unknown;
+            };
+            /** Integration Id */
+            integration_id: number;
+            /** Refresh Freq */
+            refresh_freq?: number | null;
+            /**
+             * Prune Freq
+             * @default 2592000
+             */
+            prune_freq: number | null;
+            /** Indexing Start */
+            indexing_start?: string | null;
+            /**
+             * Connect Public
+             * @default false
+             */
+            connect_public: boolean;
+            /**
+             * Connect Group Ids
+             * @default []
+             */
+            connect_group_ids: number[];
+            /**
+             * Connect Enabled
+             * @default true
+             */
+            connect_enabled: boolean;
+        };
+        /** TemplateDetail */
+        TemplateDetail: {
+            /** Connector Id */
+            connector_id: number;
+            /** Name */
+            name: string;
+            source: components["schemas"]["DocumentSource"];
+            /** Integration Id */
+            integration_id: number;
+            /** Connect Enabled */
+            connect_enabled: boolean;
+            /** Connected Count */
+            connected_count: number;
+            /** Error Count */
+            error_count: number;
+            /** Has Content Pair */
+            has_content_pair: boolean;
+            input_type: components["schemas"]["InputType"];
+            /** Connector Specific Config */
+            connector_specific_config: {
+                [key: string]: unknown;
+            };
+            /** Refresh Freq */
+            refresh_freq: number | null;
+            /** Prune Freq */
+            prune_freq: number | null;
+            /** Check Freq */
+            check_freq: number | null;
+            /** Indexing Start */
+            indexing_start: string | null;
+            /** Connect Public */
+            connect_public: boolean;
+            /** Connect Group Ids */
+            connect_group_ids: number[];
+            /** Deleting At */
+            deleting_at: string | null;
+            /** Children */
+            children: components["schemas"]["TemplateChild"][];
+        };
+        /** TemplateEditApplyRequest */
+        TemplateEditApplyRequest: {
+            reconciliation?: components["schemas"]["ReconciliationOption"] | null;
+            credential_path?: components["schemas"]["CredentialPath"] | null;
+            /**
+             * Added Steps
+             * @default []
+             */
+            added_steps: components["schemas"]["EditStepKind"][];
+            /**
+             * Dropped Steps
+             * @default []
+             */
+            dropped_steps: components["schemas"]["EditStepKind"][];
+            /**
+             * Plan Id
+             * Format: uuid
+             */
+            plan_id: string;
+        };
+        /** TemplateEditApplyResponse */
+        TemplateEditApplyResponse: {
+            /** Connector Id */
+            connector_id: number;
+            /**
+             * Plan Id
+             * Format: uuid
+             */
+            plan_id: string;
+            /** Steps */
+            steps: components["schemas"]["EditStep"][];
+            /** Cc Pair Ids */
+            cc_pair_ids: number[];
+            /** Background Check Cc Pair Ids */
+            background_check_cc_pair_ids: number[];
+            /** Reactivated Cc Pair Ids */
+            reactivated_cc_pair_ids: number[];
+        };
+        /** TemplateEditPlanResponse */
+        TemplateEditPlanResponse: {
+            /**
+             * Plan Id
+             * Format: uuid
+             */
+            plan_id: string;
+            /** Connector Id */
+            connector_id: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            proposed: components["schemas"]["ProposedTemplateState"];
+            plan: components["schemas"]["EditPlan"];
+            /** Child Validations */
+            child_validations: components["schemas"]["TemplateChildValidation"][];
+            /** Validation Blocks Apply */
+            validation_blocks_apply: boolean;
+        };
+        /**
+         * TemplateEditProposal
+         * @description The full proposed state of the template. Source and input type cannot
+         *     change; a template has no admin credential and a fixed access type.
+         */
+        TemplateEditProposal: {
+            /** Connector Specific Config */
+            connector_specific_config: {
+                [key: string]: unknown;
+            };
+            /** Indexing Start */
+            indexing_start?: string | null;
+            /** Name */
+            name: string;
+            /** Refresh Freq */
+            refresh_freq?: number | null;
+            /** Prune Freq */
+            prune_freq?: number | null;
+            /** Check Freq */
+            check_freq?: number | null;
+        };
+        /** TemplateSummary */
+        TemplateSummary: {
+            /** Connector Id */
+            connector_id: number;
+            /** Name */
+            name: string;
+            source: components["schemas"]["DocumentSource"];
+            /** Integration Id */
+            integration_id: number;
+            /** Connect Enabled */
+            connect_enabled: boolean;
+            /** Connected Count */
+            connected_count: number;
+            /** Error Count */
+            error_count: number;
+            /** Has Content Pair */
+            has_content_pair: boolean;
+        };
         /** TenantByDomainResponse */
         TenantByDomainResponse: {
             /** Tenant Id */
@@ -29323,6 +29697,7 @@ export type CodeModeStart = components['schemas']['CodeModeStart'];
 export type CommunityDowngradeResponse = components['schemas']['CommunityDowngradeResponse'];
 export type ConfigFieldChange = components['schemas']['ConfigFieldChange'];
 export type ConfigurationSchemaResponse = components['schemas']['ConfigurationSchemaResponse'];
+export type ConnectSettingsUpdateRequest = components['schemas']['ConnectSettingsUpdateRequest'];
 export type ConnectTarget = components['schemas']['ConnectTarget'];
 export type ConnectionFieldsRequest = components['schemas']['ConnectionFieldsRequest'];
 export type ConnectionState = components['schemas']['ConnectionState'];
@@ -29830,6 +30205,7 @@ export type ProjectOrderRequest = components['schemas']['ProjectOrderRequest'];
 export type ProjectPayload = components['schemas']['ProjectPayload'];
 export type ProposedPairState = components['schemas']['ProposedPairState'];
 export type ProposedPairingValidation = components['schemas']['ProposedPairingValidation'];
+export type ProposedTemplateState = components['schemas']['ProposedTemplateState'];
 export type PruneRunSnapshot = components['schemas']['PruneRunSnapshot'];
 export type PublishFileArgument = components['schemas']['PublishFileArgument'];
 export type PublishFilesEnd = components['schemas']['PublishFilesEnd'];
@@ -30064,6 +30440,15 @@ export type TaskIntegrationProblemKind = components['schemas']['TaskIntegrationP
 export type TaskIntegrationView = components['schemas']['TaskIntegrationView'];
 export type TaskStatus = components['schemas']['TaskStatus'];
 export type TemperatureDefaultRequest = components['schemas']['TemperatureDefaultRequest'];
+export type TemplateChild = components['schemas']['TemplateChild'];
+export type TemplateChildValidation = components['schemas']['TemplateChildValidation'];
+export type TemplateCreateRequest = components['schemas']['TemplateCreateRequest'];
+export type TemplateDetail = components['schemas']['TemplateDetail'];
+export type TemplateEditApplyRequest = components['schemas']['TemplateEditApplyRequest'];
+export type TemplateEditApplyResponse = components['schemas']['TemplateEditApplyResponse'];
+export type TemplateEditPlanResponse = components['schemas']['TemplateEditPlanResponse'];
+export type TemplateEditProposal = components['schemas']['TemplateEditProposal'];
+export type TemplateSummary = components['schemas']['TemplateSummary'];
 export type TenantByDomainResponse = components['schemas']['TenantByDomainResponse'];
 export type TenantDataCounts = components['schemas']['TenantDataCounts'];
 export type TenantDataDeleteReport = components['schemas']['TenantDataDeleteReport'];
@@ -50370,6 +50755,256 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyncAttemptErrorsResolveResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_templates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateSummary"][];
+                };
+            };
+        };
+    };
+    create_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplateCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connector_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connector_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_connect_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connector_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectSettingsUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plan_template_edit_route: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connector_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplateEditProposal"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateEditPlanResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_template_edit_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connector_id: number;
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateEditPlanResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_template_edit_route: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connector_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplateEditApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateEditApplyResponse"];
                 };
             };
             /** @description Validation Error */

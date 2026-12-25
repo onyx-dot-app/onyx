@@ -304,6 +304,15 @@ status page reads the same builders across every pair the caller can read
     never pick the source by searching the callback URL for `gmail`. The
     redirect back to the add page carries the validated
     `connector_return_to_<connector>` cookie as `return_to` and clears it.
+15. `personal-index-template` **A personal index template is a connector with
+    `pairing_mode = PER_USER` and many user pairs (Enterprise).** Full admins
+    manage it through `/manage/admin/personal-index/templates`
+    (`ee/onyx/server/personal_index/admin_api.py`,
+    `ee/onyx/personal_index/templates.py`). One edit plan applies to every live
+    user pair (`connectors/edit_plan/template.py`). The ordinary connector and
+    cc-pair routes refuse a template, and a template delete sets every user
+    pair to DELETING. A document set can name a template; the set then holds
+    the pairs of every user who connects it.
 
 **Who may act on a pair.** The levels come from
 `get_connector_credential_pair_from_id_for_user`; [[access-control]] owns how a

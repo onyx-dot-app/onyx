@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import has_global_permission, has_permission
 from onyx.cache.factory import get_cache_backend
+from onyx.db.connector import fetch_template_names_for_integration
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     IntegrationActionPolicyValue,
@@ -2068,6 +2069,15 @@ def delete_integration_for_user__no_commit(
     integration = get_manageable_integration(
         user, integration_id, db_session, lock=True, own_private=own_private
     )
+    # The template foreign key is ON DELETE RESTRICT: deleting the
+    # integration would delete every user's personal index.
+    template_names = fetch_template_names_for_integration(db_session, integration.id)
+    if template_names:
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT,
+            "Personal index templates use this integration: "
+            f"{', '.join(template_names)}. Delete them first.",
+        )
     record_removed_task_integration__no_commit(
         db_session, integration.id, integration.name
     )

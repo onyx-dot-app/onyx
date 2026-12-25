@@ -24,6 +24,7 @@ from onyx.connectors.credential_family_base import CredentialFamily
 from onyx.db.connector_alerts import clear_connector_alerts__no_commit
 from onyx.db.enums import (
     AccessType,
+    CCPairRole,
     ConnectorCredentialPairStatus,
     Permission,
     PermissionAuthority,
@@ -36,6 +37,7 @@ from onyx.db.models import (
     DocumentByConnectorCredentialPair,
     User,
 )
+from onyx.db.personal_index import is_template
 from onyx.db.user_group import assert_not_shared_with_default_group
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -332,6 +334,12 @@ def credential_usable_for_source(
     )
 
 
+TEMPLATE_CREDENTIAL_SWAP_REFUSAL = (
+    "This connector is a personal index template. Each user pair uses its "
+    "user's own sign-in; its credential cannot be swapped."
+)
+
+
 def swap_cc_pair_credential__no_commit(
     db_session: Session, cc_pair: ConnectorCredentialPair, new_credential: Credential
 ) -> None:
@@ -341,6 +349,8 @@ def swap_cc_pair_credential__no_commit(
     pair by their ON UPDATE CASCADE key. When the credential owner changes on a
     pair without perm sync, the documents are marked for metadata sync, because
     their access holds the owner's email."""
+    if cc_pair.role == CCPairRole.USER:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, TEMPLATE_CREDENTIAL_SWAP_REFUSAL)
     if (
         db_session.scalar(
             select(ConnectorCredentialPair.id).where(
@@ -394,6 +404,10 @@ def swap_credentials_connector(
         raise ValueError(
             f"No Credential found with id {new_credential_id} or user doesn't have permission to use it"
         )
+
+    connector = db_session.get(Connector, connector_id)
+    if connector is not None and is_template(connector):
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, TEMPLATE_CREDENTIAL_SWAP_REFUSAL)
 
     existing_pair = db_session.execute(
         select(ConnectorCredentialPair).where(

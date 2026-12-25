@@ -241,3 +241,63 @@ class AppliedConnectorEdit(BaseModel):
     # Revoke these after the commit (``revoke_restarted_attempt_tasks``).
     restarted_task_ids: list[str]
     audit: ConnectorEditAudit
+
+
+class ProposedTemplateState(BaseModel):
+    """The state an admin proposes for a personal index template. A template
+    has no admin credential and its access is fixed (each user pair is
+    PERSONAL), so neither is part of it."""
+
+    connector_specific_config: dict[str, Any]
+    indexing_start: datetime | None = None
+    name: str
+    refresh_freq: int | None = None
+    prune_freq: int | None = None
+    check_freq: int | None = None
+
+    @field_validator("indexing_start")
+    @classmethod
+    def _utc_indexing_start(cls, value: datetime | None) -> datetime | None:
+        if value is None or value.tzinfo is not None:
+            return value
+        return value.replace(tzinfo=timezone.utc)
+
+
+class TemplateChildValidation(BaseModel):
+    """The blocking validation of a template edit on one user pair."""
+
+    cc_pair_id: int
+    validation: ProposedPairingValidation
+
+
+class StoredTemplateEditPlan(BaseModel):
+    plan_id: UUID
+    connector_id: int
+    user_id: UUID
+    base_state_hash: str
+    proposed: ProposedTemplateState
+    plan: EditPlan
+    # Up to TEMPLATE_VALIDATION_SAMPLE_SIZE user pairs; empty when the config
+    # did not change or the template has no user pairs.
+    child_validations: list[TemplateChildValidation]
+    created_at: datetime
+
+    @property
+    def validation_blocks_apply(self) -> bool:
+        """One user's broken sign-in must not block an edit of the template,
+        so only a validation that fails on every sampled pair blocks."""
+        return bool(self.child_validations) and all(
+            child.validation.blocks_pairing for child in self.child_validations
+        )
+
+
+class AppliedTemplateEdit(BaseModel):
+    steps: list[EditStep]
+    # The user pairs that got the follow-up work.
+    cc_pair_ids: list[int]
+    # Revoke these after the commit (``revoke_restarted_attempt_tasks``).
+    restarted_task_ids: list[str]
+    # Pairs whose capability checks run in the background after the commit:
+    # the edit changed the config and apply validated only a sample.
+    background_check_cc_pair_ids: list[int]
+    reactivated_cc_pair_ids: list[int]

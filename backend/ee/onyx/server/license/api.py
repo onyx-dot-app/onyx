@@ -32,6 +32,7 @@ from ee.onyx.db.license import (
     get_license_metadata,
     refresh_license_cache,
 )
+from ee.onyx.personal_index.templates import delete_all_personal_index_data__no_commit
 from ee.onyx.server.billing.api import invalidate_billing_info_cache
 from ee.onyx.server.enterprise_settings.store import (
     reset_settings as reset_enterprise_settings,
@@ -43,6 +44,7 @@ from ee.onyx.server.license.models import (
     LicenseUploadResponse,
     SeatUsageResponse,
 )
+from ee.onyx.server.personal_index.deletion_check import send_connector_deletion_check
 from ee.onyx.server.settings.api import is_access_gated
 from ee.onyx.utils.license import (
     LicenseNotStoredError,
@@ -64,6 +66,7 @@ from onyx.server.manage.llm.provider_cache import invalidate_provider_listing_ca
 from onyx.server.settings.store import clear_chat_retention
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import MULTI_TENANT
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -317,10 +320,18 @@ def downgrade_to_community(
 
     # The license goes last: a failure before it leaves a licensed deployment
     # that is part way to Community, which a retry finishes.
+    tenant_id = get_current_tenant_id()
+    # The personal index is Enterprise only: its pairs are deleted, never
+    # made public. Template and pair locks come before the membership lock.
+    personal_index_deleting = delete_all_personal_index_data__no_commit(
+        db_session, tenant_id
+    )
     cc_pair_ids: list[int] = make_all_cc_pairs_public__no_commit(db_session)
     user_groups_removed: int = remove_custom_user_groups__no_commit(db_session)
     user_delete_cleanup = disable_paid_features__no_commit(db_session)
     db_session.commit()
+    if personal_index_deleting:
+        send_connector_deletion_check(tenant_id)
     finish_user_delete(user_delete_cleanup)
     # Listings are cached per group set, so a provider that just became public
     # would stay hidden from users outside its old groups until the TTL.

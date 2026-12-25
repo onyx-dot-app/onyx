@@ -14,6 +14,7 @@ from onyx.connectors.factory import (
     validate_ccpair_for_user,
 )
 from onyx.connectors.microsoft_utils.config import configured_ru_per_minute
+from onyx.db.connector import fetch_connector_by_id
 from onyx.db.connector_credential_pair import (
     CCPairAccessLevel,
     get_cc_pair_ids_for_user,
@@ -22,6 +23,7 @@ from onyx.db.connector_credential_pair import (
 )
 from onyx.db.credentials import (
     CREDENTIAL_PERMISSIONS_TO_IGNORE,
+    TEMPLATE_CREDENTIAL_SWAP_REFUSAL,
     CredentialAccessLevel,
     alter_credential,
     create_credential,
@@ -40,6 +42,7 @@ from onyx.db.credentials import (
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.models import Credential, DocumentSource, User
+from onyx.db.personal_index import is_template
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.documents.capability_check_runs import (
@@ -308,6 +311,9 @@ def swap_credentials_for_connector(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
             "Connection not found for current user's permissions",
         )
+    connector = fetch_connector_by_id(credential_swap_req.connector_id, db_session)
+    if connector is not None and is_template(connector):
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, TEMPLATE_CREDENTIAL_SWAP_REFUSAL)
 
     # GATE 2 on the credential: validate_ccpair_for_user builds and probes the
     # connector, so ownership has to be settled before it runs.
