@@ -395,10 +395,26 @@ class RestTool(ApiTool):
 
         query_params = {}
         for query_param_schema in self._method_spec.get_query_param_schemas():
-            if query_param_schema["name"] in arguments:
-                query_params[query_param_schema["name"]] = arguments[
-                    query_param_schema["name"]
-                ]
+            name = query_param_schema["name"]
+            if name not in arguments:
+                continue
+            value = arguments[name]
+            # Form serialization omits an empty array. A required parameter
+            # must not silently disappear from the outbound request.
+            if (
+                query_param_schema.get("required")
+                and query_param_schema.get("style", "form") == "form"
+                and isinstance(value, list)
+                and not value
+            ):
+                raise ToolCallException(
+                    message=f"Empty required query array '{name}' in {self._name} tool call",
+                    llm_facing_message=(
+                        f"The '{name}' query parameter requires at least one value. "
+                        "Please provide a non-empty array."
+                    ),
+                )
+            query_params[name] = value
 
         url = self._method_spec.build_url(self._base_url, path_params, query_params)
         # The client removes these segments, so the request, with its

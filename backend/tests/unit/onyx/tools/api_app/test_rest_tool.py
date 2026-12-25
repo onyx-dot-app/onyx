@@ -3,6 +3,7 @@ import re
 import threading
 import unittest.mock
 import uuid
+from copy import deepcopy
 from typing import Any
 from unittest.mock import patch
 
@@ -1517,3 +1518,259 @@ def test_a_slow_spec_body_is_a_bad_gateway(monkeypatch: pytest.MonkeyPatch) -> N
             OpenApiEndpointsRequest(spec_url="https://api.example.com/spec.json")
         )
     assert error.value.error_code is OnyxErrorCode.BAD_GATEWAY
+
+
+@pytest.mark.parametrize(
+    ("options", "values", "expected"),
+    [
+        ({}, ["blue", "black"], "color=blue&color=black"),
+        ({"style": "form", "explode": True}, ["a,b", "x&y"], "color=a%2Cb&color=x%26y"),
+        ({"style": "form", "explode": False}, ["a,b", "x&y"], "color=a%2Cb,x%26y"),
+        ({}, [""], "color="),
+        (
+            {"schema": {"type": "array", "items": {"type": "integer"}}},
+            [1, 2],
+            "color=1&color=2",
+        ),
+        (
+            {
+                "schema": {"type": "array", "items": {"type": "boolean"}},
+                "explode": False,
+            },
+            [True, False],
+            "color=true,false",
+        ),
+        ({}, [], ""),
+        ({"style": "form", "explode": False}, [], ""),
+        ({}, None, ""),
+        ({"required": True}, [], None),
+        ({"required": True, "explode": False}, [], None),
+        ({"required": True}, ["blue", "black"], "color=blue&color=black"),
+        ({"required": True, "explode": False}, ["blue", "black"], "color=blue,black"),
+    ],
+)
+def test_rest_tool_serializes_form_query_arrays(
+    options: dict[str, Any], values: list[JsonValue] | None, expected: str | None
+) -> None:
+    schema: dict[str, Any] = {
+        "openapi": "3.0.3",
+        "info": {"title": "Items", "version": "1"},
+        "servers": [{"url": "https://example.com"}],
+        "paths": {
+            "/items/{collection}": {
+                "get": {
+                    "operationId": "listItems",
+                    "summary": "List items",
+                    "parameters": [
+                        {
+                            "name": "collection",
+                            "in": "path",
+                            "required": True,
+                            "schema": {"type": "string"},
+                        },
+                        {
+                            "name": "color",
+                            "in": "query",
+                            "schema": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                            },
+                            **options,
+                        },
+                        {
+                            "name": "q",
+                            "in": "query",
+                            "schema": {"type": "string"},
+                        },
+                    ],
+                }
+            }
+        },
+    }
+    (tool,) = build_rest_tools(
+        integration_id=-1,
+        action_ids={"listItems": 1},
+        integration_name="Shop",
+        openapi_schema=schema,
+        dynamic_schema_info=_NO_PLACEHOLDERS,
+        headers={},
+        credentials=NO_CREDENTIALS,
+    )
+    arguments: dict[str, JsonValue] = {"collection": "a/b", "q": "one & two"}
+    if values is not None:
+        arguments["color"] = values
+    query = f"{expected}&" if expected else ""
+    with patch(
+        "onyx.tools.tool_implementations.http_request.ssrf_safe_request"
+    ) as mock_request:
+        mock_request.return_value = _response({"ok": True})
+        result = tool.run(
+            invocation=ToolInvocation(
+                call_id="test",
+                arguments=arguments,
+                cancellation=CancellationSignal(),
+                update=lambda _progress: None,
+            ),
+            context=ToolContext(),
+        )
+        assert isinstance(result, ToolResult)
+        if expected is None:
+            assert result.is_error
+            assert "requires at least one value" in result.content
+            mock_request.assert_not_called()
+            return
+        assert not result.is_error
+        mock_request.assert_called_once_with(
+            f"https://example.com/items/a%2Fb?{query}q=one+%26+two",
+            method="get",
+            headers={},
+            **_REQUEST_KWARGS,
+        )
+
+
+def _query_array_schema(
+    options: dict[str, Any], array: dict[str, Any]
+) -> dict[str, Any]:
+    return {
+        "openapi": "3.0.3",
+        "info": {"title": "Items", "version": "1"},
+        "servers": [{"url": "https://example.com"}],
+        "paths": {
+            "/items": {
+                "get": {
+                    "operationId": "listItems",
+                    "summary": "List items",
+                    "parameters": [
+                        {
+                            "name": "color",
+                            "in": "query",
+                            "schema": array,
+                            **options,
+                        }
+                    ],
+                }
+            }
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    ("options", "initial_min", "expected_min"),
+    [
+        ({"required": True}, None, 1),
+        ({"required": True, "style": "form", "explode": False}, 0, 1),
+        ({"required": True}, 3, 3),
+        ({}, None, None),
+        ({"required": True, "style": "pipeDelimited"}, None, None),
+    ],
+)
+def test_form_query_array_advertised_min_items(
+    options: dict[str, Any], initial_min: int | None, expected_min: int | None
+) -> None:
+    array: dict[str, Any] = {"type": "array", "items": {"type": "string"}}
+    if initial_min is not None:
+        array["minItems"] = initial_min
+    schema = _query_array_schema({**options, "description": "Color choices"}, array)
+    (method,) = openapi_to_method_specs(schema)
+    properties = method.to_tool_definition().parameters["properties"]
+    assert isinstance(properties, dict)
+    color = properties["color"]
+    assert isinstance(color, dict)
+    assert color.get("minItems") == expected_min
+    assert color["description"] == "Color choices"
+    assert array.get("minItems") == initial_min
+
+
+@pytest.mark.parametrize(
+    ("options", "should_reject"),
+    [
+        ({"required": True}, True),
+        ({"required": True, "style": "form", "explode": False}, True),
+        ({}, False),
+        ({"required": True, "style": "pipeDelimited"}, False),
+    ],
+)
+def test_import_empty_only_form_query_array(
+    options: dict[str, Any], should_reject: bool
+) -> None:
+    schema = _query_array_schema(
+        options, {"type": "array", "items": {"type": "string"}, "maxItems": 0}
+    )
+    if should_reject:
+        with pytest.raises(ValueError, match="requires at least one item"):
+            validate_openapi_schema(schema, check_server_url=False)
+    else:
+        validate_openapi_schema(schema, check_server_url=False)
+
+
+@pytest.mark.parametrize(
+    ("options", "schema_type", "initial_min", "expected_min"),
+    [
+        ({"required": True}, "array", 0.0, 1),
+        ({"required": True}, "array", 3.0, 3.0),
+        ({"required": True}, "array", False, False),
+        ({"required": True}, "array", 0.5, 0.5),
+        ({"required": True}, ["array"], None, 1),
+        ({"required": True}, ["array", "string"], 0, 1),
+        ({"required": True}, ["null", "array"], 0.0, 1),
+        ({"required": True}, ["array", "string"], 3.0, 3.0),
+        ({}, ["array", "string"], 0.0, 0.0),
+        ({"required": True, "style": "pipeDelimited"}, ["array"], 0.0, 0.0),
+        ({"required": True}, ["string", "null"], None, None),
+    ],
+)
+def test_required_form_query_array_schema_openapi_31(
+    options: dict[str, Any],
+    schema_type: str | list[str],
+    initial_min: int | float | bool | None,
+    expected_min: int | float | bool | None,
+) -> None:
+    array: dict[str, Any] = {"type": schema_type, "items": {"type": "string"}}
+    if initial_min is not None:
+        array["minItems"] = initial_min
+    original = deepcopy(array)
+    schema = _query_array_schema({**options, "description": "Color choices"}, array)
+    schema["openapi"] = "3.1.0"
+    (method,) = openapi_to_method_specs(schema)
+    properties = method.to_tool_definition().parameters["properties"]
+    assert isinstance(properties, dict)
+    color = properties["color"]
+    assert isinstance(color, dict)
+    assert color.get("minItems") == expected_min
+    assert type(color.get("minItems")) is type(expected_min)
+    assert color["type"] == schema_type
+    assert color["description"] == "Color choices"
+    assert array == original
+    assert type(array.get("minItems")) is type(initial_min)
+
+
+@pytest.mark.parametrize(
+    ("options", "schema_type", "max_items", "should_reject"),
+    [
+        ({"required": True}, "array", 0.0, True),
+        ({"required": True}, ["array"], 0, True),
+        ({"required": True}, ["array"], 0.0, True),
+        ({"required": True}, ["array", "string"], 0, False),
+        ({"required": True}, ["null", "array"], 0.0, False),
+        ({"required": True}, "array", False, False),
+        ({}, ["array"], 0.0, False),
+        ({"required": True, "style": "pipeDelimited"}, ["array"], 0.0, False),
+        ({"required": True}, ["array"], 1.0, False),
+    ],
+)
+def test_import_required_form_query_array_openapi_31(
+    options: dict[str, Any],
+    schema_type: str | list[str],
+    max_items: int | float | bool,
+    should_reject: bool,
+) -> None:
+    schema = _query_array_schema(
+        options,
+        {"type": schema_type, "items": {"type": "string"}, "maxItems": max_items},
+    )
+    schema["openapi"] = "3.1.0"
+    if should_reject:
+        with pytest.raises(ValueError, match="requires at least one item"):
+            validate_openapi_schema(schema, check_server_url=False)
+    else:
+        validate_openapi_schema(schema, check_server_url=False)

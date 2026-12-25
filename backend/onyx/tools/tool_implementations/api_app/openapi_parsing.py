@@ -2,7 +2,7 @@ import json
 import re
 from collections.abc import Mapping
 from typing import Any
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, quote_plus, urlencode
 
 import yaml
 from pydantic import BaseModel, JsonValue
@@ -102,6 +102,24 @@ def _load_openapi_document(document: str) -> Any:
     return parsed
 
 
+def _is_json_integer(value: Any) -> bool:
+    return type(value) is int or (isinstance(value, float) and value.is_integer())
+
+
+def _is_required_form_query_array(param: dict[str, Any]) -> bool:
+    schema = param.get("schema")
+    schema_type = schema.get("type") if isinstance(schema, dict) else None
+    return (
+        param.get("in") == "query"
+        and bool(param.get("required"))
+        and param.get("style", "form") == "form"
+        and (
+            schema_type == "array"
+            or (isinstance(schema_type, list) and "array" in schema_type)
+        )
+    )
+
+
 class MethodSpec(BaseModel):
     name: str
     raw_name: str
@@ -177,7 +195,36 @@ class MethodSpec(BaseModel):
 
         url = base_url + PATH_PARAM.sub(path_value, self.path)
         if query_params:
-            url += f"?{urlencode(query_params)}"
+            schemas = {
+                param["name"]: param
+                for param in self.get_query_param_schemas()
+                if isinstance(param.get("name"), str)
+            }
+            parts: list[str] = []
+            for name, value in query_params.items():
+                param = schemas.get(name)
+                if (
+                    not isinstance(value, list)
+                    or param is None
+                    or param.get("style", "form") != "form"
+                    or not all(isinstance(item, (str, int, float)) for item in value)
+                ):
+                    parts.append(urlencode({name: value}))
+                elif not value:
+                    continue
+                else:
+                    values = [
+                        str(item).lower() if isinstance(item, bool) else str(item)
+                        for item in value
+                    ]
+                    if param.get("explode", True):
+                        parts.append(urlencode([(name, item) for item in values]))
+                    else:
+                        # Escape item commas separately from delimiters.
+                        items = ",".join(quote_plus(item) for item in values)
+                        parts.append(f"{quote_plus(name)}={items}")
+            if parts:
+                url += "?" + "&".join(parts)
         return url
 
     def to_tool_definition(self) -> ToolDefinition:
@@ -189,14 +236,22 @@ class MethodSpec(BaseModel):
             # over the schema's own, which often comes from a shared component.
             # A `true` schema admits any value, as `{}` does.
             description = param.get("description")
-            schema = {} if param["schema"] is True else param["schema"]
-            properties[param["name"]] = (
-                {**schema, "description": description}
-                if isinstance(schema, dict)
-                and isinstance(description, str)
-                and description
-                else param["schema"]
-            )
+            property_schema = param["schema"]
+            schema = {} if property_schema is True else property_schema
+            if isinstance(schema, dict):
+                # A required form query array must serialize at least one
+                # value. Keep the source OpenAPI schema unchanged.
+                min_items = schema.get("minItems", 0)
+                if (
+                    _is_required_form_query_array(param)
+                    and _is_json_integer(min_items)
+                    and min_items < 1
+                ):
+                    schema = {**schema, "minItems": 1}
+                    property_schema = schema
+                if isinstance(description, str) and description:
+                    property_schema = {**schema, "description": description}
+            properties[param["name"]] = property_schema
         return ToolDefinition(
             name=self.name,
             description=self.summary,
@@ -207,6 +262,19 @@ class MethodSpec(BaseModel):
         path_param_schemas = self.get_path_param_schemas()
         dummy_path_dict = {param["name"]: "value" for param in path_param_schemas}
         query_param_schemas = self.get_query_param_schemas()
+        for param in query_param_schemas:
+            if _is_required_form_query_array(param):
+                schema_type = param["schema"].get("type")
+                max_items = param["schema"].get("maxItems")
+                if (
+                    (schema_type == "array" or schema_type == ["array"])
+                    and _is_json_integer(max_items)
+                    and max_items == 0
+                ):
+                    raise ValueError(
+                        f"Required form query array '{param['name']}' requires at least one item, "
+                        "but its schema has maxItems: 0."
+                    )
         dummy_query_dict = {param["name"]: "value" for param in query_param_schemas}
         self.build_url("", dummy_path_dict, dummy_query_dict)
 
