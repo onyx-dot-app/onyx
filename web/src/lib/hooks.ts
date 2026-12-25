@@ -47,7 +47,6 @@ import {
   useLanguageModelsForAgent,
 } from "@/lib/languageModels/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { userGroupSummariesUrl } from "@/hooks/useGroups";
 
 const buildReactedDocsUrl = (ascending: boolean, limit: number) => {
   return `/api/manage/admin/doc-boosts?ascending=${ascending}&limit=${limit}`;
@@ -796,10 +795,11 @@ export const useUserGroups = (
   const isPaidEnterpriseFeaturesEnabled =
     enabled && !isLoading && settings.enterprise !== null;
 
+  const url = includeDefault
+    ? SWR_KEYS.adminUserGroupSummariesWithDefault
+    : SWR_KEYS.adminUserGroupSummaries;
   const swrResponse = useSWR<UserGroupSummary[]>(
-    isPaidEnterpriseFeaturesEnabled
-      ? userGroupSummariesUrl(includeDefault)
-      : null,
+    isPaidEnterpriseFeaturesEnabled ? url : null,
     errorHandlingFetcher
   );
 

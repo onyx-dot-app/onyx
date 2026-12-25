@@ -6,13 +6,6 @@ import { UserGroup } from "@/lib/types";
 import { useSettings } from "@/lib/settings/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
-/** The admin group list with counts, not the members and resources. */
-export function userGroupSummariesUrl(includeDefault: boolean): string {
-  return includeDefault
-    ? `${SWR_KEYS.adminUserGroupSummaries}?include_default=true`
-    : SWR_KEYS.adminUserGroupSummaries;
-}
-
 /** One group with its members. */
 export function userGroupUrl(groupId: number): string {
   return `${SWR_KEYS.adminUserGroups}/${groupId}`;

@@ -277,6 +277,8 @@ export const SWR_KEYS = {
   adminUserGroupsWithDefault:
     "/api/manage/admin/user-group?include_default=true",
   adminUserGroupSummaries: "/api/manage/admin/user-group/summary",
+  adminUserGroupSummariesWithDefault:
+    "/api/manage/admin/user-group/summary?include_default=true",
   shareableGroups: "/api/manage/user-groups/minimal",
   shareableGroupsManageableFor: (permission: string) =>
     `/api/manage/user-groups/minimal?manageable_for=${encodeURIComponent(permission)}`,
