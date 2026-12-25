@@ -640,11 +640,9 @@ def _apply_last_updated_cursor_filter(
 
     if is_ascending:
         modified_cmp = DbDocument.last_modified > cursor_last_modified
-        synced_cmp = DbDocument.last_synced > cursor_last_synced
         id_cmp = DbDocument.id > cursor_document_id
     else:
         modified_cmp = DbDocument.last_modified < cursor_last_modified
-        synced_cmp = DbDocument.last_synced < cursor_last_synced
         id_cmp = DbDocument.id < cursor_document_id
 
     if cursor_last_synced is None:
@@ -672,6 +670,11 @@ def _apply_last_updated_cursor_filter(
     # Cursor has non-NULL last_synced
     # ASC (nulls_first): NULLs came before, so no NULL clause needed
     # DESC (nulls_last): NULLs come after non-NULL values
+    synced_cmp = (
+        DbDocument.last_synced > cursor_last_synced
+        if is_ascending
+        else DbDocument.last_synced < cursor_last_synced
+    )
     synced_clauses = [
         synced_cmp,
         and_(DbDocument.last_synced == cursor_last_synced, id_cmp),
