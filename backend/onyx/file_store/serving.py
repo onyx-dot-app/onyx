@@ -73,11 +73,10 @@ RESPONSE_POLICY_VERSION: str = "v4"
 
 
 def client_has_etag(request: Request, etag: str) -> bool:
-    """Whether `If-None-Match` names `etag`, a strong tag. The comparison is
-    weak (RFC 9110, section 13.1.2): nginx makes the ETag of a response weak
-    when it compresses it, and the client sends that form back."""
+    """Whether `If-None-Match` names `etag`, by the weak comparison of
+    RFC 9110, section 13.1.2: `W/` does not count on either side."""
     sent = request.headers.get("if-none-match", "").split(",")
-    return etag in (tag.strip().removeprefix("W/") for tag in sent)
+    return etag.removeprefix("W/") in (tag.strip().removeprefix("W/") for tag in sent)
 
 
 def resolve_inline_disposition(

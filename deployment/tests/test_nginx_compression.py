@@ -39,6 +39,13 @@ server {{
     location = /small {{ return 200 "[]"; }}
     location = /stream {{ default_type text/event-stream; return 200 "{LARGE_BODY}"; }}
     location = /csv {{ default_type text/csv; return 200 "{LARGE_BODY}"; }}
+    # The headers of a parsed spreadsheet preview.
+    location = /preview {{
+        add_header ETag 'W/"tag"';
+        add_header Vary "Cookie, Accept-Encoding";
+        if ($http_if_none_match) {{ return 304; }}
+        return 200 "{LARGE_BODY}";
+    }}
     location = /encoded {{ add_header Content-Encoding br; return 200 "{LARGE_BODY}"; }}
 }}
 """
@@ -140,9 +147,21 @@ def test_large_json_is_compressed(
 
     assert response.headers["Content-Encoding"] == "gzip"
     assert response.headers["Vary"] == "Accept-Encoding"
-    # The reason that the backend compares If-None-Match weakly.
     assert response.headers["ETag"] == 'W/"tag"'
     assert gzip.decompress(response.read()).decode() == LARGE_BODY
+
+
+def test_not_modified_matches_the_compressed_response(nginx: str) -> None:
+    accept = {"Accept-Encoding": "gzip"}
+    response = _get(nginx, "/api/preview", accept)
+    etag = response.headers["ETag"]
+    not_modified = _get(nginx, "/api/preview", {**accept, "If-None-Match": etag})
+
+    assert response.headers["Content-Encoding"] == "gzip"
+    assert not_modified.status == 304
+    assert not_modified.headers["ETag"] == etag
+    for headers in (response.headers, not_modified.headers):
+        assert "Accept-Encoding" in ", ".join(headers.get_all("Vary", []))
 
 
 def test_client_without_gzip_gets_plain_json(nginx: str) -> None:
