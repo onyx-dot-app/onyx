@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
-import { relative, resolve, sep } from "node:path";
+import { dirname, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
 import {
@@ -36,15 +36,17 @@ const { values } = parseArgs({
   options: { coverage: { type: "boolean" }, output: { type: "string" } },
 });
 
+const buildInfo = "node_modules/.cache/types-check.tsbuildinfo";
+
 if (!values.coverage && values.output === undefined) {
   const { status, error } = spawnSync(
     process.execPath,
     [
       "node_modules/typescript/bin/tsc",
       "--noEmit",
-      "--incremental",
-      "--tsBuildInfoFile",
-      "node_modules/.cache/types-check.tsbuildinfo",
+      ...(isWritable(buildInfo)
+        ? ["--incremental", "--tsBuildInfoFile", buildInfo]
+        : ["--incremental", "false"]),
       "--project",
       "tsconfig.types.json",
     ],
@@ -99,6 +101,19 @@ try {
   }
 } finally {
   await api.close();
+}
+
+// Another user, such as root in the devcontainer, can own the cache. tsc fails
+// when it cannot write the file.
+function isWritable(file: string): boolean {
+  let path = file;
+  while (!existsSync(path)) path = dirname(path);
+  try {
+    accessSync(path, constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function collectErrors(program: Program): Promise<Diagnostic[]> {
