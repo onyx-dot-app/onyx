@@ -672,3 +672,40 @@ def test_base_url_rejects_http_scheme(scheme: str) -> None:
         connector.load_credentials(
             {**_GONG_CREDS, "gong_base_url": f"{scheme}://eu-99999.api.gong.io"}
         )
+
+
+def test_compute_time_range_clamps_inverted_start_to_end() -> None:
+    from datetime import datetime, timezone
+
+    end = datetime(2026, 9, 25, 4, 12, tzinfo=timezone.utc).timestamp()
+    start = datetime(2026, 11, 15, 20, 21, tzinfo=timezone.utc).timestamp()
+
+    start_iso, end_iso = GongConnector._compute_time_range(start, end)
+
+    assert datetime.fromisoformat(start_iso) < datetime.fromisoformat(end_iso)
+
+
+@patch.object(GongConnector, "_throttled_request")
+def test_fetch_transcript_page_includes_response_body_on_http_error(
+    mock_request: MagicMock,
+    connector: GongConnector,
+) -> None:
+    import requests
+
+    bad_response = MagicMock()
+    bad_response.status_code = 400
+    bad_response.ok = False
+    bad_response.text = '{"requestId":"req-123","errors":["filter.fromDateTime: must be before toDateTime"]}'
+    bad_response.raise_for_status.side_effect = requests.HTTPError(
+        "400 Client Error: Bad Request for url: https://api.gong.io/v2/calls/transcript",
+        response=bad_response,
+    )
+    mock_request.return_value = bad_response
+
+    with pytest.raises(requests.HTTPError, match="req-123") as exc_info:
+        connector._fetch_transcript_page(
+            "2026-11-15T00:00:00Z", "2026-09-25T00:00:00Z", None, None
+        )
+
+    assert "must be before toDateTime" in str(exc_info.value)
+    assert exc_info.value.response is bad_response
