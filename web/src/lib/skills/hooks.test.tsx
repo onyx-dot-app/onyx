@@ -1,7 +1,16 @@
+import { useState, type SyntheticEvent } from "react";
 import useSWR, { SWRConfig } from "swr";
-import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import {
+  act,
+  render,
+  renderHook,
+  screen,
+  setupUser,
+  waitFor,
+} from "@tests/setup/test-utils";
 import { customFixture } from "@/lib/skills/__fixtures__/picker";
-import { usePluginBulkSelection } from "@/lib/skills/hooks";
+import { useEntryPicker, usePluginBulkSelection } from "@/lib/skills/hooks";
+import type { PickerSections } from "@/lib/skills/picker";
 import type { CustomSkill, SkillsList } from "@/lib/skills/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { toast } from "@opal/layouts";
@@ -195,4 +204,172 @@ test("a delete drops the deleted plugin from the cached list", async () => {
   await waitFor(() =>
     expect(screen.getByTestId("cached")).toHaveTextContent(/^toggling$/)
   );
+});
+
+describe("useEntryPicker", () => {
+  const SKILLS: PickerSections = {
+    skills: [
+      { kind: "skill", name: "launch plan", description: "", path: "" },
+      { kind: "skill", name: "pdf", description: "", path: "" },
+    ],
+    integrations: [],
+  };
+  const NONE: PickerSections = { skills: [], integrations: [] };
+  const byName = (entries: PickerSections, query: string): PickerSections => ({
+    skills: entries.skills.filter((skill) => skill.name.startsWith(query)),
+    integrations: [],
+  });
+
+  let input: HTMLTextAreaElement;
+  beforeEach(() => {
+    input = document.createElement("textarea");
+    document.body.appendChild(input);
+    input.focus();
+  });
+  afterEach(() => input.remove());
+
+  /** Types `value` with the caret at its end, as an input event does. */
+  function type(
+    picker: {
+      current: { onInput: (event: SyntheticEvent<HTMLElement>) => void };
+    },
+    value: string
+  ) {
+    input.value = value;
+    input.setSelectionRange(value.length, value.length);
+    act(() =>
+      picker.current.onInput({
+        currentTarget: input,
+        nativeEvent: new Event("input"),
+      } as unknown as SyntheticEvent<HTMLElement>)
+    );
+  }
+
+  test("onQueryChange reports the query with no entries, and null without a trigger", () => {
+    const onQueryChange = jest.fn();
+    const { result } = renderHook(() =>
+      useEntryPicker({
+        trigger: "@",
+        entries: NONE,
+        filter: byName,
+        onSelect: jest.fn(),
+        onQueryChange,
+      })
+    );
+    type(result, "read @la");
+    type(result, "read @la");
+    type(result, "read @la x");
+    expect(onQueryChange.mock.calls).toEqual([["la"], [null]]);
+    expect(result.current.open).toBe(false);
+  });
+
+  test("onQueryChange reports null when the session ends by a caret move, Esc or a pick", () => {
+    const onQueryChange = jest.fn();
+    const { result } = renderHook(() =>
+      useEntryPicker({
+        trigger: "@",
+        entries: SKILLS,
+        filter: byName,
+        onSelect: jest.fn(),
+        onQueryChange,
+      })
+    );
+    type(result, "@la");
+    input.setSelectionRange(0, 0);
+    act(() => {
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    expect(result.current.open).toBe(false);
+    expect(onQueryChange.mock.calls).toEqual([["la"], [null]]);
+
+    type(result, "@la");
+    act(() => result.current.onEscape());
+    expect(onQueryChange.mock.calls.slice(2)).toEqual([["la"], [null]]);
+    // The dismissed trigger keeps its query unreported.
+    type(result, "@lau");
+    expect(result.current.open).toBe(false);
+    expect(onQueryChange).toHaveBeenCalledTimes(4);
+
+    type(result, "x @p");
+    expect(result.current.open).toBe(true);
+    act(() => result.current.onSelect(SKILLS.skills[1]!));
+    expect(onQueryChange.mock.calls.slice(4)).toEqual([["p"], [null]]);
+  });
+
+  test("a fresh trigger after Esc reports its query when Esc cleared the entries", () => {
+    const onQueryChange = jest.fn();
+    // The host loads its entries per query, so a null query clears them.
+    const { result } = renderHook(() => {
+      const [query, setQuery] = useState<string | null>(null);
+      return useEntryPicker({
+        trigger: "@",
+        entries: query === null ? NONE : SKILLS,
+        filter: byName,
+        onSelect: jest.fn(),
+        onQueryChange: (next) => {
+          onQueryChange(next);
+          setQuery(next);
+        },
+      });
+    });
+    type(result, "@la");
+    expect(result.current.open).toBe(true);
+    act(() => result.current.onEscape());
+    type(result, "");
+    type(result, "@");
+    expect(onQueryChange).toHaveBeenLastCalledWith("");
+  });
+
+  test("spaces lets the query hold a space", () => {
+    const onQueryChange = jest.fn();
+    const { result } = renderHook(() =>
+      useEntryPicker({
+        trigger: "@",
+        entries: SKILLS,
+        filter: byName,
+        onSelect: jest.fn(),
+        spaces: true,
+        onQueryChange,
+      })
+    );
+    type(result, "@launch p");
+    expect(result.current.open).toBe(true);
+    expect(result.current.query).toBe("launch p");
+    expect(onQueryChange).toHaveBeenLastCalledWith("launch p");
+  });
+
+  test("the menu keeps its anchor while the query grows", () => {
+    const { result } = renderHook(() =>
+      useEntryPicker({
+        trigger: "/",
+        entries: SKILLS,
+        filter: byName,
+        onSelect: jest.fn(),
+      })
+    );
+    type(result, "/p");
+    const anchor = result.current.anchorRect;
+    expect(anchor).not.toBeNull();
+    type(result, "/pd");
+    expect(result.current.open).toBe(true);
+    expect(result.current.anchorRect).toBe(anchor);
+  });
+
+  test("the menu keeps its anchor when its trigger's session closes and opens again", () => {
+    const { result } = renderHook(() =>
+      useEntryPicker({
+        trigger: "/",
+        entries: SKILLS,
+        filter: byName,
+        onSelect: jest.fn(),
+      })
+    );
+    type(result, "/p");
+    const anchor = result.current.anchorRect;
+    type(result, "/p ");
+    expect(result.current.open).toBe(false);
+    type(result, "/p");
+    expect(result.current.open).toBe(true);
+    expect(result.current.anchorRect).toBe(anchor);
+  });
 });
