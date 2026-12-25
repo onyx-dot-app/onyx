@@ -55,6 +55,7 @@ export default function ReferralSourceSelector({
       expires: 365,
       path: "/",
       sameSite: "strict",
+      secure: window.location.protocol === "https:",
     });
   };
 

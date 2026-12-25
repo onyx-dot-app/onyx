@@ -187,6 +187,7 @@ from onyx.server.middleware.rate_limiting import (
     get_auth_rate_limiters,
     setup_auth_limiter,
 )
+from onyx.server.middleware.security_headers import security_headers_middleware
 from onyx.server.oidc_multi import router as oidc_multi_router
 from onyx.server.onyx_api.ingestion import router as onyx_api_router
 from onyx.server.pat.api import router as pat_router
@@ -959,6 +960,7 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
         application.add_middleware(latency_logging_middleware, logger=logger)
 
     application.add_middleware(request_id_middleware, prefix="API")
+    application.add_middleware(security_headers_middleware)
 
     # Set endpoint context for per-endpoint DB pool attribution metrics.
     # Must be registered after all routes are added.
