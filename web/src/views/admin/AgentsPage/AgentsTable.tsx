@@ -10,7 +10,7 @@ import { PageLoader } from "@opal/loaders";
 import { InputTypeIn } from "@opal/components";
 
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
-import type { Agent } from "@/lib/agents/types";
+import type { AdminAgent } from "@/lib/agents/types";
 import { useAdminAgents } from "@/lib/agents/hooks";
 import AgentRowActions from "@/views/admin/AgentsPage/AgentRowActions";
 import { updateAgentDisplayPriorities } from "@/lib/agents/svc";
@@ -23,7 +23,7 @@ import { can } from "@/lib/permissions/resource-actions";
 const BLANK_CELL = "—";
 
 /** Matches the server's order: display_priority (nulls last), then |id|. */
-function compareAgentOrder(a: Agent, b: Agent): number {
+function compareAgentOrder(a: AdminAgent, b: AdminAgent): number {
   const pa = a.display_priority ?? Number.POSITIVE_INFINITY;
   const pb = b.display_priority ?? Number.POSITIVE_INFINITY;
   if (pa !== pb) return pa - pb;
@@ -37,7 +37,7 @@ function compareAgentOrder(a: Agent, b: Agent): number {
  * so the whole list is renumbered.
  */
 function buildDisplayPriorityMap(
-  allAgents: Agent[],
+  allAgents: AdminAgent[],
   reorderedVisibleIds: string[]
 ) {
   const visible = new Set(reorderedVisibleIds);
@@ -63,10 +63,10 @@ export default function AgentsTable() {
 
   const { agents, isLoading, refresh } = useAdminAgents();
 
-  const columns = useMemo((): TableColumn<Agent>[] => {
+  const columns = useMemo((): TableColumn<AdminAgent>[] => {
     function renderCreatedByColumn(
       _value: MinimalUserSnapshot | null,
-      row: Agent
+      row: AdminAgent
     ) {
       return (
         <Content
@@ -82,16 +82,18 @@ export default function AgentsTable() {
       );
     }
 
-    function getAccessTitle(row: Agent): string {
-      if (row.is_public) return t("table.access.public.label");
-      // Group ownership counts as shared even with an empty share list
-      if (row.groups.length > 0 || row.users.length > 0 || row.owner_group) {
-        return t("table.access.shared.label");
+    function getAccessTitle(row: AdminAgent): string {
+      switch (row.sharing_status) {
+        case "PUBLIC":
+          return t("table.access.public.label");
+        case "SHARED":
+          return t("table.access.shared.label");
+        case "PRIVATE":
+          return t("table.access.private.label");
       }
-      return t("table.access.private.label");
     }
 
-    function renderAccessColumn(_isPublic: boolean, row: Agent) {
+    function renderAccessColumn(_isPublic: boolean, row: AdminAgent) {
       return (
         <Content
           font="main-ui-action"
@@ -190,14 +192,12 @@ export default function AgentsTable() {
     // Apply the new order locally so the row does not snap back while saving.
     void refresh(
       (current) =>
-        Array.isArray(current)
-          ? current.map((agent) => {
-              const priority = priorityMap[String(agent.id)];
-              return priority === undefined
-                ? agent
-                : { ...agent, display_priority: priority };
-            })
-          : current,
+        current?.map((agent) => {
+          const priority = priorityMap[String(agent.id)];
+          return priority === undefined
+            ? agent
+            : { ...agent, display_priority: priority };
+        }),
       { revalidate: false }
     );
 

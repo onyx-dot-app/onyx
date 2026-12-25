@@ -12,11 +12,14 @@ import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import { useConnectorStatus } from "@/lib/hooks";
 import { useDocumentSets } from "@/lib/hooks/useDocumentSets";
 import { useAdminAgents } from "@/lib/agents/hooks";
-import type { Agent } from "@/lib/agents/types";
+import type { AvatarAgent, MinimalAgent } from "@/lib/agents/types";
 import type { ValidSources } from "@/lib/connectors/types/source";
 import ResourceContent from "@/views/admin/GroupsPage/SharedGroupResources/ResourceContent";
 import ResourcePopover from "@/views/admin/GroupsPage/SharedGroupResources/ResourcePopover";
 import type { PopoverSection } from "@/views/admin/GroupsPage/SharedGroupResources/interfaces";
+
+type ShareableAgent = AvatarAgent &
+  Pick<MinimalAgent, "is_public" | "builtin_persona">;
 
 interface SharedGroupResourcesProps {
   selectedCcPairIds: number[];
@@ -27,11 +30,11 @@ interface SharedGroupResourcesProps {
   onAgentIdsChange: (ids: number[]) => void;
   /** Already shared with this group; merged in so an agent the caller can't otherwise
    *  see still renders as a chip. */
-  attachedAgents?: Agent[];
+  attachedAgents?: ShareableAgent[];
 }
 
 // Stable identity for the default — an inline [] would re-run the merge every render.
-const NO_ATTACHED_AGENTS: Agent[] = [];
+const NO_ATTACHED_AGENTS: ShareableAgent[] = [];
 
 function SharedBadge() {
   const t = useTranslations("admin.groups");
@@ -96,7 +99,7 @@ function SharedGroupResources({
   // Admin list, not the chat list: a global holder gets every agent, a scoped manager
   // only the ones they can edit. Built-ins are already public, so sharing one is a no-op.
   const { agents: allAgents } = useAdminAgents();
-  const agents = useMemo(() => {
+  const agents = useMemo((): ShareableAgent[] => {
     const shareable = allAgents.filter((agent) => !agent.builtin_persona);
     const known = new Set(shareable.map((agent) => agent.id));
     return [

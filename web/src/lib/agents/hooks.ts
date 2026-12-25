@@ -7,12 +7,11 @@ import useSWR, { useSWRConfig } from "swr";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {
+  AdminAgent,
   DefaultAssistantConfiguration,
   AgentLabel,
   FullAgent,
   MinimalAgent,
-  Agent,
-  PaginatedAgentsResponse,
 } from "@/lib/agents/types";
 import { toast } from "@opal/layouts";
 import { errorHandlingFetcher, parseErrorDetail } from "@/lib/fetcher";
@@ -28,6 +27,9 @@ import useChatSessions from "@/hooks/useChatSessions";
 
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
+
+// Stable identity while the list loads.
+const NO_ADMIN_AGENTS: AdminAgent[] = [];
 
 /**
  * Fetches the full list of agents visible to the current user.
@@ -77,47 +79,14 @@ export function useAgent(agentId: number | null) {
   };
 }
 
-/**
- * Fetches agents for the admin panel. Supports optional server-side
- * pagination — when pageNum and pageSize are both provided, the response is
- * paginated and totalItems reflects the full count; otherwise all agents are
- * returned in a flat array.
- */
-export function useAdminAgents(
-  includeDeleted = false,
-  getEditable = false,
-  includeDefault = false,
-  pageNum?: number,
-  pageSize?: number
-) {
-  const usePagination = pageNum !== undefined && pageSize !== undefined;
+/** Every agent the admin can manage. */
+export function useAdminAgents() {
+  const { data, error, isLoading, mutate } = useSWR<AdminAgent[], Error>(
+    SWR_KEYS.adminAgents,
+    errorHandlingFetcher
+  );
 
-  const url = usePagination
-    ? buildApiPath(SWR_KEYS.adminAgents, {
-        include_deleted: includeDeleted,
-        get_editable: getEditable,
-        include_default: includeDefault,
-        page_num: pageNum,
-        page_size: pageSize,
-      })
-    : buildApiPath(SWR_KEYS.adminPersona, {
-        include_deleted: includeDeleted,
-        get_editable: getEditable,
-      });
-
-  const { data, error, isLoading, mutate } = useSWR<
-    Agent[] | PaginatedAgentsResponse
-  >(url, errorHandlingFetcher);
-
-  const agents =
-    data === undefined ? [] : Array.isArray(data) ? data : data.items;
-
-  const totalItems =
-    data !== undefined && !Array.isArray(data)
-      ? data.total_items
-      : agents.length;
-
-  return { agents, totalItems, error, isLoading, refresh: mutate };
+  return { agents: data ?? NO_ADMIN_AGENTS, error, isLoading, refresh: mutate };
 }
 
 /**

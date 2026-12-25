@@ -69,6 +69,7 @@
   "DELETE /users/{id}": "current_user_dependency",
   "GET /action-policies/integration/{integration_id}": "basic",
   "GET /admin/agents": "read:agents +scope",
+  "GET /admin/agents/summaries": "read:agents +scope",
   "GET /admin/api-key": "manage:service_account_api_keys",
   "GET /admin/api-key/{api_key_id}": "manage:service_account_api_keys",
   "GET /admin/banner": "admin",

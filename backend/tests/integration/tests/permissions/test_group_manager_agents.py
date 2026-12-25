@@ -559,12 +559,13 @@ def test_manager_agent_listing_isolates_unmanaged_groups(env: _ScopedEnv) -> Non
         groups=[env.other_group.id],
     )
 
-    resp = _assert_manager(env, "GET", "/admin/persona", "allowed")
-    listed = {persona["id"] for persona in resp.json()}
+    for path in ("/admin/persona", "/admin/agents/summaries"):
+        resp = _assert_manager(env, "GET", path, "allowed")
+        listed = {persona["id"] for persona in resp.json()}
 
-    assert mine.id in listed, "manager lost an agent shared to their group"
-    assert public.id not in listed, "public agent is not manageable, so not listed"
-    assert foreign.id not in listed, "unmanaged group's agent leaked"
+        assert mine.id in listed, "manager lost an agent shared to their group"
+        assert public.id not in listed, "public agent is not manageable, so not listed"
+        assert foreign.id not in listed, "unmanaged group's agent leaked"
 
 
 def test_manager_cannot_read_agent_of_unmanaged_group(env: _ScopedEnv) -> None:

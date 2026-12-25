@@ -55,6 +55,10 @@ import {
   SYSTEM_TOOL_ICONS,
 } from "@/lib/tools/constants";
 
+type FilterableAgent = Pick<MinimalAgent, "owner"> & {
+  tools: { id: number }[];
+};
+
 type ActionFilterItem = {
   toolId: number;
   name: string;
@@ -101,7 +105,7 @@ function useSelectionAtOpen(selected: ReadonlySet<string>) {
   return { atOpen, onOpenChange };
 }
 
-interface UseAgentsFiltersReturn<T extends MinimalAgent> {
+interface UseAgentsFiltersReturn<T extends FilterableAgent> {
   /** The input agents with all active filters applied. */
   filtered: T[];
 
@@ -118,7 +122,7 @@ interface UseAgentsFiltersReturn<T extends MinimalAgent> {
  * Accepts an array of agents, derives the available creators and actions,
  * and returns the filtered agents plus a renderable `filterBar`.
  */
-export function useAgentsFilters<T extends MinimalAgent>(
+export function useAgentsFilters<T extends FilterableAgent>(
   agents: T[]
 ): UseAgentsFiltersReturn<T> {
   const t = useTranslations("agents");
