@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { InputHorizontal, InputVertical, Section, toast } from "@opal/layouts";
+import { Content, InputHorizontal, Section, toast } from "@opal/layouts";
 import {
   InputSingleSelect,
   InputSlider,
@@ -101,22 +101,27 @@ export default function ChatPreferencesSettings() {
 
   return (
     <Section gap={8}>
-      <InputVertical
-        title={t("personalPreferences.title")}
-        description={t("personalPreferences.description", {
-          appName: settings.appName,
-        })}
-        rightChildren={
-          <CharacterCount
-            value={personalizationValues.user_preferences || ""}
-            limit={500}
+      {/* The spacing of InputVertical, with the title at the size of the
+          section titles and the count at the bottom of the title row. */}
+      <Section gap={1} alignItems="start">
+        <Section
+          flexDirection="row"
+          justifyContent="between"
+          alignItems="end"
+          gap={2}
+        >
+          <Content
+            font="main-content-emphasis"
+            title={t("personalPreferences.title")}
           />
-        }
-        withLabel
-      >
+          <Section width="fit">
+            <CharacterCount
+              value={personalizationValues.user_preferences || ""}
+              limit={500}
+            />
+          </Section>
+        </Section>
         <InputTextArea
-          // The label also holds the character count, which changes as the
-          // user types. The name of the field stays the title.
           aria-label={t("personalPreferences.title")}
           placeholder={t("personalPreferences.placeholder")}
           value={personalizationValues.user_preferences}
@@ -131,7 +136,12 @@ export default function ChatPreferencesSettings() {
           autoResize
           maxLength={500}
         />
-      </InputVertical>
+        <Text font="secondary-body" color="text-03" as="p">
+          {t("personalPreferences.description", {
+            appName: settings.appName,
+          })}
+        </Text>
+      </Section>
 
       <SettingsSection title={t("modelPreferences.title")}>
         <InputHorizontal
