@@ -1,12 +1,11 @@
 import threading
 import time
-from collections.abc import Callable, Generator
+from collections.abc import Callable
 from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
-from starlette.background import BackgroundTask
 
 from ee.onyx.configs.app_configs import LOG_EXPORT_KUBERNETES_ENABLED
 from ee.onyx.server.log_export.collection import get_default_log_directories
@@ -44,7 +43,7 @@ from onyx.db.enums import Permission
 from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.file_store.constants import STANDARD_CHUNK_SIZE
+from onyx.server.file_response import OpenFileResponse
 from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
 from onyx.utils.audit import (
     AuditAction,
@@ -324,7 +323,6 @@ def download_log_export(
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Log export not found.")
 
     built = build_export_bundle(snapshot)
-    zip_buffer = built.zip_buffer
     emit_audit_event(
         AuditAction.EXPORT_LOGS,
         AuditOutcome.SUCCESS,
@@ -333,29 +331,11 @@ def download_log_export(
         resource_id=export_id,
     )
 
-    def cleanup() -> None:
-        # Wired to both the generator's ``finally`` and the response background
-        # task because neither alone covers every exit path: Starlette skips
-        # background tasks when the body iterator raises (and on client
-        # disconnects under ASGI >= 2.4), while a generator ``finally`` never
-        # runs if the generator is closed before its first iteration. Double
-        # invocation is safe: ``close`` tolerates repeats.
-        zip_buffer.close()
-
-    def iter_zip() -> Generator[bytes, None, None]:
-        try:
-            while chunk := zip_buffer.read(STANDARD_CHUNK_SIZE):
-                yield chunk
-        finally:
-            cleanup()
-
     timestamp = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d_%H-%M-%S")
-    return StreamingResponse(
-        content=iter_zip(),
+    return OpenFileResponse(
+        built.zip_buffer,
         media_type="application/zip",
         headers={
             "Content-Disposition": f"attachment; filename=onyx_logs_{timestamp}.zip",
-            "Content-Length": str(built.size_bytes),
         },
-        background=BackgroundTask(cleanup),
     )

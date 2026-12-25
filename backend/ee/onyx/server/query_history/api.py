@@ -49,6 +49,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.serving import build_content_disposition
 from onyx.server.documents.models import PaginatedReturn
+from onyx.server.file_response import OpenFileResponse
 from onyx.server.query_and_chat.models import ChatSessionDetails, ChatSessionsResponse
 from onyx.server.settings.store import load_settings
 from onyx.utils.audit import (
@@ -443,8 +444,8 @@ def download_query_history_csv(
             resource_type="query_history_export",
             resource_id=request_id,
         )
-        return StreamingResponse(
-            iter(csv_stream),
+        return OpenFileResponse(
+            csv_stream,
             media_type=FileType.CSV,
             headers={
                 "Content-Disposition": build_content_disposition(
