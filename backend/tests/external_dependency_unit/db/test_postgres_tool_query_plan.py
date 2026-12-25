@@ -149,9 +149,14 @@ def _plan_of(
 
 
 def _document_rows_read(plan: dict[str, Any]) -> int:
+    """The rows that the scans of the table visit, discarded ones included."""
     rows = 0
     if plan.get("Relation Name") == "document":
-        rows = plan["Actual Rows"] * plan["Actual Loops"]
+        rows = plan["Actual Loops"] * (
+            plan["Actual Rows"]
+            + plan.get("Rows Removed by Filter", 0)
+            + plan.get("Rows Removed by Index Recheck", 0)
+        )
     return rows + sum(_document_rows_read(child) for child in plan.get("Plans", []))
 
 
