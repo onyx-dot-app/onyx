@@ -1,6 +1,7 @@
 """The watchdog waits on the docfetching process, not on a fixed sleep, so a short
 attempt gives its slot back when the process ends."""
 
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from unittest.mock import MagicMock
@@ -25,7 +26,7 @@ def job(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     attempt = MagicMock(status=tasks.IndexingStatus.NOT_STARTED, total_batches=None)
     monkeypatch.setattr(tasks, "get_index_attempt", lambda *_, **__: attempt)
     monkeypatch.setattr(tasks, "on_index_attempt_status_change", MagicMock())
-    monkeypatch.setattr(worker_shutdown._worker_shutting_down, "_flag", False)
+    monkeypatch.setattr(worker_shutdown, "_worker_shutting_down", threading.Event())
     return job
 
 
