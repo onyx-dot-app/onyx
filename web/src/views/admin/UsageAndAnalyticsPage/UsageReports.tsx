@@ -38,6 +38,7 @@ import {
 } from "@opal/icons";
 import { humanReadableFormat, humanReadableFormatWithTime } from "@opal/time";
 import { GridSearchInput, SearchableListBody } from "@/lib/common/components";
+import { invalidateNotificationCaches } from "@/lib/notifications/api";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { UsageReportMetadata } from "@onyx-ai/shared/api";
@@ -424,6 +425,13 @@ export default function UsageReports() {
       const open = new Set(latest.filter(isOpen).map((job) => job.report_id));
       const ended = [...openJobIdsRef.current].some((id) => !open.has(id));
       openJobIdsRef.current = open;
+      // The worker wrote a notification for the job that ended. The bell does
+      // not poll, so read it now.
+      if (ended) {
+        void invalidateNotificationCaches().catch((error: unknown) => {
+          console.error("Failed to refresh the notifications:", error);
+        });
+      }
       if (visitReadJobsRef.current && !ended) return;
       visitReadJobsRef.current = true;
       void mutateKey(SWR_KEYS.usageReport).catch((error: unknown) => {
