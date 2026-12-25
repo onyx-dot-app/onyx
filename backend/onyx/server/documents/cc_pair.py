@@ -109,7 +109,9 @@ from onyx.db.permission_sync_attempt import (
     cancel_locked_or_queued_doc_permission_sync_attempt__no_commit,
     cancel_queued_external_group_sync_attempt__no_commit,
     get_latest_doc_permission_sync_attempt_for_cc_pair,
+    get_sync_health_by_pair,
     lock_open_doc_permission_sync_attempt__no_commit,
+    shared_group_sync_sources,
 )
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.sync_record import fetch_latest_sync_record
@@ -743,6 +745,10 @@ def get_cc_pair_full_info(
             )
         )
 
+    doc_sync_states, group_sync_states = get_sync_health_by_pair(
+        db_session, [cc_pair], shared_group_sync_sources()
+    )
+
     return CCPairFullInfo.from_models(
         cc_pair_model=cc_pair,
         mask_credential_prefix=bool(
@@ -810,6 +816,8 @@ def get_cc_pair_full_info(
             if has_queued_index_attempt(db_session, cc_pair_id)
             else None
         ),
+        permission_sync_state=doc_sync_states.get(cc_pair.id),
+        group_sync_state=group_sync_states.get(cc_pair.id),
     )
 
 

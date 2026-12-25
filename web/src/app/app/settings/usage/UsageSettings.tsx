@@ -388,7 +388,7 @@ function BudgetSection({
           </Section>
         </Section>
       ) : (
-        <Text font="main-ui-body" color="text-03" as="p">
+        <Text font="secondary-body" color="text-03" as="p">
           {t("budget.none")}
         </Text>
       )}

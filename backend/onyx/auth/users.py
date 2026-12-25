@@ -160,7 +160,7 @@ from onyx.db.engine.sql_engine import (
     get_session_with_tenant,
 )
 from onyx.db.engine.tenant_utils import is_workspace_id, tenant_schema_exists
-from onyx.db.enums import AccountType, Permission
+from onyx.db.enums import AccountType, Permission, SignInMethodKind
 from onyx.db.models import AccessToken, OAuthAccount, User
 from onyx.db.pat import resolve_pat, revoke_all_pats_for_user__no_commit
 from onyx.db.pinned_personas import seed_pinned_personas_from_featured
@@ -168,7 +168,13 @@ from onyx.db.sandbox import (
     get_sandbox_purge_targets,
     get_user_sandbox_blob_prefixes,
 )
-from onyx.db.sso_provider import lock_sso_provider_for_share
+from onyx.db.sign_in_methods import (
+    record_password_sign_in,
+    record_sign_in_method,
+    record_sign_in_method__no_commit,
+    set_password_sign_in__no_commit,
+)
+from onyx.db.sso_provider import email_domain_is_allowed, lock_sso_provider_for_share
 from onyx.db.users import (
     admin_exists,
     assign_user_to_default_groups__no_commit,
@@ -361,6 +367,8 @@ def generate_password() -> str:
 # registrant cannot claim the first admin with an address they do not own.
 ADMIN_WAITS_FOR_VERIFICATION = not MULTI_TENANT and REQUIRE_EMAIL_VERIFICATION
 
+VERIFY_WRONG_PASSWORD_CODE = "VERIFY_USER_WRONG_PASSWORD"
+
 
 def _assign_default_groups__no_commit(
     db_session: Session, user: User, *, is_first_user: bool
@@ -471,6 +479,21 @@ def _verify_email_domain_strict(email: str) -> None:
     verify_email_domain(
         email, valid_email_domains=security_settings.valid_email_domains
     )
+
+
+def email_passes_workspace_domains(email: str) -> bool:
+    """True when the workspace email domain list allows ``email``, or when the
+    list is empty. Reads the settings strictly: the fallback defaults usually
+    allow every domain."""
+    try:
+        security_settings = get_security_settings(allow_fallback=False)
+    except Exception as e:
+        logger.exception("Could not read the security settings")
+        raise OnyxError(
+            OnyxErrorCode.SERVICE_UNAVAILABLE,
+            "Could not check the sign-in settings. Try again in a moment.",
+        ) from e
+    return email_domain_is_allowed(email, security_settings.valid_email_domains)
 
 
 def user_needs_to_be_verified() -> bool:
@@ -943,15 +966,13 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
 
         return user
 
-    async def verify(self, token: str, request: Optional[Request] = None) -> User:
-        # Single-tenant: inherit fastapi-users default; the injected
-        # self.user_db is already bound to the correct schema.
-        if not MULTI_TENANT:
-            self._check_verify_token_domain(token)
-            return await super().verify(token, request)
-
-        # Verification can precede login. Resolve the workspace from the
-        # signed email address even if the browser has another user's cookie.
+    async def verify(  # ty: ignore[invalid-method-override]
+        self, token: str, password: str, request: Optional[Request] = None
+    ) -> User:
+        """The link proves the inbox and the password proves the registrant.
+        With the link alone, the owner of an address, or a mail scanner that
+        opens links, would activate an account that somebody else registered
+        and holds the password of."""
         try:
             data = decode_jwt(
                 token,
@@ -967,46 +988,70 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         except KeyError:
             raise exceptions.InvalidVerifyToken()
 
+        # Single-tenant: the injected self.user_db is already bound to the
+        # correct schema.
+        if not MULTI_TENANT:
+            return await self._verify_in_workspace(user_id, email, password, request)
+
+        # Verification can precede login. Resolve the workspace from the
+        # signed email address even if the browser has another user's cookie.
         try:
             tenant_id = _tenant_for_email(email)
         except exceptions.UserNotExists:
             raise exceptions.InvalidVerifyToken()
 
         async with self._tenant_session_with_bound_user_db(tenant_id):
-            user = await self.user_db.get_by_email(email)
-            if user is None:
-                raise exceptions.InvalidVerifyToken()
+            return await self._verify_in_workspace(user_id, email, password, request)
 
-            try:
-                parsed_id = self.parse_id(user_id)
-            except exceptions.InvalidID:
-                raise exceptions.InvalidVerifyToken()
+    async def _verify_in_workspace(
+        self, user_id: str, email: str, password: str, request: Optional[Request]
+    ) -> User:
+        user = await self.user_db.get_by_email(email)
+        if user is None or not user.is_active:
+            raise exceptions.InvalidVerifyToken()
 
-            if parsed_id != user.id:
-                raise exceptions.InvalidVerifyToken()
-
-            if user.is_verified:
-                raise exceptions.UserAlreadyVerified()
-
-            _verify_email_domain_strict(email)
-            verified_user = await self.user_db.update(user, {"is_verified": True})
-
-            await self.on_after_verify(verified_user, request)
-            return verified_user
-
-    def _check_verify_token_domain(self, token: str) -> None:
-        """A token that does not decode is left to the fastapi-users check."""
         try:
-            data = decode_jwt(
-                token,
-                self.verification_token_secret,
-                [self.verification_token_audience],
+            parsed_id = self.parse_id(user_id)
+        except exceptions.InvalidID:
+            raise exceptions.InvalidVerifyToken()
+
+        if parsed_id != user.id:
+            raise exceptions.InvalidVerifyToken()
+
+        if user.is_verified:
+            raise exceptions.UserAlreadyVerified()
+
+        _verify_email_domain_strict(email)
+
+        password_matches, _ = self.password_helper.verify_and_update(
+            password, user.hashed_password
+        )
+        if not password_matches:
+            raise OnyxError(OnyxErrorCode.INVALID_INPUT, VERIFY_WRONG_PASSWORD_CODE)
+
+        verified_user = await self.user_db.update(user, {"is_verified": True})
+        await self.on_after_verify(verified_user, request)
+        return verified_user
+
+    async def claim_unverified_account(self, user: User) -> User:
+        """Verify an account for a person who proved the address without its
+        password, through SSO or an email link. Somebody else may have
+        registered it, so where verification matters their password and
+        sessions stop working first."""
+        if user.is_verified or not user.is_active:
+            return user
+        # Without required verification, an unverified account is a normal one
+        # and its owner keeps the password.
+        if user_needs_to_be_verified() or (
+            user.email in get_default_admin_user_emails()
+        ):
+            await self._update(
+                user, {"password": generate_password()}, password_is_known=False
             )
-        except jwt.PyJWTError:
-            return
-        email = data.get("email")
-        if isinstance(email, str):
-            _verify_email_domain_strict(email)
+            await self.revoke_sessions(user)
+        user = await self.user_db.update(user, {"is_verified": True})
+        await self.on_after_verify(user)
+        return user
 
     async def on_after_verify(
         self,
@@ -1148,6 +1193,13 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 try:
                     user = await super().create(user_create, safe=safe, request=request)
                     user_created = True
+                    if safe:
+                        # The registrant chose this password. Every other
+                        # caller passes a random one that nobody holds. Not
+                        # recorded when a concurrent claim replaced it.
+                        await record_password_sign_in(
+                            self.user_db.session, user.id, user.hashed_password, None
+                        )
                 except IntegrityError as error:
                     # Race condition: another request created the same user after the
                     # pre-insert existence check but before our commit.
@@ -1261,6 +1313,11 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 sync_user.hashed_password = self.password_helper.hash(
                     user_create.password
                 )
+                if safe:
+                    # The registrant chose this password.
+                    record_sign_in_method__no_commit(
+                        sync_db, sync_user.id, SignInMethodKind.PASSWORD
+                    )
                 # A registrant must not self-verify an address they do not own.
                 sync_user.is_verified = (
                     False if safe else (user_create.is_verified or False)
@@ -1425,7 +1482,18 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
 
         async with self._tenant_session_with_bound_user_db(tenant_id) as db_session:
             verify_email_in_whitelist(account_email, tenant_id, oauth_name, account_id)
-            oauth_security_settings = get_security_settings()
+            try:
+                # Strict: with no provider list, the workspace list is the
+                # only one. The fallback defaults usually allow every domain.
+                oauth_security_settings = get_security_settings(allow_fallback=False)
+            except Exception as e:
+                logger.exception(
+                    "Could not read the security settings for %s", tenant_id
+                )
+                raise OnyxError(
+                    OnyxErrorCode.SERVICE_UNAVAILABLE,
+                    "Could not check the sign-in settings. Try again in a moment.",
+                ) from e
             effective_valid_email_domains = (
                 allowed_email_domains_override
                 if allowed_email_domains_override is not None
@@ -1635,6 +1703,8 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 user = await self._promote_placeholder_to_web_login(
                     db_session, user, is_verified=is_verified_by_default
                 )
+            elif is_verified_by_default:
+                user = await self.claim_unverified_account(user)
 
             # this is needed if an organization toggles track_external_idp_expiry from
             # true to false; otherwise the oidc expiry will always be old and the user
@@ -1643,6 +1713,17 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 await self.user_db.update(user, {"oidc_expiry": None})
                 user.oidc_expiry = None  # ty: ignore[invalid-assignment]
             remove_user_from_invited_users_after_login(user.email, user.id, tenant_id)
+            # The share lock keeps a provider delete from leaving this row.
+            await self._hold_sso_provider(sso_provider_id)
+            await record_sign_in_method(
+                self.user_db.session,
+                user.id,
+                SignInMethodKind.SSO,
+                sso_provider_id=sso_provider_id,
+                # A login from environment credentials has no provider row.
+                legacy_oauth_name=oauth_name if sso_provider_id is None else None,
+                oauth_name=oauth_name,
+            )
 
             self._login = _AuthenticatedLogin(user, tenant_id, (oauth_name, account_id))
             return user
@@ -1741,12 +1822,13 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 user = await self._promote_placeholder_to_web_login(
                     db_session, user, is_verified=True
                 )
-            elif not user.is_verified:
-                # The click proved the inbox, which is all verification asks.
-                user = await self.user_db.update(user, {"is_verified": True})
-                await self.on_after_verify(user)
+            else:
+                user = await self.claim_unverified_account(user)
 
             remove_user_from_invited_users_after_login(user.email, user.id, tenant_id)
+            await record_sign_in_method(
+                self.user_db.session, user.id, SignInMethodKind.EMAIL_LINK
+            )
             self._login = _AuthenticatedLogin(user, tenant_id)
             return user
 
@@ -2109,10 +2191,24 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 _audit_login_failure()
                 return None
 
-            if updated_password_hash is not None:
-                await self.user_db.update(
-                    user, {"hashed_password": updated_password_hash}
-                )
+            # After the password check, so the answer does not show which
+            # addresses have an account. The list is operator-locked on
+            # multi-tenant, as password login is.
+            if not MULTI_TENANT and not email_passes_workspace_domains(user.email):
+                _audit_login_failure(AuditOutcome.DENIED)
+                raise BasicAuthenticationError(detail="EMAIL_DOMAIN_NOT_ALLOWED")
+
+            # The user proved that they know the password. A concurrent
+            # request can replace it (an SSO claim, a reset): then this
+            # sign-in fails, so no session comes from the old password.
+            if not await record_password_sign_in(
+                self.user_db.session,
+                user.id,
+                user.hashed_password,
+                updated_password_hash,
+            ):
+                _audit_login_failure()
+                return None
 
             self._login = _AuthenticatedLogin(user, tenant_id)
             return user
@@ -2125,6 +2221,17 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         await self._update(user, {"password": new_password})
         await self.revoke_sessions(user)
         return new_password
+
+    async def remove_password(self, user_id: uuid.UUID) -> None:
+        """Take the password from a user: replace it with a random
+        one that nobody holds, sign out all of their sessions and revoke
+        their PATs."""
+        user = await self.get(user_id)
+        await self._update(
+            user, {"password": generate_password()}, password_is_known=False
+        )
+        # Sessions, then PATs again: a live session can make a new PAT.
+        await self.revoke_access(user_id)
 
     async def change_password_if_old_matches(
         self,
@@ -2153,11 +2260,22 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         await self._update(user, {"password": new_password})
         await self.revoke_sessions(user, keep_token=keep_token)
 
-    async def _update(self, user: User, update_dict: dict[str, Any]) -> User:
+    async def _update(
+        self,
+        user: User,
+        update_dict: dict[str, Any],
+        *,
+        password_is_known: bool = True,
+    ) -> User:
         """
         Every password write also revokes all of ``user``'s PATs, in the same
         commit as the new hash. API keys belong to service accounts and are
         not affected.
+
+        The same commit sets the user's PASSWORD sign-in method. The person
+        who set, changed or reset a password knows it, and an admin reset
+        hands the new password to the user. A caller that writes a random
+        password that nobody holds passes ``password_is_known=False``.
         """
         new_password = update_dict.get("password")
         if new_password is None:
@@ -2172,6 +2290,9 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         revoked_pat_count = await revoke_all_pats_for_user__no_commit(
             self.user_db.session, user.id
         )
+        await set_password_sign_in__no_commit(
+            self.user_db.session, user.id, password_is_known
+        )
         updated_user = await super()._update(user, update_dict)
         logger.info(
             "Revoked %d personal access token(s) for user %s after a password change",
@@ -2179,6 +2300,29 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             user.id,
         )
         return updated_user
+
+    async def record_sso_sign_in(self, user: User, provider_id: int) -> None:
+        """Record a sign-in through a provider that the user manager did not
+        run (SAML). The share lock keeps a provider delete from leaving this
+        row, and a provider that is already gone fails the login."""
+        await self._hold_sso_provider(provider_id)
+        await record_sign_in_method(
+            self.user_db.session,
+            user.id,
+            SignInMethodKind.SSO,
+            sso_provider_id=provider_id,
+        )
+
+    async def revoke_access(self, user_id: uuid.UUID) -> None:
+        """Admin-only. Sign out all of a user's sessions and revoke their
+        PATs, after one of their sign-in methods is taken away."""
+        user = await self.get(user_id)
+        # Sessions first: a live session can make a new PAT.
+        await self.revoke_sessions(user)
+        if await lock_user_for_password_change(self.user_db.session, user.id) is None:
+            raise exceptions.UserNotExists()
+        await revoke_all_pats_for_user__no_commit(self.user_db.session, user.id)
+        await self.user_db.session.commit()
 
     async def revoke_sessions(self, user: User, keep_token: str | None = None) -> None:
         """
@@ -2822,8 +2966,25 @@ async def _get_or_create_user_from_jwt(
                 )
                 return None
 
+    user = await user_manager.claim_unverified_account(user)
     await _sync_jwt_oidc_expiry(user_manager, user, payload)
+    await _record_jwt_sign_in(async_db_session, user)
     return user
+
+
+# A JWT authenticates each request. The row shows the day of last use, so
+# each API process writes it one time a day for a user.
+_JWT_SIGN_IN_RECORD_INTERVAL = timedelta(days=1)
+_jwt_sign_in_recorded_at: dict[uuid.UUID, datetime] = {}
+
+
+async def _record_jwt_sign_in(async_db_session: AsyncSession, user: User) -> None:
+    now = datetime.now(timezone.utc)
+    recorded_at = _jwt_sign_in_recorded_at.get(user.id)
+    if recorded_at is not None and now - recorded_at < _JWT_SIGN_IN_RECORD_INTERVAL:
+        return
+    await record_sign_in_method(async_db_session, user.id, SignInMethodKind.JWT)
+    _jwt_sign_in_recorded_at[user.id] = now
 
 
 async def _check_for_saml_and_jwt(

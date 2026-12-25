@@ -34,3 +34,8 @@
 .opal-input-label:not([data-disabled]):hover .switch-normal-checked {
   background-color: var(--action-selection-04);
 }
+
+.opal-input-columns {
+  @apply grid w-full grid-flow-col items-start gap-1;
+  grid-auto-columns: minmax(0, 1fr);
+}

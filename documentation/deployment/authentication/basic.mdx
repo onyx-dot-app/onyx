@@ -45,7 +45,7 @@ A value you set in the admin panel overrides the environment variable. An empty 
 
 ## Email verification
 
-Set `REQUIRE_EMAIL_VERIFICATION=true` to make new users confirm their email address before they can sign in. Onyx needs an SMTP server, SendGrid or Amazon SES to send the verification email.
+Set `REQUIRE_EMAIL_VERIFICATION=true` to make new users confirm their email address before they can sign in. The user opens the link in the email and types the password of their account. Onyx needs an SMTP server, SendGrid or Amazon SES to send the verification email.
 
 With verification on, a self-hosted deployment gives admin access only to a verified account:
 
@@ -53,6 +53,7 @@ With verification on, a self-hosted deployment gives admin access only to a veri
 - The first account to verify its email address becomes the admin. An account that verifies after an admin exists becomes a basic user.
 - Seeded admin emails (`admin_user_emails` in `ENV_SEED_CONFIGURATION`) also receive admin access only after verification. SSO accounts are verified at creation.
 - Onyx checks the **Allowed Email Domains** again when a user verifies.
+- If a person signs in through SSO or an email link to an account that is not verified, Onyx replaces the password of the account and ends its sessions. Somebody else may have created that account.
 
 Without verification, the first account to sign up becomes the admin, even if the person does not own that email address. Turn verification on, or create the admin account before you make the deployment reachable.
 

@@ -567,6 +567,18 @@ repos:
         files: ^web/lib/(opal/src/.*\.css|opal/scripts/bundle-css\.mjs|shared/(tokens/.*\.json|style-dictionary\.config\.mjs))$
         stages: [post-checkout, post-merge, post-rewrite]
 
+      # The backend's email tokens are generated from the design tokens and
+      # committed, because the backend image has no Node. Rebuild them and fail
+      # when the committed file differs.
+      - id: email-tokens-check
+        name: email tokens are current
+        description: "Check that the backend email tokens match web/lib/shared/tokens"
+        language: system
+        entry: bash -c 'set -e; cd web; bun install --frozen-lockfile --prefer-offline >/dev/null; bun run --cwd lib/shared build:tokens >/dev/null; cd ..; if ! git diff --quiet -- backend/onyx/server/features/email_layout/_tokens.py; then echo "Email tokens are stale. Run bun run --cwd web/lib/shared build:tokens and commit backend/onyx/server/features/email_layout/_tokens.py"; exit 1; fi'
+        pass_filenames: false
+        files: ^(web/lib/shared/(tokens/.*\.json|style-dictionary\.config\.mjs)|backend/onyx/server/features/email_layout/_tokens\.py)$
+        stages: [pre-commit]
+
       # Turbopack's persistent dev cache (.next) tracks file content, but can't see
       # dependency / build-config changes that cross its boundary: a checkout, pull, or
       # rebase that changes deps, design tokens, opal CSS, or the Next/Tailwind build

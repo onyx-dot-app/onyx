@@ -50,27 +50,35 @@ function removeStorageKeys(kind: DraftStorage, prefixes: string[]) {
   }
 }
 
+/**
+ * Removes what this browser keeps for the signed-in user. Call it after the
+ * server ends the session.
+ */
+export async function clearSignedOutState(): Promise<void> {
+  invalidateChatDraftWrites();
+  removeStorageKeys("session", [
+    "onyx:craft:",
+    draftKey("craft", ""),
+    draftKey("scheduledTask", ""),
+    PROMPT_HANDOFF_KEY_PREFIX,
+    CHAT_PANEL_STORAGE_PREFIX,
+  ]);
+  useChatSessionStore.getState().suppressRunMarkers();
+  useUnseenRuns.getState().clearAll();
+  clearWindowPlaces();
+  removeStorageKeys("local", [draftKey("chat", "")]);
+  // Drop the cached /api/me so any subsequent useCurrentUser read does not
+  // hand callers the just-signed-out user from the SWR dedup window.
+  await mutate(SWR_KEYS.me, null, { revalidate: false });
+}
+
 export async function logout(): Promise<Response> {
   const response = await fetch("/auth/logout", {
     method: "POST",
     credentials: "include",
   });
   if (response.ok) {
-    invalidateChatDraftWrites();
-    removeStorageKeys("session", [
-      "onyx:craft:",
-      draftKey("craft", ""),
-      draftKey("scheduledTask", ""),
-      PROMPT_HANDOFF_KEY_PREFIX,
-      CHAT_PANEL_STORAGE_PREFIX,
-    ]);
-    useChatSessionStore.getState().suppressRunMarkers();
-    useUnseenRuns.getState().clearAll();
-    clearWindowPlaces();
-    removeStorageKeys("local", [draftKey("chat", "")]);
-    // Drop the cached /api/me so any subsequent useCurrentUser read does not
-    // hand callers the just-signed-out user from the SWR dedup window.
-    await mutate(SWR_KEYS.me, null, { revalidate: false });
+    await clearSignedOutState();
   }
   return response;
 }

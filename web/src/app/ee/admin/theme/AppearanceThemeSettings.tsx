@@ -4,6 +4,7 @@ import { prefersReducedMotion } from "@opal/utils";
 import { useTranslations } from "next-intl";
 import {
   Card,
+  CharacterCount,
   Divider,
   Fold,
   InputTextArea,
@@ -13,7 +14,6 @@ import {
   Tabs,
 } from "@opal/components";
 import Preview from "@/app/ee/admin/theme/Preview";
-import CharacterCount from "@/refresh-components/CharacterCount";
 import { InputColor, InputImage, InputKeyValue } from "@opal/components";
 import { useFormikContext } from "formik";
 import { useTheme } from "next-themes";

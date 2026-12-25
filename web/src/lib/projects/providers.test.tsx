@@ -67,7 +67,6 @@ jest.mock("@/lib/projects/svc", () => {
     getRecentFiles: (...args: unknown[]) => mockGetRecentFiles(...args),
     getFilesInProject: jest.fn().mockResolvedValue([]),
     getProject: jest.fn(),
-    getProjectInstructions: jest.fn(),
     upsertProjectInstructions: jest.fn(),
     getProjectDetails: jest.fn(),
     renameProject: jest.fn(),

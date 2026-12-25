@@ -180,20 +180,9 @@
     }
   },
   "actions": {
-    "actionCard": {
-      "card": {
-        "ariaLabel": "{title} 액션 카드"
-      }
-    },
     "actionLineItem": {
       "addConnectors": {
         "label": "커넥터 추가"
-      },
-      "configure": {
-        "tooltip": "구성"
-      },
-      "configureConnectors": {
-        "label": "커넥터 구성"
       },
       "disable": {
         "label": "사용 안 함"
@@ -212,33 +201,19 @@
       }
     },
     "cardHeader": {
-      "disconnected": {
-        "label": "(연결 해제됨)"
-      },
-      "notAuthenticated": {
-        "label": "(인증되지 않음)"
-      },
       "renameButton": {
-        "ariaLabel": "{title} 이름 변경",
         "tooltip": "이름 변경"
-      }
-    },
-    "cardSkeleton": {
-      "card": {
-        "ariaLabel": "액션 카드를 불러오는 중"
       }
     },
     "disconnectModal": {
       "body": {
-        "confirmation": "계속하시겠습니까?",
         "description": "{name}에 연결된 모든 도구가 작동을 멈춥니다. 필요하면 나중에 이 서버에 다시 연결할 수 있습니다."
       },
       "cancelButton": {
         "label": "취소"
       },
       "confirmButton": {
-        "label": "연결 해제",
-        "pendingLabel": "연결을 해제하는 중..."
+        "label": "연결 해제"
       },
       "deleteButton": {
         "label": "연결 해제 및 삭제"
@@ -304,34 +279,16 @@
       "disableAllSources": {
         "label": "모든 소스 사용 안 함"
       },
-      "disableAllTools": {
-        "label": "모든 도구 사용 안 함"
-      },
       "enableAllSources": {
         "label": "모든 소스 사용"
       },
-      "enableAllTools": {
-        "label": "모든 도구 사용"
-      },
       "manageActions": {
         "tooltip": "작업 관리"
-      },
-      "mcpTools": {
-        "searchPlaceholder": "{server} 도구 검색"
-      },
-      "moreActions": {
-        "label": "추가 작업"
-      },
-      "reauthenticate": {
-        "label": "다시 인증"
       },
       "search": {
         "placeholder": "작업 검색..."
       },
       "selectionSaveFailed": "이 채팅의 도구 선택을 저장할 수 없습니다.",
-      "serverFallback": {
-        "label": "서버"
-      },
       "sourceFilters": {
         "searchPlaceholder": "필터 검색"
       },
@@ -357,11 +314,7 @@
       }
     },
     "toolsSection": {
-      "foldButton": {
-        "label": "접기"
-      },
       "search": {
-        "ariaLabel": "도구 검색",
         "placeholder": "도구 검색…"
       }
     },
@@ -1386,12 +1339,8 @@
         "description": "조직 전체에 적용되는 채팅 설정과 기본값입니다. 사용자는 개인 설정에서 일부 항목을 변경할 수 있습니다."
       },
       "mcpServer": {
-        "authTooltip": "도구를 활성화하기 전에 이 MCP 서버를 인증하세요.",
         "expandButton": {
           "label": "펼치기"
-        },
-        "foldButton": {
-          "label": "접기"
         },
         "search": {
           "placeholder": "도구 검색..."
@@ -1457,7 +1406,6 @@
         "memoryDreamingModelUpdateFailed": "메모리 모델을 업데이트하지 못했습니다"
       },
       "tools": {
-        "description": "채팅에서 사용할 수 있는 도구와 기능입니다. 에이전트에는 적용되지 않습니다.",
         "pluginsNote": "MCP 서버와 OpenAPI 앱은 [연동]({url})에서 관리하세요.",
         "imageGeneration": {
           "description": "AI 기반 도구로 이미지를 생성하고 편집합니다.",
@@ -1498,7 +1446,6 @@
     "connector": {
       "advancedConfig": {
         "duration": {
-          "days": "{count, plural, one {#일} other {#일}}",
           "hours": "{count, plural, one {#시간} other {#시간}}",
           "minutes": "{count, plural, one {#분} other {#분}}"
         }
@@ -1514,10 +1461,7 @@
         }
       },
       "credentialForm": {
-        "errorToast": "오류: {detail}",
-        "successToast": "성공했습니다!",
         "updateButton": {
-          "ariaLabel": "자격 증명 업데이트",
           "label": "업데이트"
         }
       },
@@ -1528,11 +1472,6 @@
       "deletionError": {
         "description": "커넥터를 삭제하는 중에 이 오류가 발생했습니다. \"삭제\" 버튼을 클릭하여 삭제를 다시 시도할 수 있습니다.",
         "title": "삭제 오류"
-      },
-      "docsLink": {
-        "checkOutDocs": {
-          "text": "이 커넥터 구성에 대한 자세한 내용은 <link>문서</link>를 참조하세요."
-        }
       },
       "fileManagement": {
         "addFilesButton": {
@@ -1587,14 +1526,6 @@
           "updateFailed": "파일을 업데이트하지 못했습니다"
         },
         "units": "{count, plural, other {파일}}"
-      },
-      "fileUpload": {
-        "dropzone": {
-          "message": "{multiple, select, true {파일들을} other {파일을}} 여기에 끌어다 놓거나 클릭하여 {multiple, select, true {파일을} other {파일을}} 선택하세요"
-        },
-        "selectedFiles": {
-          "heading": "{multiple, select, true {선택된 파일} other {선택된 파일}}"
-        }
       },
       "groupRestriction": {
         "empty": {
@@ -1713,91 +1644,6 @@
           "postProcessing": {
             "label": "후처리"
           }
-        },
-        "stages": {
-          "batchLoad": {
-            "label": "배치 로드"
-          },
-          "batchTotal": {
-            "label": "배치 전체"
-          },
-          "batchUnaccounted": {
-            "label": "미분류"
-          },
-          "checkpointLoad": {
-            "label": "체크포인트 로드"
-          },
-          "chunking": {
-            "label": "청킹"
-          },
-          "connectorFetch": {
-            "label": "커넥터 가져오기"
-          },
-          "connectorValidation": {
-            "label": "커넥터 검증"
-          },
-          "contextualRag": {
-            "label": "컨텍스트 기반 RAG"
-          },
-          "coordLockAcquireWait": {
-            "label": "조정 잠금 대기"
-          },
-          "coordinationUpdate": {
-            "label": "조정 업데이트"
-          },
-          "docBatchEnqueue": {
-            "label": "문서 배치 큐 등록"
-          },
-          "docBatchStore": {
-            "label": "문서 배치 저장"
-          },
-          "docDbPrepare": {
-            "label": "문서 DB 준비"
-          },
-          "docLockAcquireWait": {
-            "label": "문서 잠금 획득 대기"
-          },
-          "docprocessingSetup": {
-            "label": "문서 처리 설정"
-          },
-          "embedding": {
-            "label": "Embedding"
-          },
-          "enrichmentPrep": {
-            "label": "보강 준비"
-          },
-          "finalization": {
-            "label": "마무리"
-          },
-          "gcCollect": {
-            "label": "가비지 컬렉션"
-          },
-          "hierarchyUpsert": {
-            "label": "계층 업서트"
-          },
-          "imageProcessing": {
-            "label": "이미지 처리"
-          },
-          "permissionValidation": {
-            "label": "권한 검증"
-          },
-          "postIndexDbUpdate": {
-            "label": "인덱싱 후 DB 업데이트"
-          },
-          "queueWait": {
-            "label": "큐 대기"
-          },
-          "vectorDbWrite": {
-            "label": "벡터 DB 쓰기"
-          },
-          "embeddingRateLimitWait": {
-            "label": "임베딩 요청 한도 대기",
-            "description": "인덱스 설정에서 지정한 임베딩 요청 한도 때문에 임베딩 요청이 기다린 시간입니다. 임베딩의 일부이며 임베딩 스레드 전체의 합계입니다."
-          },
-          "embeddingProviderThrottleWait": {
-            "label": "제공자 제한 대기",
-            "description": "임베딩 제공자가 요청을 제한한 후 임베딩 요청이 기다린 시간입니다. 임베딩의 일부이며 임베딩 스레드 전체의 합계입니다."
-          }
         }
       },
       "statusCard": {
@@ -1822,8 +1668,6 @@
         },
         "hold": {
           "checks_running": "인덱싱 전 검사 실행 중",
-          "checks_failed_to_run": "보류됨: 검사를 실행하지 못함",
-          "required_checks_failed": "보류됨: 필수 검사 실패",
           "start": "인덱싱 시작",
           "released": "인덱싱이 시작됨",
           "releaseFailed": "인덱싱을 시작할 수 없음",
@@ -1835,9 +1679,18 @@
           "last": "마지막 동기화 {when}",
           "never": "아직 동기화되지 않음",
           "neverTooltip": "인덱싱된 문서는 권한이 동기화될 때까지 검색되지 않습니다.",
-          "waitingForFirstIndex": "첫 인덱싱 대기 중",
+          "waitingForFirstIndex": "첫 인덱싱 후 실행",
           "docsLabel": "권한이 동기화된 문서",
-          "groupsLabel": "그룹 멤버십"
+          "groupsLabel": "그룹 멤버십",
+          "syncingDocs": "문서 권한 동기화 중",
+          "syncingGroups": "그룹 동기화 중",
+          "syncingDocsAndGroups": "문서 및 그룹 동기화 중",
+          "lastSyncFailed": "이전 동기화 실패",
+          "lastSyncCanceled": "이전 동기화 취소됨",
+          "syncQueued": "동기화 대기열에 있음",
+          "permissionSyncFailing": "권한 동기화 계속 실패",
+          "groupSyncFailed": "그룹 동기화 실패",
+          "groupSyncFailing": "그룹 동기화 계속 실패"
         },
         "actions": {
           "showActivities": "활동 표시",
@@ -2024,9 +1877,7 @@
           "indexed": "인덱싱됨",
           "synced": "동기화됨",
           "removed": "개 제거됨",
-          "checksRun": "{count, plural, other {#개 검사 실행됨}}",
-          "memberships": "멤버십",
-          "checks": "개 검사 실행됨"
+          "checksRun": "{count, plural, other {#개 검사 실행됨}}"
         },
         "counts": {
           "newDocs": "{count, plural, other {이번 실행에서 인덱스에 새로 추가된 문서 #개}}",
@@ -2069,7 +1920,6 @@
           "pastRuns": "{count, plural, other {지난 실행 #개}}",
           "description": "실행은 백그라운드에서 예약되며 표시되기까지 잠시 걸릴 수 있습니다."
         },
-        "units": "{count, plural, other {실행}}",
         "errorModal": {
           "indexing": "인덱스 실행 오류",
           "doc_permission_sync": "문서 권한 동기화 오류",
@@ -2245,8 +2095,7 @@
         },
         "trace": {
           "header": "스택 트레이스 • 실행 ID: {id}",
-          "copy": "스택 트레이스 복사",
-          "runId": "실행 ID: {id}"
+          "copy": "스택 트레이스 복사"
         },
         "actions": {
           "resolve": "해결",
@@ -4047,8 +3896,7 @@
         },
         "model": {
           "description": "선택한 이 모델에 비용 재정의를 적용합니다.",
-          "label": "모델",
-          "placeholder": "모델 선택"
+          "label": "모델"
         },
         "outputRate": {
           "label": "출력 요금"
@@ -4089,14 +3937,6 @@
       }
     },
     "credentials": {
-      "card": {
-        "createdOn": {
-          "label": "<i>{date}</i>에 생성됨"
-        },
-        "createdOnBy": {
-          "label": "<i>{date}</i>에 <i>{email}</i>이(가) 생성함"
-        }
-      },
       "create": {
         "accountEmailField": {
           "subDescription": "API 토큰을 소유한 계정의 이메일을 사용하세요."
@@ -4615,9 +4455,6 @@
       "feedback": {
         "loadError": {
           "message": "문서를 불러오는 중 오류가 발생했습니다 - {detail}"
-        },
-        "loading": {
-          "label": "불러오는 중"
         },
         "mostDisliked": {
           "title": "낮은 평가를 가장 많이 받은 문서"
@@ -5982,7 +5819,6 @@
         "modelNameRequired": "모델 이름은 필수입니다",
         "reducedDimensionTooLarge": "모델 차원보다 작아야 합니다",
         "serviceAccountJsonInvalid": "유효한 Google 서비스 계정 JSON 파일이어야 합니다",
-        "serviceAccountJsonRequired": "서비스 계정 JSON은 필수입니다",
         "targetUrlRequired": "대상 URL은 필수입니다",
         "urlInvalid": "유효한 URL이어야 합니다",
         "googleProjectRequired": "GCP 프로젝트 ID가 필요합니다"
@@ -6091,16 +5927,15 @@
         },
         "statusFilter": {
           "label": "상태",
-          "all": "모든 상태",
-          "running": "진행 중"
+          "all": "모든 상태"
         },
         "counts": {
           "indexed": "{count, plural, other {커넥터 #개 인덱싱 완료}}",
-          "running": "{indexing, plural, other {인덱싱 중 #개}}, {syncing, plural, other {동기화 중 #개}}",
           "failed": "{count, plural, other {커넥터 #개 실패}}",
           "paused": "{count, plural, other {커넥터 #개 일시 중지됨}}",
           "scheduled": "{count, plural, other {커넥터 #개 예약됨}}",
-          "deleting": "{count, plural, other {커넥터 #개 삭제 중}}"
+          "deleting": "{count, plural, other {커넥터 #개 삭제 중}}",
+          "indexing": "{count, plural, other {커넥터 #개 인덱싱 중}}"
         },
         "access": {
           "public": "조직 전체에 공개",
@@ -6112,7 +5947,28 @@
         "detail": {
           "queued": "대기열 {position, selectordinal, other {#}}번째",
           "lastIndexed": "마지막 인덱싱 {when}",
-          "neverIndexed": "아직 인덱싱되지 않음"
+          "neverIndexed": "아직 인덱싱되지 않음",
+          "deleting": "커넥터 삭제 중",
+          "checkCredentials": "자격 증명 확인",
+          "checksFailedHeld": "사전 검사 실패 · 보류됨",
+          "checksRunning": "사전 검사 실행 중",
+          "repeatedFailures": "반복 오류 발생",
+          "initialIndexFailed": "초기 인덱싱 실패",
+          "lastIndexCanceled": "이전 인덱싱 취소됨",
+          "lastRefreshFailed": "이전 새로고침 실패",
+          "lastRefreshCanceled": "이전 새로고침 취소됨",
+          "nextRefreshQueued": "다음 새로고침 #{position}",
+          "retrying": "재시도 중",
+          "retryingRate": "재시도 중 · {rate} 문서/분",
+          "backfilling": "백필 중",
+          "backfillingRate": "백필 중 · {rate} 문서/분",
+          "syncingPermissions": "권한 동기화 중",
+          "syncingGroups": "그룹 동기화 중",
+          "syncingDocsAndGroups": "문서 및 그룹 동기화 중",
+          "permissionSyncFailed": "권한 동기화 실패",
+          "permissionSyncFailing": "권한 동기화 계속 실패",
+          "groupSyncFailed": "그룹 동기화 실패",
+          "groupSyncFailing": "그룹 동기화 계속 실패"
         },
         "docs": {
           "label": "문서",
@@ -6163,7 +6019,6 @@
         "title": "채팅 모델"
       },
       "deleteModal": {
-        "defaultProviderWarning": "기본 제공자는 삭제할 수 없습니다. 이 제공자를 삭제하기 전에 다른 제공자를 기본으로 선택하세요.",
         "description": "**{provider}** 제공자의 모든 LLM 모델이 제거되어 이후 채팅에서 사용할 수 없습니다. 채팅 기록은 유지됩니다.",
         "lastProviderNote": "채팅을 계속 사용하려면 다른 제공자를 연결하세요.",
         "submit": {
@@ -7289,7 +7144,8 @@
           "usageOnly": {
             "description": "메시지 내용은 저장되지 않습니다. token 사용량은 계속 추적되며, 이 채팅은 질의 기록에 표시되지 않습니다.",
             "label": "사용량만"
-          }
+          },
+          "offTooltip": "시크릿 채팅이 꺼져 있어 이 설정은 효과가 없습니다. 변경하려면 시크릿 채팅을 켜세요."
         },
         "maskCredentials": {
           "description": "관리자에게 저장된 API 키와 자격 증명을 표시하는 형식입니다.",
@@ -7364,16 +7220,19 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "도메인 추가(예: onyx.app)",
-          "subDescription": "신규 사용자는 이 도메인 목록에 있는 이메일로만 계정을 등록할 수 있습니다.",
-          "title": "허용된 이메일 도메인"
+          "subDescription": "이 도메인의 이메일만 가입하거나 비밀번호로 로그인할 수 있습니다. 각 SSO 제공자는 설정에 자체 목록이 있습니다.",
+          "title": "허용된 이메일 도메인",
+          "invalid": "onyx.app과 같은 올바른 이메일 도메인을 입력하세요",
+          "emptyWarning": "아직 도메인이 없어 누구나 가입할 수 있습니다. 가입을 제한하려면 도메인을 추가하세요."
         },
         "anonymousUsers": {
           "description": "누구나 **로그인 없이** 채팅을 시작할 수 있습니다. 다른 채팅은 볼 수 없으며 에이전트를 만들거나 설정을 변경할 수 없습니다.",
           "title": "익명 사용자 허용"
         },
         "emailDomains": {
-          "description": "신규 사용자 등록을 특정 이메일 도메인으로 제한합니다.",
-          "title": "이메일 도메인 제한"
+          "description": "가입과 비밀번호 로그인을 특정 이메일 도메인으로 제한합니다.",
+          "title": "이메일 도메인 제한",
+          "selfLockoutTooltip": "본인의 이메일 도메인이 목록에 없습니다. 먼저 추가하세요. 그렇지 않으면 이 제한으로 로그인할 수 없게 됩니다."
         },
         "idpExpiry": {
           "description": "상위 OAuth/OIDC 제공자의 세션이 만료되면 사용자를 로그아웃합니다.",
@@ -7385,7 +7244,10 @@
         },
         "passwordLockdown": {
           "description": "모든 사용자가 SSO로만 로그인하고 가입합니다. 활성화된 SSO 제공자가 하나 이상 필요합니다.",
-          "title": "비밀번호 로그인 및 가입 비활성화"
+          "title": "비밀번호 로그인 및 가입 비활성화",
+          "noProviderTooltip": "먼저 SSO 공급자를 켜세요. 켜진 공급자가 없으면 비밀번호 로그인을 껐을 때 아무도 로그인할 수 없습니다. [SSO 제공자](/admin/sso-providers)를 참조하세요.",
+          "noAdminTooltip": "아직 SSO로 로그인하는 관리자가 없습니다. 먼저 관리자로 [SSO 제공자](/admin/sso-providers)를 통해 로그인하세요. 그렇지 않으면 비밀번호 로그인을 껐을 때 어떤 관리자도 로그인할 수 없습니다.",
+          "selfLockoutTooltip": "비밀번호로 로그인하고 있습니다. 먼저 [SSO 제공자](/admin/sso-providers)를 통해 로그인하세요. 그렇지 않으면 비밀번호 로그인을 껐을 때 로그인할 수 없게 됩니다."
         },
         "renamedClaim": {
           "description": "이메일이 변경된 사용자가 공급자 연결이 남아 있지 않은 현재 이메일의 계정에 다른 공급자를 통해 로그인할 수 있게 합니다. 삭제된 SSO 공급자에서 사용자를 옮기는 동안에만 켜세요.",
@@ -7423,7 +7285,6 @@
       "networkSafety": {
         "envInjection": {
           "description": "사용자 지정 LLM 제공자 구성이 호출 중에 프로세스 환경 변수를 임시로 설정하도록 허용합니다. 비활성화하면 모든 제공자 설정에 대응하는 LiteLLM 파라미터가 있어야 합니다.",
-          "multiTenantDescription": "멀티테넌트 배포에서는 사용자 지정 LLM 제공자 구성이 프로세스 환경 변수를 설정할 수 없습니다.",
           "title": "LLM 환경 변수 주입"
         },
         "section": {
@@ -7482,11 +7343,14 @@
         "section": {
           "description": "모든 새 비밀번호에 적용되는 요건입니다. 기본 인증에만 적용됩니다.",
           "title": "비밀번호 정책"
-        }
+        },
+        "offTooltip": "비밀번호 로그인이 꺼져 있어 비밀번호 정책이 적용되지 않습니다. 변경하려면 비밀번호 로그인을 켜세요.",
+        "pinnedOffTooltip": "환경 변수로 비밀번호 로그인이 꺼져 있어 비밀번호 정책은 효과가 없습니다."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "보안 설정을 업데이트하지 못했습니다",
-        "settingsUpdateFailed": "설정을 업데이트하지 못했습니다"
+        "settingsUpdateFailed": "설정을 업데이트하지 못했습니다",
+        "strandedCheckFailed": "이 변경으로 로그인하지 못하게 되는 사용자를 확인할 수 없습니다. 다시 시도하세요."
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7510,8 +7374,8 @@
             "description": "감사 스트림에는 Enterprise 라이선스가 필요합니다."
           },
           "logFormat": {
-            "title": "JSON 로그 사용",
-            "description": "로그 형식이 {logFormat}입니다. 로그 수집기가 모든 로그 레코드를 분석할 수 있도록 LOG_FORMAT=json으로 설정하세요."
+            "title": "로그가 JSON 형식이 아닙니다",
+            "description": "로그 형식이 `{logFormat}`입니다. 로그 수집기가 모든 로그 레코드를 분석할 수 있도록 `LOG_FORMAT=json`으로 설정하세요."
           },
           "noEvents": "아직 이벤트가 없습니다",
           "eventSummary": "지난 24시간 동안 {count, plural, one {이벤트 #개} other {이벤트 #개}}. 마지막 이벤트 {lastEvent}.",
@@ -7573,7 +7437,20 @@
         },
         "queryText": {
           "title": "쿼리 텍스트 포함",
-          "description": "사용자가 입력한 내용을 채팅 및 검색 이벤트에 추가합니다. 쿼리 기록이 일반일 때만 추가됩니다."
+          "description": "사용자가 입력한 내용을 채팅 및 검색 이벤트에 추가합니다. 쿼리 기록이 일반일 때만 추가됩니다.",
+          "offTooltip": "채팅 메시지와 검색 범주가 꺼져 있어 쿼리 텍스트를 담는 이벤트가 없습니다. 변경하려면 하나를 켜세요."
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "비밀번호 로그인 끄기",
+          "submit": {
+            "label": "끄기"
+          },
+          "stranded": {
+            "title": "{count, plural, other {사용자 #명이 비밀번호로 로그인합니다}}",
+            "description": "각 사용자는 같은 이메일로 SSO를 통해 계속 로그인할 수 있습니다. ID 제공자가 모르는 사용자는 비밀번호 로그인을 다시 켤 때까지 로그인할 수 없습니다."
+          }
         }
       }
     },
@@ -8201,27 +8078,23 @@
         "tooltip": "리디렉션 URI 복사"
       },
       "deleteProvider": {
-        "tooltip": "삭제"
+        "tooltip": "삭제",
+        "enabledTooltip": "삭제하기 전에 이 공급자를 끄세요."
       },
       "editProvider": {
         "tooltip": "편집"
       },
       "empty": {
-        "description": "사용자가 Google, OIDC 또는 SAML로 로그인할 수 있도록 공급자를 추가하세요.",
-        "title": "아직 SSO 공급자가 없습니다"
+        "description": "사용자가 Google, OIDC 또는 SAML로 로그인할 수 있도록 공급자를 추가하세요."
       },
       "loadError": {
-        "description": "SSO 공급자를 불러올 수 없습니다.",
-        "title": "SSO 공급자를 불러오지 못했습니다"
+        "description": "SSO 공급자를 불러올 수 없습니다."
       },
       "modals": {
         "deleteProvider": {
-          "title": "{name} 삭제",
-          "description": "{name}(으)로 로그인한 사용자는 계정을 그대로 유지합니다. 같은 이메일로 다른 공급자를 통해 로그인하면 같은 계정이 열립니다. 이 공급자를 삭제하기 전에 대체 공급자를 추가하세요.",
-          "countsError": "이 공급자로 로그인한 사용자를 불러오지 못했습니다. 닫고 다시 시도하세요.",
-          "countsLoading": "이 공급자로 로그인한 사용자를 불러오는 중…",
-          "linkedUsers": "{count, plural, =0 {{name}(으)로 로그인한 사용자가 없습니다.} other {#명의 사용자가 {name}(으)로 로그인했습니다.}}",
-          "renamedUsers": "{count, plural, other {그중 #명은 이름이 변경되어 다른 공급자를 통해 로그인하려면 보안 강화의 이름 변경 계정 인계 기간이 필요합니다.}}",
+          "title": "*{name}* 삭제",
+          "description": "이 공급자를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+          "renamedUsers": "{count, plural, other {그중 #명은 이름이 변경되었습니다.}} 이름이 변경된 사용자가 다른 공급자를 통해 로그인할 수 있게 하려면 [보안 및 강화](/admin/security-and-hardening)에서 **공급자 삭제 후 이름이 변경된 계정 인계**를 켜세요. 이전이 끝나면 끄세요.",
           "submit": {
             "label": "삭제"
           }
@@ -8253,9 +8126,6 @@
           },
           "title": "도메인 확인",
           "verifiedDescription": "이 도메인의 사용자는 자동으로 로그인합니다.",
-          "verifiedToast": {
-            "message": "{domain}을(를) 확인했습니다"
-          },
           "verifyButton": {
             "label": "도메인 확인",
             "unclaimedTooltip": "먼저 이 도메인으로 공급자를 저장하세요."
@@ -8264,9 +8134,6 @@
         "provider": {
           "cancelButton": {
             "label": "취소"
-          },
-          "configField": {
-            "optionalTitle": "{label} (선택 사항)"
           },
           "displayNameField": {
             "description": "로그인 버튼에 표시되는 레이블입니다.",
@@ -8277,24 +8144,27 @@
             "description": "이 도메인에 속한 이메일만 이 공급자를 통해 로그인할 수 있습니다.",
             "optionalDescription": "이 도메인에 속한 이메일만 이 공급자를 통해 로그인할 수 있습니다. 지정하는 것을 권장하지만, 비워 두면 모든 도메인을 허용합니다.",
             "placeholder": "도메인 추가 (예: onyx.app)",
-            "recommendedTitle": "허용 이메일 도메인 (권장)",
-            "title": "허용 이메일 도메인"
+            "title": "허용 이메일 도메인",
+            "recommendedSuffix": "(권장)",
+            "invalid": "onyx.app과 같은 올바른 이메일 도메인을 입력하세요"
           },
           "header": {
             "createDescription": "로그인에 사용할 SSO 공급자를 추가하세요.",
             "createTitle": "SSO 공급자 추가",
             "editDescription": "이 공급자의 사용자 로그인 방식을 업데이트합니다.",
-            "editTitle": "{name} 편집"
+            "editTitle": "*{name}* 편집"
           },
           "nameField": {
             "description": "로그인 URL에 사용되는 고유한 소문자 슬러그입니다. 나중에 변경할 수 없습니다.",
             "title": "이름",
-            "placeholder": "hoesa-a"
+            "placeholder": "hoesa-a",
+            "lockedTooltip": "저장된 공급자의 이름은 변경할 수 없습니다."
           },
           "providerTypeField": {
             "description": "이 공급자가 인증에 사용하는 프로토콜입니다.",
             "placeholder": "공급자 유형 선택",
-            "title": "공급자 유형"
+            "title": "공급자 유형",
+            "lockedTooltip": "저장된 공급자의 유형은 변경할 수 없습니다."
           },
           "redirectField": {
             "acsLabel": "ACS(응답) URL",
@@ -8304,11 +8174,9 @@
           },
           "submitButton": {
             "createLabel": "생성",
-            "updateLabel": "업데이트"
-          },
-          "toasts": {
-            "created": "SSO 공급자를 생성했습니다",
-            "updated": "SSO 공급자를 업데이트했습니다"
+            "updateLabel": "업데이트",
+            "noChangesTooltip": "저장할 변경 사항이 없습니다.",
+            "invalidTooltip": "먼저 필수 항목을 입력하세요."
           },
           "validation": {
             "displayNameRequired": "표시 이름은 필수 항목입니다",
@@ -8318,24 +8186,38 @@
             "nameRequired": "이름은 필수 항목입니다",
             "providerTypeRequired": "공급자 유형은 필수 항목입니다"
           }
+        },
+        "disableProvider": {
+          "title": "*{name}* 끄기",
+          "submit": {
+            "label": "끄기"
+          },
+          "noneStranded": "로그인하지 못하게 되는 사용자가 없습니다. 이 공급자의 모든 사용자에게 다른 로그인 방법이 있습니다.",
+          "stranded": {
+            "title": "{count, plural, other {사용자 #명이 로그인하지 못하게 됩니다}}",
+            "description": "이 공급자는 해당 사용자의 유일한 로그인 방법입니다. 다시 켤 때까지 더 이상 로그인할 수 없습니다.",
+            "show": "사용자 표시",
+            "hide": "사용자 숨기기"
+          }
         }
       },
       "page": {
         "description": "사용자가 조직의 ID 공급자를 통해 로그인하도록 합니다."
       },
       "toasts": {
-        "providerDeleted": "{name} 삭제됨",
-        "unexpectedError": "예기치 않은 오류가 발생했습니다."
+        "unexpectedError": "예기치 않은 오류가 발생했습니다.",
+        "strandedCheckFailed": "이 변경으로 로그인하지 못하게 되는 사용자를 확인할 수 없습니다. 다시 시도하세요.",
+        "popupBlocked": "브라우저가 로그인 창을 차단했습니다. 이 사이트의 팝업을 허용한 후 다시 시도하세요."
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "Google을 ID 공급자로 사용합니다."
+          "description": "Google을 ID 공급자로 사용합니다"
         },
         "oidc": {
-          "description": "일반 OpenID Connect 공급자를 연결합니다."
+          "description": "일반 OpenID Connect 공급자를 연결합니다"
         },
         "saml": {
-          "description": "SAML ID 공급자를 연결합니다."
+          "description": "SAML ID 공급자를 연결합니다"
         }
       },
       "configFields": {
@@ -8402,7 +8284,17 @@
           "description": "사용자 이메일이 담긴 SAML 속성입니다. 기본값은 일반적인 키입니다.",
           "placeholder": "email"
         }
-      }
+      },
+      "search": {
+        "item": "공급자"
+      },
+      "lastSignInTooltip": "비밀번호 로그인이 꺼져 있고, 활성화된 공급자는 이것뿐입니다. 먼저 [보안 및 강화](/admin/security-and-hardening)에서 비밀번호 로그인을 켜세요.",
+      "testProvider": {
+        "tooltip": "로그인 테스트",
+        "disabledTooltip": "로그인을 테스트하려면 이 공급자를 켜세요."
+      },
+      "adminLockoutTooltip": "다른 활성화된 제공자나 비밀번호로 로그인하는 관리자가 없습니다. 이 제공자를 끄면 모든 관리자가 로그인할 수 없게 됩니다.",
+      "selfLockoutTooltip": "이 제공자를 통해 로그인하고 있으며 다른 로그인 방법이 없습니다. 끄면 로그인할 수 없게 됩니다."
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -8576,8 +8468,6 @@
         "initialIndexing": "초기 인덱싱",
         "interrupted": "중단됨",
         "invalid": "유효하지 않음",
-        "invalidConnectorTooltip": "커넥터가 유효하지 않은 상태입니다. 자격 증명을 업데이트하거나 새 커넥터를 만드세요.",
-        "notStarted": "시작되지 않음",
         "paused": "일시 중지됨",
         "scheduled": "예약됨",
         "synced": "동기화됨",
@@ -8587,8 +8477,8 @@
         "checking": "검사 중",
         "passed": "완료",
         "failedToRun": "실행 실패",
-        "completedWithErrors": "오류와 함께 완료됨",
-        "error": "오류"
+        "refreshing": "새로고침 중",
+        "waiting": "대기 중"
       }
     },
     "systemInfo": {
@@ -9531,9 +9421,7 @@
       "failedToRun": "검사를 실행하지 못했습니다. 다시 시도하세요.",
       "requiredFailed": "{count, plural, one {필수 검사 #개 실패} other {필수 검사 #개 실패}}",
       "state": {
-        "inProgress": "검사 진행 중...",
-        "completed": "검사가 완료되었습니다.",
-        "waiting": "커넥터 설정을 기다리는 중..."
+        "inProgress": "검사 진행 중..."
       },
       "advisory": {
         "title": "일부 콘텐츠는 인덱싱되지 않습니다.",
@@ -9662,9 +9550,7 @@
           },
           "error": {
             "title": "설정이 유효하지 않습니다"
-          },
-          "blocks": "새 설정이 유효성 검사에 실패했습니다. 적용하기 전에 수정하세요.",
-          "warns": "일부 선택 검사에 실패했습니다. 그래도 적용할 수 있습니다."
+          }
         },
         "warnings": {
           "title": "경고"
@@ -11370,6 +11256,9 @@
       },
       "tooManyRequests": {
         "error": "요청이 너무 많습니다. 나중에 다시 시도해 주세요."
+      },
+      "emailDomainNotAllowed": {
+        "error": "이 워크스페이스에서 허용되지 않는 이메일 도메인입니다. 관리자에게 문의하세요."
       }
     },
     "error": {
@@ -11810,8 +11699,23 @@
       "getNewEmailLink": {
         "label": "새 인증 메일 받기"
       },
+      "heading": {
+        "title": "이메일 인증"
+      },
       "missingToken": {
         "error": "인증 token이 없습니다. 새 인증 메일을 요청해 보세요."
+      },
+      "passwordField": {
+        "label": "비밀번호"
+      },
+      "prompt": {
+        "text": "가입할 때 설정한 비밀번호를 입력해 인증을 완료하세요."
+      },
+      "resetPasswordLink": {
+        "label": "비밀번호 재설정"
+      },
+      "submitButton": {
+        "label": "이메일 인증하기"
       },
       "unknownError": {
         "text": "알 수 없는 오류"
@@ -11819,8 +11723,8 @@
       "verificationFailed": {
         "error": "이메일을 인증하지 못했습니다 - {errorDetail}. 새 인증 메일을 요청해 보세요."
       },
-      "verifying": {
-        "text": "이메일을 인증하는 중..."
+      "wrongPassword": {
+        "error": "비밀번호가 올바르지 않습니다. 이 계정을 직접 만들지 않았다면 인증하기 전에 비밀번호를 재설정하세요."
       }
     },
     "waitingOnVerification": {
@@ -11835,6 +11739,24 @@
       },
       "sendFailed": {
         "toast": "새 인증 메일을 보내지 못했습니다 - {errorDetail}"
+      }
+    },
+    "ssoTest": {
+      "success": {
+        "title": "{provider} 로그인이 정상입니다",
+        "description": "공급자가 {email}을(를) 반환했습니다. 이 테스트는 계정을 만들거나 변경하지 않았습니다."
+      },
+      "failure": {
+        "title": "{provider} 로그인에 실패했습니다",
+        "denied": "공급자가 로그인을 거부했거나 로그인이 취소되었습니다.",
+        "invalid": "테스트가 완료되지 않았습니다. 이 창을 닫고 테스트를 다시 시작하세요.",
+        "provider": "공급자가 꺼져 있거나 더 이상 존재하지 않습니다. 공급자를 켜고 테스트를 다시 시작하세요.",
+        "exchange": "공급자가 코드 교환을 거부했습니다. 클라이언트 시크릿과 리디렉션 URI를 확인하세요.",
+        "identity": "로그인은 성공했지만 공급자가 인증된 이메일 주소를 반환하지 않았습니다.",
+        "providerAnswer": "공급자의 응답: {answer}"
+      },
+      "closeButton": {
+        "label": "닫기"
       }
     }
   },
@@ -11913,7 +11835,6 @@
       },
       "incognitoStart": {
         "ariaLabel": "시크릿 채팅 시작",
-        "lockedTooltip": "시크릿 모드는 채팅 시작 전에만 설정할 수 있습니다",
         "tooltip": "시크릿 채팅"
       },
       "mode": {
@@ -12043,14 +11964,6 @@
         },
         "image": {
           "alt": "채팅 첨부 파일"
-        },
-        "viewFullImage": {
-          "label": "전체 이미지 보기"
-        }
-      },
-      "inputBarPreviewImage": {
-        "image": {
-          "alt": "미리보기"
         },
         "viewFullImage": {
           "label": "전체 이미지 보기"
@@ -12884,17 +12797,11 @@
           }
         },
         "python": {
-          "error": {
-            "label": "오류:"
-          },
           "generatedFiles": {
             "label": "{count, plural, one {파일 #개 생성됨} other {파일 #개 생성됨}}"
           },
           "noOutput": {
             "text": "출력 없음"
-          },
-          "output": {
-            "label": "출력:"
           },
           "running": {
             "status": "Python 실행 중..."
@@ -12959,9 +12866,6 @@
         },
         "thoughtUnknownDuration": {
           "label": "작업함"
-        },
-        "toggleRow": {
-          "ariaLabel": "타임라인 전환"
         },
         "webSearch": {
           "searching": {
@@ -14388,14 +14292,6 @@
         "placeholder": "커넥터 검색..."
       }
     },
-    "datePicker": {
-      "selectDate": {
-        "label": "날짜 선택"
-      },
-      "todayButton": {
-        "label": "오늘"
-      }
-    },
     "dateRange": {
       "anyTime": {
         "text": "모든 기간..."
@@ -14418,14 +14314,6 @@
       },
       "updated": {
         "text": "업데이트: {date}"
-      }
-    },
-    "dropdown": {
-      "default": {
-        "label": "기본값"
-      },
-      "selectOption": {
-        "placeholder": "옵션을 선택하세요..."
       }
     },
     "editable": {
@@ -14599,9 +14487,7 @@
       "fileValidation": {
         "noTypeDefinition": "필드에 대한 파일 형식 정의를 찾을 수 없습니다: {name}",
         "selectionError": "파일 선택 오류",
-        "unknownError": "알 수 없는 오류",
-        "validating": "파일 검증 중...",
-        "validationError": "검증 오류"
+        "unknownError": "알 수 없는 오류"
       },
       "markdown": {
         "editorLabel": "Markdown",
@@ -15295,9 +15181,6 @@
       "adminPanel": {
         "label": "관리자 패널에서 보기"
       },
-      "connectedCount": {
-        "label": "{count, plural, one {모델 #개 연결됨} other {모델 #개 연결됨}}"
-      },
       "description": "{appName}는 자체 호스팅 모델과 널리 쓰이는 제공자를 모두 지원합니다.",
       "edit": {
         "ariaLabel": "LLM 제공자 편집"
@@ -15692,6 +15575,9 @@
       "invalidOption": "목록에서 유효한 옵션을 선택하세요",
       "searchPlaceholder": "검색"
     },
+    "confirmationModal": {
+      "cancel": "취소"
+    },
     "settingsHeader": {
       "cancel": "취소"
     },
@@ -15742,14 +15628,17 @@
     },
     "inputColor": {
       "pick": "색상 선택"
+    },
+    "characterCount": {
+      "count": "({count}/{limit}자)",
+      "limitReached": "{limit}자 제한에 도달했습니다.",
+      "over": "텍스트가 {limit}자 제한을 초과했습니다."
     }
   },
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "비밀번호 변경",
-        "description": "계정 비밀번호를 변경합니다.",
-        "title": "비밀번호"
+        "changeTooltip": "비밀번호 변경"
       },
       "passwordModal": {
         "confirmPassword": {
@@ -16117,8 +16006,7 @@
       },
       "title": "메모리",
       "toasts": {
-        "saveFailed": "환경설정을 저장하지 못했습니다",
-        "saved": "환경설정이 저장되었습니다"
+        "saveFailed": "환경설정을 저장하지 못했습니다"
       },
       "updateMemories": {
         "description": "채팅하는 동안 {appName}가 메모리를 저장하고 갱신하도록 합니다.",
@@ -16180,7 +16068,7 @@
     "usage": {
       "budget": {
         "limit": "한도 {amount}",
-        "none": "설정된 예산 없음",
+        "none": "설정된 예산 없음.",
         "remaining": "{amount} 남음",
         "resetsOn": "{date}에 재설정",
         "title": "예산"
@@ -16273,6 +16161,47 @@
         "title": "테넌트 ID"
       },
       "title": "조직"
+    },
+    "signInMethods": {
+      "title": "로그인 방법",
+      "description": "계정에 로그인할 수 있는 방법입니다.",
+      "loading": "로그인 방법을 불러오는 중...",
+      "loadFailed": "로그인 방법을 불러오지 못했습니다.",
+      "empty": "아직 기록된 로그인 방법이 없습니다. 로그인에 사용한 방법이 여기에 표시됩니다.",
+      "kinds": {
+        "password": "비밀번호",
+        "emailLink": "이메일 링크",
+        "jwt": "워크스페이스 JWT",
+        "sso": "SSO"
+      },
+      "row": {
+        "lastUsed": "마지막 사용일 {lastUsed}",
+        "added": "추가일 {added}"
+      },
+      "remove": {
+        "ariaLabel": "{name} 제거",
+        "blocked": {
+          "lastWayIn": "유일한 로그인 방법입니다. 제거할 수 없습니다.",
+          "workspaceSetting": "워크스페이스에서 모든 사용자에게 사용 설정한 방법입니다. 관리자가 관리합니다."
+        },
+        "confirm": {
+          "title": "로그인 방법 제거",
+          "description": "{name}(으)로 더 이상 계정에 로그인할 수 없습니다.",
+          "consequence": "이 기기를 포함한 모든 기기에서 로그아웃되고 개인 액세스 토큰이 취소됩니다.",
+          "ssoNote": "{name}(으)로 다시 로그인하면 다시 추가됩니다.",
+          "submit": "제거",
+          "submitting": "제거하는 중..."
+        },
+        "toasts": {
+          "failed": "로그인 방법을 제거하지 못했습니다"
+        }
+      },
+      "badges": {
+        "turnedOff": {
+          "title": "관리자가 사용 중지함",
+          "tooltip": "관리자가 이 방법을 사용 중지했습니다. 관리자가 다시 사용 설정할 때까지 이 방법으로 로그인할 수 없습니다."
+        }
+      }
     }
   },
   "sidebar": {

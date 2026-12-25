@@ -540,8 +540,51 @@ describe("browser service", () => {
     await ok(own.socketPath, chat, "open", { url: `${site.crossUrl}/form` });
     await takeOverOnce(own.socketPath, chat);
     await NodeFSP.access(own.signInMarker);
-    assert.deepEqual(await ok(own.socketPath, chat, "site", {}), { signedIn: true, origin: site.crossUrl });
-
+    assert.deepEqual(await ok(own.socketPath, chat, "site", {}), {
+      signedIn: true,
+      origin: site.crossUrl,
+      page: { url: `${site.crossUrl}/form`, title: "Form page" },
+    });
+    // The site check names the element that a call acts on.
+    assert.equal((await ok(own.socketPath, chat, "site", { selector: "#btn" })).target, '- button "Press me"');
+    const observed = await ok(own.socketPath, chat, "navigate", {
+      url: `${site.crossUrl}/form`,
+      observe: true,
+      origins: [site.crossUrl],
+    });
+    const pressRef = refFor(observed.text as string, 'button "Press me"');
+    assert.equal((await ok(own.socketPath, chat, "site", { ref: pressRef })).target, '- button "Press me"');
+    // A link keeps its URL; a field's value and a child's text stay out.
+    assert.equal(
+      (await ok(own.socketPath, chat, "site", { selector: "a" })).target,
+      '- link "Second page"\n  - /url: /second',
+    );
+    const cross = [site.crossUrl];
+    await ok(own.socketPath, chat, "act", { action: "type", selector: "#name", text: "secret", origins: cross });
+    assert.equal((await ok(own.socketPath, chat, "site", { selector: "#name" })).target, '- textbox "Name"');
+    // A masked field's value stays out of a label, also when a name repeats it.
+    await own.context.pages().at(-1)!.evaluate(`(() => {
+      const secret = document.createElement("input");
+      secret.type = "password";
+      secret.value = "hunter22";
+      const button = document.createElement("button");
+      button.id = "leak";
+      button.textContent = "Send hunter22";
+      document.body.append(secret, button);
+    })()`);
+    assert.equal(
+      (await ok(own.socketPath, chat, "site", { selector: "#leak" })).target,
+      '- button "Send ••••••••"',
+    );
+    // A navigation names the page that it goes to, without query strings or fragments.
+    assert.deepEqual(
+      await ok(own.socketPath, chat, "site", { url: `${site.url}/second?token=secret#frag` }),
+      {
+        signedIn: true,
+        origin: site.url,
+        page: { url: `${site.url}/second`, title: null },
+      },
+    );
     // A call checked before the takeover has neither origins nor anySite, so it does not run.
     assert.equal(errorCode(await call(own.socketPath, chat, "snapshot", {}, { raw: true })), "site_not_allowed");
     assert.equal(errorCode(await call(own.socketPath, chat, "status", {}, { raw: true })), "site_not_allowed");
@@ -1457,6 +1500,151 @@ describe("browser service", () => {
     }
   });
 
+  test("an approved call acts only on the elements that its site check found", async () => {
+    const own = await startService();
+    cleanups.unshift(() => own.stop());
+    const chat = newChat();
+    await ok(own.socketPath, chat, "open", { url: `${site.url}/form` });
+    await takeOverOnce(own.socketPath, chat);
+    const page = own.context.pages().at(-1)!;
+    const origins = [site.url];
+    const check = (params: Record<string, unknown>) => ok(own.socketPath, chat, "site", params);
+    const act = async (params: Record<string, unknown>) =>
+      errorCode(await call(own.socketPath, chat, "act", { origins, timeoutMs: 5_000, ...params }));
+    const click = { action: "click", selector: "#btn" };
+
+    const pressed = await check({ selector: "#btn" });
+    assert.equal(await act({ ...click, binding: pressed.binding }), "ok");
+    assert.equal(await act({ ...click, binding: "unknown" }), "stale_ref");
+
+    // The check keeps the agent's refs, also those of other elements.
+    const refs = (await ok(own.socketPath, chat, "snapshot", { origins })).text as string;
+    const press = refFor(refs, 'button "Press me"');
+    const byRef = await check({ ref: press });
+    assert.equal(byRef.target, '- button "Press me"');
+    assert.equal(await act({ action: "click", ref: press, binding: byRef.binding }), "ok");
+    assert.equal(await act({ action: "type", ref: refFor(refs, "textbox"), text: "Ada" }), "ok");
+    await ok(own.socketPath, chat, "waitFor", { text: "clicked 2", origins });
+
+    // The page puts another button with the same name in its place.
+    const swapped = await check({ selector: "#btn" });
+    await page.evaluate(`(() => { const b = document.querySelector("#btn"); b.replaceWith(b.cloneNode(true)); })()`);
+    assert.equal((await check({ selector: "#btn" })).target, swapped.target);
+    assert.equal(await act({ ...click, binding: swapped.binding }), "stale_ref");
+
+    // The same button gets another name.
+    const renamed = await check({ selector: "#btn" });
+    await page.evaluate(`document.querySelector("#btn").textContent = "Delete all"`);
+    assert.equal(await act({ ...click, binding: renamed.binding }), "stale_ref");
+
+    // An element that the check did not find, and that shows up later.
+    const missing = await check({ selector: "#later" });
+    assert.equal(missing.target, null);
+    await page.evaluate(`document.body.insertAdjacentHTML("beforeend", '<button id="later">Later</button>')`);
+    assert.equal(await act({ action: "click", selector: "#later", binding: missing.binding }), "stale_ref");
+
+    // A drag is bound to the element that it drops onto too.
+    await page.evaluate(`document.body.insertAdjacentHTML("beforeend",
+      '<button id="from">From</button><div id="drops"><button>Drop here</button></div>')`);
+    const text = (await ok(own.socketPath, chat, "snapshot", { origins })).text as string;
+    const drag = { action: "drag", selector: "#from", targetRef: refFor(text, 'button "Drop here"') };
+    const dragged = await check({ selector: drag.selector, targetRef: drag.targetRef });
+    assert.deepEqual([dragged.target, dragged.dropTarget], ['- button "From"', '- button "Drop here"']);
+    assert.equal(await act({ ...drag, binding: dragged.binding }), "ok");
+    await page.evaluate(`document.querySelector("#drops button").textContent = "Drop elsewhere"`);
+    assert.equal(await act({ ...drag, binding: dragged.binding }), "stale_ref");
+  });
+
+  test("an approved drag never presses or drops on an element that covers its own", async () => {
+    const own = await startService();
+    cleanups.unshift(() => own.stop());
+    const chat = newChat();
+    await ok(own.socketPath, chat, "open", { url: `${site.url}/form` });
+    await takeOverOnce(own.socketPath, chat);
+    const page = own.context.pages().at(-1)!;
+    const origins = [site.url];
+    const drag = async (setup: string) => {
+      await page.evaluate(`(() => {
+        document.body.innerHTML = \`<div style="height: 1200px"></div>
+          <div style="position: relative; width: 90px"><button id="from">From</button></div>
+          <div style="position: relative; width: 90px; margin-top: 200px"><button id="to">To</button></div>
+          <div style="height: 2000px"></div>\`;
+        scrollTo(0, 1190);
+        const events = (window.dragEvents = []);
+        const cover = (id) => document.getElementById(id).insertAdjacentHTML("afterend",
+          '<div class="cover" style="position: absolute; inset: 0"></div>');
+        document.onmousedown = (event) => events.push("down " + event.target.id);
+        document.onmouseup = (event) => events.push("up " + (event.target.id || event.target.className));
+        ${setup}
+      })()`);
+      const text = (await ok(own.socketPath, chat, "snapshot", { origins })).text as string;
+      const ends = { selector: "#from", targetRef: refFor(text, 'button "To"') };
+      const { binding } = await ok(own.socketPath, chat, "site", ends);
+      const params = { action: "drag", ...ends, binding, origins, timeoutMs: 1_500 };
+      const code = errorCode(await call(own.socketPath, chat, "act", params));
+      return [code, ...((await page.evaluate("window.dragEvents")) as Array<string>)];
+    };
+
+    assert.deepEqual(await drag(""), ["ok", "down from", "up to"]);
+    // The drag scrolls the source out from under a fixed header.
+    const header = `document.body.insertAdjacentHTML("beforeend",
+      '<div class="cover" style="position: fixed; inset: 0 0 auto; height: 120px"></div>');`;
+    assert.deepEqual(await drag(header), ["ok", "down from", "up to"]);
+    // A preview that follows the pointer does not count as a cover.
+    const preview = `document.addEventListener("mousedown", () => {
+      document.querySelector("#from").insertAdjacentHTML("afterend",
+        '<div class="preview" style="position: fixed; z-index: 1; width: 40px; height: 20px"></div>');
+      document.addEventListener("mousemove", (event) => {
+        const { style } = document.querySelector(".preview");
+        style.left = event.clientX - 20 + "px";
+        style.top = event.clientY - 10 + "px";
+      });
+    }, { once: true });`;
+    assert.deepEqual(await drag(preview), ["ok", "down from", "up preview"]);
+    // The preview starts beside a drop target that the page cannot scroll away from it.
+    const near = `document.body.innerHTML = '<div><button id="from">From</button></div><div><button id="to">To</button></div>';
+      for (const id of ["from", "to"])
+        document.getElementById(id).style.cssText = "display: block; width: 80px; height: 12px; padding: 0; border: 0";`;
+    assert.deepEqual(await drag(near + preview), ["ok", "down from", "up preview"]);
+    // A handle that shows only while the pointer is on its row stays visible until the press.
+    const handle = `document.body.insertAdjacentHTML("beforeend",
+      "<style>div:not(:hover) > #from { visibility: hidden }</style>");`;
+    await page.mouse.move(20, 14);
+    assert.deepEqual(await drag(near + handle), ["ok", "down from", "up to"]);
+    // The drop lands on the part in view when the center of the target is offscreen.
+    const tall = `document.getElementById("to").style.height = "3000px";`;
+    assert.deepEqual(await drag(near + tall), ["ok", "down from", "up to"]);
+    assert.deepEqual(await drag(`cover("from");`), ["timeout"]);
+    // The drop target is checked after the press: the drag releases outside the page.
+    assert.deepEqual(await drag(`cover("to");`), ["timeout", "down from", "up "]);
+    const late = await drag(`document.addEventListener("mousedown", () => cover("to"), { once: true });`);
+    assert.deepEqual(late, ["timeout", "down from", "up "]);
+  });
+
+  test("an element label masks the values of its own frame, and a frozen page gives no label", async () => {
+    const own = await startService();
+    cleanups.unshift(() => own.stop());
+    const chat = newChat();
+    await ok(own.socketPath, chat, "open", { url: `${site.url}/form` });
+    await takeOverOnce(own.socketPath, chat);
+    const page = own.context.pages().at(-1)!;
+    // The secret is only in the frame, not in the main document.
+    await page.evaluate(`new Promise((resolve) => {
+      const frame = document.createElement("iframe");
+      frame.onload = resolve;
+      frame.srcdoc = '<input type="password" value="hunter22"><button>Send hunter22</button>';
+      document.body.append(frame);
+    })`);
+    const text = (await ok(own.socketPath, chat, "snapshot", { origins: [site.url] })).text as string;
+    const send = refFor(text, 'button "Send');
+    assert.equal((await ok(own.socketPath, chat, "site", { ref: send })).target, '- button "Send ••••••••"');
+
+    void page.evaluate(`(() => { const end = Date.now() + 8000; while (Date.now() < end) {} })()`).catch(() => {});
+    const started = performance.now();
+    assert.equal((await ok(own.socketPath, chat, "site", { selector: "#btn" })).target, null);
+    assert.ok(performance.now() - started < 7_000);
+  });
+
   test("back and forward check the history destination before the tab moves", async () => {
     const own = await startService();
     cleanups.unshift(() => own.stop());
@@ -1467,6 +1655,7 @@ describe("browser service", () => {
     assert.deepEqual(await ok(own.socketPath, chat, "site", { history: "back" }), {
       signedIn: true,
       origin: site.url,
+      page: { url: `${site.url}/form`, title: "Form page" },
     });
     const onlyCross = [site.crossUrl];
     assert.equal(

@@ -180,20 +180,9 @@
     }
   },
   "actions": {
-    "actionCard": {
-      "card": {
-        "ariaLabel": "{title} アクションカード"
-      }
-    },
     "actionLineItem": {
       "addConnectors": {
         "label": "コネクタを追加"
-      },
-      "configure": {
-        "tooltip": "設定"
-      },
-      "configureConnectors": {
-        "label": "コネクタを設定"
       },
       "disable": {
         "label": "無効にする"
@@ -212,33 +201,19 @@
       }
     },
     "cardHeader": {
-      "disconnected": {
-        "label": "(切断済み)"
-      },
-      "notAuthenticated": {
-        "label": "(未認証)"
-      },
       "renameButton": {
-        "ariaLabel": "{title} の名前を変更",
         "tooltip": "名前を変更"
-      }
-    },
-    "cardSkeleton": {
-      "card": {
-        "ariaLabel": "アクションカードを読み込み中"
       }
     },
     "disconnectModal": {
       "body": {
-        "confirmation": "続行してもよろしいですか？",
         "description": "{name} に接続されているすべてのツールが動作しなくなります。必要に応じて、後でこのサーバーに再接続できます。"
       },
       "cancelButton": {
         "label": "キャンセル"
       },
       "confirmButton": {
-        "label": "切断",
-        "pendingLabel": "切断中..."
+        "label": "切断"
       },
       "deleteButton": {
         "label": "切断して削除"
@@ -304,34 +279,16 @@
       "disableAllSources": {
         "label": "すべてのソースを無効にする"
       },
-      "disableAllTools": {
-        "label": "すべてのツールを無効にする"
-      },
       "enableAllSources": {
         "label": "すべてのソースを有効にする"
       },
-      "enableAllTools": {
-        "label": "すべてのツールを有効にする"
-      },
       "manageActions": {
         "tooltip": "アクションを管理"
-      },
-      "mcpTools": {
-        "searchPlaceholder": "{server} のツールを検索"
-      },
-      "moreActions": {
-        "label": "その他のアクション"
-      },
-      "reauthenticate": {
-        "label": "再認証"
       },
       "search": {
         "placeholder": "アクションを検索..."
       },
       "selectionSaveFailed": "このチャットのツール選択を保存できませんでした。",
-      "serverFallback": {
-        "label": "サーバー"
-      },
       "sourceFilters": {
         "searchPlaceholder": "フィルターを検索"
       },
@@ -357,11 +314,7 @@
       }
     },
     "toolsSection": {
-      "foldButton": {
-        "label": "折りたたむ"
-      },
       "search": {
-        "ariaLabel": "ツールを検索",
         "placeholder": "ツールを検索…"
       }
     },
@@ -1386,12 +1339,8 @@
         "description": "組織全体のチャット設定と既定値です。ユーザーは一部を個人設定で変更できます。"
       },
       "mcpServer": {
-        "authTooltip": "この MCP サーバーのツールを有効にする前に、認証してください。",
         "expandButton": {
           "label": "展開"
-        },
-        "foldButton": {
-          "label": "折りたたむ"
         },
         "search": {
           "placeholder": "ツールを検索..."
@@ -1457,7 +1406,6 @@
         "memoryDreamingModelUpdateFailed": "メモリモデルを更新できませんでした"
       },
       "tools": {
-        "description": "チャットで使用できるツールと機能です。エージェントには適用されません。",
         "pluginsNote": "MCP サーバーと OpenAPI アプリは[連携]({url})で管理します。",
         "imageGeneration": {
           "description": "AI ツールを使用して画像を生成・加工します。",
@@ -1498,7 +1446,6 @@
     "connector": {
       "advancedConfig": {
         "duration": {
-          "days": "{count, plural, one {# 日} other {# 日}}",
           "hours": "{count, plural, one {# 時間} other {# 時間}}",
           "minutes": "{count, plural, one {# 分} other {# 分}}"
         }
@@ -1514,10 +1461,7 @@
         }
       },
       "credentialForm": {
-        "errorToast": "エラー: {detail}",
-        "successToast": "成功しました！",
         "updateButton": {
-          "ariaLabel": "認証情報を更新",
           "label": "更新"
         }
       },
@@ -1528,11 +1472,6 @@
       "deletionError": {
         "description": "コネクターの削除中にこのエラーが発生しました。「削除」ボタンをクリックすると、削除をもう一度実行できます。",
         "title": "削除エラー"
-      },
-      "docsLink": {
-        "checkOutDocs": {
-          "text": "このコネクタの設定について詳しくは<link>ドキュメント</link>をご覧ください。"
-        }
       },
       "fileManagement": {
         "addFilesButton": {
@@ -1587,14 +1526,6 @@
           "updateFailed": "ファイルの更新に失敗しました"
         },
         "units": "{count, plural, other {件のファイル}}"
-      },
-      "fileUpload": {
-        "dropzone": {
-          "message": "{multiple, select, true {ファイル} other {ファイル}}をここにドラッグ＆ドロップするか、クリックして{multiple, select, true {ファイル} other {ファイル}}を選択してください"
-        },
-        "selectedFiles": {
-          "heading": "{multiple, select, true {選択されたファイル} other {選択されたファイル}}"
-        }
       },
       "groupRestriction": {
         "empty": {
@@ -1713,91 +1644,6 @@
           "postProcessing": {
             "label": "後処理"
           }
-        },
-        "stages": {
-          "batchLoad": {
-            "label": "バッチ読み込み"
-          },
-          "batchTotal": {
-            "label": "バッチ合計"
-          },
-          "batchUnaccounted": {
-            "label": "未計上"
-          },
-          "checkpointLoad": {
-            "label": "チェックポイント読み込み"
-          },
-          "chunking": {
-            "label": "チャンク分割"
-          },
-          "connectorFetch": {
-            "label": "コネクター取得"
-          },
-          "connectorValidation": {
-            "label": "コネクター検証"
-          },
-          "contextualRag": {
-            "label": "Contextual RAG"
-          },
-          "coordLockAcquireWait": {
-            "label": "調整ロック取得待ち"
-          },
-          "coordinationUpdate": {
-            "label": "調整更新"
-          },
-          "docBatchEnqueue": {
-            "label": "ドキュメントバッチのキュー投入"
-          },
-          "docBatchStore": {
-            "label": "ドキュメントバッチ保存"
-          },
-          "docDbPrepare": {
-            "label": "ドキュメント DB の準備"
-          },
-          "docLockAcquireWait": {
-            "label": "ドキュメントロックの取得待ち"
-          },
-          "docprocessingSetup": {
-            "label": "ドキュメント処理のセットアップ"
-          },
-          "embedding": {
-            "label": "Embedding"
-          },
-          "enrichmentPrep": {
-            "label": "エンリッチメントの準備"
-          },
-          "finalization": {
-            "label": "最終処理"
-          },
-          "gcCollect": {
-            "label": "ガベージコレクション"
-          },
-          "hierarchyUpsert": {
-            "label": "階層のアップサート"
-          },
-          "imageProcessing": {
-            "label": "画像処理"
-          },
-          "permissionValidation": {
-            "label": "権限の検証"
-          },
-          "postIndexDbUpdate": {
-            "label": "インデックス後の DB 更新"
-          },
-          "queueWait": {
-            "label": "キューの待ち時間"
-          },
-          "vectorDbWrite": {
-            "label": "ベクトル DB への書き込み"
-          },
-          "embeddingRateLimitWait": {
-            "label": "埋め込みレート制限の待機",
-            "description": "インデックス設定で設定した埋め込みのレート制限により、埋め込みリクエストが待機した時間。Embedding の一部で、埋め込みスレッド全体の合計です。"
-          },
-          "embeddingProviderThrottleWait": {
-            "label": "プロバイダーの制限による待機",
-            "description": "埋め込みプロバイダーがリクエストを制限した後に、埋め込みリクエストが待機した時間。Embedding の一部で、埋め込みスレッド全体の合計です。"
-          }
         }
       },
       "statusCard": {
@@ -1822,8 +1668,6 @@
         },
         "hold": {
           "checks_running": "インデックス前チェックを実行中",
-          "checks_failed_to_run": "保留中: チェックを実行できませんでした",
-          "required_checks_failed": "保留中: 必須チェックが失敗しました",
           "start": "インデックス作成を開始",
           "released": "インデックス作成を開始しました",
           "releaseFailed": "インデックス作成を開始できませんでした",
@@ -1835,9 +1679,18 @@
           "last": "最終同期 {when}",
           "never": "まだ同期されていません",
           "neverTooltip": "インデックス済みのドキュメントは、権限が同期されるまで検索できません。",
-          "waitingForFirstIndex": "初回インデックス待ち",
+          "waitingForFirstIndex": "初回インデックス後",
           "docsLabel": "権限を同期したドキュメント",
-          "groupsLabel": "グループメンバーシップ"
+          "groupsLabel": "グループメンバーシップ",
+          "syncingDocs": "文書権限を同期中",
+          "syncingGroups": "グループを同期中",
+          "syncingDocsAndGroups": "文書とグループを同期中",
+          "lastSyncFailed": "前回の同期に失敗",
+          "lastSyncCanceled": "前回の同期を中止",
+          "syncQueued": "同期をキュー待ち",
+          "permissionSyncFailing": "権限同期が失敗中",
+          "groupSyncFailed": "グループ同期に失敗",
+          "groupSyncFailing": "グループ同期が失敗中"
         },
         "actions": {
           "showActivities": "アクティビティを表示",
@@ -2024,9 +1877,7 @@
           "indexed": "件インデックス済み",
           "synced": "件同期済み",
           "removed": "件削除",
-          "checksRun": "{count, plural, other {# 件のチェックを実行}}",
-          "memberships": "件のメンバーシップ",
-          "checks": "件のチェックを実行"
+          "checksRun": "{count, plural, other {# 件のチェックを実行}}"
         },
         "counts": {
           "newDocs": "{count, plural, other {この実行でインデックスに新しく追加されたドキュメント # 件}}",
@@ -2069,7 +1920,6 @@
           "pastRuns": "{count, plural, other {過去の実行 # 件}}",
           "description": "実行はバックグラウンドでスケジュールされるため、表示されるまでに少し時間がかかる場合があります。"
         },
-        "units": "{count, plural, other {件の実行}}",
         "errorModal": {
           "indexing": "インデックス実行のエラー",
           "doc_permission_sync": "ドキュメント権限の同期エラー",
@@ -2245,8 +2095,7 @@
         },
         "trace": {
           "header": "スタックトレース • 実行 ID: {id}",
-          "copy": "スタックトレースをコピー",
-          "runId": "実行 ID: {id}"
+          "copy": "スタックトレースをコピー"
         },
         "actions": {
           "resolve": "解決",
@@ -4047,8 +3896,7 @@
         },
         "model": {
           "description": "選択したこのモデルにコストの上書きを適用します。",
-          "label": "モデル",
-          "placeholder": "モデルを選択"
+          "label": "モデル"
         },
         "outputRate": {
           "label": "出力単価"
@@ -4089,14 +3937,6 @@
       }
     },
     "credentials": {
-      "card": {
-        "createdOn": {
-          "label": "<i>{date}</i> に作成"
-        },
-        "createdOnBy": {
-          "label": "<i>{date}</i> に <i>{email}</i> が作成"
-        }
-      },
       "create": {
         "accountEmailField": {
           "subDescription": "API トークンを所有するアカウントのメールアドレスを使用してください。"
@@ -4615,9 +4455,6 @@
       "feedback": {
         "loadError": {
           "message": "ドキュメントの読み込み中にエラーが発生しました - {detail}"
-        },
-        "loading": {
-          "label": "読み込み中"
         },
         "mostDisliked": {
           "title": "低評価が最も多いドキュメント"
@@ -5982,7 +5819,6 @@
         "modelNameRequired": "モデル名は必須です",
         "reducedDimensionTooLarge": "モデルの次元数より小さくする必要があります",
         "serviceAccountJsonInvalid": "有効な Google サービスアカウントの JSON ファイルを指定してください",
-        "serviceAccountJsonRequired": "サービスアカウント JSON は必須です",
         "targetUrlRequired": "ターゲット URL は必須です",
         "urlInvalid": "有効な URL を入力してください",
         "googleProjectRequired": "GCP プロジェクト ID が必要です"
@@ -6091,16 +5927,15 @@
         },
         "statusFilter": {
           "label": "ステータス",
-          "all": "すべてのステータス",
-          "running": "進行中"
+          "all": "すべてのステータス"
         },
         "counts": {
           "indexed": "{count, plural, other {# 件のコネクタがインデックス済み}}",
-          "running": "{indexing, plural, other {インデックス中 # 件}}、{syncing, plural, other {同期中 # 件}}",
           "failed": "{count, plural, other {# 件のコネクタが失敗}}",
           "paused": "{count, plural, other {# 件のコネクタが一時停止中}}",
           "scheduled": "{count, plural, other {# 件のコネクタが予定済み}}",
-          "deleting": "{count, plural, other {# 件のコネクタを削除中}}"
+          "deleting": "{count, plural, other {# 件のコネクタを削除中}}",
+          "indexing": "{count, plural, other {# 件のコネクタをインデックス作成中}}"
         },
         "access": {
           "public": "組織全体に公開",
@@ -6112,7 +5947,28 @@
         "detail": {
           "queued": "キューの {position, selectordinal, other {#}} 番目",
           "lastIndexed": "最終インデックス {when}",
-          "neverIndexed": "まだインデックスされていません"
+          "neverIndexed": "まだインデックスされていません",
+          "deleting": "コネクタを削除中",
+          "checkCredentials": "認証情報を確認",
+          "checksFailedHeld": "事前チェック失敗・保留",
+          "checksRunning": "事前チェックを実行中",
+          "repeatedFailures": "連続エラーが発生",
+          "initialIndexFailed": "初回インデックス失敗",
+          "lastIndexCanceled": "前回のインデックスを中止",
+          "lastRefreshFailed": "前回の更新に失敗",
+          "lastRefreshCanceled": "前回の更新を中止",
+          "nextRefreshQueued": "次の更新 #{position}",
+          "retrying": "再試行中",
+          "retryingRate": "再試行中 · {rate} 件/分",
+          "backfilling": "バックフィル中",
+          "backfillingRate": "バックフィル中 · {rate} 件/分",
+          "syncingPermissions": "権限を同期中",
+          "syncingGroups": "グループを同期中",
+          "syncingDocsAndGroups": "文書とグループを同期中",
+          "permissionSyncFailed": "権限同期に失敗",
+          "permissionSyncFailing": "権限同期が失敗中",
+          "groupSyncFailed": "グループ同期に失敗",
+          "groupSyncFailing": "グループ同期が失敗中"
         },
         "docs": {
           "label": "ドキュメント",
@@ -6163,7 +6019,6 @@
         "title": "チャットモデル"
       },
       "deleteModal": {
-        "defaultProviderWarning": "デフォルトのプロバイダーは削除できません。削除する前に、別のプロバイダーをデフォルトに設定してください。",
         "description": "プロバイダー **{provider}** のすべての LLM モデルが削除され、以降のチャットで使用できなくなります。チャット履歴は保持されます。",
         "lastProviderNote": "チャットを引き続き使用するには、別のプロバイダーを接続してください。",
         "submit": {
@@ -7289,7 +7144,8 @@
           "usageOnly": {
             "description": "メッセージの内容は保存されません。token 使用量は引き続き記録され、これらのチャットはクエリ履歴に表示されません。",
             "label": "使用状況のみ"
-          }
+          },
+          "offTooltip": "シークレットチャットがオフのため、この設定は効果がありません。変更するにはシークレットチャットをオンにしてください。"
         },
         "maskCredentials": {
           "description": "管理者に対する、保存済み API キーと認証情報の表示形式です。",
@@ -7364,16 +7220,19 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "ドメインを追加（例：onyx.app）",
-          "subDescription": "新規ユーザーは、このドメイン一覧に含まれるメールアドレスでのみアカウントを登録できます。",
-          "title": "許可するメールドメイン"
+          "subDescription": "これらのドメインのメールアドレスだけが、サインアップまたはパスワードでのサインインができます。各 SSO プロバイダーには、その設定に独自のリストがあります。",
+          "title": "許可するメールドメイン",
+          "invalid": "onyx.app のような有効なメールドメインを入力してください",
+          "emptyWarning": "ドメインがまだないため、誰でも登録できます。登録を制限するにはドメインを追加してください。"
         },
         "anonymousUsers": {
           "description": "**ログインせずに**誰でもチャットを開始できるようにします。他のチャットは表示されず、エージェントの作成や設定の変更もできません。",
           "title": "匿名ユーザーを許可"
         },
         "emailDomains": {
-          "description": "新規ユーザーの登録を特定のメールドメインに制限します。",
-          "title": "メールドメインを制限"
+          "description": "サインアップとパスワードでのサインインを特定のメールドメインに制限します。",
+          "title": "メールドメインを制限",
+          "selfLockoutTooltip": "ご自身のメールドメインがリストにありません。先に追加してください。追加しないと、この制限によりサインインできなくなります。"
         },
         "idpExpiry": {
           "description": "上流の OAuth/OIDC プロバイダーのセッションが期限切れになったときに、ユーザーをログアウトします。",
@@ -7385,7 +7244,10 @@
         },
         "passwordLockdown": {
           "description": "全員が SSO のみでサインインおよび登録します。有効な SSO プロバイダーが 1 つ以上必要です。",
-          "title": "パスワードでのログインと登録を無効化"
+          "title": "パスワードでのログインと登録を無効化",
+          "noProviderTooltip": "先に SSO プロバイダーをオンにしてください。オンのプロバイダーがないと、パスワードログインをオフにしたときに誰もサインインできません。[SSO プロバイダー](/admin/sso-providers) を参照してください。",
+          "noAdminTooltip": "SSO でサインインする管理者がまだいません。先に管理者として [SSO プロバイダー](/admin/sso-providers) でサインインしてください。そうしないと、パスワードログインをオフにしたときに管理者がサインインできなくなります。",
+          "selfLockoutTooltip": "あなたはパスワードでサインインしています。先に [SSO プロバイダー](/admin/sso-providers) でサインインしてください。そうしないと、パスワードログインをオフにしたときにサインインできなくなります。"
         },
         "renamedClaim": {
           "description": "メールアドレスが変更されたユーザーが、プロバイダーとの関連付けが残っていない現在のメールアドレスのアカウントに、別のプロバイダーからサインインできるようにします。削除した SSO プロバイダーからユーザーを移行する間だけ有効にしてください。",
@@ -7423,7 +7285,6 @@
       "networkSafety": {
         "envInjection": {
           "description": "カスタム LLM プロバイダーの設定が、呼び出し中にプロセスの環境変数を一時的に設定できるようにします。無効にすると、すべてのプロバイダー設定に LiteLLM の同等のパラメータが必要になります。",
-          "multiTenantDescription": "マルチテナント環境では、カスタム LLM プロバイダーの設定でプロセスの環境変数を設定することはできません。",
           "title": "LLM の環境変数インジェクション"
         },
         "section": {
@@ -7482,11 +7343,14 @@
         "section": {
           "description": "すべての新しいパスワードに適用される要件です。ベーシック認証にのみ適用されます。",
           "title": "パスワードポリシー"
-        }
+        },
+        "offTooltip": "パスワードログインがオフのため、パスワードポリシーは適用されません。変更するには、パスワードログインをオンにしてください。",
+        "pinnedOffTooltip": "パスワードログインは環境変数でオフになっているため、パスワードポリシーは効果がありません。"
       },
       "toasts": {
         "securitySettingsUpdateFailed": "セキュリティ設定を更新できませんでした",
-        "settingsUpdateFailed": "設定を更新できませんでした"
+        "settingsUpdateFailed": "設定を更新できませんでした",
+        "strandedCheckFailed": "この変更で取り残されるユーザーを確認できませんでした。もう一度お試しください。"
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7510,8 +7374,8 @@
             "description": "監査ストリームには Enterprise ライセンスが必要です。"
           },
           "logFormat": {
-            "title": "JSON ログを使用する",
-            "description": "ログ形式は {logFormat} です。ログシッパーがすべてのログレコードを解析できるように LOG_FORMAT=json を設定してください。"
+            "title": "ログが JSON 形式ではありません",
+            "description": "ログ形式は `{logFormat}` です。ログシッパーがすべてのログレコードを解析できるように `LOG_FORMAT=json` を設定してください。"
           },
           "noEvents": "まだイベントはありません",
           "eventSummary": "過去 24 時間に {count, plural, one {# 件のイベント} other {# 件のイベント}}。最後のイベントは {lastEvent}。",
@@ -7573,7 +7437,20 @@
         },
         "queryText": {
           "title": "クエリテキストを含める",
-          "description": "ユーザーが入力した内容をチャットと検索のイベントに追加します。クエリ履歴が通常の場合にのみ追加されます。"
+          "description": "ユーザーが入力した内容をチャットと検索のイベントに追加します。クエリ履歴が通常の場合にのみ追加されます。",
+          "offTooltip": "チャットメッセージと検索のカテゴリがオフのため、クエリテキストを含むイベントはありません。変更するにはどちらかをオンにしてください。"
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "パスワードログインをオフにする",
+          "submit": {
+            "label": "オフにする"
+          },
+          "stranded": {
+            "title": "{count, plural, other {# 人のユーザーがパスワードでサインインしています}}",
+            "description": "各ユーザーは同じメールアドレスで SSO からサインインできます。ID プロバイダーに登録されていないユーザーは、パスワードログインを再びオンにするまでサインインできません。"
+          }
         }
       }
     },
@@ -8201,27 +8078,23 @@
         "tooltip": "リダイレクト URI をコピー"
       },
       "deleteProvider": {
-        "tooltip": "削除"
+        "tooltip": "削除",
+        "enabledTooltip": "削除する前に、このプロバイダーをオフにしてください。"
       },
       "editProvider": {
         "tooltip": "編集"
       },
       "empty": {
-        "description": "プロバイダーを追加して、ユーザーが Google、OIDC、SAML でサインインできるようにします。",
-        "title": "SSO プロバイダーはまだありません"
+        "description": "プロバイダーを追加して、ユーザーが Google、OIDC、SAML でサインインできるようにします。"
       },
       "loadError": {
-        "description": "SSO プロバイダーを読み込めません。",
-        "title": "SSO プロバイダーの読み込みに失敗しました"
+        "description": "SSO プロバイダーを読み込めません。"
       },
       "modals": {
         "deleteProvider": {
-          "title": "{name} を削除",
-          "description": "{name} でサインインしたユーザーのアカウントはそのまま残ります。同じメールアドレスで別のプロバイダーからサインインすると、同じアカウントが開きます。このプロバイダーを削除する前に、代わりのプロバイダーを追加してください。",
-          "countsError": "このプロバイダーでサインインしたユーザーを読み込めませんでした。閉じてからもう一度お試しください。",
-          "countsLoading": "このプロバイダーでサインインしたユーザーを読み込んでいます…",
-          "linkedUsers": "{count, plural, =0 {{name} でサインインしたユーザーはいません。} other {# 人のユーザーが {name} でサインインしました。}}",
-          "renamedUsers": "{count, plural, other {そのうち # 人は名前変更されており、別のプロバイダーからサインインするにはセキュリティ強化の「名前変更されたアカウントの引き継ぎ」を有効にする必要があります。}}",
+          "title": "*{name}* を削除",
+          "description": "このプロバイダーを削除してもよろしいですか？この操作は元に戻せません。",
+          "renamedUsers": "{count, plural, other {そのうち # 人は名前変更されています。}}名前変更されたユーザーが別のプロバイダーからサインインできるようにするには、[セキュリティと堅牢化](/admin/security-and-hardening)で「プロバイダー削除後に名前変更されたアカウントを引き継ぐ」をオンにしてください。移行が終わったらオフにしてください。",
           "submit": {
             "label": "削除"
           }
@@ -8253,9 +8126,6 @@
           },
           "title": "ドメインの確認",
           "verifiedDescription": "このドメインのユーザーは自動でサインインします。",
-          "verifiedToast": {
-            "message": "{domain} を確認しました"
-          },
           "verifyButton": {
             "label": "ドメインを確認",
             "unclaimedTooltip": "先に、このドメインを設定したプロバイダーを保存してください。"
@@ -8264,9 +8134,6 @@
         "provider": {
           "cancelButton": {
             "label": "キャンセル"
-          },
-          "configField": {
-            "optionalTitle": "{label}(任意)"
           },
           "displayNameField": {
             "description": "サインインボタンに表示されるラベルです。",
@@ -8277,24 +8144,27 @@
             "description": "これらのドメインのメールアドレスのみ、このプロバイダーでサインインできます。",
             "optionalDescription": "これらのドメインのメールアドレスのみ、このプロバイダーでサインインできます。設定を推奨しますが、空のままにするとすべてのドメインを許可します。",
             "placeholder": "ドメインを追加(例: onyx.app)",
-            "recommendedTitle": "許可するメールドメイン(推奨)",
-            "title": "許可するメールドメイン"
+            "title": "許可するメールドメイン",
+            "recommendedSuffix": "(推奨)",
+            "invalid": "onyx.app のような有効なメールドメインを入力してください"
           },
           "header": {
             "createDescription": "サインイン用の SSO プロバイダーを追加します。",
             "createTitle": "SSO プロバイダーを追加",
             "editDescription": "このプロバイダーのサインイン方法を更新します。",
-            "editTitle": "{name} を編集"
+            "editTitle": "*{name}* を編集"
           },
           "nameField": {
             "description": "ログイン URL に使用する一意の小文字スラッグです。後から変更できません。",
             "title": "名前",
-            "placeholder": "kaisha-a"
+            "placeholder": "kaisha-a",
+            "lockedTooltip": "保存済みのプロバイダーの名前は変更できません。"
           },
           "providerTypeField": {
             "description": "このプロバイダーが認証に使用するプロトコルです。",
             "placeholder": "プロバイダーの種類を選択",
-            "title": "プロバイダーの種類"
+            "title": "プロバイダーの種類",
+            "lockedTooltip": "保存済みのプロバイダーの種類は変更できません。"
           },
           "redirectField": {
             "acsLabel": "ACS(応答)URL",
@@ -8304,11 +8174,9 @@
           },
           "submitButton": {
             "createLabel": "作成",
-            "updateLabel": "更新"
-          },
-          "toasts": {
-            "created": "SSO プロバイダーを作成しました",
-            "updated": "SSO プロバイダーを更新しました"
+            "updateLabel": "更新",
+            "noChangesTooltip": "保存する変更はありません。",
+            "invalidTooltip": "先に必須項目を入力してください。"
           },
           "validation": {
             "displayNameRequired": "表示名は必須です",
@@ -8318,24 +8186,38 @@
             "nameRequired": "名前は必須です",
             "providerTypeRequired": "プロバイダーの種類は必須です"
           }
+        },
+        "disableProvider": {
+          "title": "*{name}* をオフにする",
+          "submit": {
+            "label": "オフにする"
+          },
+          "noneStranded": "取り残されるユーザーはいません。このプロバイダーの各ユーザーには、別のサインイン方法があります。",
+          "stranded": {
+            "title": "{count, plural, other {# 人のユーザーが取り残されます}}",
+            "description": "このプロバイダーは、これらのユーザーの唯一のサインイン方法です。再びオンにするまで、サインインできなくなります。",
+            "show": "ユーザーを表示",
+            "hide": "ユーザーを非表示"
+          }
         }
       },
       "page": {
         "description": "ユーザーが自社の ID プロバイダー経由でサインインできるようにします。"
       },
       "toasts": {
-        "providerDeleted": "{name} を削除しました",
-        "unexpectedError": "予期しないエラーが発生しました。"
+        "unexpectedError": "予期しないエラーが発生しました。",
+        "strandedCheckFailed": "この変更で取り残されるユーザーを確認できませんでした。もう一度お試しください。",
+        "popupBlocked": "ブラウザーがサインインウィンドウをブロックしました。このサイトのポップアップを許可して、もう一度お試しください。"
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "Google を ID プロバイダーとして使用します。"
+          "description": "Google を ID プロバイダーとして使用します"
         },
         "oidc": {
-          "description": "汎用の OpenID Connect プロバイダーを接続します。"
+          "description": "汎用の OpenID Connect プロバイダーを接続します"
         },
         "saml": {
-          "description": "SAML ID プロバイダーを接続します。"
+          "description": "SAML ID プロバイダーを接続します"
         }
       },
       "configFields": {
@@ -8402,7 +8284,17 @@
           "description": "ユーザーのメールアドレスを含む SAML 属性。デフォルトでは一般的なキーを使用します。",
           "placeholder": "email"
         }
-      }
+      },
+      "search": {
+        "item": "プロバイダー"
+      },
+      "lastSignInTooltip": "パスワードログインがオフで、有効なプロバイダーはこれだけです。先に[セキュリティと堅牢化](/admin/security-and-hardening)でパスワードログインをオンにしてください。",
+      "testProvider": {
+        "tooltip": "サインインをテスト",
+        "disabledTooltip": "サインインをテストするには、このプロバイダーをオンにしてください。"
+      },
+      "adminLockoutTooltip": "他の有効なプロバイダーまたはパスワードでサインインする管理者がいません。このプロバイダーをオフにすると、すべての管理者がサインインできなくなります。",
+      "selfLockoutTooltip": "あなたはこのプロバイダーでサインインしており、他のサインイン方法がありません。オフにするとサインインできなくなります。"
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -8576,8 +8468,6 @@
         "initialIndexing": "初回インデックス作成",
         "interrupted": "中断",
         "invalid": "無効",
-        "invalidConnectorTooltip": "コネクタが無効な状態です。認証情報を更新するか、新しいコネクタを作成してください。",
-        "notStarted": "未開始",
         "paused": "一時停止中",
         "scheduled": "予定済み",
         "synced": "同期済み",
@@ -8587,8 +8477,8 @@
         "checking": "チェック中",
         "passed": "完了",
         "failedToRun": "実行できませんでした",
-        "completedWithErrors": "エラーありで完了",
-        "error": "エラー"
+        "refreshing": "更新中",
+        "waiting": "待機中"
       }
     },
     "systemInfo": {
@@ -9531,9 +9421,7 @@
       "failedToRun": "チェックを実行できませんでした。もう一度お試しください。",
       "requiredFailed": "{count, plural, one {必須チェック # 件が失敗} other {必須チェック # 件が失敗}}",
       "state": {
-        "inProgress": "チェックを実行中...",
-        "completed": "チェックが完了しました。",
-        "waiting": "コネクタ設定を待機中..."
+        "inProgress": "チェックを実行中..."
       },
       "advisory": {
         "title": "一部のコンテンツはインデックスされません。",
@@ -9662,9 +9550,7 @@
           },
           "error": {
             "title": "設定が無効です"
-          },
-          "blocks": "新しい設定は検証に失敗しました。適用する前に修正してください。",
-          "warns": "一部の任意のチェックが失敗しました。適用は可能です。"
+          }
         },
         "warnings": {
           "title": "警告"
@@ -11370,6 +11256,9 @@
       },
       "tooManyRequests": {
         "error": "リクエストが多すぎます。しばらくしてからもう一度お試しください。"
+      },
+      "emailDomainNotAllowed": {
+        "error": "お使いのメールドメインはこのワークスペースで許可されていません。管理者にお問い合わせください。"
       }
     },
     "error": {
@@ -11810,8 +11699,23 @@
       "getNewEmailLink": {
         "label": "確認メールを再送信"
       },
+      "heading": {
+        "title": "メールアドレスの確認"
+      },
       "missingToken": {
         "error": "確認トークンがありません。確認メールを再度リクエストしてください。"
+      },
+      "passwordField": {
+        "label": "パスワード"
+      },
+      "prompt": {
+        "text": "登録時に設定したパスワードを入力して完了してください。"
+      },
+      "resetPasswordLink": {
+        "label": "パスワードをリセット"
+      },
+      "submitButton": {
+        "label": "メールアドレスを確認"
       },
       "unknownError": {
         "text": "不明なエラー"
@@ -11819,8 +11723,8 @@
       "verificationFailed": {
         "error": "メールアドレスの確認に失敗しました - {errorDetail}。確認メールを再度リクエストしてください。"
       },
-      "verifying": {
-        "text": "メールアドレスを確認しています..."
+      "wrongPassword": {
+        "error": "パスワードが正しくありません。このアカウントを作成していない場合は、確認する前にパスワードをリセットしてください。"
       }
     },
     "waitingOnVerification": {
@@ -11835,6 +11739,24 @@
       },
       "sendFailed": {
         "toast": "確認メールの再送信に失敗しました - {errorDetail}"
+      }
+    },
+    "ssoTest": {
+      "success": {
+        "title": "{provider} でのサインインは正常です",
+        "description": "プロバイダーは {email} を返しました。このテストではアカウントの作成も変更も行われていません。"
+      },
+      "failure": {
+        "title": "{provider} でのサインインに失敗しました",
+        "denied": "プロバイダーがサインインを拒否したか、サインインがキャンセルされました。",
+        "invalid": "テストが完了しませんでした。このウィンドウを閉じて、もう一度テストを開始してください。",
+        "provider": "プロバイダーがオフになっているか、存在しません。オンにしてから、もう一度テストを開始してください。",
+        "exchange": "プロバイダーがコード交換を拒否しました。クライアントシークレットとリダイレクト URI を確認してください。",
+        "identity": "サインインは成功しましたが、プロバイダーは確認済みのメールアドレスを返しませんでした。",
+        "providerAnswer": "プロバイダーの応答: {answer}"
+      },
+      "closeButton": {
+        "label": "閉じる"
       }
     }
   },
@@ -11913,7 +11835,6 @@
       },
       "incognitoStart": {
         "ariaLabel": "シークレットチャットを開始",
-        "lockedTooltip": "シークレットはチャット開始前にのみ設定できます",
         "tooltip": "シークレットチャット"
       },
       "mode": {
@@ -12043,14 +11964,6 @@
         },
         "image": {
           "alt": "チャットの添付ファイル"
-        },
-        "viewFullImage": {
-          "label": "画像全体を表示"
-        }
-      },
-      "inputBarPreviewImage": {
-        "image": {
-          "alt": "プレビュー"
         },
         "viewFullImage": {
           "label": "画像全体を表示"
@@ -12884,17 +12797,11 @@
           }
         },
         "python": {
-          "error": {
-            "label": "エラー:"
-          },
           "generatedFiles": {
             "label": "{count, plural, one {# 件のファイルを生成しました} other {# 件のファイルを生成しました}}"
           },
           "noOutput": {
             "text": "出力なし"
-          },
-          "output": {
-            "label": "出力:"
           },
           "running": {
             "status": "Python を実行中..."
@@ -12959,9 +12866,6 @@
         },
         "thoughtUnknownDuration": {
           "label": "作業しました"
-        },
-        "toggleRow": {
-          "ariaLabel": "タイムラインを切り替え"
         },
         "webSearch": {
           "searching": {
@@ -14388,14 +14292,6 @@
         "placeholder": "コネクタを検索..."
       }
     },
-    "datePicker": {
-      "selectDate": {
-        "label": "日付を選択"
-      },
-      "todayButton": {
-        "label": "今日"
-      }
-    },
     "dateRange": {
       "anyTime": {
         "text": "期間指定なし..."
@@ -14418,14 +14314,6 @@
       },
       "updated": {
         "text": "更新日: {date}"
-      }
-    },
-    "dropdown": {
-      "default": {
-        "label": "デフォルト"
-      },
-      "selectOption": {
-        "placeholder": "オプションを選択..."
       }
     },
     "editable": {
@@ -14599,9 +14487,7 @@
       "fileValidation": {
         "noTypeDefinition": "フィールドのファイルタイプ定義が見つかりません: {name}",
         "selectionError": "ファイル選択エラー",
-        "unknownError": "不明なエラー",
-        "validating": "ファイルを検証中...",
-        "validationError": "検証エラー"
+        "unknownError": "不明なエラー"
       },
       "markdown": {
         "editorLabel": "Markdown",
@@ -15295,9 +15181,6 @@
       "adminPanel": {
         "label": "管理パネルで表示"
       },
-      "connectedCount": {
-        "label": "{count, plural, one {# 個のモデルを接続済み} other {# 個のモデルを接続済み}}"
-      },
       "description": "{appName} はセルフホストのモデルと主要なプロバイダーの両方に対応しています。",
       "edit": {
         "ariaLabel": "LLM プロバイダーを編集"
@@ -15692,6 +15575,9 @@
       "invalidOption": "リストから有効なオプションを選択してください",
       "searchPlaceholder": "検索"
     },
+    "confirmationModal": {
+      "cancel": "キャンセル"
+    },
     "settingsHeader": {
       "cancel": "キャンセル"
     },
@@ -15742,14 +15628,17 @@
     },
     "inputColor": {
       "pick": "色を選択"
+    },
+    "characterCount": {
+      "count": "（{count}/{limit} 文字）",
+      "limitReached": "上限の {limit} 文字に達しました。",
+      "over": "テキストが上限の {limit} 文字を超えています。"
     }
   },
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "パスワードを変更",
-        "description": "アカウントのパスワードを更新します。",
-        "title": "パスワード"
+        "changeTooltip": "パスワードを変更"
       },
       "passwordModal": {
         "confirmPassword": {
@@ -16117,8 +16006,7 @@
       },
       "title": "メモリ",
       "toasts": {
-        "saveFailed": "設定の保存に失敗しました",
-        "saved": "設定を保存しました"
+        "saveFailed": "設定の保存に失敗しました"
       },
       "updateMemories": {
         "description": "チャット中に {appName} がメモリを保存・更新できるようにします。",
@@ -16180,7 +16068,7 @@
     "usage": {
       "budget": {
         "limit": "上限 {amount}",
-        "none": "予算が設定されていません",
+        "none": "予算が設定されていません。",
         "remaining": "残り {amount}",
         "resetsOn": "{date} にリセット",
         "title": "予算"
@@ -16273,6 +16161,47 @@
         "title": "テナント ID"
       },
       "title": "組織"
+    },
+    "signInMethods": {
+      "title": "サインイン方法",
+      "description": "アカウントにサインインできる方法です。",
+      "loading": "サインイン方法を読み込んでいます...",
+      "loadFailed": "サインイン方法を読み込めませんでした。",
+      "empty": "サインイン方法はまだ記録されていません。サインインに使用した方法がここに表示されます。",
+      "kinds": {
+        "password": "パスワード",
+        "emailLink": "メールのリンク",
+        "jwt": "ワークスペース JWT",
+        "sso": "SSO"
+      },
+      "row": {
+        "lastUsed": "最終使用日 {lastUsed}",
+        "added": "追加日 {added}"
+      },
+      "remove": {
+        "ariaLabel": "{name} を削除",
+        "blocked": {
+          "lastWayIn": "これは唯一のサインイン方法です。削除できません。",
+          "workspaceSetting": "ワークスペースがすべてのユーザーに対して有効にしています。管理者が管理します。"
+        },
+        "confirm": {
+          "title": "サインイン方法を削除",
+          "description": "{name} ではアカウントにサインインできなくなります。",
+          "consequence": "このデバイスを含むすべてのデバイスからサインアウトされ、個人用アクセストークンは取り消されます。",
+          "ssoNote": "{name} でもう一度サインインすると、再び追加されます。",
+          "submit": "削除",
+          "submitting": "削除しています..."
+        },
+        "toasts": {
+          "failed": "サインイン方法を削除できませんでした"
+        }
+      },
+      "badges": {
+        "turnedOff": {
+          "title": "管理者が無効化",
+          "tooltip": "管理者がこの方法を無効にしました。管理者が有効にするまで、この方法ではサインインできません。"
+        }
+      }
     }
   },
   "sidebar": {

@@ -10,6 +10,7 @@ import base64
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock
+from uuid import uuid4
 
 import pytest
 from fastapi_users.authentication import Strategy
@@ -107,6 +108,7 @@ async def test_callback_request_url_matches_acs(
 
 def _provider(**overrides: object) -> SSOProvider:
     base: dict[str, Any] = {
+        "id": 1,
         "name": "okta",
         "provider_type": SSOProviderType.SAML,
         "allowed_email_domains": [],
@@ -321,6 +323,9 @@ class _FakeUserManager:
     ) -> None:
         del user, request, response
 
+    async def record_sso_sign_in(self, user: User, provider_id: int) -> None:
+        del user, provider_id
+
 
 _BROWSER_SECRET = "browser-secret"
 
@@ -345,7 +350,7 @@ def _stub_callback(
         return {"post_data": post_data, "get_data": {}}
 
     async def _fake_upsert(email: str) -> User:
-        return cast(User, SimpleNamespace(email=email, is_active=True))
+        return cast(User, SimpleNamespace(id=uuid4(), email=email, is_active=True))
 
     async def _fake_capture(*_args: object) -> None:
         return None

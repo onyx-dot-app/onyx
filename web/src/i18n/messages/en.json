@@ -119,7 +119,7 @@
     },
     "connections": {
       "cancel": "Cancel",
-      "title": "Connected apps",
+      "title": "Connected Apps",
       "description": "Apps you have allowed to search Onyx.",
       "empty": "No connected apps.",
       "loading": "Loading connected apps...",
@@ -180,20 +180,9 @@
     }
   },
   "actions": {
-    "actionCard": {
-      "card": {
-        "ariaLabel": "{title} action card"
-      }
-    },
     "actionLineItem": {
       "addConnectors": {
         "label": "Add Connectors"
-      },
-      "configure": {
-        "tooltip": "Configure"
-      },
-      "configureConnectors": {
-        "label": "Configure Connectors"
       },
       "disable": {
         "label": "Disable"
@@ -212,33 +201,19 @@
       }
     },
     "cardHeader": {
-      "disconnected": {
-        "label": "(Disconnected)"
-      },
-      "notAuthenticated": {
-        "label": "(Not Authenticated)"
-      },
       "renameButton": {
-        "ariaLabel": "Rename {title}",
         "tooltip": "Rename"
-      }
-    },
-    "cardSkeleton": {
-      "card": {
-        "ariaLabel": "Loading action card"
       }
     },
     "disconnectModal": {
       "body": {
-        "confirmation": "Are you sure you want to proceed?",
         "description": "All tools connected to {name} will stop working. You can reconnect to this server later if needed."
       },
       "cancelButton": {
         "label": "Cancel"
       },
       "confirmButton": {
-        "label": "Disconnect",
-        "pendingLabel": "Disconnecting..."
+        "label": "Disconnect"
       },
       "deleteButton": {
         "label": "Disconnect & Delete"
@@ -304,34 +279,16 @@
       "disableAllSources": {
         "label": "Disable All Sources"
       },
-      "disableAllTools": {
-        "label": "Disable All Tools"
-      },
       "enableAllSources": {
         "label": "Enable All Sources"
       },
-      "enableAllTools": {
-        "label": "Enable All Tools"
-      },
       "manageActions": {
         "tooltip": "Manage Actions"
-      },
-      "mcpTools": {
-        "searchPlaceholder": "Search {server} tools"
-      },
-      "moreActions": {
-        "label": "More Actions"
-      },
-      "reauthenticate": {
-        "label": "Re-authenticate"
       },
       "search": {
         "placeholder": "Search actions..."
       },
       "selectionSaveFailed": "Could not save the tool selection for this chat.",
-      "serverFallback": {
-        "label": "server"
-      },
       "sourceFilters": {
         "searchPlaceholder": "Search Filters"
       },
@@ -357,11 +314,7 @@
       }
     },
     "toolsSection": {
-      "foldButton": {
-        "label": "Fold"
-      },
       "search": {
-        "ariaLabel": "Search tools",
         "placeholder": "Search tools…"
       }
     },
@@ -1386,12 +1339,8 @@
         "description": "Organization-wide chat settings and defaults. Users can override some of these in their personal settings."
       },
       "mcpServer": {
-        "authTooltip": "Authenticate this MCP server before enabling its tools.",
         "expandButton": {
           "label": "Expand"
-        },
-        "foldButton": {
-          "label": "Fold"
         },
         "search": {
           "placeholder": "Search tools..."
@@ -1457,7 +1406,6 @@
         "memoryDreamingModelUpdateFailed": "Failed to update memory model"
       },
       "tools": {
-        "description": "Tools and capabilities available for chat to use. This does not apply to agents.",
         "pluginsNote": "Manage MCP servers and OpenAPI apps in [Integrations]({url}).",
         "imageGeneration": {
           "description": "Generate and manipulate images using AI-powered tools.",
@@ -1498,7 +1446,6 @@
     "connector": {
       "advancedConfig": {
         "duration": {
-          "days": "{count, plural, one {# day} other {# days}}",
           "hours": "{count, plural, one {# hour} other {# hours}}",
           "minutes": "{count, plural, one {# minute} other {# minutes}}"
         }
@@ -1514,10 +1461,7 @@
         }
       },
       "credentialForm": {
-        "errorToast": "Error: {detail}",
-        "successToast": "Success!",
         "updateButton": {
-          "ariaLabel": "Update credentials",
           "label": "Update"
         }
       },
@@ -1528,11 +1472,6 @@
       "deletionError": {
         "description": "This error occurred while attempting to delete the connector. You may re-attempt a deletion by clicking the \"Delete\" button.",
         "title": "Deletion Error"
-      },
-      "docsLink": {
-        "checkOutDocs": {
-          "text": "Check out <link>our docs</link> for more info on configuring this connector."
-        }
       },
       "fileManagement": {
         "addFilesButton": {
@@ -1587,14 +1526,6 @@
           "updateFailed": "Failed to update files"
         },
         "units": "{count, plural, one {file} other {files}}"
-      },
-      "fileUpload": {
-        "dropzone": {
-          "message": "Drag and drop {multiple, select, true {some files} other {a file}} here, or click to select {multiple, select, true {files} other {a file}}"
-        },
-        "selectedFiles": {
-          "heading": "{multiple, select, true {Selected Files} other {Selected File}}"
-        }
       },
       "groupRestriction": {
         "empty": {
@@ -1713,91 +1644,6 @@
           "postProcessing": {
             "label": "Post-Processing"
           }
-        },
-        "stages": {
-          "batchLoad": {
-            "label": "Batch load"
-          },
-          "batchTotal": {
-            "label": "Batch total"
-          },
-          "batchUnaccounted": {
-            "label": "Unaccounted"
-          },
-          "checkpointLoad": {
-            "label": "Checkpoint load"
-          },
-          "chunking": {
-            "label": "Chunking"
-          },
-          "connectorFetch": {
-            "label": "Connector fetch"
-          },
-          "connectorValidation": {
-            "label": "Connector validation"
-          },
-          "contextualRag": {
-            "label": "Contextual RAG"
-          },
-          "coordLockAcquireWait": {
-            "label": "Coord lock acquire wait"
-          },
-          "coordinationUpdate": {
-            "label": "Coordination update"
-          },
-          "docBatchEnqueue": {
-            "label": "Doc batch enqueue"
-          },
-          "docBatchStore": {
-            "label": "Doc batch store"
-          },
-          "docDbPrepare": {
-            "label": "Doc DB prepare"
-          },
-          "docLockAcquireWait": {
-            "label": "Doc lock acquire wait"
-          },
-          "docprocessingSetup": {
-            "label": "Docprocessing setup"
-          },
-          "embedding": {
-            "label": "Embedding"
-          },
-          "enrichmentPrep": {
-            "label": "Enrichment prep"
-          },
-          "finalization": {
-            "label": "Finalization"
-          },
-          "gcCollect": {
-            "label": "Garbage collection"
-          },
-          "hierarchyUpsert": {
-            "label": "Hierarchy upsert"
-          },
-          "imageProcessing": {
-            "label": "Image processing"
-          },
-          "permissionValidation": {
-            "label": "Permission validation"
-          },
-          "postIndexDbUpdate": {
-            "label": "Post-index DB update"
-          },
-          "queueWait": {
-            "label": "Queue wait"
-          },
-          "vectorDbWrite": {
-            "label": "Vector DB write"
-          },
-          "embeddingRateLimitWait": {
-            "label": "Embedding rate limit wait",
-            "description": "Time embedding requests waited for the embedding rate limit set on Index Settings. Part of Embedding, summed over embedding threads."
-          },
-          "embeddingProviderThrottleWait": {
-            "label": "Embedding provider throttle wait",
-            "description": "Time embedding requests waited after the embedding provider rate-limited them. Part of Embedding, summed over embedding threads."
-          }
         }
       },
       "statusCard": {
@@ -1822,8 +1668,6 @@
         },
         "hold": {
           "checks_running": "Running pre-index checks",
-          "checks_failed_to_run": "Held: the checks failed to run",
-          "required_checks_failed": "Held: required checks failed",
           "start": "Start Indexing",
           "released": "Indexing started",
           "releaseFailed": "Couldn't start indexing",
@@ -1835,9 +1679,18 @@
           "last": "Last synced {when}",
           "never": "Not synced yet",
           "neverTooltip": "Indexed docs won't be searchable until their permissions are synced.",
-          "waitingForFirstIndex": "Waiting for first index",
+          "waitingForFirstIndex": "After first index",
           "docsLabel": "Docs permission-synced",
-          "groupsLabel": "Group memberships"
+          "groupsLabel": "Group memberships",
+          "syncingDocs": "Syncing docs",
+          "syncingGroups": "Syncing groups",
+          "syncingDocsAndGroups": "Syncing docs & groups",
+          "lastSyncFailed": "Last sync failed",
+          "lastSyncCanceled": "Last sync canceled",
+          "syncQueued": "Sync queued",
+          "permissionSyncFailing": "Permission sync failing",
+          "groupSyncFailed": "Group sync failed",
+          "groupSyncFailing": "Group sync failing"
         },
         "actions": {
           "showActivities": "Show Activities",
@@ -2024,9 +1877,7 @@
           "indexed": "indexed",
           "synced": "synced",
           "removed": "removed",
-          "checksRun": "{count, plural, one {# check run} other {# checks run}}",
-          "memberships": "memberships",
-          "checks": "checks run"
+          "checksRun": "{count, plural, one {# check run} other {# checks run}}"
         },
         "counts": {
           "newDocs": "{count, plural, one {# document new to the index in this run} other {# documents new to the index in this run}}",
@@ -2069,7 +1920,6 @@
           "pastRuns": "{count, plural, one {# Past Run} other {# Past Runs}}",
           "description": "Runs are scheduled in the background and may take a moment to appear."
         },
-        "units": "{count, plural, one {run} other {runs}}",
         "errorModal": {
           "indexing": "Index Run Error",
           "doc_permission_sync": "Document Permission Sync Error",
@@ -2245,8 +2095,7 @@
         },
         "trace": {
           "header": "Stack Trace • Run ID: {id}",
-          "copy": "Copy the stack trace",
-          "runId": "Run ID: {id}"
+          "copy": "Copy the stack trace"
         },
         "actions": {
           "resolve": "Resolve",
@@ -4047,8 +3896,7 @@
         },
         "model": {
           "description": "Apply a cost override on this chosen model.",
-          "label": "Model",
-          "placeholder": "Select a model"
+          "label": "Model"
         },
         "outputRate": {
           "label": "Output rate"
@@ -4089,14 +3937,6 @@
       }
     },
     "credentials": {
-      "card": {
-        "createdOn": {
-          "label": "Created <i>{date}</i>"
-        },
-        "createdOnBy": {
-          "label": "Created <i>{date}</i> by <i>{email}</i>"
-        }
-      },
       "create": {
         "accountEmailField": {
           "subDescription": "Use the account email that owns the API token."
@@ -4615,9 +4455,6 @@
       "feedback": {
         "loadError": {
           "message": "Error loading documents - {detail}"
-        },
-        "loading": {
-          "label": "Loading"
         },
         "mostDisliked": {
           "title": "Most Disliked Documents"
@@ -5982,7 +5819,6 @@
         "modelNameRequired": "Model name is required",
         "reducedDimensionTooLarge": "Must be smaller than the model dimension",
         "serviceAccountJsonInvalid": "Must be a valid Google service account JSON file",
-        "serviceAccountJsonRequired": "Service account JSON is required",
         "targetUrlRequired": "Target URL is required",
         "urlInvalid": "Must be a valid URL",
         "googleProjectRequired": "GCP Project ID is required"
@@ -6091,16 +5927,15 @@
         },
         "statusFilter": {
           "label": "Status",
-          "all": "All Status",
-          "running": "In Progress"
+          "all": "All Status"
         },
         "counts": {
           "indexed": "{count, plural, one {# connector indexed} other {# connectors indexed}}",
-          "running": "{indexing, plural, other {# indexing}}, {syncing, plural, other {# syncing}}",
           "failed": "{count, plural, one {# connector failed} other {# connectors failed}}",
           "paused": "{count, plural, one {# connector paused} other {# connectors paused}}",
           "scheduled": "{count, plural, one {# connector scheduled} other {# connectors scheduled}}",
-          "deleting": "{count, plural, one {# connector deleting} other {# connectors deleting}}"
+          "deleting": "{count, plural, one {# connector deleting} other {# connectors deleting}}",
+          "indexing": "{count, plural, one {# connector indexing} other {# connectors indexing}}"
         },
         "access": {
           "public": "Public to your organization",
@@ -6112,7 +5947,28 @@
         "detail": {
           "queued": "{position, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} in queue",
           "lastIndexed": "Last indexed {when}",
-          "neverIndexed": "Not indexed yet"
+          "neverIndexed": "Not indexed yet",
+          "deleting": "Deleting connector",
+          "checkCredentials": "Check credentials",
+          "checksFailedHeld": "Checks failed · held",
+          "checksRunning": "Running pre-index checks",
+          "repeatedFailures": "Repeated failures",
+          "initialIndexFailed": "Initial index failed",
+          "lastIndexCanceled": "Last index canceled",
+          "lastRefreshFailed": "Last refresh failed",
+          "lastRefreshCanceled": "Last refresh canceled",
+          "nextRefreshQueued": "Next refresh #{position}",
+          "retrying": "Retrying",
+          "retryingRate": "Retrying · {rate} docs/min",
+          "backfilling": "Backfilling",
+          "backfillingRate": "Backfilling · {rate} docs/min",
+          "syncingPermissions": "Syncing permissions",
+          "syncingGroups": "Syncing groups",
+          "syncingDocsAndGroups": "Syncing docs & groups",
+          "permissionSyncFailed": "Permission sync failed",
+          "permissionSyncFailing": "Permission sync failing",
+          "groupSyncFailed": "Group sync failed",
+          "groupSyncFailing": "Group sync failing"
         },
         "docs": {
           "label": "docs",
@@ -6163,7 +6019,6 @@
         "title": "Chat Model"
       },
       "deleteModal": {
-        "defaultProviderWarning": "Cannot delete the default provider. Select another provider as the default prior to deleting this one.",
         "description": "All LLM models from provider **{provider}** will be removed and unavailable for future chats. Chat history will be preserved.",
         "lastProviderNote": "Connect another provider to continue using chats.",
         "submit": {
@@ -7289,7 +7144,8 @@
           "usageOnly": {
             "description": "No message content is stored. Token usage is still tracked, and these chats do not appear in query history.",
             "label": "Usage Only"
-          }
+          },
+          "offTooltip": "Incognito chats are off, so this setting has no effect. Turn incognito chats on to change it."
         },
         "maskCredentials": {
           "description": "Display format for saved API keys and credentials for admins.",
@@ -7364,16 +7220,19 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "Add a domain (e.g. onyx.app)",
-          "subDescription": "New users can only register new accounts with emails in this domain list.",
-          "title": "Allowed Email Domains"
+          "subDescription": "Only emails in these domains can sign up or sign in with a password. Each SSO provider has its own list in its settings.",
+          "title": "Allowed Email Domains",
+          "invalid": "Enter a valid email domain, such as onyx.app",
+          "emptyWarning": "No domains yet, so anyone can register. Add a domain to restrict registration."
         },
         "anonymousUsers": {
           "description": "Allow anyone to start chats **without logging in**. They do not see any other chats and cannot create agents or update settings.",
           "title": "Allow Anonymous Users"
         },
         "emailDomains": {
-          "description": "Limit new user registrations to specific email domains.",
-          "title": "Restrict Email Domains"
+          "description": "Limit sign-up and password sign-in to specific email domains.",
+          "title": "Restrict Email Domains",
+          "selfLockoutTooltip": "Your own email domain is not in the list. Add it first, or this restriction locks you out."
         },
         "idpExpiry": {
           "description": "Log users out when the upstream OAuth/OIDC provider session expires.",
@@ -7385,7 +7244,10 @@
         },
         "passwordLockdown": {
           "description": "Everyone signs in and registers through SSO only. Requires at least one enabled SSO provider.",
-          "title": "Disable Password Login & Signup"
+          "title": "Disable Password Login & Signup",
+          "noProviderTooltip": "Turn on an SSO provider first. Without one, no one can sign in when password login is off. See [SSO Providers](/admin/sso-providers).",
+          "noAdminTooltip": "No admin signs in through SSO yet. Sign in through an [SSO provider](/admin/sso-providers) as an admin first, or no admin can sign in when password login is off.",
+          "selfLockoutTooltip": "You sign in with a password. Sign in through an [SSO provider](/admin/sso-providers) first, or turning off password login locks you out."
         },
         "renamedClaim": {
           "description": "Let users whose email was renamed sign in through another provider to the account that holds their current email, when that account has no provider link left. Turn on only while moving users off a deleted SSO provider.",
@@ -7423,7 +7285,6 @@
       "networkSafety": {
         "envInjection": {
           "description": "Allow custom LLM provider configurations to temporarily set process environment variables during calls. Disable to require all provider settings to have a LiteLLM parameter equivalent.",
-          "multiTenantDescription": "Custom LLM provider configurations can never set process environment variables on multi-tenant deployments.",
           "title": "LLM Environment Variable Injection"
         },
         "section": {
@@ -7482,11 +7343,14 @@
         "section": {
           "description": "Requirements for all new passwords. Applies to basic auth only.",
           "title": "Password Policy"
-        }
+        },
+        "offTooltip": "Password login is off, so the password policy has no effect. Turn password login on to change it.",
+        "pinnedOffTooltip": "Password login is turned off by an environment variable, so the password policy has no effect."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "Failed to update security settings",
-        "settingsUpdateFailed": "Failed to update settings"
+        "settingsUpdateFailed": "Failed to update settings",
+        "strandedCheckFailed": "Could not check which users this change strands. Try again."
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7510,8 +7374,8 @@
             "description": "The audit stream needs an Enterprise license."
           },
           "logFormat": {
-            "title": "Use JSON logs",
-            "description": "The log format is {logFormat}. Set LOG_FORMAT=json so that your log shipper can parse every log record."
+            "title": "Logs Are Not in JSON Format",
+            "description": "The log format is `{logFormat}`. Set `LOG_FORMAT=json` so that your log shipper can parse every log record."
           },
           "noEvents": "No events yet",
           "eventSummary": "{count, plural, one {# event} other {# events}} in the last 24 hours. Last event {lastEvent}.",
@@ -7573,7 +7437,20 @@
         },
         "queryText": {
           "title": "Include Query Text",
-          "description": "Add what the user typed to chat and search events. Onyx adds it only when query history is normal."
+          "description": "Add what the user typed to chat and search events. Onyx adds it only when query history is normal.",
+          "offTooltip": "The Chat Messages and Searches categories are off, so no event carries query text. Turn one on to change this."
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "Turn Off Password Login",
+          "submit": {
+            "label": "Turn Off"
+          },
+          "stranded": {
+            "title": "{count, plural, one {# user signs in with a password} other {# users sign in with a password}}",
+            "description": "Each can still sign in through SSO with the same email. A user your identity provider does not know cannot sign in until you turn password login on again."
+          }
         }
       }
     },
@@ -8201,27 +8078,23 @@
         "tooltip": "Copy redirect URI"
       },
       "deleteProvider": {
-        "tooltip": "Delete"
+        "tooltip": "Delete",
+        "enabledTooltip": "Turn this provider off before you delete it."
       },
       "editProvider": {
         "tooltip": "Edit"
       },
       "empty": {
-        "description": "Add a provider to let users sign in with Google, OIDC, or SAML.",
-        "title": "No SSO providers yet"
+        "description": "Add a provider to let users sign in with Google, OIDC, or SAML."
       },
       "loadError": {
-        "description": "Unable to load SSO providers.",
-        "title": "Failed to load SSO providers"
+        "description": "Unable to load SSO providers."
       },
       "modals": {
         "deleteProvider": {
-          "title": "Delete {name}",
-          "description": "Users who signed in with {name} keep their accounts. Their next sign-in through another provider with the same email opens the same account. Add the replacement provider before you delete this one.",
-          "countsError": "We couldn't load who signed in with this provider. Close and try again.",
-          "countsLoading": "Loading who signed in with this provider…",
-          "linkedUsers": "{count, plural, =0 {No users have signed in with {name}.} one {# user signed in with {name}.} other {# users signed in with {name}.}}",
-          "renamedUsers": "{count, plural, one {# of them was renamed and needs the renamed-account claim window in Security Hardening to sign in through another provider.} other {# of them were renamed and need the renamed-account claim window in Security Hardening to sign in through another provider.}}",
+          "title": "Delete *{name}*",
+          "description": "Are you sure you want to delete this provider? This action cannot be undone.",
+          "renamedUsers": "{count, plural, one {# of them was renamed.} other {# of them were renamed.}} To let renamed users sign in through another provider, turn on **Claim Renamed Accounts After a Provider Delete** in [Security & Hardening](/admin/security-and-hardening). Turn it off when they are through.",
           "submit": {
             "label": "Delete"
           }
@@ -8253,9 +8126,6 @@
           },
           "title": "Domain verification",
           "verifiedDescription": "This domain signs its users in automatically.",
-          "verifiedToast": {
-            "message": "{domain} verified"
-          },
           "verifyButton": {
             "label": "Verify domain",
             "unclaimedTooltip": "Save the provider with this domain first."
@@ -8264,9 +8134,6 @@
         "provider": {
           "cancelButton": {
             "label": "Cancel"
-          },
-          "configField": {
-            "optionalTitle": "{label} (Optional)"
           },
           "displayNameField": {
             "description": "Label shown on the sign-in button.",
@@ -8277,24 +8144,27 @@
             "description": "Only emails in these domains may sign in through this provider.",
             "optionalDescription": "Only emails in these domains may sign in through this provider. Recommended, but you can leave it empty to allow any.",
             "placeholder": "Add a domain (e.g. onyx.app)",
-            "recommendedTitle": "Allowed Email Domains (Recommended)",
-            "title": "Allowed Email Domains"
+            "title": "Allowed Email Domains",
+            "recommendedSuffix": "(Recommended)",
+            "invalid": "Enter a valid email domain, such as onyx.app"
           },
           "header": {
             "createDescription": "Add an SSO provider for sign-in.",
             "createTitle": "Add SSO Provider",
             "editDescription": "Update how this provider signs users in.",
-            "editTitle": "Edit {name}"
+            "editTitle": "Edit *{name}*"
           },
           "nameField": {
             "description": "Unique lowercase slug used in the login URL. Cannot be changed later.",
             "title": "Name",
-            "placeholder": "company-a"
+            "placeholder": "company-a",
+            "lockedTooltip": "You cannot change the name of a saved provider."
           },
           "providerTypeField": {
             "description": "The protocol this provider authenticates with.",
             "placeholder": "Select a provider type",
-            "title": "Provider Type"
+            "title": "Provider Type",
+            "lockedTooltip": "You cannot change the type of a saved provider."
           },
           "redirectField": {
             "acsLabel": "ACS (Reply) URL",
@@ -8304,11 +8174,9 @@
           },
           "submitButton": {
             "createLabel": "Create",
-            "updateLabel": "Update"
-          },
-          "toasts": {
-            "created": "SSO provider created",
-            "updated": "SSO provider updated"
+            "updateLabel": "Update",
+            "noChangesTooltip": "There are no changes to save.",
+            "invalidTooltip": "Fill in the required fields first."
           },
           "validation": {
             "displayNameRequired": "Display name is required",
@@ -8318,24 +8186,38 @@
             "nameRequired": "Name is required",
             "providerTypeRequired": "Provider type is required"
           }
+        },
+        "disableProvider": {
+          "title": "Turn Off *{name}*",
+          "submit": {
+            "label": "Turn Off"
+          },
+          "noneStranded": "No users will be stranded. Each user of this provider has another way to sign in.",
+          "stranded": {
+            "title": "{count, plural, one {# user will be stranded} other {# users will be stranded}}",
+            "description": "This provider is their only way to sign in. They will not be able to sign in anymore until you turn it on again.",
+            "show": "Show users",
+            "hide": "Hide users"
+          }
         }
       },
       "page": {
         "description": "Let users sign in through your identity provider."
       },
       "toasts": {
-        "providerDeleted": "{name} deleted",
-        "unexpectedError": "Unexpected error occurred."
+        "unexpectedError": "Unexpected error occurred.",
+        "strandedCheckFailed": "Could not check which users this change strands. Try again.",
+        "popupBlocked": "The browser blocked the sign-in window. Allow pop-ups for this site and try again."
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "Use Google as the identity provider."
+          "description": "Use Google as the identity provider"
         },
         "oidc": {
-          "description": "Connect a generic OpenID Connect provider."
+          "description": "Connect a generic OpenID Connect provider"
         },
         "saml": {
-          "description": "Connect a SAML identity provider."
+          "description": "Connect a SAML identity provider"
         }
       },
       "configFields": {
@@ -8402,7 +8284,17 @@
           "description": "SAML attribute holding the user's email. Defaults to common keys.",
           "placeholder": "email"
         }
-      }
+      },
+      "search": {
+        "item": "providers"
+      },
+      "lastSignInTooltip": "Password login is off, and this is the only enabled provider. Turn on password login in [Security & Hardening](/admin/security-and-hardening) first.",
+      "testProvider": {
+        "tooltip": "Test Sign In",
+        "disabledTooltip": "Turn this provider on to test its sign-in."
+      },
+      "adminLockoutTooltip": "No admin signs in through another enabled provider or with a password. Turning this provider off would lock every admin out.",
+      "selfLockoutTooltip": "You sign in through this provider and have no other way to sign in. Turning it off would lock you out."
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -8576,8 +8468,6 @@
         "initialIndexing": "Initial Indexing",
         "interrupted": "Interrupted",
         "invalid": "Invalid",
-        "invalidConnectorTooltip": "Connector is in an invalid state. Please update the credentials or create a new connector.",
-        "notStarted": "Not Started",
         "paused": "Paused",
         "scheduled": "Scheduled",
         "synced": "Synced",
@@ -8587,8 +8477,8 @@
         "checking": "Checking",
         "passed": "Completed",
         "failedToRun": "Failed to run",
-        "completedWithErrors": "Completed with errors",
-        "error": "Error"
+        "refreshing": "Refreshing",
+        "waiting": "Waiting"
       }
     },
     "systemInfo": {
@@ -9531,9 +9421,7 @@
       "failedToRun": "Checks failed to run. Try again.",
       "requiredFailed": "{count, plural, one {# required check failed} other {# required checks failed}}",
       "state": {
-        "inProgress": "Checks in progress...",
-        "completed": "Checks completed.",
-        "waiting": "Waiting for connector settings..."
+        "inProgress": "Checks in progress..."
       },
       "advisory": {
         "title": "Some content won't be indexed.",
@@ -9662,9 +9550,7 @@
           },
           "error": {
             "title": "The settings are not valid"
-          },
-          "blocks": "The new settings failed validation. Fix them before you apply.",
-          "warns": "Some optional checks failed. You can still apply."
+          }
         },
         "warnings": {
           "title": "Warnings"
@@ -11370,6 +11256,9 @@
       },
       "tooManyRequests": {
         "error": "Too many requests. Please try again later."
+      },
+      "emailDomainNotAllowed": {
+        "error": "Your email domain is not allowed in this workspace. Ask your admin."
       }
     },
     "error": {
@@ -11810,8 +11699,23 @@
       "getNewEmailLink": {
         "label": "Get new verification email"
       },
+      "heading": {
+        "title": "Verify your email"
+      },
       "missingToken": {
         "error": "Missing verification token. Try requesting a new verification email."
+      },
+      "passwordField": {
+        "label": "Password"
+      },
+      "prompt": {
+        "text": "Enter the password you signed up with to finish."
+      },
+      "resetPasswordLink": {
+        "label": "Reset password"
+      },
+      "submitButton": {
+        "label": "Verify email"
       },
       "unknownError": {
         "text": "unknown error"
@@ -11819,8 +11723,8 @@
       "verificationFailed": {
         "error": "Failed to verify your email - {errorDetail}. Please try requesting a new verification email."
       },
-      "verifying": {
-        "text": "Verifying your email..."
+      "wrongPassword": {
+        "error": "This password is not correct. If you did not create this account, reset its password before you verify."
       }
     },
     "waitingOnVerification": {
@@ -11835,6 +11739,24 @@
       },
       "sendFailed": {
         "toast": "Failed to send a new verification email - {errorDetail}"
+      }
+    },
+    "ssoTest": {
+      "success": {
+        "title": "Sign-in through {provider} works",
+        "description": "The provider returned {email}. The test did not create or change an account."
+      },
+      "failure": {
+        "title": "Sign-in through {provider} failed",
+        "denied": "The provider refused the sign-in, or the sign-in was cancelled.",
+        "invalid": "The test did not complete. Close this window and start the test again.",
+        "provider": "The provider is off or no longer exists. Turn it on and start the test again.",
+        "exchange": "The provider refused the code exchange. Check the client secret and the redirect URI.",
+        "identity": "The sign-in worked, but the provider did not return a verified email address.",
+        "providerAnswer": "The provider answered: {answer}"
+      },
+      "closeButton": {
+        "label": "Close"
       }
     }
   },
@@ -11913,7 +11835,6 @@
       },
       "incognitoStart": {
         "ariaLabel": "Start incognito chat",
-        "lockedTooltip": "Incognito can only be set before the chat starts",
         "tooltip": "Incognito Chat"
       },
       "mode": {
@@ -12043,14 +11964,6 @@
         },
         "image": {
           "alt": "Chat attachment"
-        },
-        "viewFullImage": {
-          "label": "View the full image"
-        }
-      },
-      "inputBarPreviewImage": {
-        "image": {
-          "alt": "preview"
         },
         "viewFullImage": {
           "label": "View the full image"
@@ -12884,17 +12797,11 @@
           }
         },
         "python": {
-          "error": {
-            "label": "Error:"
-          },
           "generatedFiles": {
             "label": "{count, plural, one {Generated # file} other {Generated # files}}"
           },
           "noOutput": {
             "text": "No output"
-          },
-          "output": {
-            "label": "Output:"
           },
           "running": {
             "status": "Running Python..."
@@ -12959,9 +12866,6 @@
         },
         "thoughtUnknownDuration": {
           "label": "Worked"
-        },
-        "toggleRow": {
-          "ariaLabel": "Toggle timeline"
         },
         "webSearch": {
           "searching": {
@@ -14388,14 +14292,6 @@
         "placeholder": "Search connectors..."
       }
     },
-    "datePicker": {
-      "selectDate": {
-        "label": "Select Date"
-      },
-      "todayButton": {
-        "label": "Today"
-      }
-    },
     "dateRange": {
       "anyTime": {
         "text": "Any time..."
@@ -14418,14 +14314,6 @@
       },
       "updated": {
         "text": "Updated {date}"
-      }
-    },
-    "dropdown": {
-      "default": {
-        "label": "Default"
-      },
-      "selectOption": {
-        "placeholder": "Select an option..."
       }
     },
     "editable": {
@@ -14599,9 +14487,7 @@
       "fileValidation": {
         "noTypeDefinition": "No file type definition found for field: {name}",
         "selectionError": "File selection error",
-        "unknownError": "Unknown error",
-        "validating": "Validating file...",
-        "validationError": "Validation error"
+        "unknownError": "Unknown error"
       },
       "markdown": {
         "editorLabel": "Markdown",
@@ -15295,9 +15181,6 @@
       "adminPanel": {
         "label": "View in Admin Panel"
       },
-      "connectedCount": {
-        "label": "{count, plural, one {# model connected} other {# models connected}}"
-      },
       "description": "{appName} supports both self-hosted models and popular providers.",
       "edit": {
         "ariaLabel": "Edit LLM providers"
@@ -15692,6 +15575,9 @@
       "invalidOption": "Please select a valid option from the list",
       "searchPlaceholder": "Search"
     },
+    "confirmationModal": {
+      "cancel": "Cancel"
+    },
     "settingsHeader": {
       "cancel": "Cancel"
     },
@@ -15742,14 +15628,17 @@
     },
     "inputColor": {
       "pick": "Pick a color"
+    },
+    "characterCount": {
+      "count": "({count}/{limit} characters)",
+      "limitReached": "The limit of {limit} characters is reached.",
+      "over": "The text is over the limit of {limit} characters."
     }
   },
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "Change Password",
-        "description": "Update your account password.",
-        "title": "Password"
+        "changeTooltip": "Change password"
       },
       "passwordModal": {
         "confirmPassword": {
@@ -16027,7 +15916,7 @@
       "accessToken": {
         "button": "New token",
         "description": "Create a scoped token before you connect an application.",
-        "title": "Access token"
+        "title": "Access Token"
       },
       "copyButton": {
         "copied": "Copied",
@@ -16117,8 +16006,7 @@
       },
       "title": "Memory",
       "toasts": {
-        "saveFailed": "Failed to save preferences",
-        "saved": "Preferences saved"
+        "saveFailed": "Failed to save preferences"
       },
       "updateMemories": {
         "description": "Let {appName} save and update memories as you chat.",
@@ -16180,7 +16068,7 @@
     "usage": {
       "budget": {
         "limit": "{amount} limit",
-        "none": "No budget set",
+        "none": "No budget set.",
         "remaining": "{amount} remaining",
         "resetsOn": "Resets on {date}",
         "title": "Budget"
@@ -16273,6 +16161,47 @@
         "title": "Tenant ID"
       },
       "title": "Organization"
+    },
+    "signInMethods": {
+      "title": "Sign-In Methods",
+      "description": "The ways that can sign in to your account.",
+      "loading": "Loading sign-in methods...",
+      "loadFailed": "Could not load your sign-in methods.",
+      "empty": "No sign-in method is recorded yet. A method shows here after you sign in with it.",
+      "kinds": {
+        "password": "Password",
+        "emailLink": "Emailed Link",
+        "jwt": "Workspace JWT",
+        "sso": "SSO"
+      },
+      "row": {
+        "lastUsed": "Last used {lastUsed}",
+        "added": "Added {added}"
+      },
+      "remove": {
+        "ariaLabel": "Remove {name}",
+        "blocked": {
+          "lastWayIn": "This is your only way to sign in. It cannot be removed.",
+          "workspaceSetting": "Your workspace turns this on for all users. An admin controls it."
+        },
+        "confirm": {
+          "title": "Remove Sign-In Method",
+          "description": "{name} will no longer sign in to your account.",
+          "consequence": "You will be signed out on every device, including this one, and your personal access tokens will be revoked.",
+          "ssoNote": "If you sign in through {name} again, it is added again.",
+          "submit": "Remove",
+          "submitting": "Removing..."
+        },
+        "toasts": {
+          "failed": "Could not remove the sign-in method"
+        }
+      },
+      "badges": {
+        "turnedOff": {
+          "title": "Turned Off by Admin",
+          "tooltip": "An admin turned this method off. You cannot sign in with it until an admin turns it on."
+        }
+      }
     }
   },
   "sidebar": {

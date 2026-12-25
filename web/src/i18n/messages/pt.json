@@ -180,20 +180,9 @@
     }
   },
   "actions": {
-    "actionCard": {
-      "card": {
-        "ariaLabel": "Cartão de ação {title}"
-      }
-    },
     "actionLineItem": {
       "addConnectors": {
         "label": "Adicionar conectores"
-      },
-      "configure": {
-        "tooltip": "Configurar"
-      },
-      "configureConnectors": {
-        "label": "Configurar conectores"
       },
       "disable": {
         "label": "Desativar"
@@ -212,33 +201,19 @@
       }
     },
     "cardHeader": {
-      "disconnected": {
-        "label": "(Desconectado)"
-      },
-      "notAuthenticated": {
-        "label": "(Não autenticado)"
-      },
       "renameButton": {
-        "ariaLabel": "Renomear {title}",
         "tooltip": "Renomear"
-      }
-    },
-    "cardSkeleton": {
-      "card": {
-        "ariaLabel": "Carregando o cartão de ação"
       }
     },
     "disconnectModal": {
       "body": {
-        "confirmation": "Tem certeza de que deseja continuar?",
         "description": "Todas as ferramentas conectadas a {name} vão parar de funcionar. Você pode reconectar a este servidor mais tarde, se precisar."
       },
       "cancelButton": {
         "label": "Cancelar"
       },
       "confirmButton": {
-        "label": "Desconectar",
-        "pendingLabel": "Desconectando..."
+        "label": "Desconectar"
       },
       "deleteButton": {
         "label": "Desconectar e excluir"
@@ -304,34 +279,16 @@
       "disableAllSources": {
         "label": "Desativar todas as fontes"
       },
-      "disableAllTools": {
-        "label": "Desativar todas as ferramentas"
-      },
       "enableAllSources": {
         "label": "Ativar todas as fontes"
       },
-      "enableAllTools": {
-        "label": "Ativar todas as ferramentas"
-      },
       "manageActions": {
         "tooltip": "Gerenciar ações"
-      },
-      "mcpTools": {
-        "searchPlaceholder": "Pesquisar ferramentas de {server}"
-      },
-      "moreActions": {
-        "label": "Mais ações"
-      },
-      "reauthenticate": {
-        "label": "Autenticar novamente"
       },
       "search": {
         "placeholder": "Pesquisar ações..."
       },
       "selectionSaveFailed": "Não foi possível salvar a seleção de ferramentas deste chat.",
-      "serverFallback": {
-        "label": "servidor"
-      },
       "sourceFilters": {
         "searchPlaceholder": "Pesquisar filtros"
       },
@@ -357,11 +314,7 @@
       }
     },
     "toolsSection": {
-      "foldButton": {
-        "label": "Recolher"
-      },
       "search": {
-        "ariaLabel": "Pesquisar ferramentas",
         "placeholder": "Pesquisar ferramentas…"
       }
     },
@@ -1386,12 +1339,8 @@
         "description": "Configurações e padrões de chat de toda a organização. Os usuários podem substituir alguns deles nas configurações pessoais."
       },
       "mcpServer": {
-        "authTooltip": "Autentique este servidor MCP antes de ativar as ferramentas dele.",
         "expandButton": {
           "label": "Expandir"
-        },
-        "foldButton": {
-          "label": "Recolher"
         },
         "search": {
           "placeholder": "Pesquisar ferramentas..."
@@ -1457,7 +1406,6 @@
         "memoryDreamingModelUpdateFailed": "Falha ao atualizar o modelo de memória"
       },
       "tools": {
-        "description": "Ferramentas e recursos disponíveis para o chat usar. Isso não se aplica aos agentes.",
         "pluginsNote": "Gerencie servidores MCP e aplicativos OpenAPI em [Integrações]({url}).",
         "imageGeneration": {
           "description": "Gera e manipula imagens com ferramentas de IA.",
@@ -1498,7 +1446,6 @@
     "connector": {
       "advancedConfig": {
         "duration": {
-          "days": "{count, plural, one {# dia} other {# dias}}",
           "hours": "{count, plural, one {# hora} other {# horas}}",
           "minutes": "{count, plural, one {# minuto} other {# minutos}}"
         }
@@ -1514,10 +1461,7 @@
         }
       },
       "credentialForm": {
-        "errorToast": "Erro: {detail}",
-        "successToast": "Sucesso!",
         "updateButton": {
-          "ariaLabel": "Atualizar credenciais",
           "label": "Atualizar"
         }
       },
@@ -1528,11 +1472,6 @@
       "deletionError": {
         "description": "Este erro ocorreu durante a tentativa de exclusão do conector. Você pode tentar excluir novamente clicando no botão \"Excluir\".",
         "title": "Erro de exclusão"
-      },
-      "docsLink": {
-        "checkOutDocs": {
-          "text": "Confira <link>nossa documentação</link> para mais informações sobre como configurar este conector."
-        }
       },
       "fileManagement": {
         "addFilesButton": {
@@ -1587,14 +1526,6 @@
           "updateFailed": "Falha ao atualizar os arquivos"
         },
         "units": "{count, plural, one {arquivo} other {arquivos}}"
-      },
-      "fileUpload": {
-        "dropzone": {
-          "message": "Arraste e solte {multiple, select, true {arquivos} other {um arquivo}} aqui, ou clique para selecionar {multiple, select, true {arquivos} other {um arquivo}}"
-        },
-        "selectedFiles": {
-          "heading": "{multiple, select, true {Arquivos selecionados} other {Arquivo selecionado}}"
-        }
       },
       "groupRestriction": {
         "empty": {
@@ -1713,91 +1644,6 @@
           "postProcessing": {
             "label": "Pós-processamento"
           }
-        },
-        "stages": {
-          "batchLoad": {
-            "label": "Carga do lote"
-          },
-          "batchTotal": {
-            "label": "Total do lote"
-          },
-          "batchUnaccounted": {
-            "label": "Não contabilizado"
-          },
-          "checkpointLoad": {
-            "label": "Carga do checkpoint"
-          },
-          "chunking": {
-            "label": "Divisão em chunks"
-          },
-          "connectorFetch": {
-            "label": "Busca do conector"
-          },
-          "connectorValidation": {
-            "label": "Validação do conector"
-          },
-          "contextualRag": {
-            "label": "RAG contextual"
-          },
-          "coordLockAcquireWait": {
-            "label": "Espera pelo bloqueio de coordenação"
-          },
-          "coordinationUpdate": {
-            "label": "Atualização da coordenação"
-          },
-          "docBatchEnqueue": {
-            "label": "Enfileiramento do lote de documentos"
-          },
-          "docBatchStore": {
-            "label": "Armazenamento do lote de documentos"
-          },
-          "docDbPrepare": {
-            "label": "Preparação do banco de documentos"
-          },
-          "docLockAcquireWait": {
-            "label": "Espera pelo bloqueio de documento"
-          },
-          "docprocessingSetup": {
-            "label": "Configuração do docprocessing"
-          },
-          "embedding": {
-            "label": "Embedding"
-          },
-          "enrichmentPrep": {
-            "label": "Preparação do enriquecimento"
-          },
-          "finalization": {
-            "label": "Finalização"
-          },
-          "gcCollect": {
-            "label": "Coleta de lixo"
-          },
-          "hierarchyUpsert": {
-            "label": "Upsert da hierarquia"
-          },
-          "imageProcessing": {
-            "label": "Processamento de imagens"
-          },
-          "permissionValidation": {
-            "label": "Validação de permissões"
-          },
-          "postIndexDbUpdate": {
-            "label": "Atualização do banco após a indexação"
-          },
-          "queueWait": {
-            "label": "Espera na fila"
-          },
-          "vectorDbWrite": {
-            "label": "Gravação no banco vetorial"
-          },
-          "embeddingRateLimitWait": {
-            "label": "Espera pelo limite de embedding",
-            "description": "Tempo que as requisições de embedding esperaram pelo limite definido nas Configurações de índice. Parte de Embedding, somado entre as threads de embedding."
-          },
-          "embeddingProviderThrottleWait": {
-            "label": "Espera por limitação do provedor",
-            "description": "Tempo que as requisições de embedding esperaram depois que o provedor de embedding as limitou. Parte de Embedding, somado entre as threads de embedding."
-          }
         }
       },
       "statusCard": {
@@ -1822,8 +1668,6 @@
         },
         "hold": {
           "checks_running": "Executando verificações pré-indexação",
-          "checks_failed_to_run": "Em espera: as verificações não foram executadas",
-          "required_checks_failed": "Em espera: verificações obrigatórias falharam",
           "start": "Iniciar indexação",
           "released": "Indexação iniciada",
           "releaseFailed": "Não foi possível iniciar a indexação",
@@ -1835,9 +1679,18 @@
           "last": "Última sincronização {when}",
           "never": "Ainda não sincronizado",
           "neverTooltip": "Os documentos indexados não serão pesquisáveis até que suas permissões sejam sincronizadas.",
-          "waitingForFirstIndex": "Aguardando a primeira indexação",
+          "waitingForFirstIndex": "Após primeira indexação",
           "docsLabel": "Documentos com permissões sincronizadas",
-          "groupsLabel": "Associações a grupos"
+          "groupsLabel": "Associações a grupos",
+          "syncingDocs": "Sincronizando docs",
+          "syncingGroups": "Sincronizando grupos",
+          "syncingDocsAndGroups": "Sinc. docs e grupos",
+          "lastSyncFailed": "Última sinc. falhou",
+          "lastSyncCanceled": "Última sinc. cancelada",
+          "syncQueued": "Sincronização na fila",
+          "permissionSyncFailing": "Sinc. de permissões falhando",
+          "groupSyncFailed": "Falha ao sinc. grupos",
+          "groupSyncFailing": "Sinc. de grupos falhando"
         },
         "actions": {
           "showActivities": "Mostrar atividades",
@@ -2024,9 +1877,7 @@
           "indexed": "indexados",
           "synced": "sincronizados",
           "removed": "removidos",
-          "checksRun": "{count, plural, one {# verificação executada} other {# verificações executadas}}",
-          "memberships": "associações",
-          "checks": "verificações executadas"
+          "checksRun": "{count, plural, one {# verificação executada} other {# verificações executadas}}"
         },
         "counts": {
           "newDocs": "{count, plural, one {# documento novo no índice nesta execução} other {# documentos novos no índice nesta execução}}",
@@ -2069,7 +1920,6 @@
           "pastRuns": "{count, plural, one {# execução anterior} other {# execuções anteriores}}",
           "description": "As execuções são agendadas em segundo plano e podem demorar um pouco para aparecer."
         },
-        "units": "{count, plural, one {execução} other {execuções}}",
         "errorModal": {
           "indexing": "Erro na execução de indexação",
           "doc_permission_sync": "Erro na sincronização de permissões de documentos",
@@ -2245,8 +2095,7 @@
         },
         "trace": {
           "header": "Rastreamento de pilha • ID da execução: {id}",
-          "copy": "Copiar o rastreamento de pilha",
-          "runId": "ID da execução: {id}"
+          "copy": "Copiar o rastreamento de pilha"
         },
         "actions": {
           "resolve": "Resolver",
@@ -4047,8 +3896,7 @@
         },
         "model": {
           "description": "Aplique uma substituição de custo a este modelo escolhido.",
-          "label": "Modelo",
-          "placeholder": "Selecione um modelo"
+          "label": "Modelo"
         },
         "outputRate": {
           "label": "Taxa de saída"
@@ -4089,14 +3937,6 @@
       }
     },
     "credentials": {
-      "card": {
-        "createdOn": {
-          "label": "Criada em <i>{date}</i>"
-        },
-        "createdOnBy": {
-          "label": "Criada em <i>{date}</i> por <i>{email}</i>"
-        }
-      },
       "create": {
         "accountEmailField": {
           "subDescription": "Use o e-mail da conta dona do token de API."
@@ -4615,9 +4455,6 @@
       "feedback": {
         "loadError": {
           "message": "Erro ao carregar os documentos - {detail}"
-        },
-        "loading": {
-          "label": "Carregando"
         },
         "mostDisliked": {
           "title": "Documentos com mais avaliações negativas"
@@ -5982,7 +5819,6 @@
         "modelNameRequired": "O nome do modelo é obrigatório",
         "reducedDimensionTooLarge": "Deve ser menor que a dimensão do modelo",
         "serviceAccountJsonInvalid": "Deve ser um arquivo JSON de conta de serviço do Google válido",
-        "serviceAccountJsonRequired": "O JSON da conta de serviço é obrigatório",
         "targetUrlRequired": "A URL de destino é obrigatória",
         "urlInvalid": "Deve ser uma URL válida",
         "googleProjectRequired": "O ID do projeto GCP é obrigatório"
@@ -6091,16 +5927,15 @@
         },
         "statusFilter": {
           "label": "Status",
-          "all": "Todos os status",
-          "running": "Em andamento"
+          "all": "Todos os status"
         },
         "counts": {
           "indexed": "{count, plural, one {# conector indexado} other {# conectores indexados}}",
-          "running": "{indexing, plural, other {# indexando}}, {syncing, plural, other {# sincronizando}}",
           "failed": "{count, plural, one {# conector com falha} other {# conectores com falha}}",
           "paused": "{count, plural, one {# conector pausado} other {# conectores pausados}}",
           "scheduled": "{count, plural, one {# conector agendado} other {# conectores agendados}}",
-          "deleting": "{count, plural, one {# conector sendo excluído} other {# conectores sendo excluídos}}"
+          "deleting": "{count, plural, one {# conector sendo excluído} other {# conectores sendo excluídos}}",
+          "indexing": "{count, plural, one {# conector indexando} other {# conectores indexando}}"
         },
         "access": {
           "public": "Público para sua organização",
@@ -6112,7 +5947,28 @@
         "detail": {
           "queued": "{position, selectordinal, other {#º}} na fila",
           "lastIndexed": "Última indexação {when}",
-          "neverIndexed": "Ainda não indexado"
+          "neverIndexed": "Ainda não indexado",
+          "deleting": "Excluindo conector",
+          "checkCredentials": "Verificar credenciais",
+          "checksFailedHeld": "Verificações falharam",
+          "checksRunning": "Executando verificações",
+          "repeatedFailures": "Falhas repetidas",
+          "initialIndexFailed": "Indexação inicial falhou",
+          "lastIndexCanceled": "Última indexação cancelada",
+          "lastRefreshFailed": "Última atualização falhou",
+          "lastRefreshCanceled": "Atualização cancelada",
+          "nextRefreshQueued": "Próxima at. #{position}",
+          "retrying": "Tentando novamente",
+          "retryingRate": "Repetindo · {rate} docs/min",
+          "backfilling": "Preenchendo histórico",
+          "backfillingRate": "Preenchendo · {rate} docs/min",
+          "syncingPermissions": "Sincronizando permissões",
+          "syncingGroups": "Sincronizando grupos",
+          "syncingDocsAndGroups": "Sinc. docs e grupos",
+          "permissionSyncFailed": "Falha ao sinc. permissões",
+          "permissionSyncFailing": "Sinc. de permissões falhando",
+          "groupSyncFailed": "Falha ao sinc. grupos",
+          "groupSyncFailing": "Sinc. de grupos falhando"
         },
         "docs": {
           "label": "docs",
@@ -6163,7 +6019,6 @@
         "title": "Modelo de chat"
       },
       "deleteModal": {
-        "defaultProviderWarning": "Não é possível excluir o provedor padrão. Selecione outro provedor como padrão antes de excluir este.",
         "description": "Todos os modelos de LLM do provedor **{provider}** serão removidos e ficarão indisponíveis para chats futuros. O histórico de chats será preservado.",
         "lastProviderNote": "Conecte outro provedor para continuar usando os chats.",
         "submit": {
@@ -7289,7 +7144,8 @@
           "usageOnly": {
             "description": "Nenhum conteúdo de mensagem é armazenado. O uso de tokens continua sendo registrado, e esses chats não aparecem no histórico de consultas.",
             "label": "Somente uso"
-          }
+          },
+          "offTooltip": "Os chats anônimos estão desativados, então esta configuração não tem efeito. Ative os chats anônimos para alterá-la."
         },
         "maskCredentials": {
           "description": "Formato de exibição das chaves de API e credenciais salvas para administradores.",
@@ -7364,16 +7220,19 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "Adicione um domínio (ex.: onyx.app)",
-          "subDescription": "Novos usuários só podem registrar contas com e-mails desta lista de domínios.",
-          "title": "Domínios de e-mail permitidos"
+          "subDescription": "Somente e-mails desses domínios podem se cadastrar ou entrar com senha. Cada provedor de SSO tem sua própria lista nas configurações.",
+          "title": "Domínios de e-mail permitidos",
+          "invalid": "Insira um domínio de e-mail válido, como onyx.app",
+          "emptyWarning": "Ainda não há domínios, então qualquer pessoa pode se registrar. Adicione um domínio para restringir o registro."
         },
         "anonymousUsers": {
           "description": "Permite que qualquer pessoa inicie chats **sem fazer login**. Ela não vê outros chats e não pode criar agentes nem alterar configurações.",
           "title": "Permitir usuários anônimos"
         },
         "emailDomains": {
-          "description": "Limite os registros de novos usuários a domínios de e-mail específicos.",
-          "title": "Restringir domínios de e-mail"
+          "description": "Limite o cadastro e o login com senha a domínios de e-mail específicos.",
+          "title": "Restringir domínios de e-mail",
+          "selfLockoutTooltip": "Seu próprio domínio de e-mail não está na lista. Adicione-o primeiro, ou esta restrição bloqueia seu acesso."
         },
         "idpExpiry": {
           "description": "Encerre a sessão dos usuários quando a sessão do provedor OAuth/OIDC expirar.",
@@ -7385,7 +7244,10 @@
         },
         "passwordLockdown": {
           "description": "Todos entram e se cadastram somente por SSO. Requer pelo menos um provedor de SSO ativado.",
-          "title": "Desativar login e cadastro por senha"
+          "title": "Desativar login e cadastro por senha",
+          "noProviderTooltip": "Ative primeiro um provedor de SSO. Sem ele, ninguém pode entrar quando o login por senha está desativado. Consulte [Provedores de SSO](/admin/sso-providers).",
+          "noAdminTooltip": "Nenhum administrador entra por SSO ainda. Entre primeiro como administrador por um [provedor de SSO](/admin/sso-providers); caso contrário, nenhum administrador poderá entrar com o login por senha desativado.",
+          "selfLockoutTooltip": "Você entra com senha. Entre primeiro por um [provedor de SSO](/admin/sso-providers); caso contrário, desativar o login por senha bloqueará você."
         },
         "renamedClaim": {
           "description": "Permite que usuários cujo e-mail foi renomeado entrem por outro provedor na conta que tem seu e-mail atual, quando essa conta não tem mais vínculo com um provedor. Ative apenas enquanto migra usuários de um provedor SSO excluído.",
@@ -7423,7 +7285,6 @@
       "networkSafety": {
         "envInjection": {
           "description": "Permite que configurações personalizadas de provedores de LLM definam temporariamente variáveis de ambiente do processo durante as chamadas. Desative para exigir que todas as configurações do provedor tenham um parâmetro equivalente no LiteLLM.",
-          "multiTenantDescription": "Configurações personalizadas de provedores de LLM nunca podem definir variáveis de ambiente do processo em implantações multi-tenant.",
           "title": "Injeção de variáveis de ambiente do LLM"
         },
         "section": {
@@ -7482,11 +7343,14 @@
         "section": {
           "description": "Requisitos para todas as novas senhas. Aplica-se somente à autenticação básica.",
           "title": "Política de senhas"
-        }
+        },
+        "offTooltip": "O login por senha está desativado, portanto a política de senhas não tem efeito. Ative o login por senha para alterá-la.",
+        "pinnedOffTooltip": "O login por senha está desativado por uma variável de ambiente, então a política de senha não tem efeito."
       },
       "toasts": {
         "securitySettingsUpdateFailed": "Falha ao atualizar as configurações de segurança",
-        "settingsUpdateFailed": "Falha ao atualizar as configurações"
+        "settingsUpdateFailed": "Falha ao atualizar as configurações",
+        "strandedCheckFailed": "Não foi possível verificar quais usuários esta alteração bloqueia. Tente novamente."
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7510,8 +7374,8 @@
             "description": "O fluxo de auditoria requer uma licença Enterprise."
           },
           "logFormat": {
-            "title": "Use logs em JSON",
-            "description": "O formato de log é {logFormat}. Defina LOG_FORMAT=json para que seu coletor de logs consiga analisar cada registro."
+            "title": "Os logs não estão em formato JSON",
+            "description": "O formato de log é `{logFormat}`. Defina `LOG_FORMAT=json` para que seu coletor de logs consiga analisar cada registro."
           },
           "noEvents": "Nenhum evento ainda",
           "eventSummary": "{count, plural, one {# evento} other {# eventos}} nas últimas 24 horas. Último evento {lastEvent}.",
@@ -7573,7 +7437,20 @@
         },
         "queryText": {
           "title": "Incluir o texto da consulta",
-          "description": "Adiciona o que o usuário digitou aos eventos de chat e pesquisa. O Onyx o adiciona somente quando o histórico de consultas é normal."
+          "description": "Adiciona o que o usuário digitou aos eventos de chat e pesquisa. O Onyx o adiciona somente quando o histórico de consultas é normal.",
+          "offTooltip": "As categorias Mensagens de chat e Pesquisas estão desativadas, então nenhum evento inclui o texto da consulta. Ative uma para alterar isto."
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "Desativar o login por senha",
+          "submit": {
+            "label": "Desativar"
+          },
+          "stranded": {
+            "title": "{count, plural, one {# usuário entra com senha} other {# usuários entram com senha}}",
+            "description": "Cada um ainda pode entrar por SSO com o mesmo e-mail. Um usuário que seu provedor de identidade não conhece não poderá entrar até que você ative o login por senha novamente."
+          }
         }
       }
     },
@@ -8201,27 +8078,23 @@
         "tooltip": "Copiar URI de redirecionamento"
       },
       "deleteProvider": {
-        "tooltip": "Excluir"
+        "tooltip": "Excluir",
+        "enabledTooltip": "Desative este provedor antes de excluí-lo."
       },
       "editProvider": {
         "tooltip": "Editar"
       },
       "empty": {
-        "description": "Adicione um provedor para permitir que os usuários entrem com Google, OIDC ou SAML.",
-        "title": "Ainda não há provedores de SSO"
+        "description": "Adicione um provedor para permitir que os usuários entrem com Google, OIDC ou SAML."
       },
       "loadError": {
-        "description": "Não foi possível carregar os provedores de SSO.",
-        "title": "Falha ao carregar os provedores de SSO"
+        "description": "Não foi possível carregar os provedores de SSO."
       },
       "modals": {
         "deleteProvider": {
-          "title": "Excluir {name}",
-          "description": "Os usuários que entraram com {name} mantêm suas contas. O próximo login por outro provedor com o mesmo e-mail abre a mesma conta. Adicione o provedor substituto antes de excluir este.",
-          "countsError": "Não foi possível carregar quem entrou com este provedor. Feche e tente novamente.",
-          "countsLoading": "Carregando quem entrou com este provedor…",
-          "linkedUsers": "{count, plural, =0 {Nenhum usuário entrou com {name}.} one {# usuário entrou com {name}.} other {# usuários entraram com {name}.}}",
-          "renamedUsers": "{count, plural, one {# deles foi renomeado e precisa da janela de reivindicação de contas renomeadas em Reforço de segurança para entrar por outro provedor.} other {# deles foram renomeados e precisam da janela de reivindicação de contas renomeadas em Reforço de segurança para entrar por outro provedor.}}",
+          "title": "Excluir *{name}*",
+          "description": "Tem certeza de que deseja excluir este provedor? Esta ação não pode ser desfeita.",
+          "renamedUsers": "{count, plural, one {# deles foi renomeado.} other {# deles foram renomeados.}} Para que os usuários renomeados entrem por outro provedor, ative **Reivindicar contas renomeadas após excluir um provedor** em [Segurança e proteção](/admin/security-and-hardening). Desative quando eles terminarem.",
           "submit": {
             "label": "Excluir"
           }
@@ -8253,9 +8126,6 @@
           },
           "title": "Verificação de domínio",
           "verifiedDescription": "Este domínio autentica os usuários dele automaticamente.",
-          "verifiedToast": {
-            "message": "{domain} verificado"
-          },
           "verifyButton": {
             "label": "Verificar domínio",
             "unclaimedTooltip": "Primeiro salve o provedor com este domínio."
@@ -8264,9 +8134,6 @@
         "provider": {
           "cancelButton": {
             "label": "Cancelar"
-          },
-          "configField": {
-            "optionalTitle": "{label} (Opcional)"
           },
           "displayNameField": {
             "description": "Rótulo exibido no botão de entrada.",
@@ -8277,24 +8144,27 @@
             "description": "Somente e-mails destes domínios podem entrar por este provedor.",
             "optionalDescription": "Somente e-mails destes domínios podem entrar por este provedor. Recomendado, mas você pode deixar vazio para permitir qualquer um.",
             "placeholder": "Adicione um domínio (ex.: onyx.app)",
-            "recommendedTitle": "Domínios de e-mail permitidos (recomendado)",
-            "title": "Domínios de e-mail permitidos"
+            "title": "Domínios de e-mail permitidos",
+            "recommendedSuffix": "(Recomendado)",
+            "invalid": "Insira um domínio de e-mail válido, como onyx.app"
           },
           "header": {
             "createDescription": "Adicione um provedor de SSO para a entrada.",
             "createTitle": "Adicionar provedor de SSO",
             "editDescription": "Atualize como este provedor autentica os usuários.",
-            "editTitle": "Editar {name}"
+            "editTitle": "Editar *{name}*"
           },
           "nameField": {
             "description": "Slug único em minúsculas usado na URL de login. Não pode ser alterado depois.",
             "title": "Nome",
-            "placeholder": "empresa-a"
+            "placeholder": "empresa-a",
+            "lockedTooltip": "Não é possível alterar o nome de um provedor salvo."
           },
           "providerTypeField": {
             "description": "O protocolo que este provedor usa para autenticar.",
             "placeholder": "Selecione um tipo de provedor",
-            "title": "Tipo de provedor"
+            "title": "Tipo de provedor",
+            "lockedTooltip": "Não é possível alterar o tipo de um provedor salvo."
           },
           "redirectField": {
             "acsLabel": "URL ACS (de resposta)",
@@ -8304,11 +8174,9 @@
           },
           "submitButton": {
             "createLabel": "Criar",
-            "updateLabel": "Atualizar"
-          },
-          "toasts": {
-            "created": "Provedor de SSO criado",
-            "updated": "Provedor de SSO atualizado"
+            "updateLabel": "Atualizar",
+            "noChangesTooltip": "Não há alterações para salvar.",
+            "invalidTooltip": "Preencha primeiro os campos obrigatórios."
           },
           "validation": {
             "displayNameRequired": "O nome de exibição é obrigatório",
@@ -8318,24 +8186,38 @@
             "nameRequired": "O nome é obrigatório",
             "providerTypeRequired": "O tipo de provedor é obrigatório"
           }
+        },
+        "disableProvider": {
+          "title": "Desativar *{name}*",
+          "submit": {
+            "label": "Desativar"
+          },
+          "noneStranded": "Nenhum usuário ficará bloqueado. Cada usuário deste provedor tem outra forma de entrar.",
+          "stranded": {
+            "title": "{count, plural, one {# usuário ficará bloqueado} other {# usuários ficarão bloqueados}}",
+            "description": "Este provedor é a única forma de eles entrarem. Eles não poderão mais entrar até que você o ative de novo.",
+            "show": "Mostrar usuários",
+            "hide": "Ocultar usuários"
+          }
         }
       },
       "page": {
         "description": "Permita que os usuários entrem pelo seu provedor de identidade."
       },
       "toasts": {
-        "providerDeleted": "{name} excluído",
-        "unexpectedError": "Ocorreu um erro inesperado."
+        "unexpectedError": "Ocorreu um erro inesperado.",
+        "strandedCheckFailed": "Não foi possível verificar quais usuários esta alteração bloqueia. Tente novamente.",
+        "popupBlocked": "O navegador bloqueou a janela de início de sessão. Permita pop-ups para este site e tente novamente."
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "Usar o Google como provedor de identidade."
+          "description": "Usar o Google como provedor de identidade"
         },
         "oidc": {
-          "description": "Conectar um provedor genérico de OpenID Connect."
+          "description": "Conectar um provedor genérico de OpenID Connect"
         },
         "saml": {
-          "description": "Conectar um provedor de identidade SAML."
+          "description": "Conectar um provedor de identidade SAML"
         }
       },
       "configFields": {
@@ -8402,7 +8284,17 @@
           "description": "Atributo SAML que contém o e-mail do usuário. Usa chaves comuns por padrão.",
           "placeholder": "email"
         }
-      }
+      },
+      "search": {
+        "item": "provedores"
+      },
+      "lastSignInTooltip": "O login por senha está desativado e este é o único provedor ativado. Ative primeiro o login por senha em [Segurança e proteção](/admin/security-and-hardening).",
+      "testProvider": {
+        "tooltip": "Testar login",
+        "disabledTooltip": "Ative este provedor para testar o login."
+      },
+      "adminLockoutTooltip": "Nenhum administrador entra por outro provedor ativado nem com senha. Desativar este provedor bloquearia todos os administradores.",
+      "selfLockoutTooltip": "Você entra por este provedor e não tem outra forma de entrar. Desativá-lo bloquearia você."
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -8576,8 +8468,6 @@
         "initialIndexing": "Indexação inicial",
         "interrupted": "Interrompido",
         "invalid": "Inválido",
-        "invalidConnectorTooltip": "O conector está em um estado inválido. Atualize as credenciais ou crie um novo conector.",
-        "notStarted": "Não iniciado",
         "paused": "Pausado",
         "scheduled": "Agendado",
         "synced": "Sincronizado",
@@ -8587,8 +8477,8 @@
         "checking": "Verificando",
         "passed": "Concluído",
         "failedToRun": "Não executado",
-        "completedWithErrors": "Concluído com erros",
-        "error": "Erro"
+        "refreshing": "Atualizando",
+        "waiting": "Aguardando"
       }
     },
     "systemInfo": {
@@ -9531,9 +9421,7 @@
       "failedToRun": "Não foi possível executar as verificações. Tente novamente.",
       "requiredFailed": "{count, plural, one {# verificação obrigatória falhou} other {# verificações obrigatórias falharam}}",
       "state": {
-        "inProgress": "Verificações em andamento...",
-        "completed": "Verificações concluídas.",
-        "waiting": "Aguardando as configurações do conector..."
+        "inProgress": "Verificações em andamento..."
       },
       "advisory": {
         "title": "Parte do conteúdo não será indexada.",
@@ -9662,9 +9550,7 @@
           },
           "error": {
             "title": "As configurações não são válidas"
-          },
-          "blocks": "As novas configurações falharam na validação. Corrija-as antes de aplicar.",
-          "warns": "Algumas verificações opcionais falharam. Você ainda pode aplicar."
+          }
         },
         "warnings": {
           "title": "Avisos"
@@ -11370,6 +11256,9 @@
       },
       "tooManyRequests": {
         "error": "Muitas solicitações. Tente novamente mais tarde."
+      },
+      "emailDomainNotAllowed": {
+        "error": "Seu domínio de e-mail não é permitido neste workspace. Fale com seu administrador."
       }
     },
     "error": {
@@ -11810,8 +11699,23 @@
       "getNewEmailLink": {
         "label": "Receber um novo e-mail de verificação"
       },
+      "heading": {
+        "title": "Verifique seu e-mail"
+      },
       "missingToken": {
         "error": "Token de verificação ausente. Solicite um novo e-mail de verificação."
+      },
+      "passwordField": {
+        "label": "Senha"
+      },
+      "prompt": {
+        "text": "Insira a senha que você usou no cadastro para concluir."
+      },
+      "resetPasswordLink": {
+        "label": "Redefinir senha"
+      },
+      "submitButton": {
+        "label": "Verificar e-mail"
       },
       "unknownError": {
         "text": "erro desconhecido"
@@ -11819,8 +11723,8 @@
       "verificationFailed": {
         "error": "Não foi possível verificar seu e-mail: {errorDetail}. Solicite um novo e-mail de verificação."
       },
-      "verifying": {
-        "text": "Verificando seu e-mail..."
+      "wrongPassword": {
+        "error": "Esta senha não está correta. Se você não criou esta conta, redefina a senha antes de verificar o e-mail."
       }
     },
     "waitingOnVerification": {
@@ -11835,6 +11739,24 @@
       },
       "sendFailed": {
         "toast": "Não foi possível enviar um novo e-mail de verificação: {errorDetail}"
+      }
+    },
+    "ssoTest": {
+      "success": {
+        "title": "O login com {provider} funciona",
+        "description": "O provedor retornou {email}. O teste não criou nem alterou nenhuma conta."
+      },
+      "failure": {
+        "title": "O login com {provider} falhou",
+        "denied": "O provedor recusou o login, ou o login foi cancelado.",
+        "invalid": "O teste não foi concluído. Feche esta janela e inicie o teste novamente.",
+        "provider": "O provedor está desativado ou não existe mais. Ative-o e inicie o teste novamente.",
+        "exchange": "O provedor recusou a troca do código. Verifique o segredo do cliente e o URI de redirecionamento.",
+        "identity": "O login funcionou, mas o provedor não retornou um e-mail verificado.",
+        "providerAnswer": "O provedor respondeu: {answer}"
+      },
+      "closeButton": {
+        "label": "Fechar"
       }
     }
   },
@@ -11913,7 +11835,6 @@
       },
       "incognitoStart": {
         "ariaLabel": "Iniciar chat anônimo",
-        "lockedTooltip": "O modo anônimo só pode ser definido antes do início do chat",
         "tooltip": "Chat anônimo"
       },
       "mode": {
@@ -12043,14 +11964,6 @@
         },
         "image": {
           "alt": "Anexo do chat"
-        },
-        "viewFullImage": {
-          "label": "Ver a imagem completa"
-        }
-      },
-      "inputBarPreviewImage": {
-        "image": {
-          "alt": "pré-visualização"
         },
         "viewFullImage": {
           "label": "Ver a imagem completa"
@@ -12884,17 +12797,11 @@
           }
         },
         "python": {
-          "error": {
-            "label": "Erro:"
-          },
           "generatedFiles": {
             "label": "{count, plural, one {# arquivo gerado} other {# arquivos gerados}}"
           },
           "noOutput": {
             "text": "Sem saída"
-          },
-          "output": {
-            "label": "Saída:"
           },
           "running": {
             "status": "Executando Python..."
@@ -12959,9 +12866,6 @@
         },
         "thoughtUnknownDuration": {
           "label": "Trabalhou"
-        },
-        "toggleRow": {
-          "ariaLabel": "Alternar a linha do tempo"
         },
         "webSearch": {
           "searching": {
@@ -14388,14 +14292,6 @@
         "placeholder": "Pesquisar conectores..."
       }
     },
-    "datePicker": {
-      "selectDate": {
-        "label": "Selecionar data"
-      },
-      "todayButton": {
-        "label": "Hoje"
-      }
-    },
     "dateRange": {
       "anyTime": {
         "text": "Qualquer data..."
@@ -14418,14 +14314,6 @@
       },
       "updated": {
         "text": "Atualizado em {date}"
-      }
-    },
-    "dropdown": {
-      "default": {
-        "label": "Padrão"
-      },
-      "selectOption": {
-        "placeholder": "Selecione uma opção..."
       }
     },
     "editable": {
@@ -14599,9 +14487,7 @@
       "fileValidation": {
         "noTypeDefinition": "Nenhuma definição de tipo de arquivo encontrada para o campo: {name}",
         "selectionError": "Erro na seleção do arquivo",
-        "unknownError": "Erro desconhecido",
-        "validating": "Validando o arquivo...",
-        "validationError": "Erro de validação"
+        "unknownError": "Erro desconhecido"
       },
       "markdown": {
         "editorLabel": "Markdown",
@@ -15295,9 +15181,6 @@
       "adminPanel": {
         "label": "Ver no painel de administração"
       },
-      "connectedCount": {
-        "label": "{count, plural, one {# modelo conectado} other {# modelos conectados}}"
-      },
       "description": "O {appName} é compatível com modelos auto-hospedados e com provedores populares.",
       "edit": {
         "ariaLabel": "Editar provedores de LLM"
@@ -15692,6 +15575,9 @@
       "invalidOption": "Selecione uma opção válida da lista",
       "searchPlaceholder": "Pesquisar"
     },
+    "confirmationModal": {
+      "cancel": "Cancelar"
+    },
     "settingsHeader": {
       "cancel": "Cancelar"
     },
@@ -15742,14 +15628,17 @@
     },
     "inputColor": {
       "pick": "Escolher uma cor"
+    },
+    "characterCount": {
+      "count": "({count}/{limit} caracteres)",
+      "limitReached": "O limite de {limit} caracteres foi atingido.",
+      "over": "O texto ultrapassa o limite de {limit} caracteres."
     }
   },
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "Alterar senha",
-        "description": "Atualize a senha da sua conta.",
-        "title": "Senha"
+        "changeTooltip": "Alterar senha"
       },
       "passwordModal": {
         "confirmPassword": {
@@ -16117,8 +16006,7 @@
       },
       "title": "Memória",
       "toasts": {
-        "saveFailed": "Falha ao salvar as preferências",
-        "saved": "Preferências salvas"
+        "saveFailed": "Falha ao salvar as preferências"
       },
       "updateMemories": {
         "description": "Permita que o {appName} salve e atualize memórias enquanto você conversa.",
@@ -16180,7 +16068,7 @@
     "usage": {
       "budget": {
         "limit": "Limite de {amount}",
-        "none": "Nenhum orçamento definido",
+        "none": "Nenhum orçamento definido.",
         "remaining": "{amount} restante",
         "resetsOn": "Redefine em {date}",
         "title": "Orçamento"
@@ -16273,6 +16161,47 @@
         "title": "ID do locatário"
       },
       "title": "Organização"
+    },
+    "signInMethods": {
+      "title": "Métodos de login",
+      "description": "As formas que podem fazer login na sua conta.",
+      "loading": "Carregando métodos de login...",
+      "loadFailed": "Não foi possível carregar seus métodos de login.",
+      "empty": "Nenhum método de login foi registrado ainda. Um método aparece aqui depois que você faz login com ele.",
+      "kinds": {
+        "password": "Senha",
+        "emailLink": "Link por e-mail",
+        "jwt": "JWT do workspace",
+        "sso": "SSO"
+      },
+      "row": {
+        "lastUsed": "Último uso em {lastUsed}",
+        "added": "Adicionado em {added}"
+      },
+      "remove": {
+        "ariaLabel": "Remover {name}",
+        "blocked": {
+          "lastWayIn": "Esta é a sua única forma de fazer login. Não pode ser removida.",
+          "workspaceSetting": "Seu workspace ativa isto para todos os usuários. Um administrador controla."
+        },
+        "confirm": {
+          "title": "Remover método de login",
+          "description": "{name} não poderá mais fazer login na sua conta.",
+          "consequence": "Você será desconectado em todos os dispositivos, incluindo este, e seus tokens de acesso pessoal serão revogados.",
+          "ssoNote": "Se você fizer login com {name} novamente, o método será adicionado de novo.",
+          "submit": "Remover",
+          "submitting": "Removendo..."
+        },
+        "toasts": {
+          "failed": "Não foi possível remover o método de login"
+        }
+      },
+      "badges": {
+        "turnedOff": {
+          "title": "Desativado por um administrador",
+          "tooltip": "Um administrador desativou este método. Você não pode fazer login com ele até que um administrador o ative."
+        }
+      }
     }
   },
   "sidebar": {
