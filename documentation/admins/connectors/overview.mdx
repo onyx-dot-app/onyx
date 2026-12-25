@@ -133,7 +133,7 @@ Two cards are above the list:
 - The counts card shows the active Connectors, the documents indexed (a document in two Connectors counts twice), and the paused Connectors.
 - The graph card shows the Connectors that are indexing, the documents processed recently, and a chart of the documents processed in the selected time window. Select bars on the chart to show only the activities in that time range.
 
-The pills above the list count the Connectors in each status. Indexing and syncing Connectors share one pill, and its tooltip shows the two counts. Click a pill to show only its Connectors, and click it again to show all. The **Status** menu still has separate **Indexing** and **Syncing** items. Click the error count on a row to show its errors in the **Activities** panel. Click **View Details** on a row to see its running and latest runs, six at most, with filters for time range, run type and status. **View All Runs** opens the Indexing tab of the Connector's page.
+The pills above the list count the Connectors in each status. Each status has its own pill and its own item in the **Status** menu. Click a pill to show only its Connectors, and click it again to show all. Click the error count on a row to show its errors in the **Activities** panel. Click **View Details** on a row to see its running and latest runs, six at most, with filters for time range, run type and status. **View All Runs** opens the Indexing tab of the Connector's page.
 
 The **Activities** panel next to the list shows the indexing activity of all Connectors. It opens automatically when there are errors. Click the panel button on the counts card to show or hide it. On a narrow screen, the panel is below the list. Click **Activities** at the end of the list to show or hide it.
 
@@ -160,7 +160,7 @@ The status of a Connector can be:
 | Status | Description |
 | --- | --- |
 | **Paused** | The Connector has been paused and will not retrieve new data until un-paused. Users can still access the indexed data. |
-| **Failed** | The Connector has encountered an error during indexing. Any data indexed prior to the error will remain available. Onyx will attempt to index again. If too many errors occur, the Connector will be paused. |
+| **Failed** | The Connector has a problem that needs attention: its credentials are invalid, its connector checks failed and hold indexing, indexing failed repeatedly, the initial index failed, or a permission sync or group sync keeps failing. A sync keeps failing when it fails three times in a row, or fails before it ever completed. Any data indexed before the error stays available. Onyx will attempt to index again. If too many errors occur, the Connector will be paused. |
 | **Deleting** | The Connector and its documents are being removed. |
 
 <Note>
@@ -175,7 +175,7 @@ Google Drive, SharePoint, OneDrive, File Upload, S3 Object Storage, Cloudflare R
 
 Under the status, a scheduled Connector shows its position in the indexing queue, and a deleting Connector shows when the deletion started. Click the error count to see the latest run's errors in the **Activities** panel. The panel opens automatically when there are errors. When the panel is beside the page, use the panel button to show or hide it.
 
-A Connector with permission sync also shows a **Permissions Sync Status** card with the synced documents and, where the source syncs groups, the group memberships. Two tabs follow the status cards:
+A Connector with permission sync also shows a **Permissions Sync Status** card with the synced documents and, where the source syncs groups, the group memberships. This card shows the status of the document permission sync and the group sync together, including their failures. The **Indexing Status** card shows only document indexing, so a failing sync does not change it. Two tabs follow the status cards:
 
 - **Connector Configurations**: the account, index configurations, sharing and schedule.
 - **Indexing**: the **Document Indexing** chart and the **Indexing Runs** list. The chart shows only when the selected time window has indexing. The tab is available after the first run starts.
