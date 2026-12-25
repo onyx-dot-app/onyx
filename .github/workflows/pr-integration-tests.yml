@@ -293,7 +293,7 @@ jobs:
           # keeps the test order, because many modules share a slow module
           # fixture. The solo suites in `splits` have no module fixtures, so
           # they use least_duration, which fills the jobs evenly.
-          pool_jobs=34
+          pool_jobs=28
           code_mode_pool_jobs=6
 
           all_dirs=""
@@ -920,7 +920,7 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.onyx-lite.yml -f docker-compose.dev.yml down -v
 
   multitenant-tests:
-    name: multitenant-tests (${{ matrix.group }}/3)
+    name: multitenant-tests (${{ matrix.group }}/2)
     needs: [changes, build-model-server-image, build-devcontainer-image]
     # The daily run covers only the reindex port suite.
     if: needs.changes.outputs.integration == 'true' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
@@ -936,7 +936,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [1, 2, 3]
+        group: [1, 2]
     env:
       # Tenant provisioning saves an OpenAI provider with this key. The tests
       # chat through the mock LLM server, so no request uses the key.
@@ -1024,14 +1024,15 @@ jobs:
             ${DEVCONTAINER_IMAGE} \
             uv run --no-sync pytest -v --tb=short -rs \
               tests/integration/multitenant_tests \
-              --splits 3 --group ${{ matrix.group }} \
+              --splits 2 --group ${{ matrix.group }} \
               --durations-path=tests/integration/.test_durations
 
       # The same services with the playground on. The data plane reads its
       # settings at startup, so this is a second pytest run. The tests start
-      # a mock control plane at CONTROL_PLANE_API_BASE_URL. One group runs them.
+      # a mock control plane at CONTROL_PLANE_API_BASE_URL. The group with the
+      # shorter multi-tenant part runs them.
       - name: Run Playground Integration Tests
-        if: matrix.group == 1
+        if: matrix.group == 2
         env:
           DEVCONTAINER_IMAGE: ${{ env.RUNS_ON_ECR_CACHE }}@${{ needs.build-devcontainer-image.outputs.digest }}
         run: |
