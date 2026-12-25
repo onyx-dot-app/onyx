@@ -160,6 +160,7 @@ def get_all_usage_reports(db_session: Session) -> list[UsageReportMetadata]:
     return [
         UsageReportMetadata(
             report_name=r.report_name,
+            display_name=r.display_name,
             requestor=(
                 user_emails.get(r.requestor_user_id) if r.requestor_user_id else None
             ),
@@ -204,9 +205,11 @@ def write_usage_report(
     report_name: str,
     user_id: uuid.UUID | UUID_ID | None,
     period: tuple[datetime, datetime] | None,
+    display_name: str | None = None,
 ) -> UsageReport:
     new_report = UsageReport(
         report_name=report_name,
+        display_name=display_name,
         requestor_user_id=user_id,
         period_from=period[0] if period else None,
         period_to=period[1] if period else None,
@@ -214,6 +217,34 @@ def write_usage_report(
     db_session.add(new_report)
     db_session.commit()
     return new_report
+
+
+def _get_usage_report(db_session: Session, report_name: str) -> UsageReport:
+    report = (
+        db_session.query(UsageReport)
+        .filter(UsageReport.report_name == report_name)
+        .first()
+    )
+    if report is None:
+        raise OnyxError(
+            OnyxErrorCode.NOT_FOUND, f"Usage report {report_name} not found"
+        )
+    return report
+
+
+def rename_usage_report(
+    db_session: Session, report_name: str, display_name: str | None
+) -> None:
+    _get_usage_report(db_session, report_name).display_name = display_name
+    db_session.commit()
+
+
+def delete_usage_report(db_session: Session, report_name: str) -> None:
+    """Deletes the report row, then its ZIP. The row points at the file, so
+    it goes first."""
+    db_session.delete(_get_usage_report(db_session, report_name))
+    db_session.commit()
+    get_default_file_store().delete_file(report_name, error_on_missing=False)
 
 
 def register_usage_report_job(db_session: Session, report_id: uuid.UUID) -> None:

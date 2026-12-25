@@ -4,17 +4,20 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Response
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.usage_export import (
     UsageReportMetadata,
+    delete_usage_report,
     get_all_usage_reports,
     get_usage_report_data,
     register_usage_report_job,
+    rename_usage_report,
 )
 from ee.onyx.server.reporting.usage_export_models import (
     USAGE_REPORT_MEDIA_TYPE,
+    USAGE_REPORT_NAME_MAX_LENGTH,
     UsageReportJob,
 )
 from onyx.auth.permissions import require_permission
@@ -63,7 +66,20 @@ def fetch_usage_report_jobs(
     ]
 
 
-class GenerateUsageReportParams(BaseModel):
+class UsageReportName(BaseModel):
+    """The name that an admin gives a report. Blank means no name."""
+
+    display_name: str | None = Field(
+        default=None, max_length=USAGE_REPORT_NAME_MAX_LENGTH
+    )
+
+    @field_validator("display_name")
+    @classmethod
+    def _blank_is_none(cls, value: str | None) -> str | None:
+        return (value.strip() or None) if value else None
+
+
+class GenerateUsageReportParams(UsageReportName):
     period_from: str | None = None
     period_to: str | None = None
     report_id: UUID | None = None
@@ -97,6 +113,7 @@ def generate_report(
                 "period_from": params.period_from,
                 "period_to": params.period_to,
                 "report_id": str(report_id),
+                "display_name": params.display_name,
             },
         )
     except Exception:
@@ -142,6 +159,25 @@ def read_usage_report(
             "Content-Disposition": build_content_disposition("attachment", report_name)
         },
     )
+
+
+@router.patch("/admin/usage-report/{report_name}", status_code=204)
+def rename_report(
+    report_name: str,
+    params: UsageReportName,
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    rename_usage_report(db_session, report_name, params.display_name)
+
+
+@router.delete("/admin/usage-report/{report_name}", status_code=204)
+def delete_report(
+    report_name: str,
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    delete_usage_report(db_session, report_name)
 
 
 @router.get("/admin/usage-report")
