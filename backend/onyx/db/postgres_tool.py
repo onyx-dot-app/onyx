@@ -32,6 +32,7 @@ from sqlalchemy import (
     or_,
     select,
     true,
+    tuple_,
     union,
 )
 from sqlalchemy.dialects import postgresql
@@ -80,6 +81,10 @@ _POSTGRES_TOOL_STATEMENT_TIMEOUT = "10s"
 # A listing's total is extra information; it must not make a cheap first page
 # slow or fail it.
 _OPTIONAL_COUNT_TIMEOUT = "2s"
+# The newest documents that a listing checks one at a time before it falls back
+# to sorting every accessible document. A user who can read about 1% of them
+# fills a default page; the bound limits what the walk costs everyone else.
+_MAX_WALKED_DOCUMENTS = 2_500
 
 
 class PostgresToolQueryTimeoutError(Exception):
@@ -525,6 +530,62 @@ def _document_order_by(
     return column.asc().nulls_last(), Document.id.asc()
 
 
+def _filters_documents(scope: DocumentScope | None, *filters: object) -> bool:
+    """Whether the request limits the documents, not only the pairs that grant
+    access (`document_source_types`)."""
+    return any(value is not None for value in filters) or (
+        scope is not None and bool(_document_scope_clauses(scope))
+    )
+
+
+def _newest_documents(
+    db_session: Session,
+    access_branches: list[ColumnElement[bool]],
+    after: DocumentCursor | None,
+    limit: int,
+) -> list[tuple[Document, DocumentSource, datetime | None]] | None:
+    """The first `limit` accessible documents after `after` in UPDATED_DESC
+    order, or None when the bounded walk does not find that many. The walk
+    reads `ix_document_doc_updated_at_id` and checks the access of one document
+    at a time, so it stops at the last row that it returns."""
+    granted_source = (
+        select(func.min(Connector.source))
+        .select_from(DocumentByConnectorCredentialPair)
+        .join(Connector, Connector.id == DocumentByConnectorCredentialPair.connector_id)
+        .where(
+            DocumentByConnectorCredentialPair.id == Document.id, or_(*access_branches)
+        )
+        .correlate(Document)
+        .scalar_subquery()
+    )
+    # The bound counts every document, so nothing but the start of the walk may
+    # filter here.
+    walk = select(Document, granted_source.label("granted_source"))
+    if after is not None and after.sort_value is not None:
+        # The OR in `_after_document_cursor` cannot start an index scan. This
+        # leaves out the undated documents, which sort after all of these.
+        walk = walk.where(
+            tuple_(Document.doc_updated_at, Document.id)
+            < tuple_(literal(after.sort_value), literal(after.document_id))
+        )
+    elif after is not None:
+        walk = walk.where(_after_document_cursor(after, DocumentOrder.UPDATED_DESC))
+    walked = (
+        walk.order_by(*_document_order_by(DocumentOrder.UPDATED_DESC))
+        .limit(_MAX_WALKED_DOCUMENTS)
+        .subquery()
+    )
+    document = aliased(Document, walked)
+    stmt = (
+        select(document, walked.c.granted_source, document.doc_updated_at)
+        .where(walked.c.granted_source.is_not(None), document.hidden.is_(False))
+        .order_by(document.doc_updated_at.desc().nulls_last(), document.id.desc())
+        .limit(limit)
+    )
+    rows = list(_execute_with_timeout(db_session, stmt).tuples())
+    return rows if len(rows) == limit else None
+
+
 def query_documents_for_tool(
     db_session: Session,
     user_email: str | None,
@@ -549,9 +610,33 @@ def query_documents_for_tool(
     `next_cursor`, which must come from the same order. Keyset paging:
     documents indexed between pages cannot shift the pages. A document whose
     ordered value changes between pages moves in the order, so it can be
-    skipped or repeated. Only the newest-updated order (and its reverse) can
-    read its rows from an index; the other orders sort the matching
+    skipped or repeated. A listing in the newest-updated order with no document
+    filter first tries `_newest_documents`; the others sort the matching
     documents."""
+    branches = _document_access_branches(
+        db_session,
+        user_email,
+        external_group_ids,
+        user_id=user_id,
+        prior_emails=prior_emails,
+        source_type=source_type,
+        scope=scope,
+    )
+    if not branches:
+        return DocumentPage(rows=[], next_cursor=None)
+    page_size = _clamp_limit(limit)
+    if order == DocumentOrder.UPDATED_DESC and not _filters_documents(
+        scope,
+        title_contains,
+        updated_after,
+        updated_before,
+        owned_by,
+        parent_hierarchy_node_id,
+        document_ids,
+    ):
+        newest = _newest_documents(db_session, branches, after, page_size + 1)
+        if newest is not None:
+            return _document_page(newest, page_size)
     column = _order_column(order)
     # One row per document even when cc_pairs of two sources grant access.
     # The ordered value is selected as a column too: the cursor must not read
@@ -573,17 +658,25 @@ def query_documents_for_tool(
         scope=scope,
         ensure_connector_join=True,
         document_ids=document_ids,
+        access=or_(*branches),
     )
     if after is not None:
         stmt = stmt.where(_after_document_cursor(after, order))
-    page_size = _clamp_limit(limit)
-    # One extra row tells whether another page exists.
     stmt = (
         stmt.group_by(Document.id)
         .order_by(*_document_order_by(order))
         .limit(page_size + 1)
     )
-    result = list(_execute_with_timeout(db_session, stmt).tuples().all())
+    return _document_page(
+        list(_execute_with_timeout(db_session, stmt).tuples()), page_size
+    )
+
+
+def _document_page(
+    result: list[tuple[Document, DocumentSource, Any]], page_size: int
+) -> DocumentPage:
+    """The page of a listing that read one row more than `page_size`, which
+    tells whether another page exists."""
     rows = [(doc, source) for doc, source, _ in result[:page_size]]
     if len(result) <= page_size:
         return DocumentPage(rows=rows, next_cursor=None)
@@ -783,16 +876,14 @@ def _distinct_accessible_document_rows(
         source_type=source_type,
         scope=scope,
     )
-    filters_documents = any(
-        value is not None
-        for value in (
-            title_contains,
-            updated_after,
-            updated_before,
-            owned_by,
-            parent_hierarchy_node_id,
-        )
-    ) or (scope is not None and bool(_document_scope_clauses(scope)))
+    filters_documents = _filters_documents(
+        scope,
+        title_contains,
+        updated_after,
+        updated_before,
+        owned_by,
+        parent_hierarchy_node_id,
+    )
     # The scope's knowledge clause counts as a document filter, so its CTE,
     # whose name must be unique in a statement, never reaches two branches.
     if filters_documents and len(branches) > 1:
