@@ -794,7 +794,6 @@
             "label": "Escolha o início do período"
           }
         },
-        "description": "Exporte o uso por usuário como um ZIP de arquivos CSV. Os relatórios são gerados em segundo plano e ficam disponíveis aqui.",
         "empty": {
           "description": "Ainda não há relatórios. Escolha um período e gere o primeiro."
         },
@@ -839,7 +838,6 @@
             "label": "sistema"
           }
         },
-        "title": "Relatórios de uso",
         "toasts": {
           "ready": "Relatório de uso pronto.",
           "startFailed": "Falha ao iniciar a geração do relatório: {message}",
@@ -848,6 +846,9 @@
         "failedRow": {
           "title": "Falha ao gerar o relatório",
           "description": "Solicitado em {time}. Gere um novo relatório para tentar novamente."
+        },
+        "search": {
+          "item": "relatórios"
         }
       },
       "slackChannelChart": {
