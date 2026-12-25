@@ -12,11 +12,16 @@ import sys
 import threading
 import traceback
 from collections.abc import Callable
-from multiprocessing.context import ForkServerContext, SpawnContext
+from multiprocessing.context import (
+    ForkServerContext,
+    ForkServerProcess,
+    SpawnContext,
+)
 from multiprocessing.process import BaseProcess
 from multiprocessing.queues import Queue
 from typing import Any, Literal, Optional
 
+import psutil
 from pydantic import BaseModel, ConfigDict, PrivateAttr
 
 from onyx.configs.constants import POSTGRES_CELERY_WORKER_INDEXING_CHILD_APP_NAME
@@ -30,7 +35,7 @@ from onyx.utils.fleet_telemetry import (
     start_telemetry,
     stop_telemetry,
 )
-from onyx.utils.logger import reopen_log_files, setup_logger
+from onyx.utils.logger import setup_logger
 from onyx.utils.os_reaper import (
     SIGTERM_EXIT_CODE,
     become_child_subreaper,
@@ -48,7 +53,13 @@ logger = setup_logger()
 _START_METHOD: Literal["forkserver", "spawn"] = (
     "forkserver" if sys.platform == "linux" else "spawn"
 )
+_FORK_SERVER_MODULE = "onyx.background.indexing.fork_server"
+# The first reply comes after the import of the job's module, which can take many
+# seconds in a new container.
+_FORK_SERVER_REPLY_SECONDS = 120.0
 _PARENT_CHECK_SECONDS = 1.0
+# From the end of a job to the report of its exit code.
+_EXIT_REPORT_SECONDS = 5.0
 
 
 class SimpleJobException(Exception):
@@ -69,31 +80,53 @@ JobStatusType = (
 )
 
 
-def _exit_when_parent_dies(worker: BaseProcess, parent_pid: int) -> None:
+def _kill_fork_server() -> None:
+    """For a fork server that does not reply. Its death closes the pipes that the
+    worker waits on. Its other jobs end too, and the next job starts a new server."""
+    for child in psutil.Process().children():
+        try:
+            if "multiprocessing.forkserver" in " ".join(child.cmdline()):
+                logger.error("The fork server does not reply. Killing it.")
+                child.kill()
+        except psutil.Error:
+            continue
+
+
+def _has_ended(pid: int) -> bool:
+    try:
+        return psutil.Process(pid).status() == psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
+        return True
+
+
+def _exit_if_orphaned(worker: BaseProcess, fork_server_pid: int | None) -> None:
     # The worker reads the exit code through the fork server. When either one is
     # gone, nothing can cancel this process or apply its memory limit.
-    while worker.is_alive() and os.getppid() == parent_pid:
-        worker.join(timeout=_PARENT_CHECK_SECONDS)
+    if worker.is_alive() and fork_server_pid in (None, os.getppid()):
+        return
     logger.error("The parent of this worker child process is gone. Exiting.")
     reap_children_before_exit()
+    stop_telemetry(flush_timeout=EXIT_FLUSH_SECONDS)
     os._exit(SIGTERM_EXIT_CODE)
+
+
+def _watch_parent(worker: BaseProcess, fork_server_pid: int | None) -> None:
+    while True:
+        worker.join(timeout=_PARENT_CHECK_SECONDS)
+        _exit_if_orphaned(worker, fork_server_pid)
 
 
 def _initializer(
     func: Callable,
     queue: mp.Queue,
     args: list | tuple,
-    kwargs: dict[str, Any] | None = None,
+    fork_server_pid: int | None,
 ) -> Any:
     """Initialize the child process with a fresh SQLAlchemy Engine.
 
     Based on SQLAlchemy's recommendations to handle multiprocessing:
     https://docs.sqlalchemy.org/en/20/core/pooling.html#using-connection-pools-with-multiprocessing-or-os-fork
     """
-    if kwargs is None:
-        kwargs = {}
-
-    reopen_log_files()
     logger.info("Initializing spawned worker child process.")
 
     # adopt orphans (e.g. Chromium helpers) instead of leaking zombies to PID 1,
@@ -103,9 +136,10 @@ def _initializer(
 
     worker = mp.parent_process()
     if worker is not None:
+        _exit_if_orphaned(worker, fork_server_pid)
         threading.Thread(
-            target=_exit_when_parent_dies,
-            args=(worker, os.getppid()),
+            target=_watch_parent,
+            args=(worker, fork_server_pid),
             daemon=True,
             name="parent-watch",
         ).start()
@@ -132,7 +166,7 @@ def _initializer(
     start_relay_writer()
 
     try:
-        return func(*args, **kwargs)
+        return func(*args)
     except SimpleJobException as e:
         logger.exception("SimpleJob raised a SimpleJobException")
         error_msg = traceback.format_exc()
@@ -161,6 +195,7 @@ def _run_in_process(
     queue: mp.Queue,
     args: list | tuple,
     environ: dict[str, str],
+    method: Literal["forkserver", "spawn"],
 ) -> None:
     # A full collection writes to every object that it scans, so it copies the pages
     # that a forked child shares with the fork server.
@@ -170,7 +205,13 @@ def _run_in_process(
     # started.
     os.environ.clear()
     os.environ.update(environ)
-    _initializer(func, queue, args)
+
+    fork_server_pid: int | None = None
+    if method == "forkserver":
+        from onyx.background.indexing.fork_server import FORK_SERVER_PID
+
+        fork_server_pid = FORK_SERVER_PID
+    _initializer(func, queue, args, fork_server_pid)
 
 
 def _start_process(
@@ -180,16 +221,28 @@ def _start_process(
     ctx: ForkServerContext | SpawnContext
     if method == "forkserver":
         ctx = mp.get_context("forkserver")
-        ctx.set_forkserver_preload([func.__module__])
+        ctx.set_forkserver_preload([func.__module__, _FORK_SERVER_MODULE])
     else:
         ctx = mp.get_context("spawn")
     queue = ctx.Queue()
     process = ctx.Process(
         target=_run_in_process,
-        args=(func, queue, args, dict(os.environ)),
+        args=(func, queue, args, dict(os.environ), method),
         daemon=True,
     )
-    process.start()
+    if method == "spawn":
+        process.start()
+        return process, queue
+
+    # start() has no timeout. It raises when the fork server dies, and a dead server
+    # cannot fork this job later.
+    deadline = threading.Timer(_FORK_SERVER_REPLY_SECONDS, _kill_fork_server)
+    deadline.daemon = True
+    deadline.start()
+    try:
+        process.start()
+    finally:
+        deadline.cancel()
     return process, queue
 
 
@@ -205,8 +258,21 @@ class SimpleJob(BaseModel):
 
     def wait(self, timeout: float) -> None:
         """Returns when the process ends, or after `timeout` seconds."""
-        if self.process is not None:
-            self.process.join(timeout=timeout)
+        if self.process is None:
+            return
+        self.process.join(timeout=timeout)
+
+        # The exit code of a forked job comes from the fork server.
+        if (
+            isinstance(self.process, ForkServerProcess)
+            and self.process.is_alive()
+            and self.process.pid is not None
+            and _has_ended(self.process.pid)
+        ):
+            self.process.join(timeout=_EXIT_REPORT_SECONDS)
+            if self.process.is_alive():
+                _kill_fork_server()
+                self.process.join(timeout=_EXIT_REPORT_SECONDS)
 
     def cancel(self) -> bool:
         return self.release()
@@ -237,7 +303,7 @@ class SimpleJob(BaseModel):
             pid,
         )
         self.process.terminate()
-        self.process.join(timeout=sigterm_grace_seconds)
+        self.wait(timeout=sigterm_grace_seconds)
 
         if self.process.is_alive():
             logger.warning(
@@ -247,7 +313,13 @@ class SimpleJob(BaseModel):
                 sigterm_grace_seconds,
             )
             self.process.kill()
-            self.process.join()
+            self.wait(timeout=sigterm_grace_seconds)
+            if self.process.is_alive():
+                logger.error(
+                    "SimpleJob.terminate_and_wait - no exit status after SIGKILL: id=%s pid=%s",
+                    self.id,
+                    pid,
+                )
 
         return True
 

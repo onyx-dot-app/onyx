@@ -504,9 +504,9 @@ def _prepend_filter(logger: logging.Logger, log_filter: logging.Filter) -> None:
     logger.filters.insert(0, log_filter)
 
 
-def reopen_log_files() -> None:
-    """For a forked process. The files it inherits can be rotated away since the
-    parent opened them. A closed file handler opens its file again on the next write."""
+def close_log_files() -> None:
+    """For a process that forks others. Each file handler opens its file again on the
+    next write, so a child does not write to a file that was rotated away."""
     loggers = [logging.getLogger(), *logging.Logger.manager.loggerDict.values()]
     for logger in loggers:
         if isinstance(logger, logging.PlaceHolder):
