@@ -84,6 +84,24 @@ jobs:
             go-${{ runner.os }}-${{ matrix.modules }}-${{ hashFiles('**/go.sum') }}-
             go-${{ runner.os }}-${{ matrix.modules }}-
 
+      # Without TF_ACC_TERRAFORM_PATH, terraform-plugin-testing downloads the
+      # latest CLI from HashiCorp, and one bad response fails the module.
+      # Keep the version equal to the one in pr-terraform-provider-tests.yml.
+      - name: Setup Terraform
+        if: ${{ matrix.modules == './terraform-provider-onyx' }}
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # ratchet:hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: "1.16.6"
+          terraform_wrapper: false
+
+      - name: Point the provider tests at the installed Terraform CLI
+        if: ${{ matrix.modules == './terraform-provider-onyx' }}
+        run: |
+          set -euo pipefail
+          tf_path="$(command -v terraform)"
+          "${tf_path}" version
+          echo "TF_ACC_TERRAFORM_PATH=${tf_path}" >> "$GITHUB_ENV"
+
       - run: go mod tidy
         working-directory: ${{ matrix.modules }}
       - run: git diff --exit-code go.mod go.sum

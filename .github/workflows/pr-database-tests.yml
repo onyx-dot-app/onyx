@@ -84,7 +84,7 @@ jobs:
       - name: Start Docker containers
         working-directory: ./deployment/docker_compose
         run: |
-          docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d \
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --wait \
             relational_db
 
       - name: Run pytest-alembic tests

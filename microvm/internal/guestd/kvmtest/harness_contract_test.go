@@ -157,8 +157,11 @@ cd /etc && pwd`}, SessionId: "s1"})
 			!strings.Contains(r.stdout, "sleep-rc 130") {
 			t.Fatalf("handled SIGINT: %q %v", r.stdout, r.res)
 		}
+		// Python loses a SIGINT that arrives just before time.sleep enters the
+		// kernel until the sleep ends, so sleep in short steps. Print inside
+		// the try: the SIGINT can arrive as soon as the test reads "ready".
 		st, _ = c.Start(kctx, &pb.StartRequest{Command: &pb.Command{Argv: []string{"python3", "-u", "-c",
-			"import time\nprint('ready')\ntry:\n    time.sleep(300)\nexcept KeyboardInterrupt:\n    print('kbi')\n"}}})
+			"import time\ntry:\n    print('ready')\n    while True:\n        time.sleep(0.1)\nexcept KeyboardInterrupt:\n    print('kbi')\n"}}})
 		id = st.GetStarted().GetExecutionId()
 		waitStdout(ctx, t, c, key, id, "ready")
 		if _, err := c.Cancel(kctx, &pb.CancelRequest{ExecutionId: id, Signal: pb.CancelSignal_CANCEL_SIGNAL_SIGINT}); err != nil {

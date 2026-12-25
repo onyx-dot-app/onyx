@@ -600,12 +600,10 @@ func TestLock_timesOutWithOwner(t *testing.T) {
 
 func TestUp_keepsServiceOnFixedPortItHolds(t *testing.T) {
 	s := newTestStack(t, t.TempDir())
-	reservation, err := net.Listen("tcp", ":0")
+	// A port from ":0" is ephemeral: once released, any outgoing connection on
+	// the machine can take it before the test binds it again.
+	fixed, err := choosePort(PortRequest{Name: "bot", Preferred: testBasePort + 400}, 0, func(int) bool { return false }, nil)
 	if err != nil {
-		t.Fatal(err)
-	}
-	fixed := reservation.Addr().(*net.TCPAddr).Port
-	if err := reservation.Close(); err != nil {
 		t.Fatal(err)
 	}
 	p := &fakeProvider{services: []string{"web", "bot"}, fixedPorts: map[string]int{"bot": fixed}}
