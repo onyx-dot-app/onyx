@@ -2,6 +2,7 @@ import type {
   IndexAttemptProgress,
   SourceSummary,
   StandardAnswerCategory,
+  UserGroupSummary as UserGroupSummaryResponse,
 } from "@onyx-ai/shared/api";
 import { Agent } from "@/lib/agents/types";
 import type { ReasoningEffortOverride } from "@/lib/languageModels/types";
@@ -519,7 +520,6 @@ export type UserGroupMember = Pick<
 export interface UserGroup {
   id: number;
   name: string;
-  // Empty when the list was fetched without members; use member_count.
   users: UserGroupMember[];
   member_count: number;
   active_member_count: number;
@@ -536,6 +536,12 @@ export interface UserGroup {
   // Server-stamped affordance map; fail-closed (absent = denied).
   permissions?: PermissionsOf<"UserGroup">;
 }
+
+/** A group in a list: counts, not the members and resources themselves. */
+export type UserGroupSummary = Omit<UserGroupSummaryResponse, "permissions"> & {
+  // Server-stamped affordance map; fail-closed (absent = denied).
+  permissions?: PermissionsOf<"UserGroup">;
+};
 
 // Mirrors `IncognitoAvailability` in backend/onyx/server/security/models.py.
 export type IncognitoAvailability = "off" | "everyone" | "groups";

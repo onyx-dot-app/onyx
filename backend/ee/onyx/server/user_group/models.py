@@ -47,6 +47,12 @@ class UserGroupMemberCounts(NamedTuple):
     active: int
 
 
+class UserGroupResourceCounts(NamedTuple):
+    cc_pairs: int
+    document_sets: int
+    agents: int
+
+
 class UserGroup(BaseModel):
     id: int
     name: str
@@ -150,6 +156,22 @@ class UserGroup(BaseModel):
             is_default=user_group_model.is_default,
             incognito_enabled=user_group_model.incognito_enabled,
         )
+
+
+class UserGroupSummary(BaseModel):
+    """A group in a list: counts, not the members and resources themselves."""
+
+    id: int
+    name: str
+    member_count: int
+    active_member_count: int
+    cc_pair_count: int
+    document_set_count: int
+    agent_count: int
+    is_up_to_date: bool
+    is_default: bool
+    # The same map as UserGroup.permissions.
+    permissions: dict[str, bool]
 
 
 class MinimalUserGroupSnapshot(BaseModel):

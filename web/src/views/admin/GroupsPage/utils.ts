@@ -1,18 +1,20 @@
 import type { useTranslations } from "next-intl";
-import type { UserGroup } from "@/lib/types";
+import type { UserGroupSummary } from "@/lib/types";
 
 export type GroupsTranslate = ReturnType<
   typeof useTranslations<"admin.groups">
 >;
 
+type NamedGroup = Pick<UserGroupSummary, "name" | "is_default">;
+
 /** Whether this group is a system default group (Admin, Basic). */
-export function isBuiltInGroup(group: UserGroup): boolean {
+export function isBuiltInGroup(group: NamedGroup): boolean {
   return group.is_default;
 }
 
 const BUILT_IN_GROUP_KEYS = { Admin: "admin", Basic: "basic" } as const;
 
-function builtInGroupKey(group: UserGroup) {
+function builtInGroupKey(group: NamedGroup) {
   if (
     !isBuiltInGroup(group) ||
     !Object.prototype.hasOwnProperty.call(BUILT_IN_GROUP_KEYS, group.name)
@@ -24,7 +26,10 @@ function builtInGroupKey(group: UserGroup) {
 }
 
 /** The group name as shown to the user. Built-in names are translated. */
-export function displayGroupName(group: UserGroup, t: GroupsTranslate): string {
+export function displayGroupName(
+  group: NamedGroup,
+  t: GroupsTranslate
+): string {
   const key = builtInGroupKey(group);
   return key ? t(`builtIn.${key}.name`) : group.name;
 }
@@ -37,7 +42,7 @@ export function displayGroupName(group: UserGroup, t: GroupsTranslate): string {
  * or fall back to "No private connectors / document sets / agents".
  */
 export function buildGroupDescription(
-  group: UserGroup,
+  group: UserGroupSummary,
   t: GroupsTranslate
 ): string {
   if (isBuiltInGroup(group)) {
@@ -46,22 +51,20 @@ export function buildGroupDescription(
   }
 
   const parts: string[] = [];
-  if (group.cc_pairs.length > 0) {
+  if (group.cc_pair_count > 0) {
     parts.push(
-      t("card.resourceCounts.connectors", { count: group.cc_pairs.length })
+      t("card.resourceCounts.connectors", { count: group.cc_pair_count })
     );
   }
-  if (group.document_sets.length > 0) {
+  if (group.document_set_count > 0) {
     parts.push(
       t("card.resourceCounts.documentSets", {
-        count: group.document_sets.length,
+        count: group.document_set_count,
       })
     );
   }
-  if (group.personas.length > 0) {
-    parts.push(
-      t("card.resourceCounts.agents", { count: group.personas.length })
-    );
+  if (group.agent_count > 0) {
+    parts.push(t("card.resourceCounts.agents", { count: group.agent_count }));
   }
 
   if (parts.length === 0) return t("card.resourceCounts.noPrivateResources");

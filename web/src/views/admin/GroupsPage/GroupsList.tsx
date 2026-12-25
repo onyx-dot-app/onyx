@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
-import type { UserGroup } from "@/lib/types";
+import type { UserGroupSummary } from "@/lib/types";
 import { Divider } from "@opal/components";
 import GroupCard from "./GroupCard";
 import { isBuiltInGroup } from "./utils";
@@ -10,7 +10,7 @@ import { IllustrationContent, Section } from "@opal/layouts";
 import SvgNoResult from "@opal/illustrations/no-result";
 
 interface GroupsListProps {
-  groups: UserGroup[];
+  groups: UserGroupSummary[];
   searchQuery: string;
 }
 

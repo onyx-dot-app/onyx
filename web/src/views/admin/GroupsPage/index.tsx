@@ -9,9 +9,9 @@ import { SvgUsers } from "@opal/icons";
 import { Button } from "@opal/components";
 import { SettingsLayouts } from "@opal/layouts";
 import { errorHandlingFetcher } from "@/lib/fetcher";
-import type { UserGroup } from "@/lib/types";
+import type { UserGroupSummary } from "@/lib/types";
 import { Permission } from "@/lib/types";
-import { userGroupListUrl } from "@/hooks/useGroups";
+import { userGroupSummariesUrl } from "@/hooks/useGroups";
 import { useUser } from "@/providers/UserProvider";
 import { hasPermission } from "@/lib/permissions/utils";
 import { can } from "@/lib/permissions/resource-actions";
@@ -35,8 +35,8 @@ function GroupsPage() {
     data: groups,
     error,
     isLoading,
-  } = useSWR<UserGroup[]>(
-    userGroupListUrl({ includeDefault: true, includeMembers: false }),
+  } = useSWR<UserGroupSummary[]>(
+    userGroupSummariesUrl(true),
     errorHandlingFetcher
   );
 

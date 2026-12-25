@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -18,6 +20,7 @@ from ee.onyx.db.user_group import (
     fetch_user_group_for_snapshot,
     fetch_user_group_member_counts,
     fetch_user_group_member_ids,
+    fetch_user_group_resource_counts,
     fetch_user_groups,
     fetch_user_groups_for_user,
     insert_user_group,
@@ -45,6 +48,7 @@ from ee.onyx.server.user_group.models import (
     UserGroupIncognitoUpdate,
     UserGroupMemberCounts,
     UserGroupRename,
+    UserGroupSummary,
     UserGroupUpdate,
 )
 from onyx.auth.permission_projection import user_group_permissions
@@ -77,6 +81,7 @@ from onyx.db.document_set import (
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import ConnectorManageRole, Permission, PermissionAuthority
 from onyx.db.models import User
+from onyx.db.models import UserGroup as UserGroupModel
 from onyx.db.persona import fetch_persona_by_id_for_user, get_personas_by_ids
 from onyx.db.user_group import (
     assert_group_config_is_editable,
@@ -106,6 +111,37 @@ _ACCESS_LEVEL_TO_GIVE_ROLE: dict[ConnectorManageRole, CCPairAccessLevel] = {
 }
 
 
+def _permissions_by_group(
+    user: User, db_session: Session, user_groups: Sequence[UserGroupModel]
+) -> dict[int, dict[str, bool]]:
+    # Only a scoped manager's set is consulted — a global holder short-circuits
+    # in manages_group — but fall back to an empty set, never None, or
+    # manages_group re-queries once per group.
+    managed_group_ids = (
+        get_scoped_groups(user, db_session, Permission.MANAGE_USER_GROUPS)
+        if has_permission(user, Permission.MANAGE_USER_GROUPS)
+        is PermissionAuthority.SCOPED
+        else set[int]()
+    )
+    is_user_groups_admin = has_global_permission(user, Permission.MANAGE_USER_GROUPS)
+    is_full_admin = has_global_permission(user, Permission.FULL_ADMIN_PANEL_ACCESS)
+    return {
+        user_group.id: user_group_permissions(
+            can_manage=manages_group(
+                user,
+                db_session,
+                group_id=user_group.id,
+                managed_group_ids=managed_group_ids,
+            ),
+            is_user_groups_admin=is_user_groups_admin,
+            is_full_admin=is_full_admin,
+            is_default=user_group.is_default,
+            permission_toggles_allowed=group_permission_toggles_allowed(user_group),
+        )
+        for user_group in user_groups
+    }
+
+
 @router.get("/admin/user-group")
 def list_user_groups(
     include_default: bool = False,
@@ -117,17 +153,7 @@ def list_user_groups(
     db_session: Session = Depends(get_session),
 ) -> list[UserGroup]:
     # GATE 2 (read): the group list has no membership filter, so a scoped manager must be
-    # restricted here or they'd see the whole org. Only their set is consulted — a global
-    # holder short-circuits in manages_group — but fall back to an empty set, never None,
-    # or manages_group re-queries once per group.
-    managed_group_ids = (
-        get_scoped_groups(user, db_session, Permission.MANAGE_USER_GROUPS)
-        if has_permission(user, Permission.MANAGE_USER_GROUPS)
-        is PermissionAuthority.SCOPED
-        else set[int]()
-    )
-    is_user_groups_admin = has_global_permission(user, Permission.MANAGE_USER_GROUPS)
-    is_full_admin = has_global_permission(user, Permission.FULL_ADMIN_PANEL_ACCESS)
+    # restricted here or they'd see the whole org.
     user_groups = fetch_user_groups(
         db_session,
         only_up_to_date=False,
@@ -144,6 +170,7 @@ def list_user_groups(
         )
     )
     mask_credential_prefix = get_security_settings().mask_credential_prefix
+    permissions = _permissions_by_group(user, db_session, user_groups)
     return [
         UserGroup.from_model(
             user_group,
@@ -155,18 +182,46 @@ def list_user_groups(
                     user_group.id, UserGroupMemberCounts(total=0, active=0)
                 )
             ),
-            permissions=user_group_permissions(
-                can_manage=manages_group(
-                    user,
-                    db_session,
-                    group_id=user_group.id,
-                    managed_group_ids=managed_group_ids,
-                ),
-                is_user_groups_admin=is_user_groups_admin,
-                is_full_admin=is_full_admin,
-                is_default=user_group.is_default,
-                permission_toggles_allowed=group_permission_toggles_allowed(user_group),
-            ),
+            permissions=permissions[user_group.id],
+        )
+        for user_group in user_groups
+    ]
+
+
+@router.get("/admin/user-group/summary")
+def list_user_group_summaries(
+    include_default: bool = False,
+    user: User = Depends(
+        require_permission(Permission.READ_USER_GROUPS, allow_scope=True)
+    ),
+    db_session: Session = Depends(get_session),
+) -> list[UserGroupSummary]:
+    """The groups of the full list, with counts in place of the members,
+    connectors, document sets and agents, which are large in big orgs."""
+    # GATE 2 (read): mirrors list_user_groups.
+    user_groups = fetch_user_groups(
+        db_session,
+        only_up_to_date=False,
+        include_default=include_default,
+        restrict_to_group_ids=get_visible_user_group_ids(user, db_session),
+    )
+    group_ids = [user_group.id for user_group in user_groups]
+    member_counts = fetch_user_group_member_counts(db_session, group_ids)
+    resource_counts = fetch_user_group_resource_counts(db_session, group_ids)
+    permissions = _permissions_by_group(user, db_session, user_groups)
+    no_members = UserGroupMemberCounts(total=0, active=0)
+    return [
+        UserGroupSummary(
+            id=user_group.id,
+            name=user_group.name,
+            member_count=member_counts.get(user_group.id, no_members).total,
+            active_member_count=member_counts.get(user_group.id, no_members).active,
+            cc_pair_count=resource_counts[user_group.id].cc_pairs,
+            document_set_count=resource_counts[user_group.id].document_sets,
+            agent_count=resource_counts[user_group.id].agents,
+            is_up_to_date=user_group.is_up_to_date,
+            is_default=user_group.is_default,
+            permissions=permissions[user_group.id],
         )
         for user_group in user_groups
     ]

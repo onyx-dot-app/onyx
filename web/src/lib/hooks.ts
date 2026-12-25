@@ -4,7 +4,7 @@ import type { DefaultModel } from "@onyx-ai/shared/api";
 import {
   DocumentBoostStatus,
   Tag,
-  UserGroup,
+  UserGroupSummary,
   ConnectorStatus,
   ConnectorIndexingStatusLiteResponse,
   IndexingStatusRequest,
@@ -47,7 +47,7 @@ import {
   useLanguageModelsForAgent,
 } from "@/lib/languageModels/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { userGroupListUrl } from "@/hooks/useGroups";
+import { userGroupSummariesUrl } from "@/hooks/useGroups";
 
 const buildReactedDocsUrl = (ascending: boolean, limit: number) => {
   return `/api/manage/admin/doc-boosts?ascending=${ascending}&limit=${limit}`;
@@ -778,13 +778,15 @@ export function useLlmManager(
 }
 
 /**
- * Groups without member lists; read `member_count`. `enabled: false` skips the
- * request, e.g. below the plan groups need.
+ * Groups with counts, not the members and resources. `enabled: false` skips the
+ * request, e.g. below the plan groups need. `includeDefault` adds the seeded
+ * Admin and Basic groups.
  */
 export const useUserGroups = (
-  enabled: boolean = true
+  enabled: boolean = true,
+  { includeDefault = false }: { includeDefault?: boolean } = {}
 ): {
-  data: UserGroup[] | undefined;
+  data: UserGroupSummary[] | undefined;
   isLoading: boolean;
   error: string;
   refreshUserGroups: () => void;
@@ -794,12 +796,10 @@ export const useUserGroups = (
   const isPaidEnterpriseFeaturesEnabled =
     enabled && !isLoading && settings.enterprise !== null;
 
-  const url = userGroupListUrl({
-    includeDefault: false,
-    includeMembers: false,
-  });
-  const swrResponse = useSWR<UserGroup[]>(
-    isPaidEnterpriseFeaturesEnabled ? url : null,
+  const swrResponse = useSWR<UserGroupSummary[]>(
+    isPaidEnterpriseFeaturesEnabled
+      ? userGroupSummariesUrl(includeDefault)
+      : null,
     errorHandlingFetcher
   );
 

@@ -10005,6 +10005,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/manage/admin/user-group/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List User Group Summaries
+         * @description The groups of the full list, with counts in place of the members,
+         *     connectors, document sets and agents, which are large in big orgs.
+         */
+        get: operations["list_user_group_summaries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/manage/admin/user-group/{user_group_id}": {
         parameters: {
             query?: never;
@@ -27694,6 +27715,34 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * UserGroupSummary
+         * @description A group in a list: counts, not the members and resources themselves.
+         */
+        UserGroupSummary: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Member Count */
+            member_count: number;
+            /** Active Member Count */
+            active_member_count: number;
+            /** Cc Pair Count */
+            cc_pair_count: number;
+            /** Document Set Count */
+            document_set_count: number;
+            /** Agent Count */
+            agent_count: number;
+            /** Is Up To Date */
+            is_up_to_date: boolean;
+            /** Is Default */
+            is_default: boolean;
+            /** Permissions */
+            permissions: {
+                [key: string]: boolean;
+            };
+        };
         /** UserGroupUpdate */
         UserGroupUpdate: {
             /** User Ids */
@@ -30151,6 +30200,7 @@ export type UserGroupIncognitoUpdate = components['schemas']['UserGroupIncognito
 export type UserGroupInfo = components['schemas']['UserGroupInfo'];
 export type UserGroupMember = components['schemas']['UserGroupMember'];
 export type UserGroupRename = components['schemas']['UserGroupRename'];
+export type UserGroupSummary = components['schemas']['UserGroupSummary'];
 export type UserGroupUpdate = components['schemas']['UserGroupUpdate'];
 export type UserInfo = components['schemas']['UserInfo'];
 export type UserMessagePacket = components['schemas']['UserMessagePacket'];
@@ -48537,6 +48587,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserGroup"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_user_group_summaries: {
+        parameters: {
+            query?: {
+                include_default?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserGroupSummary"][];
                 };
             };
             /** @description Validation Error */

@@ -21,6 +21,7 @@ from ee.onyx.db.cc_pair_data_access import (
 from ee.onyx.server.user_group.models import (
     UserGroupCreate,
     UserGroupMemberCounts,
+    UserGroupResourceCounts,
     UserGroupUpdate,
 )
 from onyx.auth.permissions import (
@@ -364,6 +365,47 @@ def fetch_user_group_member_counts(
     return {
         group_id: UserGroupMemberCounts(total=total, active=active)
         for group_id, total, active in db_session.execute(stmt).tuples()
+    }
+
+
+def fetch_user_group_resource_counts(
+    db_session: Session, user_group_ids: Collection[int]
+) -> dict[int, UserGroupResourceCounts]:
+    """How many current connectors, document sets and live agents each group
+    has, without loading them."""
+    if not user_group_ids:
+        return {}
+    cc_pair_group_id = UserGroup__ConnectorCredentialPair.user_group_id
+    document_set_group_id = DocumentSet__UserGroup.user_group_id
+    agent_group_id = Persona__UserGroup.user_group_id
+    cc_pairs, document_sets, agents = (
+        dict(db_session.execute(stmt).tuples().all())
+        for stmt in (
+            select(cc_pair_group_id, func.count())
+            .where(
+                cc_pair_group_id.in_(user_group_ids),
+                UserGroup__ConnectorCredentialPair.is_current.is_(True),
+            )
+            .group_by(cc_pair_group_id),
+            select(document_set_group_id, func.count())
+            .where(document_set_group_id.in_(user_group_ids))
+            .group_by(document_set_group_id),
+            select(agent_group_id, func.count())
+            .join(Persona, Persona.id == Persona__UserGroup.persona_id)
+            .where(
+                agent_group_id.in_(user_group_ids),
+                Persona.deleted.is_(False),
+            )
+            .group_by(agent_group_id),
+        )
+    )
+    return {
+        group_id: UserGroupResourceCounts(
+            cc_pairs=cc_pairs.get(group_id, 0),
+            document_sets=document_sets.get(group_id, 0),
+            agents=agents.get(group_id, 0),
+        )
+        for group_id in user_group_ids
     }
 
 
