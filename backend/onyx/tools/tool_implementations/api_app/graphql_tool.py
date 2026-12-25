@@ -2,11 +2,13 @@
 document for that one field, so a call cannot reach a second root field."""
 
 import json
+import threading
 from collections.abc import Mapping
 from typing import cast
 from urllib.parse import urlsplit
 from uuid import UUID
 
+from cachetools import LRUCache, cached
 from graphql import (
     GraphQLArgument,
     GraphQLEnumType,
@@ -58,12 +60,27 @@ _SCALARS: dict[str, dict[str, JsonValue]] = {
 
 
 def parse_graphql_schema(sdl: str) -> GraphQLSchema:
-    """Raises ``ValueError`` for text that is not a valid schema, such as one
-    with no query root type."""
+    """Callers share the schema and must not change it. Raises ``ValueError``
+    for text that is not a valid schema, such as one with no query root type."""
+    schema, _ = _parsed_schema(sdl)
+    return schema
+
+
+# A parsed schema takes about 50 times the memory of its text, so the full
+# cache takes about 100 MB. A larger schema is not cached.
+_MAX_CACHED_SDL_CHARS = 2 * 1024 * 1024
+
+
+@cached(
+    LRUCache(maxsize=_MAX_CACHED_SDL_CHARS, getsizeof=lambda entry: entry[1]),
+    condition=threading.Condition(),
+)
+def _parsed_schema(sdl: str) -> tuple[GraphQLSchema, int]:
+    """The schema and its size in the cache."""
     try:
         schema = build_schema(sdl)
         assert_valid_schema(schema)
-        return schema
+        return schema, len(sdl)
     except (GraphQLError, TypeError) as e:
         raise ValueError(f"The GraphQL schema is not valid: {e}") from e
 
