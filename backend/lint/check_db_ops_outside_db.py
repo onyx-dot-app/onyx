@@ -86,6 +86,9 @@ _SESSION_FACTORY_MODULE = re.compile(r"^(ee\.)?onyx\.db\.engine(\.|$)")
 # Other imports from the engine package do not return a session.
 _SESSION_FACTORY_NAME = re.compile(r"session|engine", re.IGNORECASE)
 _SESSION_NAME = "db_session"
+# An operation needs a SQLAlchemy name, a session factory module or a
+# `db_session`, so a file without these has none.
+_SOURCE_TOKENS = ("sqlalchemy", _SESSION_NAME, "db.engine")
 
 
 def _terminal_name(node: ast.expr | None) -> str | None:
@@ -280,9 +283,12 @@ def _comments(source: str) -> dict[int, str]:
 
 def find_db_operations(source: str) -> tuple[list[int], list[int]]:
     """One-based lines of database operations, and of allow markers with no reason."""
+    if not any(token in source for token in _SOURCE_TOKENS):
+        return [], []
     tree = ast.parse(source)
     lines = source.splitlines()
-    comments = _comments(source)
+    # The tokenizer is slow, so run it only for a file with a marker.
+    comments = _comments(source) if ALLOW_MARKER in source else {}
     imports = _Imports(tree)
     sessions = _session_names(tree, imports)
     found: set[int] = set()

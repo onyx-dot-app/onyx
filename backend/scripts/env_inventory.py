@@ -73,6 +73,10 @@ ENV_HELPER_FUNCS = {
     "_int_env_or_default": "int",
 }
 
+# Every read names one of these, also under an import alias, so a file without
+# them needs no parse.
+_ENV_READ_NAME = re.compile("|".join(["environ", "getenv", *ENV_HELPER_FUNCS]))
+
 ENV_TEMPLATES = [
     REPO_ROOT / "deployment" / "docker_compose" / "env.template",
     REPO_ROOT / "deployment" / "docker_compose" / "env.prod.template",
@@ -390,8 +394,11 @@ def collect_reads() -> list[EnvRead]:
         for path in iter_python_files(root):
             rel = str(path.relative_to(REPO_ROOT))
             is_ee = "/ee/" in f"/{rel}" or rel.startswith("backend/ee/")
+            source = path.read_text(encoding="utf-8")
+            if not _ENV_READ_NAME.search(source):
+                continue
             try:
-                tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+                tree = ast.parse(source, filename=str(path))
             except SyntaxError:
                 continue
             environ_aliases, getenv_aliases = _scan_os_imports(tree)
