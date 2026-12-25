@@ -712,11 +712,12 @@ class ScimDAL(DAL):
         if not group_ids:
             return members
 
-        in_groups = User__UserGroup.user_group_id.in_(group_ids)
         # The whole row, not two columns: an index-only scan would change the
         # member order that identity providers get.
         rels = self._session.execute(
-            select(User__UserGroup.__table__).where(in_groups)
+            select(User__UserGroup.__table__).where(
+                User__UserGroup.user_group_id.in_(group_ids)
+            )
         ).all()
         if not rels:
             return members
@@ -725,7 +726,7 @@ class ScimDAL(DAL):
             self._session.execute(
                 select(User.id, User.email).where(  # ty: ignore[no-matching-overload]
                     User.id.in_(  # ty: ignore[unresolved-attribute]
-                        select(User__UserGroup.user_id).where(in_groups)
+                        {rel.user_id for rel in rels}
                     )
                 )
             )

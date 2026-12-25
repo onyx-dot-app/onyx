@@ -52,8 +52,8 @@ def members(db_session: Session) -> Generator[list[User], None, None]:
 def groups(
     db_session: Session, members: list[User]
 ) -> Generator[list[UserGroup], None, None]:
-    """Groups with a shared name prefix. Each has every member, but the last has
-    none."""
+    """Groups with a shared name prefix. Group i has the members from i on, so
+    no two groups have the same ones and the last has none."""
     prefix = f"scim-reads-{uuid4().hex[:12]}"
     created = [
         UserGroup(name=f"{prefix}-{i}", is_up_to_date=True) for i in range(_GROUP_COUNT)
@@ -63,8 +63,8 @@ def groups(
     group_ids = [group.id for group in created]
     db_session.add_all(
         User__UserGroup(user_group_id=group_id, user_id=member.id)
-        for group_id in group_ids[:-1]
-        for member in members
+        for i, group_id in enumerate(group_ids)
+        for member in members[i:]
     )
     db_session.commit()
     yield created
@@ -105,9 +105,9 @@ def test_group_list_returns_the_members_of_each_group(
     resources = _list(db_session, token, groups, count=100)
 
     assert [r["id"] for r in resources] == [str(g.id) for g in groups]
-    expected = {(str(m.id), m.email) for m in members}
-    for resource in resources[:-1]:
-        assert {(m["value"], m["display"]) for m in resource["members"]} == expected
+    for i, resource in enumerate(resources):
+        listed = {(m["value"], m["display"]) for m in resource["members"]}
+        assert listed == {(str(m.id), m.email) for m in members[i:]}
     assert resources[-1]["members"] == []
 
 
