@@ -748,18 +748,25 @@ def reload_oauth_account(
 
 
 def fetch_user_by_id(
-    db_session: Session, user_id: UUID, for_update: bool = False
+    db_session: Session,
+    user_id: UUID,
+    for_update: bool = False,
+    key_share: bool = False,
 ) -> User | None:
     """``for_update`` adds ``SELECT ... FOR UPDATE``, serializing concurrent
     transactions that use the user row as a reservation boundary (e.g. Craft
-    sandbox/session reservation). Hold only for a short transaction."""
+    sandbox/session reservation). Hold only for a short transaction.
+    ``key_share`` weakens it to ``FOR NO KEY UPDATE``, which lets others insert
+    rows that reference the user."""
     query = db_session.query(User).filter(
         User.id == user_id  # ty: ignore[invalid-argument-type]
     )
     if for_update:
         # oauth_accounts is lazy="joined"; Postgres forbids FOR UPDATE on the
         # nullable side of an outer join, so defer it when locking.
-        query = query.options(lazyload(User.oauth_accounts)).with_for_update()
+        query = query.options(lazyload(User.oauth_accounts)).with_for_update(
+            key_share=key_share
+        )
     return query.first()
 
 

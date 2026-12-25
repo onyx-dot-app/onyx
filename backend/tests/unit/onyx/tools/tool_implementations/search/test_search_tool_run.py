@@ -4,7 +4,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from threading import Barrier
 from typing import Any, cast
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 from opensearchpy import AuthorizationException, RequestError, TransportError
@@ -986,7 +986,9 @@ def test_sdk_searches_preserve_context_and_call_identity(merge_calls: bool) -> N
                 cc_pair_access=None,
             ),
         ),
-        patch(f"{MODULE}.get_current_search_settings", return_value=MagicMock()),
+        # Not a MagicMock: its first bool() is not thread-safe, and the two
+        # searches check the settings at the same time.
+        patch(f"{MODULE}.get_current_search_settings", return_value=Mock()),
         patch(f"{MODULE}.EmbeddingModel"),
         patch(f"{MODULE}.get_federated_retrieval_functions", return_value=[]),
         patch(
