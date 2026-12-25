@@ -276,6 +276,7 @@ def create_new_usage_report(
     period: tuple[datetime, datetime] | None,
     report_id: str | None = None,
     task_id: str | None = None,
+    display_name: str | None = None,
 ) -> UsageReportMetadata:
     report_id = report_id or str(uuid.uuid4())
     file_store = get_default_file_store()
@@ -394,7 +395,9 @@ def create_new_usage_report(
                 )
 
     # add report after zip file is written
-    new_report = write_usage_report(db_session, report_name, user_id, period)
+    new_report = write_usage_report(
+        db_session, report_name, user_id, period, display_name
+    )
 
     requestor_user = (
         fetch_user_by_id(db_session, new_report.requestor_user_id)
@@ -405,6 +408,7 @@ def create_new_usage_report(
 
     return UsageReportMetadata(
         report_name=new_report.report_name,
+        display_name=new_report.display_name,
         requestor=requestor_email,
         time_created=new_report.time_created,
         period_from=new_report.period_from,
