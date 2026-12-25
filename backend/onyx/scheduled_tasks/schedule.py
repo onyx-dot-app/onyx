@@ -499,6 +499,18 @@ def _on_clock(recurrence: Recurrence, timezone: str) -> tuple[Recurrence, ZoneIn
     )
 
 
+def _local_fire_floor(after: datetime, zone: ZoneInfo) -> datetime:
+    """The earliest local time that could map to an instant after `after`."""
+    # A local time that the clock skips maps on the offset before the change,
+    # so a fire soon after a change can have a local time before local_after.
+    local_after = after.astimezone(zone).replace(tzinfo=None)
+    return min(
+        local_after,
+        (after - timedelta(days=1)).astimezone(zone).replace(tzinfo=None)
+        + timedelta(days=1),
+    )
+
+
 def next_fires(
     rrule_text: str, timezone: str, after: datetime, n: int
 ) -> list[datetime]:
@@ -511,13 +523,7 @@ def next_fires(
     parsed = parse_rrule(rrule_text)
     zone = _on_clock(parsed, timezone)[1]
     local_after = after.astimezone(zone).replace(tzinfo=None)
-    # A local time that the clock skips maps on the offset before the change,
-    # so a fire soon after a change can have a local time before local_after.
-    local_floor = min(
-        local_after,
-        (after - timedelta(days=1)).astimezone(zone).replace(tzinfo=None)
-        + timedelta(days=1),
-    )
+    local_floor = _local_fire_floor(after, zone)
     return list(
         islice(
             (
@@ -1103,8 +1109,11 @@ def cron_schedule_rrule(
     an end on a schedule that is not recurring.
     """
     local_now = _local_now(timezone, now)
+    # Start early enough to include a skipped local time whose fire is still
+    # in the future. next_fires filters out any instants at or before now.
+    dtstart = _local_fire_floor(datetime_to_utc(now), ZoneInfo(timezone))
     try:
-        rule = cron_to_rrule(cron, local_now)
+        rule = cron_to_rrule(cron, dtstart)
     except (ValueError, KeyError) as e:
         raise ValueError(f"Cron expression {cron!r} is not valid: {e}") from e
     if (until is not None or count is not None) and not recurring:
