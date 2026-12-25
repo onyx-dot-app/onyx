@@ -16371,7 +16371,7 @@
       "agents": {
         "title": "Agents",
         "empty": {
-          "text": "Pin your first agent. Your pinned agents will show here."
+          "text": "No pinned agents"
         }
       },
       "exploreAgents": {
@@ -16392,7 +16392,7 @@
       },
       "recents": {
         "empty": {
-          "text": "Send your first message. Your chats will show here."
+          "text": "Start your first session recent history will show here"
         },
         "title": "Recents"
       },
@@ -18117,7 +18117,7 @@
         "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "Automations",
-      "noTasks": "Create your first automation. Your automations will show here.",
+      "noTasks": "No automations",
       "loadFailed": "Could not load your automations.",
       "retry": "Try again",
       "categories": {

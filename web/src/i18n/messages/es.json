@@ -16371,7 +16371,7 @@
       "agents": {
         "title": "Agentes",
         "empty": {
-          "text": "Fija tu primer agente. Tus agentes fijados se mostrarán aquí."
+          "text": "No hay agentes fijados"
         }
       },
       "exploreAgents": {
@@ -16392,7 +16392,7 @@
       },
       "recents": {
         "empty": {
-          "text": "Envía tu primer mensaje. Tus chats se mostrarán aquí."
+          "text": "Inicia tu primera sesión, el historial reciente se mostrará aquí"
         },
         "title": "Recientes"
       },
@@ -18117,7 +18117,7 @@
         "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "Automatizaciones",
-      "noTasks": "Crea tu primera automatización. Tus automatizaciones se mostrarán aquí.",
+      "noTasks": "No hay automatizaciones",
       "loadFailed": "No se pudieron cargar tus automatizaciones.",
       "retry": "Intentar de nuevo",
       "categories": {

@@ -16371,7 +16371,7 @@
       "agents": {
         "title": "智能体",
         "empty": {
-          "text": "固定您的第一个智能体。已固定的智能体将显示在这里。"
+          "text": "暂无固定的智能体"
         }
       },
       "exploreAgents": {
@@ -16392,7 +16392,7 @@
       },
       "recents": {
         "empty": {
-          "text": "发送您的第一条消息。您的聊天将显示在这里。"
+          "text": "开始您的第一个会话，最近的历史记录将显示在这里"
         },
         "title": "最近"
       },
@@ -18117,7 +18117,7 @@
         "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "自动化",
-      "noTasks": "创建您的第一个自动化。您的自动化将显示在这里。",
+      "noTasks": "暂无自动化",
       "loadFailed": "无法加载你的自动化。",
       "retry": "重试",
       "categories": {
