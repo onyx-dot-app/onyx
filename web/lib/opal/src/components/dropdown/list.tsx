@@ -27,6 +27,7 @@ import {
   groupElementId,
   layOutGroups,
   rowKey,
+  type RowRun,
 } from "@opal/components/dropdown/model";
 import {
   Row,
@@ -697,11 +698,29 @@ function Rows({
         create ? 1 : 0
       )
     : undefined;
-  const laidOut = layOutGroups(
-    groups,
-    isLong ? RUN_ROWS : MOUNT_ALL_MAX_ROWS,
-    create !== undefined
+  const laidOut = layOutGroups(groups, RUN_ROWS, create !== undefined);
+
+  // The runs that have been mounted, by their start. They stay mounted, so a
+  // row keeps its focus and its height.
+  const [mountedRuns, setMountedRuns] = useState<ReadonlySet<number>>(
+    () => new Set()
   );
+  const mountRuns = (starts: number[]) =>
+    setMountedRuns((prev) => new Set([...prev, ...starts]));
+  const mustMount = (run: RowRun) =>
+    run.start < headRows ||
+    (run.firstIndex >= 0 &&
+      highlightedIndex >= run.firstIndex &&
+      highlightedIndex < run.firstIndex + run.rows.length) ||
+    (firstSelected !== undefined && run.rows.includes(firstSelected));
+  const isMounted = (run: RowRun) =>
+    !isLong || mountedRuns.has(run.start) || mustMount(run);
+  const newlyMounted = isLong
+    ? laidOut
+        .flatMap(({ runs }) => runs)
+        .filter((run) => mustMount(run) && !mountedRuns.has(run.start))
+    : [];
+  if (newlyMounted.length > 0) mountRuns(newlyMounted.map((run) => run.start));
 
   return (
     <>
@@ -734,42 +753,38 @@ function Rows({
 
       {laidOut.map(({ group, headerIndex, runs }, groupIndex) => {
         const isFoldable = group.foldable && group.title !== undefined;
-        const rows = runs.map((run, runIndex) => (
-          <MountedNearView
-            key={runIndex}
-            rows={run.rows}
-            mountNow={
-              !isLong ||
-              run.start < headRows ||
-              (run.firstIndex >= 0 &&
-                highlightedIndex >= run.firstIndex &&
-                highlightedIndex < run.firstIndex + run.rows.length) ||
-              (firstSelected !== undefined && run.rows.includes(firstSelected))
-            }
-            renderRow={(row, offset) => {
-              const index = run.firstIndex < 0 ? -1 : run.firstIndex + offset;
-              return (
-                <Row
-                  key={rowKey(row)}
-                  listId={listId}
-                  mode={mode}
-                  row={row}
-                  sizePreset={sizePreset}
-                  index={index}
-                  isHighlighted={index >= 0 && index === highlightedIndex}
-                  isSelected={isShownSelected(row, group)}
-                  onActivate={onActivate}
-                  position={
-                    isLong && index >= 0
-                      ? run.firstPosition + offset
-                      : undefined
-                  }
-                  setSize={index >= 0 ? setSize : undefined}
-                />
-              );
-            }}
-          />
-        ));
+        // Mounted rows are siblings whatever their run, so a row keeps its
+        // element as the list grows or a search moves it to another run.
+        const rows = runs.flatMap((run) => {
+          if (!isMounted(run))
+            return [
+              <UnmountedRows
+                key={`unmounted:${run.start}`}
+                rows={run.rows}
+                onNear={() => mountRuns([run.start])}
+              />,
+            ];
+          return run.rows.map((row, offset) => {
+            const index = run.firstIndex < 0 ? -1 : run.firstIndex + offset;
+            return (
+              <Row
+                key={rowKey(row)}
+                listId={listId}
+                mode={mode}
+                row={row}
+                sizePreset={sizePreset}
+                index={index}
+                isHighlighted={index >= 0 && index === highlightedIndex}
+                isSelected={isShownSelected(row, group)}
+                onActivate={onActivate}
+                position={
+                  isLong && index >= 0 ? run.firstPosition + offset : undefined
+                }
+                setSize={index >= 0 ? setSize : undefined}
+              />
+            );
+          });
+        });
         // A foldable group's title is its fold control and a keyboard stop
         // of its own; its rows are its children, withheld while folded. The
         // group names itself by the title; the header is the stop, with the
@@ -824,41 +839,35 @@ function Rows({
   );
 }
 
-interface MountedNearViewProps {
+interface UnmountedRowsProps {
   rows: DropdownRow[];
-  /** Mount without waiting for the rows to come near the view. */
-  mountNow: boolean;
-  renderRow: (row: DropdownRow, offset: number) => React.ReactNode;
+  /** The rows came near the view. */
+  onNear: () => void;
 }
 
-/**
- * A run of rows that mounts when it first comes near the view, and then
- * stays, so a row keeps its focus and its height. Until then an empty box
- * of about its height holds its place. Mounted rows get no element around them.
- */
-function MountedNearView({ rows, mountNow, renderRow }: MountedNearViewProps) {
-  const [mounted, setMounted] = useState(mountNow);
-  if (mountNow && !mounted) setMounted(true);
-  const isMounted = mounted || mountNow;
-
-  const placeholderRef = useRef<HTMLDivElement>(null);
+/** An empty box of about the height of the rows whose place it holds. */
+function UnmountedRows({ rows, onNear }: UnmountedRowsProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const onNearRef = useRef(onNear);
   useEffect(() => {
-    const placeholder = placeholderRef.current;
-    if (!placeholder) return;
+    onNearRef.current = onNear;
+  });
+  useEffect(() => {
+    const box = ref.current;
+    if (!box) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) setMounted(true);
+        if (entries.some((entry) => entry.isIntersecting)) onNearRef.current();
       },
       {
-        root: placeholder.closest(".opal-dropdown-scroll"),
+        root: box.closest(".opal-dropdown-scroll"),
         rootMargin: `${MOUNT_MARGIN_PX}px 0px`,
       }
     );
-    observer.observe(placeholder);
+    observer.observe(box);
     return () => observer.disconnect();
-  }, [isMounted]);
+  }, []);
 
-  if (isMounted) return rows.map(renderRow);
   const described = rows.filter(
     (row) => row.kind !== "custom" && row.description !== undefined
   ).length;
@@ -869,7 +878,7 @@ function MountedNearView({ rows, mountNow, renderRow }: MountedNearViewProps) {
   };
   return (
     <div
-      ref={placeholderRef}
+      ref={ref}
       aria-hidden
       className="opal-dropdown-unmounted-rows"
       style={style}

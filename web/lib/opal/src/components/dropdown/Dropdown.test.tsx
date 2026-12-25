@@ -1407,8 +1407,10 @@ describe("Dropdown long lists", () => {
     const user = setupUser();
     const { rerender } = render(<LongList items={people(100)} />);
     await user.click(screen.getByRole("combobox"));
+    const row = screen.getByRole("option", { name: "Person 80" });
     rerender(<LongList items={people(200)} />);
     expect(screen.getAllByRole("option")).toHaveLength(100);
+    expect(screen.getByRole("option", { name: "Person 80" })).toBe(row);
     expect(placeholders()).toHaveLength(4);
   });
 });
