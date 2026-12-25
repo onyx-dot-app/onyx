@@ -1,6 +1,5 @@
 """The response for the bytes of an open file."""
 
-import os
 from collections.abc import Iterator, Mapping
 from typing import IO
 
@@ -16,8 +15,8 @@ def _read_chunks(file: IO[bytes]) -> Iterator[bytes]:
 
 
 class OpenFileResponse(StreamingResponse):
-    """Sends `file`, which must be seekable, from its current position, and
-    then closes it, also when the client disconnects.
+    """Sends `file` from its current position, and then closes it, also when
+    the client disconnects.
 
     Do not give a file object to a plain `StreamingResponse`: it iterates the
     file by line, and each line costs one thread hop. In binary data a line is
@@ -27,15 +26,7 @@ class OpenFileResponse(StreamingResponse):
         self, file: IO[bytes], *, media_type: str, headers: Mapping[str, str]
     ) -> None:
         self._file = file
-        start = file.tell()
-        file.seek(0, os.SEEK_END)
-        size = file.tell() - start
-        file.seek(start)
-        super().__init__(
-            _read_chunks(file),
-            media_type=media_type,
-            headers={**headers, "Content-Length": str(size)},
-        )
+        super().__init__(_read_chunks(file), media_type=media_type, headers=headers)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         # A `finally` in the generator does not run when the client leaves

@@ -295,6 +295,16 @@ def test_a_made_preview_pdf_is_inline_and_never_cached(
     convert.assert_called_once()
 
 
+def test_a_large_csv_is_sent_without_a_content_length(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The web app refuses to preview a CSV when this header is above 5 MB.
+    file_store = _setup(monkeypatch, "text/csv")
+    file_store.read_file.return_value = BytesIO(b"a,b\n" * (6 * 1024 * 1024 // 4))
+
+    assert "content-length" not in _call().headers
+
+
 def test_each_file_body_is_sent_in_one_chunk(monkeypatch: pytest.MonkeyPatch) -> None:
     """A response that iterates the file by line sends one chunk for each line."""
     content = b"\n" * 1000

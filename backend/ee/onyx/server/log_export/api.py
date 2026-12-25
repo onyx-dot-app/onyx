@@ -337,5 +337,6 @@ def download_log_export(
         media_type="application/zip",
         headers={
             "Content-Disposition": f"attachment; filename=onyx_logs_{timestamp}.zip",
+            "Content-Length": str(built.size_bytes),
         },
     )
