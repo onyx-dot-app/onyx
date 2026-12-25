@@ -194,7 +194,12 @@ const nextConfig = {
       },
       {
         source: "/admin/performance/usage",
-        destination: "/admin/usage",
+        destination: "/admin/usage-and-analytics",
+        permanent: true,
+      },
+      {
+        source: "/admin/performance/analytics",
+        destination: "/admin/usage-and-analytics?tab=analytics",
         permanent: true,
       },
       {

@@ -11,7 +11,6 @@ import { useSeeds } from "@/lib/dev/hooks";
 const categories = new Map<string, string>([
   [ADMIN_ROUTES.USERS.path, "Users"],
   [ADMIN_ROUTES.GROUPS.path, "Groups"],
-  [ADMIN_ROUTES.WORKSPACE_ANALYTICS.path, "Analytics"],
   [ADMIN_ROUTES.USAGE.path, "Usage"],
   [ADMIN_ROUTES.INDEXING_STATUS.path, "Index attempts"],
   [ADMIN_ROUTES.CONNECTORS.path, "Connectors"],

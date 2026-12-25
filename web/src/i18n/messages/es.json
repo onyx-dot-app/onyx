@@ -785,9 +785,6 @@
         },
         "title": "Valoraciones"
       },
-      "page": {
-        "description": "Descubre cómo usa {appName} tu espacio de trabajo en consultas, valoraciones y agentes."
-      },
       "reports": {
         "calendar": {
           "pickEnd": {
@@ -8798,7 +8795,7 @@
         }
       },
       "page": {
-        "description": "Supervisa el gasto del espacio de trabajo y revisa el uso por usuario."
+        "description": "Supervisa el gasto, la actividad y los informes de uso del espacio de trabajo."
       },
       "spendByUser": {
         "columns": {
@@ -8843,6 +8840,17 @@
       "playgroundNote": {
         "title": "Onyx paga los modelos del playground",
         "description": "El gasto muestra lo que costaría el uso de su equipo con estos modelos. En su propio Onyx fija presupuestos por persona y grupo."
+      },
+      "tabs": {
+        "usage": {
+          "title": "Uso"
+        },
+        "analytics": {
+          "title": "Analíticas"
+        },
+        "reports": {
+          "title": "Informes"
+        }
       }
     },
     "users": {
@@ -16233,9 +16241,6 @@
         "agents": {
           "label": "Agentes"
         },
-        "analytics": {
-          "label": "Analíticas"
-        },
         "appearanceAndTheming": {
           "label": "Apariencia y tema"
         },
@@ -16294,7 +16299,7 @@
           "label": "Mejorar el plan"
         },
         "usage": {
-          "label": "Uso"
+          "label": "Uso y analíticas"
         },
         "users": {
           "label": "Usuarios"

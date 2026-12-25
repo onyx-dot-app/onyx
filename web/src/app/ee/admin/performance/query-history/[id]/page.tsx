@@ -9,7 +9,7 @@ import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import {
   ChatSessionSnapshot,
   MessageSnapshot,
-} from "@/app/ee/admin/usage/types";
+} from "@/app/ee/admin/usage-and-analytics/types";
 import { SvgBook } from "@opal/icons";
 import { timestampToReadableDate } from "@/lib/dateUtils";
 import { FeedbackBadge } from "../FeedbackBadge";

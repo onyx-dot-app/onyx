@@ -785,9 +785,6 @@
         },
         "title": "フィードバック"
       },
-      "page": {
-        "description": "クエリ、フィードバック、エージェントの観点から、ワークスペースでの {appName} の利用状況を把握します。"
-      },
       "reports": {
         "calendar": {
           "pickEnd": {
@@ -8798,7 +8795,7 @@
         }
       },
       "page": {
-        "description": "ワークスペースの支出を監視し、ユーザーごとの使用状況を確認します。"
+        "description": "ワークスペースの支出、アクティビティ、利用状況レポートを確認します。"
       },
       "spendByUser": {
         "columns": {
@@ -8843,6 +8840,17 @@
       "playgroundNote": {
         "title": "プレイグラウンドのモデル費用は Onyx が負担します",
         "description": "支出は、チームの利用がこれらのモデルでいくらになるかを示します。ご自身の Onyx では、ユーザーとグループごとに予算を設定します。"
+      },
+      "tabs": {
+        "usage": {
+          "title": "使用状況"
+        },
+        "analytics": {
+          "title": "分析"
+        },
+        "reports": {
+          "title": "レポート"
+        }
       }
     },
     "users": {
@@ -16233,9 +16241,6 @@
         "agents": {
           "label": "エージェント"
         },
-        "analytics": {
-          "label": "分析"
-        },
         "appearanceAndTheming": {
           "label": "外観とテーマ"
         },
@@ -16294,7 +16299,7 @@
           "label": "プランをアップグレード"
         },
         "usage": {
-          "label": "使用状況"
+          "label": "使用状況と分析"
         },
         "users": {
           "label": "ユーザー"
