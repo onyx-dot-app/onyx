@@ -1,5 +1,6 @@
 from collections.abc import Collection
 from datetime import datetime, timedelta
+from typing import Any
 
 from sqlalchemy import and_, desc, func, or_, select, update
 from sqlalchemy.orm import Session
@@ -172,12 +173,14 @@ def register_task(
     task_id: str = "",
     status: TaskStatus = TaskStatus.PENDING,
     start_time: datetime | None = None,
+    details: dict[str, Any] | None = None,
 ) -> TaskQueueState:
     new_task = TaskQueueState(
         task_id=task_id,
         task_name=task_name,
         status=status,
         start_time=start_time,
+        details=details,
     )
 
     db_session.add(new_task)
