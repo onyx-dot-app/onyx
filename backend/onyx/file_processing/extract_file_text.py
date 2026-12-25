@@ -1,9 +1,11 @@
+import codecs
 import csv
 import gc
 import io
 import json
 import os
 import re
+import sys
 import tempfile
 import time
 import unicodedata
@@ -218,26 +220,105 @@ def read_text_file(
     """
     For plain text files. Optionally extracts Onyx metadata from the first line.
     """
+
+    def decode_line(
+        decoder: codecs.IncrementalDecoder, data: bytes, final: bool = False
+    ) -> str:
+        # Some codecs accept only strict decoding, even for valid input. Retry
+        # malformed input from its original state with the requested handler.
+        if errors == "strict":
+            return decoder.decode(data, final=final)
+        state = decoder.getstate()
+        try:
+            return decoder.decode(data, final=final)
+        except UnicodeDecodeError:
+            decoder.setstate(state)
+            decoder.errors = errors
+            try:
+                return decoder.decode(data, final=final)
+            finally:
+                decoder.errors = "strict"
+
     metadata = {}
     file_content_raw = ""
+    decoder: codecs.IncrementalDecoder | None = None
+    codec: str | None = None
+    wide_stream = False
+    prefix = b""
     for ind, line in enumerate(file):
-        try:
-            line = line.decode(encoding) if isinstance(line, bytes) else line
-        except UnicodeDecodeError:
-            line = (
-                line.decode(encoding, errors=errors)
-                if isinstance(line, bytes)
-                else line
-            )
+        if isinstance(line, bytes):
+            if codec is None:
+                codec = codecs.lookup(encoding).name
+                wide_stream = codec in (
+                    "utf-16",
+                    "utf-16-le",
+                    "utf-16-be",
+                    "utf-32",
+                    "utf-32-le",
+                    "utf-32-be",
+                )
 
-        # optionally parse metadata in the first line
+            if wide_stream:
+                # A byte-level newline can split a UTF-16/32 code unit.
+                # Keep the decoder state (including the BOM) across raw lines.
+                if decoder is None:
+                    line = prefix + line
+                    prefix = b""
+                    decoder_codec = codec
+                    if codec in ("utf-16", "utf-32"):
+                        boms = (
+                            (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)
+                            if codec == "utf-16"
+                            else (codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)
+                        )
+                        if len(line) < len(boms[0]):
+                            prefix = line
+                            continue
+                        # Unlike an incremental decoder, bytes.decode accepts
+                        # BOM-less UTF-16/32 in native byte order.
+                        if not line.startswith(boms):
+                            decoder_codec += (
+                                "-le" if sys.byteorder == "little" else "-be"
+                            )
+                    decoder = codecs.getincrementaldecoder(decoder_codec)(
+                        errors="strict"
+                    )
+                file_content_raw += decode_line(decoder, line)
+                continue
+
+            # Preserve independent raw-line decoding for other encodings:
+            # codecs such as IDNA do not treat a newline as a label boundary.
+            try:
+                line = line.decode(encoding)
+            except UnicodeDecodeError:
+                line = line.decode(encoding, errors=errors)
+
+        # Text and other binary streams use their own iterator boundaries.
         if ind == 0 and not ignore_onyx_metadata:
             potential_meta = _extract_onyx_metadata(line)
             if potential_meta is not None:
                 metadata = potential_meta
                 continue
-
         file_content_raw += line
+
+    if decoder is not None:
+        file_content_raw += decode_line(decoder, b"", final=True)
+    elif prefix:
+        # Preserve the configured error handling for a truncated first unit.
+        try:
+            file_content_raw += prefix.decode(encoding)
+        except UnicodeDecodeError:
+            file_content_raw += prefix.decode(encoding, errors=errors)
+
+    # Locate the first UTF-16/32 line after decoding, not after a raw-byte
+    # newline, which could be inside a code unit.
+    if wide_stream and not ignore_onyx_metadata:
+        line_ending = re.search(r"\r\n?|\n", file_content_raw)
+        end = line_ending.end() if line_ending else len(file_content_raw)
+        potential_meta = _extract_onyx_metadata(file_content_raw[:end])
+        if potential_meta is not None:
+            metadata = potential_meta
+            file_content_raw = file_content_raw[end:]
 
     return file_content_raw, metadata
 
