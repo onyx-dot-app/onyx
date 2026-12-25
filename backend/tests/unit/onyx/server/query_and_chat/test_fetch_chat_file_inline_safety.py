@@ -185,10 +185,10 @@ def test_security_headers_on_the_not_modified_response(
 @pytest.mark.parametrize(
     "if_none_match", [f"W/{CURRENT_ETAG}", f'"other", W/{CURRENT_ETAG}']
 )
-def test_weak_etag_of_a_compressed_response_is_revalidated(
+def test_etag_comparison_is_weak(
     monkeypatch: pytest.MonkeyPatch, if_none_match: str
 ) -> None:
-    file_store = _setup(monkeypatch, "application/json")
+    file_store = _setup(monkeypatch, "image/png")
 
     response = _call(if_none_match=if_none_match)
 
@@ -220,7 +220,17 @@ def test_parsed_spreadsheet_etag_is_versioned(monkeypatch: pytest.MonkeyPatch) -
     response = _call(if_none_match=f'"{FILE_ID}-parsed"', parsed=True)
 
     assert response.status_code == 200
-    assert response.headers["etag"] == f'"{FILE_ID}-parsed-{RESPONSE_POLICY_VERSION}"'
+    etag = f'W/"{FILE_ID}-parsed-{RESPONSE_POLICY_VERSION}"'
+    assert response.headers["etag"] == etag
+
+    not_modified = _call(if_none_match=etag, parsed=True)
+
+    # nginx compresses the 200 but does not touch the 304, so the API itself
+    # must send the same validator and Vary on both.
+    assert not_modified.status_code == 304
+    for headers in (response.headers, not_modified.headers):
+        assert headers["etag"] == etag
+        assert headers["vary"] == "Cookie, Accept-Encoding"
 
 
 def test_generated_office_file_downloads_with_its_extension(
