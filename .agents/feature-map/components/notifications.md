@@ -96,7 +96,9 @@ theme page saves through `/api/admin/banner` and then calls
 **License expiry (EE).** The scheduled task in
 `backend/ee/onyx/background/celery/tasks/license_notifications/` computes a
 stage and calls `ee/onyx/utils/license_notifications.py:notify_admins_for_stage`,
-which creates the rows and emails newly notified admins. The read path calls
+which creates the rows and emails newly notified admins. The banner and email
+copy and the email itself are in `ee/onyx/email/license.py` (`build_license_copy`,
+`LICENSE_EXPIRY_EMAIL`). The read path calls
 `ensure_license_expiry_notification_for_user` through
 `fetch_ee_implementation_or_noop`, with no email. It does nothing under
 `MULTI_TENANT`.

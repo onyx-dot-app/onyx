@@ -10,9 +10,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from ee.onyx.email.license import build_license_copy
 from ee.onyx.server.license.models import LicensePayload, PlanType
 from ee.onyx.utils.license_expiry import ExpiryWarningStage
-from ee.onyx.utils.license_notifications import _build_copy
 
 NOW = datetime(2026, 7, 31, tzinfo=timezone.utc)
 EXPIRES = NOW + timedelta(days=14)
@@ -61,7 +61,9 @@ class TestTrialCopy:
     def test_a_trial_is_never_described_as_losing_access(
         self, stage: ExpiryWarningStage
     ) -> None:
-        title, description, subject = _build_copy(stage, EXPIRES, 0, is_trial=True)
+        title, description, subject = build_license_copy(
+            stage, EXPIRES, 0, is_trial=True
+        )
 
         assert "trial ends" in title
         assert "billing begins then" in description
@@ -70,7 +72,7 @@ class TestTrialCopy:
             assert "service interruption" not in text.lower()
 
     def test_the_last_day_of_a_trial_reads_as_hours_not_a_date(self) -> None:
-        _, description, _ = _build_copy(
+        _, description, _ = build_license_copy(
             ExpiryWarningStage.T_1D, EXPIRES, 0, is_trial=True
         )
 
@@ -79,7 +81,7 @@ class TestTrialCopy:
     def test_a_lapsed_trial_names_the_missing_billing_not_a_missing_renewal(
         self,
     ) -> None:
-        title, description, _ = _build_copy(
+        title, description, _ = build_license_copy(
             ExpiryWarningStage.GRACE, EXPIRES, 7, is_trial=True
         )
 
@@ -90,7 +92,7 @@ class TestTrialCopy:
     def test_billing_failing_at_trial_end_is_not_reported_as_a_failed_renewal(
         self,
     ) -> None:
-        title, description, _ = _build_copy(
+        title, description, _ = build_license_copy(
             ExpiryWarningStage.GRACE,
             EXPIRES,
             3,
@@ -115,13 +117,13 @@ class TestNonTrialCopyIsUnchanged:
     def test_a_license_with_no_trial_end_keeps_the_original_wording(
         self, stage: ExpiryWarningStage, expected: str
     ) -> None:
-        title, description, _ = _build_copy(stage, EXPIRES, 0, is_trial=False)
+        title, description, _ = build_license_copy(stage, EXPIRES, 0, is_trial=False)
 
         assert "Onyx license expires" in title
         assert expected in description
 
     def test_grace_still_tells_a_paid_customer_to_renew(self) -> None:
-        title, description, _ = _build_copy(
+        title, description, _ = build_license_copy(
             ExpiryWarningStage.GRACE, EXPIRES, 5, is_trial=False
         )
 
@@ -130,4 +132,4 @@ class TestNonTrialCopyIsUnchanged:
 
     def test_no_stage_is_not_copy(self) -> None:
         with pytest.raises(ValueError):
-            _build_copy(ExpiryWarningStage.NONE, EXPIRES, 0, is_trial=True)
+            build_license_copy(ExpiryWarningStage.NONE, EXPIRES, 0, is_trial=True)

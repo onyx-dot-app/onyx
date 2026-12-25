@@ -15,7 +15,7 @@ from ee.onyx.db.tenant_provisioning import (
     get_available_tenant_by_id,
     get_available_tenants,
 )
-from ee.onyx.server.playground_emails.sending import PLAYGROUND_EMAILS_ON
+from ee.onyx.email.playground.sending import PLAYGROUND_EMAILS_ON
 from onyx.background.celery.apps.app_base import task_logger
 from onyx.configs.app_configs import TARGET_AVAILABLE_TENANTS
 from onyx.configs.constants import (

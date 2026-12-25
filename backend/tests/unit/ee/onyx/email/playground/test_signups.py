@@ -8,10 +8,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from ee.onyx.server.playground_emails import signups
-from ee.onyx.server.playground_emails.catalog import SIGNUP_FULL, SIGNUPS_OPEN
-from ee.onyx.server.playground_emails.models import ToldSignups
-from ee.onyx.server.playground_emails.signups import (
+from ee.onyx.email.playground import signups
+from ee.onyx.email.playground.catalog import SIGNUP_FULL, SIGNUPS_OPEN
+from ee.onyx.email.playground.models import ToldSignups
+from ee.onyx.email.playground.signups import (
     note_refused_signup,
     tell_refused_signups,
 )

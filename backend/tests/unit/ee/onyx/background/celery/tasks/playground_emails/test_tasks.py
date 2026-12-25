@@ -14,7 +14,7 @@ from ee.onyx.background.celery.tasks.playground_emails.tasks import (
     playground_send_due_email,
     tell_refused_signups_task,
 )
-from ee.onyx.server.playground_emails.models import ToldSignups
+from ee.onyx.email.playground.models import ToldSignups
 from ee.onyx.server.tenants.models import TenantUsageLimitState
 from onyx.cache.interface import CacheLockAcquisitionError
 from onyx.email.lifecycle.models import Period

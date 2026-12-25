@@ -13,6 +13,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.license import acquire_license_store_lock, get_license
+from ee.onyx.email.license import LICENSE_EXPIRY_EMAIL, build_license_copy
 from ee.onyx.utils.license import verify_license_signature
 from ee.onyx.utils.license_expiry import (
     ExpiryWarningStage,
@@ -26,100 +27,12 @@ from onyx.db.enums import NotificationSeverity, Permission
 from onyx.db.models import User
 from onyx.db.notification import batch_create_notifications
 from onyx.db.users import get_active_admin_users
-from onyx.email.layout.blocks import Paragraph
 from onyx.email.layout.branding import onyx_branding
-from onyx.email.layout.layout import render_email
-from onyx.email.layout.models import Footer
 from onyx.email.transport import send_rendered_email
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
-
-
-def _build_trial_copy(
-    stage: ExpiryWarningStage, expires_str: str, grace_days_remaining: int
-) -> tuple[str, str, str]:
-    """Trial-end wording for the same stages, since a trial reaching its end
-    is a subscription starting rather than access being lost."""
-    if stage == ExpiryWarningStage.GRACE:
-        return (
-            f"Onyx trial ended. {grace_days_remaining} grace days remaining",
-            f"Your trial ended on {expires_str} and billing has not started. "
-            f"You have {grace_days_remaining} day(s) of access remaining. Check "
-            "your payment method in Plans & Billing to keep Onyx running.",
-            f"Onyx trial ended. {grace_days_remaining} grace days remaining",
-        )
-    when = (
-        "within 24 hours" if stage == ExpiryWarningStage.T_1D else f"on {expires_str}"
-    )
-    return (
-        f"Onyx trial ends {expires_str}",
-        f"Your trial ends {when} and billing begins then. Visit Plans & "
-        "Billing to change your plan or cancel.",
-        f"Your Onyx trial ends {expires_str}",
-    )
-
-
-def _build_copy(
-    stage: ExpiryWarningStage,
-    expires_at: datetime,
-    grace_days_remaining: int,
-    renewal_error: str | None = None,
-    is_trial: bool = False,
-) -> tuple[str, str, str]:
-    """Returns (banner_title, banner_description, email_subject)."""
-    if stage == ExpiryWarningStage.NONE:
-        raise ValueError(f"Unsupported stage for notification copy: {stage}")
-    expires_str = expires_at.strftime("%Y-%m-%d")
-    if renewal_error and is_trial:
-        return (
-            "Onyx could not start your subscription",
-            f"Your trial ended on {expires_str} and billing could not start: "
-            f"{renewal_error} You have {grace_days_remaining} day(s) of grace "
-            "access remaining.",
-            "Action required: Onyx could not start your subscription",
-        )
-    if renewal_error:
-        return (
-            "Onyx could not renew your license",
-            f"Your license expired on {expires_str} and the automatic renewal "
-            f"failed: {renewal_error} You have {grace_days_remaining} day(s) of "
-            "grace access remaining.",
-            "Action required: Onyx license renewal failed",
-        )
-    if is_trial:
-        return _build_trial_copy(stage, expires_str, grace_days_remaining)
-    if stage == ExpiryWarningStage.T_30D:
-        return (
-            f"Onyx license expires {expires_str}",
-            "Your license will expire in approximately 30 days. Contact your "
-            "Onyx representative to renew.",
-            "Action required: Onyx license expires in ~30 days",
-        )
-    if stage == ExpiryWarningStage.T_14D:
-        return (
-            f"Onyx license expires {expires_str}",
-            "Your license will expire in approximately 2 weeks. Renewal must "
-            "be completed soon to avoid service interruption.",
-            "Action required: Onyx license expires in ~2 weeks",
-        )
-    if stage == ExpiryWarningStage.T_1D:
-        return (
-            f"Onyx license expires tomorrow ({expires_str})",
-            "Your license expires within 24 hours. Renew immediately to avoid "
-            "service interruption.",
-            "URGENT: Onyx license expires within 24 hours",
-        )
-    if stage == ExpiryWarningStage.GRACE:
-        return (
-            f"Onyx license expired. {grace_days_remaining} grace days remaining",
-            f"Your license expired on {expires_str}. You have "
-            f"{grace_days_remaining} day(s) of grace access remaining before "
-            "the instance is gated. Renew now.",
-            f"Onyx license expired. {grace_days_remaining} grace days remaining",
-        )
-    raise ValueError(f"Unsupported stage for notification copy: {stage}")
 
 
 def _send_email_for_stage(
@@ -131,17 +44,10 @@ def _send_email_for_stage(
         )
         return
     # The email is about the Onyx license, so it carries the Onyx wordmark.
-    rendered = render_email(
+    rendered = LICENSE_EXPIRY_EMAIL.render(
+        {"subject": subject, "heading": heading, "message": message},
         onyx_branding(),
-        subject="{subject}",
-        heading="{heading}",
-        blocks=[Paragraph(text="{message}")],
-        fields={"subject": subject, "heading": heading, "message": message},
-        footer=Footer(
-            recipient=user_email,
-            reason="Sent to {recipient} because you are an admin of this Onyx "
-            "deployment.",
-        ),
+        user_email,
     )
     try:
         send_rendered_email(user_email, rendered)
@@ -239,7 +145,7 @@ def notify_admins_for_stage(
         stage, expires_at, today, renewal_failed=bool(renewal_error)
     )
     grace_days = get_grace_days_remaining(expires_at)
-    title, description, email_subject = _build_copy(
+    title, description, email_subject = build_license_copy(
         stage, expires_at, grace_days, renewal_error, is_trial
     )
 
@@ -307,7 +213,7 @@ def ensure_license_expiry_notification_for_user(
     today = datetime.now(timezone.utc).date()
     additional_data = _build_additional_data(stage, payload.expires_at, today)
     grace_days = get_grace_days_remaining(payload.expires_at)
-    title, description, _ = _build_copy(
+    title, description, _ = build_license_copy(
         stage, payload.expires_at, grace_days, is_trial=payload.ends_with_trial
     )
 

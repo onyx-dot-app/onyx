@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
-from ee.onyx.server.playground_emails.catalog import READY
+from ee.onyx.email.playground.catalog import READY
 from ee.onyx.server.tenants.models import SignUpDomainState
 from ee.onyx.server.tenants.provisioning import (
     PLAYGROUND_CHECK_FAILED_CODE,

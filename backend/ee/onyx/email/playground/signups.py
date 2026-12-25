@@ -10,9 +10,9 @@ from itertools import islice
 from time import monotonic
 
 from ee.onyx.db.user_tenant_mapping import user_owns_a_tenant
-from ee.onyx.server.playground_emails.catalog import SIGNUP_FULL, SIGNUPS_OPEN
-from ee.onyx.server.playground_emails.models import ToldSignups
-from ee.onyx.server.playground_emails.sending import PLAYGROUND_EMAILS_ON, send_quietly
+from ee.onyx.email.playground.catalog import SIGNUP_FULL, SIGNUPS_OPEN
+from ee.onyx.email.playground.models import ToldSignups
+from ee.onyx.email.playground.sending import PLAYGROUND_EMAILS_ON, send_quietly
 from ee.onyx.server.tenants.signup_cap import admitted_today, utc_day
 from onyx.cache.factory import get_shared_cache_backend
 from onyx.cache.interface import CacheBackend

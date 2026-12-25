@@ -8,8 +8,8 @@ from uuid import uuid4
 
 import pytest
 
-from ee.onyx.server.playground_emails import sending, signups
-from ee.onyx.server.playground_emails.signups import note_refused_signup
+from ee.onyx.email.playground import sending, signups
+from ee.onyx.email.playground.signups import note_refused_signup
 from ee.onyx.server.tenants import signup_cap
 from ee.onyx.server.tenants.signup_cap import playground_signup_slot
 from onyx.cache.factory import get_shared_cache_backend

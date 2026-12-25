@@ -24,9 +24,9 @@ from ee.onyx.db.user_tenant_mapping import (
     resolve_tenant_id,
     user_owns_a_tenant,
 )
-from ee.onyx.server.playground_emails.catalog import READY
-from ee.onyx.server.playground_emails.sending import send_quietly
-from ee.onyx.server.playground_emails.signups import note_refused_signup
+from ee.onyx.email.playground.catalog import READY
+from ee.onyx.email.playground.sending import send_quietly
+from ee.onyx.email.playground.signups import note_refused_signup
 from ee.onyx.server.tenants.access import generate_data_plane_token
 from ee.onyx.server.tenants.models import (
     CompanyInfoResponse,
