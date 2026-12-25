@@ -167,7 +167,7 @@ that the action opens in place.
 ### `SidebarLayouts.Empty`
 
 The body of a section that has no rows: a transparent card with a dashed border, an icon and a
-message in `text-02`. Use it for each empty list in a sidebar, so they look the same.
+message in `text-01`. Use it for each empty list in a sidebar, so they look the same.
 
 | Prop       | Type                | Default        | Description                                          |
 | ---------- | ------------------- | -------------- | ---------------------------------------------------- |

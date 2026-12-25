@@ -1263,7 +1263,7 @@ function SidebarEmpty({ icon, message, children }: SidebarEmptyProps) {
       <EmptyMessageCard
         icon={icon}
         title={message}
-        titleColor="text-02"
+        titleColor="text-01"
         padding={2}
       />
       {children}
