@@ -143,8 +143,9 @@ both.
      path with `search_all_channels`. It drops private channels, IMs and MPIMs only when `bot_token` is
      set and `include_dm` is false, so it never runs for a web user's token.
      It keeps the private channel the question came from
-     (`allowed_private_channel`). If it cannot read the channel type, it drops
-     the message.
+     (`allowed_private_channel`). `query_slack` asks one time for each channel in
+     a query. If it cannot read the channel type, it drops all matches from that
+     channel in that query.
    - `context/search/federated/slack_search.py:slack_retrieval` sets `include_dm` and `allowed_private_channel` from
      `SlackContext` only when the connector config (`entities`) is empty. With
      a configured connector, both keep their defaults, so a bot asked in a DM
