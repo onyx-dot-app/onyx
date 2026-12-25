@@ -174,10 +174,17 @@ def rename_report(
 @router.delete("/admin/usage-report/{report_name}", status_code=204)
 def delete_report(
     report_name: str,
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> None:
     delete_usage_report(db_session, report_name)
+    emit_audit_event(
+        AuditAction.USAGE_REPORT_DELETE,
+        AuditOutcome.SUCCESS,
+        actor=actor_from_user(user),
+        resource_type="usage_report",
+        resource_id=report_name,
+    )
 
 
 @router.get("/admin/usage-report")

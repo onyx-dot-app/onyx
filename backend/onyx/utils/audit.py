@@ -105,6 +105,7 @@ class AuditAction(str, Enum):
     # Exports fire when the file is downloaded, which is when data leaves Onyx.
     EXPORT_QUERY_HISTORY = "export.query_history"
     EXPORT_USAGE_REPORT = "export.usage_report"
+    USAGE_REPORT_DELETE = "usage_report.delete"
     EXPORT_LOGS = "export.logs"
     OAUTH_CLIENT_REGISTER = "oauth_client.register"
     OAUTH_GRANT_CREATE = "oauth_grant.create"
