@@ -409,7 +409,7 @@ export const ADMIN_ROUTES = {
   },
 
   USAGE: {
-    path: "/admin/performance/usage",
+    path: "/admin/usage",
     icon: SvgPieChart,
     title: "Usage",
     sidebarLabel: "Usage",

@@ -105,7 +105,7 @@ export const config = {
 // Enterprise Edition specific routes (ONLY these get /ee rewriting)
 const EE_ROUTES = [
   "/admin/groups",
-  "/admin/performance/usage",
+  "/admin/usage",
   "/admin/spending-limits",
   "/admin/performance/analytics",
   "/admin/performance/query-history",

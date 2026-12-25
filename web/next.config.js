@@ -193,6 +193,11 @@ const nextConfig = {
         permanent: true,
       },
       {
+        source: "/admin/performance/usage",
+        destination: "/admin/usage",
+        permanent: true,
+      },
+      {
         source: "/admin/mcp-actions/:path*",
         destination: "/admin/integrations",
         permanent: false,
