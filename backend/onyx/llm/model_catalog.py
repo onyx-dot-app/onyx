@@ -283,7 +283,7 @@ def model_supports_chat(provider: str, model_name: str) -> bool:
     entry = _vendored_model_entry(provider, name)
     if entry is not None:
         return _catalog_mode(entry, name) in CHAT_MODES
-    if provider in {"typesafe", "zoom_ai", "azure_speech", "elevenlabs"}:
+    if provider in {"typesafe", "nace", "zoom_ai", "azure_speech", "elevenlabs"}:
         return False
     return True
 

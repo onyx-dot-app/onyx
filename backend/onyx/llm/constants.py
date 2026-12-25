@@ -35,6 +35,7 @@ class LlmProviderNames(str, Enum):
     PORTKEY = "portkey"
     VERCEL_AI_GATEWAY = "vercel_ai_gateway"
     TRUEFOUNDRY = "truefoundry"
+    NACE = "nace"
 
     def __str__(self) -> str:
         """Needed so things like:
@@ -59,6 +60,7 @@ APPROX_CHARS_PER_TOKEN = 4
 
 WELL_KNOWN_PROVIDER_NAMES = [
     LlmProviderNames.TYPESAFE,
+    LlmProviderNames.NACE,
     LlmProviderNames.ZOOM_AI,
     LlmProviderNames.AZURE_SPEECH,
     LlmProviderNames.ELEVENLABS,
@@ -82,6 +84,7 @@ WELL_KNOWN_PROVIDER_NAMES = [
 
 PROVIDER_DISPLAY_NAMES: dict[str, str] = {
     LlmProviderNames.TYPESAFE: "TypeSafe AI",
+    LlmProviderNames.NACE: "Nace AI",
     LlmProviderNames.ZOOM_AI: "Zoom AI Services",
     LlmProviderNames.AZURE_SPEECH: "Azure Speech",
     LlmProviderNames.ELEVENLABS: "ElevenLabs",
