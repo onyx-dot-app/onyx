@@ -10,6 +10,7 @@ and are not exposed via API endpoints, so they must be tested directly.
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import AccountType
+from onyx.db.models import User
 from onyx.db.users import (
     add_slack_user_if_not_exists,
     batch_add_ext_perm_user_if_not_exists,
@@ -25,12 +26,12 @@ def test_slack_user_creation_sets_account_type_bot(db_session: Session) -> None:
 
 def test_ext_perm_user_creation_sets_account_type(db_session: Session) -> None:
     """batch_add_ext_perm_user_if_not_exists sets account_type=EXT_PERM_USER."""
-    users = batch_add_ext_perm_user_if_not_exists(
-        db_session, ["extperm_acct_type@test.com"]
-    )
+    email = "extperm_acct_type@test.com"
+    user_ids = batch_add_ext_perm_user_if_not_exists(db_session, [email])
 
-    assert len(users) == 1
-    user = users[0]
+    assert list(user_ids) == [email]
+    user = db_session.get(User, user_ids[email])
+    assert user is not None
     assert user.account_type == AccountType.EXT_PERM_USER
 
 
